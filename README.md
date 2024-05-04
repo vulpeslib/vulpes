@@ -2,12 +2,16 @@
 
 ---
 
-Vulpes (/ˈvul pes/) (VirtUaL and Polytopal ElementS method) is an open-source library for TODO.
+Vulpes (VirtUaL and Polytopal ElementS method) is an open-source library for TODO.
 
 ## Get started
 
 Vulpes is written in C++ and aims to be lightweight, general and highly scalable.
 To get started, see the documentation site TODO: add url.
+
+## Contribute
+
+TODO
 
 ## The research group
 
