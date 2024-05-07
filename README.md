@@ -1,4 +1,4 @@
-![Vulpes Logo](./docs/logo/vulpes_logo_1280.png)
+![Vulpes Logo](./doc/logo/vulpes_logo_1280.png)
 
 ---
 

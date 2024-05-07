@@ -11,3 +11,4 @@ RUN apt-get update && apt-get upgrade \
     && apt-get install -y pdf2svg \
     && apt-get install -y graphviz \ 
     && rm -rf /var/lib/apt/lists/*
+
