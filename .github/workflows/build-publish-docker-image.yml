@@ -5,6 +5,8 @@ on:
     paths:
       - '.devcontainer/Dockerfile'
 
+permissions: write-all
+
 jobs:
   push-store-image:
     runs-on: ubuntu-latest
