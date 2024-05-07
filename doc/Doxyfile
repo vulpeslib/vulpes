@@ -1103,7 +1103,7 @@ FILTER_SOURCE_PATTERNS =
 # (index.html). This can be useful if you have a project on for instance GitHub
 # and want to reuse the introduction page also for the doxygen output.
 
-USE_MDFILE_AS_MAINPAGE = mainpage.md
+USE_MDFILE_AS_MAINPAGE = @VULPES_BASE@/doc/mainpage.md
 
 # The Fortran standard specifies that for fixed formatted Fortran code all
 # characters from position 72 are to be considered as comment. A common
@@ -1356,7 +1356,8 @@ HTML_EXTRA_STYLESHEET  = @VULPES_BASE@/doc/_doxygen/doxygen-awesome.css \
 # This tag requires that the tag GENERATE_HTML is set to YES.
 
 HTML_EXTRA_FILES       = @VULPES_BASE@/doc/_doxygen/doxygen-awesome-darkmode-toggle.js \
-                         @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.js
+                         @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.js \
+                         @VULPES_BASE@/doc/_doxygen/vulpes_logo_notext_32.png
 
 # The HTML_COLORSTYLE tag can be used to specify if the generated HTML output
 # should be rendered with a dark or light theme.

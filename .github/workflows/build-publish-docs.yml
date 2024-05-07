@@ -1,0 +1,36 @@
+name: Build and publish docs
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-docs:
+    runs-on: ubuntu-latest
+    container: 
+      image: ghcr.io/vulpeslib/devcontainer:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+      - name: 'Build documentation'
+        run: ./doc/run_doxygen.sh $PWD
+
+      - name: 'Configure Git'
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+      - name: 'Publish documentation'
+        run: |
+          git clone https://${{ secrets.PTA_MATTEO_CALDANA_READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
+          cd vulpeslib.github.io && git rm * && cp -r ../doc/html/* . && git add . && git commit -m "Update documentation" && git push

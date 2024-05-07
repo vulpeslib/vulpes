@@ -2,7 +2,7 @@
 
 ---
 
-Vulpes (**V**irt**U**a**L** and **P**olytopal **E**lement**S** method) is an open-source library for TODO.
+**Vulpes** (**V**irt**U**a**L** and **P**olytopal **E**lement**S** method) is an open-source library for TODO.
 
 ## Get started
 
