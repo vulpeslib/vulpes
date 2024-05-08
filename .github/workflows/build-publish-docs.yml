@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'doc/**'
+      - '**.hpp'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -20,6 +23,7 @@ jobs:
     steps:
       - name: 'Checkout GitHub Action'
         uses: actions/checkout@v4
+
       - name: 'Build documentation'
         run: ./doc/run_doxygen.sh $PWD
 
@@ -30,4 +34,4 @@ jobs:
       - name: 'Publish documentation'
         run: |
           git clone https://${{ secrets.PTA_MATTEO_CALDANA_READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
-          cd vulpeslib.github.io && git rm * && cp -r ../doc/html/* . && git add . && git commit -m "Update documentation" && git push
+          cd vulpeslib.github.io && git rm -r * && cp -r ../doc/html/* . && git add . && git commit -m "Update documentation" && git push

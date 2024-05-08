@@ -1,0 +1,29 @@
+name: 'Run Vulpes tests'
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-docs:
+    runs-on: ubuntu-latest
+    container: 
+      image: ghcr.io/vulpeslib/devcontainer:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+
+      - name: 'Build and run tests'
+        # TODO: wrap this in a script
+        # TODO: enable a run with valgrind to check for memory leaks and number of allocations
+        run: mkdir build && cd build && cmake .. && make && ./vulpes_tests 
