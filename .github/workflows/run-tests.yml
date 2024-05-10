@@ -1,4 +1,5 @@
-name: 'Run Vulpes tests'
+name: 'Run tests'
+
 on:
   push:
     branches:
@@ -22,8 +23,18 @@ jobs:
     steps:
       - name: 'Checkout GitHub Action'
         uses: actions/checkout@v4
+        with:
+          submodules: 'true'
 
       - name: 'Build and run tests'
-        # TODO: wrap this in a script
-        # TODO: enable a run with valgrind to check for memory leaks and number of allocations
-        run: mkdir build && cd build && cmake .. && make && ./vulpes_tests 
+        run: ./test/run_tests.sh $PWD --memcheck --coverage --build=Debug
+
+      - name: 'Configure Git'
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: 'Publish coverage report'
+        run: |
+          git clone https://${{ secrets.PTA_MATTEO_CALDANA_READWRITE_REPORTS }}@github.com/vulpeslib/reports
+          cd reports && git rm -r * && cp -r ../build/test_coverage/* . && git add . && git commit -m "Update reports" && git push
