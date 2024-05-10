@@ -71,7 +71,7 @@ class TypedFloatingTest : public testing::Test {
 
 // WARNING: the valgrind VM messes with `long double` so the tests do not pass
 //          if you put `long double` and run with `valgrind --tool=memcheck ...`
-using EvaluationTypes = ::testing::Types<float, double>;
+using EvaluationTypes = ::testing::Types<float, double, std::float128_t>;
 TYPED_TEST_SUITE(TypedFloatingTest, EvaluationTypes);
 
 // actual tests

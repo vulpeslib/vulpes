@@ -82,26 +82,26 @@ fi
 
 # post process results
 if [ "$COVERAGE" = true ]; then
-  # generate coverage report
+  echo "Generate coverage report"
   lcov --directory ${RUN_DIR}/CMakeFiles/vulpes_tests.dir/ --capture --output ${RUN_DIR}/test_coverage.info
-  # generate website
+  echo "Generate website"
   genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude gtest
 
   if [ "$MEMCHECK" = true ]; then
-    # extract memory check results
+    echo "Extract memory check results"
     sed -n '/HEAP SUMMARY/,$p' ${RUN_DIR}/test_results.log | sed 's/==[0-9]\+== //g' | sed 's/.*/<p>&<\/p>/' > ${RUN_DIR}/memcheck_summary.txt
-    # insert memory check results into coverage report
+    echo "Insert memory check results into coverage report"
     MEMCHECK_HMTL="<center>\n<h1>Memcheck report<\/h1>\n<table width="80%" border=0 cellspacing=0 cellpadding=0>\n<tr><td class="coverFile">\n<p>SUMMARY<\/p>\n<\/td><\/tr>\n<\/table>\n<\/center>\n"
     sed -i "s/<\/body>/${MEMCHECK_HMTL}<\/body>/g" ${RUN_DIR}/test_coverage/index.html
     sed -i "/<p>SUMMARY<\/p>/r ${RUN_DIR}/memcheck_summary.txt" ${RUN_DIR}/test_coverage/index.html
   fi
 
-  # transform gtest results to html
+  echo "Transform gtest results to html"
   xsltproc ${VULPES_BASE}/doc/gtest2html.xslt ${RUN_DIR}/gtest_results.xml >${RUN_DIR}/gtest_results.html
-  # extract results in temporary files
+  echo "Extract results in temporary files"
   sed -n '/<body>/,/<\/body>/p' ${RUN_DIR}/gtest_results.html | sed '1d;$d' >${RUN_DIR}/gtest_body.html
   sed -n '/<style type="text\/css">/,/<\/style>/p' ${RUN_DIR}/gtest_results.html >${RUN_DIR}/gtest_style.html
-  # insert gtest results into coverage report
+  echo "Insert gtest results into coverage report"
   sed -i "/<\/body>/r ${RUN_DIR}/gtest_body.html" ${RUN_DIR}/test_coverage/index.html
   sed -i "/<\/head>/r ${RUN_DIR}/gtest_style.html" ${RUN_DIR}/test_coverage/index.html
 fi
