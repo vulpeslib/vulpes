@@ -4,6 +4,19 @@
 	"name": "Vulpes Environment",
 	"build": {
 		"dockerfile": "Dockerfile"
+	},
+	"customizations": {
+		"vscode": {
+			"extensions": [
+				"ms-vscode.cpptools",
+				"ms-vscode.cpptools-extension-pack",
+				"ms-vscode.cpptools-themes",
+				"twxs.cmake",
+				"ms-vscode.cmake-tools",
+				"cheshirekow.cmake-format",
+				"foxundermoon.shell-format"
+			]
+		}
 	}
 
 	// Features to add to the dev container. More info: https://containers.dev/features.
