@@ -18,6 +18,27 @@ project(
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+message(STATUS "--------------------------------------------------------------------------------------------------------------") 
+message(STATUS "Developer info") 
+if(NOT DEFINED ENV{VULPESDEVELOPERNAME})
+    message(WARNING "You have to define the enviroment variables VULPESDEVELOPERNAME")
+else()
+ 	message(STATUS "Name: $ENV{VULPESDEVELOPERNAME}")
+endif()
+
+if(NOT DEFINED ENV{VULPESDEVELOPERSURNAME})
+    message(WARNING "You have to define the enviroment variables VULPESDEVELOPERSURNAME") 
+else()
+ 	message(STATUS "Surname: $ENV{VULPESDEVELOPERSURNAME}")
+endif()
+
+if(NOT DEFINED ENV{VULPESDEVELOPEREMAIL})
+    message(WARNING "You have to define the enviroment variables VULPESDEVELOPEREMAIL") 
+else()
+ 	message(STATUS "Mail: $ENV{VULPESDEVELOPEREMAIL}")
+endif()
+
+
 # the most basic library
 add_library(${CMAKE_PROJECT_NAME} SHARED vulpes/quadrature/gauss.hpp)
 target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC vulpes)
