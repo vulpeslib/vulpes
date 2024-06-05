@@ -5,20 +5,21 @@
 ## This file is part of vulpes.
 ##
 ## vulpes is free software; you can redistribute it and/or modify
-## it under the terms of the GNU Lesser General Public License as published by
+## it under the terms of the GNU General Public License as published by
 ## the Free Software Foundation, either version 3 of the License, or
 ## (at your option) any later version.
 ##
 ## vulpes is distributed in the hope that it will be useful,
 ## but WITHOUT ANY WARRANTY; without even the implied warranty of
 ## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
-## Lesser General Public License for more details.
+## General Public License for more details.
 ##
-## You should have received a copy of the GNU Lesser General Public License
+## You should have received a copy of the GNU General Public License
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>.
+# Author: Franco Dassi <franco.dassi@unimib.it>
+# Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 # Default values
 name=""
@@ -67,7 +68,29 @@ echo "Name: $name"
 echo "Email: $email"
 echo "============================================"
 
-BASEDIR=$(git rev-parse --show-toplevel)
-echo "$BASEDIR"
-ls ../../vulpes/*/*.* | xargs -i bash -c "echo ${BASEDIR}/ci/formatChecks/{}; v1={}" | xargs -n 1 ./fixAVulpesFile.sh
-ls ../../test/*/*.* | xargs -i bash -c "echo ${BASEDIR}/ci/formatChecks/{}; v1={}" | xargs -n 1 ./fixAVulpesFile.sh
+export VULPESDEVELOPERNAME=$name
+export VULPESDEVELOPEREMAIL=$email
+
+basedir=$(git rev-parse --show-toplevel)
+
+# Define the array of file extensions to search for
+extensions=("cpp" "hpp" "sh" "yml" "txt")
+
+# Initialize the find command with the base directory
+find_cmd="find $basedir/vulpes $basedir/doc $basedir/test $basedir/ci $basedir/.github -type f \\( "
+
+# Loop through the extensions array to build the name conditions
+for ext in "${extensions[@]}"; do
+    find_cmd+=" -o -name '*.$ext'"
+done
+
+# Remove the initial '-o' from the command
+find_cmd=${find_cmd/-o /}
+
+# Add the -exec part to run the script for each file found
+find_cmd="${find_cmd} \\) -exec ${basedir}/ci/format_checks/fix_file.sh {} \;"
+
+# Execute the find command
+echo "Running the following command:"
+echo $find_cmd
+eval $find_cmd
