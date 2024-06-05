@@ -1,0 +1,5 @@
+- fix latex documentation
+- polymesher 3D (qhull / voro++)
+- static analysis (cpp lint)
+- style rules
+- polynomials (horner's rule, fraction, gmp)
