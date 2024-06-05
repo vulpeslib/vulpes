@@ -23,4 +23,5 @@
 BASEDIR=$(git rev-parse --show-toplevel)
 echo "$BASEDIR"
 ls ../../vulpes/*/*.*   | xargs -i bash -c "echo ${BASEDIR}/scripts/{}; v1={}" | xargs -n 1 ./fixAVulpesFile.sh
+ls ../../test/*/*.*     | xargs -i bash -c "echo ${BASEDIR}/scripts/{}; v1={}" | xargs -n 1 ./fixAVulpesFile.sh
 
