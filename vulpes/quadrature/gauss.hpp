@@ -1,6 +1,6 @@
 // ------------------------------------------------------------------------------
 //
-// Copyright (C) 2019 - 2024 by the vulpes authors.
+// Copyright (C) 2024 - 2024 by the vulpes authors.
 // This file is part of vulpes.
 //
 // vulpes is free software; you can redistribute it and/or modify

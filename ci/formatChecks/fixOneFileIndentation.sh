@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2019 - 2024 by the vulpes authors.
+## Copyright (C) 2024 - 2024 by the vulpes authors.
 ##
 ## This file is part of vulpes.
 ##
@@ -23,6 +23,6 @@
 FILENAMEIN="$1"
 FILENAMETMP="$1.back"
 
-clang-format ${FILENAMEIN} > ${FILENAMETMP}
+clang-format-18 ${FILENAMEIN} > ${FILENAMETMP}
 mv "${FILENAMETMP}" "${FILENAMEIN}"
 

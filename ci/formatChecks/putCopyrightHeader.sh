@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2019 - 2024 by the vulpes authors.
+## Copyright (C) 2024 - 2024 by the vulpes authors.
 ##
 ## This file is part of vulpes.
 ##
@@ -26,7 +26,7 @@ HEADERFILE="$1.head"
 
 echo "// ------------------------------------------------------------------------------" >> ${HEADERFILE}
 echo "//" >> ${HEADERFILE}
-echo "// Copyright (C) 2019 - 2024 by the vulpes authors." >> ${HEADERFILE}
+echo "// Copyright (C) 2024 - 2024 by the vulpes authors." >> ${HEADERFILE}
 echo "// This file is part of vulpes." >> ${HEADERFILE}
 echo "//" >> ${HEADERFILE}
 echo "// vulpes is free software; you can redistribute it and/or modify" >> ${HEADERFILE}
