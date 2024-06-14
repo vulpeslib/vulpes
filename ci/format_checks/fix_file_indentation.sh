@@ -20,6 +20,7 @@
 
 # Author: Franco Dassi <franco.dassi@unimib.it>
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 filenamein="$1"
 basedir=$(git rev-parse --show-toplevel)
@@ -31,8 +32,8 @@ if [ "$extension" == "cpp" ] || [ "$extension" == "hpp" ]; then
     exit 0
 fi
 
-# TODO: fix formatting options and install in docker requirements
 if [ "$extension" == "sh" ]; then
+    #TODO: add -ci?
     shfmt -w -i 4 ${filenamein}
     exit 0
 fi
@@ -42,8 +43,5 @@ if [ "$extension" == "txt" ]; then
     exit 0
 fi
 
-if [ "$extension" == "yml" ]; then
-    yq eval -i . ${filenamein}
-    exit 0
-fi
-
+echo "No formatter found for extension $extension"
+exit 1

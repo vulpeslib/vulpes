@@ -9,6 +9,7 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y cppcheck \
     && apt-get install -y doxygen pdf2svg graphviz \
     && apt-get install -y xsltproc \
+    && apt-get install -y shfmt  \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip3 install cmakelang --break-system-packages

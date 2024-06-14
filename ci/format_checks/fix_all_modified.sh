@@ -18,8 +18,9 @@
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>
-# Author: Ilario Mazzieri <ilario.mazzieri@polimi.it>
+## Author: Franco Dassi <franco.dassi@unimib.it>
+## Author: Ilario Mazzieri <ilario.mazzieri@polimi.it>
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 basedir=$(git rev-parse --show-toplevel)
-git diff --name-only --diff-filter=d | xargs -i bash -c "echo ${basedir}/{}; v1={}" | xargs -n 1 ./fix_file.sh 
+git diff --name-only --diff-filter=d | xargs -i bash -c "echo ${basedir}/{}; v1={}" | xargs -n 1 ./fix_file.sh

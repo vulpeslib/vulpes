@@ -40,17 +40,19 @@ namespace quadrature {
  * @param n The degree of the Legendre polynomial.
  * @return The value of the Legendre polynomial at x.
  */
-template <std::floating_point T> T EvaluateLegendre(T x, size_t n) {
-    if(n == 0) return 1.0;
-    T p1 = 1.0;
-    T p2 = x;
-    T p3 = x;
-    for(size_t i = 1; i < n; ++i) {
-        p3 = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
-        p1 = p2;
-        p2 = p3;
-    }
-    return p3;
+template <std::floating_point T>
+T EvaluateLegendre(T x, size_t n) {
+  if (n == 0)
+    return 1.0;
+  T p1 = 1.0;
+  T p2 = x;
+  T p3 = x;
+  for (size_t i = 1; i < n; ++i) {
+    p3 = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
+    p1 = p2;
+    p2 = p3;
+  }
+  return p3;
 }
 
 /**
@@ -64,23 +66,25 @@ template <std::floating_point T> T EvaluateLegendre(T x, size_t n) {
  * @return An array containing the value of the Legendre polynomial and its
  * derivative.
  */
-template <std::floating_point T> std::array<T, 2> EvaluateLegendreDer(T x, size_t n) {
-    if(n == 0) return { T(1.0), T(0.0) };
-    T p1  = 1.0;
-    T p2  = x;
-    T p3  = x;
-    T dp1 = 0.0;
-    T dp2 = 1.0;
-    T dp3 = 1.0;
-    for(size_t i = 1; i < n; ++i) {
-        p3  = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
-        dp3 = T(i + 1ull) * p2 + x * dp2;
-        p1  = p2;
-        p2  = p3;
-        dp1 = dp2;
-        dp2 = dp3;
-    }
-    return { p3, dp3 };
+template <std::floating_point T>
+std::array<T, 2> EvaluateLegendreDer(T x, size_t n) {
+  if (n == 0)
+    return {T(1.0), T(0.0)};
+  T p1 = 1.0;
+  T p2 = x;
+  T p3 = x;
+  T dp1 = 0.0;
+  T dp2 = 1.0;
+  T dp3 = 1.0;
+  for (size_t i = 1; i < n; ++i) {
+    p3 = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
+    dp3 = T(i + 1ull) * p2 + x * dp2;
+    p1 = p2;
+    p2 = p3;
+    dp1 = dp2;
+    dp2 = dp3;
+  }
+  return {p3, dp3};
 }
 
 /**
@@ -94,29 +98,32 @@ template <std::floating_point T> std::array<T, 2> EvaluateLegendreDer(T x, size_
  * @return An array containing the value of the Legendre polynomial, its first
  * derivative, and its second derivative.
  */
-template <std::floating_point T> std::array<T, 3> EvaluateLegendreDer2(T x, size_t n) {
-    if(n == 0) return { T(1.0), T(0.0), T(0.0) };
-    T p1   = 1.0;
-    T p2   = x;
-    T p3   = x;
-    T dp1  = 0.0;
-    T dp2  = 1.0;
-    T dp3  = 1.0;
-    T ddp1 = 0.0;
-    T ddp2 = 0.0;
-    T ddp3 = 0.0;
-    for(size_t i = 1; i < n; ++i) {
-        p3   = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
-        dp3  = T(i + 1ull) * p2 + x * dp2;
-        ddp3 = (T(2ull * i + 1ull) * (T(2ull) * dp2 + x * ddp2) - T(i) * ddp1) / T(i + 1ull);
-        p1   = p2;
-        p2   = p3;
-        dp1  = dp2;
-        dp2  = dp3;
-        ddp1 = ddp2;
-        ddp2 = ddp3;
-    }
-    return { p3, dp3, ddp3 };
+template <std::floating_point T>
+std::array<T, 3> EvaluateLegendreDer2(T x, size_t n) {
+  if (n == 0)
+    return {T(1.0), T(0.0), T(0.0)};
+  T p1 = 1.0;
+  T p2 = x;
+  T p3 = x;
+  T dp1 = 0.0;
+  T dp2 = 1.0;
+  T dp3 = 1.0;
+  T ddp1 = 0.0;
+  T ddp2 = 0.0;
+  T ddp3 = 0.0;
+  for (size_t i = 1; i < n; ++i) {
+    p3 = (T(2ull * i + 1ull) * x * p2 - T(i) * p1) / T(i + 1ull);
+    dp3 = T(i + 1ull) * p2 + x * dp2;
+    ddp3 = (T(2ull * i + 1ull) * (T(2ull) * dp2 + x * ddp2) - T(i) * ddp1) /
+           T(i + 1ull);
+    p1 = p2;
+    p2 = p3;
+    dp1 = dp2;
+    dp2 = dp3;
+    ddp1 = ddp2;
+    ddp2 = ddp3;
+  }
+  return {p3, dp3, ddp3};
 }
 
 /**
@@ -127,39 +134,42 @@ template <std::floating_point T> std::array<T, 3> EvaluateLegendreDer2(T x, size
  * @return A vector of arrays, where each array contains the x-coordinate and
  * weight of a quadrature point.
  */
-template <std::floating_point T> std::vector<std::array<T, 2>> GaussLegendreQuadrature(size_t n) {
-    if(n == 0) {
-        return {};
+template <std::floating_point T>
+std::vector<std::array<T, 2>> GaussLegendreQuadrature(size_t n) {
+  if (n == 0) {
+    return {};
+  }
+  if (n == 1) {
+    return {{T(0), T(2)}};
+  }
+  std::vector<std::array<T, 2>> xw(n);
+  for (size_t i = 0; i < n / 2; ++i) {
+    // initial approximation
+    xw[i][0] = std::cos(std::numbers::pi_v<T> * (i + T(0.75)) / (n + T(0.5)));
+    constexpr auto ITERMAX = 10 * sizeof(T);
+    for (int iter = 0; iter < ITERMAX; ++iter) {
+      const auto [px, pdx] = EvaluateLegendreDer(xw[i][0], n);
+      // Newton method
+      const auto delta = px / pdx;
+      xw[i][0] -= delta;
+      if (std::abs(delta) < std::numeric_limits<T>::epsilon())
+        break;
+      // TODO: handle output in a more gracefull way
+      if (iter == ITERMAX - 1)
+        std::cout << "WARNING: reached max iterations" << std::endl;
     }
-    if(n == 1) {
-        return { { T(0), T(2) } };
-    }
-    std::vector<std::array<T, 2>> xw(n);
-    for(size_t i = 0; i < n / 2; ++i) {
-        // initial approximation
-        xw[i][0]               = std::cos(std::numbers::pi_v<T> * (i + T(0.75)) / (n + T(0.5)));
-        constexpr auto ITERMAX = 10 * sizeof(T);
-        for(int iter = 0; iter < ITERMAX; ++iter) {
-            const auto [px, pdx] = EvaluateLegendreDer(xw[i][0], n);
-            // Newton method
-            const auto delta = px / pdx;
-            xw[i][0] -= delta;
-            if(std::abs(delta) < std::numeric_limits<T>::epsilon()) break;
-            // TODO: handle output in a more gracefull way
-            if(iter == ITERMAX - 1) std::cout << "WARNING: reached max iterations" << std::endl;
-        }
-        xw[n - i - 1][0]     = -xw[i][0];
-        const auto [px, pdx] = EvaluateLegendreDer(xw[i][0], n);
-        const auto w         = T(2) / ((T(1) - xw[i][0] * xw[i][0]) * pdx * pdx);
-        xw[i][1]             = w;
-        xw[n - i - 1][1]     = w;
-    }
-    const auto [px, pdx] = EvaluateLegendreDer(T(0), n);
-    xw[n / 2][1]         = T(2) / (pdx * pdx);
-    return xw;
+    xw[n - i - 1][0] = -xw[i][0];
+    const auto [px, pdx] = EvaluateLegendreDer(xw[i][0], n);
+    const auto w = T(2) / ((T(1) - xw[i][0] * xw[i][0]) * pdx * pdx);
+    xw[i][1] = w;
+    xw[n - i - 1][1] = w;
+  }
+  const auto [px, pdx] = EvaluateLegendreDer(T(0), n);
+  xw[n / 2][1] = T(2) / (pdx * pdx);
+  return xw;
 }
 
-} // namespace quadrature
-} // namespace vulpes
+}  // namespace quadrature
+}  // namespace vulpes
 
-#endif // VULEPES_QUADRATURE_GAUSS_HPP_
+#endif  // VULEPES_QUADRATURE_GAUSS_HPP_

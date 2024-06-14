@@ -18,17 +18,17 @@
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>
-# Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Franco Dassi <franco.dassi@unimib.it>
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 # Define a map of file extensions to comment characters
 declare -A comment_chars=(
-    ["sh"]="##"   # Shell script
-    ["py"]="##"   # Python script
+    ["sh"]="##"  # Shell script
+    ["py"]="##"  # Python script
     ["cpp"]="//" # C++ source file
     ["hpp"]="//" # C++ header file
-    ["yml"]="##"  # yaml
-    ["txt"]="##"  # CMakeLists
+    ["yml"]="##" # yaml
+    ["txt"]="##" # CMakeLists
 )
 
 filenamein="$1"
@@ -45,9 +45,16 @@ fi
 comment_char="${comment_chars[$extension]}"
 
 if [ "${first_line:0:2}" = "#!" ]; then
-  { head -n 1 $filenamein ; sed -e "s|^|$comment_char |" COPYRIGHT ; tail -n+2 $filenamein ; } > $filenamein.tmp
-  mv $filenamein.tmp $filenamein
+    {
+        head -n 1 $filenamein
+        sed -e "s|^|$comment_char |" COPYRIGHT
+        tail -n+2 $filenamein
+    } >$filenamein.tmp
+    mv $filenamein.tmp $filenamein
 else
-  { sed -e "s|^|$comment_char |" COPYRIGHT ; cat $filenamein ; } > $filenamein.tmp
-  mv $filenamein.tmp $filenamein
+    {
+        sed -e "s|^|$comment_char |" COPYRIGHT
+        cat $filenamein
+    } >$filenamein.tmp
+    mv $filenamein.tmp $filenamein
 fi

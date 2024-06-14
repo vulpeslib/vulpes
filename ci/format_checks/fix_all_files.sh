@@ -18,8 +18,8 @@
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>
-# Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Franco Dassi <franco.dassi@unimib.it>
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 # Default values
 name=""
@@ -73,11 +73,16 @@ export VULPESDEVELOPEREMAIL=$email
 
 basedir=$(git rev-parse --show-toplevel)
 
-# Define the array of file extensions to search for
-extensions=("cpp" "hpp" "sh" "yml" "txt")
+# Define the array of file extensions and directories to search for
+extensions=("cpp" "hpp" "sh" "txt")
+directories=("vulpes" "doc" "test" "ci" ".github" "CMakeLists.txt")
 
-# Initialize the find command with the base directory
-find_cmd="find $basedir/vulpes $basedir/doc $basedir/test $basedir/ci $basedir/.github -type f \\( "
+# Initialize the find command with the search directories
+find_cmd="find"
+for dir in "${directories[@]}"; do
+    find_cmd+=" $basedir/$dir"
+done
+find_cmd+=" -type f \\( "
 
 # Loop through the extensions array to build the name conditions
 for ext in "${extensions[@]}"; do

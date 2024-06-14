@@ -18,19 +18,24 @@
 ## along with Vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>
-# Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Franco Dassi <franco.dassi@unimib.it>
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
+# at most, on which line the sentence "Copyright (C)" may appear
 COPYRIGHT_LINE_LIMIT=5
 
+# take as input the file to be fixed and the commit to be used as reference
 filenamein="$1"
-basedir=$(git rev-parse --show-toplevel)
 
 if [ -z "$2" ]; then
-  reference_commit="HEAD"
+    reference_commit="HEAD"
 else
-  reference_commit="$2"
+    reference_commit="$2"
 fi
+
+###############################################################################
+
+basedir=$(git rev-parse --show-toplevel)
 
 echo "Format and update copyright and authorship of file $filenamein with respect to commit $reference_commit"
 
@@ -43,17 +48,17 @@ diff=$(git diff $reference_commit -- $filenamein)
 #                               if present check if it is has changes, if yes update year
 copyright=$(head -n $COPYRIGHT_LINE_LIMIT $filenamein | grep "Copyright (C) 2024")
 if [ -z "$copyright" ]; then
-  echo "    WARNING: copyright not found!"
-  $basedir/ci/format_checks/put_copyright_header.sh $filenamein
+    echo "    WARNING: copyright not found!"
+    $basedir/ci/format_checks/put_copyright_header.sh $filenamein
 else
-  if [ ! -z "$diff" ]; then
-    correct_copyright_year="Copyright (C) 2024 - `date +%Y`"
-    correct_copyright_year_present=$(head -n $COPYRIGHT_LINE_LIMIT $filenamein | grep "$correct_copyright_year")
-    if [ -z "$correct_copyright_year_present" ]; then
-      echo "    Updating copyright year"
-      sed -i "0,/Copyright (C) 2024 - [0-9]\{4\}/s//$correct_copyright_year/" $filenamein
+    if [ ! -z "$diff" ]; then
+        correct_copyright_year="Copyright (C) 2024 - $(date +%Y)"
+        correct_copyright_year_present=$(head -n $COPYRIGHT_LINE_LIMIT $filenamein | grep "$correct_copyright_year")
+        if [ -z "$correct_copyright_year_present" ]; then
+            echo "    Updating copyright year"
+            sed -i "0,/Copyright (C) 2024 - [0-9]\{4\}/s//$correct_copyright_year/" $filenamein
+        fi
     fi
-  fi
 fi
 
 # 3. check if author, if not present add current user and issue warning
@@ -63,29 +68,48 @@ authors=$(head -n 40 $filenamein | grep -P "^[/#]+ Author: [\w ]+ <[^@]+@[^@]+\.
 end_of_copyright_match="-{65}"
 end_of_copyright=$(grep -nE -- "$end_of_copyright_match" $filenamein | sed -n '2 p')
 line_num=$(echo "$end_of_copyright" | grep -oE "^[0-9]+")
-line_num_1=$((line_num+1))
+line_num_1=$((line_num + 1))
 comment_char=$(echo "$end_of_copyright" | grep -oE "[/#]+")
 this_author="$comment_char Author: $VULPESDEVELOPERNAME <$VULPESDEVELOPEREMAIL>"
 
-echo "coment char:$comment_char"
-echo "this author:$this_author"
-echo "line:$line_num"
-echo "end:$end_of_copyright"
-
 if [ -z "$authors" ]; then
-  echo "    WARNING: author not found!"
-  { head -n "$line_num" $filenamein ; printf "\n$this_author\n\n" ; tail -n+"$line_num_1" $filenamein ; } > $filenamein.tmp
-  mv $filenamein.tmp $filenamein
+    echo "    WARNING: author not found!"
+    {
+        head -n "$line_num" $filenamein
+        printf "\n$this_author\n\n"
+        tail -n+"$line_num_1" $filenamein
+    } >$filenamein.tmp
+    mv $filenamein.tmp $filenamein
 else
-  if [ ! -z "$diff" ]; thentest/quadrature/test_gauss.cpp
-    line_num_1=$((line_num_1+$(echo "$authors" | wc -l)+1))
-    authors_new=$(printf "$authors\n$this_author\n" | uniq)
-    if [ "$authors" != "$authors_new" ]; then
-      echo "    Adding author"
-      { head -n "$line_num" $filenamein ; printf "\n$authors_new\n" ; tail -n+"$line_num_1" $filenamein ; } > $filenamein.tmp
-      mv $filenamein.tmp $filenamein
+    if [ ! -z "$diff" ]; then
+        line_num_1=$((line_num_1 + $(echo "$authors" | wc -l) + 1))
+        authors_new=$(printf "$authors\n$this_author\n" | uniq)
+        if [ "$authors" != "$authors_new" ]; then
+            echo "    Adding author"
+            {
+                head -n "$line_num" $filenamein
+                printf "\n$authors_new\n"
+                tail -n+"$line_num_1" $filenamein
+            } >$filenamein.tmp
+            mv $filenamein.tmp $filenamein
+        fi
     fi
-  fi
 fi
 
-#TODO: check CRLF and tabs
+# 4. check the presence of CRLF, Tab and non-ASCII characters
+if grep -q $'\r' "$filenamein"; then
+    echo "    ERROR: The file has CRLF characters. LF is required, manual intervention needed."
+    exit 1
+fi
+
+if grep -q $'\t' "$filenamein"; then
+    echo "    ERROR: The file has Tab characters. Space is required, manual intervention needed."
+    exit 1
+fi
+
+if grep -qP '[^\x00-\x7F]' "$filenamein"; then
+    echo "    ERROR: The file has non-ASCII characters. Manual intervention needed."
+    exit 1
+fi
+
+# TODO: multiple authors, cmake copyright
