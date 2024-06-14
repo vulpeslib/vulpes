@@ -29,4 +29,4 @@ builddir="$3"
 
 # run clang
 clang-tidy-18 --config-file=$basedir/.clang-tidy \
- --enable-module-headers-parsing -p $builddir --use-color $filenamein
+    --enable-module-headers-parsing -p $builddir --use-color $filenamein

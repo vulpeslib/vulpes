@@ -111,5 +111,3 @@ if grep -qP '[^\x00-\x7F]' "$filenamein"; then
     echo "    ERROR: The file has non-ASCII characters. Manual intervention needed."
     exit 1
 fi
-
-# TODO: multiple authors, cmake copyright

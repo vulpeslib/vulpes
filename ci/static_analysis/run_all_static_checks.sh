@@ -20,7 +20,7 @@
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-# usage: ./run_all.sh [<vulpes home dir>] [<vulpes build dir>]
+# usage: ./run_all_static_checks.sh [<vulpes home dir>] [<vulpes build dir>]
 
 if [ -z "$1" ]; then
     basedir="/workspaces/vulpes"
@@ -28,14 +28,33 @@ else
     basedir="$1"
 fi
 
-if [ -z "$1" ]; then
+if [ -z "$2" ]; then
     builddir="$basedir"/build
 else
-    builddir="$1"
+    builddir="$2"
 fi
 
-# TODO: check builddir exists and has cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON .
+if [ ! -d "$builddir" ]; then
+    echo "ERROR: Build directory $builddir does not exist"
+    exit 1
+fi
+
+if [ ! -e "$builddir/compile_commands.json" ]; then
+    echo "ERROR: Cannot find compile commands. Make sure to run cmake with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON"
+    exit 1
+fi
 
 $basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
+cppcheck_status=$?
 $basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
+clangtidy_status=$?
 $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
+cpplint_status=$?
+
+if [ $cppcheck_status -eq 0 ] && [ $clangtidy_status -eq 0 ] && [ $cpplint_status -eq 0 ]; then
+    echo "All static checks were successful."
+    exit 0
+else
+    echo "Failed static checks."
+    exit 1
+fi

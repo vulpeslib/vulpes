@@ -26,5 +26,5 @@ basedir="$1"
 build_dir="$2"
 
 python3 $basedir/thirdparty/cpplint/cpplint.py --verbose=0 \
-  --repository=$basedir --recursive --exclude=$basedir/thirdparty \
-  --exclude=$builddir $basedir
+    --repository=$basedir --recursive --exclude=$basedir/thirdparty \
+    --exclude=$builddir $basedir

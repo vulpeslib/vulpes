@@ -20,26 +20,23 @@
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-basedir="/workspaces/vulpes"
+# usage: ./run_clang_tidy.sh <vulpes home dir>
 
-# Define the array of file extensions and directories to search for
-extensions=("cpp" "hpp")
-directories=("vulpes" "test")
+basedir="$1"
+builddir="$2"
 
-# Initialize the find command with the search directories
-find_cmd="find"
-for dir in "${directories[@]}"; do
-    find_cmd+=" $basedir/$dir"
-done
-find_cmd+=" -type f \\( "
+cpp_files=($(find $basedir/vulpes $basedir/test -type f -name "*.hpp" -o -name "*.cpp"))
 
-# Loop through the extensions array to build the name conditions
-for ext in "${extensions[@]}"; do
-    find_cmd+=" -o -name '*.$ext'"
+all_successful=true
+for file in "${cpp_files[@]}"; do
+    ${basedir}/ci/static_analysis/run_clang_tidy_file.sh $file $basedir $builddir
+    if [ $? -ne 0 ]; then
+        all_successful=false
+    fi
 done
 
-# Remove the initial '-o' from the command
-find_cmd=${find_cmd/-o /}
-
-# Add the -exec part to run the script for each file found
-find_cmd="${find_cmd} \\) -exec ${basedir}/ci/static_analysis/run_clang_tidy.sh {} \;"
+if $all_successful; then
+    exit 0
+else
+    exit 1
+fi

@@ -42,8 +42,8 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC vulpes)
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 
 # TODO: add compile flags for Release/Debug
+add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  set(CMAKE_CXX_FLAGS -Wall -Wextra -Wpedantic)
   set(CMAKE_CXX_FLAGS --coverage)
 endif()
 

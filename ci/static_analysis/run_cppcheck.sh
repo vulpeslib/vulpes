@@ -26,8 +26,16 @@ basedir="$1"
 build_dir="$2"
 
 cppcheck --project=$build_dir/compile_commands.json --enable=all \
-  --cppcheck-build-dir=$build_dir --std=c++20 --check-level=exhaustive \
-  -i$basedir/test -i$basedir/thirdparty
+    --cppcheck-build-dir=$build_dir --std=c++20 --check-level=exhaustive \
+    -i$basedir/test -i$basedir/thirdparty
+status_project_run=$?
 
 cppcheck --enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
-  --check-level=exhaustive --suppress=missingIncludeSystem $basedir/vulpes
+    --check-level=exhaustive --suppress=missingIncludeSystem $basedir/vulpes
+status_dry_run=$?
+
+if [ $status_project_run -eq 0 ] && [ $status_dry_run -eq 0 ]; then
+    exit 0
+else
+    exit 1
+fi

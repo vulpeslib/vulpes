@@ -18,8 +18,7 @@
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
-# Author: Franco Dassi <franco.dassi@unimib.it>
-# Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Franco Dassi <franco.dassi@unimib.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 filenamein="$1"
@@ -33,7 +32,6 @@ if [ "$extension" == "cpp" ] || [ "$extension" == "hpp" ]; then
 fi
 
 if [ "$extension" == "sh" ]; then
-    #TODO: add -ci?
     shfmt -w -i 4 ${filenamein}
     exit 0
 fi
