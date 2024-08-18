@@ -1,5 +1,68 @@
-- fix latex documentation
-- polymesher 3D (qhull / voro++)
+# infrastruttura
 - static analysis (cpp lint)
-- style rules
-- polynomials (horner's rule, fraction, gmp)
+  - controllare che le flags abbiano senso
+
+- precommit [https://pre-commit.com/]
+
+- migliorare il CMake
+  - includere Eigen nella compilazione (usato almento per il punto fisico)
+  - inclusione automatica dei files nella cartella vulpes
+  - controllare che GTests scopra automaticamente i nuovi files di testing
+
+# codice
+- creazione classe punto fisico con le Eigen
+
+- quadratura numerica
+  - punti di Gauss-Legendre 1D
+  - prodotti tensore su elemento di riferimento n-D
+  - regola per i simplessi con pesi "hard-coded" fino grado piccolo (~5) e poi una regola generale (che puo' essere o Gauss-Lobatto rimappato o Grundmann-Möller)
+  - quadrature free (vedi anche sotto polinomi & co.)
+
+- polynomials (fraction, gmp)
+  - funzioni per gestire polinomi (es. derivate, divergenze, ...) a livello di coefficienti
+  - gestione con triangolo di tartaglia in dim > 1 (dettagli TBD)
+  - relazione multi-indice <=> indice flat
+  - horner's method per valutazione veloce (estensione 2D/3D?)
+  - check che le quadrature funzionino tramite polinomi
+
+- gestione dell'elemento e della mesh
+  - elementi pieni
+  - punti -> linee -> facce -> elementi
+  - fare mesh di domini eterogenei o multifisica -> mettere flag sugli elementi e bordo
+  - sondaggio su formato di mesh piu` utilizzato: VTK?
+  - da quali librerie vengono fatte le mesh? (open foam, cubit, voro++, cinolib...) quali formati danno in output?
+  - sentire utenti per formati di mesh piu` utilizzati (reiterare la mail)
+
+  - approccio top-down per la mesh: vedere cosa ci serve durante l'assemblaggio e vedere un po' come strutturare la mesh
+  - nella mesh tutte le informazioni su edges, faces e elements
+
+# codice geometria
+- meshatore
+  - cinolib
+  - polymesher 3D (qhull / voro++)
+
+- lettura della mesh, introdurre VTK?
+
+- gestione dell'agglomerazione
+
+
+# codice roadmap
+1. Legendere, Laguerre and Chebychev polynomials coefficients & eval with arbitrary precision
+  - introduction of GMP or MPFR (mods to CMake and submodules)
+
+2. Exact integrals on T1, T2, T3, Q2, Q3 of monomials and polynomials for testing later
+
+3. Gauss quadrature 
+  - GaussLegendre, GaussLobatto
+  - handlers per creare quadratura tensore
+  - `struct QuadratureRule`, `class QuadratureLibrary`
+
+4. Simplex rules:
+  - Grundam-Moller https://github.com/mfem/mfem/blob/master/fem/intrules.cpp#L107
+  - Witherden-Vincent https://doi.org/10.1016/j.camwa.2015.03.017
+  - Xiao-Gimubutas https://doi.org/10.1016/j.camwa.2009.10.027, https://github.com/zgimbutas/triasymq
+  - MFEM https://github.com/mfem/mfem/blob/master/fem/intrules.cpp
+
+5. Quadrature free
+  - test: volume and surface area of complex polyhedron via Wolfram https://reference.wolfram.com/language/ref/PolyhedronData.html https://www.wolframalpha.com/input?i=Dodecahedron+EdgeIndices
+  - test: monomial and polynomials for T2, T3, Q2, Q3

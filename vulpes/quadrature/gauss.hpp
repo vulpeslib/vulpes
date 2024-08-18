@@ -34,7 +34,7 @@ namespace quadrature {
 /**
  * Evaluates the Legendre polynomial of degree n at the given value x.
  * Uses the Bonnet recursion formula.
- * Computations are stable only for $|x| < 1$
+ * Computations are stable only for \f$|x| < 1\f$ 
  *
  * @param x The value at which to evaluate the Legendre polynomial.
  * @param n The degree of the Legendre polynomial.
@@ -59,7 +59,7 @@ T EvaluateLegendre(T x, size_t n) {
  * Evaluate the Legendre polynomial and its derivative at a given point.
  * Uses the Bonnet recursion formula and (1) of
  * https://math.stackexchange.com/a/4751616 Computations are stable only for
- * $|x| < 1$
+ * \f$|x| < 1\f$ 
  *
  * @param x The point at which to evaluate the Legendre polynomial.
  * @param n The degree of the Legendre polynomial.
@@ -91,7 +91,7 @@ std::array<T, 2> EvaluateLegendreDer(T x, size_t n) {
  * Evaluate the second derivative of the Legendre polynomial of degree n at a
  * given point x. Uses the Bonnet recursion formula and (1) of
  * https://math.stackexchange.com/a/4751616 Computations are stable only for
- * $|x| < 1$
+ * \f$|x| < 1\f$
  *
  * @param x The point at which to evaluate the second derivative.
  * @param n The degree of the Legendre polynomial.
