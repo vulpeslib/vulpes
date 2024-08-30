@@ -344,7 +344,7 @@ constexpr T pi() {
   } else {
     if constexpr (std::is_same_v<T, mpf_class>) {
       // these are 1024 digits of pi, should be enough for precitions up to
-      // 4096bits
+      // ~3000bits
       return mpf_class(
           "3."
           "14159265358979323846264338327950288419716939937510582097494459230781"
@@ -387,7 +387,7 @@ constexpr T epsilon(const T& instance = T(0)) {
 }
 
 template <typename T>
-size_t precision(const T &instance) {
+size_t precision(const T& instance) {
   if constexpr (std::is_floating_point_v<T>) {
     return sizeof(T) * 8;
   } else {
@@ -419,8 +419,6 @@ template <typename T>
 QuadratureRule1D<T> GaussLegendreQuadrature(
     size_t n, const std::vector<Polynomial<T>>& legendre_polynomials,
     const std::vector<Polynomial<T>>& legendre_polynomials_der) {
-  assert(legendre_polynomials.size() >= n);
-  assert(legendre_polynomials_der.size() >= n);
   if (n == 0) {
     return {};
   }
@@ -431,6 +429,8 @@ QuadratureRule1D<T> GaussLegendreQuadrature(
     quadrature_rule.nodes[0].weight = T(2);
     return quadrature_rule;
   }
+  assert(legendre_polynomials.size() >= n);
+  assert(legendre_polynomials_der.size() >= n);
   QuadratureRule1D<T> quadrature_rule;
   quadrature_rule.nodes.resize(n);
   for (size_t i = 0; i < n / 2; ++i) {
@@ -438,7 +438,7 @@ QuadratureRule1D<T> GaussLegendreQuadrature(
     T point = std::cos(gmpv::pi<double>() * (i + 0.75) / (n + 0.5));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
-    const auto max_iter = precision(point) / 4;
+    const auto max_iter = gmpv::precision(point) / 4;
     // tolerance on the residual and the step size
     const T epsilon = gmpv::epsilon<T>(point);
     for (int iter = 0; iter < max_iter; ++iter) {
@@ -476,6 +476,119 @@ QuadratureRule1D<T> GaussLegendreQuadrature(
   }
   return quadrature_rule;
 }
+
+template <typename T>
+QuadratureRule1D<T> GaussLobattoQuadrature(
+    size_t n, const std::vector<Polynomial<T>>& legendre_polynomials,
+    const std::vector<Polynomial<T>>& legendre_polynomials_der,
+    const std::vector<Polynomial<T>>& legendre_polynomials_der2) {
+  assert(n > 1 && "Gauss-Lobatto quadrature requires at least 2 points");
+  if (n == 2) {
+    QuadratureRule1D<T> quadrature_rule;
+    quadrature_rule.nodes.resize(2);
+    quadrature_rule.nodes[0].point[0] = T(1);
+    quadrature_rule.nodes[1].point[0] = T(-1);
+    quadrature_rule.nodes[0].weight = T(1);
+    quadrature_rule.nodes[1].weight = T(1);
+    return quadrature_rule;
+  }
+  assert(legendre_polynomials.size() >= n - 1);
+  assert(legendre_polynomials_der.size() >= n - 1);
+  assert(legendre_polynomials_der2.size() >= n - 1);
+  QuadratureRule1D<T> quadrature_rule;
+  quadrature_rule.nodes.resize(n);
+
+  // set the endpoints
+  quadrature_rule.nodes[0].point[0] = T(1);
+  quadrature_rule.nodes.back().point[0] = T(-1);
+  quadrature_rule.nodes[0].weight = T(2) / T(n) / T(n - 1);
+  quadrature_rule.nodes.back().weight = T(2) / T(n) / T(n - 1);
+
+  // set the internal points
+  for (size_t i = 1; i < n / 2; ++i) {
+    // initial approximation, we use doubles since it is only a starting point
+    T point = std::cos(gmpv::pi<double>() * (i + 0.75) / (n + 0.5));
+    // the precision of mpf_class is variable, thus computed at runtime
+    // maximum number of Newton's iterations
+    const auto max_iter = gmpv::precision(point) / 4;
+    // tolerance on the residual and the step size
+    const T epsilon = gmpv::epsilon<T>(point);
+    for (int iter = 0; iter < max_iter; ++iter) {
+      const T leg_der_n_1_p = legendre_polynomials_der[n - 1].evaluate(point);
+      const T leg_der2_n_1_p = legendre_polynomials_der2[n - 1].evaluate(point);
+      // Newton step
+      const T delta = leg_der_n_1_p / leg_der2_n_1_p;
+      point -= delta;
+      // check convergence
+      if ((gmpv::abs(delta) < 2 * epsilon) &&
+          (gmpv::abs(leg_der_n_1_p) < 2 * epsilon)) {
+        break;
+      }
+      if (iter == max_iter - 1) {
+        std::cerr << "WARNING: reached max iterations" << std::endl;
+        assert(
+            false &&
+            "Newton's method did not converge for Gauss-Legendre quadrature");
+      }
+    }
+    // set the quadrature point and its symmetric in [-1, 1]
+    quadrature_rule.nodes[i].point[0] = point;
+    quadrature_rule.nodes[n - i - 1].point[0] = -point;
+    // compute weight and its symmetric in [-1, 1]
+    const T leg_n_1_p = legendre_polynomials[n - 1].evaluate(point);
+    const T weight = T(2) / T(n) / T(n - 1) / (leg_n_1_p * leg_n_1_p);
+    quadrature_rule.nodes[n - i - 1].weight = weight;
+    quadrature_rule.nodes[i].weight = weight;
+  }
+  // handle the middle point if n is odd (x = 0)
+  if (n % 2) {
+    const auto leg_n_1_0 = legendre_polynomials[n - 1][0];
+    quadrature_rule.nodes[n / 2].weight =
+        T(2) / T(n) / T(n - 1) / (leg_n_1_0 * leg_n_1_0);
+  }
+  return quadrature_rule;
+}
+
+template <typename T, size_t N>
+QuadratureRule<T, N> make_tensor_quadrature(const QuadratureRule1D<T>& rule1d) {
+  static_assert(N > 1, "Tensor quadrature is only defined for N > 1");
+  QuadratureRule<T, N> rule;
+  const size_t size_1d = rule1d.nodes.size();
+  const size_t size_nd = gmpv::upow(size_1d, N);
+  rule.nodes.resize(size_nd);
+  for(size_t idx = 0; idx < size_nd; ++idx) {
+    std::array<size_t, N> base_digit;
+    rule.nodes[idx].weight = T(1);
+    // this is like writing idx in [base](https://en.wikipedia.org/wiki/Radix) size_1d
+    for (size_t d = 0; d < N; ++d) {
+      size_t digit = idx % size_1d;
+      idx /= size_1d;
+      rule.nodes[idx].weight *= rule1d.nodes[digit].weight;
+      rule.nodes[idx].point[d] = rule1d.nodes[digit].point[0];
+    }
+  }
+  return rule;
+}
+
+template <typename T>
+class QuadratureLibrary {
+
+  // 1d quadrature rules
+  static std::vector<QuadratureRule<T, 1>> m_gauss_legendre_rules;
+  static std::vector<QuadratureRule<T, 1>> m_gauss_lobatto_rules;
+  // 2d quadrature rules
+  static std::vector<QuadratureRule<T, 2>> m_gauss_legendre_rules_2d;
+  static std::vector<QuadratureRule<T, 2>> m_gauss_lobatto_rules_2d;
+  static std::vector<QuadratureRule<T, 2>> m_grundamm_moller_2d;
+  static std::vector<QuadratureRule<T, 2>> m_witherden_vincent_2d;
+  static std::vector<QuadratureRule<T, 2>> m_xiao_gimubutas_2d;
+  // 3d quadrature rules
+  static std::vector<QuadratureRule<T, 3>> m_gauss_legendre_rules_3d;
+  static std::vector<QuadratureRule<T, 3>> m_gauss_lobatto_rules_3d;
+  static std::vector<QuadratureRule<T, 3>> m_grundamm_moller_3d;
+  static std::vector<QuadratureRule<T, 3>> m_witherden_vincent_3d;
+  static std::vector<QuadratureRule<T, 3>> m_xiao_gimubutas_3d;
+};
 
 // Test the Polynomial class
 int main() {
@@ -517,9 +630,12 @@ int main() {
   mpf_set_default_prec(512);
   std::vector<Polynomial<mpf_class>> legendre_polynomials_f;
   std::vector<Polynomial<mpf_class>> legendre_polynomials_der_f;
+  std::vector<Polynomial<mpf_class>> legendre_polynomials_der2_f;
   for (const auto& poly : legendre_polynomials) {
     legendre_polynomials_f.push_back(poly.to<mpf_class>());
     legendre_polynomials_der_f.push_back(poly.derivative().to<mpf_class>());
+    legendre_polynomials_der2_f.push_back(
+        poly.derivative().derivative().to<mpf_class>());
     std::cout << "Pmpf: " << legendre_polynomials_f.back() << std::endl;
   }
 
@@ -550,6 +666,24 @@ int main() {
     }
     std::cout << "===============" << std::endl;
     std::cout << "===============" << std::endl;
+  }
+
+  for (size_t N = 3; N < 7; ++N) {
+    const QuadratureRule1D<mpf_class> quadrature_rule = GaussLobattoQuadrature(
+        N, legendre_polynomials_f, legendre_polynomials_der_f,
+        legendre_polynomials_der2_f);
+    // print the quadrature rule
+    for (const auto& node : quadrature_rule.nodes) {
+      std::cout << "Point: " << node.point[0] << " Weight: " << node.weight
+                << std::endl;
+      std::cout << "Point: " << node.point[0].get_d()
+                << " Weight: " << node.weight.get_d() << std::endl;
+      std::cout << "--------------------------------" << std::endl;
+    }
+    std::cout << "===============" << std::endl;
+    std::cout << "===============" << std::endl;
+
+    make_tensor_quadrature<mpf_class, 2>(quadrature_rule);
   }
 
   return 0;
