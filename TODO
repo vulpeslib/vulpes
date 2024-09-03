@@ -10,6 +10,8 @@
   - controllare che GTests scopra automaticamente i nuovi files di testing
 
 # codice
+- documentazione
+
 - creazione classe punto fisico con le Eigen
 
 - quadratura numerica

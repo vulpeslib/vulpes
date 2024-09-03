@@ -366,7 +366,7 @@ constexpr T pi() {
     } else {
       // please if you need pi for mpq_class think again
       // probably you are doing something wrong
-      static_assert(false, "pi() is not implemented for this type");
+      static_assert(!sizeof(T), "pi() is not implemented for this type");
     }
   }
 }
@@ -381,7 +381,7 @@ constexpr T epsilon(const T& instance = T(0)) {
       // very rough approximation, see https://stackoverflow.com/q/36334104
       return upow(mpf_class("1.0e-1"), precision / 4);
     } else {
-      static_assert(false, "epsilon() is not implemented for this type");
+      static_assert(!sizeof(T), "epsilon() is not implemented for this type");
     }
   }
 }
@@ -394,7 +394,7 @@ size_t precision(const T& instance) {
     if constexpr (std::is_same_v<T, mpf_class>) {
       return instance.get_prec();
     } else {
-      static_assert(false, "precision() is not implemented for this type");
+      static_assert(!sizeof(T), "precision() is not implemented for this type");
     }
   }
 }
@@ -556,10 +556,11 @@ QuadratureRule<T, N> make_tensor_quadrature(const QuadratureRule1D<T>& rule1d) {
   const size_t size_1d = rule1d.nodes.size();
   const size_t size_nd = gmpv::upow(size_1d, N);
   rule.nodes.resize(size_nd);
-  for(size_t idx = 0; idx < size_nd; ++idx) {
+  for(size_t i = 0; i < size_nd; ++i) {
     std::array<size_t, N> base_digit;
-    rule.nodes[idx].weight = T(1);
-    // this is like writing idx in [base](https://en.wikipedia.org/wiki/Radix) size_1d
+    rule.nodes[i].weight = T(1);
+    // this is like writing `i` in [base](https://en.wikipedia.org/wiki/Radix) size_1d
+    size_t idx = i;
     for (size_t d = 0; d < N; ++d) {
       size_t digit = idx % size_1d;
       idx /= size_1d;

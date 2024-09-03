@@ -6,6 +6,7 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y clang-tidy-18 clang-format-18 \
     && apt-get install -y openmpi-bin libopenmpi-dev libopenblas-dev \
     && apt-get install -y libhypre-dev petsc-dev \
+    && apt-get install -y libgmp-dev\
     && apt-get install -y cppcheck \
     && apt-get install -y doxygen pdf2svg graphviz \
     && apt-get install -y xsltproc \

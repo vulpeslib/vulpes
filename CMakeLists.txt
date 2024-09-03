@@ -33,18 +33,44 @@ project(
   HOMEPAGE_URL "https://github.com/vulpeslib/vulpes"
   LANGUAGES CXX)
 
+# Specify the directory where CMake should look for custom modules
+set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
+
+# Set standards and flags
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+if(CMAKE_BUILD_TYPE STREQUAL "")
+    message("CMAKE_BUILD_TYPE Not specified, defaulting to Debug")
+    set(CMAKE_BUILD_TYPE "Debug")
+endif()
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+
+# Find the GMP library
+find_package(GMP REQUIRED)
+
 # the most basic library
-add_library(${CMAKE_PROJECT_NAME} SHARED vulpes/quadrature/gauss.hpp)
-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC vulpes)
+file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
+file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
+# build the include dirs
+set(VULPES_INCLUDE_DIRS)
+foreach(FILE_PATH IN LISTS VULPES_HEADERS)
+    get_filename_component(DIR "${FILE_PATH}" DIRECTORY)
+    list(APPEND VULPES_INCLUDE_DIRS "${DIR}")
+endforeach()
+list(REMOVE_DUPLICATES VULPES_INCLUDE_DIRS)
+message("includes: ${VULPES_INCLUDE_DIRS}")
+
+add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
+target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP)
 
 # TODO: add compile flags for Release/Debug
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  set(CMAKE_CXX_FLAGS --coverage)
+  add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address)
+  add_link_options(-lgcov --coverage -fsanitize=address)
 endif()
 
 # add GTest
@@ -54,9 +80,10 @@ include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 
 # discover tests
 set(CMAKE_TESTS_TARGET vulpes_tests)
-add_executable(${CMAKE_TESTS_TARGET} test/quadrature/test_gauss.cpp)
+file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
+add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
 target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(${CMAKE_TESTS_TARGET} gtest gtest_main
-                      ${CMAKE_PROJECT_NAME})
+                      ${CMAKE_PROJECT_NAME} GMP::GMP)
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})

@@ -179,8 +179,28 @@ template <typename T, typename U>     // ALLOWED: ordinary syntax is much more v
 auto add(T t, U u) -> decltype(t + u);
 ```
 
+## The `auto` keyword
+`auto` is a powerfull keyword as it allows to write generic code, especially when combined with templates. However, try to use it carefully, in particular bad thing can happen with template expression if the expression is not evaluated into a concrete type. E.g.
+```cpp
+Eigen::VectorXd someV(){
+  Eigen::VectorXd a(3);
+  a(1)=1.2;
+  a(2)=2.3;
+  a(0)=3.2;
+  return a;
+}
+
+int main(){
+  auto c=2.*someV();
+  std::cout<<c;
+  return 0;
+}
+```
+does not produce an output since `c` is an expression.
+For this reason try to **avoid using `auto`** if you know the type of the result.
+
 ## Exceptions
-We do not use C++ exceptions. It pollutes the control flow.
+We avoid C++ exceptions as much as possible. It pollutes the control flow.
 
 ## Casting
 Use C++-style casts like `static_cast<float>(double_value)`, or brace initialization for conversion of arithmetic types like `int64_t y = int64_t{1} << 42`. Do not use cast formats like `(int)x` unless the cast is to `void`. You may use cast formats like `T(x)` only when `T` is a class type.

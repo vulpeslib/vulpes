@@ -23,8 +23,10 @@
 # usage: ./run_cpplint.sh <vulpes home dir> <vulpes build dir>
 
 basedir="$1"
-build_dir="$2"
+builddir="$2"
 
-python3 $basedir/thirdparty/cpplint/cpplint.py --verbose=0 \
+python3 $basedir/thirdparty/cpplint/cpplint.py \
+    --verbose=0 \
+    --filter=-whitespace/indent_namespace \
     --repository=$basedir --recursive --exclude=$basedir/thirdparty \
     --exclude=$builddir $basedir

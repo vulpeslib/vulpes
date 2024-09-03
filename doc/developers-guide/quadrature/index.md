@@ -1,22 +1,26 @@
 # Numerical Quadrature
 
-## n-dimensional Hexahedra
+## Quadrature-free
+TODO
+
+## n-dimensional hexahedra
 
 - Quadrature on reference element $[-1, 1]^n$.
-- Tensor product of Gauss-Legendre or Gauss-Lobatto.
+- Tensor product of [Gauss-Legendre](https://en.wikipedia.org/wiki/Gauss%E2%80%93Legendre_quadrature) or [Gauss-Lobatto](https://en.wikipedia.org/wiki/Gaussian_quadrature#Gauss%E2%80%93Lobatto_rules).
 - Can exploit the vectorization trick in matrix-free to minimize computations:
 $$\text{vec}(AXB) = (B^\top \otimes A)\text{vec}(X)$$
 
 ### Computations of the points and weights
-- The coefficient of the polynomials are computed **exactly** by using `mpq_class` (a class that represent a fraction in arbitrary precision implemented in [GNU GMP](https://gmplib.org/))
+- The coefficient of the polynomials are computed **exactly** by using `mpq_class` (a class that represent a fraction in arbitrary precision implemented in [GNU GMP](https://gmplib.org/)) using the recursive formula of [Legendre polynomials](https://en.wikipedia.org/wiki/Legendre_polynomials) (Bonnet’s recursion formula) 
 - Evaluation of the polynomials is done using the `mpf_class` to handle floating point in arbitrary precision (**WARNING:** precision must be set manually, by default it has few bits)
 - Nodes and points are computed using Newton's iterations
 
-## n-dimensional Simplex
+## n-dimensional simplex
+We employ the following strategy:
 - Tabulated literature quadrature rules for low order. 
 - General rules for high-order.
 
-The tradeoff is that literature quadrature have less quadrature points, thus are cheaper.
+The tradeoff is that literature quadrature have less quadrature points, thus are cheaper, but (by nature) less general.
 
 ### Tabulated
 The quality of the formulae is distinguished upon two characteristics:
@@ -26,35 +30,40 @@ The quality of the formulae is distinguished upon two characteristics:
 We focus on **PI** rule, which are the one that have both properties. They may require more points and thus are more costly but they are more stable.
 
 #### A note on the storage
-
 - Different sources consider different reference triangles, thus a tranformation may be needed.
 - To diminish the file size, symmetries may be exploited.
 - To maintain maximum accuracy in case of change of precision (e.g. `float64_t` to `float128_t`), the literal suffix of the quadrature points should be changed or you should store them as strings (`const char *` to avoid dynamic allocation)
 
 #### Triangle
-At the following link may find a [review](https://www.math.unipd.it/~alvise/SETS_CUBATURE_TRIANGLE/rules_triangle.html) of the quadrature rules.
+At the following links you may find a review of the quadrature rules
+- [Alvise Sommariva web page](http://web.archive.org/web/20240415021756/https://www.math.unipd.it/~alvise/SETS_CUBATURE_TRIANGLE/rules_triangle.html)
+- [quad-py legacy](https://github.com/MatteoCaldana/legacy-quadpy)
+
+We mainly use the Witherden-Vincent rules due to their high numerical precision. 
 
 ##### Witherden Vincent
-- High accuracy (tested for 38 digits)
-- PI
-- Lacks a formula for degree 4
-- Is our main source
+Values are computed using [Polyquad](https://github.com/MatteoCaldana/Polyquad).
+Tables are available as supplementary data to the paper [link](https://ars.els-cdn.com/content/image/1-s2.0-S0898122115001224-mmc1.zip).
+All the rules are PI.
 
-*F.D: Witherden, P.E. Vincent. the identification of symmetric quadrature rules for finite element methods". Computers and Mathematics with Applications 69 (2015) 1232-1241.*
+We tested them with all the monomials, they are accurate up to 38 digits.
 
-##### Papanicolopulos 
+*F.D: Witherden, P.E. Vincent. the identification of symmetric quadrature rules for finite element methods". Computers and Mathematics with Applications 69 (2015) 1232-1241. [DOI](https://doi.org/10.1016/j.camwa.2015.03.017)*
 
+##### Hillion
+Since the Witherden-Vincent rules lack a formula of order three, for this specific case we use the (internal) Hillion rule. To ensure the best accuracy we apply few iterations of gradient descent in arbitrary precision to the rule (the loss function is the error on the integrations of the monomials, symmetry of the formula is preserved).
 
-- ZHANG CUI LIU (2009):
-- XIAO GIMBUTAS (2010):
-- 
+*P. Hillion, "Numerical Integration on a Triangle", International Journal for Numerical Methods in Engineering, Vol. 11, (1977), pp.797-815.*
 
 #### Tetrahedron
+TODO
 
 
+### General integration in the n-dimensional simplex
+For the generic n-dimensional Simplex we adopt the Grundamm-Moller formula. Used also in [MFEM](https://github.com/mfem/mfem/blob/master/fem/intrules.hpp).
 
-### General
+*A. Grundmann, H. M. Möller, "Invariant integration formulas for the n-simplex by combinatorial methods", SIAM J. Numer. Anal. 15, 282-290 (1978), [DOI 10.1137/0715019](https://doi.org/10.1137/0715019).*
 
-- Grundamm-Moller
-- https://github.com/eschnett/SimplexQuad.jl
-- Silvester
+Other options (not implemented) include the mapping of the Gauss formula on the triangle by means of the Duffy transformation (which is sub-optimal) or the Silvester formula.
+
+*Silvester, P. "Symmetric quadrature formulae for simplexes." Mathematics of Computation 24.109 (1970): 95-100, [DOI 10.1090/S0025-5718-1970-0258283-6]( https://doi.org/10.1090/S0025-5718-1970-0258283-6).*

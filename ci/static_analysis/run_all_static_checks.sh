@@ -11,7 +11,7 @@
 ##
 ## Vulpes is distributed in the hope that it will be useful,
 ## but WITHOUT ANY WARRANTY; without even the implied warranty of
-## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 ## General Public License for more details.
 ##
 ## You should have received a copy of the GNU General Public License
@@ -44,12 +44,23 @@ if [ ! -e "$builddir/compile_commands.json" ]; then
     exit 1
 fi
 
+echo "Running: cppcheck"
 $basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
 cppcheck_status=$?
+echo "Final status: ${cppcheck_status}"
+echo "##############################################################"
+
+echo "Running: clang-tidy"
 $basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
 clangtidy_status=$?
+echo "Final status: ${clangtidy_status}"
+echo "##############################################################"
+
+echo "Running: cpplint"
 $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
 cpplint_status=$?
+echo "Final status: ${cpplint_status}"
+echo "##############################################################"
 
 if [ $cppcheck_status -eq 0 ] && [ $clangtidy_status -eq 0 ] && [ $cpplint_status -eq 0 ]; then
     echo "All static checks were successful."

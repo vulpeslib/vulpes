@@ -6,6 +6,7 @@
 4. Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
 5. Should be promped to enter the `.devcontaier` when opening the `vulpes` folder
 
+Every time you install a kernel update you may need to restart your pc to use this setup.
 
 # Workflows
 We employ GitHub workflows to check code quality and automate tasks.

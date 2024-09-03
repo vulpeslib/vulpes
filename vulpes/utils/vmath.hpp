@@ -1,0 +1,292 @@
+// ------------------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ------------------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_UTILS_VMATH_HPP_
+#define VULPES_UTILS_VMATH_HPP_
+
+#include <gmpxx.h>
+
+#include <cstddef>
+#include <limits>
+#include <type_traits>
+
+namespace vulpes {
+namespace vmath {
+
+/**
+ * @brief Type trait to check if a type is one of the GNU Multiple Precision
+ * (GMP) classes (mpf_class, mpq_class, or mpz_class).
+ *
+ * @tparam T The type to check.
+ *
+ * This struct derives from `std::integral_constant<bool, ...>` and has a static
+ * member `value` which is true if `T` is one of the GMP classes, otherwise
+ * false.
+ */
+template <typename T>
+struct is_gnump
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_same_v<T, mpq_class> ||
+                                       std::is_same_v<T, mpz_class>> {};
+
+/**
+ * @brief Type trait to check if a type is either a GMP class or a built-in
+ * arithmetic type.
+ *
+ * @tparam T The type to check.
+ *
+ * This struct derives from `std::integral_constant<bool, ...>` and has a static
+ * member `value` which is true if `T` is either a GMP class or a built-in
+ * arithmetic type, otherwise false.
+ */
+template <typename T>
+struct is_pseudoaritmetic
+    : std::integral_constant<bool,
+                             is_gnump<T>::value || std::is_arithmetic_v<T>> {};
+
+/**
+ * @brief Type trait to check if a type is either the GMP floating-point class
+ * (mpf_class) or a built-in floating-point type.
+ *
+ * @tparam T The type to check.
+ *
+ * This struct derives from `std::integral_constant<bool, ...>` and has a static
+ * member `value` which is true if `T` is either `mpf_class` or a built-in
+ * floating-point type, otherwise false.
+ */
+template <typename T>
+struct is_pseudofloating
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_floating_point_v<T>> {};
+
+/**
+ * @brief Computes the unsigned power of a number.
+ *
+ * @tparam U The type of the base and result.
+ * @tparam V The type of the exponent (must be an unsigned integral type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param base The base value to be raised to the power.
+ * @param exp The exponent value.
+ * @param result The initial value of the result (default is 1).
+ * @return The computed power `base^exp`.
+ *
+ * This function computes `base^exp` using exponentiation by squaring, which is
+ * efficient for large exponents. The type `U` must support multiplication and
+ * assignment operations. The type `V` must be an unsigned integral type.
+ */
+template <
+    typename U, typename V,
+    typename = std::enable_if_t<std::is_unsigned_v<V> && std::is_integral_v<V>>>
+inline U upow(U base, V exp, U result = U(1)) {
+  while (exp > 0) {
+    if (exp & 1) {
+      result *= base;
+    }
+    base *= base;
+    exp >>= 1;
+  }
+  return result;
+}
+
+/**
+ * @brief Computes the signed power of a number.
+ *
+ * @tparam U The type of the base and result.
+ * @tparam V The type of the exponent (must be a signed integral type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param base The base value to be raised to the power.
+ * @param exp The exponent value.
+ * @return The computed power `base^exp`. If `exp` is negative, returns
+ * `1/(base^|exp|)`.
+ *
+ * This function computes `base^exp` using exponentiation by squaring, and
+ * handles negative exponents by inverting the base. The type `U` must support
+ * multiplication, division, and assignment operations. The type `V` must be a
+ * signed integral type.
+ */
+template <
+    typename U, typename V,
+    typename = std::enable_if_t<std::is_signed_v<V> && std::is_integral_v<V>>>
+inline U ipow(U base, V exp) {
+  if (exp < 0) {
+    exp = -exp;
+    base = U(1) / base;
+  }
+  static_assert(sizeof(V) <= sizeof(std::size_t));
+  // TODO: one extra copy of `base`, can compiler optimize it?
+  // if `sizeof(U)` is less than a word of memory should not matter
+  return upow(base, static_cast<std::size_t>(exp));
+}
+
+/**
+ * @brief Computes the absolute value of a number.
+ *
+ * @tparam T The type of the input value.
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param value The input value whose absolute value is to be computed.
+ * @return The absolute value of `value`.
+ *
+ * This function computes the absolute value of `value`. If `T` is a built-in
+ * arithmetic type, it uses `std::abs`. If `T` is a GMP class, it uses the GMP
+ * library's `abs` function.
+ */
+template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
+inline T abs(const T& value) {
+  if constexpr (std::is_arithmetic_v<T>) {
+    return std::abs(value);
+  } else {
+    return ::abs(value);
+  }
+}
+
+/**
+ * @brief Returns the value of pi.
+ *
+ * @tparam T The type of the return value (must be a floating-point or GMP
+ * floating-point type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @return The value of pi.
+ *
+ * This function returns the value of pi. If `T` is a built-in floating-point
+ * type, it uses the value from `<numbers>` (if available) or `M_PI`. If `T` is
+ * `mpf_class`, it returns a 1024-digit approximation of pi.
+ */
+template <typename T, typename = std::enable_if_t<is_pseudofloating<T>::value>>
+inline constexpr T pi() {
+  if constexpr (std::is_floating_point_v<T>) {
+#ifdef __cpp_lib_math_constants
+    return std::numbers::pi_v<T>;
+#else
+    return M_PI;
+#endif
+  } else {
+    // these are 1024 digits of pi, should be enough for precitions up to
+    // ~3000bits
+    return mpf_class(
+        "3."
+        "14159265358979323846264338327950288419716939937510582097494459230781"
+        "64062862089986280348253421170679821480865132823066470938446095505822"
+        "31725359408128481117450284102701938521105559644622948954930381964428"
+        "81097566593344612847564823378678316527120190914564856692346034861045"
+        "43266482133936072602491412737245870066063155881748815209209628292540"
+        "91715364367892590360011330530548820466521384146951941511609433057270"
+        "36575959195309218611738193261179310511854807446237996274956735188575"
+        "27248912279381830119491298336733624406566430860213949463952247371907"
+        "02179860943702770539217176293176752384674818467669405132000568127145"
+        "26356082778577134275778960917363717872146844090122495343014654958537"
+        "10507922796892589235420199561121290219608640344181598136297747713099"
+        "60518707211349999998372978049951059731732816096318595024459455346908"
+        "30264252230825334468503526193118817101000313783875288658753320838142"
+        "06171776691473035982534904287554687311595628638823537875937519577818"
+        "57780532171226806613001927876611195909216420198938095257201065485863"
+        "2");
+  }
+}
+
+/**
+ * @brief Returns the machine epsilon for floating-point types or a rough
+ * approximation for GMP types.
+ *
+ * @tparam T The type of the input value (must be a floating-point or GMP
+ * floating-point type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param instance An optional instance of `T` used to determine precision
+ * (default is 0).
+ * @return The machine epsilon for floating-point types or a rough approximation
+ * for GMP types.
+ *
+ * This function returns the machine epsilon for floating-point types, which is
+ * the difference between 1 and the smallest value greater than 1 that is
+ * representable by the floating-point type. For GMP types, it returns a rough
+ * approximation of the precision.
+ */
+template <typename T, typename = std::enable_if_t<is_pseudofloating<T>::value>>
+inline constexpr T epsilon(const T& instance = T(0)) {
+  if constexpr (std::is_floating_point_v<T>) {
+    return std::numeric_limits<T>::epsilon();
+  } else {
+    const auto precision = instance.get_prec();
+    // very rough approximation, see https://stackoverflow.com/q/36334104
+    return upow(mpf_class("1.0e-1"), precision / 4);
+  }
+}
+
+/**
+ * @brief Returns the precision of the input value in bits.
+ *
+ * @tparam T The type of the input value (must be a floating-point or GMP
+ * floating-point type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param instance The input value whose precision is to be determined.
+ * @return The precision of the input value in bits.
+ *
+ * This function returns the precision of the input value. For floating-point
+ * types, it returns the size of the type in bits. For GMP types, it returns the
+ * precision as set in the GMP instance.
+ */
+template <typename T, typename = std::enable_if_t<is_pseudofloating<T>::value>>
+inline std::size_t precision(const T& instance) {
+  if constexpr (std::is_floating_point_v<T>) {
+    constexpr std::size_t BITS_IN_BYTE = 8UL;
+    return sizeof(T) * BITS_IN_BYTE;
+  } else {
+    return instance.get_prec();
+  }
+}
+
+/**
+ * @brief Converts a value of one pseudo-arithmetic type to another.
+ *
+ * @tparam U The type of the input value.
+ * @tparam V The type to which the value is to be converted.
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param src The input value to be converted.
+ * @return The converted value of type `V`.
+ *
+ * This function converts a value of type `U` to type `V`. If both `U` and `V`
+ * are the same type, it returns the input value directly. If both are
+ * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
+ * GMP types, it uses the appropriate GMP constructors or methods.
+ */
+template <typename U, typename V,
+          typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
+                                      is_pseudoaritmetic<V>::value>>
+inline V to(const U& src) {
+  if constexpr (std::is_same_v<U, V>) {
+    return src;
+  } else if constexpr (std::is_arithmetic_v<U> && std::is_arithmetic_v<V>) {
+    return static_cast<V>(src);
+  } else if constexpr (is_gnump<V>::value) {
+    return V(src);
+  } else if constexpr (is_gnump<U>::value && std::is_floating_point_v<V> &&
+                       sizeof(V) <= sizeof(double)) {
+    return static_cast<V>(src.get_d());
+  } else {
+    // dependence on typename is needed to have a well-formed expression
+    static_assert(!sizeof(U), "Not implemented error");
+  }
+}
+
+}  // namespace vmath
+}  // namespace vulpes
+
+#endif  // VULPES_UTILS_VMATH_HPP_
