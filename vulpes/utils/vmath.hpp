@@ -286,6 +286,25 @@ inline V to(const U& src) {
   }
 }
 
+/**
+ * @brief Computes the factorial of a pseudo-arithmetic number iteratively.
+ *
+ * @tparam T The type of the input value.
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param n The input value .
+ * @return The factorial of n.
+ *
+ */
+template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
+T factorial(T n) {
+  T result = T(1);
+  while(n > 1) {
+    result *= n;
+    n -= T(1);
+  }
+  return result;
+}
+
 }  // namespace vmath
 }  // namespace vulpes
 

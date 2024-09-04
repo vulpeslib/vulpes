@@ -23,6 +23,8 @@
 #include <gmpxx.h>
 #include <gtest/gtest.h>
 
+#include <cmath>
+
 #include "vulpes/polynomials/polynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -30,6 +32,102 @@
 
 namespace vulpes {
 namespace qrule {
+
+TEST(QRuleTest, GaussLegendreRefvalTest) {
+  {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(1, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 2.0);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 0.0);
+  }
+  {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(2, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1. / std::sqrt(3.));
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], -1. / std::sqrt(3.));
+  }
+  {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(3, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 5.0 / 9.0);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 8.0 / 9.0);
+    ASSERT_DOUBLE_EQ(nodes[2].weight, 5.0 / 9.0);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 5.));
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], 0.0);
+    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 5.));
+  }
+  {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(4, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    const double k_2_7sqrt_6_5 = (2.0 / 7.0) * std::sqrt(6.0 / 5.0);
+    ASSERT_DOUBLE_EQ(nodes[0].weight, (18. - std::sqrt(30)) / 36.);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, (18. + std::sqrt(30)) / 36.);
+    ASSERT_DOUBLE_EQ(nodes[2].weight, (18. + std::sqrt(30)) / 36.);
+    ASSERT_DOUBLE_EQ(nodes[3].weight, (18. - std::sqrt(30)) / 36.);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 7. + k_2_7sqrt_6_5));
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7. - k_2_7sqrt_6_5));
+    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 7. - k_2_7sqrt_6_5));
+    ASSERT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7. + k_2_7sqrt_6_5));
+  }
+}
+
+TEST(QRuleTest, GaussLobattoRefvalTest) {
+  {
+    const auto qrule_mpf = gmpGaussLobattoQuadrature(2, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.0);
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], -1.0);
+  }
+  {
+    const auto qrule_mpf = gmpGaussLobattoQuadrature(3, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 3.);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 4. / 3.);
+    ASSERT_DOUBLE_EQ(nodes[2].weight, 1. / 3.);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], 0.0);
+    ASSERT_DOUBLE_EQ(nodes[2].point[0], -1.);
+  }
+  {
+    const auto qrule_mpf = gmpGaussLobattoQuadrature(4, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 6.);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 5. / 6.);
+    ASSERT_DOUBLE_EQ(nodes[2].weight, 5. / 6.);
+    ASSERT_DOUBLE_EQ(nodes[3].weight, 1. / 6.);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(1. / 5.));
+    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(1. / 5.));
+    ASSERT_DOUBLE_EQ(nodes[3].point[0], -1.);
+  }
+  {
+    const auto qrule_mpf = gmpGaussLobattoQuadrature(5, 128);
+    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto &nodes = qrule_d.nodes;
+    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 10.);
+    ASSERT_DOUBLE_EQ(nodes[1].weight, 49. / 90.);
+    ASSERT_DOUBLE_EQ(nodes[2].weight, 32. / 45.);
+    ASSERT_DOUBLE_EQ(nodes[3].weight, 49. / 90.);
+    ASSERT_DOUBLE_EQ(nodes[4].weight, 1. / 10.);
+    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7.));
+    ASSERT_DOUBLE_EQ(nodes[2].point[0], 0.0);
+    ASSERT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7.));
+    ASSERT_DOUBLE_EQ(nodes[4].point[0], -1.);
+  }
+}
+
 TEST(QRuleTest, GaussLegendreTest) {
   using namespace polynomial;
   constexpr std::size_t max_deg = 9;
@@ -80,7 +178,7 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
       }
 
       ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
-                  mpf_class("1e-64"));
+                  vmath::epsilon(integral));
     }
   }
 }
@@ -114,7 +212,7 @@ TEST(QRuleTest, GaussLobattoTest) {
 TEST(QRuleTest, GaussLobattoGMPTest) {
   using namespace polynomial;
   constexpr std::size_t max_deg = 16;
-  constexpr std::size_t precision = 256;
+  constexpr std::size_t precision = 512;
   mpf_set_default_prec(precision);
 
   for (std::size_t qdeg = 2; qdeg < max_deg; ++qdeg) {
@@ -132,12 +230,8 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       for (const auto &node : qrule_mpf.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
-      std::cout << pdeg << " " << qdeg << " ";
-      std::cout << exact_integral << " " << integral << " "
-                << vmath::abs(mpf_class(exact_integral - integral))
-                << std::endl;
       ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
-                  mpf_class("1e-64"));
+                  vmath::epsilon(integral));
     }
   }
 }

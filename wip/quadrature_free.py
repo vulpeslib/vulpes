@@ -130,6 +130,10 @@ tetra_2 = VolumeEntity(
     [(10, 10, 10), (11, 10, 10), (10, 11, 10), (10, 10, 11)],
     [(0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3)]
 )
+tetra_3 = VolumeEntity(
+    [(-1, -1, -1), (1, -1, -1), (-1, 1, -1), (-1, -1, 1)],
+    [(0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3)]
+)
 hexa_1 = VolumeEntity(
     [
      (0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1), 
@@ -144,9 +148,10 @@ hexa_1 = VolumeEntity(
 
 t0 = time.time()
 I = {}
-compute_integrals(hexa_1, 4, I)
+compute_integrals(tetra_3, 4, I)
 dt = time.time() - t0
 print("Elapsed: ", dt)
+print(I)
 
 
 

@@ -35,18 +35,21 @@ namespace monomial {
  * @brief Computes the 2D monomial exponents for a given linear index.
  *
  * @tparam T The integral type used for the return array elements.
- * @tparam Dummy A dummy template parameter used for SFINAE (Substitution Failure 
- * Is Not An Error).
- * @param n The linear index for which the 2D monomial exponents are to be computed.
- * @return A `std::array<T, 2>` containing the monomial exponents \f$(i, j)\f$ 
+ * @tparam Dummy A dummy template parameter used for SFINAE (Substitution
+ * Failure Is Not An Error).
+ * @param n The linear index for which the 2D monomial exponents are to be
+ * computed.
+ * @return A `std::array<T, 2>` containing the monomial exponents \f$(i, j)\f$
  * corresponding to the input index \f$n\f$.
  *
- * This function calculates the exponents \f$i\f$ and \f$j\f$ for the monomial 
- * \f$x^i y^j\f$ that corresponds to the linear index \f$n\f$ in a 2D monomial 
- * ordering scheme. The function assumes the index \f$n\f$ is non-negative and 
- * within the range where the floating-point precision of `float` is sufficient 
- * to handle the calculations. It uses a quadratic formula to determine the level 
- * of the monomial and then computes the specific exponents within that level.
+ * This function calculates the exponents \f$i\f$ and \f$j\f$ for the monomial
+ * \f$x^i y^j\f$ that corresponds to the linear index \f$n\f$ in a 2D monomial
+ * ordering scheme. The function assumes the index \f$n\f$ is non-negative and
+ * within the range where the floating-point precision of `float` is sufficient
+ * to handle the calculations. It uses a quadratic formula to determine the
+ * level of the monomial and then computes the specific exponents within that
+ * level. The triangle up to the \f$s\f$-th level contains \f$s(s+1)/2\f$
+ * elements
  *
  * ### Example
  * - For \f$n = 0\f$, the result will be \f$(0, 0)\f$.
@@ -80,19 +83,21 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
  * @brief Computes the 3D monomial exponents for a given linear index.
  *
  * @tparam T The integral type used for the return array elements.
- * @tparam Dummy A dummy template parameter used for SFINAE (Substitution Failure 
- * Is Not An Error).
- * @param n The linear index for which the 3D monomial exponents are to be computed.
- * @return A `std::array<T, 3>` containing the monomial exponents \f$(i, j, k)\f$ 
- * corresponding to the input index \f$n\f$.
+ * @tparam Dummy A dummy template parameter used for SFINAE (Substitution
+ * Failure Is Not An Error).
+ * @param n The linear index for which the 3D monomial exponents are to be
+ * computed.
+ * @return A `std::array<T, 3>` containing the monomial exponents \f$(i, j,
+ * k)\f$ corresponding to the input index \f$n\f$.
  *
- * This function calculates the exponents \f$i\f$, \f$j\f$, and \f$k\f$ for the 
- * monomial \f$x^i y^j z^k\f$ that corresponds to the linear index \f$n\f$ in a 
- * 3D monomial ordering scheme. The function handles the case when \f$n = 0\f$ 
- * by returning \f$(0, 0, 0)\f$, and for \f$n > 0\f$, it uses a cubic root 
- * approximation and Newton's method to determine the pyramid level. The specific 
- * exponents within that level are then computed using the `getMonomial2D` 
- * function for the residual index.
+ * This function calculates the exponents \f$i\f$, \f$j\f$, and \f$k\f$ for the
+ * monomial \f$x^i y^j z^k\f$ that corresponds to the linear index \f$n\f$ in a
+ * 3D monomial ordering scheme. The function handles the case when \f$n = 0\f$
+ * by returning \f$(0, 0, 0)\f$, and for \f$n > 0\f$, it uses a cubic root
+ * approximation and Newton's method to determine the pyramid level. Namely,
+ * the pyramid up to the \f$s\f$-th level contains \f$s(s+1)(s+2)/6\f$ elements
+ * The specific exponents within that level are then computed using the
+ * `getMonomial2D` function for the residual index.
  *
  * ### Example
  * - For \f$n = 0\f$, the result will be \f$(0, 0, 0)\f$.
@@ -103,8 +108,7 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
  */
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 3> getMonomial3D(std::size_t n) {
-  if(n == 0)
-    return {0, 0, 0};
+  if (n == 0) return {0, 0, 0};
   using real_t = float;
   // for ease of changing `real_t`
   constexpr real_t one = 1;

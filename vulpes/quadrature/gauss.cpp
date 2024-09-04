@@ -143,7 +143,8 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
   // set the internal points
   for (size_t i = 1; i < n / 2; ++i) {
     // initial approximation, we use doubles since it is only a starting
-    mpf_class point = std::cos(vmath::pi<double>() * (i + 0.75) / (n + 0.5));
+    mpf_class point = std::cos(vmath::pi<double>() * (4.0 * i + 1.0) /
+                               (4.0 * (n - 1.0) + 1.0));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
     const std::size_t max_iter = precision / 4;
