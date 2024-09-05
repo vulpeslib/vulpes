@@ -170,7 +170,7 @@ class Polynomial {
   /**
    * @brief Evaluates the polynomial at a given point using Horner's method.
    *
-   * Horner's method is used to efficiently evaluate the polynomial of degree 
+   * Horner's method is used to efficiently evaluate the polynomial of degree
    * \( n \) at a given point \( x \). The polynomial:
    * \[
    * P(x) = a_n x^n + a_{n-1} x^{n-1} + \dots + a_1 x + a_0
@@ -186,6 +186,8 @@ class Polynomial {
    * @return The value of the polynomial at the point `x`.
    */
   T evaluate(const T& x) const {
+    if (m_coefficients.size() == 0) return 0;
+    if (m_coefficients.size() == 1) return m_coefficients.back();
     T result = m_coefficients.back();
     for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
       result = result * x + m_coefficients[i];

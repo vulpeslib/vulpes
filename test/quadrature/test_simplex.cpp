@@ -228,7 +228,7 @@ TEST(QRuleTest, GrundammMoeller2DTest) {
     const auto qrule_bary_mpf =
         mpfGrundammMoellerQuadrature<2>(pdeg, precision);
     const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const std::size_t deg = qrule_mpf.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {
@@ -300,7 +300,7 @@ TEST(QRuleTest, GrundammMoeller3DTest) {
     const auto qrule_bary_mpf =
         mpfGrundammMoellerQuadrature<3>(pdeg, precision);
     const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const std::size_t deg = qrule_mpf.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {

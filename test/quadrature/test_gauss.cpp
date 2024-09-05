@@ -36,14 +36,14 @@ namespace qrule {
 TEST(QRuleTest, GaussLegendreRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(1, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 2.0);
     ASSERT_DOUBLE_EQ(nodes[0].point[0], 0.0);
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(2, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
@@ -52,7 +52,7 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(3, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 5.0 / 9.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 8.0 / 9.0);
@@ -63,7 +63,7 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(4, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     const double k_2_7sqrt_6_5 = (2.0 / 7.0) * std::sqrt(6.0 / 5.0);
     ASSERT_DOUBLE_EQ(nodes[0].weight, (18. - std::sqrt(30)) / 36.);
@@ -80,7 +80,7 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
 TEST(QRuleTest, GaussLobattoRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(2, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
@@ -89,7 +89,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(3, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 3.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 4. / 3.);
@@ -100,7 +100,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(4, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 6.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 5. / 6.);
@@ -113,7 +113,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(5, 128);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     const auto &nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 10.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 49. / 90.);
@@ -134,16 +134,18 @@ TEST(QRuleTest, GaussLegendreTest) {
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
 
+  const Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> identity({1});
+
   for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     // GL has exactness degree 2 * qdeg - 1
-    for (std::size_t pdeg = 1; pdeg < (2 * qdeg - 1); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 1); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
-      Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
-      Polynomial<mpq_class> identity({1});
-      Polynomial<mpq_class> test_poly = vmath::upow(poly_x_1, pdeg, identity);
-      double exact_integral = test_poly.integrate(-1, 1).get_d();
+      const Polynomial<mpq_class> test_poly =
+          vmath::upow(poly_x_1, pdeg, identity);
+      const double exact_integral = test_poly.integrate(-1, 1).get_d();
       // gauss quadrature rule
       double integral = 0;
       for (const auto &node : qrule_d.nodes) {
@@ -161,14 +163,15 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
 
+  const Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> identity({1});
+
   for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
     // GL has exactness degree 2 * qdeg - 1
-    for (std::size_t pdeg = 1; pdeg < (2 * qdeg - 1); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 1); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
-      Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
-      Polynomial<mpq_class> identity({1});
-      Polynomial<mpf_class> test_poly =
+      const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
       mpf_class exact_integral = test_poly.integrate(-1, 1);
       // gauss quadrature rule
@@ -189,16 +192,18 @@ TEST(QRuleTest, GaussLobattoTest) {
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
 
+  const Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> identity({1});
+
   for (std::size_t qdeg = 2; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(qdeg, precision);
-    const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_mpf);
     // GLL has exactness degree 2 * qdeg - 3
-    for (std::size_t pdeg = 1; pdeg < (2 * qdeg - 3); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 3); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
-      Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
-      Polynomial<mpq_class> identity({1});
-      Polynomial<mpq_class> test_poly = vmath::upow(poly_x_1, pdeg, identity);
-      double exact_integral = test_poly.integrate(-1, 1).get_d();
+      const Polynomial<mpq_class> test_poly =
+          vmath::upow(poly_x_1, pdeg, identity);
+      const double exact_integral = test_poly.integrate(-1, 1).get_d();
       // gauss quadrature rule
       double integral = 0;
       for (const auto &node : qrule_d.nodes) {
@@ -215,14 +220,15 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
   constexpr std::size_t precision = 512;
   mpf_set_default_prec(precision);
 
+  const Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> identity({1});
+
   for (std::size_t qdeg = 2; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(qdeg, precision);
     // GL has exactness degree 2 * qdeg - 3
-    for (std::size_t pdeg = 1; pdeg < (2 * qdeg - 3); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 3); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
-      Polynomial<mpq_class> poly_x_1({mpq_class(-1, 2), 1});
-      Polynomial<mpq_class> identity({1});
-      Polynomial<mpf_class> test_poly =
+      const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
       mpf_class exact_integral = test_poly.integrate(-1, 1);
       // gauss quadrature rule
@@ -232,6 +238,104 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       }
       ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
                   vmath::epsilon(integral));
+    }
+  }
+}
+
+TEST(QRuleTest, GaussTensor2DTest) {
+  using namespace polynomial;
+  constexpr std::size_t max_deg = 12;
+  constexpr std::size_t precision = 512;
+
+  // we integrate (x - 1/2)^i (y + 1/2)^j as test
+  const Polynomial<mpq_class> poly_xm1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> poly_xp1({mpq_class(1, 2), 1});
+  const Polynomial<mpq_class> identity({1});
+
+  for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
+    const auto qrule_tensor_mpf = buildTensorQuadrature<2>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_tensor_mpf);
+
+    for (std::size_t i = 1; i < (2 * qdeg - 1); ++i) {
+      const Polynomial<mpq_class> test_poly_x =
+          vmath::upow(poly_xm1, i, identity);
+      const mpq_class exact_integral_x = test_poly_x.integrate(-1, 1);
+      for (std::size_t j = 0; j < (2 * qdeg - 1); ++j) {
+        const Polynomial<mpq_class> test_poly_y =
+            vmath::upow(poly_xp1, j, identity);
+        const mpq_class exact_integral_y = test_poly_y.integrate(-1, 1);
+
+        const double exact_integral =
+            mpq_class(exact_integral_x * exact_integral_y).get_d();
+
+        // gauss quadrature rule
+        double integral = 0;
+        for (const auto &node : qrule_d.nodes) {
+          integral += node.weight *
+                      test_poly_x.evaluate(node.point[0]).get_d() *
+                      test_poly_y.evaluate(node.point[1]).get_d();
+        }
+        if (qdeg < 4) {
+          ASSERT_NEAR(exact_integral, integral, 1e-14);
+        }
+        if (qdeg < 8) {
+          ASSERT_NEAR(exact_integral, integral, 1e-12);
+        }
+        ASSERT_NEAR(exact_integral, integral, 1e-9);
+      }
+    }
+  }
+}
+
+TEST(QRuleTest, GaussTensor3DTest) {
+  using namespace polynomial;
+  constexpr std::size_t max_deg = 7;
+  constexpr std::size_t precision = 512;
+
+  // we integrate (x - 1/2)^i (y + 1/2)^j (z + 1/3)^k as test
+  const Polynomial<mpq_class> poly_xm1({mpq_class(-1, 2), 1});
+  const Polynomial<mpq_class> poly_xp1({mpq_class(1, 2), 1});
+  const Polynomial<mpq_class> poly_xp3({mpq_class(1, 3), 1});
+  const Polynomial<mpq_class> identity({1});
+
+  for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
+    const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
+    const auto qrule_tensor_mpf = buildTensorQuadrature<3>(qrule_mpf);
+    const auto qrule_d = castRule<double>(qrule_tensor_mpf);
+
+    for (std::size_t i = 1; i < (2 * qdeg - 1); ++i) {
+      const Polynomial<mpq_class> test_poly_x =
+          vmath::upow(poly_xm1, i, identity);
+      const mpq_class exact_integral_x = test_poly_x.integrate(-1, 1);
+      for (std::size_t j = 0; j < (2 * qdeg - 1); ++j) {
+        const Polynomial<mpq_class> test_poly_y =
+            vmath::upow(poly_xp1, j, identity);
+        const mpq_class exact_integral_y = test_poly_y.integrate(-1, 1);
+
+        for (std::size_t k = 0; k < (2 * qdeg - 1); ++k) {
+          const Polynomial<mpq_class> test_poly_z =
+              vmath::upow(poly_xp3, k, identity);
+          const mpq_class exact_integral_z = test_poly_z.integrate(-1, 1);
+
+          const double exact_integral =
+              mpq_class(exact_integral_x * exact_integral_y * exact_integral_z)
+                  .get_d();
+
+          // gauss quadrature rule
+          double integral = 0;
+          for (const auto &node : qrule_d.nodes) {
+            integral += node.weight *
+                        test_poly_x.evaluate(node.point[0]).get_d() *
+                        test_poly_y.evaluate(node.point[1]).get_d() *
+                        test_poly_z.evaluate(node.point[2]).get_d();
+          }
+          if (qdeg < 4) {
+            ASSERT_NEAR(exact_integral, integral, 1e-14);
+          }
+          ASSERT_NEAR(exact_integral, integral, 1e-12);
+        }
+      }
     }
   }
 }

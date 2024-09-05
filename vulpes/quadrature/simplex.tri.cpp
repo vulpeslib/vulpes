@@ -55,7 +55,8 @@ const QuadratureRule<double, 2> &getTriangleTabledQuadrature(std::size_t deg) {
       },
       // Hillion I, degree 3
       // a gradient descent on monomials residual in multiple precision
-      // with enforcing of the symmetry was applied
+      // with enforcing of the symmetry was applied to enhance accuracy
+      // to about 1e-18
       {
           {
               {{3.32780492029402717028e-01, -6.42882543472767181437e-01},

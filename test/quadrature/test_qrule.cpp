@@ -23,5 +23,7 @@
 #include <gtest/gtest.h>
 
 namespace vulpes {
-  // TODO: test tensor quadrature
-}
+namespace qrule {
+// TODO: test tensor quadrature
+}  // namespace qrule
+}  // namespace vulpes
