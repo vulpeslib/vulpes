@@ -305,6 +305,23 @@ T factorial(T n) {
   return result;
 }
 
+/**
+ * @brief Computes (-1)^exp.
+ *
+ * @tparam T The type of the input value.
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param exp The input value .
+ * @return The value of (-1)^exp.
+ * 
+ * Computes efficiently (-1)^exp in a branchless way by explointing
+ * the relation (-1)^exp == (1 - 2 * (exp % 2))
+ *
+ */
+template<typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
+inline int64_t pow1(T exp) {  
+  return 1LL - ((exp & 1ULL) << 1ULL);
+}
+
 }  // namespace vmath
 }  // namespace vulpes
 

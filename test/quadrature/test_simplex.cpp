@@ -40,30 +40,49 @@ std::vector<std::vector<mpq_class>> buildIntegrals2D(std::size_t deg) {
 
   I[0][0] = mpq_class(2, 1);
 
-  for (size_t i = 0; i < deg; ++i) {
-    for (size_t j = 0; j < deg; ++j) {
+  for (std::size_t i = 0; i < deg + 1; ++i) {
+    for (std::size_t j = 0; j < deg + 1; ++j) {
       if (i == 0 && j == 0) continue;
-      // quadrature free rule:
+      // quadrature free rule: set origin x_F (-1, 1)
       // volume integral
-      mpq_class Ij = (j > 0) ? mpq_class(I[i][j - 1]) : mpq_class(0);
-      mpq_class Ii = (i > 0) ? mpq_class(I[i - 1][j]) : mpq_class(0);
+      const mpq_class Ij = (j > 0) ? I[i][j - 1] : mpq_class(0);
+      const mpq_class Ii = (i > 0) ? I[i - 1][j] : mpq_class(0);
       // boundary integral (only on bottom edge, others is zero due to distance
       // from origin (-1, 1))
-      mpq_class Ibdr =
-          (1 - 2 * (int(j) % 2)) *
-          (mpq_class(1, i + 1) + mpq_class(1 - 2 * (int(i) % 2), i + 1));
+      const mpq_class Ibdr =
+          vmath::pow1(j) *
+          (mpq_class(1, i + 1) + mpq_class(vmath::pow1(i), i + 1));
       I[i][j] = mpq_class(1, i + j + 2) * (2 * Ibdr - i * Ii + j * Ij);
     }
   }
   return I;
 }
+
 // integral of x^i y^j z^k in tetrahedron contained in [-1, 1]^3
 std::vector<std::vector<std::vector<mpq_class>>> buildIntegrals3D(
     std::size_t deg) {
   std::vector<std::vector<std::vector<mpq_class>>> I;
   I.resize(deg + 1);
-  for (auto &i : I) i.resize(deg + 1, std::vector<mpq_class>{deg + 1});
+  for (auto &i : I) i.resize(deg + 1, std::vector<mpq_class>(deg + 1, 0));
 
+  const auto I2D = buildIntegrals2D(deg);
+  I[0][0][0] = mpq_class(4, 3);
+  for (std::size_t i = 0; i < deg + 1; ++i) {
+    for (std::size_t j = 0; j < deg + 1; ++j) {
+      for (std::size_t k = 0; k < deg + 1; ++k) {
+        if (i == 0 && j == 0 && k == 0) continue;
+        // quadrature free rule: set origin x_F (-1, -1, 1)
+        // volume integrals
+        const mpq_class Ii = (i > 0) ? I[i - 1][j][k] : mpq_class(0);
+        const mpq_class Ij = (j > 0) ? I[i][j - 1][k] : mpq_class(0);
+        const mpq_class Ik = (k > 0) ? I[i][j][k - 1] : mpq_class(0);
+        // boundary integral, face
+        const mpq_class Ibdr = vmath::pow1(k) * I2D[i][j];
+        I[i][j][k] =
+            mpq_class(1, i + j + k + 3) * (2 * Ibdr - i * Ii - j * Ij + k * Ik);
+      }
+    }
+  }
 
   return I;
 }
@@ -74,7 +93,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     constexpr std::size_t precision = 256;
     mpf_set_default_prec(precision);
 
-    const auto qrule = buildGrundammMoeller<mpf_class, 1>(1);
+    const auto qrule = mpfGrundammMoellerQuadrature<1>(1, precision);
     const auto &nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
@@ -85,7 +104,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     constexpr std::size_t precision = 256;
     mpf_set_default_prec(precision);
 
-    const auto qrule = buildGrundammMoeller<mpf_class, 1>(3);
+    const auto qrule = mpfGrundammMoellerQuadrature<1>(3, precision);
     const auto &nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("2/3"))) < eps);
@@ -108,7 +127,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     constexpr std::size_t precision = 256;
     mpf_set_default_prec(precision);
 
-    const auto qrule = buildGrundammMoeller<mpf_class, 2>(1);
+    const auto qrule = mpfGrundammMoellerQuadrature<2>(1, precision);
     const auto &nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
@@ -120,7 +139,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     constexpr std::size_t precision = 256;
     mpf_set_default_prec(precision);
 
-    const auto qrule = buildGrundammMoeller<mpf_class, 2>(3);
+    const auto qrule = mpfGrundammMoellerQuadrature<2>(3, precision);
     const auto &nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
@@ -152,7 +171,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric3D) {
     constexpr std::size_t precision = 256;
     mpf_set_default_prec(precision);
 
-    const auto qrule = buildGrundammMoeller<mpf_class, 3>(1);
+    const auto qrule = mpfGrundammMoellerQuadrature<3>(1, precision);
     const auto &nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
@@ -173,7 +192,8 @@ TEST(QRuleTest, GrundammMoeller2DGMPTest) {
 
   const auto integrals_ex = buildIntegrals2D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg; pdeg += 2) {
-    const auto qrule_bary_mpf = buildGrundammMoeller<mpf_class, 2>(pdeg);
+    const auto qrule_bary_mpf =
+        mpfGrundammMoellerQuadrature<2>(pdeg, precision);
     const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
     const std::size_t deg = qrule_mpf.degree;
 
@@ -183,13 +203,14 @@ TEST(QRuleTest, GrundammMoeller2DGMPTest) {
           continue;
         }
         mpf_class integral = 0.0;
-        for (std::size_t k = 0; k < qrule_mpf.nodes.size(); ++k) {
-          const mpf_class x = qrule_mpf.nodes[k].point[0];
-          const mpf_class y = qrule_mpf.nodes[k].point[1];
+        for (std::size_t q = 0; q < qrule_mpf.nodes.size(); ++q) {
+          const mpf_class x = qrule_mpf.nodes[q].point[0];
+          const mpf_class y = qrule_mpf.nodes[q].point[1];
           integral +=
-              qrule_mpf.nodes[k].weight * vmath::upow(x, i) * vmath::upow(y, j);
+              qrule_mpf.nodes[q].weight * vmath::upow(x, i) * vmath::upow(y, j);
         }
-        mpf_class err = vmath::abs(mpf_class(integral - integrals_ex[i][j]));
+        const mpf_class err =
+            vmath::abs(mpf_class(integral - integrals_ex[i][j]));
         ASSERT_TRUE(err < eps);
       }
     }
@@ -204,7 +225,8 @@ TEST(QRuleTest, GrundammMoeller2DTest) {
 
   const auto integrals_ex = buildIntegrals2D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg; pdeg += 2) {
-    const auto qrule_bary_mpf = buildGrundammMoeller<mpf_class, 2>(pdeg);
+    const auto qrule_bary_mpf =
+        mpfGrundammMoellerQuadrature<2>(pdeg, precision);
     const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
     const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
     const std::size_t deg = qrule_mpf.degree;
@@ -215,13 +237,53 @@ TEST(QRuleTest, GrundammMoeller2DTest) {
           continue;
         }
         double integral = 0.0;
-        for (std::size_t k = 0; k < qrule_mpf.nodes.size(); ++k) {
-          const double x = qrule_d.nodes[k].point[0];
-          const double y = qrule_d.nodes[k].point[1];
+        for (std::size_t q = 0; q < qrule_mpf.nodes.size(); ++q) {
+          const double x = qrule_d.nodes[q].point[0];
+          const double y = qrule_d.nodes[q].point[1];
           integral +=
-              qrule_d.nodes[k].weight * vmath::upow(x, i) * vmath::upow(y, j);
+              qrule_d.nodes[q].weight * vmath::upow(x, i) * vmath::upow(y, j);
+        }
+        if (pdeg < 17) {
+          ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-13);
         }
         ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-10);
+      }
+    }
+  }
+}
+
+TEST(QRuleTest, GrundammMoeller3DGMPTest) {
+  constexpr std::size_t precision = 256;
+  constexpr std::size_t max_deg = 20;
+  mpf_set_default_prec(precision);
+  const mpf_class eps = vmath::epsilon<mpf_class>();
+
+  const auto integrals_ex = buildIntegrals3D(max_deg);
+  for (std::size_t pdeg = 1; pdeg < max_deg; pdeg += 2) {
+    const auto qrule_bary_mpf =
+        mpfGrundammMoellerQuadrature<3>(pdeg, precision);
+    const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
+    const std::size_t deg = qrule_mpf.degree;
+
+    for (std::size_t i = 0; i < deg + 1; ++i) {
+      for (std::size_t j = 0; j < deg + 1; ++j) {
+        for (std::size_t k = 0; k < deg + 1; ++k) {
+          if (i + j + k > deg) {
+            continue;
+          }
+          mpf_class integral = 0.0;
+          for (std::size_t q = 0; q < qrule_mpf.nodes.size(); ++q) {
+            const mpf_class x = qrule_mpf.nodes[q].point[0];
+            const mpf_class y = qrule_mpf.nodes[q].point[1];
+            const mpf_class z = qrule_mpf.nodes[q].point[2];
+            integral += qrule_mpf.nodes[q].weight * vmath::upow(x, i) *
+                        vmath::upow(y, j) * vmath::upow(z, k);
+          }
+
+          const mpf_class err =
+              vmath::abs(mpf_class(integral - integrals_ex[i][j][k]));
+          ASSERT_TRUE(err < eps);
+        }
       }
     }
   }
@@ -233,12 +295,49 @@ TEST(QRuleTest, GrundammMoeller3DTest) {
   mpf_set_default_prec(precision);
   const mpf_class eps = vmath::epsilon<mpf_class>();
 
-  const auto integrals_ex = buildIntegrals2D(max_deg);
+  const auto integrals_ex = buildIntegrals3D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg; pdeg += 2) {
-    const auto qrule_bary_mpf = buildGrundammMoeller<mpf_class, 2>(pdeg);
+    const auto qrule_bary_mpf =
+        mpfGrundammMoellerQuadrature<3>(pdeg, precision);
     const auto qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
     const auto qrule_d = castRule<mpf_class, double>(qrule_mpf);
     const std::size_t deg = qrule_mpf.degree;
+
+    for (std::size_t i = 0; i < deg + 1; ++i) {
+      for (std::size_t j = 0; j < deg + 1; ++j) {
+        for (std::size_t k = 0; k < deg + 1; ++k) {
+          if (i + j + k > deg) {
+            continue;
+          }
+          double integral = 0.0;
+          for (std::size_t q = 0; q < qrule_mpf.nodes.size(); ++q) {
+            const double x = qrule_d.nodes[q].point[0];
+            const double y = qrule_d.nodes[q].point[1];
+            const double z = qrule_d.nodes[q].point[2];
+            integral += qrule_d.nodes[q].weight * vmath::upow(x, i) *
+                        vmath::upow(y, j) * vmath::upow(z, k);
+          }
+
+          if (pdeg < 15) {
+            ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-13);
+          }
+          if (pdeg < 25) {
+            ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-11);
+          }
+          ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-9);
+        }
+      }
+    }
+  }
+}
+
+TEST(QRuleTest, TabledTriangleTest) {
+  constexpr std::size_t max_deg = 20;
+
+  const auto integrals_ex = buildIntegrals2D(max_deg);
+  for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
+    const auto &qrule = getTriangleTabledQuadrature(pdeg);
+    const std::size_t deg = qrule.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {
       for (std::size_t j = 0; j < deg + 1; ++j) {
@@ -246,13 +345,42 @@ TEST(QRuleTest, GrundammMoeller3DTest) {
           continue;
         }
         double integral = 0.0;
-        for (std::size_t k = 0; k < qrule_mpf.nodes.size(); ++k) {
-          const double x = qrule_d.nodes[k].point[0];
-          const double y = qrule_d.nodes[k].point[1];
+        for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+          const double x = qrule.nodes[q].point[0];
+          const double y = qrule.nodes[q].point[1];
           integral +=
-              qrule_d.nodes[k].weight * vmath::upow(x, i) * vmath::upow(y, j);
+              qrule.nodes[q].weight * vmath::upow(x, i) * vmath::upow(y, j);
         }
-        ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-10);
+        ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-14);
+      }
+    }
+  }
+}
+
+TEST(QRuleTest, TabledTetrahedronTest) {
+  constexpr std::size_t max_deg = 20;
+
+  const auto integrals_ex = buildIntegrals3D(max_deg);
+  for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
+    const auto &qrule = getTetrahedronTabledQuadrature(pdeg);
+    const std::size_t deg = qrule.degree;
+
+    for (std::size_t i = 0; i < deg + 1; ++i) {
+      for (std::size_t j = 0; j < deg + 1; ++j) {
+        for (std::size_t k = 0; k < deg + 1; ++k) {
+          if (i + j + k > deg) {
+            continue;
+          }
+          double integral = 0.0;
+          for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+            const double x = qrule.nodes[q].point[0];
+            const double y = qrule.nodes[q].point[1];
+            const double z = qrule.nodes[q].point[2];
+            integral += qrule.nodes[q].weight * vmath::upow(x, i) *
+                        vmath::upow(y, j) * vmath::upow(z, k);
+          }
+          ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-14);
+        }
       }
     }
   }

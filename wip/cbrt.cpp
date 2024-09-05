@@ -34,6 +34,7 @@ inline float cbrt_v1(float n_f) {
 }
 
 int main() {
+  std::cout << 0.000000000000000000000000000000123456789013456789 << std::endl;
   float xx[1000];
   auto t0 = std::chrono::high_resolution_clock::now();
   for (size_t i = 0; i < 10000; i++) {

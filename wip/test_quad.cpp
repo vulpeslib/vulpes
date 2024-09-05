@@ -214,7 +214,7 @@ int main() {
   }
 
   mpf_class loss_min = 1.0;
-  for (size_t epoch = 0; epoch < 1000000; ++epoch) {
+  for (size_t epoch = 0; epoch < 30000; ++epoch) {
     mpf_class loss = eval_rule<mpf_class>(rule);
 
     if (epoch % 1000 == 0) {
@@ -225,7 +225,7 @@ int main() {
       std::cout << std::scientific << std::setprecision(2) << loss << " ";
       std::cout << std::scientific << std::setprecision(2) << loss_d << " ";
       std::cout << std::scientific << std::setprecision(2) << loss_fact << " ";
-      std::cout << std::scientific << std::setprecision(17);
+      std::cout << std::scientific << std::setprecision(20);
       std::cout << "| ";
       for (const auto &var : vars) {
         std::cout << ((mpf_class *)(rule.nodes.data()))[var[0]] << " ";
@@ -267,6 +267,18 @@ int main() {
         ((mpf_class *)(rule.nodes.data()))[var] -= gradient_i * learning_rate;
       }
     }
+  }
+
+  std::cout << "---------------------------------------" << std::endl;
+  std::cout << "---------------------------------------" << std::endl;
+  std::cout << "---------------------------------------" << std::endl;
+  std::cout << "---------------------------------------" << std::endl;
+
+  for (const auto &node : rule.nodes) {
+    std::cout << "{{";
+    std::cout << node.point[0] * 2 - 1 << ",";
+    std::cout << node.point[1] * 2 - 1 << "},";
+    std::cout << node.weight * 4 << "}," << std::endl;
   }
 
   return 0;

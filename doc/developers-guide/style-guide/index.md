@@ -219,7 +219,7 @@ It is often difficult to choose among the many built-in C++ integer types. Keep 
 ### Types
 - Classes, aliases of aggregate types and enums should use `PascalCase`.
 - Aliases of fundamental types should use `snake_case` with a trailing `_t`.
-- Functions and methods should use `camelCase` (TODO: evaluate this choice)
+- Functions and methods should use `camelCase`
 - Everything else should use `snake_case`.
 
 Examples:

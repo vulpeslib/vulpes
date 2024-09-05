@@ -39,6 +39,7 @@ namespace qrule {
 QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
                                               std::size_t precision) {
   assert(n > 0 && "Gauss-Legendre quadrature requires at least 1 points");
+  mpf_set_default_prec(precision);
   if (n == 1) {
     QuadratureRule1Dmp quadrature_rule;
     quadrature_rule.nodes.resize(1);
@@ -107,6 +108,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
 QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
                                              std::size_t precision) {
   assert(n > 1 && "Gauss-Lobatto quadrature requires at least 2 points");
+  mpf_set_default_prec(precision);
   if (n == 2) {
     QuadratureRule1Dmp quadrature_rule;
     quadrature_rule.nodes.resize(2);

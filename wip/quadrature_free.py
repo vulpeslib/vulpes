@@ -145,13 +145,18 @@ hexa_1 = VolumeEntity(
     ]  
 )
 
+deg = 4
 
 t0 = time.time()
 I = {}
-compute_integrals(tetra_3, 4, I)
+compute_integrals(tetra_3, deg, I)
 dt = time.time() - t0
 print("Elapsed: ", dt)
-print(I)
+
+for i in range(deg+1):
+    for j in range(deg+1):
+        for k in range(deg+1):
+            print(i, j, k, I[(3, 0, 1, 2, 3)][i][j][k])
 
 
 
