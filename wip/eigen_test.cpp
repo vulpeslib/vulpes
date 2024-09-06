@@ -26,6 +26,8 @@ int main() {
   Point<double, 4> point2({5, 6, 7, 8});
   Point<double, 4> p = point1 * 3.0 + point1 * point2;
 
+  std::cout << sizeof(Point<double, 4>) << std::endl;
+
   std::cout << p << std::endl;
 
   std::float128_t a = 1.0;
