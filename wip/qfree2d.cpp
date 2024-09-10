@@ -108,9 +108,12 @@ Mesh2D generateRandomPseudoMesh(size_t n_elems, size_t n_edges) {
   return result;
 }
 
+// TODO: use correct memory alignement
 using AreaIntegral = Eigen::MatrixXd;
 using EdgeIntegral = Eigen::Tensor<double, 3>;
 
+// TODO: constexpr on `deg` with loop-unroll saves another 10% in computational
+// cost
 std::pair<AreaIntegral, EdgeIntegral> quadratureFree2D(const Mesh2D& mesh,
                                                        size_t cell_id,
                                                        size_t deg) {
@@ -120,7 +123,7 @@ std::pair<AreaIntegral, EdgeIntegral> quadratureFree2D(const Mesh2D& mesh,
 
   constexpr double d = 2.0;
 
-  // worst case, this is an overhead of 1/6 of the cost of vertex-load
+  // worst case, this is an overhead of 1/5 of the cost of vertex-load
   // if vertexes are already sequentials
   // best case, this has a reduction 2/5 cost of vertex-load
   // if vertexes are randomly shuffled, but with an overhead of 1/5
@@ -165,27 +168,27 @@ std::pair<AreaIntegral, EdgeIntegral> quadratureFree2D(const Mesh2D& mesh,
 
     Profiler::start("EI-AI-compute");
     EI(0, 0, vi) = dij / (d - 1);
+    AI(0, 0) = EI(0, 0, vi) / 2.0;
 
     vxy[0] = {{x2, y2}};
     for (size_t k = 1; k < deg + 1; ++k) {
       vxy[k] = {{vxy[k - 1][0] * x2, vxy[k - 1][1] * y2}};
-      EI(k, 0, vi) =
-          (dij * vxy[k - 1][0] + x1 * (k - 1) * EI(k - 1, 0, vi)) / (d + k - 1);
-      EI(0, k, vi) =
-          (dij * vxy[k - 1][1] + y1 * (k - 1) * EI(0, k - 1, vi)) / (d + k - 1);
+      const double k1 = k - 1;
+      const double den1 = k + 1;
+      EI(k, 0, vi) = (dij * vxy[k - 1][0] + x1 * k1 * EI(k - 1, 0, vi)) / den1;
+      EI(0, k, vi) = (dij * vxy[k - 1][1] + y1 * k1 * EI(0, k - 1, vi)) / den1;
+      const double den = k + 2;
+      AI(k, 0) += bi * EI(k, 0, vi) / den;
+      AI(0, k) += bi * EI(0, k, vi) / den;
     }
 
     for (size_t i = 1; i < deg + 1; ++i) {
       for (size_t j = 1; j < deg + 1; ++j) {
+        size_t ij = i + j;
         EI(i, j, vi) = (dij * vxy[i - 1][0] * vxy[j - 1][1] +
                         x1 * i * EI(i - 1, j, vi) + y1 * j * EI(i, j - 1, vi)) /
-                       (d + i + j - 1);
-      }
-    }
-
-    for (size_t i = 0; i < deg + 1; ++i) {
-      for (size_t j = 0; j < deg + 1; ++j) {
-        AI(i, j) += bi * EI(i, j, vi) / (d + i + j);
+                       (1 + ij);
+        AI(i, j) += bi * EI(i, j, vi) / (2 + ij);
       }
     }
     Profiler::stop("EI-AI-compute");
