@@ -157,11 +157,18 @@ class Polynomial {
    *       Ensure T is not an integral type.
    */
   void primitive_(const T& ordinate = T(0), const T& target_value = T(0)) {
-    static_assert(!std::is_integral<T>::value,
-                  "Primitive is not well defined for integral point types");
+    static_assert(
+        !std::is_integral_v<T>,
+        "Primitive is not well defined for integral polynomial types");
+    if (m_coefficients.size() == 0) {
+      m_coefficients.push_back(target_value);
+      return;
+    }
     m_coefficients.push_back(m_coefficients.back() / m_coefficients.size());
-    for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
-      m_coefficients[i] = m_coefficients[i - 1] / T(i);
+    if (m_coefficients.size() > 1) {
+      for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
+        m_coefficients[i] = m_coefficients[i - 1] / T(i);
+      }
     }
     const auto ordinate_value = ordinate == T(0) ? T(0) : evaluate(ordinate);
     m_coefficients[0] = target_value - ordinate_value;
@@ -187,7 +194,7 @@ class Polynomial {
    */
   T evaluate(const T& x) const {
     if (m_coefficients.size() == 0) return 0;
-    if (m_coefficients.size() == 1) return m_coefficients.back();
+    if (m_coefficients.size() == 1) return m_coefficients[0];
     T result = m_coefficients.back();
     for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
       result = result * x + m_coefficients[i];
@@ -203,6 +210,8 @@ class Polynomial {
    * @return A new polynomial resulting from the substitution.
    */
   Polynomial<T> substitute(const Polynomial<T>& poly) const {
+    if (m_coefficients.size() == 0) return {};
+    if (m_coefficients.size() == 1) return poly;
     Polynomial<T> result({m_coefficients.back()});
     for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
       result = result * poly + m_coefficients[i];
@@ -309,8 +318,8 @@ class Polynomial {
    *       Ensure T is not an integral type.
    */
   Polynomial<T>& operator/=(const T& scalar) {
-    static_assert(!std::is_integral<T>::value,
-                  "Division is not well defined for integral point types");
+    static_assert(!std::is_integral_v<T>,
+                  "Division is not well defined for integral polynomial types");
     for (size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] /= scalar;
     }
@@ -330,8 +339,8 @@ class Polynomial {
    */
   static void divide(const Polynomial<T>& divisor, Polynomial<T>& quotient,
                      Polynomial<T>& remainder) {
-    static_assert(!std::is_integral<T>::value,
-                  "Division is not well defined for integral point types");
+    static_assert(!std::is_integral_v<T>,
+                  "Division is not well defined for integral polynomial types");
     assert(divisor.m_coefficients.size() > 0);
 
     while (remainder.degree() >= divisor.degree() &&

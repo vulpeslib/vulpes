@@ -198,7 +198,7 @@ std::pair<AreaIntegral, EdgeIntegral> quadratureFree2D(const Mesh2D& mesh,
 }
 
 int main() {
-  constexpr size_t MAX_N_elems = 100000;
+  constexpr size_t MAX_N_elems = 1000000;
 
   volatile double x;
 
@@ -222,9 +222,9 @@ int main() {
 
   size_t total_run_time = 0;
   for (size_t N_elems : {MAX_N_elems / 100, MAX_N_elems}) {
-    for (size_t n_edges : {3, 4, 6, 8, 12}) {
+    for (size_t n_edges : {8}) {
       Mesh2D mesh = generateRandomPseudoMesh(N_elems, n_edges);
-      for (size_t deg = 1; deg < 8; ++deg) {
+      for (size_t deg = 4; deg < 5; ++deg) {
         const auto t0 = std::chrono::high_resolution_clock::now();
         for (size_t i = 0; i < (MAX_N_elems / N_elems); ++i) {
           for (size_t e = 0; e < N_elems; ++e) {

@@ -59,18 +59,20 @@ foreach(FILE_PATH IN LISTS VULPES_HEADERS)
     list(APPEND VULPES_INCLUDE_DIRS "${DIR}")
 endforeach()
 list(REMOVE_DUPLICATES VULPES_INCLUDE_DIRS)
-message("includes: ${VULPES_INCLUDE_DIRS}")
+
+# include Eigen 
+add_subdirectory(thirdparty/eigen)
 
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP)
+target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
 
 # TODO: add compile flags for Release/Debug
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address)
-  add_link_options(-lgcov --coverage -fsanitize=address)
+  add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address -g)
+  add_link_options(-lgcov --coverage -fsanitize=address -g)
 endif()
 
 # add GTest
@@ -84,6 +86,6 @@ file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
 add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
 target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(${CMAKE_TESTS_TARGET} gtest gtest_main
-                      ${CMAKE_PROJECT_NAME} GMP::GMP)
+                      ${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
