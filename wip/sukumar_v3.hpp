@@ -134,6 +134,9 @@ std::vector<std::vector<double>> computeIntegrals_V3(
   Eigen::Tensor<double, 4> edge_ints(degd, degd, degd, number_of_edges);
   Eigen::Tensor<double, 4> face_ints(degd, degd, degd, number_of_faces);
   Eigen::Tensor<double, 3> integrals(degd, degd, degd);
+  edge_ints.setZero();
+  face_ints.setZero();
+  integrals.setZero();
   // Loop over monomial orders ////////////////////////////////////////////////
   for (int xp = 0; xp < degd; ++xp) {
     // Loop over powers of x //////////////////////////////////////////////////

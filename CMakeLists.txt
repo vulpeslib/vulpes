@@ -68,11 +68,15 @@ target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
 
-# TODO: add compile flags for Release/Debug
+# TODO: evaluate choices for flags for Release/Debug
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address -g)
   add_link_options(-lgcov --coverage -fsanitize=address -g)
+endif()
+
+if(CMAKE_BUILD_TYPE STREQUAL "Release")
+  add_compile_options(-march=native -ffast-math -DNDEBUG)
 endif()
 
 # add GTest

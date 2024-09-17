@@ -83,6 +83,19 @@ std::vector<std::vector<double>> computeIntegrals(const Polyhedron& polyhedron,
                        edges_d1[e] * edges_t[e][i];
     }
   }
+
+  for (size_t e{}; e < number_of_edges; ++e) {
+    std::cout << "EDGE:" << e << "(" << polyhedron.edges[e][0] << ","
+              << polyhedron.edges[e][1] << ")" << std::endl;
+    std::cout << "edges_d1:" << edges_d1[e] << std::endl;
+    std::cout << "edges_d2:" << edges_d2[e] << std::endl;
+    std::cout << "edges_t:" << edges_t[e][0] << "," << edges_t[e][1] << ","
+              << edges_t[e][2] << std::endl;
+    std::cout << "edges_x0:" << edges_x0[e][0] << "," << edges_x0[e][1] << ","
+              << edges_x0[e][2] << std::endl;
+    std::cout << "-------" << std::endl;
+  }
+
   // Face quantities //////////////////////////////////////////////////////////
   // signed distance from x0 on face to edge line
   std::vector<std::vector<double>> faces_edges_d(number_of_faces);
@@ -159,6 +172,18 @@ std::vector<std::vector<double>> computeIntegrals(const Polyhedron& polyhedron,
           (edges_x0[e_curr][1] - faces_x0[f][1]) * face_edges_n[e][1] +
           (edges_x0[e_curr][2] - faces_x0[f][2]) * face_edges_n[e][2];
     }
+  }
+
+  for (size_t f{}; f < number_of_faces; ++f) {
+    std::cout << "FACE:" << f << std::endl;
+    std::cout << "faces_d:" << faces_d[f] << std::endl;
+    std::cout << "faces_x0:" << faces_x0[f][0] << "," << faces_x0[f][1] << ","
+              << faces_x0[f][2] << std::endl;
+
+    for(const auto &d : faces_edges_d[f])
+      std::cout << d << ", ";
+    std::cout << std::endl;
+    std::cout << "-------" << std::endl;
   }
   // Loop over monomial orders ////////////////////////////////////////////////
   for (int o{}; o < (int)max_order + 1; ++o) {
@@ -249,5 +274,6 @@ std::vector<std::vector<double>> computeIntegrals(const Polyhedron& polyhedron,
       }
     }
   }
+  std::cout << "face_ints[0][0][0]: " << face_ints[0][0][0] << std::endl;
   return integrals;
 }
