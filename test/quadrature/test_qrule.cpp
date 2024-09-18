@@ -24,6 +24,5 @@
 
 namespace vulpes {
 namespace qrule {
-// TODO: test tensor quadrature
 }  // namespace qrule
 }  // namespace vulpes

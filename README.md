@@ -16,7 +16,7 @@ The Vulpes team welcomes contributions at all levels: bugfixes, code improvement
 ## The research group
 
 Vulpes is developed at Politecnico di Milano and at Università degli Studi di Milano-Bicocca.
-The development of Vulpes is part of the activities of the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). The principal maintainers are:
+The development of Vulpes is part of the activities of the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). The principal developers are:
 
 - Matteo Caldana <matteo.caldana@polimi.it>
 - Franco Dassi <franco.dassi@unimib.it>

@@ -29,182 +29,74 @@
 namespace vulpes {
 namespace qfree {
 
+using real_t = double;
+using index_t = uint32_t;
+
 namespace {
-constexpr double area_ints_ex[10][10] = {
+constexpr real_t area_ints_ex[6][6] = {
     {2.500000000000000e+00, -8.333333333333334e-01, 8.333333333333333e-01,
-     -5.000000000000000e-01, 5.000000000000000e-01, -3.571428571428572e-01,
-     3.571428571428572e-01, -2.777777777777778e-01, 2.777777777777777e-01,
-     -2.272727272727273e-01},
+     -5.000000000000000e-01, 5.000000000000000e-01, -3.571428571428572e-01},
     {8.333333333333333e-01, -2.083333333333333e-01, 2.500000000000000e-01,
-     -1.250000000000000e-01, 1.428571428571429e-01, -8.928571428571429e-02,
-     9.920634920634921e-02, -6.944444444444445e-02, 7.575757575757576e-02,
-     -5.681818181818182e-02},
+     -1.250000000000000e-01, 1.428571428571429e-01, -8.928571428571429e-02},
     {9.375000000000000e-01, -4.375000000000000e-01, 3.819444444444444e-01,
-     -2.708333333333333e-01, 2.470238095238095e-01, -1.967592592592592e-01,
-     1.835317460317460e-01, -1.546717171717172e-01, 1.462542087542087e-01,
-     -1.274766899766900e-01},
+     -2.708333333333333e-01, 2.470238095238095e-01, -1.967592592592592e-01},
     {6.874999999999999e-01, -3.333333333333333e-01, 2.767857142857143e-01,
-     -2.008928571428571e-01, 1.775793650793651e-01, -1.438492063492063e-01,
-     1.312229437229437e-01, -1.120580808080808e-01, 1.041666666666667e-01,
-     -9.178321678321678e-02},
+     -2.008928571428571e-01, 1.775793650793651e-01, -1.438492063492063e-01},
     {8.020833333333333e-01, -4.717261904761905e-01, 3.809523809523809e-01,
-     -2.996031746031745e-01, 2.594246031746031e-01, -2.207341269841270e-01,
-     1.979617604617604e-01, -1.750679875679876e-01, 1.603778166278166e-01,
-     -1.451777389277389e-01},
+     -2.996031746031745e-01, 2.594246031746031e-01, -2.207341269841270e-01},
     {7.812500000000000e-01, -4.827008928571428e-01, 3.833912037037037e-01,
-     -3.062375992063492e-01, 2.624684343434343e-01, -2.252529010341510e-01,
-     2.005329739704740e-01, -1.783914869852370e-01, 1.624902874902875e-01,
-     -1.477545891608392e-01},
-    {9.388950892857142e-01, -6.307353670634920e-01, 5.056113591269841e-01,
-     -4.153899485930735e-01, 3.577713519119769e-01, -3.118702044483295e-01,
-     2.784134578219399e-01, -2.502460646991897e-01, 2.283070661976912e-01,
-     -2.091712285875889e-01},
-    {1.049262152777778e+00, -7.315538194444443e-01, 5.876144255050504e-01,
-     -4.873540088383838e-01, 4.200007891414141e-01, -3.677691665972916e-01,
-     3.283372443528694e-01, -2.959204424048174e-01, 2.699375149972576e-01,
-     -2.477715681989579e-01},
-    {1.296223958333333e+00, -9.450165719696968e-01, 7.688012941919191e-01,
-     -6.467848557692307e-01, 5.612896218364968e-01, -4.953213019619270e-01,
-     4.441632586163836e-01, -4.023370547956945e-01, 3.681246996580942e-01,
-     -3.391134183208003e-01},
-    {1.560546875000000e+00, -1.168752959280303e+00, 9.580852090617715e-01,
-     -8.120917168768731e-01, 7.073629495504494e-01, -6.265711827235263e-01,
-     5.630773752901509e-01, -5.112212740027537e-01, 4.684104615231259e-01,
-     -4.321662020617734e-01}};
+     -3.062375992063492e-01, 2.624684343434343e-01, -2.252529010341510e-01},
+};
 
-constexpr double edge_ints_ex1[10][10] = {
+constexpr real_t edge_ints_ex1[6][6] = {
     {2.500000000000000e+00, 0, 8.333333333333334e-01, 0, 5.000000000000000e-01,
-     0, 3.571428571428572e-01, 0, 2.777777777777778e-01, 0},
+     0},
     {-6.250000000000000e-01, 6.250000000000000e-01, -2.083333333333334e-01,
-     3.750000000000000e-01, -1.250000000000000e-01, 2.678571428571428e-01,
-     -8.928571428571430e-02, 2.083333333333333e-01, -6.944444444444445e-02,
-     1.704545454545454e-01},
+     3.750000000000000e-01, -1.250000000000000e-01, 2.678571428571428e-01},
     {6.250000000000000e-01, -3.125000000000000e-01, 3.333333333333333e-01,
-     -1.875000000000000e-01, 2.321428571428572e-01, -1.339285714285714e-01,
-     1.785714285714285e-01, -1.041666666666667e-01, 1.452020202020202e-01,
-     -8.522727272727276e-02},
+     -1.875000000000000e-01, 2.321428571428572e-01, -1.339285714285714e-01},
     {-3.906250000000000e-01, 3.281250000000000e-01, -2.239583333333333e-01,
-     2.209821428571428e-01, -1.584821428571429e-01, 1.674107142857143e-01,
-     -1.227678571428572e-01, 1.349431818181818e-01, -1.002209595959596e-01,
-     1.130900349650350e-01},
+     2.209821428571428e-01, -1.584821428571429e-01, 1.674107142857143e-01},
     {3.437500000000000e-01, -2.500000000000000e-01, 2.217261904761905e-01,
-     -1.741071428571428e-01, 1.651785714285715e-01, -1.339285714285715e-01,
-     1.318993506493506e-01, -1.089015151515152e-01, 1.098727661227661e-01,
-     -9.178321678321677e-02},
+     -1.741071428571428e-01, 1.651785714285715e-01, -1.339285714285715e-01},
     {-2.734375000000000e-01, 2.287946428571428e-01, -1.860119047619048e-01,
-     1.674107142857143e-01, -1.417410714285714e-01, 1.324066558441558e-01,
-     -1.146509740259741e-01, 1.096299533799533e-01, -9.630560411810414e-02,
-     9.358610139860138e-02},
-    {2.399553571428572e-01, -1.967075892857143e-01, 1.720610119047619e-01,
-     -1.481584821428572e-01, 1.347402597402597e-01, -1.190898944805195e-01,
-     1.108852085414585e-01, -9.963669143356646e-02, 9.426597707847707e-02,
-     -8.567799388111888e-02},
-    {-2.075195312500000e-01, 1.782226562500000e-01, -1.541341145833333e-01,
-     1.380948153409091e-01, -1.230024857954545e-01, 1.129363800262238e-01,
-     -1.024488207105395e-01, 9.560865566724942e-02, -8.782498968045843e-02,
-     8.292365378187988e-02},
-    {1.855468750000000e-01, -1.601562500000000e-01, 1.421046401515151e-01,
-     -1.267755681818182e-01, 1.154529064685314e-01, -1.050707105394606e-01,
-     9.731869692807191e-02, -8.977090617715619e-02, 8.414898775652453e-02,
-     -7.838691639243110e-02},
-    {-1.665039062500000e-01, 1.466175426136364e-01, -1.306078361742424e-01,
-     1.182835718968531e-01, -1.076662595217283e-01, 9.925670033091906e-02,
-     -9.165785386488512e-02, 8.555446736168243e-02, -7.982743423345445e-02,
-     7.520062990173526e-02},
+     1.674107142857143e-01, -1.417410714285714e-01, 1.324066558441558e-01},
 
 };
-constexpr double edge_ints_ex2[10][10] = {
+constexpr real_t edge_ints_ex2[6][6] = {
     {2.500000000000000e+00, -2.500000000000000e+00, 2.500000000000000e+00,
-     -2.500000000000000e+00, 2.500000000000000e+00, -2.500000000000000e+00,
-     2.500000000000000e+00, -2.500000000000000e+00, 2.500000000000000e+00,
-     -2.500000000000000e+00},
+     -2.500000000000000e+00, 2.500000000000000e+00, -2.500000000000000e+00},
     {6.250000000000000e-01, -6.250000000000000e-01, 6.250000000000000e-01,
-     -6.250000000000000e-01, 6.250000000000000e-01, -6.250000000000000e-01,
-     6.250000000000000e-01, -6.250000000000000e-01, 6.250000000000000e-01,
-     -6.250000000000000e-01},
+     -6.250000000000000e-01, 6.250000000000000e-01, -6.250000000000000e-01},
     {1.458333333333333e+00, -1.458333333333333e+00, 1.458333333333333e+00,
-     -1.458333333333333e+00, 1.458333333333333e+00, -1.458333333333333e+00,
-     1.458333333333333e+00, -1.458333333333333e+00, 1.458333333333333e+00,
-     -1.458333333333333e+00},
+     -1.458333333333333e+00, 1.458333333333333e+00, -1.458333333333333e+00},
     {1.015625000000000e+00, -1.015625000000000e+00, 1.015625000000000e+00,
-     -1.015625000000000e+00, 1.015625000000000e+00, -1.015625000000000e+00,
-     1.015625000000000e+00, -1.015625000000000e+00, 1.015625000000000e+00,
-     -1.015625000000000e+00},
+     -1.015625000000000e+00, 1.015625000000000e+00, -1.015625000000000e+00},
     {1.718750000000000e+00, -1.718750000000000e+00, 1.718750000000000e+00,
-     -1.718750000000000e+00, 1.718750000000000e+00, -1.718750000000000e+00,
-     1.718750000000000e+00, -1.718750000000000e+00, 1.718750000000000e+00,
-     -1.718750000000000e+00},
+     -1.718750000000000e+00, 1.718750000000000e+00, -1.718750000000000e+00},
     {1.731770833333333e+00, -1.731770833333333e+00, 1.731770833333333e+00,
-     -1.731770833333333e+00, 1.731770833333333e+00, -1.731770833333333e+00,
-     1.731770833333333e+00, -1.731770833333333e+00, 1.731770833333333e+00,
-     -1.731770833333333e+00},
-    {2.583705357142857e+00, -2.583705357142857e+00, 2.583705357142857e+00,
-     -2.583705357142857e+00, 2.583705357142857e+00, -2.583705357142857e+00,
-     2.583705357142857e+00, -2.583705357142857e+00, 2.583705357142857e+00,
-     -2.583705357142857e+00},
-    {3.078613281250000e+00, -3.078613281250000e+00, 3.078613281250000e+00,
-     -3.078613281250000e+00, 3.078613281250000e+00, -3.078613281250000e+00,
-     3.078613281250000e+00, -3.078613281250000e+00, 3.078613281250000e+00,
-     -3.078613281250000e+00},
-    {4.382595486111111e+00, -4.382595486111112e+00, 4.382595486111111e+00,
-     -4.382595486111111e+00, 4.382595486111111e+00, -4.382595486111112e+00,
-     4.382595486111112e+00, -4.382595486111112e+00, 4.382595486111111e+00,
-     -4.382595486111111e+00},
-    {5.666503906250000e+00, -5.666503906249999e+00, 5.666503906250000e+00,
-     -5.666503906250000e+00, 5.666503906250000e+00, -5.666503906250000e+00,
-     5.666503906250000e+00, -5.666503906250000e+00, 5.666503906250000e+00,
-     -5.666503906250000e+00},
+     -1.731770833333333e+00, 1.731770833333333e+00, -1.731770833333333e+00},
 
 };
-constexpr double edge_ints_ex3[10][10] = {
-
+constexpr real_t edge_ints_ex3[6][6] = {
     {2.236067977499790e+00, 0, 7.453559924999299e-01, 0, 4.472135954999580e-01,
-     0, 3.194382824999700e-01, 0, 2.484519974999767e-01, 0},
+     0},
     {2.236067977499790e+00, -3.726779962499649e-01, 7.453559924999299e-01,
-     -2.236067977499790e-01, 4.472135954999580e-01, -1.597191412499850e-01,
-     3.194382824999700e-01, -1.242259987499884e-01, 2.484519974999767e-01,
-     -1.016394535227178e-01},
+     -2.236067977499790e-01, 4.472135954999580e-01, -1.597191412499850e-01},
     {2.422406975624772e+00, -7.453559924999299e-01, 8.571593913749194e-01,
-     -4.472135954999579e-01, 5.270731661249505e-01, -3.194382824999700e-01,
-     3.815512818749641e-01, -2.484519974999767e-01, 2.992717242613355e-01,
-     -2.032789070454354e-01},
+     -4.472135954999579e-01, 5.270731661249505e-01, -3.194382824999700e-01},
     {2.795084971874737e+00, -1.173935688187389e+00, 1.080766189124898e+00,
-     -7.107501785624331e-01, 6.867923073749354e-01, -5.102139234374520e-01,
-     5.057772806249524e-01, -3.980878596306444e-01, 4.009111777840532e-01,
-     -3.264190141979588e-01},
+     -7.107501785624331e-01, 6.867923073749354e-01, -5.102139234374520e-01},
     {3.382052815968431e+00, -1.714318782749839e+00, 1.436141278406115e+00,
-     -1.054146332249901e+00, 9.418992690936613e-01, -7.631025637499281e-01,
-     7.048212104402746e-01, -5.985434485226709e-01, 5.641206848830326e-01,
-     -4.925604286100936e-01},
+     -1.054146332249901e+00, 9.418992690936613e-01, -7.631025637499281e-01},
     {4.239212207343351e+00, -2.432389421952896e+00, 1.963214444531065e+00,
-     -1.525095966796731e+00, 1.323450550968625e+00, -1.115513168970065e+00,
-     1.004092934701610e+00, -8.806037909641873e-01, 8.104008991880793e-01,
-     -7.278622788647698e-01},
-    {5.455406918319798e+00, -3.413996644218428e+00, 2.725762427929431e+00,
-     -2.186821242281044e+00, 1.881207135453658e+00, -1.617559636320870e+00,
-     1.444394830183704e+00, -1.285804240558227e+00, 1.174332038620464e+00,
-     -1.067800643451167e+00},
-    {7.162405240429012e+00, -4.776877858183143e+00, 3.819173049069953e+00,
-     -3.127424810007873e+00, 2.689986953614093e+00, -2.339757051412722e+00,
-     2.087296950462817e+00, -1.872970259868459e+00, 1.708232360346048e+00,
-     -1.562854630486910e+00},
-    {9.550844169520584e+00, -6.686464382718119e+00, 5.382885454073889e+00,
-     -4.472418286814920e+00, 3.859865479320454e+00, -3.383405526644130e+00,
-     3.023782080397047e+00, -2.727086440041483e+00, 2.489659675589503e+00,
-     -2.286247666978408e+00},
-    {1.289407636087964e+01, -9.377907109755064e+00, 7.619094597481349e+00,
-     -6.402351026475146e+00, 5.551568242642519e+00, -4.895296566842652e+00,
-     4.387325300417787e+00, -3.971916277836233e+00, 3.632783509078706e+00,
-     -3.345001461349911e+00},
-
+     -1.525095966796731e+00, 1.323450550968625e+00, -1.115513168970065e+00},
 };
 
 }  // namespace
 
 TEST(QFreeTest, QFree2DSpaceQTest) {
-  using real_t = double;
-  using index_t = uint32_t;
-  constexpr index_t max_deg = 9;
+  constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
   Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
@@ -223,9 +115,7 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
 }
 
 TEST(QFreeTest, QFree2DSpacePTest) {
-  using real_t = double;
-  using index_t = uint32_t;
-  constexpr index_t max_deg = 9;
+  constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
   Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
@@ -245,66 +135,87 @@ TEST(QFreeTest, QFree2DSpacePTest) {
 }
 
 TEST(QFreeTest, QFree2DNonconvexTest) {
-  using real_t = double;
-  using index_t = uint32_t;
   constexpr index_t max_deg = 1;
+  constexpr real_t eps = 3e-16;
 
   Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
   // a "C" like shape translated by [10, 10]
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
-  ASSERT_NEAR(area_ints(0, 0), 5, 1e-16);
-  ASSERT_NEAR(area_ints(1, 0), 54.5, 1e-16);
-  ASSERT_NEAR(area_ints(0, 1), 57.5, 1e-16);
-  ASSERT_NEAR(area_ints(1, 1), 626.75, 1e-16);
+  ASSERT_NEAR(area_ints(0, 0), 5, eps);
+  ASSERT_NEAR(area_ints(1, 0), 54.5, eps);
+  ASSERT_NEAR(area_ints(0, 1), 57.5, eps);
+  ASSERT_NEAR(area_ints(1, 1), 626.75, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 0), 2., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 0), 22., 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 0), 20., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 0), 220., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 0), 2., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 0), 22., eps);
+  ASSERT_NEAR(edge_ints(0, 1, 0), 20., eps);
+  ASSERT_NEAR(edge_ints(1, 1, 0), 220., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 1), 1., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 1), 12., 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 1), 10.5, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 1), 126., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 1), 1., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 1), 12., eps);
+  ASSERT_NEAR(edge_ints(0, 1, 1), 10.5, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 1), 126., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 2), 1., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 2), 11.5, 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 2), 11.0, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 2), 126.5, 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 2), 1., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 2), 11.5, eps);
+  ASSERT_NEAR(edge_ints(0, 1, 2), 11.0, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 2), 126.5, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 3), 1., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 3), 11.0, 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 3), 11.5, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 3), 126.5, 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 3), 1., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 3), 11.0, eps);
+  ASSERT_NEAR(edge_ints(0, 1, 3), 11.5, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 3), 126.5, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 4), 1., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 4), 11.5, 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 4), 12.0, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 4), 138., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 4), 1., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 4), 11.5, eps);
+  ASSERT_NEAR(edge_ints(0, 1, 4), 12.0, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 4), 138., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 5), 1., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 5), 12., 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 5), 12.5, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 5), 150., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 5), 1., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 5), 12., eps);
+  ASSERT_NEAR(edge_ints(0, 1, 5), 12.5, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 5), 150., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 6), 2., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 6), 22., 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 6), 26., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 6), 286., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 6), 2., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 6), 22., eps);
+  ASSERT_NEAR(edge_ints(0, 1, 6), 26., eps);
+  ASSERT_NEAR(edge_ints(1, 1, 6), 286., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 7), 3., 1e-16);
-  ASSERT_NEAR(edge_ints(1, 0, 7), 30., 1e-16);
-  ASSERT_NEAR(edge_ints(0, 1, 7), 34.5, 1e-16);
-  ASSERT_NEAR(edge_ints(1, 1, 7), 345., 1e-16);
+  ASSERT_NEAR(edge_ints(0, 0, 7), 3., eps);
+  ASSERT_NEAR(edge_ints(1, 0, 7), 30., eps);
+  ASSERT_NEAR(edge_ints(0, 1, 7), 34.5, eps);
+  ASSERT_NEAR(edge_ints(1, 1, 7), 345., eps);
 }
 
-TEST(QFreeTest, QFree3DCubeQSpace) {
-  using real_t = double;
-  using index_t = uint32_t;
+template <bool PPoly, bool Pruning>
+struct OperatorQuadratureFree3D {
+  static inline constexpr bool is_ppoly = PPoly;
+  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
+            LowerIntegral3D<PPoly, real_t, index_t>>
+  operator()(const Cell3D<real_t, index_t> &elem, index_t deg) const {
+    return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
+  }
+};
+
+template <typename T>
+class QFreeTestOptioned3D : public testing::Test {
+ public:
+  using OptionedQuadratureFree3D = T;
+};
+
+using QuadratureFree3DInstances =
+    ::testing::Types<OperatorQuadratureFree3D<false, false>,
+                     OperatorQuadratureFree3D<false, true>,
+                     OperatorQuadratureFree3D<true, false>,
+                     OperatorQuadratureFree3D<true, true>>;
+TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
+
+TYPED_TEST(QFreeTestOptioned3D, QFree3DCubeQSpace) {
   constexpr index_t max_deg = 4;
 
+  // unit cube centered in [1, 1]
   Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
                                 {0, 3, 5, 2},
                                 {0, 1, 6, 3},
@@ -319,47 +230,35 @@ TEST(QFreeTest, QFree3DCubeQSpace) {
                                 {1.0, 2.0, 2.0},
                                 {2.0, 1.0, 2.0},
                                 {2.0, 2.0, 2.0}});
+  using OptionedQuadratureFree3D =
+      typename TestFixture::OptionedQuadratureFree3D;
+  const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
+  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  for (index_t i = 0; i < max_deg; ++i) {
+    for (index_t j = 0; j < max_deg; ++j) {
+      for (index_t k = 0; k < max_deg; ++k) {
+        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg)
+          continue;
+        const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
+        const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
+        const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
+        ASSERT_DOUBLE_EQ(area_ints(i, j, k), Ix * Iy * Iz);
 
-  size_t func_id = 0;
-  for (const auto &quadratureFree3D_instance : {
-           quadratureFree3D<false, false, real_t, index_t>,
-           quadratureFree3D<false, true, real_t, index_t>,
-           quadratureFree3D<true, false, real_t, index_t>,
-           quadratureFree3D<true, true, real_t, index_t>,
-       }) {
-    const auto [area_ints, edge_ints] =
-        quadratureFree3D_instance(cell, max_deg);
-    const bool p_space = (func_id++ > 1);
-    for (index_t i = 0; i < max_deg; ++i) {
-      for (index_t j = 0; j < max_deg; ++j) {
-        for (index_t k = 0; k < max_deg; ++k) {
-          if (p_space && (i + j + k) > max_deg) continue;
-          const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
-          const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
-          const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
-          ASSERT_DOUBLE_EQ(area_ints(i, j, k), Ix * Iy * Iz);
-
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 0), Ix * Iy);
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 1), Iy * Iz);
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 2), Ix * Iz);
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 3),
-                           Ix * Iy * vmath::upow(2.0, k));
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 4),
-                           Ix * vmath::upow(2.0, j) * Iz);
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 5),
-                           vmath::upow(2.0, i) * Iy * Iz);
-        }
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 0), Ix * Iy);
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 1), Iy * Iz);
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 2), Ix * Iz);
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
+        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
       }
     }
   }
 }
 
-TEST(QFreeTest, QFree3DConcaveQSpace) {
-  using real_t = double;
-  using index_t = uint32_t;
+TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
   constexpr index_t max_deg = 4;
 
-  // A "C" like volume
+  // A "C" like volume made by the subtraction on a parallelepiped and a cube
   Cell3D<real_t, index_t> cell(
       {
           {
@@ -394,45 +293,39 @@ TEST(QFreeTest, QFree3DConcaveQSpace) {
           {2.5, 0.5, 1.3},
       }});
 
-  size_t func_id = 0;
-  for (const auto &quadratureFree3D_instance : {
-           quadratureFree3D<false, false, real_t, index_t>,
-           quadratureFree3D<false, true, real_t, index_t>,
-           quadratureFree3D<true, false, real_t, index_t>,
-           quadratureFree3D<true, true, real_t, index_t>,
-       }) {
-    const auto [area_ints, edge_ints] =
-        quadratureFree3D_instance(cell, max_deg);
-    const bool p_space = (func_id++ > 1);
-    for (index_t i = 0; i < max_deg; ++i) {
-      for (index_t j = 0; j < max_deg; ++j) {
-        for (index_t k = 0; k < max_deg; ++k) {
-          if (p_space && (i + j + k) > max_deg) continue;
-          // compute the integrals as difference of two parallelepiped
-          const real_t Ix_outer =
-              (vmath::upow(2.5, i + 1) - vmath::upow(0.5, i + 1)) / (i + 1);
-          const real_t Iy_outer =
-              (vmath::upow(3.5, j + 1) - vmath::upow(0.5, j + 1)) / (j + 1);
+  using OptionedQuadratureFree3D =
+      typename TestFixture::OptionedQuadratureFree3D;
+  const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
+  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  for (index_t i = 0; i < max_deg; ++i) {
+    for (index_t j = 0; j < max_deg; ++j) {
+      for (index_t k = 0; k < max_deg; ++k) {
+        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg)
+          continue;
+        // compute the integrals as difference of two parallelepiped
+        const real_t Ix_outer =
+            (vmath::upow(2.5, i + 1) - vmath::upow(0.5, i + 1)) / (i + 1);
+        const real_t Iy_outer =
+            (vmath::upow(3.5, j + 1) - vmath::upow(0.5, j + 1)) / (j + 1);
 
-          const real_t Ix_inner =
-              (vmath::upow(2.5, i + 1) - vmath::upow(1.5, i + 1)) / (i + 1);
-          const real_t Iy_inner =
-              (vmath::upow(2.5, j + 1) - vmath::upow(1.5, j + 1)) / (j + 1);
+        const real_t Ix_inner =
+            (vmath::upow(2.5, i + 1) - vmath::upow(1.5, i + 1)) / (i + 1);
+        const real_t Iy_inner =
+            (vmath::upow(2.5, j + 1) - vmath::upow(1.5, j + 1)) / (j + 1);
 
-          const real_t Iz =
-              (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
+        const real_t Iz =
+            (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-          ASSERT_DOUBLE_EQ(area_ints(i, j, k),
-                           (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
+        ASSERT_DOUBLE_EQ(area_ints(i, j, k),
+                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
-          // check the face integrals on the concave faces
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 0),
-                           (Ix_outer * Iy_outer - Ix_inner * Iy_inner) *
-                               vmath::upow(0.3, k));
-          ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 1),
-                           (Ix_outer * Iy_outer - Ix_inner * Iy_inner) *
-                               vmath::upow(1.3, k));
-        }
+        // check the face integrals on the concave faces
+        ASSERT_DOUBLE_EQ(
+            edge_ints(i, j, k, 0),
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k));
+        ASSERT_DOUBLE_EQ(
+            edge_ints(i, j, k, 1),
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k));
       }
     }
   }

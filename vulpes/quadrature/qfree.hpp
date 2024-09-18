@@ -92,7 +92,7 @@ class TriMatrix {
   const IndexType m_tri_size;
   std::vector<DataType> m_data;
 
-  inline IndexType ij(IndexType i, IndexType j) const {
+  EIGEN_STRONG_INLINE IndexType ij(IndexType i, IndexType j) const {
     if constexpr (Triangular) {
       return (i + j) * (i + j + 1) / 2 + j;
     } else {
@@ -100,7 +100,8 @@ class TriMatrix {
     }
   }
 
-  inline IndexType ijk(IndexType i, IndexType j, IndexType k) const {
+  EIGEN_STRONG_INLINE IndexType ijk(IndexType i, IndexType j,
+                                    IndexType k) const {
     return ij(i, j) + k * m_tri_size;
   }
 };
@@ -110,59 +111,61 @@ class TetraTensor {
  public:
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
   TetraTensor(IndexType tri_dim)
-      : tri_dim(tri_dim),
-        tensor_size(1ULL),
-        tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                            : tri_dim * tri_dim * tri_dim),
-        data(tri_size * tensor_size) {}
+      : m_tri_dim(tri_dim),
+        m_tensor_size(1ULL),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  TriMaTetraTensortrix(IndexType tri_dim, IndexType tensor_size)
-      : tri_dim(tri_dim),
-        tensor_size(tensor_size),
-        tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                            : tri_dim * tri_dim * tri_dim),
-        data(tri_size * tensor_size) {}
+  TetraTensor(IndexType tri_dim, IndexType tensor_size)
+      : m_tri_dim(tri_dim),
+        m_tensor_size(tensor_size),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
   const DataType& operator()(IndexType i, IndexType j, IndexType k) const {
-    return data[ijk(i, j, k)];
+    return m_data[ijk(i, j, k)];
   }
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
   const DataType& operator()(IndexType i, IndexType j, IndexType k,
                              IndexType l) const {
-    return data[ijkl(i, j, k, l)];
+    return m_data[ijkl(i, j, k, l)];
   }
 
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
   DataType& operator()(IndexType i, IndexType j, IndexType k) {
-    return data[ijk(i, j, k)];
+    return m_data[ijk(i, j, k)];
   }
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
   DataType& operator()(IndexType i, IndexType j, IndexType k, IndexType l) {
-    return data[ijkl(i, j, k, l)];
+    return m_data[ijkl(i, j, k, l)];
   }
 
  private:
-  const IndexType tri_dim;
-  const IndexType tensor_size;
-  const IndexType tri_size;
-  std::vector<DataType> data;
+  const IndexType m_tri_dim;
+  const IndexType m_tensor_size;
+  const IndexType m_tri_size;
+  std::vector<DataType> m_data;
 
-  inline IndexType ijk(IndexType i, IndexType j, IndexType k) const {
+  EIGEN_STRONG_INLINE IndexType ijk(IndexType i, IndexType j,
+                                    IndexType k) const {
     if constexpr (Triangular) {
-      return (i + j + k) * (i + j + k + 1) * (i + j + k + 2) / 6 +
-             (i + j) * (i + j + 1) / 2 + k;
+      const IndexType jk = j + k;
+      const IndexType ijk = i + jk;
+      return ijk * (ijk + 1) * (ijk + 2) / 6 + jk * (jk + 1) / 2 + k;
     } else {
-      return (k * tri_dim + i) * tri_dim + j;
+      return (k * m_tri_dim + i) * m_tri_dim + j;
     }
   }
 
-  inline IndexType ijkl(IndexType i, IndexType j, IndexType k,
-                        IndexType l) const {
-    return ijk(i, j, k) + l * tri_size;
+  EIGEN_STRONG_INLINE IndexType ijkl(IndexType i, IndexType j, IndexType k,
+                                     IndexType l) const {
+    return ijk(i, j, k) + l * m_tri_size;
   }
 };
 
@@ -174,6 +177,47 @@ using AreaIntegral2D = tensor::TriMatrix<PPoly, false, FloatType, IndexType>;
 template <bool PPoly, typename FloatType, typename IndexType>
 using EdgeIntegral2D = tensor::TriMatrix<PPoly, true, FloatType, IndexType>;
 
+/**
+ * @brief Computes the 2D area and edge integrals over a polygonal cell without
+ * requiring quadrature points of all monomials up to a fixed degree.
+ *
+ * This function calculates the integrals over a 2D polygonal cell for both area
+ * and edges up to a given degree. It uses a recursive algorithm based on
+ * monomial basis functions, avoiding the need for quadrature points. The result
+ * is returned as a pair of `AreaIntegral2D` and `EdgeIntegral2D` objects. The
+ * template parameter `PPoly` controls whether the calculations are restricted
+ * to polynomial spaces up to a given degree in the sum of exponents of the
+ * components.
+ *
+ * @tparam PPoly   Boolean template parameter indicating whether the polynomial
+ * space is truncated. If true, the integrals are calculated for the space
+ * \(\mathbb P^k\) (polynomials up to degree `deg` \(x^i y^j\) where \(i + j
+ * \leq \texttt{deg}\)). If false, it considers all monomials in \(\mathbb
+ * Q^k\).
+ * @tparam FloatType  Floating point type (e.g., `float`, `double`) used for
+ * calculations.
+ * @tparam IndexType  Integer type used for indexing (e.g., `int`, `size_t`).
+ *
+ * @param[in] cell   The polygonal cell over which the integrals are computed.
+ * The vertices of the cell are stored in the `vtxs` member of the `Cell2D`
+ * object, which is a 2xN matrix where each column is the coordinate of a
+ * vertex.
+ * @param[in] deg    The maximum degree of monomials considered for the
+ * integrals. The degree is incremented by one for both area and edge integrals
+ * in the recursive calculations.
+ *
+ * @return A `std::pair` consisting of:
+ * - `AreaIntegral2D`: The area integrals of monomials \(x^i y^j\) over the
+ * cell, for \(i + j \leq \text{deg}\).
+ * - `EdgeIntegral2D`: The edge integrals along each edge of the cell for the
+ * same monomials.
+ *
+ * @note: The algorithm loops over each edge (formally each vertex, but in 2D
+ * they are practically the same thing) and computes the relative edge integral.
+ * We set the origin of the polygon as (0, 0, 0), thus the area integrals can be
+ * computed by accumulating the edge integrals (without summing lower area
+ * integrals terms)
+ */
 template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<AreaIntegral2D<PPoly, FloatType, IndexType>,
           EdgeIntegral2D<PPoly, FloatType, IndexType>>
@@ -201,7 +245,7 @@ quadratureFree2D(const Cell2D<FloatType, IndexType>& cell, IndexType deg) {
     const FloatType x1x2 = x1 - x2;
     // length of the edge
     const FloatType dij = std::sqrt(y2y1 * y2y1 + x1x2 * x1x2);
-    // bi = <a_i, x> = unit normal dot any point of the edge (
+    // bi = signed distance as scalar product with outer normal
     // we pick the first extrema (x1, y1)
     const FloatType bi = (y2y1 * x1 + x1x2 * y1) / dij;
 
@@ -297,6 +341,8 @@ struct Cell3D {
     }
 
     // edges_to_compute
+    // TODO: the heuristic is ok, but maybe can be implemented more efficiently
+    // if we loop over the edges and exploit the face2edge and edge2face maps
     std::vector<bool> face_mask(faces.size(), true);
     IndexType remaining_faces = faces.size();
     face_xF_idx.resize(faces.size(), -1);
@@ -323,9 +369,6 @@ struct Cell3D {
       }
     }
 
-    for (IndexType fxfi : face_xF_idx) std::cout << fxfi << " ";
-    std::cout << std::endl;
-
     for (size_t fi = 0; fi < faces.size(); ++fi) {
       const auto& face = faces[fi];
       for (size_t i = 0; i < face.size(); ++i) {
@@ -345,12 +388,6 @@ struct Cell3D {
         }
       }
     }
-
-    std::cout << "Edge pruning reduction: "
-              << 100.0 * (1. - edges_to_compute.size() / double(edges.size()))
-              << "%" << std::endl;
-    for (IndexType etc : edges_to_compute) std::cout << etc << " ";
-    std::cout << std::endl;
   }
 
   // TODO: use flat vector
@@ -371,16 +408,11 @@ struct Cell3D {
   std::vector<IndexType> edges_to_compute;
 };
 
-template <typename FloatType>
-using VolumeIntegral3D = Eigen::Tensor<FloatType, 3>;
-template <typename FloatType>
-using LowerIntegral3D = Eigen::Tensor<FloatType, 4>;
-
-// TODO:
-// - PPoly vs QPoly
-// - linear faces
-// - benchmarking (for loops order, ffast-math)
-// - TetraTensor
+template <bool PPoly, typename FloatType, typename IndexType>
+using VolumeIntegral3D =
+    tensor::TetraTensor<false, false, FloatType, IndexType>;
+template <bool PPoly, typename FloatType, typename IndexType>
+using LowerIntegral3D = tensor::TetraTensor<false, true, FloatType, IndexType>;
 
 /**
  * @brief Computes the volume and lower-dimensional integrals over a 3D element
@@ -401,7 +433,7 @@ using LowerIntegral3D = Eigen::Tensor<FloatType, 4>;
  * @tparam Pruning A boolean template parameter to indicate if the edge
  * pruning is applied. In order to apply it, it is necessary to assess
  * the topology of the cell and do suitable pre-computations.
- * TODO: which precompuations?
+ * TODO: which pre-computations?
  *
  * @tparam FloatType The floating-point type used for computations (e.g.,
  * `float`, `double`).
@@ -455,20 +487,17 @@ using LowerIntegral3D = Eigen::Tensor<FloatType, 4>;
  * preprint arXiv:2310.10406 (2023).
  */
 template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
-std::pair<VolumeIntegral3D<FloatType>, LowerIntegral3D<FloatType>>
-quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
+std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
+          LowerIntegral3D<PPoly, FloatType, IndexType>>
+quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges.size();
   const IndexType n_faces = elem.faces.size();
   const IndexType n_vtxs = elem.coords.size();
-  const IndexType degd = deg + 1;
-  // TODO: use a more suitable data structure if PPoly is true (and bench it)
-  LowerIntegral3D<FloatType> I_edges(degd, degd, degd, n_edges);
-  LowerIntegral3D<FloatType> I_faces(degd, degd, degd, n_faces);
-  VolumeIntegral3D<FloatType> I_vol(degd, degd, degd);
+  const IndexType deg1 = deg + 1;
 
-  I_edges.setZero();
-  I_faces.setZero();
-  I_vol.setZero();
+  LowerIntegral3D<PPoly, FloatType, IndexType> I_edges(deg1, n_edges);
+  LowerIntegral3D<PPoly, FloatType, IndexType> I_faces(deg1, n_faces);
+  VolumeIntegral3D<PPoly, FloatType, IndexType> I_vol(deg1);
 
   std::vector<FloatType> ds_face(n_faces);
   std::vector<Point<FloatType>> norm_faces(n_faces);
@@ -485,6 +514,7 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
 
     Point<FloatType> normal_vector = v1.cross(v2);
     normal_vector /= normal_vector.norm();
+
     ds_face[fi] = normal_vector.dot(p1);
     norm_faces[fi] = normal_vector;
   }
@@ -511,31 +541,52 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
         elem.coords[Pruning ? elem.face_xF_idx[f2] : elem.faces[f2][0]];
 
     // normal to the current edge w.r.t. face 1 or 2
+    // each edge `x12` is shared by exactly two faces `f1` and `f2` and it is
+    // walked in opposites directions (when pointing towards the outer normal)
     const Point<FloatType> normal_edge_1 = norm_faces[f1].cross(x12);
     const Point<FloatType> normal_edge_2 = x12.cross(norm_faces[f2]);
-    // signed distance
+    // signed distance w.r.t. face origin
     bi1[ei] = normal_edge_1.dot(elem.coords[e1] - xF1) / normal_edge_1.norm();
     bi2[ei] = normal_edge_2.dot(elem.coords[e1] - xF2) / normal_edge_2.norm();
   }
 
-  // now we compute the integrals
-  // it follows an (ugly) manual corner case handling for
+  // Now we compute the integrals by first iterating on all monomials
+  // $x^i y^j z^k$
+  // and for each monomial we start by computing the vertex integral, then
+  // the edge, the face and finally the volume integral
+  //
+  // It follows a manual corner case handling for
   // (i == 0) || (j == 0) || (k == 0)
-  // into three loops.
+  // into four steps.
   // In this way we avoid putting an `if` clause in the tripled nested
   // loop, which is very costly (we reduce the computational cost of ~20%)
 
-  // 0. Case i == 0 && j == 0 && k == 0
-  // TODO
+  const IndexType eii_max =
+      Pruning ? elem.edges_to_compute.size() : elem.edges.size();
 
-  // 1. A single for loop for handling the case where two of the three
-  // indices is zero.
-  for (IndexType l = 1; l < degd; ++l) {
+  // 0. Case i == 0 && j == 0 && k == 0
+  for (IndexType eii = 0; eii < eii_max; ++eii) {
+    const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
+    I_edges(0, 0, 0, ei) = dij[ei];
+    const IndexType f1 = elem.edges_to_faces[ei][0];
+    I_faces(0, 0, 0, f1) += dij[ei] * bi1[ei] / 2.0;
+    const IndexType f2 = elem.edges_to_faces[ei][1];
+    I_faces(0, 0, 0, f2) += dij[ei] * bi2[ei] / 2.0;
+  }
+
+  for (IndexType fi = 0; fi < n_faces; ++fi) {
+    I_vol(0, 0, 0) += ds_face[fi] * I_faces(0, 0, 0, fi);
+  }
+  I_vol(0, 0, 0) /= 3.0;
+
+  // 1. Case:
+  // ((j == 0) && (k == 0)) || ((i == 0) && (k == 0)) || ((i == 0) && (j == 0))
+  // A single for loop for handling the case where two of the three
+  // indices are zero.
+  for (IndexType l = 1; l < deg1; ++l) {
     const FloatType ijk1 = l + 1;
     const FloatType ijk2 = l + 2;
     const FloatType ijk3 = l + 3;
-    const IndexType eii_max =
-        Pruning ? elem.edges_to_compute.size() : elem.edges.size();
     for (IndexType eii = 0; eii < eii_max; ++eii) {
       const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
       const auto& xF_edge = elem.coords[elem.edges[ei][0]];
@@ -579,22 +630,24 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
       I_faces(l, 0, 0, fi) += Ix_face;
       I_faces(0, l, 0, fi) += Iy_face;
       I_faces(0, 0, l, fi) += Iz_face;
-      I_vol(l, 0, 0) += ds_face[fi] * Ix_face / ijk3;
-      I_vol(0, l, 0) += ds_face[fi] * Iy_face / ijk3;
-      I_vol(0, 0, l) += ds_face[fi] * Iz_face / ijk3;
+      I_vol(l, 0, 0) += ds_face[fi] * I_faces(l, 0, 0, fi) / ijk3;
+      I_vol(0, l, 0) += ds_face[fi] * I_faces(0, l, 0, fi) / ijk3;
+      I_vol(0, 0, l) += ds_face[fi] * I_faces(0, 0, l, fi) / ijk3;
     }
   }
 
-  // 2. A double for loop for handling the case where one of the three
+  // 2. Case:
+  // (i == 0) || (j == 0) || (k == 0)
+  // A double for loop for handling the case where one of the three
   // indices is zero.
   std::vector<FloatType> monomial_eval_ij0(elem.coords.size());
   std::vector<FloatType> monomial_eval_i0k(elem.coords.size());
   std::vector<FloatType> monomial_eval_0jk(elem.coords.size());
-  for (IndexType l1 = 1; l1 < degd; ++l1) {
-    for (IndexType l2 = 1; l2 < degd; ++l2) {
+  for (IndexType l1 = 1; l1 < deg1; ++l1) {
+    for (IndexType l2 = 1; l2 < deg1; ++l2) {
       const IndexType ijk = l1 + l2;
       if constexpr (PPoly) {
-        if (ijk > degd) continue;
+        if (ijk > deg) continue;
       }
       const FloatType ijk1 = ijk + 1;
       const FloatType ijk2 = ijk + 2;
@@ -608,9 +661,6 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
         monomial_eval_0jk[vi] = vmath::upow(elem.coords[vi][1], l1) *
                                 vmath::upow(elem.coords[vi][2], l2);
       }
-
-      const IndexType eii_max =
-          Pruning ? elem.edges_to_compute.size() : elem.edges.size();
       for (IndexType eii = 0; eii < eii_max; ++eii) {
         const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
         const auto& xF_edge = elem.coords[elem.edges[ei][0]];
@@ -663,25 +713,26 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
         I_faces(l1, l2, 0, fi) += Ixy_face;
         I_faces(l1, 0, l2, fi) += Ixz_face;
         I_faces(0, l1, l2, fi) += Iyz_face;
-        I_vol(l1, l2, 0) += ds_face[fi] * Ixy_face / ijk3;
-        I_vol(l1, 0, l2) += ds_face[fi] * Ixz_face / ijk3;
-        I_vol(0, l1, l2) += ds_face[fi] * Iyz_face / ijk3;
+        I_vol(l1, l2, 0) += ds_face[fi] * I_faces(l1, l2, 0, fi) / ijk3;
+        I_vol(l1, 0, l2) += ds_face[fi] * I_faces(l1, 0, l2, fi) / ijk3;
+        I_vol(0, l1, l2) += ds_face[fi] * I_faces(0, l1, l2, fi) / ijk3;
       }
     }
   }
 
-  // 3. A triple for loop for handling the case where all indices are different
+  // 3. Case (i > 0) && (j > 0) && (k > 0)
+  // A triple for loop for handling the case where all indices are different
   // from zero
   //
   // `monomial_eval` is completely over-written at each iteration, we allocate
   // it here to avoid reallocation (even if it breaks the minimum scope rule)
   std::vector<FloatType> monomial_eval(elem.coords.size());
-  for (IndexType i = 1; i < degd; ++i) {
-    for (IndexType j = 1; j < degd; ++j) {
-      for (IndexType k = 1; k < degd; ++k) {
+  for (IndexType i = 1; i < deg1; ++i) {
+    for (IndexType j = 1; j < deg1; ++j) {
+      for (IndexType k = 1; k < deg1; ++k) {
         const IndexType ijk = i + j + k;
         if constexpr (PPoly) {
-          if (ijk > degd) continue;
+          if (ijk > deg) continue;
         }
         const FloatType ijk2 = ijk + 2;
 
@@ -691,8 +742,6 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
                               vmath::upow(elem.coords[vi][2], k);
         }
 
-        const IndexType eii_max =
-            Pruning ? elem.edges_to_compute.size() : elem.edges.size();
         for (IndexType eii = 0; eii < eii_max; ++eii) {
           const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
           const auto& xF_edge = elem.coords[elem.edges[ei][0]];
@@ -716,127 +765,6 @@ quadratureFree3D__(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
           I_face_tmp += i * xF_face[0] * I_faces(i - 1, j, k, fi);
           I_face_tmp += j * xF_face[1] * I_faces(i, j - 1, k, fi);
           I_face_tmp += k * xF_face[2] * I_faces(i, j, k - 1, fi);
-          I_face_tmp /= ijk2;
-          I_faces(i, j, k, fi) += I_face_tmp;
-
-          I_vol(i, j, k) += ds_face[fi] * I_faces(i, j, k, fi);
-        }
-        I_vol(i, j, k) /= (ijk + 3);
-      }
-    }
-  }
-  return {I_vol, I_faces};
-}
-
-template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
-std::pair<VolumeIntegral3D<FloatType>, LowerIntegral3D<FloatType>>
-quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
-  const IndexType n_edges = elem.edges.size();
-  const IndexType n_faces = elem.faces.size();
-  const IndexType n_vtxs = elem.coords.size();
-  const IndexType degd = deg + 1;
-  // TODO: use a more suitable data structure if PPoly is true (and bench it)
-  LowerIntegral3D<FloatType> I_edges(degd, degd, degd, n_edges);
-  LowerIntegral3D<FloatType> I_faces(degd, degd, degd, n_faces);
-  VolumeIntegral3D<FloatType> I_vol(degd, degd, degd);
-
-  I_edges.setZero();
-  I_faces.setZero();
-  I_vol.setZero();
-
-  std::vector<FloatType> ds_face(n_faces);
-  std::vector<Point<FloatType>> norm_faces(n_faces);
-  for (IndexType fi = 0; fi < n_faces; ++fi) {
-    // TODO: cache normal, using SVD on all vertexes of the face we
-    // get more stable results
-    const auto& face = elem.faces[fi];
-    const auto& p1 = elem.coords[face[0]];
-    const auto& p2 = elem.coords[face[1]];
-    const auto& p3 = elem.coords[face[2]];
-
-    const Point<FloatType> v1 = p2 - p1;
-    const Point<FloatType> v2 = p3 - p1;
-
-    Point<FloatType> normal_vector = v1.cross(v2);
-    normal_vector /= normal_vector.norm();
-
-    ds_face[fi] = normal_vector.dot(p1);
-    norm_faces[fi] = normal_vector;
-  }
-
-  // length of the edge (distance between two points)
-  std::vector<FloatType> dij(n_edges);
-  // signed distance between the current edge and the origin for
-  // the first/second face to which this edge belongs to
-  std::vector<FloatType> bi1(n_edges);
-  std::vector<FloatType> bi2(n_edges);
-  for (IndexType ei = 0; ei < n_edges; ++ei) {
-    const IndexType e1 = elem.edges[ei][0];
-    const IndexType e2 = elem.edges[ei][1];
-    const Point<FloatType> x12 = elem.coords[e1] - elem.coords[e2];
-    dij[ei] = x12.norm();
-
-    const IndexType f1 = elem.edges_to_faces[ei][0];
-    const IndexType f2 = elem.edges_to_faces[ei][1];
-
-    // faces orings
-    const auto& xF1 =
-        elem.coords[Pruning ? elem.face_xF_idx[f1] : elem.faces[f1][0]];
-    const auto& xF2 =
-        elem.coords[Pruning ? elem.face_xF_idx[f2] : elem.faces[f2][0]];
-
-    // normal to the current edge w.r.t. face 1 or 2
-    const Point<FloatType> normal_edge_1 = norm_faces[f1].cross(x12);
-    const Point<FloatType> normal_edge_2 = x12.cross(norm_faces[f2]);
-    // signed distance
-    bi1[ei] = normal_edge_1.dot(elem.coords[e1] - xF1) / normal_edge_1.norm();
-    bi2[ei] = normal_edge_2.dot(elem.coords[e1] - xF2) / normal_edge_2.norm();
-  }
-
-  // completely over-written at each iteration, here to avoid reallocation
-  // even if it breaks the minimum scope rule
-  std::vector<FloatType> monomial_eval(elem.coords.size());
-  for (IndexType i = 0; i < degd; ++i) {
-    for (IndexType j = 0; j < degd; ++j) {
-      for (IndexType k = 0; k < degd; ++k) {
-        const IndexType ijk = i + j + k;
-        if constexpr (PPoly) {
-          if (ijk > degd) continue;
-        }
-        const FloatType ijk2 = ijk + 2;
-
-        for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-          monomial_eval[vi] = vmath::upow(elem.coords[vi][0], i) *
-                              vmath::upow(elem.coords[vi][1], j) *
-                              vmath::upow(elem.coords[vi][2], k);
-        }
-
-        const IndexType eii_max =
-            Pruning ? elem.edges_to_compute.size() : elem.edges.size();
-        for (IndexType eii = 0; eii < eii_max; ++eii) {
-          const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
-          const auto& xF_edge = elem.coords[elem.edges[ei][0]];
-          FloatType I_edge_tmp = dij[ei] * monomial_eval[elem.edges[ei][1]];
-          if (i > 0) I_edge_tmp += i * xF_edge[0] * I_edges(i - 1, j, k, ei);
-          if (j > 0) I_edge_tmp += j * xF_edge[1] * I_edges(i, j - 1, k, ei);
-          if (k > 0) I_edge_tmp += k * xF_edge[2] * I_edges(i, j, k - 1, ei);
-          I_edge_tmp /= (ijk + 1);
-          I_edges(i, j, k, ei) = I_edge_tmp;
-
-          //
-          const IndexType f1 = elem.edges_to_faces[ei][0];
-          I_faces(i, j, k, f1) += I_edge_tmp * bi1[ei] / ijk2;
-          const IndexType f2 = elem.edges_to_faces[ei][1];
-          I_faces(i, j, k, f2) += I_edge_tmp * bi2[ei] / ijk2;
-        }
-        for (IndexType fi = 0; fi < n_faces; ++fi) {
-          const auto& xF_face =
-              elem.coords[Pruning ? elem.face_xF_idx[fi] : elem.faces[fi][0]];
-          FloatType I_face_tmp = 0.0;
-          if (i > 0) I_face_tmp += i * xF_face[0] * I_faces(i - 1, j, k, fi);
-          if (j > 0) I_face_tmp += j * xF_face[1] * I_faces(i, j - 1, k, fi);
-          if (k > 0) I_face_tmp += k * xF_face[2] * I_faces(i, j, k - 1, fi);
-
           I_face_tmp /= ijk2;
           I_faces(i, j, k, fi) += I_face_tmp;
           I_vol(i, j, k) += ds_face[fi] * I_faces(i, j, k, fi);

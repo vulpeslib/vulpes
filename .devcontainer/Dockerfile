@@ -1,6 +1,5 @@
 FROM ubuntu:24.04
 
-# TODO: libopenblas-dev has many different versions
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y build-essential python3-pip wget cmake git lcov \
     && apt-get install -y clang-tidy-18 clang-format-18 \
