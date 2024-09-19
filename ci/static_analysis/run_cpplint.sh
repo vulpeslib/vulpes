@@ -27,6 +27,6 @@ builddir="$2"
 
 python3 $basedir/thirdparty/cpplint/cpplint.py \
     --verbose=0 \
-    --filter=-whitespace/indent_namespace \
+    --filter=-whitespace/indent_namespace,-readability/todo,-runtime/references,-readability/braces \
     --repository=$basedir --recursive --exclude=$basedir/thirdparty \
     --exclude=$builddir $basedir

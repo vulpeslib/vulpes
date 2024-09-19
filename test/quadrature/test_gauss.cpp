@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,14 +16,16 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
+#include <gmp.h>
 #include <gmpxx.h>
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
 
 #include "vulpes/polynomials/polynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
@@ -33,18 +35,21 @@
 namespace vulpes {
 namespace qrule {
 
+template <typename T>
+using Polynomial = polynomial::Polynomial<T>;
+
 TEST(QRuleTest, GaussLegendreRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(1, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 2.0);
     ASSERT_DOUBLE_EQ(nodes[0].point[0], 0.0);
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(2, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[0].point[0], 1. / std::sqrt(3.));
@@ -53,7 +58,7 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(3, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 5.0 / 9.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 8.0 / 9.0);
     ASSERT_DOUBLE_EQ(nodes[2].weight, 5.0 / 9.0);
@@ -64,7 +69,7 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(4, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     const double k_2_7sqrt_6_5 = (2.0 / 7.0) * std::sqrt(6.0 / 5.0);
     ASSERT_DOUBLE_EQ(nodes[0].weight, (18. - std::sqrt(30)) / 36.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, (18. + std::sqrt(30)) / 36.);
@@ -81,7 +86,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(2, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
     ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.0);
@@ -90,7 +95,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(3, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 3.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 4. / 3.);
     ASSERT_DOUBLE_EQ(nodes[2].weight, 1. / 3.);
@@ -101,7 +106,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(4, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 6.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 5. / 6.);
     ASSERT_DOUBLE_EQ(nodes[2].weight, 5. / 6.);
@@ -114,7 +119,7 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(5, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
-    const auto &nodes = qrule_d.nodes;
+    const auto& nodes = qrule_d.nodes;
     ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 10.);
     ASSERT_DOUBLE_EQ(nodes[1].weight, 49. / 90.);
     ASSERT_DOUBLE_EQ(nodes[2].weight, 32. / 45.);
@@ -129,7 +134,6 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
 }
 
 TEST(QRuleTest, GaussLegendreTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 9;
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
@@ -148,7 +152,7 @@ TEST(QRuleTest, GaussLegendreTest) {
       const double exact_integral = test_poly.integrate(-1, 1).get_d();
       // gauss quadrature rule
       double integral = 0;
-      for (const auto &node : qrule_d.nodes) {
+      for (const auto& node : qrule_d.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]).get_d();
       }
 
@@ -158,7 +162,6 @@ TEST(QRuleTest, GaussLegendreTest) {
 }
 
 TEST(QRuleTest, GaussLegendreGMPTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 16;
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
@@ -173,10 +176,10 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
-      mpf_class exact_integral = test_poly.integrate(-1, 1);
+      const mpf_class exact_integral = test_poly.integrate(-1, 1);
       // gauss quadrature rule
       mpf_class integral = 0;
-      for (const auto &node : qrule_mpf.nodes) {
+      for (const auto& node : qrule_mpf.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
 
@@ -187,7 +190,6 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
 }
 
 TEST(QRuleTest, GaussLobattoTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 9;
   constexpr std::size_t precision = 256;
   mpf_set_default_prec(precision);
@@ -206,7 +208,7 @@ TEST(QRuleTest, GaussLobattoTest) {
       const double exact_integral = test_poly.integrate(-1, 1).get_d();
       // gauss quadrature rule
       double integral = 0;
-      for (const auto &node : qrule_d.nodes) {
+      for (const auto& node : qrule_d.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]).get_d();
       }
       ASSERT_NEAR(exact_integral, integral, 1e-13);
@@ -215,7 +217,6 @@ TEST(QRuleTest, GaussLobattoTest) {
 }
 
 TEST(QRuleTest, GaussLobattoGMPTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 16;
   constexpr std::size_t precision = 512;
   mpf_set_default_prec(precision);
@@ -230,10 +231,10 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
-      mpf_class exact_integral = test_poly.integrate(-1, 1);
+      const mpf_class exact_integral = test_poly.integrate(-1, 1);
       // gauss quadrature rule
       mpf_class integral = 0;
-      for (const auto &node : qrule_mpf.nodes) {
+      for (const auto& node : qrule_mpf.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
       ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
@@ -243,7 +244,6 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
 }
 
 TEST(QRuleTest, GaussTensor2DTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 12;
   constexpr std::size_t precision = 512;
 
@@ -271,7 +271,7 @@ TEST(QRuleTest, GaussTensor2DTest) {
 
         // gauss quadrature rule
         double integral = 0;
-        for (const auto &node : qrule_d.nodes) {
+        for (const auto& node : qrule_d.nodes) {
           integral += node.weight *
                       test_poly_x.evaluate(node.point[0]).get_d() *
                       test_poly_y.evaluate(node.point[1]).get_d();
@@ -289,7 +289,6 @@ TEST(QRuleTest, GaussTensor2DTest) {
 }
 
 TEST(QRuleTest, GaussTensor3DTest) {
-  using namespace polynomial;
   constexpr std::size_t max_deg = 7;
   constexpr std::size_t precision = 512;
 
@@ -324,7 +323,7 @@ TEST(QRuleTest, GaussTensor3DTest) {
 
           // gauss quadrature rule
           double integral = 0;
-          for (const auto &node : qrule_d.nodes) {
+          for (const auto& node : qrule_d.nodes) {
             integral += node.weight *
                         test_poly_x.evaluate(node.point[0]).get_d() *
                         test_poly_y.evaluate(node.point[1]).get_d() *

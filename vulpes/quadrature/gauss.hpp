@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,7 +16,7 @@
 // You should have received a copy of the GdimU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -25,7 +25,10 @@
 
 #include <gmpxx.h>
 
+#include <cstddef>
+
 #include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace qrule {
@@ -39,7 +42,8 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
                                              std::size_t precision = 256);
 
 template <std::size_t dim, typename T>
-QuadratureRule<T, dim> buildTensorQuadrature(const QuadratureRule1D<T>& rule1d) {
+QuadratureRule<T, dim> buildTensorQuadrature(
+    const QuadratureRule1D<T>& rule1d) {
   static_assert(dim > 1, "Tensor quadrature is only defined for dim > 1");
   QuadratureRule<T, dim> rule;
   const std::size_t size_1d = rule1d.nodes.size();

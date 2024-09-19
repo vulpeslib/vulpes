@@ -1,4 +1,6 @@
-## ------------------------------------------------------------------------------
+#!/bin/bash
+
+## ----------------------------------------------------------------------
 ##
 ## Copyright (C) 2024 - 2024 by the Vulpes authors.
 ## This file is part of Vulpes.
@@ -16,11 +18,9 @@
 ## You should have received a copy of the GNU General Public License
 ## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 ##
-## ------------------------------------------------------------------------------
+## ----------------------------------------------------------------------
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
-
-#!/bin/bash
 
 vulpes_base="$1"
 vulpes_version=$(cat $vulpes_base/VERSION)

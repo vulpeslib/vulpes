@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -26,6 +26,7 @@
 #include <gmpxx.h>
 
 #include <cstddef>
+#include <cstdint>
 #include <limits>
 #include <type_traits>
 
@@ -43,10 +44,10 @@ namespace vmath {
  * false.
  */
 template <typename T>
-struct is_gnump
-    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
-                                       std::is_same_v<T, mpq_class> ||
-                                       std::is_same_v<T, mpz_class>> {};
+struct is_gnump : std::integral_constant<bool,
+                                         std::is_same_v<T, mpf_class> ||
+                                             std::is_same_v<T, mpq_class> ||
+                                             std::is_same_v<T, mpz_class>> {};
 
 /**
  * @brief Type trait to check if a type is either a GMP class or a built-in
@@ -75,8 +76,9 @@ struct is_pseudoaritmetic
  */
 template <typename T>
 struct is_pseudofloating
-    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
-                                       std::is_floating_point_v<T>> {};
+    : std::integral_constant<bool,
+                             std::is_same_v<T, mpf_class> ||
+                                 std::is_floating_point_v<T>> {};
 
 /**
  * @brief Computes the unsigned power of a number.
@@ -94,7 +96,8 @@ struct is_pseudofloating
  * assignment operations. The type `V` must be an unsigned integral type.
  */
 template <
-    typename U, typename V,
+    typename U,
+    typename V,
     typename = std::enable_if_t<std::is_unsigned_v<V> && std::is_integral_v<V>>>
 inline U upow(U base, V exp, U result = U(1)) {
   while (exp > 0) {
@@ -124,7 +127,8 @@ inline U upow(U base, V exp, U result = U(1)) {
  * signed integral type.
  */
 template <
-    typename U, typename V,
+    typename U,
+    typename V,
     typename = std::enable_if_t<std::is_signed_v<V> && std::is_integral_v<V>>>
 inline U ipow(U base, V exp) {
   if (exp < 0) {
@@ -171,7 +175,7 @@ inline T abs(const T& value) {
  * `mpf_class`, it returns a 1024-digit approximation of pi.
  */
 template <typename T, typename = std::enable_if_t<is_pseudofloating<T>::value>>
-inline constexpr T pi() {
+constexpr T pi() {
   if constexpr (std::is_floating_point_v<T>) {
 #ifdef __cpp_lib_math_constants
     return std::numbers::pi_v<T>;
@@ -220,13 +224,12 @@ inline constexpr T pi() {
  * approximation of the precision.
  */
 template <typename T, typename = std::enable_if_t<is_pseudofloating<T>::value>>
-inline constexpr T epsilon(const T& instance = T(0)) {
+constexpr T epsilon(const T& instance = T(0)) {
   if constexpr (std::is_floating_point_v<T>) {
     return std::numeric_limits<T>::epsilon();
   } else {
-    const auto precision = instance.get_prec();
     // very rough approximation, see https://stackoverflow.com/q/36334104
-    return upow(mpf_class("1.0e-1"), precision / 4);
+    return upow(mpf_class("1.0e-1"), instance.get_prec() / 4);
   }
 }
 
@@ -267,7 +270,8 @@ inline std::size_t precision(const T& instance) {
  * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
  * GMP types, it uses the appropriate GMP constructors or methods.
  */
-template <typename U, typename V,
+template <typename U,
+          typename V,
           typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
                                       is_pseudoaritmetic<V>::value>>
 inline V to(const U& src) {
@@ -298,7 +302,7 @@ inline V to(const U& src) {
 template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
 T factorial(T n) {
   T result = T(1);
-  while(n > 1) {
+  while (n > 1) {
     result *= n;
     n -= T(1);
   }
@@ -312,13 +316,13 @@ T factorial(T n) {
  * @tparam Dummy A dummy template parameter used for SFINAE.
  * @param exp The input value .
  * @return The value of (-1)^exp.
- * 
+ *
  * Computes efficiently (-1)^exp in a branchless way by explointing
  * the relation (-1)^exp == (1 - 2 * (exp % 2))
  *
  */
-template<typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-inline int64_t pow1(T exp) {  
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
+inline int64_t pow1(T exp) {
   return 1LL - ((exp & 1ULL) << 1ULL);
 }
 

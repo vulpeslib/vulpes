@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,21 +16,22 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/quadrature/gauss.hpp"
 
+#include <gmp.h>
 #include <gmpxx.h>
 
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <vector>
 
 #include "vulpes/polynomials/polynomial.hpp"
-#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
@@ -60,9 +61,11 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
   // compute the quadrature points
   QuadratureRule1Dmp quadrature_rule;
   quadrature_rule.nodes.resize(n);
-  for (size_t i = 0; i < n / 2; ++i) {
+  for (std::size_t i = 0; i < n / 2; ++i) {
     // initial approximation, we use doubles since it is only a starting point
-    mpf_class point = std::cos(vmath::pi<double>() * (i + 0.75) / (n + 0.5));
+    mpf_class point =
+        std::cos(vmath::pi<double>() * (static_cast<double>(i) + 0.75) /
+                 (static_cast<double>(n) + 0.5));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
     const auto max_iter = precision / 4;
@@ -97,7 +100,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
     quadrature_rule.nodes[i].weight = weight;
   }
   // handle the middle point if n is odd (x = 0)
-  if (n % 2) {
+  if (n % 2ULL) {
     const mpf_class leg_der_n_0 = legendre_polynomials_der[n][0];
     quadrature_rule.nodes[n / 2].weight =
         mpf_class(2) / (leg_der_n_0 * leg_der_n_0);
@@ -143,10 +146,11 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
   quadrature_rule.nodes.back().weight = weight0;
 
   // set the internal points
-  for (size_t i = 1; i < n / 2; ++i) {
+  for (std::size_t i = 1; i < n / 2; ++i) {
     // initial approximation, we use doubles since it is only a starting
-    mpf_class point = std::cos(vmath::pi<double>() * (4.0 * i + 1.0) /
-                               (4.0 * (n - 1.0) + 1.0));
+    mpf_class point =
+        std::cos(vmath::pi<double>() * (4.0 * static_cast<double>(i) + 1.0) /
+                 (4.0 * (static_cast<double>(n) - 1.0) + 1.0));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
     const std::size_t max_iter = precision / 4;
@@ -181,7 +185,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
     quadrature_rule.nodes[i].weight = weight;
   }
   // handle the middle point if n is odd (x = 0)
-  if (n % 2) {
+  if (n % 2ULL) {
     const mpf_class leg_n_1_0 = legendre_polynomials[n - 1][0];
     quadrature_rule.nodes[n / 2].weight = weight0 / (leg_n_1_0 * leg_n_1_0);
   }

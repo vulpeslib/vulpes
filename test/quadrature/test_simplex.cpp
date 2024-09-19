@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,15 +16,19 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
+#include <gmp.h>
 #include <gmpxx.h>
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstddef>
+#include <vector>
 
+#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/vmath.hpp"
 
@@ -36,13 +40,17 @@ namespace {
 std::vector<std::vector<mpq_class>> buildIntegrals2D(std::size_t deg) {
   std::vector<std::vector<mpq_class>> I;
   I.resize(deg + 1);
-  for (auto &i : I) i.resize(deg + 1);
+  for (auto& i : I) {
+    i.resize(deg + 1);
+  }
 
   I[0][0] = mpq_class(2, 1);
 
   for (std::size_t i = 0; i < deg + 1; ++i) {
     for (std::size_t j = 0; j < deg + 1; ++j) {
-      if (i == 0 && j == 0) continue;
+      if (i == 0 && j == 0) {
+        continue;
+      }
       // quadrature free rule: set origin x_F (-1, 1)
       // volume integral
       const mpq_class Ij = (j > 0) ? I[i][j - 1] : mpq_class(0);
@@ -63,14 +71,18 @@ std::vector<std::vector<std::vector<mpq_class>>> buildIntegrals3D(
     std::size_t deg) {
   std::vector<std::vector<std::vector<mpq_class>>> I;
   I.resize(deg + 1);
-  for (auto &i : I) i.resize(deg + 1, std::vector<mpq_class>(deg + 1, 0));
+  for (auto& i : I) {
+    i.resize(deg + 1, std::vector<mpq_class>(deg + 1, 0));
+  }
 
   const auto I2D = buildIntegrals2D(deg);
   I[0][0][0] = mpq_class(4, 3);
   for (std::size_t i = 0; i < deg + 1; ++i) {
     for (std::size_t j = 0; j < deg + 1; ++j) {
       for (std::size_t k = 0; k < deg + 1; ++k) {
-        if (i == 0 && j == 0 && k == 0) continue;
+        if (i == 0 && j == 0 && k == 0) {
+          continue;
+        }
         // quadrature free rule: set origin x_F (-1, -1, 1)
         // volume integrals
         const mpq_class Ii = (i > 0) ? I[i - 1][j][k] : mpq_class(0);
@@ -94,7 +106,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     mpf_set_default_prec(precision);
 
     const auto qrule = mpfGrundammMoellerQuadrature<1>(1, precision);
-    const auto &nodes = qrule.nodes;
+    const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
     ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/2"))) < eps);
@@ -105,7 +117,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     mpf_set_default_prec(precision);
 
     const auto qrule = mpfGrundammMoellerQuadrature<1>(3, precision);
-    const auto &nodes = qrule.nodes;
+    const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("2/3"))) < eps);
     ASSERT_TRUE(abs(mpf_class(nodes[1].weight - mpq_class("2/3"))) < eps);
@@ -128,7 +140,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     mpf_set_default_prec(precision);
 
     const auto qrule = mpfGrundammMoellerQuadrature<2>(1, precision);
-    const auto &nodes = qrule.nodes;
+    const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
     ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/3"))) < eps);
@@ -140,7 +152,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     mpf_set_default_prec(precision);
 
     const auto qrule = mpfGrundammMoellerQuadrature<2>(3, precision);
-    const auto &nodes = qrule.nodes;
+    const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("25/48"))) < eps);
@@ -172,7 +184,7 @@ TEST(QRuleTest, GrundammMoellerBarycentric3D) {
     mpf_set_default_prec(precision);
 
     const auto qrule = mpfGrundammMoellerQuadrature<3>(1, precision);
-    const auto &nodes = qrule.nodes;
+    const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
     ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("1"))) < eps);
@@ -336,7 +348,7 @@ TEST(QRuleTest, TabledTriangleTest) {
 
   const auto integrals_ex = buildIntegrals2D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
-    const auto &qrule = getTriangleTabledQuadrature(pdeg);
+    const auto& qrule = getTriangleTabledQuadrature(pdeg);
     const std::size_t deg = qrule.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {
@@ -362,7 +374,7 @@ TEST(QRuleTest, TabledTetrahedronTest) {
 
   const auto integrals_ex = buildIntegrals3D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
-    const auto &qrule = getTetrahedronTabledQuadrature(pdeg);
+    const auto& qrule = getTetrahedronTabledQuadrature(pdeg);
     const std::size_t deg = qrule.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {

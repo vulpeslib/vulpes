@@ -27,15 +27,25 @@ build_dir="$2"
 
 cppcheck --project=$build_dir/compile_commands.json --enable=all \
     --cppcheck-build-dir=$build_dir --std=c++20 --check-level=exhaustive \
+    --suppress=missingIncludeSystem \
+    --suppress=useStlAlgorithm \
+    --suppress=unusedFunction \
     -i$basedir/test -i$basedir/thirdparty
 status_project_run=$?
 
 cppcheck --enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
-    --check-level=exhaustive --suppress=missingIncludeSystem $basedir/vulpes
+    --check-level=exhaustive \
+    --suppress=missingIncludeSystem \
+    --suppress=useStlAlgorithm \
+    --suppress=unusedFunction \
+    --suppress=missingInclude \
+    $basedir/vulpes
 status_dry_run=$?
 
 if [ $status_project_run -eq 0 ] && [ $status_dry_run -eq 0 ]; then
+    echo "cppcheck analysis PASSED"
     exit 0
 else
+    echo "cppcheck analysis FAILED"
     exit 1
 fi

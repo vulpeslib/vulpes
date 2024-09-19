@@ -50,16 +50,16 @@ cppcheck_status=$?
 echo "Final status: ${cppcheck_status}"
 echo "##############################################################"
 
-echo "Running: clang-tidy"
-$basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
-clangtidy_status=$?
-echo "Final status: ${clangtidy_status}"
-echo "##############################################################"
-
 echo "Running: cpplint"
 $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
 cpplint_status=$?
 echo "Final status: ${cpplint_status}"
+echo "##############################################################"
+
+echo "Running: clang-tidy"
+$basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
+clangtidy_status=$?
+echo "Final status: ${clangtidy_status}"
 echo "##############################################################"
 
 if [ $cppcheck_status -eq 0 ] && [ $clangtidy_status -eq 0 ] && [ $cpplint_status -eq 0 ]; then

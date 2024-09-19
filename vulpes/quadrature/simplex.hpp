@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,16 +16,20 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_QUADRATURE_SIMPLEX_HPP_
 #define VULPES_QUADRATURE_SIMPLEX_HPP_
 
+#include <gmp.h>
 #include <gmpxx.h>
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/vmath.hpp"
@@ -35,7 +39,7 @@ namespace qrule {
 
 template <typename T, std::size_t dim>
 QuadratureRule<T, dim - 1> baricentrycToCartesian(
-    const QuadratureRule<T, dim> &rule_bary) {
+    const QuadratureRule<T, dim>& rule_bary) {
   static_assert(dim > 2);
   QuadratureRule<T, dim - 1> rule;
   rule.degree = rule_bary.degree;
@@ -46,7 +50,7 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
   // We multiply by 2^n for rescaling in [-1, 1]^n
   mpf_class weight0 = mpq_class(
       (1U << (dim - 1)), vmath::factorial(static_cast<uint32_t>(dim - 1)));
-  for (auto &node : rule_bary.nodes) {
+  for (const auto& node : rule_bary.nodes) {
     rule.nodes.emplace_back();
     rule.nodes.back().weight = node.weight * weight0;
     for (std::size_t d = 0; d < (dim - 1); ++d) {
@@ -61,10 +65,13 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
 
 template <std::size_t dim>
 QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
-    std::size_t deg, std::size_t precision) {
+    std::size_t deg,
+    std::size_t precision) {
   mpf_set_default_prec(precision);
   // works only for odd degree
-  if (deg % 2 == 0) deg++;
+  if (deg % 2 == 0) {
+    deg++;
+  }
   std::size_t order = (deg - 1) / 2;
   // pre-compute exponents of monomial of order up to `order` (grouped by order)
   // this implementation is rather wastfull in terms of computations but it
@@ -83,7 +90,9 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
       sum += digit;
     }
     // we are generating the cartesian product, skip if order too high
-    if (sum > order) continue;
+    if (sum > order) {
+      continue;
+    }
     ordered_exponents[sum].push_back(exponent);
   }
   // compute rule
@@ -99,7 +108,7 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
     weight.canonicalize();
 
     std::array<mpf_class, dim + 1> node;
-    for (const auto &exponent : ordered_exponents[order - i]) {
+    for (const auto& exponent : ordered_exponents[order - i]) {
       for (std::size_t d = 0; d < dim + 1; ++d) {
         node[d] = mpq_class(2 * exponent[d] + 1, deg + dim - 2 * i);
       }
@@ -109,16 +118,19 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
 
   // normalize weights
   mpf_class weights_sum = 0.0;
-  for (const auto &node : rule_barycentric.nodes) weights_sum += node.weight;
-  for (auto &node : rule_barycentric.nodes) {
+  for (const auto& node : rule_barycentric.nodes) {
+    weights_sum += node.weight;
+  }
+  for (auto& node : rule_barycentric.nodes) {
     node.weight /= weights_sum;
   }
 
   return rule_barycentric;
 }
 
-const QuadratureRule<double, 2> &getTriangleTabledQuadrature(std::size_t deg);
-const QuadratureRule<double, 3> &getTetrahedronTabledQuadrature(std::size_t deg);
+const QuadratureRule<double, 2>& getTriangleTabledQuadrature(std::size_t deg);
+const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(
+    std::size_t deg);
 
 }  // namespace qrule
 }  // namespace vulpes

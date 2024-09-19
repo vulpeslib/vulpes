@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,11 +16,15 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
 
 #include "vulpes/polynomials/monomial.hpp"
 
@@ -49,10 +53,10 @@ TEST(MonomialTest, IdxGen2D) {
   ASSERT_EQ(getMonomial2D<uint32_t>(9), m9);
 
   std::array<uint32_t, 2> old_monomial = getMonomial2D<uint32_t>(0);
-  for (size_t i = 1; i < 1000; ++i) {
+  for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial2D<uint32_t>(i);
-    int32_t sum = 0;
-    for (size_t j = 0; j < 2; ++j) {
+    uint32_t sum = 0;
+    for (std::size_t j = 0; j < 2; ++j) {
       sum += monomial[j];
     }
     ASSERT_TRUE(old_monomial[0] != monomial[0] ||
@@ -85,10 +89,10 @@ TEST(MonomialTest, IdxGen3D) {
   ASSERT_EQ(getMonomial3D<uint32_t>(9), m9);
 
   std::array<uint32_t, 3> old_monomial = getMonomial3D<uint32_t>(0);
-  for (size_t i = 1; i < 1000; ++i) {
+  for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial3D<uint32_t>(i);
-    int32_t sum = 0;
-    for (size_t j = 0; j < 3; ++j) {
+    uint32_t sum = 0;
+    for (std::size_t j = 0; j < 3; ++j) {
       sum += monomial[j];
     }
     ASSERT_TRUE(old_monomial[0] != monomial[0] ||

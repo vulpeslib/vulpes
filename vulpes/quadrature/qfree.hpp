@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -25,10 +25,16 @@
 
 #include <Eigen/Core>
 #include <Eigen/Dense>
+
+#include <algorithm>
+#include <array>
 #include <cassert>
-#include <unordered_set>
-#include <unsupported/Eigen/CXX11/Tensor>
-#include <variant>
+#include <cstddef>
+#include <iterator>
+#include <set>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "vulpes/utils/vmath.hpp"
@@ -51,7 +57,7 @@ template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
 class TriMatrix {
  public:
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  TriMatrix(IndexType tri_dim)
+  explicit TriMatrix(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
         m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
@@ -59,7 +65,7 @@ class TriMatrix {
         m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  TriMatrix(IndexType tri_dim, IndexType tensor_size)
+  explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
         m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
@@ -92,7 +98,7 @@ class TriMatrix {
   const IndexType m_tri_size;
   std::vector<DataType> m_data;
 
-  EIGEN_STRONG_INLINE IndexType ij(IndexType i, IndexType j) const {
+  IndexType ij(IndexType i, IndexType j) const {
     if constexpr (Triangular) {
       return (i + j) * (i + j + 1) / 2 + j;
     } else {
@@ -100,8 +106,7 @@ class TriMatrix {
     }
   }
 
-  EIGEN_STRONG_INLINE IndexType ijk(IndexType i, IndexType j,
-                                    IndexType k) const {
+  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
     return ij(i, j) + k * m_tri_size;
   }
 };
@@ -110,7 +115,7 @@ template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
 class TetraTensor {
  public:
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  TetraTensor(IndexType tri_dim)
+  explicit TetraTensor(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
         m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
@@ -118,7 +123,7 @@ class TetraTensor {
         m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  TetraTensor(IndexType tri_dim, IndexType tensor_size)
+  explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
         m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
@@ -131,7 +136,9 @@ class TetraTensor {
   }
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k,
+  const DataType& operator()(IndexType i,
+                             IndexType j,
+                             IndexType k,
                              IndexType l) const {
     return m_data[ijkl(i, j, k, l)];
   }
@@ -152,8 +159,7 @@ class TetraTensor {
   const IndexType m_tri_size;
   std::vector<DataType> m_data;
 
-  EIGEN_STRONG_INLINE IndexType ijk(IndexType i, IndexType j,
-                                    IndexType k) const {
+  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
     if constexpr (Triangular) {
       const IndexType jk = j + k;
       const IndexType ijk = i + jk;
@@ -163,8 +169,7 @@ class TetraTensor {
     }
   }
 
-  EIGEN_STRONG_INLINE IndexType ijkl(IndexType i, IndexType j, IndexType k,
-                                     IndexType l) const {
+  IndexType ijkl(IndexType i, IndexType j, IndexType k, IndexType l) const {
     return ijk(i, j, k) + l * m_tri_size;
   }
 };
@@ -191,9 +196,9 @@ using EdgeIntegral2D = tensor::TriMatrix<PPoly, true, FloatType, IndexType>;
  *
  * @tparam PPoly   Boolean template parameter indicating whether the polynomial
  * space is truncated. If true, the integrals are calculated for the space
- * \(\mathbb P^k\) (polynomials up to degree `deg` \(x^i y^j\) where \(i + j
- * \leq \texttt{deg}\)). If false, it considers all monomials in \(\mathbb
- * Q^k\).
+ * \f$\mathbb P^k\f$ (polynomials up to degree `deg` \f$ x^i y^j \f$ where
+ * \f$ i + j \leq \texttt{deg} \f$ ). If false, it considers all monomials in
+ * \f$ \mathbb Q^k \f$.
  * @tparam FloatType  Floating point type (e.g., `float`, `double`) used for
  * calculations.
  * @tparam IndexType  Integer type used for indexing (e.g., `int`, `size_t`).
@@ -207,8 +212,8 @@ using EdgeIntegral2D = tensor::TriMatrix<PPoly, true, FloatType, IndexType>;
  * in the recursive calculations.
  *
  * @return A `std::pair` consisting of:
- * - `AreaIntegral2D`: The area integrals of monomials \(x^i y^j\) over the
- * cell, for \(i + j \leq \text{deg}\).
+ * - `AreaIntegral2D`: The area integrals of monomials \f$ x^i y^j\f$ over the
+ * cell, for \f$ i + j \leq \text{deg} \f$.
  * - `EdgeIntegral2D`: The edge integrals along each edge of the cell for the
  * same monomials.
  *
@@ -273,7 +278,9 @@ quadratureFree2D(const Cell2D<FloatType, IndexType>& cell, IndexType deg) {
         const IndexType i_j = i + j;
         // handle the monomial of the space P^k or Q^k
         if constexpr (PPoly) {
-          if (i_j > deg) continue;
+          if (i_j > deg) {
+            continue;
+          }
         }
         const auto edge_int_ij = (dij * vxy[i - 1][0] * vxy[j - 1][1] +
                                   x1 * i * edge_ints(i - 1, j, vi) +
@@ -314,7 +321,7 @@ struct Cell3D {
       const auto& face = faces[fi];
       for (size_t i = 0; i < face.size(); ++i) {
         size_t i1 = (i + 1) % face.size();
-        bool ordered;
+        bool ordered = false;
         if (face[i] < face[i1]) {
           edges.push_back({face[i], face[i1]});
           ordered = true;
@@ -326,7 +333,7 @@ struct Cell3D {
       }
     }
 
-    std::set edges_unq(edges.begin(), edges.end());
+    std::set<std::array<IndexType, 2>> edges_unq(edges.begin(), edges.end());
     edges.assign(edges_unq.begin(), edges_unq.end());
 
     edges_to_faces.resize(edges.size(), std::array<IndexType, 2>{-1U, -1U});
@@ -336,7 +343,7 @@ struct Cell3D {
         edge_idx++;
       }
       const bool ordered = std::get<2>(face_edge_flat_map[i]);
-      edges_to_faces[edge_idx][1 - ordered] =
+      edges_to_faces[edge_idx][1 - static_cast<int>(ordered)] =
           std::get<1>(face_edge_flat_map[i]);
     }
 
@@ -350,7 +357,8 @@ struct Cell3D {
     while (remaining_faces) {
       std::fill(table.begin(), table.end(), 0);
       for (size_t fi = 0; fi < faces.size(); ++fi) {
-        const unsigned char have_face = face_mask[fi];
+        const unsigned char have_face =
+            static_cast<unsigned char>(face_mask[fi]);
         for (IndexType vtx : faces[fi]) {
           table[vtx] += have_face;
         }
@@ -383,8 +391,9 @@ struct Cell3D {
               std::lower_bound(edges.cbegin(), edges.cend(), edge));
 
           if (std::find(edges_to_compute.cbegin(), edges_to_compute.cend(),
-                        edge_idx) == edges_to_compute.cend())
+                        edge_idx) == edges_to_compute.cend()) {
             edges_to_compute.push_back(edge_idx);
+          }
         }
       }
     }
@@ -423,12 +432,12 @@ using LowerIntegral3D = tensor::TetraTensor<false, true, FloatType, IndexType>;
  * using an analytical, quadrature-free approach. The calculations involve
  * evaluating integrals over edges and faces of the element using monomial
  * expansions up to a specified degree. The template allows handling different
- * configurations for polynomials of space \mathbb{P}^k or \mathbb{Q}^k
- * (`PPoly`)
+ * configurations for polynomials of space \f$ \mathbb{P}^k \f$ or
+ * \f$ \mathbb{Q}^k \f$ (`PPoly`)
  *
  * @tparam PPoly A boolean template parameter to indicate if the function is
- * using monomials of the space \mathbb{P}^k. If true, the function skips
- * monomials where the sum of exponents is exceeding the degree.
+ * using monomials of the space \f$ \mathbb{P}^k \f$. If true, the function
+ * skips monomials where the sum of exponents is exceeding the degree.
  *
  * @tparam Pruning A boolean template parameter to indicate if the edge
  * pruning is applied. In order to apply it, it is necessary to assess
@@ -457,7 +466,7 @@ using LowerIntegral3D = tensor::TetraTensor<false, true, FloatType, IndexType>;
  * 2. Integrals computations
  *
  * The integrals are computed in a non-recursive manner, starting for the
- * vertexes, then edges, faces and finally volume. The center x_0 of the
+ * vertexes, then edges, faces and finally volume. The center \f$ x_0 \f$ of the
  * entities defining the polyhedron is choosen to be a vertex of the
  * entity itself for edges and faces, and the origin (0, 0, 0) for the volume.
  * The reason is that this allows for pruning of edge integrals in the
@@ -647,7 +656,9 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
     for (IndexType l2 = 1; l2 < deg1; ++l2) {
       const IndexType ijk = l1 + l2;
       if constexpr (PPoly) {
-        if (ijk > deg) continue;
+        if (ijk > deg) {
+          continue;
+        }
       }
       const FloatType ijk1 = ijk + 1;
       const FloatType ijk2 = ijk + 2;
@@ -732,7 +743,9 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
       for (IndexType k = 1; k < deg1; ++k) {
         const IndexType ijk = i + j + k;
         if constexpr (PPoly) {
-          if (ijk > deg) continue;
+          if (ijk > deg) {
+            continue;
+          }
         }
         const FloatType ijk2 = ijk + 2;
 

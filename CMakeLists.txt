@@ -1,4 +1,4 @@
-# ------------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 #
 # Copyright (C) 2024 - 2024 by the Vulpes authors. This file is part of Vulpes.
 #
@@ -14,7 +14,7 @@
 # You should have received a copy of the GNU General Public License along with
 # Vulpes. If not, see <http://www.gnu.org/licenses/>.
 #
-# ------------------------------------------------------------------------------
+# ----------------------------------------------------------------------
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -41,8 +41,8 @@ set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 if(CMAKE_BUILD_TYPE STREQUAL "")
-    message("CMAKE_BUILD_TYPE Not specified, defaulting to Debug")
-    set(CMAKE_BUILD_TYPE "Debug")
+  message("CMAKE_BUILD_TYPE Not specified, defaulting to Debug")
+  set(CMAKE_BUILD_TYPE "Debug")
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
@@ -55,12 +55,12 @@ file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
 # build the include dirs
 set(VULPES_INCLUDE_DIRS)
 foreach(FILE_PATH IN LISTS VULPES_HEADERS)
-    get_filename_component(DIR "${FILE_PATH}" DIRECTORY)
-    list(APPEND VULPES_INCLUDE_DIRS "${DIR}")
+  get_filename_component(DIR "${FILE_PATH}" DIRECTORY)
+  list(APPEND VULPES_INCLUDE_DIRS "${DIR}")
 endforeach()
 list(REMOVE_DUPLICATES VULPES_INCLUDE_DIRS)
 
-# include Eigen 
+# include Eigen
 add_subdirectory(thirdparty/eigen)
 
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})

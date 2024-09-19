@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,7 +16,7 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -28,30 +28,32 @@
 namespace vulpes {
 namespace polynomial {
 TEST(PolynomialTest, PolynomialInteger) {
-  Polynomial<int> p1({3, 0, 2});  // 3 + 0x + 2x^2
-  Polynomial<int> p2({1, 1});     // 1 + 1x
-  Polynomial<int> sum = p1 + p2;
-  Polynomial<int> diff = p1 - p2;
-  Polynomial<int> prod = p1 * p2;
-  Polynomial<int> ex_sum({4, 1, 2});
-  Polynomial<int> ex_diff({2, -1, 2});
-  Polynomial<int> ex_prod({3, 3, 2, 2});
-  Polynomial<int> ex_der({0, 4});
+  const Polynomial<int> p1({3, 0, 2});  // 3 + 0x + 2x^2
+  const Polynomial<int> p2({1, 1});     // 1 + 1x
+  const Polynomial<int> sum = p1 + p2;
+  const Polynomial<int> diff = p1 - p2;
+  const Polynomial<int> prod = p1 * p2;
+  const Polynomial<int> ex_sum({4, 1, 2});
+  const Polynomial<int> ex_diff({2, -1, 2});
+  const Polynomial<int> ex_prod({3, 3, 2, 2});
+  const Polynomial<int> ex_der({0, 4});
 
   ASSERT_EQ(sum, ex_sum);
   ASSERT_EQ(diff, ex_diff);
   ASSERT_EQ(prod, ex_prod);
   ASSERT_EQ(p1.derivative(), ex_der);
+  ASSERT_EQ(p1.derivative().derivative().derivative(), Polynomial<int>{});
+  ASSERT_EQ(Polynomial<int>({0}), Polynomial<int>{});
 }
 
 TEST(PolynomialTest, PolynomialRational) {
-  Polynomial<mpq_class> p1({3, 0, 2});  // 3 + 0x + 2x^2
-  Polynomial<mpq_class> p2({1, 1});     // 1 + 1x
-  Polynomial<mpq_class> div = p1 / p2;
-  Polynomial<mpq_class> mod = p1 % p2;
-  Polynomial<mpq_class> ex_div({-2, 2});
-  Polynomial<mpq_class> ex_mod({5});
-  Polynomial<mpq_class> ex_primitive({0, 3, 0, mpq_class(2, 3)});
+  const Polynomial<mpq_class> p1({3, 0, 2});  // 3 + 0x + 2x^2
+  const Polynomial<mpq_class> p2({1, 1});     // 1 + 1x
+  const Polynomial<mpq_class> div = p1 / p2;
+  const Polynomial<mpq_class> mod = p1 % p2;
+  const Polynomial<mpq_class> ex_div({-2, 2});
+  const Polynomial<mpq_class> ex_mod({5});
+  const Polynomial<mpq_class> ex_primitive({0, 3, 0, mpq_class(2, 3)});
 
   ASSERT_EQ(div, ex_div);
   ASSERT_EQ(mod, ex_mod);
@@ -59,11 +61,12 @@ TEST(PolynomialTest, PolynomialRational) {
 }
 
 TEST(PolynomialTest, PolynomialLegendre) {
-  Polynomial<mpq_class> p0({1});
-  Polynomial<mpq_class> p1({0, 1});
-  Polynomial<mpq_class> p2({mpq_class(-1, 2), 0, mpq_class(3, 2)});
-  Polynomial<mpq_class> p3({0, mpq_class(-3, 2), 0, mpq_class(5, 2)});
-  Polynomial<mpq_class> p4({mpq_class(3, 8), 0, mpq_class(-15, 4), 0, mpq_class(35, 8)});
+  const Polynomial<mpq_class> p0({1});
+  const Polynomial<mpq_class> p1({0, 1});
+  const Polynomial<mpq_class> p2({mpq_class(-1, 2), 0, mpq_class(3, 2)});
+  const Polynomial<mpq_class> p3({0, mpq_class(-3, 2), 0, mpq_class(5, 2)});
+  const Polynomial<mpq_class> p4(
+      {mpq_class(3, 8), 0, mpq_class(-15, 4), 0, mpq_class(35, 8)});
   const auto legendre = buildLegendrePolynomials<mpq_class>(8);
   ASSERT_EQ(legendre[0], p0);
   ASSERT_EQ(legendre[1], p1);

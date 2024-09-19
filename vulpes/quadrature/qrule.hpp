@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,7 +16,7 @@
 // You should have received a copy of the GdimU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -60,8 +60,9 @@ QuadratureRule<V, dim> castRule(const QuadratureRule<U, dim>& rule_src) {
   for (const auto& node : rule_src.nodes) {
     rule_dst.nodes.emplace_back();
     rule_dst.nodes.back().weight = vmath::to<U, V>(node.weight);
-    for (std::size_t d = 0; d < dim; ++d)
+    for (std::size_t d = 0; d < dim; ++d) {
       rule_dst.nodes.back().point[d] = vmath::to<U, V>(node.point[d]);
+    }
   }
   return rule_dst;
 }

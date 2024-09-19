@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,13 +16,15 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULEPES_POLYNOMIALS_POLYNOMIAL_HPP_
-#define VULEPES_POLYNOMIALS_POLYNOMIAL_HPP_
+#ifndef VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
+#define VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
 
+#include <cstddef>
+#include <ostream>
 #include <vector>
 
 #include "vulpes/utils/vmath.hpp"
@@ -40,8 +42,10 @@ namespace polynomial {
 template <typename T>
 class Polynomial {
  private:
-  std::vector<T>
-      m_coefficients; /**< Vector storing the coefficients of the polynomial. */
+  /**
+   * @brief Vector storing the coefficients of the polynomial.
+   */
+  std::vector<T> m_coefficients;
 
   /**
    * @brief Removes leading zeros from the coefficients vector.
@@ -54,6 +58,9 @@ class Polynomial {
     while (m_coefficients.size() > 1 && m_coefficients.back() == T(0)) {
       m_coefficients.pop_back();
     }
+    if (m_coefficients.size() == 0) {
+      m_coefficients.push_back(T(0));
+    }
   }
 
  public:
@@ -61,7 +68,7 @@ class Polynomial {
    * @brief Default constructor. Constructs a polynomial with a constant term of
    * 0.
    */
-  Polynomial() : m_coefficients{0} {}
+  explicit Polynomial() : m_coefficients{0} {}
 
   /**
    * @brief Constructs a polynomial with the given coefficients.
@@ -69,14 +76,16 @@ class Polynomial {
    * @param coeffs Vector of coefficients, where the i-th element represents the
    * coefficient of the x^i term.
    */
-  Polynomial(const std::vector<T>& coeffs) : m_coefficients(coeffs) { trim(); }
+  explicit Polynomial(const std::vector<T>& coeffs) : m_coefficients(coeffs) {
+    trim();
+  }
 
   /**
    * @brief Returns the degree of the polynomial.
    *
    * @return The degree of the polynomial.
    */
-  size_t degree() const { return m_coefficients.size() - 1; }
+  std::size_t degree() const { return m_coefficients.size() - 1; }
 
   /**
    * @brief Accesses the coefficient of the x^i term.
@@ -85,7 +94,7 @@ class Polynomial {
    * @return The coefficient of the x^i term, or 0 if i is greater than the
    * degree of the polynomial.
    */
-  T operator[](size_t i) const {
+  T operator[](std::size_t i) const {
     return (i < m_coefficients.size()) * m_coefficients[i];
   }
 
@@ -107,14 +116,11 @@ class Polynomial {
    * This function modifies the current polynomial to be its derivative.
    */
   void derivative_() {
-    if (m_coefficients.size() == 0) {
-      return;
-    }
     if (m_coefficients.size() == 1) {
       m_coefficients[0] = T(0);
       return;
     }
-    for (size_t i = 1; i < m_coefficients.size(); ++i) {
+    for (std::size_t i = 1; i < m_coefficients.size(); ++i) {
       m_coefficients[i - 1] = m_coefficients[i] * T(i);
     }
     m_coefficients.resize(m_coefficients.size() - 1);
@@ -128,8 +134,8 @@ class Polynomial {
    * @return The definite integral of the polynomial between `left` and `right`.
    */
   T integrate(const T& left, const T& right) const {
-    const auto primitive_ = primitive();
-    return primitive_.evaluate(right) - primitive_.evaluate(left);
+    const auto primitive_inst = primitive();
+    return primitive_inst.evaluate(right) - primitive_inst.evaluate(left);
   }
 
   /**
@@ -160,15 +166,9 @@ class Polynomial {
     static_assert(
         !std::is_integral_v<T>,
         "Primitive is not well defined for integral polynomial types");
-    if (m_coefficients.size() == 0) {
-      m_coefficients.push_back(target_value);
-      return;
-    }
     m_coefficients.push_back(m_coefficients.back() / m_coefficients.size());
-    if (m_coefficients.size() > 1) {
-      for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
-        m_coefficients[i] = m_coefficients[i - 1] / T(i);
-      }
+    for (std::size_t i = m_coefficients.size() - 2; i > 0; --i) {
+      m_coefficients[i] = m_coefficients[i - 1] / T(i);
     }
     const auto ordinate_value = ordinate == T(0) ? T(0) : evaluate(ordinate);
     m_coefficients[0] = target_value - ordinate_value;
@@ -178,14 +178,14 @@ class Polynomial {
    * @brief Evaluates the polynomial at a given point using Horner's method.
    *
    * Horner's method is used to efficiently evaluate the polynomial of degree
-   * \( n \) at a given point \( x \). The polynomial:
-   * \[
+   * \f$ n \f$ at a given point \f$ x \f$. The polynomial:
+   * \f[
    * P(x) = a_n x^n + a_{n-1} x^{n-1} + \dots + a_1 x + a_0
-   * \]
+   * \f]
    * is rewritten using Horner's rule as:
-   * \[
+   * \f[
    * P(x) = (((a_n x + a_{n-1}) x + a_{n-2}) x + \dots + a_1) x + a_0
-   * \]
+   * \f]
    * This reduces the number of multiplications needed to evaluate the
    * polynomial.
    *
@@ -193,10 +193,11 @@ class Polynomial {
    * @return The value of the polynomial at the point `x`.
    */
   T evaluate(const T& x) const {
-    if (m_coefficients.size() == 0) return 0;
-    if (m_coefficients.size() == 1) return m_coefficients[0];
+    if (m_coefficients.size() == 1) {
+      return m_coefficients[0];
+    }
     T result = m_coefficients.back();
-    for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
+    for (std::size_t i = m_coefficients.size() - 2; i > 0; --i) {
       result = result * x + m_coefficients[i];
     }
     result = result * x + m_coefficients[0];
@@ -210,10 +211,11 @@ class Polynomial {
    * @return A new polynomial resulting from the substitution.
    */
   Polynomial<T> substitute(const Polynomial<T>& poly) const {
-    if (m_coefficients.size() == 0) return {};
-    if (m_coefficients.size() == 1) return poly;
+    if (m_coefficients.size() == 1) {
+      return poly;
+    }
     Polynomial<T> result({m_coefficients.back()});
-    for (size_t i = m_coefficients.size() - 2; i > 0; --i) {
+    for (std::size_t i = m_coefficients.size() - 2; i > 0; --i) {
       result = result * poly + m_coefficients[i];
     }
     result = result * poly + m_coefficients[0];
@@ -247,7 +249,7 @@ class Polynomial {
       m_coefficients.resize(other.m_coefficients.size(), T(0));
     }
 
-    for (size_t i = 0; i < other.m_coefficients.size(); ++i) {
+    for (std::size_t i = 0; i < other.m_coefficients.size(); ++i) {
       m_coefficients[i] += other.m_coefficients[i];
     }
 
@@ -266,7 +268,7 @@ class Polynomial {
       m_coefficients.resize(other.m_coefficients.size(), T(0));
     }
 
-    for (size_t i = 0; i < other.m_coefficients.size(); ++i) {
+    for (std::size_t i = 0; i < other.m_coefficients.size(); ++i) {
       m_coefficients[i] -= other.m_coefficients[i];
     }
 
@@ -284,8 +286,8 @@ class Polynomial {
     std::vector<T> result(
         m_coefficients.size() + other.m_coefficients.size() - 1, T(0));
 
-    for (size_t i = 0; i < m_coefficients.size(); ++i) {
-      for (size_t j = 0; j < other.m_coefficients.size(); ++j) {
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
+      for (std::size_t j = 0; j < other.m_coefficients.size(); ++j) {
         result[i + j] += m_coefficients[i] * other.m_coefficients[j];
       }
     }
@@ -302,7 +304,7 @@ class Polynomial {
    * @return A reference to the current polynomial after multiplication.
    */
   Polynomial<T>& operator*=(const T& scalar) {
-    for (size_t i = 0; i < m_coefficients.size(); ++i) {
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] *= scalar;
     }
     return *this;
@@ -320,7 +322,7 @@ class Polynomial {
   Polynomial<T>& operator/=(const T& scalar) {
     static_assert(!std::is_integral_v<T>,
                   "Division is not well defined for integral polynomial types");
-    for (size_t i = 0; i < m_coefficients.size(); ++i) {
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] /= scalar;
     }
     return *this;
@@ -337,7 +339,8 @@ class Polynomial {
    * @note The method is not well-defined for integral point types.
    *       Ensure T is not an integral type.
    */
-  static void divide(const Polynomial<T>& divisor, Polynomial<T>& quotient,
+  static void divide(const Polynomial<T>& divisor,
+                     Polynomial<T>& quotient,
                      Polynomial<T>& remainder) {
     static_assert(!std::is_integral_v<T>,
                   "Division is not well defined for integral polynomial types");
@@ -345,7 +348,7 @@ class Polynomial {
 
     while (remainder.degree() >= divisor.degree() &&
            remainder.m_coefficients.size() > 0) {
-      size_t degree_diff = remainder.degree() - divisor.degree();
+      const std::size_t degree_diff = remainder.degree() - divisor.degree();
       T leading_coeff =
           remainder.m_coefficients.back() / divisor.m_coefficients.back();
 
@@ -505,14 +508,15 @@ class Polynomial {
    * @return The output stream after outputting the polynomial.
    */
   friend std::ostream& operator<<(std::ostream& os, const Polynomial<T>& poly) {
-    for (size_t j = 0; j <= poly.degree(); ++j) {
+    for (std::size_t j = 0; j <= poly.degree(); ++j) {
       const auto i = poly.degree() - j;
       if (poly[i] != T(0)) {
         if (i < poly.degree()) {
-          if (poly[i] > 0)
+          if (poly[i] > 0) {
             os << " +";
-          else
+          } else {
             os << " ";
+          }
         }
         if (i == 0 || poly[i] != T(1)) {
           os << poly[i];
@@ -532,15 +536,15 @@ class Polynomial {
 /**
  * @brief Builds a set of Legendre polynomials up to a given degree.
  *
- * The Legendre polynomials \( P_n(x) \) are generated using the recurrence
+ * The Legendre polynomials \f$ P_n(x) \f$ are generated using the recurrence
  * relation (Bonnet formula):
- * \[
+ * \f[
  * P_{n+1}(x) = \frac{(2n+1) \cdot x \cdot P_n(x) - n \cdot P_{n-1}(x)}{n+1}
- * \]
+ * \f]
  * with the initial conditions:
- * \[
+ * \f[
  * P_0(x) = 1, \quad P_1(x) = x
- * \]
+ * \f]
  *
  * @tparam T The type of the coefficients in the polynomials.
  * @param deg The degree up to which Legendre polynomials should be built.
@@ -567,4 +571,4 @@ std::vector<Polynomial<T>> buildLegendrePolynomials(std::size_t deg) {
 }  // namespace polynomial
 }  // namespace vulpes
 
-#endif  // VULEPES_POLYNOMIALS_POLYNOMIAL_HPP_
+#endif  // VULPES_POLYNOMIALS_POLYNOMIAL_HPP_

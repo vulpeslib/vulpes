@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,15 +16,17 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
 
-#include <limits>
+#include <cstdint>
+#include <utility>
 
 #include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace qfree {
@@ -61,7 +63,6 @@ constexpr real_t edge_ints_ex1[6][6] = {
      -1.741071428571428e-01, 1.651785714285715e-01, -1.339285714285715e-01},
     {-2.734375000000000e-01, 2.287946428571428e-01, -1.860119047619048e-01,
      1.674107142857143e-01, -1.417410714285714e-01, 1.324066558441558e-01},
-
 };
 constexpr real_t edge_ints_ex2[6][6] = {
     {2.500000000000000e+00, -2.500000000000000e+00, 2.500000000000000e+00,
@@ -76,7 +77,6 @@ constexpr real_t edge_ints_ex2[6][6] = {
      -1.718750000000000e+00, 1.718750000000000e+00, -1.718750000000000e+00},
     {1.731770833333333e+00, -1.731770833333333e+00, 1.731770833333333e+00,
      -1.731770833333333e+00, 1.731770833333333e+00, -1.731770833333333e+00},
-
 };
 constexpr real_t edge_ints_ex3[6][6] = {
     {2.236067977499790e+00, 0, 7.453559924999299e-01, 0, 4.472135954999580e-01,
@@ -125,7 +125,9 @@ TEST(QFreeTest, QFree2DSpacePTest) {
 
   for (uint32_t i = 0; i < max_deg; ++i) {
     for (uint32_t j = 0; j < max_deg; ++j) {
-      if (i + j > max_deg) continue;
+      if (i + j > max_deg) {
+        continue;
+      }
       ASSERT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
       ASSERT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
       ASSERT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
@@ -191,10 +193,10 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
-  static inline constexpr bool is_ppoly = PPoly;
+  static constexpr bool is_ppoly = PPoly;
   std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
             LowerIntegral3D<PPoly, real_t, index_t>>
-  operator()(const Cell3D<real_t, index_t> &elem, index_t deg) const {
+  operator()(const Cell3D<real_t, index_t>& elem, index_t deg) const {
     return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
 };
@@ -216,20 +218,20 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCubeQSpace) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
-                                {0, 3, 5, 2},
-                                {0, 1, 6, 3},
-                                {7, 5, 3, 6},
-                                {7, 4, 2, 5},
-                                {7, 6, 1, 4}},
-                               {{1.0, 1.0, 1.0},
-                                {2.0, 1.0, 1.0},
-                                {1.0, 2.0, 1.0},
-                                {1.0, 1.0, 2.0},
-                                {2.0, 2.0, 1.0},
-                                {1.0, 2.0, 2.0},
-                                {2.0, 1.0, 2.0},
-                                {2.0, 2.0, 2.0}});
+  const Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
+                                      {0, 3, 5, 2},
+                                      {0, 1, 6, 3},
+                                      {7, 5, 3, 6},
+                                      {7, 4, 2, 5},
+                                      {7, 6, 1, 4}},
+                                     {{1.0, 1.0, 1.0},
+                                      {2.0, 1.0, 1.0},
+                                      {1.0, 2.0, 1.0},
+                                      {1.0, 1.0, 2.0},
+                                      {2.0, 2.0, 1.0},
+                                      {1.0, 2.0, 2.0},
+                                      {2.0, 1.0, 2.0},
+                                      {2.0, 2.0, 2.0}});
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
@@ -237,8 +239,9 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCubeQSpace) {
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
-        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg)
+        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg) {
           continue;
+        }
         const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
         const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
         const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
@@ -259,7 +262,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
   constexpr index_t max_deg = 4;
 
   // A "C" like volume made by the subtraction on a parallelepiped and a cube
-  Cell3D<real_t, index_t> cell(
+  const Cell3D<real_t, index_t> cell(
       {
           {
               {0, 1, 2, 3, 4, 5, 6, 7},
@@ -300,8 +303,9 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
-        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg)
+        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg) {
           continue;
+        }
         // compute the integrals as difference of two parallelepiped
         const real_t Ix_outer =
             (vmath::upow(2.5, i + 1) - vmath::upow(0.5, i + 1)) / (i + 1);

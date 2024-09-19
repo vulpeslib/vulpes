@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,16 +16,17 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULEPES_POLYNOMIALS_MONOMIAL_HPP_
-#define VULEPES_POLYNOMIALS_MONOMIAL_HPP_
+#ifndef VULPES_POLYNOMIALS_MONOMIAL_HPP_
+#define VULPES_POLYNOMIALS_MONOMIAL_HPP_
 
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <cstddef>
 #include <type_traits>
 
 namespace vulpes {
@@ -108,7 +109,9 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
  */
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 3> getMonomial3D(std::size_t n) {
-  if (n == 0) return {0, 0, 0};
+  if (n == 0) {
+    return {0, 0, 0};
+  }
   using real_t = float;
   // for ease of changing `real_t`
   constexpr real_t one = 1;
@@ -135,4 +138,4 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
 }  // namespace monomial
 }  // namespace vulpes
 
-#endif  // VULEPES_POLYNOMIALS_MONOMIAL_HPP_
+#endif  // VULPES_POLYNOMIALS_MONOMIAL_HPP_

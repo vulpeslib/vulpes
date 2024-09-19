@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,17 +16,20 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "simplex.hpp"
+#include "vulpes/quadrature/simplex.hpp"
 
 #include <cassert>
+#include <cstddef>
+
+#include "vulpes/quadrature/qrule.hpp"
 
 namespace vulpes {
 namespace qrule {
-const QuadratureRule<double, 2> &getTriangleTabledQuadrature(std::size_t deg) {
+const QuadratureRule<double, 2>& getTriangleTabledQuadrature(std::size_t deg) {
   assert(deg > 0 && deg < 21 && "Tabled rule not available for this degree");
   static const QuadratureRule<double, 2> rules[] = {
       // Witherden and Vincent, degree 1
@@ -67,7 +70,6 @@ const QuadratureRule<double, 2> &getTriangleTabledQuadrature(std::size_t deg) {
                3.63917236512045547998e-01},
               {{-8.49937779554783760205e-01, -4.39960169001852017366e-01},
                3.63917236512045547998e-01},
-
           },
           3,
       },
@@ -2040,7 +2042,8 @@ const QuadratureRule<double, 2> &getTriangleTabledQuadrature(std::size_t deg) {
           },
           20,
       }};
-  static_assert(sizeof(rules) == sizeof(QuadratureRule<double, 2>) * 20);
+  constexpr int num_rules = 20;
+  static_assert(sizeof(rules) == sizeof(QuadratureRule<double, 2>) * num_rules);
   return rules[deg - 1];
 }
 }  // namespace qrule

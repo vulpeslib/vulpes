@@ -1,4 +1,4 @@
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 //
 // Copyright (C) 2024 - 2024 by the Vulpes authors.
 // This file is part of Vulpes.
@@ -16,17 +16,20 @@
 // You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
-// ------------------------------------------------------------------------------
+// ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "simplex.hpp"
+#include "vulpes/quadrature/simplex.hpp"
 
 #include <cassert>
+#include <cstddef>
+
+#include "vulpes/quadrature/qrule.hpp"
 
 namespace vulpes {
 namespace qrule {
-const QuadratureRule<double, 3> &getTetrahedronTabledQuadrature(
+const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(
     std::size_t deg) {
   assert(deg > 0 && deg < 21 && "Tabled rule not available for this degree");
   static const QuadratureRule<double, 3> rules[] = {

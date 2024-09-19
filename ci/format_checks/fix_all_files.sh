@@ -74,7 +74,7 @@ export VULPESDEVELOPEREMAIL=$email
 basedir=$(git rev-parse --show-toplevel)
 
 # Define the array of file extensions and directories to search for
-extensions=("cpp" "hpp" "sh" "txt")
+extensions=(".cpp" ".hpp" ".sh" "CMakeLists.txt")
 directories=("vulpes" "doc" "test" "ci" ".github" "CMakeLists.txt")
 
 # Initialize the find command with the search directories
@@ -86,7 +86,7 @@ find_cmd+=" -type f \\( "
 
 # Loop through the extensions array to build the name conditions
 for ext in "${extensions[@]}"; do
-    find_cmd+=" -o -name '*.$ext'"
+    find_cmd+=" -o -name '*$ext'"
 done
 
 # Remove the initial '-o' from the command
