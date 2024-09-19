@@ -66,7 +66,8 @@ TEST(PolynomialTest, PolynomialLegendre) {
   const Polynomial<mpq_class> p2({mpq_class(-1, 2), 0, mpq_class(3, 2)});
   const Polynomial<mpq_class> p3({0, mpq_class(-3, 2), 0, mpq_class(5, 2)});
   const Polynomial<mpq_class> p4(
-      {mpq_class(3, 8), 0, mpq_class(-15, 4), 0, mpq_class(35, 8)});
+      {mpq_class(3, 8), 0, mpq_class(-15, 4), 0, mpq_class(35, 8)}
+  );
   const auto legendre = buildLegendrePolynomials<mpq_class>(8);
   ASSERT_EQ(legendre[0], p0);
   ASSERT_EQ(legendre[1], p1);

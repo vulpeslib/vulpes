@@ -31,6 +31,9 @@
 Language: Cpp
 BasedOnStyle: Chromium
 
+AlignAfterOpenBracket: BlockIndent
+AllowAllParametersOfDeclarationOnNextLine: true
+
 IncludeBlocks: Regroup
 IncludeCategories:
   - Regex:           '^<Eigen.*>'
@@ -56,5 +59,7 @@ IncludeCategories:
 
 InsertBraces: true
 InsertNewlineAtEOF: true
+
+Standard: c++20
 ...
 

@@ -68,7 +68,8 @@ std::vector<std::vector<mpq_class>> buildIntegrals2D(std::size_t deg) {
 
 // integral of x^i y^j z^k in tetrahedron contained in [-1, 1]^3
 std::vector<std::vector<std::vector<mpq_class>>> buildIntegrals3D(
-    std::size_t deg) {
+    std::size_t deg
+) {
   std::vector<std::vector<std::vector<mpq_class>>> I;
   I.resize(deg + 1);
   for (auto& i : I) {

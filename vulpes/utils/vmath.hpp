@@ -44,10 +44,11 @@ namespace vmath {
  * false.
  */
 template <typename T>
-struct is_gnump : std::integral_constant<bool,
-                                         std::is_same_v<T, mpf_class> ||
-                                             std::is_same_v<T, mpq_class> ||
-                                             std::is_same_v<T, mpz_class>> {};
+struct is_gnump
+    : std::integral_constant<
+          bool,
+          std::is_same_v<T, mpf_class> || std::is_same_v<T, mpq_class> ||
+              std::is_same_v<T, mpz_class>> {};
 
 /**
  * @brief Type trait to check if a type is either a GMP class or a built-in
@@ -60,9 +61,10 @@ struct is_gnump : std::integral_constant<bool,
  * arithmetic type, otherwise false.
  */
 template <typename T>
-struct is_pseudoaritmetic
-    : std::integral_constant<bool,
-                             is_gnump<T>::value || std::is_arithmetic_v<T>> {};
+struct is_pseudoaritmetic : std::integral_constant<
+                                bool,
+                                is_gnump<T>::value || std::is_arithmetic_v<T>> {
+};
 
 /**
  * @brief Type trait to check if a type is either the GMP floating-point class
@@ -76,9 +78,9 @@ struct is_pseudoaritmetic
  */
 template <typename T>
 struct is_pseudofloating
-    : std::integral_constant<bool,
-                             std::is_same_v<T, mpf_class> ||
-                                 std::is_floating_point_v<T>> {};
+    : std::integral_constant<
+          bool,
+          std::is_same_v<T, mpf_class> || std::is_floating_point_v<T>> {};
 
 /**
  * @brief Computes the unsigned power of a number.
@@ -202,7 +204,7 @@ constexpr T pi() {
         "30264252230825334468503526193118817101000313783875288658753320838142"
         "06171776691473035982534904287554687311595628638823537875937519577818"
         "57780532171226806613001927876611195909216420198938095257201065485863"
-        "2");
+    );
   }
 }
 
@@ -270,10 +272,11 @@ inline std::size_t precision(const T& instance) {
  * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
  * GMP types, it uses the appropriate GMP constructors or methods.
  */
-template <typename U,
-          typename V,
-          typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
-                                      is_pseudoaritmetic<V>::value>>
+template <
+    typename U,
+    typename V,
+    typename = std::enable_if_t<
+        is_pseudoaritmetic<U>::value && is_pseudoaritmetic<V>::value>>
 inline V to(const U& src) {
   if constexpr (std::is_same_v<U, V>) {
     return src;

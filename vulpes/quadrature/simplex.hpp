@@ -39,7 +39,8 @@ namespace qrule {
 
 template <typename T, std::size_t dim>
 QuadratureRule<T, dim - 1> baricentrycToCartesian(
-    const QuadratureRule<T, dim>& rule_bary) {
+    const QuadratureRule<T, dim>& rule_bary
+) {
   static_assert(dim > 2);
   QuadratureRule<T, dim - 1> rule;
   rule.degree = rule_bary.degree;
@@ -49,7 +50,8 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
   // the first vertex. |det(A)| = 1 for the unit ortogonal simplex.
   // We multiply by 2^n for rescaling in [-1, 1]^n
   mpf_class weight0 = mpq_class(
-      (1U << (dim - 1)), vmath::factorial(static_cast<uint32_t>(dim - 1)));
+      (1U << (dim - 1)), vmath::factorial(static_cast<uint32_t>(dim - 1))
+  );
   for (const auto& node : rule_bary.nodes) {
     rule.nodes.emplace_back();
     rule.nodes.back().weight = node.weight * weight0;
@@ -65,8 +67,8 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
 
 template <std::size_t dim>
 QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
-    std::size_t deg,
-    std::size_t precision) {
+    std::size_t deg, std::size_t precision
+) {
   mpf_set_default_prec(precision);
   // works only for odd degree
   if (deg % 2 == 0) {
@@ -129,8 +131,8 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
 }
 
 const QuadratureRule<double, 2>& getTriangleTabledQuadrature(std::size_t deg);
-const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(
-    std::size_t deg);
+const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(std::size_t deg
+);
 
 }  // namespace qrule
 }  // namespace vulpes

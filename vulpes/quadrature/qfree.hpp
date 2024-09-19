@@ -60,16 +60,18 @@ class TriMatrix {
   explicit TriMatrix(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim
+        ),
         m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
   explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim
+        ),
         m_data(m_tri_size * tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
@@ -118,16 +120,20 @@ class TetraTensor {
   explicit TetraTensor(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim
+        ),
         m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
   explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim
+        ),
         m_data(m_tri_size * m_tensor_size) {}
 
   template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
@@ -136,10 +142,8 @@ class TetraTensor {
   }
 
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i,
-                             IndexType j,
-                             IndexType k,
-                             IndexType l) const {
+  const DataType& operator()(IndexType i, IndexType j, IndexType k, IndexType l)
+      const {
     return m_data[ijkl(i, j, k, l)];
   }
 
@@ -224,8 +228,9 @@ using EdgeIntegral2D = tensor::TriMatrix<PPoly, true, FloatType, IndexType>;
  * integrals terms)
  */
 template <bool PPoly, typename FloatType, typename IndexType>
-std::pair<AreaIntegral2D<PPoly, FloatType, IndexType>,
-          EdgeIntegral2D<PPoly, FloatType, IndexType>>
+std::pair<
+    AreaIntegral2D<PPoly, FloatType, IndexType>,
+    EdgeIntegral2D<PPoly, FloatType, IndexType>>
 quadratureFree2D(const Cell2D<FloatType, IndexType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
@@ -304,8 +309,10 @@ using Point = Eigen::Matrix<T, 3, 1>;
 
 template <typename FloatType, typename IndexType>
 struct Cell3D {
-  Cell3D(const std::vector<std::vector<IndexType>>& faces_,
-         const std::vector<std::array<FloatType, 3>>& coords_)
+  Cell3D(
+      const std::vector<std::vector<IndexType>>& faces_,
+      const std::vector<std::array<FloatType, 3>>& coords_
+  )
       : faces(faces_) {
     // to eigen
     for (const auto& coo : coords_) {
@@ -365,7 +372,8 @@ struct Cell3D {
       }
 
       const size_t idx = std::distance(
-          table.cbegin(), std::max_element(table.cbegin(), table.cend()));
+          table.cbegin(), std::max_element(table.cbegin(), table.cend())
+      );
       assert(idx < table.size());
       for (size_t fi = 0; fi < faces.size(); ++fi) {
         if (std::find(faces[fi].cbegin(), faces[fi].cend(), idx) !=
@@ -388,10 +396,12 @@ struct Cell3D {
                   : std::array<IndexType, 2>{face[i1], face[i]};
           const auto edge_idx = std::distance(
               edges.cbegin(),
-              std::lower_bound(edges.cbegin(), edges.cend(), edge));
+              std::lower_bound(edges.cbegin(), edges.cend(), edge)
+          );
 
-          if (std::find(edges_to_compute.cbegin(), edges_to_compute.cend(),
-                        edge_idx) == edges_to_compute.cend()) {
+          if (std::find(
+                  edges_to_compute.cbegin(), edges_to_compute.cend(), edge_idx
+              ) == edges_to_compute.cend()) {
             edges_to_compute.push_back(edge_idx);
           }
         }
@@ -496,8 +506,9 @@ using LowerIntegral3D = tensor::TetraTensor<false, true, FloatType, IndexType>;
  * preprint arXiv:2310.10406 (2023).
  */
 template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
-std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
-          LowerIntegral3D<PPoly, FloatType, IndexType>>
+std::pair<
+    VolumeIntegral3D<PPoly, FloatType, IndexType>,
+    LowerIntegral3D<PPoly, FloatType, IndexType>>
 quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges.size();
   const IndexType n_faces = elem.faces.size();

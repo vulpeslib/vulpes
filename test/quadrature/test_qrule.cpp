@@ -29,7 +29,8 @@ namespace qrule {
 
 TEST(QRuleTest, CastRule) {
   const QuadratureRule<double, 1> src_rule = {
-      .nodes = {{{1.}, 2.}, {{3.}, 4.}, {{5.}, 6.}}, .degree = 3ULL};
+      .nodes = {{{1.}, 2.}, {{3.}, 4.}, {{5.}, 6.}}, .degree = 3ULL
+  };
   const auto dst_rule = castRule<float>(src_rule);
 
   ASSERT_EQ(dst_rule.degree, src_rule.degree);

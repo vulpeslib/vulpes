@@ -35,15 +35,17 @@ namespace qrule {
 
 using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
 
-QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
-                                              std::size_t precision = 256);
+QuadratureRule1Dmp gmpGaussLegendreQuadrature(
+    std::size_t n, std::size_t precision = 256
+);
 
-QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
-                                             std::size_t precision = 256);
+QuadratureRule1Dmp gmpGaussLobattoQuadrature(
+    std::size_t n, std::size_t precision = 256
+);
 
 template <std::size_t dim, typename T>
-QuadratureRule<T, dim> buildTensorQuadrature(
-    const QuadratureRule1D<T>& rule1d) {
+QuadratureRule<T, dim> buildTensorQuadrature(const QuadratureRule1D<T>& rule1d
+) {
   static_assert(dim > 1, "Tensor quadrature is only defined for dim > 1");
   QuadratureRule<T, dim> rule;
   const std::size_t size_1d = rule1d.nodes.size();

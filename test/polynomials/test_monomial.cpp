@@ -30,6 +30,7 @@
 
 namespace vulpes {
 namespace monomial {
+
 TEST(MonomialTest, IdxGen2D) {
   constexpr std::array<uint32_t, 2> m0 = {0, 0};
   constexpr std::array<uint32_t, 2> m1 = {1, 0};
@@ -59,13 +60,15 @@ TEST(MonomialTest, IdxGen2D) {
     for (std::size_t j = 0; j < 2; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(old_monomial[0] != monomial[0] ||
-                old_monomial[1] != monomial[1]);
+    ASSERT_TRUE(
+        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1]
+    );
     ASSERT_LE(sum * (sum + 1) / 2, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) / 2);
     old_monomial = monomial;
   }
 }
+
 TEST(MonomialTest, IdxGen3D) {
   constexpr std::array<uint32_t, 3> m0 = {0, 0, 0};
   constexpr std::array<uint32_t, 3> m1 = {1, 0, 0};
@@ -95,13 +98,15 @@ TEST(MonomialTest, IdxGen3D) {
     for (std::size_t j = 0; j < 3; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(old_monomial[0] != monomial[0] ||
-                old_monomial[1] != monomial[1] ||
-                old_monomial[2] != monomial[2]);
+    ASSERT_TRUE(
+        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1] ||
+        old_monomial[2] != monomial[2]
+    );
     ASSERT_LE(sum * (sum + 1) * (sum + 2) / 6, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) * (sum + 3) / 6);
     old_monomial = monomial;
   }
 }
+
 }  // namespace monomial
 }  // namespace vulpes

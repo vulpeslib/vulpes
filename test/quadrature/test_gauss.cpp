@@ -183,8 +183,10 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
 
-      ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
-                  vmath::epsilon(integral));
+      ASSERT_TRUE(
+          vmath::abs(mpf_class(exact_integral - integral)) <
+          vmath::epsilon(integral)
+      );
     }
   }
 }
@@ -237,8 +239,10 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       for (const auto& node : qrule_mpf.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
-      ASSERT_TRUE(vmath::abs(mpf_class(exact_integral - integral)) <
-                  vmath::epsilon(integral));
+      ASSERT_TRUE(
+          vmath::abs(mpf_class(exact_integral - integral)) <
+          vmath::epsilon(integral)
+      );
     }
   }
 }

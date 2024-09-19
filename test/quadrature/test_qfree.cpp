@@ -194,8 +194,9 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
   static constexpr bool is_ppoly = PPoly;
-  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
-            LowerIntegral3D<PPoly, real_t, index_t>>
+  std::pair<
+      VolumeIntegral3D<PPoly, real_t, index_t>,
+      LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const Cell3D<real_t, index_t>& elem, index_t deg) const {
     return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
@@ -207,31 +208,33 @@ class QFreeTestOptioned3D : public testing::Test {
   using OptionedQuadratureFree3D = T;
 };
 
-using QuadratureFree3DInstances =
-    ::testing::Types<OperatorQuadratureFree3D<false, false>,
-                     OperatorQuadratureFree3D<false, true>,
-                     OperatorQuadratureFree3D<true, false>,
-                     OperatorQuadratureFree3D<true, true>>;
+using QuadratureFree3DInstances = ::testing::Types<
+    OperatorQuadratureFree3D<false, false>,
+    OperatorQuadratureFree3D<false, true>,
+    OperatorQuadratureFree3D<true, false>,
+    OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
 
-TYPED_TEST(QFreeTestOptioned3D, QFree3DCubeQSpace) {
+TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
-                                      {0, 3, 5, 2},
-                                      {0, 1, 6, 3},
-                                      {7, 5, 3, 6},
-                                      {7, 4, 2, 5},
-                                      {7, 6, 1, 4}},
-                                     {{1.0, 1.0, 1.0},
-                                      {2.0, 1.0, 1.0},
-                                      {1.0, 2.0, 1.0},
-                                      {1.0, 1.0, 2.0},
-                                      {2.0, 2.0, 1.0},
-                                      {1.0, 2.0, 2.0},
-                                      {2.0, 1.0, 2.0},
-                                      {2.0, 2.0, 2.0}});
+  const Cell3D<real_t, index_t> cell(
+      {{0, 2, 4, 1},
+       {0, 3, 5, 2},
+       {0, 1, 6, 3},
+       {7, 5, 3, 6},
+       {7, 4, 2, 5},
+       {7, 6, 1, 4}},
+      {{1.0, 1.0, 1.0},
+       {2.0, 1.0, 1.0},
+       {1.0, 2.0, 1.0},
+       {1.0, 1.0, 2.0},
+       {2.0, 2.0, 1.0},
+       {1.0, 2.0, 2.0},
+       {2.0, 1.0, 2.0},
+       {2.0, 2.0, 2.0}}
+  );
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
@@ -258,7 +261,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCubeQSpace) {
   }
 }
 
-TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
+TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
   constexpr index_t max_deg = 4;
 
   // A "C" like volume made by the subtraction on a parallelepiped and a cube
@@ -294,7 +297,8 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
           {1.5, 1.5, 1.3},
           {2.5, 1.5, 1.3},
           {2.5, 0.5, 1.3},
-      }});
+      }}
+  );
 
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
@@ -320,16 +324,19 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcaveQSpace) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        ASSERT_DOUBLE_EQ(area_ints(i, j, k),
-                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
+        ASSERT_DOUBLE_EQ(
+            area_ints(i, j, k), (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz
+        );
 
         // check the face integrals on the concave faces
         ASSERT_DOUBLE_EQ(
             edge_ints(i, j, k, 0),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k));
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k)
+        );
         ASSERT_DOUBLE_EQ(
             edge_ints(i, j, k, 1),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k));
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k)
+        );
       }
     }
   }
