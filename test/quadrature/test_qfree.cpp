@@ -238,7 +238,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
-  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  const auto [vol_ints, surf_ints] = quadratureFree3D_instance(cell, max_deg);
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
@@ -248,14 +248,14 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
         const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
         const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
         const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
-        ASSERT_DOUBLE_EQ(area_ints(i, j, k), Ix * Iy * Iz);
+        ASSERT_DOUBLE_EQ(vol_ints(i, j, k), Ix * Iy * Iz);
 
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 0), Ix * Iy);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 1), Iy * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 2), Ix * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 0), Ix * Iy);
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 1), Iy * Iz);
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 2), Ix * Iz);
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
+        ASSERT_DOUBLE_EQ(surf_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
       }
     }
   }
@@ -303,7 +303,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
-  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  const auto [vol_ints, surf_ints] = quadratureFree3D_instance(cell, max_deg);
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
@@ -325,16 +325,16 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
         ASSERT_DOUBLE_EQ(
-            area_ints(i, j, k), (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz
+            vol_ints(i, j, k), (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz
         );
 
         // check the face integrals on the concave faces
         ASSERT_DOUBLE_EQ(
-            edge_ints(i, j, k, 0),
+            surf_ints(i, j, k, 0),
             (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k)
         );
         ASSERT_DOUBLE_EQ(
-            edge_ints(i, j, k, 1),
+            surf_ints(i, j, k, 1),
             (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k)
         );
       }

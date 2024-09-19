@@ -25,6 +25,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 
 #include "vulpes/polynomials/monomial.hpp"
 
@@ -53,19 +54,19 @@ TEST(MonomialTest, IdxGen2D) {
   ASSERT_EQ(getMonomial2D<uint32_t>(8), m8);
   ASSERT_EQ(getMonomial2D<uint32_t>(9), m9);
 
-  std::array<uint32_t, 2> old_monomial = getMonomial2D<uint32_t>(0);
+  std::set<std::array<uint32_t, 2>> old_monomials;
   for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial2D<uint32_t>(i);
     uint32_t sum = 0;
     for (std::size_t j = 0; j < 2; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(
-        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1]
-    );
     ASSERT_LE(sum * (sum + 1) / 2, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) / 2);
-    old_monomial = monomial;
+
+    const auto it = old_monomials.find(monomial);
+    ASSERT_TRUE(it == old_monomials.cend());
+    old_monomials.insert(monomial);
   }
 }
 
@@ -91,21 +92,21 @@ TEST(MonomialTest, IdxGen3D) {
   ASSERT_EQ(getMonomial3D<uint32_t>(8), m8);
   ASSERT_EQ(getMonomial3D<uint32_t>(9), m9);
 
-  std::array<uint32_t, 3> old_monomial = getMonomial3D<uint32_t>(0);
+  std::set<std::array<uint32_t, 3>> old_monomials;
   for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial3D<uint32_t>(i);
     uint32_t sum = 0;
     for (std::size_t j = 0; j < 3; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(
-        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1] ||
-        old_monomial[2] != monomial[2]
-    );
+
     ASSERT_LE(sum * (sum + 1) * (sum + 2) / 6, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) * (sum + 3) / 6);
-    old_monomial = monomial;
-  }
+
+    const auto it = old_monomials.find(monomial);
+    ASSERT_TRUE(it == old_monomials.cend());
+    old_monomials.insert(monomial);
+   }
 }
 
 }  // namespace monomial
