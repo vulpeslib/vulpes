@@ -48,23 +48,37 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
 # Find the GMP library
 find_package(GMP REQUIRED)
+# Find the MPI library
+find_package(MPI REQUIRED)
 
 # the most basic library
 file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
 file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
-# build the include dirs
-set(VULPES_INCLUDE_DIRS)
-foreach(FILE_PATH IN LISTS VULPES_HEADERS)
-  get_filename_component(DIR "${FILE_PATH}" DIRECTORY)
-  list(APPEND VULPES_INCLUDE_DIRS "${DIR}")
-endforeach()
-list(REMOVE_DUPLICATES VULPES_INCLUDE_DIRS)
+
+# Add voro++
+file(GLOB_RECURSE VORO3D_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/*.cc")
+file(GLOB_RECURSE VORO3D_HEADERS
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/*.hh")
+file(GLOB_RECURSE VORO2D_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/*.cc")
+file(GLOB_RECURSE VORO2D_HEADERS
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/*.hh")
+
+list(APPEND VULPES_SOURCES ${VORO3D_SOURCES})
+list(APPEND VULPES_SOURCES ${VORO2D_SOURCES})
+list(APPEND VULPES_HEADERS ${VORO3D_HEADERS})
+list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
+
+set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
+                      "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
 
 # include Eigen
 add_subdirectory(thirdparty/eigen)
 
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR}
+                                                        ${VORO_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
 

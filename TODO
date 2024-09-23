@@ -9,6 +9,8 @@
   - inclusione automatica dei files nella cartella vulpes
   - controllare che GTests scopra automaticamente i nuovi files di testing
 
+- google test per MPI
+
 # codice
 - documentazione
 
@@ -68,11 +70,3 @@
 5. Quadrature free
   - test: volume and surface area of complex polyhedron via Wolfram https://reference.wolfram.com/language/ref/PolyhedronData.html https://www.wolframalpha.com/input?i=Dodecahedron+EdgeIndices
   - test: monomial and polynomials for T2, T3, Q2, Q3
-
-
-
-# todo before merge:
-- write comments to code
-- write documentation pages
-- test static analyisis
-- Eigen include order for unsupported in formatter

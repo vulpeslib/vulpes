@@ -38,6 +38,7 @@
 #include <vector>
 
 #include "vulpes/utils/vmath.hpp"
+#include "vulpes/datastructure/tensor.hpp"
 
 namespace vulpes {
 namespace qfree {
@@ -51,140 +52,11 @@ struct Cell2D {
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> vtxs;
 };
 
-namespace tensor {
-
-template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
-class TriMatrix {
- public:
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  explicit TriMatrix(IndexType tri_dim)
-      : m_tri_dim(tri_dim),
-        m_tensor_size(1ULL),
-        m_tri_size(
-            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim
-        ),
-        m_data(m_tri_size * m_tensor_size) {}
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
-      : m_tri_dim(tri_dim),
-        m_tensor_size(tensor_size),
-        m_tri_size(
-            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim
-        ),
-        m_data(m_tri_size * tensor_size) {}
-
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j) const {
-    return m_data[ij(i, j)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k) const {
-    return m_data[ijk(i, j, k)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  DataType& operator()(IndexType i, IndexType j) {
-    return m_data[ij(i, j)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  DataType& operator()(IndexType i, IndexType j, IndexType k) {
-    return m_data[ijk(i, j, k)];
-  }
-
- private:
-  const IndexType m_tri_dim;
-  const IndexType m_tensor_size;
-  const IndexType m_tri_size;
-  std::vector<DataType> m_data;
-
-  IndexType ij(IndexType i, IndexType j) const {
-    if constexpr (Triangular) {
-      return (i + j) * (i + j + 1) / 2 + j;
-    } else {
-      return i * m_tri_dim + j;
-    }
-  }
-
-  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
-    return ij(i, j) + k * m_tri_size;
-  }
-};
-
-template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
-class TetraTensor {
- public:
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  explicit TetraTensor(IndexType tri_dim)
-      : m_tri_dim(tri_dim),
-        m_tensor_size(1ULL),
-        m_tri_size(
-            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                       : tri_dim * tri_dim * tri_dim
-        ),
-        m_data(m_tri_size * m_tensor_size) {}
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
-      : m_tri_dim(tri_dim),
-        m_tensor_size(tensor_size),
-        m_tri_size(
-            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                       : tri_dim * tri_dim * tri_dim
-        ),
-        m_data(m_tri_size * m_tensor_size) {}
-
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k) const {
-    return m_data[ijk(i, j, k)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k, IndexType l)
-      const {
-    return m_data[ijkl(i, j, k, l)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
-  DataType& operator()(IndexType i, IndexType j, IndexType k) {
-    return m_data[ijk(i, j, k)];
-  }
-
-  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  DataType& operator()(IndexType i, IndexType j, IndexType k, IndexType l) {
-    return m_data[ijkl(i, j, k, l)];
-  }
-
- private:
-  const IndexType m_tri_dim;
-  const IndexType m_tensor_size;
-  const IndexType m_tri_size;
-  std::vector<DataType> m_data;
-
-  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
-    if constexpr (Triangular) {
-      const IndexType jk = j + k;
-      const IndexType ijk = i + jk;
-      return ijk * (ijk + 1) * (ijk + 2) / 6 + jk * (jk + 1) / 2 + k;
-    } else {
-      return (k * m_tri_dim + i) * m_tri_dim + j;
-    }
-  }
-
-  IndexType ijkl(IndexType i, IndexType j, IndexType k, IndexType l) const {
-    return ijk(i, j, k) + l * m_tri_size;
-  }
-};
-
-}  // namespace tensor
+template <bool PPoly, typename FloatType, typename IndexType>
+using AreaIntegral2D = datastructure::TriMatrix<PPoly, false, FloatType, IndexType>;
 
 template <bool PPoly, typename FloatType, typename IndexType>
-using AreaIntegral2D = tensor::TriMatrix<PPoly, false, FloatType, IndexType>;
-
-template <bool PPoly, typename FloatType, typename IndexType>
-using EdgeIntegral2D = tensor::TriMatrix<PPoly, true, FloatType, IndexType>;
+using EdgeIntegral2D = datastructure::TriMatrix<PPoly, true, FloatType, IndexType>;
 
 /**
  * @brief Computes the 2D area and edge integrals over a polygonal cell without
@@ -429,9 +301,9 @@ struct Cell3D {
 
 template <bool PPoly, typename FloatType, typename IndexType>
 using VolumeIntegral3D =
-    tensor::TetraTensor<false, false, FloatType, IndexType>;
+    datastructure::TetraTensor<false, false, FloatType, IndexType>;
 template <bool PPoly, typename FloatType, typename IndexType>
-using LowerIntegral3D = tensor::TetraTensor<false, true, FloatType, IndexType>;
+using LowerIntegral3D = datastructure::TetraTensor<false, true, FloatType, IndexType>;
 
 /**
  * @brief Computes the volume and lower-dimensional integrals over a 3D element

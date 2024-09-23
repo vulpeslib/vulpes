@@ -23,4 +23,91 @@
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
 #define VULPES_UTILS_MPI_WRAPPERS_HPP_
 
+#include <cassert>
+
+#include <mpi.h>
+
+namespace vulpes {
+namespace mpi {
+class MpiHandle {
+ public:
+  /// Singleton creation with Mpi::init(argc, argv).
+  static void init(int &argc, char **&argv,
+                   int required = default_thread_required,
+                   int *provided = nullptr) {
+    init(&argc, &argv, required, provided);
+  }
+  /// Singleton creation with Mpi::init().
+  static void init(int *argc = nullptr, char ***argv = nullptr,
+                   int required = default_thread_required,
+                   int *provided = nullptr) {
+    assert(!isInitialized() && "MPI already initialized!");
+    if (required == MPI_THREAD_SINGLE) {
+      int mpi_err = MPI_Init(argc, argv);
+      assert(!mpi_err && "error in MPI_Init()!");
+      if (provided) {
+        *provided = MPI_THREAD_SINGLE;
+      }
+    } else {
+      int mpi_provided;
+      int mpi_err = MPI_Init_thread(argc, argv, required, &mpi_provided);
+      assert(!mpi_err && "error in MPI_Init()!");
+      if (provided) {
+        *provided = mpi_provided;
+      }
+    }
+    // The Mpi singleton object below needs to be created after MPI_Init() for
+    // some MPI implementations.
+    Singleton();
+  }
+  /// finalize MPI (if it has been initialized and not yet already finalized).
+  static void finalize() {
+    if (isInitialized() && !isFinalized()) {
+      MPI_Finalize();
+    }
+  }
+  /// Return true if MPI has been initialized.
+  static bool isInitialized() {
+    int mpi_is_initialized;
+    int mpi_err = MPI_Initialized(&mpi_is_initialized);
+    return (mpi_err == MPI_SUCCESS) && mpi_is_initialized;
+  }
+  /// Return true if MPI has been finalized.
+  static bool isFinalized() {
+    int mpi_is_finalized;
+    int mpi_err = MPI_Finalized(&mpi_is_finalized);
+    return (mpi_err == MPI_SUCCESS) && mpi_is_finalized;
+  }
+  /// Return the MPI rank in MPI_COMM_WORLD.
+  static int rank() {
+    int world_rank;
+    MPI_Comm_rank(MPI_COMM_WORLD, &world_rank);
+    return world_rank;
+  }
+  /// Return the size of MPI_COMM_WORLD.
+  static int size() {
+    int world_size;
+    MPI_Comm_size(MPI_COMM_WORLD, &world_size);
+    return world_size;
+  }
+  /// Return true if the rank in MPI_COMM_WORLD is zero.
+  static bool root() { return rank() == 0; }
+  /// Default level of thread support for MPI_Init_thread.
+  static int default_thread_required;
+
+ private:
+  /// initialize the Mpi singleton.
+  static MpiHandle &Singleton() {
+    static MpiHandle mpi;
+    return mpi;
+  }
+  /// finalize MPI.
+  ~MpiHandle() { finalize(); }
+  /// Prevent direct construction of objects of this class.
+  MpiHandle() {}
+};
+
+}  // namespace mpi
+}  // namespace vulpes
+
 #endif  // VULPES_UTILS_MPI_WRAPPERS_HPP_

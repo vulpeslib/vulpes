@@ -1,0 +1,361 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_DATASTRUCTURE_TENSOR_HPP_
+#define VULPES_DATASTRUCTURE_TENSOR_HPP_
+
+#include <type_traits>
+#include <vector>
+
+namespace vulpes {
+namespace datastructure {
+
+/**
+ * @brief A class that represents a triangular or square matrix,
+ *        with optional support for tensor-like multi-dimensional data.
+ *
+ * The `TriMatrix` class is a templated matrix data structure that can store
+ * elements in either triangular or full (square) format. It also supports
+ * multi-dimensional tensor data if enabled through template parameters.
+ *
+ * @tparam Triangular Specifies whether the matrix is triangular. If true,
+ *                    only the upper triangular part is stored.
+ * @tparam Tensor Specifies whether the matrix operates as a tensor with
+ * additional dimensions.
+ * @tparam DataType The data type of elements stored in the matrix (e.g.,
+ * `double`, `float`).
+ * @tparam IndexType The data type for indexing the matrix (typically `int` or
+ * `size_t`).
+ */
+template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
+class TriMatrix {
+ public:
+  /**
+   * @brief Constructor for a non-tensor matrix.
+   *
+   * This constructor initializes a triangular or square matrix,
+   * depending on the value of `Triangular`.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param tri_dim The dimension of the matrix (i.e., the number of
+   * rows/columns). If `Triangular` is true, only the upper triangular part is
+   * stored.
+   *
+   * @note This constructor can only be used when `Tensor` is false.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  explicit TriMatrix(IndexType tri_dim)
+      : m_tri_dim(tri_dim),
+        m_tensor_size(1ULL),
+        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
+                              : tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size) {}
+
+  /**
+   * @brief Constructor for a tensor-like matrix.
+   *
+   * This constructor initializes a matrix with tensor support, adding an extra
+   * dimension for multi-dimensional data.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param tri_dim The dimension of the matrix.
+   * @param tensor_size The size of the additional tensor dimension.
+   *
+   * @note This constructor can only be used when `Tensor` is true.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
+      : m_tri_dim(tri_dim),
+        m_tensor_size(tensor_size),
+        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
+                              : tri_dim * tri_dim),
+        m_data(m_tri_size * tensor_size) {}
+
+  /**
+   * @brief Accessor for non-tensor matrices (const version).
+   *
+   * This function returns the matrix element at position `(i, j)`.
+   * If `Triangular` is true, the indices must be within the upper triangular
+   * part.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param i Row index.
+   * @param j Column index.
+   * @return The element at position `(i, j)`.
+   *
+   * @note This function can only be used when `Tensor` is false.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  const DataType& operator()(IndexType i, IndexType j) const {
+    return m_data[ij(i, j)];
+  }
+
+  /**
+   * @brief Accessor for tensor matrices (const version).
+   *
+   * This function returns the matrix element at position `(i, j, k)`, where `k`
+   * corresponds to the extra tensor dimension.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param i Row index.
+   * @param j Column index.
+   * @param k Tensor dimension index.
+   * @return The element at position `(i, j, k)`.
+   *
+   * @note This function can only be used when `Tensor` is true.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  const DataType& operator()(IndexType i, IndexType j, IndexType k) const {
+    return m_data[ijk(i, j, k)];
+  }
+
+  /**
+   * @brief Mutator for non-tensor matrices.
+   *
+   * This function allows modification of the matrix element at position `(i,
+   * j)`.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param i Row index.
+   * @param j Column index.
+   * @return A reference to the element at position `(i, j)`.
+   *
+   * @note This function can only be used when `Tensor` is false.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  DataType& operator()(IndexType i, IndexType j) {
+    return m_data[ij(i, j)];
+  }
+
+  /**
+   * @brief Mutator for tensor matrices.
+   *
+   * This function allows modification of the matrix element at position `(i, j,
+   * k)`.
+   *
+   * @tparam T Template parameter for SFINAE control.
+   * @param i Row index.
+   * @param j Column index.
+   * @param k Tensor dimension index.
+   * @return A reference to the element at position `(i, j, k)`.
+   *
+   * @note This function can only be used when `Tensor` is true.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  DataType& operator()(IndexType i, IndexType j, IndexType k) {
+    return m_data[ijk(i, j, k)];
+  }
+
+ protected:
+  /// Dimension of the matrix.
+  const IndexType m_tri_dim;
+  /// Size of the tensor dimension, if applicable.
+  const IndexType m_tensor_size;
+  /// Total number of elements stored in the matrix.
+  const IndexType m_tri_size;
+  /// Underlying data storage.
+  std::vector<DataType> m_data;
+
+  /**
+   * @brief Helper function to compute the flattened index for a 2D matrix.
+   *
+   * If `Triangular` is true, it uses a mapping that only stores the upper
+   * triangular part of the matrix.
+   *
+   * @param i Row index.
+   * @param j Column index.
+   * @return The flattened 1D index in the data array.
+   */
+  IndexType ij(IndexType i, IndexType j) const {
+    if constexpr (Triangular) {
+      return (i + j) * (i + j + 1) / 2 + j;
+    } else {
+      return i * m_tri_dim + j;
+    }
+  }
+
+  /**
+   * @brief Helper function to compute the flattened index for a 3D tensor
+   * matrix.
+   *
+   * @param i Row index.
+   * @param j Column index.
+   * @param k Tensor dimension index.
+   * @return The flattened 1D index in the data array.
+   */
+  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
+    return ij(i, j) + k * m_tri_size;
+  }
+};
+
+/**
+ * @brief A class that represents a tetrahedral matrix or tensor,
+ *        with optional support for higher-dimensional tensor-like data.
+ *
+ * The `TetraTensor` class stores data in either a tetrahedral structure (if
+ * `Triangular` is true) or in a cubic structure (if `Triangular` is false). It
+ * can also store multi-dimensional tensor data based on the template
+ * parameters.
+ *
+ * @tparam Triangular Specifies whether the tensor is tetrahedral (if true).
+ * @tparam Tensor Specifies whether the tensor includes additional dimensions.
+ * @tparam DataType The data type of elements stored in the tensor.
+ * @tparam IndexType The data type for indexing the tensor.
+ */
+template <bool Triangular, bool Tensor, typename DataType, typename IndexType>
+class TetraTensor {
+ public:
+  /**
+   * @brief Constructor for a non-tensor tetrahedral or cubic matrix.
+   *
+   * @param tri_dim The dimension of the tetrahedral or cubic matrix.
+   *
+   * @note This constructor can only be used when `Tensor` is false.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  explicit TetraTensor(IndexType tri_dim)
+      : m_tri_dim(tri_dim),
+        m_tensor_size(1ULL),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size) {}
+
+  /**
+   * @brief Constructor for a tensor-like tetrahedral or cubic matrix.
+   *
+   * @param tri_dim The dimension of the tetrahedral or cubic matrix.
+   * @param tensor_size The size of the extra tensor dimension.
+   *
+   * @note This constructor can only be used when `Tensor` is true.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
+      : m_tri_dim(tri_dim),
+        m_tensor_size(tensor_size),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size) {}
+
+  /**
+   * @brief Accessor for non-tensor tetrahedral or cubic matrix (const version).
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @return The element at position `(i, j, k)`.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  const DataType& operator()(IndexType i, IndexType j, IndexType k) const {
+    return m_data[ijk(i, j, k)];
+  }
+
+  /**
+   * @brief Accessor for tensor-like tetrahedral or cubic matrix (const
+   * version).
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @param l Tensor dimension index.
+   * @return The element at position `(i, j, k, l)`.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  const DataType& operator()(IndexType i, IndexType j, IndexType k,
+                             IndexType l) const {
+    return m_data[ijkl(i, j, k, l)];
+  }
+
+  /**
+   * @brief Mutator for non-tensor tetrahedral or cubic matrix.
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @return A reference to the element at position `(i, j, k)`.
+   */
+  template <typename T = void, typename = std::enable_if_t<!Tensor, T>>
+  DataType& operator()(IndexType i, IndexType j, IndexType k) {
+    return m_data[ijk(i, j, k)];
+  }
+
+  /**
+   * @brief Mutator for tensor-like tetrahedral or cubic matrix.
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @param l Tensor dimension index.
+   * @return A reference to the element at position `(i, j, k, l)`.
+   */
+  template <typename T = void, typename = std::enable_if_t<Tensor, T>>
+  DataType& operator()(IndexType i, IndexType j, IndexType k, IndexType l) {
+    return m_data[ijkl(i, j, k, l)];
+  }
+
+ protected:
+  /// Dimension of the matrix.
+  const IndexType m_tri_dim;
+  /// Size of the tensor dimension.
+  const IndexType m_tensor_size;
+  /// Total number of elements stored.
+  const IndexType m_tri_size;
+  /// Data storage.
+  std::vector<DataType> m_data;
+
+  /**
+   * @brief Helper function to compute the flattened index for a 3D tetrahedral
+   * or cubic matrix.
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @return The flattened 1D index.
+   */
+  IndexType ijk(IndexType i, IndexType j, IndexType k) const {
+    if constexpr (Triangular) {
+      const IndexType jk = j + k;
+      const IndexType ijk = i + jk;
+      return ijk * (ijk + 1) * (ijk + 2) / 6 + jk * (jk + 1) / 2 + k;
+    } else {
+      return (k * m_tri_dim + i) * m_tri_dim + j;
+    }
+  }
+
+  /**
+   * @brief Helper function to compute the flattened index for a 4D tensor
+   * matrix.
+   *
+   * @param i First index.
+   * @param j Second index.
+   * @param k Third index.
+   * @param l Tensor dimension index.
+   * @return The flattened 1D index.
+   */
+  IndexType ijkl(IndexType i, IndexType j, IndexType k, IndexType l) const {
+    return ijk(i, j, k) + l * m_tri_size;
+  }
+};
+
+}  // namespace datastructure
+}  // namespace vulpes
+
+#endif  // VULPES_DATASTRUCTURE_TENSOR_HPP_
