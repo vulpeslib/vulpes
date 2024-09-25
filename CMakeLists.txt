@@ -77,10 +77,11 @@ set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
 add_subdirectory(thirdparty/eigen)
 
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR}
-                                                        ${VORO_INCLUDE_DIRS})
+target_include_directories(
+  ${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS}
+                               ${GMP_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
+target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES})
 
 # TODO: evaluate choices for flags for Release/Debug
 add_compile_options(-Wall -Wextra -Wpedantic)
@@ -90,7 +91,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
-  add_compile_options(-march=native -ffast-math -DNDEBUG)
+  add_compile_options(-march=native -DNDEBUG)
 endif()
 
 # add GTest
@@ -102,8 +103,9 @@ include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 set(CMAKE_TESTS_TARGET vulpes_tests)
 file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
 add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
-target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR})
+target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR}
+                                                        ${GMP_INCLUDE_DIRS})
 target_link_libraries(${CMAKE_TESTS_TARGET} gtest gtest_main
-                      ${CMAKE_PROJECT_NAME} GMP::GMP Eigen3::Eigen)
+                      ${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES})
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})

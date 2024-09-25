@@ -26,13 +26,39 @@
 
 namespace vulpes {
 namespace geometry {
-TEST(GeometryTest, Distance) { 
-  
-  auto distanceFunction = polymesher::RectangleDistance({1, 1}, {4, 4}) | polymesher::CircleDistance({4, 4}, 2.0); 
-  auto distance = polymesher::computeDistance({0, 0}, distanceFunction);
+// TEST(GeometryTest, Distance) {
+//   auto distanceRectangle =
+//       polymesher::RectangleDistance<double>({1., 1.}, {3., 2.});
+//   auto distanceCircle = polymesher::CircleDistance<double>({3, 2}, 0.8);
+//   auto distanceUnion = distanceRectangle | distanceCircle;
+//   auto distanceIntersection = distanceRectangle & distanceCircle;
+//   auto distanceDifference = distanceRectangle - distanceCircle;
 
-  auto distance2 = polymesher::computeDistance({0, 0}, polymesher::RectangleDistance({1, 1}, {4, 4}));
-  
+//   for (double x = 0; x < 5.0; x += 0.02) {
+//     for (double y = 0; y < 5.0; y += 0.02) {
+//       double d1 = polymesher::computeDistance({x, y},
+//       distanceRectangle).back(); double d2 = polymesher::computeDistance({x,
+//       y}, distanceCircle).back(); double d3 = polymesher::computeDistance({x,
+//       y}, distanceUnion).back(); double d4 =
+//           polymesher::computeDistance({x, y}, distanceIntersection).back();
+//       double d5 =
+//           polymesher::computeDistance({x, y}, distanceDifference).back();
+//       std::printf("%f,%f,%f,%f,%f,%f,%f\n", x, y, d1, d2, d3, d4, d5);
+//     }
+//   }
+// }
+
+TEST(GeometryTest, Polymesher) {
+  auto distanceRectangle =
+      polymesher::RectangleDistance<double>({1., 1.}, {3., 2.});
+  auto distanceCircle = polymesher::CircleDistance<double>({3, 2}, 0.5);
+  auto distanceFunction = distanceRectangle | distanceCircle;
+
+  std::vector<Point<double, 2>> fixed_pts = {
+      {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
+  };
+
+  polymesher::mesh(distanceFunction, 10000, fixed_pts);
 }
 }  // namespace geometry
 }  // namespace vulpes
