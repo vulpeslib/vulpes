@@ -54,7 +54,9 @@ inline void add_ordered_pair(std::vector<ordered_pair> *results,
   }
 }
 
-// TODO: may save some space by removing some redundant data
+// TODO: may save some space by removing some redundant data 
+// namely, _less and less have the same purpuse, with _less being usend
+// only in the post-init phase (after the build process)
 struct ckdtreenode {
   ckdtree_intp_t split_dim;
   ckdtree_intp_t children;

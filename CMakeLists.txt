@@ -83,7 +83,6 @@ target_include_directories(
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES})
 
-# TODO: evaluate choices for flags for Release/Debug
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address -g)

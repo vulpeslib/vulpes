@@ -40,6 +40,15 @@ class CrsMap {
         typename std::conditional<Mutable, DataType &, const DataType &>::type;
     using pointer_t =
         typename std::conditional<Mutable, DataType *, const DataType *>::type;
+
+    using iterator = pointer_t;
+    using const_iterator = const pointer_t;
+
+    iterator begin() { return m_data; }
+    iterator end() { return m_data + m_size; }
+    const_iterator begin() const { return m_data; }
+    const_iterator end() const { return m_data + m_size; }
+
     RowView() : m_data(nullptr), m_size(0) {}
 
     RowView(pointer_t data, IndexType size) : m_data(data), m_size(size) {}
@@ -63,15 +72,25 @@ class CrsMap {
                   const std::vector<IndexType> &indices)
       : m_data(data), m_indices(indices) {}
 
+  explicit CrsMap() = default;
+  
   MutableRowView getRow(IndexType row_idx) {
+    assert(row_idx < (IndexType)m_indices.size() - 1);
+    assert(m_indices[row_idx] < (IndexType)m_data.size());
+    assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
     return MutableRowView(&m_data[m_indices[row_idx]],
                           m_indices[row_idx + 1] - m_indices[row_idx]);
   }
 
   ConstRowView getRow(IndexType row_idx) const {
+    assert(row_idx < (IndexType)m_indices.size() - 1);
+    assert(m_indices[row_idx] < (IndexType)m_data.size());
+    assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
     return ConstRowView(&m_data[m_indices[row_idx]],
                         m_indices[row_idx + 1] - m_indices[row_idx]);
   }
+
+  IndexType size() const { return m_indices.size() - 1; }
 
  protected:
   std::vector<DataType> m_data;
@@ -82,12 +101,14 @@ template <typename DataType, typename IndexType>
 class CrsMapUncompressed {
  public:
   const std::vector<DataType> &getRow(IndexType row_idx) const {
-    if (row_idx >= m_data.size()) m_data.resize(row_idx + 1);
+    if (row_idx >= static_cast<IndexType>(m_data.size()))
+      m_data.resize(row_idx + 1);
     return m_data[row_idx];
   }
 
   std::vector<DataType> &getRow(IndexType row_idx) {
-    if (row_idx >= m_data.size()) m_data.resize(row_idx + 1);
+    if (row_idx >= static_cast<IndexType>(m_data.size()))
+      m_data.resize(row_idx + 1);
     return m_data[row_idx];
   }
 

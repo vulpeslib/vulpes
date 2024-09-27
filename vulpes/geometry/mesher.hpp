@@ -24,6 +24,7 @@
 #define VULPES_GEOMETRY_MESHER_HPP_
 
 #include <Eigen/Dense>
+#include <cassert>
 #include <cstdint>
 #include <random>
 
@@ -31,6 +32,7 @@
 #include "voro++_2d.hh"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -39,11 +41,13 @@ namespace polymesher {
 
 template <typename FloatType>
 struct PolyMesherParams {
-  const FloatType area_relax = 1.5;  // c
-  const FloatType toll = 1e-5;
+  const FloatType area_relax = 2.0;  // c
+  const FloatType toll = 1e-4;
   const FloatType finite_difference_h = 1e-8;  // \epsilon
-  const FloatType reflection_relax = 0.9;      // \eta
-  const size_t max_iter = 10;
+  const FloatType reflection_relax = 0.85;     // \eta
+  const size_t max_iter = 1;
+  const FloatType clipping_relax = 0.3;
+  const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
 };
 
 template <typename FloatType, typename Distance>
@@ -261,13 +265,14 @@ void print(const std::vector<Point<FloatType, 2>>& pts, std::string s = "") {
   for (const auto& pt : pts) std::printf("%f,%f\n", pt[0], pt[1]);
 }
 
-template <typename FloatType>
-FloatType updateVoronoiCentroid2D(
-    const std::array<Point<FloatType, 2>, 2>& bbox,
-    std::vector<Point<FloatType, 2>>& points) {
+void voronoi2D(
+    const std::array<Point<double, 2>, 2>& bbox,
+    std::vector<Point<double, 2>>& points,
+    const std::function<void(const voro::voronoicell_neighbor_2d& cell,
+                             int32_t id)>& cell_callback) {
   constexpr int particles_per_block = 16;
   const int n =
-      std::round(std::sqrt(points.size() / (FloatType)particles_per_block));
+      std::round(std::sqrt((double)points.size() / particles_per_block));
   voro::container_2d voro_container(bbox[0][0], bbox[1][0], bbox[0][1],
                                     bbox[1][1], n, n, false, false,
                                     particles_per_block);
@@ -276,37 +281,133 @@ FloatType updateVoronoiCentroid2D(
     voro_container.put(i, points[i][0], points[i][1]);
   }
 
-  FloatType err = 0.0;
-  FloatType total_area = 0.0;
-
   voro::c_loop_all_2d vl(voro_container);
   voro::voronoicell_neighbor_2d cell;
   if (vl.start()) {
     do
       if (voro_container.compute_cell(cell, vl)) {
-        const auto ijk = vl.ij;
-        const auto q = vl.q;
-
-        // Get cell ID
-        const auto id = voro_container.id[ijk][q];
-
-        std::vector<double> vertices;
-        cell.ordered_vertices(points[id][0], points[id][1], vertices);
-        // print(*(std::vector<Point<double, 2>>*)&vertices, "cell");
-
-        FloatType cx, cy, area;
-        cell.centroid(cx, cy, area);
-        assert(area == cell.area());
-        const FloatType dx = cx - points[id][0], dy = cy - points[id][1];
-        err += std::sqrt(dx * dx + dy * dy) * area * area;
-        points[id][0] += cx;
-        points[id][1] += cy;
-        total_area += area;
+        const int32_t id = voro_container.id[vl.ij][vl.q];
+        cell_callback(cell, id);
       }
     while (vl.inc());
   }
+}
 
-  return std::sqrt(err) * points.size() / std::pow(total_area, 1.5);
+std::pair<double, double> updateVoronoiCentroid2D(
+    const std::array<Point<double, 2>, 2>& bbox,
+    std::vector<Point<double, 2>>& points, size_t n_inside_seeds) {
+  double err = 0.0;
+  double total_area = 0.0;
+
+  voronoi2D(bbox, points,
+            [&](const voro::voronoicell_neighbor_2d& cell, auto id) {
+              double cx, cy, area;
+              cell.centroid(cx, cy, area);
+              assert(area == cell.area());
+              points[id][0] += cx;
+              points[id][1] += cy;
+              // the point may be outside due to the adjustment
+              // however we are interested in an estimate of the error
+              if (id < (int32_t)n_inside_seeds) {
+                err += (cx * cx + cy * cy) * area * area;
+                total_area += area;
+              }
+            });
+
+  const double total_err =
+      std::sqrt(err) * points.size() / std::pow(total_area, 1.5);
+  return {total_err, total_area};
+}
+
+template <typename FloatType, typename IndexType, IndexType Dim, typename D>
+Point<FloatType, Dim> computeGradient(
+    const Point<FloatType, Dim> x,
+    const polymesher::DistanceExpression<double, D>& distanceFunction,
+    IndexType idx, FloatType finite_difference_h) {
+  Point<FloatType, Dim> gradient;
+  for (size_t d = 0; d < Dim; ++d) {
+    Point<double, Dim> x_plus = x, x_minus = x;
+    x_plus[d] += finite_difference_h;
+    x_minus[d] -= finite_difference_h;
+    // TODO: trunc computations of distance at j-th index
+    const auto d_x_plus = computeDistance(x_plus, distanceFunction);
+    const auto d_x_minus = computeDistance(x_minus, distanceFunction);
+    if (idx == -1) {
+      gradient[d] = d_x_plus.back() - d_x_minus.back();
+
+    } else {
+      gradient[d] = d_x_plus[idx] - d_x_minus[idx];
+    }
+    gradient[d] /= 2.0 * finite_difference_h;
+  }
+  return gradient;
+}
+
+template <typename D>
+Mesh2D<double, int32_t> computeVoronoiMesh2D(
+    const std::array<Point<double, 2>, 2>& bbox,
+    std::vector<Point<double, 2>>& points,
+    const polymesher::DistanceExpression<double, D>& distanceFunction) {
+  // the square of the euclidean distance
+  constexpr double same_vertex_distance_tol = 1e-30;
+
+  datastructure::CrsMapUncompressed<int32_t, int32_t> vertices_idxs;
+  std::vector<Point<double, 2>> vertices;
+  std::vector<bool> visited(points.size(), false);
+  std::vector<int32_t> neighs_buffer(128);
+  std::vector<double> vertices_buffer(128);
+
+  voronoi2D(
+      bbox, points, [&](const voro::voronoicell_neighbor_2d& cell, auto id) {
+        cell.neighbors(neighs_buffer);
+        cell.ordered_vertices(points[id][0], points[id][1], vertices_buffer);
+
+        double cx, cy, area;
+        cell.centroid(cx, cy, area);
+        points[id][0] += cx;
+        points[id][1] += cy;
+
+        const size_t n_cell_vtxs = vertices_buffer.size() / 2;
+
+        // if the cell is internal to the domain
+        if (computeDistance(points[id], distanceFunction).back() <= 0.0) {
+          // for each vertex of this cell
+          for (size_t vid = 0; vid < n_cell_vtxs; ++vid) {
+            bool collision_found = false;
+            // for each cell in the neighbourhood
+            for (size_t cidn = 0;
+                 cidn < neighs_buffer.size() && !collision_found; ++cidn) {
+              const int32_t neigh = neighs_buffer[cidn];
+              if (visited[neigh]) {
+                const size_t n_neigh_vtxs = vertices_idxs.getRow(neigh).size();
+                for (size_t vidn = 0; vidn < n_neigh_vtxs; ++vidn) {
+                  const double dx =
+                      vertices[vertices_idxs.getRow(neigh)[vidn]][0] -
+                      vertices_buffer[2 * vid];
+                  const double dy =
+                      vertices[vertices_idxs.getRow(neigh)[vidn]][1] -
+                      vertices_buffer[2 * vid + 1];
+                  const double dist_sqrd = dx * dx + dy * dy;
+                  if (dist_sqrd < same_vertex_distance_tol) {
+                    collision_found = true;
+                    vertices_idxs.getRow(id).push_back(
+                        vertices_idxs.getRow(neigh)[vidn]);
+                    break;
+                  }
+                }
+              }
+            }
+
+            if (!collision_found) {
+              vertices.emplace_back(vertices_buffer[2 * vid],
+                                    vertices_buffer[2 * vid + 1]);
+              vertices_idxs.getRow(id).push_back(vertices.size() - 1);
+            }
+          }
+          visited[id] = true;
+        }
+      });
+  return Mesh2D<double, int32_t>(vertices, vertices_idxs);
 }
 
 // FloatType updateVoronoiCentroid3D(const std::array<Point<FloatType, 3>, 2>
@@ -432,20 +533,9 @@ std::vector<IndexType> polyMesherReflect(
         if (d_seed_j < alpha) {
           // compute reflection with finite difference
           // R(x) = x - 2d(x)\nabla d(x)
-          Point<FloatType, Dim> gradient;
-          for (size_t d = 0; d < Dim; ++d) {
-            Point<FloatType, Dim> seed_pt_i_plus = seed_pt_i,
-                                  seed_pt_i_minus = seed_pt_i;
-            seed_pt_i_plus[d] += params.finite_difference_h;
-            seed_pt_i_minus[d] -= params.finite_difference_h;
-            // TODO: trunc computations of distance at j-th index
-            const auto d_seed_pt_i_plus =
-                computeDistance(seed_pt_i_plus, distanceFunction);
-            const auto d_seed_pt_i_minus =
-                computeDistance(seed_pt_i_minus, distanceFunction);
-            gradient[d] = (d_seed_pt_i_plus[j] - d_seed_pt_i_minus[j]) / 2.0 /
-                          params.finite_difference_h;
-          }
+          const Point<FloatType, Dim> gradient =
+              computeGradient(seed_pt_i, distanceFunction, (IndexType)j,
+                              params.finite_difference_h);
           const Point<FloatType, Dim> rflc_pt =
               seed_pts[i] + 2.0 * d_seed_j * gradient;
           const auto pt_d = computeDistance(rflc_pt, distanceFunction);
@@ -469,6 +559,182 @@ std::vector<IndexType> polyMesherReflect(
 
   return near_boundary_idxs;
 }
+
+template <typename FloatType, typename IndexType, IndexType Dim, typename D>
+void polyMesherClipToBoundary(
+    Mesh2D<FloatType, IndexType>& mesh, FloatType alpha,
+    const polymesher::DistanceExpression<FloatType, D>& distanceFunction,
+    const polymesher::PolyMesherParams<FloatType>& params) {
+  size_t possible_clipping = 0;
+  size_t successfull_clipping = 0;
+  for (auto& vtx : mesh.getVertexes()) {
+    const auto distance_from_bnd =
+        computeDistance(vtx, distanceFunction).back();
+    // if close enough to the boundary we try to clip the point to it
+    if (std::abs(distance_from_bnd) < params.clipping_relax * alpha) {
+      possible_clipping++;
+      const Point<FloatType, Dim> gradient = computeGradient(
+          vtx, distanceFunction, -1, params.finite_difference_h);
+      const Point<FloatType, Dim> new_vtx = vtx - distance_from_bnd * gradient;
+      // check the adjustment improved the position
+      // (gradient computaitons can be ill)
+      const auto new_distance_from_bnd =
+          computeDistance(new_vtx, distanceFunction).back();
+      if (std::abs(new_distance_from_bnd) < std::abs(distance_from_bnd)) {
+        vtx = new_vtx;
+        successfull_clipping++;
+      } else {
+        std::cout << "WARNING: clipping failed" << std::endl;
+      }
+    }
+  }
+  std::cout << "possible_clipping: " << possible_clipping
+            << " successfull_clipping: " << successfull_clipping << std::endl;
+}
+
+template <typename FloatType, typename IndexType>
+FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
+                                     IndexType cell_id,
+                                     const std::array<IndexType, 2>& edge) {
+  if (cell_id == -1) {
+    return std::numeric_limits<FloatType>::max();
+  }
+  const auto vtx_ids = mesh.getCellToVtxMap().getRow(cell_id);
+  const auto& pts = mesh.getVertexes();
+
+  std::cout << "EDGE" << edge[0] << "," << edge[1] << std::endl;
+
+  FloatType meanvy = 0.0, meanvx = 0.0;
+  std::cout << "VID";
+  for (const auto& vid : vtx_ids) {
+    meanvx += pts[vid][0];
+    meanvy += pts[vid][1];
+    std::cout << vid << ",";
+  }
+  std::cout << std::endl;
+  meanvx /= vtx_ids.size();
+  meanvy /= vtx_ids.size();
+
+  constexpr FloatType pi2 = 2 * vmath::pi<FloatType>();
+  FloatType angle =
+      std::atan2(pts[edge[1]][1] - meanvy, pts[edge[1]][0] - meanvx) -
+      std::atan2(pts[edge[0]][1] - meanvy, pts[edge[0]][0] - meanvx);
+  angle = std::fmod(angle + pi2, pi2);
+  assert(angle >= 0 && angle <= vmath::pi<FloatType>());
+  return angle * vtx_ids.size() / pi2;
+}
+
+template <typename FloatType, typename IndexType, typename D>
+void polyMesherCollapseEdges(
+    Mesh2D<FloatType, IndexType>& mesh,
+    const polymesher::DistanceExpression<FloatType, D>& distanceFunction,
+    FloatType edge_collapse_tol) {
+  std::vector<IndexType> edges_to_remove;
+  const IndexType n_edges = mesh.getEdgeToCellMap().size();
+  for (IndexType i = 0; i < n_edges; ++i) {
+    const auto& [edge, cells] = mesh.getEdgeToCellMap()[i];
+    // if the edge does not belong to any triangle
+    const auto& map = mesh.getCellToVtxMap();
+    if ((cells[0] == -1 || map.getRow(cells[0]).size() > 3) &&
+        (cells[1] == -1 || map.getRow(cells[1]).size() > 3)) {
+      //
+      const FloatType angle_normalized_size_0 =
+          polyMesherComputeEdgeAngle(mesh, cells[0], edge);
+      const FloatType angle_normalized_size_1 =
+          polyMesherComputeEdgeAngle(mesh, cells[1], {edge[1], edge[0]});
+      // if the edge is too small for one of the two cells
+      if ((angle_normalized_size_0 < edge_collapse_tol) ||
+          (angle_normalized_size_1 < edge_collapse_tol)) {
+        edges_to_remove.push_back(i);
+      }
+    }
+  }
+
+  // we remove only the edges that do not form a path (are "alone")
+  // we build the vertex to edge map to check for this ^
+  std::unordered_map<IndexType, uint64_t> vertex_to_edges;
+  for (size_t i = 0; i < edges_to_remove.size(); ++i) {
+    const auto edge_id = edges_to_remove[i];
+    const auto edge = mesh.getEdgeToCellMap()[edge_id].first;
+    // assume that the edges are no more than 2^32
+    // we store both the count of edges and the edge id (which is overwritte if
+    // we have more than one edge, but it is fine since we skip them)
+    vertex_to_edges[edge[0]] += (1ULL << 32) + i;
+    vertex_to_edges[edge[1]] += (1ULL << 32) + i;
+  }
+
+  size_t removed_edge_count = 0;
+  for (const auto& [vertex_id, edge_count_and_id] : vertex_to_edges) {
+    // if the vertex belongs to only one edge, then we set to collapse it
+    if ((edge_count_and_id >> 32) == 1) {
+      edges_to_remove[edge_count_and_id & 0xFFFFFFFFULL] = -1;
+      removed_edge_count++;
+    }
+  }
+
+  std::vector<IndexType> vtxs_to_remove;
+  auto new_cell_to_vtx = mesh.getCellToVtxMap();
+  for (const auto edge_id : edges_to_remove) {
+    if (edge_id != -1) {
+      // check which vertex is closest to the boundary and we keep it
+      // for point inside the domain which we keep does not matter
+      // but near the boundary this allows to better approximate the border
+      const auto v1_id = mesh.getEdgeToCellMap()[edge_id].first[0];
+      const auto v2_id = mesh.getEdgeToCellMap()[edge_id].first[1];
+      const auto& pt1 = mesh.getVertexes()[v1_id];
+      const auto& pt2 = mesh.getVertexes()[v2_id];
+      const auto d1 = computeDistance(pt1, distanceFunction).back();
+      const auto d2 = computeDistance(pt2, distanceFunction).back();
+      if (std::abs(d1) < std::abs(d2)) {
+        vtxs_to_remove.push_back(v1_id);
+      } else {
+        vtxs_to_remove.push_back(v2_id);
+      }
+      for (const auto& cell : mesh.getEdgeToCellMap()[edge_id].second) {
+        if (cell != -1) {
+          for (IndexType& vtx_id : new_cell_to_vtx.getRow(cell)) {
+            if (vtx_id == vtxs_to_remove.back()) {
+              vtx_id = -1;
+            }
+          }
+        }
+      }
+    }
+  }
+  // remove points
+  std::sort(vtxs_to_remove.begin(), vtxs_to_remove.end());
+  vtxs_to_remove.push_back(-1);  // dummy to avoid `j` problem in the merge
+  std::vector<Point<FloatType, 2>> new_vxts;
+  IndexType j = 0;  // vtx to remove idx
+  const IndexType n_vtxs = mesh.getVertexes().size();
+  for (IndexType i = 0; i < n_vtxs; ++i) {
+    if (vtxs_to_remove[j] == i) {
+      j++;
+      continue;
+    }
+    new_vxts.push_back(mesh.getVertexes()[i]);
+  }
+  // recompute cell to vtx map removing -1 from `new_cell_to_vtx`
+  std::vector<IndexType> crs_indexes = {0};
+  std::vector<IndexType> crs_data;
+  for (IndexType i = 0; i < new_cell_to_vtx.size(); ++i) {
+    const auto row = new_cell_to_vtx.getRow(i);
+    for (const auto elem : row) {
+      if (elem != -1) crs_data.push_back(elem);
+    }
+    crs_indexes.push_back(crs_data.size());
+  }
+
+  mesh = Mesh2D(new_vxts, datastructure::CrsMap<IndexType, IndexType>(
+                              crs_data, crs_indexes));
+
+  // TODO: put data in mesh
+
+  std::cout << "total edges:" << mesh.getEdgeToCellMap().size()
+            << " possible removals: " << edges_to_remove.size()
+            << " removed:" << removed_edge_count << std::endl;
+}
+
 }  // namespace
 
 namespace polymesher {
@@ -477,11 +743,10 @@ template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void mesh(const DistanceExpression<FloatType, D>& distanceFunction,
           size_t n_elems,
           const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
-          const PolyMesherParams<FloatType>& params = {}) {
+          const PolyMesherParams<FloatType>& params = {}, size_t seed = 0) {
   const auto bbox = distanceFunction.bbox();
 
-  std::random_device rd;
-  std::mt19937 gen(rd());
+  std::mt19937 gen(seed);
   std::uniform_real_distribution<FloatType> dis(0.0, 1.0);
 
   std::vector<Point<FloatType, Dim>> seed_pts(n_elems);
@@ -513,56 +778,57 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
   for (size_t d = 0; d < Dim; ++d) area *= bbox[1][d] - bbox[0][d];
 
   std::vector<Point<FloatType, Dim>> center_pts = seed_pts;
-  Profiler::start("mesh-whole-loop");
   for (size_t it = 0; it < params.max_iter; ++it) {
     // average relaxed width of an element
-    const FloatType alpha = params.area_relax * std::sqrt(area / n_elems);
-
-    // print(center_pts);
-    Profiler::start("mesh-reflect");
+    const FloatType alpha =
+        params.area_relax * std::pow(area / n_elems, 1.0 / Dim);
     const auto near_boundary_idxs =
         polyMesherReflect(distanceFunction, alpha, params, center_pts);
-    Profiler::stop("mesh-reflect");
-    // print(center_pts);
-    Profiler::start("mesh-fixpt");
     polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
-    Profiler::stop("mesh-fixpt");
 
     FloatType err = std::numeric_limits<FloatType>::infinity();
-    Profiler::start("mesh-voro");
-
     if constexpr (Dim == 2) {
-      err = updateVoronoiCentroid2D(extended_bbox, center_pts);
+      std::tie(err, area) =
+          updateVoronoiCentroid2D(extended_bbox, center_pts, n_elems);
     } else if constexpr (Dim == 3) {
+      // TODO:
       // err = updateVoronoiCentroid3D();
     }
-    Profiler::stop("mesh-voro");
 
-    // std::cout << "ERROR:" << err << std::endl;
+    std::cout << "ERROR:" << err << std::endl;
 
-    // print(center_pts);
-
-    Profiler::start("mesh-cp");
-    std::vector<Point<FloatType, Dim>> center_pts_tmp;
+    // Select only the cells inside the domain
+    std::vector<Point<FloatType, Dim>> new_center_pts;
     for (const auto& pt : center_pts) {
       if (computeDistance(pt, distanceFunction).back() <= 0.) {
-        center_pts_tmp.push_back(pt);
+        new_center_pts.push_back(pt);
       }
     }
-    // std::cout << "NEW CENTER" << center_pts_tmp.size() << std::endl;
-    center_pts = center_pts_tmp;
-    Profiler::stop("mesh-cp");
+    center_pts = new_center_pts;
 
     if (err < params.toll) {
       break;
     }
   }
-  Profiler::stop("mesh-whole-loop");
 
-  // TODO: polyMesherExtractNodes
-  // TODO: polyMesherCollapseSmallEdges
+  // Increase mesh quality by collapsing and clipping
+  if constexpr (Dim == 2) {
+    auto mesh =
+        computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
+    mesh.outputVTK("voro-0.vtk");
+
+    polyMesherCollapseEdges<FloatType, IndexType>(mesh, distanceFunction,
+                                                  params.collapse_edge_toll);
+    mesh.outputVTK("voro-1.vtk");
+    const auto alpha = std::pow(area / n_elems, 1.0 / Dim);
+    polyMesherClipToBoundary<FloatType, IndexType, Dim>(
+        mesh, alpha, distanceFunction, params);
+    mesh.outputVTK("voro-2.vtk");
+  } else if constexpr (Dim == 3) {
+    // TODO
+  }
+
   // TODO: polyMesherResequenceNodes
-  Profiler::print();
 
   return;
 }

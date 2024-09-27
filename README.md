@@ -21,8 +21,3 @@ The development of Vulpes is part of the activities of the [ERC Synergy Grant NE
 - Matteo Caldana <matteo.caldana@polimi.it>
 - Franco Dassi <franco.dassi@unimib.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
-
-## Cite
-
-If you use Vulpes for any scientific publication, please cite our project with:
-TODO
