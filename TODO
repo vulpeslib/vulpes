@@ -70,3 +70,6 @@
 5. Quadrature free
   - test: volume and surface area of complex polyhedron via Wolfram https://reference.wolfram.com/language/ref/PolyhedronData.html https://www.wolframalpha.com/input?i=Dodecahedron+EdgeIndices
   - test: monomial and polynomials for T2, T3, Q2, Q3
+
+
+  - include group for vulpes in clang

@@ -28,9 +28,9 @@
 #include <cstdint>
 #include <random>
 
-#include "voro++.hh"
-#include "voro++_2d.hh"
+#include "vulpes/geometry/distance.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/voronoi.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
 
@@ -45,216 +45,10 @@ struct PolyMesherParams {
   const FloatType toll = 1e-4;
   const FloatType finite_difference_h = 1e-8;  // \epsilon
   const FloatType reflection_relax = 0.85;     // \eta
-  const size_t max_iter = 1;
+  const size_t max_iter = 100;
   const FloatType clipping_relax = 0.3;
   const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
 };
-
-template <typename FloatType, typename Distance>
-class DistanceExpression {
- public:
-  static constexpr bool is_leaf = false;
-  static constexpr size_t size() { return Distance::size(); }
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    static_cast<const Distance&>(*this)(point, distance_buffer);
-  }
-  std::array<Point<FloatType, 2>, 2> bbox() const {
-    return static_cast<const Distance*>(this)->bbox();
-  }
-};
-
-template <typename FloatType>
-class RectangleDistance
-    : public DistanceExpression<FloatType, RectangleDistance<FloatType>> {
- public:
-  static constexpr bool is_leaf = true;
-  static constexpr size_t size() { return 5; }
-
-  RectangleDistance(const Point<FloatType, 2>& corner_a,
-                    const Point<FloatType, 2>& corner_b)
-      : m_corner_a(corner_a), m_corner_b(corner_b) {}
-
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    distance_buffer[0] = m_corner_a[0] - point[0];
-    distance_buffer[1] = point[0] - m_corner_b[0];
-    distance_buffer[2] = m_corner_a[1] - point[1];
-    distance_buffer[3] = point[1] - m_corner_b[1];
-    distance_buffer[4] =
-        *std::max_element(distance_buffer, distance_buffer + 4);
-  }
-  std::array<Point<FloatType, 2>, 2> bbox() const {
-    return {m_corner_a, m_corner_b};
-  }
-
- private:
-  const Point<FloatType, 2> m_corner_a;
-  const Point<FloatType, 2> m_corner_b;
-};
-
-template <typename FloatType>
-class CircleDistance
-    : public DistanceExpression<FloatType, CircleDistance<FloatType>> {
- public:
-  static constexpr bool is_leaf = true;
-  static constexpr size_t size() { return 2; }
-
-  CircleDistance(const Point<FloatType, 2>& center, FloatType radius)
-      : m_center(center), m_radius(radius) {}
-
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    const FloatType dx = point[0] - m_center[0];
-    const FloatType dy = point[1] - m_center[1];
-    distance_buffer[0] = std::sqrt(dx * dx + dy * dy) - m_radius;
-    distance_buffer[1] = distance_buffer[0];
-  }
-
-  std::array<Point<FloatType, 2>, 2> bbox() const {
-    return {m_center.array() - m_radius, m_center.array() + m_radius};
-  }
-
- private:
-  const Point<FloatType, 2> m_center;
-  const FloatType m_radius;
-};
-
-template <typename FloatType, typename D1, typename D2>
-class UnionDistance
-    : public DistanceExpression<FloatType, UnionDistance<FloatType, D1, D2>> {
-  typename std::conditional<D1::is_leaf, const D1&, const D1>::type m_u;
-  typename std::conditional<D2::is_leaf, const D2&, const D2>::type m_v;
-
- public:
-  static constexpr bool is_leaf = false;
-
-  UnionDistance(D1 const& u, D2 const& v) : m_u(u), m_v(v) {}
-  static constexpr size_t size() {
-    return std::decay_t<decltype(m_v)>::size() +
-           std::decay_t<decltype(m_u)>::size() - 1;
-  }
-
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
-    m_u(point, distance_buffer);
-    FloatType tmp = distance_buffer[u_distance_size - 1];
-    m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::min(tmp, distance_buffer[size - 1]);
-  }
-
-  std::array<Point<FloatType, 2>, 2> bbox() const {
-    const auto bbox_u = m_u.bbox();
-    const auto bbox_v = m_v.bbox();
-    const FloatType minx = std::min(bbox_u[0][0], bbox_v[0][0]);
-    const FloatType miny = std::min(bbox_u[0][1], bbox_v[0][1]);
-    const FloatType maxx = std::max(bbox_u[1][0], bbox_v[1][0]);
-    const FloatType maxy = std::max(bbox_u[1][1], bbox_v[1][1]);
-    return {Point<FloatType, 2>{minx, miny}, Point<FloatType, 2>{maxx, maxy}};
-  }
-};
-
-template <typename FloatType, typename D1, typename D2>
-UnionDistance<FloatType, D1, D2> operator|(
-    const DistanceExpression<FloatType, D1>& u,
-    const DistanceExpression<FloatType, D2>& v) {
-  return UnionDistance<FloatType, D1, D2>(*static_cast<const D1*>(&u),
-                                          *static_cast<const D2*>(&v));
-}
-
-template <typename FloatType, typename D1, typename D2>
-class IntersectDistance
-    : public DistanceExpression<FloatType,
-                                IntersectDistance<FloatType, D1, D2>> {
-  typename std::conditional<D1::is_leaf, const D1&, const D1>::type m_u;
-  typename std::conditional<D2::is_leaf, const D2&, const D2>::type m_v;
-
- public:
-  static constexpr bool is_leaf = false;
-
-  IntersectDistance(D1 const& u, D2 const& v) : m_u(u), m_v(v) {}
-  static constexpr size_t size() {
-    return std::decay_t<decltype(m_v)>::size() +
-           std::decay_t<decltype(m_u)>::size() - 1;
-  }
-
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
-    m_u(point, distance_buffer);
-    FloatType tmp = distance_buffer[u_distance_size - 1];
-    m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::max(tmp, distance_buffer[size - 1]);
-  }
-
-  std::array<Point<FloatType, 2>, 2> bbox() const {
-    const auto bbox_u = m_u.bbox();
-    const auto bbox_v = m_v.bbox();
-    return {{std::max(bbox_u[0][0], bbox_v[0][0]),
-             std::max(bbox_u[0][1], bbox_v[0][1])},
-            {std::min(bbox_u[1][0], bbox_v[1][0]),
-             std::min(bbox_u[1][1], bbox_v[1][1])}};
-  }
-};
-
-template <typename FloatType, typename D1, typename D2>
-IntersectDistance<FloatType, D1, D2> operator&(
-    const DistanceExpression<FloatType, D1>& u,
-    const DistanceExpression<FloatType, D2>& v) {
-  return IntersectDistance<FloatType, D1, D2>(*static_cast<const D1*>(&u),
-                                              *static_cast<const D2*>(&v));
-}
-
-template <typename FloatType, typename D1, typename D2>
-class DifferenceDistance
-    : public DistanceExpression<FloatType,
-                                DifferenceDistance<FloatType, D1, D2>> {
-  typename std::conditional<D1::is_leaf, const D1&, const D1>::type m_u;
-  typename std::conditional<D2::is_leaf, const D2&, const D2>::type m_v;
-
- public:
-  static constexpr bool is_leaf = false;
-
-  DifferenceDistance(D1 const& u, D2 const& v) : m_u(u), m_v(v) {}
-  static constexpr size_t size() {
-    return std::decay_t<decltype(m_v)>::size() +
-           std::decay_t<decltype(m_u)>::size() - 1;
-  }
-
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
-    constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
-    m_u(point, distance_buffer);
-    FloatType tmp = distance_buffer[u_distance_size - 1];
-    m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::max(tmp, -distance_buffer[size - 1]);
-  }
-
-  std::array<Point<FloatType, 2>, 2> bbox() const { return m_u.bbox(); }
-};
-
-template <typename FloatType, typename D1, typename D2>
-DifferenceDistance<FloatType, D1, D2> operator-(
-    const DistanceExpression<FloatType, D1>& u,
-    const DistanceExpression<FloatType, D2>& v) {
-  return DifferenceDistance<FloatType, D1, D2>(*static_cast<const D1*>(&u),
-                                               *static_cast<const D2*>(&v));
-}
-
-template <typename FloatType, typename D>
-auto computeDistance(
-    const Point<FloatType, 2>& point,
-    const DistanceExpression<FloatType, D>& distance_function) {
-  constexpr size_t distance_size = DistanceExpression<FloatType, D>::size();
-  std::array<FloatType, distance_size> distance_buffer;
-  distance_function(point, distance_buffer.data());
-  return distance_buffer;
-}
-
 }  // namespace polymesher
 
 // Wrapper of voro++ and helper functions for polymesher
@@ -265,32 +59,10 @@ void print(const std::vector<Point<FloatType, 2>>& pts, std::string s = "") {
   for (const auto& pt : pts) std::printf("%f,%f\n", pt[0], pt[1]);
 }
 
-void voronoi2D(
-    const std::array<Point<double, 2>, 2>& bbox,
-    std::vector<Point<double, 2>>& points,
-    const std::function<void(const voro::voronoicell_neighbor_2d& cell,
-                             int32_t id)>& cell_callback) {
-  constexpr int particles_per_block = 16;
-  const int n =
-      std::round(std::sqrt((double)points.size() / particles_per_block));
-  voro::container_2d voro_container(bbox[0][0], bbox[1][0], bbox[0][1],
-                                    bbox[1][1], n, n, false, false,
-                                    particles_per_block);
-
-  for (size_t i = 0; i < points.size(); i++) {
-    voro_container.put(i, points[i][0], points[i][1]);
-  }
-
-  voro::c_loop_all_2d vl(voro_container);
-  voro::voronoicell_neighbor_2d cell;
-  if (vl.start()) {
-    do
-      if (voro_container.compute_cell(cell, vl)) {
-        const int32_t id = voro_container.id[vl.ij][vl.q];
-        cell_callback(cell, id);
-      }
-    while (vl.inc());
-  }
+template <typename FloatType>
+void print(const std::vector<Point<FloatType, 3>>& pts, std::string s = "") {
+  std::printf("# %ld %s\n", pts.size(), s.c_str());
+  for (const auto& pt : pts) std::printf("%f,%f,%f\n", pt[0], pt[1], pt[2]);
 }
 
 std::pair<double, double> updateVoronoiCentroid2D(
@@ -322,8 +94,8 @@ std::pair<double, double> updateVoronoiCentroid2D(
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 Point<FloatType, Dim> computeGradient(
     const Point<FloatType, Dim> x,
-    const polymesher::DistanceExpression<double, D>& distanceFunction,
-    IndexType idx, FloatType finite_difference_h) {
+    const DistanceExpression<double, Dim, D>& distanceFunction, IndexType idx,
+    FloatType finite_difference_h) {
   Point<FloatType, Dim> gradient;
   for (size_t d = 0; d < Dim; ++d) {
     Point<double, Dim> x_plus = x, x_minus = x;
@@ -343,11 +115,11 @@ Point<FloatType, Dim> computeGradient(
   return gradient;
 }
 
-template <typename D>
+template <int32_t Dim, typename D>
 Mesh2D<double, int32_t> computeVoronoiMesh2D(
     const std::array<Point<double, 2>, 2>& bbox,
     std::vector<Point<double, 2>>& points,
-    const polymesher::DistanceExpression<double, D>& distanceFunction) {
+    const DistanceExpression<double, Dim, D>& distanceFunction) {
   // the square of the euclidean distance
   constexpr double same_vertex_distance_tol = 1e-30;
 
@@ -510,7 +282,7 @@ void polyMesherAdjustFixedPoints(
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 std::vector<IndexType> polyMesherReflect(
-    const polymesher::DistanceExpression<FloatType, D>& distanceFunction,
+    const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType alpha, const polymesher::PolyMesherParams<FloatType>& params,
     std::vector<Point<FloatType, Dim>>& seed_pts) {
   std::vector<IndexType> near_boundary_idxs;
@@ -529,19 +301,20 @@ std::vector<IndexType> polyMesherReflect(
       // loop subdomains
       for (size_t j = 0; j < d_i.size() - 1; ++j) {
         // distance of point i from boundary j (might not be positive!)
-        const FloatType d_seed_j = std::abs(d_i[j]);
-        if (d_seed_j < alpha) {
+        const FloatType d_seed_j = d_i[j];
+        const FloatType d_seed_j_abs = std::abs(d_seed_j);
+        if (d_seed_j_abs < alpha) {
           // compute reflection with finite difference
           // R(x) = x - 2d(x)\nabla d(x)
           const Point<FloatType, Dim> gradient =
               computeGradient(seed_pt_i, distanceFunction, (IndexType)j,
                               params.finite_difference_h);
           const Point<FloatType, Dim> rflc_pt =
-              seed_pts[i] + 2.0 * d_seed_j * gradient;
+              seed_pts[i] - 2.0 * d_seed_j * gradient;
           const auto pt_d = computeDistance(rflc_pt, distanceFunction);
           // distance is positive (is outside) and necessary for this subdomain
           if (pt_d.back() > 0 &&
-              pt_d.back() > params.reflection_relax * d_seed_j) {
+              pt_d.back() > params.reflection_relax * d_seed_j_abs) {
             near_boundary_idxs.push_back(seed_pts.size());
             seed_pts.push_back(rflc_pt);
             reflection_inserted = true;
@@ -553,8 +326,9 @@ std::vector<IndexType> polyMesherReflect(
   }
 
   if (reflected_with_success < near_boundary) {
-    std::printf("WARNING: could not insert reflection %ld / %ld\n",
-                reflected_with_success, near_boundary);
+    std::printf(
+        "WARNING: could not insert some reflections, succeeded: %ld / %ld\n",
+        reflected_with_success, near_boundary);
   }
 
   return near_boundary_idxs;
@@ -563,7 +337,7 @@ std::vector<IndexType> polyMesherReflect(
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void polyMesherClipToBoundary(
     Mesh2D<FloatType, IndexType>& mesh, FloatType alpha,
-    const polymesher::DistanceExpression<FloatType, D>& distanceFunction,
+    const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     const polymesher::PolyMesherParams<FloatType>& params) {
   size_t possible_clipping = 0;
   size_t successfull_clipping = 0;
@@ -624,10 +398,10 @@ FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
   return angle * vtx_ids.size() / pi2;
 }
 
-template <typename FloatType, typename IndexType, typename D>
+template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void polyMesherCollapseEdges(
     Mesh2D<FloatType, IndexType>& mesh,
-    const polymesher::DistanceExpression<FloatType, D>& distanceFunction,
+    const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType edge_collapse_tol) {
   std::vector<IndexType> edges_to_remove;
   const IndexType n_edges = mesh.getEdgeToCellMap().size();
@@ -740,7 +514,7 @@ void polyMesherCollapseEdges(
 namespace polymesher {
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
-void mesh(const DistanceExpression<FloatType, D>& distanceFunction,
+void mesh(const DistanceExpression<FloatType, Dim, D>& distanceFunction,
           size_t n_elems,
           const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
           const PolyMesherParams<FloatType>& params = {}, size_t seed = 0) {
@@ -762,20 +536,107 @@ void mesh(const DistanceExpression<FloatType, D>& distanceFunction,
 
   return mesh(seed_pts, distanceFunction, fixed_pts, params);
 }
+constexpr std::string_view VTU =
+    R"(<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">
+   <UnstructuredGrid>
+      <Piece NumberOfPoints="{}" NumberOfCells="{}">
+         <Points>
+            <DataArray type="Float32" NumberOfComponents="3" format="ascii">
+{}
+            </DataArray>
+         </Points>
+         <Cells>
+            <DataArray type="Int32" Name="connectivity" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="offsets" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="types" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="faces" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="faceoffsets" format="ascii">
+{}
+            </DataArray>
+         </Cells>
+      </Piece>  
+   </UnstructuredGrid>
+</VTKFile>)";
+
+constexpr std::string_view VTU_DATA =
+    R"(<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian">
+   <UnstructuredGrid>
+      <Piece NumberOfPoints="{}" NumberOfCells="{}">
+         <Points>
+            <DataArray type="Float32" NumberOfComponents="3" format="ascii">
+{}
+            </DataArray>
+         </Points>
+         <PointData>
+            <DataArray type="Float32" Name="distance" NumberOfComponents="1" format="ascii">
+{}
+            </DataArray>
+         </PointData>
+         <Cells>
+            <DataArray type="Int32" Name="connectivity" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="offsets" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="types" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="faces" format="ascii">
+{}
+            </DataArray>
+            <DataArray type="Int32" Name="faceoffsets" format="ascii">
+{}
+            </DataArray>
+         </Cells>
+      </Piece>  
+   </UnstructuredGrid>
+</VTKFile>)";
+
+template <typename... Args>
+std::string format_string(std::string_view format_str, Args&&... args) {
+  return std::vformat(format_str, std::make_format_args(args...));
+}
+
+template <typename T>
+std::ostream& print_vector(std::ostream& os, const std::vector<T>& vec) {
+  for (size_t i = 0; i < vec.size(); ++i) {
+    // if (i > 0) os << " ";  // Add space between elements
+    os << vec[i] << " ";
+  }
+  os << std::flush;
+  return os;
+}
+
+template <typename T>
+std::string vector_to_string(const std::vector<T>& vec) {
+  std::ostringstream oss;
+  print_vector(oss, vec);
+  return oss.str();
+}
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
-          const DistanceExpression<FloatType, D>& distanceFunction,
+          const DistanceExpression<FloatType, Dim, D>& distanceFunction,
           const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
           const PolyMesherParams<FloatType>& params = {}) {
   static_assert(Dim == 2 || Dim == 3);
   const size_t n_elems = seed_pts.size();
   const auto bbox = distanceFunction.bbox();
-  const std::array<Point<FloatType, 2>, 2> extended_bbox = {
-      2 * bbox[0].array() - bbox[1].array(),
-      2 * bbox[1].array() - bbox[0].array()};
-  FloatType area = 1.0;
-  for (size_t d = 0; d < Dim; ++d) area *= bbox[1][d] - bbox[0][d];
+  // increase the bounding box of the half size of the box in each direction
+  // the final size is thus two times the original
+  const std::array<Point<FloatType, Dim>, 2> extended_bbox = {
+      bbox[0].array() - 0.5 * (bbox[1] - bbox[0]).array(),
+      bbox[1].array() + 0.5 * (bbox[1] - bbox[0]).array()};
+  FloatType area = (bbox[1] - bbox[0]).prod();
 
   std::vector<Point<FloatType, Dim>> center_pts = seed_pts;
   for (size_t it = 0; it < params.max_iter; ++it) {
@@ -784,7 +645,7 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
         params.area_relax * std::pow(area / n_elems, 1.0 / Dim);
     const auto near_boundary_idxs =
         polyMesherReflect(distanceFunction, alpha, params, center_pts);
-    polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
+    // polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
 
     FloatType err = std::numeric_limits<FloatType>::infinity();
     if constexpr (Dim == 2) {
@@ -792,10 +653,82 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
           updateVoronoiCentroid2D(extended_bbox, center_pts, n_elems);
     } else if constexpr (Dim == 3) {
       // TODO:
-      // err = updateVoronoiCentroid3D();
+      std::vector<double> vtk_pts;
+      std::vector<double> vtk_data;
+      std::vector<int> cell_type;
+      std::vector<int> faces;
+      std::vector<int> faceoffsets;
+      std::vector<int> offsets;
+      std::vector<int> connectivity;
+      size_t n_cells = 0;
+
+      voronoi3D(extended_bbox, center_pts, [&](auto& cell, int32_t id) {
+        const auto dist =
+            computeDistance(center_pts[id], distanceFunction).back();
+
+        if (dist <= 0.0) {
+          n_cells++;
+          cell_type.push_back(42);
+
+          std::vector<double> vertices;
+          cell.vertices(center_pts[id][0], center_pts[id][1], center_pts[id][2],
+                        vertices);
+          assert(vertices.size() % 3 == 0);
+          size_t prev_pts = vtk_pts.size() / 3;
+          vtk_pts.insert(vtk_pts.end(), vertices.begin(), vertices.end());
+
+          // Get the size of each face
+          std::vector<int> faceOrders;
+          cell.face_orders(faceOrders);
+
+          // Get face-vertices connectivity
+          std::vector<int> faceVertices;
+          cell.face_vertices(faceVertices);
+
+          std::vector<int> connectivity_loc;
+          for (size_t j = 0; j < vertices.size() / 3; ++j)
+            connectivity.push_back(connectivity.size());
+          offsets.push_back(vtk_pts.size() / 3);
+
+          faces.push_back(faceOrders.size());
+          size_t count = 0;
+          // for each face
+          for (size_t j = 0; j < faceOrders.size(); ++j) {
+            for (size_t k = 0; k < faceOrders[j] + 1; ++k) {
+              assert(count < faceVertices.size());
+              if (k == 0) {
+                assert(faceVertices[count] == faceOrders[j]);
+                faces.push_back(faceVertices[count++]);
+              } else
+                faces.push_back(faceVertices[count++] + prev_pts);
+            }
+          }
+          assert(count == faceVertices.size());
+          faceoffsets.push_back(faces.size());
+
+          ///////////////////////////////////////////////////////////
+          double cx, cy, cz, vol;
+          cell.centroid(cx, cy, cz, vol);
+          center_pts[id][0] += cx;
+          center_pts[id][1] += cy;
+          center_pts[id][1] += cz;
+        }
+      });
+
+      assert(vtk_pts.size() % 3 == 0);
+      auto n_pts = vtk_pts.size() / 3;
+      const std::string vtu_content =
+          format_string(VTU, n_pts, n_cells, vector_to_string(vtk_pts),
+                        vector_to_string(connectivity),
+                        vector_to_string(offsets), vector_to_string(cell_type),
+                        vector_to_string(faces), vector_to_string(faceoffsets));
+      //
+      std::ofstream out(std::format("voro3d-{:06}.vtu", it));
+      out << vtu_content;
+      out.close();
     }
 
-    std::cout << "ERROR:" << err << std::endl;
+    // std::cout << "ERROR:" << err << std::endl;
 
     // Select only the cells inside the domain
     std::vector<Point<FloatType, Dim>> new_center_pts;
@@ -811,22 +744,22 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
     }
   }
 
-  // Increase mesh quality by collapsing and clipping
-  if constexpr (Dim == 2) {
-    auto mesh =
-        computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
-    mesh.outputVTK("voro-0.vtk");
+  // // Increase mesh quality by collapsing and clipping
+  // if constexpr (Dim == 2) {
+  //   auto mesh =
+  //       computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
+  //   mesh.outputVTK("voro-0.vtk");
 
-    polyMesherCollapseEdges<FloatType, IndexType>(mesh, distanceFunction,
-                                                  params.collapse_edge_toll);
-    mesh.outputVTK("voro-1.vtk");
-    const auto alpha = std::pow(area / n_elems, 1.0 / Dim);
-    polyMesherClipToBoundary<FloatType, IndexType, Dim>(
-        mesh, alpha, distanceFunction, params);
-    mesh.outputVTK("voro-2.vtk");
-  } else if constexpr (Dim == 3) {
-    // TODO
-  }
+  //   polyMesherCollapseEdges<FloatType, IndexType>(mesh, distanceFunction,
+  //                                                 params.collapse_edge_toll);
+  //   mesh.outputVTK("voro-1.vtk");
+  //   const auto alpha = std::pow(area / n_elems, 1.0 / Dim);
+  //   polyMesherClipToBoundary<FloatType, IndexType, Dim>(
+  //       mesh, alpha, distanceFunction, params);
+  //   mesh.outputVTK("voro-2.vtk");
+  // } else if constexpr (Dim == 3) {
+  //   // TODO
+  // }
 
   // TODO: polyMesherResequenceNodes
 
