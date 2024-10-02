@@ -27,11 +27,14 @@
 #include <cassert>
 #include <cstdint>
 #include <random>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "vulpes/geometry/distance.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/voronoi.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/random/additive_recurrence.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
@@ -45,9 +48,9 @@ struct PolyMesherParams {
   const FloatType toll = 1e-4;
   const FloatType finite_difference_h = 1e-8;  // \epsilon
   const FloatType reflection_relax = 0.85;     // \eta
-  const size_t max_iter = 100;
+  const size_t max_iter = 1000;
   const FloatType clipping_relax = 0.3;
-  const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
+  const FloatType collapse_edge_toll = 0.5;  // \epsilon_a
 };
 }  // namespace polymesher
 
@@ -118,7 +121,7 @@ Point<FloatType, Dim> computeGradient(
 template <int32_t Dim, typename D>
 Mesh2D<double, int32_t> computeVoronoiMesh2D(
     const std::array<Point<double, 2>, 2>& bbox,
-    std::vector<Point<double, 2>>& points,
+    const std::vector<Point<double, 2>>& points,
     const DistanceExpression<double, Dim, D>& distanceFunction) {
   // the square of the euclidean distance
   constexpr double same_vertex_distance_tol = 1e-30;
@@ -133,12 +136,6 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
       bbox, points, [&](const voro::voronoicell_neighbor_2d& cell, auto id) {
         cell.neighbors(neighs_buffer);
         cell.ordered_vertices(points[id][0], points[id][1], vertices_buffer);
-
-        double cx, cy, area;
-        cell.centroid(cx, cy, area);
-        points[id][0] += cx;
-        points[id][1] += cy;
-
         const size_t n_cell_vtxs = vertices_buffer.size() / 2;
 
         // if the cell is internal to the domain
@@ -357,8 +354,6 @@ void polyMesherClipToBoundary(
       if (std::abs(new_distance_from_bnd) < std::abs(distance_from_bnd)) {
         vtx = new_vtx;
         successfull_clipping++;
-      } else {
-        std::cout << "WARNING: clipping failed" << std::endl;
       }
     }
   }
@@ -376,16 +371,11 @@ FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
   const auto vtx_ids = mesh.getCellToVtxMap().getRow(cell_id);
   const auto& pts = mesh.getVertexes();
 
-  std::cout << "EDGE" << edge[0] << "," << edge[1] << std::endl;
-
   FloatType meanvy = 0.0, meanvx = 0.0;
-  std::cout << "VID";
   for (const auto& vid : vtx_ids) {
     meanvx += pts[vid][0];
     meanvy += pts[vid][1];
-    std::cout << vid << ",";
   }
-  std::cout << std::endl;
   meanvx /= vtx_ids.size();
   meanvy /= vtx_ids.size();
 
@@ -393,9 +383,14 @@ FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
   FloatType angle =
       std::atan2(pts[edge[1]][1] - meanvy, pts[edge[1]][0] - meanvx) -
       std::atan2(pts[edge[0]][1] - meanvy, pts[edge[0]][0] - meanvx);
+
+  // numerical stability
+  constexpr auto min_angle =
+      std::sqrt(std::numeric_limits<FloatType>::epsilon());
+  angle += min_angle;
   angle = std::fmod(angle + pi2, pi2);
-  assert(angle >= 0 && angle <= vmath::pi<FloatType>());
-  return angle * vtx_ids.size() / pi2;
+  assert((angle >= 0) && (angle <= vmath::pi<FloatType>()));
+  return std::abs(angle) * vtx_ids.size() / pi2;
 }
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
@@ -403,7 +398,7 @@ void polyMesherCollapseEdges(
     Mesh2D<FloatType, IndexType>& mesh,
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType edge_collapse_tol) {
-  std::vector<IndexType> edges_to_remove;
+  std::vector<IndexType> small_edges;
   const IndexType n_edges = mesh.getEdgeToCellMap().size();
   for (IndexType i = 0; i < n_edges; ++i) {
     const auto& [edge, cells] = mesh.getEdgeToCellMap()[i];
@@ -419,7 +414,7 @@ void polyMesherCollapseEdges(
       // if the edge is too small for one of the two cells
       if ((angle_normalized_size_0 < edge_collapse_tol) ||
           (angle_normalized_size_1 < edge_collapse_tol)) {
-        edges_to_remove.push_back(i);
+        small_edges.push_back(i);
       }
     }
   }
@@ -427,29 +422,30 @@ void polyMesherCollapseEdges(
   // we remove only the edges that do not form a path (are "alone")
   // we build the vertex to edge map to check for this ^
   std::unordered_map<IndexType, uint64_t> vertex_to_edges;
-  for (size_t i = 0; i < edges_to_remove.size(); ++i) {
-    const auto edge_id = edges_to_remove[i];
+  for (size_t i = 0; i < small_edges.size(); ++i) {
+    const auto edge_id = small_edges[i];
     const auto edge = mesh.getEdgeToCellMap()[edge_id].first;
     // assume that the edges are no more than 2^32
-    // we store both the count of edges and the edge id (which is overwritte if
+    // we store both the count of edges and the edge id (which is overwritten if
     // we have more than one edge, but it is fine since we skip them)
-    vertex_to_edges[edge[0]] += (1ULL << 32) + i;
-    vertex_to_edges[edge[1]] += (1ULL << 32) + i;
+    vertex_to_edges[edge[0]] += (1ULL << 32) + uint64_t(edge_id);
+    vertex_to_edges[edge[1]] += (1ULL << 32) + uint64_t(edge_id);
   }
 
-  size_t removed_edge_count = 0;
+  std::unordered_map<IndexType, IndexType> vtxs_to_remove_in_edge;
   for (const auto& [vertex_id, edge_count_and_id] : vertex_to_edges) {
-    // if the vertex belongs to only one edge, then we set to collapse it
+    // if the vertex belongs to only one edge, then we increase the number of
+    // vertices that can be removed in that edge
     if ((edge_count_and_id >> 32) == 1) {
-      edges_to_remove[edge_count_and_id & 0xFFFFFFFFULL] = -1;
-      removed_edge_count++;
+      vtxs_to_remove_in_edge[edge_count_and_id & 0xFFFFFFFFULL]++;
     }
   }
 
-  std::vector<IndexType> vtxs_to_remove;
+  std::vector<std::array<IndexType, 2>> vtxs_to_remove;
   auto new_cell_to_vtx = mesh.getCellToVtxMap();
-  for (const auto edge_id : edges_to_remove) {
-    if (edge_id != -1) {
+  for (const auto& [edge_id, vtx_count] : vtxs_to_remove_in_edge) {
+    // if we can remove either vertex
+    if (vtx_count == 2) {
       // check which vertex is closest to the boundary and we keep it
       // for point inside the domain which we keep does not matter
       // but near the boundary this allows to better approximate the border
@@ -459,15 +455,18 @@ void polyMesherCollapseEdges(
       const auto& pt2 = mesh.getVertexes()[v2_id];
       const auto d1 = computeDistance(pt1, distanceFunction).back();
       const auto d2 = computeDistance(pt2, distanceFunction).back();
+      // the first element in the array is the one to remove, then we have the
+      // other: we need this information later
       if (std::abs(d1) < std::abs(d2)) {
-        vtxs_to_remove.push_back(v1_id);
+        vtxs_to_remove.push_back({v2_id, v1_id});
       } else {
-        vtxs_to_remove.push_back(v2_id);
+        vtxs_to_remove.push_back({v1_id, v2_id});
       }
+      // remove the edge for the affected cells
       for (const auto& cell : mesh.getEdgeToCellMap()[edge_id].second) {
         if (cell != -1) {
           for (IndexType& vtx_id : new_cell_to_vtx.getRow(cell)) {
-            if (vtx_id == vtxs_to_remove.back()) {
+            if (vtx_id == vtxs_to_remove.back()[0]) {
               vtx_id = -1;
             }
           }
@@ -475,43 +474,63 @@ void polyMesherCollapseEdges(
       }
     }
   }
+
+  // most important bit (sign bit for signed integer, largest 2 power for
+  // unsigned)
+  constexpr IndexType mask = IndexType(1)
+                             << IndexType(sizeof(IndexType) * 8 - 1);
   // remove points
-  std::sort(vtxs_to_remove.begin(), vtxs_to_remove.end());
-  vtxs_to_remove.push_back(-1);  // dummy to avoid `j` problem in the merge
+  std::sort(vtxs_to_remove.begin(), vtxs_to_remove.end(),
+            [](const auto& lhs, const auto& rhs) { return lhs[0] < rhs[0]; });
+  // dummy to avoid `j` problem in the merge
+  vtxs_to_remove.push_back({-1, -1});
   std::vector<Point<FloatType, 2>> new_vxts;
+  std::vector<IndexType> vtx_old_new_table;
   IndexType j = 0;  // vtx to remove idx
   const IndexType n_vtxs = mesh.getVertexes().size();
   for (IndexType i = 0; i < n_vtxs; ++i) {
-    if (vtxs_to_remove[j] == i) {
+    if (vtxs_to_remove[j][0] == i) {
+      // We need to substitute this vertex with its correspoinding in the edge.
+      // The mapping is incomplete, so we signal with a mask that it must be
+      // recomputed
+      vtx_old_new_table.push_back(vtxs_to_remove[j][1] | mask);
       j++;
       continue;
     }
+    vtx_old_new_table.push_back(new_vxts.size());
     new_vxts.push_back(mesh.getVertexes()[i]);
   }
+  assert(new_vxts.size() ==
+         mesh.getVertexes().size() - vtxs_to_remove.size() + 1);
+
   // recompute cell to vtx map removing -1 from `new_cell_to_vtx`
   std::vector<IndexType> crs_indexes = {0};
   std::vector<IndexType> crs_data;
   for (IndexType i = 0; i < new_cell_to_vtx.size(); ++i) {
     const auto row = new_cell_to_vtx.getRow(i);
     for (const auto elem : row) {
-      if (elem != -1) crs_data.push_back(elem);
+      if (elem != -1) {
+        const auto new_elem = vtx_old_new_table[elem];
+        // requires recomputations since the vertex was removed
+        if (mask & new_elem) {
+          crs_data.push_back(vtx_old_new_table[new_elem & (~mask)]);
+        } else {
+          crs_data.push_back(new_elem);
+        }
+      }
     }
     crs_indexes.push_back(crs_data.size());
   }
 
   mesh = Mesh2D(new_vxts, datastructure::CrsMap<IndexType, IndexType>(
                               crs_data, crs_indexes));
-
-  // TODO: put data in mesh
-
-  std::cout << "total edges:" << mesh.getEdgeToCellMap().size()
-            << " possible removals: " << edges_to_remove.size()
-            << " removed:" << removed_edge_count << std::endl;
 }
 
 }  // namespace
 
 namespace polymesher {
+
+enum RandomEngine { Pseudo, AdditiveRecurrence };
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void mesh(const DistanceExpression<FloatType, Dim, D>& distanceFunction,
@@ -523,15 +542,40 @@ void mesh(const DistanceExpression<FloatType, Dim, D>& distanceFunction,
   std::mt19937 gen(seed);
   std::uniform_real_distribution<FloatType> dis(0.0, 1.0);
 
+  RandomEngine engine_type = RandomEngine::AdditiveRecurrence;
+  const auto gen_random_pt = [&](size_t iter) {
+    std::array<FloatType, Dim> pt;
+    switch (engine_type) {
+      case RandomEngine::Pseudo: {
+        for (size_t d = 0; d < Dim; ++d) {
+          pt[d] = dis(gen);
+        }
+        break;
+      }
+      case RandomEngine::AdditiveRecurrence: {
+        pt = random::additiveRecurrence<Dim>(iter, iter + 1)[0];
+        break;
+      }
+      default: {
+        assert(false);
+      }
+    }
+    return pt;
+  };
+
   std::vector<Point<FloatType, Dim>> seed_pts(n_elems);
   size_t found = 0;
+  size_t count = 0;
   while (found < n_elems) {
-    Point<FloatType, Dim> p;
-    for (size_t d = 0; d < Dim; ++d)
-      p[d] = bbox[0][d] + dis(gen) * (bbox[1][d] - bbox[0][d]);
-
-    const auto distance = computeDistance(p, distanceFunction);
-    if (distance.back() < 0) seed_pts[found++] = p;
+    // random point in [0, 1]^Dim
+    const auto raw_random_pt = gen_random_pt(count++);
+    Eigen::Map<const Point<FloatType, Dim>> random_pt(raw_random_pt.data());
+    // rescale in the bounding box
+    const Point<FloatType, Dim> pt =
+        bbox[0].array() + random_pt.array() * (bbox[1] - bbox[0]).array();
+    // accept if internal
+    const auto distance = computeDistance(pt, distanceFunction);
+    if (distance.back() < 0) seed_pts[found++] = pt;
   }
 
   return mesh(seed_pts, distanceFunction, fixed_pts, params);
@@ -638,6 +682,7 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
       bbox[1].array() + 0.5 * (bbox[1] - bbox[0]).array()};
   FloatType area = (bbox[1] - bbox[0]).prod();
 
+  FloatType err = std::numeric_limits<FloatType>::infinity();
   std::vector<Point<FloatType, Dim>> center_pts = seed_pts;
   for (size_t it = 0; it < params.max_iter; ++it) {
     // average relaxed width of an element
@@ -645,9 +690,31 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
         params.area_relax * std::pow(area / n_elems, 1.0 / Dim);
     const auto near_boundary_idxs =
         polyMesherReflect(distanceFunction, alpha, params, center_pts);
-    // polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
+    polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
 
-    FloatType err = std::numeric_limits<FloatType>::infinity();
+    // we break the loop before updating the centroid since we are
+    // re-computing the voronoi, and this task needs updated fixed points
+    // and reflected points
+    if (err < params.toll || it == (params.max_iter - 1)) {
+      // Increase mesh quality by collapsing and clipping
+      if constexpr (Dim == 2) {
+        auto mesh =
+            computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
+        mesh.outputVTK("voro-0.vtk");
+
+        polyMesherCollapseEdges<FloatType, IndexType>(
+            mesh, distanceFunction, params.collapse_edge_toll);
+        mesh.outputVTK("voro-1.vtk");
+        const auto alpha = std::pow(area / n_elems, 1.0 / Dim);
+        polyMesherClipToBoundary<FloatType, IndexType, Dim>(
+            mesh, alpha, distanceFunction, params);
+        mesh.outputVTK("voro-2.vtk");
+      } else if constexpr (Dim == 3) {
+        // TODO
+      }
+      break;
+    }
+
     if constexpr (Dim == 2) {
       std::tie(err, area) =
           updateVoronoiCentroid2D(extended_bbox, center_pts, n_elems);
@@ -728,8 +795,6 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
       out.close();
     }
 
-    // std::cout << "ERROR:" << err << std::endl;
-
     // Select only the cells inside the domain
     std::vector<Point<FloatType, Dim>> new_center_pts;
     for (const auto& pt : center_pts) {
@@ -739,29 +804,8 @@ void mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
     }
     center_pts = new_center_pts;
 
-    if (err < params.toll) {
-      break;
-    }
+    std::cout << "Polymesher: " << err << " " << it << std::endl;
   }
-
-  // // Increase mesh quality by collapsing and clipping
-  // if constexpr (Dim == 2) {
-  //   auto mesh =
-  //       computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
-  //   mesh.outputVTK("voro-0.vtk");
-
-  //   polyMesherCollapseEdges<FloatType, IndexType>(mesh, distanceFunction,
-  //                                                 params.collapse_edge_toll);
-  //   mesh.outputVTK("voro-1.vtk");
-  //   const auto alpha = std::pow(area / n_elems, 1.0 / Dim);
-  //   polyMesherClipToBoundary<FloatType, IndexType, Dim>(
-  //       mesh, alpha, distanceFunction, params);
-  //   mesh.outputVTK("voro-2.vtk");
-  // } else if constexpr (Dim == 3) {
-  //   // TODO
-  // }
-
-  // TODO: polyMesherResequenceNodes
 
   return;
 }

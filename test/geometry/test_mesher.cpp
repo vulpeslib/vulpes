@@ -48,28 +48,29 @@ namespace geometry {
 //   }
 // }
 
-// TEST(GeometryTest, Polymesher) {
-//   auto distanceRectangle = dist2d::RectangleDistance<double>({1., 1.},
-//   {3., 2.}); auto distanceCircle = dist2d::CircleDistance<double>({3, 2},
-//   0.5); auto distanceFunction = distanceRectangle | distanceCircle;
-
-//   std::vector<Point<double, 2>> fixed_pts = {
-//       {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
-//   };
-
-//   polymesher::mesh(distanceFunction, 10000, fixed_pts);
-// }
-
 TEST(GeometryTest, Polymesher) {
-  auto distanceR =
-      dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
-  auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
-  auto distanceFunction = distanceR - distanceC;
+  auto distanceRectangle =
+      dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
+  auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
+  auto distanceFunction = distanceRectangle | distanceCircle;
 
-  const std::vector<Point<double, 3>> fixed_pts = {};
-  // TODO: check reflections for 3D case, some seems to be too far from border
-  polymesher::mesh(distanceFunction, 1000, fixed_pts);
+  std::vector<Point<double, 2>> fixed_pts = {
+      {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
+  };
+
+  polymesher::mesh(distanceFunction, 100, fixed_pts);
 }
+
+// TEST(GeometryTest, Polymesher) {
+//   auto distanceR =
+//       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
+//   auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
+//   auto distanceFunction = distanceR - distanceC;
+
+//   const std::vector<Point<double, 3>> fixed_pts = {};
+//   // TODO: check reflections for 3D case, some seems to be too far from
+//   border polymesher::mesh(distanceFunction, 1000, fixed_pts);
+// }
 
 }  // namespace geometry
 }  // namespace vulpes

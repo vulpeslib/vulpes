@@ -1,10 +1,7 @@
 #ifndef CKDTREE_CPP_DECL
 #define CKDTREE_CPP_DECL
 
-/*
- * Use numpy to provide some platform independency.
- * Define these functions for your platform
- * */
+// code is heavily inspired by scipy
 #include <algorithm>
 #include <cassert>
 #include <cmath>
