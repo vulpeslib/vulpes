@@ -28,41 +28,61 @@
 namespace vulpes {
 namespace datastructure {
 
-// TODO: symmetric CrsMap
 
-template <typename DataType, typename IndexType>
+namespace {
+template <class T, bool Static, T Default = T{}>
+struct StaticSelector {
+  explicit StaticSelector(T value_) : value(value_) {}
+  const T value;
+};
+
+template <class T, T Default>
+struct StaticSelector<T, true, Default> {
+  explicit StaticSelector(T) {}
+  static constexpr T value = Default;
+};
+}  // namespace
+
+template <typename DataType, typename IndexType,
+          IndexType RowSize = IndexType(-1)>
 class CrsMap {
  public:
   template <bool Mutable>
   class RowView {
    public:
     using reference_t =
-        typename std::conditional<Mutable, DataType &, const DataType &>::type;
+        typename std::conditional_t<Mutable, DataType &, const DataType &>;
     using pointer_t =
-        typename std::conditional<Mutable, DataType *, const DataType *>::type;
+        typename std::conditional_t<Mutable, DataType *, const DataType *>;
 
     using iterator = pointer_t;
     using const_iterator = const pointer_t;
 
     iterator begin() { return m_data; }
-    iterator end() { return m_data + m_size; }
+    iterator end() { return m_data + size(); }
     const_iterator begin() const { return m_data; }
-    const_iterator end() const { return m_data + m_size; }
+    const_iterator end() const { return m_data + size(); }
 
-    RowView() : m_data(nullptr), m_size(0) {}
-
-    RowView(pointer_t data, IndexType size) : m_data(data), m_size(size) {}
+    explicit RowView(pointer_t data, IndexType size)
+        : m_data(data), m_size(size) {}
 
     const reference_t operator[](IndexType index) const {
       return m_data[index];
     }
     reference_t operator[](IndexType index) { return m_data[index]; }
 
-    IndexType size() const { return m_size; }
+    constexpr IndexType size() const {
+      if constexpr (RowSize == IndexType(-1))
+        return m_size.value;
+      else
+        return RowSize;
+    }
 
    private:
-    pointer_t const m_data;  // Pointer to the first element in the view
-    const IndexType m_size;  // Number of elements in the view
+    // Pointer to the first element in the view
+    pointer_t const m_data;
+    // Number of elements in the view
+    StaticSelector<IndexType, RowSize != IndexType(-1), RowSize> m_size;
   };
 
   using ConstRowView = RowView<false>;
@@ -73,24 +93,38 @@ class CrsMap {
       : m_data(data), m_indices(indices) {}
 
   explicit CrsMap() = default;
-  
+
   MutableRowView getRow(IndexType row_idx) {
-    assert(row_idx < (IndexType)m_indices.size() - 1);
-    assert(m_indices[row_idx] < (IndexType)m_data.size());
-    assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-    return MutableRowView(&m_data[m_indices[row_idx]],
-                          m_indices[row_idx + 1] - m_indices[row_idx]);
+    if constexpr (RowSize == IndexType(-1)) {
+      assert(row_idx < (IndexType)m_indices.size() - 1);
+      assert(m_indices[row_idx] < (IndexType)m_data.size());
+      assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
+      return MutableRowView(&m_data[m_indices[row_idx]],
+                            m_indices[row_idx + 1] - m_indices[row_idx]);
+    } else {
+      return MutableRowView(&m_data[row_idx * RowSize], RowSize);
+    }
   }
 
   ConstRowView getRow(IndexType row_idx) const {
-    assert(row_idx < (IndexType)m_indices.size() - 1);
-    assert(m_indices[row_idx] < (IndexType)m_data.size());
-    assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-    return ConstRowView(&m_data[m_indices[row_idx]],
-                        m_indices[row_idx + 1] - m_indices[row_idx]);
+    if constexpr (RowSize == IndexType(-1)) {
+      assert(row_idx < (IndexType)m_indices.size() - 1);
+      assert(m_indices[row_idx] < (IndexType)m_data.size());
+      assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
+      return ConstRowView(&m_data[m_indices[row_idx]],
+                          m_indices[row_idx + 1] - m_indices[row_idx]);
+    } else {
+      return ConstRowView(&m_data[row_idx * RowSize], RowSize);
+    }
   }
 
-  IndexType size() const { return m_indices.size() - 1; }
+  IndexType size() const {
+    if constexpr (RowSize == IndexType(-1)) {
+      return m_indices.size() - 1;
+    } else {
+      return m_data.size() / RowSize;
+    }
+  }
 
  protected:
   std::vector<DataType> m_data;

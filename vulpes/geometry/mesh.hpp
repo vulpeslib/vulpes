@@ -40,19 +40,101 @@ using Point = Eigen::Matrix<DataType, Dim, 1, Eigen::ColMajor>;
 template <typename FloatType, typename IndexType, IndexType OuterDim,
           IndexType SelfDim, typename Derived>
 class MeshBase {
+  static_assert(SelfDim > 0 && SelfDim <= 3);
+  static_assert(OuterDim > 0 && OuterDim <= 3);
+
  public:
   static constexpr IndexType outer_dim = OuterDim;
   static constexpr IndexType self_dim = SelfDim;
   static constexpr bool is_manifold = !(outer_dim == self_dim);
   using SelfPoint = Point<FloatType, SelfDim>;
+  using DualMap = datastructure::CrsMap<IndexType, IndexType>;
+  using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
+  using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
+  using FacetToCellMap =
+      std::conditional_t<is_manifold,
+                         datastructure::CrsMap<IndexType, IndexType>,
+                         std::vector<std::array<IndexType, 2>>>;
+  using FacetToVtxMap =
+      datastructure::CrsMap<IndexType, IndexType, SelfDim <= 2 ? SelfDim : -1>;
+  using VtxToCellMap = datastructure::CrsMap<IndexType, IndexType>;
+
+  std::vector<SelfPoint> &getVertexes() { return m_vertexes; }
+  const std::vector<SelfPoint> &getVertexes() const { return m_vertexes; }
+
+  DualMap &getDualMap() { return m_dual_graph; }
+  const DualMap &getDualMap() const { return m_dual_graph; }
+
+  CellToFacetMap &getCellToFacetMap() { return m_cell_to_facet; }
+  const CellToFacetMap &getCellToFacetMap() const { return m_cell_to_facet; }
+
+  CellToVtxMap &getCellToVtxMap() { return m_cell_to_vtx; }
+  const CellToVtxMap &getCellToVtxMap() const { return m_cell_to_vtx; }
+
+  FacetToCellMap &getFacetToCellMap() { return m_facet_to_cell; }
+  const FacetToCellMap &getFacetToCellMap() const { return m_facet_to_cell; }
+
+  FacetToVtxMap &getFacetToVtxMap() { return m_facet_to_vtx; }
+  const FacetToVtxMap &getFacetToVtxMap() const { return m_facet_to_vtx; }
+
+  VtxToCellMap &getVtxToCellMap() { return m_vtx_to_cell; }
+  const VtxToCellMap &getVtxToCellMap() const { return m_vtx_to_cell; }
 
  protected:
+  // necessitates m_cell_to_vtx
+  void buildFacetToCellAndFacetToVertex() {
+    return static_cast<Derived *>(this)->buildFacetToCellAndFacetToVertex();
+  }
+
+  // necessitates m_cell_to_vtx
+  void buildVtxToCell() {
+    datastructure::CrsMapUncompressed<IndexType, IndexType> vtx_to_cell;
+    for (IndexType cell_id = 0; cell_id < m_cell_to_vtx.size(); ++cell_id) {
+      for (IndexType vtx_id = 0; vtx_id < m_cell_to_vtx.getRow(cell_id).size();
+           ++vtx_id) {
+        vtx_to_cell.getRow(m_cell_to_vtx.getRow(cell_id)[vtx_id])
+            .push_back(cell_id);
+      }
+    }
+    m_vtx_to_cell = vtx_to_cell.compress();
+  };
+
+  // necessitates m_facet_to_cell
+  void buildCellToFacet() {
+    datastructure::CrsMapUncompressed<IndexType, IndexType> cell_to_facet;
+    for (IndexType facet_id = 0; facet_id < m_facet_to_cell.size();
+         ++facet_id) {
+      for (const auto cell_id : m_facet_to_cell.getRow(facet_id)) {
+        cell_to_facet.getRow(cell_id).push_back(facet_id);
+      }
+    }
+    m_cell_to_facet = cell_to_facet.compress();
+  };
+
+  // necessitates m_cell_to_facet and m_facet_to_cell
   void buildDualGraph() {
-    return static_cast<Derived *>(this)->buildDualGraph();
+    datastructure::CrsMapUncompressed<IndexType, IndexType> dual_graph;
+    for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
+      for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
+        for (const auto cell_neigh : m_facet_to_cell.getRow(facet_id)) {
+          if (cell_neigh != cell_id) {
+            dual_graph.getRow(cell_id).push_back(cell_neigh);
+          }
+        }
+      }
+    }
+    m_dual_graph = dual_graph.compress();
   }
 
   std::vector<SelfPoint> m_vertexes;
-  datastructure::CrsMap<IndexType, IndexType> m_dual_graph;
+  // strong dual graph (a facet must be in common)
+  // the graph is stored as the list of neighbors for each vertex
+  DualMap m_dual_graph;
+  CellToFacetMap m_cell_to_facet;
+  CellToVtxMap m_cell_to_vtx;
+  FacetToCellMap m_facet_to_cell;
+  FacetToVtxMap m_facet_to_vtx;
+  VtxToCellMap m_vtx_to_cell;
 };
 
 template <typename FloatType, typename IndexType>
@@ -70,35 +152,26 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
       datastructure::CrsMapUncompressed<IndexType, IndexType>;
 
   explicit Mesh2D(const std::vector<SelfPoint> &vertexes,
-                  const CellToVtxMapUncompressed &cell_vertices)
-      : m_cell_vertices(cell_vertices.compress()) {
+                  const CellToVtxMapUncompressed &cell_vertices) {
     this->m_vertexes = vertexes;
+    this->m_cell_to_vtx = cell_vertices.compress();
     recomputeInternalRepresentation();
   }
 
   explicit Mesh2D(const std::vector<SelfPoint> &vertexes,
-                  const CellToVtxMap &cell_vertices)
-      : m_cell_vertices(cell_vertices) {
+                  const CellToVtxMap &cell_vertices) {
     this->m_vertexes = vertexes;
+    this->m_cell_to_vtx = cell_vertices;
     recomputeInternalRepresentation();
   }
 
-  void recomputeInternalRepresentation() { computeEdgeToCell(); }
-
-  const EdgeToCellMap &getEdgeToCellMap() const { return m_edge_to_cell_map; }
-  const CellToVtxMap &getCellToVtxMap() const { return m_cell_vertices; }
-
-  std::vector<SelfPoint> &getVertexes() { return this->m_vertexes; }
-  const std::vector<SelfPoint> &getVertexes() const { return this->m_vertexes; }
+  void recomputeInternalRepresentation() { buildFacetToCellAndFacetToVertex(); }
 
   void outputVTK(const std::string &filename) const;
-  void buildDualGraph() {};
 
  protected:
-  void computeEdgeToCell();
-
-  CellToVtxMap m_cell_vertices;
-  EdgeToCellMap m_edge_to_cell_map;
+  // necessitates m_cell_to_vtx
+  void buildFacetToCellAndFacetToVertex();
 };
 
 template <typename FloatType, typename IndexType>
@@ -125,16 +198,16 @@ void Mesh2D<FloatType, IndexType>::outputVTK(
 
   // Count total number of indices in all polygons
   size_t totalIndices = 0;
-  for (IndexType i = 0; i < m_cell_vertices.size(); ++i) {
+  for (IndexType i = 0; i < this->m_cell_to_vtx.size(); ++i) {
     // 1 for the count, then the vertices
-    totalIndices += 1 + m_cell_vertices.getRow(i).size();
+    totalIndices += 1 + this->m_cell_to_vtx.getRow(i).size();
   }
 
   // Write the polygons
-  vtkFile << "POLYGONS " << m_cell_vertices.size() << " " << totalIndices
+  vtkFile << "POLYGONS " << this->m_cell_to_vtx.size() << " " << totalIndices
           << "\n";
-  for (IndexType i = 0; i < m_cell_vertices.size(); ++i) {
-    const auto cell = m_cell_vertices.getRow(i);
+  for (IndexType i = 0; i < this->m_cell_to_vtx.size(); ++i) {
+    const auto cell = this->m_cell_to_vtx.getRow(i);
     vtkFile << cell.size();
     for (IndexType j = 0; j < cell.size(); ++j) {
       vtkFile << " " << cell[j];
@@ -147,12 +220,12 @@ void Mesh2D<FloatType, IndexType>::outputVTK(
 }
 
 template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::computeEdgeToCell() {
+void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
   // compute the edge to cell map, each edge belong to two elements if
   // internal one if on the boundary
   std::map<EdgeToCellKey, EdgeToCellVal> edge_to_cell_map;
-  for (IndexType cell_id = 0; cell_id < m_cell_vertices.size(); ++cell_id) {
-    const auto cell = m_cell_vertices.getRow(cell_id);
+  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
+    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
     for (IndexType v_id = 0; v_id < cell.size(); ++v_id) {
       // vertex id of the points in the edge
       const IndexType edge_left = cell[v_id];
@@ -175,7 +248,15 @@ void Mesh2D<FloatType, IndexType>::computeEdgeToCell() {
       }
     }
   }
-  m_edge_to_cell_map.assign(edge_to_cell_map.begin(), edge_to_cell_map.end());
+  // fill the data structures
+  std::vector<IndexType> edge_vtx_data;
+  for (const auto &[edge_vtxs, cells] : edge_to_cell_map) {
+    edge_vtx_data.insert(edge_vtx_data.end(), edge_vtxs.begin(),
+                         edge_vtxs.end());
+    this->m_facet_to_cell.push_back(cells);
+  }
+  using FacetToVtxMap = decltype(this->m_facet_to_vtx);
+  this->m_facet_to_vtx = FacetToVtxMap(edge_vtx_data, {});
 }
 
 // TODO: specializations for fixes dimensions

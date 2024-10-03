@@ -28,7 +28,6 @@
 #include <cstdint>
 #include <random>
 #include <unordered_map>
-#include <unordered_set>
 
 #include "vulpes/geometry/distance.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -50,7 +49,7 @@ struct PolyMesherParams {
   const FloatType reflection_relax = 0.85;     // \eta
   const size_t max_iter = 1000;
   const FloatType clipping_relax = 0.3;
-  const FloatType collapse_edge_toll = 0.5;  // \epsilon_a
+  const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
 };
 }  // namespace polymesher
 
@@ -399,16 +398,17 @@ void polyMesherCollapseEdges(
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType edge_collapse_tol) {
   std::vector<IndexType> small_edges;
-  const IndexType n_edges = mesh.getEdgeToCellMap().size();
+  const IndexType n_edges = mesh.getFacetToCellMap().size();
   for (IndexType i = 0; i < n_edges; ++i) {
-    const auto& [edge, cells] = mesh.getEdgeToCellMap()[i];
+    const auto edge = mesh.getFacetToVtxMap().getRow(i);
+    const auto& cells = mesh.getFacetToCellMap()[i];
     // if the edge does not belong to any triangle
     const auto& map = mesh.getCellToVtxMap();
     if ((cells[0] == -1 || map.getRow(cells[0]).size() > 3) &&
         (cells[1] == -1 || map.getRow(cells[1]).size() > 3)) {
       //
       const FloatType angle_normalized_size_0 =
-          polyMesherComputeEdgeAngle(mesh, cells[0], edge);
+          polyMesherComputeEdgeAngle(mesh, cells[0], {edge[0], edge[1]});
       const FloatType angle_normalized_size_1 =
           polyMesherComputeEdgeAngle(mesh, cells[1], {edge[1], edge[0]});
       // if the edge is too small for one of the two cells
@@ -421,15 +421,17 @@ void polyMesherCollapseEdges(
 
   // we remove only the edges that do not form a path (are "alone")
   // we build the vertex to edge map to check for this ^
+  // TODO: remove this constraint, or at least pick the smallest edge of
+  // the path and remove it
   std::unordered_map<IndexType, uint64_t> vertex_to_edges;
   for (size_t i = 0; i < small_edges.size(); ++i) {
     const auto edge_id = small_edges[i];
-    const auto edge = mesh.getEdgeToCellMap()[edge_id].first;
+    const auto edge_vtx = mesh.getFacetToVtxMap().getRow(edge_id);
     // assume that the edges are no more than 2^32
     // we store both the count of edges and the edge id (which is overwritten if
     // we have more than one edge, but it is fine since we skip them)
-    vertex_to_edges[edge[0]] += (1ULL << 32) + uint64_t(edge_id);
-    vertex_to_edges[edge[1]] += (1ULL << 32) + uint64_t(edge_id);
+    vertex_to_edges[edge_vtx[0]] += (1ULL << 32) + uint64_t(edge_id);
+    vertex_to_edges[edge_vtx[1]] += (1ULL << 32) + uint64_t(edge_id);
   }
 
   std::unordered_map<IndexType, IndexType> vtxs_to_remove_in_edge;
@@ -449,8 +451,8 @@ void polyMesherCollapseEdges(
       // check which vertex is closest to the boundary and we keep it
       // for point inside the domain which we keep does not matter
       // but near the boundary this allows to better approximate the border
-      const auto v1_id = mesh.getEdgeToCellMap()[edge_id].first[0];
-      const auto v2_id = mesh.getEdgeToCellMap()[edge_id].first[1];
+      const auto v1_id = mesh.getFacetToVtxMap().getRow(edge_id)[0];
+      const auto v2_id = mesh.getFacetToVtxMap().getRow(edge_id)[1];
       const auto& pt1 = mesh.getVertexes()[v1_id];
       const auto& pt2 = mesh.getVertexes()[v2_id];
       const auto d1 = computeDistance(pt1, distanceFunction).back();
@@ -463,7 +465,7 @@ void polyMesherCollapseEdges(
         vtxs_to_remove.push_back({v1_id, v2_id});
       }
       // remove the edge for the affected cells
-      for (const auto& cell : mesh.getEdgeToCellMap()[edge_id].second) {
+      for (const auto& cell : mesh.getFacetToCellMap()[edge_id]) {
         if (cell != -1) {
           for (IndexType& vtx_id : new_cell_to_vtx.getRow(cell)) {
             if (vtx_id == vtxs_to_remove.back()[0]) {
