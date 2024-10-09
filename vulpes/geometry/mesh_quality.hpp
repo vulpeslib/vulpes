@@ -55,10 +55,10 @@ std::ostream& operator<<(std::ostream& os, const Statistics<FloatType>& stats) {
 }
 
 template <typename FloatType>
-Statistics<FloatType> calculateStatistics(const std::vector<FloatType>& data) {
-  constexpr FloatType nan =
-      std::numeric_limits<FloatType>::quiet_NaN() Statistics<FloatType> stats =
-          {.mean = nan, .median = nan, .min = nan, .max = nan, .std_dev = nan};
+Statistics<FloatType> calculateStatistics(std::vector<FloatType> data) {
+  constexpr FloatType nan = std::numeric_limits<FloatType>::quiet_NaN();
+  Statistics<FloatType> stats = {
+      .mean = nan, .median = nan, .min = nan, .max = nan, .std_dev = nan};
 
   if (data.empty()) {
     return stats;
@@ -77,7 +77,7 @@ Statistics<FloatType> calculateStatistics(const std::vector<FloatType>& data) {
 
   stats.mean = sum / data.size();
 
-  // Find the median
+  // Find the median (need copy to change data order)
   size_t size = data.size();
   std::nth_element(data.begin(), data.begin() + size / 2, data.end());
 
@@ -122,40 +122,39 @@ template <typename FloatType>
 std::ostream& operator<<(std::ostream& os,
                          const MeshQuality<FloatType>& stats) {
   os << "Facets discrepancy (in cell):\n";
-  os << cell_facet_discrepancy_stats;
+  os << stats.cell_facet_discrepancy_stats;
   os << "------------------------------------\n";
   os << "Facets measure:\n";
-  os << facet_measure_stats;
+  os << stats.facet_measure_stats;
   os << "------------------------------------\n";
   os << "Cell measure:\n";
-  os << volume_measure_stats;
+  os << stats.volume_measure_stats;
   os << "------------------------------------\n";
   os << "Centroid distance ratio:\n";
-  os << centroid_distance_ratio_stats;
+  os << stats.centroid_distance_ratio_stats;
   os << "------------------------------------\n";
   return os;
 }
 
-template <typename FloatType, typename IndexType, IndexType Dim,
-          typename MeshType>
-MeshQuality<FloatType> computeMeshQuality(
-    const MeshBase<FloatType, IndexType, Dim, Dim, MeshType>& mesh) {
-  std::vector<FloatType> facet_measures;
-  std::vector<FloatType> volume_measures;
-  std::vector<FloatType> cell_facet_discrepancy;
-  std::vector<FloatType> centroid_distance_ratio;
+// template <typename FloatType, typename IndexType, IndexType Dim,
+//           typename MeshType>
+// MeshQuality<FloatType> computeMeshQuality(
+//     const MeshBase<FloatType, IndexType, Dim, Dim, MeshType>& mesh) {
+//   std::vector<FloatType> facet_measures;
+//   std::vector<FloatType> volume_measures;
+//   std::vector<FloatType> cell_facet_discrepancy;
+//   std::vector<FloatType> centroid_distance_ratio;
 
-  for (IndexType ci = 0; ci < mesh.ncells(); ++ci) {
-    if constexpr (Dim == 2) {
+//   for (IndexType ci = 0; ci < mesh.ncells(); ++ci) {
+//     if constexpr (Dim == 2) {
+//     } else {
+//       static_assert(false);
+//     }
+//   }
 
-    } else {
-      static_assert(false);
-    }
-  }
-
-  return MeshQuality(cell_facet_discrepancy, facet_measures, volume_measures,
-                     centroid_distance_ratio);
-}
+//   return MeshQuality(cell_facet_discrepancy, facet_measures, volume_measures,
+//                      centroid_distance_ratio);
+// }
 
 }  // namespace geometry
 }  // namespace vulpes

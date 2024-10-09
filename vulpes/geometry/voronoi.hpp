@@ -39,7 +39,7 @@ namespace geometry {
 void voronoi2D(
     const std::array<Point<double, 2>, 2>& bbox,
     const std::vector<Point<double, 2>>& points,
-    const std::function<void(const voro::voronoicell_neighbor_2d& cell,
+    const std::function<void(voro::voronoicell_neighbor_2d& cell,
                              int32_t id)>& cell_callback) {
   constexpr int32_t particles_per_block = 16;
   const int32_t n =

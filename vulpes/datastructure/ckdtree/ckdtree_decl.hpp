@@ -73,7 +73,7 @@ struct ckdtree {
   std::vector<ckdtreenode> *tree_buffer;
   ckdtreenode *ctree;
   // meta data
-  double *raw_data;
+  const double *raw_data;
   ckdtree_intp_t n;
   ckdtree_intp_t leafsize;
   double *raw_maxes;

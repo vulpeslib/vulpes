@@ -36,7 +36,7 @@ TEST(GeometryTest, Mesh2D_OutputVTK) {
       {0, 2}, {0, 5}, {3, 0}, {3, 7},  {6, 2},
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
   Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
-  mesh.outputVTK("test.vtk");
+  mesh.outputVTU("test.vtk");
 }
 }  // namespace geometry
 }  // namespace vulpes

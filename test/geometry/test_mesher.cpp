@@ -26,27 +26,6 @@
 
 namespace vulpes {
 namespace geometry {
-// TEST(GeometryTest, Distance) {
-//   auto distanceRectangle =
-//       polymesher::RectangleDistance<double>({1., 1.}, {3., 2.});
-//   auto distanceCircle = polymesher::CircleDistance<double>({3, 2}, 0.8);
-//   auto distanceUnion = distanceRectangle | distanceCircle;
-//   auto distanceIntersection = distanceRectangle & distanceCircle;
-//   auto distanceDifference = distanceRectangle - distanceCircle;
-
-//   for (double x = 0; x < 5.0; x += 0.02) {
-//     for (double y = 0; y < 5.0; y += 0.02) {
-//       double d1 = polymesher::computeDistance({x, y},
-//       distanceRectangle).back(); double d2 = polymesher::computeDistance({x,
-//       y}, distanceCircle).back(); double d3 = polymesher::computeDistance({x,
-//       y}, distanceUnion).back(); double d4 =
-//           polymesher::computeDistance({x, y}, distanceIntersection).back();
-//       double d5 =
-//           polymesher::computeDistance({x, y}, distanceDifference).back();
-//       std::printf("%f,%f,%f,%f,%f,%f,%f\n", x, y, d1, d2, d3, d4, d5);
-//     }
-//   }
-// }
 
 TEST(GeometryTest, Polymesher) {
   auto distanceRectangle =
@@ -58,19 +37,32 @@ TEST(GeometryTest, Polymesher) {
       {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
   };
 
-  polymesher::mesh(distanceFunction, 100, fixed_pts);
+  const Mesh2D<double, int32_t> mesh =
+    polymesher::mesh(distanceFunction, 100, fixed_pts);
+  mesh.outputVTU("voro2d.vtu");
 }
 
-// TEST(GeometryTest, Polymesher) {
-//   auto distanceR =
-//       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
-//   auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
-//   auto distanceFunction = distanceR - distanceC;
+TEST(GeometryTest, Polymesher3D) {
+  auto distanceR =
+      dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
+  auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
+  auto distanceFunction = distanceR - distanceC;
 
-//   const std::vector<Point<double, 3>> fixed_pts = {};
-//   // TODO: check reflections for 3D case, some seems to be too far from
-//   border polymesher::mesh(distanceFunction, 1000, fixed_pts);
-// }
+  const std::vector<Point<double, 3>> fixed_pts = {};
+  const Mesh3D<double, int32_t> mesh = polymesher::mesh(distanceR, 2, fixed_pts);
+  mesh.outputVTU("voro3d.vtu");
+  //auto mesh3d = mesh3d::readVTU<double, int32_t>("voro3d-000000.vtu");
+}
+
+TEST(GeometryTest, Rectangle) {
+  auto mesh = mesh2d::rectangle<double, int32_t>({0,0.},{1.,2},{10, 20}, true);
+  mesh.outputVTU("rectanlge.vtu");
+}
+
+TEST(GeometryTest, RectCuboid) {
+  auto mesh = mesh3d::rect_cuboid<double, int32_t>({0,0,0.},{1.,2,3},{100, 100, 100}, true);
+  //mesh.outputVTU("rect_cuboid.vtu");
+}
 
 }  // namespace geometry
 }  // namespace vulpes

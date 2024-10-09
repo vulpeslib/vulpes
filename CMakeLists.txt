@@ -40,6 +40,8 @@ set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+enable_language(C)
+
 if(CMAKE_BUILD_TYPE STREQUAL "")
   message("CMAKE_BUILD_TYPE Not specified, defaulting to Debug")
   set(CMAKE_BUILD_TYPE "Debug")
@@ -76,12 +78,33 @@ set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
 # include Eigen
 add_subdirectory(thirdparty/eigen)
 
+# find VTK
+find_package(
+  VTK REQUIRED
+  COMPONENTS CommonCore
+             CommonDataModel
+             CommonExecutionModel
+             CommonMath
+             CommonMisc
+             CommonTransforms
+             IOCore
+             IOGeometry
+             IOLegacy
+             IOParallel
+             IOParallelXML
+             IOXML
+             ParallelCore
+             ParallelMPI
+             mpi
+             octree)
+
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS}
-                               ${GMP_INCLUDE_DIRS})
+                               ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES})
+target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
+                      ${VTK_LIBRARIES})
 
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
@@ -102,9 +125,16 @@ include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 set(CMAKE_TESTS_TARGET vulpes_tests)
 file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
 add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
-target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR}
-                                                        ${GMP_INCLUDE_DIRS})
-target_link_libraries(${CMAKE_TESTS_TARGET} gtest gtest_main
-                      ${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES})
+target_include_directories(
+  ${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS}
+  ${VTK_INCLUDE_DIRS})
+target_link_libraries(
+  ${CMAKE_TESTS_TARGET}
+  gtest
+  gtest_main
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES})
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})

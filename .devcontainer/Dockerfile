@@ -1,4 +1,4 @@
-FROM ubuntu:24.04
+FROM ubuntu:24.10
 
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y build-essential python3-pip wget cmake git lcov \

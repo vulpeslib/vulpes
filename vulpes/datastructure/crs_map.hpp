@@ -28,7 +28,6 @@
 namespace vulpes {
 namespace datastructure {
 
-
 namespace {
 template <class T, bool Static, T Default = T{}>
 struct StaticSelector {
@@ -118,6 +117,9 @@ class CrsMap {
     }
   }
 
+  ConstRowView operator[](IndexType row_idx) const { return getRow(row_idx); }
+  MutableRowView operator[](IndexType row_idx) { return getRow(row_idx); }
+
   IndexType size() const {
     if constexpr (RowSize == IndexType(-1)) {
       return m_indices.size() - 1;
@@ -155,6 +157,10 @@ class CrsMapUncompressed {
     }
     return CrsMap(data, indices);
   }
+
+  IndexType size() const { return m_data.size(); }
+  const auto &data() const { return m_data; }
+  auto &data() { return m_data; }
 
  protected:
   std::vector<std::vector<DataType>> m_data;
