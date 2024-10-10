@@ -32,8 +32,23 @@ namespace datastructure {
 using data_t = double;
 using index_t = uint32_t;
 
-TEST(DatastuctureTest, CrsMap) {
-  CrsMapUncompressed<data_t, index_t> map_uncompressed;
+template <typename T>
+class DatastuctureTest : public testing::Test {
+ public:
+  using DatastuctureTestType = T;
+};
+
+using CrsMapUncompressedTypes = ::testing::Types<
+    CrsMapUncompressed<data_t, index_t, 0>,
+    CrsMapUncompressed<data_t, index_t, 1>,
+    CrsMapUncompressed<data_t, index_t, 16>>;
+
+TYPED_TEST_SUITE(DatastuctureTest, CrsMapUncompressedTypes);
+
+TYPED_TEST(DatastuctureTest, QFree3DCube) {
+  using DatastuctureTestType =
+      typename TestFixture::DatastuctureTestType;
+  DatastuctureTestType map_uncompressed;
   map_uncompressed.getRow(0).push_back(1.0);
   map_uncompressed.getRow(0).push_back(3.0);
   map_uncompressed.getRow(0).push_back(0.5);
