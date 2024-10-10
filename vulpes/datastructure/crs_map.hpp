@@ -133,16 +133,121 @@ class CrsMap {
   std::vector<IndexType> m_indices;
 };
 
-template <typename DataType, typename IndexType>
+template <typename T, std::size_t N>
+class SmallVector {
+ public:
+  using iterator = T *;
+  using const_iterator = const T *;
+
+  // Begin and end for non-const iterators
+  iterator begin() {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage).data();
+    } else {
+      return std::get<DynamicStorage>(m_storage).data();
+    }
+  }
+
+  iterator end() {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage).data() + m_size;
+    } else {
+      return std::get<DynamicStorage>(m_storage).data() + m_size;
+    }
+  }
+
+  // Begin and end for const iterators
+  const_iterator begin() const {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage).data();
+    } else {
+      return std::get<DynamicStorage>(m_storage).data();
+    }
+  }
+
+  const_iterator end() const {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage).data() + m_size;
+    } else {
+      return std::get<DynamicStorage>(m_storage).data() + m_size;
+    }
+  }
+
+  // cbegin() and cend() for const-only access
+  const_iterator cbegin() const { return begin(); }
+
+  const_iterator cend() const { return end(); }
+
+  SmallVector() : m_size(0) {}
+
+  SmallVector(std::initializer_list<T> init_list) : m_size(init_list.size()) {
+    if (m_size <= N) {
+      // Use static storage
+      std::copy(init_list.begin(), init_list.end(),
+                std::get<StaticStorage>(m_storage).begin());
+    } else {
+      // Use dynamic storage
+      m_storage = DynamicStorage(init_list);
+    }
+  }
+
+  void push_back(const T &value) {
+    if (m_size < N) {
+      // Use static array
+      std::get<StaticStorage>(m_storage)[m_size] = value;
+    } else {
+      // Switch to dynamic storage if we haven't yet
+      if (std::holds_alternative<StaticStorage>(m_storage)) {
+        // Move elements from static storage to dynamic vector
+        std::vector<T> dynamic_storage;
+        dynamic_storage.reserve(m_size + 1);
+        for (std::size_t i = 0; i < m_size; ++i) {
+          dynamic_storage.push_back(std::get<StaticStorage>(m_storage)[i]);
+        }
+        m_storage = std::move(dynamic_storage);
+      }
+      std::get<DynamicStorage>(m_storage).push_back(value);
+    }
+    ++m_size;
+  }
+
+  // Access elements
+  T &operator[](std::size_t index) {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage)[index];
+    } else {
+      return std::get<DynamicStorage>(m_storage)[index];
+    }
+  }
+
+  const T &operator[](std::size_t index) const {
+    if (std::holds_alternative<StaticStorage>(m_storage)) {
+      return std::get<StaticStorage>(m_storage)[index];
+    } else {
+      return std::get<DynamicStorage>(m_storage)[index];
+    }
+  }
+
+  std::size_t size() const { return m_size; }
+
+ private:
+  using StaticStorage = std::array<T, N>;  // Static array for small sizes
+  using DynamicStorage = std::vector<T>;   // Dynamic vector for larger sizes
+
+  std::variant<StaticStorage, DynamicStorage> m_storage;
+  std::size_t m_size;
+};
+
+template <typename DataType, typename IndexType, std::size_t N = 16>
 class CrsMapUncompressed {
  public:
-  const std::vector<DataType> &getRow(IndexType row_idx) const {
+  const SmallVector<DataType, N> &getRow(IndexType row_idx) const {
     if (row_idx >= static_cast<IndexType>(m_data.size()))
       m_data.resize(row_idx + 1);
     return m_data[row_idx];
   }
 
-  std::vector<DataType> &getRow(IndexType row_idx) {
+  SmallVector<DataType, N> &getRow(IndexType row_idx) {
     if (row_idx >= static_cast<IndexType>(m_data.size()))
       m_data.resize(row_idx + 1);
     return m_data[row_idx];
@@ -163,7 +268,7 @@ class CrsMapUncompressed {
   auto &data() { return m_data; }
 
  protected:
-  std::vector<std::vector<DataType>> m_data;
+  std::vector<SmallVector<DataType, N>> m_data;
 };
 
 }  // namespace datastructure
