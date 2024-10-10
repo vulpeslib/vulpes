@@ -1,7 +1,16 @@
 #ifndef CKDTREE_CPP_DECL
 #define CKDTREE_CPP_DECL
 
-// code is heavily inspired by scipy
+// code is **very heavily** inspired by scipy
+// see:
+// https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.html
+// https://github.com/scipy/scipy/tree/main/scipy/spatial/ckdtree/src
+
+// Most notable differences:
+// - the space dimension is specified as a template parameter
+// - `_less`, `_greater` are removed from `ckdtreenode` to save space
+// - `p` norm and periodic bounding box are passed as template parameters
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -37,6 +46,10 @@ struct coo_entry {
 struct ordered_pair {
   ckdtree_intp_t i;
   ckdtree_intp_t j;
+
+  bool operator==(const ordered_pair &other) const {
+    return (i == other.i) && (j == other.j);
+  }
 };
 
 inline void add_ordered_pair(std::vector<ordered_pair> *results,
@@ -47,13 +60,9 @@ inline void add_ordered_pair(std::vector<ordered_pair> *results,
   } else {
     ordered_pair p = {i, j};
     results->push_back(p);
-    ;
   }
 }
 
-// TODO: may save some space by removing some redundant data 
-// namely, _less and less have the same purpuse, with _less being usend
-// only in the post-init phase (after the build process)
 struct ckdtreenode {
   ckdtree_intp_t split_dim;
   ckdtree_intp_t children;
@@ -62,8 +71,6 @@ struct ckdtreenode {
   ckdtree_intp_t end_idx;
   ckdtreenode *less;
   ckdtreenode *greater;
-  ckdtree_intp_t _less;
-  ckdtree_intp_t _greater;
 };
 
 template <ckdtree_intp_t Dim>
@@ -94,7 +101,7 @@ static ckdtree_intp_t build_ckdtree(ckdtree<Dim> *self,
   ckdtree_intp_t *indices = (intptr_t *)(self->raw_indices);
 
   ckdtreenode new_node = {}, *n, *root;
-  ckdtree_intp_t node_index, _less, _greater;
+  ckdtree_intp_t node_index, less, greater;
   ckdtree_intp_t i, j, p, d;
   double size, split, minval, maxval;
 
@@ -223,21 +230,19 @@ static ckdtree_intp_t build_ckdtree(ckdtree<Dim> *self,
     }
 
     if (_compact) {
-      _less = build_ckdtree(self, start_idx, p, maxes, mins, _median, _compact);
-      _greater =
-          build_ckdtree(self, p, end_idx, maxes, mins, _median, _compact);
+      less = build_ckdtree(self, start_idx, p, maxes, mins, _median, _compact);
+      greater = build_ckdtree(self, p, end_idx, maxes, mins, _median, _compact);
     } else {
       std::vector<double> tmp(m);
       double *mids = &tmp[0];
 
       for (i = 0; i < m; ++i) mids[i] = maxes[i];
       mids[d] = split;
-      _less = build_ckdtree(self, start_idx, p, mids, mins, _median, _compact);
+      less = build_ckdtree(self, start_idx, p, mids, mins, _median, _compact);
 
       for (i = 0; i < m; ++i) mids[i] = mins[i];
       mids[d] = split;
-      _greater =
-          build_ckdtree(self, p, end_idx, maxes, mids, _median, _compact);
+      greater = build_ckdtree(self, p, end_idx, maxes, mids, _median, _compact);
     }
 
     /* recompute n because std::vector can
@@ -246,10 +251,8 @@ static ckdtree_intp_t build_ckdtree(ckdtree<Dim> *self,
     root = tree_buffer_root(self->tree_buffer);
     n = root + node_index;
     /* fill in entries */
-    n->_less = _less;
-    n->_greater = _greater;
-    n->less = root + _less;
-    n->greater = root + _greater;
+    n->less = reinterpret_cast<decltype(n->less)>(less);
+    n->greater = reinterpret_cast<decltype(n->greater)>(greater);
     n->split_dim = d;
     n->split = split;
 
@@ -589,7 +592,7 @@ struct BaseMinkowskiDistP1 : public BaseMinkowskiDistPp<Dist1D, Dim> {
   }
 
   static inline double point_point_p(const ckdtree<Dim> *tree, const double *x,
-                                     const double *y, const double ,
+                                     const double *y, const double,
                                      const ckdtree_intp_t k,
                                      const double upperbound) {
     ckdtree_intp_t i;
@@ -602,7 +605,7 @@ struct BaseMinkowskiDistP1 : public BaseMinkowskiDistPp<Dist1D, Dim> {
     return r;
   }
 
-  static inline double distance_p(const double s, const double ) { return s; }
+  static inline double distance_p(const double s, const double) { return s; }
 };
 
 template <typename Dist1D, ckdtree_intp_t Dim>
@@ -631,7 +634,7 @@ struct BaseMinkowskiDistPinf : public BaseMinkowskiDistPp<Dist1D, Dim> {
   }
 
   static inline double point_point_p(const ckdtree<Dim> *tree, const double *x,
-                                     const double *y, const double ,
+                                     const double *y, const double,
                                      const ckdtree_intp_t k,
                                      const double upperbound) {
     ckdtree_intp_t i;
@@ -643,7 +646,7 @@ struct BaseMinkowskiDistPinf : public BaseMinkowskiDistPp<Dist1D, Dim> {
     }
     return r;
   }
-  static inline double distance_p(const double s, const double ) { return s; }
+  static inline double distance_p(const double s, const double) { return s; }
 };
 
 template <typename Dist1D, ckdtree_intp_t Dim>
@@ -651,7 +654,7 @@ struct BaseMinkowskiDistP2 : public BaseMinkowskiDistPp<Dist1D, Dim> {
   static inline void interval_interval_p(const ckdtree<Dim> *tree,
                                          const Rectangle &rect1,
                                          const Rectangle &rect2,
-                                         const ckdtree_intp_t k, const double p,
+                                         const ckdtree_intp_t k, const double,
                                          double *min, double *max) {
     /* Compute the minimum/maximum distance along dimension k between points in
      * two hyperrectangles.
@@ -663,7 +666,7 @@ struct BaseMinkowskiDistP2 : public BaseMinkowskiDistPp<Dist1D, Dim> {
 
   static inline void rect_rect_p(const ckdtree<Dim> *tree,
                                  const Rectangle &rect1, const Rectangle &rect2,
-                                 const double p, double *min, double *max) {
+                                 const double, double *min, double *max) {
     *min = 0.;
     *max = 0.;
     for (ckdtree_intp_t i = 0; i < rect1.m; ++i) {
@@ -680,8 +683,7 @@ struct BaseMinkowskiDistP2 : public BaseMinkowskiDistPp<Dist1D, Dim> {
   static inline double
 
   point_point_p(const ckdtree<Dim> *tree, const double *x, const double *y,
-                const double , const ckdtree_intp_t k,
-                const double upperbound) {
+                const double, const ckdtree_intp_t k, const double upperbound) {
     ckdtree_intp_t i;
     double r;
     r = 0;
@@ -703,7 +705,7 @@ struct PlainDist1D {
                                                   const double x,
                                                   const double min,
                                                   const double max,
-                                                  const ckdtree_intp_t ) {
+                                                  const ckdtree_intp_t) {
     double s, t;
     s = 0;
     t = x - max;
@@ -715,7 +717,7 @@ struct PlainDist1D {
     }
     return s;
   }
-  static inline void interval_interval(const ckdtree<Dim> *tree,
+  static inline void interval_interval(const ckdtree<Dim> *,
                                        const Rectangle &rect1,
                                        const Rectangle &rect2,
                                        const ckdtree_intp_t k, double *min,
@@ -1383,8 +1385,7 @@ static void query_single_point(const ckdtree<Dim> *self,
       result_indices[i] = neighbor.contents.intdata;
       if constexpr (CKDTREE_LIKELY(p == 2.0)) {
         result_distances[i] = std::sqrt(-neighbor.priority);
-      }
-      else if constexpr ((p == 1.) || (std::isinf(p)))
+      } else if constexpr ((p == 1.) || (std::isinf(p)))
         result_distances[i] = -neighbor.priority;
       else
         result_distances[i] = std::pow((-neighbor.priority), (1. / p));
@@ -1399,8 +1400,8 @@ int query_knn(const ckdtree<Dim> *self, double *dd, ckdtree_intp_t *ii,
               const double *xx, const ckdtree_intp_t n, const ckdtree_intp_t *k,
               const ckdtree_intp_t nk, const ckdtree_intp_t kmax,
               const double eps, const double distance_upper_bound) {
-#define HANDLE(cond, kls)                                                      \
-  if (cond) {                                                                  \
+#define HANDLE_KNN(cond, kls)                                                  \
+  if constexpr (cond) {                                                        \
     query_single_point<kls, Dim, p, Periodic>(                                 \
         self, dd_row, ii_row, xx_row, k, nk, kmax, eps, distance_upper_bound); \
   } else
@@ -1411,7 +1412,7 @@ int query_knn(const ckdtree<Dim> *self, double *dd, ckdtree_intp_t *ii,
   using MinkowskiDistP2 = BaseMinkowskiDistP2<PlainDist1D<Dim>, Dim>;
   using MinkowskiDistP1 = BaseMinkowskiDistP1<PlainDist1D<Dim>, Dim>;
   using MinkowskiDistPinf = BaseMinkowskiDistPinf<PlainDist1D<Dim>, Dim>;
-  using MinkowskiDistp = BaseMinkowskiDistPp<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPp = BaseMinkowskiDistPp<PlainDist1D<Dim>, Dim>;
 
   using BoxMinkowskiDistP2 = BaseMinkowskiDistP2<BoxDist1D<Dim>, Dim>;
   using BoxMinkowskiDistP1 = BaseMinkowskiDistP1<BoxDist1D<Dim>, Dim>;
@@ -1423,10 +1424,10 @@ int query_knn(const ckdtree<Dim> *self, double *dd, ckdtree_intp_t *ii,
       double *dd_row = dd + (i * nk);
       ckdtree_intp_t *ii_row = ii + (i * nk);
       const double *xx_row = xx + (i * m);
-      HANDLE(CKDTREE_LIKELY(p == 2), MinkowskiDistP2)
-      HANDLE(p == 1, MinkowskiDistP1)
-      HANDLE(std::isinf(p), MinkowskiDistPinf)
-      HANDLE(1, MinkowskiDistp) {}
+      HANDLE_KNN(p == 2.0, MinkowskiDistP2)
+      HANDLE_KNN(p == 1.0, MinkowskiDistP1)
+      HANDLE_KNN(std::isinf(p), MinkowskiDistPinf)
+      HANDLE_KNN(1, MinkowskiDistPp) {}
     }
   } else {
     std::vector<double> row(m);
@@ -1440,13 +1441,559 @@ int query_knn(const ckdtree<Dim> *self, double *dd, ckdtree_intp_t *ii,
         xx_row[j] = BoxDist1D<Dim>::wrap_position(old_xx_row[j],
                                                   self->raw_boxsize_data[j]);
       }
-      HANDLE(CKDTREE_LIKELY(p == 2), BoxMinkowskiDistP2)
-      HANDLE(p == 1, BoxMinkowskiDistP1)
-      HANDLE(std::isinf(p), BoxMinkowskiDistPinf)
-      HANDLE(1, BoxMinkowskiDistPp) {}
+      HANDLE_KNN(p == 2.0, BoxMinkowskiDistP2)
+      HANDLE_KNN(p == 1.0, BoxMinkowskiDistP1)
+      HANDLE_KNN(std::isinf(p), BoxMinkowskiDistPinf)
+      HANDLE_KNN(1, BoxMinkowskiDistPp) {}
     }
   }
   return 0;
 }
+
+// ============================================================================
+
+template <ckdtree_intp_t Dim>
+static void traverse_no_checking_query_ball_point(
+    const ckdtree<Dim> *self, const int return_length,
+    std::vector<ckdtree_intp_t> &results, const ckdtreenode *node) {
+  const ckdtree_intp_t *indices = self->raw_indices;
+  const ckdtreenode *lnode;
+  ckdtree_intp_t i;
+
+  if (node->split_dim == -1) { /* leaf node */
+    lnode = node;
+    const ckdtree_intp_t start = lnode->start_idx;
+    const ckdtree_intp_t end = lnode->end_idx;
+    for (i = start; i < end; ++i) {
+      if (return_length) {
+        results[0]++;
+      } else {
+        results.push_back(indices[i]);
+      }
+    }
+  } else {
+    traverse_no_checking_query_ball_point(self, return_length, results,
+                                          node->less);
+    traverse_no_checking_query_ball_point(self, return_length, results,
+                                          node->greater);
+  }
+}
+
+template <ckdtree_intp_t Dim, typename MinMaxDist>
+static void traverse_checking_query_ball_point(
+    const ckdtree<Dim> *self, const int return_length,
+    std::vector<ckdtree_intp_t> &results, const ckdtreenode *node,
+    RectRectDistanceTracker<MinMaxDist, Dim> *tracker) {
+  const ckdtreenode *lnode;
+  double d;
+  ckdtree_intp_t i;
+
+  if (tracker->min_distance > tracker->upper_bound * tracker->epsfac) {
+    return;
+  } else if (tracker->max_distance < tracker->upper_bound / tracker->epsfac) {
+    traverse_no_checking_query_ball_point(self, return_length, results, node);
+  } else if (node->split_dim == -1) { /* leaf node */
+
+    /* brute-force */
+    lnode = node;
+    const double p = tracker->p;
+    const double tub = tracker->upper_bound;
+    const double *tpt = tracker->rect1.mins();
+    const double *data = self->raw_data;
+    const ckdtree_intp_t *indices = self->raw_indices;
+    const ckdtree_intp_t m = self->m;
+    const ckdtree_intp_t start = lnode->start_idx;
+    const ckdtree_intp_t end = lnode->end_idx;
+
+    CKDTREE_PREFETCH(data + indices[start] * m, 0, m);
+    if (start < end - 1) CKDTREE_PREFETCH(data + indices[start + 1] * m, 0, m);
+
+    for (i = start; i < end; ++i) {
+      if (i < end - 2) CKDTREE_PREFETCH(data + indices[i + 2] * m, 0, m);
+
+      d = MinMaxDist::point_point_p(self, data + indices[i] * m, tpt, p, m,
+                                    tub);
+
+      if (d <= tub) {
+        if (return_length) {
+          results[0]++;
+        } else {
+          results.push_back((ckdtree_intp_t)indices[i]);
+        }
+      }
+    }
+  } else {
+    tracker->push_less_of(2, node);
+    traverse_checking_query_ball_point(self, return_length, results, node->less,
+                                       tracker);
+    tracker->pop();
+
+    tracker->push_greater_of(2, node);
+    traverse_checking_query_ball_point(self, return_length, results,
+                                       node->greater, tracker);
+    tracker->pop();
+  }
+}
+
+template <ckdtree_intp_t Dim, double p, bool Periodic = false>
+int query_ball_point(const ckdtree<Dim> *self, const double *x, const double *r,
+                     const double eps, const ckdtree_intp_t n_queries,
+                     std::vector<ckdtree_intp_t> *results,
+                     const bool return_length, const bool sort_output) {
+#define HANDLE_QBP(cond, kls)                                            \
+  if constexpr (cond) {                                                  \
+    if (return_length) results[i].push_back(0);                          \
+    RectRectDistanceTracker<kls, Dim> tracker(self, point, rect, p, eps, \
+                                              r[i]);                     \
+    traverse_checking_query_ball_point(self, return_length, results[i],  \
+                                       self->ctree, &tracker);           \
+  } else
+
+  using MinkowskiDistP2 = BaseMinkowskiDistP2<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistP1 = BaseMinkowskiDistP1<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPinf = BaseMinkowskiDistPinf<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPp = BaseMinkowskiDistPp<PlainDist1D<Dim>, Dim>;
+
+  using BoxMinkowskiDistP2 = BaseMinkowskiDistP2<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistP1 = BaseMinkowskiDistP1<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPinf = BaseMinkowskiDistPinf<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
+
+  for (ckdtree_intp_t i = 0; i < n_queries; ++i) {
+    const ckdtree_intp_t m = self->m;
+    Rectangle rect(m, self->raw_mins, self->raw_maxes);
+    if constexpr (!Periodic) {
+      Rectangle point(m, x + i * m, x + i * m);
+      HANDLE_QBP(p == 2.0, MinkowskiDistP2)
+      HANDLE_QBP(p == 1.0, MinkowskiDistP1)
+      HANDLE_QBP(std::isinf(p), MinkowskiDistPinf)
+      HANDLE_QBP(1, MinkowskiDistPp) {}
+    } else {
+      Rectangle point(m, x + i * m, x + i * m);
+      int j;
+      for (j = 0; j < m; ++j) {
+        point.maxes()[j] = point.mins()[j] = BoxDist1D<Dim>::wrap_position(
+            point.mins()[j], self->raw_boxsize_data[j]);
+      }
+      HANDLE_QBP(p == 2.0, BoxMinkowskiDistP2)
+      HANDLE_QBP(p == 1.0, BoxMinkowskiDistP1)
+      HANDLE_QBP(std::isinf(p), BoxMinkowskiDistPinf)
+      HANDLE_QBP(1, BoxMinkowskiDistPp) {}
+    }
+
+    if (!return_length && sort_output) {
+      std::sort(results[i].begin(), results[i].end());
+    }
+  }
+  return 0;
+}
+
+// ============================================================================
+
+template <ckdtree_intp_t Dim>
+static void traverse_no_checking_query_pairs(const ckdtree<Dim> *self,
+                                             std::vector<ordered_pair> *results,
+                                             const ckdtreenode *node1,
+                                             const ckdtreenode *node2) {
+  const ckdtreenode *lnode1;
+  const ckdtreenode *lnode2;
+  ckdtree_intp_t i, j, min_j;
+  const ckdtree_intp_t *indices = self->raw_indices;
+
+  if (node1->split_dim == -1) { /* leaf node */
+    lnode1 = node1;
+
+    if (node2->split_dim == -1) { /* leaf node */
+      lnode2 = node2;
+
+      const ckdtree_intp_t start1 = lnode1->start_idx;
+      const ckdtree_intp_t start2 = lnode2->start_idx;
+      const ckdtree_intp_t end1 = lnode1->end_idx;
+      const ckdtree_intp_t end2 = lnode2->end_idx;
+
+      for (i = start1; i < end1; ++i) {
+        /* Special care here to avoid duplicate pairs */
+        if (node1 == node2)
+          min_j = i + 1;
+        else
+          min_j = start2;
+
+        for (j = min_j; j < end2; ++j)
+          add_ordered_pair(results, indices[i], indices[j]);
+      }
+    } else {
+      traverse_no_checking_query_pairs(self, results, node1, node2->less);
+      traverse_no_checking_query_pairs(self, results, node1, node2->greater);
+    }
+  } else {
+    if (node1 == node2) {
+      /*
+       * Avoid traversing (node1->less, node2->greater) and
+       * (node1->greater, node2->less) (it's the same node pair twice
+       * over, which is the source of the complication in the
+       * original KDTree.query_pairs)
+       */
+      traverse_no_checking_query_pairs(self, results, node1->less, node2->less);
+      traverse_no_checking_query_pairs(self, results, node1->less,
+                                       node2->greater);
+      traverse_no_checking_query_pairs(self, results, node1->greater,
+                                       node2->greater);
+    } else {
+      traverse_no_checking_query_pairs(self, results, node1->less, node2);
+      traverse_no_checking_query_pairs(self, results, node1->greater, node2);
+    }
+  }
+}
+
+template <ckdtree_intp_t Dim, typename MinMaxDist>
+static void traverse_checking_query_pairs(
+    const ckdtree<Dim> *self, std::vector<ordered_pair> *results,
+    const ckdtreenode *node1, const ckdtreenode *node2,
+    RectRectDistanceTracker<MinMaxDist, Dim> *tracker) {
+  const ckdtreenode *lnode1;
+  const ckdtreenode *lnode2;
+  double d;
+  ckdtree_intp_t i, j, min_j;
+
+  if (tracker->min_distance > tracker->upper_bound * tracker->epsfac)
+    return;
+  else if (tracker->max_distance < tracker->upper_bound / tracker->epsfac)
+    traverse_no_checking_query_pairs(self, results, node1, node2);
+  else if (node1->split_dim == -1) { /* 1 is leaf node */
+    lnode1 = node1;
+
+    if (node2->split_dim == -1) { /* 1 & 2 are leaves */
+      lnode2 = node2;
+
+      /* brute-force */
+      const double p = tracker->p;
+      const double tub = tracker->upper_bound;
+      const double *data = self->raw_data;
+      const double epsfac = tracker->epsfac;
+      const ckdtree_intp_t *indices = self->raw_indices;
+      const ckdtree_intp_t m = self->m;
+      const ckdtree_intp_t start1 = lnode1->start_idx;
+      const ckdtree_intp_t start2 = lnode2->start_idx;
+      const ckdtree_intp_t end1 = lnode1->end_idx;
+      const ckdtree_intp_t end2 = lnode2->end_idx;
+
+      CKDTREE_PREFETCH(data + indices[start1] * m, 0, m);
+      if (start1 < end1 - 1)
+        CKDTREE_PREFETCH(data + indices[start1 + 1] * m, 0, m);
+
+      for (i = start1; i < end1; ++i) {
+        if (i < end1 - 2) CKDTREE_PREFETCH(data + indices[i + 2] * m, 0, m);
+
+        /* Special care here to avoid duplicate pairs */
+        if (node1 == node2)
+          min_j = i + 1;
+        else
+          min_j = start2;
+
+        if (min_j < end2) CKDTREE_PREFETCH(data + indices[min_j] * m, 0, m);
+        if (min_j < end2 - 1)
+          CKDTREE_PREFETCH(data + indices[min_j + 1] * m, 0, m);
+
+        for (j = min_j; j < end2; ++j) {
+          if (j < end2 - 2) CKDTREE_PREFETCH(data + indices[j + 2] * m, 0, m);
+
+          d = MinMaxDist::point_point_p(self, data + indices[i] * m,
+                                        data + indices[j] * m, p, m, tub);
+
+          if (d <= tub / epsfac)
+            add_ordered_pair(results, indices[i], indices[j]);
+        }
+      }
+    } else { /* 1 is a leaf node, 2 is inner node */
+      tracker->push_less_of(2, node2);
+      traverse_checking_query_pairs(self, results, node1, node2->less, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_pairs(self, results, node1, node2->greater,
+                                    tracker);
+      tracker->pop();
+    }
+  } else {                        /* 1 is an inner node */
+    if (node2->split_dim == -1) { /* 1 is an inner node, 2 is a leaf node */
+      tracker->push_less_of(1, node1);
+      traverse_checking_query_pairs(self, results, node1->less, node2, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(1, node1);
+      traverse_checking_query_pairs(self, results, node1->greater, node2,
+                                    tracker);
+      tracker->pop();
+    } else { /* 1 and 2 are inner nodes */
+      tracker->push_less_of(1, node1);
+      tracker->push_less_of(2, node2);
+      traverse_checking_query_pairs(self, results, node1->less, node2->less,
+                                    tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_pairs(self, results, node1->less, node2->greater,
+                                    tracker);
+      tracker->pop();
+      tracker->pop();
+
+      tracker->push_greater_of(1, node1);
+      if (node1 != node2) {
+        /*
+         * Avoid traversing (node1->less, node2->greater) and
+         * (node1->greater, node2->less) (it's the same node pair
+         * twice over, which is the source of the complication in
+         * the original KDTree.query_pairs)
+         */
+        tracker->push_less_of(2, node2);
+        traverse_checking_query_pairs(self, results, node1->greater,
+                                      node2->less, tracker);
+        tracker->pop();
+      }
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_pairs(self, results, node1->greater,
+                                    node2->greater, tracker);
+      tracker->pop();
+      tracker->pop();
+    }
+  }
+}
+
+template <ckdtree_intp_t Dim, double p, bool Periodic = false>
+int query_pairs(const ckdtree<Dim> *self, const double r, const double eps,
+                std::vector<ordered_pair> *results) {
+#define HANDLE_PAIRS(cond, kls)                                            \
+  if constexpr (cond) {                                                    \
+    RectRectDistanceTracker<kls, Dim> tracker(self, r1, r2, p, eps, r);    \
+    traverse_checking_query_pairs(self, results, self->ctree, self->ctree, \
+                                  &tracker);                               \
+  } else
+
+  using MinkowskiDistP2 = BaseMinkowskiDistP2<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistP1 = BaseMinkowskiDistP1<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPinf = BaseMinkowskiDistPinf<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPp = BaseMinkowskiDistPp<PlainDist1D<Dim>, Dim>;
+
+  using BoxMinkowskiDistP2 = BaseMinkowskiDistP2<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistP1 = BaseMinkowskiDistP1<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPinf = BaseMinkowskiDistPinf<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
+
+  Rectangle r1(self->m, self->raw_mins, self->raw_maxes);
+  Rectangle r2(self->m, self->raw_mins, self->raw_maxes);
+
+  if constexpr (!Periodic) {
+    HANDLE_PAIRS(p == 2.0, MinkowskiDistP2)
+    HANDLE_PAIRS(p == 1.0, MinkowskiDistP1)
+    HANDLE_PAIRS(std::isinf(p), MinkowskiDistPinf)
+    HANDLE_PAIRS(1, MinkowskiDistPp) {}
+  } else {
+    HANDLE_PAIRS(p == 2.0, BoxMinkowskiDistP2)
+    HANDLE_PAIRS(p == 1.0, BoxMinkowskiDistP1)
+    HANDLE_PAIRS(std::isinf(p), BoxMinkowskiDistPinf)
+    HANDLE_PAIRS(1, BoxMinkowskiDistPp) {}
+  }
+
+  return 0;
+}
+
+// ============================================================================
+
+template <ckdtree_intp_t Dim>
+
+static void traverse_no_checking_query_ball_tree(
+    const ckdtree<Dim> *self, const ckdtree<Dim> *other,
+    std::vector<ckdtree_intp_t> *results, const ckdtreenode *node1,
+    const ckdtreenode *node2) {
+  const ckdtreenode *lnode1;
+  const ckdtreenode *lnode2;
+  const ckdtree_intp_t *sindices = self->raw_indices;
+  const ckdtree_intp_t *oindices = other->raw_indices;
+  ckdtree_intp_t i, j;
+
+  if (node1->split_dim == -1) { /* leaf node */
+    lnode1 = node1;
+
+    if (node2->split_dim == -1) { /* leaf node */
+      lnode2 = node2;
+
+      const ckdtree_intp_t start1 = lnode1->start_idx;
+      const ckdtree_intp_t start2 = lnode2->start_idx;
+      const ckdtree_intp_t end1 = lnode1->end_idx;
+      const ckdtree_intp_t end2 = lnode2->end_idx;
+
+      for (i = start1; i < end1; ++i) {
+        auto &results_i = results[sindices[i]];
+        for (j = start2; j < end2; ++j) results_i.push_back(oindices[j]);
+      }
+    } else {
+      traverse_no_checking_query_ball_tree(self, other, results, node1,
+                                           node2->less);
+      traverse_no_checking_query_ball_tree(self, other, results, node1,
+                                           node2->greater);
+    }
+  } else {
+    traverse_no_checking_query_ball_tree(self, other, results, node1->less,
+                                         node2);
+    traverse_no_checking_query_ball_tree(self, other, results, node1->greater,
+                                         node2);
+  }
+}
+
+template <ckdtree_intp_t Dim, typename MinMaxDist>
+static void traverse_checking_query_ball_tree(
+    const ckdtree<Dim> *self, const ckdtree<Dim> *other,
+    std::vector<ckdtree_intp_t> *results, const ckdtreenode *node1,
+    const ckdtreenode *node2,
+    RectRectDistanceTracker<MinMaxDist, Dim> *tracker) {
+  const ckdtreenode *lnode1;
+  const ckdtreenode *lnode2;
+  double d;
+  ckdtree_intp_t i, j;
+
+  if (tracker->min_distance > tracker->upper_bound * tracker->epsfac)
+    return;
+  else if (tracker->max_distance < tracker->upper_bound / tracker->epsfac)
+    traverse_no_checking_query_ball_tree(self, other, results, node1, node2);
+  else if (node1->split_dim == -1) { /* 1 is leaf node */
+    lnode1 = node1;
+
+    if (node2->split_dim == -1) { /* 1 & 2 are leaves */
+
+      /* brute-force */
+      lnode2 = node2;
+      const double p = tracker->p;
+      const double tub = tracker->upper_bound;
+      const double tmd = tracker->max_distance;
+      const double *sdata = self->raw_data;
+      const ckdtree_intp_t *sindices = self->raw_indices;
+      const double *odata = other->raw_data;
+      const ckdtree_intp_t *oindices = other->raw_indices;
+      const ckdtree_intp_t m = self->m;
+      const ckdtree_intp_t start1 = lnode1->start_idx;
+      const ckdtree_intp_t start2 = lnode2->start_idx;
+      const ckdtree_intp_t end1 = lnode1->end_idx;
+      const ckdtree_intp_t end2 = lnode2->end_idx;
+
+      CKDTREE_PREFETCH(sdata + sindices[start1] * m, 0, m);
+
+      if (start1 < end1 - 1)
+        CKDTREE_PREFETCH(sdata + sindices[start1 + 1] * m, 0, m);
+
+      for (i = start1; i < end1; ++i) {
+        if (i < end1 - 2) CKDTREE_PREFETCH(sdata + sindices[i + 2] * m, 0, m);
+
+        CKDTREE_PREFETCH(odata + oindices[start2] * m, 0, m);
+
+        if (start2 < end2 - 1)
+          CKDTREE_PREFETCH(odata + oindices[start2 + 1] * m, 0, m);
+
+        auto &results_i = results[sindices[i]];
+
+        for (j = start2; j < end2; ++j) {
+          if (j < end2 - 2) CKDTREE_PREFETCH(odata + oindices[j + 2] * m, 0, m);
+
+          d = MinMaxDist::point_point_p(self, sdata + sindices[i] * m,
+                                        odata + oindices[j] * m, p, m, tmd);
+
+          if (d <= tub) results_i.push_back(other->raw_indices[j]);
+        }
+      }
+
+    } else { /* 1 is a leaf node, 2 is inner node */
+
+      tracker->push_less_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1,
+                                        node2->less, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1,
+                                        node2->greater, tracker);
+      tracker->pop();
+    }
+  } else {                        /* 1 is an inner node */
+    if (node2->split_dim == -1) { /* 1 is an inner node, 2 is a leaf node */
+      tracker->push_less_of(1, node1);
+      traverse_checking_query_ball_tree(self, other, results, node1->less,
+                                        node2, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(1, node1);
+      traverse_checking_query_ball_tree(self, other, results, node1->greater,
+                                        node2, tracker);
+      tracker->pop();
+    } else { /* 1 & 2 are inner nodes */
+
+      tracker->push_less_of(1, node1);
+      tracker->push_less_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1->less,
+                                        node2->less, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1->less,
+                                        node2->greater, tracker);
+      tracker->pop();
+      tracker->pop();
+
+      tracker->push_greater_of(1, node1);
+      tracker->push_less_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1->greater,
+                                        node2->less, tracker);
+      tracker->pop();
+
+      tracker->push_greater_of(2, node2);
+      traverse_checking_query_ball_tree(self, other, results, node1->greater,
+                                        node2->greater, tracker);
+      tracker->pop();
+      tracker->pop();
+    }
+  }
+}
+
+template <ckdtree_intp_t Dim, double p, bool Periodic = false>
+int query_ball_tree(const ckdtree<Dim> *self, const ckdtree<Dim> *other,
+                    const double r, const double eps,
+                    std::vector<ckdtree_intp_t> *results) {
+#define HANDLE_TREE(cond, kls)                                           \
+  if constexpr (cond) {                                                  \
+    RectRectDistanceTracker<kls, Dim> tracker(self, r1, r2, p, eps, r);  \
+    traverse_checking_query_ball_tree(self, other, results, self->ctree, \
+                                      other->ctree, &tracker);           \
+  } else
+
+  using MinkowskiDistP2 = BaseMinkowskiDistP2<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistP1 = BaseMinkowskiDistP1<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPinf = BaseMinkowskiDistPinf<PlainDist1D<Dim>, Dim>;
+  using MinkowskiDistPp = BaseMinkowskiDistPp<PlainDist1D<Dim>, Dim>;
+
+  using BoxMinkowskiDistP2 = BaseMinkowskiDistP2<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistP1 = BaseMinkowskiDistP1<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPinf = BaseMinkowskiDistPinf<BoxDist1D<Dim>, Dim>;
+  using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
+
+  Rectangle r1(self->m, self->raw_mins, self->raw_maxes);
+  Rectangle r2(other->m, other->raw_mins, other->raw_maxes);
+
+  if constexpr (!Periodic) {
+    HANDLE_TREE(p == 2.0, MinkowskiDistP2)
+    HANDLE_TREE(p == 1.0, MinkowskiDistP1)
+    HANDLE_TREE(std::isinf(p), MinkowskiDistPinf)
+    HANDLE_TREE(1, MinkowskiDistPp) {}
+  } else {
+    HANDLE_TREE(p == 2.0, BoxMinkowskiDistP2)
+    HANDLE_TREE(p == 1.0, BoxMinkowskiDistP1)
+    HANDLE_TREE(std::isinf(p), BoxMinkowskiDistPinf)
+    HANDLE_TREE(1, BoxMinkowskiDistPp) {}
+  }
+
+  for (ckdtree_intp_t i = 0; i < self->n; ++i) {
+    std::sort(results[i].begin(), results[i].end());
+  }
+
+  return 0;
+}
+
 }  // namespace scipy
 #endif
