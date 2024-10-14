@@ -34,8 +34,10 @@ namespace datastructure {
  *        with optional support for tensor-like multi-dimensional data.
  *
  * The `TriMatrix` class is a templated matrix data structure that can store
- * elements in either triangular or full (square) format. It also supports
- * multi-dimensional tensor data if enabled through template parameters.
+ * elements in either triangular or full (square) format. Namely it offers a
+ * coalescent representation for data when you know that the indexes of the
+ * tensor i, j satisfy i + j < tri_dim. It also supports third-order tensor data
+ * if enabled through template parameters.
  *
  * @tparam Triangular Specifies whether the matrix is triangular. If true,
  *                    only the upper triangular part is stored.
@@ -212,9 +214,10 @@ class TriMatrix {
  *        with optional support for higher-dimensional tensor-like data.
  *
  * The `TetraTensor` class stores data in either a tetrahedral structure (if
- * `Triangular` is true) or in a cubic structure (if `Triangular` is false). It
- * can also store multi-dimensional tensor data based on the template
- * parameters.
+ * `Triangular` is true) or in a cubic structure (if `Triangular` is false).
+ * Namely it offers a coalescent representation for data when you know that the
+ * indexes of the tensor i, j, k satisfy i + j + k < tri_dim. It can also store
+ * fourth-order tensor data based on the template parameters.
  *
  * @tparam Triangular Specifies whether the tensor is tetrahedral (if true).
  * @tparam Tensor Specifies whether the tensor includes additional dimensions.

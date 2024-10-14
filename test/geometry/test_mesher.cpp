@@ -38,7 +38,7 @@ TEST(GeometryTest, Polymesher) {
   };
 
   const Mesh2D<double, int32_t> mesh =
-    polymesher::mesh(distanceFunction, 100, fixed_pts);
+      polymesher::mesh(distanceFunction, 100, fixed_pts);
   mesh.outputVTU("voro2d.vtu");
 }
 
@@ -49,19 +49,22 @@ TEST(GeometryTest, Polymesher3D) {
   auto distanceFunction = distanceR - distanceC;
 
   const std::vector<Point<double, 3>> fixed_pts = {};
-  const Mesh3D<double, int32_t> mesh = polymesher::mesh(distanceR, 2, fixed_pts);
+  const Mesh3D<double, int32_t> mesh =
+      polymesher::mesh(distanceR, 2, fixed_pts);
   mesh.outputVTU("voro3d.vtu");
-  //auto mesh3d = mesh3d::readVTU<double, int32_t>("voro3d-000000.vtu");
+  // auto mesh3d = mesh3d::readVTU<double, int32_t>("voro3d-000000.vtu");
 }
 
 TEST(GeometryTest, Rectangle) {
-  auto mesh = mesh2d::rectangle<double, int32_t>({0,0.},{1.,2},{10, 20}, true);
+  auto mesh =
+      mesh2d::rectangle<double, int32_t>({0, 0.}, {1., 2}, {10, 20}, true);
   mesh.outputVTU("rectanlge.vtu");
 }
 
 TEST(GeometryTest, RectCuboid) {
-  auto mesh = mesh3d::rect_cuboid<double, int32_t>({0,0,0.},{1.,2,3},{100, 100, 100}, true);
-  //mesh.outputVTU("rect_cuboid.vtu");
+  auto mesh = mesh3d::rect_cuboid<double, int32_t>({0, 0, 0.}, {1., 2, 3},
+                                                   {10, 10, 10}, true);
+  mesh.outputVTU("rect_cuboid.vtu");
 }
 
 }  // namespace geometry

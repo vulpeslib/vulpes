@@ -38,16 +38,15 @@ class DatastuctureTest : public testing::Test {
   using DatastuctureTestType = T;
 };
 
-using CrsMapUncompressedTypes = ::testing::Types<
-    CrsMapUncompressed<data_t, index_t, 0>,
-    CrsMapUncompressed<data_t, index_t, 1>,
-    CrsMapUncompressed<data_t, index_t, 16>>;
+using CrsMapUncompressedTypes =
+    ::testing::Types<CrsMapUncompressed<data_t, index_t, 0>,
+                     CrsMapUncompressed<data_t, index_t, 1>,
+                     CrsMapUncompressed<data_t, index_t, 16>>;
 
 TYPED_TEST_SUITE(DatastuctureTest, CrsMapUncompressedTypes);
 
-TYPED_TEST(DatastuctureTest, QFree3DCube) {
-  using DatastuctureTestType =
-      typename TestFixture::DatastuctureTestType;
+TYPED_TEST(DatastuctureTest, CrsMap) {
+  using DatastuctureTestType = typename TestFixture::DatastuctureTestType;
   DatastuctureTestType map_uncompressed;
   map_uncompressed.getRow(0).push_back(1.0);
   map_uncompressed.getRow(0).push_back(3.0);
@@ -67,6 +66,15 @@ TYPED_TEST(DatastuctureTest, QFree3DCube) {
   ASSERT_EQ(map.getRow(7)[2], 2.0);
   ASSERT_EQ(map.getRow(1)[0], 0.1);
   ASSERT_EQ(map.getRow(1)[1], 0.2);
+
+  ASSERT_EQ((map[0, 0]), 1.0);
+  ASSERT_EQ((map[0, 1]), 3.0);
+  ASSERT_EQ((map[0, 2]), 0.5);
+  ASSERT_EQ((map[7, 0]), 1.5);
+  ASSERT_EQ((map[7, 1]), 4.0);
+  ASSERT_EQ((map[7, 2]), 2.0);
+  ASSERT_EQ((map[1, 0]), 0.1);
+  ASSERT_EQ((map[1, 1]), 0.2);
 
   ASSERT_EQ(map.getRow(0).size(), 3);
   ASSERT_EQ(map.getRow(1).size(), 2);

@@ -242,11 +242,8 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
       }
       visited[id] = true;
 
-      // Get the size of each face
-      cell.face_orders(face_sizes);
-
       // Get face-vertices connectivity
-      cell.face_vertices(face_vertices);
+      cell.face_vertices(face_vertices, face_sizes);
 
       faces_staggered.emplace_back();
       size_t count = 0;
@@ -496,8 +493,8 @@ void polyMesherCollapseEdges(
       // check which vertex is closest to the boundary and we keep it
       // for point inside the domain which we keep does not matter
       // but near the boundary this allows to better approximate the border
-      const auto v1_id = mesh.getFacetToVtxMap().getRow(edge_id)[0];
-      const auto v2_id = mesh.getFacetToVtxMap().getRow(edge_id)[1];
+      const auto v1_id = mesh.getFacetToVtxMap()[edge_id, 0];
+      const auto v2_id = mesh.getFacetToVtxMap()[edge_id, 1];
       const auto& pt1 = mesh.getVertexes()[v1_id];
       const auto& pt2 = mesh.getVertexes()[v2_id];
       const auto d1 = computeDistance(pt1, distanceFunction).back();

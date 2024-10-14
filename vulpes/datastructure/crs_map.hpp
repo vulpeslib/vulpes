@@ -28,6 +28,12 @@
 namespace vulpes {
 namespace datastructure {
 
+/**
+ * @namespace anonymous
+ * This namespace defines a template structure `StaticSelector` which handles
+ * whether certain data should be stored as a static constant or as a regular
+ * member, depending on the template parameter.
+ */
 namespace {
 template <class T, bool Static, T Default = T{}>
 struct StaticSelector {
@@ -42,34 +48,94 @@ struct StaticSelector<T, true, Default> {
 };
 }  // namespace
 
+/**
+ * @class CrsMap
+ * @tparam DataType The type of data to be stored in the CRS map.
+ * @tparam IndexType The type used for indices in the CRS map.
+ * @tparam RowSize Size of each row. If set to `-1`, the row size is dynamic.
+ *
+ * This class represents a Compressed Row Storage (CRS) structure, which works
+ * like a vector of vectors for efficient storage. If `DataType` is a
+ * `std::pair<IndexType, double>`, it models a CRS matrix. The row size can
+ * either be fixed or dynamic based on the `RowSize` template argument.
+ */
 template <typename DataType, typename IndexType,
           IndexType RowSize = IndexType(-1)>
 class CrsMap {
  public:
+  /**
+   * @class RowView
+   * @tparam Mutable Boolean flag to indicate whether the row data is mutable.
+   *
+   * This class provides a view over a single row in the CRS map. The row's
+   * elements can be accessed via iterators or array-style indexing.
+   */
   template <bool Mutable>
   class RowView {
    public:
+    /// Alias for the reference type, depending on mutability.
     using reference_t =
         typename std::conditional_t<Mutable, DataType &, const DataType &>;
+    /// Alias for the pointer type, depending on mutability.
     using pointer_t =
         typename std::conditional_t<Mutable, DataType *, const DataType *>;
 
+    /// Iterator type for mutable/non-mutable rows.
     using iterator = pointer_t;
     using const_iterator = const pointer_t;
 
+    /**
+     * @brief Get the beginning iterator of the row.
+     * @return Iterator pointing to the first element.
+     */
     iterator begin() { return m_data; }
+    /**
+     * @brief Get the ending iterator of the row.
+     * @return Iterator pointing past the last element.
+     */
     iterator end() { return m_data + size(); }
+    /**
+     * @brief Get the beginning iterator of the row (const version).
+     * @return Const iterator pointing to the first element.
+     */
     const_iterator begin() const { return m_data; }
+    /**
+     * @brief Get the ending iterator of the row (const version).
+     * @return Const iterator pointing past the last element.
+     */
     const_iterator end() const { return m_data + size(); }
 
+    /**
+     * @brief Constructor to create a view over a row.
+     *
+     * @param data Pointer to the row data.
+     * @param size Size of the row (only used if RowSize is dynamic).
+     */
     explicit RowView(pointer_t data, IndexType size)
         : m_data(data), m_size(size) {}
 
+    /**
+     * @brief Access an element in the row by index.
+     *
+     * @param index The index of the element to access.
+     * @return Reference to the element (const version).
+     */
     const reference_t operator[](IndexType index) const {
       return m_data[index];
     }
+
+    /**
+     * @brief Access an element in the row by index.
+     *
+     * @param index The index of the element to access.
+     * @return Reference to the element (mutable version).
+     */
     reference_t operator[](IndexType index) { return m_data[index]; }
 
+    /**
+     * @brief Get the size of the row.
+     * @return Number of elements in the row.
+     */
     constexpr IndexType size() const {
       if constexpr (RowSize == IndexType(-1))
         return m_size.value;
@@ -78,21 +144,57 @@ class CrsMap {
     }
 
    private:
-    // Pointer to the first element in the view
+    /// Pointer to the first element in the row.
     pointer_t const m_data;
-    // Number of elements in the view
+    /// Size of the row (either dynamic or static depending if RowSize == -1)
     StaticSelector<IndexType, RowSize != IndexType(-1), RowSize> m_size;
   };
 
-  using ConstRowView = RowView<false>;
-  using MutableRowView = RowView<true>;
+  using ConstRowView = RowView<false>;   ///< View for constant rows.
+  using MutableRowView = RowView<true>;  ///< View for mutable rows.
 
+  /**
+   * @brief Construct a `CrsMap` with the provided data and index arrays.
+   *
+   * @param data Vector containing the data.
+   * @param indices Vector containing the indices.
+   */
   explicit CrsMap(const std::vector<DataType> &data,
                   const std::vector<IndexType> &indices)
       : m_data(data), m_indices(indices) {}
 
+  /**
+   * @brief Constructor that initializes a CrsMap by moving the provided data
+   * and indices.
+   *
+   * This constructor takes ownership of the provided data and indices vectors
+   * by moving them into the internal storage. This allows efficient
+   * initialization without copying the vectors, especially when compressing a
+   * CrsMapUncompressed
+   *
+   * @param data A rvalue reference to a vector containing the data elements,
+   * typically representing non-zero values in a compressed row storage (CRS)
+   * format. The vector will be moved into the internal storage.
+   * @param indices A rvalue reference to a vector containing the row indices in
+   * the CRS format. The vector will be moved into the internal storage.
+   *
+   * @note After calling this constructor, the passed `data` and `indices`
+   * vectors will be in a valid but unspecified state, as their contents will
+   * have been moved into the CrsMap instance.
+   */
+  explicit CrsMap(std::vector<DataType> &&data,
+                  std::vector<IndexType> &&indices)
+      : m_data(std::move(data)), m_indices(std::move(indices)) {}
+
+  /// Default constructor.
   explicit CrsMap() = default;
 
+  /**
+   * @brief Get a mutable view over a row.
+   *
+   * @param row_idx Index of the row to access.
+   * @return Mutable view of the row.
+   */
   MutableRowView getRow(IndexType row_idx) {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
@@ -105,6 +207,12 @@ class CrsMap {
     }
   }
 
+  /**
+   * @brief Get a constant view over a row.
+   *
+   * @param row_idx Index of the row to access.
+   * @return Constant view of the row.
+   */
   ConstRowView getRow(IndexType row_idx) const {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
@@ -117,9 +225,66 @@ class CrsMap {
     }
   }
 
+  /**
+   * @brief Access a row using the subscript operator (constant version).
+   *
+   * @param row_idx Index of the row.
+   * @return Constant view of the row.
+   */
   ConstRowView operator[](IndexType row_idx) const { return getRow(row_idx); }
+  /**
+   * @brief Access a row using the subscript operator (mutable version).
+   *
+   * @param row_idx Index of the row.
+   * @return Mutable view of the row.
+   */
   MutableRowView operator[](IndexType row_idx) { return getRow(row_idx); }
 
+  /**
+   * @brief Access an element in the CRS map by row and column index (constant
+   * version).
+   *
+   * This method allows access to an element in the compressed row storage (CRS)
+   * matrix using both row and column indices. The access pattern differs based
+   * on whether the row size is fixed or dynamic.
+   *
+   * @param row_idx The index of the row.
+   * @param col_idx The index of the column within the specified row.
+   * @return Constant reference to the element at the specified row and column.
+   */
+  const DataType &operator[](IndexType row_idx, IndexType col_idx) const {
+    if constexpr (RowSize == IndexType(-1)) {
+      return m_data[m_indices[row_idx] + col_idx];
+    } else {
+      return m_data[row_idx * RowSize + col_idx];
+    }
+  }
+
+  /**
+   * @brief Access an element in the CRS map by row and column index (mutable
+   * version).
+   *
+   * This method allows mutable access to an element in the compressed row
+   * storage (CRS) matrix using both row and column indices. The access pattern
+   * differs based on whether the row size is fixed or dynamic.
+   *
+   * @param row_idx The index of the row.
+   * @param col_idx The index of the column within the specified row.
+   * @return Mutable reference to the element at the specified row and column.
+   */
+  DataType &operator[](IndexType row_idx, IndexType col_idx) {
+    if constexpr (RowSize == IndexType(-1)) {
+      return m_data[m_indices[row_idx] + col_idx];
+    } else {
+      return m_data[row_idx * RowSize + col_idx];
+    }
+  }
+
+  /**
+   * @brief Get the number of rows in the CRS map.
+   *
+   * @return The number of rows.
+   */
   IndexType size() const {
     if constexpr (RowSize == IndexType(-1)) {
       return m_indices.size() - 1;
@@ -129,17 +294,39 @@ class CrsMap {
   }
 
  protected:
+  /// Vector storing the data.
   std::vector<DataType> m_data;
+  /// Vector storing the indices.
   std::vector<IndexType> m_indices;
 };
 
+/**
+ * @class SmallVector
+ * @tparam T The type of the elements to be stored.
+ * @tparam N The maximum size before switching to dynamic storage.
+ *
+ * This class behaves like a vector but uses coalesced memory for small sizes
+ * (up to `N` elements). Beyond that, it switches to dynamic memory.
+ *
+ * @note: iteration on the elements via iterators might be more performant
+ * than access with operator[] since the latter has a size check at each call
+ */
 template <typename T, std::size_t N>
 class SmallVector {
  public:
-  using iterator = T *;
-  using const_iterator = const T *;
+  using iterator = T *;              ///< Iterator for mutable access.
+  using const_iterator = const T *;  ///< Iterator for constant access.
 
-  // Begin and end for non-const iterators
+  /**
+   * @brief Returns an iterator pointing to the beginning of the storage.
+   *
+   * This function provides an iterator to the first element of the underlying
+   * storage, whether it's statically or dynamically allocated. The type of
+   * storage (either `StaticStorage` or `DynamicStorage`) is determined at
+   * runtime using `std::variant`.
+   *
+   * @return iterator A pointer to the first element of the storage.
+   */
   iterator begin() {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data();
@@ -148,6 +335,15 @@ class SmallVector {
     }
   }
 
+  /**
+   * @brief Returns an iterator pointing to the end of the storage.
+   *
+   * This function provides an iterator to one past the last element of the
+   * underlying storage. It ensures that the iterator points to the correct end,
+   * whether using `StaticStorage` or `DynamicStorage`.
+   *
+   * @return iterator A pointer to one past the last element of the storage.
+   */
   iterator end() {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data() + m_size;
@@ -156,7 +352,16 @@ class SmallVector {
     }
   }
 
-  // Begin and end for const iterators
+  /**
+   * @brief Returns a const iterator pointing to the beginning of the storage.
+   *
+   * This const-qualified version provides a constant iterator to the first
+   * element of the storage, ensuring that the data cannot be modified. It
+   * supports both `StaticStorage` and `DynamicStorage`.
+   *
+   * @return const_iterator A constant pointer to the first element of the
+   * storage.
+   */
   const_iterator begin() const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data();
@@ -165,6 +370,16 @@ class SmallVector {
     }
   }
 
+  /**
+   * @brief Returns a const iterator pointing to the end of the storage.
+   *
+   * This const-qualified version provides a constant iterator to the last
+   * element of the storage, ensuring that the data cannot be modified. It
+   * supports both `StaticStorage` and `DynamicStorage`.
+   *
+   * @return const_iterator A constant pointer to the last element of the
+   * storage.
+   */
   const_iterator end() const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data() + m_size;
@@ -173,27 +388,30 @@ class SmallVector {
     }
   }
 
-  // cbegin() and cend() for const-only access
-  const_iterator cbegin() const { return begin(); }
-
-  const_iterator cend() const { return end(); }
-
+  /// Default constructor.
   SmallVector() : m_size(0) {}
 
+  /**
+   * @brief Constructor to initialize the vector with an initializer list.
+   *
+   * @param init_list List of elements to initialize the vector.
+   */
   SmallVector(std::initializer_list<T> init_list) : m_size(init_list.size()) {
     if (m_size <= N) {
-      // Use static storage
       std::copy(init_list.begin(), init_list.end(),
                 std::get<StaticStorage>(m_storage).begin());
     } else {
-      // Use dynamic storage
       m_storage = DynamicStorage(init_list);
     }
   }
 
+  /**
+   * @brief Add an element to the end of the vector.
+   *
+   * @param value The value to be added.
+   */
   void push_back(const T &value) {
     if (m_size < N) {
-      // Use static array
       std::get<StaticStorage>(m_storage)[m_size] = value;
     } else {
       // Switch to dynamic storage if we haven't yet
@@ -211,7 +429,12 @@ class SmallVector {
     ++m_size;
   }
 
-  // Access elements
+  /**
+   * @brief Access an element by index (mutable).
+   *
+   * @param index The index of the element to access.
+   * @return Reference to the element.
+   */
   T &operator[](std::size_t index) {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
@@ -220,6 +443,12 @@ class SmallVector {
     }
   }
 
+  /**
+   * @brief Access an element by index (constant).
+   *
+   * @param index The index of the element to access.
+   * @return Constant reference to the element.
+   */
   const T &operator[](std::size_t index) const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
@@ -228,31 +457,90 @@ class SmallVector {
     }
   }
 
+  /**
+   * @brief Get the number of elements in the vector.
+   *
+   * @return The size of the vector.
+   */
   std::size_t size() const { return m_size; }
 
  private:
-  using StaticStorage = std::array<T, N>;  // Static array for small sizes
-  using DynamicStorage = std::vector<T>;   // Dynamic vector for larger sizes
+  using StaticStorage = std::array<T, N>;  ///< Static array for small sizes
+  using DynamicStorage = std::vector<T>;  ///< Dynamic storage for larger sizes.
 
+  /// Variant storing either static or dynamic memory.
   std::variant<StaticStorage, DynamicStorage> m_storage;
-  std::size_t m_size;
+  std::size_t m_size;  ///< Number of elements in the vector.
 };
 
+/**
+ * @brief A class that behaves like a vector of vectors, providing automatic row
+ * range checking.
+ *
+ * This class is designed to store (staggered) 2D data efficiently using a
+ * vector of `SmallVector` objects. It provides automatic range checking of the
+ * rows, ensuring valid access to the elements. A key performance improvement
+ * over a standard vector of vectors is the usage of coalescent memory for rows,
+ * up to a threshold specified by template parameter `N`. Each row is
+ * implemented as a `SmallVector`, which can dynamically switch between static
+ * and dynamic storage based on the size of the row.
+ *
+ * @tparam DataType The type of data to be stored in the 2D structure.
+ * @tparam IndexType The type used to index rows and columns.
+ * @tparam N The size threshold after which rows are stored dynamically.
+ * Defaults to 16.
+ *
+ * @note: if the number of columns is fixed, it is better to use
+ * another datastucture.
+ */
 template <typename DataType, typename IndexType, std::size_t N = 16>
 class CrsMapUncompressed {
  public:
+  /**
+   * @brief Access a row of the matrix as a constant reference.
+   *
+   * Retrieves a constant reference to the row at the given index. If the index
+   * exceeds the current size of the row data, the matrix will resize to
+   * accommodate the new index.
+   *
+   * @param row_idx The index of the row to access.
+   * @return const SmallVector<DataType, N>& A constant reference to the
+   * `SmallVector` representing the row at the specified index.
+   */
   const SmallVector<DataType, N> &getRow(IndexType row_idx) const {
     if (row_idx >= static_cast<IndexType>(m_data.size()))
       m_data.resize(row_idx + 1);
     return m_data[row_idx];
   }
 
+  /**
+   * @brief Access a row of the matrix as a mutable reference.
+   *
+   * Retrieves a mutable reference to the row at the given index. If the index
+   * exceeds the current size of the row data, the matrix will resize to
+   * accommodate the new index.
+   *
+   * @param row_idx The index of the row to access.
+   * @return SmallVector<DataType, N>& A mutable reference to the `SmallVector`
+   * representing the row at the specified index.
+   */
   SmallVector<DataType, N> &getRow(IndexType row_idx) {
     if (row_idx >= static_cast<IndexType>(m_data.size()))
       m_data.resize(row_idx + 1);
     return m_data[row_idx];
   }
 
+  /**
+   * @brief Compresses the uncompressed CrsMap into a compressed format.
+   *
+   * Converts the uncompressed representation of the matrix (stored as a vector
+   * of `SmallVector` rows) into a compressed row storage (CRS) format. The
+   * resulting `CrsMap` contains the data and indices vectors, which represent
+   * the compressed matrix structure.
+   *
+   * @return CrsMap<DataType, IndexType> A compressed representation of the
+   * matrix in CRS format.
+   */
   CrsMap<DataType, IndexType> compress() const {
     std::vector<DataType> data;
     std::vector<IndexType> indices = {0};
@@ -260,14 +548,46 @@ class CrsMapUncompressed {
       indices.push_back(indices.back() + m_data[i].size());
       for (const auto &e : m_data[i]) data.push_back(e);
     }
-    return CrsMap(data, indices);
+    return CrsMap(std::move(data), std::move(indices));
   }
 
+  /**
+   * @brief Returns the number of rows in the matrix.
+   *
+   * @return IndexType The number of rows currently stored in the matrix.
+   */
   IndexType size() const { return m_data.size(); }
+
+  /**
+   * @brief Access the underlying data storage as a constant reference.
+   *
+   * Provides access to the internal data structure, which is a vector of
+   * `SmallVector` objects.
+   *
+   * @return const std::vector<SmallVector<DataType, N>>& A constant reference
+   * to the data.
+   */
   const auto &data() const { return m_data; }
+
+  /**
+   * @brief Access the underlying data storage as a mutable reference.
+   *
+   * Provides access to the internal data structure, allowing for modifications
+   * of the rows.
+   *
+   * @return std::vector<SmallVector<DataType, N>>& A mutable reference to the
+   * data.
+   */
   auto &data() { return m_data; }
 
  protected:
+  /**
+   * @brief The internal data structure representing the rows of the matrix.
+   *
+   * Each row is stored as a `SmallVector`, which optimizes memory usage by
+   * switching between static and dynamic storage as necessary, based on the
+   * number of elements in each row.
+   */
   std::vector<SmallVector<DataType, N>> m_data;
 };
 

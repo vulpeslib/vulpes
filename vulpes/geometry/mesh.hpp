@@ -118,10 +118,9 @@ class MeshBase {
   void buildVtxToCell() {
     datastructure::CrsMapUncompressed<IndexType, IndexType> vtx_to_cell;
     for (IndexType cell_id = 0; cell_id < m_cell_to_vtx.size(); ++cell_id) {
-      for (IndexType vtx_id = 0; vtx_id < m_cell_to_vtx.getRow(cell_id).size();
-           ++vtx_id) {
-        vtx_to_cell.getRow(m_cell_to_vtx.getRow(cell_id)[vtx_id])
-            .push_back(cell_id);
+      const IndexType n_vtxs = m_cell_to_vtx.getRow(cell_id).size();
+      for (IndexType vtx_id = 0; vtx_id < n_vtxs; ++vtx_id) {
+        vtx_to_cell.getRow(m_cell_to_vtx[cell_id, vtx_id]).push_back(cell_id);
       }
     }
     m_vtx_to_cell = vtx_to_cell.compress();
@@ -271,12 +270,12 @@ void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
   // fill the data structures
   std::vector<IndexType> edge_vtx_data;
   for (const auto &[edge_vtxs, cells] : edge_to_cell_map) {
-    edge_vtx_data.insert(edge_vtx_data.end(), edge_vtxs.begin(),
-                         edge_vtxs.end());
+    edge_vtx_data.push_back(edge_vtxs[0]);
+    edge_vtx_data.push_back(edge_vtxs[1]);
     this->m_facet_to_cell.push_back(cells);
   }
   using FacetToVtxMap = decltype(this->m_facet_to_vtx);
-  this->m_facet_to_vtx = FacetToVtxMap(edge_vtx_data, {});
+  this->m_facet_to_vtx = FacetToVtxMap(std::move(edge_vtx_data), {});
 }
 
 namespace mesh2d {
@@ -486,14 +485,8 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
     for (IndexType i = 0; i < face_vtxs.size(); ++i) {
       const IndexType v1 = face_vtxs[i];
       const IndexType v2 = face_vtxs[(i + 1) % face_vtxs.size()];
-
-      const IndexType diff = v1 - v2;
-      // Get the most significant bit of the difference
-      const IndexType mask = diff >> (sizeof(IndexType) * 8 - 1);
-      const IndexType diffmask = diff & mask;
-      const IndexType vmin = v1 - diffmask;  // gets the smaller value
-      const IndexType vmax = v2 + diffmask;  // gets the larger value
-      assert((vmin == std::min(v1, v2)) && (vmax == std::max(v1, v2)));
+      const IndexType vmin = std::min(v1, v2);
+      const IndexType vmax = std::max(v1, v2);
       const auto [it, inserted] = edge_to_vtx.emplace(
           EdgeVtxs{vmin, vmax}, (IndexType)edge_to_vtx.size());
       const IndexType edge_id = it->second;
@@ -517,10 +510,9 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   // invert cell to edge
   datastructure::CrsMapUncompressed<IndexType, IndexType> edge_to_cell;
   for (IndexType cell_id = 0; cell_id < m_cell_to_edge.size(); ++cell_id) {
-    for (IndexType edge_id = 0; edge_id < m_cell_to_edge.getRow(cell_id).size();
-         ++edge_id) {
-      edge_to_cell.getRow(m_cell_to_edge.getRow(cell_id)[edge_id])
-          .push_back(cell_id);
+    const IndexType n_edges = m_cell_to_edge.getRow(cell_id).size();
+    for (IndexType edge_id = 0; edge_id < n_edges; ++edge_id) {
+      edge_to_cell.getRow(m_cell_to_edge[cell_id, edge_id]).push_back(cell_id);
     }
   }
   m_edge_to_cell = edge_to_cell.compress();

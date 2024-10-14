@@ -24,7 +24,6 @@
 #define VULPES_GEOMETRY_VORONOI_HPP_
 
 #include <array>
-#include <cassert>
 #include <cstdint>
 #include <functional>
 #include <vector>
@@ -36,70 +35,90 @@
 namespace vulpes {
 namespace geometry {
 
-void voronoi2D(
-    const std::array<Point<double, 2>, 2>& bbox,
-    const std::vector<Point<double, 2>>& points,
-    const std::function<void(voro::voronoicell_neighbor_2d& cell,
-                             int32_t id)>& cell_callback) {
-  constexpr int32_t particles_per_block = 16;
-  const int32_t n =
-      std::round(std::sqrt((double)points.size() / particles_per_block));
-  voro::container_2d voro_container(bbox[0][0], bbox[1][0], bbox[0][1],
-                                    bbox[1][1], n, n, false, false,
-                                    particles_per_block);
+/**
+ * @brief Computes a 2D Voronoi tessellation for a given set of points within a
+ * bounding box.
+ *
+ * This function utilizes the Voro++ library to generate Voronoi cells in a 2D
+ * space. Each generated Voronoi cell is passed to the provided callback
+ * function for further processing.
+ *
+ * @param bbox A bounding box defined by two corner points. The array should
+ * contain two `Point<double, 2>` values representing the lower-left and
+ * upper-right corners.
+ * @param points A vector of `Point<double, 2>` representing the coordinates of
+ * the points for which the Voronoi diagram is to be computed.
+ * @param cell_callback A function callback that is invoked for each generated
+ * Voronoi cell. The callback function takes two parameters: the generated
+ * `voro::voronoicell_neighbor_2d` and an integer representing the ID of the
+ * cell.
+ */
+void voronoi2D(const std::array<Point<double, 2>, 2>& bbox,
+               const std::vector<Point<double, 2>>& points,
+               const std::function<void(voro::voronoicell_neighbor_2d& cell,
+                                        int32_t id)>& cell_callback);
 
-  for (size_t i = 0; i < points.size(); i++) {
-    voro_container.put(i, points[i][0], points[i][1]);
-  }
-
-  voro::c_loop_all_2d vl(voro_container);
-  voro::voronoicell_neighbor_2d cell;
-  if (vl.start()) {
-    do
-      if (voro_container.compute_cell(cell, vl)) {
-        const int32_t id = voro_container.id[vl.ij][vl.q];
-        cell_callback(cell, id);
-      }
-    while (vl.inc());
-  }
-}
-
+/**
+ * @brief Computes a 3D Voronoi tessellation for a given set of points within a
+ * bounding box.
+ *
+ * This function utilizes the Voro++ library to generate Voronoi cells in a 3D
+ * space. Each generated Voronoi cell is passed to the provided callback
+ * function for further processing.
+ *
+ * @param bbox A bounding box defined by two corner points. The array should
+ * contain two `Point<double, 3>` values representing the lower-front-left and
+ * upper-back-right corners.
+ * @param points A vector of `Point<double, 3>` representing the coordinates of
+ * the points for which the Voronoi diagram is to be computed.
+ * @param cell_callback A function callback that is invoked for each generated
+ * Voronoi cell. The callback function takes two parameters: the generated
+ * `voro::voronoicell_neighbor` and an integer representing the ID of the cell.
+ */
 void voronoi3D(const std::array<Point<double, 3>, 2>& bbox,
                const std::vector<Point<double, 3>>& points,
                const std::function<void(voro::voronoicell_neighbor& cell,
-                                        int32_t id)>& cell_callback) {
-  constexpr int32_t particles_per_block = 8;
-  const int32_t n =
-      std::round(std::cbrt((double)points.size() / particles_per_block));
-  voro::container voro_container(bbox[0][0], bbox[1][0], bbox[0][1], bbox[1][1],
-                                 bbox[0][2], bbox[1][2], n, n, n, false, false,
-                                 false, particles_per_block);
+                                        int32_t id)>& cell_callback);
 
-  for (size_t i = 0; i < points.size(); i++) {
-    voro_container.put(i, points[i][0], points[i][1], points[i][2]);
-  }
-
-  voro::c_loop_all vl(voro_container);
-  voro::voronoicell_neighbor cell;
-  if (vl.start()) {
-    do
-      if (voro_container.compute_cell(cell, vl)) {
-        const int32_t id = voro_container.id[vl.ijk][vl.q];
-        cell_callback(cell, id);
-      }
-    while (vl.inc());
-  }
-}
-
+/**
+ * @brief Alias for the Voronoi cell type based on the dimensionality (2D or
+ * 3D).
+ *
+ * This template alias defines the appropriate type of Voronoi cell (either 2D
+ * or 3D) based on the provided dimensionality `Dim`. For `Dim == 2`, it
+ * resolves to `voro::voronoicell_neighbor_2d`, and for `Dim == 3`, it resolves
+ * to `voro::voronoicell_neighbor`.
+ *
+ * @tparam Dim Dimensionality of the Voronoi tessellation. Must be either 2
+ * or 3.
+ */
 template <int32_t Dim, typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
 using VoronoiCell = std::conditional_t<Dim == 2, voro::voronoicell_neighbor_2d,
                                        voro::voronoicell_neighbor>;
 
+/**
+ * @brief Computes a Voronoi tessellation in either 2D or 3D space.
+ *
+ * This function is a general wrapper that selects between 2D and 3D Voronoi
+ * tessellation based on the template parameter `Dim`. It calls either
+ * `voronoi2D` or `voronoi3D` internally.
+ *
+ * @tparam Dim Dimensionality of the Voronoi tessellation. Must be either 2
+ * or 3.
+ * @param bbox A bounding box defined by two corner points. The array should
+ * contain two `Point<double, Dim>` values representing the corners of the
+ * bounding box.
+ * @param points A vector of `Point<double, Dim>` representing the coordinates
+ * of the points for which the Voronoi diagram is to be computed.
+ * @param cell_callback A function callback that is invoked for each generated
+ * Voronoi cell. The callback function takes two parameters: the generated
+ * `VoronoiCell<Dim>` and an integer representing the ID of the cell.
+ */
 template <int32_t Dim, typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
 void voronoi(const std::array<Point<double, Dim>, 2>& bbox,
              std::vector<Point<double, Dim>>& points,
-             const std::function<void(VoronoiCell<Dim>& cell,
-                                      int32_t id)>& cell_callback) {
+             const std::function<void(VoronoiCell<Dim>& cell, int32_t id)>&
+                 cell_callback) {
   if constexpr (Dim == 2) {
     voronoi2D(bbox, points, cell_callback);
   } else {

@@ -6,6 +6,8 @@
 // https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.html
 // https://github.com/scipy/scipy/tree/main/scipy/spatial/ckdtree/src
 
+// 2024-09-19, commit 431dcf3
+
 // Most notable differences:
 // - the space dimension is specified as a template parameter
 // - `_less`, `_greater` are removed from `ckdtreenode` to save space

@@ -194,9 +194,8 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
   static constexpr bool is_ppoly = PPoly;
-  std::pair<
-      VolumeIntegral3D<PPoly, real_t, index_t>,
-      LowerIntegral3D<PPoly, real_t, index_t>>
+  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
+            LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const Cell3D<real_t, index_t>& elem, index_t deg) const {
     return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
@@ -208,33 +207,31 @@ class QFreeTestOptioned3D : public testing::Test {
   using OptionedQuadratureFree3D = T;
 };
 
-using QuadratureFree3DInstances = ::testing::Types<
-    OperatorQuadratureFree3D<false, false>,
-    OperatorQuadratureFree3D<false, true>,
-    OperatorQuadratureFree3D<true, false>,
-    OperatorQuadratureFree3D<true, true>>;
+using QuadratureFree3DInstances =
+    ::testing::Types<OperatorQuadratureFree3D<false, false>,
+                     OperatorQuadratureFree3D<false, true>,
+                     OperatorQuadratureFree3D<true, false>,
+                     OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
 
 TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const Cell3D<real_t, index_t> cell(
-      {{0, 2, 4, 1},
-       {0, 3, 5, 2},
-       {0, 1, 6, 3},
-       {7, 5, 3, 6},
-       {7, 4, 2, 5},
-       {7, 6, 1, 4}},
-      {{1.0, 1.0, 1.0},
-       {2.0, 1.0, 1.0},
-       {1.0, 2.0, 1.0},
-       {1.0, 1.0, 2.0},
-       {2.0, 2.0, 1.0},
-       {1.0, 2.0, 2.0},
-       {2.0, 1.0, 2.0},
-       {2.0, 2.0, 2.0}}
-  );
+  const Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
+                                      {0, 3, 5, 2},
+                                      {0, 1, 6, 3},
+                                      {7, 5, 3, 6},
+                                      {7, 4, 2, 5},
+                                      {7, 6, 1, 4}},
+                                     {{1.0, 1.0, 1.0},
+                                      {2.0, 1.0, 1.0},
+                                      {1.0, 2.0, 1.0},
+                                      {1.0, 1.0, 2.0},
+                                      {2.0, 2.0, 1.0},
+                                      {1.0, 2.0, 2.0},
+                                      {2.0, 1.0, 2.0},
+                                      {2.0, 2.0, 2.0}});
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
@@ -297,8 +294,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
           {1.5, 1.5, 1.3},
           {2.5, 1.5, 1.3},
           {2.5, 0.5, 1.3},
-      }}
-  );
+      }});
 
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
@@ -324,25 +320,126 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        ASSERT_DOUBLE_EQ(
-            area_ints(i, j, k), (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz
-        );
+        ASSERT_DOUBLE_EQ(area_ints(i, j, k),
+                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
         // check the face integrals on the concave faces
         ASSERT_DOUBLE_EQ(
             edge_ints(i, j, k, 0),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k)
-        );
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k));
         ASSERT_DOUBLE_EQ(
             edge_ints(i, j, k, 1),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k)
-        );
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k));
       }
     }
   }
 }
 
-// TODO: add 3D test for polyhedron with face not aligned with axis
+namespace {
+// integral of x^i y^j in triangle contained in [-1, 1]^2
+std::vector<std::vector<mpq_class>> buildIntegrals2D(std::size_t deg) {
+  std::vector<std::vector<mpq_class>> I;
+  I.resize(deg + 1);
+  for (auto& i : I) {
+    i.resize(deg + 1);
+  }
+
+  I[0][0] = mpq_class(2, 1);
+
+  for (std::size_t i = 0; i < deg + 1; ++i) {
+    for (std::size_t j = 0; j < deg + 1; ++j) {
+      if (i == 0 && j == 0) {
+        continue;
+      }
+      // quadrature free rule: set origin x_F (-1, 1)
+      // volume integral
+      const mpq_class Ij = (j > 0) ? I[i][j - 1] : mpq_class(0);
+      const mpq_class Ii = (i > 0) ? I[i - 1][j] : mpq_class(0);
+      // boundary integral (only on bottom edge, others is zero due to distance
+      // from origin (-1, 1))
+      const mpq_class Ibdr =
+          vmath::pow1(j) *
+          (mpq_class(1, i + 1) + mpq_class(vmath::pow1(i), i + 1));
+      I[i][j] = mpq_class(1, i + j + 2) * (2 * Ibdr - i * Ii + j * Ij);
+    }
+  }
+  return I;
+}
+
+// integral of x^i y^j z^k in tetrahedron contained in [-1, 1]^3
+std::vector<std::vector<std::vector<mpq_class>>> buildIntegrals3D(
+    std::size_t deg) {
+  std::vector<std::vector<std::vector<mpq_class>>> I;
+  I.resize(deg + 1);
+  for (auto& i : I) {
+    i.resize(deg + 1, std::vector<mpq_class>(deg + 1, 0));
+  }
+
+  const auto I2D = buildIntegrals2D(deg);
+  I[0][0][0] = mpq_class(4, 3);
+  for (std::size_t i = 0; i < deg + 1; ++i) {
+    for (std::size_t j = 0; j < deg + 1; ++j) {
+      for (std::size_t k = 0; k < deg + 1; ++k) {
+        if (i == 0 && j == 0 && k == 0) {
+          continue;
+        }
+        // quadrature free rule: set origin x_F (-1, -1, 1)
+        // volume integrals
+        const mpq_class Ii = (i > 0) ? I[i - 1][j][k] : mpq_class(0);
+        const mpq_class Ij = (j > 0) ? I[i][j - 1][k] : mpq_class(0);
+        const mpq_class Ik = (k > 0) ? I[i][j][k - 1] : mpq_class(0);
+        // boundary integral, face
+        const mpq_class Ibdr = vmath::pow1(k) * I2D[i][j];
+        I[i][j][k] =
+            mpq_class(1, i + j + k + 3) * (2 * Ibdr - i * Ii - j * Ij + k * Ik);
+      }
+    }
+  }
+
+  return I;
+}
+}  // namespace
+
+TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
+  constexpr index_t max_deg = 8;
+
+  const Cell3D<real_t, index_t> cell(
+      {
+          {
+              {0, 2, 1},
+              {0, 1, 3},
+              {0, 3, 2},
+              {1, 2, 3},
+          },
+      },
+      {{
+          {-1.0, -1.0, -1.0},
+          {1.0, -1.0, -1.0},
+          {-1.0, 1.0, -1.0},
+          {-1.0, -1.0, 1.0},
+      }});
+
+  const auto I = buildIntegrals3D(max_deg);
+  const auto Iarea = buildIntegrals2D(max_deg);
+
+  using OptionedQuadratureFree3D =
+      typename TestFixture::OptionedQuadratureFree3D;
+  const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
+  const auto [vol_ints, area_ints] = quadratureFree3D_instance(cell, max_deg);
+  for (index_t i = 0; i < max_deg; ++i) {
+    for (index_t j = 0; j < max_deg; ++j) {
+      for (index_t k = 0; k < max_deg; ++k) {
+        if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg) {
+          continue;
+        }
+        ASSERT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
+        ASSERT_NEAR(area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(), 1e-15);
+        ASSERT_NEAR(area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(), 1e-15);
+        ASSERT_NEAR(area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(), 1e-15);
+      }
+    }
+  }
+}
 
 }  // namespace qfree
 }  // namespace vulpes
