@@ -23,10 +23,12 @@
 #ifndef VULPES_GEOMETRY_DISTANCE_HPP_
 #define VULPES_GEOMETRY_DISTANCE_HPP_
 
-#include <Eigen/Dense>
+#include <algorithm>
 #include <cassert>
 #include <cstdint>
 #include <random>
+
+#include <Eigen/Dense>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/voronoi.hpp"
@@ -83,8 +85,8 @@ class DistanceExpression {
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, Dim>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     static_cast<const Distance&>(*this)(point, distance_buffer);
   }
 
@@ -137,8 +139,8 @@ class RectangleDistance
    * @param corner_a lower left corner.
    * @param corner_b upper right corner.
    */
-  RectangleDistance(const Point<FloatType, 2>& corner_a,
-                    const Point<FloatType, 2>& corner_b)
+  RectangleDistance(
+      const Point<FloatType, 2>& corner_a, const Point<FloatType, 2>& corner_b)
       : m_corner_a(corner_a), m_corner_b(corner_b) {}
 
   /**
@@ -148,8 +150,8 @@ class RectangleDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, 2>& point, FloatType* distance_buffer) const {
     distance_buffer[0] = m_corner_a[0] - point[0];
     distance_buffer[1] = point[0] - m_corner_b[0];
     distance_buffer[2] = m_corner_a[1] - point[1];
@@ -213,8 +215,8 @@ class CircleDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, 2>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, 2>& point, FloatType* distance_buffer) const {
     const FloatType dx = point[0] - m_center[0];
     const FloatType dy = point[1] - m_center[1];
     distance_buffer[0] = std::sqrt(dx * dx + dy * dy) - m_radius;
@@ -271,8 +273,8 @@ class HexahedronDistance
    * @param corner_a smallest corner.
    * @param corner_b largest corner.
    */
-  HexahedronDistance(const Point<FloatType, 3>& corner_a,
-                     const Point<FloatType, 3>& corner_b)
+  HexahedronDistance(
+      const Point<FloatType, 3>& corner_a, const Point<FloatType, 3>& corner_b)
       : m_corner_a(corner_a), m_corner_b(corner_b) {}
 
   /**
@@ -282,8 +284,8 @@ class HexahedronDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, 3>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, 3>& point, FloatType* distance_buffer) const {
     distance_buffer[0] = m_corner_a[0] - point[0];
     distance_buffer[1] = point[0] - m_corner_b[0];
     distance_buffer[2] = m_corner_a[1] - point[1];
@@ -348,8 +350,8 @@ class SphereDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, 3>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, 3>& point, FloatType* distance_buffer) const {
     const FloatType dx = point[0] - m_center[0];
     const FloatType dy = point[1] - m_center[1];
     const FloatType dz = point[2] - m_center[2];
@@ -386,9 +388,10 @@ class SphereDistance
  * @tparam D2 The second distance function.
  */
 template <typename FloatType, int32_t Dim, typename D1, typename D2>
-class UnionDistance
-    : public DistanceExpression<FloatType, Dim,
-                                UnionDistance<FloatType, Dim, D1, D2>> {
+class UnionDistance : public DistanceExpression<
+                          FloatType,
+                          Dim,
+                          UnionDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
   /// otherwhise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
@@ -430,8 +433,8 @@ class UnionDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, Dim>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
     constexpr auto size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);
@@ -450,7 +453,8 @@ class UnionDistance
   std::array<Point<FloatType, Dim>, 2> bbox() const {
     const auto bbox_u = m_u.bbox();
     const auto bbox_v = m_v.bbox();
-    Point<FloatType, Dim> corner_low, corner_high;
+    Point<FloatType, Dim> corner_low;
+    Point<FloatType, Dim> corner_high;
     for (size_t d = 0; d < Dim; ++d) {
       corner_low[d] = std::min(bbox_u[0][d], bbox_v[0][d]);
       corner_high[d] = std::max(bbox_u[1][d], bbox_v[1][d]);
@@ -474,8 +478,8 @@ template <typename FloatType, int32_t Dim, typename D1, typename D2>
 UnionDistance<FloatType, Dim, D1, D2> operator|(
     const DistanceExpression<FloatType, Dim, D1>& u,
     const DistanceExpression<FloatType, Dim, D2>& v) {
-  return UnionDistance<FloatType, Dim, D1, D2>(*static_cast<const D1*>(&u),
-                                               *static_cast<const D2*>(&v));
+  return UnionDistance<FloatType, Dim, D1, D2>(
+      *static_cast<const D1*>(&u), *static_cast<const D2*>(&v));
 }
 
 /**
@@ -491,9 +495,10 @@ UnionDistance<FloatType, Dim, D1, D2> operator|(
  * @tparam D2 The second distance function.
  */
 template <typename FloatType, int32_t Dim, typename D1, typename D2>
-class IntersectDistance
-    : public DistanceExpression<FloatType, Dim,
-                                IntersectDistance<FloatType, Dim, D1, D2>> {
+class IntersectDistance : public DistanceExpression<
+                              FloatType,
+                              Dim,
+                              IntersectDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
   /// otherwhise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
@@ -539,8 +544,8 @@ class IntersectDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, Dim>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
     constexpr auto size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);
@@ -557,7 +562,8 @@ class IntersectDistance
   std::array<Point<FloatType, Dim>, 2> bbox() const {
     const auto bbox_u = m_u.bbox();
     const auto bbox_v = m_v.bbox();
-    Point<FloatType, Dim> corner_low, corner_high;
+    Point<FloatType, Dim> corner_low;
+    Point<FloatType, Dim> corner_high;
     for (size_t d = 0; d < Dim; ++d) {
       corner_low[d] = std::max(bbox_u[0][d], bbox_v[0][d]);
       corner_high[d] = std::min(bbox_u[1][d], bbox_v[1][d]);
@@ -582,8 +588,8 @@ template <typename FloatType, int32_t Dim, typename D1, typename D2>
 IntersectDistance<FloatType, Dim, D1, D2> operator&(
     const DistanceExpression<FloatType, Dim, D1>& u,
     const DistanceExpression<FloatType, Dim, D2>& v) {
-  return IntersectDistance<FloatType, Dim, D1, D2>(*static_cast<const D1*>(&u),
-                                                   *static_cast<const D2*>(&v));
+  return IntersectDistance<FloatType, Dim, D1, D2>(
+      *static_cast<const D1*>(&u), *static_cast<const D2*>(&v));
 }
 
 /**
@@ -600,9 +606,10 @@ IntersectDistance<FloatType, Dim, D1, D2> operator&(
  * @tparam D2 The second distance function.
  */
 template <typename FloatType, int32_t Dim, typename D1, typename D2>
-class DifferenceDistance
-    : public DistanceExpression<FloatType, Dim,
-                                DifferenceDistance<FloatType, Dim, D1, D2>> {
+class DifferenceDistance : public DistanceExpression<
+                               FloatType,
+                               Dim,
+                               DifferenceDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
   /// otherwhise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
@@ -649,8 +656,8 @@ class DifferenceDistance
    * @param distance_buffer The buffer where the computed distances will be
    * stored.
    */
-  void operator()(const Point<FloatType, Dim>& point,
-                  FloatType* distance_buffer) const {
+  void operator()(
+      const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
     constexpr auto size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);

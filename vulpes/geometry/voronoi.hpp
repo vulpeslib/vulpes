@@ -28,8 +28,9 @@
 #include <functional>
 #include <vector>
 
-#include "voro++.hh"
-#include "voro++_2d.hh"
+#include <voro++.hh>
+#include <voro++_2d.hh>
+
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -53,10 +54,11 @@ namespace geometry {
  * `voro::voronoicell_neighbor_2d` and an integer representing the ID of the
  * cell.
  */
-void voronoi2D(const std::array<Point<double, 2>, 2>& bbox,
-               const std::vector<Point<double, 2>>& points,
-               const std::function<void(voro::voronoicell_neighbor_2d& cell,
-                                        int32_t id)>& cell_callback);
+void voronoi2D(
+    const std::array<Point<double, 2>, 2>& bbox,
+    const std::vector<Point<double, 2>>& points,
+    const std::function<void(voro::voronoicell_neighbor_2d& cell, int32_t id)>&
+        cell_callback);
 
 /**
  * @brief Computes a 3D Voronoi tessellation for a given set of points within a
@@ -75,10 +77,11 @@ void voronoi2D(const std::array<Point<double, 2>, 2>& bbox,
  * Voronoi cell. The callback function takes two parameters: the generated
  * `voro::voronoicell_neighbor` and an integer representing the ID of the cell.
  */
-void voronoi3D(const std::array<Point<double, 3>, 2>& bbox,
-               const std::vector<Point<double, 3>>& points,
-               const std::function<void(voro::voronoicell_neighbor& cell,
-                                        int32_t id)>& cell_callback);
+void voronoi3D(
+    const std::array<Point<double, 3>, 2>& bbox,
+    const std::vector<Point<double, 3>>& points,
+    const std::function<void(voro::voronoicell_neighbor& cell, int32_t id)>&
+        cell_callback);
 
 /**
  * @brief Alias for the Voronoi cell type based on the dimensionality (2D or
@@ -93,8 +96,10 @@ void voronoi3D(const std::array<Point<double, 3>, 2>& bbox,
  * or 3.
  */
 template <int32_t Dim, typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-using VoronoiCell = std::conditional_t<Dim == 2, voro::voronoicell_neighbor_2d,
-                                       voro::voronoicell_neighbor>;
+using VoronoiCell = std::conditional_t<
+    Dim == 2,
+    voro::voronoicell_neighbor_2d,
+    voro::voronoicell_neighbor>;
 
 /**
  * @brief Computes a Voronoi tessellation in either 2D or 3D space.
@@ -115,10 +120,11 @@ using VoronoiCell = std::conditional_t<Dim == 2, voro::voronoicell_neighbor_2d,
  * `VoronoiCell<Dim>` and an integer representing the ID of the cell.
  */
 template <int32_t Dim, typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-void voronoi(const std::array<Point<double, Dim>, 2>& bbox,
-             std::vector<Point<double, Dim>>& points,
-             const std::function<void(VoronoiCell<Dim>& cell, int32_t id)>&
-                 cell_callback) {
+void voronoi(
+    const std::array<Point<double, Dim>, 2>& bbox,
+    std::vector<Point<double, Dim>>& points,
+    const std::function<void(VoronoiCell<Dim>& cell, int32_t id)>&
+        cell_callback) {
   if constexpr (Dim == 2) {
     voronoi2D(bbox, points, cell_callback);
   } else {

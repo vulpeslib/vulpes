@@ -68,8 +68,8 @@ class TriMatrix {
   explicit TriMatrix(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -88,8 +88,8 @@ class TriMatrix {
   explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(m_tri_size * tensor_size) {}
 
   /**
@@ -238,8 +238,9 @@ class TetraTensor {
   explicit TetraTensor(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -254,8 +255,9 @@ class TetraTensor {
   explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -282,8 +284,8 @@ class TetraTensor {
    * @return The element at position `(i, j, k, l)`.
    */
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k,
-                             IndexType l) const {
+  const DataType& operator()(
+      IndexType i, IndexType j, IndexType k, IndexType l) const {
     return m_data[ijkl(i, j, k, l)];
   }
 
@@ -335,9 +337,9 @@ class TetraTensor {
    */
   IndexType ijk(IndexType i, IndexType j, IndexType k) const {
     if constexpr (Triangular) {
-      const IndexType jk = j + k;
-      const IndexType ijk = i + jk;
-      return ijk * (ijk + 1) * (ijk + 2) / 6 + jk * (jk + 1) / 2 + k;
+      const IndexType j_k = j + k;
+      const IndexType i_j_k = i + j_k;
+      return i_j_k * (i_j_k + 1) * (i_j_k + 2) / 6 + j_k * (j_k + 1) / 2 + k;
     } else {
       return (k * m_tri_dim + i) * m_tri_dim + j;
     }

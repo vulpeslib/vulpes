@@ -35,5 +35,5 @@ template class TetraTensor<true, true, double, uint32_t>;
 template class TetraTensor<true, false, double, uint32_t>;
 template class TetraTensor<false, true, double, uint32_t>;
 template class TetraTensor<false, false, double, uint32_t>;
-}
-}
+}  // namespace datastructure
+}  // namespace vulpes

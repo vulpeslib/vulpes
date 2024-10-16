@@ -2041,8 +2041,7 @@ const QuadratureRule<double, 2>& getTriangleTabledQuadrature(std::size_t deg) {
                0.014312800953830741459725346431171736663},
           },
           20,
-      }
-  };
+      }};
   constexpr int num_rules = 20;
   static_assert(sizeof(rules) == sizeof(QuadratureRule<double, 2>) * num_rules);
   return rules[deg - 1];

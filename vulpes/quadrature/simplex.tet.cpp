@@ -29,8 +29,8 @@
 
 namespace vulpes {
 namespace qrule {
-const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(std::size_t deg
-) {
+const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(
+    std::size_t deg) {
   assert(deg > 0 && deg < 21 && "Tabled rule not available for this degree");
   static const QuadratureRule<double, 3> rules[] = {
       // Jaskowiec and Sukumar, degree 1

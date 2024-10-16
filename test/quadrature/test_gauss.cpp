@@ -185,8 +185,7 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
 
       ASSERT_TRUE(
           vmath::abs(mpf_class(exact_integral - integral)) <
-          vmath::epsilon(integral)
-      );
+          vmath::epsilon(integral));
     }
   }
 }
@@ -241,8 +240,7 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       }
       ASSERT_TRUE(
           vmath::abs(mpf_class(exact_integral - integral)) <
-          vmath::epsilon(integral)
-      );
+          vmath::epsilon(integral));
     }
   }
 }

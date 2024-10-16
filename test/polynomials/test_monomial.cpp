@@ -61,8 +61,7 @@ TEST(MonomialTest, IdxGen2D) {
       sum += monomial[j];
     }
     ASSERT_TRUE(
-        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1]
-    );
+        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1]);
     ASSERT_LE(sum * (sum + 1) / 2, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) / 2);
     old_monomial = monomial;
@@ -100,8 +99,7 @@ TEST(MonomialTest, IdxGen3D) {
     }
     ASSERT_TRUE(
         old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1] ||
-        old_monomial[2] != monomial[2]
-    );
+        old_monomial[2] != monomial[2]);
     ASSERT_LE(sum * (sum + 1) * (sum + 2) / 6, i);
     ASSERT_LT(i, (sum + 1) * (sum + 2) * (sum + 3) / 6);
     old_monomial = monomial;

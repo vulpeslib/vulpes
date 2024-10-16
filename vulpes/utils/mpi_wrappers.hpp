@@ -23,34 +23,38 @@
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
 #define VULPES_UTILS_MPI_WRAPPERS_HPP_
 
-#include <cassert>
-
 #include <mpi.h>
+
+#include <cassert>
 
 namespace vulpes {
 namespace mpi {
 class MpiHandle {
  public:
   /// Singleton creation with Mpi::init(argc, argv).
-  static void init(int &argc, char **&argv,
-                   int required = default_thread_required,
-                   int *provided = nullptr) {
+  static void init(
+      int& argc,
+      char**& argv,
+      int required = default_thread_required,
+      int* provided = nullptr) {
     init(&argc, &argv, required, provided);
   }
   /// Singleton creation with Mpi::init().
-  static void init(int *argc = nullptr, char ***argv = nullptr,
-                   int required = default_thread_required,
-                   int *provided = nullptr) {
+  static void init(
+      int* argc = nullptr,
+      char*** argv = nullptr,
+      int required = default_thread_required,
+      int* provided = nullptr) {
     assert(!isInitialized() && "MPI already initialized!");
     if (required == MPI_THREAD_SINGLE) {
-      int mpi_err = MPI_Init(argc, argv);
+      const int mpi_err = MPI_Init(argc, argv);
       assert(!mpi_err && "error in MPI_Init()!");
       if (provided) {
         *provided = MPI_THREAD_SINGLE;
       }
     } else {
       int mpi_provided;
-      int mpi_err = MPI_Init_thread(argc, argv, required, &mpi_provided);
+      const int mpi_err = MPI_Init_thread(argc, argv, required, &mpi_provided);
       assert(!mpi_err && "error in MPI_Init()!");
       if (provided) {
         *provided = mpi_provided;
@@ -69,13 +73,13 @@ class MpiHandle {
   /// Return true if MPI has been initialized.
   static bool isInitialized() {
     int mpi_is_initialized;
-    int mpi_err = MPI_Initialized(&mpi_is_initialized);
+    const int mpi_err = MPI_Initialized(&mpi_is_initialized);
     return (mpi_err == MPI_SUCCESS) && mpi_is_initialized;
   }
   /// Return true if MPI has been finalized.
   static bool isFinalized() {
     int mpi_is_finalized;
-    int mpi_err = MPI_Finalized(&mpi_is_finalized);
+    const int mpi_err = MPI_Finalized(&mpi_is_finalized);
     return (mpi_err == MPI_SUCCESS) && mpi_is_finalized;
   }
   /// Return the MPI rank in MPI_COMM_WORLD.
@@ -97,14 +101,14 @@ class MpiHandle {
 
  private:
   /// initialize the Mpi singleton.
-  static MpiHandle &Singleton() {
+  static MpiHandle& Singleton() {
     static MpiHandle mpi;
     return mpi;
   }
   /// finalize MPI.
   ~MpiHandle() { finalize(); }
   /// Prevent direct construction of objects of this class.
-  MpiHandle() {}
+  MpiHandle() = default;
 };
 
 }  // namespace mpi

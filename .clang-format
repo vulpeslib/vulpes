@@ -31,13 +31,17 @@
 Language: Cpp
 BasedOnStyle: Chromium
 
-AlignAfterOpenBracket: BlockIndent
+AlignAfterOpenBracket: AlwaysBreak
 AllowAllParametersOfDeclarationOnNextLine: true
 
 IncludeBlocks: Regroup
 IncludeCategories:
   - Regex:           '^<Eigen.*>'
-    Priority:        0
+    Priority:        4
+    SortPriority:    0
+    CaseSensitive:   true
+  - Regex:           '^<voro.*>'
+    Priority:        5
     SortPriority:    0
     CaseSensitive:   true
   - Regex:           '^<ext/.*\.h>'
@@ -52,8 +56,12 @@ IncludeCategories:
     Priority:        2
     SortPriority:    0
     CaseSensitive:   false
+  - Regex:           '".*"'
+    Priority:        999
+    SortPriority:    0
+    CaseSensitive:   false
   - Regex:           '.*'
-    Priority:        3
+    Priority:        9999
     SortPriority:    0
     CaseSensitive:   false
 

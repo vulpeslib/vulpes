@@ -23,6 +23,9 @@
 #ifndef VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 #define VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 
+#include <array>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace vulpes {
@@ -34,7 +37,7 @@ namespace datastructure {
  * whether certain data should be stored as a static constant or as a regular
  * member, depending on the template parameter.
  */
-namespace {
+namespace internal {
 template <class T, bool Static, T Default = T{}>
 struct StaticSelector {
   explicit StaticSelector(T value_) : value(value_) {}
@@ -43,10 +46,10 @@ struct StaticSelector {
 
 template <class T, T Default>
 struct StaticSelector<T, true, Default> {
-  explicit StaticSelector(T) {}
+  explicit StaticSelector(T /*unused*/) {}
   static constexpr T value = Default;
 };
-}  // namespace
+}  // namespace internal
 
 /**
  * @class CrsMap
@@ -59,8 +62,10 @@ struct StaticSelector<T, true, Default> {
  * `std::pair<IndexType, double>`, it models a CRS matrix. The row size can
  * either be fixed or dynamic based on the `RowSize` template argument.
  */
-template <typename DataType, typename IndexType,
-          IndexType RowSize = IndexType(-1)>
+template <
+    typename DataType,
+    typename IndexType,
+    IndexType RowSize = IndexType(-1)>
 class CrsMap {
  public:
   /**
@@ -75,10 +80,10 @@ class CrsMap {
    public:
     /// Alias for the reference type, depending on mutability.
     using reference_t =
-        typename std::conditional_t<Mutable, DataType &, const DataType &>;
+        typename std::conditional_t<Mutable, DataType&, const DataType&>;
     /// Alias for the pointer type, depending on mutability.
     using pointer_t =
-        typename std::conditional_t<Mutable, DataType *, const DataType *>;
+        typename std::conditional_t<Mutable, DataType*, const DataType*>;
 
     /// Iterator type for mutable/non-mutable rows.
     using iterator = pointer_t;
@@ -137,17 +142,19 @@ class CrsMap {
      * @return Number of elements in the row.
      */
     constexpr IndexType size() const {
-      if constexpr (RowSize == IndexType(-1))
+      if constexpr (RowSize == IndexType(-1)) {
         return m_size.value;
-      else
+      } else {
         return RowSize;
+      }
     }
 
    private:
     /// Pointer to the first element in the row.
     pointer_t const m_data;
     /// Size of the row (either dynamic or static depending if RowSize == -1)
-    StaticSelector<IndexType, RowSize != IndexType(-1), RowSize> m_size;
+    internal::StaticSelector<IndexType, RowSize != IndexType(-1), RowSize>
+        m_size;
   };
 
   using ConstRowView = RowView<false>;   ///< View for constant rows.
@@ -159,8 +166,8 @@ class CrsMap {
    * @param data Vector containing the data.
    * @param indices Vector containing the indices.
    */
-  explicit CrsMap(const std::vector<DataType> &data,
-                  const std::vector<IndexType> &indices)
+  explicit CrsMap(
+      const std::vector<DataType>& data, const std::vector<IndexType>& indices)
       : m_data(data), m_indices(indices) {}
 
   /**
@@ -182,8 +189,8 @@ class CrsMap {
    * vectors will be in a valid but unspecified state, as their contents will
    * have been moved into the CrsMap instance.
    */
-  explicit CrsMap(std::vector<DataType> &&data,
-                  std::vector<IndexType> &&indices)
+  explicit CrsMap(
+      std::vector<DataType>&& data, std::vector<IndexType>&& indices)
       : m_data(std::move(data)), m_indices(std::move(indices)) {}
 
   /// Default constructor.
@@ -200,8 +207,9 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return MutableRowView(&m_data[m_indices[row_idx]],
-                            m_indices[row_idx + 1] - m_indices[row_idx]);
+      return MutableRowView(
+          &m_data[m_indices[row_idx]],
+          m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return MutableRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -218,8 +226,9 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return ConstRowView(&m_data[m_indices[row_idx]],
-                          m_indices[row_idx + 1] - m_indices[row_idx]);
+      return ConstRowView(
+          &m_data[m_indices[row_idx]],
+          m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return ConstRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -252,7 +261,7 @@ class CrsMap {
    * @param col_idx The index of the column within the specified row.
    * @return Constant reference to the element at the specified row and column.
    */
-  const DataType &operator[](IndexType row_idx, IndexType col_idx) const {
+  const DataType& operator()(IndexType row_idx, IndexType col_idx) const {
     if constexpr (RowSize == IndexType(-1)) {
       return m_data[m_indices[row_idx] + col_idx];
     } else {
@@ -272,7 +281,7 @@ class CrsMap {
    * @param col_idx The index of the column within the specified row.
    * @return Mutable reference to the element at the specified row and column.
    */
-  DataType &operator[](IndexType row_idx, IndexType col_idx) {
+  DataType& operator()(IndexType row_idx, IndexType col_idx) {
     if constexpr (RowSize == IndexType(-1)) {
       return m_data[m_indices[row_idx] + col_idx];
     } else {
@@ -314,8 +323,8 @@ class CrsMap {
 template <typename T, std::size_t N>
 class SmallVector {
  public:
-  using iterator = T *;              ///< Iterator for mutable access.
-  using const_iterator = const T *;  ///< Iterator for constant access.
+  using iterator = T*;              ///< Iterator for mutable access.
+  using const_iterator = const T*;  ///< Iterator for constant access.
 
   /**
    * @brief Returns an iterator pointing to the beginning of the storage.
@@ -330,9 +339,8 @@ class SmallVector {
   iterator begin() {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data();
-    } else {
-      return std::get<DynamicStorage>(m_storage).data();
     }
+    return std::get<DynamicStorage>(m_storage).data();
   }
 
   /**
@@ -347,9 +355,8 @@ class SmallVector {
   iterator end() {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data() + m_size;
-    } else {
-      return std::get<DynamicStorage>(m_storage).data() + m_size;
     }
+    return std::get<DynamicStorage>(m_storage).data() + m_size;
   }
 
   /**
@@ -365,9 +372,8 @@ class SmallVector {
   const_iterator begin() const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data();
-    } else {
-      return std::get<DynamicStorage>(m_storage).data();
     }
+    return std::get<DynamicStorage>(m_storage).data();
   }
 
   /**
@@ -383,9 +389,8 @@ class SmallVector {
   const_iterator end() const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage).data() + m_size;
-    } else {
-      return std::get<DynamicStorage>(m_storage).data() + m_size;
     }
+    return std::get<DynamicStorage>(m_storage).data() + m_size;
   }
 
   /// Default constructor.
@@ -398,8 +403,9 @@ class SmallVector {
    */
   SmallVector(std::initializer_list<T> init_list) : m_size(init_list.size()) {
     if (m_size <= N) {
-      std::copy(init_list.begin(), init_list.end(),
-                std::get<StaticStorage>(m_storage).begin());
+      std::copy(
+          init_list.begin(), init_list.end(),
+          std::get<StaticStorage>(m_storage).begin());
     } else {
       m_storage = DynamicStorage(init_list);
     }
@@ -410,7 +416,7 @@ class SmallVector {
    *
    * @param value The value to be added.
    */
-  void push_back(const T &value) {
+  void push_back(const T& value) {
     if (m_size < N) {
       std::get<StaticStorage>(m_storage)[m_size] = value;
     } else {
@@ -435,12 +441,11 @@ class SmallVector {
    * @param index The index of the element to access.
    * @return Reference to the element.
    */
-  T &operator[](std::size_t index) {
+  T& operator[](std::size_t index) {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
-    } else {
-      return std::get<DynamicStorage>(m_storage)[index];
     }
+    return std::get<DynamicStorage>(m_storage)[index];
   }
 
   /**
@@ -449,12 +454,11 @@ class SmallVector {
    * @param index The index of the element to access.
    * @return Constant reference to the element.
    */
-  const T &operator[](std::size_t index) const {
+  const T& operator[](std::size_t index) const {
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
-    } else {
-      return std::get<DynamicStorage>(m_storage)[index];
     }
+    return std::get<DynamicStorage>(m_storage)[index];
   }
 
   /**
@@ -507,9 +511,10 @@ class CrsMapUncompressed {
    * @return const SmallVector<DataType, N>& A constant reference to the
    * `SmallVector` representing the row at the specified index.
    */
-  const SmallVector<DataType, N> &getRow(IndexType row_idx) const {
-    if (row_idx >= static_cast<IndexType>(m_data.size()))
+  const SmallVector<DataType, N>& getRow(IndexType row_idx) const {
+    if (row_idx >= static_cast<IndexType>(m_data.size())) {
       m_data.resize(row_idx + 1);
+    }
     return m_data[row_idx];
   }
 
@@ -524,9 +529,10 @@ class CrsMapUncompressed {
    * @return SmallVector<DataType, N>& A mutable reference to the `SmallVector`
    * representing the row at the specified index.
    */
-  SmallVector<DataType, N> &getRow(IndexType row_idx) {
-    if (row_idx >= static_cast<IndexType>(m_data.size()))
+  SmallVector<DataType, N>& getRow(IndexType row_idx) {
+    if (row_idx >= static_cast<IndexType>(m_data.size())) {
       m_data.resize(row_idx + 1);
+    }
     return m_data[row_idx];
   }
 
@@ -546,7 +552,9 @@ class CrsMapUncompressed {
     std::vector<IndexType> indices = {0};
     for (size_t i = 0; i < m_data.size(); ++i) {
       indices.push_back(indices.back() + m_data[i].size());
-      for (const auto &e : m_data[i]) data.push_back(e);
+      for (const auto& e : m_data[i]) {
+        data.push_back(e);
+      }
     }
     return CrsMap(std::move(data), std::move(indices));
   }
@@ -567,7 +575,7 @@ class CrsMapUncompressed {
    * @return const std::vector<SmallVector<DataType, N>>& A constant reference
    * to the data.
    */
-  const auto &data() const { return m_data; }
+  const auto& data() const { return m_data; }
 
   /**
    * @brief Access the underlying data storage as a mutable reference.
@@ -578,7 +586,7 @@ class CrsMapUncompressed {
    * @return std::vector<SmallVector<DataType, N>>& A mutable reference to the
    * data.
    */
-  auto &data() { return m_data; }
+  auto& data() { return m_data; }
 
  protected:
   /**

@@ -23,29 +23,29 @@
 #ifndef VULPES_UTILS_RANDOM_ADDITIVE_RECURRENCE_HPP_
 #define VULPES_UTILS_RANDOM_ADDITIVE_RECURRENCE_HPP_
 
+#include <array>
 #include <cassert>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
-#include <iomanip>
-#include <iostream>
-#include <random>
+#include <limits>
+#include <vector>
 
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace random {
 
-namespace {
+namespace internal {
 // solve x^(m+1) = x + 1 with newtons method
-double computePhiM(std::size_t m) {
+inline double computePhiM(std::size_t m) {
   double phi = 1.0;
   constexpr std::size_t iter_max = 30;
   for (std::size_t it = 0; it < iter_max; ++it) {
     const double phim = vmath::upow(phi, m);
-    const double dphi = (phi * (phim - 1) - 1) / ((m + 1) * phim - 1);
+    const double dphi =
+        (phi * (phim - 1) - 1) / (static_cast<double>(m + 1) * phim - 1);
     phi -= dphi;
     if (std::abs(dphi) < 2 * std::numeric_limits<double>::epsilon()) {
       break;
@@ -53,14 +53,14 @@ double computePhiM(std::size_t m) {
   }
   return phi;
 }
-}  // namespace
+}  // namespace internal
 
 template <std::size_t M>
-std::vector<std::array<double, M>> additiveRecurrence(std::size_t n0,
-                                                      std::size_t n1) {
+std::vector<std::array<double, M>> additiveRecurrence(
+    std::size_t n0, std::size_t n1) {
   std::array<double, M> phi_inv_Md;
   // if M is large this is not accurate since phi approaches 1
-  phi_inv_Md[0] = 1.0 / computePhiM(M);
+  phi_inv_Md[0] = 1.0 / internal::computePhiM(M);
   for (std::size_t m = 1; m < M; ++m) {
     phi_inv_Md[m] = phi_inv_Md[m - 1] * phi_inv_Md[0];
   }

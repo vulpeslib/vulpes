@@ -20,27 +20,13 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <gtest/gtest.h>
+#include "vulpes/utils/profiler.hpp"
 
-#include "vulpes/utils/random/additive_recurrence.hpp"
+#include <chrono>
+#include <cstddef>
+#include <string>
+#include <unordered_map>
 
-namespace vulpes {
-namespace random {
-TEST(SobolTest, Test) {
-  int n = 1000;
-  //const auto h_seq = hammersleySequence<2>(0, n, 1000 * n);
-  const auto r_seq = additiveRecurrence<2>(0, n);
-
-  // std::cout << "# " << n << " " << std::endl;
-  // for (int i = 0; i < n; ++i) {
-  //   std::cout << h_seq[i][0] << "," << h_seq[i][1] << "\n";
-  // }
-
-  std::cout << "# " << n << " " << std::endl;
-  for (int i = 0; i < n; ++i) {
-    std::cout << r_seq[i][0] << "," << r_seq[i][1] << "\n";
-  }
-}
-
-}  // namespace random
-}  // namespace vulpes
+std::unordered_map<std::string, std::size_t> Profiler::time_map = {};
+std::unordered_map<std::string, std::chrono::high_resolution_clock::time_point>
+    Profiler::start_times = {};

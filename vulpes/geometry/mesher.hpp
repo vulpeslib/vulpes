@@ -23,11 +23,16 @@
 #ifndef VULPES_GEOMETRY_MESHER_HPP_
 #define VULPES_GEOMETRY_MESHER_HPP_
 
-#include <Eigen/Dense>
 #include <cassert>
 #include <cstdint>
+#include <iostream>
+#include <limits>
 #include <random>
 #include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
 
 #include "vulpes/geometry/distance.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -54,23 +59,12 @@ struct PolyMesherParams {
 }  // namespace polymesher
 
 // Wrapper of voro++ and helper functions for polymesher
-namespace {
-template <typename FloatType>
-void print(const std::vector<Point<FloatType, 2>>& pts, std::string s = "") {
-  std::printf("# %ld %s\n", pts.size(), s.c_str());
-  for (const auto& pt : pts) std::printf("%f,%f\n", pt[0], pt[1]);
-}
-
-template <typename FloatType>
-void print(const std::vector<Point<FloatType, 3>>& pts, std::string s = "") {
-  std::printf("# %ld %s\n", pts.size(), s.c_str());
-  for (const auto& pt : pts) std::printf("%f,%f,%f\n", pt[0], pt[1], pt[2]);
-}
-
+namespace internal {
 template <int32_t Dim>
 std::pair<double, double> updateVoronoiCentroid(
     const std::array<Point<double, Dim>, 2>& bbox,
-    std::vector<Point<double, Dim>>& points, int32_t n_inside_seeds) {
+    std::vector<Point<double, Dim>>& points,
+    int32_t n_inside_seeds) {
   double err = 0.0;
   double total_area = 0.0;
 
@@ -96,11 +90,13 @@ std::pair<double, double> updateVoronoiCentroid(
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 Point<FloatType, Dim> computeGradient(
     const Point<FloatType, Dim> x,
-    const DistanceExpression<double, Dim, D>& distanceFunction, IndexType idx,
+    const DistanceExpression<double, Dim, D>& distanceFunction,
+    IndexType idx,
     FloatType finite_difference_h) {
   Point<FloatType, Dim> gradient;
   for (size_t d = 0; d < Dim; ++d) {
-    Point<double, Dim> x_plus = x, x_minus = x;
+    Point<double, Dim> x_plus = x;
+    Point<double, Dim> x_minus = x;
     x_plus[d] += finite_difference_h;
     x_minus[d] -= finite_difference_h;
     // TODO: trunc computations of distance at j-th index
@@ -168,8 +164,8 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
             }
 
             if (!collision_found) {
-              vertices.emplace_back(vertices_buffer[2 * vid],
-                                    vertices_buffer[2 * vid + 1]);
+              vertices.emplace_back(
+                  vertices_buffer[2 * vid], vertices_buffer[2 * vid + 1]);
               vertices_idxs.getRow(id).push_back(vertices.size() - 1);
             }
           }
@@ -200,8 +196,8 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
     const auto dist = computeDistance(points[id], distanceFunction).back();
 
     if (dist <= 0.0) {
-      cell.vertices(points[id][0], points[id][1], points[id][2],
-                    vertices_buffer);
+      cell.vertices(
+          points[id][0], points[id][1], points[id][2], vertices_buffer);
       assert(vertices_buffer.size() % 3 == 0);
       cell.neighbors(neighs_buffer);
       // for each vertex of this cell
@@ -234,9 +230,9 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
         }
 
         if (!collision_found) {
-          vertices.emplace_back(vertices_buffer[3 * vid],
-                                vertices_buffer[3 * vid + 1],
-                                vertices_buffer[3 * vid + 2]);
+          vertices.emplace_back(
+              vertices_buffer[3 * vid], vertices_buffer[3 * vid + 1],
+              vertices_buffer[3 * vid + 2]);
           vertices_idxs.getRow(id).push_back(vertices.size() - 1);
         }
       }
@@ -271,21 +267,25 @@ void polyMesherAdjustFixedPoints(
     const std::vector<Point<FloatType, Dim>>& fixed_pts,
     const std::vector<IndexType>& near_boundary_idxs,
     std::vector<Point<FloatType, Dim>>& seed_pts) {
-  if (fixed_pts.empty()) return;
+  if (fixed_pts.empty()) {
+    return;
+  }
 
   for (const auto& fix_pt : fixed_pts) {
     // find the 2 * dim (TODO: or 2 + Dim?) closest points to `fix_pt`
     std::array<std::pair<IndexType, FloatType>, 2 * Dim> closest_seeds;
-    for (size_t d = 0; d < closest_seeds.size(); ++d)
+    for (size_t d = 0; d < closest_seeds.size(); ++d) {
       closest_seeds[d] = {-1, std::numeric_limits<FloatType>::max()};
+    }
     // TODO: here we could be much faster with a data stucture like a kdtree
     // however this should have complexity sqrt(n_seeds) which is reasonable
     for (const IndexType idx : near_boundary_idxs) {
       const FloatType dist = (seed_pts[idx] - fix_pt).norm();
-      auto max_it = std::max_element(closest_seeds.begin(), closest_seeds.end(),
-                                     [](const auto& lhs, const auto& rhs) {
-                                       return lhs.second < rhs.second;
-                                     });
+      auto max_it = std::max_element(
+          closest_seeds.begin(), closest_seeds.end(),
+          [](const auto& lhs, const auto& rhs) {
+            return lhs.second < rhs.second;
+          });
       if (dist < max_it->second) {
         max_it->second = dist;
         max_it->first = idx;
@@ -293,10 +293,11 @@ void polyMesherAdjustFixedPoints(
     }
 
     // TODO: is this needed? we could move the points on any circumference
-    std::sort(closest_seeds.begin(), closest_seeds.end(),
-              [](const auto& lhs, const auto& rhs) {
-                return lhs.second < rhs.second;
-              });
+    std::sort(
+        closest_seeds.begin(), closest_seeds.end(),
+        [](const auto& lhs, const auto& rhs) {
+          return lhs.second < rhs.second;
+        });
 
     if (closest_seeds.back().first == -1) {
       std::cout << "WARNING: could not find enough points near the fixed point "
@@ -310,9 +311,11 @@ void polyMesherAdjustFixedPoints(
             normal * (1.0 - closest_seeds[0].second / closest_seeds[i].second);
         // we are moving the points on the circle centered in `fix_pt`, check
         // the distance from center is always the same
-        assert(std::abs((fix_pt - seed_pts[closest_seeds[i].first]).norm() -
-                        (fix_pt - seed_pts[closest_seeds[0].first]).norm()) <
-               2 * std::numeric_limits<FloatType>::epsilon());
+        assert(
+            std::abs(
+                (fix_pt - seed_pts[closest_seeds[i].first]).norm() -
+                (fix_pt - seed_pts[closest_seeds[0].first]).norm()) <
+            2 * std::numeric_limits<FloatType>::epsilon());
       }
     }
   }
@@ -321,7 +324,8 @@ void polyMesherAdjustFixedPoints(
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 std::vector<IndexType> polyMesherReflect(
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
-    FloatType alpha, const polymesher::PolyMesherParams<FloatType>& params,
+    FloatType alpha,
+    const polymesher::PolyMesherParams<FloatType>& params,
     std::vector<Point<FloatType, Dim>>& seed_pts) {
   std::vector<IndexType> near_boundary_idxs;
 
@@ -344,9 +348,9 @@ std::vector<IndexType> polyMesherReflect(
         if (d_seed_j_abs < alpha) {
           // compute reflection with finite difference
           // R(x) = x - 2d(x)\nabla d(x)
-          const Point<FloatType, Dim> gradient =
-              computeGradient(seed_pt_i, distanceFunction, (IndexType)j,
-                              params.finite_difference_h);
+          const Point<FloatType, Dim> gradient = computeGradient(
+              seed_pt_i, distanceFunction, (IndexType)j,
+              params.finite_difference_h);
           const Point<FloatType, Dim> rflc_pt =
               seed_pts[i] - 2.0 * d_seed_j * gradient;
           const auto pt_d = computeDistance(rflc_pt, distanceFunction);
@@ -364,9 +368,8 @@ std::vector<IndexType> polyMesherReflect(
   }
 
   if (reflected_with_success < near_boundary) {
-    std::printf(
-        "WARNING: could not insert some reflections, succeeded: %ld / %ld\n",
-        reflected_with_success, near_boundary);
+    std::cout << "WARNING: could not insert some reflections, succeeded: "
+              << reflected_with_success << " / " << near_boundary << std::endl;
   }
 
   return near_boundary_idxs;
@@ -374,7 +377,8 @@ std::vector<IndexType> polyMesherReflect(
 
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 void polyMesherClipToBoundary(
-    Mesh2D<FloatType, IndexType>& mesh, FloatType alpha,
+    Mesh2D<FloatType, IndexType>& mesh,
+    FloatType alpha,
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     const polymesher::PolyMesherParams<FloatType>& params) {
   size_t possible_clipping = 0;
@@ -403,16 +407,18 @@ void polyMesherClipToBoundary(
 }
 
 template <typename FloatType, typename IndexType>
-FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
-                                     IndexType cell_id,
-                                     const std::array<IndexType, 2>& edge) {
+FloatType polyMesherComputeEdgeAngle(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType cell_id,
+    const std::array<IndexType, 2>& edge) {
   if (cell_id == -1) {
     return std::numeric_limits<FloatType>::max();
   }
   const auto vtx_ids = mesh.getCellToVtxMap().getRow(cell_id);
   const auto& pts = mesh.getVertexes();
 
-  FloatType meanvy = 0.0, meanvx = 0.0;
+  FloatType meanvy = 0.0;
+  FloatType meanvx = 0.0;
   for (const auto& vid : vtx_ids) {
     meanvx += pts[vid][0];
     meanvy += pts[vid][1];
@@ -426,8 +432,7 @@ FloatType polyMesherComputeEdgeAngle(const Mesh2D<FloatType, IndexType>& mesh,
       std::atan2(pts[edge[0]][1] - meanvy, pts[edge[0]][0] - meanvx);
 
   // numerical stability
-  constexpr auto min_angle =
-      std::sqrt(std::numeric_limits<FloatType>::epsilon());
+  constexpr auto min_angle = 1e-8;
   angle += min_angle;
   angle = std::fmod(angle + pi2, pi2);
   assert((angle >= 0) && (angle <= vmath::pi<FloatType>()));
@@ -493,8 +498,8 @@ void polyMesherCollapseEdges(
       // check which vertex is closest to the boundary and we keep it
       // for point inside the domain which we keep does not matter
       // but near the boundary this allows to better approximate the border
-      const auto v1_id = mesh.getFacetToVtxMap()[edge_id, 0];
-      const auto v2_id = mesh.getFacetToVtxMap()[edge_id, 1];
+      const IndexType v1_id = mesh.getFacetToVtxMap()(edge_id, 0);
+      const IndexType v2_id = mesh.getFacetToVtxMap()(edge_id, 1);
       const auto& pt1 = mesh.getVertexes()[v1_id];
       const auto& pt2 = mesh.getVertexes()[v2_id];
       const auto d1 = computeDistance(pt1, distanceFunction).back();
@@ -524,8 +529,9 @@ void polyMesherCollapseEdges(
   constexpr IndexType mask = IndexType(1)
                              << IndexType(sizeof(IndexType) * 8 - 1);
   // remove points
-  std::sort(vtxs_to_remove.begin(), vtxs_to_remove.end(),
-            [](const auto& lhs, const auto& rhs) { return lhs[0] < rhs[0]; });
+  std::sort(
+      vtxs_to_remove.begin(), vtxs_to_remove.end(),
+      [](const auto& lhs, const auto& rhs) { return lhs[0] < rhs[0]; });
   // dummy to avoid `j` problem in the merge
   vtxs_to_remove.push_back({-1, -1});
   std::vector<Point<FloatType, 2>> new_vxts;
@@ -544,8 +550,8 @@ void polyMesherCollapseEdges(
     vtx_old_new_table.push_back(new_vxts.size());
     new_vxts.push_back(mesh.getVertexes()[i]);
   }
-  assert(new_vxts.size() ==
-         mesh.getVertexes().size() - vtxs_to_remove.size() + 1);
+  assert(
+      new_vxts.size() == mesh.getVertexes().size() - vtxs_to_remove.size() + 1);
 
   // recompute cell to vtx map removing -1 from `new_cell_to_vtx`
   std::vector<IndexType> crs_indexes = {0};
@@ -566,29 +572,39 @@ void polyMesherCollapseEdges(
     crs_indexes.push_back(crs_data.size());
   }
 
-  mesh = Mesh2D(new_vxts, datastructure::CrsMap<IndexType, IndexType>(
-                              crs_data, crs_indexes));
+  mesh = Mesh2D(
+      new_vxts,
+      datastructure::CrsMap<IndexType, IndexType>(crs_data, crs_indexes));
 }
 
-}  // namespace
+}  // namespace internal
 
 namespace polymesher {
 
-enum RandomEngine { Pseudo, AdditiveRecurrence };
+enum RandomEngine : std::uint8_t { Pseudo, AdditiveRecurrence };
 
-template <typename FloatType, typename IndexType, IndexType Dim, typename D,
-          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-std::conditional_t<Dim == 2, Mesh2D<FloatType, IndexType>,
-                   Mesh3D<FloatType, IndexType>>
-mesh(const DistanceExpression<FloatType, Dim, D>& distanceFunction,
-     size_t n_elems, const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
-     const PolyMesherParams<FloatType>& params = {}, size_t seed = 0) {
+template <
+    typename FloatType,
+    typename IndexType,
+    IndexType Dim,
+    typename D,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+std::conditional_t<
+    Dim == 2,
+    Mesh2D<FloatType, IndexType>,
+    Mesh3D<FloatType, IndexType>>
+mesh(
+    const DistanceExpression<FloatType, Dim, D>& distanceFunction,
+    size_t n_elems,
+    const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
+    const PolyMesherParams<FloatType>& params = {},
+    size_t seed = 0) {
   const auto bbox = distanceFunction.bbox();
 
   std::mt19937 gen(seed);
   std::uniform_real_distribution<FloatType> dis(0.0, 1.0);
 
-  RandomEngine engine_type = RandomEngine::AdditiveRecurrence;
+  const RandomEngine engine_type = RandomEngine::AdditiveRecurrence;
   const auto gen_random_pt = [&](size_t iter) {
     std::array<FloatType, Dim> pt;
     switch (engine_type) {
@@ -621,20 +637,29 @@ mesh(const DistanceExpression<FloatType, Dim, D>& distanceFunction,
         bbox[0].array() + random_pt.array() * (bbox[1] - bbox[0]).array();
     // accept if internal
     const auto distance = computeDistance(pt, distanceFunction);
-    if (distance.back() < 0) seed_pts[found++] = pt;
+    if (distance.back() < 0) {
+      seed_pts[found++] = pt;
+    }
   }
 
   return mesh(seed_pts, distanceFunction, fixed_pts, params);
 }
 
-template <typename FloatType, typename IndexType, IndexType Dim, typename D,
-          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-std::conditional_t<Dim == 2, Mesh2D<FloatType, IndexType>,
-                   Mesh3D<FloatType, IndexType>>
-mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
-     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
-     const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
-     const PolyMesherParams<FloatType>& params = {}) {
+template <
+    typename FloatType,
+    typename IndexType,
+    IndexType Dim,
+    typename D,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+std::conditional_t<
+    Dim == 2,
+    Mesh2D<FloatType, IndexType>,
+    Mesh3D<FloatType, IndexType>>
+mesh(
+    const std::vector<Point<FloatType, Dim>>& seed_pts,
+    const DistanceExpression<FloatType, Dim, D>& distanceFunction,
+    const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
+    const PolyMesherParams<FloatType>& params = {}) {
   const auto bbox = distanceFunction.bbox();
   // increase the bounding box of the half size of the box in each direction
   // the final size is thus two times the original
@@ -650,9 +675,10 @@ mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
     // average relaxed width of an element
     const FloatType alpha =
         params.area_relax * std::pow(area / n_elems, 1.0 / Dim);
-    const auto near_boundary_idxs =
-        polyMesherReflect(distanceFunction, alpha, params, center_pts);
-    polyMesherAdjustFixedPoints(fixed_pts, near_boundary_idxs, center_pts);
+    const auto near_boundary_idxs = internal::polyMesherReflect(
+        distanceFunction, alpha, params, center_pts);
+    internal::polyMesherAdjustFixedPoints(
+        fixed_pts, near_boundary_idxs, center_pts);
 
     // we break the loop before updating the centroid since we are
     // re-computing the voronoi, and this task needs updated fixed points
@@ -661,8 +687,8 @@ mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
       break;
     }
 
-    std::tie(err, area) =
-        updateVoronoiCentroid<Dim>(extended_bbox, center_pts, n_elems);
+    std::tie(err, area) = internal::updateVoronoiCentroid<Dim>(
+        extended_bbox, center_pts, n_elems);
 
     // Select only the cells inside the domain
     std::vector<Point<FloatType, Dim>> new_center_pts;
@@ -678,18 +704,18 @@ mesh(const std::vector<Point<FloatType, Dim>>& seed_pts,
 
   // Increase mesh quality by collapsing and clipping
   if constexpr (Dim == 2) {
-    auto mesh =
-        computeVoronoiMesh2D(extended_bbox, center_pts, distanceFunction);
-    polyMesherCollapseEdges<FloatType, IndexType>(mesh, distanceFunction,
-                                                  params.collapse_edge_toll);
+    auto mesh = internal::computeVoronoiMesh2D(
+        extended_bbox, center_pts, distanceFunction);
+    internal::polyMesherCollapseEdges<FloatType, IndexType>(
+        mesh, distanceFunction, params.collapse_edge_toll);
     const auto alpha = std::pow(area / center_pts.size(), 1.0 / Dim);
     // TODO: do this before collapse to remove possible degenerate edges
-    polyMesherClipToBoundary<FloatType, IndexType, Dim>(
+    internal::polyMesherClipToBoundary<FloatType, IndexType, Dim>(
         mesh, alpha, distanceFunction, params);
     return mesh;
   } else if constexpr (Dim == 3) {
-    auto mesh =
-        computeVoronoiMesh3D(extended_bbox, center_pts, distanceFunction);
+    auto mesh = internal::computeVoronoiMesh3D(
+        extended_bbox, center_pts, distanceFunction);
     return mesh;
   }
 }

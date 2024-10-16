@@ -38,8 +38,7 @@ namespace vulpes {
 namespace qrule {
 
 QuadratureRule1Dmp gmpGaussLegendreQuadrature(
-    std::size_t n, std::size_t precision
-) {
+    std::size_t n, std::size_t precision) {
   assert(n > 0 && "Gauss-Legendre quadrature requires at least 1 points");
   mpf_set_default_prec(precision);
   if (n == 1) {
@@ -66,8 +65,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
     // initial approximation, we use doubles since it is only a starting point
     mpf_class point = std::cos(
         vmath::pi<double>() * (static_cast<double>(i) + 0.75) /
-        (static_cast<double>(n) + 0.5)
-    );
+        (static_cast<double>(n) + 0.5));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
     const auto max_iter = precision / 4;
@@ -88,8 +86,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
         std::cerr << "WARNING: reached max iterations" << std::endl;
         assert(
             false &&
-            "Newton's method did not converge for Gauss-Legendre quadrature"
-        );
+            "Newton's method did not converge for Gauss-Legendre quadrature");
       }
     }
     // set the quadrature point and its symmetric in [-1, 1]
@@ -112,8 +109,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
 }
 
 QuadratureRule1Dmp gmpGaussLobattoQuadrature(
-    std::size_t n, std::size_t precision
-) {
+    std::size_t n, std::size_t precision) {
   assert(n > 1 && "Gauss-Lobatto quadrature requires at least 2 points");
   mpf_set_default_prec(precision);
   if (n == 2) {
@@ -135,8 +131,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
     legendre_polynomials.push_back(poly.to<mpf_class>());
     legendre_polynomials_der.push_back(poly.derivative().to<mpf_class>());
     legendre_polynomials_der2.push_back(
-        poly.derivative().derivative().to<mpf_class>()
-    );
+        poly.derivative().derivative().to<mpf_class>());
   }
 
   // compute rule
@@ -155,8 +150,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
     // initial approximation, we use doubles since it is only a starting
     mpf_class point = std::cos(
         vmath::pi<double>() * (4.0 * static_cast<double>(i) + 1.0) /
-        (4.0 * (static_cast<double>(n) - 1.0) + 1.0)
-    );
+        (4.0 * (static_cast<double>(n) - 1.0) + 1.0));
     // the precision of mpf_class is variable, thus computed at runtime
     // maximum number of Newton's iterations
     const std::size_t max_iter = precision / 4;
@@ -179,8 +173,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
         std::cerr << "WARNING: reached max iterations" << std::endl;
         assert(
             false &&
-            "Newton's method did not converge for Gauss-Lobatto quadrature"
-        );
+            "Newton's method did not converge for Gauss-Lobatto quadrature");
       }
     }
     // set the quadrature point and its symmetric in [-1, 1]

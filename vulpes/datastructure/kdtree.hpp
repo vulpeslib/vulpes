@@ -23,14 +23,21 @@
 #ifndef VULPES_DATASTRUCTURE_KDTREE_HPP_
 #define VULPES_DATASTRUCTURE_KDTREE_HPP_
 
-#include <Eigen/Core>
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstdint>
 #include <limits>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Core>
 
 #include "vulpes/datastructure/ckdtree/ckdtree_decl.hpp"
 
 namespace vulpes {
 namespace datastructure {
-
 /**
  * @brief KDTree is a data structure for efficiently querying nearest neighbors
  * and performing spatial searches in a k-dimensional space.
@@ -44,7 +51,7 @@ namespace datastructure {
  * represents an axis-aligned hyperrectangle. Each node specifies an axis and
  * splits the set of points based on whether their coordinate along that axis is
  * greater than or less than a particular value. During construction, the axis
- * and splitting point are chosen by the “sliding midpoint” rule, which ensures
+ * and splitting point are chosen by the "sliding midpoint" rule, which ensures
  * that the cells do not all become long and thin. The tree can be queried for
  * the r closest neighbors of any given point (optionally returning only those
  * within some maximum distance of the point). It can also be queried, with a
@@ -66,13 +73,16 @@ class KDTree {
    *
    * @param data A vector of k-dimensional data points.
    */
-  explicit KDTree(const std::vector<std::array<double, Dim>> &data)
-      : m_indices(data.size()) {
+  explicit KDTree(const std::vector<std::array<double, Dim>>& data)
+      : m_indices(data.size()),
+        m_raw_data(m_data.data()),
+        m_raw_data_size(m_data.size()) {
     std::iota(m_indices.begin(), m_indices.end(), 0);
-    for (const auto &pt : data)
-      for (double v : pt) m_data.push_back(v);
-    m_raw_data = m_data.data();
-    m_raw_data_size = m_data.size();
+    for (const auto& pt : data) {
+      for (double v : pt) {
+        m_data.push_back(v);
+      }
+    }
   }
 
   /**
@@ -85,10 +95,10 @@ class KDTree {
    * @param data A pointer to the raw data array.
    * @param size The number of doubles in the data array.
    */
-  explicit KDTree(const double *data, int64_t size) : m_indices(size / Dim) {
+  explicit KDTree(const double* data, int64_t size)
+      : m_indices(size / Dim), m_raw_data(data), m_raw_data_size(size) {
+    assert(size % Dim == 0);
     std::iota(m_indices.begin(), m_indices.end(), 0);
-    m_raw_data = data;
-    m_raw_data_size = size;
   }
 
   /**
@@ -102,11 +112,10 @@ class KDTree {
    * @param size The indices of the points.
    *
    */
-  explicit KDTree(const double *data, const std::vector<int64_t> &indices)
-      : m_indices(indices) {
-    m_raw_data = data;
-    m_raw_data_size = m_indices.size() * Dim;
-  }
+  explicit KDTree(const double* data, const std::vector<int64_t>& indices)
+      : m_indices(indices),
+        m_raw_data(data),
+        m_raw_data_size(m_indices.size() * Dim) {}
 
   /**
    * @brief Builds the KDTree.
@@ -145,8 +154,11 @@ class KDTree {
    * robust against degenerated input data and gives faster queries at the
    * expense of longer build time.
    */
-  void build(const std::array<double, 2 * Dim> &boxsize, int64_t leafsize,
-             bool median, bool compact) {
+  void build(
+      const std::array<double, 2 * Dim>& boxsize,
+      int64_t leafsize,
+      bool median,
+      bool compact) {
     m_leafsize = leafsize;
     m_boxsize = boxsize;
     m_tree.raw_boxsize_data = m_boxsize.data();
@@ -174,7 +186,10 @@ class KDTree {
    */
   template <double PNorm, bool Periodic = false>
   std::pair<Eigen::MatrixXd, Eigen::Matrix<int64_t, -1, -1>> queryKnn(
-      const double *points, int64_t n_points, int64_t k, double eps = 0,
+      const double* points,
+      int64_t n_points,
+      int64_t k,
+      double eps = 0,
       double distance_upper_bound = std::numeric_limits<double>::max()) const {
     // each column is a point
     Eigen::MatrixXd distances(k, n_points);
@@ -208,11 +223,12 @@ class KDTree {
    */
   template <double PNorm, bool Periodic = false>
   std::pair<Eigen::MatrixXd, Eigen::Matrix<int64_t, -1, -1>> queryKnn(
-      const std::vector<std::array<double, Dim>> &points, int64_t k,
+      const std::vector<std::array<double, Dim>>& points,
+      int64_t k,
       double eps = 0,
       double distance_upper_bound = std::numeric_limits<double>::max()) const {
-    return queryKnn<PNorm, Periodic>(&points[0][0], points.size(), k, eps,
-                                     distance_upper_bound);
+    return queryKnn<PNorm, Periodic>(
+        &points[0][0], points.size(), k, eps, distance_upper_bound);
   }
   /**
    * @brief Queries the KDTree for all points within a given radius of a set of
@@ -234,8 +250,11 @@ class KDTree {
    */
   template <double PNorm, bool Periodic = false>
   std::vector<std::vector<scipy::ckdtree_intp_t>> queryBall(
-      const double *points, const double *radiuses, int64_t n_queries,
-      double eps = 0.0, bool return_length = false,
+      const double* points,
+      const double* radiuses,
+      int64_t n_queries,
+      double eps = 0.0,
+      bool return_length = false,
       bool sort_output = true) const {
     std::vector<std::vector<scipy::ckdtree_intp_t>> results(n_queries);
     scipy::query_ball_point<Dim, PNorm, Periodic>(
@@ -262,9 +281,11 @@ class KDTree {
    */
   template <double PNorm, bool Periodic = false>
   std::vector<std::vector<scipy::ckdtree_intp_t>> queryBall(
-      const std::vector<std::array<double, Dim>> &points,
-      const std::vector<double> &radiuses, double eps = 0.0,
-      bool return_length = false, bool sort_output = true) const {
+      const std::vector<std::array<double, Dim>>& points,
+      const std::vector<double>& radiuses,
+      double eps = 0.0,
+      bool return_length = false,
+      bool sort_output = true) const {
     assert(points.size() == radiuses.size());
     std::vector<std::vector<scipy::ckdtree_intp_t>> results(points.size());
     scipy::query_ball_point<Dim, PNorm, Periodic>(
@@ -287,8 +308,8 @@ class KDTree {
    * radius.
    */
   template <double PNorm, bool Periodic = false>
-  std::vector<scipy::ordered_pair> queryPairs(double r,
-                                              double eps = 0.0) const {
+  std::vector<scipy::ordered_pair> queryPairs(
+      double r, double eps = 0.0) const {
     std::vector<scipy::ordered_pair> result;
     scipy::query_pairs<Dim, PNorm, Periodic>(&m_tree, r, eps, &result);
     return result;
@@ -311,10 +332,10 @@ class KDTree {
    */
   template <double PNorm, bool Periodic = false>
   std::vector<std::vector<scipy::ckdtree_intp_t>> queryBallTree(
-      const KDTree<Dim> &other, double r, double eps = 0.0) const {
+      const KDTree<Dim>& other, double r, double eps = 0.0) const {
     std::vector<std::vector<scipy::ckdtree_intp_t>> result(m_tree.n);
-    scipy::query_ball_tree<Dim, PNorm, Periodic>(&m_tree, &other.m_tree, r, eps,
-                                                 result.data());
+    scipy::query_ball_tree<Dim, PNorm, Periodic>(
+        &m_tree, &other.m_tree, r, eps, result.data());
     return result;
   }
 
@@ -331,7 +352,8 @@ class KDTree {
    * usage.
    */
   void buildRun(bool median, bool compact) {
-    double maxs[Dim], mins[Dim];
+    double maxs[Dim];
+    double mins[Dim];
 
     m_tree.raw_data = m_raw_data;
     m_tree.tree_buffer = &m_tree_buffer;
@@ -340,8 +362,9 @@ class KDTree {
     m_tree.raw_maxes = maxs;
     m_tree.raw_mins = mins;
     m_tree.raw_indices = m_indices.data();
-    scipy::build_ckdtree(&m_tree, 0, m_tree.n, m_tree.raw_maxes,
-                         m_tree.raw_mins, median, compact);
+    scipy::build_ckdtree(
+        &m_tree, 0, m_tree.n, m_tree.raw_maxes, m_tree.raw_mins, median,
+        compact);
     m_tree.ctree = m_tree_buffer.data();
 
     compututeBounds();
@@ -362,14 +385,16 @@ class KDTree {
    * @param root Pointer to the root node of the KDTree.
    * @param node Pointer to the current node being processed.
    */
-  void postInitTraverse(scipy::ckdtreenode *root, scipy::ckdtreenode *node) {
+  void postInitTraverse(scipy::ckdtreenode* root, scipy::ckdtreenode* node) {
     if (node->split_dim == -1) {
       node->less = nullptr;
       node->greater = nullptr;
     } else {
+      // NOLINTBEGIN(cppcoreguidelines-pro-type-reinterpret-cast)
       node->less = root + reinterpret_cast<scipy::ckdtree_intp_t>(node->less);
       node->greater =
           root + reinterpret_cast<scipy::ckdtree_intp_t>(node->greater);
+      // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
       postInitTraverse(root, node->less);
       postInitTraverse(root, node->greater);
     }
@@ -398,7 +423,7 @@ class KDTree {
   }
 
   // The maximum number of points allowed in a leaf node.
-  int64_t m_leafsize;
+  int64_t m_leafsize = 16;
   // Buffer for storing the tree nodes.
   std::vector<scipy::ckdtreenode> m_tree_buffer;
   // Internal storage of the data points, is empty if we do not own the data.
@@ -406,7 +431,7 @@ class KDTree {
   // Indices of the data points.
   std::vector<int64_t> m_indices;
   // Pointer to raw data array (external or internal).
-  const double *m_raw_data = nullptr;
+  const double* m_raw_data = nullptr;
   // The size of the raw data array (number of doubles).
   int64_t m_raw_data_size;
 

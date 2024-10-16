@@ -1,38 +1,60 @@
-#pragma once
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
 
-#include <unordered_map>
-#include <string>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_UTILS_PROFILER_HPP_
+#define VULPES_UTILS_PROFILER_HPP_
+
 #include <chrono>
+#include <cstddef>
 #include <iostream>
-
-static std::unordered_map<std::string, long long> time_map;
-static std::unordered_map<std::string,
-                          std::chrono::high_resolution_clock::time_point>
-    start_times;
+#include <string>
+#include <unordered_map>
 
 class Profiler {
  public:
 #ifndef NPROFILE
   // Static method to start profiling a block of code
   static void start(const std::string& label) {
-    start_times[label] = std::chrono::high_resolution_clock::now();
+    Profiler::start_times[label] = std::chrono::high_resolution_clock::now();
   }
 
   // Static method to stop profiling and record the elapsed time
   static void stop(const std::string& label) {
-    auto end_time = std::chrono::high_resolution_clock::now();
-    auto start_time = start_times[label];
-    long long duration = std::chrono::duration_cast<std::chrono::nanoseconds>(
-                             end_time - start_time)
-                             .count();
-    time_map[label] += duration;  // Accumulate the duration for the label
+    const auto end_time = std::chrono::high_resolution_clock::now();
+    const auto start_time = Profiler::start_times[label];
+    const std::size_t duration =
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            end_time - start_time)
+            .count();
+    Profiler::time_map[label] +=
+        duration;  // Accumulate the duration for the label
   }
 
   // Static method to print the accumulated times for all labels
   static void print() {
     std::cout << "Profiler results (in milliseconds):\n";
-    for (const auto& entry : time_map) {
-      std::cout << "Label: " << entry.first << ", Time: " << entry.second / 1e6
+    for (const auto& entry : Profiler::time_map) {
+      std::cout << "Label: " << entry.first
+                << ", Time: " << static_cast<double>(entry.second) / 1e6
                 << " ms\n";
     }
   }
@@ -43,4 +65,10 @@ class Profiler {
   static void stop(const std::string&) {}
   static void print() {}
 #endif
+
+  using time_point = std::chrono::high_resolution_clock::time_point;
+  static std::unordered_map<std::string, std::size_t> time_map;
+  static std::unordered_map<std::string, time_point> start_times;
 };
+
+#endif  // VULPES_UTILS_PROFILER_HPP_

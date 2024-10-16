@@ -22,6 +22,8 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
@@ -32,10 +34,10 @@ TEST(GeometryTest, Mesh2D_OutputVTK) {
   datastructure::CrsMapUncompressed<int32_t, int32_t> cell_vertices;
   cell_vertices.getRow(0) = {0, 2, 4, 5, 3, 1};
   cell_vertices.getRow(1) = {4, 6, 8, 9, 7, 5};
-  std::vector<Mesh2D<double, int32_t>::SelfPoint> vertices = {
+  const std::vector<Mesh2D<double, int32_t>::SelfPoint> vertices = {
       {0, 2}, {0, 5}, {3, 0}, {3, 7},  {6, 2},
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
-  Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
+  const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
   mesh.outputVTU("test.vtk");
 }
 }  // namespace geometry

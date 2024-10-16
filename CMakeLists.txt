@@ -127,7 +127,7 @@ file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
 add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
 target_include_directories(
   ${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS}
-  ${VTK_INCLUDE_DIRS})
+                               ${VTK_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET}
   gtest

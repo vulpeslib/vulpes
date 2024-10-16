@@ -23,11 +23,12 @@
 #ifndef VULPES_GEOMETRY_MESH_QUALITY_HPP_
 #define VULPES_GEOMETRY_MESH_QUALITY_HPP_
 
-#include <Eigen/Dense>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+
+#include <Eigen/Dense>
 
 #include "vulpes/geometry/mesh.hpp"
 
@@ -71,8 +72,12 @@ Statistics<FloatType> calculateStatistics(std::vector<FloatType> data) {
   // Calculate mean, min, and max in one pass
   for (const FloatType& value : data) {
     sum += value;
-    if (value < stats.min) stats.min = value;
-    if (value > stats.max) stats.max = value;
+    if (value < stats.min) {
+      stats.min = value;
+    }
+    if (value > stats.max) {
+      stats.max = value;
+    }
   }
 
   stats.mean = sum / data.size();
@@ -101,10 +106,11 @@ Statistics<FloatType> calculateStatistics(std::vector<FloatType> data) {
 
 template <typename FloatType>
 struct MeshQuality {
-  explicit MeshQuality(const std::vector<FloatType>& cell_facet_discrepancy,
-                       const std::vector<FloatType>& facet_measure,
-                       const std::vector<FloatType>& volume_measure,
-                       const std::vector<FloatType>& centroid_distance_ratio)
+  explicit MeshQuality(
+      const std::vector<FloatType>& cell_facet_discrepancy,
+      const std::vector<FloatType>& facet_measure,
+      const std::vector<FloatType>& volume_measure,
+      const std::vector<FloatType>& centroid_distance_ratio)
       : cell_facet_discrepancy_stats(
             calculateStatistics(cell_facet_discrepancy)),
         facet_measure_stats(calculateStatistics(facet_measure)),
@@ -119,8 +125,8 @@ struct MeshQuality {
 };
 
 template <typename FloatType>
-std::ostream& operator<<(std::ostream& os,
-                         const MeshQuality<FloatType>& stats) {
+std::ostream& operator<<(
+    std::ostream& os, const MeshQuality<FloatType>& stats) {
   os << "Facets discrepancy (in cell):\n";
   os << stats.cell_facet_discrepancy_stats;
   os << "------------------------------------\n";

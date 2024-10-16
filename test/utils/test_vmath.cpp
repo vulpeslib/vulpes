@@ -55,9 +55,8 @@ TEST(VMathTest, PiTest) {
       mpf_class(
           "3."
           "14159265358979323846264338327950288419716939937510582097494459230781"
-          "64062862089986280348253421170679821480865132823066470938446095505822"
-      )
-  );
+          "6406286208998628034825342117067982148086513282306647093844609550582"
+          "2"));
 }
 
 TEST(VMathTest, EpsTest) {
@@ -66,8 +65,7 @@ TEST(VMathTest, EpsTest) {
   mpf_set_default_prec(256);
   EXPECT_TRUE(
       abs(epsilon<mpf_class>() - mpf_class("1e-64")) <  // NOLINT
-      mpf_class("1e-128")
-  );
+      mpf_class("1e-128"));
 }
 
 TEST(VMathTest, PrecisionTest) {

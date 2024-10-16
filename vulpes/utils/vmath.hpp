@@ -203,8 +203,7 @@ constexpr T pi() {
         "60518707211349999998372978049951059731732816096318595024459455346908"
         "30264252230825334468503526193118817101000313783875288658753320838142"
         "06171776691473035982534904287554687311595628638823537875937519577818"
-        "57780532171226806613001927876611195909216420198938095257201065485863"
-    );
+        "57780532171226806613001927876611195909216420198938095257201065485863");
   }
 }
 
@@ -284,8 +283,9 @@ inline V to(const U& src) {
     return static_cast<V>(src);
   } else if constexpr (is_gnump<V>::value) {
     return V(src);
-  } else if constexpr (is_gnump<U>::value && std::is_floating_point_v<V> &&
-                       sizeof(V) <= sizeof(double)) {
+  } else if constexpr (
+      is_gnump<U>::value && std::is_floating_point_v<V> &&
+      sizeof(V) <= sizeof(double)) {
     return static_cast<V>(src.get_d());
   } else {
     // dependence on typename is needed to have a well-formed expression

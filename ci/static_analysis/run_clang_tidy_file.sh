@@ -27,6 +27,6 @@ filenamein="$1"
 basedir="$2"
 builddir="$3"
 
-echo "Running clang ridy for $filenamein"
+echo "Running clang tidy for $filenamein"
 clang-tidy-18 --config-file=$basedir/.clang-tidy \
     -p $builddir --use-color $filenamein -extra-arg=-std=c++20

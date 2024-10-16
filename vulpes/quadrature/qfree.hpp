@@ -23,9 +23,6 @@
 #ifndef VULPES_QUADRATURE_QFREE_HPP_
 #define VULPES_QUADRATURE_QFREE_HPP_
 
-#include <Eigen/Core>
-#include <Eigen/Dense>
-
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -33,12 +30,14 @@
 #include <iterator>
 #include <set>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
-#include "vulpes/utils/vmath.hpp"
+#include <Eigen/Core>
+#include <Eigen/Dense>
+
 #include "vulpes/datastructure/tensor.hpp"
+#include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace qfree {
@@ -53,10 +52,12 @@ struct Cell2D {
 };
 
 template <bool PPoly, typename FloatType, typename IndexType>
-using AreaIntegral2D = datastructure::TriMatrix<PPoly, false, FloatType, IndexType>;
+using AreaIntegral2D =
+    datastructure::TriMatrix<PPoly, false, FloatType, IndexType>;
 
 template <bool PPoly, typename FloatType, typename IndexType>
-using EdgeIntegral2D = datastructure::TriMatrix<PPoly, true, FloatType, IndexType>;
+using EdgeIntegral2D =
+    datastructure::TriMatrix<PPoly, true, FloatType, IndexType>;
 
 /**
  * @brief Computes the 2D area and edge integrals over a polygonal cell without
@@ -183,8 +184,7 @@ template <typename FloatType, typename IndexType>
 struct Cell3D {
   Cell3D(
       const std::vector<std::vector<IndexType>>& faces_,
-      const std::vector<std::array<FloatType, 3>>& coords_
-  )
+      const std::vector<std::array<FloatType, 3>>& coords_)
       : faces(faces_) {
     // to eigen
     for (const auto& coo : coords_) {
@@ -244,8 +244,7 @@ struct Cell3D {
       }
 
       const size_t idx = std::distance(
-          table.cbegin(), std::max_element(table.cbegin(), table.cend())
-      );
+          table.cbegin(), std::max_element(table.cbegin(), table.cend()));
       assert(idx < table.size());
       for (size_t fi = 0; fi < faces.size(); ++fi) {
         if (std::find(faces[fi].cbegin(), faces[fi].cend(), idx) !=
@@ -268,12 +267,11 @@ struct Cell3D {
                   : std::array<IndexType, 2>{face[i1], face[i]};
           const auto edge_idx = std::distance(
               edges.cbegin(),
-              std::lower_bound(edges.cbegin(), edges.cend(), edge)
-          );
+              std::lower_bound(edges.cbegin(), edges.cend(), edge));
 
           if (std::find(
-                  edges_to_compute.cbegin(), edges_to_compute.cend(), edge_idx
-              ) == edges_to_compute.cend()) {
+                  edges_to_compute.cbegin(), edges_to_compute.cend(),
+                  edge_idx) == edges_to_compute.cend()) {
             edges_to_compute.push_back(edge_idx);
           }
         }
@@ -303,7 +301,8 @@ template <bool PPoly, typename FloatType, typename IndexType>
 using VolumeIntegral3D =
     datastructure::TetraTensor<false, false, FloatType, IndexType>;
 template <bool PPoly, typename FloatType, typename IndexType>
-using LowerIntegral3D = datastructure::TetraTensor<false, true, FloatType, IndexType>;
+using LowerIntegral3D =
+    datastructure::TetraTensor<false, true, FloatType, IndexType>;
 
 /**
  * @brief Computes the volume and lower-dimensional integrals over a 3D element

@@ -42,23 +42,26 @@ class TriMatrixTest : public TriMatrix<Triangular, Tensor, data_t, index_t> {
   index_t ijk_(index_t i, index_t j, index_t k) const {
     return this->ijk(i, j, k);
   }
-  const auto &data() const { return this->m_data; }
+  const auto& data() const { return this->m_data; }
 };
 
 TEST(DatastuctureTest, TriMatrixTriangularTensor) {
   constexpr index_t tri_size = 3;
   constexpr index_t tensor_size = 4;
-  TriMatrixTest<true, true> tri_matrix(tri_size, tensor_size);
+  const TriMatrixTest<true, true> tri_matrix(tri_size, tensor_size);
 
   // check default initialization
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_EQ(tri_matrix.data()[i], data_t());
+  }
 
   // check range
   std::unordered_set<index_t> flat_indices;
   for (index_t i = 0; i < tri_size; ++i) {
     for (index_t j = 0; j < tri_size; ++j) {
-      if (i + j >= tri_size) continue;
+      if (i + j >= tri_size) {
+        continue;
+      }
       for (index_t k = 0; k < tensor_size; ++k) {
         const index_t flat_idx = tri_matrix.ijk_(i, j, k);
         ASSERT_LT(flat_idx, tri_matrix.data().size());
@@ -70,18 +73,20 @@ TEST(DatastuctureTest, TriMatrixTriangularTensor) {
   }
 
   // memory is coalescent
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 TEST(DatastuctureTest, TriMatrixSquareTensor) {
   constexpr index_t tri_size = 3;
   constexpr index_t tensor_size = 4;
-  TriMatrixTest<false, true> tri_matrix(tri_size, tensor_size);
+  const TriMatrixTest<false, true> tri_matrix(tri_size, tensor_size);
 
   // check default initialization
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_EQ(tri_matrix.data()[i], data_t());
+  }
 
   // check range
   std::unordered_set<index_t> flat_indices;
@@ -98,23 +103,27 @@ TEST(DatastuctureTest, TriMatrixSquareTensor) {
   }
 
   // memory is coalescent
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 TEST(DatastuctureTest, TriMatrixTriangularFlat) {
   constexpr index_t tri_size = 3;
-  TriMatrixTest<true, false> tri_matrix(tri_size);
+  const TriMatrixTest<true, false> tri_matrix(tri_size);
 
   // check default initialization
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_EQ(tri_matrix.data()[i], data_t());
+  }
 
   // check range
   std::unordered_set<index_t> flat_indices;
   for (index_t i = 0; i < tri_size; ++i) {
     for (index_t j = 0; j < tri_size; ++j) {
-      if (i + j >= tri_size) continue;
+      if (i + j >= tri_size) {
+        continue;
+      }
       const index_t flat_idx = tri_matrix.ij_(i, j);
       ASSERT_LT(flat_idx, tri_matrix.data().size());
       const auto it = flat_indices.find(flat_idx);
@@ -131,11 +140,12 @@ TEST(DatastuctureTest, TriMatrixTriangularFlat) {
 
 TEST(DatastuctureTest, TriMatrixSquareFlat) {
   constexpr index_t tri_size = 3;
-  TriMatrixTest<false, false> tri_matrix(tri_size);
+  const TriMatrixTest<false, false> tri_matrix(tri_size);
 
   // check default initialization
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_EQ(tri_matrix.data()[i], data_t());
+  }
 
   // check range
   std::unordered_set<index_t> flat_indices;
@@ -150,15 +160,17 @@ TEST(DatastuctureTest, TriMatrixSquareFlat) {
   }
 
   // memory is coalescent
-  for (index_t i = 0; i < tri_matrix.data().size(); ++i)
+  for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 //////////////////////////////////////////////////////////////////////////////
 
 // Expose protected methods of TetraTensor to test
 template <bool Triangular, bool Tensor>
-class TetraTensorTest : public TetraTensor<Triangular, Tensor, data_t, index_t> {
+class TetraTensorTest
+    : public TetraTensor<Triangular, Tensor, data_t, index_t> {
  public:
   using TetraTensor<Triangular, Tensor, data_t, index_t>::TetraTensor;
   index_t ijk_(index_t i, index_t j, index_t k) const {
@@ -167,25 +179,27 @@ class TetraTensorTest : public TetraTensor<Triangular, Tensor, data_t, index_t> 
   index_t ijkl_(index_t i, index_t j, index_t k, index_t l) const {
     return this->ijkl(i, j, k, l);
   }
-  const auto &data() const { return this->m_data; }
+  const auto& data() const { return this->m_data; }
 };
-
 
 TEST(DatastuctureTest, TetraTensorTriangularTensor) {
   constexpr index_t tri_size = 3;
   constexpr index_t tensor_size = 4;
-  TetraTensorTest<true, true> tetra_tensor(tri_size, tensor_size);
+  const TetraTensorTest<true, true> tetra_tensor(tri_size, tensor_size);
 
   // Check default initialization
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_EQ(tetra_tensor.data()[i], data_t());
+  }
 
   // Check range and ensure unique flat indices
   std::unordered_set<index_t> flat_indices;
   for (index_t i = 0; i < tri_size; ++i) {
     for (index_t j = 0; j < tri_size; ++j) {
       for (index_t k = 0; k < tri_size; ++k) {
-        if (i + j + k >= tri_size) continue;
+        if (i + j + k >= tri_size) {
+          continue;
+        }
         for (index_t l = 0; l < tensor_size; ++l) {
           const index_t flat_idx = tetra_tensor.ijkl_(i, j, k, l);
           ASSERT_LT(flat_idx, tetra_tensor.data().size());
@@ -198,18 +212,20 @@ TEST(DatastuctureTest, TetraTensorTriangularTensor) {
   }
 
   // Check memory coalescence
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 TEST(DatastuctureTest, TetraTensorSquareTensor) {
   constexpr index_t tri_size = 3;
   constexpr index_t tensor_size = 4;
-  TetraTensorTest<false, true> tetra_tensor(tri_size, tensor_size);
+  const TetraTensorTest<false, true> tetra_tensor(tri_size, tensor_size);
 
   // Check default initialization
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_EQ(tetra_tensor.data()[i], data_t());
+  }
 
   // Check range and ensure unique flat indices
   std::unordered_set<index_t> flat_indices;
@@ -228,24 +244,28 @@ TEST(DatastuctureTest, TetraTensorSquareTensor) {
   }
 
   // Check memory coalescence
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 TEST(DatastuctureTest, TetraTensorTriangularFlat) {
   constexpr index_t tri_size = 3;
-  TetraTensorTest<true, false> tetra_tensor(tri_size);
+  const TetraTensorTest<true, false> tetra_tensor(tri_size);
 
   // Check default initialization
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_EQ(tetra_tensor.data()[i], data_t());
+  }
 
   // Check range and ensure unique flat indices
   std::unordered_set<index_t> flat_indices;
   for (index_t i = 0; i < tri_size; ++i) {
     for (index_t j = 0; j < tri_size; ++j) {
       for (index_t k = 0; k < tri_size; ++k) {
-        if (i + j + k >= tri_size) continue;
+        if (i + j + k >= tri_size) {
+          continue;
+        }
         const index_t flat_idx = tetra_tensor.ijk_(i, j, k);
         ASSERT_LT(flat_idx, tetra_tensor.data().size());
         const auto it = flat_indices.find(flat_idx);
@@ -256,17 +276,19 @@ TEST(DatastuctureTest, TetraTensorTriangularFlat) {
   }
 
   // Check memory coalescence
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 TEST(DatastuctureTest, TetraTensorSquareFlat) {
   constexpr index_t tri_size = 3;
-  TetraTensorTest<false, false> tetra_tensor(tri_size);
+  const TetraTensorTest<false, false> tetra_tensor(tri_size);
 
   // Check default initialization
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_EQ(tetra_tensor.data()[i], data_t());
+  }
 
   // Check range and ensure unique flat indices
   std::unordered_set<index_t> flat_indices;
@@ -283,12 +305,12 @@ TEST(DatastuctureTest, TetraTensorSquareFlat) {
   }
 
   // Check memory coalescence
-  for (index_t i = 0; i < tetra_tensor.data().size(); ++i)
+  for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
     ASSERT_TRUE(flat_indices.contains(i));
+  }
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
 
 }  // namespace datastructure
 }  // namespace vulpes

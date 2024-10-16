@@ -22,7 +22,11 @@
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cstdint>
+#include <vector>
+
+#include <Eigen/Dense>
 
 #include "vulpes/datastructure/kdtree.hpp"
 
@@ -321,7 +325,7 @@ const std::vector<std::array<double, 3>> data2 = {
     {0.24488947942009942, 0.2164572609442098, 0.16604782452124567},
     {0.9227566102253654, 0.2940766623831661, 0.45309424544887844},
     {0.4939578339872235, 0.7781715954502542, 0.8442349615530241}};
- 
+
 const std::vector<std::vector<scipy::ckdtree_intp_t>> ball_tree_points_ex = {
     {11, 26, 65, 77},
     {3, 24, 62, 79},
@@ -439,9 +443,9 @@ TEST(DatastuctureTest, KDTreeQueryKnn) {
   Eigen::Matrix<int64_t, -1, -1> idxs_ex(k, x_to_find.size());
   idxs_ex << 76, 66, 20, 97, 68, 37, 25, 68, 33, 20, 90, 19, 5, 8, 18, 75, 78,
       71, 50, 5;
-  for (int64_t leafsize : {1, 2, 4, 8, 16}) {
-    for (bool median : {true, false}) {
-      for (bool compact : {true, false}) {
+  for (const int64_t leafsize : {1, 2, 4, 8, 16}) {
+    for (const bool median : {true, false}) {
+      for (const bool compact : {true, false}) {
         KDTree<3> tree(data);
         tree.build(leafsize, median, compact);
         const auto [dist, idxs] = tree.queryKnn<2.0>(x_to_find, k);
@@ -471,15 +475,15 @@ TEST(DatastuctureTest, KDTreeSparseBuffer) {
   std::vector<std::array<double, 3>> sparse_data;
   std::vector<int64_t> indices;
   for (size_t i = 0; i < data.size(); ++i) {
-    indices.push_back(i);
+    indices.push_back(static_cast<int64_t>(i));
     sparse_data.push_back(data[i]);
     sparse_data.push_back({NAN, NAN, NAN});
   }
 
-  for (int64_t leafsize : {1, 2, 4, 8, 16}) {
-    for (bool median : {true, false}) {
-      for (bool compact : {true, false}) {
-        KDTree<3> tree(&data[0][0], indices);
+  for (const int64_t leafsize : {1, 2, 4, 8, 16}) {
+    for (const bool median : {true, false}) {
+      for (const bool compact : {true, false}) {
+        KDTree<3> tree(data[0].data(), indices);
         tree.build(leafsize, median, compact);
         const auto [dist, idxs] = tree.queryKnn<2.0>(x_to_find, k);
         ASSERT_EQ(idxs, idxs_ex);
@@ -490,14 +494,15 @@ TEST(DatastuctureTest, KDTreeSparseBuffer) {
 }
 
 TEST(DatastuctureTest, KDTreeQueryBall) {
-  for (int64_t leafsize : {1, 2, 4, 8, 16}) {
-    for (bool median : {true, false}) {
-      for (bool compact : {true, false}) {
+  for (const int64_t leafsize : {1, 2, 4, 8, 16}) {
+    for (const bool median : {true, false}) {
+      for (const bool compact : {true, false}) {
         KDTree<3> tree(data);
         tree.build(leafsize, median, compact);
         // test query ball point
-        const auto idxs = tree.queryBall<2.0>(&x_to_query[0][0],
-                                              radiuses.data(), radiuses.size());
+        const auto idxs = tree.queryBall<2.0>(
+            x_to_query[0].data(), radiuses.data(),
+            static_cast<int64_t>(radiuses.size()));
         ASSERT_EQ(idxs, idxs_ex);
       }
     }

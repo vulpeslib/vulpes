@@ -165,8 +165,7 @@ class Polynomial {
   void primitive_(const T& ordinate = T(0), const T& target_value = T(0)) {
     static_assert(
         !std::is_integral_v<T>,
-        "Primitive is not well defined for integral polynomial types"
-    );
+        "Primitive is not well defined for integral polynomial types");
     m_coefficients.push_back(m_coefficients.back() / m_coefficients.size());
     for (std::size_t i = m_coefficients.size() - 2; i > 0; --i) {
       m_coefficients[i] = m_coefficients[i - 1] / T(i);
@@ -285,8 +284,7 @@ class Polynomial {
    */
   Polynomial<T>& operator*=(const Polynomial<T>& other) {
     std::vector<T> result(
-        m_coefficients.size() + other.m_coefficients.size() - 1, T(0)
-    );
+        m_coefficients.size() + other.m_coefficients.size() - 1, T(0));
 
     for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       for (std::size_t j = 0; j < other.m_coefficients.size(); ++j) {
@@ -324,8 +322,7 @@ class Polynomial {
   Polynomial<T>& operator/=(const T& scalar) {
     static_assert(
         !std::is_integral_v<T>,
-        "Division is not well defined for integral polynomial types"
-    );
+        "Division is not well defined for integral polynomial types");
     for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] /= scalar;
     }
@@ -346,12 +343,10 @@ class Polynomial {
   static void divide(
       const Polynomial<T>& divisor,
       Polynomial<T>& quotient,
-      Polynomial<T>& remainder
-  ) {
+      Polynomial<T>& remainder) {
     static_assert(
         !std::is_integral_v<T>,
-        "Division is not well defined for integral polynomial types"
-    );
+        "Division is not well defined for integral polynomial types");
     assert(divisor.m_coefficients.size() > 0);
 
     while (remainder.degree() >= divisor.degree() &&

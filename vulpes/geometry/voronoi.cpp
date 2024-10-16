@@ -28,23 +28,30 @@
 #include <functional>
 #include <vector>
 
-#include "voro++.hh"
-#include "voro++_2d.hh"
+#include <Eigen/Dense>
+
+#include <voro++.hh>
+#include <voro++_2d.hh>
+
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
 namespace geometry {
 
-void voronoi2D(const std::array<Point<double, 2>, 2>& bbox,
-               const std::vector<Point<double, 2>>& points,
-               const std::function<void(voro::voronoicell_neighbor_2d& cell,
-                                        int32_t id)>& cell_callback) {
+// clang-tidy is analyzing also voro++, to stop spurious error we lint nothing
+// NOLINTBEGIN
+
+void voronoi2D(
+    const std::array<Point<double, 2>, 2>& bbox,
+    const std::vector<Point<double, 2>>& points,
+    const std::function<void(voro::voronoicell_neighbor_2d& cell, int32_t id)>&
+        cell_callback) {
   constexpr int32_t particles_per_block = 16;
-  const int32_t n =
-      std::round(std::sqrt((double)points.size() / particles_per_block));
-  voro::container_2d voro_container(bbox[0][0], bbox[1][0], bbox[0][1],
-                                    bbox[1][1], n, n, false, false,
-                                    particles_per_block);
+  const int32_t n = std::round(
+      std::sqrt(static_cast<double>(points.size()) / particles_per_block));
+  voro::container_2d voro_container(
+      bbox[0][0], bbox[1][0], bbox[0][1], bbox[1][1], n, n, false, false,
+      particles_per_block);
 
   for (size_t i = 0; i < points.size(); i++) {
     voro_container.put(i, points[i][0], points[i][1]);
@@ -53,25 +60,26 @@ void voronoi2D(const std::array<Point<double, 2>, 2>& bbox,
   voro::c_loop_all_2d vl(voro_container);
   voro::voronoicell_neighbor_2d cell;
   if (vl.start()) {
-    do
+    do {
       if (voro_container.compute_cell(cell, vl)) {
         const int32_t id = voro_container.id[vl.ij][vl.q];
         cell_callback(cell, id);
       }
-    while (vl.inc());
+    } while (vl.inc());
   }
 }
 
-void voronoi3D(const std::array<Point<double, 3>, 2>& bbox,
-               const std::vector<Point<double, 3>>& points,
-               const std::function<void(voro::voronoicell_neighbor& cell,
-                                        int32_t id)>& cell_callback) {
+void voronoi3D(
+    const std::array<Point<double, 3>, 2>& bbox,
+    const std::vector<Point<double, 3>>& points,
+    const std::function<void(voro::voronoicell_neighbor& cell, int32_t id)>&
+        cell_callback) {
   constexpr int32_t particles_per_block = 8;
-  const int32_t n =
-      std::round(std::cbrt((double)points.size() / particles_per_block));
-  voro::container voro_container(bbox[0][0], bbox[1][0], bbox[0][1], bbox[1][1],
-                                 bbox[0][2], bbox[1][2], n, n, n, false, false,
-                                 false, particles_per_block);
+  const int32_t n = std::round(
+      std::cbrt(static_cast<double>(points.size()) / particles_per_block));
+  voro::container voro_container(
+      bbox[0][0], bbox[1][0], bbox[0][1], bbox[1][1], bbox[0][2], bbox[1][2], n,
+      n, n, false, false, false, particles_per_block);
 
   for (size_t i = 0; i < points.size(); i++) {
     voro_container.put(i, points[i][0], points[i][1], points[i][2]);
@@ -80,14 +88,16 @@ void voronoi3D(const std::array<Point<double, 3>, 2>& bbox,
   voro::c_loop_all vl(voro_container);
   voro::voronoicell_neighbor cell;
   if (vl.start()) {
-    do
+    do {
       if (voro_container.compute_cell(cell, vl)) {
         const int32_t id = voro_container.id[vl.ijk][vl.q];
         cell_callback(cell, id);
       }
-    while (vl.inc());
+    } while (vl.inc());
   }
 }
+
+// NOLINTEND
 
 }  // namespace geometry
 }  // namespace vulpes

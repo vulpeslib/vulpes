@@ -22,18 +22,21 @@
 
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "vulpes/geometry/mesher.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 namespace geometry {
 
 TEST(GeometryTest, Polymesher) {
-  auto distanceRectangle =
+  const auto distanceRectangle =
       dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
-  auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
-  auto distanceFunction = distanceRectangle | distanceCircle;
+  const auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
+  const auto distanceFunction = distanceRectangle | distanceCircle;
 
-  std::vector<Point<double, 2>> fixed_pts = {
+  const std::vector<Point<double, 2>> fixed_pts = {
       {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
   };
 
@@ -43,27 +46,26 @@ TEST(GeometryTest, Polymesher) {
 }
 
 TEST(GeometryTest, Polymesher3D) {
-  auto distanceR =
+  const auto distanceR =
       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
-  auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
-  auto distanceFunction = distanceR - distanceC;
+  const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
+  const auto distanceFunction = distanceR - distanceC;
 
   const std::vector<Point<double, 3>> fixed_pts = {};
   const Mesh3D<double, int32_t> mesh =
-      polymesher::mesh(distanceR, 2, fixed_pts);
+      polymesher::mesh(distanceFunction, 2, fixed_pts);
   mesh.outputVTU("voro3d.vtu");
-  // auto mesh3d = mesh3d::readVTU<double, int32_t>("voro3d-000000.vtu");
 }
 
 TEST(GeometryTest, Rectangle) {
-  auto mesh =
+  const auto mesh =
       mesh2d::rectangle<double, int32_t>({0, 0.}, {1., 2}, {10, 20}, true);
   mesh.outputVTU("rectanlge.vtu");
 }
 
 TEST(GeometryTest, RectCuboid) {
-  auto mesh = mesh3d::rect_cuboid<double, int32_t>({0, 0, 0.}, {1., 2, 3},
-                                                   {10, 10, 10}, true);
+  const auto mesh = mesh3d::rect_cuboid<double, int32_t>(
+      {0, 0, 0.}, {1., 2, 3}, {10, 10, 10}, true);
   mesh.outputVTU("rect_cuboid.vtu");
 }
 
