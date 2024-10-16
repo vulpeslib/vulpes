@@ -107,10 +107,10 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
 
   for (uint32_t i = 0; i < max_deg; ++i) {
     for (uint32_t j = 0; j < max_deg; ++j) {
-      ASSERT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 2), edge_ints_ex3[i][j], eps);
+      EXPECT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 2), edge_ints_ex3[i][j], eps);
     }
   }
 }
@@ -129,10 +129,10 @@ TEST(QFreeTest, QFree2DSpacePTest) {
       if (i + j > max_deg) {
         continue;
       }
-      ASSERT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
-      ASSERT_NEAR(edge_ints(i, j, 2), edge_ints_ex3[i][j], eps);
+      EXPECT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
+      EXPECT_NEAR(edge_ints(i, j, 2), edge_ints_ex3[i][j], eps);
     }
   }
 }
@@ -146,50 +146,50 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
-  ASSERT_NEAR(area_ints(0, 0), 5, eps);
-  ASSERT_NEAR(area_ints(1, 0), 54.5, eps);
-  ASSERT_NEAR(area_ints(0, 1), 57.5, eps);
-  ASSERT_NEAR(area_ints(1, 1), 626.75, eps);
+  EXPECT_NEAR(area_ints(0, 0), 5, eps);
+  EXPECT_NEAR(area_ints(1, 0), 54.5, eps);
+  EXPECT_NEAR(area_ints(0, 1), 57.5, eps);
+  EXPECT_NEAR(area_ints(1, 1), 626.75, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 0), 2., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 0), 22., eps);
-  ASSERT_NEAR(edge_ints(0, 1, 0), 20., eps);
-  ASSERT_NEAR(edge_ints(1, 1, 0), 220., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 0), 2., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 0), 22., eps);
+  EXPECT_NEAR(edge_ints(0, 1, 0), 20., eps);
+  EXPECT_NEAR(edge_ints(1, 1, 0), 220., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 1), 1., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 1), 12., eps);
-  ASSERT_NEAR(edge_ints(0, 1, 1), 10.5, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 1), 126., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 1), 1., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 1), 12., eps);
+  EXPECT_NEAR(edge_ints(0, 1, 1), 10.5, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 1), 126., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 2), 1., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 2), 11.5, eps);
-  ASSERT_NEAR(edge_ints(0, 1, 2), 11.0, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 2), 126.5, eps);
+  EXPECT_NEAR(edge_ints(0, 0, 2), 1., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 2), 11.5, eps);
+  EXPECT_NEAR(edge_ints(0, 1, 2), 11.0, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 2), 126.5, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 3), 1., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 3), 11.0, eps);
-  ASSERT_NEAR(edge_ints(0, 1, 3), 11.5, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 3), 126.5, eps);
+  EXPECT_NEAR(edge_ints(0, 0, 3), 1., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 3), 11.0, eps);
+  EXPECT_NEAR(edge_ints(0, 1, 3), 11.5, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 3), 126.5, eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 4), 1., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 4), 11.5, eps);
-  ASSERT_NEAR(edge_ints(0, 1, 4), 12.0, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 4), 138., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 4), 1., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 4), 11.5, eps);
+  EXPECT_NEAR(edge_ints(0, 1, 4), 12.0, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 4), 138., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 5), 1., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 5), 12., eps);
-  ASSERT_NEAR(edge_ints(0, 1, 5), 12.5, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 5), 150., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 5), 1., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 5), 12., eps);
+  EXPECT_NEAR(edge_ints(0, 1, 5), 12.5, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 5), 150., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 6), 2., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 6), 22., eps);
-  ASSERT_NEAR(edge_ints(0, 1, 6), 26., eps);
-  ASSERT_NEAR(edge_ints(1, 1, 6), 286., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 6), 2., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 6), 22., eps);
+  EXPECT_NEAR(edge_ints(0, 1, 6), 26., eps);
+  EXPECT_NEAR(edge_ints(1, 1, 6), 286., eps);
 
-  ASSERT_NEAR(edge_ints(0, 0, 7), 3., eps);
-  ASSERT_NEAR(edge_ints(1, 0, 7), 30., eps);
-  ASSERT_NEAR(edge_ints(0, 1, 7), 34.5, eps);
-  ASSERT_NEAR(edge_ints(1, 1, 7), 345., eps);
+  EXPECT_NEAR(edge_ints(0, 0, 7), 3., eps);
+  EXPECT_NEAR(edge_ints(1, 0, 7), 30., eps);
+  EXPECT_NEAR(edge_ints(0, 1, 7), 34.5, eps);
+  EXPECT_NEAR(edge_ints(1, 1, 7), 345., eps);
 }
 
 template <bool PPoly, bool Pruning>
@@ -238,7 +238,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
-  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  const auto [vol_ints, surf_ints] = quadratureFree3D_instance(cell, max_deg);
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
@@ -248,14 +248,14 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
         const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
         const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
         const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
-        ASSERT_DOUBLE_EQ(area_ints(i, j, k), Ix * Iy * Iz);
+        EXPECT_DOUBLE_EQ(vol_ints(i, j, k), Ix * Iy * Iz);
 
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 0), Ix * Iy);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 1), Iy * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 2), Ix * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
-        ASSERT_DOUBLE_EQ(edge_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 0), Ix * Iy);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 1), Iy * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 2), Ix * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
       }
     }
   }
@@ -302,7 +302,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
-  const auto [area_ints, edge_ints] = quadratureFree3D_instance(cell, max_deg);
+  const auto [vol_ints, surf_ints] = quadratureFree3D_instance(cell, max_deg);
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
       for (index_t k = 0; k < max_deg; ++k) {
@@ -323,16 +323,16 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        ASSERT_DOUBLE_EQ(
-            area_ints(i, j, k),
+        EXPECT_DOUBLE_EQ(
+            vol_ints(i, j, k),
             (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
         // check the face integrals on the concave faces
-        ASSERT_DOUBLE_EQ(
-            edge_ints(i, j, k, 0),
+        EXPECT_DOUBLE_EQ(
+            surf_ints(i, j, k, 0),
             (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k));
-        ASSERT_DOUBLE_EQ(
-            edge_ints(i, j, k, 1),
+        EXPECT_DOUBLE_EQ(
+            surf_ints(i, j, k, 1),
             (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k));
       }
     }
@@ -436,12 +436,12 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
         if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg) {
           continue;
         }
-        ASSERT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
-        ASSERT_NEAR(
+        EXPECT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
+        EXPECT_NEAR(
             area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(), 1e-15);
-        ASSERT_NEAR(
+        EXPECT_NEAR(
             area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(), 1e-15);
-        ASSERT_NEAR(
+        EXPECT_NEAR(
             area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(), 1e-15);
       }
     }

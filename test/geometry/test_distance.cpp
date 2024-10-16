@@ -83,15 +83,16 @@ TEST(GeometryTest, CircleBasicDistanceTest) {
   const std::array<FloatType, 2> distances =
       computeDistance(test_point, circle);
 
-  EXPECT_FLOAT_EQ(distances[0], 0.0);
-  EXPECT_FLOAT_EQ(distances[1], 0.0);
+  EXPECT_DOUBLE_EQ(distances[0], 0.0);
+  EXPECT_DOUBLE_EQ(distances[1], 0.0);
 
   const std::vector<Point<FloatType, 2>> test_points = {
       {-1.0, -.5}, {0.3, 0.7},  {4.9, 4.4},  {4.9, .01},
       {6.0, 7.0},  {2.0, 10.0}, {20.0, 1.0}, {-5.5, -6.0}};
   const std::vector<FloatType> test_distances = {
-      -3.88196611, -4.23842287, 1.58559036, -0.0999898911,
-      4.21954441,  5.19803905,  15.0249844, 3.13941002,
+      -3.8819660112501051,   -4.2384226894136088, 1.585590330410783,
+      -0.099989795928991931, 4.2195444572928871,  5.198039027185569,
+      15.024984394500787,    3.1394102980498531,
   };
 
   for (size_t i = 0; i < test_points.size(); ++i) {
@@ -171,15 +172,22 @@ TEST(GeometryTest, SphereBasicDistanceTest) {
   const std::array<FloatType, 2> distances =
       computeDistance(test_point, sphere);
 
-  EXPECT_FLOAT_EQ(distances[0], 0.0);
-  EXPECT_FLOAT_EQ(distances[1], 0.0);
+  EXPECT_DOUBLE_EQ(distances[0], 0.0);
+  EXPECT_DOUBLE_EQ(distances[1], 0.0);
 
   const std::vector<Point<FloatType, 3>> test_points = {
       {-1.0, -.5, -1.0}, {0.3, 0.7, 0.1},  {4.9, 4.4, 5.1},  {4.9, .01, 0.1},
       {6.0, 7.0, 8.0},   {2.0, 10.0, 1.0}, {20.0, 1.0, 4.0}, {-5.5, -6.0, 3.0}};
   const std::vector<FloatType> test_distances = {
-      -3.5,       -4.23188543, 3.32946587, -0.0989694595,
-      7.20655537, 5.2469511,   15.420578,  3.67467594};
+      -3.5,
+      -4.2318854252131395,
+      3.3294657691835194,
+      -0.098969496116147582,
+      7.2065556157337021,
+      5.246950765959598,
+      15.420577856662138,
+      3.674675786448736,
+  };
   for (size_t i = 0; i < test_points.size(); ++i) {
     EXPECT_NEAR(
         computeDistance(test_points[i], sphere).back(), test_distances[i],
@@ -224,7 +232,7 @@ TEST(GeometryTest, UnionBasicUnionTest) {
   {
     const Point<FloatType, 2> test_point = {6.0, 6.0};
     const auto distances = computeDistance(test_point, union_dist);
-    EXPECT_FLOAT_EQ(distances.back(), -(3.0 - std::sqrt(2.0)));
+    EXPECT_DOUBLE_EQ(distances.back(), -(3.0 - std::sqrt(2.0)));
   }
 }
 
@@ -334,7 +342,7 @@ TEST(GeometryTest, DifferenceBasicDifferenceTest) {
 
     // Point is inside the subtracted region, so positive distance should be
     // returned
-    EXPECT_FLOAT_EQ(distances.back(), 2.0 * (1.0 - std::sqrt(2.0)));
+    EXPECT_DOUBLE_EQ(distances.back(), 2.0 * (1.0 - std::sqrt(2.0)));
   }
 }
 

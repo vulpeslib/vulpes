@@ -38,12 +38,12 @@ TEST(PolynomialTest, PolynomialInteger) {
   const Polynomial<int> ex_prod({3, 3, 2, 2});
   const Polynomial<int> ex_der({0, 4});
 
-  ASSERT_EQ(sum, ex_sum);
-  ASSERT_EQ(diff, ex_diff);
-  ASSERT_EQ(prod, ex_prod);
-  ASSERT_EQ(p1.derivative(), ex_der);
-  ASSERT_EQ(p1.derivative().derivative().derivative(), Polynomial<int>{});
-  ASSERT_EQ(Polynomial<int>({0}), Polynomial<int>{});
+  EXPECT_EQ(sum, ex_sum);
+  EXPECT_EQ(diff, ex_diff);
+  EXPECT_EQ(prod, ex_prod);
+  EXPECT_EQ(p1.derivative(), ex_der);
+  EXPECT_EQ(p1.derivative().derivative().derivative(), Polynomial<int>{});
+  EXPECT_EQ(Polynomial<int>({0}), Polynomial<int>{});
 }
 
 TEST(PolynomialTest, PolynomialRational) {
@@ -55,9 +55,9 @@ TEST(PolynomialTest, PolynomialRational) {
   const Polynomial<mpq_class> ex_mod({5});
   const Polynomial<mpq_class> ex_primitive({0, 3, 0, mpq_class(2, 3)});
 
-  // ASSERT_EQ(div, ex_div);
-  // ASSERT_EQ(mod, ex_mod);
-  // ASSERT_EQ(p1.primitive(), ex_primitive);
+  // EXPECT_EQ(div, ex_div);
+  // EXPECT_EQ(mod, ex_mod);
+  // EXPECT_EQ(p1.primitive(), ex_primitive);
 }
 
 TEST(PolynomialTest, PolynomialLegendre) {
@@ -68,11 +68,11 @@ TEST(PolynomialTest, PolynomialLegendre) {
   const Polynomial<mpq_class> p4(
       {mpq_class(3, 8), 0, mpq_class(-15, 4), 0, mpq_class(35, 8)});
   const auto legendre = buildLegendrePolynomials<mpq_class>(8);
-  ASSERT_EQ(legendre[0], p0);
-  ASSERT_EQ(legendre[1], p1);
-  ASSERT_EQ(legendre[2], p2);
-  ASSERT_EQ(legendre[3], p3);
-  ASSERT_EQ(legendre[4], p4);
+  EXPECT_EQ(legendre[0], p0);
+  EXPECT_EQ(legendre[1], p1);
+  EXPECT_EQ(legendre[2], p2);
+  EXPECT_EQ(legendre[3], p3);
+  EXPECT_EQ(legendre[4], p4);
 }
 }  // namespace polynomial
 }  // namespace vulpes

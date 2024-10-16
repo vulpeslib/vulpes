@@ -32,14 +32,14 @@ TEST(QRuleTest, CastRule) {
       .nodes = {{{1.}, 2.}, {{3.}, 4.}, {{5.}, 6.}}, .degree = 3ULL};
   const auto dst_rule = castRule<float>(src_rule);
 
-  ASSERT_EQ(dst_rule.degree, src_rule.degree);
-  ASSERT_EQ(dst_rule.nodes.size(), src_rule.nodes.size());
-  ASSERT_EQ(dst_rule.nodes[0].weight, src_rule.nodes[0].weight);
-  ASSERT_EQ(dst_rule.nodes[1].weight, src_rule.nodes[1].weight);
-  ASSERT_EQ(dst_rule.nodes[2].weight, src_rule.nodes[2].weight);
-  ASSERT_EQ(dst_rule.nodes[0].point[0], src_rule.nodes[0].point[0]);
-  ASSERT_EQ(dst_rule.nodes[1].point[0], src_rule.nodes[1].point[0]);
-  ASSERT_EQ(dst_rule.nodes[2].point[0], src_rule.nodes[2].point[0]);
+  EXPECT_EQ(dst_rule.degree, src_rule.degree);
+  EXPECT_EQ(dst_rule.nodes.size(), src_rule.nodes.size());
+  EXPECT_EQ(dst_rule.nodes[0].weight, src_rule.nodes[0].weight);
+  EXPECT_EQ(dst_rule.nodes[1].weight, src_rule.nodes[1].weight);
+  EXPECT_EQ(dst_rule.nodes[2].weight, src_rule.nodes[2].weight);
+  EXPECT_EQ(dst_rule.nodes[0].point[0], src_rule.nodes[0].point[0]);
+  EXPECT_EQ(dst_rule.nodes[1].point[0], src_rule.nodes[1].point[0]);
+  EXPECT_EQ(dst_rule.nodes[2].point[0], src_rule.nodes[2].point[0]);
 }
 
 }  // namespace qrule

@@ -108,9 +108,9 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     const auto qrule = mpfGrundammMoellerQuadrature<1>(1, precision);
     const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
-    ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/2"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/2"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/2"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/2"))) < eps);
   }
   {
     constexpr std::size_t precision = 256;
@@ -119,18 +119,18 @@ TEST(QRuleTest, GrundammMoellerBarycentric1D) {
     const auto qrule = mpfGrundammMoellerQuadrature<1>(3, precision);
     const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
-    ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("2/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[1].weight - mpq_class("2/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[2].weight - mpq_class("-1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("2/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].weight - mpq_class("2/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].weight - mpq_class("-1/3"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("3/4"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("3/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/4"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[1].point[0] - mpq_class("1/4"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[1].point[1] - mpq_class("3/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].point[0] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].point[1] - mpq_class("3/4"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[2].point[0] - mpq_class("1/2"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[2].point[1] - mpq_class("1/2"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].point[0] - mpq_class("1/2"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].point[1] - mpq_class("1/2"))) < eps);
   }
 }
 
@@ -142,10 +142,10 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     const auto qrule = mpfGrundammMoellerQuadrature<2>(1, precision);
     const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
-    ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].weight - mpf_class("1"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/3"))) < eps);
   }
   {
     constexpr std::size_t precision = 256;
@@ -155,26 +155,26 @@ TEST(QRuleTest, GrundammMoellerBarycentric2D) {
     const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
-    ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("25/48"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[1].weight - mpq_class("25/48"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[2].weight - mpq_class("25/48"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[3].weight - mpq_class("-9/16"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("25/48"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].weight - mpq_class("25/48"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].weight - mpq_class("25/48"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[3].weight - mpq_class("-9/16"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("3/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("3/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/5"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[1].point[0] - mpq_class("1/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[1].point[1] - mpq_class("3/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[1].point[2] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].point[0] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].point[1] - mpq_class("3/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[1].point[2] - mpq_class("1/5"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[2].point[0] - mpq_class("1/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[2].point[1] - mpq_class("1/5"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[2].point[2] - mpq_class("3/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].point[0] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].point[1] - mpq_class("1/5"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[2].point[2] - mpq_class("3/5"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[3].point[0] - mpq_class("1/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[3].point[1] - mpq_class("1/3"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[3].point[2] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[3].point[0] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[3].point[1] - mpq_class("1/3"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[3].point[2] - mpq_class("1/3"))) < eps);
   }
 }
 
@@ -187,12 +187,12 @@ TEST(QRuleTest, GrundammMoellerBarycentric3D) {
     const auto& nodes = qrule.nodes;
     const mpf_class eps = vmath::epsilon<mpf_class>();
     using vmath::abs;
-    ASSERT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("1"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].weight - mpq_class("1"))) < eps);
 
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/4"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/4"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/4"))) < eps);
-    ASSERT_TRUE(abs(mpf_class(nodes[0].point[3] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[0] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[1] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[2] - mpq_class("1/4"))) < eps);
+    EXPECT_TRUE(abs(mpf_class(nodes[0].point[3] - mpq_class("1/4"))) < eps);
   }
 }
 
@@ -223,7 +223,7 @@ TEST(QRuleTest, GrundammMoeller2DGMPTest) {
         }
         const mpf_class err =
             vmath::abs(mpf_class(integral - integrals_ex[i][j]));
-        ASSERT_TRUE(err < eps);
+        EXPECT_TRUE(err < eps);
       }
     }
   }
@@ -256,9 +256,9 @@ TEST(QRuleTest, GrundammMoeller2DTest) {
               qrule_d.nodes[q].weight * vmath::upow(x, i) * vmath::upow(y, j);
         }
         if (pdeg < 17) {
-          ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-13);
+          EXPECT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-13);
         }
-        ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-10);
+        EXPECT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-10);
       }
     }
   }
@@ -294,7 +294,7 @@ TEST(QRuleTest, GrundammMoeller3DGMPTest) {
 
           const mpf_class err =
               vmath::abs(mpf_class(integral - integrals_ex[i][j][k]));
-          ASSERT_TRUE(err < eps);
+          EXPECT_TRUE(err < eps);
         }
       }
     }
@@ -331,12 +331,12 @@ TEST(QRuleTest, GrundammMoeller3DTest) {
           }
 
           if (pdeg < 15) {
-            ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-13);
+            EXPECT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-13);
           }
           if (pdeg < 25) {
-            ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-11);
+            EXPECT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-11);
           }
-          ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-9);
+          EXPECT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-9);
         }
       }
     }
@@ -363,7 +363,7 @@ TEST(QRuleTest, TabledTriangleTest) {
           integral +=
               qrule.nodes[q].weight * vmath::upow(x, i) * vmath::upow(y, j);
         }
-        ASSERT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-14);
+        EXPECT_NEAR(integral, integrals_ex[i][j].get_d(), 1e-14);
       }
     }
   }
@@ -391,7 +391,7 @@ TEST(QRuleTest, TabledTetrahedronTest) {
             integral += qrule.nodes[q].weight * vmath::upow(x, i) *
                         vmath::upow(y, j) * vmath::upow(z, k);
           }
-          ASSERT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-14);
+          EXPECT_NEAR(integral, integrals_ex[i][j][k].get_d(), 1e-14);
         }
       }
     }

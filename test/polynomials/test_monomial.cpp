@@ -25,6 +25,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <set>
 
 #include "vulpes/polynomials/monomial.hpp"
 
@@ -42,29 +43,30 @@ TEST(MonomialTest, IdxGen2D) {
   constexpr std::array<uint32_t, 2> m7 = {2, 1};
   constexpr std::array<uint32_t, 2> m8 = {1, 2};
   constexpr std::array<uint32_t, 2> m9 = {0, 3};
-  ASSERT_EQ(getMonomial2D<uint32_t>(0), m0);
-  ASSERT_EQ(getMonomial2D<uint32_t>(1), m1);
-  ASSERT_EQ(getMonomial2D<uint32_t>(2), m2);
-  ASSERT_EQ(getMonomial2D<uint32_t>(3), m3);
-  ASSERT_EQ(getMonomial2D<uint32_t>(4), m4);
-  ASSERT_EQ(getMonomial2D<uint32_t>(5), m5);
-  ASSERT_EQ(getMonomial2D<uint32_t>(6), m6);
-  ASSERT_EQ(getMonomial2D<uint32_t>(7), m7);
-  ASSERT_EQ(getMonomial2D<uint32_t>(8), m8);
-  ASSERT_EQ(getMonomial2D<uint32_t>(9), m9);
+  EXPECT_EQ(getMonomial2D<uint32_t>(0), m0);
+  EXPECT_EQ(getMonomial2D<uint32_t>(1), m1);
+  EXPECT_EQ(getMonomial2D<uint32_t>(2), m2);
+  EXPECT_EQ(getMonomial2D<uint32_t>(3), m3);
+  EXPECT_EQ(getMonomial2D<uint32_t>(4), m4);
+  EXPECT_EQ(getMonomial2D<uint32_t>(5), m5);
+  EXPECT_EQ(getMonomial2D<uint32_t>(6), m6);
+  EXPECT_EQ(getMonomial2D<uint32_t>(7), m7);
+  EXPECT_EQ(getMonomial2D<uint32_t>(8), m8);
+  EXPECT_EQ(getMonomial2D<uint32_t>(9), m9);
 
-  std::array<uint32_t, 2> old_monomial = getMonomial2D<uint32_t>(0);
+  std::set<std::array<uint32_t, 2>> old_monomials;
   for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial2D<uint32_t>(i);
     uint32_t sum = 0;
     for (std::size_t j = 0; j < 2; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(
-        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1]);
-    ASSERT_LE(sum * (sum + 1) / 2, i);
-    ASSERT_LT(i, (sum + 1) * (sum + 2) / 2);
-    old_monomial = monomial;
+    EXPECT_LE(sum * (sum + 1) / 2, i);
+    EXPECT_LT(i, (sum + 1) * (sum + 2) / 2);
+
+    const auto it = old_monomials.find(monomial);
+    EXPECT_TRUE(it == old_monomials.cend());
+    old_monomials.insert(monomial);
   }
 }
 
@@ -79,30 +81,30 @@ TEST(MonomialTest, IdxGen3D) {
   constexpr std::array<uint32_t, 3> m7 = {0, 2, 0};
   constexpr std::array<uint32_t, 3> m8 = {0, 1, 1};
   constexpr std::array<uint32_t, 3> m9 = {0, 0, 2};
-  ASSERT_EQ(getMonomial3D<uint32_t>(0), m0);
-  ASSERT_EQ(getMonomial3D<uint32_t>(1), m1);
-  ASSERT_EQ(getMonomial3D<uint32_t>(2), m2);
-  ASSERT_EQ(getMonomial3D<uint32_t>(3), m3);
-  ASSERT_EQ(getMonomial3D<uint32_t>(4), m4);
-  ASSERT_EQ(getMonomial3D<uint32_t>(5), m5);
-  ASSERT_EQ(getMonomial3D<uint32_t>(6), m6);
-  ASSERT_EQ(getMonomial3D<uint32_t>(7), m7);
-  ASSERT_EQ(getMonomial3D<uint32_t>(8), m8);
-  ASSERT_EQ(getMonomial3D<uint32_t>(9), m9);
+  EXPECT_EQ(getMonomial3D<uint32_t>(0), m0);
+  EXPECT_EQ(getMonomial3D<uint32_t>(1), m1);
+  EXPECT_EQ(getMonomial3D<uint32_t>(2), m2);
+  EXPECT_EQ(getMonomial3D<uint32_t>(3), m3);
+  EXPECT_EQ(getMonomial3D<uint32_t>(4), m4);
+  EXPECT_EQ(getMonomial3D<uint32_t>(5), m5);
+  EXPECT_EQ(getMonomial3D<uint32_t>(6), m6);
+  EXPECT_EQ(getMonomial3D<uint32_t>(7), m7);
+  EXPECT_EQ(getMonomial3D<uint32_t>(8), m8);
+  EXPECT_EQ(getMonomial3D<uint32_t>(9), m9);
 
-  std::array<uint32_t, 3> old_monomial = getMonomial3D<uint32_t>(0);
+  std::set<std::array<uint32_t, 3>> old_monomials;
   for (std::size_t i = 1; i < 1000; ++i) {
     const auto monomial = getMonomial3D<uint32_t>(i);
     uint32_t sum = 0;
     for (std::size_t j = 0; j < 3; ++j) {
       sum += monomial[j];
     }
-    ASSERT_TRUE(
-        old_monomial[0] != monomial[0] || old_monomial[1] != monomial[1] ||
-        old_monomial[2] != monomial[2]);
-    ASSERT_LE(sum * (sum + 1) * (sum + 2) / 6, i);
-    ASSERT_LT(i, (sum + 1) * (sum + 2) * (sum + 3) / 6);
-    old_monomial = monomial;
+    EXPECT_LE(sum * (sum + 1) * (sum + 2) / 6, i);
+    EXPECT_LT(i, (sum + 1) * (sum + 2) * (sum + 3) / 6);
+
+    const auto it = old_monomials.find(monomial);
+    EXPECT_TRUE(it == old_monomials.cend());
+    old_monomials.insert(monomial);
   }
 }
 

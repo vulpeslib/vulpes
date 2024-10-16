@@ -58,28 +58,28 @@ TYPED_TEST(DatastuctureTest, CrsMap) {
   map_uncompressed.getRow(1).push_back(0.2);
 
   const CrsMap<data_t, index_t> map = map_uncompressed.compress();
-  ASSERT_EQ(map.getRow(0)[0], 1.0);
-  ASSERT_EQ(map.getRow(0)[1], 3.0);
-  ASSERT_EQ(map.getRow(0)[2], 0.5);
-  ASSERT_EQ(map.getRow(7)[0], 1.5);
-  ASSERT_EQ(map.getRow(7)[1], 4.0);
-  ASSERT_EQ(map.getRow(7)[2], 2.0);
-  ASSERT_EQ(map.getRow(1)[0], 0.1);
-  ASSERT_EQ(map.getRow(1)[1], 0.2);
+  EXPECT_EQ(map.getRow(0)[0], 1.0);
+  EXPECT_EQ(map.getRow(0)[1], 3.0);
+  EXPECT_EQ(map.getRow(0)[2], 0.5);
+  EXPECT_EQ(map.getRow(7)[0], 1.5);
+  EXPECT_EQ(map.getRow(7)[1], 4.0);
+  EXPECT_EQ(map.getRow(7)[2], 2.0);
+  EXPECT_EQ(map.getRow(1)[0], 0.1);
+  EXPECT_EQ(map.getRow(1)[1], 0.2);
 
-  ASSERT_EQ((map(0, 0)), 1.0);
-  ASSERT_EQ((map(0, 1)), 3.0);
-  ASSERT_EQ((map(0, 2)), 0.5);
-  ASSERT_EQ((map(7, 0)), 1.5);
-  ASSERT_EQ((map(7, 1)), 4.0);
-  ASSERT_EQ((map(7, 2)), 2.0);
-  ASSERT_EQ((map(1, 0)), 0.1);
-  ASSERT_EQ((map(1, 1)), 0.2);
+  EXPECT_EQ((map(0, 0)), 1.0);
+  EXPECT_EQ((map(0, 1)), 3.0);
+  EXPECT_EQ((map(0, 2)), 0.5);
+  EXPECT_EQ((map(7, 0)), 1.5);
+  EXPECT_EQ((map(7, 1)), 4.0);
+  EXPECT_EQ((map(7, 2)), 2.0);
+  EXPECT_EQ((map(1, 0)), 0.1);
+  EXPECT_EQ((map(1, 1)), 0.2);
 
-  ASSERT_EQ(map.getRow(0).size(), 3);
-  ASSERT_EQ(map.getRow(1).size(), 2);
-  ASSERT_EQ(map.getRow(2).size(), 0);
-  ASSERT_EQ(map.getRow(7).size(), 3);
+  EXPECT_EQ(map.getRow(0).size(), 3);
+  EXPECT_EQ(map.getRow(1).size(), 2);
+  EXPECT_EQ(map.getRow(2).size(), 0);
+  EXPECT_EQ(map.getRow(7).size(), 3);
 }
 
 }  // namespace datastructure

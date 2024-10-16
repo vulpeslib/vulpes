@@ -38,6 +38,7 @@
 
 namespace vulpes {
 namespace datastructure {
+
 /**
  * @brief KDTree is a data structure for efficiently querying nearest neighbors
  * and performing spatial searches in a k-dimensional space.
@@ -74,15 +75,15 @@ class KDTree {
    * @param data A vector of k-dimensional data points.
    */
   explicit KDTree(const std::vector<std::array<double, Dim>>& data)
-      : m_indices(data.size()),
-        m_raw_data(m_data.data()),
-        m_raw_data_size(m_data.size()) {
+      : m_indices(data.size()) {
     std::iota(m_indices.begin(), m_indices.end(), 0);
     for (const auto& pt : data) {
       for (double v : pt) {
         m_data.push_back(v);
       }
     }
+    m_raw_data = m_data.data();
+    m_raw_data_size = m_data.size();
   }
 
   /**
@@ -191,6 +192,7 @@ class KDTree {
       int64_t k,
       double eps = 0,
       double distance_upper_bound = std::numeric_limits<double>::max()) const {
+    assert(m_is_built);
     // each column is a point
     Eigen::MatrixXd distances(k, n_points);
     Eigen::Matrix<int64_t, -1, -1> indices(k, n_points);
@@ -227,6 +229,7 @@ class KDTree {
       int64_t k,
       double eps = 0,
       double distance_upper_bound = std::numeric_limits<double>::max()) const {
+    assert(m_is_built);
     return queryKnn<PNorm, Periodic>(
         &points[0][0], points.size(), k, eps, distance_upper_bound);
   }
@@ -256,6 +259,7 @@ class KDTree {
       double eps = 0.0,
       bool return_length = false,
       bool sort_output = true) const {
+    assert(m_is_built);
     std::vector<std::vector<scipy::ckdtree_intp_t>> results(n_queries);
     scipy::query_ball_point<Dim, PNorm, Periodic>(
         &m_tree, points, radiuses, eps, n_queries, results.data(),
@@ -286,6 +290,7 @@ class KDTree {
       double eps = 0.0,
       bool return_length = false,
       bool sort_output = true) const {
+    assert(m_is_built);
     assert(points.size() == radiuses.size());
     std::vector<std::vector<scipy::ckdtree_intp_t>> results(points.size());
     scipy::query_ball_point<Dim, PNorm, Periodic>(
@@ -310,6 +315,7 @@ class KDTree {
   template <double PNorm, bool Periodic = false>
   std::vector<scipy::ordered_pair> queryPairs(
       double r, double eps = 0.0) const {
+    assert(m_is_built);
     std::vector<scipy::ordered_pair> result;
     scipy::query_pairs<Dim, PNorm, Periodic>(&m_tree, r, eps, &result);
     return result;
@@ -333,6 +339,7 @@ class KDTree {
   template <double PNorm, bool Periodic = false>
   std::vector<std::vector<scipy::ckdtree_intp_t>> queryBallTree(
       const KDTree<Dim>& other, double r, double eps = 0.0) const {
+    assert(m_is_built);
     std::vector<std::vector<scipy::ckdtree_intp_t>> result(m_tree.n);
     scipy::query_ball_tree<Dim, PNorm, Periodic>(
         &m_tree, &other.m_tree, r, eps, result.data());
@@ -371,6 +378,7 @@ class KDTree {
     m_tree.raw_maxes = m_maxs.data();
     m_tree.raw_mins = m_mins.data();
     postInitTraverse(m_tree.ctree, m_tree.ctree);
+    m_is_built = true;
   }
 
   /**
@@ -422,8 +430,9 @@ class KDTree {
     }
   }
 
+  bool m_is_built = false;
   // The maximum number of points allowed in a leaf node.
-  int64_t m_leafsize = 16;
+  int64_t m_leafsize = -1;
   // Buffer for storing the tree nodes.
   std::vector<scipy::ckdtreenode> m_tree_buffer;
   // Internal storage of the data points, is empty if we do not own the data.

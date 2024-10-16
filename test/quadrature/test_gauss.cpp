@@ -43,42 +43,42 @@ TEST(QRuleTest, GaussLegendreRefvalTest) {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(1, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 2.0);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 0.0);
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 2.0);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 0.0);
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(2, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1. / std::sqrt(3.));
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], -1. / std::sqrt(3.));
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 1.0);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 1.0);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 1. / std::sqrt(3.));
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], -1. / std::sqrt(3.));
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(3, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 5.0 / 9.0);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 8.0 / 9.0);
-    ASSERT_DOUBLE_EQ(nodes[2].weight, 5.0 / 9.0);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 5.));
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], 0.0);
-    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 5.));
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 5.0 / 9.0);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 8.0 / 9.0);
+    EXPECT_DOUBLE_EQ(nodes[2].weight, 5.0 / 9.0);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 5.));
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], 0.0);
+    EXPECT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 5.));
   }
   {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(4, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
     const double k_2_7sqrt_6_5 = (2.0 / 7.0) * std::sqrt(6.0 / 5.0);
-    ASSERT_DOUBLE_EQ(nodes[0].weight, (18. - std::sqrt(30)) / 36.);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, (18. + std::sqrt(30)) / 36.);
-    ASSERT_DOUBLE_EQ(nodes[2].weight, (18. + std::sqrt(30)) / 36.);
-    ASSERT_DOUBLE_EQ(nodes[3].weight, (18. - std::sqrt(30)) / 36.);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 7. + k_2_7sqrt_6_5));
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7. - k_2_7sqrt_6_5));
-    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 7. - k_2_7sqrt_6_5));
-    ASSERT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7. + k_2_7sqrt_6_5));
+    EXPECT_DOUBLE_EQ(nodes[0].weight, (18. - std::sqrt(30)) / 36.);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, (18. + std::sqrt(30)) / 36.);
+    EXPECT_DOUBLE_EQ(nodes[2].weight, (18. + std::sqrt(30)) / 36.);
+    EXPECT_DOUBLE_EQ(nodes[3].weight, (18. - std::sqrt(30)) / 36.);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], std::sqrt(3. / 7. + k_2_7sqrt_6_5));
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7. - k_2_7sqrt_6_5));
+    EXPECT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(3. / 7. - k_2_7sqrt_6_5));
+    EXPECT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7. + k_2_7sqrt_6_5));
   }
 }
 
@@ -87,49 +87,49 @@ TEST(QRuleTest, GaussLobattoRefvalTest) {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(2, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 1.0);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 1.0);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.0);
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], -1.0);
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 1.0);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 1.0);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 1.0);
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], -1.0);
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(3, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 3.);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 4. / 3.);
-    ASSERT_DOUBLE_EQ(nodes[2].weight, 1. / 3.);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], 0.0);
-    ASSERT_DOUBLE_EQ(nodes[2].point[0], -1.);
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 1. / 3.);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 4. / 3.);
+    EXPECT_DOUBLE_EQ(nodes[2].weight, 1. / 3.);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], 0.0);
+    EXPECT_DOUBLE_EQ(nodes[2].point[0], -1.);
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(4, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 6.);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 5. / 6.);
-    ASSERT_DOUBLE_EQ(nodes[2].weight, 5. / 6.);
-    ASSERT_DOUBLE_EQ(nodes[3].weight, 1. / 6.);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(1. / 5.));
-    ASSERT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(1. / 5.));
-    ASSERT_DOUBLE_EQ(nodes[3].point[0], -1.);
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 1. / 6.);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 5. / 6.);
+    EXPECT_DOUBLE_EQ(nodes[2].weight, 5. / 6.);
+    EXPECT_DOUBLE_EQ(nodes[3].weight, 1. / 6.);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(1. / 5.));
+    EXPECT_DOUBLE_EQ(nodes[2].point[0], -std::sqrt(1. / 5.));
+    EXPECT_DOUBLE_EQ(nodes[3].point[0], -1.);
   }
   {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(5, 128);
     const auto qrule_d = castRule<double>(qrule_mpf);
     const auto& nodes = qrule_d.nodes;
-    ASSERT_DOUBLE_EQ(nodes[0].weight, 1. / 10.);
-    ASSERT_DOUBLE_EQ(nodes[1].weight, 49. / 90.);
-    ASSERT_DOUBLE_EQ(nodes[2].weight, 32. / 45.);
-    ASSERT_DOUBLE_EQ(nodes[3].weight, 49. / 90.);
-    ASSERT_DOUBLE_EQ(nodes[4].weight, 1. / 10.);
-    ASSERT_DOUBLE_EQ(nodes[0].point[0], 1.);
-    ASSERT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7.));
-    ASSERT_DOUBLE_EQ(nodes[2].point[0], 0.0);
-    ASSERT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7.));
-    ASSERT_DOUBLE_EQ(nodes[4].point[0], -1.);
+    EXPECT_DOUBLE_EQ(nodes[0].weight, 1. / 10.);
+    EXPECT_DOUBLE_EQ(nodes[1].weight, 49. / 90.);
+    EXPECT_DOUBLE_EQ(nodes[2].weight, 32. / 45.);
+    EXPECT_DOUBLE_EQ(nodes[3].weight, 49. / 90.);
+    EXPECT_DOUBLE_EQ(nodes[4].weight, 1. / 10.);
+    EXPECT_DOUBLE_EQ(nodes[0].point[0], 1.);
+    EXPECT_DOUBLE_EQ(nodes[1].point[0], std::sqrt(3. / 7.));
+    EXPECT_DOUBLE_EQ(nodes[2].point[0], 0.0);
+    EXPECT_DOUBLE_EQ(nodes[3].point[0], -std::sqrt(3. / 7.));
+    EXPECT_DOUBLE_EQ(nodes[4].point[0], -1.);
   }
 }
 
@@ -156,7 +156,7 @@ TEST(QRuleTest, GaussLegendreTest) {
         integral += node.weight * test_poly.evaluate(node.point[0]).get_d();
       }
 
-      ASSERT_NEAR(exact_integral, integral, 1e-13);
+      EXPECT_NEAR(exact_integral, integral, 1e-13);
     }
   }
 }
@@ -183,7 +183,7 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
 
-      ASSERT_TRUE(
+      EXPECT_TRUE(
           vmath::abs(mpf_class(exact_integral - integral)) <
           vmath::epsilon(integral));
     }
@@ -212,7 +212,7 @@ TEST(QRuleTest, GaussLobattoTest) {
       for (const auto& node : qrule_d.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]).get_d();
       }
-      ASSERT_NEAR(exact_integral, integral, 1e-13);
+      EXPECT_NEAR(exact_integral, integral, 1e-13);
     }
   }
 }
@@ -238,7 +238,7 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       for (const auto& node : qrule_mpf.nodes) {
         integral += node.weight * test_poly.evaluate(node.point[0]);
       }
-      ASSERT_TRUE(
+      EXPECT_TRUE(
           vmath::abs(mpf_class(exact_integral - integral)) <
           vmath::epsilon(integral));
     }
@@ -279,12 +279,12 @@ TEST(QRuleTest, GaussTensor2DTest) {
                       test_poly_y.evaluate(node.point[1]).get_d();
         }
         if (qdeg < 4) {
-          ASSERT_NEAR(exact_integral, integral, 1e-14);
+          EXPECT_NEAR(exact_integral, integral, 1e-14);
         }
         if (qdeg < 8) {
-          ASSERT_NEAR(exact_integral, integral, 1e-12);
+          EXPECT_NEAR(exact_integral, integral, 1e-12);
         }
-        ASSERT_NEAR(exact_integral, integral, 1e-9);
+        EXPECT_NEAR(exact_integral, integral, 1e-9);
       }
     }
   }
@@ -332,9 +332,9 @@ TEST(QRuleTest, GaussTensor3DTest) {
                         test_poly_z.evaluate(node.point[2]).get_d();
           }
           if (qdeg < 4) {
-            ASSERT_NEAR(exact_integral, integral, 1e-14);
+            EXPECT_NEAR(exact_integral, integral, 1e-14);
           }
-          ASSERT_NEAR(exact_integral, integral, 1e-12);
+          EXPECT_NEAR(exact_integral, integral, 1e-12);
         }
       }
     }

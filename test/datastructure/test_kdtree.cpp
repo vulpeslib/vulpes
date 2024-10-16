@@ -449,8 +449,8 @@ TEST(DatastuctureTest, KDTreeQueryKnn) {
         KDTree<3> tree(data);
         tree.build(leafsize, median, compact);
         const auto [dist, idxs] = tree.queryKnn<2.0>(x_to_find, k);
-        ASSERT_EQ(idxs, idxs_ex);
-        ASSERT_TRUE((dist - dist_ex).cwiseAbs().maxCoeff() < 1e-15);
+        EXPECT_EQ(idxs, idxs_ex);
+        EXPECT_TRUE((dist - dist_ex).cwiseAbs().maxCoeff() < 1e-15);
       }
     }
   }
@@ -486,8 +486,8 @@ TEST(DatastuctureTest, KDTreeSparseBuffer) {
         KDTree<3> tree(data[0].data(), indices);
         tree.build(leafsize, median, compact);
         const auto [dist, idxs] = tree.queryKnn<2.0>(x_to_find, k);
-        ASSERT_EQ(idxs, idxs_ex);
-        ASSERT_TRUE((dist - dist_ex).cwiseAbs().maxCoeff() < 1e-15);
+        EXPECT_EQ(idxs, idxs_ex);
+        EXPECT_TRUE((dist - dist_ex).cwiseAbs().maxCoeff() < 1e-15);
       }
     }
   }
@@ -503,7 +503,7 @@ TEST(DatastuctureTest, KDTreeQueryBall) {
         const auto idxs = tree.queryBall<2.0>(
             x_to_query[0].data(), radiuses.data(),
             static_cast<int64_t>(radiuses.size()));
-        ASSERT_EQ(idxs, idxs_ex);
+        EXPECT_EQ(idxs, idxs_ex);
       }
     }
   }
@@ -514,9 +514,9 @@ TEST(DatastuctureTest, KDTreeQueryPairs) {
   tree.build(16, true, true);
   // test query ball point
   const auto pairs_01 = tree.queryPairs<2.0>(0.1);
-  ASSERT_EQ(pairs_01, pairs_ex_01);
+  EXPECT_EQ(pairs_01, pairs_ex_01);
   const auto pairs_02 = tree.queryPairs<2.0>(0.2);
-  ASSERT_EQ(pairs_02, pairs_ex_02);
+  EXPECT_EQ(pairs_02, pairs_ex_02);
 }
 
 TEST(DatastuctureTest, KDTreeQueryBallTree) {
@@ -525,7 +525,7 @@ TEST(DatastuctureTest, KDTreeQueryBallTree) {
   tree.build(16, true, true);
   tree2.build(16, true, true);
   const auto ball_tree_points = tree.queryBallTree<2.0>(tree2, 0.2);
-  ASSERT_EQ(ball_tree_points, ball_tree_points_ex);
+  EXPECT_EQ(ball_tree_points, ball_tree_points_ex);
 }
 
 }  // namespace datastructure

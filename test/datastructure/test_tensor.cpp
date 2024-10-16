@@ -52,7 +52,7 @@ TEST(DatastuctureTest, TriMatrixTriangularTensor) {
 
   // check default initialization
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_EQ(tri_matrix.data()[i], data_t());
+    EXPECT_EQ(tri_matrix.data()[i], data_t());
   }
 
   // check range
@@ -64,9 +64,9 @@ TEST(DatastuctureTest, TriMatrixTriangularTensor) {
       }
       for (index_t k = 0; k < tensor_size; ++k) {
         const index_t flat_idx = tri_matrix.ijk_(i, j, k);
-        ASSERT_LT(flat_idx, tri_matrix.data().size());
+        EXPECT_LT(flat_idx, tri_matrix.data().size());
         const auto it = flat_indices.find(flat_idx);
-        ASSERT_TRUE(it == flat_indices.cend());
+        EXPECT_TRUE(it == flat_indices.cend());
         flat_indices.insert(flat_idx);
       }
     }
@@ -74,7 +74,7 @@ TEST(DatastuctureTest, TriMatrixTriangularTensor) {
 
   // memory is coalescent
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -85,7 +85,7 @@ TEST(DatastuctureTest, TriMatrixSquareTensor) {
 
   // check default initialization
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_EQ(tri_matrix.data()[i], data_t());
+    EXPECT_EQ(tri_matrix.data()[i], data_t());
   }
 
   // check range
@@ -94,9 +94,9 @@ TEST(DatastuctureTest, TriMatrixSquareTensor) {
     for (index_t j = 0; j < tri_size; ++j) {
       for (index_t k = 0; k < tensor_size; ++k) {
         const index_t flat_idx = tri_matrix.ijk_(i, j, k);
-        ASSERT_LT(flat_idx, tri_matrix.data().size());
+        EXPECT_LT(flat_idx, tri_matrix.data().size());
         const auto it = flat_indices.find(flat_idx);
-        ASSERT_TRUE(it == flat_indices.cend());
+        EXPECT_TRUE(it == flat_indices.cend());
         flat_indices.insert(flat_idx);
       }
     }
@@ -104,7 +104,7 @@ TEST(DatastuctureTest, TriMatrixSquareTensor) {
 
   // memory is coalescent
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -114,7 +114,7 @@ TEST(DatastuctureTest, TriMatrixTriangularFlat) {
 
   // check default initialization
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_EQ(tri_matrix.data()[i], data_t());
+    EXPECT_EQ(tri_matrix.data()[i], data_t());
   }
 
   // check range
@@ -125,16 +125,16 @@ TEST(DatastuctureTest, TriMatrixTriangularFlat) {
         continue;
       }
       const index_t flat_idx = tri_matrix.ij_(i, j);
-      ASSERT_LT(flat_idx, tri_matrix.data().size());
+      EXPECT_LT(flat_idx, tri_matrix.data().size());
       const auto it = flat_indices.find(flat_idx);
-      ASSERT_TRUE(it == flat_indices.cend());
+      EXPECT_TRUE(it == flat_indices.cend());
       flat_indices.insert(flat_idx);
     }
   }
 
   // memory is coalescent
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -144,7 +144,7 @@ TEST(DatastuctureTest, TriMatrixSquareFlat) {
 
   // check default initialization
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_EQ(tri_matrix.data()[i], data_t());
+    EXPECT_EQ(tri_matrix.data()[i], data_t());
   }
 
   // check range
@@ -152,16 +152,16 @@ TEST(DatastuctureTest, TriMatrixSquareFlat) {
   for (index_t i = 0; i < tri_size; ++i) {
     for (index_t j = 0; j < tri_size; ++j) {
       const index_t flat_idx = tri_matrix.ij_(i, j);
-      ASSERT_LT(flat_idx, tri_matrix.data().size());
+      EXPECT_LT(flat_idx, tri_matrix.data().size());
       const auto it = flat_indices.find(flat_idx);
-      ASSERT_TRUE(it == flat_indices.cend());
+      EXPECT_TRUE(it == flat_indices.cend());
       flat_indices.insert(flat_idx);
     }
   }
 
   // memory is coalescent
   for (index_t i = 0; i < tri_matrix.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -189,7 +189,7 @@ TEST(DatastuctureTest, TetraTensorTriangularTensor) {
 
   // Check default initialization
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_EQ(tetra_tensor.data()[i], data_t());
+    EXPECT_EQ(tetra_tensor.data()[i], data_t());
   }
 
   // Check range and ensure unique flat indices
@@ -202,9 +202,9 @@ TEST(DatastuctureTest, TetraTensorTriangularTensor) {
         }
         for (index_t l = 0; l < tensor_size; ++l) {
           const index_t flat_idx = tetra_tensor.ijkl_(i, j, k, l);
-          ASSERT_LT(flat_idx, tetra_tensor.data().size());
+          EXPECT_LT(flat_idx, tetra_tensor.data().size());
           const auto it = flat_indices.find(flat_idx);
-          ASSERT_TRUE(it == flat_indices.cend());
+          EXPECT_TRUE(it == flat_indices.cend());
           flat_indices.insert(flat_idx);
         }
       }
@@ -213,7 +213,7 @@ TEST(DatastuctureTest, TetraTensorTriangularTensor) {
 
   // Check memory coalescence
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -224,7 +224,7 @@ TEST(DatastuctureTest, TetraTensorSquareTensor) {
 
   // Check default initialization
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_EQ(tetra_tensor.data()[i], data_t());
+    EXPECT_EQ(tetra_tensor.data()[i], data_t());
   }
 
   // Check range and ensure unique flat indices
@@ -234,9 +234,9 @@ TEST(DatastuctureTest, TetraTensorSquareTensor) {
       for (index_t k = 0; k < tri_size; ++k) {
         for (index_t l = 0; l < tensor_size; ++l) {
           const index_t flat_idx = tetra_tensor.ijkl_(i, j, k, l);
-          ASSERT_LT(flat_idx, tetra_tensor.data().size());
+          EXPECT_LT(flat_idx, tetra_tensor.data().size());
           const auto it = flat_indices.find(flat_idx);
-          ASSERT_TRUE(it == flat_indices.cend());
+          EXPECT_TRUE(it == flat_indices.cend());
           flat_indices.insert(flat_idx);
         }
       }
@@ -245,7 +245,7 @@ TEST(DatastuctureTest, TetraTensorSquareTensor) {
 
   // Check memory coalescence
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -255,7 +255,7 @@ TEST(DatastuctureTest, TetraTensorTriangularFlat) {
 
   // Check default initialization
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_EQ(tetra_tensor.data()[i], data_t());
+    EXPECT_EQ(tetra_tensor.data()[i], data_t());
   }
 
   // Check range and ensure unique flat indices
@@ -267,9 +267,9 @@ TEST(DatastuctureTest, TetraTensorTriangularFlat) {
           continue;
         }
         const index_t flat_idx = tetra_tensor.ijk_(i, j, k);
-        ASSERT_LT(flat_idx, tetra_tensor.data().size());
+        EXPECT_LT(flat_idx, tetra_tensor.data().size());
         const auto it = flat_indices.find(flat_idx);
-        ASSERT_TRUE(it == flat_indices.cend());
+        EXPECT_TRUE(it == flat_indices.cend());
         flat_indices.insert(flat_idx);
       }
     }
@@ -277,7 +277,7 @@ TEST(DatastuctureTest, TetraTensorTriangularFlat) {
 
   // Check memory coalescence
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
@@ -287,7 +287,7 @@ TEST(DatastuctureTest, TetraTensorSquareFlat) {
 
   // Check default initialization
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_EQ(tetra_tensor.data()[i], data_t());
+    EXPECT_EQ(tetra_tensor.data()[i], data_t());
   }
 
   // Check range and ensure unique flat indices
@@ -296,9 +296,9 @@ TEST(DatastuctureTest, TetraTensorSquareFlat) {
     for (index_t j = 0; j < tri_size; ++j) {
       for (index_t k = 0; k < tri_size; ++k) {
         const index_t flat_idx = tetra_tensor.ijk_(i, j, k);
-        ASSERT_LT(flat_idx, tetra_tensor.data().size());
+        EXPECT_LT(flat_idx, tetra_tensor.data().size());
         const auto it = flat_indices.find(flat_idx);
-        ASSERT_TRUE(it == flat_indices.cend());
+        EXPECT_TRUE(it == flat_indices.cend());
         flat_indices.insert(flat_idx);
       }
     }
@@ -306,7 +306,7 @@ TEST(DatastuctureTest, TetraTensorSquareFlat) {
 
   // Check memory coalescence
   for (index_t i = 0; i < tetra_tensor.data().size(); ++i) {
-    ASSERT_TRUE(flat_indices.contains(i));
+    EXPECT_TRUE(flat_indices.contains(i));
   }
 }
 
