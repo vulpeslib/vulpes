@@ -39,9 +39,9 @@ class DatastuctureTest : public testing::Test {
 };
 
 using CrsMapUncompressedTypes = ::testing::Types<
-    CrsMapUncompressed<data_t, index_t, 0>,
-    CrsMapUncompressed<data_t, index_t, 1>,
-    CrsMapUncompressed<data_t, index_t, 16>>;
+    CrsMapUncompressed<data_t, 0>,
+    CrsMapUncompressed<data_t, 1>,
+    CrsMapUncompressed<data_t, 16>>;
 
 TYPED_TEST_SUITE(DatastuctureTest, CrsMapUncompressedTypes);
 
@@ -57,7 +57,7 @@ TYPED_TEST(DatastuctureTest, CrsMap) {
   map_uncompressed.getRow(1).push_back(0.1);
   map_uncompressed.getRow(1).push_back(0.2);
 
-  const CrsMap<data_t, index_t> map = map_uncompressed.compress();
+  const CrsMap<data_t, index_t> map = map_uncompressed.template compress<index_t>();
   EXPECT_EQ(map.getRow(0)[0], 1.0);
   EXPECT_EQ(map.getRow(0)[1], 3.0);
   EXPECT_EQ(map.getRow(0)[2], 0.5);

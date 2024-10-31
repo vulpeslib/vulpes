@@ -36,6 +36,7 @@
 #include <vtkXMLUnstructuredGridReader.h>
 #include <vtkXMLUnstructuredGridWriter.h>
 
+#include <Eigen/Dense>
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -46,8 +47,6 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
-
-#include <Eigen/Dense>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
@@ -70,12 +69,8 @@ struct VtuOptions {
 template <typename DataType, std::size_t Dim>
 using Point = Eigen::Matrix<DataType, Dim, 1, Eigen::ColMajor>;
 
-template <
-    typename FloatType,
-    typename IndexType,
-    IndexType OuterDim,
-    IndexType SelfDim,
-    typename Derived>
+template <typename FloatType, typename IndexType, IndexType OuterDim,
+          IndexType SelfDim, typename Derived>
 class MeshBase {
   static_assert(SelfDim > 0 && SelfDim <= 3);
   static_assert(OuterDim > 0 && OuterDim <= 3);
@@ -85,14 +80,15 @@ class MeshBase {
   static constexpr IndexType self_dim = SelfDim;
   static constexpr IndexType vtx_per_face = self_dim <= 2 ? self_dim : -1;
   static constexpr bool is_manifold = !(outer_dim == self_dim);
+  using index_t = IndexType;
   using SelfPoint = Point<FloatType, SelfDim>;
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
-  using FacetToCellMap = std::conditional_t<
-      is_manifold,
-      datastructure::CrsMap<IndexType, IndexType>,
-      std::vector<std::array<IndexType, 2>>>;
+  using FacetToCellMap =
+      std::conditional_t<is_manifold,
+                         datastructure::CrsMap<IndexType, IndexType>,
+                         std::vector<std::array<IndexType, 2>>>;
 
   using FacetToVtxMap =
       datastructure::CrsMap<IndexType, IndexType, vtx_per_face>;
@@ -119,6 +115,12 @@ class MeshBase {
   VtxToCellMap& getVtxToCellMap() { return m_vtx_to_cell; }
   const VtxToCellMap& getVtxToCellMap() const { return m_vtx_to_cell; }
 
+  IndexType numCells() const {
+    assert(m_cell_to_facet.size() == m_dual_graph.size());
+    assert(m_cell_to_facet.size() == m_cell_to_vtx.size());
+    return m_cell_to_facet.size();
+  }
+
   void buildInternalMaps() {
     buildVtxToCell();
     buildCellToFacet();
@@ -128,19 +130,19 @@ class MeshBase {
  protected:
   // necessitates m_cell_to_vtx
   void buildVtxToCell() {
-    datastructure::CrsMapUncompressed<IndexType, IndexType> vtx_to_cell;
+    datastructure::CrsMapUncompressed<IndexType> vtx_to_cell;
     for (IndexType cell_id = 0; cell_id < m_cell_to_vtx.size(); ++cell_id) {
       const IndexType n_vtxs = m_cell_to_vtx.getRow(cell_id).size();
       for (IndexType vtx_id = 0; vtx_id < n_vtxs; ++vtx_id) {
         vtx_to_cell.getRow(m_cell_to_vtx(cell_id, vtx_id)).push_back(cell_id);
       }
     }
-    m_vtx_to_cell = vtx_to_cell.compress();
+    m_vtx_to_cell = vtx_to_cell.template compress<IndexType>();
   };
 
   // necessitates m_facet_to_cell
   void buildCellToFacet() {
-    datastructure::CrsMapUncompressed<IndexType, IndexType> cell_to_facet;
+    datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
     const IndexType n_facets = m_facet_to_cell.size();
     for (IndexType facet_id = 0; facet_id < n_facets; ++facet_id) {
       for (const auto cell_id : m_facet_to_cell[facet_id]) {
@@ -150,12 +152,12 @@ class MeshBase {
         }
       }
     }
-    m_cell_to_facet = cell_to_facet.compress();
+    m_cell_to_facet = cell_to_facet.template compress<IndexType>();
   };
 
   // necessitates m_cell_to_facet and m_facet_to_cell
   void buildDualGraph() {
-    datastructure::CrsMapUncompressed<IndexType, IndexType> dual_graph;
+    datastructure::CrsMapUncompressed<IndexType> dual_graph;
     for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
       for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
         for (const auto cell_neigh : m_facet_to_cell[facet_id]) {
@@ -165,7 +167,7 @@ class MeshBase {
         }
       }
     }
-    m_dual_graph = dual_graph.compress();
+    m_dual_graph = dual_graph.template compress<IndexType>();
   }
 
   std::vector<SelfPoint> m_vertexes;
@@ -181,12 +183,8 @@ class MeshBase {
 };
 
 template <typename FloatType, typename IndexType>
-class Mesh2D : public MeshBase<
-                   FloatType,
-                   IndexType,
-                   2,
-                   2,
-                   Mesh2D<FloatType, IndexType>> {
+class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
+                               Mesh2D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 2>;
   using EdgeToCellKey = std::array<IndexType, 2>;
@@ -194,28 +192,26 @@ class Mesh2D : public MeshBase<
 
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed =
-      datastructure::CrsMapUncompressed<IndexType, IndexType>;
+      datastructure::CrsMapUncompressed<IndexType>;
 
-  explicit Mesh2D(
-      const std::vector<SelfPoint>& vertexes,
-      const CellToVtxMapUncompressed& cell_vertices) {
+  explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
+                  const CellToVtxMapUncompressed& cell_vertices) {
     this->m_vertexes = vertexes;
-    this->m_cell_to_vtx = cell_vertices.compress();
+    this->m_cell_to_vtx = cell_vertices.template compress<IndexType>();
     buildFacetToCellAndFacetToVertex();
     this->buildInternalMaps();
   }
 
-  explicit Mesh2D(
-      const std::vector<SelfPoint>& vertexes,
-      const CellToVtxMap& cell_vertices) {
+  explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
+                  const CellToVtxMap& cell_vertices) {
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices;
     buildFacetToCellAndFacetToVertex();
     this->buildInternalMaps();
   }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
+  void outputVTU(const std::string& filename,
+                 const VtuOptions& options = {}) const;
 
  protected:
   // necessitates m_cell_to_vtx
@@ -223,8 +219,8 @@ class Mesh2D : public MeshBase<
 };
 
 template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
+void Mesh2D<FloatType, IndexType>::outputVTU(const std::string& filename,
+                                             const VtuOptions& options) const {
   vtkNew<vtkUnstructuredGrid> unstructured_grid;
 
   // set vertices
@@ -298,8 +294,8 @@ void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
 
 namespace mesh2d {
 template <typename FloatType, typename IndexType>
-Mesh2D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool check_vtxs_unique = true) {
+Mesh2D<FloatType, IndexType> readVTU(const std::string& filename,
+                                     bool check_vtxs_unique = true) {
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -335,7 +331,7 @@ Mesh2D<FloatType, IndexType> readVTU(
   }
 
   // get cells
-  datastructure::CrsMapUncompressed<IndexType, IndexType> mesh_cells;
+  datastructure::CrsMapUncompressed<IndexType> mesh_cells;
   const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
@@ -350,12 +346,11 @@ Mesh2D<FloatType, IndexType> readVTU(
 }
 
 template <typename FloatType, typename IndexType>
-Mesh2D<FloatType, IndexType> rectangle(
-    const Point<FloatType, 2>& corner_a,
-    const Point<FloatType, 2>& corner_b,
-    const Point<IndexType, 2>& n_divisions,
-    bool tria_elements = false) {
-  datastructure::CrsMapUncompressed<IndexType, IndexType> cell_indices;
+Mesh2D<FloatType, IndexType> rectangle(const Point<FloatType, 2>& corner_a,
+                                       const Point<FloatType, 2>& corner_b,
+                                       const Point<IndexType, 2>& n_divisions,
+                                       bool tria_elements = false) {
+  datastructure::CrsMapUncompressed<IndexType> cell_indices;
   std::vector<Point<FloatType, 2>> vertices;
   // Calculate the step size in x and y direction
   const FloatType x_step = (corner_b[0] - corner_a[0]) / n_divisions[0];
@@ -381,10 +376,10 @@ Mesh2D<FloatType, IndexType> rectangle(
       const IndexType top_right = (i + 1) * (n_divisions[1] + 1) + (j + 1);
       // Store the cell as four vertex indices
       if (tria_elements) {
-        cell_indices.data().push_back({bottom_left, bottom_right, top_left});
-        cell_indices.data().push_back({bottom_right, top_right, top_left});
+        cell_indices.push_back({bottom_left, bottom_right, top_left});
+        cell_indices.push_back({bottom_right, top_right, top_left});
       } else {
-        cell_indices.data().push_back(
+        cell_indices.push_back(
             {bottom_left, bottom_right, top_right, top_left});
       }
     }
@@ -399,17 +394,13 @@ Mesh2D<FloatType, IndexType> rectangle(
 // TODO: specialization for cartesian mesh
 
 template <typename FloatType, typename IndexType>
-class Mesh3D : public MeshBase<
-                   FloatType,
-                   IndexType,
-                   3,
-                   3,
-                   Mesh2D<FloatType, IndexType>> {
+class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
+                               Mesh2D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 3>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed =
-      datastructure::CrsMapUncompressed<IndexType, IndexType>;
+      datastructure::CrsMapUncompressed<IndexType>;
   // for each cell a vector with the vertex indices of each face of that cell
   // (like in VTU and voro++)
   using CellsFaceVtxs = std::vector<std::vector<IndexType>>;
@@ -418,19 +409,27 @@ class Mesh3D : public MeshBase<
   using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
   using EdgeToCellMap = datastructure::CrsMap<IndexType, IndexType>;
 
-  explicit Mesh3D(
-      const std::vector<SelfPoint>& vertexes,
-      const CellToVtxMapUncompressed& cell_vertices,
-      const CellsFaceVtxs& cells_face_vtxs) {
+  explicit Mesh3D(const std::vector<SelfPoint>& vertexes,
+                  const CellToVtxMapUncompressed& cell_vertices,
+                  const CellsFaceVtxs& cells_face_vtxs) {
     this->m_vertexes = vertexes;
-    this->m_cell_to_vtx = cell_vertices.compress();
+    this->m_cell_to_vtx = cell_vertices.template compress<IndexType>();
     buildFacetToCellAndFacetToVertex(cells_face_vtxs);
     this->buildInternalMaps();
     buildEdgeMaps();
   }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
+  EdgeToVertexMap& getEdgeToVertexMap() { return m_edge_to_vtx; }
+  const EdgeToVertexMap& getEdgeToVertexMap() const { return m_edge_to_vtx; }
+
+  CellToEdgeMap& getCellToEdgeMap() { return m_cell_to_edge; }
+  const CellToEdgeMap& getCellToEdgeMap() const { return m_cell_to_edge; }
+
+  EdgeToCellMap& getEdgeToCellMap() { return m_edge_to_cell; }
+  const EdgeToCellMap& getEdgeToCellMap() const { return m_edge_to_cell; }
+
+  void outputVTU(const std::string& filename,
+                 const VtuOptions& options = {}) const;
 
  protected:
   // necessitates also m_cell_to_vtx
@@ -450,7 +449,7 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
   // the three vtxs in the face with smallest id, define uniquely a face
   using FaceKey = std::array<IndexType, 3>;
   std::map<FaceKey, IndexType> unique_faces;
-  datastructure::CrsMapUncompressed<IndexType, IndexType> face_to_vtxs;
+  datastructure::CrsMapUncompressed<IndexType> face_to_vtxs;
   this->m_facet_to_cell.clear();
   for (size_t cell_id = 0; cell_id < cells_face_vtxs.size(); ++cell_id) {
     // make a copy that can be modified to partial sort
@@ -465,9 +464,8 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
       count++;
       //
       assert(count + face_size <= face_vtxs.size());
-      std::partial_sort(
-          &face_vtxs[count], &face_vtxs[count + 3],
-          &face_vtxs[count + face_size]);
+      std::partial_sort(&face_vtxs[count], &face_vtxs[count + 3],
+                        &face_vtxs[count + face_size]);
       const auto face_key =
           FaceKey{face_vtxs[count], face_vtxs[count + 1], face_vtxs[count + 2]};
       const auto [it, inserted] =
@@ -495,60 +493,61 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
       count += face_size;
     }
   }
-  this->m_facet_to_vtx = face_to_vtxs.compress();
+  this->m_facet_to_vtx = face_to_vtxs.template compress<IndexType>();
 }
 
 template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   // compute edge to vertex by loop on all the faces vertices
 
-  std::unordered_map<EdgeVtxs, IndexType, decltype([](const auto& key) {
-                       return key[0];
-                     })>
-      edge_to_vtx;
-  datastructure::CrsMapUncompressed<IndexType, IndexType> cell_to_edge;
-  for (IndexType face_id = 0; face_id < this->m_facet_to_vtx.size();
-       ++face_id) {
+  std::unordered_map<EdgeVtxs, IndexType,
+                     decltype([](const auto& key) { return key[0]; })>
+      vtx_to_edge;
+  datastructure::CrsMapUncompressed<IndexType> cell_to_edge;
+  const auto n_faces = this->m_facet_to_vtx.size();
+  for (IndexType face_id = 0; face_id < n_faces; ++face_id) {
     const auto face_vtxs = this->m_facet_to_vtx[face_id];
     for (IndexType i = 0; i < face_vtxs.size(); ++i) {
       const IndexType v1 = face_vtxs[i];
       const IndexType v2 = face_vtxs[(i + 1) % face_vtxs.size()];
       const IndexType vmin = std::min(v1, v2);
       const IndexType vmax = std::max(v1, v2);
-      const auto [it, inserted] = edge_to_vtx.emplace(
-          EdgeVtxs{vmin, vmax}, (IndexType)edge_to_vtx.size());
+      const auto [it, inserted] = vtx_to_edge.emplace(
+          EdgeVtxs{vmin, vmax}, static_cast<IndexType>(vtx_to_edge.size()));
       const IndexType edge_id = it->second;
 
       // update cell to edge
-      for (const auto cell_id : this->m_facet_to_cell[face_id]) {
-        if (cell_id != -1) {
-          cell_to_edge.getRow(cell_id).push_back(edge_id);
+      if(inserted) {
+        for (const auto cell_id : this->m_facet_to_cell[face_id]) {
+          if (cell_id != -1) {
+            cell_to_edge.getRow(cell_id).push_back(edge_id);
+          }
         }
       }
     }
   }
 
   // compress edge to vertex and cell to edge
-  m_edge_to_vtx.resize(edge_to_vtx.size());
-  for (const auto& [edge_vtx, edge_id] : edge_to_vtx) {
+  m_edge_to_vtx.resize(vtx_to_edge.size());
+  for (const auto& [edge_vtx, edge_id] : vtx_to_edge) {
     m_edge_to_vtx[edge_id] = edge_vtx;
   }
-  m_cell_to_edge = cell_to_edge.compress();
+  m_cell_to_edge = cell_to_edge.template compress<IndexType>();
 
   // invert cell to edge
-  datastructure::CrsMapUncompressed<IndexType, IndexType> edge_to_cell;
+  datastructure::CrsMapUncompressed<IndexType> edge_to_cell;
   for (IndexType cell_id = 0; cell_id < m_cell_to_edge.size(); ++cell_id) {
     const IndexType n_edges = m_cell_to_edge.getRow(cell_id).size();
     for (IndexType edge_id = 0; edge_id < n_edges; ++edge_id) {
       edge_to_cell.getRow(m_cell_to_edge(cell_id, edge_id)).push_back(cell_id);
     }
   }
-  m_edge_to_cell = edge_to_cell.compress();
+  m_edge_to_cell = edge_to_cell.template compress<IndexType>();
 }
 
 template <typename FloatType, typename IndexType>
-void Mesh3D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
+void Mesh3D<FloatType, IndexType>::outputVTU(const std::string& filename,
+                                             const VtuOptions& options) const {
   vtkNew<vtkUnstructuredGrid> unstructured_grid;
   // set points
   vtkNew<vtkPoints> points;
@@ -577,9 +576,9 @@ void Mesh3D<FloatType, IndexType>::outputVTU(
         faces->InsertNextId(this->m_facet_to_vtx[face_id][j]);
       }
     }
-    unstructured_grid->InsertNextCell(
-        VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
-        faces->GetPointer(0));
+    unstructured_grid->InsertNextCell(VTK_POLYHEDRON, cell.size(),
+                                      vtk_vtx_ids.data(), n_faces,
+                                      faces->GetPointer(0));
   }
 
   // save
@@ -593,8 +592,8 @@ void Mesh3D<FloatType, IndexType>::outputVTU(
 
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
-Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool check_vtxs_unique = true) {
+Mesh3D<FloatType, IndexType> readVTU(const std::string& filename,
+                                     bool check_vtxs_unique = true) {
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -614,7 +613,7 @@ Mesh3D<FloatType, IndexType> readVTU(
   }
 
   // get cells
-  datastructure::CrsMapUncompressed<IndexType, IndexType> cell_vtxs;
+  datastructure::CrsMapUncompressed<IndexType> cell_vtxs;
   std::vector<std::vector<IndexType>> cells_face_idxs;
   const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
   for (vtkIdType i = 0; i < n_cells; ++i) {
@@ -646,12 +645,11 @@ Mesh3D<FloatType, IndexType> readVTU(
 }
 
 template <typename FloatType, typename IndexType>
-Mesh3D<FloatType, IndexType> rect_cuboid(
-    const Point<FloatType, 3>& corner_a,
-    const Point<FloatType, 3>& corner_b,
-    const Point<IndexType, 3>& n_divisions,
-    bool tetra_elements = false) {
-  datastructure::CrsMapUncompressed<IndexType, IndexType> cell_indices;
+Mesh3D<FloatType, IndexType> rect_cuboid(const Point<FloatType, 3>& corner_a,
+                                         const Point<FloatType, 3>& corner_b,
+                                         const Point<IndexType, 3>& n_divisions,
+                                         bool tetra_elements = false) {
+  datastructure::CrsMapUncompressed<IndexType> cell_indices;
   std::vector<Point<FloatType, 3>> vertices;
   std::vector<std::vector<IndexType>> cells_face_vtxs;
 
@@ -703,28 +701,28 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
             (j + 1) * (n_divisions[2] + 1) + (k + 1);
 
         if (tetra_elements) {
-          cell_indices.data().push_back({v0, v1, v5, v6});
+          cell_indices.push_back({v0, v1, v5, v6});
           cells_face_vtxs.push_back(
               {3, v0, v1, v5, 3, v0, v1, v6, 3, v0, v5, v6, 3, v1, v5, v6});
-          cell_indices.data().push_back({v0, v5, v4, v6});
+          cell_indices.push_back({v0, v5, v4, v6});
           cells_face_vtxs.push_back(
               {3, v0, v5, v4, 3, v0, v5, v6, 3, v0, v4, v6, 3, v5, v4, v6});
-          cell_indices.data().push_back({v0, v1, v2, v6});
+          cell_indices.push_back({v0, v1, v2, v6});
           cells_face_vtxs.push_back(
               {3, v0, v1, v2, 3, v0, v1, v6, 3, v0, v2, v6, 3, v1, v2, v6});
-          cell_indices.data().push_back({v0, v3, v2, v6});
+          cell_indices.push_back({v0, v3, v2, v6});
           cells_face_vtxs.push_back(
               {3, v0, v3, v2, 3, v0, v3, v6, 3, v0, v2, v6, 3, v3, v2, v6});
-          cell_indices.data().push_back({v0, v3, v7, v6});
+          cell_indices.push_back({v0, v3, v7, v6});
           cells_face_vtxs.push_back(
               {3, v0, v3, v7, 3, v0, v3, v6, 3, v0, v7, v6, 3, v3, v7, v6});
-          cell_indices.data().push_back({v0, v4, v7, v6});
+          cell_indices.push_back({v0, v4, v7, v6});
           cells_face_vtxs.push_back(
               {3, v0, v4, v7, 3, v0, v4, v6, 3, v0, v7, v6, 3, v4, v7, v6});
 
         } else {
           // Store the cell as eight vertex indices (defining a hexahedron)
-          cell_indices.data().push_back({v0, v1, v2, v3, v4, v5, v6, v7});
+          cell_indices.push_back({v0, v1, v2, v3, v4, v5, v6, v7});
           cells_face_vtxs.push_back({4, v0, v1, v5, v4,    // Front
                                      4, v3, v2, v6, v7,    // Back
                                      4, v0, v3, v7, v4,    // Left

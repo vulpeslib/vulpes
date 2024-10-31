@@ -121,7 +121,7 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
   // the square of the euclidean distance
   constexpr double same_vertex_distance_tol = 1e-30;
 
-  datastructure::CrsMapUncompressed<int32_t, int32_t> vertices_idxs;
+  datastructure::CrsMapUncompressed<int32_t> vertices_idxs;
   std::vector<Point<double, 2>> vertices;
   std::vector<bool> visited(points.size(), false);
   std::vector<int32_t> neighs_buffer(128);
@@ -183,7 +183,7 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
   // the square of the euclidean distance
   constexpr double same_vertex_distance_tol = 1e-30;
 
-  datastructure::CrsMapUncompressed<int32_t, int32_t> vertices_idxs;
+  datastructure::CrsMapUncompressed<int32_t> vertices_idxs;
   std::vector<Point<double, 3>> vertices;
   std::vector<bool> visited(points.size(), false);
   std::vector<int32_t> neighs_buffer(128);

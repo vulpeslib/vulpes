@@ -62,10 +62,8 @@ struct StaticSelector<T, true, Default> {
  * `std::pair<IndexType, double>`, it models a CRS matrix. The row size can
  * either be fixed or dynamic based on the `RowSize` template argument.
  */
-template <
-    typename DataType,
-    typename IndexType,
-    IndexType RowSize = IndexType(-1)>
+template <typename DataType, typename IndexType,
+          IndexType RowSize = IndexType(-1)>
 class CrsMap {
  public:
   /**
@@ -166,8 +164,8 @@ class CrsMap {
    * @param data Vector containing the data.
    * @param indices Vector containing the indices.
    */
-  explicit CrsMap(
-      const std::vector<DataType>& data, const std::vector<IndexType>& indices)
+  explicit CrsMap(const std::vector<DataType>& data,
+                  const std::vector<IndexType>& indices)
       : m_data(data), m_indices(indices) {}
 
   /**
@@ -189,8 +187,8 @@ class CrsMap {
    * vectors will be in a valid but unspecified state, as their contents will
    * have been moved into the CrsMap instance.
    */
-  explicit CrsMap(
-      std::vector<DataType>&& data, std::vector<IndexType>&& indices)
+  explicit CrsMap(std::vector<DataType>&& data,
+                  std::vector<IndexType>&& indices)
       : m_data(std::move(data)), m_indices(std::move(indices)) {}
 
   /// Default constructor.
@@ -207,9 +205,8 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return MutableRowView(
-          &m_data[m_indices[row_idx]],
-          m_indices[row_idx + 1] - m_indices[row_idx]);
+      return MutableRowView(&m_data[m_indices[row_idx]],
+                            m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return MutableRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -226,9 +223,8 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return ConstRowView(
-          &m_data[m_indices[row_idx]],
-          m_indices[row_idx + 1] - m_indices[row_idx]);
+      return ConstRowView(&m_data[m_indices[row_idx]],
+                          m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return ConstRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -308,6 +304,26 @@ class CrsMap {
   /// Vector storing the indices.
   std::vector<IndexType> m_indices;
 };
+
+template <typename DataType, typename IndexType, IndexType RowSize>
+std::ostream& operator<<(std::ostream& os,
+                         const CrsMap<DataType, IndexType, RowSize>& map) {
+  os << "CrsMap with " << map.size() << " rows:\n";
+  for (IndexType row_idx = 0; row_idx < map.size(); ++row_idx) {
+    os << "Row " << row_idx << ": ";
+
+    // Access the row using a constant row view
+    const auto row = map.getRow(row_idx);
+
+    // Print each element in the row
+    os << "[ ";
+    for (IndexType col_idx = 0; col_idx < row.size(); ++col_idx) {
+      os << row[col_idx] << " ";
+    }
+    os << "]\n";
+  }
+  return os;
+}
 
 /**
  * @class SmallVector
@@ -403,9 +419,8 @@ class SmallVector {
    */
   SmallVector(std::initializer_list<T> init_list) : m_size(init_list.size()) {
     if (m_size <= N) {
-      std::copy(
-          init_list.begin(), init_list.end(),
-          std::get<StaticStorage>(m_storage).begin());
+      std::copy(init_list.begin(), init_list.end(),
+                std::get<StaticStorage>(m_storage).begin());
     } else {
       m_storage = DynamicStorage(init_list);
     }
@@ -490,32 +505,30 @@ class SmallVector {
  * and dynamic storage based on the size of the row.
  *
  * @tparam DataType The type of data to be stored in the 2D structure.
- * @tparam IndexType The type used to index rows and columns.
  * @tparam N The size threshold after which rows are stored dynamically.
  * Defaults to 16.
  *
  * @note: if the number of columns is fixed, it is better to use
  * another datastucture.
  */
-template <typename DataType, typename IndexType, std::size_t N = 16>
+template <typename DataType, std::size_t N = 16>
 class CrsMapUncompressed {
  public:
-  /**
-   * @brief Access a row of the matrix as a constant reference.
-   *
-   * Retrieves a constant reference to the row at the given index. If the index
-   * exceeds the current size of the row data, the matrix will resize to
-   * accommodate the new index.
-   *
-   * @param row_idx The index of the row to access.
-   * @return const SmallVector<DataType, N>& A constant reference to the
-   * `SmallVector` representing the row at the specified index.
-   */
-  const SmallVector<DataType, N>& getRow(IndexType row_idx) const {
-    if (row_idx >= static_cast<IndexType>(m_data.size())) {
-      m_data.resize(row_idx + 1);
-    }
-    return m_data[row_idx];
+  constexpr void resize(std::size_t new_size) { m_data.resize(new_size); }
+
+  constexpr SmallVector<DataType, N>& operator[](std::size_t idx) const {
+    return m_data[idx];
+  }
+
+  constexpr SmallVector<DataType, N>& operator[](std::size_t idx) {
+    return m_data[idx];
+  }
+
+  constexpr void push_back(const SmallVector<DataType, N>& value) {
+    m_data.push_back(value);
+  }
+  constexpr void push_back(SmallVector<DataType, N>&& value) {
+    m_data.push_back(value);
   }
 
   /**
@@ -529,8 +542,8 @@ class CrsMapUncompressed {
    * @return SmallVector<DataType, N>& A mutable reference to the `SmallVector`
    * representing the row at the specified index.
    */
-  SmallVector<DataType, N>& getRow(IndexType row_idx) {
-    if (row_idx >= static_cast<IndexType>(m_data.size())) {
+  SmallVector<DataType, N>& getRow(std::size_t row_idx) {
+    if (row_idx >= static_cast<std::size_t>(m_data.size())) {
       m_data.resize(row_idx + 1);
     }
     return m_data[row_idx];
@@ -544,9 +557,10 @@ class CrsMapUncompressed {
    * resulting `CrsMap` contains the data and indices vectors, which represent
    * the compressed matrix structure.
    *
-   * @return CrsMap<DataType, IndexType> A compressed representation of the
+   * @return CrsMap<DataType> A compressed representation of the
    * matrix in CRS format.
    */
+  template<typename IndexType>
   CrsMap<DataType, IndexType> compress() const {
     std::vector<DataType> data;
     std::vector<IndexType> indices = {0};
@@ -562,31 +576,9 @@ class CrsMapUncompressed {
   /**
    * @brief Returns the number of rows in the matrix.
    *
-   * @return IndexType The number of rows currently stored in the matrix.
+   * @return std::size_t The number of rows currently stored in the matrix.
    */
-  IndexType size() const { return m_data.size(); }
-
-  /**
-   * @brief Access the underlying data storage as a constant reference.
-   *
-   * Provides access to the internal data structure, which is a vector of
-   * `SmallVector` objects.
-   *
-   * @return const std::vector<SmallVector<DataType, N>>& A constant reference
-   * to the data.
-   */
-  const auto& data() const { return m_data; }
-
-  /**
-   * @brief Access the underlying data storage as a mutable reference.
-   *
-   * Provides access to the internal data structure, allowing for modifications
-   * of the rows.
-   *
-   * @return std::vector<SmallVector<DataType, N>>& A mutable reference to the
-   * data.
-   */
-  auto& data() { return m_data; }
+  std::size_t size() const { return m_data.size(); }
 
  protected:
   /**
@@ -598,6 +590,26 @@ class CrsMapUncompressed {
    */
   std::vector<SmallVector<DataType, N>> m_data;
 };
+
+template <typename DataType, std::size_t N>
+std::ostream& operator<<(
+    std::ostream& os, const CrsMapUncompressed<DataType, N>& map) {
+  os << "CrsMapUncompressed with " << map.size() << " rows:\n";
+  for (std::size_t row_idx = 0; row_idx < map.size(); ++row_idx) {
+    os << "Row " << row_idx << ": ";
+
+    // Retrieve the row
+    const auto& row = map[row_idx];
+
+    // Print elements in the row
+    os << "[ ";
+    for (const auto& elem : row) {
+      os << elem << " ";
+    }
+    os << "]\n";
+  }
+  return os;
+}
 
 }  // namespace datastructure
 }  // namespace vulpes

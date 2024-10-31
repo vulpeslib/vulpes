@@ -31,7 +31,7 @@ namespace vulpes {
 namespace geometry {
 
 TEST(GeometryTest, Mesh2D_OutputVTK) {
-  datastructure::CrsMapUncompressed<int32_t, int32_t> cell_vertices;
+  datastructure::CrsMapUncompressed<int32_t> cell_vertices;
   cell_vertices.getRow(0) = {0, 2, 4, 5, 3, 1};
   cell_vertices.getRow(1) = {4, 6, 8, 9, 7, 5};
   const std::vector<Mesh2D<double, int32_t>::SelfPoint> vertices = {

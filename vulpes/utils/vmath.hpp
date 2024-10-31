@@ -101,7 +101,7 @@ template <
     typename U,
     typename V,
     typename = std::enable_if_t<std::is_unsigned_v<V> && std::is_integral_v<V>>>
-inline U upow(U base, V exp, U result = U(1)) {
+inline constexpr U upow(U base, V exp, U result = U(1)) {
   while (exp > 0) {
     if (exp & 1) {
       result *= base;
@@ -132,7 +132,7 @@ template <
     typename U,
     typename V,
     typename = std::enable_if_t<std::is_signed_v<V> && std::is_integral_v<V>>>
-inline U ipow(U base, V exp) {
+inline constexpr U ipow(U base, V exp) {
   if (exp < 0) {
     exp = -exp;
     base = U(1) / base;
