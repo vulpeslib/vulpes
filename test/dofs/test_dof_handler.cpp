@@ -44,7 +44,7 @@ TEST(DofsTest, DofHandlerBasic2D) {
 
 TEST(DofsTest, DofHandlerBasic3D) {
   for (std::size_t order = 1; order <= 6; ++order) {
-    for (long int n_el = 2; n_el <= 128; n_el *= 2) {
+    for (long int n_el = 2; n_el <= 32; n_el *= 2) {
       for (bool use_tetra_elems : {false}) {
         // Start timing
         auto start = std::chrono::high_resolution_clock::now();

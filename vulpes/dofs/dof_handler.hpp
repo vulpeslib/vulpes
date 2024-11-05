@@ -24,6 +24,7 @@
 #define VULPES_DOFS_DOF_HANDLER_HPP_
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/dofs/sparsity_pattern.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
@@ -42,11 +43,25 @@ class DofHandler {
   void distributeDofs(const fe::FeSpaceBase<Dim, FloatType, FeSpace> &fe_space);
 
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
+  const SparsityPattern &getSparsityPattern() const {
+    return m_sparsity_pattern;
+  }
 
  protected:
+  void computeSparsityPattern() {
+    // nnz = np.empty(len(dofs))
+    // for dof in dofs:
+    //   for cell in dof2cell[dof]:
+    //     nnz[dof] += len(cell2dof[cell]) # upper bound, shared dofs counted
+    //     multiple times for cell2 at distance most x from cell:
+    //       nnz[dof] += len(cell2dof[cell2])  # for dg maybe this is right?
+  }
+
   const MeshType &m_mesh;
   datastructure::CrsMap<index_t, index_t> m_dof_to_cell;
   datastructure::CrsMap<index_t, index_t> m_cell_to_dof;
+
+  SparsityPattern m_sparsity_pattern;
 };
 
 template <typename MeshType>
@@ -161,6 +176,8 @@ void DofHandler<MeshType>::distributeDofs(
   m_dof_to_cell = dof_to_cell.template compress<index_t>();
   m_cell_to_dof = cell_to_dof.template compress<index_t>();
   Profiler::stop("compress");
+
+  computeSparsityPattern();
 }
 
 }  // namespace dofs

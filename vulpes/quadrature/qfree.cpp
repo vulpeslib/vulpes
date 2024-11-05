@@ -31,13 +31,13 @@ template std::pair<
     AreaIntegral2D<true, double, uint32_t>,
     EdgeIntegral2D<true, double, uint32_t>>
 quadratureFree2D<true, double, uint32_t>(
-    const Cell2D<double, uint32_t>& cell, uint32_t deg);
+    const Cell2D<double>& cell, uint32_t deg);
 
 template std::pair<
     AreaIntegral2D<false, double, uint32_t>,
     EdgeIntegral2D<false, double, uint32_t>>
 quadratureFree2D<false, double, uint32_t>(
-    const Cell2D<double, uint32_t>& cell, uint32_t deg);
+    const Cell2D<double>& cell, uint32_t deg);
 
 template std::pair<
     VolumeIntegral3D<true, double, uint32_t>,

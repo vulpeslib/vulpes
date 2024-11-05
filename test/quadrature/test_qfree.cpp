@@ -100,7 +100,7 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
@@ -119,7 +119,7 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<true>(cell, max_deg);
@@ -141,7 +141,7 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   constexpr index_t max_deg = 1;
   constexpr real_t eps = 3e-16;
 
-  Cell2D<real_t, index_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
+  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
   // a "C" like shape translated by [10, 10]
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 

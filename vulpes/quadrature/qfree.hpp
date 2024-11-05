@@ -46,7 +46,7 @@ namespace qfree {
 // 2D
 ///////////////////////////////////////////////////////////////////////////////
 
-template <typename FloatType, typename IndexType>
+template <typename FloatType>
 struct Cell2D {
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> vtxs;
 };
@@ -104,7 +104,7 @@ template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<
     AreaIntegral2D<PPoly, FloatType, IndexType>,
     EdgeIntegral2D<PPoly, FloatType, IndexType>>
-quadratureFree2D(const Cell2D<FloatType, IndexType>& cell, IndexType deg) {
+quadratureFree2D(const Cell2D<FloatType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;

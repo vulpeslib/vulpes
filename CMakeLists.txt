@@ -53,11 +53,11 @@ find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
 
-# the most basic library
+# Recusively add files in "vulpes"
 file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
 file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
 
-# Add voro++
+# Add voro++ as source
 file(GLOB_RECURSE VORO3D_SOURCES
      "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/*.cc")
 file(GLOB_RECURSE VORO3D_HEADERS
@@ -74,6 +74,13 @@ list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
 
 set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
                       "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
+
+# Add triangle as source
+list(APPEND VULPES_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp")
+list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.h")
+set(TRIANGLE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/")
+add_compile_options(-DTRILIBRARY -DANSI_DECLARATORS)
 
 # include Eigen
 add_subdirectory(thirdparty/eigen)
@@ -100,8 +107,9 @@ find_package(
 
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
-  ${CMAKE_PROJECT_NAME} PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS}
-                               ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS})
+  ${CMAKE_PROJECT_NAME}
+  PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS} ${GMP_INCLUDE_DIRS}
+         ${VTK_INCLUDE_DIRS} ${TRIANGLE_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES})

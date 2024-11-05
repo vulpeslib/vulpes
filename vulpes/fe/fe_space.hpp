@@ -40,23 +40,22 @@ class FeSpaceBase {
   static constexpr std::size_t dim = Dim;
 
   FeSpaceBase(std::size_t order)
-      : m_order(order), m_dofs_for_subdim_entity(buildDofSubdimEntity(order)) {}
+      : m_order(order),
+        m_num_dofs(computeNumDofs(order)),
+        m_num_geo_dofs(computeNumGeoDofs(order)),
+        m_dofs_for_subdim_entity(buildDofSubdimEntity(order)) {}
 
   template <typename MeshType>
   Point<FloatType, Dim> computeDofSupport(const MeshType &mesh,
                                           std::size_t enhanced_cell_id) const {
-    return static_cast<const FeSpace *>(this)->computeDofSupport(mesh,
-                                                           enhanced_cell_id);
+    return static_cast<const FeSpace *>(this)->computeDofSupport(
+        mesh, enhanced_cell_id);
   };
   const std::vector<Point<FloatType, Dim>> &getReferenceSupport() const {
     return static_cast<const FeSpace *>(this)->getReferenceSupport();
   };
-  std::size_t getNumDofs() const {
-    return static_cast<const FeSpace *>(this)->getNumDofs();
-  };
-  std::size_t getNumGeoDofs() const {
-    return static_cast<const FeSpace *>(this)->getNumGeoDofs();
-  };
+  std::size_t getNumDofs() const { return m_num_dofs; };
+  std::size_t getNumGeoDofs() const { return m_num_geo_dofs; };
 
   // const Polynomial<Dim, FloatType> &getBasisFunc(std::size_t index) const {
   //   return static_cast<FeSpace *>(this)->getBasisFunc(index);
@@ -67,17 +66,25 @@ class FeSpaceBase {
     return FeSpace::cellConstraint();
   };
 
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    return FeSpace::buildDofSubdimEntity(order);
-  }
-
   std::size_t getNumDofsForSubdimEntity(std::size_t dim) const {
     return m_dofs_for_subdim_entity[dim];
   }
 
  protected:
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    return FeSpace::buildDofSubdimEntity(order);
+  }
+  static std::size_t computeNumDofs(std::size_t order) {
+    return FeSpace::computeNumDofs(order);
+  }
+  static std::size_t computeNumGeoDofs(std::size_t order) {
+    return FeSpace::computeNumGeoDofs(order);
+  }
+
   const std::size_t m_order;
+  const std::size_t m_num_dofs;
+  const std::size_t m_num_geo_dofs;
   const std::array<std::size_t, Dim + 1> m_dofs_for_subdim_entity;
 };
 
@@ -96,23 +103,60 @@ class FeSpaceCQ
     }
     return ndofs;
   }
-
-  std::size_t getNumDofs() const { return vmath::upow(this->m_order + 1, Dim); }
+  static std::size_t computeNumDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
+  static std::size_t computeNumGeoDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
 };
 
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceDiscontinuous : FeSpaceBase<Dim, FloatType,
-// FeSpaceDiscontinuous> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceDiscontinuous>::FeSpaceBase;
+template <std::size_t Dim, typename FloatType>
+class FeSpaceCP
+    : public FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>> {
+ public:
+  using FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>>::FeSpaceBase;
 
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[Dim] = vmath::upow(order + 1, Dim);
-//     return ndofs;
-//   }
-// };
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs;
+    ndofs[0] = 1;
+    for (std::size_t d = 1; d < Dim + 1; ++d) {
+      ndofs[d] = ndofs[d - 1] * (order - 1) / d;
+    }
+    return ndofs;
+  }
+  static std::size_t computeNumDofs(std::size_t order) {
+    std::size_t res = 1;
+    for (std::size_t d = 1; d < Dim + 1; ++d) {
+      res *= (order + 1) / d;
+    }
+    return res;
+  }
+  static std::size_t computeNumGeoDofs(std::size_t order) {
+    return FeSpaceCQ<Dim, FloatType>::computeNumDofs(order);
+  }
+};
+
+template <std::size_t Dim, typename FloatType>
+class FeSpaceDQ
+    : public FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>> {
+ public:
+  using FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>>::FeSpaceBase;
+
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs;
+    ndofs[Dim] = vmath::upow(order + 1, Dim);
+    return ndofs;
+  }
+  static std::size_t computeNumDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
+  static std::size_t computeNumGeoDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
+};
 
 // template <std::size_t Dim, typename FloatType>
 // class FeSpaceVem : FeSpaceBase<Dim, FloatType, FeSpaceVem> {
