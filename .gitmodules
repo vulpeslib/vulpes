@@ -13,3 +13,9 @@
 [submodule "thirdparty/voronoi"]
 	path = thirdparty/voronoi
 	url = https://github.com/MatteoCaldana/voronoi.git
+[submodule "thirdparty/triangle"]
+	path = thirdparty/triangle
+	url = https://github.com/MatteoCaldana/triangle.git
+[submodule "thirdparty/tetgen"]
+	path = thirdparty/tetgen
+	url = https://github.com/MatteoCaldana/tetgen.git

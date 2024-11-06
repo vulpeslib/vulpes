@@ -21,12 +21,13 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
-#include <triangle.h>
 #include <tetgen.h>
+#include <triangle.h>
 
 #include <chrono>
 #include <cmath>
 
+#include "vulpes/geometry/mesh.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/simplex.hpp"
@@ -36,6 +37,7 @@ namespace vulpes {
 namespace geometry {
 
 TEST(GeometryTest, Triangulation) {
+  using namespace triangle;
   struct triangulateio in, out;
 
   /* Define input points. */
@@ -49,8 +51,8 @@ TEST(GeometryTest, Triangulation) {
   in.pointlist = cell.vtxs.data();
   for (int i = 0; i < in.numberofpoints; ++i) {
     double t = i / double(in.numberofpoints);
-    cell.vtxs.coeffRef(0, i) = std::sin(t * 2 * M_PI) + 1.5;
-    cell.vtxs.coeffRef(1, i) = std::cos(t * 2 * M_PI) + 1.5;
+    cell.vtxs.coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
+    cell.vtxs.coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
   }
   in.pointattributelist = NULL;
   in.pointmarkerlist = NULL;
@@ -73,13 +75,13 @@ TEST(GeometryTest, Triangulation) {
   /* Make necessary initializations so that Triangle can return a */
   /*   triangulation in `mid' and a voronoi diagram in `vorout'.  */
 
-  out.pointlist = (TRI_REAL *)NULL; /* Not needed if -N switch used. */
+  out.pointlist = (REAL *)NULL; /* Not needed if -N switch used. */
   /* Not needed if -N switch used or number of point attributes is zero: */
-  out.pointattributelist = (TRI_REAL *)NULL;
+  out.pointattributelist = (REAL *)NULL;
   out.pointmarkerlist = (int *)NULL; /* Not needed if -N or -B switch used. */
   out.trianglelist = (int *)NULL;    /* Not needed if -E switch used. */
   /* Not needed if -E switch used or number of triangle attributes is zero: */
-  out.triangleattributelist = (TRI_REAL *)NULL;
+  out.triangleattributelist = (REAL *)NULL;
   out.neighborlist = (int *)NULL; /* Needed only if -n switch used. */
   /* Needed only if segments are output (-p or -c) and -P not used: */
   out.segmentlist = (int *)NULL;
@@ -97,7 +99,7 @@ TEST(GeometryTest, Triangulation) {
   // TODO: is we skip `parsecommandline` and pass directly the options we could
   // reduce the cost of about 10%
   char options[] = "pzeqQ";
-  ::triangulate(options, &in, &out, NULL);
+  triangulate(options, &in, &out, NULL);
 
   std::cout << "Generated points:\n";
   for (int i = 0; i < out.numberofpoints; i++) {
@@ -155,8 +157,7 @@ TEST(GeometryTest, Triangulation) {
                         vmath::ipow(y, j) * jac;
           }
         }
-        std::cout << " | "
-                  << std::abs(integral + area_ints(i, j)) ;
+        std::cout << " | " << std::abs(integral + area_ints(i, j));
       }
       // sukumar integration
       {
@@ -197,148 +198,190 @@ TEST(GeometryTest, Triangulation) {
 }
 
 TEST(GeometryTest, Tetrahedralize) {
-//     tetgenio in, out;
-//   tetgenio::facet *f;
-//   tetgenio::polygon *p;
-//   int i;
+  using Point = Mesh3D<double, int>::SelfPoint;
+  using Cell2Vtx = Mesh3D<double, int>::CellToVtxMapUncompressed;
+  using CellFaceVtx = Mesh3D<double, int>::CellsFaceVtxsUncompressed;
 
-//   // All indices start from 1.
-//   in.firstnumber = 1;
+  constexpr double PHI1 = .525731112119133606;
+  constexpr double PHI2 = .850650808352039932;
 
-//   in.numberofpoints = 8;
-//   in.pointlist = new REAL[in.numberofpoints * 3];
-//   in.pointlist[0]  = 0;  // node 1.
-//   in.pointlist[1]  = 0;
-//   in.pointlist[2]  = 0;
-//   in.pointlist[3]  = 2;  // node 2.
-//   in.pointlist[4]  = 0;
-//   in.pointlist[5]  = 0;
-//   in.pointlist[6]  = 2;  // node 3.
-//   in.pointlist[7]  = 2;
-//   in.pointlist[8]  = 0;
-//   in.pointlist[9]  = 0;  // node 4.
-//   in.pointlist[10] = 2;
-//   in.pointlist[11] = 0;
-//   // Set node 5, 6, 7, 8.
-//   for (i = 4; i < 8; i++) {
-//     in.pointlist[i * 3]     = in.pointlist[(i - 4) * 3];
-//     in.pointlist[i * 3 + 1] = in.pointlist[(i - 4) * 3 + 1];
-//     in.pointlist[i * 3 + 2] = 12;
-//   }
+  std::vector<Point> ico_vtxs = {
+      {-PHI1, 0.0, PHI2}, {PHI1, 0.0, PHI2},   {-PHI1, 0.0, -PHI2},
+      {PHI1, 0.0, -PHI2}, {0.0, PHI2, PHI1},   {0.0, PHI2, -PHI1},
+      {0.0, -PHI2, PHI1}, {0.0, -PHI2, -PHI1}, {PHI2, PHI1, 0.0},
+      {-PHI2, PHI1, 0.0}, {PHI2, -PHI1, 0.0},  {-PHI2, -PHI1, 0.0}};
 
-//   in.numberoffacets = 6;
-//   in.facetlist = new tetgenio::facet[in.numberoffacets];
-//   in.facetmarkerlist = new int[in.numberoffacets];
+  Cell2Vtx ico_cell2vtx;
+  ico_cell2vtx.push_back({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
+  CellFaceVtx ico_cell_face_vtx;
 
-//   // Facet 1. The leftmost facet.
-//   f = &in.facetlist[0];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 1;
-//   p->vertexlist[1] = 2;
-//   p->vertexlist[2] = 3;
-//   p->vertexlist[3] = 4;
-  
-//   // Facet 2. The rightmost facet.
-//   f = &in.facetlist[1];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 5;
-//   p->vertexlist[1] = 6;
-//   p->vertexlist[2] = 7;
-//   p->vertexlist[3] = 8;
+  std::vector<std::vector<uint32_t>> tmp = {
+      {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
+      {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
+      {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
+      {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
 
-//   // Facet 3. The bottom facet.
-//   f = &in.facetlist[2];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 1;
-//   p->vertexlist[1] = 5;
-//   p->vertexlist[2] = 6;
-//   p->vertexlist[3] = 2;
+  ico_cell_face_vtx.push_back({});
+  auto &row = ico_cell_face_vtx.back();
+  for (const auto &face : tmp) {
+    row.push_back(face.size());
+    for (const auto &e : face) row.push_back(e);
+  }
 
-//   // Facet 4. The back facet.
-//   f = &in.facetlist[3];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 2;
-//   p->vertexlist[1] = 6;
-//   p->vertexlist[2] = 7;
-//   p->vertexlist[3] = 3;
+  Mesh3D<double, int> ico_mesh(ico_vtxs, ico_cell2vtx, ico_cell_face_vtx);
+  ico_mesh.outputVTU("ico.vtu");
 
-//   // Facet 5. The top facet.
-//   f = &in.facetlist[4];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 3;
-//   p->vertexlist[1] = 7;
-//   p->vertexlist[2] = 8;
-//   p->vertexlist[3] = 4;
+  ////////////////////////////////////////////////////////////////////////
 
-//   // Facet 6. The front facet.
-//   f = &in.facetlist[5];
-//   f->numberofpolygons = 1;
-//   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-//   f->numberofholes = 0;
-//   f->holelist = NULL;
-//   p = &f->polygonlist[0];
-//   p->numberofvertices = 4;
-//   p->vertexlist = new int[p->numberofvertices];
-//   p->vertexlist[0] = 4;
-//   p->vertexlist[1] = 8;
-//   p->vertexlist[2] = 5;
-//   p->vertexlist[3] = 1;
+  using namespace tetgen;
+  tetgenio in, out;
+  tetgenio::facet *f;
+  tetgenio::polygon *p;
 
-//   // Set 'in.facetmarkerlist'
+  in.firstnumber = 0;
 
-//   in.facetmarkerlist[0] = -1;
-//   in.facetmarkerlist[1] = -2;
-//   in.facetmarkerlist[2] = 0;
-//   in.facetmarkerlist[3] = 0;
-//   in.facetmarkerlist[4] = 0;
-//   in.facetmarkerlist[5] = 0;
+  in.numberofpoints = ico_vtxs.size();
+  in.pointlist = new REAL[in.numberofpoints * 3];
+  for (int i = 0; i < in.numberofpoints; ++i) {
+    in.pointlist[3 * i + 0] = ico_vtxs[i][0];
+    in.pointlist[3 * i + 1] = ico_vtxs[i][1];
+    in.pointlist[3 * i + 2] = ico_vtxs[i][2];
+  }
 
-//   // Output the PLC to files 'barin.node' and 'barin.poly'.
-//   in.save_nodes("barin");
-//   in.save_poly("barin");
+  in.numberoffacets = tmp.size();
+  in.facetlist = new tetgenio::facet[in.numberoffacets];
+  in.facetmarkerlist = NULL;
 
-//   // Tetrahedralize the PLC. Switches are chosen to read a PLC (p),
-//   //   do quality mesh generation (q) with a specified quality bound
-//   //   (1.414), and apply a maximum volume constraint (a0.1).
+  for (int i = 0; i < in.numberoffacets; ++i) {
+    f = &in.facetlist[i];
+    f->numberofpolygons = 1;
+    f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
+    f->numberofholes = 0;
+    f->holelist = NULL;
+    p = &f->polygonlist[0];
+    p->numberofvertices = tmp[i].size();
+    p->vertexlist = new int[p->numberofvertices];
+    for (int j = 0; j < p->numberofvertices; ++j) {
+      p->vertexlist[j] = tmp[i][j];
+    }
+  }
 
-//   tetgenbehavior b;
-//   b.parse_commandline("pq1.414a0.1");
-//   tetrahedralize(&b, &in, &out);
+  // Tetrahedralize the PLC. Switches are chosen to read a PLC (p),
+  //   do quality mesh generation (q) with a specified quality bound
+  //   (1.414), and apply a maximum volume constraint (a0.1).
 
-//   // Output mesh to files 'barout.node', 'barout.ele' and 'barout.face'.
-//   out.save_nodes("barout");
-//   out.save_elements("barout");
-//   out.save_faces("barout");
+  // The -q switch adds new points to improve the mesh quality. It can be used
+  // together with -p (to refine a constrained tetrahedralization), or -r (to
+  // refine a previously generated mesh), -a, or -m (to conform to a mesh sizing
+  // function). TetGen uses two quality constraints on tetrahedra: a maximum
+  // radius- edge ratio bound and a minimum dihedral angle bound. By default,
+  // these two parameters are 2.0 and 0 degrees, respectively. These quality
+  // parameters may be specified after the -q. The two constraints are separated
+  // by a slash ‘/’ (or ‘,’): • the first parameters is the maximum allowable
+  // radius-edge ratio, default is 2.0; and • the second parameters is the
+  // minimum allowable dihedral angle, default is 0 (degree);
+
+  // 4.2.6 Mesh optimization (-O)
+  // The -O switch specifies the following parameters to control the mesh
+  // optimi- sation procedure of TetGen. All parameters are integers and are
+  // separated by a slash ‘/’. • maximum flip level, • local mesh operations,
+  // and • maximum iterations The maximum flip level is an integer ranged from 0
+  // to 10. If this level is 0, only the elementary (2-3, 3-2, 4-4) flips are
+  // used. Otherwise, TetGen will propagate the flips to adjacent faces to
+  // search an improved configuration. The larger the flip level is, the more
+  // search will be performed, and TetGen may run very slow. The default mesh
+  // optimization flip level is 3. There are three local mesh operations
+  // available in TetGen, which are: • Edge/face flips. • Vertex smoothing. •
+  // Vertex insertion/Deletion. The integer for choosing operations is ranged
+  // from 0 to 7. Here 0 means no operation is chosen (hence no mesh
+  // optimization will be done). Each operation is enabled/disabled by setting
+  // the corresponding bit in this integer. • The 1st bit (the least significant
+  // bit) enables/disables edge/face flips. • The 2nd bit enables/disables
+  // vertex smoothing. • The 3rd bit enables/disables vertex insertion/deletion.
+  // The default is 7, i.e., all of these three operations are enabled.
+  // The last parameter specifies the maximum number of iterations to per-
+  // form the above local mesh operations. The default value is 3
+
+  char options[] = "pq1/30z";
+  tetrahedralize(options, &in, &out);
+
+  std::vector<Point> points;
+
+  std::cout << "# points:" << out.numberofpoints << std::endl;
+  for (int i = 0; i < out.numberofpoints; ++i) {
+    std::cout << out.pointlist[3 * i + 0] << ", ";
+    std::cout << out.pointlist[3 * i + 1] << ", ";
+    std::cout << out.pointlist[3 * i + 2] << std::endl;
+
+    points.push_back({out.pointlist[3 * i + 0], out.pointlist[3 * i + 1],
+                      out.pointlist[3 * i + 2]});
+  }
+
+  Cell2Vtx cell2vtx;
+  CellFaceVtx cell_face_vtx;
+  std::cout << "# tetrahedra:" << out.numberoftetrahedra << std::endl;
+  for (int i = 0; i < out.numberoftetrahedra; ++i) {
+    std::cout << out.tetrahedronlist[4 * i + 0] << ", ";
+    std::cout << out.tetrahedronlist[4 * i + 1] << ", ";
+    std::cout << out.tetrahedronlist[4 * i + 2] << ", ";
+    std::cout << out.tetrahedronlist[4 * i + 3] << std::endl;
+
+    const auto v0 = out.tetrahedronlist[4 * i + 0];
+    const auto v1 = out.tetrahedronlist[4 * i + 1];
+    const auto v2 = out.tetrahedronlist[4 * i + 2];
+    const auto v3 = out.tetrahedronlist[4 * i + 3];
+
+    cell2vtx.push_back({v0, v1, v2, v3});
+    cell_face_vtx.push_back(
+        {3, v0, v1, v2, 3, v0, v2, v3, 3, v0, v1, v3, 3, v1, v2, v3});
+  }
+
+  Mesh3D<double, int> mesh(points, cell2vtx, cell_face_vtx);
+  mesh.outputVTU("tetgen.vtu");
+
+  /////////////////////////////////////////////////////////////////////////////
+
+  std::vector<std::array<double, 3>> ico_vtxs_array;
+  const double center = 0.5;
+  for (const auto &vtx : ico_vtxs) {
+    ico_vtxs_array.push_back({vtx[0] + center, vtx[1] + center, vtx[2] + center});
+  }
+
+  for (const auto &face : tmp) {
+    const auto &p1 = ico_vtxs[face[0]];
+    const auto &p2 = ico_vtxs[face[1]];
+    const auto &p3 = ico_vtxs[face[2]];
+
+    Eigen::Vector3d x0 = (p1 + p2 + p3) / 3;
+    x0.normalize();
+    const Eigen::Vector3d v1 = p2 - p1;
+    const Eigen::Vector3d v2 = p3 - p1;
+    Eigen::Vector3d normal = v1.cross(v2);
+    normal.normalize();
+    std::cout << std::scientific << std::setprecision(4);
+    // check that the orientation of vertexes on face is consistent
+    std::cout << "The normal vector to the plane is: " << normal.transpose()
+              << " | " << (normal + x0).norm() << std::endl;
+  }
+
+  qfree::Cell3D<double, uint32_t> cell(tmp, ico_vtxs_array);
+
+  uint32_t max_deg = 4;
+  const auto [vol_ints, _] = quadratureFree3D<true, false>(cell, max_deg);
+
+  for (uint32_t i = 0; i < max_deg; ++i) {
+    for (uint32_t j = 0; j < max_deg; ++j) {
+      for (uint32_t k = 0; k < max_deg; ++k) {
+        if (i + j + k > max_deg) {
+          continue;
+        }
+        const double integral = vol_ints(i, j, k);
+        // qfree integral
+        std::cout << i << " " << j << " " << k << " | " << integral
+                  << std::endl;
+      }
+    }
+  }
 }
 
 }  // namespace geometry

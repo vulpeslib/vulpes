@@ -403,7 +403,7 @@ class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
       datastructure::CrsMapUncompressed<IndexType>;
   // for each cell a vector with the vertex indices of each face of that cell
   // (like in VTU and voro++)
-  using CellsFaceVtxs = std::vector<std::vector<IndexType>>;
+  using CellsFaceVtxsUncompressed = std::vector<std::vector<IndexType>>;
   using EdgeVtxs = std::array<IndexType, 2>;
   using EdgeToVertexMap = std::vector<EdgeVtxs>;
   using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
@@ -411,7 +411,7 @@ class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
 
   explicit Mesh3D(const std::vector<SelfPoint>& vertexes,
                   const CellToVtxMapUncompressed& cell_vertices,
-                  const CellsFaceVtxs& cells_face_vtxs) {
+                  const CellsFaceVtxsUncompressed& cells_face_vtxs) {
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices.template compress<IndexType>();
     buildFacetToCellAndFacetToVertex(cells_face_vtxs);
@@ -433,7 +433,7 @@ class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
 
  protected:
   // necessitates also m_cell_to_vtx
-  void buildFacetToCellAndFacetToVertex(const CellsFaceVtxs& cells_face_vtxs);
+  void buildFacetToCellAndFacetToVertex(const CellsFaceVtxsUncompressed& cells_face_vtxs);
   void buildEdgeMaps();
 
   // handy for building the C2E and E2C maps
@@ -445,7 +445,7 @@ class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
 
 template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
-    const CellsFaceVtxs& cells_face_vtxs) {
+    const CellsFaceVtxsUncompressed& cells_face_vtxs) {
   // the three vtxs in the face with smallest id, define uniquely a face
   using FaceKey = std::array<IndexType, 3>;
   std::map<FaceKey, IndexType> unique_faces;
