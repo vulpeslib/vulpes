@@ -10,9 +10,6 @@
 [submodule "thirdparty/cpplint"]
 	path = thirdparty/cpplint
 	url = https://github.com/cpplint/cpplint
-[submodule "thirdparty/voro"]
-	path = thirdparty/voro
-	url = https://github.com/chr1shr/voro.git
 [submodule "thirdparty/voronoi"]
 	path = thirdparty/voronoi
 	url = https://github.com/MatteoCaldana/voronoi.git
