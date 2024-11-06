@@ -82,6 +82,15 @@ list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.h")
 set(TRIANGLE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/")
 add_compile_options(-DTRILIBRARY -DANSI_DECLARATORS)
 
+# Add TetGen as source
+list(APPEND VULPES_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
+     )
+list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.h")
+set(TETGEN_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/")
+add_compile_options(-DTETLIBRARY)
+
 # include Eigen
 add_subdirectory(thirdparty/eigen)
 
@@ -109,7 +118,7 @@ add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME}
   PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS} ${GMP_INCLUDE_DIRS}
-         ${VTK_INCLUDE_DIRS} ${TRIANGLE_INCLUDE_DIRS})
+         ${VTK_INCLUDE_DIRS} ${TRIANGLE_INCLUDE_DIRS} ${TETGEN_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES})

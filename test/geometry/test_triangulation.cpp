@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 #include <triangle.h>
+#include <tetgen.h>
 
 #include <chrono>
 #include <cmath>
@@ -338,7 +339,7 @@ TEST(GeometryTest, Tetrahedralize) {
 //   out.save_nodes("barout");
 //   out.save_elements("barout");
 //   out.save_faces("barout");
-// }
+}
 
 }  // namespace geometry
 }  // namespace vulpes
