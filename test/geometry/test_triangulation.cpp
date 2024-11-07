@@ -344,7 +344,8 @@ TEST(GeometryTest, Tetrahedralize) {
   std::vector<std::array<double, 3>> ico_vtxs_array;
   const double center = 0.5;
   for (const auto &vtx : ico_vtxs) {
-    ico_vtxs_array.push_back({vtx[0] + center, vtx[1] + center, vtx[2] + center});
+    ico_vtxs_array.push_back(
+        {vtx[0] + center, vtx[1] + center, vtx[2] + center});
   }
 
   for (const auto &face : tmp) {
@@ -375,10 +376,86 @@ TEST(GeometryTest, Tetrahedralize) {
         if (i + j + k > max_deg) {
           continue;
         }
-        const double integral = vol_ints(i, j, k);
+        const double qfree_integral = vol_ints(i, j, k);
         // qfree integral
-        std::cout << i << " " << j << " " << k << " | " << integral
-                  << std::endl;
+        std::cout << i << " " << j << " " << k << " | " << qfree_integral;
+
+        // tesselation integral
+        {
+          const auto &qrule =
+              vulpes::qrule::getTetrahedronTabledQuadrature(max_deg + 1);
+
+          double integral = 0.0;
+
+          for (int l = 0; l < out.numberoftetrahedra; ++l) {
+            const auto id1 = out.tetrahedronlist[l * 4];
+            const auto id2 = out.tetrahedronlist[l * 4 + 1];
+            const auto id3 = out.tetrahedronlist[l * 4 + 2];
+            const auto id4 = out.tetrahedronlist[l * 4 + 3];
+            //
+            const double x1 = out.pointlist[id1 * 3 + 0] + center;
+            const double y1 = out.pointlist[id1 * 3 + 1] + center;
+            const double z1 = out.pointlist[id1 * 3 + 2] + center;
+            const double x2 = out.pointlist[id2 * 3 + 0] + center;
+            const double y2 = out.pointlist[id2 * 3 + 1] + center;
+            const double z2 = out.pointlist[id2 * 3 + 2] + center;
+            const double x3 = out.pointlist[id3 * 3 + 0] + center;
+            const double y3 = out.pointlist[id3 * 3 + 1] + center;
+            const double z3 = out.pointlist[id3 * 3 + 2] + center;
+            const double x4 = out.pointlist[id4 * 3 + 0] + center;
+            const double y4 = out.pointlist[id4 * 3 + 1] + center;
+            const double z4 = out.pointlist[id4 * 3 + 2] + center;
+            //
+            const double xx1 = x2 - x1;
+            const double yy1 = y2 - y1;
+            const double zz1 = z2 - z1;
+            const double xx2 = x3 - x1;
+            const double yy2 = y3 - y1;
+            const double zz2 = z3 - z1;
+            const double xx3 = x4 - x1;
+            const double yy3 = y4 - y1;
+            const double zz3 = z4 - z1;
+            //
+            // TODO: is this the best way to compute this determinant?
+            const double jac = std::abs(xx1 * (yy2 * zz3 - yy3 * zz2) -
+                                        yy1 * (xx2 * zz3 - xx3 * zz2) +
+                                        zz1 * (xx2 * yy3 - xx3 * yy2)) /
+                               8.0;
+            for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+              const double x_ref = (qrule.nodes[q].point[0] + 1.0) / 2;
+              const double y_ref = (qrule.nodes[q].point[1] + 1.0) / 2;
+              const double z_ref = (qrule.nodes[q].point[2] + 1.0) / 2;
+              const double x = x1 + x_ref * xx1 + y_ref * xx2 + z_ref * xx3;
+              const double y = y1 + x_ref * yy1 + y_ref * yy2 + z_ref * yy3;
+              const double z = z1 + x_ref * zz1 + y_ref * zz2 + z_ref * zz3;
+
+              integral += qrule.nodes[q].weight * vmath::pow(x, i) *
+                          vmath::pow(y, j) * vmath::pow(z, k) * jac;
+            }
+          }
+          std::cout << " | " << std::abs(integral + qfree_integral);
+        }
+
+        // sukumar integration
+        {
+          const auto qrule_mpf =
+              vulpes::qrule::gmpGaussLegendreQuadrature(max_deg / 2 + 1, 512);
+          const auto qrule_tensor_mpf =
+              vulpes::qrule::buildTensorQuadrature<3>(qrule_mpf);
+          const auto qrule = vulpes::qrule::castRule<double>(qrule_tensor_mpf);
+          double integral = 0.0;
+
+          for (const auto &face : cell.faces) {
+            for (std::size_t l = 0; l < face.size(); ++l) {
+              for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+                const double t = (qrule.nodes[q].point[0] + 1.0) / 2;
+                const double r = (qrule.nodes[q].point[1] + 1.0) / 2;
+                const double u = (qrule.nodes[q].point[2] + 1.0) / 2;
+              }
+            }
+          }
+          std::cout << " | " << integral << std::endl;
+        }
       }
     }
   }

@@ -45,10 +45,9 @@ namespace vmath {
  */
 template <typename T>
 struct is_gnump
-    : std::integral_constant<
-          bool,
-          std::is_same_v<T, mpf_class> || std::is_same_v<T, mpq_class> ||
-              std::is_same_v<T, mpz_class>> {};
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_same_v<T, mpq_class> ||
+                                       std::is_same_v<T, mpz_class>> {};
 
 /**
  * @brief Type trait to check if a type is either a GMP class or a built-in
@@ -61,10 +60,9 @@ struct is_gnump
  * arithmetic type, otherwise false.
  */
 template <typename T>
-struct is_pseudoaritmetic : std::integral_constant<
-                                bool,
-                                is_gnump<T>::value || std::is_arithmetic_v<T>> {
-};
+struct is_pseudoaritmetic
+    : std::integral_constant<bool,
+                             is_gnump<T>::value || std::is_arithmetic_v<T>> {};
 
 /**
  * @brief Type trait to check if a type is either the GMP floating-point class
@@ -78,9 +76,8 @@ struct is_pseudoaritmetic : std::integral_constant<
  */
 template <typename T>
 struct is_pseudofloating
-    : std::integral_constant<
-          bool,
-          std::is_same_v<T, mpf_class> || std::is_floating_point_v<T>> {};
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_floating_point_v<T>> {};
 
 /**
  * @brief Computes the unsigned power of a number.
@@ -98,8 +95,7 @@ struct is_pseudofloating
  * assignment operations. The type `V` must be an unsigned integral type.
  */
 template <
-    typename U,
-    typename V,
+    typename U, typename V,
     typename = std::enable_if_t<std::is_unsigned_v<V> && std::is_integral_v<V>>>
 inline constexpr U upow(U base, V exp, U result = U(1)) {
   while (exp > 0) {
@@ -129,18 +125,43 @@ inline constexpr U upow(U base, V exp, U result = U(1)) {
  * signed integral type.
  */
 template <
-    typename U,
-    typename V,
+    typename U, typename V,
     typename = std::enable_if_t<std::is_signed_v<V> && std::is_integral_v<V>>>
-inline constexpr U ipow(U base, V exp) {
+inline constexpr U ipow(U base, V exp, U result = U(1)) {
   if (exp < 0) {
     exp = -exp;
-    base = U(1) / base;
+    base = result / base;
   }
   static_assert(sizeof(V) <= sizeof(std::size_t));
   // TODO: one extra copy of `base`, can compiler optimize it?
   // if `sizeof(U)` is less than a word of memory should not matter
   return upow(base, static_cast<std::size_t>(exp));
+}
+
+/**
+ * @brief Computes the power of a number.
+ *
+ * @tparam U The type of the base and result.
+ * @tparam V The type of the exponent (must be a signed integral type).
+ * @tparam Dummy A dummy template parameter used for SFINAE.
+ * @param base The base value to be raised to the power.
+ * @param exp The exponent value.
+ * @return The computed power `base^exp`. If `exp` is negative, returns
+ * `1/(base^|exp|)`.
+ *
+ * This function computes `base^exp` using exponentiation by squaring, and
+ * handles negative exponents by inverting the base. The type `U` must support
+ * multiplication, division, and assignment operations. The type `V` must be a
+ * signed integral type.
+ */
+template <typename U, typename V,
+          typename = std::enable_if_t<std::is_integral_v<V>>>
+inline constexpr U pow(U base, V exp, U result = U(1)) {
+  if constexpr (std::is_signed_v<V>) {
+    return ipow(base, exp, result);
+  } else {
+    return upow(base, exp, result);
+  }
 }
 
 /**
@@ -271,11 +292,9 @@ inline std::size_t precision(const T& instance) {
  * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
  * GMP types, it uses the appropriate GMP constructors or methods.
  */
-template <
-    typename U,
-    typename V,
-    typename = std::enable_if_t<
-        is_pseudoaritmetic<U>::value && is_pseudoaritmetic<V>::value>>
+template <typename U, typename V,
+          typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
+                                      is_pseudoaritmetic<V>::value>>
 inline V to(const U& src) {
   if constexpr (std::is_same_v<U, V>) {
     return src;
@@ -283,9 +302,8 @@ inline V to(const U& src) {
     return static_cast<V>(src);
   } else if constexpr (is_gnump<V>::value) {
     return V(src);
-  } else if constexpr (
-      is_gnump<U>::value && std::is_floating_point_v<V> &&
-      sizeof(V) <= sizeof(double)) {
+  } else if constexpr (is_gnump<U>::value && std::is_floating_point_v<V> &&
+                       sizeof(V) <= sizeof(double)) {
     return static_cast<V>(src.get_d());
   } else {
     // dependence on typename is needed to have a well-formed expression
