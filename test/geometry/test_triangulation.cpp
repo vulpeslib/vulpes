@@ -185,11 +185,12 @@ TEST(GeometryTest, Triangulation) {
             const double r = (qrule.nodes[q].point[1] + 1.0) / 2;
             const double x = r * (x1 * (1 - t) + x2 * t);
             const double y = r * (y1 * (1 - t) + y2 * t);
-            loc_int += 2 * A * qrule.nodes[q].weight * r * vmath::ipow(x, i) *
-                       vmath::ipow(y, j) / 4.0;
+            loc_int += qrule.nodes[q].weight * r * vmath::ipow(x, i) *
+                       vmath::ipow(y, j);
           }
-          integral += loc_int;
+          integral += A * loc_int;
         }
+        integral = integral / 2.0;  // * 2.0 (area) / 4.0 (jacobian q rule)
         std::cout << " | " << std::abs(integral - area_ints(i, j));
       }
       std::cout << std::endl;
@@ -367,7 +368,7 @@ TEST(GeometryTest, Tetrahedralize) {
 
   qfree::Cell3D<double, uint32_t> cell(tmp, ico_vtxs_array);
 
-  uint32_t max_deg = 4;
+  uint32_t max_deg = 8;
   const auto [vol_ints, _] = quadratureFree3D<true, false>(cell, max_deg);
 
   for (uint32_t i = 0; i < max_deg; ++i) {
@@ -439,22 +440,37 @@ TEST(GeometryTest, Tetrahedralize) {
         // sukumar integration
         {
           const auto qrule_mpf =
-              vulpes::qrule::gmpGaussLegendreQuadrature(max_deg / 2 + 1, 512);
+              vulpes::qrule::gmpGaussLegendreQuadrature(max_deg / 2 + 2, 512);
           const auto qrule_tensor_mpf =
               vulpes::qrule::buildTensorQuadrature<3>(qrule_mpf);
           const auto qrule = vulpes::qrule::castRule<double>(qrule_tensor_mpf);
           double integral = 0.0;
 
           for (const auto &face : cell.faces) {
+            const auto x0i = cell.coords[face[0]];
             for (std::size_t l = 0; l < face.size(); ++l) {
+              const auto &v1 = cell.coords[face[l]];
+              const auto &v2 = cell.coords[face[(l + 1) % face.size()]];
+              const auto Vij6 = x0i.dot((v1 - x0i).cross(v2 - v1));
+
+              double loc_int = 0.0;
               for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
                 const double t = (qrule.nodes[q].point[0] + 1.0) / 2;
                 const double r = (qrule.nodes[q].point[1] + 1.0) / 2;
                 const double u = (qrule.nodes[q].point[2] + 1.0) / 2;
+
+                const Point xyz = r * (t * (v1 * (1 - u) + v2 * u - x0i) + x0i);
+
+                const double f_phi = vmath::pow(xyz[0], i) *
+                                     vmath::pow(xyz[1], j) *
+                                     vmath::pow(xyz[2], k);
+                loc_int += (f_phi * r * r * t * qrule.nodes[q].weight);
               }
+              integral += loc_int * Vij6;
             }
           }
-          std::cout << " | " << integral << std::endl;
+          integral = integral / 8.0;  // jacobian qrule
+          std::cout << " | " << std::abs(integral - qfree_integral) << std::endl;
         }
       }
     }
