@@ -73,3 +73,11 @@
 
 
   - include group for vulpes in clang
+
+
+// wrap tessellation in a nice manner
+// better if template 
+
+// test std::function inlining for inner loop in quadrature rule
+
+// caching normals? find out if inner or outer pointing for a cell give a face

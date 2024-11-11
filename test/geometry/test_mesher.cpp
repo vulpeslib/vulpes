@@ -53,7 +53,7 @@ TEST(GeometryTest, Polymesher3D) {
 
   const std::vector<Point<double, 3>> fixed_pts = {};
   const Mesh3D<double, int32_t> mesh =
-      polymesher::mesh(distanceFunction, 2, fixed_pts);
+      polymesher::mesh(distanceFunction, 200, fixed_pts);
   mesh.outputVTU("voro3d.vtu");
 }
 

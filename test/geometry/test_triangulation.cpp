@@ -28,6 +28,7 @@
 #include <cmath>
 
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/simplex.hpp"
@@ -98,8 +99,10 @@ TEST(GeometryTest, Triangulation) {
 
   // TODO: is we skip `parsecommandline` and pass directly the options we could
   // reduce the cost of about 10%
-  char options[] = "pzeqQ";
-  triangulate(options, &in, &out, NULL);
+  const char *options[] = {"pzeqQ"};
+  struct behavior b;
+  parsecommandline(1, options, &b);
+  triangulate(b, &in, &out, NULL);
 
   std::cout << "Generated points:\n";
   for (int i = 0; i < out.numberofpoints; i++) {
@@ -172,6 +175,111 @@ TEST(GeometryTest, Triangulation) {
           const double y1 = cell.vtxs(1, (k + 0) % in.numberofsegments);
           const double x2 = cell.vtxs(0, (k + 1) % in.numberofsegments);
           const double y2 = cell.vtxs(1, (k + 1) % in.numberofsegments);
+
+          const double y2y1 = y2 - y1;
+          const double x1x2 = x1 - x2;
+          const double dij = std::sqrt(y2y1 * y2y1 + x1x2 * x1x2);
+          const double bi = (y2y1 * x1 + x1x2 * y1) / dij;
+          const double A = bi * dij / 2.0;
+
+          double loc_int = 0.0;
+          for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+            const double t = (qrule.nodes[q].point[0] + 1.0) / 2;
+            const double r = (qrule.nodes[q].point[1] + 1.0) / 2;
+            const double x = r * (x1 * (1 - t) + x2 * t);
+            const double y = r * (y1 * (1 - t) + y2 * t);
+            loc_int += qrule.nodes[q].weight * r * vmath::ipow(x, i) *
+                       vmath::ipow(y, j);
+          }
+          integral += A * loc_int;
+        }
+        integral = integral / 2.0;  // * 2.0 (area) / 4.0 (jacobian q rule)
+        std::cout << " | " << std::abs(integral - area_ints(i, j));
+      }
+      std::cout << std::endl;
+    }
+  }
+}
+
+TEST(GeometryTest, V2Triangulation) {
+  int n_pts = 6;
+  vulpes::qfree::Cell2D<double> cell;
+  cell.vtxs.resize(2, n_pts);
+  for (int i = 0; i < n_pts; ++i) {
+    double t = i / double(n_pts);
+    cell.vtxs.coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
+    cell.vtxs.coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
+  }
+
+  geometry::Triangulation triangulation(cell);
+
+  std::cout << "Generated points:\n";
+  for (int i = 0; i < triangulation.getNumPoints(); i++) {
+    std::cout << "Pt " << i << ": "
+              << triangulation.getPointList().col(i).transpose() << std::endl;
+  }
+  std::cout << "Generated triangles:\n";
+  for (int i = 0; i < triangulation.getNumTriangles(); i++) {
+    std::cout << "Triangle " << i << ": "
+              << triangulation.getTriangleList().col(i).transpose()
+              << std::endl;
+  }
+
+  // //////////////////////////////////////////////////////////////////////
+
+  std::cout << cell.vtxs << std::endl;
+
+  int max_deg = 6;
+  const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
+
+  for (int i = 0; i < max_deg; ++i) {
+    for (int j = 0; j < max_deg; ++j) {
+      if (i + j > max_deg) {
+        continue;
+      }
+      // qfree integral
+      std::cout << i << " " << j << " | " << area_ints(i, j);
+      // tesselation integral
+      {
+        const auto &qrule =
+            vulpes::qrule::getTriangleTabledQuadrature(max_deg + 1);
+
+        double integral = 0.0;
+
+        const auto &triangles = triangulation.getTriangleList();
+        const auto &points = triangulation.getPointList();
+        for (int k = 0; k < triangulation.getNumTriangles(); ++k) {
+          const Point<double, 2> p1 = points.col(triangles.coeff(0, k));
+          const Point<double, 2> p2 = points.col(triangles.coeff(1, k));
+          const Point<double, 2> p3 = points.col(triangles.coeff(2, k));
+          const double jac = std::abs((p2[0] - p1[0]) * (p3[1] - p1[1]) -
+                                      (p3[0] - p1[0]) * (p2[1] - p1[1])) /
+                             4.0;
+          for (std::size_t q = 0; q < qrule.nodes.size(); ++q) {
+            const double x_ref = qrule.nodes[q].point[0] / 2.0 + 0.5;
+            const double y_ref = qrule.nodes[q].point[1] / 2.0 + 0.5;
+            const Point<double, 2> p =
+                p1 + x_ref * (p2 - p1) + y_ref * (p3 - p1);
+            integral += qrule.nodes[q].weight * vmath::ipow(p[0], i) *
+                        vmath::ipow(p[1], j) * jac;
+          }
+        }
+        std::cout << " | " << std::abs(integral + area_ints(i, j));
+      }
+      // sukumar integration
+      {
+        const auto qrule_mpf =
+            vulpes::qrule::gmpGaussLegendreQuadrature(max_deg / 2 + 1, 512);
+        const auto qrule_tensor_mpf =
+            vulpes::qrule::buildTensorQuadrature<2>(qrule_mpf);
+        const auto qrule = vulpes::qrule::castRule<double>(qrule_tensor_mpf);
+        double integral = 0.0;
+        const auto n_vtxs = cell.vtxs.cols();
+        for (int k = 0; k < n_vtxs; ++k) {
+          const double x1 = cell.vtxs(0, (k + 0) % n_vtxs);
+          const double y1 = cell.vtxs(1, (k + 0) % n_vtxs);
+          const double x2 = cell.vtxs(0, (k + 1) % n_vtxs);
+          const double y2 = cell.vtxs(1, (k + 1) % n_vtxs);
 
           const double y2y1 = y2 - y1;
           const double x1x2 = x1 - x2;
@@ -303,8 +411,16 @@ TEST(GeometryTest, Tetrahedralize) {
   // The last parameter specifies the maximum number of iterations to per-
   // form the above local mesh operations. The default value is 3
 
-  char options[] = "pq1/30z";
-  tetrahedralize(options, &in, &out);
+  tetgenbehavior options;
+  options.plc = 1;                 // -p
+  options.zeroindex = 1;           // -z
+  options.quality = 1;             // -q
+  options.minratio = 2.0;          // -q#, 0.0.
+  options.mindihedral = 3.5;       // -q/#, 5.0.
+  options.opt_max_flip_level = 3;  // -O#, 3.
+  options.opt_scheme = 7;          // -O/#, 7.
+  options.opt_iterations = 3;      // -O//#, 3.
+  tetrahedralize(&options, &in, &out);
 
   std::vector<Point> points;
 
@@ -470,7 +586,8 @@ TEST(GeometryTest, Tetrahedralize) {
             }
           }
           integral = integral / 8.0;  // jacobian qrule
-          std::cout << " | " << std::abs(integral - qfree_integral) << std::endl;
+          std::cout << " | " << std::abs(integral - qfree_integral)
+                    << std::endl;
         }
       }
     }
