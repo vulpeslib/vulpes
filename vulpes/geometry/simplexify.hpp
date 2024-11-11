@@ -71,25 +71,25 @@ class Tetrahedralization {
     // by tetgen manual, this should be const
     m_in.pointlist = const_cast<double *>(cell.coords[0].data());
 
+    m_in.numberoffacets = cell.faces.size();
+
     tetgen::tetgenio::facet *f;
     tetgen::tetgenio::polygon *p;
-    // in.numberoffacets = tmp.size();
-    // in.facetlist = new tetgenio::facet[in.numberoffacets];
-    // in.facetmarkerlist = NULL;
+    m_facelist.resize(m_in.numberoffacets);
+    m_polygons.resize(m_in.numberoffacets);
+    m_in.facetlist = m_facelist.data();
+    m_in.facetmarkerlist = nullptr;
 
-    // for (int i = 0; i < in.numberoffacets; ++i) {
-    //   f = &in.facetlist[i];
-    //   f->numberofpolygons = 1;
-    //   f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
-    //   f->numberofholes = 0;
-    //   f->holelist = NULL;
-    //   p = &f->polygonlist[0];
-    //   p->numberofvertices = tmp[i].size();
-    //   p->vertexlist = new int[p->numberofvertices];
-    //   for (int j = 0; j < p->numberofvertices; ++j) {
-    //     p->vertexlist[j] = tmp[i][j];
-    //   }
-    // }
+    for (int i = 0; i < m_in.numberoffacets; ++i) {
+      f = &m_in.facetlist[i];
+      f->numberofpolygons = 1;
+      f->polygonlist = &m_polygons[i];
+      f->numberofholes = 0;
+      f->holelist = nullptr;
+      p = &f->polygonlist[0];
+      p->numberofvertices = cell.faces[i].size();
+      p->vertexlist = const_cast<int *>(cell.faces[i].data());
+    }
 
     tetgen::tetgenbehavior options;
     options.plc = 1;                 // -p
@@ -105,6 +105,9 @@ class Tetrahedralization {
 
  protected:
   const qfree::Cell3D<double, int> &m_cell;
+
+  std::vector<tetgen::tetgenio::facet> m_facelist;
+  std::vector<tetgen::tetgenio::polygon> m_polygons;
 
   tetgen::tetgenio m_in;
   tetgen::tetgenio m_out;

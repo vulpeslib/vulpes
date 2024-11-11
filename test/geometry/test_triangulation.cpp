@@ -324,7 +324,13 @@ TEST(GeometryTest, Tetrahedralize) {
   ico_cell2vtx.push_back({0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11});
   CellFaceVtx ico_cell_face_vtx;
 
-  std::vector<std::vector<uint32_t>> tmp = {
+  std::vector<std::vector<int32_t>> tmp = {
+      {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
+      {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
+      {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
+      {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
+
+    std::vector<std::vector<uint32_t>> utmp = {
       {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
       {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
       {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
@@ -343,36 +349,32 @@ TEST(GeometryTest, Tetrahedralize) {
   ////////////////////////////////////////////////////////////////////////
 
   using namespace tetgen;
-  tetgenio in, out;
+  tetgenio in(false);
+  tetgenio out;
   tetgenio::facet *f;
   tetgenio::polygon *p;
 
   in.firstnumber = 0;
 
   in.numberofpoints = ico_vtxs.size();
-  in.pointlist = new REAL[in.numberofpoints * 3];
-  for (int i = 0; i < in.numberofpoints; ++i) {
-    in.pointlist[3 * i + 0] = ico_vtxs[i][0];
-    in.pointlist[3 * i + 1] = ico_vtxs[i][1];
-    in.pointlist[3 * i + 2] = ico_vtxs[i][2];
-  }
+  in.pointlist = ico_vtxs[0].data();
 
   in.numberoffacets = tmp.size();
-  in.facetlist = new tetgenio::facet[in.numberoffacets];
+
+  std::vector<tetgenio::facet> facetlist(in.numberoffacets);
+  std::vector<tetgenio::polygon> polygons(in.numberoffacets);
+  in.facetlist = facetlist.data();
   in.facetmarkerlist = NULL;
 
   for (int i = 0; i < in.numberoffacets; ++i) {
     f = &in.facetlist[i];
     f->numberofpolygons = 1;
-    f->polygonlist = new tetgenio::polygon[f->numberofpolygons];
+    f->polygonlist = &polygons[i];
     f->numberofholes = 0;
     f->holelist = NULL;
     p = &f->polygonlist[0];
     p->numberofvertices = tmp[i].size();
-    p->vertexlist = new int[p->numberofvertices];
-    for (int j = 0; j < p->numberofvertices; ++j) {
-      p->vertexlist[j] = tmp[i][j];
-    }
+    p->vertexlist = tmp[i].data();
   }
 
   // Tetrahedralize the PLC. Switches are chosen to read a PLC (p),
@@ -482,7 +484,7 @@ TEST(GeometryTest, Tetrahedralize) {
               << " | " << (normal + x0).norm() << std::endl;
   }
 
-  qfree::Cell3D<double, uint32_t> cell(tmp, ico_vtxs_array);
+  qfree::Cell3D<double, uint32_t> cell(utmp, ico_vtxs_array);
 
   uint32_t max_deg = 8;
   const auto [vol_ints, _] = quadratureFree3D<true, false>(cell, max_deg);

@@ -484,7 +484,7 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
       const Eigen::Array<FloatType, 3, 1> x_other =
           elem.coords[elem.edges[ei][1]];
       const Eigen::Array<FloatType, 3, 1> one = Point<FloatType>::Ones();
-      const Point<FloatType> x_other_l = vmath::upow(x_other, l, one);
+      const Point<FloatType> x_other_l = vmath::pow(x_other, l, one);
 
       const FloatType Ix_edge =
           (dij[ei] * x_other_l[0] + l * xF_edge[0] * I_edges(l - 1, 0, 0, ei)) /
@@ -547,12 +547,12 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
       const FloatType ijk3 = ijk + 3;
 
       for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-        monomial_eval_ij0[vi] = vmath::upow(elem.coords[vi][0], l1) *
-                                vmath::upow(elem.coords[vi][1], l2);
-        monomial_eval_i0k[vi] = vmath::upow(elem.coords[vi][0], l1) *
-                                vmath::upow(elem.coords[vi][2], l2);
-        monomial_eval_0jk[vi] = vmath::upow(elem.coords[vi][1], l1) *
-                                vmath::upow(elem.coords[vi][2], l2);
+        monomial_eval_ij0[vi] = vmath::pow(elem.coords[vi][0], l1) *
+                                vmath::pow(elem.coords[vi][1], l2);
+        monomial_eval_i0k[vi] = vmath::pow(elem.coords[vi][0], l1) *
+                                vmath::pow(elem.coords[vi][2], l2);
+        monomial_eval_0jk[vi] = vmath::pow(elem.coords[vi][1], l1) *
+                                vmath::pow(elem.coords[vi][2], l2);
       }
       for (IndexType eii = 0; eii < eii_max; ++eii) {
         const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
@@ -632,9 +632,9 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
         const FloatType ijk2 = ijk + 2;
 
         for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-          monomial_eval[vi] = vmath::upow(elem.coords[vi][0], i) *
-                              vmath::upow(elem.coords[vi][1], j) *
-                              vmath::upow(elem.coords[vi][2], k);
+          monomial_eval[vi] = vmath::pow(elem.coords[vi][0], i) *
+                              vmath::pow(elem.coords[vi][1], j) *
+                              vmath::pow(elem.coords[vi][2], k);
         }
 
         for (IndexType eii = 0; eii < eii_max; ++eii) {
