@@ -281,22 +281,22 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
           },
       },
       {{
-          {0.5, 0.5, 0.3},
-          {0.5, 3.5, 0.3},
-          {2.5, 3.5, 0.3},
-          {2.5, 2.5, 0.3},
-          {1.5, 2.5, 0.3},
-          {1.5, 1.5, 0.3},
-          {2.5, 1.5, 0.3},
-          {2.5, 0.5, 0.3},
-          {0.5, 0.5, 1.3},
-          {0.5, 3.5, 1.3},
-          {2.5, 3.5, 1.3},
-          {2.5, 2.5, 1.3},
-          {1.5, 2.5, 1.3},
-          {1.5, 1.5, 1.3},
-          {2.5, 1.5, 1.3},
-          {2.5, 0.5, 1.3},
+          Point<double>{0.5, 0.5, 0.3},
+          Point<double>{0.5, 3.5, 0.3},
+          Point<double>{2.5, 3.5, 0.3},
+          Point<double>{2.5, 2.5, 0.3},
+          Point<double>{1.5, 2.5, 0.3},
+          Point<double>{1.5, 1.5, 0.3},
+          Point<double>{2.5, 1.5, 0.3},
+          Point<double>{2.5, 0.5, 0.3},
+          Point<double>{0.5, 0.5, 1.3},
+          Point<double>{0.5, 3.5, 1.3},
+          Point<double>{2.5, 3.5, 1.3},
+          Point<double>{2.5, 2.5, 1.3},
+          Point<double>{1.5, 2.5, 1.3},
+          Point<double>{1.5, 1.5, 1.3},
+          Point<double>{2.5, 1.5, 1.3},
+          Point<double>{2.5, 0.5, 1.3},
       }});
 
   using OptionedQuadratureFree3D =
@@ -417,10 +417,10 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           },
       },
       {{
-          {-1.0, -1.0, -1.0},
-          {1.0, -1.0, -1.0},
-          {-1.0, 1.0, -1.0},
-          {-1.0, -1.0, 1.0},
+          Point<double>{-1.0, -1.0, -1.0},
+          Point<double>{1.0, -1.0, -1.0},
+          Point<double>{-1.0, 1.0, -1.0},
+          Point<double>{-1.0, -1.0, 1.0},
       }});
 
   const auto I = buildIntegrals3D(max_deg);

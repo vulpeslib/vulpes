@@ -25,6 +25,7 @@
 
 #include <gmpxx.h>
 
+#include <Eigen/Dense>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -345,6 +346,13 @@ T factorial(T n) {
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline int64_t pow1(T exp) {
   return 1LL - ((exp & 1ULL) << 1ULL);
+}
+
+template <typename T, int Options>
+inline T sarrus_det(const Eigen::Matrix<T, 3, 3, Options>& mat) {
+  return mat(0, 0) * mat(1, 1) * mat(2, 2) + mat(1, 0) * mat(2, 1) * mat(0, 2) +
+         mat(2, 0) * mat(0, 1) * mat(1, 2) - mat(2, 0) * mat(1, 1) * mat(0, 2) -
+         mat(1, 0) * mat(0, 1) * mat(2, 2) - mat(0, 0) * mat(2, 1) * mat(1, 2);
 }
 
 }  // namespace vmath

@@ -37,80 +37,63 @@ namespace geometry {
 class Triangulation {
  public:
   using float_t = triangle::REAL;
+  static constexpr int static_buffer_size = 256;
+
   explicit Triangulation(const qfree::Cell2D<float_t> &cell);
   ~Triangulation();
 
   int getNumTriangles() const { return m_out.numberoftriangles; }
   int getNumPoints() const { return m_out.numberofpoints; }
-  const Eigen::Map<Eigen::Matrix2Xd> &getPointList() const {
+  const Eigen::Map<const Eigen::Matrix2Xd> &getPointList() const {
     return *m_point_list;
   }
-  const Eigen::Map<Eigen::Matrix3Xi> &getTriangleList() const {
+  const Eigen::Map<const Eigen::Matrix3Xi> &getTriangleList() const {
     return *m_triangle_list;
   }
 
  protected:
-  std::vector<int> m_segmentlist;
   const qfree::Cell2D<float_t> &m_cell;
+
   struct triangle::triangulateio m_in;
   struct triangle::triangulateio m_out;
-  std::unique_ptr<Eigen::Map<Eigen::Matrix2Xd>> m_point_list;
-  std::unique_ptr<Eigen::Map<Eigen::Matrix3Xi>> m_triangle_list;
 
+  std::vector<int> m_segmentlist;
+  static int s_segmentlist[static_buffer_size];
   static bool s_behavior_init;
-  static int s_segmentlist[256];
+
+  std::unique_ptr<Eigen::Map<const Eigen::Matrix2Xd>> m_point_list;
+  std::unique_ptr<Eigen::Map<const Eigen::Matrix3Xi>> m_triangle_list;
 };
 
 class Tetrahedralization {
  public:
   using float_t = tetgen::REAL;
-  explicit Tetrahedralization(const qfree::Cell3D<float_t, int> &cell)
-      : m_cell(cell) {
-    m_in.firstnumber = 0;
-    m_in.numberofpoints = cell.coords.size();
-    // by tetgen manual, this should be const
-    m_in.pointlist = const_cast<double *>(cell.coords[0].data());
+  static constexpr int static_buffer_size = 256;
 
-    m_in.numberoffacets = cell.faces.size();
+  explicit Tetrahedralization(const qfree::Cell3D<float_t, int> &cell);
 
-    tetgen::tetgenio::facet *f;
-    tetgen::tetgenio::polygon *p;
-    m_facelist.resize(m_in.numberoffacets);
-    m_polygons.resize(m_in.numberoffacets);
-    m_in.facetlist = m_facelist.data();
-    m_in.facetmarkerlist = nullptr;
-
-    for (int i = 0; i < m_in.numberoffacets; ++i) {
-      f = &m_in.facetlist[i];
-      f->numberofpolygons = 1;
-      f->polygonlist = &m_polygons[i];
-      f->numberofholes = 0;
-      f->holelist = nullptr;
-      p = &f->polygonlist[0];
-      p->numberofvertices = cell.faces[i].size();
-      p->vertexlist = const_cast<int *>(cell.faces[i].data());
-    }
-
-    tetgen::tetgenbehavior options;
-    options.plc = 1;                 // -p
-    options.zeroindex = 1;           // -z
-    options.quality = 1;             // -q
-    options.minratio = 2.0;          // -q#, 0.0.
-    options.mindihedral = 3.5;       // -q/#, 5.0.
-    options.opt_max_flip_level = 3;  // -O#, 3.
-    options.opt_scheme = 7;          // -O/#, 7.
-    options.opt_iterations = 3;      // -O//#, 3.
-    tetgen::tetrahedralize(&options, &m_in, &m_out);
+  int getNumPoints() const { return m_out.numberofpoints; }
+  int getNumTetrahedra() const { return m_out.numberoftetrahedra; }
+  const Eigen::Map<const Eigen::Matrix3Xd> &getPointList() const {
+    return *m_point_list;
+  }
+  const Eigen::Map<const Eigen::Matrix4Xi> &getTetrahedronList() const {
+    return *m_tetrahedra_list;
   }
 
  protected:
-  const qfree::Cell3D<double, int> &m_cell;
-
-  std::vector<tetgen::tetgenio::facet> m_facelist;
-  std::vector<tetgen::tetgenio::polygon> m_polygons;
+  const qfree::Cell3D<float_t, int> &m_cell;
 
   tetgen::tetgenio m_in;
   tetgen::tetgenio m_out;
+
+  std::vector<tetgen::tetgenio::facet> m_facelist;
+  std::vector<tetgen::tetgenio::polygon> m_polygons;
+  static tetgen::tetgenio::facet s_facelist[static_buffer_size];
+  static tetgen::tetgenio::polygon s_polygons[static_buffer_size];
+
+  std::unique_ptr<Eigen::Map<const Eigen::Matrix3Xd>> m_point_list;
+  std::unique_ptr<Eigen::Map<const Eigen::Matrix4Xi>> m_tetrahedra_list;
 };
 
 }  // namespace geometry

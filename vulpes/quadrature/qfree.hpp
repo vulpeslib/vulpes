@@ -23,6 +23,8 @@
 #ifndef VULPES_QUADRATURE_QFREE_HPP_
 #define VULPES_QUADRATURE_QFREE_HPP_
 
+#include <Eigen/Core>
+#include <Eigen/Dense>
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -32,9 +34,6 @@
 #include <tuple>
 #include <utility>
 #include <vector>
-
-#include <Eigen/Core>
-#include <Eigen/Dense>
 
 #include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/utils/vmath.hpp"
@@ -101,9 +100,8 @@ using EdgeIntegral2D =
  * integrals terms)
  */
 template <bool PPoly, typename FloatType, typename IndexType>
-std::pair<
-    AreaIntegral2D<PPoly, FloatType, IndexType>,
-    EdgeIntegral2D<PPoly, FloatType, IndexType>>
+std::pair<AreaIntegral2D<PPoly, FloatType, IndexType>,
+          EdgeIntegral2D<PPoly, FloatType, IndexType>>
 quadratureFree2D(const Cell2D<FloatType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
@@ -182,17 +180,9 @@ using Point = Eigen::Matrix<T, 3, 1>;
 
 template <typename FloatType, typename IndexType>
 struct Cell3D {
-  Cell3D(
-      const std::vector<std::vector<IndexType>>& faces_,
-      const std::vector<std::array<FloatType, 3>>& coords_)
-      : faces(faces_) {
-    // to eigen
-    for (const auto& coo : coords_) {
-      Point<FloatType> pt;
-      pt << coo[0], coo[1], coo[2];
-      coords.push_back(pt);
-    }
-
+  Cell3D(const std::vector<std::vector<IndexType>>& faces_,
+         const std::vector<Point<FloatType>>& coords_)
+      : faces(faces_), coords(coords_) {
     // edges_to_faces
     std::vector<std::tuple<std::array<IndexType, 2>, IndexType, bool>>
         face_edge_flat_map;
@@ -215,7 +205,8 @@ struct Cell3D {
     std::set<std::array<IndexType, 2>> edges_unq(edges.begin(), edges.end());
     edges.assign(edges_unq.begin(), edges_unq.end());
 
-    edges_to_faces.resize(edges.size(), std::array<IndexType, 2>{-1U, -1U});
+    edges_to_faces.resize(
+        edges.size(), std::array<IndexType, 2>{IndexType(-1), IndexType(-1)});
     for (size_t i = 0; i < face_edge_flat_map.size(); ++i) {
       size_t edge_idx = 0;
       while (edges[edge_idx] != std::get<0>(face_edge_flat_map[i])) {
@@ -269,9 +260,8 @@ struct Cell3D {
               edges.cbegin(),
               std::lower_bound(edges.cbegin(), edges.cend(), edge));
 
-          if (std::find(
-                  edges_to_compute.cbegin(), edges_to_compute.cend(),
-                  edge_idx) == edges_to_compute.cend()) {
+          if (std::find(edges_to_compute.cbegin(), edges_to_compute.cend(),
+                        edge_idx) == edges_to_compute.cend()) {
             edges_to_compute.push_back(edge_idx);
           }
         }
@@ -377,9 +367,8 @@ using LowerIntegral3D =
  * preprint arXiv:2310.10406 (2023).
  */
 template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
-std::pair<
-    VolumeIntegral3D<PPoly, FloatType, IndexType>,
-    LowerIntegral3D<PPoly, FloatType, IndexType>>
+std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
+          LowerIntegral3D<PPoly, FloatType, IndexType>>
 quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges.size();
   const IndexType n_faces = elem.faces.size();

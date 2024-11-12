@@ -50,7 +50,9 @@ int Triangulation::s_segmentlist[] = {
 
 Triangulation::Triangulation(const qfree::Cell2D<Triangulation::float_t> &cell)
     : m_cell(cell) {
+  // initialization of data structure
   m_in.numberofpoints = cell.vtxs.cols();
+  const int npts = m_in.numberofpoints;
   m_in.numberofpointattributes = 0;
   // by triangle manual, this should be const
   m_in.pointlist = const_cast<Triangulation::float_t *>(cell.vtxs.data());
@@ -61,13 +63,15 @@ Triangulation::Triangulation(const qfree::Cell2D<Triangulation::float_t> &cell)
   m_in.numberofholes = 0;
   m_in.numberofregions = 0;
   m_in.regionlist = nullptr;
-  if (m_in.numberofpoints * 2 < sizeof(s_segmentlist)) {
-    s_segmentlist[m_in.numberofpoints * 2 - 1] = 0;
+  // if we have few points, avoid dynamic allocation and use static buffer
+  if (npts * 2 < static_buffer_size) {
+    // WARNING: this is not thread-safe
+    s_segmentlist[npts * 2 - 1] = 0;
     m_in.segmentlist = s_segmentlist;
   } else {
-    m_segmentlist.reserve(m_in.numberofpoints * 2);
+    m_segmentlist.reserve(npts * 2);
     m_segmentlist.push_back(0);
-    for (int i = 1; i < m_in.numberofpoints; ++i) {
+    for (int i = 1; i < npts; ++i) {
       m_segmentlist.push_back(i);
       m_segmentlist.push_back(i);
     }
@@ -86,26 +90,29 @@ Triangulation::Triangulation(const qfree::Cell2D<Triangulation::float_t> &cell)
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
+  // triangulations options, refer to triangle manual for details
+  // https://www.cs.cmu.edu/~quake/triangle.html
   const char *options[] = {"pzeqQ"};
   struct triangle::behavior b;
   if (!s_behavior_init) {
-    // hacky workaround, in the C code the behavior is not initialized
+    // hacky workaround, in the C code `triangle::behavior` is not initialized
     triangle::parsecommandline(1, options, &b);
     s_behavior_init = true;
   }
   triangle::triangulate(b, &m_in, &m_out, nullptr);
 
-  m_point_list = std::make_unique<Eigen::Map<Eigen::Matrix2Xd>>(
+  // restore static map
+  if (npts * 2 < static_buffer_size) {
+    s_segmentlist[npts * 2 - 1] = npts;
+  }
+
+  m_point_list = std::make_unique<Eigen::Map<const Eigen::Matrix2Xd>>(
       m_out.pointlist, 2, m_out.numberofpoints);
-  m_triangle_list = std::make_unique<Eigen::Map<Eigen::Matrix3Xi>>(
+  m_triangle_list = std::make_unique<Eigen::Map<const Eigen::Matrix3Xi>>(
       m_out.trianglelist, 3, m_out.numberoftriangles);
 }
 
 Triangulation::~Triangulation() {
-  const auto size = m_in.numberofpoints;
-  if (size * 2 < sizeof(s_segmentlist)) {
-    s_segmentlist[size * 2 - 1] = size;
-  }
   if (m_out.pointlist) triangle::trifree(m_out.pointlist);
   if (m_out.trianglelist) triangle::trifree(m_out.trianglelist);
   if (m_out.segmentlist) triangle::trifree(m_out.segmentlist);
@@ -114,6 +121,64 @@ Triangulation::~Triangulation() {
   if (m_out.segmentmarkerlist) triangle::trifree(m_out.segmentmarkerlist);
   if (m_out.pointmarkerlist) triangle::trifree(m_out.pointmarkerlist);
   assert(!m_out.neighborlist);
+}
+
+tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
+tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
+
+Tetrahedralization::Tetrahedralization(const qfree::Cell3D<float_t, int> &cell)
+    : m_cell(cell), m_in(false) /*input does not own the memory*/ {
+  // initialize input structure
+  m_in.firstnumber = 0;
+  m_in.numberofpoints = cell.coords.size();
+  // by tetgen manual, this should be const
+  m_in.pointlist = const_cast<float_t *>(cell.coords[0].data());
+  m_in.numberoffacets = cell.faces.size();
+  tetgen::tetgenio::polygon *polygon_buffer = nullptr;
+  // if we have few points, avoid dynamic allocation and use static buffer
+  if (m_in.numberoffacets < static_buffer_size) {
+    // WARNING: this is not thread-safe
+    m_in.facetlist = s_facelist;
+    polygon_buffer = s_polygons;
+  } else {
+    m_facelist.resize(m_in.numberoffacets);
+    m_polygons.resize(m_in.numberoffacets);
+    m_in.facetlist = m_facelist.data();
+    polygon_buffer = m_polygons.data();
+  }
+  m_in.facetmarkerlist = nullptr;
+  for (int i = 0; i < m_in.numberoffacets; ++i) {
+    tetgen::tetgenio::facet *f = &m_in.facetlist[i];
+    f->numberofpolygons = 1;
+    f->polygonlist = &polygon_buffer[i];
+    f->numberofholes = 0;
+    f->holelist = nullptr;
+    tetgen::tetgenio::polygon *p = &f->polygonlist[0];
+    p->numberofvertices = cell.faces[i].size();
+    // by tetgen manual, this should be const
+    p->vertexlist = const_cast<int *>(cell.faces[i].data());
+  }
+
+  // set options
+  // see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
+  tetgen::tetgenbehavior options;
+  options.plc = 1;                 // -p
+  options.zeroindex = 1;           // -z
+  options.quality = 1;             // -q
+  options.minratio = 2.0;          // -q#, 0.0.
+  options.mindihedral = 3.5;       // -q/#, 5.0.
+  options.opt_max_flip_level = 3;  // -O#, 3.
+  options.opt_scheme = 7;          // -O/#, 7.
+  options.opt_iterations = 3;      // -O//#, 3.
+
+  // run tetrahedralize
+  tetgen::tetrahedralize(&options, &m_in, &m_out);
+
+  // map raw buffers to eigen
+  m_point_list = std::make_unique<Eigen::Map<const Eigen::Matrix3Xd>>(
+      m_out.pointlist, 3, m_out.numberofpoints);
+  m_tetrahedra_list = std::make_unique<Eigen::Map<const Eigen::Matrix4Xi>>(
+      m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
 }
 
 }  // namespace geometry
