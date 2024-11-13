@@ -31,37 +31,37 @@ template std::pair<
     AreaIntegral2D<true, double, uint32_t>,
     EdgeIntegral2D<true, double, uint32_t>>
 quadratureFree2D<true, double, uint32_t>(
-    const Cell2D<double>& cell, uint32_t deg);
+    const geometry::Cell2D<double>& cell, uint32_t deg);
 
 template std::pair<
     AreaIntegral2D<false, double, uint32_t>,
     EdgeIntegral2D<false, double, uint32_t>>
 quadratureFree2D<false, double, uint32_t>(
-    const Cell2D<double>& cell, uint32_t deg);
+    const geometry::Cell2D<double>& cell, uint32_t deg);
 
 template std::pair<
     VolumeIntegral3D<true, double, uint32_t>,
     LowerIntegral3D<true, double, uint32_t>>
 quadratureFree3D<true, true, double, uint32_t>(
-    const Cell3D<double, uint32_t>& elem, uint32_t deg);
+    const geometry::Cell3D<double, uint32_t>& elem, uint32_t deg);
 
 template std::pair<
     VolumeIntegral3D<true, double, uint32_t>,
     LowerIntegral3D<true, double, uint32_t>>
 quadratureFree3D<true, false, double, uint32_t>(
-    const Cell3D<double, uint32_t>& elem, uint32_t deg);
+    const geometry::Cell3D<double, uint32_t>& elem, uint32_t deg);
 
 template std::pair<
     VolumeIntegral3D<false, double, uint32_t>,
     LowerIntegral3D<false, double, uint32_t>>
 quadratureFree3D<false, true, double, uint32_t>(
-    const Cell3D<double, uint32_t>& elem, uint32_t deg);
+    const geometry::Cell3D<double, uint32_t>& elem, uint32_t deg);
 
 template std::pair<
     VolumeIntegral3D<false, double, uint32_t>,
     LowerIntegral3D<false, double, uint32_t>>
 quadratureFree3D<false, false, double, uint32_t>(
-    const Cell3D<double, uint32_t>& elem, uint32_t deg);
+    const geometry::Cell3D<double, uint32_t>& elem, uint32_t deg);
 
 }  // namespace qfree
 }  // namespace vulpes

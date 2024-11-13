@@ -30,6 +30,7 @@
 #include <memory>
 
 #include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/geometry/traits.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -39,7 +40,7 @@ class Triangulation {
   using float_t = triangle::REAL;
   static constexpr int static_buffer_size = 256;
 
-  explicit Triangulation(const qfree::Cell2D<float_t> &cell);
+  explicit Triangulation(const geometry::Cell2D<float_t> &cell);
   ~Triangulation();
 
   int getNumTriangles() const { return m_out.numberoftriangles; }
@@ -52,7 +53,7 @@ class Triangulation {
   }
 
  protected:
-  const qfree::Cell2D<float_t> &m_cell;
+  const geometry::Cell2D<float_t> &m_cell;
 
   struct triangle::triangulateio m_in;
   struct triangle::triangulateio m_out;
@@ -70,7 +71,7 @@ class Tetrahedralization {
   using float_t = tetgen::REAL;
   static constexpr int static_buffer_size = 256;
 
-  explicit Tetrahedralization(const qfree::Cell3D<float_t, int> &cell);
+  explicit Tetrahedralization(const geometry::Cell3D<float_t, int> &cell);
 
   int getNumPoints() const { return m_out.numberofpoints; }
   int getNumTetrahedra() const { return m_out.numberoftetrahedra; }
@@ -82,7 +83,7 @@ class Tetrahedralization {
   }
 
  protected:
-  const qfree::Cell3D<float_t, int> &m_cell;
+  const geometry::Cell3D<float_t, int> &m_cell;
 
   tetgen::tetgenio m_in;
   tetgen::tetgenio m_out;

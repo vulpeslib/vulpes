@@ -24,6 +24,7 @@
 #define VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 
 #include <array>
+#include <ostream>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -146,6 +147,12 @@ class CrsMap {
         return RowSize;
       }
     }
+
+    /**
+     * @brief Get the data of the row.
+     * @return Raw data of elements in the row.
+     */
+    constexpr pointer_t const data() const { return m_data; }
 
    private:
     /// Pointer to the first element in the row.
@@ -514,6 +521,15 @@ class SmallVector {
 template <typename DataType, std::size_t N = 16>
 class CrsMapUncompressed {
  public:
+  CrsMapUncompressed() = default;
+  CrsMapUncompressed(std::initializer_list<SmallVector<DataType, N>> init_list)
+      : m_data(init_list) {}
+
+  constexpr auto begin() { return m_data.begin(); }
+  constexpr auto end() { return m_data.end(); }
+  constexpr auto begin() const { return m_data.begin(); }
+  constexpr auto end() const { return m_data.end(); }
+
   constexpr void resize(std::size_t new_size) { m_data.resize(new_size); }
 
   constexpr SmallVector<DataType, N>& operator[](std::size_t idx) const {
@@ -560,7 +576,7 @@ class CrsMapUncompressed {
    * @return CrsMap<DataType> A compressed representation of the
    * matrix in CRS format.
    */
-  template<typename IndexType>
+  template <typename IndexType>
   CrsMap<DataType, IndexType> compress() const {
     std::vector<DataType> data;
     std::vector<IndexType> indices = {0};
@@ -592,8 +608,8 @@ class CrsMapUncompressed {
 };
 
 template <typename DataType, std::size_t N>
-std::ostream& operator<<(
-    std::ostream& os, const CrsMapUncompressed<DataType, N>& map) {
+std::ostream& operator<<(std::ostream& os,
+                         const CrsMapUncompressed<DataType, N>& map) {
   os << "CrsMapUncompressed with " << map.size() << " rows:\n";
   for (std::size_t row_idx = 0; row_idx < map.size(); ++row_idx) {
     os << "Row " << row_idx << ": ";

@@ -33,6 +33,7 @@
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/vmath.hpp"
+#include "vulpes/geometry/cell.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -46,7 +47,7 @@ TEST(GeometryTest, Triangulation) {
   in.numberofpoints = 6;
   in.numberofpointattributes = 0;
 
-  vulpes::qfree::Cell2D<double> cell;
+  vulpes::geometry::Cell2D<double> cell;
   cell.vtxs.resize(2, in.numberofpoints);
 
   in.pointlist = cell.vtxs.data();
@@ -122,7 +123,7 @@ TEST(GeometryTest, Triangulation) {
   std::cout << cell.vtxs << std::endl;
 
   int max_deg = 6;
-  const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
+  const auto [area_ints, edge_ints] = qfree::quadratureFree2D<false>(cell, max_deg);
 
   for (int i = 0; i < max_deg; ++i) {
     for (int j = 0; j < max_deg; ++j) {
@@ -203,7 +204,7 @@ TEST(GeometryTest, Triangulation) {
 
 TEST(GeometryTest, V2Triangulation) {
   int n_pts = 6;
-  vulpes::qfree::Cell2D<double> cell;
+  vulpes::geometry::Cell2D<double> cell;
   cell.vtxs.resize(2, n_pts);
   for (int i = 0; i < n_pts; ++i) {
     double t = i / double(n_pts);
@@ -230,7 +231,7 @@ TEST(GeometryTest, V2Triangulation) {
   std::cout << cell.vtxs << std::endl;
 
   int max_deg = 6;
-  const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
+  const auto [area_ints, edge_ints] = qfree::quadratureFree2D<false>(cell, max_deg);
 
   for (int i = 0; i < max_deg; ++i) {
     for (int j = 0; j < max_deg; ++j) {
@@ -491,10 +492,10 @@ TEST(GeometryTest, V2Triangulation) {
 //               << " | " << (normal + x0).norm() << std::endl;
 //   }
 
-//   qfree::Cell3D<double, uint32_t> cell(utmp, ico_vtxs_array);
+//   geometry::Cell3D<double, uint32_t> cell(utmp, ico_vtxs_array);
 
 //   uint32_t max_deg = 8;
-//   const auto [vol_ints, _] = quadratureFree3D<true, false>(cell, max_deg);
+//   const auto [vol_ints, _] = qfree::quadratureFree3D<true, false>(cell, max_deg);
 
 //   for (uint32_t i = 0; i < max_deg; ++i) {
 //     for (uint32_t j = 0; j < max_deg; ++j) {
@@ -619,12 +620,12 @@ TEST(GeometryTest, V2Tetrahedralize) {
       {-PHI2, PHI1, 0.0}, {PHI2, -PHI1, 0.0},  {-PHI2, -PHI1, 0.0}};
   for (auto &pt : ico_vtxs) pt.array() += 0.5;
 
-  std::vector<std::vector<int32_t>> ico_faces = {
+  datastructure::CrsMapUncompressed<int32_t> ico_faces = {
       {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
       {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
       {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
       {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
-  qfree::Cell3D<double, int32_t> cell(ico_faces, ico_vtxs);
+  geometry::Cell3D<double, int32_t> cell(ico_faces, ico_vtxs);
 
   Tetrahedralization tetrify(cell);
 
@@ -648,7 +649,7 @@ TEST(GeometryTest, V2Tetrahedralize) {
   // /////////////////////////////////////////////////////////////////////////////
 
   int32_t max_deg = 8;
-  const auto [vol_ints, _] = quadratureFree3D<true, false>(cell, max_deg);
+  const auto [vol_ints, _] = qfree::quadratureFree3D<true, false>(cell, max_deg);
 
   const auto &qrule_tet =
       vulpes::qrule::getTetrahedronTabledQuadrature(max_deg + 1);
@@ -694,8 +695,8 @@ TEST(GeometryTest, V2Tetrahedralize) {
         // sukumar integration
         {
           double integral = 0.0;
-
-          for (const auto &face : cell.faces) {
+          for (int face_id = 0; face_id < cell.faces.size(); ++face_id) {
+            const auto face = cell.faces[face_id];
             const auto x0i = cell.coords[face[0]];
             for (std::size_t l = 0; l < face.size(); ++l) {
               const auto &v1 = cell.coords[face[l]];

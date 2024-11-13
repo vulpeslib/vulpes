@@ -36,19 +36,17 @@
 #include <vector>
 
 #include "vulpes/datastructure/tensor.hpp"
+#include "vulpes/geometry/cell.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace qfree {
 
+using geometry::Point;
+
 ///////////////////////////////////////////////////////////////////////////////
 // 2D
 ///////////////////////////////////////////////////////////////////////////////
-
-template <typename FloatType>
-struct Cell2D {
-  Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> vtxs;
-};
 
 template <bool PPoly, typename FloatType, typename IndexType>
 using AreaIntegral2D =
@@ -102,7 +100,7 @@ using EdgeIntegral2D =
 template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<AreaIntegral2D<PPoly, FloatType, IndexType>,
           EdgeIntegral2D<PPoly, FloatType, IndexType>>
-quadratureFree2D(const Cell2D<FloatType>& cell, IndexType deg) {
+quadratureFree2D(const geometry::Cell2D<FloatType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;
@@ -174,118 +172,6 @@ quadratureFree2D(const Cell2D<FloatType>& cell, IndexType deg) {
 ///////////////////////////////////////////////////////////////////////////////
 // 3D
 ///////////////////////////////////////////////////////////////////////////////
-
-template <typename T>
-using Point = Eigen::Matrix<T, 3, 1>;
-
-template <typename FloatType, typename IndexType>
-struct Cell3D {
-  Cell3D(const std::vector<std::vector<IndexType>>& faces_,
-         const std::vector<Point<FloatType>>& coords_)
-      : faces(faces_), coords(coords_) {
-    // edges_to_faces
-    std::vector<std::tuple<std::array<IndexType, 2>, IndexType, bool>>
-        face_edge_flat_map;
-    for (size_t fi = 0; fi < faces.size(); ++fi) {
-      const auto& face = faces[fi];
-      for (size_t i = 0; i < face.size(); ++i) {
-        size_t i1 = (i + 1) % face.size();
-        bool ordered = false;
-        if (face[i] < face[i1]) {
-          edges.push_back({face[i], face[i1]});
-          ordered = true;
-        } else {
-          edges.push_back({face[i1], face[i]});
-          ordered = false;
-        }
-        face_edge_flat_map.push_back({edges.back(), fi, ordered});
-      }
-    }
-
-    std::set<std::array<IndexType, 2>> edges_unq(edges.begin(), edges.end());
-    edges.assign(edges_unq.begin(), edges_unq.end());
-
-    edges_to_faces.resize(
-        edges.size(), std::array<IndexType, 2>{IndexType(-1), IndexType(-1)});
-    for (size_t i = 0; i < face_edge_flat_map.size(); ++i) {
-      size_t edge_idx = 0;
-      while (edges[edge_idx] != std::get<0>(face_edge_flat_map[i])) {
-        edge_idx++;
-      }
-      const bool ordered = std::get<2>(face_edge_flat_map[i]);
-      edges_to_faces[edge_idx][1 - static_cast<int>(ordered)] =
-          std::get<1>(face_edge_flat_map[i]);
-    }
-
-    // edges_to_compute
-    // TODO: the heuristic is ok, but maybe can be implemented more efficiently
-    // if we loop over the edges and exploit the face2edge and edge2face maps
-    std::vector<bool> face_mask(faces.size(), true);
-    IndexType remaining_faces = faces.size();
-    face_xF_idx.resize(faces.size(), -1);
-    std::vector<unsigned char> table(coords.size());
-    while (remaining_faces) {
-      std::fill(table.begin(), table.end(), 0);
-      for (size_t fi = 0; fi < faces.size(); ++fi) {
-        const unsigned char have_face =
-            static_cast<unsigned char>(face_mask[fi]);
-        for (IndexType vtx : faces[fi]) {
-          table[vtx] += have_face;
-        }
-      }
-
-      const size_t idx = std::distance(
-          table.cbegin(), std::max_element(table.cbegin(), table.cend()));
-      assert(idx < table.size());
-      for (size_t fi = 0; fi < faces.size(); ++fi) {
-        if (std::find(faces[fi].cbegin(), faces[fi].cend(), idx) !=
-            faces[fi].end()) {
-          face_xF_idx[fi] = idx;
-          remaining_faces -= face_mask[fi];
-          face_mask[fi] = false;
-        }
-      }
-    }
-
-    for (size_t fi = 0; fi < faces.size(); ++fi) {
-      const auto& face = faces[fi];
-      for (size_t i = 0; i < face.size(); ++i) {
-        size_t i1 = (i + 1) % face.size();
-        if (face[i] != face_xF_idx[fi] && face[i1] != face_xF_idx[fi]) {
-          const std::array<IndexType, 2> edge =
-              (face[i] < face[i1])
-                  ? std::array<IndexType, 2>{face[i], face[i1]}
-                  : std::array<IndexType, 2>{face[i1], face[i]};
-          const auto edge_idx = std::distance(
-              edges.cbegin(),
-              std::lower_bound(edges.cbegin(), edges.cend(), edge));
-
-          if (std::find(edges_to_compute.cbegin(), edges_to_compute.cend(),
-                        edge_idx) == edges_to_compute.cend()) {
-            edges_to_compute.push_back(edge_idx);
-          }
-        }
-      }
-    }
-  }
-
-  // TODO: use flat vector
-  // list of indices defining a face (order must point towards outer normal)
-  std::vector<std::vector<IndexType>> faces;
-  // pairs of indices defining and edge
-  std::vector<std::array<IndexType, 2>> edges;
-  // list of physical coordinates
-  std::vector<Point<FloatType>> coords;
-  // map each edge to the two faces (indexes) to which the edge belongs to
-  // the order is important, because the two edges are traversed in opposed
-  // ways in order to point towards the outer normal, the first face is the
-  // one where the edges are traversed in increasing order of the indices
-  std::vector<std::array<IndexType, 2>> edges_to_faces;
-  // origin of the coordinates system for each face as the index of a vertex
-  std::vector<IndexType> face_xF_idx;
-  // list of indices of the edges that necessitates the integrals to be computed
-  std::vector<IndexType> edges_to_compute;
-};
 
 template <bool PPoly, typename FloatType, typename IndexType>
 using VolumeIntegral3D =
@@ -369,7 +255,7 @@ using LowerIntegral3D =
 template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
 std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
           LowerIntegral3D<PPoly, FloatType, IndexType>>
-quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
+quadratureFree3D(const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges.size();
   const IndexType n_faces = elem.faces.size();
   const IndexType n_vtxs = elem.coords.size();
@@ -380,19 +266,18 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   VolumeIntegral3D<PPoly, FloatType, IndexType> I_vol(deg1);
 
   std::vector<FloatType> ds_face(n_faces);
-  std::vector<Point<FloatType>> norm_faces(n_faces);
+  std::vector<Point<FloatType, 3>> norm_faces(n_faces);
   for (IndexType fi = 0; fi < n_faces; ++fi) {
     // TODO: cache normal, using SVD on all vertexes of the face we
     // get more stable results
-    const auto& face = elem.faces[fi];
-    const auto& p1 = elem.coords[face[0]];
-    const auto& p2 = elem.coords[face[1]];
-    const auto& p3 = elem.coords[face[2]];
+    const auto& p1 = elem.coords[elem.faces[fi][0]];
+    const auto& p2 = elem.coords[elem.faces[fi][1]];
+    const auto& p3 = elem.coords[elem.faces[fi][2]];
 
-    const Point<FloatType> v1 = p2 - p1;
-    const Point<FloatType> v2 = p3 - p1;
+    const Point<FloatType, 3> v1 = p2 - p1;
+    const Point<FloatType, 3> v2 = p3 - p1;
 
-    Point<FloatType> normal_vector = v1.cross(v2);
+    Point<FloatType, 3> normal_vector = v1.cross(v2);
     normal_vector /= normal_vector.norm();
 
     ds_face[fi] = normal_vector.dot(p1);
@@ -408,7 +293,7 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   for (IndexType ei = 0; ei < n_edges; ++ei) {
     const IndexType e1 = elem.edges[ei][0];
     const IndexType e2 = elem.edges[ei][1];
-    const Point<FloatType> x12 = elem.coords[e1] - elem.coords[e2];
+    const Point<FloatType, 3> x12 = elem.coords[e1] - elem.coords[e2];
     dij[ei] = x12.norm();
 
     const IndexType f1 = elem.edges_to_faces[ei][0];
@@ -423,8 +308,8 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
     // normal to the current edge w.r.t. face 1 or 2
     // each edge `x12` is shared by exactly two faces `f1` and `f2` and it is
     // walked in opposites directions (when pointing towards the outer normal)
-    const Point<FloatType> normal_edge_1 = norm_faces[f1].cross(x12);
-    const Point<FloatType> normal_edge_2 = x12.cross(norm_faces[f2]);
+    const Point<FloatType, 3> normal_edge_1 = norm_faces[f1].cross(x12);
+    const Point<FloatType, 3> normal_edge_2 = x12.cross(norm_faces[f2]);
     // signed distance w.r.t. face origin
     bi1[ei] = normal_edge_1.dot(elem.coords[e1] - xF1) / normal_edge_1.norm();
     bi2[ei] = normal_edge_2.dot(elem.coords[e1] - xF2) / normal_edge_2.norm();
@@ -472,8 +357,8 @@ quadratureFree3D(const Cell3D<FloatType, IndexType>& elem, IndexType deg) {
       const auto& xF_edge = elem.coords[elem.edges[ei][0]];
       const Eigen::Array<FloatType, 3, 1> x_other =
           elem.coords[elem.edges[ei][1]];
-      const Eigen::Array<FloatType, 3, 1> one = Point<FloatType>::Ones();
-      const Point<FloatType> x_other_l = vmath::pow(x_other, l, one);
+      const Eigen::Array<FloatType, 3, 1> one = Point<FloatType, 3>::Ones();
+      const Point<FloatType, 3> x_other_l = vmath::pow(x_other, l, one);
 
       const FloatType Ix_edge =
           (dij[ei] * x_other_l[0] + l * xF_edge[0] * I_edges(l - 1, 0, 0, ei)) /

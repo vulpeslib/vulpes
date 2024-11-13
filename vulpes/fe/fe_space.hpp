@@ -70,6 +70,14 @@ class FeSpaceBase {
     return m_dofs_for_subdim_entity[dim];
   }
 
+  // cell distance (on the dual graph) up to which compute dof interaction
+  // e.g. in the continuous FE is 0 b.c. a dof belongs to all the cells
+  //      in the discontinous case is 1 b.c. each dof belongs to one cell and
+  //      there are the coupling terms to take into consideration
+  static constexpr bool dofsInteractionDistance() {
+    return FeSpace::dofsInteractionDistance();
+  };
+
  protected:
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
@@ -109,6 +117,7 @@ class FeSpaceCQ
   static std::size_t computeNumGeoDofs(std::size_t order) {
     return vmath::upow(order + 1, Dim);
   }
+  static constexpr bool dofsInteractionDistance() { return false; };
 };
 
 template <std::size_t Dim, typename FloatType>
@@ -136,6 +145,7 @@ class FeSpaceCP
   static std::size_t computeNumGeoDofs(std::size_t order) {
     return FeSpaceCQ<Dim, FloatType>::computeNumDofs(order);
   }
+  static constexpr bool dofsInteractionDistance() { return false; };
 };
 
 template <std::size_t Dim, typename FloatType>
@@ -156,6 +166,7 @@ class FeSpaceDQ
   static std::size_t computeNumGeoDofs(std::size_t order) {
     return vmath::upow(order + 1, Dim);
   }
+  static constexpr bool dofsInteractionDistance() { return true; };
 };
 
 // template <std::size_t Dim, typename FloatType>

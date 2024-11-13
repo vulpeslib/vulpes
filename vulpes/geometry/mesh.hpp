@@ -50,6 +50,7 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
+#include "vulpes/geometry/traits.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -65,9 +66,6 @@ struct VtuOptions {
       vtkXMLWriterBase::CompressorType::ZLIB;
   DataMode data_mode = DataMode::Base64;
 };
-
-template <typename DataType, std::size_t Dim>
-using Point = Eigen::Matrix<DataType, Dim, 1, Eigen::ColMajor>;
 
 template <typename FloatType, typename IndexType, IndexType OuterDim,
           IndexType SelfDim, typename Derived>

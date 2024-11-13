@@ -100,7 +100,7 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
@@ -119,7 +119,7 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<true>(cell, max_deg);
@@ -141,7 +141,7 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   constexpr index_t max_deg = 1;
   constexpr real_t eps = 3e-16;
 
-  Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
+  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
   // a "C" like shape translated by [10, 10]
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
@@ -198,7 +198,7 @@ struct OperatorQuadratureFree3D {
   std::pair<
       VolumeIntegral3D<PPoly, real_t, index_t>,
       LowerIntegral3D<PPoly, real_t, index_t>>
-  operator()(const Cell3D<real_t, index_t>& elem, index_t deg) const {
+  operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
     return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
 };
@@ -220,7 +220,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const Cell3D<real_t, index_t> cell(
+  const geometry::Cell3D<real_t, index_t> cell(
       {{0, 2, 4, 1},
        {0, 3, 5, 2},
        {0, 1, 6, 3},
@@ -265,7 +265,7 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
   constexpr index_t max_deg = 4;
 
   // A "C" like volume made by the subtraction on a parallelepiped and a cube
-  const Cell3D<real_t, index_t> cell(
+  const geometry::Cell3D<real_t, index_t> cell(
       {
           {
               {0, 1, 2, 3, 4, 5, 6, 7},
@@ -281,22 +281,22 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
           },
       },
       {{
-          Point<double>{0.5, 0.5, 0.3},
-          Point<double>{0.5, 3.5, 0.3},
-          Point<double>{2.5, 3.5, 0.3},
-          Point<double>{2.5, 2.5, 0.3},
-          Point<double>{1.5, 2.5, 0.3},
-          Point<double>{1.5, 1.5, 0.3},
-          Point<double>{2.5, 1.5, 0.3},
-          Point<double>{2.5, 0.5, 0.3},
-          Point<double>{0.5, 0.5, 1.3},
-          Point<double>{0.5, 3.5, 1.3},
-          Point<double>{2.5, 3.5, 1.3},
-          Point<double>{2.5, 2.5, 1.3},
-          Point<double>{1.5, 2.5, 1.3},
-          Point<double>{1.5, 1.5, 1.3},
-          Point<double>{2.5, 1.5, 1.3},
-          Point<double>{2.5, 0.5, 1.3},
+          geometry::Point<double, 3>{0.5, 0.5, 0.3},
+          geometry::Point<double, 3>{0.5, 3.5, 0.3},
+          geometry::Point<double, 3>{2.5, 3.5, 0.3},
+          geometry::Point<double, 3>{2.5, 2.5, 0.3},
+          geometry::Point<double, 3>{1.5, 2.5, 0.3},
+          geometry::Point<double, 3>{1.5, 1.5, 0.3},
+          geometry::Point<double, 3>{2.5, 1.5, 0.3},
+          geometry::Point<double, 3>{2.5, 0.5, 0.3},
+          geometry::Point<double, 3>{0.5, 0.5, 1.3},
+          geometry::Point<double, 3>{0.5, 3.5, 1.3},
+          geometry::Point<double, 3>{2.5, 3.5, 1.3},
+          geometry::Point<double, 3>{2.5, 2.5, 1.3},
+          geometry::Point<double, 3>{1.5, 2.5, 1.3},
+          geometry::Point<double, 3>{1.5, 1.5, 1.3},
+          geometry::Point<double, 3>{2.5, 1.5, 1.3},
+          geometry::Point<double, 3>{2.5, 0.5, 1.3},
       }});
 
   using OptionedQuadratureFree3D =
@@ -407,7 +407,7 @@ std::vector<std::vector<std::vector<mpq_class>>> buildIntegrals3D(
 TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
   constexpr index_t max_deg = 8;
 
-  const Cell3D<real_t, index_t> cell(
+  const geometry::Cell3D<real_t, index_t> cell(
       {
           {
               {0, 2, 1},
@@ -417,10 +417,10 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           },
       },
       {{
-          Point<double>{-1.0, -1.0, -1.0},
-          Point<double>{1.0, -1.0, -1.0},
-          Point<double>{-1.0, 1.0, -1.0},
-          Point<double>{-1.0, -1.0, 1.0},
+          geometry::Point<double, 3>{-1.0, -1.0, -1.0},
+          geometry::Point<double, 3>{1.0, -1.0, -1.0},
+          geometry::Point<double, 3>{-1.0, 1.0, -1.0},
+          geometry::Point<double, 3>{-1.0, -1.0, 1.0},
       }});
 
   const auto I = buildIntegrals3D(max_deg);

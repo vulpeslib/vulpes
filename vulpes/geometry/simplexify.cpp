@@ -48,7 +48,7 @@ int Triangulation::s_segmentlist[] = {
     120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127, 127,
     0};
 
-Triangulation::Triangulation(const qfree::Cell2D<Triangulation::float_t> &cell)
+Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cell)
     : m_cell(cell) {
   // initialization of data structure
   m_in.numberofpoints = cell.vtxs.cols();
@@ -126,7 +126,7 @@ Triangulation::~Triangulation() {
 tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
 tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
 
-Tetrahedralization::Tetrahedralization(const qfree::Cell3D<float_t, int> &cell)
+Tetrahedralization::Tetrahedralization(const geometry::Cell3D<float_t, int> &cell)
     : m_cell(cell), m_in(false) /*input does not own the memory*/ {
   // initialize input structure
   m_in.firstnumber = 0;
