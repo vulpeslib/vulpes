@@ -46,34 +46,35 @@ struct Cell3D {
          const std::vector<Point<FloatType, 3>>& coords_)
       : faces(faces_.template compress<IndexType>()), coords(coords_) {
     buildEdgeToFace();
-    buildVtxMaps();
-    findEdgesToCompute();
+    buildInverseMaps();
+    findEdgesToCompute_v2();
   }
 
   Cell3D(const Mesh3D<FloatType, IndexType>& mesh, IndexType cell_id) {
-    std::unordered_map<IndexType, IndexType> global_to_local;
+    // copy coordinates
+    std::unordered_map<IndexType, IndexType> vtx_global_to_local;
     for (const auto vtx_id : mesh.getCellToVtxMap()[cell_id]) {
-      global_to_local[vtx_id] = coords.size();
+      vtx_global_to_local[vtx_id] = coords.size();
       coords.push_back(mesh.getVertexes()[vtx_id]);
     }
-    for (const auto edge_id : mesh.getCellToEdgeMap()[cell_id]) {
-      edges.push_back(global_to_local[mesh.getEdgeToVertexMap()[edge_id]]);
-    }
+    // copy faces
     datastructure::CrsMapUncompressed<IndexType> uncompressed_faces;
     for (const auto face_id : mesh.getCellToFacetMap()[cell_id]) {
       uncompressed_faces.push_back({});
       for (const auto vtx_id : mesh.getFacetToVtxMap()[face_id]) {
         uncompressed_faces[uncompressed_faces.size() - 1].push_back(
-            global_to_local[vtx_id]);
+            vtx_global_to_local[vtx_id]);
       }
     }
     faces = uncompressed_faces.template compress<IndexType>();
-    buildVtxMaps();
+    //
+    buildEdgeToFace();
+    buildInverseMaps();
     findEdgesToCompute();
   }
 
   void buildEdgeToFace();
-  void buildVtxMaps();
+  void buildInverseMaps();
   void findEdgesToCompute();
   void findEdgesToCompute_v2();
 
@@ -95,25 +96,37 @@ struct Cell3D {
 
   datastructure::CrsMap<IndexType, IndexType> vtx_to_faces;
   datastructure::CrsMap<IndexType, IndexType> vtx_to_edge;
+  datastructure::CrsMap<IndexType, IndexType> face_to_edge;
 };
 
 template <typename FloatType, typename IndexType>
-void Cell3D<FloatType, IndexType>::buildVtxMaps() {
+void Cell3D<FloatType, IndexType>::buildInverseMaps() {
   datastructure::CrsMapUncompressed<IndexType> uncompressed_vtx_to_faces;
-  for(IndexType face_id = 0; face_id < faces.size(); ++face_id) {
-    for(IndexType vtx_id : faces[face_id]) {
+  uncompressed_vtx_to_faces.resize(coords.size());
+  for (IndexType face_id = 0; face_id < faces.size(); ++face_id) {
+    for (IndexType vtx_id : faces[face_id]) {
       uncompressed_vtx_to_faces[vtx_id].push_back(face_id);
     }
   }
   vtx_to_faces = uncompressed_vtx_to_faces.template compress<IndexType>();
   //
   datastructure::CrsMapUncompressed<IndexType> uncompressed_vtx_to_edge;
-  for(IndexType edge_id = 0; edge_id < edges.size(); ++edge_id) {
-    for(IndexType vtx_id : edges[edge_id]) {
+  uncompressed_vtx_to_edge.resize(coords.size());
+  for (size_t edge_id = 0; edge_id < edges.size(); ++edge_id) {
+    for (IndexType vtx_id : edges[edge_id]) {
       uncompressed_vtx_to_edge[vtx_id].push_back(edge_id);
     }
   }
   vtx_to_edge = uncompressed_vtx_to_edge.template compress<IndexType>();
+  //
+  datastructure::CrsMapUncompressed<IndexType> uncompressed_face_to_edge;
+  uncompressed_face_to_edge.resize(faces.size());
+  for (size_t edge_id = 0; edge_id < edges.size(); ++edge_id) {
+    for (IndexType face_id : edges_to_faces[edge_id]) {
+      uncompressed_face_to_edge[face_id].push_back(edge_id);
+    }
+  }
+  face_to_edge = uncompressed_face_to_edge.template compress<IndexType>();
 }
 
 template <typename FloatType, typename IndexType>
@@ -121,8 +134,8 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
   // edges_to_faces
   std::vector<std::tuple<std::array<IndexType, 2>, IndexType, bool>>
       face_edge_flat_map;
-  for (size_t fi = 0; fi < faces.size(); ++fi) {
-    for (size_t i = 0; i < faces[fi].size(); ++i) {
+  for (IndexType fi = 0; fi < faces.size(); ++fi) {
+    for (IndexType i = 0; i < faces[fi].size(); ++i) {
       size_t i1 = (i + 1) % faces[fi].size();
       bool ordered = false;
       if (faces[fi][i] < faces[fi][i1]) {
@@ -206,53 +219,70 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::findEdgesToCompute_v2() {
-  // edges_to_compute
-  // TODO: the heuristic is ok, but maybe can be implemented more efficiently
-  // if we loop over the edges and exploit the face2edge and edge2face maps
+  // we have to find the center for each face, keep track of which faces have
+  // been set
   std::vector<bool> face_mask(faces.size(), true);
   IndexType remaining_faces = faces.size();
   face_xF_idx.resize(faces.size(), -1);
-  // count how many faces are attached to each vertex
-  std::vector<int32_t> vtx_faces_count(coords.size());
+  // buffer to count how many faces are attached to each vertex
+  std::vector<int32_t> vtx_edges_count(coords.size());
   // at each iteration we pick a new center xF for some faces as the vertex of
-  // the polyhedron that has more faces (still) attached to it
+  // the polyhedron that has more edges (still) attached to it
+  // status 2 (undecided), status 1 (must compute), status 0 (do not compute)
+  // this heuristic may not give the best outcome but should reduce
+  // significantly the cost of the quadrature-free algo using the procedure of
+  // "Quadrature-free polytopic discontinuous Galerkin methods for transport
+  // problems" TJ Radley, P Houston, ME Hubbard
+  std::vector<int8_t> edges_to_compute_status(edges.size(), 2);
   while (remaining_faces) {
-    std::fill(vtx_faces_count.begin(), vtx_faces_count.end(), 0);
-    for (IndexType fi = 0; fi < faces.size(); ++fi) {
-      const int32_t have_face = static_cast<int32_t>(face_mask[fi]);
-      for (IndexType vtx : faces[fi]) {
-        // if we still need to compute the face
-        vtx_faces_count[vtx] += have_face;
-      }
+    std::fill(vtx_edges_count.begin(), vtx_edges_count.end(), 0);
+    for (size_t ei = 0; ei < edges.size(); ++ei) {
+      vtx_edges_count[edges[ei][0]] += edges_to_compute_status[ei] / 2;
+      vtx_edges_count[edges[ei][1]] += edges_to_compute_status[ei] / 2;
     }
-
-    // find the vertex with most faces
-    const size_t idx = std::distance(
-        vtx_faces_count.begin(),
-        std::max_element(vtx_faces_count.begin(), vtx_faces_count.end()));
-    assert(idx < vtx_faces_count.size());
-
+    // find the vertex with most (undecided) edges attached
+    const auto max_it =
+        std::max_element(vtx_edges_count.begin(), vtx_edges_count.end());
+    // all edges are assigned, nothing left to do
+    if(*max_it == 0) {
+      // give a default center to the unassigned faces
+      for(size_t i = 0; i < face_xF_idx.size(); ++i) {
+        if(face_xF_idx[i] == static_cast<IndexType>(-1)) {
+          face_xF_idx[i] = faces[i][0]; 
+        }
+      }
+      break;
+    }
+    const size_t idx = std::distance(vtx_edges_count.begin(), max_it);
+    assert(idx < vtx_edges_count.size());
     // remove from the edges_to_compute the edges that have this vertex as an
     // end
     for (IndexType fi : vtx_to_faces[idx]) {
-      face_xF_idx[fi] = idx;
+      // update center only if not set yet
+      face_xF_idx[fi] = (face_xF_idx[fi] == static_cast<IndexType>(-1)) * idx;
       remaining_faces -= face_mask[fi];
       face_mask[fi] = false;
-
-      for (IndexType edge_id : vtx_to_edge[idx]) {
-        edges_to_compute[edge_id] = -1;
+    }
+    // update edge status
+    // - if idx \in edge_id and undecided -> may not compute (status 0)
+    for (IndexType edge_id : vtx_to_edge[idx]) {
+      edges_to_compute_status[edge_id] = edges_to_compute_status[edge_id] % 2;
+    }
+    // - else if idx \in face and undecided -> must compute (status 1)
+    for (IndexType face_id : vtx_to_faces[idx]) {
+      for (IndexType edge_id : face_to_edge[face_id]) {
+        const auto status = edges_to_compute_status[edge_id];
+        edges_to_compute_status[edge_id] =
+            (status & int8_t(1)) + (status >> int8_t(1));
       }
     }
   }
-
-  // remove -1 from edges_to_compute
-  std::size_t new_size = 0;
-  for (std::size_t i = 0; i < edges_to_compute.size(); ++i) {
-    if (edges_to_compute[i] != -1) {
-      edges_to_compute[new_size++] = edges_to_compute[i];
+  for (std::size_t ei = 0; ei < edges_to_compute_status.size(); ++ei) {
+    assert(edges_to_compute_status[ei] != 2);
+    if (edges_to_compute_status[ei]) {
+      edges_to_compute.push_back(ei);
     }
   }
-  edges_to_compute.resize(new_size);
 }
 
 }  // namespace geometry
