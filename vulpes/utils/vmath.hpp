@@ -308,7 +308,7 @@ inline V to(const U& src) {
     return static_cast<V>(src.get_d());
   } else {
     // dependence on typename is needed to have a well-formed expression
-    static_assert(!sizeof(U), "Not implemented error");
+    static_assert(!sizeof(U), "Not implemented 'to' for this type");
   }
 }
 
@@ -348,6 +348,14 @@ inline int64_t pow1(T exp) {
   return 1LL - ((exp & 1ULL) << 1ULL);
 }
 
+/**
+ * @brief Computes the determinant of a 3x3 matrix using Sarrus' rule.
+ *
+ * @tparam T The scalar type of the matrix elements (e.g., `float`, `double`).
+ * @tparam Options The storage options for the Eigen matrix (e.g., `RowMajor` or `ColMajor`).
+ * @param mat A 3x3 Eigen matrix whose determinant is to be calculated.
+ * @return The determinant of the given 3x3 matrix.
+ */
 template <typename T, int Options>
 inline T sarrus_det(const Eigen::Matrix<T, 3, 3, Options>& mat) {
   return mat(0, 0) * mat(1, 1) * mat(2, 2) + mat(1, 0) * mat(2, 1) * mat(0, 2) +

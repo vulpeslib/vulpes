@@ -348,7 +348,7 @@ TEST(QRuleTest, TabledTriangleTest) {
 
   const auto integrals_ex = buildIntegrals2D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
-    const auto& qrule = getTriangleTabledQuadrature(pdeg);
+    const auto qrule = castRule<double>(getTriangleTabledQuadrature(pdeg));
     const std::size_t deg = qrule.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {
@@ -374,7 +374,7 @@ TEST(QRuleTest, TabledTetrahedronTest) {
 
   const auto integrals_ex = buildIntegrals3D(max_deg);
   for (std::size_t pdeg = 1; pdeg < max_deg + 1; pdeg++) {
-    const auto& qrule = getTetrahedronTabledQuadrature(pdeg);
+    const auto& qrule = castRule<double>(getTetrahedronTabledQuadrature(pdeg));
     const std::size_t deg = qrule.degree;
 
     for (std::size_t i = 0; i < deg + 1; ++i) {

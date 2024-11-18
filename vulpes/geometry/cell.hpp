@@ -27,6 +27,8 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/traits.hpp"
 
+#include <set>
+
 namespace vulpes {
 namespace geometry {
 
@@ -47,7 +49,7 @@ struct Cell3D {
       : faces(faces_.template compress<IndexType>()), coords(coords_) {
     buildEdgeToFace();
     buildInverseMaps();
-    findEdgesToCompute_v2();
+    findEdgesToCompute();
   }
 
   Cell3D(const Mesh3D<FloatType, IndexType>& mesh, IndexType cell_id) {
@@ -76,7 +78,6 @@ struct Cell3D {
   void buildEdgeToFace();
   void buildInverseMaps();
   void findEdgesToCompute();
-  void findEdgesToCompute_v2();
 
   // list of indices defining a face (order must point towards outer normal)
   datastructure::CrsMap<IndexType, IndexType> faces;
@@ -167,58 +168,6 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
-  // edges_to_compute
-  // TODO: the heuristic is ok, but maybe can be implemented more efficiently
-  // if we loop over the edges and exploit the face2edge and edge2face maps
-  std::vector<bool> face_mask(faces.size(), true);
-  IndexType remaining_faces = faces.size();
-  face_xF_idx.resize(faces.size(), -1);
-  std::vector<unsigned char> table(coords.size());
-  while (remaining_faces) {
-    std::fill(table.begin(), table.end(), 0);
-    for (size_t fi = 0; fi < faces.size(); ++fi) {
-      const unsigned char have_face = static_cast<unsigned char>(face_mask[fi]);
-      for (IndexType vtx : faces[fi]) {
-        table[vtx] += have_face;
-      }
-    }
-
-    const size_t idx = std::distance(
-        table.begin(), std::max_element(table.begin(), table.end()));
-    assert(idx < table.size());
-    for (size_t fi = 0; fi < faces.size(); ++fi) {
-      if (std::find(faces[fi].begin(), faces[fi].end(), idx) !=
-          faces[fi].end()) {
-        face_xF_idx[fi] = idx;
-        remaining_faces -= face_mask[fi];
-        face_mask[fi] = false;
-      }
-    }
-  }
-
-  for (size_t fi = 0; fi < faces.size(); ++fi) {
-    for (size_t i = 0; i < faces[fi].size(); ++i) {
-      size_t i1 = (i + 1) % faces[fi].size();
-      if (faces[fi][i] != face_xF_idx[fi] && faces[fi][i1] != face_xF_idx[fi]) {
-        const std::array<IndexType, 2> edge =
-            (faces[fi][i] < faces[fi][i1])
-                ? std::array<IndexType, 2>{faces[fi][i], faces[fi][i1]}
-                : std::array<IndexType, 2>{faces[fi][i1], faces[fi][i]};
-        const auto edge_idx =
-            std::distance(edges.cbegin(),
-                          std::lower_bound(edges.cbegin(), edges.cend(), edge));
-
-        if (std::find(edges_to_compute.cbegin(), edges_to_compute.cend(),
-                      edge_idx) == edges_to_compute.cend()) {
-          edges_to_compute.push_back(edge_idx);
-        }
-      }
-    }
-  }
-}
-
-template <typename FloatType, typename IndexType>
-void Cell3D<FloatType, IndexType>::findEdgesToCompute_v2() {
   // we have to find the center for each face, keep track of which faces have
   // been set
   std::vector<bool> face_mask(faces.size(), true);

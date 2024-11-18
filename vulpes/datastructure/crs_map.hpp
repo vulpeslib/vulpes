@@ -28,6 +28,7 @@
 #include <utility>
 #include <variant>
 #include <vector>
+#include <cassert>
 
 namespace vulpes {
 namespace datastructure {
@@ -312,20 +313,39 @@ class CrsMap {
   std::vector<IndexType> m_indices;
 };
 
+/**
+ * @brief Overloaded stream insertion operator for `CrsMap` objects.
+ *
+ * This function outputs the contents of a `CrsMap` to an output stream in a
+ * readable format.
+ *
+ * @tparam DataType The type of data stored in the `CrsMap`.
+ * @tparam IndexType The type used for indexing rows and columns in the
+ * `CrsMap`.
+ * @tparam RowSize The fixed size of each row in the `CrsMap`.
+ * @param os The output stream to which the `CrsMap` will be written.
+ * @param map The `CrsMap` object to output.
+ * @return A reference to the output stream after writing the `CrsMap`.
+ *
+ * @details
+ * The function writes the `CrsMap` row by row, displaying each row's index and
+ * contents. The format is:
+ * ```
+ * CrsMap with <number_of_rows> rows:
+ * Row <row_index>: [ <element_1> <element_2> ... ]
+ * ```
+ * Each element in a row is separated by a space, and rows are displayed on
+ * separate lines.
+ */
 template <typename DataType, typename IndexType, IndexType RowSize>
 std::ostream& operator<<(std::ostream& os,
                          const CrsMap<DataType, IndexType, RowSize>& map) {
   os << "CrsMap with " << map.size() << " rows:\n";
   for (IndexType row_idx = 0; row_idx < map.size(); ++row_idx) {
     os << "Row " << row_idx << ": ";
-
-    // Access the row using a constant row view
-    const auto row = map.getRow(row_idx);
-
-    // Print each element in the row
     os << "[ ";
-    for (IndexType col_idx = 0; col_idx < row.size(); ++col_idx) {
-      os << row[col_idx] << " ";
+    for (const auto& elem : map[row_idx]) {
+      os << elem << " ";
     }
     os << "]\n";
   }
@@ -522,27 +542,72 @@ template <typename DataType, std::size_t N = 16>
 class CrsMapUncompressed {
  public:
   CrsMapUncompressed() = default;
+
+  /**
+   * @brief Constructs a `CrsMapUncompressed` object with an initializer list of
+   * `SmallVector` objects.
+   * @param init_list An initializer list containing `SmallVector` objects to
+   * initialize the map.
+   */
   CrsMapUncompressed(std::initializer_list<SmallVector<DataType, N>> init_list)
       : m_data(init_list) {}
 
+  /**
+   * @brief Returns an iterator to the beginning of the map.
+   * @return An iterator to the first `SmallVector` in the map.
+   */
   constexpr auto begin() { return m_data.begin(); }
+  /**
+   * @brief Returns an iterator to the end of the map.
+   * @return An iterator to one past the last `SmallVector` in the map.
+   */
   constexpr auto end() { return m_data.end(); }
+  /**
+   * @brief Returns a constant iterator to the beginning of the map.
+   * @return A constant iterator to the first `SmallVector` in the map.
+   */
   constexpr auto begin() const { return m_data.begin(); }
+  /**
+   * @brief Returns a constant iterator to the end of the map.
+   * @return A constant iterator to one past the last `SmallVector` in the map.
+   */
   constexpr auto end() const { return m_data.end(); }
 
+  /**
+   * @brief Resizes the map to contain the specified number of `SmallVector`
+   * objects.
+   * @param new_size The new size of the map.
+   */
   constexpr void resize(std::size_t new_size) { m_data.resize(new_size); }
 
+  /**
+   * @brief Accesses a `SmallVector` at the given index.
+   * @param idx The index of the `SmallVector` to access.
+   * @return A reference to the `SmallVector` at the specified index.
+   * @note This method is constant.
+   */
   constexpr SmallVector<DataType, N>& operator[](std::size_t idx) const {
     return m_data[idx];
   }
-
+  /**
+   * @brief Accesses a `SmallVector` at the given index.
+   * @param idx The index of the `SmallVector` to access.
+   * @return A reference to the `SmallVector` at the specified index.
+   */
   constexpr SmallVector<DataType, N>& operator[](std::size_t idx) {
     return m_data[idx];
   }
-
+  /**
+   * @brief Appends a copy of a `SmallVector` to the map.
+   * @param value The `SmallVector` to append.
+   */
   constexpr void push_back(const SmallVector<DataType, N>& value) {
     m_data.push_back(value);
   }
+  /**
+   * @brief Appends an rvalue `SmallVector` to the map.
+   * @param value An rvalue reference to the `SmallVector` to append.
+   */
   constexpr void push_back(SmallVector<DataType, N>&& value) {
     m_data.push_back(value);
   }
@@ -607,19 +672,38 @@ class CrsMapUncompressed {
   std::vector<SmallVector<DataType, N>> m_data;
 };
 
+/**
+ * @brief Overloaded stream insertion operator for `CrsMapUncompressed` objects.
+ *
+ * This function outputs the contents of a `CrsMapUncompressed` to an output
+ * stream in a readable format.
+ *
+ * @tparam DataType The type of data stored in the `CrsMapUncompressed`.
+ * @tparam N The fixed size of each `SmallVector` in the `CrsMapUncompressed`.
+ * @param os The output stream to which the `CrsMapUncompressed` will be
+ * written.
+ * @param map The `CrsMapUncompressed` object to output.
+ * @return A reference to the output stream after writing the
+ * `CrsMapUncompressed`.
+ *
+ * @details
+ * The function writes the `CrsMapUncompressed` row by row, displaying each
+ * row's index and contents. The format is:
+ * ```
+ * CrsMapUncompressed with <number_of_rows> rows:
+ * Row <row_index>: [ <element_1> <element_2> ... ]
+ * ```
+ * Each element in a row is separated by a space, and rows are displayed on
+ * separate lines.
+ */
 template <typename DataType, std::size_t N>
 std::ostream& operator<<(std::ostream& os,
                          const CrsMapUncompressed<DataType, N>& map) {
   os << "CrsMapUncompressed with " << map.size() << " rows:\n";
   for (std::size_t row_idx = 0; row_idx < map.size(); ++row_idx) {
     os << "Row " << row_idx << ": ";
-
-    // Retrieve the row
-    const auto& row = map[row_idx];
-
-    // Print elements in the row
     os << "[ ";
-    for (const auto& elem : row) {
+    for (const auto& elem : map[row_idx]) {
       os << elem << " ";
     }
     os << "]\n";

@@ -100,7 +100,8 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  geometry::Cell2D<real_t> cell;
+  cell.vtxs.resize(2, 3);
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
@@ -119,7 +120,8 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 3)};
+  geometry::Cell2D<real_t> cell;
+  cell.vtxs.resize(2, 3);
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] = quadratureFree2D<true>(cell, max_deg);
@@ -141,7 +143,8 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   constexpr index_t max_deg = 1;
   constexpr real_t eps = 3e-16;
 
-  geometry::Cell2D<real_t> cell = {.vtxs = decltype(cell.vtxs)(2, 8)};
+  geometry::Cell2D<real_t> cell;
+  cell.vtxs.resize(2, 8);
   // a "C" like shape translated by [10, 10]
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
@@ -195,9 +198,8 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
   static constexpr bool is_ppoly = PPoly;
-  std::pair<
-      VolumeIntegral3D<PPoly, real_t, index_t>,
-      LowerIntegral3D<PPoly, real_t, index_t>>
+  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
+            LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
     return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
@@ -209,32 +211,48 @@ class QFreeTestOptioned3D : public testing::Test {
   using OptionedQuadratureFree3D = T;
 };
 
-using QuadratureFree3DInstances = ::testing::Types<
-    OperatorQuadratureFree3D<false, false>,
-    OperatorQuadratureFree3D<false, true>,
-    OperatorQuadratureFree3D<true, false>,
-    OperatorQuadratureFree3D<true, true>>;
+using QuadratureFree3DInstances =
+    ::testing::Types<OperatorQuadratureFree3D<false, false>,
+                     OperatorQuadratureFree3D<false, true>,
+                     OperatorQuadratureFree3D<true, false>,
+                     OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
+
+template <typename T>
+std::ostream& operator<<(std::ostream& os, const std::vector<T>& vec) {
+  os << "[";
+  for (size_t i = 0; i < vec.size(); ++i) {
+    os << vec[i];
+    if (i != vec.size() - 1) {
+      os << ", ";
+    }
+  }
+  os << "]";
+  return os;
+}
 
 TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const geometry::Cell3D<real_t, index_t> cell(
-      {{0, 2, 4, 1},
-       {0, 3, 5, 2},
-       {0, 1, 6, 3},
-       {7, 5, 3, 6},
-       {7, 4, 2, 5},
-       {7, 6, 1, 4}},
-      {{1.0, 1.0, 1.0},
-       {2.0, 1.0, 1.0},
-       {1.0, 2.0, 1.0},
-       {1.0, 1.0, 2.0},
-       {2.0, 2.0, 1.0},
-       {1.0, 2.0, 2.0},
-       {2.0, 1.0, 2.0},
-       {2.0, 2.0, 2.0}});
+  const geometry::Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
+                                                {0, 3, 5, 2},
+                                                {0, 1, 6, 3},
+                                                {7, 5, 3, 6},
+                                                {7, 4, 2, 5},
+                                                {7, 6, 1, 4}},
+                                               {{1.0, 1.0, 1.0},
+                                                {2.0, 1.0, 1.0},
+                                                {1.0, 2.0, 1.0},
+                                                {1.0, 1.0, 2.0},
+                                                {2.0, 2.0, 1.0},
+                                                {1.0, 2.0, 2.0},
+                                                {2.0, 1.0, 2.0},
+                                                {2.0, 2.0, 2.0}});
+
+  std::cout << cell.face_xF_idx << std::endl;
+  std::cout << cell.edges_to_compute << std::endl;
+
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
@@ -299,6 +317,9 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
           geometry::Point<double, 3>{2.5, 0.5, 1.3},
       }});
 
+  std::cout << cell.face_xF_idx << std::endl;
+  std::cout << cell.edges_to_compute << std::endl;
+
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
   const auto quadratureFree3D_instance = OptionedQuadratureFree3D();
@@ -323,9 +344,8 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        EXPECT_DOUBLE_EQ(
-            vol_ints(i, j, k),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
+        EXPECT_DOUBLE_EQ(vol_ints(i, j, k),
+                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
         // check the face integrals on the concave faces
         EXPECT_DOUBLE_EQ(
@@ -423,6 +443,9 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           geometry::Point<double, 3>{-1.0, -1.0, 1.0},
       }});
 
+  std::cout << cell.face_xF_idx << std::endl;
+  std::cout << cell.edges_to_compute << std::endl;
+
   const auto I = buildIntegrals3D(max_deg);
   const auto Iarea = buildIntegrals2D(max_deg);
 
@@ -437,12 +460,12 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           continue;
         }
         EXPECT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(), 1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(),
+                    1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(),
+                    1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(),
+                    1e-15);
       }
     }
   }

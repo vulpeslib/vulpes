@@ -127,8 +127,10 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
   return rule_barycentric;
 }
 
-const QuadratureRule<double, 2>& getTriangleTabledQuadrature(std::size_t deg);
-const QuadratureRule<double, 3>& getTetrahedronTabledQuadrature(
+static inline constexpr std::size_t num_triangle_tabled_rules = 20;
+const QuadratureRule<mpf_class, 2>& getTriangleTabledQuadrature(std::size_t deg);
+static inline constexpr std::size_t num_tetrahedron_tabled_rules = 20;
+const QuadratureRule<mpf_class, 3>& getTetrahedronTabledQuadrature(
     std::size_t deg);
 
 }  // namespace qrule

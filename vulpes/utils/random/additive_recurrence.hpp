@@ -38,7 +38,23 @@ namespace vulpes {
 namespace random {
 
 namespace internal {
-// solve x^(m+1) = x + 1 with newtons method
+/**
+ * @brief Computes the solution to the equation \( x^{m+1} = x + 1 \) using
+ * Newton's method.
+ *
+ * @param m The exponent parameter in the equation.
+ * @return The computed root \( \phi_m \).
+ *
+ * @details
+ * This function uses Newton's method to iteratively solve the equation \(
+ * x^{m+1} = x + 1 \). The iterative formula is: \f[ \phi_{n+1} = \phi_n -
+ * \frac{\phi_n (\phi_n^m - 1) - 1}{(m+1) \phi_n^m - 1} \f] The iteration stops
+ * when the change (\( \Delta\phi \)) is smaller than twice the machine epsilon
+ * for `double`.
+ *
+ * @note The function is part of the `internal` namespace and is intended for
+ * internal use.
+ */
 inline double computePhiM(std::size_t m) {
   double phi = 1.0;
   constexpr std::size_t iter_max = 30;
@@ -55,9 +71,36 @@ inline double computePhiM(std::size_t m) {
 }
 }  // namespace internal
 
+/**
+ * @brief Generates a sequence of points using an additive recurrence formula.
+ *
+ * @tparam M The dimension of each point in the generated sequence.
+ * @param n0 The starting index for the sequence.
+ * @param n1 The ending index (exclusive) for the sequence.
+ * @return A vector of points, where each point is represented as an array of
+ * size `M`.
+ *
+ * @details
+ * The function generates a sequence of points using an additive recurrence
+ * formula, based on the reciprocal of \( \phi_m \), the root of the equation \(
+ * x^{m+1} = x + 1 \).
+ *
+ * For each dimension \( m \), the recurrence formula is:
+ * \f[
+ * \text{pt}[m] = \text{fmod}(0.5 + \phi_m^{-1} \cdot i, 1.0)
+ * \f]
+ * where \( i \) is the sequence index and \( \phi_m^{-1} \) is the inverse of
+ * \( \phi_m \).
+ *
+ * See:
+ * https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/
+ *
+ * @note If \( M \) is large, the computation of \( \phi_m^{-1} \) may become
+ * inaccurate as \( \phi \) approaches 1.
+ */
 template <std::size_t M>
-std::vector<std::array<double, M>> additiveRecurrence(
-    std::size_t n0, std::size_t n1) {
+std::vector<std::array<double, M>> additiveRecurrence(std::size_t n0,
+                                                      std::size_t n1) {
   std::array<double, M> phi_inv_Md;
   // if M is large this is not accurate since phi approaches 1
   phi_inv_Md[0] = 1.0 / internal::computePhiM(M);

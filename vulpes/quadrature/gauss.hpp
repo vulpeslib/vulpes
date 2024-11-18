@@ -44,7 +44,9 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
 template <std::size_t dim, typename T>
 QuadratureRule<T, dim> buildTensorQuadrature(
     const QuadratureRule1D<T>& rule1d) {
-  static_assert(dim > 1, "Tensor quadrature is only defined for dim > 1");
+  if constexpr (dim == 1) {
+    return rule1d;
+  }
   QuadratureRule<T, dim> rule;
   const std::size_t size_1d = rule1d.nodes.size();
   const std::size_t size_nd = vmath::upow(size_1d, dim);
