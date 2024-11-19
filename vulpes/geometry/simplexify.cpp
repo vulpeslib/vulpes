@@ -64,7 +64,7 @@ Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cel
   m_in.numberofregions = 0;
   m_in.regionlist = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
-  if (npts * 2 < static_buffer_size) {
+  if (npts * 2 < s_static_buffer_size) {
     // WARNING: this is not thread-safe
     s_segmentlist[npts * 2 - 1] = 0;
     m_in.segmentlist = s_segmentlist;
@@ -102,7 +102,7 @@ Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cel
   triangle::triangulate(b, &m_in, &m_out, nullptr);
 
   // restore static map
-  if (npts * 2 < static_buffer_size) {
+  if (npts * 2 < s_static_buffer_size) {
     s_segmentlist[npts * 2 - 1] = npts;
   }
 
@@ -136,7 +136,7 @@ Tetrahedralization::Tetrahedralization(const geometry::Cell3D<float_t, int> &cel
   m_in.numberoffacets = cell.faces.size();
   tetgen::tetgenio::polygon *polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
-  if (m_in.numberoffacets < static_buffer_size) {
+  if (m_in.numberoffacets < s_static_buffer_size) {
     // WARNING: this is not thread-safe
     m_in.facetlist = s_facelist;
     polygon_buffer = s_polygons;

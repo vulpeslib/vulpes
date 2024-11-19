@@ -24,6 +24,7 @@
 #define VULPES_QUADRATURE_QLIBRARY_HPP_
 
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <utility>
 
@@ -34,95 +35,147 @@
 namespace vulpes {
 namespace qrule {
 
-enum QuadtratureElemType { Simplex, TensorLegendre, TensorLobatto };
+/// @brief Enum representing the type of quadrature element.
+enum QuadratureElemType {
+  Simplex,         ///< Quadrature over a simplex (e.g., triangles, tetrahedra).
+  TensorLegendre,  ///< Tensor-product Gauss-Legendre quadrature.
+  TensorLobatto    ///< Tensor-product Gauss-Lobatto quadrature.
+};
 
+/**
+ * @class QuadratureLibrary
+ * @brief A library for managing and generating quadrature rules for numerical
+ * integration.
+ *
+ * The `QuadratureLibrary` class provides a mechanism to lazily generate and
+ * cache quadrature rules for various element types and integration orders. The
+ * rules are generated for a specific spatial dimension and can be accessed
+ * using a key consisting of the element type and order.
+ *
+ * @tparam Dim The spatial dimension of the quadrature rules (1, 2, or 3).
+ */
 template <std::size_t Dim>
 class QuadratureLibrary {
  public:
+  /// @brief Floating-point type used for quadrature computations.
   using float_t = double;
+  /// @brief Type alias for a quadrature rule in the given dimension.
   using QRule = QuadratureRule<float_t, Dim>;
+  /// @brief Type alias for a shared pointer to a quadrature rule.
   using QRuleRef = std::shared_ptr<QRule>;
-  using QuadratureKey = std::pair<QuadtratureElemType, std::size_t>;
+  /// @brief Key type for identifying quadrature rules, based on element type
+  /// and order.
+  using QuadratureKey = std::pair<QuadratureElemType, std::size_t>;
 
-  static QRuleRef getRule(QuadtratureElemType elem_type, std::size_t order) {
-    // rule storage
-    static std::map<QuadratureKey, QRuleRef> s_quadrature_library;
-    // lazy build of the rules
-    if constexpr (Dim >= 1 && Dim <= 3) {
-      const auto key = QuadratureKey{elem_type, order};
-      const auto it = s_quadrature_library.find(key);
-      if (it != s_quadrature_library.cend()) {
-        return it->second;
-      } else {
-        const QRuleRef rule =
-            QuadratureLibrary<Dim>::makeRule(elem_type, order);
-        s_quadrature_library[key] = rule;
-        return rule;
-      }
-    } else {
-      static_assert(Dim * 0,
-                    "Not implemented quadrature rules for Dim > 3 or Dim == 0");
-    }
-  };
+  /**
+   * @brief Retrieves a quadrature rule for a given element type and order.
+   *
+   * If the requested rule does not exist in the library, it will be generated
+   * and cached.
+   *
+   * @param elem_type The type of quadrature element (e.g., `Simplex`,
+   * `TensorLegendre`, `TensorLobatto`).
+   * @param order The integration order of the quadrature rule.
+   * @return A shared pointer to the quadrature rule.
+   */
+  static QRuleRef getRule(QuadratureElemType elem_type, std::size_t order);
 
  protected:
+  /// @brief GMP precision used for high-accuracy floating-point computations.
   static constexpr int s_gmp_precision = 256;
-  static QRuleRef makeRule(QuadtratureElemType elem_type, std::size_t order) {
-    QuadratureRule<mpf_class, Dim> qrule_mpf;
-    switch (elem_type) {
-      case TensorLegendre: {
-        QuadratureRule<mpf_class, 1> qrule_mpf_1d =
-            gmpGaussLegendreQuadrature(order, s_gmp_precision);
-        qrule_mpf = buildTensorQuadrature<Dim>(qrule_mpf_1d);
-        break;
-      }
-      case TensorLobatto: {
-        QuadratureRule<mpf_class, 1> qrule_mpf_1d =
-            gmpGaussLobattoQuadrature(order, s_gmp_precision);
-        qrule_mpf = buildTensorQuadrature<Dim>(qrule_mpf_1d);
-        break;
-      }
-      case Simplex: {
-        assert(Dim > 1);
-        if constexpr (Dim == 1) {
-          return nullptr;
-        } else {
-          bool tabled = false;
-          if constexpr (Dim == 2) {
-            if (order <= num_triangle_tabled_rules) {
-              qrule_mpf = getTriangleTabledQuadrature(order);
-              tabled = true;
-            }
-          }
-          if constexpr (Dim == 3) {
-            if (order <= num_tetrahedron_tabled_rules) {
-              qrule_mpf = getTetrahedronTabledQuadrature(order);
-              tabled = true;
-            }
-          }
-          if (!tabled) {
-            const QuadratureRule<mpf_class, Dim + 1> qrule_bary_mpf =
-                mpfGrundammMoellerQuadrature<Dim>(order, s_gmp_precision);
-            qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
-          }
-        }
-        break;
-      }
-      default: {
-        assert(false);
-        return nullptr;
-      }
+  /**
+   * @brief Generates a quadrature rule for the specified element type and
+   * order.
+   *
+   * This method performs the actual computation of the quadrature rule, which
+   * includes scaling and potentially converting between representations.
+   *
+   * @param elem_type The type of quadrature element.
+   * @param order The integration order of the quadrature rule.
+   * @return A shared pointer to the generated quadrature rule.
+   */
+  static QRuleRef makeRule(QuadratureElemType elem_type, std::size_t order);
+};
+
+template <std::size_t Dim>
+QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::getRule(
+    QuadratureElemType elem_type, std::size_t order) {
+  // rule storage
+  static std::map<QuadratureKey, QRuleRef> s_quadrature_library;
+  // lazy build of the rules
+  if constexpr (Dim >= 1 && Dim <= 3) {
+    const auto key = QuadratureKey{elem_type, order};
+    const auto it = s_quadrature_library.find(key);
+    if (it != s_quadrature_library.cend()) {
+      return it->second;
+    } else {
+      const QRuleRef rule = QuadratureLibrary<Dim>::makeRule(elem_type, order);
+      s_quadrature_library[key] = rule;
+      return rule;
     }
-    // rescale in [0, 1]
-    for (auto &pt : qrule_mpf.nodes) {
-      pt.weight /= float_t(1 << Dim);
-      for (std::size_t d = 0; d < Dim; ++d) {
-        pt.point[d] = pt.point[d] * 0.5 + 1.0;
-      }
-    }
-    return std::make_shared<QRule>(castRule<float_t>(qrule_mpf));
+  } else {
+    static_assert(Dim * 0,
+                  "Not implemented quadrature rules for Dim > 3 or Dim == 0");
   }
 };
+
+template <std::size_t Dim>
+QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::makeRule(
+    QuadratureElemType elem_type, std::size_t order) {
+  QuadratureRule<mpf_class, Dim> qrule_mpf;
+  switch (elem_type) {
+    case TensorLegendre: {
+      QuadratureRule<mpf_class, 1> qrule_mpf_1d =
+          gmpGaussLegendreQuadrature(order, s_gmp_precision);
+      qrule_mpf = buildTensorQuadrature<Dim>(qrule_mpf_1d);
+      break;
+    }
+    case TensorLobatto: {
+      QuadratureRule<mpf_class, 1> qrule_mpf_1d =
+          gmpGaussLobattoQuadrature(order, s_gmp_precision);
+      qrule_mpf = buildTensorQuadrature<Dim>(qrule_mpf_1d);
+      break;
+    }
+    case Simplex: {
+      assert(Dim > 1);
+      if constexpr (Dim == 1) {
+        return nullptr;
+      } else {
+        bool tabled = false;
+        if constexpr (Dim == 2) {
+          if (order <= num_triangle_tabled_rules) {
+            qrule_mpf = getTriangleTabledQuadrature(order);
+            tabled = true;
+          }
+        }
+        if constexpr (Dim == 3) {
+          if (order <= num_tetrahedron_tabled_rules) {
+            qrule_mpf = getTetrahedronTabledQuadrature(order);
+            tabled = true;
+          }
+        }
+        if (!tabled) {
+          const QuadratureRule<mpf_class, Dim + 1> qrule_bary_mpf =
+              mpfGrundammMoellerQuadrature<Dim>(order, s_gmp_precision);
+          qrule_mpf = baricentrycToCartesian(qrule_bary_mpf);
+        }
+      }
+      break;
+    }
+    default: {
+      assert(false);
+      return nullptr;
+    }
+  }
+  // rescale in [0, 1]
+  for (auto &pt : qrule_mpf.nodes) {
+    pt.weight /= float_t(1 << Dim);
+    for (std::size_t d = 0; d < Dim; ++d) {
+      pt.point[d] = pt.point[d] * 0.5 + 0.5;
+    }
+  }
+  return std::make_shared<QRule>(castRule<float_t>(qrule_mpf));
+}
 
 }  // namespace qrule
 }  // namespace vulpes

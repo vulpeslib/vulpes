@@ -104,7 +104,7 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   cell.vtxs.resize(2, 3);
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
-  const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
+  const auto [area_ints, edge_ints] = integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
 
   for (uint32_t i = 0; i < max_deg; ++i) {
     for (uint32_t j = 0; j < max_deg; ++j) {
@@ -124,7 +124,7 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   cell.vtxs.resize(2, 3);
   cell.vtxs << .5, -1, 1.5, 1, -1, -1;
 
-  const auto [area_ints, edge_ints] = quadratureFree2D<true>(cell, max_deg);
+  const auto [area_ints, edge_ints] = integrateMonomialsQuadratureFree2D<true>(cell, max_deg);
 
   for (uint32_t i = 0; i < max_deg; ++i) {
     for (uint32_t j = 0; j < max_deg; ++j) {
@@ -148,7 +148,7 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   // a "C" like shape translated by [10, 10]
   cell.vtxs << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
-  const auto [area_ints, edge_ints] = quadratureFree2D<false>(cell, max_deg);
+  const auto [area_ints, edge_ints] = integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
   EXPECT_NEAR(area_ints(0, 0), 5, eps);
   EXPECT_NEAR(area_ints(1, 0), 54.5, eps);
   EXPECT_NEAR(area_ints(0, 1), 57.5, eps);
@@ -201,7 +201,7 @@ struct OperatorQuadratureFree3D {
   std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
             LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
-    return quadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
+    return integrateMonomialsQuadratureFree3D<PPoly, Pruning, real_t, index_t>(elem, deg);
   }
 };
 

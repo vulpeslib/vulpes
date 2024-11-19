@@ -33,14 +33,74 @@
 namespace vulpes {
 namespace qrule {
 
+/// Alias for 1D quadrature rule using `mpf_class` for arbitrary-precision
+/// arithmetic.
 using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
 
-QuadratureRule1Dmp gmpGaussLegendreQuadrature(
-    std::size_t n, std::size_t precision = 256);
+/**
+ * @brief Computes a Gauss-Legendre quadrature rule with arbitrary precision.
+ *
+ * Generates \(n\) nodes and weights for integrating functions on \([-1, 1]\)
+ * using Gauss-Legendre quadrature, exact for polynomials up to degree \(2n-1\).
+ * Leverages arbitrary-precision arithmetic to ensure accuracy for large \(n\).
+ *
+ * ### Key Steps:
+ * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n(x)\) and
+ * its derivative \(P_n'(x)\) exactly using arbitrary precision rationals.
+ * - **Root Finding:** Uses Newton's method to refine nodes (roots of
+ * \(P_n(x)\)) to the desired precision using arbitray precision floats.
+ * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
+ * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
+ *
+ * @param n Number of quadrature points (\(n \geq 1\)).
+ * @param precision Bit precision for computations (default: 256 bits).
+ * @return A 1D quadrature rule with nodes and weights.
+ */
+QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
+                                              std::size_t precision = 256);
 
-QuadratureRule1Dmp gmpGaussLobattoQuadrature(
-    std::size_t n, std::size_t precision = 256);
+/**
+ * @brief Generates a Gauss-Lobatto quadrature rule in 1D with arbitrary-precision
+ * arithmetic.
+ *
+ * Gauss-Lobatto quadrature is a variant of Gauss quadrature that includes the
+ * endpoints of the interval \([-1, 1]\) as nodes. It is exact for polynomials
+ * up to degree \(2n-3\). The nodes and weights are calculated using arbitrary
+ * precision.
+ *
+ * ### Key Steps:
+ * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n'(x)\) and
+ * its derivative \(P_n''(x)\) exactly using arbitrary precision rationals.
+ * - **Root Finding:** Uses Newton's method to refine nodes to the desired
+ * precision using arbitray precision floats.
+ * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
+ * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
+ *
+ * @param n The number of quadrature points.
+ * @param precision The bit precision for arbitrary-precision arithmetic.
+ * Defaults to 256 bits.
+ * @return A arbitrary-precision 1D quadrature rule.
+ */
+QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
+                                             std::size_t precision = 256);
 
+/**
+ * @brief Constructs a tensor-product quadrature rule from a 1D quadrature rule.
+ *
+ * This function generates a multidimensional quadrature rule by creating the
+ * tensor product of a given 1D quadrature rule. The weights are computed as the
+ * product of the weights from the 1D rule, and the points are determined by
+ * interpreting the multidimensional indices.
+ *
+ * @tparam dim The number of dimensions (tensor rank). Must be compile-time
+ * constant.
+ * @tparam T The type of weights and points, typically a floating-point or
+ * arbitrary-precision type.
+ * @param rule1d A 1D quadrature rule to be used as the base for the tensor
+ * product.
+ * @return A tensor-product quadrature rule of type `QuadratureRule<T, dim>`.
+ *
+ */
 template <std::size_t dim, typename T>
 QuadratureRule<T, dim> buildTensorQuadrature(
     const QuadratureRule1D<T>& rule1d) {

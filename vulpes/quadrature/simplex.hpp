@@ -37,11 +37,25 @@
 namespace vulpes {
 namespace qrule {
 
-template <typename T, std::size_t dim>
-QuadratureRule<T, dim - 1> baricentrycToCartesian(
-    const QuadratureRule<T, dim>& rule_bary) {
-  static_assert(dim > 2);
-  QuadratureRule<T, dim - 1> rule;
+/**
+ * @brief Converts a barycentric quadrature rule to a Cartesian representation.
+ *
+ * This method transforms a quadrature rule defined in barycentric coordinates
+ * of a `Dim`-dimensional simplex into Cartesian coordinates of a `(Dim -
+ * 1)`-dimensional space.
+ *
+ * @tparam T The data type of the coordinates and weights (e.g., `float`,
+ * `double`).
+ * @tparam Dim The dimension of the barycentric simplex (must be > 2).
+ * @param rule_bary The input quadrature rule in barycentric coordinates.
+ * @return The quadrature rule in Cartesian coordinates for `(Dim - 1)`
+ * dimensions.
+ */
+template <typename T, std::size_t Dim>
+QuadratureRule<T, Dim - 1> baricentrycToCartesian(
+    const QuadratureRule<T, Dim>& rule_bary) {
+  static_assert(Dim > 2);
+  QuadratureRule<T, Dim - 1> rule;
   rule.degree = rule_bary.degree;
   rule.nodes.reserve(rule_bary.nodes.size());
   // volume of n-simplex = |det(A)| / n!
@@ -49,11 +63,11 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
   // the first vertex. |det(A)| = 1 for the unit ortogonal simplex.
   // We multiply by 2^n for rescaling in [-1, 1]^n
   mpf_class weight0 = mpq_class(
-      (1U << (dim - 1)), vmath::factorial(static_cast<uint32_t>(dim - 1)));
+      (1U << (Dim - 1)), vmath::factorial(static_cast<uint32_t>(Dim - 1)));
   for (const auto& node : rule_bary.nodes) {
     rule.nodes.emplace_back();
     rule.nodes.back().weight = node.weight * weight0;
-    for (std::size_t d = 0; d < (dim - 1); ++d) {
+    for (std::size_t d = 0; d < (Dim - 1); ++d) {
       // matvec with matrix of vertices
       // we assume that the vertexes are zero and the versors
       // then we apply a homotety and a translation
@@ -63,8 +77,25 @@ QuadratureRule<T, dim - 1> baricentrycToCartesian(
   return rule;
 }
 
-template <std::size_t dim>
-QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
+/**
+ * @brief Generates Grundamm-Moller quadrature rules in barycentric coordinates.
+ *
+ * Computes a arbitrary-precision quadrature rule for a `Dim`-dimensional
+ * simplex using the Grundamm-Moller method. The rules are defined in
+ * barycentric coordinates. The weights may be negative.
+ *
+ * @tparam Dim The dimension of the simplex (e.g., 2 for triangles, 3 for
+ * tetrahedra).
+ * @param deg The degree of the quadrature rule (must be odd; will be adjusted
+ * if even).
+ * @param precision The precision used for arbitrary-precision computations (in
+ * bits).
+ * @return A arbitrary-precision quadrature rule in barycentric coordinates for
+ * a
+ * `(dim + 1)`-dimensional simplex.
+ */
+template <std::size_t Dim>
+QuadratureRule<mpf_class, Dim + 1> mpfGrundammMoellerQuadrature(
     std::size_t deg, std::size_t precision) {
   mpf_set_default_prec(precision);
   // works only for odd degree
@@ -75,14 +106,14 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
   // pre-compute exponents of monomial of order up to `order` (grouped by order)
   // this implementation is rather wastfull in terms of computations but it
   // is not recursive, moreover, it should be easier to understand
-  using MonomialGroup = std::vector<std::array<std::size_t, dim + 1>>;
+  using MonomialGroup = std::vector<std::array<std::size_t, Dim + 1>>;
   std::vector<MonomialGroup> ordered_exponents(order + 1);
-  for (std::size_t i = 0; i < vmath::upow(order + 1, dim + 1); ++i) {
-    std::array<std::size_t, dim + 1> exponent;
+  for (std::size_t i = 0; i < vmath::upow(order + 1, Dim + 1); ++i) {
+    std::array<std::size_t, Dim + 1> exponent;
     std::size_t idx = i;
     std::size_t sum = 0;
     // write `i` in radix `order + 1`
-    for (std::size_t d = 0; d < dim + 1; ++d) {
+    for (std::size_t d = 0; d < Dim + 1; ++d) {
       std::size_t digit = idx % (order + 1);
       idx /= (order + 1);
       exponent[d] = digit;
@@ -95,21 +126,21 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
     ordered_exponents[sum].push_back(exponent);
   }
   // compute rule
-  QuadratureRule<mpf_class, dim + 1> rule_barycentric;
+  QuadratureRule<mpf_class, Dim + 1> rule_barycentric;
   rule_barycentric.degree = deg;
   for (std::size_t i = 0; i < order + 1; ++i) {
     const mpq_class num =
-        vmath::pow1(i) * vmath::upow(mpz_class(deg + dim - 2 * i), deg);
+        vmath::pow1(i) * vmath::upow(mpz_class(deg + Dim - 2 * i), deg);
     const mpq_class den =
         (vmath::upow(mpz_class(2), 2 * order) * vmath::factorial(mpz_class(i)) *
-         vmath::factorial(mpz_class(deg + dim - i)));
+         vmath::factorial(mpz_class(deg + Dim - i)));
     mpq_class weight = num / den;
     weight.canonicalize();
 
-    std::array<mpf_class, dim + 1> node;
+    std::array<mpf_class, Dim + 1> node;
     for (const auto& exponent : ordered_exponents[order - i]) {
-      for (std::size_t d = 0; d < dim + 1; ++d) {
-        node[d] = mpq_class(2 * exponent[d] + 1, deg + dim - 2 * i);
+      for (std::size_t d = 0; d < Dim + 1; ++d) {
+        node[d] = mpq_class(2 * exponent[d] + 1, deg + Dim - 2 * i);
       }
       rule_barycentric.nodes.emplace_back(node, weight);
     }
@@ -127,9 +158,35 @@ QuadratureRule<mpf_class, dim + 1> mpfGrundammMoellerQuadrature(
   return rule_barycentric;
 }
 
+/**
+ * @brief Number of precomputed quadrature rules for triangles.
+ */
 static inline constexpr std::size_t num_triangle_tabled_rules = 20;
-const QuadratureRule<mpf_class, 2>& getTriangleTabledQuadrature(std::size_t deg);
+/**
+ * @brief Retrieves a precomputed quadrature rule for a triangle.
+ *
+ * Provides quadrature rule for the triangles for a
+ * specified degree. We employ Witherden and Vincent with 38 digits apart for
+ * degree 3 where we employ Hillion I with 17 digits
+ *
+ * @param deg The degree of the quadrature rule (up to 20).
+ * @return A reference to the precomputed quadrature rule.
+ */
+const QuadratureRule<mpf_class, 2>& getTriangleTabledQuadrature(
+    std::size_t deg);
+/**
+ * @brief Number of precomputed quadrature rules for tetrahedra.
+ */
 static inline constexpr std::size_t num_tetrahedron_tabled_rules = 20;
+/**
+ * @brief Retrieves a precomputed quadrature rule for a tetrahedron.
+ *
+ * Provides quadrature rules for a tetrahedra for a
+ * specified degree. We employ Jaskowiec and Sukumar with 20 digits
+ *
+ * @param deg The degree of the quadrature rule (up to 20).
+ * @return A reference to the precomputed quadrature rule.
+ */
 const QuadratureRule<mpf_class, 3>& getTetrahedronTabledQuadrature(
     std::size_t deg);
 

@@ -23,11 +23,11 @@
 #ifndef VULPES_GEOMETRY_CELL_HPP_
 #define VULPES_GEOMETRY_CELL_HPP_
 
+#include <set>
+
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/traits.hpp"
-
-#include <set>
 
 namespace vulpes {
 namespace geometry {
@@ -193,11 +193,11 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
     const auto max_it =
         std::max_element(vtx_edges_count.begin(), vtx_edges_count.end());
     // all edges are assigned, nothing left to do
-    if(*max_it == 0) {
+    if (*max_it == 0) {
       // give a default center to the unassigned faces
-      for(size_t i = 0; i < face_xF_idx.size(); ++i) {
-        if(face_xF_idx[i] == static_cast<IndexType>(-1)) {
-          face_xF_idx[i] = faces[i][0]; 
+      for (size_t i = 0; i < face_xF_idx.size(); ++i) {
+        if (face_xF_idx[i] == static_cast<IndexType>(-1)) {
+          face_xF_idx[i] = faces[i][0];
         }
       }
       break;
@@ -233,6 +233,11 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
     }
   }
 }
+
+template <std::size_t Dim, typename FloatType, typename IndexType,
+          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+using Cell = std::conditional_t<Dim == 2, Cell2D<FloatType>,
+                                Cell3D<FloatType, IndexType>>;
 
 }  // namespace geometry
 }  // namespace vulpes

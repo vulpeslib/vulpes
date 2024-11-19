@@ -81,8 +81,6 @@
 
 // caching normals? find out if inner or outer pointing for a cell give a face
 
-// quadrature wrapper in [0, 1]
-
 // qfree for 2d immersed in 3d
 
 // cell 3d may not need to compute the extra stuff for qfree

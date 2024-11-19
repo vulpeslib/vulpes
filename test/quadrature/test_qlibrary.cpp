@@ -29,17 +29,17 @@ namespace qrule {
 
 TEST(QRuleTest, QuadratureLibrary) {
   const auto rule1 =
-      QuadratureLibrary<1>::getRule(QuadtratureElemType::TensorLegendre, 1);
+      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLegendre, 1);
   const auto rule2 =
-      QuadratureLibrary<1>::getRule(QuadtratureElemType::TensorLobatto, 1);
+      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLobatto, 1);
   const auto rule3 =
-      QuadratureLibrary<2>::getRule(QuadtratureElemType::TensorLegendre, 2);
+      QuadratureLibrary<2>::getRule(QuadratureElemType::TensorLegendre, 2);
   const auto rule4 =
-      QuadratureLibrary<2>::getRule(QuadtratureElemType::Simplex, 2);
+      QuadratureLibrary<2>::getRule(QuadratureElemType::Simplex, 2);
   const auto rule5 =
-      QuadratureLibrary<3>::getRule(QuadtratureElemType::TensorLegendre, 2);
+      QuadratureLibrary<3>::getRule(QuadratureElemType::TensorLegendre, 2);
   const auto rule6 =
-      QuadratureLibrary<3>::getRule(QuadtratureElemType::Simplex, 2);
+      QuadratureLibrary<3>::getRule(QuadratureElemType::Simplex, 2);
 }
 
 }  // namespace qrule

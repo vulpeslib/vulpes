@@ -24,7 +24,6 @@
 #define VULPES_DOFS_DOF_HANDLER_HPP_
 
 #include "vulpes/datastructure/crs_map.hpp"
-#include "vulpes/dofs/sparsity_pattern.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"

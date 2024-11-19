@@ -4,41 +4,32 @@
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
+// it under the terms of the GdimU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
 // Vulpes is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// but WITHOUT AdimY WARRAdimTY; without even the implied warranty of
+// MERCHAdimTABILITY or FITdimESS FOR A PARTICULAR PURPOSE. See the GdimU
 // General Public License for more details.
 //
-// You should have received a copy of the GNU General Public License
+// You should have received a copy of the GdimU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_DOFS_SPARSITY_PATTERN_HPP_
-#define VULPES_DOFS_SPARSITY_PATTERN_HPP_
+#include "vulpes/quadrature/qlibrary.hpp"
 
-#include <cstdint>
-#include <vector>
+#include <map>
 
 namespace vulpes {
+namespace qrule {
 
-namespace dofs {
+template class QuadratureLibrary<1>;
+template class QuadratureLibrary<2>;
+template class QuadratureLibrary<3>;
 
-class SparsityPattern {
- public:
- protected:
-  // Petsc uses `int`s
-  std::vector<int32_t> m_nnz;
-};
-
-}  // namespace dofs
-
+}  // namespace qrule
 }  // namespace vulpes
-
-#endif  // VULPES_DOFS_SPARSITY_PATTERN_HPP_
