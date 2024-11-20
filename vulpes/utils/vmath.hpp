@@ -352,7 +352,8 @@ inline int64_t pow1(T exp) {
  * @brief Computes the determinant of a 3x3 matrix using Sarrus' rule.
  *
  * @tparam T The scalar type of the matrix elements (e.g., `float`, `double`).
- * @tparam Options The storage options for the Eigen matrix (e.g., `RowMajor` or `ColMajor`).
+ * @tparam Options The storage options for the Eigen matrix (e.g., `RowMajor` or
+ * `ColMajor`).
  * @param mat A 3x3 Eigen matrix whose determinant is to be calculated.
  * @return The determinant of the given 3x3 matrix.
  */
@@ -361,6 +362,27 @@ inline T sarrus_det(const Eigen::Matrix<T, 3, 3, Options>& mat) {
   return mat(0, 0) * mat(1, 1) * mat(2, 2) + mat(1, 0) * mat(2, 1) * mat(0, 2) +
          mat(2, 0) * mat(0, 1) * mat(1, 2) - mat(2, 0) * mat(1, 1) * mat(0, 2) -
          mat(1, 0) * mat(0, 1) * mat(2, 2) - mat(0, 0) * mat(2, 1) * mat(1, 2);
+}
+
+/**
+ * @brief Computes the determinant of a 2x2 or 3x3 matrix.
+ *
+ * @tparam T The scalar type of the matrix elements (e.g., `float`, `double`).
+ * @tparam Dim Dimension of the matrix: 2 or 3.
+ * @tparam Options The storage options for the Eigen matrix (e.g., `RowMajor` or
+ * `ColMajor`).
+ * @param mat An Eigen matrix whose determinant is to be calculated.
+ * @return The determinant of the given matrix.
+ */
+template <typename T, int Dim, int Options>
+inline T determinant(const Eigen::Matrix<T, Dim, Dim, Options>& mat) {
+  if constexpr (Dim == 2) {
+    return mat(0, 0) * mat(1, 1) - mat(0, 1) * mat(1, 0);
+  } else if constexpr (Dim == 3) {
+    return sarrus_det(mat);
+  } else {
+    static_assert(Dim * 0, "Inline determinant only for Dim 2 or 3");
+  }
 }
 
 }  // namespace vmath

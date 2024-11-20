@@ -29,9 +29,9 @@ namespace qrule {
 
 TEST(QRuleTest, QuadratureLibrary) {
   const auto rule1 =
-      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLegendre, 1);
+      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLegendre, 2);
   const auto rule2 =
-      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLobatto, 1);
+      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLobatto, 2);
   const auto rule3 =
       QuadratureLibrary<2>::getRule(QuadratureElemType::TensorLegendre, 2);
   const auto rule4 =

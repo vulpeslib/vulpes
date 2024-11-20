@@ -508,7 +508,7 @@ class SmallVector {
    *
    * @return The size of the vector.
    */
-  std::size_t size() const { return m_size; }
+  constexpr std::size_t size() const { return m_size; }
 
  private:
   using StaticStorage = std::array<T, N>;  ///< Static array for small sizes

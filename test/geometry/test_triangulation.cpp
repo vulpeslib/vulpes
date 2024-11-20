@@ -88,18 +88,19 @@ TEST(GeometryTest, Triangulation) {
         const auto &points = triangulation.getPointList();
         for (int k = 0; k < triangulation.getNumSimplexes(); ++k) {
           const Point<double, 2> p1 = points.col(triangles.coeff(0, k));
-          const Point<double, 2> p2 = points.col(triangles.coeff(1, k));
-          const Point<double, 2> p3 = points.col(triangles.coeff(2, k));
-          const double jac = std::abs((p2[0] - p1[0]) * (p3[1] - p1[1]) -
-                                      (p3[0] - p1[0]) * (p2[1] - p1[1]));
+          Eigen::Matrix2d P;
+          P.col(0) = points.col(triangles.coeff(1, k)) - p1;
+          P.col(1) = points.col(triangles.coeff(2, k)) - p1;
+          const double jac = std::abs(vmath::determinant(P));
+          double loc_integral = 0.0;
           for (std::size_t q = 0; q < qrule->nodes.size(); ++q) {
-            const double x_ref = qrule->nodes[q].point[0];
-            const double y_ref = qrule->nodes[q].point[1];
-            const Point<double, 2> p =
-                p1 + x_ref * (p2 - p1) + y_ref * (p3 - p1);
-            integral += qrule->nodes[q].weight * vmath::ipow(p[0], i) *
-                        vmath::ipow(p[1], j) * jac;
+            Eigen::Map<const Point<double, 2>> qpt01(
+                qrule->nodes[q].point.data());
+            const Point<double, 2> p = P * qpt01 + p1;
+            loc_integral += qrule->nodes[q].weight * vmath::ipow(p[0], i) *
+                            vmath::ipow(p[1], j);
           }
+          integral += loc_integral * jac;
         }
         std::cout << " | " << std::abs(integral + area_ints(i, j));
       }
@@ -210,13 +211,15 @@ TEST(GeometryTest, Tetrahedralize) {
             P.col(0) = points.col(tetras(1, l)) - p1;
             P.col(1) = points.col(tetras(2, l)) - p1;
             P.col(2) = points.col(tetras(3, l)) - p1;
-            const double jac = std::abs(vmath::sarrus_det(P));
+            const double jac = std::abs(vmath::determinant(P));
+            double loc_integral = 0.0;
             for (std::size_t q = 0; q < qrule_tet->nodes.size(); ++q) {
               Eigen::Map<const Point> qpt01(qrule_tet->nodes[q].point.data());
               const Point p = P * qpt01 + p1;
-              integral += qrule_tet->nodes[q].weight * vmath::pow(p[0], i) *
-                          vmath::pow(p[1], j) * vmath::pow(p[2], k) * jac;
+              loc_integral += qrule_tet->nodes[q].weight * vmath::pow(p[0], i) *
+                          vmath::pow(p[1], j) * vmath::pow(p[2], k);
             }
+            integral += loc_integral * jac;
           }
           std::cout << " | " << std::abs(integral + qfree_integral);
         }

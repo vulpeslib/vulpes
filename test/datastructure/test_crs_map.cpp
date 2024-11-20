@@ -38,10 +38,10 @@ class DatastuctureTest : public testing::Test {
   using DatastuctureTestType = T;
 };
 
-using CrsMapUncompressedTypes = ::testing::Types<
-    CrsMapUncompressed<data_t, 0>,
-    CrsMapUncompressed<data_t, 1>,
-    CrsMapUncompressed<data_t, 16>>;
+using CrsMapUncompressedTypes =
+    ::testing::Types<CrsMapUncompressed<data_t, 0>,
+                     CrsMapUncompressed<data_t, 1>,
+                     CrsMapUncompressed<data_t, 16>>;
 
 TYPED_TEST_SUITE(DatastuctureTest, CrsMapUncompressedTypes);
 
@@ -57,7 +57,8 @@ TYPED_TEST(DatastuctureTest, CrsMap) {
   map_uncompressed.getRow(1).push_back(0.1);
   map_uncompressed.getRow(1).push_back(0.2);
 
-  const CrsMap<data_t, index_t> map = map_uncompressed.template compress<index_t>();
+  const CrsMap<data_t, index_t> map =
+      map_uncompressed.template compress<index_t>();
   EXPECT_EQ(map.getRow(0)[0], 1.0);
   EXPECT_EQ(map.getRow(0)[1], 3.0);
   EXPECT_EQ(map.getRow(0)[2], 0.5);
@@ -80,6 +81,26 @@ TYPED_TEST(DatastuctureTest, CrsMap) {
   EXPECT_EQ(map.getRow(1).size(), 2);
   EXPECT_EQ(map.getRow(2).size(), 0);
   EXPECT_EQ(map.getRow(7).size(), 3);
+}
+
+TEST(DatastuctureTest, SmallVectorStaticInit) {
+  SmallVector<int32_t, 4> vector = {1, 2, 3};
+  vector.push_back(4);
+  vector.push_back(5);
+  EXPECT_EQ(vector[0], 1);
+  EXPECT_EQ(vector[1], 2);
+  EXPECT_EQ(vector[2], 3);
+  EXPECT_EQ(vector[3], 4);
+  EXPECT_EQ(vector[4], 5);
+}
+
+TEST(DatastuctureTest, SmallVectorDynamicInit) {
+  SmallVector<int32_t, 4> vector = {1, 2, 3, 4, 5};
+  EXPECT_EQ(vector[0], 1);
+  EXPECT_EQ(vector[1], 2);
+  EXPECT_EQ(vector[2], 3);
+  EXPECT_EQ(vector[3], 4);
+  EXPECT_EQ(vector[4], 5);
 }
 
 }  // namespace datastructure
