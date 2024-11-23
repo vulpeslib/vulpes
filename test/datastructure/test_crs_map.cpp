@@ -38,10 +38,10 @@ class DatastuctureTest : public testing::Test {
   using DatastuctureTestType = T;
 };
 
-using CrsMapUncompressedTypes =
-    ::testing::Types<CrsMapUncompressed<data_t, 0>,
-                     CrsMapUncompressed<data_t, 1>,
-                     CrsMapUncompressed<data_t, 16>>;
+using CrsMapUncompressedTypes = ::testing::Types<
+    CrsMapUncompressed<data_t, 0>,
+    CrsMapUncompressed<data_t, 1>,
+    CrsMapUncompressed<data_t, 16>>;
 
 TYPED_TEST_SUITE(DatastuctureTest, CrsMapUncompressedTypes);
 

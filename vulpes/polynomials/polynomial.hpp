@@ -27,6 +27,7 @@
 #include <ostream>
 #include <vector>
 
+#include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
@@ -88,15 +89,19 @@ class Polynomial {
   std::size_t degree() const { return m_coefficients.size() - 1; }
 
   /**
+   * @brief Returns the number of the monomials.
+   *
+   * @return The size of the underlying buffer.
+   */
+  constexpr std::size_t size() const { return m_coefficients.size(); }
+
+  /**
    * @brief Accesses the coefficient of the x^i term.
    *
    * @param i The index of the coefficient to access.
-   * @return The coefficient of the x^i term, or 0 if i is greater than the
-   * degree of the polynomial.
+   * @return The coefficient of the x^i term
    */
-  T operator[](std::size_t i) const {
-    return (i < m_coefficients.size()) * m_coefficients[i];
-  }
+  T operator[](std::size_t i) const { return m_coefficients[i]; }
 
   /**
    * @brief Computes the derivative of the polynomial.
@@ -320,9 +325,8 @@ class Polynomial {
    *       Ensure T is not an integral type.
    */
   Polynomial<T>& operator/=(const T& scalar) {
-    static_assert(
-        !std::is_integral_v<T>,
-        "Division is not well defined for integral polynomial types");
+    static_assert(!std::is_integral_v<T>,
+                  "Division is not well defined for integral polynomial types");
     for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] /= scalar;
     }
@@ -340,13 +344,10 @@ class Polynomial {
    * @note The method is not well-defined for integral point types.
    *       Ensure T is not an integral type.
    */
-  static void divide(
-      const Polynomial<T>& divisor,
-      Polynomial<T>& quotient,
-      Polynomial<T>& remainder) {
-    static_assert(
-        !std::is_integral_v<T>,
-        "Division is not well defined for integral polynomial types");
+  static void divide(const Polynomial<T>& divisor, Polynomial<T>& quotient,
+                     Polynomial<T>& remainder) {
+    static_assert(!std::is_integral_v<T>,
+                  "Division is not well defined for integral polynomial types");
     assert(divisor.m_coefficients.size() > 0);
 
     while (remainder.degree() >= divisor.degree() &&
@@ -557,6 +558,9 @@ template <typename T>
 std::vector<Polynomial<T>> buildLegendrePolynomials(std::size_t deg) {
   std::vector<Polynomial<T>> legendre_polynomials;
   legendre_polynomials.push_back(Polynomial<T>({1}));
+  if (deg == 0) {
+    return legendre_polynomials;
+  }
   legendre_polynomials.push_back(Polynomial<T>({0, 1}));
 
   const Polynomial<T> X({0, 1});
@@ -570,6 +574,150 @@ std::vector<Polynomial<T>> buildLegendrePolynomials(std::size_t deg) {
   }
   return legendre_polynomials;
 }
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
+class SparsePolynomial {
+ public:
+  using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
+  using P = Polynomial<CoefType>;
+
+  SparsePolynomial() = default;
+  SparsePolynomial(CoefType coef) : m_monomials({MonomialType{coef}}) {};
+
+  SparsePolynomial(const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
+    std::array<std::size_t, Dim> sizes;
+    std::size_t size_nd = 1;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      sizes[d] = polynomials[d]->size();
+      size_nd *= sizes[d];
+    }
+    // loop on each element of the cartesian product
+    for (std::size_t i = 0; i < size_nd; ++i) {
+      // get the list of indices
+      std::array<std::size_t, Dim> idxs;
+      // this is like writing `i` in radix
+      std::size_t idx = i;
+      CoefType monomial_coef = CoefType(1);
+      for (std::size_t d = 0; d < Dim; ++d) {
+        idxs[d] = idx % sizes[d];
+        monomial_coef *= (*polynomials[d])[idxs[d]];
+        idx /= sizes[d];
+      }
+      if (monomial_coef != CoefType(0)) {
+        m_monomials.emplace_back(idxs, monomial_coef);
+      }
+    }
+  }
+
+  SparsePolynomial derivative(std::size_t component) const {
+    SparsePolynomial result;
+    for (const auto& monomial : m_monomials) {
+      const auto monomial_der = monomial.derivative(component);
+      if (!monomial_der.empty()) {
+        result.m_monomials.push_back(monomial_der);
+      }
+    }
+    return result;
+  }
+
+  Eigen::Vector<SparsePolynomial, Dim> gradient() const {
+    Eigen::Vector<SparsePolynomial, Dim> result;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      result[d] = this->derivative(d);
+    }
+    return result;
+  }
+
+  SparsePolynomial& operator+=(const SparsePolynomial& other) {
+    for (const auto& other_monomial : other.m_monomials) {
+      // We need to check if the monomial already exists (if not scaled)
+      if constexpr (IsScaled) {
+        m_monomials.push_back(other_monomial);
+      } else {
+        // WARNING
+        // Linear search for merging, worth only if polynomial has few values
+        bool found = false;
+        for (auto& monomial : m_monomials) {
+          if (monomial.m_exponent == other_monomial.m_exponent) {
+            monomial.m_coefficient += other_monomial.m_coefficient;
+            found = true;
+            break;
+          }
+        }
+        // If no matching monomial is found, add the new monomial
+        if (!found) {
+          m_monomials.push_back(other_monomial);
+        }
+      }
+    }
+    return *this;
+  }
+
+  SparsePolynomial& operator*=(const SparsePolynomial& other) {
+    std::vector<MonomialType> result_monomials;
+    for (const auto& monomial1 : m_monomials) {
+      for (const auto& monomial2 : other.m_monomials) {
+        // Multiply the coefficients
+        CoefType new_coef = monomial1.m_coefficient * monomial2.m_coefficient;
+        std::array<IndexType, Dim> new_exponent;
+        for (std::size_t i = 0; i < Dim; ++i) {
+          new_exponent[i] = monomial1.m_exponent[i] + monomial2.m_exponent[i];
+        }
+        // We need to check if the monomial already exists (if not scaled)
+        if constexpr (IsScaled) {
+          result_monomials.emplace_back(new_exponent, new_coef);
+        } else {
+          // WARNING
+          // Linear search for merging, worth only if polynomial has few values
+          bool found = false;
+          for (auto& existing_monomial : result_monomials) {
+            if (existing_monomial.m_exponent == new_exponent) {
+              existing_monomial.m_coefficient += new_coef;
+              found = true;
+              break;
+            }
+          }
+          // If no existing monomial was found, add the new monomial to the
+          // result
+          if (!found) {
+            result_monomials.emplace_back(new_exponent, new_coef);
+          }
+        }
+      }
+    }
+
+    m_monomials = std::move(result_monomials);
+    return *this;
+  }
+
+  friend SparsePolynomial operator*(SparsePolynomial lhs,
+                                    const SparsePolynomial& rhs) {
+    lhs *= rhs;
+    return lhs;
+  }
+
+  friend SparsePolynomial operator+(SparsePolynomial lhs,
+                                    const SparsePolynomial& rhs) {
+    lhs += rhs;
+    return lhs;
+  }
+
+  friend std::ostream& operator<<(std::ostream& os,
+                                  const SparsePolynomial& polynomial) {
+    os << "SparsePolynomial {\n";
+    for (const auto& monomial : polynomial.m_monomials) {
+      os << "  " << monomial << "\n";
+    }
+    os << "}";
+    return os;
+  }
+
+ protected:
+  // TODO: maybe worth it to use a SmallVector?
+  std::vector<MonomialType> m_monomials;
+};
 
 }  // namespace polynomial
 }  // namespace vulpes

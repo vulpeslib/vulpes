@@ -29,7 +29,15 @@
 #include <cstddef>
 #include <type_traits>
 
+#include "vulpes/utils/vmath.hpp"
+
 namespace vulpes {
+
+namespace polynomial {
+template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
+class SparsePolynomial;
+}
+
 namespace monomial {
 
 /**
@@ -135,6 +143,137 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
   const std::array<T, 2> ij = getMonomial2D<T>(lvl_id);
   return {{pyramid_lvl - ij[0] - ij[1], ij[0], ij[1]}};
 }
+
+//////////////////////////////////////////////////////////////////////////////
+
+namespace internal {
+template <std::size_t Dim, typename IndexType, typename CoefType>
+class ScaledMonomial {
+ protected:
+  CoefType m_scaling;
+  std::array<IndexType, Dim> m_translation;
+};
+class NonScaledMonomial {};
+}  // namespace internal
+
+template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
+class Monomial
+    : public std::conditional_t<
+          IsScaled, internal::ScaledMonomial<Dim, IndexType, CoefType>,
+          internal::NonScaledMonomial> {
+ public:
+  constexpr Monomial() : m_coefficient(0) {
+    m_exponent.fill(0);
+    if constexpr (IsScaled) {
+      this->m_scaling = 0;
+      this->m_translation.fill(0);
+    }
+  }
+
+  constexpr Monomial(const CoefType& coeff) : m_coefficient(coeff) {
+    m_exponent.fill(0);
+    if constexpr (IsScaled) {
+      this->m_scaling = 1;
+      this->m_translation.fill(0);
+    }
+  }
+
+  constexpr Monomial(const std::array<IndexType, Dim>& exponent,
+                     const CoefType& coefficient)
+      : m_exponent(exponent), m_coefficient(coefficient) {
+    if constexpr (IsScaled) {
+      this->m_scaling = 1;          // Default scaling to 1
+      this->m_translation.fill(0);  // Default translation to 0
+    }
+  }
+
+  constexpr Monomial(const std::array<IndexType, Dim>& exponent,
+                     const CoefType& coefficient, const CoefType& scaling,
+                     const std::array<IndexType, Dim>& translation)
+      : m_exponent(exponent), m_coefficient(coefficient) {
+    if constexpr (IsScaled) {
+      this->m_scaling = scaling;
+      this->m_translation = translation;
+    }
+  }
+
+  constexpr CoefType evaluate(const std::array<CoefType, Dim>& point) const {
+    CoefType value = m_coefficient;
+    for (std::size_t i = 0; i < Dim; ++i) {
+      CoefType x = point[i];
+      if constexpr (IsScaled) {
+        x = (x - this->m_translation[i]) * this->m_scaling;
+      }
+      value *= vmath::pow(x, m_exponent[i]);
+    }
+    return value;
+  }
+
+  constexpr Monomial derivative(std::size_t component) const {
+    assert(component < Dim);
+
+    if (m_exponent[component] == 0) {
+      return Monomial{};
+    }
+
+    std::array<IndexType, Dim> new_exponent = m_exponent;
+    new_exponent[component] -= 1;
+
+    CoefType new_coefficient = m_coefficient * m_exponent[component];
+
+    if constexpr (IsScaled) {
+      return Monomial(new_exponent, new_coefficient, this->m_scaling,
+                      this->m_translation);
+    } else {
+      return Monomial(new_exponent, new_coefficient);
+    }
+  }
+
+  constexpr bool empty() const { return m_coefficient == CoefType(0); }
+
+  constexpr Eigen::Vector<Monomial, Dim> gradient() const {
+    Eigen::Vector<Monomial, Dim> grad;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      grad[d] = this->derivative(d);
+    }
+    return grad;
+  }
+
+  friend std::ostream& operator<<(std::ostream& os, const Monomial& monomial) {
+    os << "Monomial(";
+    os << "Coefficient: " << monomial.m_coefficient << ", ";
+
+    os << "Exponents: [";
+    for (std::size_t i = 0; i < Dim; ++i) {
+      os << monomial.m_exponent[i];
+      if (i < Dim - 1) {
+        os << ", ";
+      }
+    }
+    os << "]";
+
+    if constexpr (IsScaled) {
+      os << ", Scaling: " << monomial.m_scaling << ", Translation: [";
+      for (std::size_t i = 0; i < Dim; ++i) {
+        os << monomial.m_translation[i];
+        if (i < Dim - 1) {
+          os << ", ";
+        }
+      }
+      os << "]";
+    }
+
+    os << ")";
+    return os;
+  }
+
+ protected:
+  std::array<IndexType, Dim> m_exponent;
+  CoefType m_coefficient;
+
+  friend class polynomial::SparsePolynomial<Dim, IndexType, CoefType, IsScaled>;
+};
+
 }  // namespace monomial
 }  // namespace vulpes
 

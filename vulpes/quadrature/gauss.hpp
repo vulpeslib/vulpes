@@ -56,12 +56,12 @@ using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
  * @param precision Bit precision for computations (default: 256 bits).
  * @return A 1D quadrature rule with nodes and weights.
  */
-QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
-                                              std::size_t precision = 256);
+QuadratureRule1Dmp gmpGaussLegendreQuadrature(
+    std::size_t n, std::size_t precision = 256);
 
 /**
- * @brief Generates a Gauss-Lobatto quadrature rule in 1D with arbitrary-precision
- * arithmetic.
+ * @brief Generates a Gauss-Lobatto quadrature rule in 1D with
+ * arbitrary-precision arithmetic.
  *
  * Gauss-Lobatto quadrature is a variant of Gauss quadrature that includes the
  * endpoints of the interval \([-1, 1]\) as nodes. It is exact for polynomials
@@ -81,8 +81,8 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(std::size_t n,
  * Defaults to 256 bits.
  * @return A arbitrary-precision 1D quadrature rule.
  */
-QuadratureRule1Dmp gmpGaussLobattoQuadrature(std::size_t n,
-                                             std::size_t precision = 256);
+QuadratureRule1Dmp gmpGaussLobattoQuadrature(
+    std::size_t n, std::size_t precision = 256);
 
 /**
  * @brief Constructs a tensor-product quadrature rule from a 1D quadrature rule.

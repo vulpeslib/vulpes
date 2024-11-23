@@ -36,7 +36,7 @@ TEST(DofsTest, DofHandlerBasic2D) {
   fe::FeSpaceCQ<2, double> fe_space(2);
   const auto mesh =
       geometry::mesh2d::rectangle<double, int64_t>({0., 0}, {1., 1.}, {2, 2});
-  DofHandler<geometry::Mesh2D<double, long int>> dof_handler(mesh);
+  DofHandler<geometry::Mesh2D<double, int64_t>> dof_handler(mesh);
 
   dof_handler.distributeDofs(fe_space);
 
@@ -45,7 +45,7 @@ TEST(DofsTest, DofHandlerBasic2D) {
 
 TEST(DofsTest, DofHandlerBasic3D) {
   for (std::size_t order = 1; order <= 2; ++order) {
-    for (long int n_el = 2; n_el <= 16; n_el *= 2) {
+    for (int64_t n_el = 2; n_el <= 16; n_el *= 2) {
       for (bool use_tetra_elems : {false}) {
         // Start timing
         auto start = std::chrono::high_resolution_clock::now();

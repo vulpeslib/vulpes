@@ -48,14 +48,15 @@ int Triangulation::s_segmentlist[] = {
     120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127, 127,
     0};
 
-Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cell)
+Triangulation::Triangulation(
+    const geometry::Cell2D<Triangulation::float_t>& cell)
     : m_cell(cell) {
   // initialization of data structure
   m_in.numberofpoints = cell.vtxs.cols();
   const int npts = m_in.numberofpoints;
   m_in.numberofpointattributes = 0;
   // by triangle manual, this should be const
-  m_in.pointlist = const_cast<Triangulation::float_t *>(cell.vtxs.data());
+  m_in.pointlist = const_cast<Triangulation::float_t*>(cell.vtxs.data());
   m_in.pointattributelist = nullptr;
   m_in.pointmarkerlist = nullptr;
   m_in.segmentmarkerlist = nullptr;
@@ -90,12 +91,14 @@ Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cel
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
-  // triangulations options, refer to triangle manual for details
-  // https://www.cs.cmu.edu/~quake/triangle.html
-  const char *options[] = {"pzeqQ"};
   struct triangle::behavior b;
   if (!s_behavior_init) {
-    // hacky workaround, in the C code `triangle::behavior` is not initialized
+    // hacky workaround to set the options once
+    // since in the C code `triangle::behavior` is not initialized
+    //
+    // triangulations options, refer to triangle manual for details
+    // https://www.cs.cmu.edu/~quake/triangle.html
+    const char* options[] = {"pzeqQ"};
     triangle::parsecommandline(1, options, &b);
     s_behavior_init = true;
   }
@@ -113,28 +116,43 @@ Triangulation::Triangulation(const geometry::Cell2D<Triangulation::float_t> &cel
 }
 
 Triangulation::~Triangulation() {
-  if (m_out.pointlist) triangle::trifree(m_out.pointlist);
-  if (m_out.trianglelist) triangle::trifree(m_out.trianglelist);
-  if (m_out.segmentlist) triangle::trifree(m_out.segmentlist);
-  if (m_out.edgelist) triangle::trifree(m_out.edgelist);
-  if (m_out.edgemarkerlist) triangle::trifree(m_out.edgemarkerlist);
-  if (m_out.segmentmarkerlist) triangle::trifree(m_out.segmentmarkerlist);
-  if (m_out.pointmarkerlist) triangle::trifree(m_out.pointmarkerlist);
+  if (m_out.pointlist) {
+    triangle::trifree(m_out.pointlist);
+  }
+  if (m_out.trianglelist) {
+    triangle::trifree(m_out.trianglelist);
+  }
+  if (m_out.segmentlist) {
+    triangle::trifree(m_out.segmentlist);
+  }
+  if (m_out.edgelist) {
+    triangle::trifree(m_out.edgelist);
+  }
+  if (m_out.edgemarkerlist) {
+    triangle::trifree(m_out.edgemarkerlist);
+  }
+  if (m_out.segmentmarkerlist) {
+    triangle::trifree(m_out.segmentmarkerlist);
+  }
+  if (m_out.pointmarkerlist) {
+    triangle::trifree(m_out.pointmarkerlist);
+  }
   assert(!m_out.neighborlist);
 }
 
 tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
 tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
 
-Tetrahedralization::Tetrahedralization(const geometry::Cell3D<float_t, int> &cell)
+Tetrahedralization::Tetrahedralization(
+    const geometry::Cell3D<float_t, int>& cell)
     : m_cell(cell), m_in(false) /*input does not own the memory*/ {
   // initialize input structure
   m_in.firstnumber = 0;
   m_in.numberofpoints = cell.coords.size();
   // by tetgen manual, this should be const
-  m_in.pointlist = const_cast<float_t *>(cell.coords[0].data());
+  m_in.pointlist = const_cast<float_t*>(cell.coords[0].data());
   m_in.numberoffacets = cell.faces.size();
-  tetgen::tetgenio::polygon *polygon_buffer = nullptr;
+  tetgen::tetgenio::polygon* polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
   if (m_in.numberoffacets < s_static_buffer_size) {
     // WARNING: this is not thread-safe
@@ -148,15 +166,15 @@ Tetrahedralization::Tetrahedralization(const geometry::Cell3D<float_t, int> &cel
   }
   m_in.facetmarkerlist = nullptr;
   for (int i = 0; i < m_in.numberoffacets; ++i) {
-    tetgen::tetgenio::facet *f = &m_in.facetlist[i];
+    tetgen::tetgenio::facet* f = &m_in.facetlist[i];
     f->numberofpolygons = 1;
     f->polygonlist = &polygon_buffer[i];
     f->numberofholes = 0;
     f->holelist = nullptr;
-    tetgen::tetgenio::polygon *p = &f->polygonlist[0];
+    tetgen::tetgenio::polygon* p = &f->polygonlist[0];
     p->numberofvertices = cell.faces[i].size();
     // by tetgen manual, this should be const
-    p->vertexlist = const_cast<int *>(cell.faces[i].data());
+    p->vertexlist = const_cast<int*>(cell.faces[i].data());
   }
 
   // set options

@@ -24,6 +24,7 @@
 #define VULPES_FE_FE_SPACE_HPP_
 
 #include <cstddef>
+#include <vector>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/vmath.hpp"
@@ -46,13 +47,13 @@ class FeSpaceBase {
         m_dofs_for_subdim_entity(buildDofSubdimEntity(order)) {}
 
   template <typename MeshType>
-  Point<FloatType, Dim> computeDofSupport(const MeshType &mesh,
-                                          std::size_t enhanced_cell_id) const {
-    return static_cast<const FeSpace *>(this)->computeDofSupport(
+  Point<FloatType, Dim> computeDofSupport(
+      const MeshType& mesh, std::size_t enhanced_cell_id) const {
+    return static_cast<const FeSpace*>(this)->computeDofSupport(
         mesh, enhanced_cell_id);
   };
-  const std::vector<Point<FloatType, Dim>> &getReferenceSupport() const {
-    return static_cast<const FeSpace *>(this)->getReferenceSupport();
+  const std::vector<Point<FloatType, Dim>>& getReferenceSupport() const {
+    return static_cast<const FeSpace*>(this)->getReferenceSupport();
   };
   std::size_t getNumDofs() const { return m_num_dofs; };
   std::size_t getNumGeoDofs() const { return m_num_geo_dofs; };

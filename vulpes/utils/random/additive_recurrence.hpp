@@ -99,8 +99,8 @@ inline double computePhiM(std::size_t m) {
  * inaccurate as \( \phi \) approaches 1.
  */
 template <std::size_t M>
-std::vector<std::array<double, M>> additiveRecurrence(std::size_t n0,
-                                                      std::size_t n1) {
+std::vector<std::array<double, M>> additiveRecurrence(
+    std::size_t n0, std::size_t n1) {
   std::array<double, M> phi_inv_Md;
   // if M is large this is not accurate since phi approaches 1
   phi_inv_Md[0] = 1.0 / internal::computePhiM(M);

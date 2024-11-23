@@ -31,8 +31,9 @@ namespace vulpes {
 namespace qrule {
 const QuadratureRule<mpf_class, 3>& getTetrahedronTabledQuadrature(
     std::size_t deg) {
-  assert(deg > 0 && deg <= num_tetrahedron_tabled_rules &&
-         "Tabled rule not available for this degree");
+  assert(
+      deg > 0 && deg <= num_tetrahedron_tabled_rules &&
+      "Tabled rule not available for this degree");
   static constexpr int mpf_precision = 256;
   static const QuadratureRule<mpf_class, 3> rules[] = {
       // Jaskowiec and Sukumar, degree 1
@@ -13504,8 +13505,9 @@ const QuadratureRule<mpf_class, 3>& getTetrahedronTabledQuadrature(
        },
        20},
   };
-  static_assert(sizeof(rules) == sizeof(QuadratureRule<double, 3>) *
-                                     num_tetrahedron_tabled_rules);
+  static_assert(
+      sizeof(rules) ==
+      sizeof(QuadratureRule<double, 3>) * num_tetrahedron_tabled_rules);
   return rules[deg - 1];
 }
 }  // namespace qrule

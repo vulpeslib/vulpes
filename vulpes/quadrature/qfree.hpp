@@ -23,8 +23,6 @@
 #ifndef VULPES_QUADRATURE_QFREE_HPP_
 #define VULPES_QUADRATURE_QFREE_HPP_
 
-#include <Eigen/Core>
-#include <Eigen/Dense>
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -34,6 +32,9 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include <Eigen/Core>
+#include <Eigen/Dense>
 
 #include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
@@ -98,9 +99,11 @@ using EdgeIntegral2D =
  * integrals terms)
  */
 template <bool PPoly, typename FloatType, typename IndexType>
-std::pair<AreaIntegral2D<PPoly, FloatType, IndexType>,
-          EdgeIntegral2D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree2D(const geometry::Cell2D<FloatType>& cell, IndexType deg) {
+std::pair<
+    AreaIntegral2D<PPoly, FloatType, IndexType>,
+    EdgeIntegral2D<PPoly, FloatType, IndexType>>
+integrateMonomialsQuadratureFree2D(
+    const geometry::Cell2D<FloatType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;
@@ -253,9 +256,11 @@ using LowerIntegral3D =
  * preprint arXiv:2310.10406 (2023).
  */
 template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
-std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
-          LowerIntegral3D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree3D(const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
+std::pair<
+    VolumeIntegral3D<PPoly, FloatType, IndexType>,
+    LowerIntegral3D<PPoly, FloatType, IndexType>>
+integrateMonomialsQuadratureFree3D(
+    const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges.size();
   const IndexType n_faces = elem.faces.size();
   const IndexType n_vtxs = elem.coords.size();

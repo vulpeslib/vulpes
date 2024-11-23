@@ -47,7 +47,7 @@ namespace datastructure {
  * from a set of points in k-dimensional space, and supports various
  * spatial queries such as k-nearest neighbor searches and ball queries.
  * The implementation relies on a code inspired by `scipy.spatial.cKDTree`.
- * 
+ *
  * The algorithm used is described in Maneewongvatana and Mount 1999. The
  * general idea is that the kd-tree is a binary tree, each of whose nodes
  * represents an axis-aligned hyperrectangle. Each node specifies an axis and
@@ -63,9 +63,9 @@ namespace datastructure {
  * queries are a substantial open problem in computer science.
  *
  * @tparam Dim The number of dimensions in the data points (k-dimensions).
- * 
+ *
  * @note The algorithm is particularly suited for bulk-loading data.
- * If your task necessitates re-building the tree (e.g. to track particles) 
+ * If your task necessitates re-building the tree (e.g. to track particles)
  * better suited datastuctures are the R-tree and quadtree/octree
  */
 template <int64_t Dim>

@@ -83,10 +83,8 @@ set(TRIANGLE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/")
 add_compile_options(-DTRILIBRARY -DANSI_DECLARATORS)
 
 # Add TetGen as source
-list(APPEND VULPES_SOURCES
-     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
-     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
-     )
+list(APPEND VULPES_SOURCES "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx")
 list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.h")
 set(TETGEN_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/")
 add_compile_options(-DTETLIBRARY)

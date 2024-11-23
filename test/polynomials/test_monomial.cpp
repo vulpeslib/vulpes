@@ -108,5 +108,14 @@ TEST(MonomialTest, IdxGen3D) {
   }
 }
 
+TEST(MonomialTest, ScaledMonomial) {
+  Monomial<2, std::size_t, double, true> scaled_monomial;
+  Monomial<2, std::size_t, double, false> monomial;
+
+  std::cout << sizeof(scaled_monomial) << std::endl;
+  std::cout << sizeof(monomial) << std::endl;
+
+  const auto g = monomial.gradient();
+}
 }  // namespace monomial
 }  // namespace vulpes

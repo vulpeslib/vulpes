@@ -23,6 +23,10 @@
 #ifndef VULPES_DOFS_DOF_HANDLER_HPP_
 #define VULPES_DOFS_DOF_HANDLER_HPP_
 
+#include <limits>
+#include <vector>
+#include <algorithm>
+
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -104,8 +108,12 @@ namespace dofs {
 namespace internal {
 
 template <typename DataType>
-std::size_t setUnion(const DataType* a, std::size_t a_size, const DataType* b,
-                     std::size_t b_size, DataType* result) {
+std::size_t setUnion(
+    const DataType* a,
+    std::size_t a_size,
+    const DataType* b,
+    std::size_t b_size,
+    DataType* result) {
   std::size_t i = 0;
   std::size_t j = 0;
   std::size_t k = 0;
@@ -157,7 +165,7 @@ template <typename MeshType>
 class DofHandler {
  public:
   using index_t = typename MeshType::index_t;
-  DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
+  explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
   template <std::size_t Dim, typename FloatType, typename FeSpace>
   void distributeDofs(const fe::FeSpaceBase<Dim, FloatType, FeSpace>& fe_space);

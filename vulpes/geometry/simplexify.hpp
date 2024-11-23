@@ -26,8 +26,9 @@
 #include <tetgen.h>
 #include <triangle.h>
 
-#include <Eigen/Core>
 #include <memory>
+
+#include <Eigen/Core>
 
 #include "vulpes/geometry/traits.hpp"
 #include "vulpes/quadrature/qfree.hpp"
@@ -75,7 +76,7 @@ class Triangulation {
    * @param cell A 2D cell to be triangulated, represented by
    * `geometry::Cell2D`.
    */
-  explicit Triangulation(const geometry::Cell2D<float_t> &cell);
+  explicit Triangulation(const geometry::Cell2D<float_t>& cell);
   /**
    * @brief Destructor for the Triangulation class.
    *
@@ -103,7 +104,7 @@ class Triangulation {
    *
    * @return A reference to an Eigen::Map representing the point list.
    */
-  const PointsViewType &getPointList() const { return *m_point_list; }
+  const PointsViewType& getPointList() const { return *m_point_list; }
   /**
    * @brief Gets the list of triangles in the triangulation.
    *
@@ -112,13 +113,13 @@ class Triangulation {
    *
    * @return A reference to an Eigen::Map representing the triangle list.
    */
-  const SimplexesViewType &getTriangleList() const { return *m_triangle_list; }
+  const SimplexesViewType& getTriangleList() const { return *m_triangle_list; }
 
  protected:
   /**
    * @brief The input 2D geometric cell for triangulation.
    */
-  const geometry::Cell2D<float_t> &m_cell;
+  const geometry::Cell2D<float_t>& m_cell;
 
   /**
    * @brief Input structure for the Triangle library.
@@ -198,7 +199,7 @@ class Tetrahedralization {
    * @param cell A 3D cell to be tetrahedralized, represented by
    * `geometry::Cell3D`.
    */
-  explicit Tetrahedralization(const geometry::Cell3D<float_t, index_t> &cell);
+  explicit Tetrahedralization(const geometry::Cell3D<float_t, index_t>& cell);
 
   /**
    * @brief Gets the number of points in the tetrahedralization.
@@ -220,7 +221,7 @@ class Tetrahedralization {
    *
    * @return A reference to an Eigen::Map representing the point list.
    */
-  const PointsViewType &getPointList() const { return *m_point_list; }
+  const PointsViewType& getPointList() const { return *m_point_list; }
   /**
    * @brief Gets the list of tetrahedra in the tetrahedralization.
    *
@@ -229,7 +230,7 @@ class Tetrahedralization {
    *
    * @return A reference to an Eigen::Map representing the tetrahedron list.
    */
-  const SimplexesViewType &getTetrahedronList() const {
+  const SimplexesViewType& getTetrahedronList() const {
     return *m_tetrahedra_list;
   }
 
@@ -237,7 +238,7 @@ class Tetrahedralization {
   /**
    * @brief The input 3D geometric cell for tetrahedralization.
    */
-  const geometry::Cell3D<float_t, index_t> &m_cell;
+  const geometry::Cell3D<float_t, index_t>& m_cell;
 
   /**
    * @brief Input structure for the TetGen library.
@@ -298,8 +299,9 @@ class Tetrahedralization {
  * @tparam Enable SFINAE helper to restrict the template parameter to valid
  * dimensions.
  */
-template <std::size_t Dim,
-          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+template <
+    std::size_t Dim,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
 class Simplexify {
  public:
   /**
@@ -330,7 +332,7 @@ class Simplexify {
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
    */
-  explicit Simplexify(const geometry::Cell<Dim, float_t, index_t> &cell)
+  explicit Simplexify(const geometry::Cell<Dim, float_t, index_t>& cell)
       : m_engine(cell) {}
 
   /**
@@ -366,7 +368,7 @@ class Simplexify {
    *
    * @return A reference to a view of the point list.
    */
-  const PointsViewType &getPointList() const { return m_engine.getPointList(); }
+  const PointsViewType& getPointList() const { return m_engine.getPointList(); }
 
   /**
    * @brief Gets the list of simplices in the simplexification.
@@ -380,7 +382,7 @@ class Simplexify {
    *
    * @return A reference to a view of the simplex list.
    */
-  const SimplexesViewType &getSimplexesList() const {
+  const SimplexesViewType& getSimplexesList() const {
     if constexpr (Dim == 2) {
       return m_engine.getTriangleList();
     }

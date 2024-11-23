@@ -114,8 +114,8 @@ QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::getRule(
       return rule;
     }
   } else {
-    static_assert(Dim * 0,
-                  "Not implemented quadrature rules for Dim > 3 or Dim == 0");
+    static_assert(
+        Dim * 0, "Not implemented quadrature rules for Dim > 3 or Dim == 0");
   }
 };
 
@@ -168,7 +168,7 @@ QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::makeRule(
     }
   }
   // rescale in [0, 1]
-  for (auto &pt : qrule_mpf.nodes) {
+  for (auto& pt : qrule_mpf.nodes) {
     pt.weight /= float_t(1 << Dim);
     for (std::size_t d = 0; d < Dim; ++d) {
       pt.point[d] = pt.point[d] * 0.5 + 0.5;

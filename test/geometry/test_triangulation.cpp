@@ -26,6 +26,7 @@
 
 #include <chrono>
 #include <cmath>
+#include <vector>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -84,8 +85,8 @@ TEST(GeometryTest, Triangulation) {
             qrule::QuadratureElemType::Simplex, max_deg + 1);
         double integral = 0.0;
 
-        const auto &triangles = triangulation.getSimplexesList();
-        const auto &points = triangulation.getPointList();
+        const auto& triangles = triangulation.getSimplexesList();
+        const auto& points = triangulation.getPointList();
         for (int k = 0; k < triangulation.getNumSimplexes(); ++k) {
           const Point<double, 2> p1 = points.col(triangles.coeff(0, k));
           Eigen::Matrix2d P;
@@ -151,7 +152,9 @@ TEST(GeometryTest, Tetrahedralize) {
       {PHI1, 0.0, -PHI2}, {0.0, PHI2, PHI1},   {0.0, PHI2, -PHI1},
       {0.0, -PHI2, PHI1}, {0.0, -PHI2, -PHI1}, {PHI2, PHI1, 0.0},
       {-PHI2, PHI1, 0.0}, {PHI2, -PHI1, 0.0},  {-PHI2, -PHI1, 0.0}};
-  for (auto &pt : ico_vtxs) pt.array() += 0.5;
+  for (auto& pt : ico_vtxs) {
+    pt.array() += 0.5;
+  }
 
   datastructure::CrsMapUncompressed<int32_t> ico_faces = {
       {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
@@ -162,10 +165,10 @@ TEST(GeometryTest, Tetrahedralize) {
 
   Tetrahedralization tetrify(cell);
 
-  for (const auto &face : ico_faces) {
-    const auto &p1 = ico_vtxs[face[0]];
-    const auto &p2 = ico_vtxs[face[1]];
-    const auto &p3 = ico_vtxs[face[2]];
+  for (const auto& face : ico_faces) {
+    const auto& p1 = ico_vtxs[face[0]];
+    const auto& p2 = ico_vtxs[face[1]];
+    const auto& p3 = ico_vtxs[face[2]];
 
     Eigen::Vector3d x0 = (p1 + p2 + p3) / 3;
     x0.normalize();
@@ -203,8 +206,8 @@ TEST(GeometryTest, Tetrahedralize) {
         // tesselation integral
         {
           double integral = 0.0;
-          const auto &tetras = tetrify.getTetrahedronList();
-          const auto &points = tetrify.getPointList();
+          const auto& tetras = tetrify.getTetrahedronList();
+          const auto& points = tetrify.getPointList();
           for (int l = 0; l < tetrify.getNumTetrahedra(); ++l) {
             const Point p1 = points.col(tetras(0, l));
             Eigen::Matrix3d P;
@@ -217,7 +220,7 @@ TEST(GeometryTest, Tetrahedralize) {
               Eigen::Map<const Point> qpt01(qrule_tet->nodes[q].point.data());
               const Point p = P * qpt01 + p1;
               loc_integral += qrule_tet->nodes[q].weight * vmath::pow(p[0], i) *
-                          vmath::pow(p[1], j) * vmath::pow(p[2], k);
+                              vmath::pow(p[1], j) * vmath::pow(p[2], k);
             }
             integral += loc_integral * jac;
           }

@@ -23,6 +23,8 @@
 #include <gmpxx.h>
 #include <gtest/gtest.h>
 
+#include <numeric>
+
 #include "vulpes/polynomials/polynomial.hpp"
 
 namespace vulpes {
@@ -55,9 +57,9 @@ TEST(PolynomialTest, PolynomialRational) {
   const Polynomial<mpq_class> ex_mod({5});
   const Polynomial<mpq_class> ex_primitive({0, 3, 0, mpq_class(2, 3)});
 
-  // EXPECT_EQ(div, ex_div);
-  // EXPECT_EQ(mod, ex_mod);
-  // EXPECT_EQ(p1.primitive(), ex_primitive);
+  EXPECT_EQ(div, ex_div);
+  EXPECT_EQ(mod, ex_mod);
+  EXPECT_EQ(p1.primitive(), ex_primitive);
 }
 
 TEST(PolynomialTest, PolynomialLegendre) {
@@ -73,6 +75,62 @@ TEST(PolynomialTest, PolynomialLegendre) {
   EXPECT_EQ(legendre[2], p2);
   EXPECT_EQ(legendre[3], p3);
   EXPECT_EQ(legendre[4], p4);
+}
+
+template <typename T, std::size_t... Indexes>
+auto make_array_from_vector_impl(
+    const std::vector<T>& vec,
+    const std::array<std::size_t, sizeof...(Indexes)>& indices,
+    std::index_sequence<Indexes...>) {
+  return std::array<const T*, sizeof...(Indexes)>{&vec[indices[Indexes]]...};
+}
+
+// Main function to generate the array
+template <typename T, std::size_t N>
+auto make_array_from_vector(const std::vector<T>& vec,
+                            const std::array<std::size_t, N>& indices) {
+  // Use an index sequence to expand the indices array
+  return make_array_from_vector_impl(vec, indices,
+                                     std::make_index_sequence<N>{});
+}
+
+TEST(PolynomialTest, SparsePolynomial) {
+  constexpr std::size_t dim = 3;
+  
+  const std::size_t deg = 5;
+  const std::size_t deg1 = deg + 1;
+  using NdPolynomial = SparsePolynomial<dim, std::size_t, mpq_class, false>;
+  
+  const std::size_t size_nd = vmath::pow(deg1, dim);
+
+  const auto legendre = buildLegendrePolynomials<mpq_class>(deg);
+  std::vector<NdPolynomial> basis_funcs;
+
+  // loop on each element of the cartesian product of 1d polynomials
+  for (std::size_t i = 0; i < size_nd; ++i) {
+    // get the list of indices, this is like writing `i` in radix `deg1`
+    std::array<std::size_t, dim> idxs;
+    std::size_t idx = i;
+    for (std::size_t d = 0; d < dim; ++d) {
+      idxs[d] = idx % deg1;
+      idx /= deg1;
+    }
+
+    // if the product belongs to \mathbb{P}^deg
+    if (std::accumulate(idxs.begin(), idxs.end(), 0ULL) < deg1) {
+      // add the cartesian product of elements indicated by `idxs`
+      basis_funcs.emplace_back(
+          make_array_from_vector<Polynomial<mpq_class>, dim>(legendre, idxs));
+    }
+  }
+
+  for (std::size_t i = 0; i < basis_funcs.size(); ++i) {
+    for (std::size_t j = 0; j < basis_funcs.size(); ++j) {
+      const NdPolynomial phiiphij = basis_funcs[i] * basis_funcs[j];
+      std::cout << "phiiphij: " << i << " " << j << std::endl;
+      std::cout << phiiphij << std::endl;
+    }
+  }
 }
 }  // namespace polynomial
 }  // namespace vulpes
