@@ -35,10 +35,14 @@ namespace fe {
 template <typename DataType, std::size_t Dim>
 using Point = vulpes::geometry::Point<DataType, Dim>;
 
+enum ShapeKind { Scalar, Grad, Hessian };
+constexpr std::size_t k_num_shape_kinds = 3;
+
 template <std::size_t Dim, typename FloatType, typename FeSpace>
 class FeSpaceBase {
  public:
   static constexpr std::size_t dim = Dim;
+  using real_t = FloatType;
 
   FeSpaceBase(std::size_t order)
       : m_order(order),
@@ -47,8 +51,8 @@ class FeSpaceBase {
         m_dofs_for_subdim_entity(buildDofSubdimEntity(order)) {}
 
   template <typename MeshType>
-  Point<FloatType, Dim> computeDofSupport(
-      const MeshType& mesh, std::size_t enhanced_cell_id) const {
+  Point<FloatType, Dim> computeDofSupport(const MeshType& mesh,
+                                          std::size_t enhanced_cell_id) const {
     return static_cast<const FeSpace*>(this)->computeDofSupport(
         mesh, enhanced_cell_id);
   };
@@ -151,9 +155,30 @@ class FeSpaceCP
 
 template <std::size_t Dim, typename FloatType>
 class FeSpaceDQ
-    : public FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>> {
+    : public FeSpaceBase<Dim, FloatType, FeSpaceDQ<Dim, FloatType>> {
  public:
-  using FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>>::FeSpaceBase;
+  using FeSpaceBase<Dim, FloatType, FeSpaceDQ<Dim, FloatType>>::FeSpaceBase;
+
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs;
+    ndofs[Dim] = vmath::upow(order + 1, Dim);
+    return ndofs;
+  }
+  static std::size_t computeNumDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
+  static std::size_t computeNumGeoDofs(std::size_t order) {
+    return vmath::upow(order + 1, Dim);
+  }
+  static constexpr bool dofsInteractionDistance() { return true; };
+};
+
+template <std::size_t Dim, typename FloatType>
+class FeSpaceDModal
+    : public FeSpaceBase<Dim, FloatType, FeSpaceDModal<Dim, FloatType>> {
+ public:
+  using FeSpaceBase<Dim, FloatType, FeSpaceDModal<Dim, FloatType>>::FeSpaceBase;
 
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {

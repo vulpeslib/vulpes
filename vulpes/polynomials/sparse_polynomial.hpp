@@ -1,0 +1,183 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_
+#define VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_
+
+#include <cstddef>
+#include <ostream>
+#include <vector>
+
+#include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/utils/vmath.hpp"
+
+namespace vulpes {
+namespace polynomial {
+
+template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
+class SparsePolynomial {
+ public:
+  using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
+
+  SparsePolynomial() = default;
+  SparsePolynomial(CoefType coef) : m_monomials({MonomialType{coef}}) {};
+
+  SparsePolynomial(
+      const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
+    std::array<std::size_t, Dim> sizes;
+    std::size_t size_nd = 1;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      sizes[d] = polynomials[d]->size();
+      size_nd *= sizes[d];
+    }
+    // loop on each element of the cartesian product
+    for (std::size_t i = 0; i < size_nd; ++i) {
+      // get the list of indices
+      std::array<std::size_t, Dim> idxs;
+      // this is like writing `i` in radix
+      std::size_t idx = i;
+      CoefType monomial_coef = CoefType(1);
+      for (std::size_t d = 0; d < Dim; ++d) {
+        idxs[d] = idx % sizes[d];
+        monomial_coef *= (*polynomials[d])[idxs[d]];
+        idx /= sizes[d];
+      }
+      if (monomial_coef != CoefType(0)) {
+        m_monomials.emplace_back(idxs, monomial_coef);
+      }
+    }
+  }
+
+  SparsePolynomial derivative(std::size_t component) const {
+    SparsePolynomial result;
+    for (const auto& monomial : m_monomials) {
+      const auto monomial_der = monomial.derivative(component);
+      if (!monomial_der.empty()) {
+        result.m_monomials.push_back(monomial_der);
+      }
+    }
+    return result;
+  }
+
+  Eigen::Vector<SparsePolynomial, Dim> gradient() const {
+    Eigen::Vector<SparsePolynomial, Dim> result;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      result[d] = this->derivative(d);
+    }
+    return result;
+  }
+
+  SparsePolynomial& operator+=(const SparsePolynomial& other) {
+    for (const auto& other_monomial : other.m_monomials) {
+      // We need to check if the monomial already exists (if not scaled)
+      if constexpr (IsScaled) {
+        m_monomials.push_back(other_monomial);
+      } else {
+        // WARNING
+        // Linear search for merging, worth only if polynomial has few values
+        bool found = false;
+        for (auto& monomial : m_monomials) {
+          if (monomial.m_exponent == other_monomial.m_exponent) {
+            monomial.m_coefficient += other_monomial.m_coefficient;
+            found = true;
+            break;
+          }
+        }
+        // If no matching monomial is found, add the new monomial
+        if (!found) {
+          m_monomials.push_back(other_monomial);
+        }
+      }
+    }
+    return *this;
+  }
+
+  SparsePolynomial& operator*=(const SparsePolynomial& other) {
+    decltype(m_monomials) result_monomials;
+    for (const auto& monomial1 : m_monomials) {
+      for (const auto& monomial2 : other.m_monomials) {
+        // Multiply the coefficients
+        CoefType new_coef = monomial1.m_coefficient * monomial2.m_coefficient;
+        std::array<IndexType, Dim> new_exponent;
+        for (std::size_t i = 0; i < Dim; ++i) {
+          new_exponent[i] = monomial1.m_exponent[i] + monomial2.m_exponent[i];
+        }
+        // We need to check if the monomial already exists (if not scaled)
+        if constexpr (IsScaled) {
+          result_monomials.emplace_back(new_exponent, new_coef);
+        } else {
+          // WARNING
+          // Linear search for merging, worth only if polynomial has few values
+          bool found = false;
+          for (auto& existing_monomial : result_monomials) {
+            if (existing_monomial.m_exponent == new_exponent) {
+              existing_monomial.m_coefficient += new_coef;
+              found = true;
+              break;
+            }
+          }
+          // If no existing monomial was found, add the new monomial to the
+          // result
+          if (!found) {
+            result_monomials.emplace_back(new_exponent, new_coef);
+          }
+        }
+      }
+    }
+
+    m_monomials = std::move(result_monomials);
+    return *this;
+  }
+
+  friend SparsePolynomial operator*(SparsePolynomial lhs,
+                                    const SparsePolynomial& rhs) {
+    lhs *= rhs;
+    return lhs;
+  }
+
+  friend SparsePolynomial operator+(SparsePolynomial lhs,
+                                    const SparsePolynomial& rhs) {
+    lhs += rhs;
+    return lhs;
+  }
+
+  friend std::ostream& operator<<(std::ostream& os,
+                                  const SparsePolynomial& polynomial) {
+    os << "SparsePolynomial {\n";
+    for (const auto& monomial : polynomial.m_monomials) {
+      os << "  " << monomial << "\n";
+    }
+    os << "}";
+    return os;
+  }
+
+ protected:
+  // TODO: maybe worth it to use a SmallVector?
+  datastructure::SmallVector<MonomialType, 16> m_monomials;
+};
+
+}  // namespace polynomial
+}  // namespace vulpes
+
+#endif  // VULPES_POLYNOMIALS_POLYNOMIAL_HPP_

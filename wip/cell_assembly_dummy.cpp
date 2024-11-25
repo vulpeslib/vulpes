@@ -1,6 +1,9 @@
 #include <array>
-#include <vector>
+#include <chrono>
+#include <iostream>
+#include <string_view>
 #include <unordered_map>
+#include <vector>
 
 template <typename T>
 class Matrix {
@@ -60,11 +63,25 @@ struct FeValues {
 
 //////////////////////////////////////////////////////////////////////////////
 
+constexpr const char num2str[][3] = {"00", "01", "02", "03", "04",
+                                     "05", "06", "07", "08"};
+
 template <std::size_t Dim, typename FeExpression>
 struct FeExpressionBase {
   static constexpr bool is_leaf = false;
   decltype(auto) evaluate(std::size_t i, std::size_t j, std::size_t q) const {
     return static_cast<FeExpression const &>(*this).evaluate(i, j, q);
+  }
+  constexpr std::size_t strlen() const {
+    return static_cast<FeExpression const &>(*this).strlen();
+  }
+  constexpr void strbuild(char *buffer) const {
+    return static_cast<FeExpression const &>(*this).strbuild(buffer);
+  }
+  std::string str() const {
+    std::string buffer(strlen(), '_');
+    strbuild(buffer.data());
+    return buffer;
   }
 };
 
@@ -73,7 +90,24 @@ struct FeExpressionFunc
     : public FeExpressionBase<Dim, FeExpressionFunc<Dim, IsTest>> {
   static constexpr bool is_leaf = true;
 
-  FeExpressionFunc() { FeExpressionFunc::id++; }
+  inline static std::size_t id = 0;
+  const std::size_t m_id;
+  char m_str[6] = "_____";
+
+  constexpr FeExpressionFunc() : m_id(FeExpressionFunc::id++) {
+    m_str[1] = num2str[m_id][0];
+    m_str[2] = num2str[m_id][1];
+    m_str[4] = num2str[Dim][1];
+    if constexpr (IsTest) {
+      m_str[0] = 'v';
+    } else {
+      m_str[0] = 'u';
+    }
+  };
+  FeExpressionFunc(const FeExpressionFunc &) = delete;
+  FeExpressionFunc &operator=(const FeExpressionFunc &) = delete;
+  FeExpressionFunc(FeExpressionFunc &&) = delete;
+  FeExpressionFunc &operator=(FeExpressionFunc &&) = delete;
 
   FeValues<Dim> m_fe_values;
 
@@ -94,6 +128,19 @@ struct FeExpressionFunc
       return m_fe_values.template getShape<ShapeKindVal>()(j, q);
     }
   }
+
+  // decltype(auto) evaluate_poly(std::size_t i, std::size_t j) const {
+  //   if constexpr (IsTest) {
+  //     return m_fe_space.basis(i);
+  //   } else {
+  //     return m_fe_space.basis(j);
+  //   }
+  // }
+
+  constexpr std::size_t strlen() const { return 6; }
+  constexpr void strbuild(char *buffer) const {
+    std::copy(m_str, m_str + strlen(), buffer);
+  }
 };
 
 template <std::size_t Dim, bool IsTest = false>
@@ -107,6 +154,22 @@ struct FeExpressionGradFunc
 
   decltype(auto) evaluate(std::size_t i, std::size_t j, std::size_t q) const {
     return m_w.template evaluate_generic<Grad>(i, j, q);
+  }
+
+  // decltype(auto) evaluate_poly(std::size_t i, std::size_t j) const {
+  //   if constexpr (IsTest) {
+  //     return m_fe_space.basis(i).grad();
+  //   } else {
+  //     return m_fe_space.basis(j).grad();
+  //   }
+  // }
+
+  constexpr std::size_t strlen() const { return 6 + m_w.strlen(); }
+  constexpr void strbuild(char *buffer) const {
+    static constexpr std::string_view pre = "grad(";
+    std::copy(std::begin(pre), std::end(pre), buffer);
+    m_w.strbuild(buffer + pre.length());
+    buffer[strlen() - 1] = ')';
   }
 };
 
@@ -132,9 +195,26 @@ struct FeExpressionInner
   FeExpressionInner(E1 const &u, E2 const &v) : m_u(u), m_v(v) {}
 
   decltype(auto) evaluate(std::size_t i, std::size_t j, std::size_t q) const {
+    // return m_u.evaluate(i, j, q).dot(m_v.evaluate(i, j, q));
     const auto au = m_u.evaluate(i, j, q);
     const auto av = m_v.evaluate(i, j, q);
     return au[0] * av[0] + au[1] * av[1];
+  }
+
+  // decltype(auto) evaluate_poly(std::size_t i, std::size_t j) const {
+  //   return m_u.evaluate_poly(i, j).dot(m_v.evaluate_poly(i, j))
+  // }
+
+  constexpr std::size_t strlen() const {
+    return 8 + m_u.strlen() + m_v.strlen();
+  }
+  constexpr void strbuild(char *buffer) const {
+    static constexpr std::string_view pre = "inner(";
+    std::copy(std::begin(pre), std::end(pre), buffer);
+    m_u.strbuild(buffer + pre.length());
+    buffer[pre.length() + m_u.strlen()] = ',';
+    m_v.strbuild(buffer + pre.length() + m_u.strlen() + 1);
+    buffer[strlen() - 1] = ')';
   }
 };
 
@@ -191,6 +271,11 @@ FeExpressionInner<Dim, FeExpressionU, FeExpressionV> inner(
 
 //////////////////////////////////////////////////////////////////////////////
 
+// TODO:
+// - expression to string
+// - FePoly
+// - multiphysics
+
 int main() {
   // Mesh mesh;
   // FeSpace fe_space;
@@ -205,6 +290,15 @@ int main() {
 
   for (int i = 0; i < 1; ++i) {
     auto gradugradu = inner(grad(u), grad(v));
+    const auto t0 = std::chrono::high_resolution_clock::now();
+    const std::string str = gradugradu.str();
+    const auto t1 = std::chrono::high_resolution_clock::now();
+    std::cout << "Elapsed"
+              << std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0)
+                         .count() /
+                     1e3
+              << std::endl;
+    std::cout << str << std::endl;
     gradugradu.evaluate(0, 0, 0);
     // integrator.integrate(inner(grad(u), grad(v)) + u * v, inner(f, v));
   }

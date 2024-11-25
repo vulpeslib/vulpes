@@ -64,10 +64,8 @@ struct StaticSelector<T, true, Default> {
  * `std::pair<IndexType, double>`, it models a CRS matrix. The row size can
  * either be fixed or dynamic based on the `RowSize` template argument.
  */
-template <
-    typename DataType,
-    typename IndexType,
-    IndexType RowSize = IndexType(-1)>
+template <typename DataType, typename IndexType,
+          IndexType RowSize = IndexType(-1)>
 class CrsMap {
  public:
   /**
@@ -174,8 +172,8 @@ class CrsMap {
    * @param data Vector containing the data.
    * @param indices Vector containing the indices.
    */
-  explicit CrsMap(
-      const std::vector<DataType>& data, const std::vector<IndexType>& indices)
+  explicit CrsMap(const std::vector<DataType>& data,
+                  const std::vector<IndexType>& indices)
       : m_data(data), m_indices(indices) {}
 
   /**
@@ -197,8 +195,8 @@ class CrsMap {
    * vectors will be in a valid but unspecified state, as their contents will
    * have been moved into the CrsMap instance.
    */
-  explicit CrsMap(
-      std::vector<DataType>&& data, std::vector<IndexType>&& indices)
+  explicit CrsMap(std::vector<DataType>&& data,
+                  std::vector<IndexType>&& indices)
       : m_data(std::move(data)), m_indices(std::move(indices)) {}
 
   /// Default constructor.
@@ -215,9 +213,8 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return MutableRowView(
-          &m_data[m_indices[row_idx]],
-          m_indices[row_idx + 1] - m_indices[row_idx]);
+      return MutableRowView(&m_data[m_indices[row_idx]],
+                            m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return MutableRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -234,9 +231,8 @@ class CrsMap {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(m_indices[row_idx] < (IndexType)m_data.size());
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
-      return ConstRowView(
-          &m_data[m_indices[row_idx]],
-          m_indices[row_idx + 1] - m_indices[row_idx]);
+      return ConstRowView(&m_data[m_indices[row_idx]],
+                          m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
       return ConstRowView(&m_data[row_idx * RowSize], RowSize);
     }
@@ -342,8 +338,8 @@ class CrsMap {
  * separate lines.
  */
 template <typename DataType, typename IndexType, IndexType RowSize>
-std::ostream& operator<<(
-    std::ostream& os, const CrsMap<DataType, IndexType, RowSize>& map) {
+std::ostream& operator<<(std::ostream& os,
+                         const CrsMap<DataType, IndexType, RowSize>& map) {
   os << "CrsMap with " << map.size() << " rows:\n";
   for (IndexType row_idx = 0; row_idx < map.size(); ++row_idx) {
     os << "Row " << row_idx << ": ";
@@ -450,9 +446,8 @@ class SmallVector {
    */
   SmallVector(std::initializer_list<T> init_list) : m_size(init_list.size()) {
     if (m_size <= N) {
-      std::copy(
-          init_list.begin(), init_list.end(),
-          std::get<StaticStorage>(m_storage).begin());
+      std::copy(init_list.begin(), init_list.end(),
+                std::get<StaticStorage>(m_storage).begin());
     } else {
       m_storage = DynamicStorage(init_list);
     }
@@ -478,6 +473,39 @@ class SmallVector {
         m_storage = std::move(dynamic_storage);
       }
       std::get<DynamicStorage>(m_storage).push_back(value);
+    }
+    ++m_size;
+  }
+
+  /**
+   * @brief Constructs an element in-place at the end of the vector.
+   *
+   * This method constructs an element directly in the storage without the need
+   * for creating a temporary object, providing better performance in some
+   * cases.
+   *
+   * @tparam Args Types of the arguments to forward to the constructor of `T`.
+   * @param args Arguments to forward to the constructor of `T`.
+   */
+  template <typename... Args>
+  void emplace_back(Args&&... args) {
+    if (m_size < N) {
+      // Construct in-place in static storage
+      std::construct_at(&std::get<StaticStorage>(m_storage)[m_size],
+                        std::forward<Args>(args)...);
+    } else {
+      // Switch to dynamic storage if we haven't yet
+      if (std::holds_alternative<StaticStorage>(m_storage)) {
+        // Move elements from static storage to dynamic vector
+        std::vector<T> dynamic_storage;
+        dynamic_storage.reserve(m_size + 1);
+        for (std::size_t i = 0; i < m_size; ++i) {
+          dynamic_storage.push_back(std::get<StaticStorage>(m_storage)[i]);
+        }
+        m_storage = std::move(dynamic_storage);
+      }
+      std::get<DynamicStorage>(m_storage).emplace_back(
+          std::forward<Args>(args)...);
     }
     ++m_size;
   }
@@ -702,8 +730,8 @@ class CrsMapUncompressed {
  * separate lines.
  */
 template <typename DataType, std::size_t N>
-std::ostream& operator<<(
-    std::ostream& os, const CrsMapUncompressed<DataType, N>& map) {
+std::ostream& operator<<(std::ostream& os,
+                         const CrsMapUncompressed<DataType, N>& map) {
   os << "CrsMapUncompressed with " << map.size() << " rows:\n";
   for (std::size_t row_idx = 0; row_idx < map.size(); ++row_idx) {
     os << "Row " << row_idx << ": ";
