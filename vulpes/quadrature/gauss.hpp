@@ -54,7 +54,7 @@ using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
  *
  * @param n Number of quadrature points (\(n \geq 1\)).
  * @param precision Bit precision for computations (default: 256 bits).
- * @return A 1D quadrature rule with nodes and weights.
+ * @return A gmp 1D quadrature rule with n nodes and weights.
  */
 QuadratureRule1Dmp gmpGaussLegendreQuadrature(
     std::size_t n, std::size_t precision = 256);
@@ -79,7 +79,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
  * @param n The number of quadrature points.
  * @param precision The bit precision for arbitrary-precision arithmetic.
  * Defaults to 256 bits.
- * @return A arbitrary-precision 1D quadrature rule.
+ * @return A gmp 1D quadrature rule with n nodes and weights.
  */
 QuadratureRule1Dmp gmpGaussLobattoQuadrature(
     std::size_t n, std::size_t precision = 256);

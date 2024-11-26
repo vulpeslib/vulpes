@@ -25,12 +25,11 @@
 
 #include <gmpxx.h>
 
+#include <Eigen/Dense>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <type_traits>
-
-#include <Eigen/Dense>
 
 namespace vulpes {
 namespace vmath {
@@ -47,10 +46,9 @@ namespace vmath {
  */
 template <typename T>
 struct is_gnump
-    : std::integral_constant<
-          bool,
-          std::is_same_v<T, mpf_class> || std::is_same_v<T, mpq_class> ||
-              std::is_same_v<T, mpz_class>> {};
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_same_v<T, mpq_class> ||
+                                       std::is_same_v<T, mpz_class>> {};
 
 /**
  * @brief Type trait to check if a type is either a GMP class or a built-in
@@ -63,10 +61,9 @@ struct is_gnump
  * arithmetic type, otherwise false.
  */
 template <typename T>
-struct is_pseudoaritmetic : std::integral_constant<
-                                bool,
-                                is_gnump<T>::value || std::is_arithmetic_v<T>> {
-};
+struct is_pseudoaritmetic
+    : std::integral_constant<bool,
+                             is_gnump<T>::value || std::is_arithmetic_v<T>> {};
 
 /**
  * @brief Type trait to check if a type is either the GMP floating-point class
@@ -80,9 +77,8 @@ struct is_pseudoaritmetic : std::integral_constant<
  */
 template <typename T>
 struct is_pseudofloating
-    : std::integral_constant<
-          bool,
-          std::is_same_v<T, mpf_class> || std::is_floating_point_v<T>> {};
+    : std::integral_constant<bool, std::is_same_v<T, mpf_class> ||
+                                       std::is_floating_point_v<T>> {};
 
 /**
  * @brief Computes the unsigned power of a number.
@@ -100,8 +96,7 @@ struct is_pseudofloating
  * assignment operations. The type `V` must be an unsigned integral type.
  */
 template <
-    typename U,
-    typename V,
+    typename U, typename V,
     typename = std::enable_if_t<std::is_unsigned_v<V> && std::is_integral_v<V>>>
 inline constexpr U upow(U base, V exp, U result = U(1)) {
   while (exp > 0) {
@@ -131,8 +126,7 @@ inline constexpr U upow(U base, V exp, U result = U(1)) {
  * signed integral type.
  */
 template <
-    typename U,
-    typename V,
+    typename U, typename V,
     typename = std::enable_if_t<std::is_signed_v<V> && std::is_integral_v<V>>>
 inline constexpr U ipow(U base, V exp, U result = U(1)) {
   if (exp < 0) {
@@ -161,10 +155,8 @@ inline constexpr U ipow(U base, V exp, U result = U(1)) {
  * multiplication, division, and assignment operations. The type `V` must be a
  * signed integral type.
  */
-template <
-    typename U,
-    typename V,
-    typename = std::enable_if_t<std::is_integral_v<V>>>
+template <typename U, typename V,
+          typename = std::enable_if_t<std::is_integral_v<V>>>
 inline constexpr U pow(U base, V exp, U result = U(1)) {
   if constexpr (std::is_signed_v<V>) {
     return ipow(base, exp, result);
@@ -301,11 +293,9 @@ inline std::size_t precision(const T& instance) {
  * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
  * GMP types, it uses the appropriate GMP constructors or methods.
  */
-template <
-    typename U,
-    typename V,
-    typename = std::enable_if_t<
-        is_pseudoaritmetic<U>::value && is_pseudoaritmetic<V>::value>>
+template <typename U, typename V,
+          typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
+                                      is_pseudoaritmetic<V>::value>>
 inline V to(const U& src) {
   if constexpr (std::is_same_v<U, V>) {
     return src;
@@ -313,9 +303,8 @@ inline V to(const U& src) {
     return static_cast<V>(src);
   } else if constexpr (is_gnump<V>::value) {
     return V(src);
-  } else if constexpr (
-      is_gnump<U>::value && std::is_floating_point_v<V> &&
-      sizeof(V) <= sizeof(double)) {
+  } else if constexpr (is_gnump<U>::value && std::is_floating_point_v<V> &&
+                       sizeof(V) <= sizeof(double)) {
     return static_cast<V>(src.get_d());
   } else {
     // dependence on typename is needed to have a well-formed expression
@@ -355,8 +344,23 @@ T factorial(T n) {
  *
  */
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-inline int64_t pow1(T exp) {
+inline constexpr int64_t pow1(T exp) {
   return 1LL - ((exp & 1ULL) << 1ULL);
+}
+
+template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
+inline T binomial(T n, T k) {
+  if (k > n - k)  // Use symmetry property (minimize number of loops)
+    k = n - k;
+
+  T result = 1;
+  for (T i = 0; i < k; ++i) {
+    result *= (n - i);
+    // at 1st iter divide by 1. at 2nd iter for sure there is a factor 2
+    // and so on
+    result /= (i + 1); 
+  }
+  return result;
 }
 
 /**

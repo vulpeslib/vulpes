@@ -144,6 +144,19 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
   return {{pyramid_lvl - ij[0] - ij[1], ij[0], ij[1]}};
 }
 
+template <std::size_t Dim, typename T>
+inline std::array<T, Dim> getMonomial(std::size_t n) {
+  if constexpr (Dim == 1) {
+    return {n};
+  } else if constexpr (Dim == 2) {
+    return getMonomial2D<T>(n);
+  } else if constexpr (Dim == 3) {
+    return getMonomial3D<T>(n);
+  } else {
+    static_assert(Dim * 0 && "Not implemented for dimension > 3");
+  }
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 namespace internal {
