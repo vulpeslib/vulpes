@@ -31,7 +31,7 @@
 #include <iostream>
 #include <vector>
 
-#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {

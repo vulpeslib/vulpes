@@ -167,8 +167,8 @@ class DofHandler {
   using index_t = typename MeshType::index_t;
   explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
-  template <std::size_t Dim, typename FloatType, typename FeSpace>
-  void distributeDofs(const fe::FeSpaceBase<Dim, FloatType, FeSpace>& fe_space);
+  template <std::size_t Dim, typename FloatType, typename DofPolicy, typename FeSpace>
+  void distributeDofs(const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
 
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   const std::vector<int32_t>& getNnz() const { return m_nnz; }
@@ -228,9 +228,9 @@ class DofHandler {
 };
 
 template <typename MeshType>
-template <std::size_t Dim, typename FloatType, typename FeSpace>
+template <std::size_t Dim, typename FloatType, typename DofPolicy, typename FeSpace>
 void DofHandler<MeshType>::distributeDofs(
-    const fe::FeSpaceBase<Dim, FloatType, FeSpace>& fe_space) {
+    const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
   datastructure::CrsMapUncompressed<index_t, 2> dof_to_cell;
   static_assert(FeSpace::dim == MeshType::self_dim);
   std::size_t curr_dof_id = 0;

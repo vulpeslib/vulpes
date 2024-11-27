@@ -25,7 +25,7 @@
 #include "vulpes/assemble/integrator.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
-#include "vulpes/fe/fe_space.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -41,7 +41,7 @@ TEST(AssembleTest, Test1) {
   //
   const auto mesh =
       geometry::mesh2d::rectangle<real_t, index_t>({0., 0.}, {1., 1.}, {1, 1});
-  fe::FeSpaceDModal<2, real_t> fe_space(order);
+  fe::FeSpaceLagrangeCP<2> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   using namespace fe;
@@ -49,10 +49,10 @@ TEST(AssembleTest, Test1) {
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
-  //assemble::WeakFormIntegratorSimplexify integrator(mesh, dof_handler);
+  assemble::WeakFormIntegratorSimplexify integrator(mesh, dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    //integrator.integrate(cell_id, gradugradv);
+    integrator.integrate(cell_id, gradugradv);
   }
 }
 

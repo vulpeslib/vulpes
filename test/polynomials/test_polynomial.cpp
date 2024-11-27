@@ -25,7 +25,7 @@
 
 #include <numeric>
 
-#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
 
 namespace vulpes {
 namespace polynomial {

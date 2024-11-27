@@ -33,3 +33,4 @@
 - qfree for 2d immersed in 3d
 - cell 3d may not need to compute the extra stuff for qfree
 - give various options for pre-computations of a 3D cell
+- implement: frugal numerical integration scheme for polytopal domains

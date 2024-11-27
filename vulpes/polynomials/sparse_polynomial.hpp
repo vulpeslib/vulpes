@@ -29,19 +29,21 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/polynomials/monomial.hpp"
-#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace polynomial {
 
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
-class SparsePolynomial {
+class SparsePolynomial
+    : public PolynomialBase<
+          CoefType, Dim, SparsePolynomial<Dim, IndexType, CoefType, IsScaled>> {
  public:
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
   SparsePolynomial() = default;
-  SparsePolynomial(CoefType coef) : m_monomials({MonomialType{coef}}) {};
+  SparsePolynomial(const CoefType &coef) : m_monomials({MonomialType{coef}}) {};
 
   SparsePolynomial(
       const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
@@ -150,18 +152,6 @@ class SparsePolynomial {
     return *this;
   }
 
-  friend SparsePolynomial operator*(SparsePolynomial lhs,
-                                    const SparsePolynomial& rhs) {
-    lhs *= rhs;
-    return lhs;
-  }
-
-  friend SparsePolynomial operator+(SparsePolynomial lhs,
-                                    const SparsePolynomial& rhs) {
-    lhs += rhs;
-    return lhs;
-  }
-
   friend std::ostream& operator<<(std::ostream& os,
                                   const SparsePolynomial& polynomial) {
     os << "SparsePolynomial {\n";
@@ -173,7 +163,6 @@ class SparsePolynomial {
   }
 
  protected:
-  // TODO: maybe worth it to use a SmallVector?
   datastructure::SmallVector<MonomialType, 16> m_monomials;
 };
 

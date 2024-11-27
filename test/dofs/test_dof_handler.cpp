@@ -25,7 +25,7 @@
 #include <cstdint>
 
 #include "vulpes/dofs/dof_handler.hpp"
-#include "vulpes/fe/fe_space.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -33,7 +33,7 @@ namespace dofs {
 
 TEST(DofsTest, DofHandlerBasic2D) {
   std::cout << "HI" << std::endl;
-  fe::FeSpaceCQ<2, double> fe_space(2);
+  fe::FeSpaceLagrangeCP<2> fe_space(3);
   const auto mesh =
       geometry::mesh2d::rectangle<double, int64_t>({0., 0}, {1., 1.}, {2, 2});
   DofHandler<geometry::Mesh2D<double, int64_t>> dof_handler(mesh);
@@ -51,7 +51,7 @@ TEST(DofsTest, DofHandlerBasic3D) {
         auto start = std::chrono::high_resolution_clock::now();
 
         // Initialize finite element space with current order
-        fe::FeSpaceCQ<3, double> fe_space(order);
+        fe::FeSpaceLagrangeCP<3> fe_space(order);
 
         // Create mesh based on current n_el
         auto mesh = geometry::mesh3d::rect_cuboid<double, int64_t>(

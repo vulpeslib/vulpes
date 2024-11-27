@@ -28,7 +28,7 @@
 #include <Eigen/SVD>
 
 #include "vulpes/polynomials/monomial.hpp"
-#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/utils/vmath.hpp"
 

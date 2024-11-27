@@ -27,7 +27,7 @@
 #include <cmath>
 #include <cstddef>
 
-#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/vmath.hpp"

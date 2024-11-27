@@ -145,14 +145,14 @@ class FeExpressionFunc
   const FeSpace &m_fe_space;
 };
 
-template <typename FeSpace>
+template <typename DofPolicy, typename FeSpace>
 using TrialFunction = FeExpressionFunc<
-    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, FeSpace>,
+    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
     false>;
 
-template <typename FeSpace>
+template <typename DofPolicy, typename FeSpace>
 using TestFunction = FeExpressionFunc<
-    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, FeSpace>,
+    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
     true>;
 
 //////////////////////////////////////////////////////////////////////////////
