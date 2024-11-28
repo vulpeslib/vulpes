@@ -100,7 +100,7 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
    * @param i The index of the coefficient to access.
    * @return The coefficient of the x^i term
    */
-  T operator[](std::size_t i) const { return m_coefficients[i]; }
+  const T &operator[](std::size_t i) const { return m_coefficients[i]; }
 
   /**
    * @brief Computes the derivative of the polynomial.
@@ -227,6 +227,10 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
     }
     result = result * x + m_coefficients[0];
     return result;
+  }
+
+  T evaluate(const Eigen::Vector<T, 1>& x) {
+    return evaluate(x[0]);
   }
 
   /**

@@ -68,9 +68,9 @@ class TriMatrix {
   explicit TriMatrix(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(
-            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
-        m_data(m_tri_size * m_tensor_size) {}
+        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
+                              : tri_dim * tri_dim),
+        m_data(m_tri_size * m_tensor_size, DataType(0)) {}
 
   /**
    * @brief Constructor for a tensor-like matrix.
@@ -88,9 +88,9 @@ class TriMatrix {
   explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(
-            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
-        m_data(m_tri_size * tensor_size) {}
+        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
+                              : tri_dim * tri_dim),
+        m_data(m_tri_size * tensor_size, DataType(0)) {}
 
   /**
    * @brief Accessor for non-tensor matrices (const version).
@@ -167,13 +167,22 @@ class TriMatrix {
     return m_data[ijk(i, j, k)];
   }
 
+  IndexType dim() const { return m_tri_dim; }
+  IndexType tdim() const { return m_tensor_size; }
+  IndexType numel() const { return m_tri_size; }
+
+  auto begin() { return m_data.begin(); }
+  auto end() { return m_data.end(); }
+  auto begin() const { return m_data.begin(); }
+  auto end() const { return m_data.end(); }
+
  protected:
   /// Dimension of the matrix.
-  const IndexType m_tri_dim;
+  IndexType m_tri_dim;
   /// Size of the tensor dimension, if applicable.
-  const IndexType m_tensor_size;
+  IndexType m_tensor_size;
   /// Total number of elements stored in the matrix.
-  const IndexType m_tri_size;
+  IndexType m_tri_size;
   /// Underlying data storage.
   std::vector<DataType> m_data;
 
@@ -238,9 +247,8 @@ class TetraTensor {
   explicit TetraTensor(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(
-            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                       : tri_dim * tri_dim * tri_dim),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -255,9 +263,8 @@ class TetraTensor {
   explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(
-            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                       : tri_dim * tri_dim * tri_dim),
+        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                              : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -284,8 +291,8 @@ class TetraTensor {
    * @return The element at position `(i, j, k, l)`.
    */
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(
-      IndexType i, IndexType j, IndexType k, IndexType l) const {
+  const DataType& operator()(IndexType i, IndexType j, IndexType k,
+                             IndexType l) const {
     return m_data[ijkl(i, j, k, l)];
   }
 
@@ -316,13 +323,22 @@ class TetraTensor {
     return m_data[ijkl(i, j, k, l)];
   }
 
+  IndexType dim() const { return m_tri_dim; }
+  IndexType tdim() const { return m_tensor_size; }
+  IndexType numel() const { return m_tri_size; }
+
+  auto begin() { return m_data.begin(); }
+  auto end() { return m_data.end(); }
+  auto begin() const { return m_data.begin(); }
+  auto end() const { return m_data.end(); }
+
  protected:
   /// Dimension of the matrix.
-  const IndexType m_tri_dim;
+  IndexType m_tri_dim;
   /// Size of the tensor dimension.
-  const IndexType m_tensor_size;
+  IndexType m_tensor_size;
   /// Total number of elements stored.
-  const IndexType m_tri_size;
+  IndexType m_tri_size;
   /// Data storage.
   std::vector<DataType> m_data;
 

@@ -116,6 +116,7 @@ TEST(MonomialTest, ScaledMonomial) {
   std::cout << sizeof(monomial) << std::endl;
 
   const auto g = monomial.gradient();
+  // TODO
 }
 }  // namespace monomial
 }  // namespace vulpes

@@ -275,9 +275,9 @@ Eigen::Matrix<FloatType, -1, -1> buildVandermonde(
   for (std::size_t p = 0; p < n; ++p) {
     const auto& point = points[p];
     for (std::size_t l = 1; l < n; ++l) {
-      const auto i = vulpes::monomial::getMonomial<Dim, std::size_t>(l);
+      const auto exps = monomial::getMonomial<Dim, std::size_t>(l);
       for (std::size_t d = 0; d < Dim; ++d) {
-        V(p, l) *= vmath::pow(point[d], i[d]);
+        V(p, l) *= vmath::pow(point[d], exps[d]);
       }
     }
   }
