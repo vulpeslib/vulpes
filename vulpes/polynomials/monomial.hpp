@@ -210,7 +210,7 @@ class Monomial
     }
   }
 
-  constexpr CoefType evaluate(const std::array<CoefType, Dim>& point) const {
+  constexpr CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
     CoefType value = m_coefficient;
     for (std::size_t i = 0; i < Dim; ++i) {
       CoefType x = point[i];

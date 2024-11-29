@@ -28,7 +28,7 @@ namespace vulpes {
 namespace geometry {
 
 bool Triangulation::s_behavior_init = false;
-int Triangulation::s_segmentlist[] = {
+int32_t Triangulation::s_segmentlist[] = {
     0,   1,   1,   2,   2,   3,   3,   4,   4,   5,   5,   6,   6,   7,   7,
     8,   8,   9,   9,   10,  10,  11,  11,  12,  12,  13,  13,  14,  14,  15,
     15,  16,  16,  17,  17,  18,  18,  19,  19,  20,  20,  21,  21,  22,  22,
@@ -53,7 +53,7 @@ Triangulation::Triangulation(
     : m_cell(cell) {
   // initialization of data structure
   m_in.numberofpoints = cell.vtxs.cols();
-  const int npts = m_in.numberofpoints;
+  const int32_t npts = m_in.numberofpoints;
   m_in.numberofpointattributes = 0;
   // by triangle manual, this should be const
   m_in.pointlist = const_cast<Triangulation::float_t*>(cell.vtxs.data());
@@ -72,7 +72,7 @@ Triangulation::Triangulation(
   } else {
     m_segmentlist.reserve(npts * 2);
     m_segmentlist.push_back(0);
-    for (int i = 1; i < npts; ++i) {
+    for (int32_t i = 1; i < npts; ++i) {
       m_segmentlist.push_back(i);
       m_segmentlist.push_back(i);
     }
@@ -91,6 +91,7 @@ Triangulation::Triangulation(
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
+  // set triangulation options
   struct triangle::behavior b;
   if (!s_behavior_init) {
     // hacky workaround to set the options once
@@ -102,6 +103,8 @@ Triangulation::Triangulation(
     triangle::parsecommandline(1, options, &b);
     s_behavior_init = true;
   }
+
+  // actual triangulation
   triangle::triangulate(b, &m_in, &m_out, nullptr);
 
   // restore static map
@@ -109,6 +112,7 @@ Triangulation::Triangulation(
     s_segmentlist[npts * 2 - 1] = npts;
   }
 
+  // build structured view to the triangle output
   m_point_list = std::make_unique<Eigen::Map<const Eigen::Matrix2Xd>>(
       m_out.pointlist, 2, m_out.numberofpoints);
   m_triangle_list = std::make_unique<Eigen::Map<const Eigen::Matrix3Xi>>(
@@ -145,7 +149,8 @@ tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
 
 Tetrahedralization::Tetrahedralization(
     const geometry::Cell3D<float_t, int>& cell)
-    : m_cell(cell), m_in(false) /*input does not own the memory*/ {
+    : m_cell(cell),
+      m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
   m_in.firstnumber = 0;
   m_in.numberofpoints = cell.coords.size();
@@ -165,7 +170,7 @@ Tetrahedralization::Tetrahedralization(
     polygon_buffer = m_polygons.data();
   }
   m_in.facetmarkerlist = nullptr;
-  for (int i = 0; i < m_in.numberoffacets; ++i) {
+  for (int32_t i = 0; i < m_in.numberoffacets; ++i) {
     tetgen::tetgenio::facet* f = &m_in.facetlist[i];
     f->numberofpolygons = 1;
     f->polygonlist = &polygon_buffer[i];

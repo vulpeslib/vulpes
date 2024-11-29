@@ -36,9 +36,6 @@ namespace polynomial {
 
 template <typename T, bool IsSpaceP = true>
 class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
- private:
-  datastructure::TriMatrix<IsSpaceP, false, T, std::size_t> m_coefficients;
-
  public:
   Polynomial2D() : m_coefficients(0) {}
   explicit Polynomial2D(std::size_t size) : m_coefficients(size) {}
@@ -61,9 +58,24 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    * polynomial.
    */
   Polynomial2D<T, IsSpaceP> derivative(std::size_t component) const {
-    Polynomial2D<T, IsSpaceP> der_poly = *this;
-    der_poly.derivative_(component);
-    return der_poly;
+    assert(component < 2);
+    Polynomial2D<T, IsSpaceP> result(dim());
+    if (component == 0) {
+      for (std::size_t i = 1; i < dim(); ++i) {
+        const auto jmax = dim() - IsSpaceP * i;
+        for (std::size_t j = 0; j < jmax; ++j) {
+          result.coef(i - 1, j) = coef(i, j) * T(i);
+        }
+      }
+    } else {
+      for (std::size_t i = 0; i < dim(); ++i) {
+        const auto jmax = dim() - IsSpaceP * i;
+        for (std::size_t j = 1; j < jmax; ++j) {
+          result.coef(i, j - 1) = coef(i, j) * T(j);
+        }
+      }
+    }
+    return result;
   }
 
   /**
@@ -77,42 +89,17 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
                                                        derivative(1)};
   }
 
-  /**
-   * @brief Computes the derivative of the polynomial in place.
-   *
-   * This function modifies the current polynomial to be its derivative.
-   */
-  void derivative_(std::size_t component) {
-    assert(component < 2);
-    if (component == 0) {
-      for (std::size_t i = 1; i < m_coefficients.dim(); ++i) {
-        const auto jmax = m_coefficients.dim() - IsSpaceP * i;
-        for (std::size_t j = 0; j < jmax; ++j) {
-          m_coefficients(i - 1, j) = m_coefficients(i, j) * T(i);
-        }
-        m_coefficients(i - 1, jmax) = T(0);
-      }
-      m_coefficients(m_coefficients.dim() - 1, 0) = T(0);
-    } else {
-      for (std::size_t i = 0; i < m_coefficients.dim(); ++i) {
-        const auto jmax = m_coefficients.dim() - IsSpaceP * i;
-        for (std::size_t j = 1; j < jmax; ++j) {
-          m_coefficients(i, j - 1) = m_coefficients(i, j) * T(j);
-        }
-        m_coefficients(i, jmax - 1) = T(0);
-      }
-      m_coefficients(0, m_coefficients.dim() - 1) = T(0);
-    }
-  }
-
   T evaluate(const Eigen::Vector<T, 2>& x) const {
+    // WARNING: this is not thread safe
     static std::vector<T> partial_eval;
-    partial_eval.resize(m_coefficients.dim());
+    if (partial_eval.size() < dim()) {
+      partial_eval.resize(dim());
+    }
 
     // Step 1: Compute Q_i(y0) for each i using Horner's method in y
-    for (std::size_t i = 0; i < m_coefficients.dim(); ++i) {
+    for (std::size_t i = 0; i < dim(); ++i) {
       T Q_i = T(0);
-      const auto jmax = m_coefficients.dim() - IsSpaceP * i;
+      const auto jmax = dim() - IsSpaceP * i;
       for (std::size_t j = jmax - 1; j > 0; --j) {
         Q_i = Q_i * x[1] + m_coefficients(i, j);
       }
@@ -121,7 +108,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
 
     // Step 2: Compute P(x0, y0) using Horner's method in x
     T eval = T(0);
-    for (std::size_t i = m_coefficients.dim() - 1; i > 0; --i) {
+    for (std::size_t i = dim() - 1; i > 0; --i) {
       eval = eval * x[0] + partial_eval[i];
     }
 
@@ -137,7 +124,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    */
   template <typename U>
   Polynomial2D<U, IsSpaceP> to() const {
-    Polynomial2D<U, IsSpaceP> result(m_coefficients.dim());
+    Polynomial2D<U, IsSpaceP> result(dim());
     std::transform(m_coefficients.begin(), m_coefficients.end(),
                    result.data().begin(), vmath::to<T, U>);
     return result;
@@ -151,24 +138,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    */
   Polynomial2D<T, IsSpaceP>& operator+=(
       const Polynomial2D<T, IsSpaceP>& other) {
-    if (m_coefficients.dim() < other.dim()) {
-      auto result_coef = other.m_coefficients;
-      for (std::size_t i = 0; i < dim(); ++i) {
-        const auto jmax = dim() - IsSpaceP * i;
-        for (std::size_t j = 0; j < jmax; ++j) {
-          result_coef(i, j) += coef(i, j);
-        }
-      }
-      m_coefficients = std::move(result_coef);
-    } else {
-      for (std::size_t i = 0; i < other.dim(); ++i) {
-        const auto jmax = other.dim() - IsSpaceP * i;
-        for (std::size_t j = 0; j < jmax; ++j) {
-          m_coefficients(i, j) += other.coef(i, j);
-        }
-      }
-    }
-    return *this;
+    return add_<true>(other);
   }
 
   /**
@@ -179,26 +149,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    */
   Polynomial2D<T, IsSpaceP>& operator-=(
       const Polynomial2D<T, IsSpaceP>& other) {
-    if (m_coefficients.dim() < other.dim()) {
-      auto result_coef = other.m_coefficients;
-      std::transform(result_coef.begin(), result_coef.end(),
-                     result_coef.begin(), [](const auto& val) { return -val; });
-      for (std::size_t i = 0; i < dim(); ++i) {
-        const auto jmax = dim() - IsSpaceP * i;
-        for (std::size_t j = 0; j < jmax; ++j) {
-          result_coef(i, j) += coef(i, j);
-        }
-      }
-      m_coefficients = std::move(result_coef);
-    } else {
-      for (std::size_t i = 0; i < other.dim(); ++i) {
-        const auto jmax = other.dim() - IsSpaceP * i;
-        for (std::size_t j = 0; j < jmax; ++j) {
-          m_coefficients(i, j) -= other.coef(i, j);
-        }
-      }
-    }
-    return *this;
+    return add_<false>(other);
   }
 
   /**
@@ -213,10 +164,10 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
     decltype(m_coefficients) new_coeffs(new_dim);
 
     for (std::size_t i = 0; i < dim(); ++i) {
-      const auto jmax = m_coefficients.dim() - IsSpaceP * i;
+      const auto jmax = dim() - IsSpaceP * i;
       for (std::size_t j = 0; j < jmax; ++j) {
         for (std::size_t k = 0; k < other.dim(); ++k) {
-          const auto lmax = other.m_coefficients.dim() - IsSpaceP * k;
+          const auto lmax = other.dim() - IsSpaceP * k;
           for (std::size_t l = 0; l < lmax; ++l) {
             new_coeffs(i + k, j + l) += coef(i, j) * other.coef(k, l);
           }
@@ -224,7 +175,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
       }
     }
 
-    m_coefficients = new_coeffs;
+    m_coefficients = std::move(new_coeffs);
     return *this;
   }
 
@@ -249,8 +200,8 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    * @return The output stream after outputting the polynomial.
    */
   friend std::ostream& operator<<(std::ostream& os, const Polynomial2D& poly) {
-    for (std::size_t i = 0; i < poly.m_coefficients.dim(); ++i) {
-      const auto jmax = poly.m_coefficients.dim() - IsSpaceP * i;
+    for (std::size_t i = 0; i < poly.dim(); ++i) {
+      const auto jmax = poly.dim() - IsSpaceP * i;
       for (std::size_t j = 0; j < jmax; ++j) {
         if (poly.m_coefficients(i, j) != T(0)) {
           if (i > 0 || j > 0) os << " + ";
@@ -261,6 +212,41 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
       }
     }
     return os;
+  }
+
+ protected:
+  datastructure::TriMatrix<IsSpaceP, false, T, std::size_t> m_coefficients;
+
+  template <bool Add>
+  Polynomial2D<T, IsSpaceP>& add_(const Polynomial2D<T, IsSpaceP>& other) {
+    if (dim() < other.dim()) {
+      auto result_coef = other.m_coefficients;
+      if constexpr (!Add) {
+        // Negate coefficients for subtraction
+        std::transform(result_coef.begin(), result_coef.end(),
+                       result_coef.begin(),
+                       [](const auto& val) { return -val; });
+      }
+      for (std::size_t i = 0; i < dim(); ++i) {
+        const auto jmax = dim() - IsSpaceP * i;
+        for (std::size_t j = 0; j < jmax; ++j) {
+          result_coef(i, j) += coef(i, j);
+        }
+      }
+      m_coefficients = std::move(result_coef);
+    } else {
+      for (std::size_t i = 0; i < other.dim(); ++i) {
+        const auto jmax = other.dim() - IsSpaceP * i;
+        for (std::size_t j = 0; j < jmax; ++j) {
+          if constexpr (Add) {
+            m_coefficients(i, j) += other.coef(i, j);
+          } else {
+            m_coefficients(i, j) -= other.coef(i, j);
+          }
+        }
+      }
+    }
+    return *this;
   }
 };
 

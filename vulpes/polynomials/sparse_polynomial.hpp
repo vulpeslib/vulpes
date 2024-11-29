@@ -43,7 +43,7 @@ class SparsePolynomial
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
   SparsePolynomial() = default;
-  SparsePolynomial(const CoefType &coef) : m_monomials({MonomialType{coef}}) {};
+  SparsePolynomial(const CoefType& coef) : m_monomials({MonomialType{coef}}) {};
 
   SparsePolynomial(
       const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
@@ -71,6 +71,14 @@ class SparsePolynomial
     }
   }
 
+  CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
+    CoefType result = CoefType(0);
+    for (const auto& monomial : m_monomials) {
+      result += monomial.evaluate(point);
+    }
+    return result;
+  }
+
   SparsePolynomial derivative(std::size_t component) const {
     SparsePolynomial result;
     for (const auto& monomial : m_monomials) {
@@ -91,28 +99,11 @@ class SparsePolynomial
   }
 
   SparsePolynomial& operator+=(const SparsePolynomial& other) {
-    for (const auto& other_monomial : other.m_monomials) {
-      // We need to check if the monomial already exists (if not scaled)
-      if constexpr (IsScaled) {
-        m_monomials.push_back(other_monomial);
-      } else {
-        // WARNING
-        // Linear search for merging, worth only if polynomial has few values
-        bool found = false;
-        for (auto& monomial : m_monomials) {
-          if (monomial.m_exponent == other_monomial.m_exponent) {
-            monomial.m_coefficient += other_monomial.m_coefficient;
-            found = true;
-            break;
-          }
-        }
-        // If no matching monomial is found, add the new monomial
-        if (!found) {
-          m_monomials.push_back(other_monomial);
-        }
-      }
-    }
-    return *this;
+    return add<true>(other);
+  }
+
+  SparsePolynomial& operator-=(const SparsePolynomial& other) {
+    return add<false>(other);
   }
 
   SparsePolynomial& operator*=(const SparsePolynomial& other) {
@@ -163,6 +154,38 @@ class SparsePolynomial
   }
 
  protected:
+  template <bool IsAddition>
+  SparsePolynomial& add(const SparsePolynomial& other) {
+    for (const auto& other_monomial : other.m_monomials) {
+      if constexpr (IsScaled) {
+        m_monomials.push_back(other_monomial);
+      } else {
+        bool found = false;
+        for (auto& monomial : m_monomials) {
+          if (monomial.m_exponent == other_monomial.m_exponent) {
+            if constexpr (IsAddition) {
+              monomial.m_coefficient += other_monomial.m_coefficient;
+            } else {
+              monomial.m_coefficient -= other_monomial.m_coefficient;
+            }
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          if constexpr (IsAddition) {
+            m_monomials.push_back(other_monomial);
+          } else {
+            auto negated_monomial = other_monomial;
+            negated_monomial.m_coefficient = -negated_monomial.m_coefficient;
+            m_monomials.push_back(negated_monomial);
+          }
+        }
+      }
+    }
+    return *this;
+  }
+
   datastructure::SmallVector<MonomialType, 16> m_monomials;
 };
 
