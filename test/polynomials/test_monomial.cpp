@@ -108,15 +108,104 @@ TEST(MonomialTest, IdxGen3D) {
   }
 }
 
-TEST(MonomialTest, ScaledMonomial) {
-  Monomial<2, std::size_t, double, true> scaled_monomial;
-  Monomial<2, std::size_t, double, false> monomial;
+TEST(MonomialTest, DerivativeNonScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {3, 2};
+  double coefficient = 5.0;
 
-  std::cout << sizeof(scaled_monomial) << std::endl;
-  std::cout << sizeof(monomial) << std::endl;
+  Monomial<Dim, std::size_t, double, false> monomial(exponents, coefficient);
+  auto derivative = monomial.derivative(0);
 
-  const auto g = monomial.gradient();
-  // TODO
+  EXPECT_EQ(derivative.evaluate(Eigen::Vector2d(2.0, 3.0)),
+            coefficient * exponents[0] * std::pow(2.0, exponents[0] - 1) *
+                std::pow(3.0, exponents[1]));
+}
+
+TEST(MonomialTest, GradientNonScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {2, 3};
+  double coefficient = 4.0;
+
+  Monomial<Dim, std::size_t, double, false> monomial(exponents, coefficient);
+  auto gradient = monomial.gradient();
+
+  for (std::size_t i = 0; i < Dim; ++i) {
+    EXPECT_EQ(gradient[i].evaluate(Eigen::Vector2d(1.0, 1.0)),
+              coefficient * exponents[i] * std::pow(1.0, exponents[i] - 1));
+  }
+}
+
+// Test for scaled monomials
+TEST(MonomialTest, DefaultConstructorScaled) {
+  constexpr std::size_t Dim = 3;
+  Monomial<Dim, std::size_t, double, true> monomial;
+  EXPECT_TRUE(monomial.empty());
+}
+
+TEST(MonomialTest, CoefficientConstructorScaled) {
+  constexpr std::size_t Dim = 3;
+  double coefficient = 3.5;
+  Monomial<Dim, std::size_t, double, true> monomial(coefficient);
+
+  EXPECT_FALSE(monomial.empty());
+  EXPECT_EQ(monomial.evaluate(Eigen::Vector3d::Zero()), coefficient);
+}
+
+TEST(MonomialTest, FullConstructorScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {1, 1};
+  double coefficient = 2.0;
+  double scaling = 0.5;
+  std::array<std::size_t, Dim> translation = {1, 1};
+
+  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
+                                                    scaling, translation);
+
+  Eigen::Vector2d point(3.0, 3.0);
+  double x0 = (point[0] - translation[0]) * scaling;
+  double x1 = (point[1] - translation[1]) * scaling;
+
+  EXPECT_EQ(monomial.evaluate(point), coefficient * x0 * x1);
+}
+
+TEST(MonomialTest, DerivativeScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {2, 1};
+  double coefficient = 5.0;
+  double scaling = 0.5;
+  std::array<std::size_t, Dim> translation = {0, 1};
+
+  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
+                                                    scaling, translation);
+  auto derivative = monomial.derivative(0);
+
+  Eigen::Vector2d point(2.0, 2.0);
+  double x0 = (point[0] - translation[0]) * scaling;
+  double x1 = (point[1] - translation[1]) * scaling;
+
+  double expected_value =
+      coefficient * exponents[0] * std::pow(x0, exponents[0] - 1) * x1;
+
+  EXPECT_EQ(derivative.evaluate(point), expected_value);
+}
+
+TEST(MonomialTest, GradientScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {2, 3};
+  double coefficient = 4.0;
+  double scaling = 1.0;
+  std::array<std::size_t, Dim> translation = {0, 0};
+
+  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
+                                                    scaling, translation);
+  auto gradient = monomial.gradient();
+
+  Eigen::Vector2d point(1.0, 1.0);
+  for (std::size_t i = 0; i < Dim; ++i) {
+    EXPECT_EQ(
+        gradient[i].evaluate(point),
+        coefficient * exponents[i] * std::pow(point[i], exponents[i] - 1));
+  }
 }
 }  // namespace monomial
 }  // namespace vulpes

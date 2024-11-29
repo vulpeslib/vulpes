@@ -25,8 +25,8 @@
 
 #include <numeric>
 
-#include "vulpes/polynomials/sparse_polynomial.hpp"
 #include "vulpes/polynomials/polynomial1d.hpp"
+#include "vulpes/polynomials/sparse_polynomial.hpp"
 
 namespace vulpes {
 namespace polynomial {
@@ -48,13 +48,13 @@ auto make_array_from_vector(const std::vector<T>& vec,
                                      std::make_index_sequence<N>{});
 }
 
-TEST(PolynomialTest, SparsePolynomial) {
+TEST(SparsePolynomial, SparsePolynomial1) {
   constexpr std::size_t dim = 3;
-  
+
   const std::size_t deg = 5;
   const std::size_t deg1 = deg + 1;
   using NdPolynomial = SparsePolynomial<dim, std::size_t, mpq_class, false>;
-  
+
   const std::size_t size_nd = vmath::pow(deg1, dim);
 
   const auto legendre = buildLegendrePolynomials<mpq_class>(deg);
@@ -86,5 +86,53 @@ TEST(PolynomialTest, SparsePolynomial) {
     }
   }
 }
+
+// TODO: both scaled and not scaled versions
+TEST(SparsePolynomial, Evaluate2D) {
+  constexpr std::size_t Dim = 2;
+  const Polynomial<double> xx({7, 1, 0});
+  const Polynomial<double> yy({2, 0, 3, 1});
+  const SparsePolynomial<Dim, std::size_t, double, false> poly({&xx, &yy});
+
+  for (const auto& pt :
+       {Eigen::Vector2d{0.1, 0.9}, Eigen::Vector2d{0.7, 0.6},
+        Eigen::Vector2d{2.1, 3.2}, Eigen::Vector2d{17., 1.2}}) {
+    EXPECT_DOUBLE_EQ(poly.evaluate(pt),
+                     xx.evaluate(pt[0]) * yy.evaluate(pt[1]));
+  }
+}
+
+TEST(SparsePolynomial, Evaluate3D) {
+  constexpr std::size_t Dim = 3;
+  const Polynomial<double> xx({7, 1, 0});
+  const Polynomial<double> yy({2, 0, 3, 1});
+  const Polynomial<double> zz({5, 2, 1});
+  const SparsePolynomial<Dim, std::size_t, double, false> poly({&xx, &yy, &zz});
+
+  for (const auto& pt :
+       {Eigen::Vector3d{0.1, 0.9, 0.2}, Eigen::Vector3d{0.7, 0.6, 1.3},
+        Eigen::Vector3d{2.1, 3.2, 4.4}, Eigen::Vector3d{17., 1.2, 5.3}}) {
+    EXPECT_DOUBLE_EQ(
+        poly.evaluate(pt),
+        xx.evaluate(pt[0]) * yy.evaluate(pt[1]) * zz.evaluate(pt[2]));
+  }
+}
+
+TEST(SparsePolynomial, Derivative) {
+  //
+}
+
+TEST(SparsePolynomial, Gradient) {
+  //
+}
+
+TEST(SparsePolynomial, SumOperator) {
+  //
+}
+
+TEST(SparsePolynomial, MultOperator) {
+  //
+}
+
 }  // namespace polynomial
 }  // namespace vulpes

@@ -490,9 +490,7 @@ class SmallVector {
   template <typename... Args>
   void emplace_back(Args&&... args) {
     if (m_size < N) {
-      // Construct in-place in static storage
-      std::construct_at(&std::get<StaticStorage>(m_storage)[m_size],
-                        std::forward<Args>(args)...);
+      std::get<StaticStorage>(m_storage)[m_size] = T{args...};
     } else {
       // Switch to dynamic storage if we haven't yet
       if (std::holds_alternative<StaticStorage>(m_storage)) {
