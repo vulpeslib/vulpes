@@ -38,7 +38,8 @@ x, y, z = symbols('x y z')
 
 # Define the polynomials
 poly1 = 2*x**2 + 3*x*y + 4*y**2 + 5*x*z + 6*y*z + 7*z**2
-poly2 = 1 + 2*x**3 + 3*x**2*y + 4*x*y**2 + 5*y**3 + 6*x**2*z + 7*y**2*z + 8*x*z**2 + 9*z**3
+poly2 = 1 + 2*x**3 + 3*x**2*y + 4*x*y**2 + 5*y**3 + 6*x**2*z + 7*y**2*z +
+8*x*z**2 + 9*z**3
 
 # Compute derivatives with respect to x, y, z
 derivatives_poly1 = {
@@ -56,10 +57,12 @@ derivatives_poly2 = {
 # Extract coefficients for each monomial in the derivatives
 def extract_coefficients(expr):
     terms = expr.as_coefficients_dict()
-    return [(key.as_ordered_terms(), float(value)) for key, value in terms.items()]
+    return [(key.as_ordered_terms(), float(value)) for key, value in
+terms.items()]
 
-coefficients_poly1 = {key: extract_coefficients(deriv) for key, deriv in derivatives_poly1.items()}
-coefficients_poly2 = {key: extract_coefficients(deriv) for key, deriv in derivatives_poly2.items()}
+coefficients_poly1 = {key: extract_coefficients(deriv) for key, deriv in
+derivatives_poly1.items()} coefficients_poly2 = {key:
+extract_coefficients(deriv) for key, deriv in derivatives_poly2.items()}
 
 # Adjusting the output format for coefficients as required.
 
@@ -77,7 +80,7 @@ def format_coefficients(coefficients):
                 if term.has(z):
                     k += term.as_coeff_exponent(z)[1]
             print(f"{i}, {j}, {k}, {coef:.1f}")
-    return 
+    return
 
 # Generate the formatted output
 print("Polynomial 1 Derivatives:")
@@ -95,7 +98,7 @@ for pt in pts:
     point = {x: pt[0], y: pt[1], z: pt[2]}
     value_poly2 = poly2.subs(point).evalf()
     print(f"({pt[0]}, {pt[1]}, {pt[2]}), {value_poly2:6.1f}")
-    
+
 format_coefficients({"prod": extract_coefficients((poly1 * poly1).expand())})
 */
 
@@ -142,7 +145,7 @@ TYPED_TEST_SUITE(Polynomial3DTest1, Polynomial3DTypes);
 TYPED_TEST_SUITE(Polynomial3DTest2, Polynomial3DTypes);
 
 TYPED_TEST(Polynomial3DTest1, DerivativeX) {
-  auto der_x = this->poly.derivative(0);
+  const auto der_x = this->poly.derivative(0);
   EXPECT_DOUBLE_EQ(der_x.coef(0, 1, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_x.coef(1, 0, 0), 4.0);
   EXPECT_DOUBLE_EQ(der_x.coef(0, 0, 1), 5.0);
@@ -154,7 +157,7 @@ TYPED_TEST(Polynomial3DTest1, DerivativeX) {
 }
 
 TYPED_TEST(Polynomial3DTest1, DerivativeY) {
-  auto der_y = this->poly.derivative(1);
+  const auto der_y = this->poly.derivative(1);
   EXPECT_DOUBLE_EQ(der_y.coef(1, 0, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_y.coef(0, 0, 1), 6.0);
   EXPECT_DOUBLE_EQ(der_y.coef(0, 1, 0), 8.0);
@@ -166,7 +169,7 @@ TYPED_TEST(Polynomial3DTest1, DerivativeY) {
 }
 
 TYPED_TEST(Polynomial3DTest1, DerivativeZ) {
-  auto der_z = this->poly.derivative(2);
+  const auto der_z = this->poly.derivative(2);
   EXPECT_DOUBLE_EQ(der_z.coef(1, 0, 0), 5.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 1, 0), 6.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 0, 1), 14.0);
@@ -178,7 +181,7 @@ TYPED_TEST(Polynomial3DTest1, DerivativeZ) {
 }
 
 TYPED_TEST(Polynomial3DTest1, Gradient) {
-  auto grad = this->poly.gradient();
+  const auto grad = this->poly.gradient();
   const auto &der_x = grad[0];
   EXPECT_DOUBLE_EQ(der_x.coef(0, 1, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_x.coef(1, 0, 0), 4.0);
@@ -194,7 +197,7 @@ TYPED_TEST(Polynomial3DTest1, Gradient) {
 }
 
 TYPED_TEST(Polynomial3DTest2, DerivativeX) {
-  auto der_x = this->poly.derivative(0);
+  const auto der_x = this->poly.derivative(0);
   EXPECT_DOUBLE_EQ(der_x.coef(0, 2, 0), 4.0);
   EXPECT_DOUBLE_EQ(der_x.coef(2, 0, 0), 6.0);
   EXPECT_DOUBLE_EQ(der_x.coef(0, 0, 2), 8.0);
@@ -206,7 +209,7 @@ TYPED_TEST(Polynomial3DTest2, DerivativeX) {
 }
 
 TYPED_TEST(Polynomial3DTest2, DerivativeY) {
-  auto der_y = this->poly.derivative(1);
+  const auto der_y = this->poly.derivative(1);
   EXPECT_DOUBLE_EQ(der_y.coef(2, 0, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_y.coef(0, 2, 0), 15.0);
   EXPECT_DOUBLE_EQ(der_y.coef(1, 1, 0), 8.0);
@@ -217,7 +220,7 @@ TYPED_TEST(Polynomial3DTest2, DerivativeY) {
 }
 
 TYPED_TEST(Polynomial3DTest2, DerivativeZ) {
-  auto der_z = this->poly.derivative(2);
+  const auto der_z = this->poly.derivative(2);
   EXPECT_DOUBLE_EQ(der_z.coef(2, 0, 0), 6.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 2, 0), 7.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 0, 2), 27.0);
@@ -225,6 +228,37 @@ TYPED_TEST(Polynomial3DTest2, DerivativeZ) {
   EXPECT_DOUBLE_EQ(der_z.coef(3, 0, 0), 0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 3, 0), 0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 0, 3), 0);
+}
+
+TEST(Polynomial3DTest3, Derivative) {
+  Polynomial3D<double, false> poly(2);
+  poly.coef(1, 1, 1) = 3;
+  const auto der_x = poly.derivative(0);
+  EXPECT_DOUBLE_EQ(der_x.coef(1, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(1, 1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(0, 1, 1), 3.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(1, 0, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(1, 0, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(0, 1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_x.coef(0, 0, 1), 0.0);
+
+  const auto der_y = poly.derivative(1);
+  EXPECT_DOUBLE_EQ(der_y.coef(1, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(1, 1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(0, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(1, 0, 1), 3.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(1, 0, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(0, 1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_y.coef(0, 0, 1), 0.0);
+
+  const auto der_z = poly.derivative(2);
+  EXPECT_DOUBLE_EQ(der_z.coef(1, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(1, 1, 0), 3.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(0, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(1, 0, 1), 0.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(1, 0, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(0, 1, 0), 0.0);
+  EXPECT_DOUBLE_EQ(der_z.coef(0, 0, 1), 0.0);
 }
 
 TYPED_TEST(Polynomial3DTest2, EvaluateAtPoint) {
@@ -250,16 +284,35 @@ TYPED_TEST(Polynomial3DTest2, EvaluateAtPoint) {
   EXPECT_DOUBLE_EQ(this->poly.evaluate({2, 3, 0}), 260.0);
 }
 
+TEST(Polynomial3DTest3, EvaluateAtPoint) {
+  Polynomial3D<double, false> poly(3);
+  poly.coef(2, 2, 1) = 3;
+  poly.coef(2, 1, 2) = 5;
+  poly.coef(1, 2, 2) = 7;
+  poly.coef(2, 2, 2) = 11;
+
+  EXPECT_DOUBLE_EQ(poly.evaluate({2, 2, 2}), 1184.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({2, 3, 0}), 0.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({3, 3, 1}), 1458.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({0, 1, 3}), 0.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({3, 2, 2}), 2496.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({3, 3, 3}), 11664.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({0, 1, 2}), 0.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({1, 3, 0}), 0.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({1, 2, 3}), 774.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({0, 3, 0}), 0.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({3, 2, 1}), 678.0);
+  EXPECT_DOUBLE_EQ(poly.evaluate({1, 3, 3}), 1674.0);
+}
+
 TYPED_TEST(Polynomial3DTest2, Cast) {
-  auto poly_int = this->poly.template to<int>();
+  const auto poly_int = this->poly.template to<int>();
   EXPECT_EQ(this->poly.evaluate({2, 3, 2}), 570);
   EXPECT_EQ(this->poly.evaluate({0, 0, 1}), 10);
   EXPECT_EQ(this->poly.evaluate({2, 2, 2}), 353);
   EXPECT_EQ(this->poly.evaluate({0, 3, 3}), 568);
   EXPECT_EQ(this->poly.evaluate({0, 2, 2}), 169);
 }
-
-// TODO: test full Q poly
 
 TYPED_TEST(Polynomial3DTest1, SumOperatorDifferentDimensions) {
   using Poly = typename TestFixture::Poly;
@@ -349,9 +402,24 @@ TYPED_TEST(Polynomial3DTest1, SubtractionOperatorDifferentDimensionsLarger) {
   EXPECT_DOUBLE_EQ(result.coef(2, 2, 0), 0);
 }
 
+TEST(Polynomial3DTest3, SubtractionOperatorDifferentDimensionsLarger) {
+  Polynomial3D<double, false> p1(2), p2(3);
+  p1.coef(1, 1, 1) = 3;
+  p2.coef(1, 1, 1) = 1;
+  p2.coef(2, 2, 2) = -5;
+  const auto result = p1 - p2;
+
+  EXPECT_DOUBLE_EQ(result.coef(2, 2, 2), 5.0);
+  EXPECT_DOUBLE_EQ(result.coef(1, 1, 1), 2.0);
+  EXPECT_DOUBLE_EQ(result.coef(0, 0, 0), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(2, 2, 1), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(2, 1, 2), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(1, 2, 2), 0.0);
+}
+
 TYPED_TEST(Polynomial3DTest1, MultiplicationOperator) {
   const auto result = this->poly * this->poly;
- 
+
   EXPECT_DOUBLE_EQ(result.coef(4, 0, 0), 4.0);
   EXPECT_DOUBLE_EQ(result.coef(0, 4, 0), 16.0);
   EXPECT_DOUBLE_EQ(result.coef(0, 0, 4), 49.0);
@@ -367,6 +435,22 @@ TYPED_TEST(Polynomial3DTest1, MultiplicationOperator) {
   EXPECT_DOUBLE_EQ(result.coef(2, 1, 1), 54.0);
   EXPECT_DOUBLE_EQ(result.coef(1, 2, 1), 76.0);
   EXPECT_DOUBLE_EQ(result.coef(1, 1, 2), 102.0);
+}
+
+TEST(Polynomial3DTest3, MultiplicationOperator) {
+  Polynomial3D<double, false> p1(2), p2(3);
+  p1.coef(1, 1, 1) = 3;
+  p2.coef(1, 1, 1) = 1;
+  p2.coef(2, 2, 2) = -5;
+  const auto result = p1 * p2;
+
+  EXPECT_DOUBLE_EQ(result.coef(1, 1, 1), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(0, 0, 0), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(2, 2, 1), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(2, 1, 2), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(1, 2, 2), 0.0);
+  EXPECT_DOUBLE_EQ(result.coef(3, 3, 3), -15);
+  EXPECT_DOUBLE_EQ(result.coef(2, 2, 2), 3.0);
 }
 
 TYPED_TEST(Polynomial3DTest2, MultiplicationScalar) {
