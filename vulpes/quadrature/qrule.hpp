@@ -104,9 +104,9 @@ QuadratureRule<V, Dim> castRule(const QuadratureRule<U, Dim>& rule_src) {
   rule_dst.nodes.reserve(rule_src.nodes.size());
   for (const auto& node : rule_src.nodes) {
     rule_dst.nodes.emplace_back();
-    rule_dst.nodes.back().weight = vmath::to<U, V>(node.weight);
+    rule_dst.nodes.back().weight = vmath::to<V>(node.weight);
     for (std::size_t d = 0; d < Dim; ++d) {
-      rule_dst.nodes.back().point[d] = vmath::to<U, V>(node.point[d]);
+      rule_dst.nodes.back().point[d] = vmath::to<V>(node.point[d]);
     }
   }
   return rule_dst;

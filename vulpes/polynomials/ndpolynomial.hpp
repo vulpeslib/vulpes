@@ -20,8 +20,23 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_HPP_
-#define VULPES_FE_FE_SPACES_HPP_
+#ifndef VULPES_POLYNOMIALS_NDPOLYNOMIAL_HPP_
+#define VULPES_POLYNOMIALS_NDPOLYNOMIAL_HPP_
 
+#include "vulpes/polynomials/polynomial1d.hpp"
+#include "vulpes/polynomials/polynomial2d.hpp"
+#include "vulpes/polynomials/polynomial3d.hpp"
 
-#endif  // VULPES_FE_FE_SPACES_HPP_
+namespace vulpes {
+namespace polynomial {
+
+template <typename T, std::size_t Dim, bool IsSpaceP = true, typename = std::enable_if_t<(Dim < 4)>>
+using NdPolynomial =
+    std::conditional_t<Dim == 1, Polynomial<T>,
+                       std::conditional_t<Dim == 2, Polynomial2D<T, IsSpaceP>,
+                                          Polynomial3D<T, IsSpaceP>>>;
+
+}  // namespace polynomial
+}  // namespace vulpes
+
+#endif  // VULPES_POLYNOMIALS_NDPOLYNOMIAL_HPP_

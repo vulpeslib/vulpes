@@ -27,6 +27,7 @@
 #include <map>
 #include <memory>
 #include <utility>
+#include <cassert>
 
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qrule.hpp"

@@ -140,7 +140,7 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
   Polynomial3D<U, IsSpaceP> to() const {
     Polynomial3D<U, IsSpaceP> result(dim());
     std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   result.data().begin(), vmath::to<T, U>);
+                   result.data().begin(), vmath::to<U, T>);
     return result;
   }
 

@@ -43,7 +43,9 @@ class SparsePolynomial
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
   SparsePolynomial() = default;
-  SparsePolynomial(const CoefType& coef) : m_monomials({MonomialType{coef}}) {};
+  explicit SparsePolynomial(const CoefType& coef)
+      : m_monomials({MonomialType{coef}}) {};
+  explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {};
 
   SparsePolynomial(
       const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
@@ -143,6 +145,13 @@ class SparsePolynomial
     return *this;
   }
 
+  SparsePolynomial& operator*=(const CoefType& scalar) {
+    for (auto& monomial : m_monomials) {
+      monomial.m_coefficient *= scalar;
+    }
+    return *this;
+  }
+
   friend std::ostream& operator<<(std::ostream& os,
                                   const SparsePolynomial& polynomial) {
     os << "SparsePolynomial {\n";
@@ -151,6 +160,15 @@ class SparsePolynomial
     }
     os << "}";
     return os;
+  }
+
+  // WARNING: very expensive
+  friend bool operator==(const SparsePolynomial& lhs,
+                         const SparsePolynomial& rhs) {
+    return std::set<MonomialType>{lhs.m_monomials.begin(),
+                                  lhs.m_monomials.end()} ==
+           std::set<MonomialType>{rhs.m_monomials.begin(),
+                                  rhs.m_monomials.end()};
   }
 
  protected:

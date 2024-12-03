@@ -20,9 +20,9 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_HPP_
-#define VULPES_FE_FE_SPACES_HPP_
+#ifndef VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_
+#define VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_
 
 #include "vulpes/fe/fe_space.hpp"
 
-#endif  // VULPES_FE_FE_SPACES_HPP_
+#endif  // VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_

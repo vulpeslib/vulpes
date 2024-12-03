@@ -23,6 +23,8 @@
 #ifndef VULPES_FE_FE_SPACE_HPP_
 #define VULPES_FE_FE_SPACE_HPP_
 
+#include <gmpxx.h>
+
 #include <cstddef>
 #include <vector>
 
@@ -208,12 +210,15 @@ class FeSpaceBase {
       m_num_dofs = DofPolicy::computeNumDofs(order);
       m_dofs_for_subdim_entity = DofPolicy::buildDofSubdimEntity(order);
     }
+    if constexpr (std::is_same_v<FloatType, mpf_class>) {
+      mpf_set_default_prec(256);
+    }
   }
 
   template <typename Polynomial>
-  const polynomial::PolynomialBase<FloatType, Dim, Polynomial>& getBasisFunc(
-      std::size_t index) const {
-    return self()->getBasisFunc(index);
+  const std::vector<polynomial::PolynomialBase<FloatType, Dim, Polynomial>>&
+  getBasis() const {
+    return self()->getBasis();
   }
 
   // constraint on cell shape (simplex, tensor, general)
@@ -258,6 +263,8 @@ class FeSpaceBase {
 //////////////////////////////////////////////////////////////////////////////
 
 namespace internal {
+using real_t = mpf_class;
+
 inline double conditionNumber(const Eigen::MatrixXd& A) {
   Eigen::JacobiSVD<Eigen::MatrixXd> svd(A);
   const auto& singularValues = svd.singularValues();
@@ -299,7 +306,7 @@ Eigen::Matrix<FloatType, -1, -1> computeInverse(
   }
 }
 
-template <typename FloatType, std::size_t Dim>
+template <std::size_t Dim, typename FloatType>
 Eigen::Matrix<FloatType, -1, -1> computeLagrangianPolyCoef(
     const std::vector<Point<FloatType, Dim>>& points) {
   const auto V = buildVandermonde<FloatType, Dim>(points);
@@ -307,117 +314,6 @@ Eigen::Matrix<FloatType, -1, -1> computeLagrangianPolyCoef(
 }
 
 }  // namespace internal
-
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceCQ
-//     : public FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>>::FeSpaceBase;
-
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[0] = 1;
-//     for (std::size_t d = 1; d < Dim + 1; ++d) {
-//       ndofs[d] = ndofs[d - 1] * (order - 1);
-//     }
-//     return ndofs;
-//   }
-//   static std::size_t computeNumDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static std::size_t computeNumGeoDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static constexpr bool dofsInteractionDistance() { return false; };
-// };
-
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceCP
-//     : public FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceCQ<Dim, FloatType>>::FeSpaceBase;
-
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[0] = 1;
-//     for (std::size_t d = 1; d < Dim + 1; ++d) {
-//       ndofs[d] = ndofs[d - 1] * (order - 1) / d;
-//     }
-//     return ndofs;
-//   }
-//   static std::size_t computeNumDofs(std::size_t order) {
-//     std::size_t res = 1;
-//     for (std::size_t d = 1; d < Dim + 1; ++d) {
-//       res *= (order + 1) / d;
-//     }
-//     return res;
-//   }
-//   static std::size_t computeNumGeoDofs(std::size_t order) {
-//     return FeSpaceCQ<Dim, FloatType>::computeNumDofs(order);
-//   }
-//   static constexpr bool dofsInteractionDistance() { return false; };
-// };
-
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceDQ
-//     : public FeSpaceBase<Dim, FloatType, FeSpaceDQ<Dim, FloatType>> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceDQ<Dim, FloatType>>::FeSpaceBase;
-
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[Dim] = vmath::upow(order + 1, Dim);
-//     return ndofs;
-//   }
-//   static std::size_t computeNumDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static std::size_t computeNumGeoDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static constexpr bool dofsInteractionDistance() { return true; };
-// };
-
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceDModal
-//     : public FeSpaceBase<Dim, FloatType, FeSpaceDModal<Dim, FloatType>> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceDModal<Dim,
-//   FloatType>>::FeSpaceBase;
-
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[Dim] = vmath::upow(order + 1, Dim);
-//     return ndofs;
-//   }
-//   static std::size_t computeNumDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static std::size_t computeNumGeoDofs(std::size_t order) {
-//     return vmath::upow(order + 1, Dim);
-//   }
-//   static constexpr bool dofsInteractionDistance() { return true; };
-// };
-
-// template <std::size_t Dim, typename FloatType>
-// class FeSpaceVem : FeSpaceBase<Dim, FloatType, FeSpaceVem> {
-//  public:
-//   using FeSpaceBase<Dim, FloatType, FeSpaceVem>::FeSpaceBase;
-
-//   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-//       std::size_t order) {
-//     std::array<std::size_t, Dim + 1> ndofs;
-//     ndofs[0] = 1;
-//     for (std::size_t d = 1; d < Dim + 1; ++d) {
-//       ndofs[d] = ndofs[d - 1] * (order - 1);
-//     }
-//     return ndofs;
-//   }
-// };
 
 }  // namespace fe
 }  // namespace vulpes

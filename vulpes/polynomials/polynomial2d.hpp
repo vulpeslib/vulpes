@@ -126,7 +126,7 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
   Polynomial2D<U, IsSpaceP> to() const {
     Polynomial2D<U, IsSpaceP> result(dim());
     std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   result.data().begin(), vmath::to<T, U>);
+                   result.data().begin(), vmath::to<U, T>);
     return result;
   }
 

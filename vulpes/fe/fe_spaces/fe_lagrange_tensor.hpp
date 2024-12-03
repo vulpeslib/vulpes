@@ -20,9 +20,87 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_HPP_
-#define VULPES_FE_FE_SPACES_HPP_
+#ifndef VULPES_FE_FE_SPACES_FE_LAGRANGE_TENSOR_HPP_
+#define VULPES_FE_FE_SPACES_FE_LAGRANGE_TENSOR_HPP_
 
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 
-#endif  // VULPES_FE_FE_SPACES_HPP_
+namespace vulpes {
+namespace fe {
+
+template <std::size_t Dim, typename DofPolicy, typename Poly1DPolicy>
+class FeSpaceLagrangeQ
+    : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                         FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>> {
+ public:
+  using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim, false>;
+  FeSpaceLagrangeQ(std::size_t order)
+      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                    FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>>(order) {
+    const auto nodes_1d = Poly1DPolicy::computeNodes(order + 1);
+    const auto coef_1d = internal::computeLagrangianPolyCoef<1>(nodes_1d);
+    const auto size = order + 1;
+    const auto size_nd = vmath::pow(size, Dim);
+    m_nodes.resize(size_nd);
+    // loop on each basis function, that is each element of the cartesian
+    // product of 1d polynomials
+    for (std::size_t i = 0; i < size_nd; ++i) {
+      // this is like writing `i` in radix
+      std::size_t idx = i;
+      m_polys.emplace_back(size);
+      std::fill(m_polys.back().data().begin(), m_polys.back().data().end(), 1);
+      for (std::size_t d = 0; d < Dim; ++d) {
+        const auto flat_idx_d = idx % size;
+        const auto node_d = nodes_1d[flat_idx_d][0];
+        idx /= size;
+        // loop on each coef of the nd-polynomial
+        for (std::size_t j = 0; j < size_nd; ++j) {
+          std::array<std::size_t, Dim> idxs2;
+          std::size_t idx2 = j;
+          for (std::size_t d2 = 0; d2 < Dim; ++d2) {
+            idxs2[d2] = idx2 % size;
+            idx2 /= size;
+          }
+          // multiply by the 1d coef
+          std::apply(
+              [&](auto... args) {
+                m_polys.back().coef(args...) *= coef_1d(flat_idx_d, idxs2[d]);
+              },
+              idxs2);
+        }
+        m_nodes[i][d] = node_d;
+      }
+    }
+  }
+
+  const auto& getNodes() const { return m_nodes; }
+  const auto& getBasis() const { return m_polys; }
+
+ protected:
+  std::vector<Polynomial> m_polys;
+  std::vector<Point<internal::real_t, Dim>> m_nodes;
+};
+
+template <std::size_t Dim>
+using FeSpaceLagrangeCQ = FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceCQ<Dim>,
+                                           internal::LagrangianNodesPolicy<1>>;
+
+template <std::size_t Dim>
+using FeSpaceLagrangeDQ = FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceDQ<Dim>,
+                                           internal::LagrangianNodesPolicy<1>>;
+
+template <std::size_t Dim>
+using FeSpaceSpectralCQ =
+    FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceCQ<Dim>,
+                     internal::WarpAndBlendNodesPolicy<1>>;
+
+template <std::size_t Dim>
+using FeSpaceSpectralDQ =
+    FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceDQ<Dim>,
+                     internal::WarpAndBlendNodesPolicy<1>>;
+
+}  // namespace fe
+}  // namespace vulpes
+
+#endif  // VULPES_FE_FE_SPACES_FE_LAGRANGE_TENSOR_HPP_

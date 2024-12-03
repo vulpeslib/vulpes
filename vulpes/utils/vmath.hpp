@@ -293,7 +293,7 @@ inline std::size_t precision(const T& instance) {
  * arithmetic types, it uses `static_cast<V>(src)`. For conversions involving
  * GMP types, it uses the appropriate GMP constructors or methods.
  */
-template <typename U, typename V,
+template <typename V, typename U,
           typename = std::enable_if_t<is_pseudoaritmetic<U>::value &&
                                       is_pseudoaritmetic<V>::value>>
 inline V to(const U& src) {

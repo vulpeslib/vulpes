@@ -76,13 +76,13 @@ TEST(VMathTest, PrecisionTest) {
 }
 
 TEST(VMathTest, CastTest) {
-  const float float_x = to<double, float>(1.0);
+  const float float_x = to<float, double>(1.0);
   EXPECT_EQ(float_x, 1.0F);
-  const std::size_t sizet_x = to<double, std::size_t>(1.9);
+  const std::size_t sizet_x = to<std::size_t, double>(1.9);
   EXPECT_EQ(sizet_x, 1UL);
-  const mpf_class mpf_x = to<double, mpf_class>(1.0);
+  const mpf_class mpf_x = to<mpf_class, double>(1.0);
   EXPECT_EQ(mpf_x, mpf_class(1.0));
-  const double double_x = to<mpf_class, double>(mpf_class(1.0));
+  const double double_x = to<double, mpf_class>(mpf_class(1.0));
   EXPECT_EQ(double_x, 1.0);
 }
 }  // namespace vmath

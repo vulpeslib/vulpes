@@ -23,13 +23,12 @@
 #ifndef VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
 #define VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
 
+#include <Eigen/Dense>
 #include <cstddef>
 #include <ostream>
 #include <vector>
 
 #include "vulpes/utils/vmath.hpp"
-
-#include<Eigen/Dense>
 
 namespace vulpes {
 namespace polynomial {
@@ -37,7 +36,9 @@ namespace polynomial {
 template <typename T, std::size_t Dim, typename Polynomial>
 class PolynomialBase {
  public:
-  T evaluate(const Eigen::Vector<T, Dim>& x) const { return self()->evaluate(x); }
+  T evaluate(const Eigen::Vector<T, Dim>& x) const {
+    return self()->evaluate(x);
+  }
   T integrate(T* monomials) const { return self()->integrate(monomials); }
   Eigen::Vector<Polynomial, Dim> gradient() const { return self()->gradient(); }
   Polynomial derivative(std::size_t component) const {

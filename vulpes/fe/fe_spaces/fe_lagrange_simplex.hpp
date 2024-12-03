@@ -20,64 +20,160 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_HPP_
-#define VULPES_FE_FE_SPACES_HPP_
+#ifndef VULPES_FE_FE_SPACES_FE_LAGRANGE_SIMPLEX_HPP_
+#define VULPES_FE_FE_SPACES_FE_LAGRANGE_SIMPLEX_HPP_
 
 #include <cstddef>
 
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/polynomials/ndpolynomial.hpp"
+#include "vulpes/quadrature/gauss.hpp"
 
 namespace vulpes {
 namespace fe {
 
-using real_t = mpf_class;
-
+// Defined the nodes policy
+// - Equispaced for lagrangian
+// - Warp&Blend for spectral:
+//     See: Warburton, Tim. "An explicit construction of interpolation nodes on
+//     the simplex." Journal of engineering mathematics 56 (2006): 247-262.
 namespace internal {
+
 template <std::size_t Dim>
-std::vector<Point<mpq_class, Dim>> computeLinspace(std::size_t n_pts) {
-  const auto n_pts1 = mpq_class(n_pts - 1);
-  std::vector<Point<mpq_class, Dim>> linspace;
-  for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
-    Point<mpq_class, Dim> pt;
-    std::size_t idx = j;
-    std::size_t idx_sum = 0;
-    for (std::size_t d = 0; d < Dim; ++d) {
-      const auto idx_d = idx % n_pts;
-      idx_sum += idx_d;
-      pt[d] = mpq_class(idx_d) / n_pts1;
-      idx /= n_pts;
+struct LagrangianNodesPolicy {
+  using real_t = mpq_class;
+  static std::vector<Point<real_t, Dim>> computeNodes(std::size_t n_pts) {
+    const auto n_pts1 = real_t(n_pts - 1);
+    std::vector<Point<real_t, Dim>> linspace;
+    for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
+      Point<real_t, Dim> pt;
+      std::size_t idx = j;
+      std::size_t idx_sum = 0;
+      for (std::size_t d = 0; d < Dim; ++d) {
+        const auto idx_d = idx % n_pts;
+        idx_sum += idx_d;
+        pt[d] = real_t(idx_d) / n_pts1;
+        idx /= n_pts;
+      }
+      if (idx_sum > (n_pts - 1)) {
+        continue;
+      }
+      linspace.push_back(pt);
     }
-    if (idx_sum > (n_pts - 1)) {
-      continue;
-    }
-    linspace.push_back(pt);
+    return linspace;
   }
-  return linspace;
-}
+};
+
+// following code is heavily inspired from https://github.com/tcew/nodal-dg
+Eigen::VectorXd gaussLobattoRoots(std::size_t N);
+Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n);
+Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout);
+std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
+    std::size_t N, double alpha, const Eigen::VectorXd& L1,
+    const Eigen::VectorXd& L2, const Eigen::VectorXd& L3);
+std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N);
+Eigen::Vector3d normalize(const Eigen::Vector3d& v);
+Eigen::MatrixXd equinNodes3D(std::size_t N);
+Eigen::Matrix3Xd nodes3D(std::size_t p);
+
+template <std::size_t Dim>
+struct WarpAndBlendNodesPolicy {
+  using real_t = mpf_class;
+  static std::vector<Point<real_t, Dim>> computeNodes(std::size_t n_pts) {
+    // we are upcasting the precision because we are taking this approximate
+    // nodes as exact. Indeed, the nodes univocally define the Lagrangian basis,
+    // thus, we take them as our ground truth even if (potentially) a better
+    // basis with smaller Lebesque constant could be found (by optimizing alpha)
+    std::vector<Point<real_t, Dim>> nodes;
+    if constexpr (Dim == 1) {
+      const auto qrule_gl = qrule::gmpGaussLobattoQuadrature(n_pts, 256);
+      for (std::size_t i = 0; i < n_pts; ++i) {
+        nodes.emplace_back(qrule_gl.nodes[n_pts - i - 1].point[0]);
+      }
+    } else if constexpr (Dim == 2) {
+      const auto nodes_d = nodes2D(n_pts - 1);
+      assert(nodes_d.first.size() == nodes_d.second.size());
+      for (int64_t i = 0; i < nodes_d.first.size(); ++i) {
+        nodes.emplace_back(nodes_d.first(i), nodes_d.second(i));
+      }
+    } else if constexpr (Dim == 3) {
+      const auto nodes_d = nodes3D(n_pts - 1);
+      for (int64_t i = 0; i < nodes_d.cols(); ++i) {
+        nodes.push_back(nodes_d.col(i).template cast<real_t>());
+      }
+    } else {
+      static_assert(Dim * 0 &&
+                    "WarpAndBlendNodesPolicy not implemented for this Dim.");
+    }
+    return nodes;
+  }
+};
 }  // namespace internal
 
-template <std::size_t Dim, typename DofPolicy>
-class FeSpaceLagrangeP : public FeSpaceBase<Dim, real_t, DofPolicy,
-                                            FeSpaceLagrangeP<Dim, DofPolicy>> {
+template <std::size_t Dim, typename DofPolicy, typename NodePolicy>
+class FeSpaceLagrangeP
+    : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                         FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>> {
  public:
+  using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim>;
   FeSpaceLagrangeP(std::size_t order)
-      : FeSpaceBase<Dim, real_t, DofPolicy, FeSpaceLagrangeP<Dim, DofPolicy>>(
-            order) {
-    const auto linspace = internal::computeLinspace<Dim>(order + 1);
-    const auto coef = internal::computeLagrangianPolyCoef<mpq_class, Dim>(linspace);
+      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                    FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>>(order) {
+    const auto nodes = NodePolicy::computeNodes(order + 1);
+    const auto coef = internal::computeLagrangianPolyCoef<Dim>(nodes);
+    m_polys.reserve(coef.cols());
+    for (int64_t basis_id = 0; basis_id < coef.cols(); ++basis_id) {
+      // create a new polynomial with rows coefficients
+      m_polys.emplace_back(coef.rows());
+      for (int64_t mono_id = 0; mono_id < coef.rows(); ++mono_id) {
+        // get the exponents of the current monomial
+        const std::array<std::size_t, Dim> exps =
+            monomial::getMonomial<Dim, std::size_t>(mono_id);
+        // set the coefficient of the polynomial (dimension indipendent)
+        std::apply(
+            [&](auto... args) {
+              m_polys.back().coef(args...) =
+                  vmath::to<internal::real_t>(coef(mono_id, basis_id));
+            },
+            exps);
+      }
+    }
+
+    // save nodes
+    for (const auto& pt : nodes) {
+      m_nodes.push_back(pt.template cast<internal::real_t>());
+    }
   }
 
+  const auto& getNodes() const { return m_nodes; }
+  const auto& getBasis() const { return m_polys; }
+
  protected:
-  std::vector<Eigen::Matrix<real_t, -1, -1>> m_polys;
+  std::vector<Polynomial> m_polys;
+  std::vector<Point<internal::real_t, Dim>> m_nodes;
 };
 
 template <std::size_t Dim>
-using FeSpaceLagrangeCP = FeSpaceLagrangeP<Dim, DofPolicyFeSpaceCP<Dim>>;
+using FeSpaceLagrangeCP =
+    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceCP<Dim>,
+                     internal::LagrangianNodesPolicy<Dim>>;
 
 template <std::size_t Dim>
-using FeSpaceLagrangeDP = FeSpaceLagrangeP<Dim, DofPolicyFeSpaceDP<Dim>>;
+using FeSpaceLagrangeDP =
+    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceDP<Dim>,
+                     internal::LagrangianNodesPolicy<Dim>>;
+
+template <std::size_t Dim>
+using FeSpaceSpectralCP =
+    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceCP<Dim>,
+                     internal::WarpAndBlendNodesPolicy<Dim>>;
+
+template <std::size_t Dim>
+using FeSpaceSpectralDP =
+    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceDP<Dim>,
+                     internal::WarpAndBlendNodesPolicy<Dim>>;
 
 }  // namespace fe
 }  // namespace vulpes
 
-#endif  // VULPES_FE_FE_SPACES_HPP_
+#endif  // VULPES_FE_FE_SPACES_FE_LAGRANGE_SIMPLEX_HPP_

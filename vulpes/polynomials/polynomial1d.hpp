@@ -42,33 +42,16 @@ namespace polynomial {
  */
 template <typename T>
 class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
- private:
-  /**
-   * @brief Vector storing the coefficients of the polynomial.
-   */
-  std::vector<T> m_coefficients;
-
-  /**
-   * @brief Removes leading zeros from the coefficients vector.
-   *
-   * This function trims the polynomial by removing any leading zeros from the
-   * coefficients vector, ensuring the polynomial's degree is correctly
-   * represented.
-   */
-  void trim() {
-    while (m_coefficients.size() > 1 && m_coefficients.back() == T(0)) {
-      m_coefficients.pop_back();
-    }
-    if (m_coefficients.size() == 0) {
-      m_coefficients.push_back(T(0));
-    }
-  }
-
  public:
   /**
    * @brief Default constructor. Constructs a polynomial with a zero term
    */
   explicit Polynomial() : m_coefficients{0} {}
+
+  /**
+   * @brief Constructor. Constructs a polynomial with a given size
+   */
+  explicit Polynomial(std::size_t size) : m_coefficients(size) {}
 
   /**
    * @brief Constructs a polynomial with the given coefficients.
@@ -79,6 +62,9 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
   explicit Polynomial(const std::vector<T>& coeffs) : m_coefficients(coeffs) {
     trim();
   }
+
+  auto& data() { return m_coefficients; }
+  const auto& data() const { return m_coefficients; }
 
   /**
    * @brief Returns the degree of the polynomial.
@@ -98,9 +84,25 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
    * @brief Accesses the coefficient of the x^i term.
    *
    * @param i The index of the coefficient to access.
-   * @return The coefficient of the x^i term
+   * @return The const reference to coefficient of the x^i term
    */
-  const T &operator[](std::size_t i) const { return m_coefficients[i]; }
+  const T& operator[](std::size_t i) const { return m_coefficients[i]; }
+
+  /**
+   * @brief Accesses the coefficient of the x^i term.
+   *
+   * @param i The index of the coefficient to access.
+   * @return The const reference to coefficient of the x^i term
+   */
+  const T& coef(std::size_t i) const { return m_coefficients[i]; }
+
+  /**
+   * @brief Accesses the coefficient of the x^i term.
+   *
+   * @param i The index of the coefficient to access.
+   * @return The reference to coefficient of the x^i term
+   */
+  T& coef(std::size_t i) { return m_coefficients[i]; }
 
   /**
    * @brief Computes the derivative of the polynomial.
@@ -229,9 +231,7 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
     return result;
   }
 
-  T evaluate(const Eigen::Vector<T, 1>& x) {
-    return evaluate(x[0]);
-  }
+  T evaluate(const Eigen::Vector<T, 1>& x) const { return evaluate(x[0]); }
 
   /**
    * @brief Substitutes another polynomial into the current polynomial.
@@ -262,7 +262,7 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
   Polynomial<U> to() const {
     std::vector<U> new_coefficients;
     for (const auto& coef : m_coefficients) {
-      new_coefficients.push_back(vmath::to<T, U>(coef));
+      new_coefficients.push_back(vmath::to<U>(coef));
     }
     return Polynomial<U>(new_coefficients);
   }
@@ -487,6 +487,28 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
       }
     }
     return os;
+  }
+
+ protected:
+  /**
+   * @brief Vector storing the coefficients of the polynomial.
+   */
+  std::vector<T> m_coefficients;
+
+  /**
+   * @brief Removes leading zeros from the coefficients vector.
+   *
+   * This function trims the polynomial by removing any leading zeros from the
+   * coefficients vector, ensuring the polynomial's degree is correctly
+   * represented.
+   */
+  void trim() {
+    while (m_coefficients.size() > 1 && m_coefficients.back() == T(0)) {
+      m_coefficients.pop_back();
+    }
+    if (m_coefficients.size() == 0) {
+      m_coefficients.push_back(T(0));
+    }
   }
 };
 

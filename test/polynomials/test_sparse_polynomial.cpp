@@ -31,63 +31,28 @@
 namespace vulpes {
 namespace polynomial {
 
-template <typename T, std::size_t... Indexes>
-auto make_array_from_vector_impl(
-    const std::vector<T>& vec,
-    const std::array<std::size_t, sizeof...(Indexes)>& indices,
-    std::index_sequence<Indexes...>) {
-  return std::array<const T*, sizeof...(Indexes)>{&vec[indices[Indexes]]...};
+// TODO: test scaled version
+
+TEST(SparsePolynomial, CartesianConstructor) {
+  constexpr std::size_t Dim = 2;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  using Mono = monomial::Monomial<Dim, std::size_t, double, false>;
+
+  const Polynomial<double> xx({5, 3, 1});
+  const Polynomial<double> yy({11, 7});
+  const SparsePoly poly({&xx, &yy});
+
+  SparsePoly polyr;
+  polyr += SparsePoly(Mono{{2, 1}, 7});
+  polyr += SparsePoly(Mono{{2, 0}, 11});
+  polyr += SparsePoly(Mono{{1, 1}, 21});
+  polyr += SparsePoly(Mono{{1, 0}, 33});
+  polyr += SparsePoly(Mono{{0, 1}, 35});
+  polyr += SparsePoly(Mono{{0, 0}, 55});
+
+  EXPECT_EQ(poly, polyr);
 }
 
-// Main function to generate the array
-template <typename T, std::size_t N>
-auto make_array_from_vector(const std::vector<T>& vec,
-                            const std::array<std::size_t, N>& indices) {
-  // Use an index sequence to expand the indices array
-  return make_array_from_vector_impl(vec, indices,
-                                     std::make_index_sequence<N>{});
-}
-
-TEST(SparsePolynomial, SparsePolynomial1) {
-  constexpr std::size_t dim = 3;
-
-  const std::size_t deg = 5;
-  const std::size_t deg1 = deg + 1;
-  using NdPolynomial = SparsePolynomial<dim, std::size_t, mpq_class, false>;
-
-  const std::size_t size_nd = vmath::pow(deg1, dim);
-
-  const auto legendre = buildLegendrePolynomials<mpq_class>(deg);
-  std::vector<NdPolynomial> basis_funcs;
-
-  // loop on each element of the cartesian product of 1d polynomials
-  for (std::size_t i = 0; i < size_nd; ++i) {
-    // get the list of indices, this is like writing `i` in radix `deg1`
-    std::array<std::size_t, dim> idxs;
-    std::size_t idx = i;
-    for (std::size_t d = 0; d < dim; ++d) {
-      idxs[d] = idx % deg1;
-      idx /= deg1;
-    }
-
-    // if the product belongs to \mathbb{P}^deg
-    if (std::accumulate(idxs.begin(), idxs.end(), 0ULL) < deg1) {
-      // add the cartesian product of elements indicated by `idxs`
-      basis_funcs.emplace_back(
-          make_array_from_vector<Polynomial<mpq_class>, dim>(legendre, idxs));
-    }
-  }
-
-  for (std::size_t i = 0; i < basis_funcs.size(); ++i) {
-    for (std::size_t j = 0; j < basis_funcs.size(); ++j) {
-      const NdPolynomial phiiphij = basis_funcs[i] * basis_funcs[j];
-      std::cout << "phiiphij: " << i << " " << j << std::endl;
-      std::cout << phiiphij << std::endl;
-    }
-  }
-}
-
-// TODO: both scaled and not scaled versions
 TEST(SparsePolynomial, Evaluate2D) {
   constexpr std::size_t Dim = 2;
   const Polynomial<double> xx({7, 1, 0});
@@ -119,19 +84,64 @@ TEST(SparsePolynomial, Evaluate3D) {
 }
 
 TEST(SparsePolynomial, Derivative) {
-  //
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> xx({7, 1, 0});
+  const Polynomial<double> yy({2, 0, 3, 1});
+  const Polynomial<double> zz({5, 2, 1});
+  const Polynomial<double> dxx = xx.derivative();
+  const Polynomial<double> dyy = yy.derivative();
+  const Polynomial<double> dzz = zz.derivative();
+  const SparsePoly poly({&xx, &yy, &zz});
+  const SparsePoly poly_dx({&dxx, &yy, &zz});
+  const SparsePoly poly_dy({&xx, &dyy, &zz});
+  const SparsePoly poly_dz({&xx, &yy, &dzz});
+  EXPECT_EQ(poly.derivative(0), poly_dx);
+  EXPECT_EQ(poly.derivative(1), poly_dy);
+  EXPECT_EQ(poly.derivative(2), poly_dz);
 }
 
 TEST(SparsePolynomial, Gradient) {
-  //
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> xx({7, 1, 0});
+  const Polynomial<double> yy({2, 0, 3, 1});
+  const Polynomial<double> zz({5, 2, 1});
+  const SparsePoly poly({&xx, &yy, &zz});
+  EXPECT_EQ(poly.derivative(0), poly.gradient()[0]);
+  EXPECT_EQ(poly.derivative(1), poly.gradient()[1]);
+  EXPECT_EQ(poly.derivative(2), poly.gradient()[2]);
 }
 
 TEST(SparsePolynomial, SumOperator) {
-  //
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> xx1({0, 13, 7, 1, 0});
+  const Polynomial<double> xx2({19, 2, 0, 3, 1});
+  const Polynomial<double> xxr = xx1 + xx2;
+  const Polynomial<double> one({1});
+  const SparsePoly poly1({&xx1, &one, &one});
+  const SparsePoly poly2({&xx2, &one, &one});
+  const SparsePoly polyr({&xxr, &one, &one});
+  EXPECT_EQ(poly1 + poly2, polyr);
 }
 
 TEST(SparsePolynomial, MultOperator) {
-  //
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> xx1({7, 1, 0});
+  const Polynomial<double> yy1({2, 0, 3, 1});
+  const Polynomial<double> zz1({5, 2, 1});
+  const Polynomial<double> xx2({11, 7, 1, 0});
+  const Polynomial<double> yy2({2, 13, 1});
+  const Polynomial<double> zz2({5, 2, 1, 7, 4});
+  const auto xxr = xx1 * xx2;
+  const auto yyr = yy1 * yy2;
+  const auto zzr = zz1 * zz2;
+  const SparsePoly poly1({&xx1, &yy1, &zz1});
+  const SparsePoly poly2({&xx2, &yy2, &zz2});
+  const SparsePoly polyr({&xxr, &yyr, &zzr});
+  EXPECT_EQ(polyr, poly1 * poly2);
 }
 
 }  // namespace polynomial

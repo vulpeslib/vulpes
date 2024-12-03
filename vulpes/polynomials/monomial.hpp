@@ -183,7 +183,7 @@ class Monomial
     }
   }
 
-  constexpr Monomial(const CoefType& coeff) : m_coefficient(coeff) {
+  explicit constexpr Monomial(const CoefType& coeff) : m_coefficient(coeff) {
     m_exponent.fill(0);
     if constexpr (IsScaled) {
       this->m_scaling = 1;
@@ -278,6 +278,42 @@ class Monomial
 
     os << ")";
     return os;
+  }
+
+  friend constexpr bool operator==(const Monomial& lhs, const Monomial& rhs) {
+    if constexpr (IsScaled) {
+      return lhs.m_coefficient == rhs.m_coefficient &&
+             lhs.m_exponent == rhs.m_exponent &&
+             lhs.m_scaling == rhs.m_scaling &&
+             lhs.m_translation == rhs.m_translation;
+    } else {
+      return lhs.m_coefficient == rhs.m_coefficient &&
+             lhs.m_exponent == rhs.m_exponent;
+    }
+  }
+
+  friend constexpr bool operator<(const Monomial& lhs, const Monomial& rhs) {
+    // Compare exponents lexicographically
+    if (lhs.m_exponent != rhs.m_exponent) {
+      return lhs.m_exponent < rhs.m_exponent;
+    }
+
+    // Compare coefficients
+    if (lhs.m_coefficient != rhs.m_coefficient) {
+      return lhs.m_coefficient < rhs.m_coefficient;
+    }
+
+    if constexpr (IsScaled) {
+      // Compare scaling factors
+      if (lhs.m_scaling != rhs.m_scaling) {
+        return lhs.m_scaling < rhs.m_scaling;
+      }
+
+      // Compare translation factors lexicographically
+      return lhs.m_translation < rhs.m_translation;
+    }
+
+    return false;
   }
 
  protected:
