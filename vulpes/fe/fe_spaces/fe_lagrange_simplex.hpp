@@ -92,9 +92,13 @@ struct WarpAndBlendNodesPolicy {
       }
     } else if constexpr (Dim == 2) {
       const auto nodes_d = nodes2D(n_pts - 1);
+      std::cout << nodes_d.first << std::endl;
+      std::cout << nodes_d.second << std::endl;
+
       assert(nodes_d.first.size() == nodes_d.second.size());
       for (int64_t i = 0; i < nodes_d.first.size(); ++i) {
-        nodes.emplace_back(nodes_d.first(i), nodes_d.second(i));
+        nodes.push_back(Point<real_t, Dim>{real_t(nodes_d.first(i)),
+                                           real_t(nodes_d.second(i))});
       }
     } else if constexpr (Dim == 3) {
       const auto nodes_d = nodes3D(n_pts - 1);

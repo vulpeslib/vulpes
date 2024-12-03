@@ -27,8 +27,8 @@
 
 #include <Eigen/Dense>
 
-#include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"
+#include "vulpes/quadrature/gauss.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -76,10 +76,16 @@ Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout) {
   for (std::size_t i = 0; i <= N; ++i) {
     Pmat.row(i) = evalLegendre(rout, i);
   }
+
+  std::cout << Veq << std::endl;
+  std::cout << Pmat << std::endl;
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
   Eigen::MatrixXd Lmat = Veq.transpose().partialPivLu().solve(Pmat);
 #pragma GCC diagnostic pop
+
+  std::cout << Lmat << std::endl;
 
   Eigen::VectorXd warp = Lmat.transpose() * (LGLr - req);
   Eigen::VectorXd zerof = (rout.array().abs() < 1.0 - 1e-10).cast<double>();

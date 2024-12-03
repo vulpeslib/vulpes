@@ -39,27 +39,21 @@ namespace vulpes {
 
 namespace fe {
 
-template <int N>
-struct IntWrapper {
-  inline static constexpr auto value = N;
-};
-
 // Test fixture for typed tests
 template <typename DimWrapper>
 class FeSpaceLagrangeCP_Test : public ::testing::Test {};
 
-using Dimensions =
-    ::testing::Types<IntWrapper<1>, IntWrapper<2>, IntWrapper<3>>;
+using Dimensions = ::testing::Types<FeSpaceLagrangeCP<1>, FeSpaceSpectralCQ<1>,
+                                    FeSpaceLagrangeCP<2>, FeSpaceLagrangeCP<3>>;
 TYPED_TEST_SUITE(FeSpaceLagrangeCP_Test, Dimensions);
 
 TYPED_TEST(FeSpaceLagrangeCP_Test, CheckBasisIsInterpolatory) {
-  constexpr std::size_t Dim = TypeParam::value;
-  constexpr std::size_t max_k = 16 - (Dim - 1) * 4;
+  using FeSpace = TypeParam;
+  constexpr std::size_t dim = FeSpace::dim;
+  constexpr std::size_t max_k = 16 - (dim - 1) * 4;
 
   for (std::size_t k = 1; k < max_k; ++k) {
-    FeSpaceLagrangeCP<Dim> fe_space(k);
-    std::cout << fe_space.getNodes().size() << std::endl;
-
+    FeSpace fe_space(k);
     for (std::size_t i = 0; i < k; ++i) {
       for (std::size_t j = 0; j < k; ++j) {
         const auto& node = fe_space.getNodes()[i];
@@ -81,21 +75,21 @@ TEST(FeSpaceSpectralCP, CheckLikeMatlab) {
   FeSpaceSpectralCP<1> fe_space1(3);
   FeSpaceSpectralCP<2> fe_space2(3);
   FeSpaceSpectralCP<3> fe_space3(3);
-  //TODO
+  // TODO
 }
 
 TEST(FeSpaceLagrangeCQ, CheckInterpolatory) {
   FeSpaceSpectralCQ<1> fe_space1(3);
   FeSpaceSpectralCQ<2> fe_space2(3);
   FeSpaceSpectralCQ<3> fe_space3(3);
-  //TODO
+  // TODO
 }
 
 TEST(FeSpaceModal, CheckLikeMatlab) {
   FeSpaceModalLegendreDQ<1> fe_space1(3);
   FeSpaceModalLegendreDQ<2> fe_space2(3);
   FeSpaceModalLegendreDQ<3> fe_space3(3);
-  //TODO
+  // TODO
 }
 
 }  // namespace fe
