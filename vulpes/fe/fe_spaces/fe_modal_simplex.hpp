@@ -20,8 +20,8 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
-#define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
+#ifndef VULPES_FE_FE_SPACES_FE_MODAL_SIMPLEX_HPP_
+#define VULPES_FE_FE_SPACES_FE_MODAL_SIMPLEX_HPP_
 
 #include <Eigen/Dense>
 
@@ -35,41 +35,49 @@ namespace fe {
 namespace internal {
 
 template <typename T>
-T jacobiP(const T &x, std::size_t alpha, std::size_t beta, std::size_t N) {
-  const auto n = x.size();
-
-  const T gamma0 = vmath::pow(T(2.0), alpha + beta + 1) / T(alpha + beta + 1) *
-                   vmath::gamma(alpha + 1) * vmath::gamma(beta + 1) /
-                   vmath::gamma(alpha + beta + 1);
-
+inline T jacobiP(const T &x, std::size_t alpha, std::size_t beta,
+                 std::size_t N) {
+  const std::size_t alpha_1 = alpha + 1;
+  const std::size_t beta_1 = beta + 1;
+  const std::size_t alpha_beta_1 = alpha_1 + beta;
+  const T alpha_beta_1_T = T(alpha_beta_1);
+  //
+  const T gamma0 = T(vmath::pow(2, alpha_beta_1)) / alpha_beta_1_T *
+                   T(vmath::gamma(alpha_1) * vmath::gamma(beta_1)) /
+                   vmath::gamma(alpha_beta_1);
   T jacobi_old_old = 1.0 / vmath::sqrt(gamma0);
-
   if (N == 0) {
     return jacobi_old_old;
   }
 
-  const T gamma1 = T(alpha + 1) * T(beta + 1) / T(alpha + beta + 3) * gamma0;
-  T jacobi_old = (T(alpha + beta + 2) * x / 2.0 + T(alpha - beta) / 2.0) /
-                 vmath::sqrt(gamma1);
-
+  const T alpha_1_beta_1_T = T(alpha_1 * beta_1);
+  const T alpha_beta_2_T = T(alpha_beta_1 + 1);
+  const T alpha_beta_3_T = T(alpha_beta_1 + 2);
+  const T _2 = T(2);
+  //
+  const T gamma1 = alpha_1_beta_1_T / alpha_beta_3_T * gamma0;
+  T jacobi_old =
+      (alpha_beta_2_T * x / 2 + (T(alpha) - T(beta)) / 2) / vmath::sqrt(gamma1);
   if (N == 1) {
     return jacobi_old;
   }
 
-  T aold = 2.0 / T(2 + alpha + beta) *
-           vmath::sqrt(T(T(alpha + 1) * T(beta + 1) / T(alpha + beta + 3)));
+  T aold = _2 / alpha_beta_2_T * vmath::sqrt(alpha_1_beta_1_T / alpha_beta_3_T);
   T jacobi;
   for (std::size_t i = 0; i < N - 1; ++i) {
-    const T h1 = 2 * (i + 1) + alpha + beta;
-    const T anew =
-        T(2.0) / T(h1 + 2.0) *
-        vmath::sqrt(T((i + 2) * (i + 2 + alpha + beta) * (i + 2 + alpha) *
-                      (i + 2 + beta) / T((h1 + 1.0) * (h1 + 3.0))));
-    const T bnew = -T(alpha * alpha - beta * beta) / T(h1 * (h1 + 2));
-    jacobi = (x - bnew) * jacobi_old - aold * jacobi_old_old;
-    jacobi /= anew;
+    const std::size_t h1 = 2 * (i + 1) + alpha + beta;
+    const T h1_2_T = T(h1 + 2);
+    const T anew = _2 / h1_2_T *
+                   vmath::sqrt(T((i + 2) * (i + 2 + alpha + beta) *
+                                 (i + 2 + alpha) * (i + 2 + beta)) /
+                               T(h1 + 1) / T(h1 + 3));
+    const T bnew = -(T(alpha * alpha) - T(beta * beta)) / T(h1) / h1_2_T;
 
+    jacobi = (1 / anew) * (-aold * jacobi_old_old + (x - bnew) * jacobi_old);
     aold = anew;
+
+    jacobi_old_old = jacobi_old;
+    jacobi_old = jacobi;
   }
 
   return jacobi;
@@ -86,12 +94,12 @@ T simplex2DP(const Eigen::Vector<T, 2> &ab,
 template <typename T>
 T simplex3DP(const Eigen::Vector<T, 3> &abc,
              const std::array<std::size_t, 3> &ijk) {
-  const T h1 = jacobiP(a, 0, 0, ij[0]);
-  const T h2 = jacobiP(b, 2 * ij[0] + 1, 0, ij[1]);
-  const T h3 = jacobiP(c, 2 * (ij[0] + ij[1]) + 2, 0, ij[2]);
+  const T h1 = jacobiP(abc[0], 0, 0, ijk[0]);
+  const T h2 = jacobiP(abc[1], 2 * ijk[0] + 1, 0, ijk[1]);
+  const T h3 = jacobiP(abc[2], 2 * (ijk[0] + ijk[1]) + 2, 0, ijk[2]);
   return T(2) * vmath::sqrt(T(2.0)) * h1 * h2 *
-         T(vmath::pow(T(1 - abc[1]), ij[0])) * h3 *
-         vmath::pow(T(1 - abc[2]), ij[0] + ij[1]);
+         T(vmath::pow(T(1 - abc[1]), ijk[0])) * h3 *
+         vmath::pow(T(1 - abc[2]), ijk[0] + ijk[1]);
 }
 
 template <typename T>
@@ -112,7 +120,7 @@ inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3> &rst) {
 }
 
 template <typename T, std::size_t Dim>
-Eigen::Vector<T, Dim> evalSimplex(const Eigen::Vector<T, 3> &x, std::size_t n) {
+T evalSimplex(const Eigen::Vector<T, Dim> &x, std::size_t n) {
   if constexpr (Dim == 1) {
     return jacobiP(x[0], n) * vmath::sqrt(T(2.0 / T(2 * n + 1)));
   } else if constexpr (Dim == 2) {
@@ -146,10 +154,10 @@ Eigen::Vector<T, -1> interpolateFunctionAtNodes(
   }
 
   if constexpr (std::is_same_v<T, double>) {
-    const auto cond = internal::conditionNumber(V);
+    const auto cond = internal::conditionNumber(vandermonde);
     std::cout << "cond est: " << cond << std::endl;
     // check FullPivHouseholderQR
-    Eigen::ColPivHouseholderQR<decltype(vandermonde)> qr_decomp(matrix);
+    Eigen::ColPivHouseholderQR<decltype(vandermonde)> qr_decomp(vandermonde);
     Eigen::Vector<T, -1> coef = qr_decomp.solve(evals);
     Eigen::Vector<T, -1> res = vandermonde * coef - evals;
     std::cout << "residual: " << res.norm() << std::endl;
@@ -168,4 +176,4 @@ Eigen::Vector<T, -1> interpolateFunctionAtNodes(
 }  // namespace fe
 }  // namespace vulpes
 
-#endif  // VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
+#endif  // VULPES_FE_FE_SPACES_FE_MODAL_SIMPLEX_HPP_
