@@ -45,7 +45,7 @@ TEST(PolynomialTest, PolynomialInteger) {
   EXPECT_EQ(prod, ex_prod);
   EXPECT_EQ(p1.derivative(), ex_der);
   EXPECT_EQ(p1.derivative().derivative().derivative(), Polynomial<int>{});
-  EXPECT_EQ(Polynomial<int>({0}), Polynomial<int>{});
+  EXPECT_EQ(Polynomial<int>(std::vector<int>{0}), Polynomial<int>{});
 }
 
 TEST(PolynomialTest, PolynomialRational) {
@@ -54,7 +54,7 @@ TEST(PolynomialTest, PolynomialRational) {
   const Polynomial<mpq_class> div = p1 / p2;
   const Polynomial<mpq_class> mod = p1 % p2;
   const Polynomial<mpq_class> ex_div({-2, 2});
-  const Polynomial<mpq_class> ex_mod({5});
+  const Polynomial<mpq_class> ex_mod(std::vector<mpq_class>{5});
   const Polynomial<mpq_class> ex_primitive({0, 3, 0, mpq_class(2, 3)});
 
   EXPECT_EQ(div, ex_div);
@@ -63,7 +63,7 @@ TEST(PolynomialTest, PolynomialRational) {
 }
 
 TEST(PolynomialTest, PolynomialLegendre) {
-  const Polynomial<mpq_class> p0({1});
+  const Polynomial<mpq_class> p0(std::vector<mpq_class>{1});
   const Polynomial<mpq_class> p1({0, 1});
   const Polynomial<mpq_class> p2({mpq_class(-1, 2), 0, mpq_class(3, 2)});
   const Polynomial<mpq_class> p3({0, mpq_class(-3, 2), 0, mpq_class(5, 2)});

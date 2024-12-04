@@ -72,14 +72,18 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
     std::size_t N, double alpha, const Eigen::VectorXd& L1,
     const Eigen::VectorXd& L2, const Eigen::VectorXd& L3);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N);
+std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
+    const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy);
 Eigen::Vector3d normalize(const Eigen::Vector3d& v);
 Eigen::MatrixXd equinNodes3D(std::size_t N);
 Eigen::Matrix3Xd nodes3D(std::size_t p);
+Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz);
 
 template <std::size_t Dim>
 struct WarpAndBlendNodesPolicy {
   using real_t = mpf_class;
   static std::vector<Point<real_t, Dim>> computeNodes(std::size_t n_pts) {
+    constexpr double k_tol = 2 * std::numeric_limits<double>::epsilon();
     // we are upcasting the precision because we are taking this approximate
     // nodes as exact. Indeed, the nodes univocally define the Lagrangian basis,
     // thus, we take them as our ground truth even if (potentially) a better
@@ -91,19 +95,35 @@ struct WarpAndBlendNodesPolicy {
         nodes.emplace_back(qrule_gl.nodes[n_pts - i - 1].point[0]);
       }
     } else if constexpr (Dim == 2) {
-      const auto nodes_d = nodes2D(n_pts - 1);
-      std::cout << nodes_d.first << std::endl;
-      std::cout << nodes_d.second << std::endl;
-
+      const auto nodes_d = xy2rs(nodes2D(n_pts - 1));
       assert(nodes_d.first.size() == nodes_d.second.size());
       for (int64_t i = 0; i < nodes_d.first.size(); ++i) {
-        nodes.push_back(Point<real_t, Dim>{real_t(nodes_d.first(i)),
-                                           real_t(nodes_d.second(i))});
+        real_t x = nodes_d.first(i);
+        real_t y = nodes_d.second(i);
+        // clip to border
+        if (x < k_tol) {
+          x = 0.0;
+        }
+        if (y < k_tol) {
+          y = 0.0;
+        }
+        if (x + y > 1.0 - k_tol) {
+          x /= (x + y);
+          y /= (x + y);
+        }
+        nodes.push_back(Point<real_t, Dim>{x, y});
       }
     } else if constexpr (Dim == 3) {
-      const auto nodes_d = nodes3D(n_pts - 1);
+      const auto nodes_d = xyz2rst(nodes3D(n_pts - 1));
       for (int64_t i = 0; i < nodes_d.cols(); ++i) {
-        nodes.push_back(nodes_d.col(i).template cast<real_t>());
+        // clip to border
+        const Point<real_t, Dim> node = nodes_d.col(i).template cast<real_t>();
+        Point<real_t, Dim> clipped_node = node.unaryExpr(
+            [](const real_t& v) { return v < k_tol ? real_t(0.0) : v; });
+        if (clipped_node.sum() > 1.0 - k_tol) {
+          clipped_node = clipped_node.array() / clipped_node.sum();
+        }
+        nodes.push_back(clipped_node);
       }
     } else {
       static_assert(Dim * 0 &&

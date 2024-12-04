@@ -42,36 +42,35 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
     using Polynomial1D = polynomial::Polynomial<internal::real_t>;
 
     const auto size = order + 1;
-    const auto size_nd = vmath::pow(size, Dim);
+    const auto n_basis_func = vmath::binomial(order + Dim, Dim);
+    assert((Dim == 1 && n_basis_func == size) ||
+           (Dim == 2 && n_basis_func == size * (size + 1) / 2) ||
+           (Dim == 3 && n_basis_func == size * (size + 1) * (size + 2) / 6));
 
-    const auto legendre_q = polynomial::buildLegendrePolynomials<mpq_class>(order);
+    const auto legendre_q =
+        polynomial::buildLegendrePolynomials<mpq_class>(order);
     // pass from exact representation to approximate one
     std::vector<Polynomial1D> legendre(legendre_q.size());
-    std::transform(legendre_q.begin(), legendre_q.end(), legendre.begin(),
-                   [](const auto& p) { return p.template to<internal::real_t>(); });
+    std::transform(
+        legendre_q.begin(), legendre_q.end(), legendre.begin(),
+        [](const auto& p) { return p.template to<internal::real_t>(); });
 
-    // loop on each element of the cartesian product of 1d polynomials
-    for (std::size_t i = 0; i < size_nd; ++i) {
-      // get the list of indices, this is like writing `i` in radix `desizeg1`
-      std::array<std::size_t, Dim> idxs;
-      std::size_t idx = i;
+    // loop on each element of the cartesian product of 1D polynomials
+    // such that the sum of the 1D degrees is smaller than size
+    for (std::size_t i = 0; i < n_basis_func; ++i) {
+      const std::array<std::size_t, Dim> cart_idx =
+          monomial::getMonomial<Dim, std::size_t>(i);
+      std::array<const Polynomial1D*, Dim> comps_1d;
+      // `1.0 / vmath::pow(2.0, Dim)` has exact double representation
+      internal::real_t normalization = 1.0 / vmath::pow(2.0, Dim);
       for (std::size_t d = 0; d < Dim; ++d) {
-        idxs[d] = idx % size;
-        idx /= size;
+        comps_1d[d] = &legendre[cart_idx[d]];
+        normalization *= internal::real_t(2 * cart_idx[d] + 1);
       }
-      // if the product belongs to \mathbb{P}^deg
-      if (std::accumulate(idxs.begin(), idxs.end(), 0ULL) < size) {
-        std::array<const Polynomial1D*, Dim> comps_1d;
-        // this should have exact double representation
-        internal::real_t normalization = 1.0 / vmath::pow(2.0, Dim);
-        for (std::size_t d = 0; d < Dim; ++d) {
-          comps_1d[d] = &legendre[idxs[d]];
-          normalization *= internal::real_t(2 * idxs[d] + 1);
-        }
-        // add the cartesian product of elements indicated by `idxs`
-        m_polys.emplace_back(comps_1d);
-        m_polys.back() *= internal::real_t(::sqrt(normalization));
-      }
+      // add the cartesian product of elements indicated by
+      // the cartesian index `cart_idx`
+      m_polys.emplace_back(comps_1d);
+      m_polys.back() *= internal::real_t(::sqrt(normalization));
     }
   }
 

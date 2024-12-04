@@ -532,7 +532,8 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
 template <typename T>
 std::vector<Polynomial<T>> buildLegendrePolynomials(std::size_t deg) {
   std::vector<Polynomial<T>> legendre_polynomials;
-  legendre_polynomials.push_back(Polynomial<T>({1}));
+  const Polynomial<T> one(std::vector<T>{1});
+  legendre_polynomials.push_back(one);
   if (deg == 0) {
     return legendre_polynomials;
   }

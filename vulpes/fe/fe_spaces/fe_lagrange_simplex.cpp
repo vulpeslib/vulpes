@@ -45,6 +45,8 @@ Eigen::VectorXd gaussLobattoRoots(std::size_t N) {
 }
 
 Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n) {
+  // WARNING: static variable with non-static storage
+  // TODO: evaluate if keep static
   static std::vector<polynomial::Polynomial<mpf_class>> legendre_polys;
   if (n >= legendre_polys.size()) {
     const auto legendre_polys_mpq =
@@ -77,15 +79,10 @@ Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout) {
     Pmat.row(i) = evalLegendre(rout, i);
   }
 
-  std::cout << Veq << std::endl;
-  std::cout << Pmat << std::endl;
-
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
   Eigen::MatrixXd Lmat = Veq.transpose().partialPivLu().solve(Pmat);
 #pragma GCC diagnostic pop
-
-  std::cout << Lmat << std::endl;
 
   Eigen::VectorXd warp = Lmat.transpose() * (LGLr - req);
   Eigen::VectorXd zerof = (rout.array().abs() < 1.0 - 1e-10).cast<double>();
@@ -146,6 +143,18 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N) {
   Eigen::VectorXd y = (-L2 - L3 + 2.0 * L1) / std::sqrt(3.0);
   const auto [dx, dy] = computeWarpAndBlend(N, alpha, L1, L2, L3);
   return {x + dx, y + dy};
+}
+
+std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
+    const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy) {
+  const auto& [x, y] = xy;
+  const Eigen::VectorXd L1 = ((std::sqrt(3.0) * y).array() + 1.0) / 3.0;
+  const Eigen::VectorXd L2 =
+      ((-3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
+  const Eigen::VectorXd L3 =
+      ((3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
+  return {(-L2 + L3 - L1).array() * 0.5 + 0.5,
+          (-L2 - L3 + L1).array() * 0.5 + 0.5};
 }
 
 Eigen::Vector3d normalize(const Eigen::Vector3d& v) { return v / v.norm(); }
@@ -240,6 +249,39 @@ Eigen::Matrix3Xd nodes3D(std::size_t p) {
   XYZ += shift;
 
   return XYZ.transpose();
+}
+
+Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
+  // Code to compute the static tranformation matrix
+  // *************************************************************************
+  // Define the vertices of the equilateral tetrahedron
+  // Eigen::Vector<mpf_class, 3> v1(-1, -1 / ::sqrt(mpf_class(3)),
+  //                                -1 / ::sqrt(mpf_class(6)));
+  // Eigen::Vector<mpf_class, 3> v2(1, -1 / ::sqrt(mpf_class(3)),
+  //                                -1 / ::sqrt(mpf_class(6)));
+  // Eigen::Vector<mpf_class, 3> v3(0, 2 / ::sqrt(mpf_class(3)),
+  //                                -1 / ::sqrt(mpf_class(6)));
+  // Eigen::Vector<mpf_class, 3> v4(0, 0, 3 / ::sqrt(mpf_class(6)));
+  // Calculate the rst to xyz transfromation matrix A
+  // Eigen::Matrix<mpf_class, 3, 3> transform;
+  // transform.col(0) = 0.5 * (v2 - v1);
+  // transform.col(1) = 0.5 * (v3 - v1);
+  // transform.col(2) = 0.5 * (v4 - v1);
+  // Eigen::Matrix<mpf_class, 3, 3> inv_transform = transform.inverse();
+  // *************************************************************************
+  const static Eigen::Vector3d v1(-1., -1 / std::sqrt(3), -1 / std::sqrt(6));
+  const static Eigen::Vector3d v2(1, -1 / std::sqrt(3), -1 / std::sqrt(6));
+  const static Eigen::Vector3d v3(0, 2 / std::sqrt(3), -1 / std::sqrt(6));
+  const static Eigen::Vector3d v4(0, 0, 3 / std::sqrt(6));
+  const static Eigen::Vector3d v0 = 0.5 * (v2 + v3 + v4 - v1).array();
+  static Eigen::Matrix3d s_inv_transform =
+      (Eigen::Matrix3d() << 1.00000000000000000e+00, -5.77350269189625765e-01,
+       -4.08248290463863016e-01, 0.00000000000000000e+00,
+       1.15470053837925153e+00, -4.08248290463863016e-01,
+       0.00000000000000000e+00, 0.00000000000000000e+00,
+       1.22474487139158905e+00)
+          .finished();
+  return (s_inv_transform * (xyz.colwise() - v0)).array() * 0.5 + 0.5;
 }
 
 }  // namespace internal

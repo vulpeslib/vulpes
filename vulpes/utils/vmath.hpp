@@ -186,6 +186,26 @@ inline T abs(const T& value) {
   }
 }
 
+template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
+inline T sqrt(const T& value) {
+  if constexpr (std::is_arithmetic_v<T>) {
+    return std::sqrt(value);
+  } else {
+    return ::sqrt(value);
+  }
+}
+
+template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
+inline T gamma(const T& value) {
+  if constexpr (std::is_integral_v<T>) {
+    return factorial(value - 1);
+  } else if constexpr (std::is_arithmetic_v<T>) {
+    return std::tgamma(value);
+  } else {
+    return ::gamma(value);
+  }
+}
+
 /**
  * @brief Returns the value of pi.
  *

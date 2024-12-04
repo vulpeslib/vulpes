@@ -51,23 +51,24 @@ class FeSpaceLagrangeQ
       m_polys.emplace_back(size);
       std::fill(m_polys.back().data().begin(), m_polys.back().data().end(), 1);
       for (std::size_t d = 0; d < Dim; ++d) {
-        const auto flat_idx_d = idx % size;
-        const auto node_d = nodes_1d[flat_idx_d][0];
+        const auto basis_id_cart_d = idx % size;
+        const auto node_d = nodes_1d[basis_id_cart_d][0];
         idx /= size;
         // loop on each coef of the nd-polynomial
         for (std::size_t j = 0; j < size_nd; ++j) {
-          std::array<std::size_t, Dim> idxs2;
-          std::size_t idx2 = j;
+          std::array<std::size_t, Dim> coef_id_cart;
+          std::size_t coef_id = j;
           for (std::size_t d2 = 0; d2 < Dim; ++d2) {
-            idxs2[d2] = idx2 % size;
-            idx2 /= size;
+            coef_id_cart[d2] = coef_id % size;
+            coef_id /= size;
           }
           // multiply by the 1d coef
           std::apply(
               [&](auto... args) {
-                m_polys.back().coef(args...) *= coef_1d(flat_idx_d, idxs2[d]);
+                m_polys.back().coef(args...) *=
+                    coef_1d(coef_id_cart[d], basis_id_cart_d);
               },
-              idxs2);
+              coef_id_cart);
         }
         m_nodes[i][d] = node_d;
       }
