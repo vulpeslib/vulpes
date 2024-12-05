@@ -11,11 +11,6 @@
 - unit tests
 
 # codice
-
-- polynomials nD, n > 1 (serve per VEM monomials e QFree impl for DG)
-  - funzioni per gestire polinomi (es. derivate, divergenze, ...) a livello di coefficienti
-  - horner's method per valutazione veloce (estensione 2D/3D?)
-
 - gestione dell'elemento e della mesh
   - gestione di tag su mesh
   - fare mesh di domini eterogenei o multifisica -> mettere flag sugli elementi e bordo
@@ -37,7 +32,7 @@
 
 
 
-- monomial tests
-- sparse polynomial tests
+- scaled monomial tests
+- scaled sparse polynomial tests
 
 - instanziare tutte le classe template con argomenti sensati

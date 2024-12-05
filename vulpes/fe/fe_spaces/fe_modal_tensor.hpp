@@ -41,11 +41,10 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
                     FeSpaceModalQ<Dim, DofPolicy>>(order) {
     using Polynomial1D = polynomial::Polynomial<internal::real_t>;
 
-    const auto size = order + 1;
     const auto n_basis_func = vmath::binomial(order + Dim, Dim);
-    assert((Dim == 1 && n_basis_func == size) ||
-           (Dim == 2 && n_basis_func == size * (size + 1) / 2) ||
-           (Dim == 3 && n_basis_func == size * (size + 1) * (size + 2) / 6));
+    assert((Dim == 1 && n_basis_func == (order + 1)) ||
+           (Dim == 2 && n_basis_func == (order + 1) * (order + 2) / 2) ||
+           (Dim == 3 && n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
 
     const auto legendre_q =
         polynomial::buildLegendrePolynomials<mpq_class>(order);
