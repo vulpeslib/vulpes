@@ -27,19 +27,34 @@
 namespace vulpes {
 namespace qrule {
 
-TEST(QRuleTest, QuadratureLibrary) {
-  const auto rule1 =
-      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLegendre, 2);
-  const auto rule2 =
-      QuadratureLibrary<1>::getRule(QuadratureElemType::TensorLobatto, 2);
-  const auto rule3 =
-      QuadratureLibrary<2>::getRule(QuadratureElemType::TensorLegendre, 2);
+TEST(QRuleTest, QuadratureLibraryDouble) {
+  const auto rule1 = QuadratureLibrary<1, double>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
+  const auto rule2 = QuadratureLibrary<1, double>::getRule(
+      QuadratureElemType::TensorLobatto, 2);
+  const auto rule3 = QuadratureLibrary<2, double>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
   const auto rule4 =
-      QuadratureLibrary<2>::getRule(QuadratureElemType::Simplex, 2);
-  const auto rule5 =
-      QuadratureLibrary<3>::getRule(QuadratureElemType::TensorLegendre, 2);
+      QuadratureLibrary<2, double>::getRule(QuadratureElemType::Simplex, 2);
+  const auto rule5 = QuadratureLibrary<3, double>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
   const auto rule6 =
-      QuadratureLibrary<3>::getRule(QuadratureElemType::Simplex, 2);
+      QuadratureLibrary<3, double>::getRule(QuadratureElemType::Simplex, 2);
+}
+
+TEST(QRuleTest, QuadratureLibraryGMP) {
+  const auto rule1 = QuadratureLibrary<1, mpf_class>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
+  const auto rule2 = QuadratureLibrary<1, mpf_class>::getRule(
+      QuadratureElemType::TensorLobatto, 2);
+  const auto rule3 = QuadratureLibrary<2, mpf_class>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
+  const auto rule4 =
+      QuadratureLibrary<2, mpf_class>::getRule(QuadratureElemType::Simplex, 2);
+  const auto rule5 = QuadratureLibrary<3, mpf_class>::getRule(
+      QuadratureElemType::TensorLegendre, 2);
+  const auto rule6 =
+      QuadratureLibrary<3, mpf_class>::getRule(QuadratureElemType::Simplex, 2);
 }
 
 }  // namespace qrule

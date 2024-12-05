@@ -81,7 +81,7 @@ TEST(GeometryTest, Triangulation) {
       std::cout << i << " " << j << " | " << area_ints(i, j);
       // tesselation integral
       {
-        const auto qrule = qrule::QuadratureLibrary<2>::getRule(
+        const auto qrule = qrule::QuadratureLibrary<2, double>::getRule(
             qrule::QuadratureElemType::Simplex, max_deg + 1);
         double integral = 0.0;
 
@@ -107,7 +107,7 @@ TEST(GeometryTest, Triangulation) {
       }
       // sukumar integration
       {
-        const auto qrule = qrule::QuadratureLibrary<2>::getRule(
+        const auto qrule = qrule::QuadratureLibrary<2, double>::getRule(
             qrule::QuadratureElemType::TensorLegendre, max_deg / 2 + 1);
         double integral = 0.0;
         const auto n_vtxs = cell.vtxs.cols();
@@ -188,9 +188,9 @@ TEST(GeometryTest, Tetrahedralize) {
   const auto [vol_ints, _] =
       qfree::integrateMonomialsQuadratureFree3D<true, false>(cell, max_deg);
 
-  const auto qrule_tet = qrule::QuadratureLibrary<3>::getRule(
+  const auto qrule_tet = qrule::QuadratureLibrary<3, double>::getRule(
       qrule::QuadratureElemType::Simplex, max_deg + 1);
-  const auto qrule_gauss = qrule::QuadratureLibrary<3>::getRule(
+  const auto qrule_gauss = qrule::QuadratureLibrary<3, double>::getRule(
       qrule::QuadratureElemType::TensorLegendre, max_deg / 2 + 2);
 
   for (int32_t i = 0; i < max_deg; ++i) {

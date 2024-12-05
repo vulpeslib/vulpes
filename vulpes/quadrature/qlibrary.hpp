@@ -23,11 +23,11 @@
 #ifndef VULPES_QUADRATURE_QLIBRARY_HPP_
 #define VULPES_QUADRATURE_QLIBRARY_HPP_
 
+#include <cassert>
 #include <cstddef>
 #include <map>
 #include <memory>
 #include <utility>
-#include <cassert>
 
 #include "vulpes/quadrature/gauss.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -55,11 +55,11 @@ enum QuadratureElemType {
  *
  * @tparam Dim The spatial dimension of the quadrature rules (1, 2, or 3).
  */
-template <std::size_t Dim>
+template <std::size_t Dim, typename FloatType>
 class QuadratureLibrary {
  public:
   /// @brief Floating-point type used for quadrature computations.
-  using float_t = double;
+  using float_t = FloatType;
   /// @brief Type alias for a quadrature rule in the given dimension.
   using QRule = QuadratureRule<float_t, Dim>;
   /// @brief Type alias for a shared pointer to a quadrature rule.
@@ -98,9 +98,10 @@ class QuadratureLibrary {
   static QRuleRef makeRule(QuadratureElemType elem_type, std::size_t order);
 };
 
-template <std::size_t Dim>
-QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::getRule(
-    QuadratureElemType elem_type, std::size_t order) {
+template <std::size_t Dim, typename FloatType>
+QuadratureLibrary<Dim, FloatType>::QRuleRef
+QuadratureLibrary<Dim, FloatType>::getRule(QuadratureElemType elem_type,
+                                           std::size_t order) {
   // rule storage
   static std::map<QuadratureKey, QRuleRef> s_quadrature_library;
   // lazy build of the rules
@@ -110,19 +111,21 @@ QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::getRule(
     if (it != s_quadrature_library.cend()) {
       return it->second;
     } else {
-      const QRuleRef rule = QuadratureLibrary<Dim>::makeRule(elem_type, order);
+      const QRuleRef rule =
+          QuadratureLibrary<Dim, FloatType>::makeRule(elem_type, order);
       s_quadrature_library[key] = rule;
       return rule;
     }
   } else {
-    static_assert(
-        Dim * 0, "Not implemented quadrature rules for Dim > 3 or Dim == 0");
+    static_assert(Dim * 0,
+                  "Not implemented quadrature rules for Dim > 3 or Dim == 0");
   }
 };
 
-template <std::size_t Dim>
-QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::makeRule(
-    QuadratureElemType elem_type, std::size_t order) {
+template <std::size_t Dim, typename FloatType>
+QuadratureLibrary<Dim, FloatType>::QRuleRef
+QuadratureLibrary<Dim, FloatType>::makeRule(QuadratureElemType elem_type,
+                                            std::size_t order) {
   QuadratureRule<mpf_class, Dim> qrule_mpf;
   switch (elem_type) {
     case TensorLegendre: {
@@ -170,7 +173,7 @@ QuadratureLibrary<Dim>::QRuleRef QuadratureLibrary<Dim>::makeRule(
   }
   // rescale in [0, 1]
   for (auto& pt : qrule_mpf.nodes) {
-    pt.weight /= float_t(1 << Dim);
+    pt.weight /= (1 << Dim);
     for (std::size_t d = 0; d < Dim; ++d) {
       pt.point[d] = pt.point[d] * 0.5 + 0.5;
     }

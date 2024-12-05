@@ -251,6 +251,8 @@ class FeSpaceBase {
     return DofPolicy::dofsInteractionDistance();
   };
 
+  constexpr std::size_t order() const { return m_order; }
+
  protected:
   FeSpace* self() { return static_cast<FeSpace*>(this); }
   const FeSpace* self() const { return static_cast<const FeSpace*>(this); }

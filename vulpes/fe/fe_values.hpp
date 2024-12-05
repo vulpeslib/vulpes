@@ -27,9 +27,18 @@
 #include <cstddef>
 
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/quadrature/qrule.hpp"
 
 namespace vulpes {
 namespace fe {
+
+enum UpdateFlags {
+  UpdateDefault = 0ULL,
+  UpdateValues = 1ULL,
+  UpdateGradients = (1ULL << 1ULL),
+  UpdateHessians = (1ULL << 2ULL),
+};
 
 template <std::size_t Dim>
 class FeValues {
@@ -43,13 +52,23 @@ class FeValues {
     return std::get<ShapeKindVal>(m_shapes);
   }
 
-  // void reinit(const Cell<Dim> &cell, expression) {
-  //   constexpr auto flag = expression.computeUpdateFlags();
-  //   // compute jacobian and stuff
-  // }
+  template <typename FloatType, typename DofPolicy, typename FeSpace>
+  void evalOnReferenceFrame(
+      const FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace> &fe_space,
+      const qrule::QuadratureRule<FloatType, Dim> &qrule) {
+    // TODO
+  }
+
+  // TODO: index type should be template parameter
+  void reinit(const geometry::Cell<Dim, real_t, int64_t> &cell,
+              UpdateFlags flag) {
+    // constexpr auto flag = expression.computeUpdateFlags();
+    // compute jacobian and stuff
+    // TODO
+  }
 
  protected:
-  std::tuple<FeValuesScalar, FeValuesGrad> m_shapes;
+  const std::tuple<FeValuesScalar, FeValuesGrad> m_shapes;
 };
 }  // namespace fe
 }  // namespace vulpes

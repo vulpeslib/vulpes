@@ -27,9 +27,11 @@
 namespace vulpes {
 namespace qrule {
 
-template class QuadratureLibrary<1>;
-template class QuadratureLibrary<2>;
-template class QuadratureLibrary<3>;
-
+template class QuadratureLibrary<1, double>;
+template class QuadratureLibrary<2, double>;
+template class QuadratureLibrary<3, double>;
+template class QuadratureLibrary<1, mpf_class>;
+template class QuadratureLibrary<2, mpf_class>;
+template class QuadratureLibrary<3, mpf_class>;
 }  // namespace qrule
 }  // namespace vulpes

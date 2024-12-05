@@ -40,32 +40,21 @@ constexpr const char num2str[][3] = {"00", "01", "02", "03", "04", "05",
 
 //////////////////////////////////////////////////////////////////////////////
 
-enum UpdateFlags {
-  UpdateDefault = 0ULL,
-  UpdateValues = 1ULL,
-  UpdateGradients = (1ULL << 1ULL),
-  UpdateHessians = (1ULL << 2ULL),
-
-};
-
-//////////////////////////////////////////////////////////////////////////////
-
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:
   static constexpr bool is_leaf = false;
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
-    return static_cast<FeExpression const &>(*this).evaluate(i, j, q);
+    return self().evaluate(i, j, q);
   }
   constexpr UpdateFlags computeUpdateFlags() const {
-    return static_cast<FeExpression const &>(*this).computeUpdateFlags();
+    return self().computeUpdateFlags();
   }
-  constexpr std::size_t strlen() const {
-    return static_cast<FeExpression const &>(*this).strlen();
-  }
+  constexpr std::size_t computeOrder() const { return self().computeOrder(); }
+  constexpr std::size_t strlen() const { return self().strlen(); }
   constexpr void strbuild(char *buffer) const {
-    return static_cast<FeExpression const &>(*this).strbuild(buffer);
+    return self().strbuild(buffer);
   }
   const std::string &str() {
     if (m_str.length() == 0) {
@@ -76,6 +65,10 @@ class FeExpressionBase {
   }
 
  protected:
+  FeExpression &self() { return static_cast<FeExpression const &>(*this); }
+  const FeExpression &self() const {
+    return static_cast<FeExpression &>(*this);
+  }
   std::string m_str;
 };
 
@@ -123,6 +116,7 @@ class FeExpressionFunc
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateValues; }
+  constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
     if constexpr (IsTest) {
@@ -147,12 +141,14 @@ class FeExpressionFunc
 
 template <typename DofPolicy, typename FeSpace>
 using TrialFunction = FeExpressionFunc<
-    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
+    FeSpace::dim,
+    FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
     false>;
 
 template <typename DofPolicy, typename FeSpace>
 using TestFunction = FeExpressionFunc<
-    FeSpace::dim, FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
+    FeSpace::dim,
+    FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
     true>;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -172,6 +168,7 @@ class FeExpressionGradFunc
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateGradients; }
+  constexpr std::size_t computeOrder() const { return m_w.computeOrder() - 1; }
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
     // WARNING
@@ -220,7 +217,10 @@ class FeExpressionInner
   }
 
   constexpr UpdateFlags computeUpdateFlags() const {
-    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();
+    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  }
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
   }
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
