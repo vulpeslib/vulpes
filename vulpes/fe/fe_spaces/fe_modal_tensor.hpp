@@ -44,7 +44,8 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
     const auto n_basis_func = vmath::binomial(order + Dim, Dim);
     assert((Dim == 1 && n_basis_func == (order + 1)) ||
            (Dim == 2 && n_basis_func == (order + 1) * (order + 2) / 2) ||
-           (Dim == 3 && n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
+           (Dim == 3 &&
+            n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
 
     const auto legendre_q =
         polynomial::buildLegendrePolynomials<mpq_class>(order);
@@ -71,6 +72,10 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
       m_polys.emplace_back(comps_1d);
       m_polys.back() *= internal::real_t(::sqrt(normalization));
     }
+  }
+
+  constexpr TransformationKind transformationKind() const {
+    return TransformationKind::BBox;
   }
 
   const auto& getBasis() const { return m_polys; }

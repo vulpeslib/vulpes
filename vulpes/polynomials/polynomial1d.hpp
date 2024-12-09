@@ -232,6 +232,17 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
   }
 
   T evaluate(const Eigen::Vector<T, 1>& x) const { return evaluate(x[0]); }
+  T evaluate(const T* x) const { return evaluate(x[0]); }
+
+  T integrate(
+      const Eigen::Map<Eigen::Vector<T, -1>>& monomial_integrals) const {
+    assert(m_coefficients.size() <= monomial_integrals.size());
+    T integral = 0.0;
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
+      integral += m_coefficients[i] * monomial_integrals[i];
+    }
+    return integral;
+  }
 
   /**
    * @brief Substitutes another polynomial into the current polynomial.

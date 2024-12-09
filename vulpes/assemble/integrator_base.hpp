@@ -20,8 +20,8 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_ASSEMBLE_INTEGRATOR_HPP_
-#define VULPES_ASSEMBLE_INTEGRATOR_HPP_
+#ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
+#define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -76,7 +76,7 @@ class WeakFormIntegratorSimplexify
     //         cell_matrix(i, j) += expression.evaluate(i, j, q_index) * dx;
     //       }
     //     }
-    //   }
+    //   }    
   }
 
  protected:
@@ -118,4 +118,4 @@ class WeakFormIntegratorSimplexify
 }  // namespace assemble
 }  // namespace vulpes
 
-#endif  // VULPES_ASSEMBLE_INTEGRATOR_HPP_
+#endif  // VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_

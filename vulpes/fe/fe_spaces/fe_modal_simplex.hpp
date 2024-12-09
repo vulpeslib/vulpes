@@ -211,6 +211,10 @@ class FeSpaceModalP : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
     }
   }
 
+  constexpr TransformationKind transformationKind() const {
+    return TransformationKind::Simplex;
+  }
+
   const auto &getBasis() const { return m_polys; }
 
  protected:

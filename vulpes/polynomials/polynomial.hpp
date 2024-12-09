@@ -28,6 +28,7 @@
 #include <ostream>
 #include <vector>
 
+#include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
@@ -36,10 +37,16 @@ namespace polynomial {
 template <typename T, std::size_t Dim, typename Polynomial>
 class PolynomialBase {
  public:
+  T evaluate(const T* x) const { return self()->evaluate(x); }
   T evaluate(const Eigen::Vector<T, Dim>& x) const {
     return self()->evaluate(x);
   }
-  T integrate(T* monomials) const { return self()->integrate(monomials); }
+  template <bool SimplexData>
+  T integrate(
+      const datastructure::SimplexDataView<Dim, SimplexData, T, std::size_t>&
+          monomial_integrals) const {
+    return self()->integrate(monomial_integrals);
+  }
   Eigen::Vector<Polynomial, Dim> gradient() const { return self()->gradient(); }
   Polynomial derivative(std::size_t component) const {
     return self()->derivative(component);

@@ -169,6 +169,10 @@ class FeSpaceLagrangeP
     }
   }
 
+  constexpr TransformationKind transformationKind() const {
+    return TransformationKind::Simplex;
+  }
+
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
 

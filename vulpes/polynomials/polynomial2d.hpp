@@ -89,7 +89,9 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
                                                        derivative(1)};
   }
 
-  T evaluate(const Eigen::Vector<T, 2>& x) const {
+  T evaluate(const Eigen::Vector<T, 2>& x) const { return evaluate(x.data()); }
+
+  T evaluate(const T* x) const {
     // WARNING: this is not thread safe
     static std::vector<T> partial_eval;
     if (partial_eval.size() < dim()) {
@@ -113,6 +115,16 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
     }
 
     return eval * x[0] + partial_eval[0];
+  }
+
+  T integrate(
+      const Eigen::Map<Eigen::Vector<T, -1>>& monomial_integrals) const {
+    assert(m_coefficients.size() <= monomial_integrals.size());
+    T integral = 0.0;
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
+      integral += m_coefficients.data()[i] * monomial_integrals[i];
+    }
+    return integral;
   }
 
   /**

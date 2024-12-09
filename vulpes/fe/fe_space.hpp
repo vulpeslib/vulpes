@@ -198,6 +198,8 @@ struct DofPolicyFeSpaceVEM {
 
 //////////////////////////////////////////////////////////////////////////////
 
+enum TransformationKind { None = 1, Simplex, Tensor, BBox };
+
 template <std::size_t Dim, typename FloatType, typename DofPolicy,
           typename FeSpace>
 class FeSpaceBase {
@@ -215,11 +217,12 @@ class FeSpaceBase {
     }
   }
 
-  template <typename Polynomial>
-  const std::vector<polynomial::PolynomialBase<FloatType, Dim, Polynomial>>&
-  getBasis() const {
-    return self()->getBasis();
+  constexpr TransformationKind transformationKind() const {
+    return self()->transformationKind();
   }
+
+  // this should return a polynomial type, without auto is a pain to make it compile
+  const auto& getBasis() const { return self()->getBasis(); }
 
   // constraint on cell shape (simplex, tensor, general)
   static constexpr std::size_t cellConstraint() {

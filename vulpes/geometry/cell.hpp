@@ -37,16 +37,25 @@ struct Cell2D {
   Cell2D() = default;
   template <typename IndexType>
   Cell2D(const Mesh2D<FloatType, IndexType>& mesh, IndexType cell_id) {
-    // TODO
+    const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
+    vtxs.resize(2, cell_to_vtxs.size());
+    for (int64_t loc_id = 0; loc_id < vtxs.cols(); ++loc_id) {
+      vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
+    }
+    updateBbox();
+  }
+  void updateBbox() {
+    bbox.col(0) = vtxs.rowwise().minCoeff();
+    bbox.col(1) = vtxs.rowwise().maxCoeff();
   }
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> vtxs;
+  Eigen::Matrix<FloatType, 2, 2> bbox;
 };
 
 template <typename FloatType, typename IndexType>
 struct Cell3D {
-  Cell3D(
-      const datastructure::CrsMapUncompressed<IndexType>& faces_,
-      const std::vector<Point<FloatType, 3>>& coords_)
+  Cell3D(const datastructure::CrsMapUncompressed<IndexType>& faces_,
+         const std::vector<Point<FloatType, 3>>& coords_)
       : faces(faces_.template compress<IndexType>()), coords(coords_) {
     buildEdgeToFace();
     buildInverseMaps();
@@ -154,8 +163,8 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
   std::set<std::array<IndexType, 2>> edges_unq(edges.begin(), edges.end());
   edges.assign(edges_unq.begin(), edges_unq.end());
 
-  edges_to_faces.resize(
-      edges.size(), std::array<IndexType, 2>{IndexType(-1), IndexType(-1)});
+  edges_to_faces.resize(edges.size(),
+                        std::array<IndexType, 2>{IndexType(-1), IndexType(-1)});
   for (size_t i = 0; i < face_edge_flat_map.size(); ++i) {
     size_t edge_idx = 0;
     while (edges[edge_idx] != std::get<0>(face_edge_flat_map[i])) {
@@ -235,13 +244,10 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
   }
 }
 
-template <
-    std::size_t Dim,
-    typename FloatType,
-    typename IndexType,
-    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-using Cell = std::
-    conditional_t<Dim == 2, Cell2D<FloatType>, Cell3D<FloatType, IndexType>>;
+template <std::size_t Dim, typename FloatType, typename IndexType,
+          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+using Cell = std::conditional_t<Dim == 2, Cell2D<FloatType>,
+                                Cell3D<FloatType, IndexType>>;
 
 }  // namespace geometry
 }  // namespace vulpes

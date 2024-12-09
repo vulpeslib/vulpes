@@ -92,7 +92,7 @@ Triangulation::Triangulation(
   m_out.edgemarkerlist = nullptr;
 
   // set triangulation options
-  struct triangle::behavior b;
+  static struct triangle::behavior b;
   if (!s_behavior_init) {
     // hacky workaround to set the options once
     // since in the C code `triangle::behavior` is not initialized

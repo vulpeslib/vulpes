@@ -74,11 +74,28 @@ class SparsePolynomial
   }
 
   CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
+    return evaluate(point.data());
+  }
+
+  CoefType evaluate(const CoefType* point) const {
     CoefType result = CoefType(0);
     for (const auto& monomial : m_monomials) {
       result += monomial.evaluate(point);
     }
     return result;
+  }
+
+  CoefType integrate(
+      const datastructure::SimplexDataView<Dim, true, CoefType, std::size_t>&
+          monomial_integrals) const {
+    assert(m_monomials.size() <= monomial_integrals.numel());
+    CoefType integral = 0.0;
+    for (const auto& monomial : m_monomials) {
+      integral +=
+          monomial.m_coefficient *
+          monomial_integrals(monomial.m_exponent[0], monomial.m_exponent[1]);
+    }
+    return integral;
   }
 
   SparsePolynomial derivative(std::size_t component) const {
@@ -92,10 +109,22 @@ class SparsePolynomial
     return result;
   }
 
+  auto& data() { return m_monomials; }
+  const auto& data() const { return m_monomials; }
+
   Eigen::Vector<SparsePolynomial, Dim> gradient() const {
     Eigen::Vector<SparsePolynomial, Dim> result;
     for (std::size_t d = 0; d < Dim; ++d) {
       result[d] = this->derivative(d);
+    }
+    return result;
+  }
+
+  template <typename U>
+  SparsePolynomial<Dim, IndexType, U, IsScaled> to() const {
+    SparsePolynomial<Dim, IndexType, U, IsScaled> result;
+    for (const auto& monomial : m_monomials) {
+      result.data().push_back(monomial.template to<U>());
     }
     return result;
   }

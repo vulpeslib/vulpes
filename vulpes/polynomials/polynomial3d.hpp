@@ -96,7 +96,19 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
     return result;
   }
 
-  T evaluate(const Eigen::Vector<T, 3>& x) const {
+  T evaluate(const Eigen::Vector<T, 3>& x) const { return evaluate(x.data()); }
+
+  T integrate(
+      const Eigen::Map<Eigen::Vector<T, -1>>& monomial_integrals) const {
+    assert(m_coefficients.size() <= monomial_integrals.size());
+    T integral = 0.0;
+    for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
+      integral += m_coefficients.data()[i] * monomial_integrals[i];
+    }
+    return integral;
+  }
+
+  T evaluate(const T* x) const {
     // WARNING: this is not thread safe
     static std::vector<T> partial_eval_yz;
     static std::vector<T> partial_eval_x;

@@ -22,12 +22,15 @@
 
 #include <gtest/gtest.h>
 
-#include "vulpes/assemble/integrator.hpp"
+#include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
-#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 
 namespace vulpes {
@@ -40,29 +43,151 @@ TEST(AssembleTest, Test1) {
   using real_t = double;
   using index_t = int64_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 4;
+  constexpr std::size_t order = 2;
   //
-  const auto mesh =
-      geometry::mesh2d::rectangle<real_t, index_t>({0., 0.}, {1., 1.}, {1, 1});
-  fe::FeSpaceLagrangeCP<Dim> fe_space(order);
+  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
+      "/workspaces/vulpes/wip/Mesh_C_20.vtk");
+  mesh.outputVTU("tmp.vtu");
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
-  using namespace fe;
-  auto gradugradv = inner(grad(u), grad(v));
+  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
 
+  std::cout << "Defined weak form" << std::endl;
   fe::FeValues<Dim> fe_values;
-  const auto qrule_mpf = qrule::getTriangleTabledQuadrature(order);
-  fe_values.evalOnReferenceFrame(fe_space, qrule_mpf);
+  const auto qrule_gauss = qrule::QuadratureLibrary<2, mpf_class>::getRule(
+      qrule::QuadratureElemType::TensorLegendre, 16);
+  auto qrule11 = *qrule_gauss;
+  for (auto& pt : qrule11.nodes) {
+    pt.weight *= (1 << Dim);
+    for (std::size_t d = 0; d < Dim; ++d) {
+      pt.point[d] = pt.point[d] * 2.0 - 1.0;
+    }
+  }
+  fe_values.evalOnReferenceFrame(fe_space, qrule11);
 
-  dofs::DofHandler dof_handler(mesh);
-  dof_handler.distributeDofs(fe_space);
-  assemble::WeakFormIntegratorSimplexify integrator(mesh, dof_handler);
+  std::cout << "Defined fe values" << std::endl;
+
+  // dofs::DofHandler dof_handler(mesh);
+  // dof_handler.distributeDofs(fe_space);
+  // assemble::WeakFormIntegratorSimplexify integrator(mesh, dof_handler);
+
+  const auto n_q_nodes = qrule_gauss->nodes.size();
+  const auto n_dof_loc = fe_space.getBasis().size();
+  Eigen::MatrixXd cell_matrix = Eigen::MatrixXd::Zero(n_dof_loc, n_dof_loc);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator.integrate(cell_id, gradugradv);
-    const auto cell = geometry::Cell2D<double>{};
-    fe_values.reinit(cell, gradugradv.computeUpdateFlags());
+    std::cout << "cell" << cell_id << std::endl;
+
+    // integrator.integrate(cell_id, gradugradv);
+    const auto cell = geometry::Cell2D<double>{mesh, cell_id};
+    fe_values.evalAndApplyMapping(cell, gradugradv.computeUpdateFlags());
+
+    for (std::size_t q = 0; q < n_q_nodes; ++q) {
+      for (std::size_t i = 0; i < n_dof_loc; ++i) {
+        for (std::size_t j = 0; j < n_dof_loc; ++j) {
+          cell_matrix(i, j) +=
+              gradugradv.evaluate(fe_values, i, j, q) * fe_values.weights()[q];
+        }
+      }
+    }
+
+    std::cout << cell_matrix << std::endl;
+    cell_matrix.setZero();
   }
+
+  ////////////////////////////////////////////////////////////////////////////
+  ////////////////////////////////////////////////////////////////////////////
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    std::cout << "cell" << cell_id << std::endl;
+
+    const auto cell = geometry::Cell2D<double>{mesh, cell_id};
+    // compute and store bbox transformation
+    fe_values.evalAndApplyMapping(cell, gradugradv.computeUpdateFlags());
+
+    geometry::Simplexify<2> triangulation(cell);
+    const auto& triangles = triangulation.getSimplexesList();
+    const auto& points = triangulation.getPointList();
+    for (int k = 0; k < triangulation.getNumSimplexes(); ++k) {
+      const Eigen::Vector<double, Dim> p1 = points.col(triangles.coeff(0, k));
+      Eigen::Matrix<double, Dim, Dim> P;
+      for (std::size_t d = 0; d < Dim; ++d) {
+        P.col(d) = points.col(triangles.coeff(d + 1, k)) - p1;
+      }
+      const double jac = std::abs(vmath::determinant(P));
+
+      // TODO: map qrule to this
+      // TODO: re-evaluate on reference
+
+      for (std::size_t q = 0; q < 0; ++q) {
+        for (std::size_t i = 0; i < n_dof_loc; ++i) {
+          for (std::size_t j = 0; j < n_dof_loc; ++j) {
+            cell_matrix(i, j) += gradugradv.evaluate(fe_values, i, j, q) *
+                                 fe_values.weights()[q];
+          }
+        }
+      }
+    }
+
+    std::cout << cell_matrix << std::endl;
+    cell_matrix.setZero();
+  }
+
+  ////////////////////////////////////////////////////////////////////////////
+  ////////////////////////////////////////////////////////////////////////////
+
+  using PolyType =
+      std::decay_t<decltype(fe_space.getBasis()[0].template to<double>())>;
+  Eigen::Matrix<PolyType, -1, -1> poly_table(n_dof_loc, n_dof_loc);
+  for (std::size_t i = 0; i < n_dof_loc; ++i) {
+    for (std::size_t j = 0; j < n_dof_loc; ++j) {
+      poly_table(i, j) = gradugradv.evaluatePoly(i, j).template to<double>();
+      std::cout << poly_table(i, j) << std::endl;
+    }
+  }
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    std::cout << "cell" << cell_id << std::endl;
+
+    // integrator.integrate(cell_id, gradugradv);
+    auto cell = geometry::Cell2D<double>{mesh, cell_id};
+
+    Eigen::Vector<real_t, Dim> center =
+        (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
+    Eigen::Vector<real_t, Dim> half_size =
+        (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
+
+    std::cout << cell.vtxs << std::endl;
+    std::cout << "center" << center << std::endl;
+    std::cout << "half_size" << half_size << std::endl;
+
+    cell.vtxs =
+        (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
+
+    std::cout << cell.vtxs << std::endl;
+
+    const auto [aints, eints] = qfree::integrateMonomialsQuadratureFree2D<true>(
+        cell, gradugradv.computeOrder() + 1);
+    const datastructure::SimplexDataView<2, true, double, std::size_t>
+        aints_view(aints.begin(), aints.dim());
+    for (std::size_t i = 0; i < n_dof_loc; ++i) {
+      for (std::size_t j = 0; j < n_dof_loc; ++j) {
+        cell_matrix(i, j) += poly_table(i, j).integrate(aints_view);
+      }
+    }
+
+    std::cout << cell_matrix << std::endl;
+    cell_matrix.setZero();
+  }
+
+  ////////////////////////////////////////////////////////////////////////////
+  ////////////////////////////////////////////////////////////////////////////
+
+  // TODO: sukumar integration
 }
+
+// qfree, simplexify, smart(gaussian if possible)
+// different shapes
 
 }  // namespace vulpes

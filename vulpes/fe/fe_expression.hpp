@@ -120,9 +120,9 @@ class FeExpressionFunc
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
     if constexpr (IsTest) {
-      return m_fe_space.polyBasisFunc(j);
+      return m_fe_space.getBasis()[j];
     } else {
-      return m_fe_space.polyBasisFunc(i);
+      return m_fe_space.getBasis()[i];
     }
   }
 
@@ -171,14 +171,14 @@ class FeExpressionGradFunc
   constexpr std::size_t computeOrder() const { return m_w.computeOrder() - 1; }
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
-    // WARNING
+    // WARNING, TODO
     // we are not caching the gradient, however the polynomial expression
     // evaluation should be cached in a dictionary, thus, this overhead
     // should be seldomly encountered
     if constexpr (IsTest) {
-      return m_w.feSpace().polyBasisFunc(j).grad();
+      return m_w.feSpace().getBasis()[j].gradient();
     } else {
-      return m_w.feSpace().polyBasisFunc(i).grad();
+      return m_w.feSpace().getBasis()[i].gradient();
     }
   }
 

@@ -211,6 +211,10 @@ class Monomial
   }
 
   constexpr CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
+    return evaluate(point.data());
+  }
+
+  constexpr CoefType evaluate(const CoefType* point) const {
     CoefType value = m_coefficient;
     for (std::size_t i = 0; i < Dim; ++i) {
       CoefType x = point[i];
@@ -250,6 +254,22 @@ class Monomial
       grad[d] = this->derivative(d);
     }
     return grad;
+  }
+
+  template <typename U>
+  Monomial<Dim, IndexType, U, IsScaled> to() const {
+    if constexpr (IsScaled) {
+      std::array<U, Dim> trasl;
+      for (std::size_t d = 0; d < Dim; ++d) {
+        trasl[d] = vmath::to<U>(this->m_traslation[d]);
+      }
+      return Monomial<Dim, IndexType, U, IsScaled>(
+          exp, vmath::to<U>(m_coefficient), vmath::to<U>(this->m_scaling),
+          trasl);
+    } else {
+      return Monomial<Dim, IndexType, U, IsScaled>(m_exponent,
+                                                   vmath::to<U>(m_coefficient));
+    }
   }
 
   friend std::ostream& operator<<(std::ostream& os, const Monomial& monomial) {
