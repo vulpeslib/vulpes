@@ -57,9 +57,11 @@ class CartesianMapping
  public:
   constexpr CartesianMapping(const Point<FloatType, Dim> &stretches,
                              const Point<FloatType, Dim> &translations)
-      : m_stretches(stretches), m_translations(translations) {
-    m_jacobian_det = m_stretches.prod();
-  }
+      : m_stretches(stretches),
+        m_translations(translations),
+        m_jacobian_det(m_stretches.prod()),
+        m_jacobian_inv_diag({m_stretches(1) / m_jacobian_det,
+                             m_stretches(0) / m_jacobian_det}) {}
 
   constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
     pt.array() *= m_stretches.array();
@@ -72,11 +74,15 @@ class CartesianMapping
   constexpr FloatType jacobianDet(const Point<FloatType, Dim> &) const {
     return m_jacobian_det;
   }
+  constexpr Point<FloatType, Dim> jacobianInv(const Point<FloatType, Dim> &) const {
+    return m_jacobian_inv_diag;
+  }
 
  protected:
-  FloatType m_jacobian_det;
   const Point<FloatType, Dim> m_stretches;
   const Point<FloatType, Dim> m_translations;
+  const FloatType m_jacobian_det;
+  const Point<FloatType, Dim> m_jacobian_inv_diag;
 };
 
 }  // namespace geometry

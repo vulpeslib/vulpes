@@ -31,6 +31,7 @@
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
+#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 
 namespace vulpes {
@@ -64,13 +65,14 @@ TEST(AssembleTest, Test1) {
       pt.point[d] = pt.point[d] * 2.0 - 1.0;
     }
   }
-  fe_values.evalOnReferenceFrame(fe_space, qrule11);
+  fe_values.evalOnReferenceFrame(fe_space.getBasis(), qrule11);
 
   std::cout << "Defined fe values" << std::endl;
 
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
-  assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler, gradugradv);
+  // assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler,
+  // gradugradv);
 
   const auto n_q_nodes = qrule_gauss->nodes.size();
   const auto n_dof_loc = fe_space.getBasis().size();
@@ -81,7 +83,7 @@ TEST(AssembleTest, Test1) {
 
     // integrator.integrate(cell_id, gradugradv);
     const auto cell = geometry::Cell2D<double>{mesh, cell_id};
-    fe_values.evalAndApplyMapping(cell, gradugradv.computeUpdateFlags());
+    fe_values.evalAndApplyMapping(cell, fe::UpdateAll);
 
     for (std::size_t q = 0; q < n_q_nodes; ++q) {
       for (std::size_t i = 0; i < n_dof_loc; ++i) {
@@ -99,12 +101,35 @@ TEST(AssembleTest, Test1) {
   ////////////////////////////////////////////////////////////////////////////
   ////////////////////////////////////////////////////////////////////////////
 
+  const auto qrule_simplex = qrule::QuadratureLibrary<2, mpf_class>::getRule(
+      qrule::QuadratureElemType::Simplex, gradugradv.computeOrder() + 1);
+  auto qrule_simplex_d = qrule::castRule<double>(*qrule_simplex);
+  auto qrule_copy = qrule::castRule<double>(*qrule_simplex);
+
+  using PolynomialDouble =
+      std::decay_t<decltype(fe_space.getBasis()[0].to<double>())>;
+  std::vector<PolynomialDouble> fast_basis;
+  for (const auto& p : fe_space.getBasis()) {
+    fast_basis.push_back(p.to<double>());
+  }
+
+  const std::size_t n_q_nodes_simplex = qrule_copy.nodes.size();
+
+  cell_matrix.setZero();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     std::cout << "cell" << cell_id << std::endl;
 
-    const auto cell = geometry::Cell2D<double>{mesh, cell_id};
+    auto cell = geometry::Cell2D<double>{mesh, cell_id};
+
+    Eigen::Vector<real_t, Dim> center =
+        (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
+    Eigen::Vector<real_t, Dim> half_size =
+        (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
+    cell.vtxs =
+        (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
+
     // compute and store bbox transformation
-    fe_values.evalAndApplyMapping(cell, gradugradv.computeUpdateFlags());
+    fe_values.evalAndApplyMapping(cell, fe::UpdateAll);
 
     geometry::Simplexify<2> triangulation(cell);
     const auto& triangles = triangulation.getSimplexesList();
@@ -115,14 +140,25 @@ TEST(AssembleTest, Test1) {
       for (std::size_t d = 0; d < Dim; ++d) {
         P.col(d) = points.col(triangles.coeff(d + 1, k)) - p1;
       }
-      const double jac = std::abs(vmath::determinant(P));
+      const double jacDet = std::abs(vmath::determinant(P));
+      for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
+        qrule_copy.nodes[q].weight = qrule_simplex_d.nodes[q].weight * jacDet;
+        Eigen::Map<Eigen::Vector<double, 2>> pt_map_src(
+            qrule_simplex_d.nodes[q].point.data());
+        Eigen::Map<Eigen::Vector<double, 2>> pt_map_dst(
+            qrule_copy.nodes[q].point.data());
+        pt_map_dst = P * pt_map_src + p1;
 
-      // TODO: map qrule to this
-      // TODO: re-evaluate on reference
-
-      for (std::size_t q = 0; q < 0; ++q) {
+        std::cout << "qpt:" << pt_map_dst.transpose() << std::endl;
+      }
+      std::cout << "jacDet" << jacDet << std::endl;
+      std::cout << P << std::endl;
+      fe_values.evalOnReferenceFrame(fast_basis, qrule_copy);
+      fe_values.evalAndApplyMapping(cell, fe::UpdateGradients | fe::UpdateWeights);
+      for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
         for (std::size_t i = 0; i < n_dof_loc; ++i) {
           for (std::size_t j = 0; j < n_dof_loc; ++j) {
+            // WARNING: here should not update weights
             cell_matrix(i, j) += gradugradv.evaluate(fe_values, i, j, q) *
                                  fe_values.weights()[q];
           }
@@ -157,15 +193,8 @@ TEST(AssembleTest, Test1) {
         (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
     Eigen::Vector<real_t, Dim> half_size =
         (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
-
-    std::cout << cell.vtxs << std::endl;
-    std::cout << "center" << center << std::endl;
-    std::cout << "half_size" << half_size << std::endl;
-
     cell.vtxs =
         (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
-
-    std::cout << cell.vtxs << std::endl;
 
     const auto [aints, eints] = qfree::integrateMonomialsQuadratureFree2D<true>(
         cell, gradugradv.computeOrder() + 1);

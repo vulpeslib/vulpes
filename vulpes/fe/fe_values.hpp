@@ -29,18 +29,22 @@
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/geometry/mapping.hpp"
 
 namespace vulpes {
 namespace fe {
 
-enum UpdateFlags {
+enum UpdateFlags : uint32_t {
   UpdateNothing = 0ULL,
-  UpdateValues = 1ULL,
-  UpdateGradients = (1ULL << 1ULL),
-  UpdateHessians = (1ULL << 2ULL),
-  UpdateWeights = (1ULL << 3ULL),
-  UpdateQuadraturePts = (1ULL << 4ULL),
+  UpdateMapping = (1ULL << 0ULL),
+  UpdateValues = (1ULL << 1ULL),
+  UpdateGradients = (1ULL << 2ULL),
+  UpdateHessians = (1ULL << 3ULL),
+  UpdateWeights = (1ULL << 4ULL),
+  UpdateQuadraturePts = (1ULL << 5ULL),
+  UpdateAll = 0xFFFFFFFFUL,
 };
+using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
 
 template <std::size_t Dim>
 class FeValues {
@@ -63,25 +67,28 @@ class FeValues {
     }
   }
 
-  template <typename FloatType, typename DofPolicy, typename FeSpace>
+  template <typename FloatType, typename Polynomial>
   void evalOnReferenceFrame(
-      const FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace> &fe_space,
+      const std::vector<Polynomial> &basis,
       const qrule::QuadratureRule<FloatType, Dim> &qrule) {
-    const std::size_t basis_size = fe_space.getBasis().size();
-    const std::size_t nodes_size = qrule.nodes.size();
-    m_scalar_shapes_ref.resize(basis_size, nodes_size);
-    m_grads_shapes_ref.resize(basis_size, nodes_size);
-    m_scalar_shapes.resize(basis_size, nodes_size);
-    m_grads_shapes.resize(basis_size, nodes_size);
-    m_physical_qpts_ref.resize(Dim, nodes_size);
-    m_quadrature_weights_ref.resize(nodes_size);
-    m_quadrature_weights.resize(nodes_size);
+    const int64_t basis_size = basis.size();
+    const int64_t nodes_size = qrule.nodes.size();
+    if ((m_scalar_shapes_ref.rows() != basis_size) ||
+        (m_scalar_shapes_ref.cols() != nodes_size)) {
+      m_scalar_shapes_ref.resize(basis_size, nodes_size);
+      m_grads_shapes_ref.resize(basis_size, nodes_size);
+      m_scalar_shapes.resize(basis_size, nodes_size);
+      m_grads_shapes.resize(basis_size, nodes_size);
+      m_physical_qpts_ref.resize(Dim, nodes_size);
+      m_quadrature_weights_ref.resize(nodes_size);
+      m_quadrature_weights.resize(nodes_size);
+    }
 
     // TODO: choose carefully memory alignment
-    for (std::size_t i = 0; i < basis_size; ++i) {
-      const auto &basis_func = fe_space.getBasis()[i];
+    for (int64_t i = 0; i < basis_size; ++i) {
+      const auto &basis_func = basis[i];
       const auto grad = basis_func.gradient();
-      for (std::size_t j = 0; j < nodes_size; ++j) {
+      for (int64_t j = 0; j < nodes_size; ++j) {
         m_scalar_shapes_ref(i, j) =
             vmath::to<real_t>(basis_func.evaluate(qrule.nodes[j].point.data()));
         for (std::size_t d = 0; d < Dim; ++d) {
@@ -91,7 +98,7 @@ class FeValues {
       }
     }
 
-    for (std::size_t j = 0; j < nodes_size; ++j) {
+    for (int64_t j = 0; j < nodes_size; ++j) {
       m_quadrature_weights_ref(j) = vmath::to<real_t>(qrule.nodes[j].weight);
       for (std::size_t d = 0; d < Dim; ++d) {
         m_physical_qpts_ref(d, j) = vmath::to<real_t>(qrule.nodes[j].point[d]);
@@ -101,25 +108,26 @@ class FeValues {
 
   // TODO: index type should be template parameter
   template <typename CellType>
-  void evalAndApplyMapping(const CellType &cell, UpdateFlags flag) {
-    Eigen::Vector<real_t, Dim> jacobian_diag;
-    m_jacobian_det = 1.0;
-    for (std::size_t d = 0; d < Dim; ++d) {
-      jacobian_diag(d) = (cell.bbox(d, 1) - cell.bbox(d, 0)) * 0.5;
-      m_jacobian_det *= jacobian_diag(d);
+  void evalAndApplyMapping(const CellType &cell, UpdateFlagsType flags) {
+    if(flags & UpdateMapping) {
+      const auto stretch = (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
+      const auto center = (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
+      using MappingType = decltype(m_mapping)::element_type;
+      m_mapping = std::make_unique<MappingType>(stretch, center);
     }
 
-    Eigen::Vector<real_t, Dim> jacobian_diag_inv = {
-        jacobian_diag(1) / m_jacobian_det, jacobian_diag(0) / m_jacobian_det};
-
-    for (int64_t i = 0; i < m_quadrature_weights.size(); ++i) {
-      m_quadrature_weights[i] = m_quadrature_weights_ref[i] * m_jacobian_det;
+    if (flags & UpdateWeights) {
+      for (int64_t i = 0; i < m_quadrature_weights.size(); ++i) {
+        m_quadrature_weights[i] = m_quadrature_weights_ref[i] * m_mapping->jacobianDet({});
+      }
     }
 
-    for (int64_t i = 0; i < m_grads_shapes.rows(); ++i) {
-      for (int64_t j = 0; j < m_grads_shapes.cols(); ++j) {
-        m_grads_shapes(i, j) =
-            jacobian_diag_inv.array() * m_grads_shapes_ref(i, j).array();
+    if (flags & UpdateGradients) {
+      for (int64_t i = 0; i < m_grads_shapes.rows(); ++i) {
+        for (int64_t j = 0; j < m_grads_shapes.cols(); ++j) {
+          m_grads_shapes(i, j) =
+              m_mapping->jacobianInv({}).array() * m_grads_shapes_ref(i, j).array();
+        }
       }
     }
   }
@@ -137,6 +145,8 @@ class FeValues {
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
+  //
+  std::unique_ptr<geometry::CartesianMapping<double, Dim>> m_mapping;
 };
 }  // namespace fe
 }  // namespace vulpes
