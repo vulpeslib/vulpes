@@ -23,9 +23,39 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 
-
 namespace vulpes {
 namespace assemble {
+
+template <typename MeshType>
+class WeakFormIntegratorSimplexify
+    : WeakFormIntegratorBase<MeshType, WeakFormIntegratorSimplexify<MeshType>> {
+ public:
+  WeakFormIntegratorSimplexify(const MeshType &mesh,
+                               const dofs::DofHandler<MeshType> &dof_handler)
+      : WeakFormIntegratorBase<MeshType,
+                               WeakFormIntegratorSimplexify<MeshType>>(
+            mesh, dof_handler) {}
+
+  template <typename FeExpression>
+  void integrate(MeshType::index_t cell_id,
+                 const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
+                     &expression) {
+    // get q rule
+    // m_fe_values.reinit(cell, expression);
+    //   cell_matrix = 0;
+    //   for (const unsigned int q_index : fe_values.quadrature_point_indices())
+    //   {
+    //     for (const unsigned int i : fe_values.dof_indices()) {
+    //       for (const unsigned int j : fe_values.dof_indices()) {
+    //         cell_matrix(i, j) += expression.evaluate(i, j, q_index) * dx;
+    //       }
+    //     }
+    //   }
+  }
+
+ protected:
+  fe::FeValues<MeshType::self_dim> m_fe_values;
+};
 
 }  // namespace assemble
 }  // namespace vulpes

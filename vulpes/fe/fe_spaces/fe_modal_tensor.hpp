@@ -24,6 +24,7 @@
 #define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
 
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/geometry/mapping.hpp"
 #include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/polynomials/sparse_polynomial.hpp"
 
@@ -74,14 +75,23 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
     }
   }
 
-  constexpr TransformationKind transformationKind() const {
-    return TransformationKind::BBox;
-  }
+  // constraint on cell shape (simplex, tensor, general)
+  static constexpr FeType elemType() { return FeType::Poly; };
+
+  // is defined on something that has [0, 1]^n bbox?
+  static constexpr bool needTrasformation() { return true; };
+
+  // transform a point in [0, 1]^n to the needed space
+  static constexpr const auto& getMapping() { return s_mapping; };
 
   const auto& getBasis() const { return m_polys; }
 
  protected:
   std::vector<Polynomial> m_polys;
+  inline static const Point<internal::real_t, Dim> s_one =
+      Point<internal::real_t, Dim>::Ones(Dim);
+  inline static const geometry::CartesianMapping<internal::real_t, Dim>
+      s_mapping{2.0 * s_one, -s_one};
 };
 
 template <std::size_t Dim>

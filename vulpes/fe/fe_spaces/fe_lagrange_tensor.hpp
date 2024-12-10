@@ -75,10 +75,6 @@ class FeSpaceLagrangeQ
     }
   }
 
-  constexpr TransformationKind transformationKind() const {
-    return TransformationKind::Tensor;
-  }
-
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
 

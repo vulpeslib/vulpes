@@ -32,56 +32,28 @@
 namespace vulpes {
 namespace assemble {
 
-template <typename MeshType, typename WeakFormIntegrator>
+template <typename MeshType, typename FeExpression, typename WeakFormIntegrator>
 class WeakFormIntegratorBase {
  public:
-  WeakFormIntegratorBase(const MeshType &mesh,
-                         const dofs::DofHandler<MeshType> &dof_handler)
-      : m_mesh(mesh), m_dof_handler(dof_handler) {}
+  WeakFormIntegratorBase(
+      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
+      const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
+          &fe_expression)
+      : m_mesh(mesh),
+        m_dof_handler(dof_handler),
+        m_fe_expression(fe_expression) {}
 
-  template <typename FeExpression>
-  void integrate(MeshType::index_t cell_id,
-                 const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
-                     &expression) {
-    static_cast<WeakFormIntegrator const &>(*this).integrate(cell_id,
-                                                             expression);
-  };
+  void integrate(MeshType::index_t cell_id) { self().integrate(cell_id); };
 
  protected:
+  auto &self() { return static_cast<WeakFormIntegrator const &>(*this); }
+  const auto &self() const { return static_cast<WeakFormIntegrator &>(*this); }
   const MeshType &m_mesh;
   const dofs::DofHandler<MeshType> &m_dof_handler;
+  const fe::FeExpressionBase<MeshType::self_dim, FeExpression> m_fe_expression;
 };
 
-template <typename MeshType>
-class WeakFormIntegratorSimplexify
-    : WeakFormIntegratorBase<MeshType, WeakFormIntegratorSimplexify<MeshType>> {
- public:
-  WeakFormIntegratorSimplexify(const MeshType &mesh,
-                               const dofs::DofHandler<MeshType> &dof_handler)
-      : WeakFormIntegratorBase<MeshType,
-                               WeakFormIntegratorSimplexify<MeshType>>(
-            mesh, dof_handler) {}
 
-  template <typename FeExpression>
-  void integrate(MeshType::index_t cell_id,
-                 const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
-                     &expression) {
-    // get q rule
-    // m_fe_values.reinit(cell, expression);
-    //   cell_matrix = 0;
-    //   for (const unsigned int q_index : fe_values.quadrature_point_indices())
-    //   {
-    //     for (const unsigned int i : fe_values.dof_indices()) {
-    //       for (const unsigned int j : fe_values.dof_indices()) {
-    //         cell_matrix(i, j) += expression.evaluate(i, j, q_index) * dx;
-    //       }
-    //     }
-    //   }    
-  }
-
- protected:
-  fe::FeValues<MeshType::self_dim> m_fe_values;
-};
 
 //  template <typename FeExpression>
 //   void integrateSimplexify(

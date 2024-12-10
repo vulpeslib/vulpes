@@ -22,7 +22,7 @@
 
 #include <gtest/gtest.h>
 
-#include "vulpes/assemble/integrator_base.hpp"
+#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
@@ -68,9 +68,9 @@ TEST(AssembleTest, Test1) {
 
   std::cout << "Defined fe values" << std::endl;
 
-  // dofs::DofHandler dof_handler(mesh);
+  dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
-  // assemble::WeakFormIntegratorSimplexify integrator(mesh, dof_handler);
+  assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler, gradugradv);
 
   const auto n_q_nodes = qrule_gauss->nodes.size();
   const auto n_dof_loc = fe_space.getBasis().size();

@@ -32,6 +32,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
@@ -198,7 +199,7 @@ struct DofPolicyFeSpaceVEM {
 
 //////////////////////////////////////////////////////////////////////////////
 
-enum TransformationKind { None = 1, Simplex, Tensor, BBox };
+enum FeType { Simplex, Tensor, Poly };
 
 template <std::size_t Dim, typename FloatType, typename DofPolicy,
           typename FeSpace>
@@ -217,16 +218,21 @@ class FeSpaceBase {
     }
   }
 
-  constexpr TransformationKind transformationKind() const {
-    return self()->transformationKind();
-  }
-
-  // this should return a polynomial type, without auto is a pain to make it compile
+  // this should return a polynomial type, without auto is a pain to make it
+  // compile
   const auto& getBasis() const { return self()->getBasis(); }
 
   // constraint on cell shape (simplex, tensor, general)
-  static constexpr std::size_t cellConstraint() {
-    return FeSpace::cellConstraint();
+  static constexpr FeType elemType() { return FeSpace::elemType(); };
+
+  // is defined on something that has [0, 1]^n bbox?
+  static constexpr bool needTrasformation() {
+    return FeSpace::needTrasformation();
+  };
+
+  // transform a point in [0, 1]^n to the needed space
+  static constexpr const auto& getMapping() {
+    return FeSpace::getMapping();
   };
 
   std::size_t getNumDofs() const {

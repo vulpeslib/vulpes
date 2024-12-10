@@ -44,6 +44,8 @@ template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:
   static constexpr bool is_leaf = false;
+  constexpr const auto &feSpace() const { return self().feSpace(); }
+
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
     return self().evaluate(i, j, q);
@@ -65,9 +67,8 @@ class FeExpressionBase {
   }
 
  protected:
-  FeExpression &self() { return static_cast<FeExpression const &>(*this); }
   const FeExpression &self() const {
-    return static_cast<FeExpression &>(*this);
+    return static_cast<FeExpression const &>(*this);
   }
   std::string m_str;
 };
@@ -95,6 +96,8 @@ class FeExpressionFunc
   FeExpressionFunc &operator=(const FeExpressionFunc &) = delete;
   FeExpressionFunc(FeExpressionFunc &&) = delete;
   FeExpressionFunc &operator=(FeExpressionFunc &&) = delete;
+
+  constexpr const FeSpace &feSpace() const { return m_fe_space; }
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
@@ -130,7 +133,6 @@ class FeExpressionFunc
   constexpr void strbuild(char *buffer) const {
     std::copy(m_str, m_str + strlen(), buffer);
   }
-  const FeSpace &feSpace() const { return m_fe_space; }
 
  protected:
   inline static std::size_t id = 0;
@@ -161,6 +163,8 @@ class FeExpressionGradFunc
 
   FeExpressionGradFunc(const FeExpressionFunc<Dim, FeSpace, IsTest> &w)
       : m_w(w) {}
+
+  constexpr const auto &feSpace() const { return m_w.feSpace(); }
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
@@ -209,6 +213,9 @@ class FeExpressionInner
   static constexpr bool is_leaf = false;
 
   FeExpressionInner(E1 const &u, E2 const &v) : m_u(u), m_v(v) {}
+
+  // TODO: handle case where different
+  constexpr const auto &feSpace() const { return m_u.feSpace(); }
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {

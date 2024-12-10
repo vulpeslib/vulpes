@@ -67,8 +67,6 @@ class FeValues {
   void evalOnReferenceFrame(
       const FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace> &fe_space,
       const qrule::QuadratureRule<FloatType, Dim> &qrule) {
-    m_transformation_kind = fe_space.transformationKind();
-    //
     const std::size_t basis_size = fe_space.getBasis().size();
     const std::size_t nodes_size = qrule.nodes.size();
     m_scalar_shapes_ref.resize(basis_size, nodes_size);
@@ -104,57 +102,6 @@ class FeValues {
   // TODO: index type should be template parameter
   template <typename CellType>
   void evalAndApplyMapping(const CellType &cell, UpdateFlags flag) {
-    assert(m_transformation_kind);
-    // compute jacobian and stuff
-    // TODO
-    switch (m_transformation_kind) {
-      case TransformationKind::None:
-        break;
-      case TransformationKind::Simplex:
-        evalAndApplyMappingSimplex(cell, flag);
-        break;
-      case TransformationKind::Tensor:
-        evalAndApplyMappingTensor(cell, flag);
-        break;
-      case TransformationKind::BBox:
-        evalAndApplyMappingBBox(cell, flag);
-        break;
-      default:
-        assert(false && "This TransformationKind is not implemented");
-        break;
-    }
-  }
-
-  const auto &weights() const { return m_quadrature_weights; }
-
- protected:
-  real_t m_jacobian_det;
-  FeValuesScalar m_scalar_shapes;
-  FeValuesGrad m_grads_shapes;
-  PhysicalQPts m_physical_qpts;
-  QuadtratureWeigths m_quadrature_weights;
-  //
-  FeValuesScalar m_scalar_shapes_ref;
-  FeValuesGrad m_grads_shapes_ref;
-  PhysicalQPts m_physical_qpts_ref;
-  TransformationKind m_transformation_kind;
-  QuadtratureWeigths m_quadrature_weights_ref;
-
-  template <typename CellType>
-  void evalAndApplyMappingSimplex(const CellType &, UpdateFlags) {
-    // const auto &vtxs = cell.vertices();
-    // Eigen::Matrix<real_t, Dim, Dim> jacobian;
-    // for (std::size_t d = 0; d < Dim; ++d) {
-    //   jacobian.col(0) = vtxs.col(d + 1) - vtxs.col(0);
-    // }
-    // m_jacobian_det = vmath::abs(vmath::determinant(jacobian));
-    // m_physical_qpts_ref = (jacobian * m_physical_qpts).colwise() +
-    // vtxs.col(0);
-  }
-  template <typename CellType>
-  void evalAndApplyMappingTensor(const CellType &, UpdateFlags) {}
-  template <typename CellType>
-  void evalAndApplyMappingBBox(const CellType &cell, UpdateFlags flag) {
     Eigen::Vector<real_t, Dim> jacobian_diag;
     m_jacobian_det = 1.0;
     for (std::size_t d = 0; d < Dim; ++d) {
@@ -176,6 +123,20 @@ class FeValues {
       }
     }
   }
+
+  const auto &weights() const { return m_quadrature_weights; }
+
+ protected:
+  real_t m_jacobian_det;
+  FeValuesScalar m_scalar_shapes;
+  FeValuesGrad m_grads_shapes;
+  PhysicalQPts m_physical_qpts;
+  QuadtratureWeigths m_quadrature_weights;
+  //
+  FeValuesScalar m_scalar_shapes_ref;
+  FeValuesGrad m_grads_shapes_ref;
+  PhysicalQPts m_physical_qpts_ref;
+  QuadtratureWeigths m_quadrature_weights_ref;
 };
 }  // namespace fe
 }  // namespace vulpes
