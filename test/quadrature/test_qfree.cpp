@@ -201,9 +201,8 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
   static constexpr bool is_ppoly = PPoly;
-  std::pair<
-      VolumeIntegral3D<PPoly, real_t, index_t>,
-      LowerIntegral3D<PPoly, real_t, index_t>>
+  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
+            LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
     return integrateMonomialsQuadratureFree3D<PPoly, Pruning, real_t, index_t>(
         elem, deg);
@@ -216,11 +215,11 @@ class QFreeTestOptioned3D : public testing::Test {
   using OptionedQuadratureFree3D = T;
 };
 
-using QuadratureFree3DInstances = ::testing::Types<
-    OperatorQuadratureFree3D<false, false>,
-    OperatorQuadratureFree3D<false, true>,
-    OperatorQuadratureFree3D<true, false>,
-    OperatorQuadratureFree3D<true, true>>;
+using QuadratureFree3DInstances =
+    ::testing::Types<OperatorQuadratureFree3D<false, false>,
+                     OperatorQuadratureFree3D<false, true>,
+                     OperatorQuadratureFree3D<true, false>,
+                     OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
 
 template <typename T>
@@ -240,21 +239,20 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const geometry::Cell3D<real_t, index_t> cell(
-      {{0, 2, 4, 1},
-       {0, 3, 5, 2},
-       {0, 1, 6, 3},
-       {7, 5, 3, 6},
-       {7, 4, 2, 5},
-       {7, 6, 1, 4}},
-      {{1.0, 1.0, 1.0},
-       {2.0, 1.0, 1.0},
-       {1.0, 2.0, 1.0},
-       {1.0, 1.0, 2.0},
-       {2.0, 2.0, 1.0},
-       {1.0, 2.0, 2.0},
-       {2.0, 1.0, 2.0},
-       {2.0, 2.0, 2.0}});
+  const geometry::Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
+                                                {0, 3, 5, 2},
+                                                {0, 1, 6, 3},
+                                                {7, 5, 3, 6},
+                                                {7, 4, 2, 5},
+                                                {7, 6, 1, 4}},
+                                               {{1.0, 1.0, 1.0},
+                                                {2.0, 1.0, 1.0},
+                                                {1.0, 2.0, 1.0},
+                                                {1.0, 1.0, 2.0},
+                                                {2.0, 2.0, 1.0},
+                                                {1.0, 2.0, 2.0},
+                                                {2.0, 1.0, 2.0},
+                                                {2.0, 2.0, 2.0}});
 
   std::cout << cell.face_xF_idx << std::endl;
   std::cout << cell.edges_to_compute << std::endl;
@@ -350,9 +348,8 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        EXPECT_DOUBLE_EQ(
-            vol_ints(i, j, k),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
+        EXPECT_DOUBLE_EQ(vol_ints(i, j, k),
+                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
         // check the face integrals on the concave faces
         EXPECT_DOUBLE_EQ(
@@ -467,15 +464,65 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           continue;
         }
         EXPECT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(), 1e-15);
-        EXPECT_NEAR(
-            area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(), 1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(),
+                    1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(),
+                    1e-15);
+        EXPECT_NEAR(area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(),
+                    1e-15);
       }
     }
   }
+}
+
+TEST(QFreeTest, FrugalVandermondeDecomposition2D) {
+  {
+    const std::tuple[Q, R, pts] =
+        internal::vandermondeDecomposition<double, 2>(1);
+    Eigen::MatrixXd Qex(3, 3);
+    Qex << -7.7459666924148318e-01, -6.3245553203367610e-01,
+        -4.8909213260706887e-17, 4.4721359549995798e-01,
+        -5.4772255750516619e-01, -7.0710678118654757e-01,
+        4.4721359549995798e-01, -5.4772255750516607e-01, 7.0710678118654746e-01;
+    Eigen::MatrixXd Rex(3, 3);
+    Rex << -1.2909944487358056e+00, -2.5819888974716099e-01,
+        -7.7459666924148318e-01, 0.0000000000000000e+00,
+        -1.2649110640673518e+00, -6.3245553203367599e-01,
+        0.0000000000000000e+00, 0.0000000000000000e+00, -8.1649658092772592e-01;
+    Eigen::MatrixXd ptsex(2, 3);
+    ptsex << -5.7735026918962573e-01, 5.7735026918962573e-01,
+        5.7735026918962573e-01, -5.7735026918962573e-01, 5.7735026918962573e-01,
+        -5.7735026918962573e-01;
+    EXPECT_LT((Qex - Q).cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_LT((Rex - R).cwiseAbs().maxCoeff(), 1e-12);
+    EXPECT_LT((ptsex - pts).cwiseAbs().maxCoeff(), 1e-12);
+  }
+}
+
+TEST(QFreeTest, FrugalQpts) {
+  constexpr double PHI1 = .525731112119133606;
+  constexpr double PHI2 = .850650808352039932;
+  using Point = Eigen::Vector<double, 3>;
+  std::vector<Point> ico_vtxs = {
+      {-PHI1, 0.0, PHI2}, {PHI1, 0.0, PHI2},   {-PHI1, 0.0, -PHI2},
+      {PHI1, 0.0, -PHI2}, {0.0, PHI2, PHI1},   {0.0, PHI2, -PHI1},
+      {0.0, -PHI2, PHI1}, {0.0, -PHI2, -PHI1}, {PHI2, PHI1, 0.0},
+      {-PHI2, PHI1, 0.0}, {PHI2, -PHI1, 0.0},  {-PHI2, -PHI1, 0.0}};
+  for (auto& pt : ico_vtxs) {
+    pt.array() += 0.5;
+  }
+
+  datastructure::CrsMapUncompressed<int32_t> ico_faces = {
+      {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
+      {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
+      {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
+      {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
+  geometry::Cell3D<double, int32_t> cell(ico_faces, ico_vtxs);
+
+  const auto [vints, fints] = integrateMonomialsQuadratureFree3D<true, false>(cell, 10);
+  datastructure::SimplexDataView<3, true, double, int32_t> vints_view(
+      vints.begin(), vints.dim());
+  const auto qrule = computeFrugalQuadrature<double, int32_t, 3>(vints_view);
 }
 
 }  // namespace qfree

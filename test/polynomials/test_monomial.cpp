@@ -25,8 +25,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <numeric>
 #include <set>
 
+#include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 
 namespace vulpes {
@@ -205,6 +207,36 @@ TEST(MonomialTest, GradientScaled) {
     EXPECT_EQ(
         gradient[i].evaluate(point),
         coefficient * exponents[i] * std::pow(point[i], exponents[i] - 1));
+  }
+}
+
+TEST(MonomialTest, EnumerationMatchesDatastructure2D) {
+  constexpr std::size_t dim = 2;
+  constexpr std::size_t p = 10;
+  using DataType =
+      datastructure::SimplexDataView<dim, true, std::size_t, std::size_t>;
+  std::vector<std::size_t> idxs(vmath::binomial(p + dim, dim));
+  std::iota(idxs.begin(), idxs.end(), 0);
+  DataType datastruct(idxs.data(), p + 1);
+  EXPECT_EQ(datastruct.numel(), idxs.size());
+  for (std::size_t i = 0; i < idxs.size(); ++i) {
+    const auto cart_idx = getMonomial<dim, std::size_t>(i);
+    EXPECT_EQ(i, datastruct(cart_idx[0], cart_idx[1]));
+  }
+}
+
+TEST(MonomialTest, EnumerationMatchesDatastructure3D) {
+  constexpr std::size_t dim = 3;
+  constexpr std::size_t p = 10;
+  using DataType =
+      datastructure::SimplexDataView<dim, true, std::size_t, std::size_t>;
+  std::vector<std::size_t> idxs(vmath::binomial(p + dim, dim));
+  std::iota(idxs.begin(), idxs.end(), 0);
+  DataType datastruct(idxs.data(), p + 1);
+  EXPECT_EQ(datastruct.numel(), idxs.size());
+  for (std::size_t i = 0; i < idxs.size(); ++i) {
+    const auto cart_idx = getMonomial<dim, std::size_t>(i);
+    EXPECT_EQ(i, datastruct(cart_idx[0], cart_idx[1], cart_idx[2]));
   }
 }
 }  // namespace monomial
