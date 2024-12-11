@@ -33,6 +33,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 
@@ -44,10 +45,10 @@ TEST(AssembleTest, Test1) {
   using real_t = double;
   using index_t = int64_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 2;
+  constexpr std::size_t order = 1;
   //
   const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      "/workspaces/vulpes/wip/Mesh_C_20.vtk");
+      "/workspaces/vulpes/wip/Mesh_P_20.vtk");
   mesh.outputVTU("tmp.vtu");
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -66,40 +67,6 @@ TEST(AssembleTest, Test1) {
 
   const auto n_dof_loc = fe_space.getBasis().size();
   Eigen::MatrixXd cell_matrix = Eigen::MatrixXd::Zero(n_dof_loc, n_dof_loc);
-
-  {
-    const auto qrule_gauss = qrule::QuadratureLibrary<2, mpf_class>::getRule(
-        qrule::QuadratureElemType::TensorLegendre, 16);
-    auto qrule11 = *qrule_gauss;
-    for (auto& pt : qrule11.nodes) {
-      pt.weight *= (1 << Dim);
-      for (std::size_t d = 0; d < Dim; ++d) {
-        pt.point[d] = pt.point[d] * 2.0 - 1.0;
-      }
-    }
-    const auto n_q_nodes = qrule_gauss->nodes.size();
-    fe_values.evalOnReferenceFrame(fe_space.getBasis(), qrule11);
-
-    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      std::cout << "cell" << cell_id << std::endl;
-
-      // integrator.integrate(cell_id, gradugradv);
-      const auto cell = geometry::Cell2D<double>{mesh, cell_id};
-      fe_values.evalAndApplyMapping(cell, fe::UpdateAll);
-
-      for (std::size_t q = 0; q < n_q_nodes; ++q) {
-        for (std::size_t i = 0; i < n_dof_loc; ++i) {
-          for (std::size_t j = 0; j < n_dof_loc; ++j) {
-            cell_matrix(i, j) += gradugradv.evaluate(fe_values, i, j, q) *
-                                 fe_values.weights()[q];
-          }
-        }
-      }
-
-      std::cout << cell_matrix << std::endl;
-      cell_matrix.setZero();
-    }
-  }
 
   ////////////////////////////////////////////////////////////////////////////
   ////////////////////////////////////////////////////////////////////////////
@@ -125,6 +92,7 @@ TEST(AssembleTest, Test1) {
 
       auto cell = geometry::Cell2D<double>{mesh, cell_id};
 
+      Profiler::start("simplexify");
       Eigen::Vector<real_t, Dim> center =
           (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
       Eigen::Vector<real_t, Dim> half_size =
@@ -133,7 +101,7 @@ TEST(AssembleTest, Test1) {
           (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
 
       // compute and store bbox transformation
-      fe_values.evalAndApplyMapping(cell, fe::UpdateAll);
+      fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
 
       geometry::Simplexify<2> triangulation(cell);
       const auto& triangles = triangulation.getSimplexesList();
@@ -152,11 +120,7 @@ TEST(AssembleTest, Test1) {
           Eigen::Map<Eigen::Vector<double, 2>> pt_map_dst(
               qrule_copy.nodes[q].point.data());
           pt_map_dst = P * pt_map_src + p1;
-
-          std::cout << "qpt:" << pt_map_dst.transpose() << std::endl;
         }
-        std::cout << "jacDet" << jacDet << std::endl;
-        std::cout << P << std::endl;
         fe_values.evalOnReferenceFrame(fast_basis, qrule_copy);
         fe_values.evalAndApplyMapping(cell,
                                       fe::UpdateGradients | fe::UpdateWeights);
@@ -170,6 +134,7 @@ TEST(AssembleTest, Test1) {
           }
         }
       }
+      Profiler::stop("simplexify");
 
       std::cout << cell_matrix << std::endl;
       cell_matrix.setZero();
@@ -181,12 +146,15 @@ TEST(AssembleTest, Test1) {
 
   {
     using PolyType =
-        std::decay_t<decltype(fe_space.getBasis()[0].template to<double>())>;
-    Eigen::Matrix<PolyType, -1, -1> poly_table(n_dof_loc, n_dof_loc);
+        std::decay_t<decltype(fe_space.getBasis()[0].to<double>())>;
+    Eigen::Matrix<std::array<PolyType, 2>, -1, -1> poly_table(n_dof_loc,
+                                                              n_dof_loc);
     for (std::size_t i = 0; i < n_dof_loc; ++i) {
       for (std::size_t j = 0; j < n_dof_loc; ++j) {
-        poly_table(i, j) = gradugradv.evaluatePoly(i, j).template to<double>();
-        std::cout << poly_table(i, j) << std::endl;
+        const auto poly = gradugradv.evaluatePoly(i, j);
+        for (std::size_t d = 0; d < Dim; ++d) {
+          poly_table(i, j)[d] = poly[d].to<double>();
+        }
       }
     }
 
@@ -195,6 +163,9 @@ TEST(AssembleTest, Test1) {
 
       // integrator.integrate(cell_id, gradugradv);
       auto cell = geometry::Cell2D<double>{mesh, cell_id};
+      fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
+
+      Profiler::start("qfree");
 
       Eigen::Vector<real_t, Dim> center =
           (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
@@ -203,16 +174,25 @@ TEST(AssembleTest, Test1) {
       cell.vtxs =
           (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
 
+      const double jacDet = half_size.prod();
+
       const auto [aints, eints] =
           qfree::integrateMonomialsQuadratureFree2D<true>(
               cell, gradugradv.computeOrder() + 1);
+
       const datastructure::SimplexDataView<2, true, double, std::size_t>
           aints_view(aints.begin(), aints.dim());
+
+      const auto coef = gradugradv.evaluatePolyCoef(fe_values);
       for (std::size_t i = 0; i < n_dof_loc; ++i) {
         for (std::size_t j = 0; j < n_dof_loc; ++j) {
-          cell_matrix(i, j) += poly_table(i, j).integrate(aints_view);
+          for (std::size_t k = 0; k < coef.size(); ++k) {
+            cell_matrix(i, j) +=
+                jacDet * coef[k] * poly_table(i, j)[k].integrate(aints_view);
+          }
         }
       }
+      Profiler::stop("qfree");
 
       std::cout << cell_matrix << std::endl;
       cell_matrix.setZero();
@@ -224,8 +204,10 @@ TEST(AssembleTest, Test1) {
 
   // TODO: sukumar integration
   {
+    std::size_t order = gradugradv.computeOrder();
     const auto qrule_suk = qrule::QuadratureLibrary<2, double>::getRule(
-        qrule::QuadratureElemType::TensorLegendre, 8);
+        qrule::QuadratureElemType::TensorLegendre,
+        std::max((order + 2) / 2, 1UL));
     auto qrule_suk_cpy = *qrule_suk;
 
     using PolynomialDouble =
@@ -240,6 +222,7 @@ TEST(AssembleTest, Test1) {
       std::cout << "cell" << cell_id << std::endl;
 
       auto cell = geometry::Cell2D<double>{mesh, cell_id};
+
       Eigen::Vector<real_t, Dim> center =
           (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
       Eigen::Vector<real_t, Dim> half_size =
@@ -247,6 +230,7 @@ TEST(AssembleTest, Test1) {
       cell.vtxs =
           (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
 
+      fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
       const auto n_vtxs = cell.vtxs.cols();
       for (int k = 0; k < n_vtxs; ++k) {
         const double x1 = cell.vtxs(0, k);
@@ -260,6 +244,7 @@ TEST(AssembleTest, Test1) {
         const double bi = (y2y1 * x1 + x1x2 * y1) / dij;
         const double A = bi * dij;
 
+        Profiler::start("sukumar");
         for (std::size_t q = 0; q < qrule_suk->nodes.size(); ++q) {
           const auto t = qrule_suk->nodes[q].point[0];
           const auto r = qrule_suk->nodes[q].point[1];
@@ -267,9 +252,9 @@ TEST(AssembleTest, Test1) {
           const auto y = r * (y1 * (1 - t) + y2 * t);
           qrule_suk_cpy.nodes[q].point[0] = x;
           qrule_suk_cpy.nodes[q].point[1] = y;
-          // TODO: compute transformation
           fe_values.evalOnReferenceFrame(fast_basis, qrule_suk_cpy);
-          fe_values.evalAndApplyMapping(cell, fe::UpdateGradients | fe::UpdateWeights);
+          fe_values.evalAndApplyMapping(
+              cell, fe::UpdateGradients | fe::UpdateWeights);
           for (std::size_t i = 0; i < n_dof_loc; ++i) {
             for (std::size_t j = 0; j < n_dof_loc; ++j) {
               cell_matrix(i, j) += gradugradv.evaluate(fe_values, i, j, q) *
@@ -277,12 +262,15 @@ TEST(AssembleTest, Test1) {
             }
           }
         }
+        Profiler::stop("sukumar");
       }
 
       std::cout << cell_matrix << std::endl;
       cell_matrix.setZero();
     }
   }
+
+  Profiler::print();
 }
 
 // qfree, simplexify, smart(gaussian if possible)

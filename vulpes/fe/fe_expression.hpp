@@ -102,19 +102,9 @@ class FeExpressionFunc
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
     if constexpr (IsTest) {
-      return fe_values.template getShape<Scalar>()(j, q);
+      return fe_values.template getShapeEval<Scalar>()(j, q);
     } else {
-      return fe_values.template getShape<Scalar>()(i, q);
-    }
-  }
-
-  template <ShapeKind ShapeKindVal>
-  decltype(auto) evaluateGeneric(const FeValues<Dim> &fe_values, std::size_t i,
-                                 std::size_t j, std::size_t q) const {
-    if constexpr (IsTest) {
-      return fe_values.template getShape<ShapeKindVal>()(j, q);
-    } else {
-      return fe_values.template getShape<ShapeKindVal>()(i, q);
+      return fe_values.template getShapeEval<Scalar>()(i, q);
     }
   }
 
@@ -128,6 +118,8 @@ class FeExpressionFunc
       return m_fe_space.getBasis()[i];
     }
   }
+
+  decltype(auto) evaluatePolyCoef() const { return 1.0; }
 
   constexpr std::size_t strlen() const { return 6; }
   constexpr void strbuild(char *buffer) const {
@@ -168,7 +160,11 @@ class FeExpressionGradFunc
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
-    return m_w.template evaluateGeneric<Grad>(fe_values, i, j, q);
+    if constexpr (IsTest) {
+      return fe_values.template getShape<Grad>()(j, q);
+    } else {
+      return fe_values.template getShape<Grad>()(i, q);
+    }
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateGradients; }
@@ -180,10 +176,14 @@ class FeExpressionGradFunc
     // evaluation should be cached in a dictionary, thus, this overhead
     // should be seldomly encountered
     if constexpr (IsTest) {
-      return m_w.feSpace().getBasis()[j].gradient();
+      return feSpace().getBasis()[j].gradient();
     } else {
-      return m_w.feSpace().getBasis()[i].gradient();
+      return feSpace().getBasis()[i].gradient();
     }
+  }
+
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return fe_values.getMapping().jacobianInv({});
   }
 
   constexpr std::size_t strlen() const { return 6 + m_w.strlen(); }
@@ -231,7 +231,15 @@ class FeExpressionInner
   }
 
   decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
-    return m_u.evaluatePoly(i, j).dot(m_v.evaluatePoly(i, j));
+    using ArrayType = std::decay_t<decltype(m_u.evaluatePoly(i, j))>;
+    return ArrayType{m_u.evaluatePoly(i, j).array() *
+                     m_v.evaluatePoly(i, j).array()};
+  }
+
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    using ArrayType = std::decay_t<decltype(m_u.evaluatePolyCoef(fe_values))>;
+    return ArrayType{m_u.evaluatePolyCoef(fe_values).array() *
+                     m_v.evaluatePolyCoef(fe_values).array()};
   }
 
   constexpr std::size_t strlen() const {

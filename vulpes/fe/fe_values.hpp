@@ -133,6 +133,7 @@ class FeValues {
   }
 
   const auto &weights() const { return m_quadrature_weights; }
+  const auto &getMapping() const { return *m_mapping; }
 
  protected:
   real_t m_jacobian_det;
