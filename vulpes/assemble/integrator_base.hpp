@@ -41,19 +41,24 @@ class WeakFormIntegratorBase {
           &fe_expression)
       : m_mesh(mesh),
         m_dof_handler(dof_handler),
-        m_fe_expression(fe_expression) {}
+        m_fe_expression(fe_expression) {
+    const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
+    this->m_integrals.resize(n_dof_loc, n_dof_loc);
+  }
 
   void integrate(MeshType::index_t cell_id) { self().integrate(cell_id); };
+
+  const auto &getIntegrals() const { return m_integrals; }
 
  protected:
   auto &self() { return static_cast<WeakFormIntegrator const &>(*this); }
   const auto &self() const { return static_cast<WeakFormIntegrator &>(*this); }
   const MeshType &m_mesh;
   const dofs::DofHandler<MeshType> &m_dof_handler;
-  const fe::FeExpressionBase<MeshType::self_dim, FeExpression> m_fe_expression;
+  const fe::FeExpressionBase<MeshType::self_dim, FeExpression> &m_fe_expression;
+
+  Eigen::MatrixXd m_integrals;
 };
-
-
 
 //  template <typename FeExpression>
 //   void integrateSimplexify(

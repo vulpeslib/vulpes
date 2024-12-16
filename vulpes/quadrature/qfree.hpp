@@ -108,7 +108,7 @@ integrateMonomialsQuadratureFree2D(const geometry::Cell2D<FloatType>& cell,
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;
 
-  const IndexType n_vtxs = cell.vtxs.cols();
+  const IndexType n_vtxs = cell.vtxs().cols();
   const IndexType deg1 = deg + 1;
   AreaIntegral area_ints(deg1);
   EdgeIntegral edge_ints(deg1, n_vtxs);
@@ -117,10 +117,10 @@ integrateMonomialsQuadratureFree2D(const geometry::Cell2D<FloatType>& cell,
   // at each loop it is fully over-written
   std::vector<std::array<FloatType, 2>> vxy(deg1);
   for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-    const FloatType x1 = cell.vtxs(0, vi);
-    const FloatType y1 = cell.vtxs(1, vi);
-    const FloatType x2 = cell.vtxs(0, (vi + 1) % n_vtxs);
-    const FloatType y2 = cell.vtxs(1, (vi + 1) % n_vtxs);
+    const FloatType x1 = cell.vtxs()(0, vi);
+    const FloatType y1 = cell.vtxs()(1, vi);
+    const FloatType x2 = cell.vtxs()(0, (vi + 1) % n_vtxs);
+    const FloatType y2 = cell.vtxs()(1, (vi + 1) % n_vtxs);
 
     // components of unnormalized normal to the edge
     const FloatType y2y1 = y2 - y1;
@@ -151,14 +151,10 @@ integrateMonomialsQuadratureFree2D(const geometry::Cell2D<FloatType>& cell,
 
     // full recursive formula for edge/area integral
     for (IndexType i = 1; i < deg1; ++i) {
-      for (IndexType j = 1; j < deg1; ++j) {
+      // handle the monomial of the space P^k or Q^k
+      const IndexType j_max = PPoly ? deg1 - i : deg1;
+      for (IndexType j = 1; j < j_max; ++j) {
         const IndexType i_j = i + j;
-        // handle the monomial of the space P^k or Q^k
-        if constexpr (PPoly) {
-          if (i_j > deg) {
-            continue;
-          }
-        }
         const auto edge_int_ij = (dij * vxy[i - 1][0] * vxy[j - 1][1] +
                                   x1 * i * edge_ints(i - 1, j, vi) +
                                   y1 * j * edge_ints(i, j - 1, vi)) /
@@ -260,9 +256,9 @@ std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
           LowerIntegral3D<PPoly, FloatType, IndexType>>
 integrateMonomialsQuadratureFree3D(
     const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
-  const IndexType n_edges = elem.edges.size();
-  const IndexType n_faces = elem.faces.size();
-  const IndexType n_vtxs = elem.coords.size();
+  const IndexType n_edges = elem.edges().size();
+  const IndexType n_faces = elem.faces().size();
+  const IndexType n_vtxs = elem.vtxs().cols();
   const IndexType deg1 = deg + 1;
 
   LowerIntegral3D<PPoly, FloatType, IndexType> I_edges(deg1, n_edges);
@@ -272,11 +268,9 @@ integrateMonomialsQuadratureFree3D(
   std::vector<FloatType> ds_face(n_faces);
   std::vector<Point<FloatType, 3>> norm_faces(n_faces);
   for (IndexType fi = 0; fi < n_faces; ++fi) {
-    // TODO: cache normal, using SVD on all vertexes of the face we
-    // get more stable results
-    const auto& p1 = elem.coords[elem.faces[fi][0]];
-    const auto& p2 = elem.coords[elem.faces[fi][1]];
-    const auto& p3 = elem.coords[elem.faces[fi][2]];
+    const auto p1 = elem.vtxs().col(elem.faces()[fi][0]);
+    const auto p2 = elem.vtxs().col(elem.faces()[fi][1]);
+    const auto p3 = elem.vtxs().col(elem.faces()[fi][2]);
 
     const Point<FloatType, 3> v1 = p2 - p1;
     const Point<FloatType, 3> v2 = p3 - p1;
@@ -295,19 +289,19 @@ integrateMonomialsQuadratureFree3D(
   std::vector<FloatType> bi1(n_edges);
   std::vector<FloatType> bi2(n_edges);
   for (IndexType ei = 0; ei < n_edges; ++ei) {
-    const IndexType e1 = elem.edges[ei][0];
-    const IndexType e2 = elem.edges[ei][1];
-    const Point<FloatType, 3> x12 = elem.coords[e1] - elem.coords[e2];
+    const IndexType e1 = elem.edges()[ei][0];
+    const IndexType e2 = elem.edges()[ei][1];
+    const Point<FloatType, 3> x12 = elem.vtxs().col(e1) - elem.vtxs().col(e2);
     dij[ei] = x12.norm();
 
-    const IndexType f1 = elem.edges_to_faces[ei][0];
-    const IndexType f2 = elem.edges_to_faces[ei][1];
+    const IndexType f1 = elem.getEdgeToFaces()[ei][0];
+    const IndexType f2 = elem.getEdgeToFaces()[ei][1];
 
     // faces orings
-    const auto& xF1 =
-        elem.coords[Pruning ? elem.face_xF_idx[f1] : elem.faces[f1][0]];
-    const auto& xF2 =
-        elem.coords[Pruning ? elem.face_xF_idx[f2] : elem.faces[f2][0]];
+    const Point<FloatType, 3> xF1 = elem.vtxs().col(
+        Pruning ? elem.getFaceCenterIdx()[f1] : elem.faces()[f1][0]);
+    const Point<FloatType, 3> xF2 = elem.vtxs().col(
+        Pruning ? elem.getFaceCenterIdx()[f2] : elem.faces()[f2][0]);
 
     // normal to the current edge w.r.t. face 1 or 2
     // each edge `x12` is shared by exactly two faces `f1` and `f2` and it is
@@ -315,8 +309,10 @@ integrateMonomialsQuadratureFree3D(
     const Point<FloatType, 3> normal_edge_1 = norm_faces[f1].cross(x12);
     const Point<FloatType, 3> normal_edge_2 = x12.cross(norm_faces[f2]);
     // signed distance w.r.t. face origin
-    bi1[ei] = normal_edge_1.dot(elem.coords[e1] - xF1) / normal_edge_1.norm();
-    bi2[ei] = normal_edge_2.dot(elem.coords[e1] - xF2) / normal_edge_2.norm();
+    bi1[ei] =
+        normal_edge_1.dot(elem.vtxs().col(e1) - xF1) / normal_edge_1.norm();
+    bi2[ei] =
+        normal_edge_2.dot(elem.vtxs().col(e1) - xF2) / normal_edge_2.norm();
   }
 
   // Now we compute the integrals by first iterating on all monomials
@@ -331,15 +327,15 @@ integrateMonomialsQuadratureFree3D(
   // loop, which is very costly (we reduce the computational cost of ~20%)
 
   const IndexType eii_max =
-      Pruning ? elem.edges_to_compute.size() : elem.edges.size();
+      Pruning ? elem.getEdgesToCompute().size() : elem.edges().size();
 
   // 0. Case i == 0 && j == 0 && k == 0
   for (IndexType eii = 0; eii < eii_max; ++eii) {
-    const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
+    const IndexType ei = Pruning ? elem.getEdgesToCompute()[eii] : eii;
     I_edges(0, 0, 0, ei) = dij[ei];
-    const IndexType f1 = elem.edges_to_faces[ei][0];
+    const IndexType f1 = elem.getEdgeToFaces()[ei][0];
     I_faces(0, 0, 0, f1) += dij[ei] * bi1[ei] / 2.0;
-    const IndexType f2 = elem.edges_to_faces[ei][1];
+    const IndexType f2 = elem.getEdgeToFaces()[ei][1];
     I_faces(0, 0, 0, f2) += dij[ei] * bi2[ei] / 2.0;
   }
 
@@ -357,10 +353,11 @@ integrateMonomialsQuadratureFree3D(
     const FloatType ijk2 = l + 2;
     const FloatType ijk3 = l + 3;
     for (IndexType eii = 0; eii < eii_max; ++eii) {
-      const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
-      const auto& xF_edge = elem.coords[elem.edges[ei][0]];
+      const IndexType ei = Pruning ? elem.getEdgesToCompute()[eii] : eii;
+      const Eigen::Vector<FloatType, 3> xF_edge =
+          elem.vtxs().col(elem.edges()[ei][0]);
       const Eigen::Array<FloatType, 3, 1> x_other =
-          elem.coords[elem.edges[ei][1]];
+          elem.vtxs().col(elem.edges()[ei][1]);
       const Eigen::Array<FloatType, 3, 1> one = Point<FloatType, 3>::Ones();
       const Point<FloatType, 3> x_other_l = vmath::pow(x_other, l, one);
 
@@ -378,8 +375,8 @@ integrateMonomialsQuadratureFree3D(
       I_edges(0, 0, l, ei) += Iz_edge;
 
       //
-      const IndexType f1 = elem.edges_to_faces[ei][0];
-      const IndexType f2 = elem.edges_to_faces[ei][1];
+      const IndexType f1 = elem.getEdgeToFaces()[ei][0];
+      const IndexType f2 = elem.getEdgeToFaces()[ei][1];
       I_faces(l, 0, 0, f1) += Ix_edge * bi1[ei] / ijk2;
       I_faces(l, 0, 0, f2) += Ix_edge * bi2[ei] / ijk2;
       I_faces(0, l, 0, f1) += Iy_edge * bi1[ei] / ijk2;
@@ -388,8 +385,8 @@ integrateMonomialsQuadratureFree3D(
       I_faces(0, 0, l, f2) += Iz_edge * bi2[ei] / ijk2;
     }
     for (IndexType fi = 0; fi < n_faces; ++fi) {
-      const auto& xF_face =
-          elem.coords[Pruning ? elem.face_xF_idx[fi] : elem.faces[fi][0]];
+      const Eigen::Vector<FloatType, 3> xF_face = elem.vtxs().col(
+          Pruning ? elem.getFaceCenterIdx()[fi] : elem.faces()[fi][0]);
       const FloatType Ix_face =
           l * xF_face[0] * I_faces(l - 1, 0, 0, fi) / ijk2;
       const FloatType Iy_face =
@@ -409,33 +406,30 @@ integrateMonomialsQuadratureFree3D(
   // (i == 0) || (j == 0) || (k == 0)
   // A double for loop for handling the case where one of the three
   // indices is zero.
-  std::vector<FloatType> monomial_eval_ij0(elem.coords.size());
-  std::vector<FloatType> monomial_eval_i0k(elem.coords.size());
-  std::vector<FloatType> monomial_eval_0jk(elem.coords.size());
+  std::vector<FloatType> monomial_eval_ij0(elem.vtxs().cols());
+  std::vector<FloatType> monomial_eval_i0k(elem.vtxs().cols());
+  std::vector<FloatType> monomial_eval_0jk(elem.vtxs().cols());
   for (IndexType l1 = 1; l1 < deg1; ++l1) {
-    for (IndexType l2 = 1; l2 < deg1; ++l2) {
+    const IndexType l2_max = PPoly ? deg1 - l1 : deg1;
+    for (IndexType l2 = 1; l2 < l2_max; ++l2) {
       const IndexType ijk = l1 + l2;
-      if constexpr (PPoly) {
-        if (ijk > deg) {
-          continue;
-        }
-      }
       const FloatType ijk1 = ijk + 1;
       const FloatType ijk2 = ijk + 2;
       const FloatType ijk3 = ijk + 3;
 
       for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-        monomial_eval_ij0[vi] = vmath::pow(elem.coords[vi][0], l1) *
-                                vmath::pow(elem.coords[vi][1], l2);
-        monomial_eval_i0k[vi] = vmath::pow(elem.coords[vi][0], l1) *
-                                vmath::pow(elem.coords[vi][2], l2);
-        monomial_eval_0jk[vi] = vmath::pow(elem.coords[vi][1], l1) *
-                                vmath::pow(elem.coords[vi][2], l2);
+        monomial_eval_ij0[vi] = vmath::pow(elem.vtxs()(0, vi), l1) *
+                                vmath::pow(elem.vtxs()(1, vi), l2);
+        monomial_eval_i0k[vi] = vmath::pow(elem.vtxs()(0, vi), l1) *
+                                vmath::pow(elem.vtxs()(2, vi), l2);
+        monomial_eval_0jk[vi] = vmath::pow(elem.vtxs()(1, vi), l1) *
+                                vmath::pow(elem.vtxs()(2, vi), l2);
       }
       for (IndexType eii = 0; eii < eii_max; ++eii) {
-        const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
-        const auto& xF_edge = elem.coords[elem.edges[ei][0]];
-        const IndexType x_other_idx = elem.edges[ei][1];
+        const IndexType ei = Pruning ? elem.getEdgesToCompute()[eii] : eii;
+        const Eigen::Vector<FloatType, 3> xF_edge =
+            elem.vtxs().col(elem.edges()[ei][0]);
+        const IndexType x_other_idx = elem.edges()[ei][1];
 
         const FloatType Ixy_edge =
             (dij[ei] * monomial_eval_ij0[x_other_idx] +
@@ -457,8 +451,8 @@ integrateMonomialsQuadratureFree3D(
         I_edges(0, l1, l2, ei) += Iyz_edge;
 
         //
-        const IndexType f1 = elem.edges_to_faces[ei][0];
-        const IndexType f2 = elem.edges_to_faces[ei][1];
+        const IndexType f1 = elem.getEdgeToFaces()[ei][0];
+        const IndexType f2 = elem.getEdgeToFaces()[ei][1];
         I_faces(l1, l2, 0, f1) += Ixy_edge * bi1[ei] / ijk2;
         I_faces(l1, l2, 0, f2) += Ixy_edge * bi2[ei] / ijk2;
         I_faces(l1, 0, l2, f1) += Ixz_edge * bi1[ei] / ijk2;
@@ -467,8 +461,8 @@ integrateMonomialsQuadratureFree3D(
         I_faces(0, l1, l2, f2) += Iyz_edge * bi2[ei] / ijk2;
       }
       for (IndexType fi = 0; fi < n_faces; ++fi) {
-        const auto& xF_face =
-            elem.coords[Pruning ? elem.face_xF_idx[fi] : elem.faces[fi][0]];
+        const Eigen::Vector<FloatType, 3> xF_face = elem.vtxs().col(
+            Pruning ? elem.getFaceCenterIdx()[fi] : elem.faces()[fi][0]);
         const FloatType Ixy_face =
             (l1 * xF_face[0] * I_faces(l1 - 1, l2, 0, fi) +
              l2 * xF_face[1] * I_faces(l1, l2 - 1, 0, fi)) /
@@ -497,28 +491,26 @@ integrateMonomialsQuadratureFree3D(
   //
   // `monomial_eval` is completely over-written at each iteration, we allocate
   // it here to avoid reallocation (even if it breaks the minimum scope rule)
-  std::vector<FloatType> monomial_eval(elem.coords.size());
+  std::vector<FloatType> monomial_eval(elem.vtxs().cols());
   for (IndexType i = 1; i < deg1; ++i) {
-    for (IndexType j = 1; j < deg1; ++j) {
-      for (IndexType k = 1; k < deg1; ++k) {
+    const IndexType j_max = PPoly ? deg1 - i : deg1;
+    for (IndexType j = 1; j < j_max; ++j) {
+      const IndexType k_max = PPoly ? deg1 - i - j : deg1;
+      for (IndexType k = 1; k < k_max; ++k) {
         const IndexType ijk = i + j + k;
-        if constexpr (PPoly) {
-          if (ijk > deg) {
-            continue;
-          }
-        }
         const FloatType ijk2 = ijk + 2;
 
         for (IndexType vi = 0; vi < n_vtxs; ++vi) {
-          monomial_eval[vi] = vmath::pow(elem.coords[vi][0], i) *
-                              vmath::pow(elem.coords[vi][1], j) *
-                              vmath::pow(elem.coords[vi][2], k);
+          monomial_eval[vi] = vmath::pow(elem.vtxs()(0, vi), i) *
+                              vmath::pow(elem.vtxs()(1, vi), j) *
+                              vmath::pow(elem.vtxs()(2, vi), k);
         }
 
         for (IndexType eii = 0; eii < eii_max; ++eii) {
-          const IndexType ei = Pruning ? elem.edges_to_compute[eii] : eii;
-          const auto& xF_edge = elem.coords[elem.edges[ei][0]];
-          FloatType I_edge_tmp = dij[ei] * monomial_eval[elem.edges[ei][1]];
+          const IndexType ei = Pruning ? elem.getEdgesToCompute()[eii] : eii;
+          const Eigen::Vector<FloatType, 3> xF_edge =
+              elem.vtxs().col(elem.edges()[ei][0]);
+          FloatType I_edge_tmp = dij[ei] * monomial_eval[elem.edges()[ei][1]];
           I_edge_tmp += i * xF_edge[0] * I_edges(i - 1, j, k, ei);
           I_edge_tmp += j * xF_edge[1] * I_edges(i, j - 1, k, ei);
           I_edge_tmp += k * xF_edge[2] * I_edges(i, j, k - 1, ei);
@@ -526,14 +518,14 @@ integrateMonomialsQuadratureFree3D(
           I_edges(i, j, k, ei) = I_edge_tmp;
 
           //
-          const IndexType f1 = elem.edges_to_faces[ei][0];
+          const IndexType f1 = elem.getEdgeToFaces()[ei][0];
           I_faces(i, j, k, f1) += I_edge_tmp * bi1[ei] / ijk2;
-          const IndexType f2 = elem.edges_to_faces[ei][1];
+          const IndexType f2 = elem.getEdgeToFaces()[ei][1];
           I_faces(i, j, k, f2) += I_edge_tmp * bi2[ei] / ijk2;
         }
         for (IndexType fi = 0; fi < n_faces; ++fi) {
-          const auto& xF_face =
-              elem.coords[Pruning ? elem.face_xF_idx[fi] : elem.faces[fi][0]];
+          const Eigen::Vector<FloatType, 3> xF_face = elem.vtxs().col(
+              Pruning ? elem.getFaceCenterIdx()[fi] : elem.faces()[fi][0]);
           FloatType I_face_tmp = 0.0;
           I_face_tmp += i * xF_face[0] * I_faces(i - 1, j, k, fi);
           I_face_tmp += j * xF_face[1] * I_faces(i, j - 1, k, fi);

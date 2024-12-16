@@ -28,8 +28,8 @@
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/cell.hpp"
-#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/geometry/mapping.hpp"
+#include "vulpes/quadrature/qrule.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -42,6 +42,8 @@ enum UpdateFlags : uint32_t {
   UpdateHessians = (1ULL << 3ULL),
   UpdateWeights = (1ULL << 4ULL),
   UpdateQuadraturePts = (1ULL << 5ULL),
+  UpdateNormals = (1ULL << 6ULL),
+  UpdateId = (1ULL << 6ULL),
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
@@ -55,16 +57,10 @@ class FeValues {
   using FeValuesGrad = Eigen::Matrix<Eigen::Vector<real_t, Dim>, -1, -1>;
   using QuadtratureWeigths = Eigen::Vector<real_t, -1>;
 
-  template <ShapeKind ShapeKindVal>
-  constexpr const auto &getShape() const {
-    if constexpr (ShapeKindVal == ShapeKind::Scalar) {
-      return m_scalar_shapes;
-    } else if constexpr (ShapeKindVal == ShapeKind::Grad) {
-      return m_grads_shapes;
-    } else {
-      static_assert(ShapeKindVal * 0 &&
-                    "getShape() not implemented for this ShapeKind");
-    }
+  constexpr const auto &getShapeEval() const { return m_scalar_shapes; }
+  constexpr const auto &getGradEval() const { return m_grads_shapes; }
+  constexpr const Eigen::Vector<real_t, Dim> &getFaceNormal() const {
+    return {};
   }
 
   template <typename FloatType, typename Polynomial>
@@ -109,7 +105,7 @@ class FeValues {
   // TODO: index type should be template parameter
   template <typename CellType>
   void evalAndApplyMapping(const CellType &cell, UpdateFlagsType flags) {
-    if(flags & UpdateMapping) {
+    if (flags & UpdateMapping) {
       const auto stretch = (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
       const auto center = (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
       using MappingType = decltype(m_mapping)::element_type;
@@ -118,15 +114,16 @@ class FeValues {
 
     if (flags & UpdateWeights) {
       for (int64_t i = 0; i < m_quadrature_weights.size(); ++i) {
-        m_quadrature_weights[i] = m_quadrature_weights_ref[i] * m_mapping->jacobianDet({});
+        m_quadrature_weights[i] =
+            m_quadrature_weights_ref[i] * m_mapping->jacobianDet({});
       }
     }
 
     if (flags & UpdateGradients) {
       for (int64_t i = 0; i < m_grads_shapes.rows(); ++i) {
         for (int64_t j = 0; j < m_grads_shapes.cols(); ++j) {
-          m_grads_shapes(i, j) =
-              m_mapping->jacobianInv({}).array() * m_grads_shapes_ref(i, j).array();
+          m_grads_shapes(i, j) = m_mapping->jacobianInv({}).array() *
+                                 m_grads_shapes_ref(i, j).array();
         }
       }
     }

@@ -37,6 +37,8 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
  public:
   using Polynomial =
       polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
+  using PolynomialFast =
+      polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
   FeSpaceModalQ(std::size_t order)
       : FeSpaceBase<Dim, internal::real_t, DofPolicy,
                     FeSpaceModalQ<Dim, DofPolicy>>(order) {
@@ -73,6 +75,9 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
       m_polys.emplace_back(comps_1d);
       m_polys.back() *= internal::real_t(::sqrt(normalization));
     }
+
+    for(const auto &p : m_polys)
+      m_polys_fast.push_back(p.template to<double>());
   }
 
   // constraint on cell shape (simplex, tensor, general)
@@ -85,9 +90,11 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
   static constexpr const auto& getMapping() { return s_mapping; };
 
   const auto& getBasis() const { return m_polys; }
+  const auto& getBasisFast() const { return m_polys_fast; }
 
  protected:
   std::vector<Polynomial> m_polys;
+  std::vector<PolynomialFast> m_polys_fast;
   inline static const Point<internal::real_t, Dim> s_one =
       Point<internal::real_t, Dim>::Ones(Dim);
   inline static const geometry::CartesianMapping<internal::real_t, Dim>

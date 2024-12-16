@@ -48,29 +48,27 @@ class FeExpressionBase {
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
-    return self().evaluate(i, j, q);
+    return self().evaluate(fe_values, i, j, q);
+  }
+  decltype(auto) evaluatePoly(const FeValues<Dim> &fe_values, std::size_t i,
+                              std::size_t j) const {
+    return self().evaluatePoly(fe_values, i, j);
+  }
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return self().evaluatePolyCoef(fe_values);
+  }
+  constexpr std::size_t nPolyComponents() const {
+    return self().nPolyComponents();
   }
   constexpr UpdateFlags computeUpdateFlags() const {
     return self().computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const { return self().computeOrder(); }
-  constexpr std::size_t strlen() const { return self().strlen(); }
-  constexpr void strbuild(char *buffer) const {
-    return self().strbuild(buffer);
-  }
-  const std::string &str() {
-    if (m_str.length() == 0) {
-      m_str.resize(strlen());
-      strbuild(m_str.data());
-    }
-    return m_str;
-  }
 
  protected:
   const FeExpression &self() const {
     return static_cast<FeExpression const &>(*this);
   }
-  std::string m_str;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -80,18 +78,9 @@ class FeExpressionFunc
     : public FeExpressionBase<Dim, FeExpressionFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = true;
+  using FeSpaceType = FeSpace;
 
-  constexpr FeExpressionFunc(const FeSpace &fe_space)
-      : m_id(FeExpressionFunc::id++), m_fe_space(fe_space) {
-    m_str[1] = internal::num2str[m_id][0];
-    m_str[2] = internal::num2str[m_id][1];
-    m_str[4] = internal::num2str[Dim][1];
-    if constexpr (IsTest) {
-      m_str[0] = 'v';
-    } else {
-      m_str[0] = 'u';
-    }
-  };
+  constexpr FeExpressionFunc(const FeSpace &fe_space) : m_fe_space(fe_space) {};
   FeExpressionFunc(const FeExpressionFunc &) = delete;
   FeExpressionFunc &operator=(const FeExpressionFunc &) = delete;
   FeExpressionFunc(FeExpressionFunc &&) = delete;
@@ -102,16 +91,17 @@ class FeExpressionFunc
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
     if constexpr (IsTest) {
-      return fe_values.template getShapeEval<Scalar>()(j, q);
+      return fe_values.template getShapeEval()(j, q);
     } else {
-      return fe_values.template getShapeEval<Scalar>()(i, q);
+      return fe_values.template getShapeEval()(i, q);
     }
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateValues; }
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
-  decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim> &, std::size_t i,
+                              std::size_t j) const {
     if constexpr (IsTest) {
       return m_fe_space.getBasis()[j];
     } else {
@@ -119,17 +109,12 @@ class FeExpressionFunc
     }
   }
 
-  decltype(auto) evaluatePolyCoef() const { return 1.0; }
-
-  constexpr std::size_t strlen() const { return 6; }
-  constexpr void strbuild(char *buffer) const {
-    std::copy(m_str, m_str + strlen(), buffer);
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return 1.0;
   }
+  constexpr std::size_t nPolyComponents() const { return 1; }
 
  protected:
-  inline static std::size_t id = 0;
-  const std::size_t m_id;
-  char m_str[6] = "_____";
   const FeSpace &m_fe_space;
 };
 
@@ -152,6 +137,7 @@ class FeExpressionGradFunc
     : public FeExpressionBase<Dim, FeExpressionGradFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = false;
+  using FeSpaceType = FeSpace;
 
   FeExpressionGradFunc(const FeExpressionFunc<Dim, FeSpace, IsTest> &w)
       : m_w(w) {}
@@ -161,16 +147,19 @@ class FeExpressionGradFunc
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
     if constexpr (IsTest) {
-      return fe_values.template getShape<Grad>()(j, q);
+      return fe_values.template getGradEval()(j, q);
     } else {
-      return fe_values.template getShape<Grad>()(i, q);
+      return fe_values.template getGradEval()(i, q);
     }
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateGradients; }
-  constexpr std::size_t computeOrder() const { return m_w.computeOrder() - 1; }
+  constexpr std::size_t computeOrder() const {
+    return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
+  }
 
-  decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim> &, std::size_t i,
+                              std::size_t j) const {
     // WARNING, TODO
     // we are not caching the gradient, however the polynomial expression
     // evaluation should be cached in a dictionary, thus, this overhead
@@ -186,13 +175,7 @@ class FeExpressionGradFunc
     return fe_values.getMapping().jacobianInv({});
   }
 
-  constexpr std::size_t strlen() const { return 6 + m_w.strlen(); }
-  constexpr void strbuild(char *buffer) const {
-    static constexpr std::string_view pre = "grad(";
-    std::copy(std::begin(pre), std::end(pre), buffer);
-    m_w.strbuild(buffer + pre.length());
-    buffer[strlen() - 1] = ')';
-  }
+  constexpr std::size_t nPolyComponents() const { return Dim; }
 
  protected:
   const FeExpressionFunc<Dim, FeSpace, IsTest> &m_w;
@@ -206,16 +189,192 @@ FeExpressionGradFunc<Dim, FeSpace, IsTest> grad(
 
 //////////////////////////////////////////////////////////////////////////////
 
+template <std::size_t Dim>
+class FeExpressionFaceNormal
+    : public FeExpressionBase<Dim, FeExpressionFaceNormal<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+
+  constexpr FeExpressionFaceNormal() {};
+  FeExpressionFaceNormal(const FeExpressionFaceNormal &) = delete;
+  FeExpressionFaceNormal &operator=(const FeExpressionFaceNormal &) = delete;
+  FeExpressionFaceNormal(FeExpressionFaceNormal &&) = delete;
+  FeExpressionFaceNormal &operator=(FeExpressionFaceNormal &&) = delete;
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return fe_values.getFaceNormal();
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const { return UpdateNormals; }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  decltype(auto) evaluatePoly(const FeValues<Dim> &fe_values, std::size_t i,
+                              std::size_t j) const {
+    return fe_values.getFaceNormal();
+  }
+
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return 1.0;
+  }
+  constexpr std::size_t nPolyComponents() const { return Dim; }
+};
+
+template <typename DofPolicy, typename FeSpace>
+const auto n(const TrialFunction<DofPolicy, FeSpace> &) {
+  return FeExpressionFaceNormal<FeSpace::dim>();
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim>
+class FeExpressionConstant
+    : public FeExpressionBase<Dim, FeExpressionConstant<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+
+  constexpr FeExpressionConstant(double val) : m_val(val) {};
+  FeExpressionConstant(const FeExpressionConstant &) = delete;
+  FeExpressionConstant &operator=(const FeExpressionConstant &) = delete;
+  FeExpressionConstant(FeExpressionConstant &&) = delete;
+  FeExpressionConstant &operator=(FeExpressionConstant &&) = delete;
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_val;
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const { return UpdateNothing; }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  decltype(auto) evaluatePoly(const FeValues<Dim> &, std::size_t i,
+                              std::size_t j) const {
+    return m_val;
+  }
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return 1.0;
+  }
+  constexpr std::size_t nPolyComponents() const { return 1; }
+
+ protected:
+  const double m_val;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim>
+class FeExpressionFunctionWrapper
+    : public FeExpressionBase<Dim, FeExpressionConstant<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+
+  constexpr FeExpressionFunctionWrapper(
+      const std::function<double(const Eigen::Vector<double, Dim> &)> &func,
+      std::size_t order = 0)
+      : m_func(func), m_order(0) {};
+  FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper &) = delete;
+  FeExpressionFunctionWrapper &operator=(const FeExpressionFunctionWrapper &) =
+      delete;
+  FeExpressionFunctionWrapper(FeExpressionFunctionWrapper &&) = delete;
+  FeExpressionFunctionWrapper &operator=(FeExpressionFunctionWrapper &&) =
+      delete;
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_func(fe_values.getQuadraturePoint(q));
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateQuadraturePts;
+  }
+  constexpr std::size_t computeOrder() const { return m_order; }
+
+ protected:
+  const std::function<double(const Eigen::Vector<double, Dim> &)> m_func;
+  const std::size_t m_order;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename Polynomial>
+class FeExpressionPolynomial
+    : public FeExpressionBase<Dim, FeExpressionPolynomial<Dim, Polynomial>> {
+ public:
+  static constexpr bool is_leaf = true;
+
+  constexpr FeExpressionPolynomial(
+      const std::function<double(const Eigen::Vector<double, Dim> &)> &func)
+      : m_func(func) {};
+  FeExpressionPolynomial(const FeExpressionPolynomial &) = delete;
+  FeExpressionPolynomial &operator=(const FeExpressionPolynomial &) = delete;
+  FeExpressionPolynomial(FeExpressionPolynomial &&) = delete;
+  FeExpressionPolynomial &operator=(FeExpressionPolynomial &&) = delete;
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_func.evaluate(fe_values.getQuadraturePoint(q));
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateQuadraturePts;
+  }
+
+  constexpr std::size_t computeOrder() const { return m_func.order(); }
+
+  decltype(auto) evaluatePoly(const FeValues<Dim> &, std::size_t i,
+                              std::size_t j) const {
+    return m_func;
+  }
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return 1.0;
+  }
+  constexpr std::size_t nPolyComponents() const { return 1; }
+
+ protected:
+  const Polynomial m_func;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim>
+class FeExpressionIdTable
+    : public FeExpressionBase<Dim, FeExpressionIdTable<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+
+  constexpr FeExpressionIdTable(
+      const std::function<double(std::size_t id)> &func, std::size_t order = 0)
+      : m_func(func), m_order(0) {};
+  FeExpressionIdTable(const FeExpressionIdTable &) = delete;
+  FeExpressionIdTable &operator=(const FeExpressionIdTable &) = delete;
+  FeExpressionIdTable(FeExpressionIdTable &&) = delete;
+  FeExpressionIdTable &operator=(FeExpressionIdTable &&) = delete;
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_func(fe_values.getObjectId());
+  }
+  constexpr UpdateFlags computeUpdateFlags() const { return UpdateId; }
+  constexpr std::size_t computeOrder() const { return m_order; }
+
+ protected:
+  const std::function<double(const Eigen::Vector<double, Dim> &)> m_func;
+  const std::size_t m_order;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
 template <std::size_t Dim, typename E1, typename E2>
 class FeExpressionInner
     : public FeExpressionBase<Dim, FeExpressionInner<Dim, E1, E2>> {
  public:
   static constexpr bool is_leaf = false;
+  using FeSpaceType = typename E2::FeSpaceType;
 
   FeExpressionInner(E1 const &u, E2 const &v) : m_u(u), m_v(v) {}
 
   // TODO: handle case where different
-  constexpr const auto &feSpace() const { return m_u.feSpace(); }
+  constexpr const auto &feSpace() const { return m_v.feSpace(); }
 
   decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
                           std::size_t j, std::size_t q) const {
@@ -230,10 +389,11 @@ class FeExpressionInner
     return m_u.computeOrder() + m_v.computeOrder();
   }
 
-  decltype(auto) evaluatePoly(std::size_t i, std::size_t j) const {
-    using ArrayType = std::decay_t<decltype(m_u.evaluatePoly(i, j))>;
-    return ArrayType{m_u.evaluatePoly(i, j).array() *
-                     m_v.evaluatePoly(i, j).array()};
+  decltype(auto) evaluatePoly(const FeValues<Dim> &fe_values, std::size_t i,
+                              std::size_t j) const {
+    using ArrayType = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
+    return ArrayType{m_u.evaluatePoly(fe_values, i, j).array() *
+                     m_v.evaluatePoly(fe_values, i, j).array()};
   }
 
   decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
@@ -242,16 +402,9 @@ class FeExpressionInner
                      m_v.evaluatePolyCoef(fe_values).array()};
   }
 
-  constexpr std::size_t strlen() const {
-    return 8 + m_u.strlen() + m_v.strlen();
-  }
-  constexpr void strbuild(char *buffer) const {
-    static constexpr std::string_view pre = "inner(";
-    std::copy(std::begin(pre), std::end(pre), buffer);
-    m_u.strbuild(buffer + pre.length());
-    buffer[pre.length() + m_u.strlen()] = ',';
-    m_v.strbuild(buffer + pre.length() + m_u.strlen() + 1);
-    buffer[strlen() - 1] = ')';
+  constexpr std::size_t nPolyComponents() const {
+    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
+    return m_u.nPolyComponents();
   }
 
  protected:
@@ -270,7 +423,119 @@ FeExpressionInner<Dim, FeExpressionU, FeExpressionV> inner(
 
 //////////////////////////////////////////////////////////////////////////////
 
-// operator* operator+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionProduct
+    : public FeExpressionBase<Dim, FeExpressionProduct<Dim, E1, E2>> {
+ public:
+  static constexpr bool is_leaf = false;
+  using FeSpaceType = typename E2::FeSpaceType;
+
+  FeExpressionProduct(E1 const &u, E2 const &v) : m_u(u), m_v(v) {}
+
+  // TODO: handle case where different
+  constexpr const auto &feSpace() const { return m_v.feSpace(); }
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_u.evaluate(fe_values, i, j, q) * m_v.evaluate(fe_values, i, j, q);
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  }
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(const FeValues<Dim> &fe_values, std::size_t i,
+                              std::size_t j) const {
+    return m_u.evaluatePoly(fe_values, i, j).array() *
+           m_v.evaluatePoly(fe_values, i, j).array();
+  }
+
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    return m_u.evaluatePolyCoef(fe_values).array() *
+           m_v.evaluatePolyCoef(fe_values).array();
+  }
+
+  constexpr std::size_t nPolyComponents() const {
+    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
+    return m_u.nPolyComponents();
+  }
+
+ protected:
+  typename std::conditional_t<E1::is_leaf, const E1 &, const E1> m_u;
+  typename std::conditional_t<E2::is_leaf, const E2 &, const E2> m_v;
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionProduct<Dim, FeExpressionU, FeExpressionV> operator*(
+    const FeExpressionBase<Dim, FeExpressionU> &u,
+    const FeExpressionBase<Dim, FeExpressionV> &v) {
+  return FeExpressionProduct<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU *>(&u),
+      *static_cast<const FeExpressionV *>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionSum
+    : public FeExpressionBase<Dim, FeExpressionSum<Dim, E1, E2>> {
+ public:
+  static constexpr bool is_leaf = false;
+  using FeSpaceType = typename E2::FeSpaceType;
+
+  FeExpressionSum(E1 const &u, E2 const &v) : m_u(u), m_v(v) {}
+
+  // TODO: handle case where different
+  constexpr const auto &feSpace() const { return m_v.feSpace(); }
+
+  decltype(auto) evaluate(const FeValues<Dim> &fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
+    return m_u.evaluate(fe_values, i, j, q) + m_v.evaluate(fe_values, i, j, q);
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  }
+  constexpr std::size_t computeOrder() const {
+    return std::max(m_u.computeOrder(), m_v.computeOrder());
+  }
+
+  decltype(auto) evaluatePoly(const FeValues<Dim> &fe_values, std::size_t i,
+                              std::size_t j) const {
+    using ArrayType =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j).grad())>;
+    return ArrayType{m_u.evaluatePoly(fe_values, i, j),
+                     m_v.evaluatePoly(fe_values, i, j)};
+  }
+
+  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+    using ArrayType =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, 0, 0).grad())>;
+    return ArrayType{m_u.evaluatePolyCoef(fe_values),
+                     m_v.evaluatePolyCoef(fe_values)};
+  }
+
+  constexpr std::size_t nPolyComponents() const {
+    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
+    return m_u.nPolyComponents();
+  }
+
+ protected:
+  typename std::conditional_t<E1::is_leaf, const E1 &, const E1> m_u;
+  typename std::conditional_t<E2::is_leaf, const E2 &, const E2> m_v;
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionSum<Dim, FeExpressionU, FeExpressionV> operator+(
+    const FeExpressionBase<Dim, FeExpressionU> &u,
+    const FeExpressionBase<Dim, FeExpressionV> &v) {
+  return FeExpressionSum<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU *>(&u),
+      *static_cast<const FeExpressionV *>(&v));
+}
 
 }  // namespace fe
 }  // namespace vulpes

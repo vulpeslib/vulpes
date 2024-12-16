@@ -52,11 +52,11 @@ Triangulation::Triangulation(
     const geometry::Cell2D<Triangulation::float_t>& cell)
     : m_cell(cell) {
   // initialization of data structure
-  m_in.numberofpoints = cell.vtxs.cols();
+  m_in.numberofpoints = cell.vtxs().cols();
   const int32_t npts = m_in.numberofpoints;
   m_in.numberofpointattributes = 0;
   // by triangle manual, this should be const
-  m_in.pointlist = const_cast<Triangulation::float_t*>(cell.vtxs.data());
+  m_in.pointlist = const_cast<Triangulation::float_t*>(cell.vtxs().data());
   m_in.pointattributelist = nullptr;
   m_in.pointmarkerlist = nullptr;
   m_in.segmentmarkerlist = nullptr;
@@ -153,10 +153,10 @@ Tetrahedralization::Tetrahedralization(
       m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
   m_in.firstnumber = 0;
-  m_in.numberofpoints = cell.coords.size();
+  m_in.numberofpoints = cell.vtxs().cols();
   // by tetgen manual, this should be const
-  m_in.pointlist = const_cast<float_t*>(cell.coords[0].data());
-  m_in.numberoffacets = cell.faces.size();
+  m_in.pointlist = const_cast<float_t*>(cell.vtxs().data());
+  m_in.numberoffacets = cell.faces().size();
   tetgen::tetgenio::polygon* polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
   if (m_in.numberoffacets < s_static_buffer_size) {
@@ -177,9 +177,9 @@ Tetrahedralization::Tetrahedralization(
     f->numberofholes = 0;
     f->holelist = nullptr;
     tetgen::tetgenio::polygon* p = &f->polygonlist[0];
-    p->numberofvertices = cell.faces[i].size();
+    p->numberofvertices = cell.faces()[i].size();
     // by tetgen manual, this should be const
-    p->vertexlist = const_cast<int*>(cell.faces[i].data());
+    p->vertexlist = const_cast<int*>(cell.faces()[i].data());
   }
 
   // set options
@@ -193,6 +193,8 @@ Tetrahedralization::Tetrahedralization(
   options.opt_max_flip_level = 3;  // -O#, 3.
   options.opt_scheme = 7;          // -O/#, 7.
   options.opt_iterations = 3;      // -O//#, 3.
+  // it is easier to apply quadrature on the faces
+  options.nobisect = 1;            // -Y, do not add Steiner point on bndry
 
   // run tetrahedralize
   tetgen::tetrahedralize(&options, &m_in, &m_out);
@@ -202,6 +204,11 @@ Tetrahedralization::Tetrahedralization(
       m_out.pointlist, 3, m_out.numberofpoints);
   m_tetrahedra_list = std::make_unique<Eigen::Map<const Eigen::Matrix4Xi>>(
       m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
+
+  // TODO
+  // reconstruct the triangulation of each face independently
+  m_out.trifacelist;
+  m_out.numberoftrifaces;
 }
 
 }  // namespace geometry

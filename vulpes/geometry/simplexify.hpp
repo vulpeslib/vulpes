@@ -26,9 +26,8 @@
 #include <tetgen.h>
 #include <triangle.h>
 
-#include <memory>
-
 #include <Eigen/Core>
+#include <memory>
 
 #include "vulpes/geometry/traits.hpp"
 #include "vulpes/quadrature/qfree.hpp"
@@ -114,6 +113,8 @@ class Triangulation {
    * @return A reference to an Eigen::Map representing the triangle list.
    */
   const SimplexesViewType& getTriangleList() const { return *m_triangle_list; }
+
+  const auto& cell() const { return m_cell; }
 
  protected:
   /**
@@ -234,6 +235,8 @@ class Tetrahedralization {
     return *m_tetrahedra_list;
   }
 
+  const auto& cell() const { return m_cell; }
+
  protected:
   /**
    * @brief The input 3D geometric cell for tetrahedralization.
@@ -299,9 +302,8 @@ class Tetrahedralization {
  * @tparam Enable SFINAE helper to restrict the template parameter to valid
  * dimensions.
  */
-template <
-    std::size_t Dim,
-    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+template <std::size_t Dim,
+          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
 class Simplexify {
  public:
   /**
@@ -334,6 +336,21 @@ class Simplexify {
    */
   explicit Simplexify(const geometry::Cell<Dim, float_t, index_t>& cell)
       : m_engine(cell) {}
+
+  index_t getNumFaces() const {
+    if constexpr (Dim == 2) {
+      return m_engine.cell().vtxs().cols();
+    } else if constexpr (Dim == 3) {
+      return m_engine.cell().faces().size();
+    } else {
+      static_assert(false);
+    }
+  }
+
+  Eigen::Map<const Eigen::Matrix<int32_t, Dim, -1>> getSimplexesListFace(
+      index_t face_id) const {
+    return {};
+  };
 
   /**
    * @brief Gets the number of points in the simplexification.

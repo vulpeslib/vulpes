@@ -43,11 +43,6 @@ using Point = geometry::Point<DataType, Dim>;
 
 //////////////////////////////////////////////////////////////////////////////
 
-enum ShapeKind { Scalar, Grad, Hessian };
-constexpr std::size_t k_num_shape_kinds = 3;
-
-//////////////////////////////////////////////////////////////////////////////
-
 // template policy for dof distribution
 // must specify
 // - buildDofSubdimEntity:
@@ -207,6 +202,7 @@ class FeSpaceBase {
  public:
   static constexpr std::size_t dim = Dim;
   using real_t = FloatType;
+  using FeSpaceType = FeSpace;
 
   FeSpaceBase(std::size_t order) : m_order(order) {
     if constexpr (!DofPolicy::need_cell) {
@@ -221,6 +217,7 @@ class FeSpaceBase {
   // this should return a polynomial type, without auto is a pain to make it
   // compile
   const auto& getBasis() const { return self()->getBasis(); }
+  const auto& getBasisFast() const { return self()->getBasisFast(); }
 
   // constraint on cell shape (simplex, tensor, general)
   static constexpr FeType elemType() { return FeSpace::elemType(); };

@@ -23,38 +23,137 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 
+#include "vulpes/assemble/integrator_base.hpp"
+#include "vulpes/fe/fe_space.hpp"
+#include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/quadrature/qlibrary.hpp"
+
 namespace vulpes {
 namespace assemble {
 
-template <typename MeshType>
+template <typename MeshType, typename FeExpression>
 class WeakFormIntegratorSimplexify
-    : WeakFormIntegratorBase<MeshType, WeakFormIntegratorSimplexify<MeshType>> {
+    : public WeakFormIntegratorBase<
+          MeshType, FeExpression,
+          WeakFormIntegratorSimplexify<MeshType, FeExpression>> {
  public:
-  WeakFormIntegratorSimplexify(const MeshType &mesh,
-                               const dofs::DofHandler<MeshType> &dof_handler)
-      : WeakFormIntegratorBase<MeshType,
-                               WeakFormIntegratorSimplexify<MeshType>>(
-            mesh, dof_handler) {}
+  static inline constexpr std::size_t dim = MeshType::self_dim;
 
-  template <typename FeExpression>
-  void integrate(MeshType::index_t cell_id,
-                 const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
-                     &expression) {
-    // get q rule
-    // m_fe_values.reinit(cell, expression);
-    //   cell_matrix = 0;
-    //   for (const unsigned int q_index : fe_values.quadrature_point_indices())
-    //   {
-    //     for (const unsigned int i : fe_values.dof_indices()) {
-    //       for (const unsigned int j : fe_values.dof_indices()) {
-    //         cell_matrix(i, j) += expression.evaluate(i, j, q_index) * dx;
-    //       }
-    //     }
-    //   }
+  WeakFormIntegratorSimplexify(
+      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
+      const fe::FeExpressionBase<dim, FeExpression> &fe_expression)
+      : WeakFormIntegratorBase<
+            MeshType, FeExpression,
+            WeakFormIntegratorSimplexify<MeshType, FeExpression>>(
+            mesh, dof_handler, fe_expression) {
+    const std::size_t order = fe_expression.computeOrder() + 1;
+    m_qrule_mpf_ref = qrule::QuadratureLibrary<dim, mpf_class>::getRule(
+        qrule::QuadratureElemType::Simplex, order);
+    m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
+        qrule::QuadratureElemType::Simplex, order);
+    m_qrule_d = *m_qrule_d_ref;
+  }
+
+  void integrate(MeshType::index_t cell_id) {
+    this->m_integrals.setZero();
+    const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
+    const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
+
+    // TODO: cache cell
+    auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id};
+
+    // compute and store bbox transformation
+    m_fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
+    // map cell to [-1, 1]^n
+    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
+      m_fe_values.getMapping().transformInv_({&cell.vtxs()(0, i), dim});
+    }
+    geometry::Simplexify<dim> simplexification(cell);
+    const auto &simplex = simplexification.getSimplexesList();
+    const auto &vertexes = simplexification.getPointList();
+    // for each simplex
+    for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
+      // build the transformation from the reference simplex
+      const Eigen::Vector<double, dim> traslation =
+          vertexes.col(simplex.coeff(0, k));
+      Eigen::Matrix<double, dim, dim> jacobian;
+      for (std::size_t d = 0; d < dim; ++d) {
+        jacobian.col(d) = vertexes.col(simplex.coeff(d + 1, k)) - traslation;
+      }
+      const double jacDet = std::abs(vmath::determinant(jacobian));
+      // map the q nodes to the simplex
+      for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
+        m_qrule_d.nodes[q].weight = m_qrule_d_ref->nodes[q].weight * jacDet;
+        Eigen::Map<Eigen::Vector<double, dim>> pt_map_src(
+            m_qrule_d_ref->nodes[q].point.data());
+        Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
+            m_qrule_d.nodes[q].point.data());
+        pt_map_dst = jacobian * pt_map_src + traslation;
+      }
+      const auto &fe_space = this->m_fe_expression.feSpace();
+      // update evaluations and mappings
+      m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);
+      m_fe_values.evalAndApplyMapping(cell,
+                                      fe::UpdateGradients | fe::UpdateWeights);
+      // apply quadrature rule for each pair basis function (i, j)
+      for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
+        for (std::size_t i = 0; i < n_dof_loc; ++i) {
+          for (std::size_t j = 0; j < n_dof_loc; ++j) {
+            this->m_integrals(i, j) +=
+                this->m_fe_expression.evaluate(m_fe_values, i, j, q) *
+                m_fe_values.weights()[q];
+          }
+        }
+      }
+    }
+
+    // loop on faces
+    const auto nfaces = simplexification.getNumFaces();
+    for (int32_t face_id = 0; face_id < nfaces; ++face_id) {
+      const auto face_subsimplexes = simplexification.getSimplexesListFace(face_id);
+      const auto nsubsimplexes = face_subsimplexes.cols();
+      for (int64_t k = 0; k < nsubsimplexes; ++k) {
+        // build the transformation from the reference simplex
+        // const Eigen::Vector<double, dim> traslation =
+        //     vertexes.col(simplex.coeff(0, k));
+        // Eigen::Matrix<double, dim, dim> jacobian;
+        // for (std::size_t d = 0; d < dim; ++d) {
+        //   jacobian.col(d) = vertexes.col(simplex.coeff(d + 1, k)) - traslation;
+        // }
+        // const double jacDet = std::abs(vmath::determinant(jacobian));
+        // // map the q nodes to the simplex
+        // for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
+        //   m_qrule_d.nodes[q].weight = m_qrule_d_ref->nodes[q].weight *
+        //   jacDet; Eigen::Map<Eigen::Vector<double, dim>> pt_map_src(
+        //       m_qrule_d_ref->nodes[q].point.data());
+        //   Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
+        //       m_qrule_d.nodes[q].point.data());
+        //   pt_map_dst = jacobian * pt_map_src + traslation;
+        // }
+        // const auto &fe_space = this->m_fe_expression.feSpace();
+        // // update evaluations and mappings
+        // m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);
+        // m_fe_values.evalAndApplyMapping(
+        //     cell, fe::UpdateGradients | fe::UpdateWeights);
+        // // apply quadrature rule for each pair basis function (i, j)
+        // for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
+        //   for (std::size_t i = 0; i < n_dof_loc; ++i) {
+        //     for (std::size_t j = 0; j < n_dof_loc; ++j) {
+        //       this->m_integrals(i, j) +=
+        //           this->m_fe_expression.evaluate(m_fe_values, i, j, q) *
+        //           m_fe_values.weights()[q];
+        //     }
+        //   }
+        // }
+      }
+    }
   }
 
  protected:
-  fe::FeValues<MeshType::self_dim> m_fe_values;
+  fe::FeValues<dim> m_fe_values;
+  std::shared_ptr<qrule::QuadratureRule<mpf_class, dim>> m_qrule_mpf_ref;
+  std::shared_ptr<qrule::QuadratureRule<double, dim>> m_qrule_d_ref;
+  qrule::QuadratureRule<double, dim> m_qrule_d;
 };
 
 }  // namespace assemble

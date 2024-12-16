@@ -43,11 +43,11 @@ namespace geometry {
 TEST(GeometryTest, Triangulation) {
   int n_pts = 6;
   vulpes::geometry::Cell2D<double> cell;
-  cell.vtxs.resize(2, n_pts);
+  cell.vtxs().resize(2, n_pts);
   for (int i = 0; i < n_pts; ++i) {
     double t = i / double(n_pts);
-    cell.vtxs.coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
-    cell.vtxs.coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
+    cell.vtxs().coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
+    cell.vtxs().coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
   }
 
   geometry::Simplexify<2> triangulation(cell);
@@ -66,7 +66,7 @@ TEST(GeometryTest, Triangulation) {
 
   // //////////////////////////////////////////////////////////////////////
 
-  std::cout << cell.vtxs << std::endl;
+  std::cout << cell.vtxs() << std::endl;
 
   int max_deg = 6;
   const auto [area_ints, edge_ints] =
@@ -104,18 +104,19 @@ TEST(GeometryTest, Triangulation) {
           integral += loc_integral * jac;
         }
         std::cout << " | " << std::abs(integral + area_ints(i, j));
+        EXPECT_NEAR(-integral, area_ints(i, j), 1e-15);
       }
       // sukumar integration
       {
         const auto qrule = qrule::QuadratureLibrary<2, double>::getRule(
             qrule::QuadratureElemType::TensorLegendre, max_deg / 2 + 1);
         double integral = 0.0;
-        const auto n_vtxs = cell.vtxs.cols();
+        const auto n_vtxs = cell.vtxs().cols();
         for (int k = 0; k < n_vtxs; ++k) {
-          const double x1 = cell.vtxs(0, k);
-          const double y1 = cell.vtxs(1, k);
-          const double x2 = cell.vtxs(0, (k + 1) % n_vtxs);
-          const double y2 = cell.vtxs(1, (k + 1) % n_vtxs);
+          const double x1 = cell.vtxs()(0, k);
+          const double y1 = cell.vtxs()(1, k);
+          const double x2 = cell.vtxs()(0, (k + 1) % n_vtxs);
+          const double y2 = cell.vtxs()(1, (k + 1) % n_vtxs);
 
           const double y2y1 = y2 - y1;
           const double x1x2 = x1 - x2;
@@ -134,6 +135,7 @@ TEST(GeometryTest, Triangulation) {
           }
           integral += A * loc_int;
         }
+        EXPECT_NEAR(integral, area_ints(i, j), 1e-15);
         std::cout << " | " << std::abs(integral - area_ints(i, j));
       }
       std::cout << std::endl;
@@ -225,17 +227,18 @@ TEST(GeometryTest, Tetrahedralize) {
             integral += loc_integral * jac;
           }
           std::cout << " | " << std::abs(integral + qfree_integral);
+          EXPECT_NEAR(-integral, qfree_integral, 1e-14);
         }
 
         // sukumar integration
         {
           double integral = 0.0;
-          for (int face_id = 0; face_id < cell.faces.size(); ++face_id) {
-            const auto face = cell.faces[face_id];
-            const auto x0i = cell.coords[face[0]];
+          for (int face_id = 0; face_id < cell.faces().size(); ++face_id) {
+            const auto face = cell.faces()[face_id];
+            const auto x0i = cell.vtxs().col(face[0]);
             for (int l = 0; l < face.size(); ++l) {
-              const Point v1 = cell.coords[face[l]];
-              const Point v2 = cell.coords[face[(l + 1) % face.size()]];
+              const Point v1 = cell.vtxs().col(face[l]);
+              const Point v2 = cell.vtxs().col(face[(l + 1) % face.size()]);
               const auto Vij6 = x0i.dot((v1 - x0i).cross(v2 - v1));
 
               double loc_int = 0.0;
@@ -256,6 +259,7 @@ TEST(GeometryTest, Tetrahedralize) {
           }
           std::cout << " | " << std::abs(integral - qfree_integral)
                     << std::endl;
+          EXPECT_NEAR(integral, qfree_integral, 1e-14);
         }
       }
     }
