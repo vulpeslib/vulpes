@@ -141,9 +141,9 @@ QuadratureLibrary<Dim, FloatType>::makeRule(QuadratureElemType elem_type,
       break;
     }
     case Simplex: {
-      assert(Dim > 1);
+      assert(Dim > 0);
       if constexpr (Dim == 1) {
-        return nullptr;
+        qrule_mpf = gmpGaussLegendreQuadrature(order, s_gmp_precision);
       } else {
         bool tabled = false;
         if constexpr (Dim == 2) {

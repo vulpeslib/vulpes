@@ -113,9 +113,9 @@ Triangulation::Triangulation(
   }
 
   // build structured view to the triangle output
-  m_point_list = std::make_unique<Eigen::Map<const Eigen::Matrix2Xd>>(
-      m_out.pointlist, 2, m_out.numberofpoints);
-  m_triangle_list = std::make_unique<Eigen::Map<const Eigen::Matrix3Xi>>(
+  m_point_list = std::make_unique<PointsViewType>(m_out.pointlist, 2,
+                                                  m_out.numberofpoints);
+  m_triangle_list = std::make_unique<SimplexesViewType>(
       m_out.trianglelist, 3, m_out.numberoftriangles);
 }
 
@@ -194,21 +194,75 @@ Tetrahedralization::Tetrahedralization(
   options.opt_scheme = 7;          // -O/#, 7.
   options.opt_iterations = 3;      // -O//#, 3.
   // it is easier to apply quadrature on the faces
-  options.nobisect = 1;            // -Y, do not add Steiner point on bndry
+  options.nobisect = 1;  // -Y, do not add Steiner point on bndry
 
   // run tetrahedralize
   tetgen::tetrahedralize(&options, &m_in, &m_out);
 
   // map raw buffers to eigen
-  m_point_list = std::make_unique<Eigen::Map<const Eigen::Matrix3Xd>>(
-      m_out.pointlist, 3, m_out.numberofpoints);
-  m_tetrahedra_list = std::make_unique<Eigen::Map<const Eigen::Matrix4Xi>>(
+  m_point_list = std::make_unique<PointsViewType>(m_out.pointlist, 3,
+                                                  m_out.numberofpoints);
+  m_tetrahedra_list = std::make_unique<SimplexesViewType>(
       m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
+}
 
-  // TODO
-  // reconstruct the triangulation of each face independently
-  m_out.trifacelist;
-  m_out.numberoftrifaces;
+// reconstruct the triangulation of each face independently
+void Tetrahedralization::reconstructBoundaries() {
+  // map the points in m_out to the points in m_in
+  std::vector<int32_t> outptsid_to_inptsid(m_out.numberofpoints, 0);
+  for (std::size_t out_id = 0; out_id < outptsid_to_inptsid.size(); ++out_id) {
+    // search among the inpts with good linear heuristic
+    for (std::size_t j = out_id; j < m_in.numberofpoints + out_id; ++j) {
+      const auto in_id = j % m_in.numberofpoints;
+      const Eigen::Map<const PointType> outpt(m_out.pointlist + 3 * out_id, 3);
+      const Eigen::Map<const PointType> inpt(m_in.pointlist + 3 * in_id, 3);
+      // if close enoough they are the same point
+      if ((outpt - inpt).norm() < 2 * vmath::epsilon<float_t>()) {
+        outptsid_to_inptsid[out_id] = in_id;
+        break;
+      }
+    }
+  }
+
+  // check all points in m_in have been matched
+  assert(std::accumulate(outptsid_to_inptsid.begin(), outptsid_to_inptsid.end(),
+                         0) ==
+         m_in.numberofpoints * (m_in.numberofpoints + 1) / 2);
+
+  // find to which face each triangle on the boundary belongs to
+  datastructure::CrsMapUncompressed<int32_t, 8> face_to_triface;
+  face_to_triface.resize(m_cell.faces().size());
+  std::vector<int32_t> face_hashmap(m_cell.faces().size(), 0);
+  for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
+       ++triface_id) {
+    for (std::size_t d = 0; d < dim; ++d) {
+      const auto pt_id =
+          outptsid_to_inptsid[m_out.trifacelist[3 * triface_id + d]];
+      for(const auto &face_id : m_cell.getVtxToFace()[pt_id]) {
+        face_hashmap[face_id]++;
+      }
+    }
+    // the face is the one that contains most vertexes of the triangle
+    const auto face_iter = std::max_element(face_hashmap.begin(), face_hashmap.end());
+    const auto face_id = std::distance(face_hashmap.begin(), face_iter);
+    face_to_triface[face_id].push_back(triface_id);
+  }
+
+  // build m_faces_subsimplexes in input enumeration
+  // that is the list of triangles on each face, defined by the tetrahedras
+  m_num_subfaces_per_face.resize(m_cell.faces().size());
+  m_faces_subsimplexes.resize(3, m_out.numberoftrifaces);
+  std::size_t subsimplex_id = 0;
+  for (std::size_t face_id = 0; face_id < m_cell.faces().size(); ++face_id) {
+    m_num_subfaces_per_face[face_id] = face_to_triface[face_id].size();
+    for (std::size_t j = 0; j < face_to_triface[face_id].size(); ++j) {
+      for (std::size_t d = 0; d < dim; ++d) {
+        m_faces_subsimplexes(d, subsimplex_id) = outptsid_to_inptsid
+            [m_out.trifacelist[3 * face_to_triface[face_id][j] + d]];
+      }
+      subsimplex_id++;
+    }
+  }
 }
 
 }  // namespace geometry

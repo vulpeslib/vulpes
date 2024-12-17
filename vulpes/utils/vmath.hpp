@@ -420,6 +420,17 @@ inline T determinant(const Eigen::Matrix<T, Dim, Dim, Options>& mat) {
   }
 }
 
+template <typename T, int Dim, int Options>
+inline T area(const Eigen::Matrix<T, Dim, Dim - 1, Options>& mat) {
+  if constexpr (Dim == 2) {
+    return mat.norm();
+  } else if constexpr (Dim == 3) {
+    return mat.col(0).cross(mat.col(1)).norm();
+  } else {
+    static_assert(Dim * 0, "Inline determinant only for Dim 2 or 3");
+  }
+}
+
 }  // namespace vmath
 }  // namespace vulpes
 

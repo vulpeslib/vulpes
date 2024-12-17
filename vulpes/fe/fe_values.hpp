@@ -60,7 +60,7 @@ class FeValues {
   constexpr const auto &getShapeEval() const { return m_scalar_shapes; }
   constexpr const auto &getGradEval() const { return m_grads_shapes; }
   constexpr const Eigen::Vector<real_t, Dim> &getFaceNormal() const {
-    return {};
+    return m_face_normal;
   }
 
   template <typename FloatType, typename Polynomial>
@@ -104,10 +104,11 @@ class FeValues {
 
   // TODO: index type should be template parameter
   template <typename CellType>
-  void evalAndApplyMapping(const CellType &cell, UpdateFlagsType flags) {
+  void evalAndApplyMapping(const CellType &cell, UpdateFlagsType flags,
+                           std::size_t face_id = 0) {
     if (flags & UpdateMapping) {
-      const auto stretch = (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
-      const auto center = (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
+      const auto stretch = (cell.bbox().col(1) - cell.bbox().col(0)) * 0.5;
+      const auto center = (cell.bbox().col(1) + cell.bbox().col(0)) * 0.5;
       using MappingType = decltype(m_mapping)::element_type;
       m_mapping = std::make_unique<MappingType>(stretch, center);
     }
@@ -127,6 +128,10 @@ class FeValues {
         }
       }
     }
+
+    if (flags & UpdateNormals) {
+      m_face_normal = cell.normals().col(face_id);
+    }
   }
 
   const auto &weights() const { return m_quadrature_weights; }
@@ -138,13 +143,14 @@ class FeValues {
   FeValuesGrad m_grads_shapes;
   PhysicalQPts m_physical_qpts;
   QuadtratureWeigths m_quadrature_weights;
+  Eigen::Vector<real_t, Dim> m_face_normal;
   //
   FeValuesScalar m_scalar_shapes_ref;
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
   //
-  std::unique_ptr<geometry::CartesianMapping<double, Dim>> m_mapping;
+  std::unique_ptr<geometry::CartesianMapping<real_t, Dim>> m_mapping;
 };
 }  // namespace fe
 }  // namespace vulpes

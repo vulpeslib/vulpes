@@ -67,36 +67,45 @@ TEST(AssembleTest, Test1) {
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
 
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-  //     mesh, dof_handler, gradugradv);
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+      mesh, dof_handler, gradugradv);
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1(
+      mesh, dof_handler, wf_IA);
 
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1(
-  //     mesh, dof_handler, wf_IA);
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2(
-  //     mesh, dof_handler, wf_SA);
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2(
+      mesh, dof_handler, wf_SA);
 
-  // assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
-  //                                                    gradugradv);
-
-  // ////////////////////////////////////////////////////////////////////////////
-  // ////////////////////////////////////////////////////////////////////////////
-
-  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //   integrator_simplexify.integrate(cell_id);
-  //   integrator_simplexify_face_pt1.integrate(cell_id);
-  //   integrator_simplexify_face_pt2.integrate(cell_id);
-  //   std::cout << "cell" << cell_id << std::endl;
-  //   std::cout << integrator_simplexify.getIntegrals() << std::endl;
-  // }
+  assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
+                                                     gradugradv);
 
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
 
-  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //   integrator_qfree.integrate(cell_id);
-  //   std::cout << "cell" << cell_id << std::endl;
-  //   std::cout << integrator_qfree.getIntegrals() << std::endl;
-  // }
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_simplexify.integrate(cell_id);
+ 
+    integrator_simplexify_face_pt1.integrate(cell_id);
+
+    integrator_simplexify_face_pt2.integrate(cell_id);
+    std::cout << "cell" << cell_id << std::endl;
+    std::cout << integrator_simplexify.getIntegrals() << std::endl;
+    std::cout << "------------" << std::endl;
+    const auto &face_ints = integrator_simplexify_face_pt1.getFaceIntegrals();
+    const auto nfaces = face_ints.dimension(2);
+    for(int fi = 0; fi < nfaces; ++fi) {
+      std::cout << "  face" << fi << std::endl;
+      std::cout << face_ints.chip(fi, 2) << std::endl;
+    }
+  }
+
+  // ////////////////////////////////////////////////////////////////////////////
+  // ////////////////////////////////////////////////////////////////////////////
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_qfree.integrate(cell_id);
+    std::cout << "cell" << cell_id << std::endl;
+    std::cout << integrator_qfree.getIntegrals() << std::endl;
+  }
 
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
@@ -128,7 +137,8 @@ TEST(AssembleTest, Test1) {
   //     Eigen::Vector<real_t, Dim> half_size =
   //         (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
   //     cell.vtxs =
-  //         (cell.vtxs.colwise() - center).array().colwise() / half_size.array();
+  //         (cell.vtxs.colwise() - center).array().colwise() /
+  //         half_size.array();
 
   //     fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
   //     const auto n_vtxs = cell.vtxs.cols();

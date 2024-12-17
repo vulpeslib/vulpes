@@ -43,12 +43,13 @@ class WeakFormIntegratorBase {
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression) {
     const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
-    this->m_integrals.resize(n_dof_loc, n_dof_loc);
+    m_integrals.resize(n_dof_loc, n_dof_loc);
   }
 
   void integrate(MeshType::index_t cell_id) { self().integrate(cell_id); };
 
   const auto &getIntegrals() const { return m_integrals; }
+  const auto &getFaceIntegrals() const { return m_face_integrals; }
 
  protected:
   auto &self() { return static_cast<WeakFormIntegrator const &>(*this); }
@@ -58,39 +59,8 @@ class WeakFormIntegratorBase {
   const fe::FeExpressionBase<MeshType::self_dim, FeExpression> &m_fe_expression;
 
   Eigen::MatrixXd m_integrals;
+  Eigen::Tensor<double, 3> m_face_integrals;
 };
-
-//  template <typename FeExpression>
-//   void integrateSimplexify(
-//       MeshType::index_t cell_id,
-//       const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
-//           &expression) {
-
-//   };
-//   template <typename FeExpression>
-//   void integrateQFreeMonomial(
-//       MeshType::index_t cell_id,
-//       const fe::FeExpressionBase<MeshType::self_dim, FeExpression>
-//           &expression) {
-//     fe_poly.reinit(cell, expression);
-//     //   expression.evaluatePoly();
-//     //   expression.str();  // cache it in hash-map
-//     //   for (const unsigned int i : fe_values.dof_indices()) {
-//     //     for (const unsigned int j : fe_values.dof_indices()) {
-//     //       for (const auto &monomial : fe_poly.polynomial(i, j)) {
-//     //         const auto &k = monomial.index();
-//     //         cell_matrix(i, j) += fe_poly.getMonomialIntegral(k) *
-//     //         monomial.coef();
-//     //       }
-//     //     }
-//     //   }
-//   };
-//   template <typename FeExpression>
-//   void integrateSukumar(MeshType::index_t cell_id,
-//                         const fe::FeExpressionBase<MeshType::self_dim,
-//                                                    FeExpression> &expression)
-//                                                    {
-//   };
 
 }  // namespace assemble
 }  // namespace vulpes
