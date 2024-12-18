@@ -431,6 +431,17 @@ inline T area(const Eigen::Matrix<T, Dim, Dim - 1, Options>& mat) {
   }
 }
 
+template <typename T, int Dim, int Options>
+inline Eigen::Vector<T, Dim> normal(const Eigen::Matrix<T, Dim, Dim - 1, Options>& mat) {
+  if constexpr (Dim == 2) {
+    return Eigen::Vector<T, Dim>{-mat(1, 0), mat(0, 0)};
+  } else if constexpr (Dim == 3) {
+    return mat.col(0).cross(mat.col(1));
+  } else {
+    static_assert(Dim * 0, "Inline determinant only for Dim 2 or 3");
+  }
+}
+
 }  // namespace vmath
 }  // namespace vulpes
 

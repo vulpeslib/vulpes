@@ -44,6 +44,7 @@ class WeakFormIntegratorBase {
         m_fe_expression(fe_expression) {
     const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc);
+    m_face_integrals.resize(n_dof_loc, n_dof_loc);
   }
 
   void integrate(MeshType::index_t cell_id) { self().integrate(cell_id); };
@@ -59,7 +60,7 @@ class WeakFormIntegratorBase {
   const fe::FeExpressionBase<MeshType::self_dim, FeExpression> &m_fe_expression;
 
   Eigen::MatrixXd m_integrals;
-  Eigen::Tensor<double, 3> m_face_integrals;
+  Eigen::MatrixXd m_face_integrals;
 };
 
 }  // namespace assemble

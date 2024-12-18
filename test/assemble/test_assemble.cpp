@@ -50,7 +50,6 @@ TEST(AssembleTest, Test1) {
   //
   const auto mesh = geometry::mesh2d::read<real_t, index_t>(
       "/workspaces/vulpes/wip/Mesh_P_20.vtk");
-  mesh.outputVTU("tmp.vtu");
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -90,12 +89,10 @@ TEST(AssembleTest, Test1) {
     std::cout << "cell" << cell_id << std::endl;
     std::cout << integrator_simplexify.getIntegrals() << std::endl;
     std::cout << "------------" << std::endl;
-    const auto &face_ints = integrator_simplexify_face_pt1.getFaceIntegrals();
-    const auto nfaces = face_ints.dimension(2);
-    for(int fi = 0; fi < nfaces; ++fi) {
-      std::cout << "  face" << fi << std::endl;
-      std::cout << face_ints.chip(fi, 2) << std::endl;
-    }
+    const auto &face_ints_IA = integrator_simplexify_face_pt1.getFaceIntegrals();
+    std::cout << face_ints_IA << std::endl;
+    const auto &face_ints_SA = integrator_simplexify_face_pt2.getFaceIntegrals();
+    std::cout << face_ints_SA << std::endl;
   }
 
   // ////////////////////////////////////////////////////////////////////////////

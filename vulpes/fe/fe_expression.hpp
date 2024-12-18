@@ -54,8 +54,8 @@ class FeExpressionBase {
                               std::size_t j) const {
     return self().evaluatePoly(fe_values, i, j);
   }
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
-    return self().evaluatePolyCoef(fe_values);
+  decltype(auto) evaluatePolyCoef(const auto &mapping) const {
+    return self().evaluatePolyCoef(mapping);
   }
   constexpr std::size_t nPolyComponents() const {
     return self().nPolyComponents();
@@ -109,7 +109,7 @@ class FeExpressionFunc
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+  decltype(auto) evaluatePolyCoef(const auto &) const {
     return 1.0;
   }
   constexpr std::size_t nPolyComponents() const { return 1; }
@@ -171,8 +171,8 @@ class FeExpressionGradFunc
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
-    return fe_values.getMapping().jacobianInv({});
+  decltype(auto) evaluatePolyCoef(const auto &mapping) const {
+    return mapping.jacobianInv({});
   }
 
   constexpr std::size_t nPolyComponents() const { return Dim; }
@@ -214,7 +214,7 @@ class FeExpressionFaceNormal
     return fe_values.getFaceNormal();
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+  decltype(auto) evaluatePolyCoef(const auto &) const {
     return 1.0;
   }
   constexpr std::size_t nPolyComponents() const { return Dim; }
@@ -251,7 +251,7 @@ class FeExpressionConstant
                               std::size_t j) const {
     return m_val;
   }
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+  decltype(auto) evaluatePolyCoef(const auto &) const {
     return 1.0;
   }
   constexpr std::size_t nPolyComponents() const { return 1; }
@@ -325,7 +325,7 @@ class FeExpressionPolynomial
                               std::size_t j) const {
     return m_func;
   }
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+  decltype(auto) evaluatePolyCoef(const auto &) const {
     return 1.0;
   }
   constexpr std::size_t nPolyComponents() const { return 1; }
@@ -396,10 +396,10 @@ class FeExpressionInner
                      m_v.evaluatePoly(fe_values, i, j).array()};
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
-    using ArrayType = std::decay_t<decltype(m_u.evaluatePolyCoef(fe_values))>;
-    return ArrayType{m_u.evaluatePolyCoef(fe_values).array() *
-                     m_v.evaluatePolyCoef(fe_values).array()};
+  decltype(auto) evaluatePolyCoef(const auto &mapping) const {
+    using ArrayType = std::decay_t<decltype(m_u.evaluatePolyCoef(mapping))>;
+    return ArrayType{m_u.evaluatePolyCoef(mapping).array() *
+                     m_v.evaluatePolyCoef(mapping).array()};
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -453,9 +453,9 @@ class FeExpressionProduct
            m_v.evaluatePoly(fe_values, i, j).array();
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
-    return m_u.evaluatePolyCoef(fe_values).array() *
-           m_v.evaluatePolyCoef(fe_values).array();
+  decltype(auto) evaluatePolyCoef(const auto &mapping) const {
+    return m_u.evaluatePolyCoef(mapping).array() *
+           m_v.evaluatePolyCoef(mapping).array();
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -511,11 +511,11 @@ class FeExpressionSum
                      m_v.evaluatePoly(fe_values, i, j)};
   }
 
-  decltype(auto) evaluatePolyCoef(const FeValues<Dim> &fe_values) const {
+  decltype(auto) evaluatePolyCoef(const  auto &mapping) const {
     using ArrayType =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, 0, 0).grad())>;
-    return ArrayType{m_u.evaluatePolyCoef(fe_values),
-                     m_v.evaluatePolyCoef(fe_values)};
+        std::decay_t<decltype(m_v.evaluatePoly({}, 0, 0).grad())>;
+    return ArrayType{m_u.evaluatePolyCoef(mapping),
+                     m_v.evaluatePolyCoef(mapping)};
   }
 
   constexpr std::size_t nPolyComponents() const {

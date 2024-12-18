@@ -28,6 +28,8 @@
 #include <vtkIdList.h>
 #include <vtkNew.h>
 #include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataReader.h>
 #include <vtkPolygon.h>
 #include <vtkPolyhedron.h>
 #include <vtkSmartPointer.h>
@@ -35,8 +37,6 @@
 #include <vtkUnstructuredGrid.h>
 #include <vtkXMLUnstructuredGridReader.h>
 #include <vtkXMLUnstructuredGridWriter.h>
-#include <vtkPolyDataReader.h>
-#include <vtkPolyData.h>
 
 #include <Eigen/Dense>
 #include <algorithm>
@@ -302,13 +302,53 @@ inline std::string getFileExtension(const std::string& filename) {
 
   return filename.substr(dotPos + 1);
 }
+
+inline std::vector<std::array<double, 3>> readpts(const std::string& filename) {
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    std::cerr << "Error: Could not open file " << filename << std::endl;
+    return {};
+  }
+
+  std::vector<std::array<double, 3>> points;
+  std::string line;
+  bool readingPoints = false;
+  int num_points = 0;
+
+  while (std::getline(file, line)) {
+    std::istringstream iss(line);
+    if (line.find("POINTS") != std::string::npos) {
+      std::string keyword;
+      iss >> keyword;
+      iss >> num_points;
+      readingPoints = true;
+      continue;
+    }
+
+    if (readingPoints) {
+      std::array<double, 3> point;
+      while (iss >> point[0] >> point[1] >> point[2]) {
+        points.push_back(point);
+      }
+    }
+
+    if (readingPoints && points.size() >= static_cast<size_t>(num_points)) {
+      break;
+    }
+  }
+
+  file.close();
+  return points;
+}
 }  // namespace internal
 
 namespace mesh2d {
+
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(const std::string& filename,
                                   bool check_vtxs_unique = true) {
   vtkSmartPointer<vtkPointSet> unstructured_grid;
+  bool read_pts = false;
   // read file
   const auto ext = internal::getFileExtension(filename);
   if (ext == "vtu") {
@@ -321,16 +361,22 @@ Mesh2D<FloatType, IndexType> read(const std::string& filename,
     reader->SetFileName(filename.c_str());
     reader->Update();
     unstructured_grid = reader->GetOutput();
+    static_assert(
+        std::is_same_v<decltype(unstructured_grid->GetPoints()->GetPoint(0)),
+                       double*>);
+    read_pts = true;
   } else {
     assert(false && "File with not supported extension");
   }
 
+  std::vector<std::array<double, 3>> precise_pts;
+  if (read_pts) precise_pts = internal::readpts(filename);
   // get points
   std::vector<Point<FloatType, 2>> mesh_vtxs;
   vtkPoints* points = unstructured_grid->GetPoints();
   mesh_vtxs.resize(points->GetNumberOfPoints());
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
-    const double* point = points->GetPoint(i);
+    const double* point = read_pts ? &precise_pts[i][0] : points->GetPoint(i);
     mesh_vtxs[i][0] = point[0];
     mesh_vtxs[i][1] = point[1];
     assert(point[2] == 0);

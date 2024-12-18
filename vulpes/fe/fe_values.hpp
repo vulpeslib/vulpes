@@ -43,7 +43,7 @@ enum UpdateFlags : uint32_t {
   UpdateWeights = (1ULL << 4ULL),
   UpdateQuadraturePts = (1ULL << 5ULL),
   UpdateNormals = (1ULL << 6ULL),
-  UpdateId = (1ULL << 6ULL),
+  UpdateId = (1ULL << 7ULL),
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
@@ -61,6 +61,9 @@ class FeValues {
   constexpr const auto &getGradEval() const { return m_grads_shapes; }
   constexpr const Eigen::Vector<real_t, Dim> &getFaceNormal() const {
     return m_face_normal;
+  }
+  void setFaceNormal(const Eigen::Vector<real_t, Dim> &normal) {
+    m_face_normal = normal;
   }
 
   template <typename FloatType, typename Polynomial>
@@ -103,39 +106,30 @@ class FeValues {
   }
 
   // TODO: index type should be template parameter
-  template <typename CellType>
-  void evalAndApplyMapping(const CellType &cell, UpdateFlagsType flags,
-                           std::size_t face_id = 0) {
-    if (flags & UpdateMapping) {
-      const auto stretch = (cell.bbox().col(1) - cell.bbox().col(0)) * 0.5;
-      const auto center = (cell.bbox().col(1) + cell.bbox().col(0)) * 0.5;
-      using MappingType = decltype(m_mapping)::element_type;
-      m_mapping = std::make_unique<MappingType>(stretch, center);
-    }
-
+  template <typename MappingType>
+  void evalAndApplyMapping(const MappingType &mapping, UpdateFlagsType flags) {
     if (flags & UpdateWeights) {
       for (int64_t i = 0; i < m_quadrature_weights.size(); ++i) {
         m_quadrature_weights[i] =
-            m_quadrature_weights_ref[i] * m_mapping->jacobianDet({});
+            m_quadrature_weights_ref[i] * mapping.jacobianDet({});
       }
     }
 
     if (flags & UpdateGradients) {
       for (int64_t i = 0; i < m_grads_shapes.rows(); ++i) {
         for (int64_t j = 0; j < m_grads_shapes.cols(); ++j) {
-          m_grads_shapes(i, j) = m_mapping->jacobianInv({}).array() *
+          m_grads_shapes(i, j) = mapping.jacobianInv({}).array() *
                                  m_grads_shapes_ref(i, j).array();
         }
       }
     }
 
-    if (flags & UpdateNormals) {
-      m_face_normal = cell.normals().col(face_id);
+    if (flags & UpdateValues) {
+      m_scalar_shapes = m_scalar_shapes_ref;
     }
   }
 
   const auto &weights() const { return m_quadrature_weights; }
-  const auto &getMapping() const { return *m_mapping; }
 
  protected:
   real_t m_jacobian_det;
@@ -149,8 +143,6 @@ class FeValues {
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
-  //
-  std::unique_ptr<geometry::CartesianMapping<real_t, Dim>> m_mapping;
 };
 }  // namespace fe
 }  // namespace vulpes

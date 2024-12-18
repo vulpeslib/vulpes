@@ -70,13 +70,13 @@ class WeakFormIntegratorQFree
 
     // TODO: cache cell
     auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id};
-    m_fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
+    const geometry::CartesianMapping<double, dim> mapping(cell);
 
     // map cell to [-1, 1]^n
     for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
-      m_fe_values.getMapping().transformInv_({&cell.vtxs()(0, i), dim});
+      mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
-    const double jacDet = m_fe_values.getMapping().jacobianDet({});
+    const double jacDet = mapping.jacobianDet({});
 
     // TODO: change integration P/Q depending of polynomial type
     const auto [aints, eints] =
@@ -87,7 +87,7 @@ class WeakFormIntegratorQFree
     // compute transformation coeficients
     // (e.g. the one for the grad-grad term will be different from the mass
     // ones)
-    const auto coef = this->m_fe_expression.evaluatePolyCoef(m_fe_values);
+    const auto coef = this->m_fe_expression.evaluatePolyCoef(mapping);
     for (std::size_t i = 0; i < n_dof_loc; ++i) {
       for (std::size_t j = 0; j < n_dof_loc; ++j) {
         for (int64_t k = 0; k < coef.size(); ++k) {

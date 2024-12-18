@@ -57,18 +57,19 @@ class WeakFormIntegratorSimplexify
   }
 
   void integrate(MeshType::index_t cell_id) {
+    std::cout << std::setprecision(17) << std::scientific;
+
     this->m_integrals.setZero();
     const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
     const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
 
     // TODO: cache cell
     auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id, true};
+    const geometry::CartesianMapping<double, dim> mapping(cell);
 
-    // compute and store bbox transformation
-    m_fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
     // map cell to [-1, 1]^n
     for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
-      m_fe_values.getMapping().transformInv_({&cell.vtxs()(0, i), dim});
+      mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
     geometry::Simplexify<dim> simplexification(cell);
     const auto &simplex = simplexification.getSimplexesList();
@@ -86,7 +87,7 @@ class WeakFormIntegratorSimplexify
       // map the q nodes to the simplex
       for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
         m_qrule_d.nodes[q].weight = m_qrule_d_ref->nodes[q].weight * jacDet;
-        Eigen::Map<Eigen::Vector<double, dim>> pt_map_src(
+        const Eigen::Map<const Eigen::Vector<double, dim>> pt_map_src(
             m_qrule_d_ref->nodes[q].point.data());
         Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
             m_qrule_d.nodes[q].point.data());
@@ -95,7 +96,7 @@ class WeakFormIntegratorSimplexify
       const auto &fe_space = this->m_fe_expression.feSpace();
       // update evaluations and mappings
       m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);
-      m_fe_values.evalAndApplyMapping(cell,
+      m_fe_values.evalAndApplyMapping(mapping,
                                       fe::UpdateGradients | fe::UpdateWeights);
       // apply quadrature rule for each pair basis function (i, j)
       for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
@@ -110,54 +111,85 @@ class WeakFormIntegratorSimplexify
     }
 
     // loop on faces
-    const auto nfaces = simplexification.getNumFaces();
-    this->m_face_integrals.resize(n_dof_loc, n_dof_loc, nfaces);
     this->m_face_integrals.setZero();
     const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
-    for (int32_t face_id = 0; face_id < nfaces; ++face_id) {
-      const auto face_subsimplexes =
-          simplexification.getSimplexesListFace(face_id);
-      const auto nsubsimplexes = face_subsimplexes.cols();
-      for (int64_t k = 0; k < nsubsimplexes; ++k) {
-        // build the transformation from the reference simplex
-        const Eigen::Vector<int32_t, dim> simplex = face_subsimplexes.col(k);
-        const Eigen::Vector<double, dim> traslation =
-            cell.vtxs().col(simplex[0]);
-        Eigen::Matrix<double, dim, dim - 1> jacobian;
-        for (std::size_t d = 0; d < dim - 1; ++d) {
-          jacobian.col(d) = cell.vtxs().col(simplex[d + 1]) - traslation;
-        }
-        const double jacArea = vmath::area(jacobian);
-        // map the q nodes to the simplex
-        for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-          m_qrule_bndry_d.nodes[q].weight =
-              m_qrule_bndry_d_ref->nodes[q].weight * jacArea;
-          Eigen::Map<Eigen::Vector<double, dim - 1>> pt_map_src(
-              m_qrule_bndry_d_ref->nodes[q].point.data());
-          Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
-              m_qrule_bndry_d.nodes[q].point.data());
-          pt_map_dst = jacobian * pt_map_src + traslation;
-        }
+    const auto subsimplexes = simplexification.getSubsimplexesFacets();
+    const auto nsubsimplexes = subsimplexes.cols();
+    for (int64_t k = 0; k < nsubsimplexes; ++k) {
+      // build the transformation from the reference simplex
+      const Eigen::Vector<int32_t, dim> simplex = subsimplexes.col(k);
+      const Eigen::Vector<double, dim> traslation = cell.vtxs().col(simplex[0]);
+      const Eigen::Vector<double, dim> traslation_physical =
+          mapping.transform(traslation);
+      Eigen::Matrix<double, dim, dim - 1> jacobian;
+      Eigen::Matrix<double, dim, dim - 1> jacobian_physical;
+      for (std::size_t d = 0; d < dim - 1; ++d) {
+        jacobian.col(d) = cell.vtxs().col(simplex[d + 1]) - traslation;
+        jacobian_physical.col(d) =
+            mapping.transform(cell.vtxs().col(simplex[d + 1])) -
+            traslation_physical;
+      }
+      // map the q nodes to the simplex
+      for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+        m_qrule_bndry_d.nodes[q].weight = m_qrule_bndry_d_ref->nodes[q].weight;
+        const Eigen::Map<const Eigen::Vector<double, dim - 1>> pt_map_src(
+            m_qrule_bndry_d_ref->nodes[q].point.data());
+        Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
+            m_qrule_bndry_d.nodes[q].point.data());
+        pt_map_dst = jacobian * pt_map_src + traslation;
+      }
 
-        const auto &fe_space = this->m_fe_expression.feSpace();
-        // update evaluations and mappings
-        m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(),
-                                         m_qrule_bndry_d);
-        m_fe_values.evalAndApplyMapping(
-            cell, fe::UpdateGradients | fe::UpdateWeights | fe::UpdateNormals,
-            face_id);
-        // apply quadrature rule for each pair basis function (i, j)
+      const auto &fe_space = this->m_fe_expression.feSpace();
+      // update evaluations and mappings
+      m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(),
+                                       m_qrule_bndry_d);
+      m_fe_values.setFaceNormal(vmath::normal(jacobian_physical).normalized());
+      auto bnd_mapping = mapping;
+      const auto bnd_det = jacobian_physical.norm();
+      bnd_mapping.setJacobianDet(bnd_det);
+      m_fe_values.evalAndApplyMapping(bnd_mapping, fe::UpdateGradients |
+                                                       fe::UpdateValues |
+                                                       fe::UpdateWeights);
+      // std::cout << "norm" << bnd_det << std::endl;
+      // std::cout << "p"
+      //           << mapping.transform(cell.vtxs().col(simplex[0]).transpose())
+      //           << std::endl;
+      // std::cout << "p"
+      //           << mapping.transform(cell.vtxs().col(simplex[1]).transpose())
+      //           << std::endl;
+      // std::cout << "n" << m_fe_values.getFaceNormal().transpose() <<
+      // std::endl; std::cout << "phi" << std::endl; std::cout <<
+      // m_fe_values.getShapeEval() << std::endl; std::cout << "grad x" <<
+      // std::endl; const auto &grads = m_fe_values.getGradEval(); for (int i =
+      // 0; i < grads.rows(); ++i) {
+      //   for (int j = 0; j < grads.cols(); ++j) {
+      //     std::cout << grads(i, j)[0] << " ";
+      //   }
+      //   std::cout << std::endl;
+      // }
+      // std::cout << "grad y" << std::endl;
+      // for (int i = 0; i < grads.rows(); ++i) {
+      //   for (int j = 0; j < grads.cols(); ++j) {
+      //     std::cout << grads(i, j)[1] << " ";
+      //   }
+      //   std::cout << std::endl;
+      // }
 
-        for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-          for (std::size_t i = 0; i < n_dof_loc; ++i) {
-            for (std::size_t j = 0; j < n_dof_loc; ++j) {
-              this->m_face_integrals(i, j, face_id) +=
-                  this->m_fe_expression.evaluate(m_fe_values, i, j, q) *
-                  m_fe_values.weights()[q];
-            }
+      // apply quadrature rule for each pair basis function (i, j)
+      for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+        for (std::size_t i = 0; i < n_dof_loc; ++i) {
+          for (std::size_t j = 0; j < n_dof_loc; ++j) {
+            this->m_face_integrals(i, j) +=
+                this->m_fe_expression.evaluate(m_fe_values, i, j, q) *
+                m_fe_values.weights()[q];
           }
         }
       }
+      // std::cout << "w" << std::endl;
+      // std::cout << m_fe_values.weights().transpose() << std::endl;
+      // std::cout << "tmp" << std::endl;
+      // std::cout << tmp << std::endl;
+      // std::cout << "==================" << std::endl;
     }
   }
 
