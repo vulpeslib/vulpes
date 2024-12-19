@@ -59,7 +59,6 @@ class Cell2D {
           m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs);
       m_normals(0, i) = -v12(1);
       m_normals(1, i) = v12(0);
-      m_normals.col(i).normalize();
     }
   }
 
@@ -67,6 +66,7 @@ class Cell2D {
   auto& vtxs() { return m_vtxs; }
   const auto& bbox() const { return m_bbox; }
   const auto& normals() const { return m_normals; }
+  int64_t nfaces() const { return m_vtxs.cols(); }
 
  protected:
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_vtxs;
@@ -140,7 +140,7 @@ class Cell3D {
       const Point<FloatType, 3> v2 = p3 - p1;
 
       const Point<FloatType, 3> normal_vector = v1.cross(v2);
-      m_normals.col(fi) = normal_vector.normalized();
+      m_normals.col(fi) = normal_vector;
 
       // with SVD
       Eigen::Vector<FloatType, 3> centroid = m_vtxs.rowwise().mean();
@@ -150,13 +150,14 @@ class Cell3D {
           centered_vtxs, Eigen::ComputeThinU | Eigen::ComputeThinV);
       Eigen::Vector<FloatType, 3> normal = svd.matrixV().col(2).normalized();
 
-      assert((m_normals.col(fi) - normal).norm() < 1e-12);
+      assert((m_normals.col(fi).normalized() - normal).norm() < 1e-12);
     }
   }
 
   const auto& vtxs() const { return m_vtxs; }
   auto& vtxs() { return m_vtxs; }
   const auto& faces() const { return m_faces; }
+  int64_t nfaces() const { return m_faces.size(); }
   const auto& edges() const {
     assert(m_local_map_built);
     return m_edges;

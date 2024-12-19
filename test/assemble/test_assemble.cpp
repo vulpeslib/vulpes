@@ -57,6 +57,8 @@ TEST(AssembleTest, Test1) {
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
+  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = gamma * u * fe::neigh(v);
 
   std::cout << "Defined weak form" << std::endl;
   fe::FeValues<Dim> fe_values;
@@ -70,10 +72,12 @@ TEST(AssembleTest, Test1) {
       mesh, dof_handler, gradugradv);
   assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1(
       mesh, dof_handler, wf_IA);
-
   assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2(
       mesh, dof_handler, wf_SA);
-
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1n(
+      mesh, dof_handler, wf_IAn);
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2n(
+      mesh, dof_handler, wf_SAn);
   assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
                                                      gradugradv);
 
@@ -82,17 +86,36 @@ TEST(AssembleTest, Test1) {
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
- 
     integrator_simplexify_face_pt1.integrate(cell_id);
-
     integrator_simplexify_face_pt2.integrate(cell_id);
+    integrator_simplexify_face_pt1n.integrate(cell_id);
+    integrator_simplexify_face_pt2n.integrate(cell_id);
+
+    // output
     std::cout << "cell" << cell_id << std::endl;
     std::cout << integrator_simplexify.getIntegrals() << std::endl;
     std::cout << "------------" << std::endl;
-    const auto &face_ints_IA = integrator_simplexify_face_pt1.getFaceIntegrals();
+    const auto &face_ints_IA =
+        integrator_simplexify_face_pt1.getFaceIntegrals();
     std::cout << face_ints_IA << std::endl;
-    const auto &face_ints_SA = integrator_simplexify_face_pt2.getFaceIntegrals();
+    std::cout << "------------" << std::endl;
+    const auto &face_ints_SA =
+        integrator_simplexify_face_pt2.getFaceIntegrals();
     std::cout << face_ints_SA << std::endl;
+    std::cout << "------------" << std::endl;
+    const auto &face_ints_IAn =
+        integrator_simplexify_face_pt1n.getFaceIntegralsNeigh();
+    for (int i = 0; i < face_ints_IAn.dimension(2); ++i) {
+      std::cout << face_ints_IAn.chip(i, 2) << std::endl;
+    }
+    std::cout << "------------" << std::endl;
+    const auto &face_ints_SAn =
+        integrator_simplexify_face_pt2n.getFaceIntegralsNeigh();
+    for (int i = 0; i < face_ints_SAn.dimension(2); ++i) {
+      std::cout << face_ints_SAn.chip(i, 2) << std::endl;
+    }
+    std::cout << "------------" << std::endl;
+    std::cout << "------------" << std::endl;
   }
 
   // ////////////////////////////////////////////////////////////////////////////

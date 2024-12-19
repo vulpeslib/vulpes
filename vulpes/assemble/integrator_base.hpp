@@ -45,12 +45,14 @@ class WeakFormIntegratorBase {
     const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc);
     m_face_integrals.resize(n_dof_loc, n_dof_loc);
+    m_update_flags = m_fe_expression.computeUpdateFlags();
   }
 
   void integrate(MeshType::index_t cell_id) { self().integrate(cell_id); };
 
   const auto &getIntegrals() const { return m_integrals; }
   const auto &getFaceIntegrals() const { return m_face_integrals; }
+  const auto &getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
 
  protected:
   auto &self() { return static_cast<WeakFormIntegrator const &>(*this); }
@@ -59,8 +61,10 @@ class WeakFormIntegratorBase {
   const dofs::DofHandler<MeshType> &m_dof_handler;
   const fe::FeExpressionBase<MeshType::self_dim, FeExpression> &m_fe_expression;
 
+  fe::UpdateFlagsType m_update_flags;
   Eigen::MatrixXd m_integrals;
   Eigen::MatrixXd m_face_integrals;
+  Eigen::Tensor<double, 3> m_face_integrals_neigh;
 };
 
 }  // namespace assemble

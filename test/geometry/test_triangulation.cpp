@@ -233,7 +233,7 @@ TEST(GeometryTest, Tetrahedralize) {
         // sukumar integration
         {
           double integral = 0.0;
-          for (int face_id = 0; face_id < cell.faces().size(); ++face_id) {
+          for (int64_t face_id = 0; face_id < cell.nfaces(); ++face_id) {
             const auto face = cell.faces()[face_id];
             const auto x0i = cell.vtxs().col(face[0]);
             for (int l = 0; l < face.size(); ++l) {

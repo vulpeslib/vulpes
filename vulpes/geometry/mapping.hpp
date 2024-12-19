@@ -64,10 +64,9 @@ class CartesianMapping
         m_translations_inv(-m_jacobian_inv_diag.array() *
                            m_translations.array()) {}
 
-  template <typename CellType>
-  CartesianMapping(const CellType &cell)
-      : CartesianMapping((cell.bbox().col(1) - cell.bbox().col(0)) * 0.5,
-                         (cell.bbox().col(1) + cell.bbox().col(0)) * 0.5) {}
+  CartesianMapping(const Eigen::Matrix<double, Dim, 2> &bbox)
+      : CartesianMapping((bbox.col(1) - bbox.col(0)) * 0.5,
+                         (bbox.col(1) + bbox.col(0)) * 0.5) {}
 
   constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
     pt.array() *= m_jacobian_diag.array();
@@ -94,6 +93,11 @@ class CartesianMapping
   }
 
   void setJacobianDet(FloatType det) { m_jacobian_det = det; }
+
+  const auto &getJacobian() const { return m_jacobian_diag; }
+  const auto &getTranslation() const { return m_translations; }
+  const auto &getJacobianInv() const { return m_jacobian_inv_diag; }
+  const auto &getTranslationInv() const { return m_translations_inv; }
 
  protected:
   const Point<FloatType, Dim> m_jacobian_diag;

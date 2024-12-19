@@ -198,7 +198,9 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices.template compress<IndexType>();
     buildFacetToCellAndFacetToVertex();
-    this->buildInternalMaps();
+    this->buildVtxToCell();
+    buildCellToFacetOrdered();
+    this->buildDualGraph();
   }
 
   explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
@@ -206,16 +208,43 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices;
     buildFacetToCellAndFacetToVertex();
-    this->buildInternalMaps();
+    this->buildVtxToCell();
+    buildCellToFacetOrdered();
+    this->buildDualGraph();
   }
 
   void outputVTU(const std::string& filename,
                  const VtuOptions& options = {}) const;
 
  protected:
+  // map a pair of vertices (that identify a facet) to a couple of cells (one if
+  // on boundary)
+  std::map<EdgeToCellKey, EdgeToCellVal> m_edge_to_cell_map;
   // necessitates m_cell_to_vtx
   void buildFacetToCellAndFacetToVertex();
+  // build the facet so that they are in the right order
+  // this makes sense only in 2D 
+  void buildCellToFacetOrdered();
 };
+
+template <typename FloatType, typename IndexType>
+void Mesh2D<FloatType, IndexType>::buildCellToFacetOrdered() {
+  datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
+  const IndexType n_cells = this->m_cell_to_vtx.size();
+  cell_to_facet.resize(n_cells);
+  for (IndexType cell_id = 0; cell_id < n_cells; ++cell_id) {
+    const IndexType n_vtxs = this->m_cell_to_vtx[cell_id].size();
+    for (IndexType i = 0; i < n_vtxs; ++i) {
+      const auto v1 = this->m_cell_to_vtx[cell_id][i];
+      const auto v2 = this->m_cell_to_vtx[cell_id][(i + 1) % n_vtxs];
+      const auto key = v1 < v2 ? EdgeToCellKey{v1, v2} : EdgeToCellKey{v2, v1};
+      const auto face_id = std::distance(m_edge_to_cell_map.begin(),
+                                         m_edge_to_cell_map.find(key));
+      cell_to_facet[cell_id].push_back(face_id);
+    }
+  }
+  this->m_cell_to_facet = cell_to_facet.template compress<IndexType>();
+}
 
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::outputVTU(const std::string& filename,
@@ -255,7 +284,6 @@ template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
   // compute the edge to cell map, each edge belong to two elements if
   // internal one if on the boundary
-  std::map<EdgeToCellKey, EdgeToCellVal> edge_to_cell_map;
   for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
     const auto cell = this->m_cell_to_vtx.getRow(cell_id);
     for (IndexType v_id = 0; v_id < cell.size(); ++v_id) {
@@ -266,13 +294,13 @@ void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
       // moreover, the one with the "correct" orientation is in the first
       // place
       if (edge_left < edge_right) {
-        auto [it, inserted] = edge_to_cell_map.emplace(
+        auto [it, inserted] = m_edge_to_cell_map.emplace(
             EdgeToCellKey{edge_left, edge_right}, EdgeToCellVal{cell_id, -1});
         if (!inserted) {
           it->second[0] = cell_id;
         }
       } else {
-        auto [it, inserted] = edge_to_cell_map.emplace(
+        auto [it, inserted] = m_edge_to_cell_map.emplace(
             EdgeToCellKey{edge_right, edge_left}, EdgeToCellVal{-1, cell_id});
         if (!inserted) {
           it->second[1] = cell_id;
@@ -282,7 +310,7 @@ void Mesh2D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex() {
   }
   // fill the data structures
   std::vector<IndexType> edge_vtx_data;
-  for (const auto& [edge_vtxs, cells] : edge_to_cell_map) {
+  for (const auto& [edge_vtxs, cells] : m_edge_to_cell_map) {
     edge_vtx_data.push_back(edge_vtxs[0]);
     edge_vtx_data.push_back(edge_vtxs[1]);
     this->m_facet_to_cell.push_back(cells);

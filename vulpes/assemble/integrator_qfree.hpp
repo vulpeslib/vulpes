@@ -70,7 +70,7 @@ class WeakFormIntegratorQFree
 
     // TODO: cache cell
     auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id};
-    const geometry::CartesianMapping<double, dim> mapping(cell);
+    const geometry::CartesianMapping<double, dim> mapping(cell.bbox());
 
     // map cell to [-1, 1]^n
     for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {

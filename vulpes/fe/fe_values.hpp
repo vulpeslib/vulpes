@@ -44,6 +44,7 @@ enum UpdateFlags : uint32_t {
   UpdateQuadraturePts = (1ULL << 5ULL),
   UpdateNormals = (1ULL << 6ULL),
   UpdateId = (1ULL << 7ULL),
+  UpdateNeighborValues = (1ULL << 8ULL),
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
@@ -84,6 +85,7 @@ class FeValues {
     }
 
     // TODO: choose carefully memory alignment
+    // TODO: update only what needed
     for (int64_t i = 0; i < basis_size; ++i) {
       const auto &basis_func = basis[i];
       const auto grad = basis_func.gradient();
@@ -131,6 +133,12 @@ class FeValues {
 
   const auto &weights() const { return m_quadrature_weights; }
 
+  void createNeighValues() {
+    m_fe_values_neigh = std::make_unique<FeValues<Dim>>();
+  }
+  auto &neighValues() { return *m_fe_values_neigh; }
+  const auto &neighValues() const { return *m_fe_values_neigh; }
+
  protected:
   real_t m_jacobian_det;
   FeValuesScalar m_scalar_shapes;
@@ -143,6 +151,8 @@ class FeValues {
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
+  //
+  std::unique_ptr<FeValues<Dim>> m_fe_values_neigh;
 };
 }  // namespace fe
 }  // namespace vulpes

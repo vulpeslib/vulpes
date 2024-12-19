@@ -133,7 +133,7 @@ Tetrahedralization::Tetrahedralization(
   m_in.numberofpoints = cell.vtxs().cols();
   // by tetgen manual, this should be const
   m_in.pointlist = const_cast<float_t*>(cell.vtxs().data());
-  m_in.numberoffacets = cell.faces().size();
+  m_in.numberoffacets = cell.nfaces();
   tetgen::tetgenio::polygon* polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
   if (m_in.numberoffacets < s_static_buffer_size) {
@@ -179,9 +179,65 @@ Tetrahedralization::Tetrahedralization(
                                                   m_out.numberofpoints);
   m_tetrahedra_list = std::make_unique<SimplexesViewType>(
       m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
+}
 
-  m_surface_triangle_list = std::make_unique<SubsimplexesViewType>(
-      m_out.trifacelist, 3, m_out.numberoftrifaces);
+// reconstruct the triangulation of each face independently
+void Tetrahedralization::reconstructBoundaries() {
+  // map the points in m_out to the points in m_in
+  std::vector<int32_t> outptsid_to_inptsid(m_out.numberofpoints, 0);
+  for (std::size_t out_id = 0; out_id < outptsid_to_inptsid.size(); ++out_id) {
+    // search among the inpts with good linear heuristic
+    for (std::size_t j = out_id; j < m_in.numberofpoints + out_id; ++j) {
+      const auto in_id = j % m_in.numberofpoints;
+      const Eigen::Map<const PointType> outpt(m_out.pointlist + 3 * out_id, 3);
+      const Eigen::Map<const PointType> inpt(m_in.pointlist + 3 * in_id, 3);
+      // if close enoough they are the same point
+      if ((outpt - inpt).norm() < 2 * vmath::epsilon<float_t>()) {
+        outptsid_to_inptsid[out_id] = in_id;
+        break;
+      }
+    }
+  }
+
+  // check all points in m_in have been matched
+  assert(std::accumulate(outptsid_to_inptsid.begin(), outptsid_to_inptsid.end(),
+                         0) ==
+         m_in.numberofpoints * (m_in.numberofpoints + 1) / 2);
+
+  // find to which face each triangle on the boundary belongs to
+  datastructure::CrsMapUncompressed<int32_t, 8> face_to_triface;
+  face_to_triface.resize(m_cell.faces().size());
+  std::vector<int32_t> face_hashmap(m_cell.faces().size(), 0);
+  for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
+       ++triface_id) {
+    for (std::size_t d = 0; d < dim; ++d) {
+      const auto pt_id =
+          outptsid_to_inptsid[m_out.trifacelist[3 * triface_id + d]];
+      for(const auto &face_id : m_cell.getVtxToFace()[pt_id]) {
+        face_hashmap[face_id]++;
+      }
+    }
+    // the face is the one that contains most vertexes of the triangle
+    const auto face_iter = std::max_element(face_hashmap.begin(), face_hashmap.end());
+    const auto face_id = std::distance(face_hashmap.begin(), face_iter);
+    face_to_triface[face_id].push_back(triface_id);
+  }
+
+  // build m_faces_subsimplexes in input enumeration
+  // that is the list of triangles on each face, defined by the tetrahedras
+  m_num_subfaces_per_face.resize(m_cell.faces().size());
+  m_faces_subsimplexes.resize(3, m_out.numberoftrifaces);
+  std::size_t subsimplex_id = 0;
+  for (std::size_t face_id = 0; face_id < m_cell.faces().size(); ++face_id) {
+    m_num_subfaces_per_face[face_id] = face_to_triface[face_id].size();
+    for (std::size_t j = 0; j < face_to_triface[face_id].size(); ++j) {
+      for (std::size_t d = 0; d < dim; ++d) {
+        m_faces_subsimplexes(d, subsimplex_id) = outptsid_to_inptsid
+            [m_out.trifacelist[3 * face_to_triface[face_id][j] + d]];
+      }
+      subsimplex_id++;
+    }
+  }
 }
 
 }  // namespace geometry

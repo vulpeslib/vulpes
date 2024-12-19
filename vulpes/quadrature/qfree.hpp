@@ -257,7 +257,7 @@ std::pair<VolumeIntegral3D<PPoly, FloatType, IndexType>,
 integrateMonomialsQuadratureFree3D(
     const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges().size();
-  const IndexType n_faces = elem.faces().size();
+  const IndexType n_faces = elem.nfaces();
   const IndexType n_vtxs = elem.vtxs().cols();
   const IndexType deg1 = deg + 1;
 

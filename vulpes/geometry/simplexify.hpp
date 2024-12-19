@@ -142,7 +142,7 @@ class Triangulation {
    * @brief Dynamic buffer where we store the segment list. It is used only if
    * the static buffer is not large enough.
    */
-  std::vector<int32_t> m_segmentlist;
+  std::vector<index_t> m_segmentlist;
   /**
    * @brief Static buffer where we store the segment list.
    */
@@ -267,11 +267,15 @@ class Tetrahedralization {
 
   const auto& cell() const { return m_cell; }
 
-  const SubsimplexesViewType& getSurfaceTriangleList() const {
-    return *m_surface_triangle_list;
+  const auto getTriangleListFacet(index_t face_id) const {
+    return Eigen::Map<const Eigen::Matrix<index_t, dim, -1>>(
+        m_faces_subsimplexes.data() +
+            3 * m_num_subfaces_per_face_cumsum[face_id],
+        3, m_num_subfaces_per_face[face_id]);
   }
 
  protected:
+  void reconstructBoundaries();
   /**
    * @brief The input 3D geometric cell for tetrahedralization.
    */
@@ -320,7 +324,9 @@ class Tetrahedralization {
    */
   std::unique_ptr<SimplexesViewType> m_tetrahedra_list;
 
-  std::unique_ptr<SubsimplexesViewType> m_surface_triangle_list;
+  std::vector<index_t> m_num_subfaces_per_face;
+  std::vector<index_t> m_num_subfaces_per_face_cumsum;
+  Eigen::Matrix<index_t, 3, -1> m_faces_subsimplexes;
 };
 
 /**
@@ -370,15 +376,24 @@ class Simplexify {
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
    */
-  explicit Simplexify(const geometry::Cell<Dim, float_t, index_t>& cell)
-      : m_engine(cell) {}
+  explicit Simplexify(const geometry::Cell<Dim, float_t, index_t>& cell,
+                      bool reconstruct_boundaries = false)
+      : m_engine(cell) {
+    if constexpr (Dim == 3) {
+      // for each face of the cell find the triangles that define a
+      // sub-triangulation
+      if (reconstruct_boundaries) {
+        m_engine.reconstructBoundaries();
+      }
+    }
+  }
 
-  auto getSubsimplexesFacets() const {
+  auto getSubsimplexesListFacet(index_t face_id) const {
     if constexpr (Dim == 2) {
-      return m_engine.getSurfaceSegmentList();
+      return Eigen::Vector2i{face_id, (face_id + 1) % m_engine.cell().nfaces()};
     }
     if constexpr (Dim == 3) {
-      return m_engine.getSurfaceTriangleList();
+      return getTriangleListFacet(face_id);
     }
   };
 
