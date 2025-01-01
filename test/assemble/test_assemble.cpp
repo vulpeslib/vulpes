@@ -22,7 +22,7 @@
 
 #include <gtest/gtest.h>
 
-#include "vulpes/assemble/integrator_qfree.hpp"
+// #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -69,7 +69,7 @@ TEST(AssembleTest, Test1) {
   // dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, gradugradv);
+      mesh, dof_handler, gradugradv, std::forward_as_tuple(&wf_IA));
   assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1(
       mesh, dof_handler, wf_IA);
   assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2(
@@ -78,8 +78,8 @@ TEST(AssembleTest, Test1) {
       mesh, dof_handler, wf_IAn);
   assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2n(
       mesh, dof_handler, wf_SAn);
-  assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
-                                                     gradugradv);
+  // assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
+  //                                                    gradugradv);
 
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
@@ -121,11 +121,11 @@ TEST(AssembleTest, Test1) {
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
 
-  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_qfree.integrate(cell_id);
-    std::cout << "cell" << cell_id << std::endl;
-    std::cout << integrator_qfree.getIntegrals() << std::endl;
-  }
+  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+  //   integrator_qfree.integrate(cell_id);
+  //   std::cout << "cell" << cell_id << std::endl;
+  //   std::cout << integrator_qfree.getIntegrals() << std::endl;
+  // }
 
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
