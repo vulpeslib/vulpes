@@ -35,7 +35,7 @@ class MpiHandle {
   static void init(
       int& argc,
       char**& argv,
-      int required = default_thread_required,
+      int required = s_default_thread_required,
       int* provided = nullptr) {
     init(&argc, &argv, required, provided);
   }
@@ -43,7 +43,7 @@ class MpiHandle {
   static void init(
       int* argc = nullptr,
       char*** argv = nullptr,
-      int required = default_thread_required,
+      int required = s_default_thread_required,
       int* provided = nullptr) {
     assert(!isInitialized() && "MPI already initialized!");
     if (required == MPI_THREAD_SINGLE) {
@@ -97,7 +97,7 @@ class MpiHandle {
   /// Return true if the rank in MPI_COMM_WORLD is zero.
   static bool root() { return rank() == 0; }
   /// Default level of thread support for MPI_Init_thread.
-  static int default_thread_required;
+  inline constexpr static int s_default_thread_required = MPI_THREAD_SINGLE;
 
  private:
   /// initialize the Mpi singleton.

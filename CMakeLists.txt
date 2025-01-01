@@ -53,6 +53,16 @@ find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
 
+find_package(ParMETIS)
+if(NOT ${ParMETIS_FOUND})
+  message(FATAL_ERROR "ParMETIS_FOUND is ${ParMETIS_FOUND}")
+endif()
+
+find_package(PETSc)
+if(NOT ${PETSC_FOUND})
+  message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
+endif()
+
 # Recusively add files in "vulpes"
 file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
 file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
@@ -121,10 +131,14 @@ set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES})
 
+# compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  add_compile_options(-fprofile-arcs -ftest-coverage -fsanitize=address -g)
-  add_link_options(-lgcov --coverage -fsanitize=address -g)
+  target_compile_options(
+    ${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs -ftest-coverage
+                                  -fsanitize=address -g)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage
+                      -fsanitize=address -g)
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -136,10 +150,14 @@ add_subdirectory(thirdparty/googletest)
 enable_testing()
 include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 
-# discover tests
+# discover serial tests
 set(CMAKE_TESTS_TARGET vulpes_tests)
-file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/*.cpp")
+file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/serial/*.cpp")
 add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  target_compile_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
+  target_link_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
+endif()
 target_include_directories(
   ${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS}
                                ${VTK_INCLUDE_DIRS})
@@ -153,3 +171,35 @@ target_link_libraries(
   ${VTK_LIBRARIES})
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
+
+# discover parallel tests
+set(CMAKE_TESTS_TARGET_MPI vulpes_mpi_tests)
+file(GLOB_RECURSE VULPES_TEST_SOURCES_MPI
+     "${CMAKE_SOURCE_DIR}/test/parallel/*.cpp")
+add_executable(${CMAKE_TESTS_TARGET_MPI} ${VULPES_TEST_SOURCES_MPI})
+
+target_include_directories(
+  ${CMAKE_TESTS_TARGET_MPI}
+  PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
+         ${GTEST_INCLUDE_DIRS} ${PETSC_INCLUDES})
+target_link_libraries(
+  ${CMAKE_TESTS_TARGET_MPI}
+  ${GTEST_LIBRARIES}
+  gtest
+  gtest_main
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  MPI::MPI_CXX
+  ${ParMETIS_LIBRARIES}
+  ${PETSC_LIBRARIES})
+
+if(MPI_COMPILE_FLAGS)
+  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
+                        PROPERTIES COMPILE_FLAGS "${MPI_COMPILE_FLAGS}")
+endif()
+if(MPI_LINK_FLAGS)
+  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
+                        PROPERTIES LINK_FLAGS "${MPI_LINK_FLAGS}")
+endif()
