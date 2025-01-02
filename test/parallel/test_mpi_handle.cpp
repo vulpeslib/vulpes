@@ -25,8 +25,8 @@
 #include "vulpes/utils/mpi_wrappers.hpp"
 
 TEST(MPITest, ProcessRank) {
-  int rank = vulpes::mpi::MpiHandle::rank();
-  int size = vulpes::mpi::MpiHandle::size();
+  int rank = vulpes::mpi::rank();
+  int size = vulpes::mpi::size();
   ASSERT_GE(rank, 0) << "Rank should be non-negative";
   ASSERT_LT(rank, size) << "Rank should be less than size";
 }

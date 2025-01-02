@@ -25,7 +25,5 @@
 
 
 TEST(Petsc, Test) {
-  PetscInitialize(nullptr, nullptr, PETSC_NULL, PETSC_NULL);
   PetscPrintf(PETSC_COMM_WORLD, "Hello World\n");
-  PetscFinalize();
 }

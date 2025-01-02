@@ -25,33 +25,45 @@
 
 #include "vulpes/utils/mpi_wrappers.hpp"
 
+template <typename T>
+std::ostream &operator<<(std::ostream &os, const std::vector<T> &v) {
+  using namespace std;
+  copy(v.begin(), v.end(), ostream_iterator<T>(os, ", "));
+  os << "\n";
+  return os;
+}
 
 TEST(Parmetis, Test) {
-  std::cout << "hi" << std::endl;
+  std::cout << "Parmetis Test" << std::endl;
 
-  int rank = vulpes::mpi::MpiHandle::rank();
-  int size = vulpes::mpi::MpiHandle::size();
+  int rank = vulpes::mpi::rank();
+  int size = vulpes::mpi::size();
 
   // Simple mesh example: each process has 1000 vertices
-  idx_t nVertices = 1000;
+  idx_t nVertices = 5;
   idx_t ncon = 1;  // Number of constraints
 
   // Setup graph data
-  std::vector<idx_t> vtxdist((size + 1));
-  for (int i = 0; i <= size; i++) {
-    vtxdist[i] = i * nVertices;
-  }
+  assert(size == 2);
+  std::vector<idx_t> vtxdist = {0, 5, 10};
 
   // Create adjacency structure (simple 1D mesh)
-  std::vector<idx_t> xadj(nVertices + 1);
-  std::vector<idx_t> adjncy(nVertices * 2);
+  std::vector<idx_t> xadj = (rank == 0) ? std::vector<idx_t>{0, 1, 3, 5, 7, 9}
+                                        : std::vector<idx_t>{0, 2, 4, 6, 8, 9};
+  std::vector<idx_t> adjncy =
+      (rank == 0) ? std::vector<idx_t>{2, 8, 3, 0, 4, 1, 5, 2, 6}
+                  : std::vector<idx_t>{3, 7, 4, 8, 5, 9, 6, 1, 7};
 
-  for (idx_t i = 0; i < nVertices; i++) {
-    xadj[i] = i * 2;
-    adjncy[i * 2] = vtxdist[rank] + ((i + nVertices - 1) % nVertices);
-    adjncy[i * 2 + 1] = vtxdist[rank] + ((i + 1) % nVertices);
+  if (vulpes::mpi::root()) {
+    std::vector<idx_t> adjncy_tmp;
+    std::cout << "rank 0 | adjncy: " << adjncy << std::endl;
+    for (int i = 1; i < size; ++i) {
+      vulpes::mpi::recv(adjncy_tmp, i);
+      std::cout << "rank " << i << " | adjncy: " << adjncy_tmp << std::endl;
+    }
+  } else {
+    vulpes::mpi::send(adjncy, 0);
   }
-  xadj[nVertices] = nVertices * 2;
 
   // Vertex weights and sizes
   std::vector<idx_t> vwgt(nVertices * ncon, 1);
@@ -65,13 +77,26 @@ TEST(Parmetis, Test) {
   idx_t options[3] = {1, 0, 15};
   idx_t edgecut;
 
+  std::vector<real_t> tpwgts(nparts);
+  for (int i = 0; i < size; ++i) {
+    tpwgts[i] = 1. / nparts;
+  }
+
   // Partition the graph
   auto comm = MPI_COMM_WORLD;
-  ParMETIS_V3_PartKway(vtxdist.data(), xadj.data(), adjncy.data(), vwgt.data(),
-                       nullptr, &wgtflag, &numflag, &ncon, &nparts, nullptr,
-                       &ubvec, options, &edgecut, part.data(), &comm);
+  ParMETIS_V3_PartKway(vtxdist.data(), xadj.data(), adjncy.data(), nullptr,
+                       nullptr, &wgtflag, &numflag, &ncon, &nparts,
+                       tpwgts.data(), &ubvec, options, &edgecut, part.data(),
+                       &comm);
 
-  if (rank == 0) {
+  if (vulpes::mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << edgecut << std::endl;
+    std::cout << "rank 0 | part: " << part << std::endl;
+    for (int i = 1; i < size; ++i) {
+      vulpes::mpi::recv(part, i);
+      std::cout << "rank " << i << " | part: " << part << std::endl;
+    }
+  } else {
+    vulpes::mpi::send(part, 0);
   }
 }
