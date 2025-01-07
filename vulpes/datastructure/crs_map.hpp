@@ -306,6 +306,35 @@ class CrsMap {
     }
   }
 
+  auto slice(const std::vector<IndexType>& subindices) const {
+    std::decay_t<decltype(*this)> slice_map({}, {});
+    if constexpr (RowSize == IndexType(-1)) {
+      slice_map.m_indices.push_back(0);
+      for (std::size_t i = 0; i < subindices.size(); ++i) {
+        const auto idx = subindices[i];
+        assert(idx + 1 < m_indices.size());
+        const IndexType row_size = m_indices[idx + 1] - m_indices[idx];
+        slice_map.m_indices.push_back(row_size + slice_map.m_indices.back());
+        for (IndexType j = 0; j < row_size; ++j) {
+          slice_map.m_data.push_back(m_data[m_indices[idx] + j]);
+        }
+      }
+    } else {
+      for (std::size_t i = 0; i < subindices.size(); ++i) {
+        const auto idx = subindices[i];
+        for (IndexType j = 0; j < RowSize; ++j) {
+          slice_map.m_data.push_back(m_data[idx + j]);
+        }
+      }
+    }
+    return slice_map;
+  }
+
+  const auto& data() const { return m_data; }
+  const auto& indices() const { return m_indices; }
+  auto& data() { return m_data; }
+  auto& indices() { return m_indices; }
+
  protected:
   /// Vector storing the data.
   std::vector<DataType> m_data;

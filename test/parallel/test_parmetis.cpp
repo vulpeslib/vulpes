@@ -23,21 +23,19 @@
 #include <gtest/gtest.h>
 #include <parmetis.h>
 
+#include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
-template <typename T>
-std::ostream &operator<<(std::ostream &os, const std::vector<T> &v) {
-  using namespace std;
-  copy(v.begin(), v.end(), ostream_iterator<T>(os, ", "));
-  os << "\n";
-  return os;
-}
+namespace vulpes {
 
-TEST(Parmetis, Test) {
+TEST(Parmetis, Unconnected) {
   std::cout << "Parmetis Test" << std::endl;
 
-  int rank = vulpes::mpi::rank();
-  int size = vulpes::mpi::size();
+  int rank = mpi::rank();
+  int size = mpi::size();
 
   // Simple mesh example: each process has 1000 vertices
   idx_t nVertices = 5;
@@ -54,19 +52,18 @@ TEST(Parmetis, Test) {
       (rank == 0) ? std::vector<idx_t>{2, 8, 3, 0, 4, 1, 5, 2, 6}
                   : std::vector<idx_t>{3, 7, 4, 8, 5, 9, 6, 1, 7};
 
-  if (vulpes::mpi::root()) {
+  if (mpi::root()) {
     std::vector<idx_t> adjncy_tmp;
     std::cout << "rank 0 | adjncy: " << adjncy << std::endl;
     for (int i = 1; i < size; ++i) {
-      vulpes::mpi::recv(adjncy_tmp, i);
+      mpi::recv(adjncy_tmp, i);
       std::cout << "rank " << i << " | adjncy: " << adjncy_tmp << std::endl;
     }
   } else {
-    vulpes::mpi::send(adjncy, 0);
+    mpi::send(adjncy, 0);
   }
 
   // Vertex weights and sizes
-  std::vector<idx_t> vwgt(nVertices * ncon, 1);
   std::vector<idx_t> part(nVertices);
 
   // ParMETIS parameters
@@ -89,14 +86,27 @@ TEST(Parmetis, Test) {
                        tpwgts.data(), &ubvec, options, &edgecut, part.data(),
                        &comm);
 
-  if (vulpes::mpi::root()) {
+  if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << edgecut << std::endl;
     std::cout << "rank 0 | part: " << part << std::endl;
     for (int i = 1; i < size; ++i) {
-      vulpes::mpi::recv(part, i);
+      mpi::recv(part, i);
       std::cout << "rank " << i << " | part: " << part << std::endl;
     }
   } else {
-    vulpes::mpi::send(part, 0);
+    mpi::send(part, 0);
   }
 }
+
+TEST(Parmetis, Mesh) {
+  using MeshType = geometry::Mesh2D<double, int32_t>;
+  geometry::ParallelMesh<MeshType> parallel_mesh;
+  std::unique_ptr<MeshType> mesh_ptr;
+  if (mpi::root()) {
+    mesh_ptr = std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
+            {0, 0.}, {1., 2}, {10, 20}, true));
+  }
+  parallel_mesh.initFromRank0(std::move(mesh_ptr));
+ 
+}
+}  // namespace vulpes

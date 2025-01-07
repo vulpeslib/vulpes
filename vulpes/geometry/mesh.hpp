@@ -193,6 +193,8 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
 
+  Mesh2D() {}
+
   explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
                   const CellToVtxMapUncompressed& cell_vertices) {
     this->m_vertexes = vertexes;

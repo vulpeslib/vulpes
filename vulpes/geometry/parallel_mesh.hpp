@@ -1,0 +1,372 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_GEOMETRY_PARALLEL_MESH_HPP_
+#define VULPES_GEOMETRY_PARALLEL_MESH_HPP_
+
+#include <unordered_map>
+
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/vvutils.hpp"
+
+namespace vulpes {
+namespace geometry {
+
+template <typename Mesh>
+class ParallelMesh : public Mesh {
+ public:
+  ParallelMesh() : Mesh() {}
+
+  using index_t = typename Mesh::index_t;
+  inline static constexpr auto self_dim = Mesh::self_dim;
+  using GlobalToLocalMap = std::unordered_map<index_t, index_t>;
+
+  void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
+    m_rank0_mesh = std::move(rank0_mesh);
+    auto partition = partitionWithParmetis();
+    buildGhostCells(partition);
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "A" << std::endl;
+    MPI_Barrier(MPI_COMM_WORLD);
+    buildLocalCellToEntityMaps();
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "B" << std::endl;
+    MPI_Barrier(MPI_COMM_WORLD);
+    buildLocalRenumbering();
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "C" << std::endl;
+    MPI_Barrier(MPI_COMM_WORLD);
+    buildLocalEntityToCellMaps();
+  }
+
+ protected:
+  std::vector<idx_t> partitionWithParmetis();
+  void buildGhostCells(std::vector<idx_t> &part);
+  void buildLocalCellToEntityMaps();
+  void buildLocalRenumbering();
+  void buildLocalEntityToCellMaps();
+  std::unique_ptr<Mesh> m_rank0_mesh;
+
+  // local to global numbering
+  std::array<std::vector<index_t>, Mesh::self_dim + 1> m_local_numbering;
+  // global to local numbering
+  std::array<GlobalToLocalMap, Mesh::self_dim + 1> m_global_numbering;
+
+  // number of cell owned by this process
+  index_t m_own_cell_size;
+  // number of ghost cells owned by this process
+  // they are the last ones in the local numbering
+  index_t m_ghost_cell_size;
+  // number of edge cuts ParMetis makes
+  index_t m_edgecut;
+
+  // global mesh patitioning, only rank 0 knows it
+  std::vector<std::vector<idx_t>> m_all_own_and_ghost_cell_id;
+  std::vector<idx_t> m_all_own_size;
+  std::vector<idx_t> m_all_ghost_size;
+};
+
+template <typename Mesh>
+std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
+  const auto rank = mpi::rank();
+  const auto size = mpi::size();
+  // how many vertices on each proc
+  std::vector<idx_t> vtxdist(size + 1);
+  // crs map in Metis format
+  std::vector<idx_t> xadj;
+  std::vector<idx_t> adjncy;
+
+  if (rank == 0) {
+    const auto &dual = m_rank0_mesh->getDualMap();
+
+    // how many vertices on each proc
+    vtxdist[0] = 0;
+    for (int i = 0; i < size; ++i) {
+      vtxdist[i + 1] =
+          vtxdist[i] + dual.size() / size + (i < (dual.size() % size));
+    }
+    assert(vtxdist.back() == dual.size());
+
+    // build local crs map for others
+    for (int i = 1; i < size; ++i) {
+      xadj.resize(vtxdist[i + 1] - vtxdist[i] + 1);
+      const std::size_t adjncy_size =
+          dual.indices()[vtxdist[i + 1]] - dual.indices()[vtxdist[i]];
+      const auto offset = dual.indices()[vtxdist[i]];
+      for (std::size_t j = 0; j < xadj.size(); ++j) {
+        xadj[j] = dual.indices()[j + vtxdist[i]] - offset;
+      }
+      mpi::send(xadj, i);
+      mpi::send(adjncy_size, i);
+      mpi::send(&dual.data()[offset], adjncy_size, i);
+    }
+
+    // build local crs map for self
+    xadj.assign(dual.indices().begin(),
+                dual.indices().begin() + vtxdist[1] + 1);
+    adjncy.assign(dual.data().begin(),
+                  dual.data().begin() + dual.indices()[vtxdist[1]]);
+  } else {
+    mpi::recv(xadj, 0);
+    adjncy.resize(mpi::recv<std::size_t>(0));
+    mpi::recv(adjncy.data(), adjncy.size(), 0);
+  }
+  mpi::bcast(vtxdist, 0);
+
+  // ParMETIS parameters
+  idx_t ncon = 1;
+  idx_t wgtflag = 0;
+  idx_t numflag = 0;
+  idx_t nparts = size;
+  real_t ubvec = 1.05;
+  const idx_t random_seed = 0;
+  idx_t options[3] = {1, 0, random_seed};
+  std::vector<real_t> tpwgts(nparts);
+  for (int i = 0; i < size; ++i) {
+    tpwgts[i] = 1. / nparts;
+  }
+
+  // result buffer
+  std::vector<idx_t> part(vtxdist[rank + 1] - vtxdist[rank]);
+
+  std::cout << "Partition the graph;" << std::endl;
+  // Partition the graph
+  auto comm = MPI_COMM_WORLD;
+  ParMETIS_V3_PartKway(vtxdist.data(), xadj.data(), adjncy.data(), nullptr,
+                       nullptr, &wgtflag, &numflag, &ncon, &nparts,
+                       tpwgts.data(), &ubvec, options, &m_edgecut, part.data(),
+                       &comm);
+  return part;
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildGhostCells(std::vector<idx_t> &part) {
+  const auto size = mpi::size();
+  m_all_own_and_ghost_cell_id.resize(size);
+  m_all_own_size.resize(size);
+  m_all_ghost_size.resize(size);
+  // send partitions to root and compute ghost
+  const auto &dual = m_rank0_mesh->getDualMap();
+  std::vector<idx_t> all_parts;
+
+  // reconstruct partitioning and build ghost cells
+  if (mpi::root()) {
+    std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
+              << std::endl;
+    std::cout << "rank 0 | part: " << part << std::endl;
+    all_parts = part;
+    for (int i = 1; i < size; ++i) {
+      mpi::recv(part, i);
+      std::cout << "rank " << i << " | part: " << part << std::endl;
+      all_parts.insert(all_parts.end(), part.begin(), part.end());
+    }
+
+    for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
+      m_all_own_and_ghost_cell_id[all_parts[cell_id]].push_back(cell_id);
+    }
+
+    for (int i = 0; i < size; ++i) {
+      m_all_own_size[i] = m_all_own_and_ghost_cell_id.size();
+    }
+    m_own_cell_size = m_all_own_size[0];
+
+    // build ghost for others
+    for (int i = 1; i < size; ++i) {
+      for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
+        if (all_parts[cell_id] == i) {
+          for (const auto neigh_cell_id : dual[cell_id]) {
+            if (all_parts[neigh_cell_id] != i) {
+              m_all_own_and_ghost_cell_id[i].push_back(neigh_cell_id);
+            }
+          }
+        }
+      }
+      m_all_ghost_size[i] =
+          m_all_own_and_ghost_cell_id[i].size() - m_all_own_size[i];
+      mpi::send(m_all_own_size[i], i);
+      mpi::send(m_all_ghost_size[i], i);
+      mpi::send(m_all_own_and_ghost_cell_id[i], i);
+    }
+
+    // build ghost for self
+    for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
+      if (all_parts[cell_id] == 0) {
+        for (const auto neigh_cell_id : dual[cell_id]) {
+          if (all_parts[neigh_cell_id] != 0) {
+            m_all_own_and_ghost_cell_id[0].push_back(neigh_cell_id);
+          }
+        }
+      }
+    }
+    m_local_numbering[self_dim] = m_all_own_and_ghost_cell_id[0];
+    m_ghost_cell_size = m_local_numbering[self_dim].size() - m_own_cell_size;
+  } else {
+    mpi::send(part, 0);
+    static_assert(
+        std::is_same_v<idx_t, std::decay_t<decltype(m_all_ghost_size[0])>>);
+    m_own_cell_size = mpi::recv<idx_t>(0);
+    m_ghost_cell_size = mpi::recv<idx_t>(0);
+    mpi::recv(m_local_numbering[self_dim], 0);
+  }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildLocalCellToEntityMaps() {
+  const auto size = mpi::size();
+  // build and send local maps
+  if (mpi::root()) {
+    for (int i = 1; i < size; ++i) {
+      mpi::send(
+          m_rank0_mesh->getDualMap().slice(m_all_own_and_ghost_cell_id[i]), i);
+      mpi::send(
+          m_rank0_mesh->getCellToVtxMap().slice(m_all_own_and_ghost_cell_id[i]),
+          i);
+      mpi::send(m_rank0_mesh->getCellToFacetMap().slice(
+                    m_all_own_and_ghost_cell_id[i]),
+                i);
+      if constexpr (self_dim == 3) {
+        mpi::send(m_rank0_mesh->getCellToEdgeMap().slice(
+                      m_all_own_and_ghost_cell_id[i]),
+                  i);
+      }
+    }
+    // build for self
+    this->getDualMap() =
+        m_rank0_mesh->getDualMap().slice(m_all_own_and_ghost_cell_id[0]);
+    this->getCellToVtxMap() =
+        m_rank0_mesh->getCellToVtxMap().slice(m_all_own_and_ghost_cell_id[0]);
+    this->getCellToFacetMap() =
+        m_rank0_mesh->getCellToFacetMap().slice(m_all_own_and_ghost_cell_id[0]);
+    if constexpr (self_dim == 3) {
+      this->getCellToEdgeMap() = m_rank0_mesh->getCellToEdgeMap().slice(
+          m_all_own_and_ghost_cell_id[0]);
+    }
+  } else {
+    mpi::recv(this->getDualMap(), 0);
+    mpi::recv(this->getCellToVtxMap(), 0);
+    mpi::recv(this->getCellToFacetMap(), 0);
+    if constexpr (self_dim == 3) {
+      mpi::recv(this->getCellToEdgeMap(), 0);
+    }
+  }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildLocalRenumbering() {
+  // build local to global as set
+  std::set<index_t> vtx_idxs;
+  std::set<index_t> facet_idxs;
+  std::set<index_t> edge_idxs;
+
+  for (std::size_t cell_id = 0; cell_id < m_local_numbering[self_dim].size();
+       ++cell_id) {
+    for (const auto vtx_id : this->getCellToVtxMap()[cell_id]) {
+      vtx_idxs.insert(vtx_id);
+    }
+    for (const auto facet_id : this->getCellToFacetMap()[cell_id]) {
+      facet_idxs.insert(facet_id);
+    }
+    if constexpr (self_dim == 3) {
+      for (const auto edge_id : this->getCellToEdgeMap()[cell_id]) {
+        edge_idxs.insert(edge_id);
+      }
+    }
+  }
+  // build local to global as vector
+  m_local_numbering[0].assign(vtx_idxs.begin(), vtx_idxs.end());
+  m_local_numbering[self_dim - 1].assign(facet_idxs.begin(), facet_idxs.end());
+  if constexpr (self_dim == 3) {
+    m_local_numbering[self_dim - 2].assign(edge_idxs.begin(), edge_idxs.end());
+  }
+
+  // build global to local
+  for (std::size_t d = 0; d < self_dim + 1; ++d) {
+    const auto &local_map = m_local_numbering[d];
+    for (std::size_t i = 0; i < local_map.size(); ++i) {
+      m_global_numbering[d][local_map[i]] = i;
+    }
+  }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
+  const auto size = mpi::size();
+  // build local maps in root and distribute them
+  if (mpi::root()) {
+    std::array<std::vector<index_t>, self_dim> local_numbering;
+    for (int i = 1; i < size; ++i) {
+      // recv local to global numbering
+      for (std::size_t d = 0; d < self_dim; ++d) {
+        mpi::recv(local_numbering[d], i);
+      }
+
+      // build and send vtxs and local maps (F2C F2V V2C [E2C])
+      mpi::send(vutils::slice(m_rank0_mesh->getVertexes(), local_numbering[0]),
+                i);
+      mpi::send(vutils::slice(m_rank0_mesh->getFacetToCellMap(),
+                              local_numbering[self_dim - 1]),
+                i);
+      mpi::send(
+          m_rank0_mesh->getFacetToVtxMap().slice(local_numbering[self_dim - 1]),
+          i);
+      mpi::send(m_rank0_mesh->getVtxToCellMap().slice(local_numbering[0]), i);
+      if constexpr (self_dim == 3) {
+        mpi::send(
+            m_rank0_mesh->getEdgeToCell().slice(local_numbering[self_dim - 2]),
+            i);
+      }
+
+      // build for self
+      this->getVertexes() =
+          vutils::slice(m_rank0_mesh->getVertexes(), m_local_numbering[0]);
+      this->getFacetToCellMap() = vutils::slice(
+          m_rank0_mesh->getFacetToCellMap(), local_numbering[self_dim - 1]);
+      this->getFacetToVtxMap() =
+          m_rank0_mesh->getFacetToVtxMap().slice(local_numbering[self_dim - 1]);
+      this->getVtxToCellMap() =
+          m_rank0_mesh->getVtxToCellMap().slice(local_numbering[0]);
+      if constexpr (self_dim == 3) {
+        this->getEdgeToCell() =
+            m_rank0_mesh->getEdgeToCell().slice(local_numbering[self_dim - 2]);
+      }
+    }
+  } else {
+    // send local numbering to root
+    for (std::size_t d = 0; d < self_dim; ++d) {
+      mpi::send(m_local_numbering[d], 0);
+    }
+    // recv vertexes and local maps (F2C F2V V2C [E2C])
+    mpi::recv(this->getVertexes(), 0);
+    mpi::recv(this->getFacetToCellMap(), 0);
+    mpi::recv(this->getFacetToVtxMap(), 0);
+    mpi::recv(this->getVtxToCellMap(), 0);
+    if constexpr (self_dim == 3) {
+      mpi::recv(this->getEdgeToCell(), 0);
+    }
+  }
+}
+
+}  // namespace geometry
+}  // namespace vulpes
+
+#endif  // VULPES_GEOMETRY_PARALLEL_MESH_HPP_
