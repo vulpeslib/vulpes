@@ -43,19 +43,15 @@ class ParallelMesh : public Mesh {
 
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
+    std::cout << "partitionWithParmetis" << std::endl;
     auto partition = partitionWithParmetis();
+    std::cout << "buildGhostCells" << std::endl;
     buildGhostCells(partition);
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::cout << "A" << std::endl;
-    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "buildLocalCellToEntityMaps" << std::endl;
     buildLocalCellToEntityMaps();
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::cout << "B" << std::endl;
-    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "buildLocalRenumbering" << std::endl;
     buildLocalRenumbering();
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::cout << "C" << std::endl;
-    MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "buildLocalEntityToCellMaps" << std::endl;
     buildLocalEntityToCellMaps();
   }
 
@@ -109,6 +105,7 @@ std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
 
     // build local crs map for others
     for (int i = 1; i < size; ++i) {
+      std::cout << "build local crs map for others" << i << std::endl;
       xadj.resize(vtxdist[i + 1] - vtxdist[i] + 1);
       const std::size_t adjncy_size =
           dual.indices()[vtxdist[i + 1]] - dual.indices()[vtxdist[i]];
@@ -119,7 +116,7 @@ std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
       mpi::send(xadj, i);
       mpi::send(adjncy_size, i);
       mpi::send(&dual.data()[offset], adjncy_size, i);
-    }
+    } 
 
     // build local crs map for self
     xadj.assign(dual.indices().begin(),

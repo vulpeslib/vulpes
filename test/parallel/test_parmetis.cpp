@@ -102,10 +102,13 @@ TEST(Parmetis, Mesh) {
   using MeshType = geometry::Mesh2D<double, int32_t>;
   geometry::ParallelMesh<MeshType> parallel_mesh;
   std::unique_ptr<MeshType> mesh_ptr;
+  std::cout << "generating mesh on rank 0" << std::endl;
   if (mpi::root()) {
     mesh_ptr = std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
             {0, 0.}, {1., 2}, {10, 20}, true));
   }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));
  
 }
