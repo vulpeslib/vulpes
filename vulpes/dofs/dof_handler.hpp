@@ -23,9 +23,10 @@
 #ifndef VULPES_DOFS_DOF_HANDLER_HPP_
 #define VULPES_DOFS_DOF_HANDLER_HPP_
 
-#include <limits>
-#include <vector>
 #include <algorithm>
+#include <limits>
+#include <random>
+#include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/fe/fe_space.hpp"
@@ -108,12 +109,8 @@ namespace dofs {
 namespace internal {
 
 template <typename DataType>
-std::size_t setUnion(
-    const DataType* a,
-    std::size_t a_size,
-    const DataType* b,
-    std::size_t b_size,
-    DataType* result) {
+std::size_t setUnion(const DataType* a, std::size_t a_size, const DataType* b,
+                     std::size_t b_size, DataType* result) {
   std::size_t i = 0;
   std::size_t j = 0;
   std::size_t k = 0;
@@ -167,172 +164,148 @@ class DofHandler {
   using index_t = typename MeshType::index_t;
   explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
-  template <std::size_t Dim, typename FloatType, typename DofPolicy, typename FeSpace>
-  void distributeDofs(const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
+  template <std::size_t Dim, typename FloatType, typename DofPolicy,
+            typename FeSpace>
+  void distributeDofs(
+      const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
+
+  template <std::size_t SubentityDim, std::size_t Dim, typename FloatType,
+            typename DofPolicy, typename FeSpace>
+  void distributeSubentityDofs(
+      const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space,
+      auto& dof_to_cell);
+
+  template <std::size_t Dim, typename FloatType, typename DofPolicy,
+            typename FeSpace>
+  void computeNumDofs(
+      const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
 
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   const std::vector<int32_t>& getNnz() const { return m_nnz; }
 
  protected:
   template <typename FeSpace>
-  void computeSparsityPattern() {
-    m_nnz.resize(m_dof_to_cell.size());
-
-    static constexpr std::size_t n_max_dofs_per_cell = 65536;
-    static std::array<std::array<index_t, n_max_dofs_per_cell>, 2> buffers;
-    static std::array<std::size_t, 2> buffers_size = {0, 0};
-    static std::size_t active_buffer = 0;
-
-    for (index_t dof_id = 0; dof_id < m_dof_to_cell.size(); ++dof_id) {
-      // merge all the dofs that belong to this cell (`dofs_view`) and the
-      // others (`buffer[active_buffer]`) into the inactive buffer (`buffer[1 -
-      // active_buffer]`). We assume the dofs are sorted and we remove
-      // duplicates
-      const auto updateBuffer = [&](auto dofs_view) {
-        // WARNING: this is not thread-safe
-        buffers_size[1 - active_buffer] = internal::setUnion(
-            dofs_view.data(), dofs_view.size(), buffers[active_buffer].data(),
-            buffers_size[active_buffer], buffers[1 - active_buffer].data());
-        // at each iteration we swap the source buffer with all the dofs and
-        // the destination buffer where we make the union, to avoid an extra
-        // copy
-        buffers_size[active_buffer] = 0;
-        active_buffer = 1 - active_buffer;
-      };
-
-      // for each cell to which this dof belongs to
-      for (index_t cell_id : m_dof_to_cell[dof_id]) {
-        updateBuffer(m_cell_to_dof[cell_id]);
-        // if there is interaction with also the neighbours
-        // e.g. if we are in DG each dof belongs to one cell but there
-        // are face couplings
-        if (FeSpace::dofsInteractionDistance()) {
-          for (index_t neigh_cell_id : m_mesh.getDualMap()[cell_id]) {
-            updateBuffer(m_cell_to_dof[neigh_cell_id]);
-          }
-        }
-      }
-      m_nnz[dof_id] = buffers_size[active_buffer];
-      // reset buffers
-      buffers_size = {0, 0};
-      active_buffer = 0;
-    }
-  }
-
+  void computeSparsityPattern();
   const MeshType& m_mesh;
   datastructure::CrsMap<index_t, index_t> m_dof_to_cell;
   datastructure::CrsMap<index_t, index_t> m_cell_to_dof;
+  datastructure::CrsMap<index_t, index_t> m_sparsity_pattern;
+
+  std::array<index_t, MeshType::self_dim + 2> m_cum_ndof_per_entity = {0};
 
   // Petsc uses `int`s
   std::vector<int32_t> m_nnz;
 };
 
 template <typename MeshType>
-template <std::size_t Dim, typename FloatType, typename DofPolicy, typename FeSpace>
-void DofHandler<MeshType>::distributeDofs(
+template <std::size_t Dim, typename FloatType, typename DofPolicy,
+          typename FeSpace>
+void DofHandler<MeshType>::computeNumDofs(
     const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
-  datastructure::CrsMapUncompressed<index_t, 2> dof_to_cell;
-  static_assert(FeSpace::dim == MeshType::self_dim);
-  std::size_t curr_dof_id = 0;
-
-  Profiler::start("vertex-loop");
-  // Loop on vertices
-  {
-    const auto n_dofs_per_vtx = fe_space.getNumDofsForSubdimEntity(0);
-    if (n_dofs_per_vtx > 0) {
-      const auto n_vertexes = m_mesh.getVertexes().size();
-      dof_to_cell.resize(n_vertexes * n_dofs_per_vtx);
-      for (std::size_t vtx_id = 0; vtx_id < n_vertexes; ++vtx_id) {
-        // Loop on each dof associated to the vertex
-        for (std::size_t j = 0; j < n_dofs_per_vtx; ++j) {
-          // Loop on each cell to which this entity belongs to
-          for (const auto cell_id : m_mesh.getVtxToCellMap()[vtx_id]) {
-            // TODO: add info on the local id
-            dof_to_cell[curr_dof_id].push_back(cell_id);
-          }
-          curr_dof_id++;
-        }
-      }
-    }
+  for (std::size_t d = 0; d < FeSpace::dim + 1; ++d) {
+    const auto n_dofs_per_entity = fe_space.getNumDofsForSubdimEntity(d);
+    const auto n_glob_entities = m_mesh.nEntity(d);
+    m_cum_ndof_per_entity[d + 1] =
+        m_cum_ndof_per_entity[d] + n_dofs_per_entity * n_glob_entities;
   }
-  Profiler::stop("vertex-loop");
+}
 
-  Profiler::start("edge-loop");
-  // Loop on edges (in 3d)
-  if constexpr (MeshType::self_dim > 2) {
-    const auto n_dofs_per_edge = fe_space.getNumDofsForSubdimEntity(1);
-    if (n_dofs_per_edge > 0) {
-      const auto n_edges = m_mesh.getEdgeToCellMap().size();
-      dof_to_cell.resize(curr_dof_id + n_edges * n_dofs_per_edge);
-      for (index_t edge_id = 0; edge_id < n_edges; ++edge_id) {
-        // Loop on each dof associated to the edge
-        for (std::size_t j = 0; j < n_dofs_per_edge; ++j) {
-          // Loop on each cell to which this entity belongs to
-          for (const auto cell_id : m_mesh.getEdgeToCellMap()[edge_id]) {
-            // TODO: add info on the local id
-            dof_to_cell[curr_dof_id].push_back(cell_id);
-          }
-          curr_dof_id++;
+template <typename MeshType>
+template <std::size_t SubentityDim, std::size_t Dim, typename FloatType,
+          typename DofPolicy, typename FeSpace>
+void DofHandler<MeshType>::distributeSubentityDofs(
+    const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space,
+    auto& dof_to_cell) {
+  const index_t n_dofs_per_entity =
+      fe_space.getNumDofsForSubdimEntity(SubentityDim);
+  if (n_dofs_per_entity > 0) {
+    const index_t n_loc_entity = m_mesh.nLocEntity(SubentityDim);
+    for (index_t enty_id = 0; enty_id < n_loc_entity; ++enty_id) {
+      for (index_t j = 0; j < n_dofs_per_entity; ++j) {
+        index_t global_enty_id = enty_id;
+        if constexpr (MeshType::parallel()) {
+          global_enty_id = m_mesh.localToGlobal(SubentityDim)[enty_id];
         }
-      }
-    }
-  }
-  Profiler::stop("edge-loop");
-  Profiler::start("face-loop");
-
-  // Loop on facets (edges in 2d, faces in 3d)
-  if constexpr (MeshType::self_dim > 1) {
-    const auto n_dofs_per_facet =
-        fe_space.getNumDofsForSubdimEntity(FeSpace::dim - 1);
-    if (n_dofs_per_facet > 0) {
-      const auto n_facets = m_mesh.getFacetToCellMap().size();
-      dof_to_cell.resize(curr_dof_id + n_facets * n_dofs_per_facet);
-      for (std::size_t facet_id = 0; facet_id < n_facets; ++facet_id) {
-        // Loop on each dof associated to the vertex
-        for (std::size_t j = 0; j < n_dofs_per_facet; ++j) {
-          // Loop on each cell to which this entity belongs to
-          for (const auto cell_id : m_mesh.getFacetToCellMap()[facet_id]) {
-            // TODO: add info on the local id
-            if (cell_id != static_cast<decltype(cell_id)>(-1)) {
-              dof_to_cell[curr_dof_id].push_back(cell_id);
+        const auto dof_id = m_cum_ndof_per_entity[SubentityDim] +
+                            global_enty_id * n_dofs_per_entity + j;
+        for (const auto cell_id :
+             m_mesh.template getEntityToCellMap<SubentityDim>()[enty_id]) {
+          if constexpr (SubentityDim == Dim - 1) {
+            if (cell_id == static_cast<decltype(cell_id)>(-1)) {
+              continue;
             }
           }
-          curr_dof_id++;
+          dof_to_cell[dof_id].push_back(cell_id);
         }
       }
     }
   }
-  Profiler::stop("face-loop");
+}
+
+template <typename MeshType>
+template <std::size_t Dim, typename FloatType, typename DofPolicy,
+          typename FeSpace>
+void DofHandler<MeshType>::distributeDofs(
+    const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
+  // smallest row size that make sense
+  // namely we fill all the space we have in the `SmallVector`
+  constexpr std::size_t static_row_size =
+      sizeof(std::vector<index_t>) / sizeof(index_t);
+  datastructure::CrsMapUncompressed<index_t, static_row_size> dof_to_cell;
+  static_assert(FeSpace::dim == MeshType::self_dim);
+
+  // compute total number of DoFs
+  computeNumDofs(fe_space);
+  dof_to_cell.resize(m_cum_ndof_per_entity[FeSpace::dim + 1]);
+
+  Profiler::start("entity-loop");
+  // Loop on vertices
+  distributeSubentityDofs<0>(fe_space, dof_to_cell);
+  // Loop on edges
+  if constexpr (FeSpace::dim > 1) {
+    distributeSubentityDofs<1>(fe_space, dof_to_cell);
+  }
+  // Loop on faces
+  if constexpr (FeSpace::dim > 2) {
+    distributeSubentityDofs<2>(fe_space, dof_to_cell);
+  }
+  Profiler::stop("entity-loop");
+
   Profiler::start("cell-loop");
   // Loop on cells
   {
-    const auto n_dofs_per_cell =
+    const index_t n_dofs_per_cell =
         fe_space.getNumDofsForSubdimEntity(FeSpace::dim);
     if (n_dofs_per_cell > 0) {
-      const auto n_cells = m_mesh.numCells();
-      dof_to_cell.resize(curr_dof_id + n_cells * n_dofs_per_cell);
-      for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
-        for (std::size_t j = 0; j < n_dofs_per_cell; ++j) {
-          // TODO: add info on the local id
-          dof_to_cell[curr_dof_id++].push_back(cell_id);
+      const index_t n_loc_cell = m_mesh.nLocEntity(FeSpace::dim);
+      for (index_t cell_id = 0; cell_id < n_loc_cell; ++cell_id) {
+        for (index_t j = 0; j < n_dofs_per_cell; ++j) {
+          index_t global_cell_id = cell_id;
+          if constexpr (MeshType::parallel()) {
+            global_cell_id = m_mesh.localToGlobal(FeSpace::dim)[cell_id];
+          }
+          const auto dof_id = m_cum_ndof_per_entity[FeSpace::dim] +
+                              global_cell_id * n_dofs_per_cell + j;
+          dof_to_cell[dof_id].push_back(global_cell_id);
         }
       }
     }
-  }
-
-  if (curr_dof_id != dof_to_cell.size()) {
-    dof_to_cell.resize(curr_dof_id);
   }
   Profiler::stop("cell-loop");
   //
   Profiler::start("inversion-loop");
   constexpr std::size_t static_buffer_size = vmath::upow(7, FeSpace::dim);
   datastructure::CrsMapUncompressed<index_t, static_buffer_size> cell_to_dof;
-  cell_to_dof.resize(m_mesh.numCells());
+  const auto n_loc_cell = m_mesh.nLocEntity(FeSpace::dim);
+  cell_to_dof.resize(n_loc_cell);
   for (std::size_t dof_id = 0; dof_id < dof_to_cell.size(); ++dof_id) {
     std::sort(dof_to_cell[dof_id].begin(), dof_to_cell[dof_id].end());
-    for (const auto cell_id : dof_to_cell[dof_id]) {
-      cell_to_dof[cell_id].push_back(dof_id);
+    for (const auto global_cell_id : dof_to_cell[dof_id]) {
+      auto loc_cell_id = global_cell_id;
+      if constexpr (MeshType::parallel()) {
+        loc_cell_id = m_mesh.globalToLocal(FeSpace::dim)[global_cell_id];
+      }
+      cell_to_dof[loc_cell_id].push_back(dof_id);
     }
   }
   Profiler::stop("inversion-loop");
@@ -347,6 +320,103 @@ void DofHandler<MeshType>::distributeDofs(
   Profiler::stop("sparsity-pattern");
   const auto stats = calculateStatistics(m_nnz);
   std::cout << stats << std::endl;
+}
+
+template <typename MeshType>
+template <typename FeSpace>
+void DofHandler<MeshType>::computeSparsityPattern() {
+  static constexpr std::size_t n_max_dofs_per_row = 1048576;
+  static std::array<std::array<index_t, n_max_dofs_per_row>, 2> buffers;
+  static std::array<std::size_t, 2> buffers_size = {0, 0};
+  static std::size_t active_buffer = 0;
+
+  m_nnz.resize(m_dof_to_cell.size());
+
+  // merge all the dofs that belong to this cell (`dofs_view`) and the
+  // others (`buffer[active_buffer]`) into the inactive buffer (`buffer[1 -
+  // active_buffer]`). We assume the dofs are sorted and we remove
+  // duplicates
+  const auto updateBuffer = [&](auto dofs_view) {
+    // WARNING: this is not thread-safe
+    buffers_size[1 - active_buffer] = internal::setUnion(
+        dofs_view.data(), dofs_view.size(), buffers[active_buffer].data(),
+        buffers_size[active_buffer], buffers[1 - active_buffer].data());
+    // at each iteration we swap the source buffer with all the dofs and
+    // the destination buffer where we make the union, to avoid an extra
+    // copy
+    buffers_size[active_buffer] = 0;
+    active_buffer = 1 - active_buffer;
+  };
+
+  // Helper function to compute the sparsity pattern of a given dof.
+  // You MUST reset the static buffers before calling it again.
+  const auto computeSparsityForDof = [&](index_t dof_id) {
+    // for each cell to which this dof belongs to
+    for (index_t global_cell_id : m_dof_to_cell[dof_id]) {
+      updateBuffer(m_cell_to_dof[global_cell_id]);
+      // if there is interaction with also the neighbours
+      // e.g. if we are in DG each dof belongs to one cell but there
+      // are face couplings
+      if constexpr (FeSpace::dofsInteractionDistance()) {
+        auto local_cell_id = global_cell_id;
+        if constexpr (MeshType::parallel()) {
+          local_cell_id = m_mesh.globalToLocal(FeSpace::dim)[global_cell_id];
+        }
+        for (index_t neigh_cell_id : m_mesh.getDualMap()[local_cell_id]) {
+          updateBuffer(m_cell_to_dof[neigh_cell_id]);
+        }
+      }
+    }
+  };
+
+  // Probe a good static size for the uncompressed map.
+  // We compute the sparsity pattern for some random dof ids
+  // and check which is the number of nnz at that row.
+  // We then ask for a static size that is greater than the average
+  constexpr index_t probe_size = 1000;
+  index_t nnz = 16;
+  if (m_dof_to_cell.size() > probe_size) {
+    nnz = 0;
+    std::mt19937 gen(0);
+    std::uniform_int_distribution<uint64_t> dis(0, m_dof_to_cell.size() - 1);
+    for (index_t i = 0; i < probe_size; ++i) {
+      const auto random_dof_id = dis(gen);
+      computeSparsityForDof(random_dof_id);
+      nnz += buffers_size[active_buffer];
+      // reset buffers
+      buffers_size = {0, 0};
+      active_buffer = 0;
+    }
+    nnz /= probe_size;
+  }
+  std::cout << "Sparsity pattern probing suggested size: " << nnz << std::endl;
+  auto uncompressed_sparsity_pattern =
+      datastructure::getUncompressedCrsMapWithStaticStorageGreaterThan<index_t>(
+          nnz);
+  std::visit([&](auto& map) { map.resize(m_nnz.size()); },
+             uncompressed_sparsity_pattern);
+
+  // compute the sparsity pattern for all the dofs
+  for (index_t dof_id = 0; dof_id < m_dof_to_cell.size(); ++dof_id) {
+    computeSparsityForDof(dof_id);
+    const auto nnz_dofid = buffers_size[active_buffer];
+    m_nnz[dof_id] = nnz_dofid;
+    // copy the sparsity pattern from the static buffer to the uncompressed map
+    std::visit(
+        [dof_id, nnz_dofid](auto& map) {
+          map[dof_id].assign(buffers[active_buffer].data(),
+                             buffers[active_buffer].data() + nnz_dofid);
+        },
+        uncompressed_sparsity_pattern);
+    // reset static buffers
+    buffers_size = {0, 0};
+    active_buffer = 0;
+  }
+
+  // compress the sparsity pattern
+  m_sparsity_pattern = std::visit(
+      [](const auto& map) { return map.template compress<index_t>(); },
+      uncompressed_sparsity_pattern);
 }
 
 }  // namespace dofs

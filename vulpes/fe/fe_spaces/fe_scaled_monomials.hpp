@@ -25,4 +25,25 @@
 
 #include "vulpes/fe/fe_space.hpp"
 
+namespace vulpes {
+namespace fe {
+
+template <std::size_t Dim, typename DofPolicy>
+class FeSpaceScaledMonomials
+    : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                         FeSpaceScaledMonomials<Dim, DofPolicy>> {
+ public:
+  FeSpaceScaledMonomials(std::size_t order)
+      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
+                    FeSpaceScaledMonomials<Dim, DofPolicy>>(order) {}
+
+  static constexpr FeType elemType() { return FeType::Poly; };
+};
+
+template <std::size_t Dim>
+using FeSpaceScaledMonomialsVEM =
+    FeSpaceScaledMonomials<Dim, DofPolicyFeSpaceVEM<Dim>>;
+}  // namespace fe
+}  // namespace vulpes
+
 #endif  // VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_

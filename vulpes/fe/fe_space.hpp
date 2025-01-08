@@ -105,7 +105,7 @@ struct DofPolicyFeSpaceDQ {
 
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs;
+    std::array<std::size_t, Dim + 1> ndofs = {0};
     ndofs[Dim] = vmath::pow(order + 1, Dim);
     return ndofs;
   }
@@ -122,7 +122,7 @@ struct DofPolicyFeSpaceDP {
 
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs;
+    std::array<std::size_t, Dim + 1> ndofs = {0};
     ndofs[Dim] = 1;
     for (std::size_t d = 1; d < Dim + 1; ++d) {
       ndofs[Dim] *= (order + 1) / d;
@@ -144,27 +144,26 @@ template <std::size_t Dim>
 struct DofPolicyFeSpaceVEM {
   static inline constexpr bool need_cell = true;
 
-  template <typename MeshType>
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order, const MeshType& mesh, MeshType::index_t cell_id) {
+      std::size_t order) {
     assert(order > 0);
     std::array<std::size_t, Dim + 1> ndofs;
+    using IndexType = decltype(order);
     if constexpr (Dim == 1) {
-      ndofs[0] = 2;
-      ndofs[1] = (order > 1) * (order - 2);
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
     } else if constexpr (Dim == 2) {
-      const auto n_vtxs = mesh.getCellToVtxMap()[cell_id].size();
-      ndofs[0] = n_vtxs;
-      ndofs[1] = (n_vtxs - 1) * (order - 1);
-      ndofs[2] = (order > 1) * (order - 2);
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
+      ndofs[2] =
+          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
     } else if constexpr (Dim == 3) {
-      const auto n_vtxs = mesh.getCellToVtxMap()[cell_id].size();
-      const auto n_edges = mesh.getCellToEdgeMap()[cell_id].size();
-      const auto n_faces = mesh.getCellToFacetMap()[cell_id].size();
-      ndofs[0] = n_vtxs;
-      ndofs[1] = n_edges * (order - 1);
-      ndofs[2] = n_faces * (order > 1) * (order - 2);
-      ndofs[3] = (order > 1) * (order - 2);
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
+      ndofs[2] =
+          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
+      ndofs[3] =
+          order > 1 ? vmath::binomial(order + 1, static_cast<IndexType>(3)) : 0;
     } else {
       static_assert(Dim * 0 && "Not implemented");
     }
@@ -207,8 +206,8 @@ class FeSpaceBase {
   FeSpaceBase(std::size_t order) : m_order(order) {
     if constexpr (!DofPolicy::need_cell) {
       m_num_dofs = DofPolicy::computeNumDofs(order);
-      m_dofs_for_subdim_entity = DofPolicy::buildDofSubdimEntity(order);
     }
+    m_dofs_for_subdim_entity = DofPolicy::buildDofSubdimEntity(order);
     if constexpr (std::is_same_v<FloatType, mpf_class>) {
       mpf_set_default_prec(256);
     }
@@ -228,11 +227,10 @@ class FeSpaceBase {
   };
 
   // transform a point in [0, 1]^n to the needed space
-  static constexpr const auto& getMapping() {
-    return FeSpace::getMapping();
-  };
+  static constexpr const auto& getMapping() { return FeSpace::getMapping(); };
 
-  std::size_t getNumDofs() const {
+  template <typename Mesh>
+  std::size_t getNumCellDofs(const Mesh& mesh, Mesh::index_t cell_id) const {
     if constexpr (DofPolicy::need_cell) {
       // TODO
       assert(false && "NotImplemented");
@@ -240,13 +238,9 @@ class FeSpaceBase {
       return m_num_dofs;
     }
   };
+
   std::size_t getNumDofsForSubdimEntity(std::size_t dim) const {
-    if constexpr (DofPolicy::need_cell) {
-      // TODO
-      assert(false && "NotImplemented");
-    } else {
-      return m_dofs_for_subdim_entity[dim];
-    }
+    return m_dofs_for_subdim_entity[dim];
   }
 
   // cell distance (on the dual graph) up to which compute dof interaction

@@ -42,8 +42,8 @@ class Profiler {
     const auto end_time = std::chrono::high_resolution_clock::now();
     const auto start_time = Profiler::start_times[label];
     const std::size_t duration =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            end_time - start_time)
+        std::chrono::duration_cast<std::chrono::nanoseconds>(end_time -
+                                                             start_time)
             .count();
     Profiler::time_map[label] +=
         duration;  // Accumulate the duration for the label
@@ -59,11 +59,14 @@ class Profiler {
     }
   }
 
+  static void clear() { Profiler::time_map.clear(); }
+
 #else
   // If DISABLE_PROFILER is defined, these functions do nothing
   static void start(const std::string&) {}
   static void stop(const std::string&) {}
   static void print() {}
+  static void clear() {}
 #endif
 
   using time_point = std::chrono::high_resolution_clock::time_point;

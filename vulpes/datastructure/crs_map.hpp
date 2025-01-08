@@ -537,6 +537,17 @@ class SmallVector {
     ++m_size;
   }
 
+  template <class InputIt>
+  void assign(InputIt first, InputIt last) {
+    const size_t m_size = std::distance(first, last);
+    if (m_size <= N) {
+      m_storage.template emplace<StaticStorage>();
+      std::copy(first, last, std::get<StaticStorage>(m_storage).begin());
+    } else {
+      m_storage.template emplace<DynamicStorage>(first, last);
+    }
+  }
+
   /**
    * @brief Access an element by index (mutable).
    *
@@ -646,7 +657,7 @@ class CrsMapUncompressed {
    * @return A reference to the `SmallVector` at the specified index.
    * @note This method is constant.
    */
-  constexpr SmallVector<DataType, N>& operator[](std::size_t idx) const {
+  constexpr const SmallVector<DataType, N>& operator[](std::size_t idx) const {
     return m_data[idx];
   }
   /**
@@ -731,6 +742,45 @@ class CrsMapUncompressed {
    */
   std::vector<SmallVector<DataType, N>> m_data;
 };
+
+template <typename DataType>
+using CrsMapUncompressedVariant = std::variant<
+    CrsMapUncompressed<DataType, 4>, CrsMapUncompressed<DataType, 8>,
+    CrsMapUncompressed<DataType, 16>, CrsMapUncompressed<DataType, 32>,
+    CrsMapUncompressed<DataType, 64>, CrsMapUncompressed<DataType, 128>,
+    CrsMapUncompressed<DataType, 256>, CrsMapUncompressed<DataType, 512>,
+    CrsMapUncompressed<DataType, 1024>, CrsMapUncompressed<DataType, 2048>,
+    CrsMapUncompressed<DataType, 4096>, CrsMapUncompressed<DataType, 8192>>;
+
+template <typename DataType>
+CrsMapUncompressedVariant<DataType>
+getUncompressedCrsMapWithStaticStorageGreaterThan(std::size_t static_size) {
+  if (static_size <= 4) {
+    return CrsMapUncompressed<DataType, 4>();
+  } else if (static_size <= 8) {
+    return CrsMapUncompressed<DataType, 8>();
+  } else if (static_size <= 16) {
+    return CrsMapUncompressed<DataType, 16>();
+  } else if (static_size <= 32) {
+    return CrsMapUncompressed<DataType, 32>();
+  } else if (static_size <= 64) {
+    return CrsMapUncompressed<DataType, 64>();
+  } else if (static_size <= 128) {
+    return CrsMapUncompressed<DataType, 128>();
+  } else if (static_size <= 256) {
+    return CrsMapUncompressed<DataType, 256>();
+  } else if (static_size <= 512) {
+    return CrsMapUncompressed<DataType, 512>();
+  } else if (static_size <= 1024) {
+    return CrsMapUncompressed<DataType, 1024>();
+  } else if (static_size <= 2048) {
+    return CrsMapUncompressed<DataType, 2048>();
+  } else if (static_size <= 4096) {
+    return CrsMapUncompressed<DataType, 4096>();
+  } else {
+    return CrsMapUncompressed<DataType, 8192>();
+  }
+}
 
 /**
  * @brief Overloaded stream insertion operator for `CrsMapUncompressed` objects.

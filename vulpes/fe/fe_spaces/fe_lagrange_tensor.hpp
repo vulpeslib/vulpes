@@ -77,6 +77,7 @@ class FeSpaceLagrangeQ
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
+  static constexpr FeType elemType() { return FeType::Tensor; };
 
  protected:
   std::vector<Polynomial> m_polys;

@@ -171,6 +171,7 @@ class FeSpaceLagrangeP
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
+  static constexpr FeType elemType() { return FeType::Simplex; };
 
  protected:
   std::vector<Polynomial> m_polys;

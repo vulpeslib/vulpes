@@ -127,6 +127,21 @@ class MeshBase {
     buildDualGraph();
   }
 
+  constexpr IndexType nEntity(std::size_t dim) const {
+    return static_cast<const Derived*>(this)->nEntity(dim);
+  }
+
+  constexpr IndexType nLocEntity(std::size_t dim) const {
+    return static_cast<const Derived*>(this)->nEntity(dim);
+  }
+
+  template <std::size_t dim>
+  constexpr auto& getEntityToCellMap() const {
+    return static_cast<const Derived*>(this)->template getEntityToCellMap<dim>();
+  }
+
+  constexpr static inline bool parallel() { return false; }
+
  protected:
   // necessitates m_cell_to_vtx
   void buildVtxToCell() {
@@ -202,7 +217,6 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
 
   explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
                   const CellToVtxMapUncompressed& cell_vertices) {
-    std::cout << "Assing & Compressing" << std::endl;
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices.template compress<IndexType>();
     buildMesh();
@@ -210,7 +224,6 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
 
   explicit Mesh2D(const std::vector<SelfPoint>& vertexes,
                   const CellToVtxMap& cell_vertices) {
-    std::cout << "Assing" << std::endl;
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices;
     buildMesh();
@@ -219,16 +232,37 @@ class Mesh2D : public MeshBase<FloatType, IndexType, 2, 2,
   void outputVTU(const std::string& filename,
                  const VtuOptions& options = {}) const;
 
+  constexpr IndexType nEntity(std::size_t dim) const {
+    if (dim == 0) {
+      return this->getVertexes().size();
+    } else if (dim == 1) {
+      return this->getFacetToCellMap().size();
+    } else if (dim == 2) {
+      assert(this->m_cell_to_facet.size() == this->m_dual_graph.size());
+      return this->getDualMap().size();
+    } else {
+      assert(false);
+    }
+  }
+
+  template <std::size_t dim>
+  constexpr auto& getEntityToCellMap() const {
+    if constexpr (dim == 0) {
+      return this->getVtxToCellMap();
+    } else if constexpr (dim == 1) {
+      return this->getFacetToCellMap();
+    } else {
+      static_assert(dim * 0);
+    }
+  }
+
  protected:
   void buildMesh() {
-    std::cout << "buildFacetToCellAndCellToFacetAndFacetToVertex" << std::endl;
     buildFacetToCellAndCellToFacetAndFacetToVertex();
-    std::cout << "buildVtxToCell" << std::endl;
     this->buildVtxToCell();
-    std::cout << "buildDualGraph" << std::endl;
     this->buildDualGraph();
   }
-  // map a pair of vertices (that identify a facet) 
+  // map a pair of vertices (that identify a facet)
   // to a pair of cells (one if on boundary, identified as -1)
   // TODO: maybe an unordered map is slightly faster (if the hash is well done)
   std::map<EdgeToCellKey, EdgeToCellVal> m_edge_to_cell_map;
@@ -271,7 +305,8 @@ void Mesh2D<FloatType, IndexType>::outputVTU(const std::string& filename,
 }
 
 template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::buildFacetToCellAndCellToFacetAndFacetToVertex() {
+void Mesh2D<FloatType,
+            IndexType>::buildFacetToCellAndCellToFacetAndFacetToVertex() {
   datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
   cell_to_facet.resize(this->m_cell_to_vtx.size());
   // compute the edge to cell map, each edge belong to two elements if
@@ -485,7 +520,7 @@ Mesh2D<FloatType, IndexType> rectangle(const Point<FloatType, 2>& corner_a,
 
 template <typename FloatType, typename IndexType>
 class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
-                               Mesh2D<FloatType, IndexType>> {
+                               Mesh3D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 3>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
@@ -519,6 +554,34 @@ class Mesh3D : public MeshBase<FloatType, IndexType, 3, 3,
 
   void outputVTU(const std::string& filename,
                  const VtuOptions& options = {}) const;
+
+  constexpr IndexType nEntity(std::size_t dim) const {
+    if (dim == 0) {
+      return this->getVertexes().size();
+    } else if (dim == 1) {
+      return this->getEdgeToCellMap().size();
+    } else if (dim == 2) {
+      return this->getFacetToCellMap().size();
+    } else if (dim == 3) {
+      assert(this->m_cell_to_facet.size() == this->m_dual_graph.size());
+      return this->getDualMap().size();
+    } else {
+      assert(false);
+    }
+  }
+
+  template <std::size_t dim>
+  constexpr auto& getEntityToCellMap() const {
+    if constexpr (dim == 0) {
+      return this->getVtxToCellMap();
+    } else if constexpr (dim == 1) {
+      return this->getEdgeToCellMap();
+    } else if constexpr (dim == 2) {
+      return this->getFacetToCellMap();
+    } else {
+      static_assert(dim * 0);
+    }
+  }
 
  protected:
   // necessitates also m_cell_to_vtx

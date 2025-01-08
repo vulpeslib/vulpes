@@ -55,6 +55,18 @@ class ParallelMesh : public Mesh {
     buildLocalEntityToCellMaps();
   }
 
+  constexpr index_t nLocEntity(std::size_t dim) const {
+    // TODO: test this works as intended
+    return static_cast<const Mesh *>(this)->nEntity(dim);
+  }
+
+  constexpr index_t nEntity(std::size_t dim) const {
+    assert(dim < m_global_entity_size.size());
+    return m_global_entity_size[dim];
+  }
+
+  constexpr static inline bool parallel() { return true; }
+
  protected:
   std::vector<idx_t> partitionWithParmetis();
   void buildGhostCells(std::vector<idx_t> &part);
@@ -62,6 +74,10 @@ class ParallelMesh : public Mesh {
   void buildLocalRenumbering();
   void buildLocalEntityToCellMaps();
   std::unique_ptr<Mesh> m_rank0_mesh;
+
+  // global number of vertices, edges, faces, cells 
+  // TODO: fill this
+  std::array<index_t, Mesh::self_dim + 1> m_global_entity_size;
 
   // local to global numbering
   std::array<std::vector<index_t>, Mesh::self_dim + 1> m_local_numbering;
@@ -116,7 +132,7 @@ std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
       mpi::send(xadj, i);
       mpi::send(adjncy_size, i);
       mpi::send(&dual.data()[offset], adjncy_size, i);
-    } 
+    }
 
     // build local crs map for self
     xadj.assign(dual.indices().begin(),

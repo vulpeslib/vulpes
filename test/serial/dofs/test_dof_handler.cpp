@@ -26,6 +26,9 @@
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_tensor.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -43,15 +46,36 @@ TEST(DofsTest, DofHandlerBasic2D) {
   std::cout << "HI" << std::endl;
 }
 
-TEST(DofsTest, DofHandlerBasic3D) {
-  for (std::size_t order = 1; order <= 2; ++order) {
-    for (int64_t n_el = 2; n_el <= 16; n_el *= 2) {
-      for (bool use_tetra_elems : {false}) {
+template <typename T>
+class DofHandler3DTypedTest : public testing::Test {
+ public:
+  using DofHandler3DType = T;
+};
+
+using DofHandler3DTypes =
+    ::testing::Types<fe::FeSpaceLagrangeCP<3>, fe::FeSpaceLagrangeCQ<3>,
+                     // fe::FeSpaceModalLegendreDQ<3>,
+                     fe::FeSpaceScaledMonomialsVEM<3>>;
+
+TYPED_TEST_SUITE(DofHandler3DTypedTest, DofHandler3DTypes);
+
+TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
+  using FeSpaceType = typename TestFixture::DofHandler3DType;
+  for (std::size_t order = 1; order <= 5; order += 2) {
+    for (int64_t n_el = 4; n_el <= 16; n_el *= 4) {
+      for (bool use_tetra_elems : {true, false}) {
+        if (FeSpaceType::elemType() == fe::FeType::Simplex &&
+            !use_tetra_elems) {
+          continue;
+        }
+        if (FeSpaceType::elemType() == fe::FeType::Tensor && use_tetra_elems) {
+          continue;
+        }
         // Start timing
         auto start = std::chrono::high_resolution_clock::now();
 
         // Initialize finite element space with current order
-        fe::FeSpaceLagrangeCP<3> fe_space(order);
+        FeSpaceType fe_space(order);
 
         // Create mesh based on current n_el
         auto mesh = geometry::mesh3d::rect_cuboid<double, int64_t>(
@@ -59,6 +83,7 @@ TEST(DofsTest, DofHandlerBasic3D) {
 
         // Initialize and distribute degrees of freedom
         DofHandler<geometry::Mesh3D<double, int64_t>> dof_handler(mesh);
+        std::cout << "start distribuing" << std::endl;
         dof_handler.distributeDofs(fe_space);
 
         // Stop timing
@@ -69,11 +94,16 @@ TEST(DofsTest, DofHandlerBasic3D) {
         std::cout << "Order: " << order << ", n_el: " << n_el
                   << ", use_tetra: " << use_tetra_elems
                   << ", Time elapsed: " << elapsed.count() << " seconds\n";
-        std::cout << "DoFs" << dof_handler.ndofs() << std::endl;
+        std::cout << "#Cell " << mesh.numCells() << std::endl;
+        std::cout << "#Vtxs " << mesh.getVertexes().size() << std::endl;
+        std::cout << "DoFs  " << dof_handler.ndofs() << std::endl;
+
+        Profiler::print();
+        Profiler::clear();
+        std::cout << "================================" << std::endl;
       }
     }
   }
-  Profiler::print();
 }
 
 }  // namespace dofs
