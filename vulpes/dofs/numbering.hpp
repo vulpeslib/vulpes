@@ -24,13 +24,14 @@
 #define VULPES_DOFS_NUMBERING_HPP_
 
 #include <algorithm>
+#include <cassert>
+#include <numeric>
+#include <vector>
+
 #include <boost/graph/adjacency_list.hpp>
 #include <boost/graph/cuthill_mckee_ordering.hpp>
 #include <boost/graph/graph_utility.hpp>
 #include <boost/graph/king_ordering.hpp>
-#include <cassert>
-#include <numeric>
-#include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
 
@@ -41,14 +42,20 @@ namespace dofs {
 // https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.reverse_cuthill_mckee.html
 // https://github.com/scipy/scipy/blob/main/scipy/sparse/csgraph/_reordering.pyx
 
+template <typename T>
+using Permutation = std::pair<std::vector<T>, std::vector<T>>;
+template <typename T>
+using NumberingFunction = std::function<Permutation<T>(
+    const datastructure::CrsMap<T, T>& sparsity_pattern, bool reversed)>;
+
 namespace internal {
 /**
  * Find the degree of each node (matrix row) in a graph represented
  * by a sparse CSR or CSC matrix.
  */
 template <typename T>
-std::vector<T> nodeDegrees(const std::vector<T> &ind, const std::vector<T> &ptr,
-                           T num_rows) {
+std::vector<T> nodeDegrees(
+    const std::vector<T>& ind, const std::vector<T>& ptr, T num_rows) {
   std::vector<T> degree(num_rows, 0);
   for (T ii = 0; ii < num_rows; ++ii) {
     degree[ii] = ptr[ii + 1] - ptr[ii];
@@ -65,10 +72,10 @@ std::vector<T> nodeDegrees(const std::vector<T> &ind, const std::vector<T> &ptr,
 }  // namespace internal
 
 template <typename T>
-std::vector<T> computeReverseCuthillMckeeOrdering(
-    const datastructure::CrsMap<T, T> &sparsity_pattern, bool reversed) {
-  const std::vector<T> &ind = sparsity_pattern.data();
-  const std::vector<T> &ptr = sparsity_pattern.indices();
+std::pair<std::vector<T>, std::vector<T>> computeReverseCuthillMckeeOrdering(
+    const datastructure::CrsMap<T, T>& sparsity_pattern, bool reversed) {
+  const std::vector<T>& ind = sparsity_pattern.data();
+  const std::vector<T>& ptr = sparsity_pattern.indices();
   assert(ptr.size() > 0);
   const T num_rows = ptr.size() - 1;
   std::vector<T> order(num_rows, 0);
@@ -77,8 +84,9 @@ std::vector<T> computeReverseCuthillMckeeOrdering(
   // std::sort indices based on degrees
   std::vector<T> inds(num_rows);
   std::iota(inds.begin(), inds.end(), 0);
-  std::sort(inds.begin(), inds.end(),
-            [&degree](T i, T j) { return degree[i] < degree[j]; });
+  std::sort(inds.begin(), inds.end(), [&degree](T i, T j) {
+    return degree[i] < degree[j];
+  });
 
   std::vector<T> rev_inds(num_rows);
   for (T i = 0; i < num_rows; ++i) {
@@ -113,13 +121,13 @@ std::vector<T> computeReverseCuthillMckeeOrdering(
             }
           }
 
-          // Prepare for insertion std::sort
+          // Prepare for insertion sort
           T level_len = 0;
           for (T kk = N_old; kk < N; ++kk) {
             temp_degrees[level_len++] = degree[order[kk]];
           }
 
-          // Perform insertion std::sort
+          // Perform insertion sort
           for (T kk = 1; kk < level_len; ++kk) {
             T temp = temp_degrees[kk];
             T temp2 = order[N_old + kk];
@@ -144,18 +152,30 @@ std::vector<T> computeReverseCuthillMckeeOrdering(
   }
 
   // Reverse the order to get the RCM ordering
-  if (reversed)
-    return order;
-  else
-    return std::vector(order.rbegin(), order.rend());
+  if (!reversed) {
+    std::reverse(order.begin(), order.end());
+  }
+
+  // compute the direct permutation
+  std::vector<T> perm(order.size());
+  for (std::size_t c = 0; c < order.size(); ++c) {
+    perm[order[c]] = c;
+  }
+
+  return {perm, order};
 }
 
 namespace boosttypes {
 using namespace boost;
 
-using Graph = adjacency_list<vecS, vecS, undirectedS,
-                             property<vertex_color_t, default_color_type,
-                                      property<vertex_degree_t, int>>>;
+using Graph = adjacency_list<
+    vecS,
+    vecS,
+    undirectedS,
+    property<
+        vertex_color_t,
+        default_color_type,
+        property<vertex_degree_t, int>>>;
 using GraphDegree =
     property_map<boosttypes::Graph, boosttypes::vertex_degree_t>::type;
 using GraphIndex =
@@ -168,9 +188,10 @@ using Pair = std::pair<size_type, size_type>;
 
 namespace internal {
 template <typename T>
-void createGraph(const datastructure::CrsMap<T, T> &sparsity_pattern,
-                 boosttypes::Graph &graph,
-                 boosttypes::GraphDegree &graph_degree) {
+void createGraph(
+    const datastructure::CrsMap<T, T>& sparsity_pattern,
+    boosttypes::Graph& graph,
+    boosttypes::GraphDegree& graph_degree) {
   for (T row = 0; row < sparsity_pattern.size(); ++row) {
     for (const auto col : sparsity_pattern[row]) {
       boost::add_edge(row, col, graph);
@@ -180,15 +201,16 @@ void createGraph(const datastructure::CrsMap<T, T> &sparsity_pattern,
   boosttypes::graph_traits<boosttypes::Graph>::vertex_iterator ui, ui_end;
 
   graph_degree = get(boost::vertex_degree, graph);
-  for (boost::tie(ui, ui_end) = vertices(graph); ui != ui_end; ++ui)
+  for (boost::tie(ui, ui_end) = vertices(graph); ui != ui_end; ++ui) {
     graph_degree[*ui] = degree(*ui, graph);
+  }
 }
 }  // namespace internal
 
 template <typename T>
-auto computeBoostKingOrdering(
-    const datastructure::CrsMap<T, T> &sparsity_pattern,
-    const bool reversed_numbering) {
+std::pair<std::vector<T>, std::vector<T>> computeBoostKingOrdering(
+    const datastructure::CrsMap<T, T>& sparsity_pattern,
+    bool reversed_numbering) {
   boosttypes::Graph graph(sparsity_pattern.size());
   boosttypes::GraphDegree graph_degree;
 
@@ -197,19 +219,25 @@ auto computeBoostKingOrdering(
   boosttypes::GraphIndex index_map = boost::get(boost::vertex_index, graph);
 
   std::vector<boosttypes::Vertex> inv_perm(boost::num_vertices(graph));
+  std::vector<T> new_dof_indices(boost::num_vertices(graph));
 
-  if (reversed_numbering)
+  if (reversed_numbering) {
     boost::king_ordering(graph, inv_perm.begin());
-  else
+  } else {
     boost::king_ordering(graph, inv_perm.rbegin());
+  }
 
-  return inv_perm;
+  for (boosttypes::size_type c = 0; c != inv_perm.size(); ++c) {
+    new_dof_indices[index_map[inv_perm[c]]] = c;
+  }
+
+  return {new_dof_indices, std::vector<T>(inv_perm.begin(), inv_perm.end())};
 }
 
 template <typename T>
-auto computeBoostCuthillMckeeOrdering(
-    const datastructure::CrsMap<T, T> &sparsity_pattern,
-    const bool reversed_numbering) {
+std::pair<std::vector<T>, std::vector<T>> computeBoostCuthillMckeeOrdering(
+    const datastructure::CrsMap<T, T>& sparsity_pattern,
+    bool reversed_numbering) {
   boosttypes::Graph graph(sparsity_pattern.size());
   boosttypes::GraphDegree graph_degree;
 
@@ -217,18 +245,24 @@ auto computeBoostCuthillMckeeOrdering(
 
   boosttypes::GraphIndex index_map = boost::get(boost::vertex_index, graph);
 
-  std::vector<boosttypes::Vertex> inv_perm(num_vertices(graph));
+  std::vector<boosttypes::Vertex> inv_perm(boost::num_vertices(graph));
+  std::vector<T> new_dof_indices(boost::num_vertices(graph));
 
-  if (reversed_numbering)
-    boost::cuthill_mckee_ordering(graph, inv_perm.begin(),
-                                  boost::get(boost::vertex_color, graph),
-                                  boost::make_degree_map(graph));
-  else
-    boost::cuthill_mckee_ordering(graph, inv_perm.rbegin(),
-                                  boost::get(boost::vertex_color, graph),
-                                  boost::make_degree_map(graph));
+  if (reversed_numbering) {
+    boost::cuthill_mckee_ordering(
+        graph, inv_perm.begin(), boost::get(boost::vertex_color, graph),
+        boost::make_degree_map(graph));
+  } else {
+    boost::cuthill_mckee_ordering(
+        graph, inv_perm.rbegin(), boost::get(boost::vertex_color, graph),
+        boost::make_degree_map(graph));
+  }
 
-  return inv_perm;
+  for (boosttypes::size_type c = 0; c != inv_perm.size(); ++c) {
+    new_dof_indices[index_map[inv_perm[c]]] = c;
+  }
+
+  return {new_dof_indices, std::vector<T>(inv_perm.begin(), inv_perm.end())};
 }
 
 }  // namespace dofs

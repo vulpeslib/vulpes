@@ -31,6 +31,7 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/dofs/numbering.hpp"
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
 #include "vulpes/utils/vvutils.hpp"
@@ -111,8 +112,12 @@ namespace dofs {
 namespace internal {
 
 template <typename DataType>
-std::size_t setUnion(const DataType* a, std::size_t a_size, const DataType* b,
-                     std::size_t b_size, DataType* result) {
+std::size_t setUnion(
+    const DataType* a,
+    std::size_t a_size,
+    const DataType* b,
+    std::size_t b_size,
+    DataType* result) {
   std::size_t i = 0;
   std::size_t j = 0;
   std::size_t k = 0;
@@ -166,42 +171,77 @@ class DofHandler {
   using index_t = typename MeshType::index_t;
   explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
-  template <std::size_t Dim, typename FloatType, typename DofPolicy,
-            typename FeSpace>
+  template <
+      std::size_t Dim,
+      typename FloatType,
+      typename DofPolicy,
+      typename FeSpace>
   void distributeDofs(
       const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
 
-  template <std::size_t SubentityDim, std::size_t Dim, typename FloatType,
-            typename DofPolicy, typename FeSpace>
+  template <
+      std::size_t SubentityDim,
+      std::size_t Dim,
+      typename FloatType,
+      typename DofPolicy,
+      typename FeSpace>
   void distributeSubentityDofs(
       const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space,
       auto& dof_to_cell);
 
-  template <std::size_t Dim, typename FloatType, typename DofPolicy,
-            typename FeSpace>
+  template <
+      std::size_t Dim,
+      typename FloatType,
+      typename DofPolicy,
+      typename FeSpace>
   void computeNumDofs(
       const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
 
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   const std::vector<int32_t>& getNnz() const { return m_nnz; }
 
+  void applyRenumbering(
+      const RenumberingFunctor<MeshType::index_t>& renumbering_func);
+
  protected:
   template <typename FeSpace>
   void computeSparsityPattern();
+
+  void renumberMpiSubdomainWise();
+
   const MeshType& m_mesh;
+
   datastructure::CrsMap<index_t, index_t> m_dof_to_cell;
   datastructure::CrsMap<index_t, index_t> m_cell_to_dof;
   datastructure::CrsMap<index_t, index_t> m_sparsity_pattern;
 
   std::array<index_t, MeshType::self_dim + 2> m_cum_ndof_per_entity = {0};
 
-  // Petsc uses `int`s
-  std::vector<int32_t> m_nnz;
+  // sparsity pattern data
+  std::vector<int32_t> m_nnz;  // Petsc uses `int`s
+
+  // renumbering data in local numbering
+  std::vector<index_t> m_old_to_new_numbering;
+  std::vector<index_t> m_new_to_old_numbering;
+
+  // parallel data
+  std::vector<index_t> m_local_to_global_dof;
+  boost::unordered_flat_map<index_t, index_t> m_global_to_local_dof;
+  // in local enumeration
+  std::vector<index_t> m_owned_dofs;
+  std::vector<index_t> m_shared_dofs;
+  // the same of above in global enumeration
+  std::vector<index_t> m_global_shared_dofs;
+  std::size_t m_dof_offset;
+  std::size_t m_num_curr_dof = 0;
 };
 
 template <typename MeshType>
-template <std::size_t Dim, typename FloatType, typename DofPolicy,
-          typename FeSpace>
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename DofPolicy,
+    typename FeSpace>
 void DofHandler<MeshType>::computeNumDofs(
     const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
   for (std::size_t d = 0; d < FeSpace::dim + 1; ++d) {
@@ -213,8 +253,12 @@ void DofHandler<MeshType>::computeNumDofs(
 }
 
 template <typename MeshType>
-template <std::size_t SubentityDim, std::size_t Dim, typename FloatType,
-          typename DofPolicy, typename FeSpace>
+template <
+    std::size_t SubentityDim,
+    std::size_t Dim,
+    typename FloatType,
+    typename DofPolicy,
+    typename FeSpace>
 void DofHandler<MeshType>::distributeSubentityDofs(
     const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space,
     auto& dof_to_cell) {
@@ -222,22 +266,59 @@ void DofHandler<MeshType>::distributeSubentityDofs(
       fe_space.getNumDofsForSubdimEntity(SubentityDim);
   if (n_dofs_per_entity > 0) {
     const index_t n_loc_entity = m_mesh.nLocEntity(SubentityDim);
+    // for each entity in the mesh, may be vertex, edge, facet, cell
     for (index_t enty_id = 0; enty_id < n_loc_entity; ++enty_id) {
+      // for each dof that belongs to this entity
       for (index_t j = 0; j < n_dofs_per_entity; ++j) {
+        // compute global dof id
         index_t global_enty_id = enty_id;
         if constexpr (MeshType::parallel()) {
           global_enty_id = m_mesh.localToGlobal(SubentityDim)[enty_id];
         }
-        const auto dof_id = m_cum_ndof_per_entity[SubentityDim] +
-                            global_enty_id * n_dofs_per_entity + j;
-        for (const auto cell_id :
-             m_mesh.template getEntityToCellMap<SubentityDim>()[enty_id]) {
-          if constexpr (SubentityDim == Dim - 1) {
-            if (cell_id == static_cast<decltype(cell_id)>(-1)) {
-              continue;
+        auto dof_id = m_cum_ndof_per_entity[SubentityDim] +
+                      global_enty_id * n_dofs_per_entity + j;
+        if constexpr (MeshType::parallel()) {
+          m_local_to_global_dof[m_num_local_dofs] = dof_id;
+          m_global_to_local_dof[dof_id] = m_num_local_dofs;
+          dof_id = m_num_local_dofs++;
+        }
+        // put the `dof_id` in the `dof_to_cell map`
+        if constexpr (SubentityDim == Dim) {
+          // we are in a cell, we know to which cell this dof belongs to
+          dof_to_cell[dof_id].push_back(global_enty_id);
+          // in parallel we must keep track of owned and shared dofs
+          if constexpr (MeshType::parallel()) {
+            m_owned_dofs.push_back(dof_id);
+          }
+        } else {
+          // loop over all the cells to which this entity belongs to
+          for (const auto cell_id :
+               m_mesh.template getEntityToCellMap<SubentityDim>()[enty_id]) {
+            // facet mappings always have two elements, one of which may be -1
+            // in this case we skip it
+            if constexpr (SubentityDim == Dim - 1) {
+              if (cell_id == static_cast<decltype(cell_id)>(-1)) {
+                continue;
+              }
+            }
+            dof_to_cell[dof_id].push_back(cell_id);
+            // in parallel we must keep track of owned and shared dofs
+            if constexpr (MeshType::parallel()) {
+              // if the dof belongs to an entity that is on a ghost cell
+              // than it is a shared dof
+              const auto local_cell_id = m_mesh.globalToLocal(Dim)[cell_id];
+              if ((local_cell_id >= m_mesh.num_owned_cells()) &&
+                  (m_shared_dofs.back() != dof_id)) {
+                m_shared_dofs.push_back(dof_id);
+              }
             }
           }
-          dof_to_cell[dof_id].push_back(cell_id);
+          // if the dof is not shared, than it is owned
+          if constexpr (MeshType::parallel()) {
+            if (m_shared_dofs.back() != dof_id) {
+              m_owned_dofs.push_back(dof_id);
+            }
+          }
         }
       }
     }
@@ -245,8 +326,11 @@ void DofHandler<MeshType>::distributeSubentityDofs(
 }
 
 template <typename MeshType>
-template <std::size_t Dim, typename FloatType, typename DofPolicy,
-          typename FeSpace>
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename DofPolicy,
+    typename FeSpace>
 void DofHandler<MeshType>::distributeDofs(
     const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
   // smallest row size that make sense
@@ -260,47 +344,41 @@ void DofHandler<MeshType>::distributeDofs(
   computeNumDofs(fe_space);
   dof_to_cell.resize(m_cum_ndof_per_entity[FeSpace::dim + 1]);
 
+  // distribute DoFs
   Profiler::start("entity-loop");
-  // Loop on vertices
   distributeSubentityDofs<0>(fe_space, dof_to_cell);
-  // Loop on edges
-  if constexpr (FeSpace::dim > 1) {
+  if constexpr (FeSpace::dim > 0) {
     distributeSubentityDofs<1>(fe_space, dof_to_cell);
   }
-  // Loop on faces
-  if constexpr (FeSpace::dim > 2) {
+  if constexpr (FeSpace::dim > 1) {
     distributeSubentityDofs<2>(fe_space, dof_to_cell);
+  }
+  if constexpr (FeSpace::dim > 2) {
+    distributeSubentityDofs<3>(fe_space, dof_to_cell);
   }
   Profiler::stop("entity-loop");
 
-  Profiler::start("cell-loop");
-  // Loop on cells
-  {
-    const index_t n_dofs_per_cell =
-        fe_space.getNumDofsForSubdimEntity(FeSpace::dim);
-    if (n_dofs_per_cell > 0) {
-      const index_t n_loc_cell = m_mesh.nLocEntity(FeSpace::dim);
-      for (index_t cell_id = 0; cell_id < n_loc_cell; ++cell_id) {
-        for (index_t j = 0; j < n_dofs_per_cell; ++j) {
-          index_t global_cell_id = cell_id;
-          if constexpr (MeshType::parallel()) {
-            global_cell_id = m_mesh.localToGlobal(FeSpace::dim)[cell_id];
-          }
-          const auto dof_id = m_cum_ndof_per_entity[FeSpace::dim] +
-                              global_cell_id * n_dofs_per_cell + j;
-          dof_to_cell[dof_id].push_back(global_cell_id);
-        }
-      }
+  if (MeshType::parallel()) {
+    m_global_shared_dofs.resize(m_shared_dofs.size());
+    // pass to global numeration
+    for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
+      m_global_shared_dofs[i] = m_local_to_global_dof[m_shared_dofs[i]];
+    }
+    std::sort(m_global_shared_dofs.begin(), m_global_shared_dofs.end());
+    for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
+      m_shared_dofs[i] = m_global_to_local_dof[m_global_shared_dofs[i]];
     }
   }
-  Profiler::stop("cell-loop");
-  //
+
+  // invert the dof_to_cell map
   Profiler::start("inversion-loop");
   constexpr std::size_t static_buffer_size = vmath::upow(7, FeSpace::dim);
   datastructure::CrsMapUncompressed<index_t, static_buffer_size> cell_to_dof;
   const auto n_loc_cell = m_mesh.nLocEntity(FeSpace::dim);
   cell_to_dof.resize(n_loc_cell);
   for (std::size_t dof_id = 0; dof_id < dof_to_cell.size(); ++dof_id) {
+    // we exploit the fact that the dofs are sorted later
+    // when we compute the sparsity pattern
     std::sort(dof_to_cell[dof_id].begin(), dof_to_cell[dof_id].end());
     for (const auto global_cell_id : dof_to_cell[dof_id]) {
       auto loc_cell_id = global_cell_id;
@@ -311,7 +389,7 @@ void DofHandler<MeshType>::distributeDofs(
     }
   }
   Profiler::stop("inversion-loop");
-  //
+
   Profiler::start("compress");
   m_dof_to_cell = dof_to_cell.template compress<index_t>();
   m_cell_to_dof = cell_to_dof.template compress<index_t>();
@@ -322,6 +400,10 @@ void DofHandler<MeshType>::distributeDofs(
   Profiler::stop("sparsity-pattern");
   const auto stats = calculateStatistics(m_nnz);
   std::cout << stats << std::endl;
+
+  if constexpr (MeshType::parallel()) {
+    renumberMpiSubdomainWise();
+  }
 }
 
 template <typename MeshType>
@@ -395,8 +477,9 @@ void DofHandler<MeshType>::computeSparsityPattern() {
   auto uncompressed_sparsity_pattern =
       datastructure::getUncompressedCrsMapWithStaticStorageGreaterThan<index_t>(
           nnz);
-  std::visit([&](auto& map) { map.resize(m_nnz.size()); },
-             uncompressed_sparsity_pattern);
+  std::visit(
+      [&](auto& map) { map.resize(m_nnz.size()); },
+      uncompressed_sparsity_pattern);
 
   // compute the sparsity pattern for all the dofs
   for (index_t dof_id = 0; dof_id < m_dof_to_cell.size(); ++dof_id) {
@@ -406,8 +489,9 @@ void DofHandler<MeshType>::computeSparsityPattern() {
     // copy the sparsity pattern from the static buffer to the uncompressed map
     std::visit(
         [dof_id, nnz_dofid](auto& map) {
-          map[dof_id].assign(buffers[active_buffer].data(),
-                             buffers[active_buffer].data() + nnz_dofid);
+          map[dof_id].assign(
+              buffers[active_buffer].data(),
+              buffers[active_buffer].data() + nnz_dofid);
         },
         uncompressed_sparsity_pattern);
     // reset static buffers
@@ -419,15 +503,130 @@ void DofHandler<MeshType>::computeSparsityPattern() {
   m_sparsity_pattern = std::visit(
       [](const auto& map) { return map.template compress<index_t>(); },
       uncompressed_sparsity_pattern);
+}
 
-  if (m_sparsity_pattern.size() < 10000) {
-    std::cout << m_sparsity_pattern << std::endl;
-    const auto numbering =
-        computeReverseCuthillMckeeOrdering(m_sparsity_pattern, false);
-    const auto kn = computeBoostKingOrdering(m_sparsity_pattern, false);
-    const auto cn = computeBoostCuthillMckeeOrdering(m_sparsity_pattern, false);
-    std::cout << kn << std::endl;
+template <typename MeshType>
+void DofHandler<MeshType>::renumberMpiSubdomainWise() {
+  const auto size = mpi::size();
+  // collect the size of owned dofs and the list of shared dofs
+  std::vector<std::size_t> cum_dof_offset(size + 1, 0);
+  std::vector<std::vector<index_t>> shared_dof(size);
+  if (mpi::root()) {
+    for (int p = 1; p < size; ++p) {
+      const auto owned_dof_p = mpi::recv<std::size_t>(p);
+      cum_dof_offset[p + 1] = cum_dof_offset[p] + owned_dof_p;
+      mpi::recv(shared_dof[p]);
+    }
+    cum_dof_offset[1] = m_owned_dofs.size();
+  } else {
+    mpi::send(m_owned_dofs.size(), 0);
+    mpi::send(m_global_shared_dofs, 0);
   }
+  // root renumbers the shared dofs and sends them
+  std::vector<index_t> shared_renumbering;
+  m_dof_offset = 0;
+  if (mpi::root()) {
+    // all the shared dofs without duplicates
+    std::vector<index_t> unq_shared_dof(
+        m_global_shared_dofs.begin(), m_global_shared_dofs.end());
+    // dofs that belong to the p proc and at least one between 0 and p - 1
+    std::vector<index_t> unq_shared_dof_0p;
+    // shared dof mapping
+    boost::unordered_flat_map<index_t, index_t> all_shared_old_to_new_numbering;
+    for (int p = 1; p < size; ++p) {
+      // compute unq_shared_dof_0p for proc p
+      std::set_intersection(
+          unq_shared_dof.begin(), unq_shared_dof.end(), shared_dof[p].begin(),
+          shared_dof[p].end(), std::back_inserter(unq_shared_dof_0p));
+      // update unq_shared_dof
+      std::set_union(
+          unq_shared_dof.begin(), unq_shared_dof.end(), shared_dof[p].begin(),
+          shared_dof[p].end(), std::back_inserter(unq_shared_dof));
+      // compute the dof offset taking into account the shared between 0 and p
+      for (int i = p; i < size; ++i) {
+        cum_dof_offset[i] += unq_shared_dof_0p.size();
+      }
+      mpi::send(cum_dof_offset[p], p);
+      // update the mapping
+      const auto starting_dof = cum_dof_offset[p] - unq_shared_dof_0p.size();
+      for (std::size_t i = 0; i < unq_shared_dof_0p.size(); ++i) {
+        all_shared_old_to_new_numbering[unq_shared_dof_0p[i]] =
+            i + starting_dof;
+      }
+      // clear
+      unq_shared_dof_0p.resize(0);
+    }
+    // find the enumeration for each proc
+    for (int p = 1; p < size; ++p) {
+      shared_renumbering.resize(shared_dof[p].size());
+      for (std::size_t i = 0; i < shared_dof[p].size(); ++i) {
+        shared_renumbering[i] =
+            all_shared_old_to_new_numbering[shared_dof[p][i]];
+      }
+      mpi::send(shared_renumbering, p);
+    }
+    // compute the enumeration for self
+    shared_renumbering.resize(m_global_shared_dofs.size());
+    for (std::size_t i = 0; i < m_global_shared_dofs.size(); ++i) {
+      shared_renumbering[i] =
+          all_shared_old_to_new_numbering[m_global_shared_dofs[i]];
+    }
+  } else {
+    m_dof_offset = mpi::recv<std::size_t>(0);
+    // renumber according to offset in sequence
+    for (std::size_t i = 0; i < m_owned_dofs.size(); ++i) {
+      m_old_to_new_numbering[m_owned_dofs[i]] = i + m_dof_offset;
+    }
+    mpi::recv(shared_renumbering, 0);
+  }
+  // apply the shared dof renumbering
+  assert(shared_renumbering.size() == m_shared_dofs.size());
+  for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
+    m_old_to_new_numbering[m_shared_dofs[i]] = shared_renumbering[i];
+  }
+  // invert mapping
+  for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
+    m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
+  }
+  // apply renumbering to sparsity pattern
+  m_sparsity_pattern = m_sparsity_pattern.permute(
+      m_old_to_new_numbering, m_new_to_old_numbering);
+}
+
+template <typename MeshType>
+void DofHandler<MeshType>::applyRenumbering(
+    const RenumberingFunctor<MeshType::index_t>& renumbering_func) {
+  assert(m_old_to_new_numbering.size() == m_new_to_old_numbering.size());
+  sparsity_pattern_ptr = &m_sparsity_pattern;
+  std::shared_ptr<decltype(m_sparsity_pattern)> owned_sparsity_pattern;
+  if (MeshType::parallel()) {
+    owned_sparsity_pattern = computeOwnedSparsityPattern();
+    sparsity_pattern_ptr = owned_sparsity_pattern.get();
+  }
+  const auto [perm, perm_inv] = renumbering_func(*sparsity_pattern_ptr);
+  assert(perm.size() == perm_inv.size());
+  // apply perm and perm_inv to mappings
+  if (MeshType::parallel()) {
+    // with offset
+    for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
+      m_old_to_new_numbering[i] =
+          perm[m_old_to_new_numbering[i] - m_dof_offset];
+      m_new_to_old_numbering[i] =
+          perm_inv[m_new_to_old_numbering[i] - m_dof_offset];
+    }
+  } else {
+    if (m_old_to_new_numbering.size() != perm.size()) {
+      m_old_to_new_numbering = std::move(perm);
+      m_new_to_old_numbering = std::move(perm_inv);
+    } else {
+      for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
+        m_old_to_new_numbering[i] = perm[m_old_to_new_numbering[i]];
+        m_new_to_old_numbering[i] = perm_inv[m_new_to_old_numbering[i]];
+      }
+    }
+  }
+  m_sparsity_pattern = m_sparsity_pattern.permute(
+      m_old_to_new_numbering, m_new_to_old_numbering);
 }
 
 }  // namespace dofs

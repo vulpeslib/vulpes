@@ -29,6 +29,8 @@
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/vvutils.hpp"
 
+#include <boost/unordered/unordered_flat_map.hpp>
+
 namespace vulpes {
 namespace geometry {
 
@@ -39,7 +41,7 @@ class ParallelMesh : public Mesh {
 
   using index_t = typename Mesh::index_t;
   inline static constexpr auto self_dim = Mesh::self_dim;
-  using GlobalToLocalMap = std::unordered_map<index_t, index_t>;
+  using GlobalToLocalMap = boost::unordered_flat_map<index_t, index_t>;
 
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);

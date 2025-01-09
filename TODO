@@ -40,3 +40,4 @@
 
 
 - linter for boost (order the includes)
+- substitute std::map with unordered_flat_map

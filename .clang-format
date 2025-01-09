@@ -40,8 +40,24 @@ IncludeCategories:
     Priority:        4
     SortPriority:    0
     CaseSensitive:   true
-  - Regex:           '^<voro.*>'
+  - Regex:           '^<boost/.*>'
     Priority:        5
+    SortPriority:    0
+    CaseSensitive:   true
+  - Regex:           '^<tetgen.h>'
+    Priority:        6
+    SortPriority:    0
+    CaseSensitive:   true
+  - Regex:           '^<triangle.h>'
+    Priority:        6
+    SortPriority:    0
+    CaseSensitive:   true
+  - Regex:           '^<voro.*>'
+    Priority:        7
+    SortPriority:    0
+    CaseSensitive:   true
+  - Regex:           '^<vtk.*>'
+    Priority:        8
     SortPriority:    0
     CaseSensitive:   true
   - Regex:           '^<ext/.*\.h>'
