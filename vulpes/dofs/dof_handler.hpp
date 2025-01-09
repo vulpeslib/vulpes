@@ -29,9 +29,11 @@
 #include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/dofs/numbering.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace {
 template <typename FloatType>
@@ -417,6 +419,15 @@ void DofHandler<MeshType>::computeSparsityPattern() {
   m_sparsity_pattern = std::visit(
       [](const auto& map) { return map.template compress<index_t>(); },
       uncompressed_sparsity_pattern);
+
+  if (m_sparsity_pattern.size() < 10000) {
+    std::cout << m_sparsity_pattern << std::endl;
+    const auto numbering =
+        computeReverseCuthillMckeeOrdering(m_sparsity_pattern, false);
+    const auto kn = computeBoostKingOrdering(m_sparsity_pattern, false);
+    const auto cn = computeBoostCuthillMckeeOrdering(m_sparsity_pattern, false);
+    std::cout << kn << std::endl;
+  }
 }
 
 }  // namespace dofs

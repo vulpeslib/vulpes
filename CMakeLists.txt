@@ -122,11 +122,23 @@ find_package(
              mpi
              octree)
 
+# Boost
+if(POLICY CMP0167)
+  cmake_policy(SET CMP0167 NEW)
+endif()
+find_package(Boost 1.83.0)
+
+# vulpes
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME}
-  PUBLIC ${CMAKE_SOURCE_DIR} ${VORO_INCLUDE_DIRS} ${GMP_INCLUDE_DIRS}
-         ${VTK_INCLUDE_DIRS} ${TRIANGLE_INCLUDE_DIRS} ${TETGEN_INCLUDE_DIRS})
+  PUBLIC ${CMAKE_SOURCE_DIR}
+         ${VORO_INCLUDE_DIRS}
+         ${GMP_INCLUDE_DIRS}
+         ${VTK_INCLUDE_DIRS}
+         ${TRIANGLE_INCLUDE_DIRS}
+         ${TETGEN_INCLUDE_DIRS}
+         ${Boost_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES})
@@ -160,7 +172,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
 endif()
 target_include_directories(
   ${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS}
-                               ${VTK_INCLUDE_DIRS})
+                               ${VTK_INCLUDE_DIRS} ${Boost_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET}
   gtest
@@ -181,7 +193,7 @@ add_executable(${CMAKE_TESTS_TARGET_MPI} ${VULPES_TEST_SOURCES_MPI})
 target_include_directories(
   ${CMAKE_TESTS_TARGET_MPI}
   PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
-         ${GTEST_INCLUDE_DIRS} ${PETSC_INCLUDES})
+         ${GTEST_INCLUDE_DIRS} ${PETSC_INCLUDES} ${Boost_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET_MPI}
   ${GTEST_LIBRARIES}

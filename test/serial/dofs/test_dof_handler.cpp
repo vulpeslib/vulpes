@@ -25,6 +25,7 @@
 #include <cstdint>
 
 #include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/dofs/numbering.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_tensor.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"

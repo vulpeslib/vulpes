@@ -211,7 +211,8 @@ class CrsMap {
   MutableRowView getRow(IndexType row_idx) {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
-      assert(m_indices[row_idx] < (IndexType)m_data.size());
+      assert((m_indices[row_idx] < (IndexType)m_data.size()) ||
+             (m_indices[row_idx] == 0 && m_data.size() == 0));
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
       return MutableRowView(&m_data[m_indices[row_idx]],
                             m_indices[row_idx + 1] - m_indices[row_idx]);
@@ -229,7 +230,8 @@ class CrsMap {
   ConstRowView getRow(IndexType row_idx) const {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
-      assert(m_indices[row_idx] < (IndexType)m_data.size());
+      assert((m_indices[row_idx] < (IndexType)m_data.size()) ||
+             (m_indices[row_idx] == 0 && m_data.size() == 0));
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
       return ConstRowView(&m_data[m_indices[row_idx]],
                           m_indices[row_idx + 1] - m_indices[row_idx]);
@@ -539,7 +541,7 @@ class SmallVector {
 
   template <class InputIt>
   void assign(InputIt first, InputIt last) {
-    const size_t m_size = std::distance(first, last);
+    m_size = std::distance(first, last);
     if (m_size <= N) {
       m_storage.template emplace<StaticStorage>();
       std::copy(first, last, std::get<StaticStorage>(m_storage).begin());
