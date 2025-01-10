@@ -360,6 +360,7 @@ class CrsMap {
     }
     return slice_map;
   }
+
   const auto& data() const { return m_data; }
   const auto& indices() const { return m_indices; }
   auto& data() { return m_data; }

@@ -26,7 +26,10 @@
 #include <algorithm>
 #include <limits>
 #include <random>
+#include <type_traits>
 #include <vector>
+
+#include <boost/unordered/unordered_flat_map.hpp>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/dofs/numbering.hpp"
@@ -199,14 +202,15 @@ class DofHandler {
 
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   const std::vector<int32_t>& getNnz() const { return m_nnz; }
+  const auto& getSparsityPattern() const { return m_sparsity_pattern; }
 
   void applyRenumbering(
-      const RenumberingFunctor<MeshType::index_t>& renumbering_func);
+      const RenumberingFunctor<index_t>& renumbering_func, bool reversed);
 
  protected:
   template <typename FeSpace>
   void computeSparsityPattern();
-
+  auto computeOwnedSparsityPattern();
   void renumberMpiSubdomainWise();
 
   const MeshType& m_mesh;
@@ -220,20 +224,25 @@ class DofHandler {
   // sparsity pattern data
   std::vector<int32_t> m_nnz;  // Petsc uses `int`s
 
-  // renumbering data in local numbering
+  // renumbering data in local numbering for old
+  using MappingType = std::conditional_t<
+      MeshType::parallel(),
+      boost::unordered_flat_map<index_t, index_t>,
+      std::vector<index_t>>;
   std::vector<index_t> m_old_to_new_numbering;
-  std::vector<index_t> m_new_to_old_numbering;
+  MappingType m_new_to_old_numbering;
 
   // parallel data
   std::vector<index_t> m_local_to_global_dof;
   boost::unordered_flat_map<index_t, index_t> m_global_to_local_dof;
+
   // in local enumeration
   std::vector<index_t> m_owned_dofs;
   std::vector<index_t> m_shared_dofs;
   // the same of above in global enumeration
   std::vector<index_t> m_global_shared_dofs;
   std::size_t m_dof_offset;
-  std::size_t m_num_curr_dof = 0;
+  std::size_t m_num_local_dofs = 0;
 };
 
 template <typename MeshType>
@@ -364,6 +373,8 @@ void DofHandler<MeshType>::distributeDofs(
     for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
       m_global_shared_dofs[i] = m_local_to_global_dof[m_shared_dofs[i]];
     }
+    // we sort them because it is easier for rank 0 to use them
+    // when computing the global renumbering
     std::sort(m_global_shared_dofs.begin(), m_global_shared_dofs.end());
     for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
       m_shared_dofs[i] = m_global_to_local_dof[m_global_shared_dofs[i]];
@@ -589,30 +600,43 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
   }
   // apply renumbering to sparsity pattern
-  m_sparsity_pattern = m_sparsity_pattern.permute(
-      m_old_to_new_numbering, m_new_to_old_numbering);
+  for (auto& col : m_sparsity_pattern.data()) {
+    col = m_old_to_new_numbering[col];
+  }
 }
 
 template <typename MeshType>
 void DofHandler<MeshType>::applyRenumbering(
-    const RenumberingFunctor<MeshType::index_t>& renumbering_func) {
+    const RenumberingFunctor<typename MeshType::index_t>& renumbering_func,
+    bool reversed) {
   assert(m_old_to_new_numbering.size() == m_new_to_old_numbering.size());
-  sparsity_pattern_ptr = &m_sparsity_pattern;
-  std::shared_ptr<decltype(m_sparsity_pattern)> owned_sparsity_pattern;
+  using SparsityPatternType = decltype(m_sparsity_pattern);
+  SparsityPatternType* sparsity_pattern_ptr = &m_sparsity_pattern;
+  std::shared_ptr<SparsityPatternType> owned_sparsity_pattern;
   if (MeshType::parallel()) {
-    owned_sparsity_pattern = computeOwnedSparsityPattern();
+    owned_sparsity_pattern =
+        std::make_shared<SparsityPatternType>(computeOwnedSparsityPattern());
     sparsity_pattern_ptr = owned_sparsity_pattern.get();
   }
-  const auto [perm, perm_inv] = renumbering_func(*sparsity_pattern_ptr);
+  const auto [perm, perm_inv] =
+      renumbering_func(*sparsity_pattern_ptr, reversed);
   assert(perm.size() == perm_inv.size());
   // apply perm and perm_inv to mappings
   if (MeshType::parallel()) {
-    // with offset
+    // update the old to new for owned dofs
+    auto tmp = m_old_to_new_numbering;
+    for (auto i : m_owned_dofs) {
+      tmp[i] = m_old_to_new_numbering[perm[i]];
+    }
+    // update sparsity pattern
+    m_old_to_new_numbering = std::move(tmp);
+    for (auto& col : m_sparsity_pattern.data()) {
+      col = m_old_to_new_numbering[perm[m_new_to_old_numbering[col]]];
+    }
+    // invert the old_to_new
+    m_new_to_old_numbering.clear();
     for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
-      m_old_to_new_numbering[i] =
-          perm[m_old_to_new_numbering[i] - m_dof_offset];
-      m_new_to_old_numbering[i] =
-          perm_inv[m_new_to_old_numbering[i] - m_dof_offset];
+      m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
     }
   } else {
     if (m_old_to_new_numbering.size() != perm.size()) {
@@ -624,9 +648,39 @@ void DofHandler<MeshType>::applyRenumbering(
         m_new_to_old_numbering[i] = perm_inv[m_new_to_old_numbering[i]];
       }
     }
+    m_sparsity_pattern = m_sparsity_pattern.permute(perm, perm_inv);
   }
-  m_sparsity_pattern = m_sparsity_pattern.permute(
-      m_old_to_new_numbering, m_new_to_old_numbering);
+}
+
+template <typename MeshType>
+auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
+  auto ordered_shared_dofs = m_shared_dofs;
+  std::sort(ordered_shared_dofs.begin(), ordered_shared_dofs.end());
+  if (MeshType::parallel()) {
+    std::decay_t<decltype(m_sparsity_pattern)> owned_map({}, {});
+    const auto& indices = m_sparsity_pattern.indices();
+    const auto& data = m_sparsity_pattern.data();
+    owned_map.indices().push_back(0);
+    for (auto i : m_owned_dofs) {
+      const index_t row_size = indices[i + 1] - indices[i];
+      index_t real_size = 0;
+      for (index_t j = 0; j < row_size; ++j) {
+        auto loc_id = m_new_to_old_numbering[data[indices[i] + j]];
+        auto it = std::lower_bound(
+            ordered_shared_dofs.begin(), ordered_shared_dofs.end(), loc_id);
+        // if it is not shared, than it is owned
+        // shared are many less, thus it is quicker than to search in owned
+        if ((it == ordered_shared_dofs.end()) || (*it != loc_id)) {
+          owned_map.data().push_back(loc_id);
+          real_size++;
+        }
+      }
+      owned_map.indices().push_back(real_size + owned_map.indices().back());
+    }
+    return owned_map;
+  } else {
+    return m_sparsity_pattern;
+  }
 }
 
 }  // namespace dofs

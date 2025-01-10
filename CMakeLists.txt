@@ -171,8 +171,9 @@ if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_link_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
 endif()
 target_include_directories(
-  ${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS}
-                               ${VTK_INCLUDE_DIRS} ${Boost_INCLUDE_DIRS})
+  ${CMAKE_TESTS_TARGET}
+  PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
+         ${PETSC_INCLUDES} ${Boost_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET}
   gtest
@@ -180,7 +181,8 @@ target_link_libraries(
   ${CMAKE_PROJECT_NAME}
   Eigen3::Eigen
   ${GMP_LIBRARIES}
-  ${VTK_LIBRARIES})
+  ${VTK_LIBRARIES}
+  ${PETSC_LIBRARIES})
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
 

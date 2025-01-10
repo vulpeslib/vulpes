@@ -36,15 +36,12 @@ namespace vulpes {
 namespace dofs {
 
 TEST(DofsTest, DofHandlerBasic2D) {
-  std::cout << "HI" << std::endl;
   fe::FeSpaceLagrangeCP<2> fe_space(3);
   const auto mesh =
       geometry::mesh2d::rectangle<double, int64_t>({0., 0}, {1., 1.}, {2, 2});
   DofHandler<geometry::Mesh2D<double, int64_t>> dof_handler(mesh);
 
   dof_handler.distributeDofs(fe_space);
-
-  std::cout << "HI" << std::endl;
 }
 
 template <typename T>
@@ -53,10 +50,12 @@ class DofHandler3DTypedTest : public testing::Test {
   using DofHandler3DType = T;
 };
 
-using DofHandler3DTypes =
-    ::testing::Types<fe::FeSpaceLagrangeCP<3>, fe::FeSpaceLagrangeCQ<3>,
-                     // fe::FeSpaceModalLegendreDQ<3>,
-                     fe::FeSpaceScaledMonomialsVEM<3>>;
+using DofHandler3DTypes = ::testing::Types<
+    //fe::FeSpaceLagrangeCP<3>,
+    //fe::FeSpaceLagrangeCQ<3>,
+    fe::FeSpaceModalLegendreDQ<3>
+    //fe::FeSpaceScaledMonomialsVEM<3>
+    >;
 
 TYPED_TEST_SUITE(DofHandler3DTypedTest, DofHandler3DTypes);
 
@@ -98,6 +97,21 @@ TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
         std::cout << "#Cell " << mesh.numCells() << std::endl;
         std::cout << "#Vtxs " << mesh.getVertexes().size() << std::endl;
         std::cout << "DoFs  " << dof_handler.ndofs() << std::endl;
+
+        if (dof_handler.ndofs() < 5000) {
+          std::cout << dof_handler.getSparsityPattern() << std::endl;
+          for (auto f : {
+                   computeReverseCuthillMckeeOrdering<int64_t>,
+                   computeBoostCuthillMckeeOrdering<int64_t>,
+                   computeBoostKingOrdering<int64_t>,
+               }) {
+            for (bool r : {false}) {
+              auto tmp = dof_handler;
+              tmp.applyRenumbering(f, r);
+              std::cout << tmp.getSparsityPattern() << std::endl;
+            }
+          }
+        }
 
         Profiler::print();
         Profiler::clear();

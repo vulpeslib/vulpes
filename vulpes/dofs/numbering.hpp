@@ -45,7 +45,7 @@ namespace dofs {
 template <typename T>
 using Permutation = std::pair<std::vector<T>, std::vector<T>>;
 template <typename T>
-using NumberingFunction = std::function<Permutation<T>(
+using RenumberingFunctor = std::function<Permutation<T>(
     const datastructure::CrsMap<T, T>& sparsity_pattern, bool reversed)>;
 
 namespace internal {
