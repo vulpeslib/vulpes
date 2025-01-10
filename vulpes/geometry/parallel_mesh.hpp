@@ -23,13 +23,13 @@
 #ifndef VULPES_GEOMETRY_PARALLEL_MESH_HPP_
 #define VULPES_GEOMETRY_PARALLEL_MESH_HPP_
 
-#include <unordered_map>
-
-#include "vulpes/geometry/mesh.hpp"
-#include "vulpes/utils/mpi_wrappers.hpp"
-#include "vulpes/utils/vvutils.hpp"
+#include <parmetis.h>
 
 #include <boost/unordered/unordered_flat_map.hpp>
+#include <boost/unordered/unordered_flat_set.hpp>
+
+#include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -46,7 +46,13 @@ class ParallelMesh : public Mesh {
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
     std::cout << "partitionWithParmetis" << std::endl;
-    auto partition = partitionWithParmetis();
+    std::vector<::idx_t> partition_parmetis = partitionWithParmetis();
+    std::vector<index_t> partition;
+    if constexpr (std::is_same_v<index_t, ::idx_t>) {
+      partition = std::move(partition_parmetis);
+    } else {
+      partition.assign(partition_parmetis.begin(), partition_parmetis.end());
+    }
     std::cout << "buildGhostCells" << std::endl;
     buildGhostCells(partition);
     std::cout << "buildLocalCellToEntityMaps" << std::endl;
@@ -59,7 +65,7 @@ class ParallelMesh : public Mesh {
 
   constexpr index_t nLocEntity(std::size_t dim) const {
     // TODO: test this works as intended
-    return static_cast<const Mesh *>(this)->nEntity(dim);
+    return static_cast<const Mesh*>(this)->nEntity(dim);
   }
 
   constexpr index_t nEntity(std::size_t dim) const {
@@ -69,15 +75,23 @@ class ParallelMesh : public Mesh {
 
   constexpr static inline bool parallel() { return true; }
 
+  constexpr const auto& localToGlobal(std::size_t d) const {
+    return m_local_numbering[d];
+  }
+  constexpr const auto& globalToLocal(std::size_t d) const {
+    return m_global_numbering[d];
+  }
+  const index_t numOwnCells() const { return m_own_cell_size; }
+
  protected:
-  std::vector<idx_t> partitionWithParmetis();
-  void buildGhostCells(std::vector<idx_t> &part);
+  std::vector<::idx_t> partitionWithParmetis();
+  void buildGhostCells(std::vector<index_t>& part);
   void buildLocalCellToEntityMaps();
   void buildLocalRenumbering();
   void buildLocalEntityToCellMaps();
   std::unique_ptr<Mesh> m_rank0_mesh;
 
-  // global number of vertices, edges, faces, cells 
+  // global number of vertices, edges, faces, cells
   // TODO: fill this
   std::array<index_t, Mesh::self_dim + 1> m_global_entity_size;
 
@@ -92,26 +106,26 @@ class ParallelMesh : public Mesh {
   // they are the last ones in the local numbering
   index_t m_ghost_cell_size;
   // number of edge cuts ParMetis makes
-  index_t m_edgecut;
+  ::idx_t m_edgecut;
 
   // global mesh patitioning, only rank 0 knows it
-  std::vector<std::vector<idx_t>> m_all_own_and_ghost_cell_id;
-  std::vector<idx_t> m_all_own_size;
-  std::vector<idx_t> m_all_ghost_size;
+  std::vector<std::vector<index_t>> m_all_own_and_ghost_cell_id;
+  std::vector<index_t> m_all_own_size;
+  std::vector<index_t> m_all_ghost_size;
 };
 
 template <typename Mesh>
-std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
+std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
   const auto rank = mpi::rank();
   const auto size = mpi::size();
   // how many vertices on each proc
-  std::vector<idx_t> vtxdist(size + 1);
+  std::vector<::idx_t> vtxdist(size + 1);
   // crs map in Metis format
-  std::vector<idx_t> xadj;
-  std::vector<idx_t> adjncy;
+  std::vector<::idx_t> xadj;
+  std::vector<::idx_t> adjncy;
 
   if (rank == 0) {
-    const auto &dual = m_rank0_mesh->getDualMap();
+    const auto& dual = m_rank0_mesh->getDualMap();
 
     // how many vertices on each proc
     vtxdist[0] = 0;
@@ -137,10 +151,10 @@ std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
     }
 
     // build local crs map for self
-    xadj.assign(dual.indices().begin(),
-                dual.indices().begin() + vtxdist[1] + 1);
-    adjncy.assign(dual.data().begin(),
-                  dual.data().begin() + dual.indices()[vtxdist[1]]);
+    xadj.assign(
+        dual.indices().begin(), dual.indices().begin() + vtxdist[1] + 1);
+    adjncy.assign(
+        dual.data().begin(), dual.data().begin() + dual.indices()[vtxdist[1]]);
   } else {
     mpi::recv(xadj, 0);
     adjncy.resize(mpi::recv<std::size_t>(0));
@@ -167,22 +181,22 @@ std::vector<idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
   std::cout << "Partition the graph;" << std::endl;
   // Partition the graph
   auto comm = MPI_COMM_WORLD;
-  ParMETIS_V3_PartKway(vtxdist.data(), xadj.data(), adjncy.data(), nullptr,
-                       nullptr, &wgtflag, &numflag, &ncon, &nparts,
-                       tpwgts.data(), &ubvec, options, &m_edgecut, part.data(),
-                       &comm);
+  ParMETIS_V3_PartKway(
+      vtxdist.data(), xadj.data(), adjncy.data(), nullptr, nullptr, &wgtflag,
+      &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &m_edgecut,
+      part.data(), &comm);
   return part;
 }
 
 template <typename Mesh>
-void ParallelMesh<Mesh>::buildGhostCells(std::vector<idx_t> &part) {
+void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
   const auto size = mpi::size();
   m_all_own_and_ghost_cell_id.resize(size);
   m_all_own_size.resize(size);
   m_all_ghost_size.resize(size);
   // send partitions to root and compute ghost
-  const auto &dual = m_rank0_mesh->getDualMap();
-  std::vector<idx_t> all_parts;
+  const auto& dual = m_rank0_mesh->getDualMap();
+  std::vector<index_t> all_parts;
 
   // reconstruct partitioning and build ghost cells
   if (mpi::root()) {
@@ -238,9 +252,9 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<idx_t> &part) {
   } else {
     mpi::send(part, 0);
     static_assert(
-        std::is_same_v<idx_t, std::decay_t<decltype(m_all_ghost_size[0])>>);
-    m_own_cell_size = mpi::recv<idx_t>(0);
-    m_ghost_cell_size = mpi::recv<idx_t>(0);
+        std::is_same_v<index_t, std::decay_t<decltype(m_all_ghost_size[0])>>);
+    m_own_cell_size = mpi::recv<index_t>(0);
+    m_ghost_cell_size = mpi::recv<index_t>(0);
     mpi::recv(m_local_numbering[self_dim], 0);
   }
 }
@@ -256,13 +270,15 @@ void ParallelMesh<Mesh>::buildLocalCellToEntityMaps() {
       mpi::send(
           m_rank0_mesh->getCellToVtxMap().slice(m_all_own_and_ghost_cell_id[i]),
           i);
-      mpi::send(m_rank0_mesh->getCellToFacetMap().slice(
-                    m_all_own_and_ghost_cell_id[i]),
-                i);
+      mpi::send(
+          m_rank0_mesh->getCellToFacetMap().slice(
+              m_all_own_and_ghost_cell_id[i]),
+          i);
       if constexpr (self_dim == 3) {
-        mpi::send(m_rank0_mesh->getCellToEdgeMap().slice(
-                      m_all_own_and_ghost_cell_id[i]),
-                  i);
+        mpi::send(
+            m_rank0_mesh->getCellToEdgeMap().slice(
+                m_all_own_and_ghost_cell_id[i]),
+            i);
       }
     }
     // build for self
@@ -289,9 +305,9 @@ void ParallelMesh<Mesh>::buildLocalCellToEntityMaps() {
 template <typename Mesh>
 void ParallelMesh<Mesh>::buildLocalRenumbering() {
   // build local to global as set
-  std::set<index_t> vtx_idxs;
-  std::set<index_t> facet_idxs;
-  std::set<index_t> edge_idxs;
+  boost::unordered_flat_set<index_t> vtx_idxs;
+  boost::unordered_flat_set<index_t> facet_idxs;
+  boost::unordered_flat_set<index_t> edge_idxs;
 
   for (std::size_t cell_id = 0; cell_id < m_local_numbering[self_dim].size();
        ++cell_id) {
@@ -316,7 +332,7 @@ void ParallelMesh<Mesh>::buildLocalRenumbering() {
 
   // build global to local
   for (std::size_t d = 0; d < self_dim + 1; ++d) {
-    const auto &local_map = m_local_numbering[d];
+    const auto& local_map = m_local_numbering[d];
     for (std::size_t i = 0; i < local_map.size(); ++i) {
       m_global_numbering[d][local_map[i]] = i;
     }
@@ -336,18 +352,20 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
       }
 
       // build and send vtxs and local maps (F2C F2V V2C [E2C])
-      mpi::send(vutils::slice(m_rank0_mesh->getVertexes(), local_numbering[0]),
-                i);
-      mpi::send(vutils::slice(m_rank0_mesh->getFacetToCellMap(),
-                              local_numbering[self_dim - 1]),
-                i);
+      mpi::send(
+          vutils::slice(m_rank0_mesh->getVertexes(), local_numbering[0]), i);
+      mpi::send(
+          vutils::slice(
+              m_rank0_mesh->getFacetToCellMap(), local_numbering[self_dim - 1]),
+          i);
       mpi::send(
           m_rank0_mesh->getFacetToVtxMap().slice(local_numbering[self_dim - 1]),
           i);
       mpi::send(m_rank0_mesh->getVtxToCellMap().slice(local_numbering[0]), i);
       if constexpr (self_dim == 3) {
         mpi::send(
-            m_rank0_mesh->getEdgeToCell().slice(local_numbering[self_dim - 2]),
+            m_rank0_mesh->getEdgeToCellMap().slice(
+                local_numbering[self_dim - 2]),
             i);
       }
 
@@ -361,8 +379,8 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
       this->getVtxToCellMap() =
           m_rank0_mesh->getVtxToCellMap().slice(local_numbering[0]);
       if constexpr (self_dim == 3) {
-        this->getEdgeToCell() =
-            m_rank0_mesh->getEdgeToCell().slice(local_numbering[self_dim - 2]);
+        this->getEdgeToCellMap() = m_rank0_mesh->getEdgeToCellMap().slice(
+            local_numbering[self_dim - 2]);
       }
     }
   } else {
@@ -376,7 +394,7 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
     mpi::recv(this->getFacetToVtxMap(), 0);
     mpi::recv(this->getVtxToCellMap(), 0);
     if constexpr (self_dim == 3) {
-      mpi::recv(this->getEdgeToCell(), 0);
+      mpi::recv(this->getEdgeToCellMap(), 0);
     }
   }
 }

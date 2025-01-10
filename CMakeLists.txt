@@ -52,12 +52,12 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
-
+# Find ParMETIS
 find_package(ParMETIS)
 if(NOT ${ParMETIS_FOUND})
   message(FATAL_ERROR "ParMETIS_FOUND is ${ParMETIS_FOUND}")
 endif()
-
+# Find PETSc
 find_package(PETSc)
 if(NOT ${PETSC_FOUND})
   message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
@@ -122,13 +122,13 @@ find_package(
              mpi
              octree)
 
-# Boost
+# Find Boost
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
 find_package(Boost 1.83.0)
 
-# vulpes
+# Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME}
@@ -138,19 +138,29 @@ target_include_directories(
          ${VTK_INCLUDE_DIRS}
          ${TRIANGLE_INCLUDE_DIRS}
          ${TETGEN_INCLUDE_DIRS}
+         ${PETSC_INCLUDES}
+         ${ParMETIS_INCLUDE_DIRS}
          ${Boost_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
-                      ${VTK_LIBRARIES})
+                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
 
-# compile flags
+# Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
+if(DEFINED Coverage AND Coverage)
+  message("Adding coverage flags")
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs
+                                                       -ftest-coverage)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage)
+endif()
+if(DEFINED Asan AND Asan)
+  message("Adding Asan memory check")
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
+endif()
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  target_compile_options(
-    ${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs -ftest-coverage
-                                  -fsanitize=address -g)
-  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage
-                      -fsanitize=address -g)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
 endif()
 
 if(CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -173,7 +183,7 @@ endif()
 target_include_directories(
   ${CMAKE_TESTS_TARGET}
   PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
-         ${PETSC_INCLUDES} ${Boost_INCLUDE_DIRS})
+         ${PETSC_INCLUDES} ${ParMETIS_INCLUDE_DIRS} ${Boost_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET}
   gtest
@@ -182,7 +192,8 @@ target_link_libraries(
   Eigen3::Eigen
   ${GMP_LIBRARIES}
   ${VTK_LIBRARIES}
-  ${PETSC_LIBRARIES})
+  ${PETSC_LIBRARIES}
+  ${ParMETIS_LIBRARIES})
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
 
@@ -194,8 +205,13 @@ add_executable(${CMAKE_TESTS_TARGET_MPI} ${VULPES_TEST_SOURCES_MPI})
 
 target_include_directories(
   ${CMAKE_TESTS_TARGET_MPI}
-  PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
-         ${GTEST_INCLUDE_DIRS} ${PETSC_INCLUDES} ${Boost_INCLUDE_DIRS})
+  PUBLIC ${CMAKE_SOURCE_DIR}
+         ${GMP_INCLUDE_DIRS}
+         ${VTK_INCLUDE_DIRS}
+         ${GTEST_INCLUDE_DIRS}
+         ${PETSC_INCLUDES}
+         ${ParMETIS_INCLUDE_DIRS}
+         ${Boost_INCLUDE_DIRS})
 target_link_libraries(
   ${CMAKE_TESTS_TARGET_MPI}
   ${GTEST_LIBRARIES}

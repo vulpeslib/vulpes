@@ -315,8 +315,8 @@ void DofHandler<MeshType>::distributeSubentityDofs(
             if constexpr (MeshType::parallel()) {
               // if the dof belongs to an entity that is on a ghost cell
               // than it is a shared dof
-              const auto local_cell_id = m_mesh.globalToLocal(Dim)[cell_id];
-              if ((local_cell_id >= m_mesh.num_owned_cells()) &&
+              const auto local_cell_id = m_mesh.globalToLocal(Dim).at(cell_id);
+              if ((local_cell_id >= m_mesh.numOwnCells()) &&
                   (m_shared_dofs.back() != dof_id)) {
                 m_shared_dofs.push_back(dof_id);
               }
@@ -394,7 +394,7 @@ void DofHandler<MeshType>::distributeDofs(
     for (const auto global_cell_id : dof_to_cell[dof_id]) {
       auto loc_cell_id = global_cell_id;
       if constexpr (MeshType::parallel()) {
-        loc_cell_id = m_mesh.globalToLocal(FeSpace::dim)[global_cell_id];
+        loc_cell_id = m_mesh.globalToLocal(FeSpace::dim).at(global_cell_id);
       }
       cell_to_dof[loc_cell_id].push_back(dof_id);
     }
@@ -455,7 +455,7 @@ void DofHandler<MeshType>::computeSparsityPattern() {
       if constexpr (FeSpace::dofsInteractionDistance()) {
         auto local_cell_id = global_cell_id;
         if constexpr (MeshType::parallel()) {
-          local_cell_id = m_mesh.globalToLocal(FeSpace::dim)[global_cell_id];
+          local_cell_id = m_mesh.globalToLocal(FeSpace::dim).at(global_cell_id);
         }
         for (index_t neigh_cell_id : m_mesh.getDualMap()[local_cell_id]) {
           updateBuffer(m_cell_to_dof[neigh_cell_id]);
@@ -526,7 +526,7 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     for (int p = 1; p < size; ++p) {
       const auto owned_dof_p = mpi::recv<std::size_t>(p);
       cum_dof_offset[p + 1] = cum_dof_offset[p] + owned_dof_p;
-      mpi::recv(shared_dof[p]);
+      mpi::recv(shared_dof[p], p);
     }
     cum_dof_offset[1] = m_owned_dofs.size();
   } else {

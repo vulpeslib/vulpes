@@ -24,10 +24,13 @@
 #include <parmetis.h>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/vvutils.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
 
 namespace vulpes {
 
@@ -81,10 +84,10 @@ TEST(Parmetis, Unconnected) {
 
   // Partition the graph
   auto comm = MPI_COMM_WORLD;
-  ParMETIS_V3_PartKway(vtxdist.data(), xadj.data(), adjncy.data(), nullptr,
-                       nullptr, &wgtflag, &numflag, &ncon, &nparts,
-                       tpwgts.data(), &ubvec, options, &edgecut, part.data(),
-                       &comm);
+  ParMETIS_V3_PartKway(
+      vtxdist.data(), xadj.data(), adjncy.data(), nullptr, nullptr, &wgtflag,
+      &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
+      part.data(), &comm);
 
   if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << edgecut << std::endl;
@@ -98,18 +101,45 @@ TEST(Parmetis, Unconnected) {
   }
 }
 
-TEST(Parmetis, Mesh) {
+TEST(Parmetis, Mesh2D) {
   using MeshType = geometry::Mesh2D<double, int32_t>;
   geometry::ParallelMesh<MeshType> parallel_mesh;
   std::unique_ptr<MeshType> mesh_ptr;
   std::cout << "generating mesh on rank 0" << std::endl;
   if (mpi::root()) {
-    mesh_ptr = std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
+    mesh_ptr =
+        std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
             {0, 0.}, {1., 2}, {10, 20}, true));
   }
   MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));
- 
+  std::cout << "finish building parallel mesh" << std::endl;
+
+  for (int order : {1, 2, 3}) {
+    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+    fe::FeSpaceLagrangeCP<2> fe_space(order);
+    dof_handler.distributeDofs(fe_space);
+  }
+
+  dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+  fe::FeSpaceModalLegendreDQ<2> fe_space(2);
+  dof_handler.distributeDofs(fe_space);
 }
+
+TEST(Parmetis, Mesh3D) {
+  using MeshType = geometry::Mesh3D<double, int32_t>;
+  geometry::ParallelMesh<MeshType> parallel_mesh;
+  std::unique_ptr<MeshType> mesh_ptr;
+  std::cout << "generating mesh on rank 0" << std::endl;
+  if (mpi::root()) {
+    mesh_ptr = std::make_unique<MeshType>(
+        geometry::mesh3d::rect_cuboid<double, int32_t>(
+            {0, 0., 0.}, {1., 2, 3}, {10, 20, 30}, false));
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::cout << "initFromRank0" << std::endl;
+  parallel_mesh.initFromRank0(std::move(mesh_ptr));
+}
+
 }  // namespace vulpes
