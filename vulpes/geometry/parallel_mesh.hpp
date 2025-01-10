@@ -45,6 +45,7 @@ class ParallelMesh : public Mesh {
 
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
+    buildGlobalEntitySize();
     std::cout << "partitionWithParmetis" << std::endl;
     std::vector<::idx_t> partition_parmetis = partitionWithParmetis();
     std::vector<index_t> partition;
@@ -89,6 +90,7 @@ class ParallelMesh : public Mesh {
   void buildLocalCellToEntityMaps();
   void buildLocalRenumbering();
   void buildLocalEntityToCellMaps();
+  void buildGlobalEntitySize();
   std::unique_ptr<Mesh> m_rank0_mesh;
 
   // global number of vertices, edges, faces, cells
@@ -397,6 +399,16 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
       mpi::recv(this->getEdgeToCellMap(), 0);
     }
   }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildGlobalEntitySize() {
+  if (mpi::root()) {
+    for (std::size_t d = 0; d < self_dim + 1; ++d) {
+      m_global_entity_size[d] = m_rank0_mesh->nEntity(d);
+    }
+  }
+  mpi::bcast(m_global_entity_size.data(), m_global_entity_size.size(), 0);
 }
 
 }  // namespace geometry

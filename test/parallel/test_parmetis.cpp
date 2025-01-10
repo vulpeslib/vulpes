@@ -24,13 +24,13 @@
 #include <parmetis.h>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/vvutils.hpp"
-#include "vulpes/dofs/dof_handler.hpp"
 
 namespace vulpes {
 

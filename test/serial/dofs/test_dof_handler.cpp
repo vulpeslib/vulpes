@@ -51,18 +51,18 @@ class DofHandler3DTypedTest : public testing::Test {
 };
 
 using DofHandler3DTypes = ::testing::Types<
-    //fe::FeSpaceLagrangeCP<3>,
-    //fe::FeSpaceLagrangeCQ<3>,
-    fe::FeSpaceModalLegendreDQ<3>
-    //fe::FeSpaceScaledMonomialsVEM<3>
+    fe::FeSpaceLagrangeCP<3>,
+    fe::FeSpaceLagrangeCQ<3>,
+    fe::FeSpaceModalLegendreDQ<3>,
+    fe::FeSpaceScaledMonomialsVEM<3>
     >;
 
 TYPED_TEST_SUITE(DofHandler3DTypedTest, DofHandler3DTypes);
 
 TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
   using FeSpaceType = typename TestFixture::DofHandler3DType;
-  for (std::size_t order = 1; order <= 5; order += 2) {
-    for (int64_t n_el = 4; n_el <= 16; n_el *= 4) {
+  for (std::size_t order = 1; order <= 3; order += 1) {
+    for (int64_t n_el = 4; n_el <= 8; n_el *= 2) {
       for (bool use_tetra_elems : {true, false}) {
         if (FeSpaceType::elemType() == fe::FeType::Simplex &&
             !use_tetra_elems) {
