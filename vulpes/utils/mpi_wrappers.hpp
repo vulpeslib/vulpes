@@ -253,7 +253,7 @@ void bcast(T* data, int count, int root,
 }
 
 template <typename T>
-void bcast(const T& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
+void bcast(T& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
   bcast(&data, 1, root, communicator);
 }
 

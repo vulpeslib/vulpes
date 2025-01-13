@@ -361,6 +361,25 @@ class CrsMap {
     return slice_map;
   }
 
+  void remove(const DataType& value_to_remove) {
+    if (m_indices.size() < 1) {
+      return;
+    }
+    size_t curr = 0;
+    size_t row_start = 0;
+    for (size_t row = 0; row < m_indices.size() - 1; ++row) {
+      size_t row_end = m_indices[row + 1];
+      for (size_t i = row_start; i < row_end; ++i) {
+        if (m_data[i] != value_to_remove) {
+          m_data[curr++] = m_data[i];
+        }
+      }
+      m_indices[row + 1] = curr;
+      row_start = row_end;
+    }
+    m_data.resize(curr);
+  }
+
   const auto& data() const { return m_data; }
   const auto& indices() const { return m_indices; }
   auto& data() { return m_data; }

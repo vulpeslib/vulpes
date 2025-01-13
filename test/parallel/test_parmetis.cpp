@@ -120,6 +120,8 @@ TEST(Parmetis, Mesh2D) {
     dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
     fe::FeSpaceLagrangeCP<2> fe_space(order);
     dof_handler.distributeDofs(fe_space);
+    std::cout << "deallocation done" << std::endl;
+    MPI_Barrier(MPI_COMM_WORLD);
   }
 
   dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
