@@ -37,11 +37,13 @@ namespace geometry {
 template <typename Mesh>
 class ParallelMesh : public Mesh {
  public:
-  ParallelMesh() : Mesh() {}
-
   using index_t = typename Mesh::index_t;
-  inline static constexpr auto self_dim = Mesh::self_dim;
+  using SetType = boost::unordered_flat_set<index_t>;
   using GlobalToLocalMap = boost::unordered_flat_map<index_t, index_t>;
+
+  inline static constexpr auto self_dim = Mesh::self_dim;
+
+  ParallelMesh() : Mesh() {}
 
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
@@ -203,7 +205,7 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
   const auto& dual = m_rank0_mesh->getDualMap();
   std::vector<index_t> all_parts;
 
-  // reconstruct partitioning and build ghost cells
+  // reconstruct partitioning and send dual map owning slice
   if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
@@ -224,51 +226,55 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     }
     m_own_cell_size = m_all_own_size[0];
 
-    // build ghost for others
+    // send dual map of owned cells
     for (int p = 1; p < size; ++p) {
-      for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
-        if (all_parts[cell_id] == p) {
-          for (const auto neigh_cell_id : dual[cell_id]) {
-            if (all_parts[neigh_cell_id] != p) {
-              m_all_own_and_ghost_cell_id[p].push_back(neigh_cell_id);
-            }
-          }
-        }
-      }
-      m_all_ghost_size[p] =
-          m_all_own_and_ghost_cell_id[p].size() - m_all_own_size[p];
-      mpi::send(m_all_own_size[p], p);
-      mpi::send(m_all_ghost_size[p], p);
       mpi::send(m_all_own_and_ghost_cell_id[p], p);
+      mpi::send(dual.slice(m_all_own_and_ghost_cell_id[p]), p);
     }
-
-    // build ghost for self
-    for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
-      if (all_parts[cell_id] == 0) {
-        for (const auto neigh_cell_id : dual[cell_id]) {
-          if (all_parts[neigh_cell_id] != 0) {
-            m_all_own_and_ghost_cell_id[0].push_back(neigh_cell_id);
-          }
-        }
-      }
-    }
-    m_local_numbering[self_dim] = m_all_own_and_ghost_cell_id[0];
-    m_ghost_cell_size = m_local_numbering[self_dim].size() - m_own_cell_size;
-    m_all_ghost_size[0] = m_ghost_cell_size;
-
-    for (int p = 0; p < size; ++p) {
-      std::cout << "rank" << p << std::endl;
-      std::cout << "ghost size" << m_all_ghost_size[p] << std::endl;
-      std::cout << "own size" << m_all_own_size[p] << std::endl;
-      std::cout << m_all_own_and_ghost_cell_id[p] << std::endl;
-    }
+    this->getDualMap() = dual.slice(m_all_own_and_ghost_cell_id[0]);
   } else {
     mpi::send(part, 0);
-    static_assert(
-        std::is_same_v<index_t, std::decay_t<decltype(m_all_ghost_size[0])>>);
-    m_own_cell_size = mpi::recv<index_t>(0);
-    m_ghost_cell_size = mpi::recv<index_t>(0);
     mpi::recv(m_local_numbering[self_dim], 0);
+    mpi::recv(this->getDualMap(), 0);
+  }
+
+  // build ghost cells
+  SetType ghost_cell_set(size);
+  for (index_t loc_cid = 0; loc_cid < this->getDualMap().size(); ++loc_cid) {
+    for (auto glob_neigh_id : this->getDualMap()[loc_cid]) {
+      auto it = std::lower_bound(
+          m_local_numbering[self_dim].begin(),
+          m_local_numbering[self_dim].end(), glob_neigh_id);
+      if ((it == m_local_numbering[self_dim].end()) || (*it != glob_neigh_id)) {
+        ghost_cell_set.insert(glob_neigh_id);
+      }
+    }
+  }
+  m_own_cell_size = m_local_numbering[self_dim].size();
+  m_ghost_cell_size = ghost_cell_set.size();
+  m_local_numbering[self_dim].insert(
+      m_local_numbering[self_dim].end(), ghost_cell_set.begin(),
+      ghost_cell_set.end());
+
+  // collect ghost cells in root
+  if (mpi::root()) {
+    // recive ghost from procs
+    m_all_own_and_ghost_cell_id[0] = m_local_numbering[self_dim];
+    m_all_ghost_size[0] =
+        m_all_own_and_ghost_cell_id[0].size() - m_all_own_size[0];
+    for (int p = 1; p < size; ++p) {
+      m_all_ghost_size[p] = mpi::recv<index_t>(p);
+      m_all_own_and_ghost_cell_id[p].resize(
+          m_all_own_and_ghost_cell_id[p].size() + m_all_ghost_size[p]);
+      mpi::recv(
+          &m_all_own_and_ghost_cell_id[p][m_all_own_size[p]],
+          m_all_ghost_size[p], p);
+    }
+  } else {
+    mpi::send(m_ghost_cell_size, 0);
+    mpi::send(
+        &m_local_numbering[self_dim][m_own_cell_size], m_ghost_cell_size, 0,
+        MPI_COMM_WORLD);
   }
 }
 
@@ -334,9 +340,9 @@ void ParallelMesh<Mesh>::buildLocalCellToEntityMaps() {
 template <typename Mesh>
 void ParallelMesh<Mesh>::buildLocalRenumbering() {
   // build local to global as set
-  boost::unordered_flat_set<index_t> vtx_idxs;
-  boost::unordered_flat_set<index_t> facet_idxs;
-  boost::unordered_flat_set<index_t> edge_idxs;
+  SetType vtx_idxs;
+  SetType facet_idxs;
+  SetType edge_idxs;
 
   const auto n_owned_and_ghost = m_local_numbering[self_dim].size();
   for (std::size_t cell_id = 0; cell_id < n_owned_and_ghost; ++cell_id) {
@@ -459,7 +465,6 @@ void ParallelMesh<Mesh>::removeNotOwnedFromLocalEntityToCellMaps() {
     }
   }
   // V2C
-  MPI_Barrier(MPI_COMM_WORLD);
   for (auto& glob_cell_id : this->getVtxToCellMap().data()) {
     if (!owned_table[glob_cell_id]) {
       glob_cell_id = -1;

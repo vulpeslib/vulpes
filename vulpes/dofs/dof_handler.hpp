@@ -362,27 +362,22 @@ void DofHandler<MeshType>::distributeDofs(
   computeNumDofs(fe_space);
   std::cout << "DONE compute total number of DoFs" << std::endl;
   dof_to_cell.resize(m_loc_cum_ndof_per_entity[FeSpace::dim + 1]);
-  MPI_Barrier(MPI_COMM_WORLD);
   // distribute DoFs
   Profiler::start("entity-loop");
   std::cout << "distributeSubentityDofs<0>" << std::endl;
   distributeSubentityDofs<0>(fe_space, dof_to_cell);
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "distributeSubentityDofs<1>" << std::endl;
   if constexpr (FeSpace::dim > 0) {
     distributeSubentityDofs<1>(fe_space, dof_to_cell);
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "distributeSubentityDofs<2>" << std::endl;
   if constexpr (FeSpace::dim > 1) {
     distributeSubentityDofs<2>(fe_space, dof_to_cell);
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "distributeSubentityDofs<3>" << std::endl;
   if constexpr (FeSpace::dim > 2) {
     distributeSubentityDofs<3>(fe_space, dof_to_cell);
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   Profiler::stop("entity-loop");
 
   std::cout << "compute global_shared_dofs" << std::endl;
@@ -396,11 +391,10 @@ void DofHandler<MeshType>::distributeDofs(
     // when computing the global renumbering
     std::sort(m_global_shared_dofs.begin(), m_global_shared_dofs.end());
     for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
-      m_shared_dofs[i] = m_global_to_local_dof[m_global_shared_dofs[i]];
+      m_shared_dofs[i] = m_global_to_local_dof.at(m_global_shared_dofs[i]);
     }
   }
 
-  MPI_Barrier(MPI_COMM_WORLD);
   // invert the dof_to_cell map
   std::cout << "inversion loop" << std::endl;
   Profiler::start("inversion-loop");
@@ -421,31 +415,46 @@ void DofHandler<MeshType>::distributeDofs(
     }
   }
   Profiler::stop("inversion-loop");
-  MPI_Barrier(MPI_COMM_WORLD);
 
   std::cout << "compress" << std::endl;
   Profiler::start("compress");
   m_dof_to_cell = dof_to_cell.template compress<index_t>();
   m_cell_to_dof = cell_to_dof.template compress<index_t>();
   Profiler::stop("compress");
-  MPI_Barrier(MPI_COMM_WORLD);
 
   std::cout << "computeSparsityPattern" << std::endl;
-  // if (mpi::rank() == 1) {
-  //   std::this_thread::sleep_for(std::chrono::milliseconds(10000));
-  // }
   Profiler::start("sparsity-pattern");
   computeSparsityPattern<FeSpace>();
   Profiler::stop("sparsity-pattern");
-  MPI_Barrier(MPI_COMM_WORLD);
   const auto stats = calculateStatistics(m_nnz);
   std::cout << stats << std::endl;
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "renumberMpiSubdomainWise" << std::endl;
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
+  for (int p = 0; p < mpi::size(); ++p) {
+    if (mpi::rank() == p) {
+      std::cout << "CrsMap: " << m_sparsity_pattern.size() << std::endl;
+      for (int i = 0; i < m_sparsity_pattern.size(); ++i) {
+        std::cout << p << "Row " << i << " " << m_local_to_global_dof[i]
+                  << ": ";
+        for (auto e : m_sparsity_pattern[i]) {
+          std::cout << e << ", ";
+        }
+        std::cout << std::endl;
+      }
+    }
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::cout << std::endl;
   if constexpr (MeshType::parallel()) {
     renumberMpiSubdomainWise();
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "done everything" << std::endl;
 }
 
@@ -571,7 +580,6 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     mpi::send(m_owned_dofs.size(), 0);
     mpi::send(m_global_shared_dofs, 0);
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   // root renumbers the shared dofs and sends them
   std::vector<index_t> shared_renumbering;
   m_dof_offset = 0;
@@ -608,9 +616,9 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
       unq_shared_dof_0p.resize(0);
     }
     // renumber according to offset in sequence for self
-    m_old_to_new_numbering.resize(m_owned_dofs.size());
+    m_old_to_new_numbering.resize(m_local_to_global_dof.size());
     for (std::size_t i = 0; i < m_owned_dofs.size(); ++i) {
-      m_old_to_new_numbering[m_new_to_old_numbering[m_owned_dofs[i]]] = i;
+      m_old_to_new_numbering[m_global_to_local_dof.at(m_owned_dofs[i])] = i;
     }
     // find the enumeration for each proc
     for (int p = 1; p < size; ++p) {
@@ -630,29 +638,25 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
   } else {
     m_dof_offset = mpi::recv<std::size_t>(0);
     // renumber according to offset in sequence
-    m_old_to_new_numbering.resize(m_owned_dofs.size());
+    m_old_to_new_numbering.resize(m_local_to_global_dof.size());
     for (std::size_t i = 0; i < m_owned_dofs.size(); ++i) {
-      m_old_to_new_numbering[m_new_to_old_numbering[m_owned_dofs[i]]] =
+      m_old_to_new_numbering[m_global_to_local_dof.at(m_owned_dofs[i])] =
           i + m_dof_offset;
     }
     mpi::recv(shared_renumbering, 0);
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "renumberMpiSubdomainWise::pt3" << std::endl;
   // apply the shared dof renumbering
   assert(shared_renumbering.size() == m_shared_dofs.size());
   for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
     m_old_to_new_numbering[m_shared_dofs[i]] = shared_renumbering[i];
   }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "renumberMpiSubdomainWise::pt4" << std::endl;
-  m_new_to_old_numbering.clear();
   // invert mapping
   for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
     m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
   }
   std::cout << "rank" << mpi::rank() << std::endl;
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "renumberMpiSubdomainWise::pt5 " << m_old_to_new_numbering.size()
             << std::endl;
   // apply renumbering to sparsity pattern

@@ -137,11 +137,37 @@ TEST(Parmetis, Mesh3D) {
   if (mpi::root()) {
     mesh_ptr = std::make_unique<MeshType>(
         geometry::mesh3d::rect_cuboid<double, int32_t>(
-            {0, 0., 0.}, {1., 2, 3}, {10, 20, 30}, false));
+            {0, 0., 0.}, {1., 2, 3}, {5, 6, 7}, false));
   }
   MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));
+
+  for (int order : {1, 2, 3}) {
+    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+    fe::FeSpaceLagrangeCP<3> fe_space(order);
+    dof_handler.distributeDofs(fe_space);
+    std::cout << "deallocation done" << std::endl;
+
+    for (int p = 0; p < mpi::size(); ++p) {
+      if (mpi::rank() == p) {
+        std::cout << dof_handler.getSparsityPattern() << std::endl;
+      }
+      MPI_Barrier(MPI_COMM_WORLD);
+    }
+  }
+
+  {
+    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+    fe::FeSpaceModalLegendreDQ<3> fe_space(2);
+    dof_handler.distributeDofs(fe_space);
+    for (int p = 0; p < mpi::size(); ++p) {
+      if (mpi::rank() == p) {
+        std::cout << dof_handler.getSparsityPattern() << std::endl;
+      }
+      MPI_Barrier(MPI_COMM_WORLD);
+    }
+  }
 }
 
 }  // namespace vulpes
