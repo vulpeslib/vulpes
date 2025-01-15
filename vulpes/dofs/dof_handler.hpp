@@ -443,11 +443,6 @@ void DofHandler<MeshType>::distributeDofs(
     boost::unordered_flat_set<index_t> owned_cells_dof(
         data.begin(), data.begin() + max_dof_idx);
     m_owned_cells_dofs.assign(owned_cells_dof.begin(), owned_cells_dof.end());
-
-    auto tmp = m_owned_cells_dofs;
-    for (auto& e : tmp) {
-      e = m_mesh.localToGlobal(MeshType::self_dim)[e];
-    }
     {
       MPI_Barrier(MPI_COMM_WORLD);
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -456,7 +451,6 @@ void DofHandler<MeshType>::distributeDofs(
         if (mpi::rank() == p) {
           std::cout << "m_owned_cells_dofs\n"
                     << m_owned_cells_dofs << std::endl;
-          std::cout << tmp << std::endl;
         }
         MPI_Barrier(MPI_COMM_WORLD);
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -482,7 +476,7 @@ void DofHandler<MeshType>::distributeDofs(
       MPI_Barrier(MPI_COMM_WORLD);
       for (int p = 0; p < mpi::size(); ++p) {
         if (mpi::rank() == p) {
-          std::cout << "CrsMap: " << m_sparsity_pattern.size() << std::endl;
+          std::cout << "CrsMap: " << m_owned_cells_dofs.size() << std::endl;
           for (int i : m_owned_cells_dofs) {
             std::cout << p << "Row " << i << " " << m_local_to_global_dof[i]
                       << ": ";
@@ -502,7 +496,7 @@ void DofHandler<MeshType>::distributeDofs(
     }
   }
   if constexpr (MeshType::parallel()) {
-    if (true) {
+    if (false) {
       MPI_Barrier(MPI_COMM_WORLD);
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
       MPI_Barrier(MPI_COMM_WORLD);
@@ -528,7 +522,7 @@ void DofHandler<MeshType>::distributeDofs(
     }
   }
   if constexpr (MeshType::parallel()) {
-    if (true) {
+    if (false) {
       MPI_Barrier(MPI_COMM_WORLD);
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
       MPI_Barrier(MPI_COMM_WORLD);

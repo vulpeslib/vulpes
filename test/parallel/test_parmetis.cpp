@@ -109,40 +109,11 @@ TEST(Parmetis, Mesh2D) {
   if (mpi::root()) {
     mesh_ptr =
         std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
-            {0, 0.}, {2., 3}, {2, 3}, true));
+            {0, 0.}, {2., 3}, {20, 30}, true));
   }
-  MPI_Barrier(MPI_COMM_WORLD);
-  if (mpi::root()) {
-    std::cout << "rank0 vtx to cell" << std::endl;
-    std::cout << mesh_ptr->getVtxToCellMap() << std::endl;
-    std::cout << "rank0 cell to vtx" << std::endl;
-    std::cout << mesh_ptr->getCellToVtxMap() << std::endl;
-
-    std::cout << "rank0 vtx" << std::endl;
-    for (const auto& v : mesh_ptr->getVertexes()) {
-      std::cout << v.transpose() << std::endl;
-    }
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));
   std::cout << "finish building parallel mesh" << std::endl;
-
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
-  for (int p = 0; p < mpi::size(); ++p) {
-    if (mpi::rank() == p) {
-      std::cout << "vtx to cell" << std::endl;
-      std::cout << parallel_mesh.getVtxToCellMap() << std::endl;
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
 
   for (int order : {1, 2, 3}) {
     dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
@@ -170,6 +141,22 @@ TEST(Parmetis, Mesh2D) {
   dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
   fe::FeSpaceModalLegendreDQ<2> fe_space(2);
   dof_handler.distributeDofs(fe_space);
+
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
+  if (mpi::root()) {
+    std::cout << "serial dof handler" << std::endl;
+    dofs::DofHandler<MeshType> serial_dof_handler(parallel_mesh.getRank0Mesh());
+    serial_dof_handler.distributeDofs(fe_space);
+    std::cout << "sparsity" << std::endl;
+    std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
+  } else {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
 }
 
 TEST(Parmetis, Mesh3D) {
@@ -180,7 +167,7 @@ TEST(Parmetis, Mesh3D) {
   if (mpi::root()) {
     mesh_ptr = std::make_unique<MeshType>(
         geometry::mesh3d::rect_cuboid<double, int32_t>(
-            {0, 0., 0.}, {1., 2, 3}, {1, 2, 3}, false));
+            {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, false));
   }
   MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "initFromRank0" << std::endl;
@@ -192,24 +179,45 @@ TEST(Parmetis, Mesh3D) {
     dof_handler.distributeDofs(fe_space);
     std::cout << "deallocation done" << std::endl;
 
-    for (int p = 0; p < mpi::size(); ++p) {
-      if (mpi::rank() == p) {
-        std::cout << dof_handler.getSparsityPattern() << std::endl;
-      }
-      MPI_Barrier(MPI_COMM_WORLD);
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
+    if (mpi::root()) {
+      std::cout << "serial dof handler" << std::endl;
+      dofs::DofHandler<MeshType> serial_dof_handler(
+          parallel_mesh.getRank0Mesh());
+      serial_dof_handler.distributeDofs(fe_space);
+      std::cout << "sparsity" << std::endl;
+      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
   }
 
   {
     dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
     fe::FeSpaceModalLegendreDQ<3> fe_space(2);
     dof_handler.distributeDofs(fe_space);
-    for (int p = 0; p < mpi::size(); ++p) {
-      if (mpi::rank() == p) {
-        std::cout << dof_handler.getSparsityPattern() << std::endl;
-      }
-      MPI_Barrier(MPI_COMM_WORLD);
+
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
+    if (mpi::root()) {
+      std::cout << "serial dof handler" << std::endl;
+      dofs::DofHandler<MeshType> serial_dof_handler(
+          parallel_mesh.getRank0Mesh());
+      serial_dof_handler.distributeDofs(fe_space);
+      std::cout << "sparsity" << std::endl;
+      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
+    } else {
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
   }
 }
 

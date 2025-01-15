@@ -414,21 +414,21 @@ void ParallelMesh<Mesh>::buildWeakDual() {
   }
   m_weak_dual = weak_dual_uncompressed.template compress<index_t>();
   ////////////////////////
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
-  for (int p = 0; p < mpi::size(); ++p) {
-    if (mpi::rank() == p) {
-      std::cout << "m_weak_dual" << std::endl;
-      std::cout << m_weak_dual << std::endl;
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
+  // MPI_Barrier(MPI_COMM_WORLD);
+  // std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // MPI_Barrier(MPI_COMM_WORLD);
+  // for (int p = 0; p < mpi::size(); ++p) {
+  //   if (mpi::rank() == p) {
+  //     std::cout << "m_weak_dual" << std::endl;
+  //     std::cout << m_weak_dual << std::endl;
+  //   }
+  //   MPI_Barrier(MPI_COMM_WORLD);
+  //   std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  //   MPI_Barrier(MPI_COMM_WORLD);
+  // }
+  // MPI_Barrier(MPI_COMM_WORLD);
+  // std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  // MPI_Barrier(MPI_COMM_WORLD);
 }
 
 template <typename Mesh>
