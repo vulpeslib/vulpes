@@ -47,6 +47,10 @@ class ParallelMesh : public Mesh {
 
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
+    if (mpi::root()) {
+      m_num_global_cells = m_rank0_mesh->nEntity(self_dim);
+    }
+    mpi::bcast(m_num_global_cells, 0);
     buildGlobalEntitySize();
     std::cout << "partitionWithParmetis" << std::endl;
     std::vector<::idx_t> partition_parmetis = partitionWithParmetis();
@@ -67,8 +71,11 @@ class ParallelMesh : public Mesh {
   }
 
   constexpr index_t nLocEntity(std::size_t dim) const {
-    // TODO: test this works as intended
-    return static_cast<const Mesh*>(this)->nEntity(dim);
+    return m_own_enty_size[dim];
+  }
+
+  constexpr index_t nGhostEntity(std::size_t dim) const {
+    return m_ghost_enty_size[dim];
   }
 
   constexpr index_t nEntity(std::size_t dim) const {
@@ -84,7 +91,8 @@ class ParallelMesh : public Mesh {
   constexpr const auto& globalToLocal(std::size_t d) const {
     return m_global_numbering[d];
   }
-  const index_t numOwnCells() const { return m_own_cell_size; }
+
+  const auto& getRank0Mesh() const { return *m_rank0_mesh; }
 
  protected:
   std::vector<::idx_t> partitionWithParmetis();
@@ -92,12 +100,15 @@ class ParallelMesh : public Mesh {
   void buildLocalCellToEntityMaps();
   void buildLocalRenumbering();
   void buildLocalEntityToCellMaps();
-  void removeNotOwnedFromLocalEntityToCellMaps();
   void buildGlobalEntitySize();
+  void buildWeakDual();
+  void removeNotOwnedFromLocalEntityToCellMaps();
   std::unique_ptr<Mesh> m_rank0_mesh;
 
+  // cell to cell mapping of cells that share at least a vertex
+  datastructure::CrsMap<index_t, index_t> m_weak_dual;
+
   // global number of vertices, edges, faces, cells
-  // TODO: fill this
   std::array<index_t, Mesh::self_dim + 1> m_global_entity_size;
 
   // local to global numbering
@@ -105,11 +116,12 @@ class ParallelMesh : public Mesh {
   // global to local numbering
   std::array<GlobalToLocalMap, Mesh::self_dim + 1> m_global_numbering;
 
-  // number of cell owned by this process
-  index_t m_own_cell_size;
-  // number of ghost cells owned by this process
+  // number of [vtxs, edge, facet, cell] owned by this process
+  std::array<index_t, Mesh::self_dim + 1> m_own_enty_size = {0};
+  // number of ghost [vtxs, edge, facet, cell] owned by this process
   // they are the last ones in the local numbering
-  index_t m_ghost_cell_size;
+  std::array<index_t, Mesh::self_dim + 1> m_ghost_enty_size = {0};
+
   // number of edge cuts ParMetis makes
   ::idx_t m_edgecut;
   //
@@ -224,13 +236,13 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     for (int p = 0; p < size; ++p) {
       m_all_own_size[p] = m_all_own_and_ghost_cell_id[p].size();
     }
-    m_own_cell_size = m_all_own_size[0];
 
     // send dual map of owned cells
     for (int p = 1; p < size; ++p) {
       mpi::send(m_all_own_and_ghost_cell_id[p], p);
       mpi::send(dual.slice(m_all_own_and_ghost_cell_id[p]), p);
     }
+    m_local_numbering[self_dim] = m_all_own_and_ghost_cell_id[0];
     this->getDualMap() = dual.slice(m_all_own_and_ghost_cell_id[0]);
   } else {
     mpi::send(part, 0);
@@ -238,10 +250,15 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     mpi::recv(this->getDualMap(), 0);
   }
 
+  // In the ghost cells we want also the weakly connected cells
+  // that is the cells that share also only a vertex
+  // Indeed, we need this information to compute the sparsity pattern
+  buildWeakDual();
+
   // build ghost cells
   SetType ghost_cell_set(size);
-  for (index_t loc_cid = 0; loc_cid < this->getDualMap().size(); ++loc_cid) {
-    for (auto glob_neigh_id : this->getDualMap()[loc_cid]) {
+  for (index_t loc_cid = 0; loc_cid < m_weak_dual.size(); ++loc_cid) {
+    for (auto glob_neigh_id : m_weak_dual[loc_cid]) {
       auto it = std::lower_bound(
           m_local_numbering[self_dim].begin(),
           m_local_numbering[self_dim].end(), glob_neigh_id);
@@ -250,8 +267,8 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
       }
     }
   }
-  m_own_cell_size = m_local_numbering[self_dim].size();
-  m_ghost_cell_size = ghost_cell_set.size();
+  m_own_enty_size[self_dim] = m_local_numbering[self_dim].size();
+  m_ghost_enty_size[self_dim] = ghost_cell_set.size();
   m_local_numbering[self_dim].insert(
       m_local_numbering[self_dim].end(), ghost_cell_set.begin(),
       ghost_cell_set.end());
@@ -271,11 +288,34 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
           m_all_ghost_size[p], p);
     }
   } else {
-    mpi::send(m_ghost_cell_size, 0);
+    mpi::send(m_ghost_enty_size[self_dim], 0);
     mpi::send(
-        &m_local_numbering[self_dim][m_own_cell_size], m_ghost_cell_size, 0,
-        MPI_COMM_WORLD);
+        &m_local_numbering[self_dim][m_own_enty_size[self_dim]],
+        m_ghost_enty_size[self_dim], 0, MPI_COMM_WORLD);
   }
+
+  if (mpi::root()) {
+    std::cout << "ghost cells as seen by 0" << std::endl;
+    for (const auto& g : m_all_own_and_ghost_cell_id) {
+      std::cout << g << std::endl;
+    }
+  }
+  ////////////////////////
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
+  for (int p = 0; p < mpi::size(); ++p) {
+    if (mpi::rank() == p) {
+      std::cout << "m_local_numbering" << std::endl;
+      std::cout << m_local_numbering[self_dim] << std::endl;
+    }
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
 }
 
 template <typename Mesh>
@@ -317,24 +357,78 @@ void ParallelMesh<Mesh>::buildLocalCellToEntityMaps() {
       mpi::recv(this->getCellToEdgeMap(), 0);
     }
   }
-  // Remove from dual map connection to cells that do not belong to the proc
-  // or are ghost cells
-  // The first `m_own_cell_size` are safe, since they point at most to ghost
-  // cells, we need to check only to the last `m_ghost_cell_size`
-  std::vector<bool> owned_table(m_num_global_cells, false);
-  for (const auto global_cell_id : m_local_numbering[self_dim]) {
-    owned_table[global_cell_id] = true;
-  }
-  assert(this->getDualMap().size() == m_ghost_cell_size + m_own_cell_size);
-  const auto n_cells = this->getDualMap().size();
-  for (index_t cell_id = m_own_cell_size; cell_id < n_cells; ++cell_id) {
-    for (auto& neigh_cell_id : this->getDualMap()[cell_id]) {
-      const index_t own_this_cell = owned_table[neigh_cell_id];
-      neigh_cell_id =
-          own_this_cell * neigh_cell_id + (1 - own_this_cell) * (-1);
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildWeakDual() {
+  const auto size = mpi::size();
+  // scatter the cell to vtx map
+  if (mpi::root()) {
+    for (int p = 0; p < size; ++p) {
+      const auto cell_to_vtx_loc =
+          m_rank0_mesh->getCellToVtxMap().slice(m_all_own_and_ghost_cell_id[p]);
+      if (p > 0) {
+        mpi::send(cell_to_vtx_loc, p);
+      } else {
+        this->getCellToVtxMap() = cell_to_vtx_loc;
+      }
     }
+  } else {
+    mpi::recv(this->getCellToVtxMap(), 0);
   }
-  this->getDualMap().remove(-1);
+  // find unique local vertices
+  const auto& vtx_loc = this->getCellToVtxMap().data();
+  SetType need_vtxs_set(vtx_loc.begin(), vtx_loc.end());
+  std::vector<index_t> need_vtxs(need_vtxs_set.begin(), need_vtxs_set.end());
+  // send to root the unique vertices and scatter the vtx to cell map
+  if (mpi::root()) {
+    std::vector<index_t> need_vtxs_tmp;
+    for (int p = 1; p < size; ++p) {
+      mpi::recv(need_vtxs_tmp, p);
+      mpi::send(m_rank0_mesh->getVtxToCellMap().slice(need_vtxs_tmp), p);
+    }
+    this->getVtxToCellMap() = m_rank0_mesh->getVtxToCellMap().slice(need_vtxs);
+  } else {
+    mpi::send(need_vtxs, 0);
+    mpi::recv(this->getVtxToCellMap(), 0);
+  }
+  // invert vtx mapping
+  boost::unordered_flat_map<index_t, index_t> vtx_glob_to_loc;
+  for (std::size_t i = 0; i < need_vtxs.size(); ++i) {
+    vtx_glob_to_loc[need_vtxs[i]] = i;
+  }
+  // compute weak dual
+  const auto n_loc_cell = this->getCellToVtxMap().size();
+  datastructure::CrsMapUncompressed<index_t, 32> weak_dual_uncompressed;
+  weak_dual_uncompressed.resize(n_loc_cell);
+  for (index_t loc_cell_id = 0; loc_cell_id < n_loc_cell; ++loc_cell_id) {
+    SetType weak_neigh;
+    for (auto glob_vtx_id : this->getCellToVtxMap()[loc_cell_id]) {
+      const auto loc_vtx_id = vtx_glob_to_loc[glob_vtx_id];
+      for (auto glob_neigh_cell : this->getVtxToCellMap()[loc_vtx_id]) {
+        weak_neigh.insert(glob_neigh_cell);
+      }
+    }
+    weak_dual_uncompressed[loc_cell_id].assign(
+        weak_neigh.begin(), weak_neigh.end());
+  }
+  m_weak_dual = weak_dual_uncompressed.template compress<index_t>();
+  ////////////////////////
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
+  for (int p = 0; p < mpi::size(); ++p) {
+    if (mpi::rank() == p) {
+      std::cout << "m_weak_dual" << std::endl;
+      std::cout << m_weak_dual << std::endl;
+    }
+    MPI_Barrier(MPI_COMM_WORLD);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  MPI_Barrier(MPI_COMM_WORLD);
 }
 
 template <typename Mesh>
@@ -344,8 +438,9 @@ void ParallelMesh<Mesh>::buildLocalRenumbering() {
   SetType facet_idxs;
   SetType edge_idxs;
 
-  const auto n_owned_and_ghost = m_local_numbering[self_dim].size();
-  for (std::size_t cell_id = 0; cell_id < n_owned_and_ghost; ++cell_id) {
+  // compute the owning part
+  const auto n_owned_cells = m_own_enty_size[self_dim];
+  for (index_t cell_id = 0; cell_id < n_owned_cells; ++cell_id) {
     for (const auto vtx_id : this->getCellToVtxMap()[cell_id]) {
       vtx_idxs.insert(vtx_id);
     }
@@ -364,8 +459,39 @@ void ParallelMesh<Mesh>::buildLocalRenumbering() {
   if constexpr (self_dim == 3) {
     m_local_numbering[self_dim - 2].assign(edge_idxs.begin(), edge_idxs.end());
   }
+  for (std::size_t d = 0; d < self_dim; ++d) {
+    m_own_enty_size[d] = m_local_numbering[d].size();
+  }
+  // compute the non-owning part
+  const auto n_ghost_cells = m_ghost_enty_size[self_dim];
+  const auto n_total_cells = n_ghost_cells + n_owned_cells;
+  for (index_t cell_id = n_owned_cells; cell_id < n_total_cells; ++cell_id) {
+    for (const auto vtx_id : this->getCellToVtxMap()[cell_id]) {
+      const auto [it, inserted] = vtx_idxs.insert(vtx_id);
+      if (inserted) {
+        m_local_numbering[0].push_back(vtx_id);
+      }
+    }
+    for (const auto facet_id : this->getCellToFacetMap()[cell_id]) {
+      const auto [it, inserted] = facet_idxs.insert(facet_id);
+      if (inserted) {
+        m_local_numbering[self_dim - 1].push_back(facet_id);
+      }
+    }
+    if constexpr (self_dim == 3) {
+      for (const auto edge_id : this->getCellToEdgeMap()[cell_id]) {
+        const auto [it, inserted] = edge_idxs.insert(edge_id);
+        if (inserted) {
+          m_local_numbering[self_dim - 2].push_back(edge_id);
+        }
+      }
+    }
+  }
+  for (std::size_t d = 0; d < self_dim; ++d) {
+    m_ghost_enty_size[d] = m_local_numbering[d].size() - m_own_enty_size[d];
+  }
 
-  // build global to local
+  // build global to local by inversion
   for (std::size_t d = 0; d < self_dim + 1; ++d) {
     const auto& local_map = m_local_numbering[d];
     for (std::size_t i = 0; i < local_map.size(); ++i) {
@@ -437,10 +563,6 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
 
 template <typename Mesh>
 void ParallelMesh<Mesh>::removeNotOwnedFromLocalEntityToCellMaps() {
-  if (mpi::root()) {
-    m_num_global_cells = m_rank0_mesh->nEntity(self_dim);
-  }
-  mpi::bcast(m_num_global_cells, 0);
   // in the maps we may have references to cells that do not belong to
   // the proc that owns that map.
   // `owned_table` has size of # of global cells, which scales badly
@@ -452,6 +574,16 @@ void ParallelMesh<Mesh>::removeNotOwnedFromLocalEntityToCellMaps() {
   for (const auto global_cell_id : m_local_numbering[self_dim]) {
     owned_table[global_cell_id] = true;
   }
+  // Dual
+  assert(
+      this->getDualMap().size() ==
+      m_ghost_enty_size[self_dim] + m_own_enty_size[self_dim]);
+  for (auto& glob_cell_id : this->getDualMap().data()) {
+    if (!owned_table[glob_cell_id]) {
+      glob_cell_id = -1;
+    }
+  }
+  this->getDualMap().remove(-1);
   // F2C
   const auto n_loc_faces = this->getFacetToCellMap().size();
   for (std::size_t loc_face_id = 0; loc_face_id < n_loc_faces; ++loc_face_id) {
