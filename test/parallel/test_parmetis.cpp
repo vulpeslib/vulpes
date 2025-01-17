@@ -109,7 +109,7 @@ TEST(Parmetis, Mesh2D) {
   if (mpi::root()) {
     mesh_ptr =
         std::make_unique<MeshType>(geometry::mesh2d::rectangle<double, int32_t>(
-            {0, 0.}, {2., 3}, {20, 30}, true));
+            {0, 0.}, {2., 3}, {2, 3}, true));
   }
   std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));

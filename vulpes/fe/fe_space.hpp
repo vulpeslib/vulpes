@@ -84,7 +84,7 @@ struct DofPolicyFeSpaceCP {
     std::array<std::size_t, Dim + 1> ndofs;
     ndofs[0] = 1;
     for (std::size_t d = 1; d < Dim + 1; ++d) {
-      ndofs[d] = ndofs[d - 1] * (order - 1) / d;
+      ndofs[d] = ndofs[d - 1] * (order - d) / d;
     }
     return ndofs;
   }
@@ -170,8 +170,8 @@ struct DofPolicyFeSpaceVEM {
     return ndofs;
   }
   template <typename MeshType>
-  static std::size_t computeNumDofs(std::size_t order, const MeshType& mesh,
-                                    MeshType::index_t cell_id) {
+  static std::size_t computeNumDofs(
+      std::size_t order, const MeshType& mesh, MeshType::index_t cell_id) {
     assert(order > 0);
     if constexpr (Dim == 1) {
       return order + 1;
@@ -195,8 +195,11 @@ struct DofPolicyFeSpaceVEM {
 
 enum FeType { Simplex, Tensor, Poly };
 
-template <std::size_t Dim, typename FloatType, typename DofPolicy,
-          typename FeSpace>
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename DofPolicy,
+    typename FeSpace>
 class FeSpaceBase {
  public:
   static constexpr std::size_t dim = Dim;
