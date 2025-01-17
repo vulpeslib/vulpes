@@ -752,9 +752,10 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     // global-global old to new numbering
     std::vector<index_t> all_old_to_new_numbering(
         m_glob_cum_ndof_per_entity.back(), -1);
+    std::vector<index_t> tmp_buffer;
     std::cout << "renumberMpiSubdomainWise::pt2--r0--1" << std::endl;
 
-    for (int p = 0; p < size; ++p) {
+    for (int p = 0; p < size - 1; ++p) {
       std::cout << "ppppp" << p << std::endl;
       // to be numbered, they belong to p
       std::set_difference(
@@ -772,25 +773,26 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
         cum_dof_offset[i + 1] += shared_dof_belonging_to_p.size();
       }
       std::cout << "B" << std::endl;
-      if (p > 0) {
-        mpi::send(cum_dof_offset[p], p);
-      }
+      mpi::send(cum_dof_offset[p + 1], p + 1);
       std::cout << "C" << std::endl;
+      const auto offset_without_shared =
+          cum_dof_offset[p + 1] - shared_dof_belonging_to_p.size();
       for (std::size_t i = 0; i < shared_dof_belonging_to_p.size(); ++i) {
         std::cout << "aon p" << p << " i" << i << " sp"
-                  << shared_dof_belonging_to_p[i] << " of" << cum_dof_offset[p]
-                  << " ows" << m_owned_dofs.size() << std::endl;
+                  << shared_dof_belonging_to_p[i] << " of"
+                  << offset_without_shared << std::endl;
         all_old_to_new_numbering[shared_dof_belonging_to_p[i]] =
-            cum_dof_offset[p] + m_owned_dofs.size() + i;
+            offset_without_shared + i;
       }
       std::cout << "D" << std::endl;
       // update
       std::set_union(
           unq_shared_dof.begin(), unq_shared_dof.end(),
           all_partition_bnd_dofs[p].begin(), all_partition_bnd_dofs[p].end(),
-          std::back_inserter(unq_shared_dof));
-
+          std::back_inserter(tmp_buffer));
+      std::swap(unq_shared_dof, tmp_buffer);
       shared_dof_belonging_to_p.resize(0);
+      tmp_buffer.resize(0);
     }
     std::cout << "renumberMpiSubdomainWise::pt2--r0--2" << std::endl;
 
