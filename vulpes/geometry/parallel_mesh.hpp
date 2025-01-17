@@ -229,6 +229,34 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
       all_parts.insert(all_parts.end(), part.begin(), part.end());
     }
 
+    // we re-order the partition to minimize the bandwidth
+    // of the processors block
+    // In practice if two partitions are connected they should 
+    // belong also to procs that are close together
+    Eigen::MatrixXi dense_proc_adj = Eigen::MatrixXi::Zero(size, size);
+    for (index_t cell_id = 0; cell_id < dual.size(); ++cell_id) {
+      const auto src_cell_proc = all_parts[cell_id];
+      for (index_t neigh_cell_id : dual[cell_id]) {
+        const auto dst_cell_proc = all_parts[neigh_cell_id];
+        dense_proc_adj(src_cell_proc, dst_cell_proc) = 1;
+      }
+    }
+    datastructure::CrsMapUncompressed<index_t> uncomp_proc_adj;
+    uncomp_proc_adj.resize(size);
+    for (long i = 0; i < dense_proc_adj.rows(); ++i) {
+      for (long j = 0; j < dense_proc_adj.cols(); ++j) {
+        if (dense_proc_adj(i, j)) {
+          uncomp_proc_adj[i].push_back(j);
+        }
+      }
+    }
+    const auto proc_adj = uncomp_proc_adj.template compress<index_t>();
+    const auto [perm, perm_inv] =
+        dofs::computeReverseCuthillMckeeOrdering(proc_adj, false);
+    for(std::size_t i = 0; i < all_parts.size(); ++i) {
+      all_parts[i] = perm[all_parts[i]];
+    }
+
     for (std::size_t cell_id = 0; cell_id < all_parts.size(); ++cell_id) {
       m_all_own_and_ghost_cell_id[all_parts[cell_id]].push_back(cell_id);
     }

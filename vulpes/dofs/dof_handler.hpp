@@ -906,21 +906,21 @@ void DofHandler<MeshType>::applyRenumbering(
   assert(perm.size() == perm_inv.size());
   // apply perm and perm_inv to mappings
   if constexpr (MeshType::parallel()) {
-    // update the old to new for owned dofs
-    auto tmp = m_old_to_new_numbering;
-    for (auto i : m_owned_dofs) {
-      tmp[i] = m_old_to_new_numbering[perm[i]];
-    }
-    // update sparsity pattern
-    m_old_to_new_numbering = std::move(tmp);
-    for (auto& col : m_sparsity_pattern.data()) {
-      col = m_old_to_new_numbering[perm[m_new_to_old_numbering[col]]];
-    }
-    // invert the old_to_new
-    m_new_to_old_numbering.clear();
-    for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
-      m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
-    }
+    // // update the old to new for owned dofs
+    // auto tmp = m_old_to_new_numbering;
+    // for (auto i : m_local_owned_dofs) {
+    //   tmp[i] = m_old_to_new_numbering[local_owned_inv[perm[i]]];
+    // }
+    // // update sparsity pattern
+    // m_old_to_new_numbering = std::move(tmp);
+    // for (auto& col : m_sparsity_pattern.data()) {
+    //   col = m_old_to_new_numbering[m_new_to_old_numbering[col]];
+    // }
+    // // invert the old_to_new
+    // m_new_to_old_numbering.clear();
+    // for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
+    //   m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
+    // }
   } else {
     if (m_old_to_new_numbering.size() != perm.size()) {
       m_old_to_new_numbering = std::move(perm);
@@ -937,8 +937,6 @@ void DofHandler<MeshType>::applyRenumbering(
 
 template <typename MeshType>
 auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
-  auto ordered_shared_dofs = m_shared_dofs;
-  std::sort(ordered_shared_dofs.begin(), ordered_shared_dofs.end());
   if (MeshType::parallel()) {
     std::decay_t<decltype(m_sparsity_pattern)> owned_map({}, {});
     const auto& indices = m_sparsity_pattern.indices();
@@ -947,17 +945,18 @@ auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
     for (auto i : m_owned_dofs) {
       const index_t row_size = indices[i + 1] - indices[i];
       index_t real_size = 0;
-      for (index_t j = 0; j < row_size; ++j) {
-        auto loc_id = m_new_to_old_numbering[data[indices[i] + j]];
-        auto it = std::lower_bound(
-            ordered_shared_dofs.begin(), ordered_shared_dofs.end(), loc_id);
-        // if it is not shared, than it is owned
-        // shared are many less, thus it is quicker than to search in owned
-        if ((it == ordered_shared_dofs.end()) || (*it != loc_id)) {
-          owned_map.data().push_back(loc_id);
-          real_size++;
-        }
-      }
+      // for (index_t j = 0; j < row_size; ++j) {
+      //   const auto glob_id = data[indices[i] + j];
+      //   const auto it = std::lower_bound(
+      //       m_shared_dofs.begin(), m_shared_dofs.end(), glob_id);
+      //   // if it is not shared, than it is owned
+      //   // shared are many less, thus it is quicker than to search in owned
+      //   if ((it == ordered_shared_dofs.end()) || (*it != glob_id)) {
+      //     owned_map.data().push_back(
+      //         local_to_local_owned[m_new_to_old_numbering[glob_id]]);
+      //     real_size++;
+      //   }
+      // }
       owned_map.indices().push_back(real_size + owned_map.indices().back());
     }
     return owned_map;
