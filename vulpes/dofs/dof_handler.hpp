@@ -246,6 +246,10 @@ class DofHandler {
   // in global enumeration
   std::vector<index_t> m_owned_dofs;
   std::vector<index_t> m_shared_dofs;
+  // in local enumeration
+  std::vector<index_t> m_local_owned_dofs;
+  std::vector<index_t> m_local_shared_dofs;
+
   // global dof offset for owned dofs in the mpi renumbering
   std::size_t m_dof_offset;
   // dofs that belong to owned cells in local enumeration
@@ -253,6 +257,12 @@ class DofHandler {
 
   // matrix partitioning info
   std::size_t m_owning_matrix_rows = 0;
+
+  std::vector<index_t> m_all_old_to_new_numbering;
+  std::vector<std::vector<index_t>> m_all_shared_dof;
+
+  std::vector<std::vector<index_t>> m_all_partition_bnd_dofs;
+  std::vector<index_t> m_partition_bnd_dofs;
 };
 
 template <typename MeshType>
@@ -321,8 +331,10 @@ void DofHandler<MeshType>::distributeSubentityDofs(
             // we own the cell dof if we own the cell
             if (enty_id < m_mesh.nLocEntity(SubentityDim)) {
               m_owned_dofs.push_back(glob_dof_id);
+              m_local_owned_dofs.push_back(loc_dof_id);
             } else {
               m_shared_dofs.push_back(glob_dof_id);
+              m_local_shared_dofs.push_back(loc_dof_id);
             }
           }
         } else {
@@ -347,6 +359,7 @@ void DofHandler<MeshType>::distributeSubentityDofs(
                   (m_shared_dofs.empty() ||
                    m_shared_dofs.back() != glob_dof_id)) {
                 m_shared_dofs.push_back(glob_dof_id);
+                m_local_shared_dofs.push_back(loc_dof_id);
               }
             }
           }
@@ -355,6 +368,7 @@ void DofHandler<MeshType>::distributeSubentityDofs(
             if (!(m_shared_dofs.size() &&
                   (m_shared_dofs.back() == glob_dof_id))) {
               m_owned_dofs.push_back(glob_dof_id);
+              m_local_owned_dofs.push_back(loc_dof_id);
             }
           }
         }
@@ -405,7 +419,21 @@ void DofHandler<MeshType>::distributeDofs(
   if (MeshType::parallel()) {
     // we sort them because it is easier for rank 0 to use them
     // when computing the global renumbering
-    std::sort(m_shared_dofs.begin(), m_shared_dofs.end());
+    std::vector<index_t> idxs(m_shared_dofs.size());
+    std::iota(idxs.begin(), idxs.end(), 0);
+    std::sort(idxs.begin(), idxs.end(), [this](auto a, auto b) {
+      return m_shared_dofs[a] < m_shared_dofs[b];
+    });
+    // apply sorting permutation
+    std::vector<index_t> tmp(m_shared_dofs.size());
+    for (std::size_t i = 0; i < idxs.size(); ++i) {
+      tmp[i] = m_shared_dofs[idxs[i]];
+    }
+    std::swap(tmp, m_shared_dofs);
+    for (std::size_t i = 0; i < idxs.size(); ++i) {
+      tmp[i] = m_local_shared_dofs[idxs[i]];
+    }
+    std::swap(tmp, m_local_shared_dofs);
   }
 
   // invert the dof_to_cell map
@@ -446,23 +474,18 @@ void DofHandler<MeshType>::distributeDofs(
     boost::unordered_flat_set<index_t> owned_cells_dof(
         data.begin(), data.begin() + max_dof_idx);
     m_owned_cells_dofs.assign(owned_cells_dof.begin(), owned_cells_dof.end());
-    {
-      MPI_Barrier(MPI_COMM_WORLD);
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      MPI_Barrier(MPI_COMM_WORLD);
-      for (int p = 0; p < mpi::size(); ++p) {
-        if (mpi::rank() == p) {
-          std::cout << "m_owned_cells_dofs\n"
-                    << m_owned_cells_dofs << std::endl;
-        }
-        MPI_Barrier(MPI_COMM_WORLD);
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        MPI_Barrier(MPI_COMM_WORLD);
+
+    // find which dofs lie on the partition
+    // i.e. they are both shared and belong to owned cells
+    for (auto loc_dof_id : m_owned_cells_dofs) {
+      const auto glob_dof_id = m_local_to_global_dof[loc_dof_id];
+      const auto it = std::lower_bound(
+          m_shared_dofs.begin(), m_shared_dofs.end(), glob_dof_id);
+      if ((it != m_shared_dofs.end()) && (*it == glob_dof_id)) {
+        m_partition_bnd_dofs.push_back(glob_dof_id);
       }
-      MPI_Barrier(MPI_COMM_WORLD);
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-      MPI_Barrier(MPI_COMM_WORLD);
     }
+    std::sort(m_partition_bnd_dofs.begin(), m_partition_bnd_dofs.end());
   }
 
   std::cout << "computeSparsityPattern" << std::endl;
@@ -700,46 +723,23 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
   std::cout << "renumberMpiSubdomainWise::pt1" << std::endl;
   // collect the size of owned dofs and the list of shared dofs
   std::vector<std::size_t> cum_dof_offset(size + 1, 0);
-  std::vector<std::vector<index_t>> all_shared_dof(size);
-  std::vector<std::vector<index_t>> all_partition_bnd_dofs(size);
-  std::vector<index_t> partition_bnd_dofs;
-  std::cout << "m_owned_cells_dofs" << std::endl;
-  for (auto loc_dof_id : m_owned_cells_dofs) {
-    const auto glob_dof_id = m_local_to_global_dof[loc_dof_id];
-    const auto it = std::lower_bound(
-        m_shared_dofs.begin(), m_shared_dofs.end(), glob_dof_id);
-    if ((it != m_shared_dofs.end()) && (*it == glob_dof_id)) {
-      partition_bnd_dofs.push_back(glob_dof_id);
-    }
-  }
-  std::sort(partition_bnd_dofs.begin(), partition_bnd_dofs.end());
+  m_all_shared_dof.resize(size);
+  m_all_partition_bnd_dofs.resize(size);
 
   if (mpi::root()) {
-    std::cout << "m_owned_dofs0\n" << m_owned_dofs << std::endl;
     cum_dof_offset[1] = m_owned_dofs.size();
-    all_shared_dof[0] = m_shared_dofs;
-    all_partition_bnd_dofs[0] = partition_bnd_dofs;
+    m_all_shared_dof[0] = m_shared_dofs;
+    m_all_partition_bnd_dofs[0] = m_partition_bnd_dofs;
     for (int p = 1; p < size; ++p) {
       const auto owned_dof_p = mpi::recv<std::size_t>(p);
       cum_dof_offset[p + 1] = cum_dof_offset[p] + owned_dof_p;
-      mpi::recv(all_shared_dof[p], p);
-      mpi::recv(all_partition_bnd_dofs[p], p);
-    }
-    std::cout << "cum_dof_offset owned\n" << cum_dof_offset << std::endl;
-
-    std::cout << "all_shared_dof" << std::endl;
-    for (const auto& v : all_shared_dof) {
-      std::cout << v << std::endl;
-    }
-    std::cout << "all_partition_bnd_dofs" << std::endl;
-    for (const auto& v : all_partition_bnd_dofs) {
-      std::cout << v << std::endl;
+      mpi::recv(m_all_shared_dof[p], p);
+      mpi::recv(m_all_partition_bnd_dofs[p], p);
     }
   } else {
     mpi::send(m_owned_dofs.size(), 0);
-    std::cout << "m_owned_dofs1\n" << m_owned_dofs << std::endl;
     mpi::send(m_shared_dofs, 0);
-    mpi::send(partition_bnd_dofs, 0);
+    mpi::send(m_partition_bnd_dofs, 0);
   }
   // root renumbers the shared dofs and sends them
   std::vector<index_t> shared_renumbering;
@@ -750,60 +750,42 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     std::vector<index_t> unq_shared_dof;
     std::vector<index_t> shared_dof_belonging_to_p;
     // global-global old to new numbering
-    std::vector<index_t> all_old_to_new_numbering(
-        m_glob_cum_ndof_per_entity.back(), -1);
+    m_all_old_to_new_numbering.resize(m_glob_cum_ndof_per_entity.back(), -1);
     std::vector<index_t> tmp_buffer;
-    std::cout << "renumberMpiSubdomainWise::pt2--r0--1" << std::endl;
 
     for (int p = 0; p < size - 1; ++p) {
-      std::cout << "ppppp" << p << std::endl;
       // to be numbered, they belong to p
       std::set_difference(
-          all_partition_bnd_dofs[p].begin(), all_partition_bnd_dofs[p].end(),
-          unq_shared_dof.begin(), unq_shared_dof.end(),
-          std::back_inserter(shared_dof_belonging_to_p));
-      std::cout << "all_partition_bnd_dofs\n"
-                << all_partition_bnd_dofs[p] << std::endl;
-      std::cout << "unq_shared_dof\n" << unq_shared_dof << std::endl;
-      std::cout << "shared_dof_belonging_to_p\n"
-                << shared_dof_belonging_to_p << std::endl;
+          m_all_partition_bnd_dofs[p].begin(),
+          m_all_partition_bnd_dofs[p].end(), unq_shared_dof.begin(),
+          unq_shared_dof.end(), std::back_inserter(shared_dof_belonging_to_p));
       // compute the dof offset taking into account the shared between 0 and p
-      std::cout << "A" << std::endl;
       for (int i = p; i < size; ++i) {
         cum_dof_offset[i + 1] += shared_dof_belonging_to_p.size();
       }
-      std::cout << "B" << std::endl;
       mpi::send(cum_dof_offset[p + 1], p + 1);
-      std::cout << "C" << std::endl;
       const auto offset_without_shared =
           cum_dof_offset[p + 1] - shared_dof_belonging_to_p.size();
       for (std::size_t i = 0; i < shared_dof_belonging_to_p.size(); ++i) {
-        std::cout << "aon p" << p << " i" << i << " sp"
-                  << shared_dof_belonging_to_p[i] << " of"
-                  << offset_without_shared << std::endl;
-        all_old_to_new_numbering[shared_dof_belonging_to_p[i]] =
+        m_all_old_to_new_numbering[shared_dof_belonging_to_p[i]] =
             offset_without_shared + i;
       }
-      std::cout << "D" << std::endl;
       // update
       std::set_union(
           unq_shared_dof.begin(), unq_shared_dof.end(),
-          all_partition_bnd_dofs[p].begin(), all_partition_bnd_dofs[p].end(),
-          std::back_inserter(tmp_buffer));
+          m_all_partition_bnd_dofs[p].begin(),
+          m_all_partition_bnd_dofs[p].end(), std::back_inserter(tmp_buffer));
       std::swap(unq_shared_dof, tmp_buffer);
       shared_dof_belonging_to_p.resize(0);
       tmp_buffer.resize(0);
     }
-    std::cout << "renumberMpiSubdomainWise::pt2--r0--2" << std::endl;
 
     // renumber owning according to offset in sequence for self
     m_old_to_new_numbering.resize(m_local_to_global_dof.size());
     for (std::size_t i = 0; i < m_owned_dofs.size(); ++i) {
       m_old_to_new_numbering[m_global_to_local_dof.at(m_owned_dofs[i])] = i;
-      std::cout << "aon " << m_owned_dofs[i] << " " << i << std::endl;
-      all_old_to_new_numbering[m_owned_dofs[i]] = i;
+      m_all_old_to_new_numbering[m_owned_dofs[i]] = i;
     }
-    std::cout << "renumberMpiSubdomainWise::pt2--r0--3" << std::endl;
 
     // recive enumeration from all
     std::vector<index_t> tmp_own_global_old;
@@ -811,42 +793,37 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     for (int p = 1; p < size; ++p) {
       mpi::recv(tmp_own_global_old, p);
       mpi::recv(tmp_own_global_new, p);
-      std::cout << "aon p" << p << std::endl;
-      std::cout << "tmp_own_global_old\n" << tmp_own_global_old << std::endl;
-      std::cout << "tmp_own_global_new\n" << tmp_own_global_new << std::endl;
       for (std::size_t i = 0; i < tmp_own_global_old.size(); ++i) {
-        all_old_to_new_numbering[tmp_own_global_old[i]] = tmp_own_global_new[i];
+        m_all_old_to_new_numbering[tmp_own_global_old[i]] =
+            tmp_own_global_new[i];
       }
     }
     std::cout << "renumberMpiSubdomainWise::pt2--r0--4" << std::endl;
 
     // find the enumeration for each proc
     for (int p = 1; p < size; ++p) {
-      shared_renumbering.resize(all_shared_dof[p].size());
-      for (std::size_t i = 0; i < all_shared_dof[p].size(); ++i) {
-        shared_renumbering[i] = all_old_to_new_numbering[all_shared_dof[p][i]];
+      shared_renumbering.resize(m_all_shared_dof[p].size());
+      for (std::size_t i = 0; i < m_all_shared_dof[p].size(); ++i) {
+        shared_renumbering[i] =
+            m_all_old_to_new_numbering[m_all_shared_dof[p][i]];
       }
       mpi::send(shared_renumbering, p);
     }
     // find the enumeration for self
-    shared_renumbering.resize(all_shared_dof[0].size());
-    for (std::size_t i = 0; i < all_shared_dof[0].size(); ++i) {
-      shared_renumbering[i] = all_old_to_new_numbering[all_shared_dof[0][i]];
+    shared_renumbering.resize(m_all_shared_dof[0].size());
+    for (std::size_t i = 0; i < m_all_shared_dof[0].size(); ++i) {
+      shared_renumbering[i] =
+          m_all_old_to_new_numbering[m_all_shared_dof[0][i]];
     }
 
-    std::cout << "cum_dof_offset\n" << cum_dof_offset << std::endl;
-    std::cout << "all_old_to_new_numbering\n"
-              << all_old_to_new_numbering << std::endl;
     boost::unordered_flat_set check(
-        all_old_to_new_numbering.begin(), all_old_to_new_numbering.end());
-    const auto s = all_old_to_new_numbering.size();
+        m_all_old_to_new_numbering.begin(), m_all_old_to_new_numbering.end());
+    const auto s = m_all_old_to_new_numbering.size();
     assert(s == check.size());
     assert(
         std::accumulate(check.begin(), check.end(), 0) == ((s * (s - 1)) / 2));
   } else {
-    std::cout << "renumberMpiSubdomainWise::pt2--r1--1" << std::endl;
     m_dof_offset = mpi::recv<std::size_t>(0);
-    std::cout << "renumberMpiSubdomainWise::pt2--r1--2" << std::endl;
     // renumber according to offset in sequence
     std::vector<index_t> own_global_old;
     std::vector<index_t> own_global_new;
@@ -859,7 +836,6 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
       own_global_old.push_back(glob_own_id);
       own_global_new.push_back(new_glob_id);
     }
-    std::cout << "renumberMpiSubdomainWise::pt2--r1--3" << std::endl;
     mpi::send(own_global_old, 0);
     mpi::send(own_global_new, 0);
     mpi::recv(shared_renumbering, 0);
@@ -868,9 +844,6 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
   // apply the shared dof renumbering
   assert(shared_renumbering.size() == m_shared_dofs.size());
   for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
-    std::cout << mpi::rank() << " i" << i << " s" << m_shared_dofs[i] << " sl"
-              << m_global_to_local_dof.at(m_shared_dofs[i]) << " sr"
-              << shared_renumbering[i] << std::endl;
     m_old_to_new_numbering[m_global_to_local_dof.at(m_shared_dofs[i])] =
         shared_renumbering[i];
   }
@@ -906,21 +879,70 @@ void DofHandler<MeshType>::applyRenumbering(
   assert(perm.size() == perm_inv.size());
   // apply perm and perm_inv to mappings
   if constexpr (MeshType::parallel()) {
-    // // update the old to new for owned dofs
-    // auto tmp = m_old_to_new_numbering;
-    // for (auto i : m_local_owned_dofs) {
-    //   tmp[i] = m_old_to_new_numbering[local_owned_inv[perm[i]]];
-    // }
-    // // update sparsity pattern
-    // m_old_to_new_numbering = std::move(tmp);
-    // for (auto& col : m_sparsity_pattern.data()) {
-    //   col = m_old_to_new_numbering[m_new_to_old_numbering[col]];
-    // }
-    // // invert the old_to_new
-    // m_new_to_old_numbering.clear();
-    // for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
-    //   m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
-    // }
+    const auto size = mpi::size();
+    // update the old to new for owned dofs
+    std::vector<index_t> new_owned_dof_id(m_owned_dofs.size());
+    std::vector<index_t> tmp = m_old_to_new_numbering;
+    for (std::size_t i = 0; i < perm.size(); ++i) {
+      tmp[m_local_owned_dofs[i]] =
+          m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
+      new_owned_dof_id[i] = m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
+    }
+
+    std::vector<std::vector<index_t>> all_owned_dofs(size);
+    std::vector<index_t> new_shared_numbering;
+    if (mpi::root()) {
+      all_owned_dofs[0] = m_owned_dofs;
+      for (int p = 0; p < size; ++p) {
+        if (p > 0) {
+          mpi::recv(all_owned_dofs[p], p);
+          mpi::recv(new_owned_dof_id, p);
+        }
+        assert(new_owned_dof_id.size() == all_owned_dofs[p].size());
+        for (std::size_t i = 0; i < new_owned_dof_id.size(); ++i) {
+          m_all_old_to_new_numbering[all_owned_dofs[p][i]] =
+              new_owned_dof_id[i];
+        }
+      }
+
+      // TODO: apply renumbering also for shared?
+
+      // send new numbering of shared
+      for (int p = 1; p < size; ++p) {
+        new_shared_numbering.resize(m_all_shared_dof[p].size());
+        for (std::size_t i = 0; i < m_all_shared_dof[p].size(); ++i) {
+          new_shared_numbering[i] =
+              m_all_old_to_new_numbering[m_all_shared_dof[p][i]];
+        }
+        mpi::send(new_shared_numbering, p);
+      }
+      // do the same for self
+      new_shared_numbering.resize(m_shared_dofs.size());
+      for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
+        new_shared_numbering[i] = m_all_old_to_new_numbering[m_shared_dofs[i]];
+      }
+    } else {
+      mpi::send(m_owned_dofs, 0);
+      // new glob ids for m_owned_dofs
+      mpi::send(new_owned_dof_id, 0);
+      // new enumeration for shared
+      mpi::recv(new_shared_numbering, 0);
+    }
+    // apply new enumeration for shared
+    assert(m_local_shared_dofs.size() == new_shared_numbering.size());
+    for (std::size_t i = 0; i < m_local_shared_dofs.size(); ++i) {
+      m_old_to_new_numbering[m_local_shared_dofs[i]] = new_shared_numbering[i];
+    }
+    // update sparsity pattern
+    m_old_to_new_numbering = std::move(tmp);
+    for (auto& col : m_sparsity_pattern.data()) {
+      col = m_old_to_new_numbering[m_new_to_old_numbering[col]];
+    }
+    // invert the old_to_new
+    m_new_to_old_numbering.clear();
+    for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
+      m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
+    }
   } else {
     if (m_old_to_new_numbering.size() != perm.size()) {
       m_old_to_new_numbering = std::move(perm);
@@ -938,25 +960,32 @@ void DofHandler<MeshType>::applyRenumbering(
 template <typename MeshType>
 auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
   if (MeshType::parallel()) {
+    // build inverse map (from the local id of an owned dof to the owned id)
+    std::vector<index_t> loc_owned_dofs_inv(m_owned_dofs.size(), -1);
+    for (std::size_t i = 0; i < m_local_owned_dofs.size(); ++i) {
+      loc_owned_dofs_inv[m_local_owned_dofs[i]] = i;
+    }
+    //
     std::decay_t<decltype(m_sparsity_pattern)> owned_map({}, {});
     const auto& indices = m_sparsity_pattern.indices();
     const auto& data = m_sparsity_pattern.data();
     owned_map.indices().push_back(0);
-    for (auto i : m_owned_dofs) {
-      const index_t row_size = indices[i + 1] - indices[i];
+    for (const auto own_loc_dof_id : m_local_owned_dofs) {
+      const auto row_start = indices[own_loc_dof_id];
+      const index_t row_size = indices[own_loc_dof_id + 1] - row_start;
       index_t real_size = 0;
-      // for (index_t j = 0; j < row_size; ++j) {
-      //   const auto glob_id = data[indices[i] + j];
-      //   const auto it = std::lower_bound(
-      //       m_shared_dofs.begin(), m_shared_dofs.end(), glob_id);
-      //   // if it is not shared, than it is owned
-      //   // shared are many less, thus it is quicker than to search in owned
-      //   if ((it == ordered_shared_dofs.end()) || (*it != glob_id)) {
-      //     owned_map.data().push_back(
-      //         local_to_local_owned[m_new_to_old_numbering[glob_id]]);
-      //     real_size++;
-      //   }
-      // }
+      for (index_t j = 0; j < row_size; ++j) {
+        const auto glob_id = data[row_start + j];
+        const auto it = std::lower_bound(
+            m_shared_dofs.begin(), m_shared_dofs.end(), glob_id);
+        // if it is not shared, than it is owned
+        // shared are many less, thus it is quicker than to search in owned
+        if ((it == m_shared_dofs.end()) || (*it != glob_id)) {
+          owned_map.data().push_back(
+              loc_owned_dofs_inv[m_new_to_old_numbering[glob_id]]);
+          real_size++;
+        }
+      }
       owned_map.indices().push_back(real_size + owned_map.indices().back());
     }
     return owned_map;
