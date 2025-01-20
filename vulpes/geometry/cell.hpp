@@ -37,15 +37,19 @@ class Cell2D {
  public:
   Cell2D() = default;
   template <typename IndexType>
-  Cell2D(const Mesh2D<FloatType, IndexType>& mesh, IndexType cell_id,
-         bool compute_normals = false) {
+  Cell2D(
+      const Mesh2D<FloatType, IndexType>& mesh,
+      IndexType cell_id,
+      bool compute_normals = false) {
     const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
     m_vtxs.resize(2, cell_to_vtxs.size());
     for (int64_t loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
       m_vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
     }
     computeBbox();
-    if (compute_normals) computeNormals();
+    if (compute_normals) {
+      computeNormals();
+    }
   }
   void computeBbox() {
     m_bbox.col(0) = m_vtxs.rowwise().minCoeff();
@@ -77,20 +81,30 @@ class Cell2D {
 template <typename FloatType, typename IndexType>
 class Cell3D {
  public:
-  Cell3D(const datastructure::CrsMapUncompressed<IndexType>& faces,
-         const std::vector<Point<FloatType, 3>>& coords,
-         bool compute_normals = false, bool build_local_maps = true,
-         bool build_inverse_maps = true, bool find_edges_to_compute = true)
+  Cell3D(
+      const datastructure::CrsMapUncompressed<IndexType>& faces,
+      const std::vector<Point<FloatType, 3>>& coords,
+      bool compute_normals = false,
+      bool build_local_maps = true,
+      bool build_inverse_maps = true,
+      bool find_edges_to_compute = true)
       : m_faces(faces.template compress<IndexType>()) {
     m_vtxs.resize(3, coords.size());
-    for (std::size_t i = 0; i < coords.size(); ++i) m_vtxs.col(i) = coords[i];
-    init(compute_normals, build_local_maps, build_inverse_maps,
-         find_edges_to_compute);
+    for (std::size_t i = 0; i < coords.size(); ++i) {
+      m_vtxs.col(i) = coords[i];
+    }
+    init(
+        compute_normals, build_local_maps, build_inverse_maps,
+        find_edges_to_compute);
   }
 
-  Cell3D(const Mesh3D<FloatType, IndexType>& mesh, IndexType cell_id,
-         bool compute_normals = false, bool build_local_maps = true,
-         bool build_inverse_maps = true, bool find_edges_to_compute = true) {
+  Cell3D(
+      const Mesh3D<FloatType, IndexType>& mesh,
+      IndexType cell_id,
+      bool compute_normals = false,
+      bool build_local_maps = true,
+      bool build_inverse_maps = true,
+      bool find_edges_to_compute = true) {
     // copy coordinates
     std::unordered_map<IndexType, IndexType> vtx_global_to_local;
     std::size_t nvtxs = 0;
@@ -110,8 +124,9 @@ class Cell3D {
     }
     m_faces = uncompressed_faces.template compress<IndexType>();
     //
-    init(compute_normals, build_local_maps, build_inverse_maps,
-         find_edges_to_compute);
+    init(
+        compute_normals, build_local_maps, build_inverse_maps,
+        find_edges_to_compute);
   }
 
   void computeBbox() {
@@ -119,13 +134,24 @@ class Cell3D {
     m_bbox.col(1) = m_vtxs.rowwise().maxCoeff();
   }
 
-  void init(bool compute_normals, bool build_local_maps,
-            bool build_inverse_maps, bool find_edges_to_compute) {
+  void init(
+      bool compute_normals,
+      bool build_local_maps,
+      bool build_inverse_maps,
+      bool find_edges_to_compute) {
     computeBbox();
-    if (compute_normals) computeNormals();
-    if (build_local_maps) buildEdgeToFace();
-    if (build_inverse_maps) buildInverseMaps();
-    if (find_edges_to_compute) findEdgesToCompute();
+    if (compute_normals) {
+      computeNormals();
+    }
+    if (build_local_maps) {
+      buildEdgeToFace();
+    }
+    if (build_inverse_maps) {
+      buildInverseMaps();
+    }
+    if (find_edges_to_compute) {
+      findEdgesToCompute();
+    }
   }
 
   void computeNormals() {
@@ -178,6 +204,7 @@ class Cell3D {
     assert(m_inverse_map_built);
     return m_vtx_to_faces;
   }
+  const auto& bbox() const { return m_bbox; }
 
  protected:
   void buildEdgeToFace();
@@ -213,7 +240,9 @@ class Cell3D {
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::buildInverseMaps() {
-  if (m_inverse_map_built) return;
+  if (m_inverse_map_built) {
+    return;
+  }
   buildEdgeToFace();
   datastructure::CrsMapUncompressed<IndexType> uncompressed_vtx_to_faces;
   uncompressed_vtx_to_faces.resize(m_vtxs.cols());
@@ -246,7 +275,9 @@ void Cell3D<FloatType, IndexType>::buildInverseMaps() {
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
-  if (m_local_map_built) return;
+  if (m_local_map_built) {
+    return;
+  }
   // edges_to_faces
   std::vector<std::tuple<std::array<IndexType, 2>, IndexType, bool>>
       face_edge_flat_map;
@@ -284,7 +315,9 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
-  if (m_edges_to_compute_built) return;
+  if (m_edges_to_compute_built) {
+    return;
+  }
   buildInverseMaps();
   // we have to find the center for each face, keep track of which faces have
   // been set
@@ -354,10 +387,13 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
   m_edges_to_compute_built = true;
 }
 
-template <std::size_t Dim, typename FloatType, typename IndexType,
-          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-using Cell = std::conditional_t<Dim == 2, Cell2D<FloatType>,
-                                Cell3D<FloatType, IndexType>>;
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename IndexType,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+using Cell = std::
+    conditional_t<Dim == 2, Cell2D<FloatType>, Cell3D<FloatType, IndexType>>;
 
 }  // namespace geometry
 }  // namespace vulpes

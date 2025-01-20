@@ -23,6 +23,7 @@
 #ifndef VULPES_DATASTRUCTURE_TENSOR_HPP_
 #define VULPES_DATASTRUCTURE_TENSOR_HPP_
 
+#include <iostream>
 #include <type_traits>
 #include <vector>
 
@@ -48,8 +49,12 @@ namespace datastructure {
  * @tparam IndexType The data type for indexing the matrix (typically `int` or
  * `size_t`).
  */
-template <bool Triangular, bool Tensor, typename DataType, typename IndexType,
-          typename StorageType = std::vector<DataType>>
+template <
+    bool Triangular,
+    bool Tensor,
+    typename DataType,
+    typename IndexType,
+    typename StorageType = std::vector<DataType>>
 class TriMatrix {
  public:
   /**
@@ -68,19 +73,20 @@ class TriMatrix {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   explicit TriMatrix(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size, DataType(0)) {}
 
   explicit TriMatrix(const StorageType& data, IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(data) {}
 
   /**
@@ -98,12 +104,13 @@ class TriMatrix {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   explicit TriMatrix(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 1) * tri_dim / 2
-                              : tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(m_tri_size * tensor_size, DataType(0)) {}
 
   /**
@@ -160,7 +167,8 @@ class TriMatrix {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   DataType& operator()(IndexType i, IndexType j) {
     return m_data[ij(i, j)];
   }
@@ -250,8 +258,12 @@ class TriMatrix {
  * @tparam DataType The data type of elements stored in the tensor.
  * @tparam IndexType The data type for indexing the tensor.
  */
-template <bool Triangular, bool Tensor, typename DataType, typename IndexType,
-          typename StorageType = std::vector<DataType>>
+template <
+    bool Triangular,
+    bool Tensor,
+    typename DataType,
+    typename IndexType,
+    typename StorageType = std::vector<DataType>>
 class TetraTensor {
  public:
   /**
@@ -264,19 +276,22 @@ class TetraTensor {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   explicit TetraTensor(IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   explicit TetraTensor(const StorageType& data, IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim),
         m_data(data) {}
 
   /**
@@ -290,12 +305,14 @@ class TetraTensor {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   explicit TetraTensor(IndexType tri_dim, IndexType tensor_size)
       : m_tri_dim(tri_dim),
         m_tensor_size(tensor_size),
-        m_tri_size(Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
-                              : tri_dim * tri_dim * tri_dim),
+        m_tri_size(
+            Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
+                       : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -322,8 +339,8 @@ class TetraTensor {
    * @return The element at position `(i, j, k, l)`.
    */
   template <typename T = void, typename = std::enable_if_t<Tensor, T>>
-  const DataType& operator()(IndexType i, IndexType j, IndexType k,
-                             IndexType l) const {
+  const DataType& operator()(
+      IndexType i, IndexType j, IndexType k, IndexType l) const {
     return m_data[ijkl(i, j, k, l)];
   }
 
@@ -338,7 +355,8 @@ class TetraTensor {
   template <
       typename T = void,
       typename = std::enable_if_t<
-          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>, T>>
+          !Tensor && std::is_same_v<StorageType, std::vector<DataType>>,
+          T>>
   DataType& operator()(IndexType i, IndexType j, IndexType k) {
     return m_data[ijk(i, j, k)];
   }
@@ -412,7 +430,8 @@ class TetraTensor {
 
 template <std::size_t Dim, bool Simplex, typename DataType, typename IndexType>
 using SimplexDataView = std::conditional_t<
-    Dim == 2, TriMatrix<Simplex, false, DataType, IndexType, const DataType*>,
+    Dim == 2,
+    TriMatrix<Simplex, false, DataType, IndexType, const DataType*>,
     std::conditional_t<
         Dim == 3,
         TetraTensor<Simplex, false, DataType, IndexType, const DataType*>,
