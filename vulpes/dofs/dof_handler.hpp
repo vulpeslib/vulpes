@@ -113,63 +113,6 @@ namespace vulpes {
 
 namespace dofs {
 
-namespace internal {
-
-// set union with removal of duplicate
-template <typename DataType>
-std::size_t setUnion(
-    const DataType* a,
-    std::size_t a_size,
-    const DataType* b,
-    std::size_t b_size,
-    DataType* result) {
-  std::size_t i = 0;
-  std::size_t j = 0;
-  std::size_t k = 0;
-
-  while (i < a_size && j < b_size) {
-    if (a[i] < b[j]) {
-      // Add unique element from a
-      if (k == 0 || result[k - 1] != a[i]) {
-        result[k++] = a[i];
-      }
-      i++;
-    } else if (b[j] < a[i]) {
-      // Add unique element from b
-      if (k == 0 || result[k - 1] != b[j]) {
-        result[k++] = b[j];
-      }
-      j++;
-    } else {
-      // Both are equal, add only one of them
-      if (k == 0 || result[k - 1] != a[i]) {
-        result[k++] = a[i];
-      }
-      i++;
-      j++;
-    }
-  }
-
-  // Add remaining elements from a
-  while (i < a_size) {
-    if (k == 0 || result[k - 1] != a[i]) {
-      result[k++] = a[i];
-    }
-    i++;
-  }
-
-  // Add remaining elements from b
-  while (j < b_size) {
-    if (k == 0 || result[k - 1] != b[j]) {
-      result[k++] = b[j];
-    }
-    j++;
-  }
-
-  return k;
-}
-}  // namespace internal
-
 template <typename MeshType>
 class DofHandler {
  public:
@@ -576,6 +519,7 @@ void DofHandler<MeshType>::distributeDofs(
   std::cout << std::endl;
   if constexpr (MeshType::parallel()) {
     renumberMpiSubdomainWise();
+    applyRenumbering(computeReverseCuthillMckeeOrdering<index_t>, false);
     if (true) {
       MPI_Barrier(MPI_COMM_WORLD);
       std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -628,10 +572,14 @@ void DofHandler<MeshType>::computeSparsityPattern() {
   // active_buffer]`). We assume the dofs are sorted and we remove
   // duplicates
   const auto updateBuffer = [&](auto dofs_view) {
+    const index_t* f1 = dofs_view.data();
+    const index_t* l1 = f1 + dofs_view.size();
+    const index_t* f2 = buffers[active_buffer].data();
+    const index_t* l2 = f2 + buffers_size[active_buffer];
+    index_t* o = buffers[1 - active_buffer].data();
     // WARNING: this is not thread-safe
-    buffers_size[1 - active_buffer] = internal::setUnion(
-        dofs_view.data(), dofs_view.size(), buffers[active_buffer].data(),
-        buffers_size[active_buffer], buffers[1 - active_buffer].data());
+    buffers_size[1 - active_buffer] =
+        std::distance(o, std::set_union(f1, l1, f2, l2, o));
     // at each iteration we swap the source buffer with all the dofs and
     // the destination buffer where we make the union, to avoid an extra
     // copy
@@ -882,16 +830,21 @@ void DofHandler<MeshType>::applyRenumbering(
     const auto size = mpi::size();
     // update the old to new for owned dofs
     std::vector<index_t> new_owned_dof_id(m_owned_dofs.size());
-    std::vector<index_t> tmp = m_old_to_new_numbering;
-    for (std::size_t i = 0; i < perm.size(); ++i) {
-      tmp[m_local_owned_dofs[i]] =
-          m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
-      new_owned_dof_id[i] = m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
+    {
+      std::vector<index_t> tmp = m_old_to_new_numbering;
+      for (std::size_t i = 0; i < perm.size(); ++i) {
+        tmp[m_local_owned_dofs[i]] =
+            m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
+        new_owned_dof_id[i] =
+            m_old_to_new_numbering[m_local_owned_dofs[perm[i]]];
+      }
+      m_old_to_new_numbering = std::move(tmp);
     }
 
     std::vector<std::vector<index_t>> all_owned_dofs(size);
     std::vector<index_t> new_shared_numbering;
     if (mpi::root()) {
+      // get the new numbering of the dofs owned by each proc
       all_owned_dofs[0] = m_owned_dofs;
       for (int p = 0; p < size; ++p) {
         if (p > 0) {
@@ -905,7 +858,20 @@ void DofHandler<MeshType>::applyRenumbering(
         }
       }
 
-      // TODO: apply renumbering also for shared?
+      // check m_all_old_to_new_numbering is a permutation
+      const auto s = m_all_old_to_new_numbering.size();
+      assert(
+          std::accumulate(
+              m_all_old_to_new_numbering.begin(),
+              m_all_old_to_new_numbering.end(), 0) == (s * (s - 1)) / 2);
+      assert(
+          *std::min_element(
+              m_all_old_to_new_numbering.begin(),
+              m_all_old_to_new_numbering.end()) == 0);
+      assert(
+          *std::max_element(
+              m_all_old_to_new_numbering.begin(),
+              m_all_old_to_new_numbering.end()) == s - 1);
 
       // send new numbering of shared
       for (int p = 1; p < size; ++p) {
@@ -934,7 +900,6 @@ void DofHandler<MeshType>::applyRenumbering(
       m_old_to_new_numbering[m_local_shared_dofs[i]] = new_shared_numbering[i];
     }
     // update sparsity pattern
-    m_old_to_new_numbering = std::move(tmp);
     for (auto& col : m_sparsity_pattern.data()) {
       col = m_old_to_new_numbering[m_new_to_old_numbering[col]];
     }
@@ -961,7 +926,8 @@ template <typename MeshType>
 auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
   if (MeshType::parallel()) {
     // build inverse map (from the local id of an owned dof to the owned id)
-    std::vector<index_t> loc_owned_dofs_inv(m_owned_dofs.size(), -1);
+    const auto n_local_dofs = m_owned_dofs.size() + m_shared_dofs.size();
+    std::vector<index_t> loc_owned_dofs_inv(n_local_dofs, -1);
     for (std::size_t i = 0; i < m_local_owned_dofs.size(); ++i) {
       loc_owned_dofs_inv[m_local_owned_dofs[i]] = i;
     }
@@ -975,14 +941,15 @@ auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
       const index_t row_size = indices[own_loc_dof_id + 1] - row_start;
       index_t real_size = 0;
       for (index_t j = 0; j < row_size; ++j) {
-        const auto glob_id = data[row_start + j];
+        const index_t new_glob_id = data[row_start + j];
+        const index_t loc_id = m_new_to_old_numbering[new_glob_id];
+        const index_t old_glob_id = m_local_to_global_dof[loc_id];
         const auto it = std::lower_bound(
-            m_shared_dofs.begin(), m_shared_dofs.end(), glob_id);
+            m_shared_dofs.begin(), m_shared_dofs.end(), old_glob_id);
         // if it is not shared, than it is owned
         // shared are many less, thus it is quicker than to search in owned
-        if ((it == m_shared_dofs.end()) || (*it != glob_id)) {
-          owned_map.data().push_back(
-              loc_owned_dofs_inv[m_new_to_old_numbering[glob_id]]);
+        if ((it == m_shared_dofs.end()) || (*it != old_glob_id)) {
+          owned_map.data().push_back(loc_owned_dofs_inv[loc_id]);
           real_size++;
         }
       }
