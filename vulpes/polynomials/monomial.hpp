@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -170,10 +170,10 @@ class NonScaledMonomial {};
 }  // namespace internal
 
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
-class Monomial
-    : public std::conditional_t<
-          IsScaled, internal::ScaledMonomial<Dim, IndexType, CoefType>,
-          internal::NonScaledMonomial> {
+class Monomial : public std::conditional_t<
+                     IsScaled,
+                     internal::ScaledMonomial<Dim, IndexType, CoefType>,
+                     internal::NonScaledMonomial> {
  public:
   constexpr Monomial() : m_coefficient(0) {
     m_exponent.fill(0);
@@ -191,8 +191,8 @@ class Monomial
     }
   }
 
-  constexpr Monomial(const std::array<IndexType, Dim>& exponent,
-                     const CoefType& coefficient)
+  constexpr Monomial(
+      const std::array<IndexType, Dim>& exponent, const CoefType& coefficient)
       : m_exponent(exponent), m_coefficient(coefficient) {
     if constexpr (IsScaled) {
       this->m_scaling = 1;          // Default scaling to 1
@@ -200,9 +200,11 @@ class Monomial
     }
   }
 
-  constexpr Monomial(const std::array<IndexType, Dim>& exponent,
-                     const CoefType& coefficient, const CoefType& scaling,
-                     const std::array<IndexType, Dim>& translation)
+  constexpr Monomial(
+      const std::array<IndexType, Dim>& exponent,
+      const CoefType& coefficient,
+      const CoefType& scaling,
+      const std::array<IndexType, Dim>& translation)
       : m_exponent(exponent), m_coefficient(coefficient) {
     if constexpr (IsScaled) {
       this->m_scaling = scaling;
@@ -239,8 +241,8 @@ class Monomial
     CoefType new_coefficient = m_coefficient * m_exponent[component];
 
     if constexpr (IsScaled) {
-      return Monomial(new_exponent, new_coefficient, this->m_scaling,
-                      this->m_translation);
+      return Monomial(
+          new_exponent, new_coefficient, this->m_scaling, this->m_translation);
     } else {
       return Monomial(new_exponent, new_coefficient);
     }
@@ -267,8 +269,8 @@ class Monomial
           exp, vmath::to<U>(m_coefficient), vmath::to<U>(this->m_scaling),
           trasl);
     } else {
-      return Monomial<Dim, IndexType, U, IsScaled>(m_exponent,
-                                                   vmath::to<U>(m_coefficient));
+      return Monomial<Dim, IndexType, U, IsScaled>(
+          m_exponent, vmath::to<U>(m_coefficient));
     }
   }
 

@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2024 - 2024 by the vulpes authors.
+## Copyright (C) 2024 - 2025 by the vulpes authors.
 ##
 ## This file is part of vulpes.
 ##

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -52,8 +52,9 @@ Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n) {
     const auto legendre_polys_mpq =
         polynomial::buildLegendrePolynomials<mpq_class>(n + 1);
     legendre_polys.clear();
-    for (const auto& poly : legendre_polys_mpq)
+    for (const auto& poly : legendre_polys_mpq) {
       legendre_polys.push_back(poly.to<mpf_class>());
+    }
   }
   Eigen::VectorXd result(x.size());
   const mpf_class normalization = ::sqrt(mpf_class(2) / mpf_class(2 * n + 1));
@@ -92,8 +93,11 @@ Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout) {
 }
 
 std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
-    std::size_t N, double alpha, const Eigen::VectorXd& L1,
-    const Eigen::VectorXd& L2, const Eigen::VectorXd& L3) {
+    std::size_t N,
+    double alpha,
+    const Eigen::VectorXd& L1,
+    const Eigen::VectorXd& L2,
+    const Eigen::VectorXd& L3) {
   // blend
   Eigen::VectorXd b1 = 4.0 * L2.array() * L3.array();
   Eigen::VectorXd b2 = 4.0 * L1.array() * L3.array();
@@ -153,11 +157,13 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
       ((-3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
   const Eigen::VectorXd L3 =
       ((3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
-  return {(-L2 + L3 - L1).array() * 0.5 + 0.5,
-          (-L2 - L3 + L1).array() * 0.5 + 0.5};
+  return {
+      (-L2 + L3 - L1).array() * 0.5 + 0.5, (-L2 - L3 + L1).array() * 0.5 + 0.5};
 }
 
-Eigen::Vector3d normalize(const Eigen::Vector3d& v) { return v / v.norm(); }
+Eigen::Vector3d normalize(const Eigen::Vector3d& v) {
+  return v / v.norm();
+}
 
 Eigen::MatrixXd equinNodes3D(std::size_t N) {
   std::size_t Np = (N + 1) * (N + 2) * (N + 3) / 6;  // total number of nodes
@@ -201,8 +207,9 @@ Eigen::Matrix3Xd nodes3D(std::size_t p) {
   static const Eigen::Vector3d v4(0, 0, 3 / sqrt(6.0));
 
   // Orthogonal axis tangents on faces 1-4
-  static const Eigen::Vector3d t1[4] = {normalize(v2 - v1), normalize(v2 - v1),
-                                        normalize(v3 - v2), normalize(v3 - v1)};
+  static const Eigen::Vector3d t1[4] = {
+      normalize(v2 - v1), normalize(v2 - v1), normalize(v3 - v2),
+      normalize(v3 - v1)};
   static const Eigen::Vector3d t2[4] = {
       normalize(v3 - 0.5 * (v1 + v2)), normalize(v4 - 0.5 * (v1 + v2)),
       normalize(v4 - 0.5 * (v2 + v3)), normalize(v4 - 0.5 * (v1 + v3))};

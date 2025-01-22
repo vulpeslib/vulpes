@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -21,12 +21,13 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
-#include <tetgen.h>
-#include <triangle.h>
 
 #include <chrono>
 #include <cmath>
 #include <vector>
+
+#include <tetgen.h>
+#include <triangle.h>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"

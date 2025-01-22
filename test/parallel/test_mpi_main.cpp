@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -24,7 +24,7 @@
 
 #include "vulpes/utils/mpi_wrappers.hpp"
 
-int main(int argc, char **argv) {
+int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   vulpes::mpi::MpiHandle::init(argc, argv);
   return RUN_ALL_TESTS();

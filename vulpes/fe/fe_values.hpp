@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,8 +23,9 @@
 #ifndef VULPES_FE_FE_VALUES_HPP_
 #define VULPES_FE_FE_VALUES_HPP_
 
-#include <Eigen/Dense>
 #include <cstddef>
+
+#include <Eigen/Dense>
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/cell.hpp"
@@ -58,19 +59,19 @@ class FeValues {
   using FeValuesGrad = Eigen::Matrix<Eigen::Vector<real_t, Dim>, -1, -1>;
   using QuadtratureWeigths = Eigen::Vector<real_t, -1>;
 
-  constexpr const auto &getShapeEval() const { return m_scalar_shapes; }
-  constexpr const auto &getGradEval() const { return m_grads_shapes; }
-  constexpr const Eigen::Vector<real_t, Dim> &getFaceNormal() const {
+  constexpr const auto& getShapeEval() const { return m_scalar_shapes; }
+  constexpr const auto& getGradEval() const { return m_grads_shapes; }
+  constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
   }
-  void setFaceNormal(const Eigen::Vector<real_t, Dim> &normal) {
+  void setFaceNormal(const Eigen::Vector<real_t, Dim>& normal) {
     m_face_normal = normal;
   }
 
   template <typename FloatType, typename Polynomial>
   void evalOnReferenceFrame(
-      const std::vector<Polynomial> &basis,
-      const qrule::QuadratureRule<FloatType, Dim> &qrule) {
+      const std::vector<Polynomial>& basis,
+      const qrule::QuadratureRule<FloatType, Dim>& qrule) {
     const int64_t basis_size = basis.size();
     const int64_t nodes_size = qrule.nodes.size();
     if ((m_scalar_shapes_ref.rows() != basis_size) ||
@@ -87,7 +88,7 @@ class FeValues {
     // TODO: choose carefully memory alignment
     // TODO: update only what needed
     for (int64_t i = 0; i < basis_size; ++i) {
-      const auto &basis_func = basis[i];
+      const auto& basis_func = basis[i];
       const auto grad = basis_func.gradient();
       for (int64_t j = 0; j < nodes_size; ++j) {
         m_scalar_shapes_ref(i, j) =
@@ -109,7 +110,7 @@ class FeValues {
 
   // TODO: index type should be template parameter
   template <typename MappingType>
-  void evalAndApplyMapping(const MappingType &mapping, UpdateFlagsType flags) {
+  void evalAndApplyMapping(const MappingType& mapping, UpdateFlagsType flags) {
     if (flags & UpdateWeights) {
       for (int64_t i = 0; i < m_quadrature_weights.size(); ++i) {
         m_quadrature_weights[i] =
@@ -131,13 +132,13 @@ class FeValues {
     }
   }
 
-  const auto &weights() const { return m_quadrature_weights; }
+  const auto& weights() const { return m_quadrature_weights; }
 
   void createNeighValues() {
     m_fe_values_neigh = std::make_unique<FeValues<Dim>>();
   }
-  auto &neighValues() { return *m_fe_values_neigh; }
-  const auto &neighValues() const { return *m_fe_values_neigh; }
+  auto& neighValues() { return *m_fe_values_neigh; }
+  const auto& neighValues() const { return *m_fe_values_neigh; }
 
  protected:
   real_t m_jacobian_det;

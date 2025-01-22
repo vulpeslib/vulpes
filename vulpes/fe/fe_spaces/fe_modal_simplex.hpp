@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -34,8 +34,8 @@ namespace fe {
 namespace internal {
 
 template <typename T>
-inline T jacobiP(const T &x, std::size_t alpha, std::size_t beta,
-                 std::size_t N) {
+inline T jacobiP(
+    const T& x, std::size_t alpha, std::size_t beta, std::size_t N) {
   const std::size_t alpha_1 = alpha + 1;
   const std::size_t beta_1 = beta + 1;
   const std::size_t alpha_beta_1 = alpha_1 + beta;
@@ -68,9 +68,10 @@ inline T jacobiP(const T &x, std::size_t alpha, std::size_t beta,
     const std::size_t h1 = 2 * (i + 1) + alpha + beta;
     const T h1_2_T = T(h1 + 2);
     const T anew = _2 / h1_2_T *
-                   vmath::sqrt(T(T((i + 2) * (i + 2 + alpha + beta) *
-                                   (i + 2 + alpha) * (i + 2 + beta)) /
-                                 T(h1 + 1) / T(h1 + 3)));
+                   vmath::sqrt(
+                       T(T((i + 2) * (i + 2 + alpha + beta) * (i + 2 + alpha) *
+                           (i + 2 + beta)) /
+                         T(h1 + 1) / T(h1 + 3)));
     const T bnew = -(T(alpha * alpha) - T(beta * beta)) / T(h1) / h1_2_T;
 
     jacobi = (1 / anew) * (-aold * jacobi_old_old + (x - bnew) * jacobi_old);
@@ -84,16 +85,16 @@ inline T jacobiP(const T &x, std::size_t alpha, std::size_t beta,
 }
 
 template <typename T>
-T simplex2DP(const Eigen::Vector<T, 2> &ab,
-             const std::array<std::size_t, 2> &ij) {
+T simplex2DP(
+    const Eigen::Vector<T, 2>& ab, const std::array<std::size_t, 2>& ij) {
   const T h1 = jacobiP(ab[0], 0, 0, ij[0]);
   const T h2 = jacobiP(ab[1], 2 * ij[0] + 1, 0, ij[1]);
   return vmath::sqrt(T(2.0)) * h1 * h2 * T(vmath::pow(T(1 - ab[1]), ij[0]));
 }
 
 template <typename T>
-T simplex3DP(const Eigen::Vector<T, 3> &abc,
-             const std::array<std::size_t, 3> &ijk) {
+T simplex3DP(
+    const Eigen::Vector<T, 3>& abc, const std::array<std::size_t, 3>& ijk) {
   const T h1 = jacobiP(abc[0], 0, 0, ijk[0]);
   const T h2 = jacobiP(abc[1], 2 * ijk[0] + 1, 0, ijk[1]);
   const T h3 = jacobiP(abc[2], 2 * (ijk[0] + ijk[1]) + 2, 0, ijk[2]);
@@ -103,7 +104,7 @@ T simplex3DP(const Eigen::Vector<T, 3> &abc,
 }
 
 template <typename T>
-inline Eigen::Vector<T, 2> rs2ab(const Eigen::Vector<T, 2> &rs) {
+inline Eigen::Vector<T, 2> rs2ab(const Eigen::Vector<T, 2>& rs) {
   if (rs[1] == T(1)) {
     return {T(-1), rs[1]};
   }
@@ -111,7 +112,7 @@ inline Eigen::Vector<T, 2> rs2ab(const Eigen::Vector<T, 2> &rs) {
 }
 
 template <typename T>
-inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3> &rst) {
+inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3>& rst) {
   const T a = (rst[1] + rst[2] != T(0))
                   ? 2 * (1 + rst[0]) / (-rst[1] - rst[2]) - 1
                   : T(-1);
@@ -120,7 +121,7 @@ inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3> &rst) {
 }
 
 template <typename T, std::size_t Dim>
-T evalSimplex(const Eigen::Vector<T, Dim> &x, std::size_t n) {
+T evalSimplex(const Eigen::Vector<T, Dim>& x, std::size_t n) {
   if constexpr (Dim == 1) {
     return jacobiP(x[0], 0, 0, n) * vmath::sqrt(T(2.0 / T(2 * n + 1)));
   } else if constexpr (Dim == 2) {
@@ -134,8 +135,9 @@ T evalSimplex(const Eigen::Vector<T, Dim> &x, std::size_t n) {
 
 template <typename T, std::size_t Dim>
 Eigen::Vector<T, -1> interpolateFunctionAtNodes(
-    const std::vector<Eigen::Vector<T, Dim>> &nodes,
-    const std::function<T(const Eigen::Vector<T, Dim> &)> &f, std::size_t deg) {
+    const std::vector<Eigen::Vector<T, Dim>>& nodes,
+    const std::function<T(const Eigen::Vector<T, Dim>&)>& f,
+    std::size_t deg) {
   using MatrixType = Eigen::Matrix<T, -1, -1>;
   const std::size_t n_monomials = vmath::binomial(deg + Dim, Dim);
   MatrixType vandermonde = MatrixType::Ones(nodes.size(), n_monomials);
@@ -143,7 +145,7 @@ Eigen::Vector<T, -1> interpolateFunctionAtNodes(
   for (std::size_t j = 0; j < n_monomials; ++j) {
     const auto exps = monomial::getMonomial<Dim, std::size_t>(j);
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-      const auto &pt = nodes[i];
+      const auto& pt = nodes[i];
       for (std::size_t d = 0; d < Dim; ++d) {
         vandermonde(i, j) *= vmath::pow(pt[d], exps[d]);
       }
@@ -166,13 +168,19 @@ Eigen::Vector<T, -1> interpolateFunctionAtNodes(
 }  // namespace internal
 
 template <std::size_t Dim, typename DofPolicy>
-class FeSpaceModalP : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                                         FeSpaceModalP<Dim, DofPolicy>> {
+class FeSpaceModalP : public FeSpaceBase<
+                          Dim,
+                          internal::real_t,
+                          DofPolicy,
+                          FeSpaceModalP<Dim, DofPolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim>;
   FeSpaceModalP(std::size_t order)
-      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                    FeSpaceModalP<Dim, DofPolicy>>(order) {
+      : FeSpaceBase<
+            Dim,
+            internal::real_t,
+            DofPolicy,
+            FeSpaceModalP<Dim, DofPolicy>>(order) {
     const std::size_t basis_size = vmath::binomial(order + Dim, Dim);
     for (std::size_t i = 0; i < basis_size; ++i) {
       const auto exp = monomial::getMonomial<Dim, std::size_t>(i);
@@ -181,15 +189,16 @@ class FeSpaceModalP : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
           std::max(sum + 1, 2));
       std::vector<Eigen::Vector<internal::real_t, Dim>> nodes;
       constexpr double delta = 0.1;
-      for (const auto &pt : nodes_mpq) {
-        nodes.push_back(pt.template cast<mpf_class>().array() /
-                            internal::real_t(1 - 2 * delta) +
-                        internal::real_t(delta));
+      for (const auto& pt : nodes_mpq) {
+        nodes.push_back(
+            pt.template cast<mpf_class>().array() /
+                internal::real_t(1 - 2 * delta) +
+            internal::real_t(delta));
       }
       const auto coef =
           internal::interpolateFunctionAtNodes<internal::real_t, Dim>(
               nodes,
-              [&](const Eigen::Vector<internal::real_t, Dim> &x) {
+              [&](const Eigen::Vector<internal::real_t, Dim>& x) {
                 return internal::evalSimplex<internal::real_t, Dim>(x, i);
               },
               sum);
@@ -211,7 +220,7 @@ class FeSpaceModalP : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
     }
   }
 
-  const auto &getBasis() const { return m_polys; }
+  const auto& getBasis() const { return m_polys; }
 
  protected:
   std::vector<Polynomial> m_polys;

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -42,8 +42,8 @@ class Profiler {
     const auto end_time = std::chrono::high_resolution_clock::now();
     const auto start_time = Profiler::start_times[label];
     const std::size_t duration =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(end_time -
-                                                             start_time)
+        std::chrono::duration_cast<std::chrono::nanoseconds>(
+            end_time - start_time)
             .count();
     Profiler::time_map[label] +=
         duration;  // Accumulate the duration for the label

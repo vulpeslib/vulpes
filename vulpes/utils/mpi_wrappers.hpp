@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -26,8 +26,9 @@
 #include <mpi.h>
 #include <petsc.h>
 
-#include <Eigen/Dense>
 #include <cassert>
+
+#include <Eigen/Dense>
 
 #include "vulpes/datastructure/crs_map.hpp"
 
@@ -110,64 +111,85 @@ inline static int size() {
   return world_size;
 }
 /// Return true if the rank in MPI_COMM_WORLD is zero.
-inline static bool root() { return rank() == 0; }
+inline static bool root() {
+  return rank() == 0;
+}
 
 ///////////////////////////////////////////////////////////////////////////////
 // send
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void send(const T* data, int count, int destination,
-          MPI_Comm communicator = MPI_COMM_WORLD) {
-  MPI_Send(data, count, getMpiType<T>(), destination, s_default_tag,
-           communicator);
+void send(
+    const T* data,
+    int count,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  MPI_Send(
+      data, count, getMpiType<T>(), destination, s_default_tag, communicator);
 }
 
 template <typename T>
-void send(const T& data, int destination,
-          MPI_Comm communicator = MPI_COMM_WORLD) {
+void send(
+    const T& data, int destination, MPI_Comm communicator = MPI_COMM_WORLD) {
   MPI_Send(&data, 1, getMpiType<T>(), destination, s_default_tag, communicator);
 }
 
 template <typename T>
-void send(const std::vector<T>& data, int destination,
-          MPI_Comm communicator = MPI_COMM_WORLD) {
+void send(
+    const std::vector<T>& data,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   const std::size_t size = data.size();
-  MPI_Send(&size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
-           communicator);
-  MPI_Send(data.data(), data.size(), getMpiType<T>(), destination,
-           s_default_tag, communicator);
+  MPI_Send(
+      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      communicator);
+  MPI_Send(
+      data.data(), data.size(), getMpiType<T>(), destination, s_default_tag,
+      communicator);
 }
 
 template <typename T, std::size_t N>
-void send(const std::vector<std::array<T, N>>& data, int destination,
-          MPI_Comm communicator = MPI_COMM_WORLD) {
+void send(
+    const std::vector<std::array<T, N>>& data,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   const std::size_t size = data.size();
-  MPI_Send(&size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
-           communicator);
+  MPI_Send(
+      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      communicator);
   if (size) {
-    MPI_Send(data[0].data(), data.size() * N, getMpiType<T>(), destination,
-             s_default_tag, communicator);
+    MPI_Send(
+        data[0].data(), data.size() * N, getMpiType<T>(), destination,
+        s_default_tag, communicator);
   }
 }
 
 template <typename T, int N, int M, int Options>
-void send(const std::vector<Eigen::Matrix<T, N, M, Options>>& data,
-          int destination, MPI_Comm communicator = MPI_COMM_WORLD) {
+void send(
+    const std::vector<Eigen::Matrix<T, N, M, Options>>& data,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   static_assert(N > 0 && M > 0);
   const std::size_t size = data.size();
-  MPI_Send(&size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
-           communicator);
+  MPI_Send(
+      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      communicator);
   if (size) {
-    MPI_Send(data[0].data(), data.size() * N, getMpiType<T>(), destination,
-             s_default_tag, communicator);
+    MPI_Send(
+        data[0].data(), data.size() * N, getMpiType<T>(), destination,
+        s_default_tag, communicator);
   }
 }
 
-template <typename DataType, typename IndexType,
-          IndexType RowSize = IndexType(-1)>
-void send(const datastructure::CrsMap<DataType, IndexType, RowSize>& map,
-          int destination, MPI_Comm communicator = MPI_COMM_WORLD) {
+template <
+    typename DataType,
+    typename IndexType,
+    IndexType RowSize = IndexType(-1)>
+void send(
+    const datastructure::CrsMap<DataType, IndexType, RowSize>& map,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   send(map.data(), destination, communicator);
   send(map.indices(), destination, communicator);
 }
@@ -177,67 +199,89 @@ void send(const datastructure::CrsMap<DataType, IndexType, RowSize>& map,
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void recv(T* data, int count, int source,
-          MPI_Comm communicator = MPI_COMM_WORLD,
-          MPI_Status* status = nullptr) {
-  MPI_Recv(data, count, getMpiType<T>(), source, s_default_tag, communicator,
-           status);
+void recv(
+    T* data,
+    int count,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
+  MPI_Recv(
+      data, count, getMpiType<T>(), source, s_default_tag, communicator,
+      status);
 }
 
 template <typename T>
-T recv(int source, MPI_Comm communicator = MPI_COMM_WORLD,
-       MPI_Status* status = nullptr) {
+T recv(
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
   T data;
   recv(&data, 1, source, communicator, status);
   return data;
 }
 
 template <typename T>
-void recv(std::vector<T>& data, int source,
-          MPI_Comm communicator = MPI_COMM_WORLD,
-          MPI_Status* status = nullptr) {
+void recv(
+    std::vector<T>& data,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
   std::size_t count;
-  MPI_Recv(&count, 1, getMpiType<std::size_t>(), source, s_default_tag,
-           communicator, status);
+  MPI_Recv(
+      &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
+      status);
   data.resize(count);
-  MPI_Recv(data.data(), count, getMpiType<T>(), source, s_default_tag,
-           communicator, status);
+  MPI_Recv(
+      data.data(), count, getMpiType<T>(), source, s_default_tag, communicator,
+      status);
 }
 
 template <typename T, std::size_t N>
-void recv(std::vector<std::array<T, N>>& data, int source,
-          MPI_Comm communicator = MPI_COMM_WORLD,
-          MPI_Status* status = nullptr) {
+void recv(
+    std::vector<std::array<T, N>>& data,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
   std::size_t count;
-  MPI_Recv(&count, 1, getMpiType<std::size_t>(), source, s_default_tag,
-           communicator, status);
+  MPI_Recv(
+      &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
+      status);
   data.resize(count);
   if (count) {
-    MPI_Recv(data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
-             communicator, status);
+    MPI_Recv(
+        data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
+        communicator, status);
   }
 }
 
 template <typename T, int N, int M, int Options>
-void recv(std::vector<Eigen::Matrix<T, N, M, Options>>& data, int source,
-          MPI_Comm communicator = MPI_COMM_WORLD,
-          MPI_Status* status = nullptr) {
+void recv(
+    std::vector<Eigen::Matrix<T, N, M, Options>>& data,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
   static_assert(N > 0 && M > 0);
   std::size_t count;
-  MPI_Recv(&count, 1, getMpiType<std::size_t>(), source, s_default_tag,
-           communicator, status);
+  MPI_Recv(
+      &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
+      status);
   data.resize(count);
   if (count) {
-    MPI_Recv(data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
-             communicator, status);
+    MPI_Recv(
+        data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
+        communicator, status);
   }
 }
 
-template <typename DataType, typename IndexType,
-          IndexType RowSize = IndexType(-1)>
-void recv(datastructure::CrsMap<DataType, IndexType, RowSize>& map, int source,
-          MPI_Comm communicator = MPI_COMM_WORLD,
-          MPI_Status* status = nullptr) {
+template <
+    typename DataType,
+    typename IndexType,
+    IndexType RowSize = IndexType(-1)>
+void recv(
+    datastructure::CrsMap<DataType, IndexType, RowSize>& map,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = nullptr) {
   recv(map.data(), source, communicator, status);
   recv(map.indices(), source, communicator, status);
 }
@@ -247,8 +291,8 @@ void recv(datastructure::CrsMap<DataType, IndexType, RowSize>& map, int source,
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void bcast(T* data, int count, int root,
-           MPI_Comm communicator = MPI_COMM_WORLD) {
+void bcast(
+    T* data, int count, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
   MPI_Bcast(data, count, getMpiType<T>(), root, communicator);
 }
 
@@ -258,8 +302,8 @@ void bcast(T& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
 }
 
 template <typename T>
-void bcast(std::vector<T>& data, int root,
-           MPI_Comm communicator = MPI_COMM_WORLD) {
+void bcast(
+    std::vector<T>& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
   std::size_t size;
   if (vulpes::mpi::root()) {
     size = data.size();
@@ -274,18 +318,26 @@ void bcast(std::vector<T>& data, int root,
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void reduce(const T* send_data, T* recv_data, int count, MPI_Op op, int root,
-            MPI_Comm communicator = MPI_COMM_WORLD) {
-  MPI_Reduce(send_data, recv_data, count, getMpiType<T>(), op, root,
-             communicator);
+void reduce(
+    const T* send_data,
+    T* recv_data,
+    int count,
+    MPI_Op op,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  MPI_Reduce(
+      send_data, recv_data, count, getMpiType<T>(), op, root, communicator);
 }
 
 template <typename T>
-T reduce(const T& send_data, MPI_Op op, int root,
-         MPI_Comm communicator = MPI_COMM_WORLD) {
+T reduce(
+    const T& send_data,
+    MPI_Op op,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   T recv_data;
-  MPI_Reduce(&send_data, &recv_data, 1, getMpiType<T>(), op, root,
-             communicator);
+  MPI_Reduce(
+      &send_data, &recv_data, 1, getMpiType<T>(), op, root, communicator);
   return recv_data;
 }
 
@@ -294,38 +346,58 @@ T reduce(const T& send_data, MPI_Op op, int root,
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void gather(const T* send_data, int send_count, T* recv_data, int recv_count,
-            int root, MPI_Comm communicator = MPI_COMM_WORLD) {
-  MPI_Gather(send_data, send_count, getMpiType<T>(), recv_data, recv_count,
-             getMpiType<T>(), root, communicator);
+void gather(
+    const T* send_data,
+    int send_count,
+    T* recv_data,
+    int recv_count,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  MPI_Gather(
+      send_data, send_count, getMpiType<T>(), recv_data, recv_count,
+      getMpiType<T>(), root, communicator);
 }
 
 template <typename T>
-void gather(const std::vector<T>& send_data, std::vector<T>& recv_data,
-            int root, MPI_Comm communicator = MPI_COMM_WORLD) {
+void gather(
+    const std::vector<T>& send_data,
+    std::vector<T>& recv_data,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   int send_count = send_data.size();
   int recv_count = recv_data.size() / size();
-  MPI_Gather(send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
-             recv_count, getMpiType<T>(), root, communicator);
+  MPI_Gather(
+      send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
+      recv_count, getMpiType<T>(), root, communicator);
 }
 ///////////////////////////////////////////////////////////////////////////////
 // scatter
 ///////////////////////////////////////////////////////////////////////////////
 
 template <typename T>
-void scatter(const T* send_data, int send_count, T* recv_data, int recv_count,
-             int root, MPI_Comm communicator = MPI_COMM_WORLD) {
-  MPI_Scatter(send_data, send_count, getMpiType<T>(), recv_data, recv_count,
-              getMpiType<T>(), root, communicator);
+void scatter(
+    const T* send_data,
+    int send_count,
+    T* recv_data,
+    int recv_count,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  MPI_Scatter(
+      send_data, send_count, getMpiType<T>(), recv_data, recv_count,
+      getMpiType<T>(), root, communicator);
 }
 
 template <typename T>
-void scatter(const std::vector<T>& send_data, std::vector<T>& recv_data,
-             int root, MPI_Comm communicator = MPI_COMM_WORLD) {
+void scatter(
+    const std::vector<T>& send_data,
+    std::vector<T>& recv_data,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
   int recv_count = recv_data.size();
   int send_count = send_data.size() / size();
-  MPI_Scatter(send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
-              recv_count, getMpiType<T>(), root, communicator);
+  MPI_Scatter(
+      send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
+      recv_count, getMpiType<T>(), root, communicator);
 }
 
 // all 2 all, v
@@ -339,15 +411,19 @@ void scatter(const std::vector<T>& send_data, std::vector<T>& recv_data,
 class MpiHandle {
  public:
   /// Singleton creation with Mpi::init(argc, argv).
-  static int init(int& argc, char**& argv,
-                  int required = s_default_thread_required,
-                  int* provided = nullptr) {
+  static int init(
+      int& argc,
+      char**& argv,
+      int required = s_default_thread_required,
+      int* provided = nullptr) {
     return init(&argc, &argv, required, provided);
   }
   /// Singleton creation with Mpi::init().
-  static int init(int* argc = nullptr, char*** argv = nullptr,
-                  int required = s_default_thread_required,
-                  int* provided = nullptr) {
+  static int init(
+      int* argc = nullptr,
+      char*** argv = nullptr,
+      int required = s_default_thread_required,
+      int* provided = nullptr) {
     assert(!isInitialized() && "MPI already initialized!");
     int mpi_res;
     if (required == MPI_THREAD_SINGLE) {

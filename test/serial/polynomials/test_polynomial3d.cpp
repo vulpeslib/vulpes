@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -182,15 +182,15 @@ TYPED_TEST(Polynomial3DTest1, DerivativeZ) {
 
 TYPED_TEST(Polynomial3DTest1, Gradient) {
   const auto grad = this->poly.gradient();
-  const auto &der_x = grad[0];
+  const auto& der_x = grad[0];
   EXPECT_DOUBLE_EQ(der_x.coef(0, 1, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_x.coef(1, 0, 0), 4.0);
   EXPECT_DOUBLE_EQ(der_x.coef(0, 0, 1), 5.0);
-  const auto &der_y = grad[1];
+  const auto& der_y = grad[1];
   EXPECT_DOUBLE_EQ(der_y.coef(1, 0, 0), 3.0);
   EXPECT_DOUBLE_EQ(der_y.coef(0, 0, 1), 6.0);
   EXPECT_DOUBLE_EQ(der_y.coef(0, 1, 0), 8.0);
-  const auto &der_z = grad[2];
+  const auto& der_z = grad[2];
   EXPECT_DOUBLE_EQ(der_z.coef(1, 0, 0), 5.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 1, 0), 6.0);
   EXPECT_DOUBLE_EQ(der_z.coef(0, 0, 1), 14.0);

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -360,8 +360,9 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
    *       Ensure T is not an integral type.
    */
   Polynomial<T>& operator/=(const T& scalar) {
-    static_assert(!std::is_integral_v<T>,
-                  "Division is not well defined for integral polynomial types");
+    static_assert(
+        !std::is_integral_v<T>,
+        "Division is not well defined for integral polynomial types");
     for (std::size_t i = 0; i < m_coefficients.size(); ++i) {
       m_coefficients[i] /= scalar;
     }
@@ -379,10 +380,13 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
    * @note The method is not well-defined for integral point types.
    *       Ensure T is not an integral type.
    */
-  static void divide(const Polynomial<T>& divisor, Polynomial<T>& quotient,
-                     Polynomial<T>& remainder) {
-    static_assert(!std::is_integral_v<T>,
-                  "Division is not well defined for integral polynomial types");
+  static void divide(
+      const Polynomial<T>& divisor,
+      Polynomial<T>& quotient,
+      Polynomial<T>& remainder) {
+    static_assert(
+        !std::is_integral_v<T>,
+        "Division is not well defined for integral polynomial types");
     assert(divisor.m_coefficients.size() > 0);
 
     while (remainder.degree() >= divisor.degree() &&

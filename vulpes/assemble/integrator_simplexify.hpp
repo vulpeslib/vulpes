@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,32 +23,38 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 
+#include <tuple>
+
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
-#include <tuple>
 
 namespace vulpes {
 namespace assemble {
 
-template <typename MeshType, typename FeExpressionTuple,
-          typename FeExpressionFaceTuple = std::tuple<>>
-class WeakFormIntegratorSimplexify
-    : public WeakFormIntegratorBase<MeshType, FeExpressionTuple,
-                                    FeExpressionFaceTuple> {
+template <
+    typename MeshType,
+    typename FeExpressionTuple,
+    typename FeExpressionFaceTuple = std::tuple<>>
+class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
+                                         MeshType,
+                                         FeExpressionTuple,
+                                         FeExpressionFaceTuple> {
  public:
-  using WeakFormIntegratorBaseType =
-      WeakFormIntegratorBase<MeshType, FeExpressionTuple,
-                             FeExpressionFaceTuple>;
+  using WeakFormIntegratorBaseType = WeakFormIntegratorBase<
+      MeshType,
+      FeExpressionTuple,
+      FeExpressionFaceTuple>;
   static inline constexpr std::size_t dim = MeshType::self_dim;
 
   WeakFormIntegratorSimplexify(
-      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
-      const FeExpressionTuple &fe_expression,
-      const FeExpressionFaceTuple &fe_expression_face = FeExpressionFaceTuple{})
-      : WeakFormIntegratorBaseType(mesh, dof_handler, fe_expression,
-                                   fe_expression_face) {
+      const MeshType& mesh,
+      const dofs::DofHandler<MeshType>& dof_handler,
+      const FeExpressionTuple& fe_expression,
+      const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
+      : WeakFormIntegratorBaseType(
+            mesh, dof_handler, fe_expression, fe_expression_face) {
     const std::size_t order = fe_expression.computeOrder() + 1;
     m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
         qrule::QuadratureElemType::Simplex, order);
@@ -78,8 +84,8 @@ class WeakFormIntegratorSimplexify
       mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
     geometry::Simplexify<dim> simplexification(cell);
-    const auto &simplex = simplexification.getSimplexesList();
-    const auto &vertexes = simplexification.getPointList();
+    const auto& simplex = simplexification.getSimplexesList();
+    const auto& vertexes = simplexification.getPointList();
     // for each simplex
     for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
       // build the transformation from the reference simplex
@@ -99,11 +105,11 @@ class WeakFormIntegratorSimplexify
             m_qrule_d.nodes[q].point.data());
         pt_map_dst = jacobian * pt_map_src + traslation;
       }
-      const auto &fe_space = this->m_fe_expression.feSpace();
+      const auto& fe_space = this->m_fe_expression.feSpace();
       // update evaluations and mappings
       m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);
-      m_fe_values.evalAndApplyMapping(mapping,
-                                      fe::UpdateGradients | fe::UpdateWeights);
+      m_fe_values.evalAndApplyMapping(
+          mapping, fe::UpdateGradients | fe::UpdateWeights);
       // apply quadrature rule for each pair basis function (i, j)
       for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
         for (std::size_t i = 0; i < n_dof_loc; ++i) {
@@ -154,17 +160,17 @@ class WeakFormIntegratorSimplexify
             pt_map_dst = jacobian * pt_map_src + traslation;
           }
 
-          const auto &fe_space = this->m_fe_expression.feSpace();
+          const auto& fe_space = this->m_fe_expression.feSpace();
           // update evaluations and mappings
-          m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(),
-                                           m_qrule_bndry_d);
+          m_fe_values.evalOnReferenceFrame(
+              fe_space.getBasisFast(), m_qrule_bndry_d);
           const auto normal = cell.normals().col(face_id);
           m_fe_values.setFaceNormal(normal.normalized());
           auto bnd_mapping = mapping;
           bnd_mapping.setJacobianDet(normal.norm());
-          m_fe_values.evalAndApplyMapping(bnd_mapping, fe::UpdateGradients |
-                                                           fe::UpdateValues |
-                                                           fe::UpdateWeights);
+          m_fe_values.evalAndApplyMapping(
+              bnd_mapping,
+              fe::UpdateGradients | fe::UpdateValues | fe::UpdateWeights);
           std::size_t cell_id_neigh = -1;
           if (need_neigh) {
             const auto face_id_mesh =
@@ -215,8 +221,8 @@ class WeakFormIntegratorSimplexify
               // 3. compute updated evaluation
               m_fe_values.neighValues().evalOnReferenceFrame(
                   fe_space.getBasisFast(), m_qrule_bndry_d);
-              m_fe_values.neighValues().evalAndApplyMapping(neigh_mapping,
-                                                            fe::UpdateValues);
+              m_fe_values.neighValues().evalAndApplyMapping(
+                  neigh_mapping, fe::UpdateValues);
             }
           }
           if (need_neigh && (cell_id_neigh == -1)) {
@@ -228,7 +234,7 @@ class WeakFormIntegratorSimplexify
           for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
             for (std::size_t i = 0; i < n_dof_loc; ++i) {
               for (std::size_t j = 0; j < n_dof_loc; ++j) {
-                const auto &expr = *std::get<0>(this->m_fe_expression_face);
+                const auto& expr = *std::get<0>(this->m_fe_expression_face);
                 face_integrals(i, j) += expr.evaluate(m_fe_values, i, j, q) *
                                         m_fe_values.weights()[q];
               }

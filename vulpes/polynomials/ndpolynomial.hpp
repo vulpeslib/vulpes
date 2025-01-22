@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -30,11 +30,18 @@
 namespace vulpes {
 namespace polynomial {
 
-template <typename T, std::size_t Dim, bool IsSpaceP = true, typename = std::enable_if_t<(Dim < 4)>>
-using NdPolynomial =
-    std::conditional_t<Dim == 1, Polynomial<T>,
-                       std::conditional_t<Dim == 2, Polynomial2D<T, IsSpaceP>,
-                                          Polynomial3D<T, IsSpaceP>>>;
+template <
+    typename T,
+    std::size_t Dim,
+    bool IsSpaceP = true,
+    typename = std::enable_if_t<(Dim < 4)>>
+using NdPolynomial = std::conditional_t<
+    Dim == 1,
+    Polynomial<T>,
+    std::conditional_t<
+        Dim == 2,
+        Polynomial2D<T, IsSpaceP>,
+        Polynomial3D<T, IsSpaceP>>>;
 
 }  // namespace polynomial
 }  // namespace vulpes

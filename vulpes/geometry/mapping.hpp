@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -32,41 +32,43 @@ template <typename FloatType, std::size_t Dim, typename Mapping>
 class MappingBase {
  public:
   constexpr Point<FloatType, Dim> transform(
-      const Point<FloatType, Dim> &pt) const {
+      const Point<FloatType, Dim>& pt) const {
     return self().transform(pt);
   }
   constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
     self().transform(pt);
   }
   constexpr Eigen::Matrix<FloatType, Dim, Dim> jacobian(
-      const Point<FloatType, Dim> &pt) const {
+      const Point<FloatType, Dim>& pt) const {
     return self().jacobian(pt);
   }
-  constexpr FloatType jacobianDet(const Point<FloatType, Dim> &pt) const {
+  constexpr FloatType jacobianDet(const Point<FloatType, Dim>& pt) const {
     return self().jacobianDet(pt);
   }
 
  protected:
-  auto &self() { return static_cast<Mapping const &>(*this); }
-  const auto &self() const { return static_cast<Mapping &>(*this); }
+  auto& self() { return static_cast<Mapping const&>(*this); }
+  const auto& self() const { return static_cast<Mapping&>(*this); }
 };
 
 template <typename FloatType, std::size_t Dim>
 class CartesianMapping
     : MappingBase<FloatType, Dim, CartesianMapping<FloatType, Dim>> {
  public:
-  constexpr CartesianMapping(const Point<FloatType, Dim> &stretches,
-                             const Point<FloatType, Dim> &translations)
+  constexpr CartesianMapping(
+      const Point<FloatType, Dim>& stretches,
+      const Point<FloatType, Dim>& translations)
       : m_jacobian_diag(stretches),
         m_translations(translations),
         m_jacobian_det(m_jacobian_diag.prod()),
         m_jacobian_inv_diag(m_jacobian_diag.array().inverse()),
-        m_translations_inv(-m_jacobian_inv_diag.array() *
-                           m_translations.array()) {}
+        m_translations_inv(
+            -m_jacobian_inv_diag.array() * m_translations.array()) {}
 
-  CartesianMapping(const Eigen::Matrix<double, Dim, 2> &bbox)
-      : CartesianMapping((bbox.col(1) - bbox.col(0)) * 0.5,
-                         (bbox.col(1) + bbox.col(0)) * 0.5) {}
+  CartesianMapping(const Eigen::Matrix<double, Dim, 2>& bbox)
+      : CartesianMapping(
+            (bbox.col(1) - bbox.col(0)) * 0.5,
+            (bbox.col(1) + bbox.col(0)) * 0.5) {}
 
   constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
     pt.array() *= m_jacobian_diag.array();
@@ -77,27 +79,27 @@ class CartesianMapping
     pt += m_translations_inv;
   }
   constexpr Point<FloatType, Dim> transform(
-      const Point<FloatType, Dim> &pt) const {
+      const Point<FloatType, Dim>& pt) const {
     return (pt.array() * m_jacobian_diag.array()).matrix() + m_translations;
   }
   constexpr Point<FloatType, Dim> transformInv(
-      const Point<FloatType, Dim> &pt) const {
+      const Point<FloatType, Dim>& pt) const {
     return pt.array() * m_jacobian_inv_diag.array() + m_translations_inv;
   }
-  constexpr FloatType jacobianDet(const Point<FloatType, Dim> &) const {
+  constexpr FloatType jacobianDet(const Point<FloatType, Dim>&) const {
     return m_jacobian_det;
   }
   constexpr Point<FloatType, Dim> jacobianInv(
-      const Point<FloatType, Dim> &) const {
+      const Point<FloatType, Dim>&) const {
     return m_jacobian_inv_diag;
   }
 
   void setJacobianDet(FloatType det) { m_jacobian_det = det; }
 
-  const auto &getJacobian() const { return m_jacobian_diag; }
-  const auto &getTranslation() const { return m_translations; }
-  const auto &getJacobianInv() const { return m_jacobian_inv_diag; }
-  const auto &getTranslationInv() const { return m_translations_inv; }
+  const auto& getJacobian() const { return m_jacobian_diag; }
+  const auto& getTranslation() const { return m_translations; }
+  const auto& getJacobianInv() const { return m_jacobian_inv_diag; }
+  const auto& getTranslationInv() const { return m_translations_inv; }
 
  protected:
   const Point<FloatType, Dim> m_jacobian_diag;

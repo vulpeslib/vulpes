@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -88,8 +88,8 @@ Triangulation::Triangulation(
   triangle::triangulate(b, &m_in, &m_out, nullptr);
 
   // build structured view to the triangle output
-  m_point_list = std::make_unique<PointsViewType>(m_out.pointlist, 2,
-                                                  m_out.numberofpoints);
+  m_point_list = std::make_unique<PointsViewType>(
+      m_out.pointlist, 2, m_out.numberofpoints);
   m_triangle_list = std::make_unique<SimplexesViewType>(
       m_out.trianglelist, 3, m_out.numberoftriangles);
   m_surface_segment_list = std::make_unique<SubsimplexesViewType>(
@@ -175,8 +175,8 @@ Tetrahedralization::Tetrahedralization(
   tetgen::tetrahedralize(&options, &m_in, &m_out);
 
   // map raw buffers to eigen
-  m_point_list = std::make_unique<PointsViewType>(m_out.pointlist, 3,
-                                                  m_out.numberofpoints);
+  m_point_list = std::make_unique<PointsViewType>(
+      m_out.pointlist, 3, m_out.numberofpoints);
   m_tetrahedra_list = std::make_unique<SimplexesViewType>(
       m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
 }
@@ -200,9 +200,10 @@ void Tetrahedralization::reconstructBoundaries() {
   }
 
   // check all points in m_in have been matched
-  assert(std::accumulate(outptsid_to_inptsid.begin(), outptsid_to_inptsid.end(),
-                         0) ==
-         m_in.numberofpoints * (m_in.numberofpoints + 1) / 2);
+  assert(
+      std::accumulate(
+          outptsid_to_inptsid.begin(), outptsid_to_inptsid.end(), 0) ==
+      m_in.numberofpoints * (m_in.numberofpoints + 1) / 2);
 
   // find to which face each triangle on the boundary belongs to
   datastructure::CrsMapUncompressed<int32_t, 8> face_to_triface;
@@ -213,12 +214,13 @@ void Tetrahedralization::reconstructBoundaries() {
     for (std::size_t d = 0; d < dim; ++d) {
       const auto pt_id =
           outptsid_to_inptsid[m_out.trifacelist[3 * triface_id + d]];
-      for(const auto &face_id : m_cell.getVtxToFace()[pt_id]) {
+      for (const auto& face_id : m_cell.getVtxToFace()[pt_id]) {
         face_hashmap[face_id]++;
       }
     }
     // the face is the one that contains most vertexes of the triangle
-    const auto face_iter = std::max_element(face_hashmap.begin(), face_hashmap.end());
+    const auto face_iter =
+        std::max_element(face_hashmap.begin(), face_hashmap.end());
     const auto face_id = std::distance(face_hashmap.begin(), face_iter);
     face_to_triface[face_id].push_back(triface_id);
   }

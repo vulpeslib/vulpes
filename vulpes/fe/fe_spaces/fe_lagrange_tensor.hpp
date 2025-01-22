@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -30,14 +30,19 @@ namespace vulpes {
 namespace fe {
 
 template <std::size_t Dim, typename DofPolicy, typename Poly1DPolicy>
-class FeSpaceLagrangeQ
-    : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                         FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>> {
+class FeSpaceLagrangeQ : public FeSpaceBase<
+                             Dim,
+                             internal::real_t,
+                             DofPolicy,
+                             FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim, false>;
   FeSpaceLagrangeQ(std::size_t order)
-      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                    FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>>(order) {
+      : FeSpaceBase<
+            Dim,
+            internal::real_t,
+            DofPolicy,
+            FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>>(order) {
     const auto nodes_1d = Poly1DPolicy::computeNodes(order + 1);
     const auto coef_1d = internal::computeLagrangianPolyCoef<1>(nodes_1d);
     const auto size = order + 1;
@@ -85,22 +90,28 @@ class FeSpaceLagrangeQ
 };
 
 template <std::size_t Dim>
-using FeSpaceLagrangeCQ = FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceCQ<Dim>,
-                                           internal::LagrangianNodesPolicy<1>>;
+using FeSpaceLagrangeCQ = FeSpaceLagrangeQ<
+    Dim,
+    DofPolicyFeSpaceCQ<Dim>,
+    internal::LagrangianNodesPolicy<1>>;
 
 template <std::size_t Dim>
-using FeSpaceLagrangeDQ = FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceDQ<Dim>,
-                                           internal::LagrangianNodesPolicy<1>>;
+using FeSpaceLagrangeDQ = FeSpaceLagrangeQ<
+    Dim,
+    DofPolicyFeSpaceDQ<Dim>,
+    internal::LagrangianNodesPolicy<1>>;
 
 template <std::size_t Dim>
-using FeSpaceSpectralCQ =
-    FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceCQ<Dim>,
-                     internal::WarpAndBlendNodesPolicy<1>>;
+using FeSpaceSpectralCQ = FeSpaceLagrangeQ<
+    Dim,
+    DofPolicyFeSpaceCQ<Dim>,
+    internal::WarpAndBlendNodesPolicy<1>>;
 
 template <std::size_t Dim>
-using FeSpaceSpectralDQ =
-    FeSpaceLagrangeQ<Dim, DofPolicyFeSpaceDQ<Dim>,
-                     internal::WarpAndBlendNodesPolicy<1>>;
+using FeSpaceSpectralDQ = FeSpaceLagrangeQ<
+    Dim,
+    DofPolicyFeSpaceDQ<Dim>,
+    internal::WarpAndBlendNodesPolicy<1>>;
 
 }  // namespace fe
 }  // namespace vulpes

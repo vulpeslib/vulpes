@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -118,9 +118,10 @@ TEST(MonomialTest, DerivativeNonScaled) {
   Monomial<Dim, std::size_t, double, false> monomial(exponents, coefficient);
   auto derivative = monomial.derivative(0);
 
-  EXPECT_EQ(derivative.evaluate(Eigen::Vector2d(2.0, 3.0)),
-            coefficient * exponents[0] * std::pow(2.0, exponents[0] - 1) *
-                std::pow(3.0, exponents[1]));
+  EXPECT_EQ(
+      derivative.evaluate(Eigen::Vector2d(2.0, 3.0)),
+      coefficient * exponents[0] * std::pow(2.0, exponents[0] - 1) *
+          std::pow(3.0, exponents[1]));
 }
 
 TEST(MonomialTest, GradientNonScaled) {
@@ -132,8 +133,9 @@ TEST(MonomialTest, GradientNonScaled) {
   auto gradient = monomial.gradient();
 
   for (std::size_t i = 0; i < Dim; ++i) {
-    EXPECT_EQ(gradient[i].evaluate(Eigen::Vector2d(1.0, 1.0)),
-              coefficient * exponents[i] * std::pow(1.0, exponents[i] - 1));
+    EXPECT_EQ(
+        gradient[i].evaluate(Eigen::Vector2d(1.0, 1.0)),
+        coefficient * exponents[i] * std::pow(1.0, exponents[i] - 1));
   }
 }
 
@@ -160,8 +162,8 @@ TEST(MonomialTest, FullConstructorScaled) {
   double scaling = 0.5;
   std::array<std::size_t, Dim> translation = {1, 1};
 
-  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
-                                                    scaling, translation);
+  Monomial<Dim, std::size_t, double, true> monomial(
+      exponents, coefficient, scaling, translation);
 
   Eigen::Vector2d point(3.0, 3.0);
   double x0 = (point[0] - translation[0]) * scaling;
@@ -177,8 +179,8 @@ TEST(MonomialTest, DerivativeScaled) {
   double scaling = 0.5;
   std::array<std::size_t, Dim> translation = {0, 1};
 
-  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
-                                                    scaling, translation);
+  Monomial<Dim, std::size_t, double, true> monomial(
+      exponents, coefficient, scaling, translation);
   auto derivative = monomial.derivative(0);
 
   Eigen::Vector2d point(2.0, 2.0);
@@ -198,8 +200,8 @@ TEST(MonomialTest, GradientScaled) {
   double scaling = 1.0;
   std::array<std::size_t, Dim> translation = {0, 0};
 
-  Monomial<Dim, std::size_t, double, true> monomial(exponents, coefficient,
-                                                    scaling, translation);
+  Monomial<Dim, std::size_t, double, true> monomial(
+      exponents, coefficient, scaling, translation);
   auto gradient = monomial.gradient();
 
   Eigen::Vector2d point(1.0, 1.0);

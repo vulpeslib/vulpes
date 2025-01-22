@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -201,8 +201,9 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
 template <bool PPoly, bool Pruning>
 struct OperatorQuadratureFree3D {
   static constexpr bool is_ppoly = PPoly;
-  std::pair<VolumeIntegral3D<PPoly, real_t, index_t>,
-            LowerIntegral3D<PPoly, real_t, index_t>>
+  std::pair<
+      VolumeIntegral3D<PPoly, real_t, index_t>,
+      LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
     return integrateMonomialsQuadratureFree3D<PPoly, Pruning, real_t, index_t>(
         elem, deg);
@@ -215,11 +216,11 @@ class QFreeTestOptioned3D : public testing::Test {
   using OptionedQuadratureFree3D = T;
 };
 
-using QuadratureFree3DInstances =
-    ::testing::Types<OperatorQuadratureFree3D<false, false>,
-                     OperatorQuadratureFree3D<false, true>,
-                     OperatorQuadratureFree3D<true, false>,
-                     OperatorQuadratureFree3D<true, true>>;
+using QuadratureFree3DInstances = ::testing::Types<
+    OperatorQuadratureFree3D<false, false>,
+    OperatorQuadratureFree3D<false, true>,
+    OperatorQuadratureFree3D<true, false>,
+    OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
 
 template <typename T>
@@ -239,20 +240,21 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
   // unit cube centered in [1, 1]
-  const geometry::Cell3D<real_t, index_t> cell({{0, 2, 4, 1},
-                                                {0, 3, 5, 2},
-                                                {0, 1, 6, 3},
-                                                {7, 5, 3, 6},
-                                                {7, 4, 2, 5},
-                                                {7, 6, 1, 4}},
-                                               {{1.0, 1.0, 1.0},
-                                                {2.0, 1.0, 1.0},
-                                                {1.0, 2.0, 1.0},
-                                                {1.0, 1.0, 2.0},
-                                                {2.0, 2.0, 1.0},
-                                                {1.0, 2.0, 2.0},
-                                                {2.0, 1.0, 2.0},
-                                                {2.0, 2.0, 2.0}});
+  const geometry::Cell3D<real_t, index_t> cell(
+      {{0, 2, 4, 1},
+       {0, 3, 5, 2},
+       {0, 1, 6, 3},
+       {7, 5, 3, 6},
+       {7, 4, 2, 5},
+       {7, 6, 1, 4}},
+      {{1.0, 1.0, 1.0},
+       {2.0, 1.0, 1.0},
+       {1.0, 2.0, 1.0},
+       {1.0, 1.0, 2.0},
+       {2.0, 2.0, 1.0},
+       {1.0, 2.0, 2.0},
+       {2.0, 1.0, 2.0},
+       {2.0, 2.0, 2.0}});
 
   using OptionedQuadratureFree3D =
       typename TestFixture::OptionedQuadratureFree3D;
@@ -342,8 +344,9 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         const real_t Iz =
             (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
 
-        EXPECT_DOUBLE_EQ(vol_ints(i, j, k),
-                         (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
+        EXPECT_DOUBLE_EQ(
+            vol_ints(i, j, k),
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * Iz);
 
         // check the face integrals on the concave faces
         EXPECT_DOUBLE_EQ(
@@ -455,18 +458,16 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DTetrahedra) {
           continue;
         }
         EXPECT_NEAR(vol_ints(i, j, k), I[i][j][k].get_d(), 1e-15);
-        EXPECT_NEAR(area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(),
-                    1e-15);
-        EXPECT_NEAR(area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(),
-                    1e-15);
-        EXPECT_NEAR(area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(),
-                    1e-15);
+        EXPECT_NEAR(
+            area_ints(i, j, k, 0), vmath::pow1(k) * Iarea[i][j].get_d(), 1e-15);
+        EXPECT_NEAR(
+            area_ints(i, j, k, 1), vmath::pow1(j) * Iarea[i][k].get_d(), 1e-15);
+        EXPECT_NEAR(
+            area_ints(i, j, k, 2), vmath::pow1(i) * Iarea[j][k].get_d(), 1e-15);
       }
     }
   }
 }
-
-
 
 }  // namespace qfree
 }  // namespace vulpes

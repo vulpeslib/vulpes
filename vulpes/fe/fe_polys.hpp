@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,8 +23,9 @@
 #ifndef VULPES_FE_FE_POLYS_HPP_
 #define VULPES_FE_FE_POLYS_HPP_
 
-#include <Eigen/Dense>
 #include <unordered_map>
+
+#include <Eigen/Dense>
 
 #include "vulpes/polynomials/sparse_polynomial.hpp"
 
@@ -33,7 +34,8 @@ namespace fe {
 
 template <std::size_t Dim>
 struct FePoly {
-  using PolynomialFunc = polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
+  using PolynomialFunc =
+      polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
   using PolynomialExprVal = Eigen::Matrix<PolynomialFunc, -1, -1>;
   std::unordered_map<std::string, PolynomialExprVal> m_cache_polynomial_expr;
 };

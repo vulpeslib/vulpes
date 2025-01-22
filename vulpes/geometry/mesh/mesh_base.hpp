@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,6 +23,19 @@
 #ifndef VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
 
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
+
 #include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkIdList.h>
@@ -37,18 +50,6 @@
 #include <vtkUnstructuredGrid.h>
 #include <vtkXMLUnstructuredGridReader.h>
 #include <vtkXMLUnstructuredGridWriter.h>
-
-#include <Eigen/Dense>
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
-#include <fstream>
-#include <iostream>
-#include <map>
-#include <string>
-#include <unordered_map>
-#include <utility>
-#include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
@@ -69,8 +70,12 @@ struct VtuOptions {
   DataMode data_mode = DataMode::Base64;
 };
 
-template <typename FloatType, typename IndexType, IndexType OuterDim,
-          IndexType SelfDim, typename Derived>
+template <
+    typename FloatType,
+    typename IndexType,
+    IndexType OuterDim,
+    IndexType SelfDim,
+    typename Derived>
 class MeshBase {
   static_assert(SelfDim > 0 && SelfDim <= 3);
   static_assert(OuterDim > 0 && OuterDim <= 3);
@@ -85,10 +90,10 @@ class MeshBase {
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
-  using FacetToCellMap =
-      std::conditional_t<is_manifold,
-                         datastructure::CrsMap<IndexType, IndexType>,
-                         std::vector<std::array<IndexType, 2>>>;
+  using FacetToCellMap = std::conditional_t<
+      is_manifold,
+      datastructure::CrsMap<IndexType, IndexType>,
+      std::vector<std::array<IndexType, 2>>>;
 
   using FacetToVtxMap =
       datastructure::CrsMap<IndexType, IndexType, vtx_per_face>;
@@ -137,7 +142,8 @@ class MeshBase {
 
   template <std::size_t dim>
   constexpr auto& getEntityToCellMap() const {
-    return static_cast<const Derived*>(this)->template getEntityToCellMap<dim>();
+    return static_cast<const Derived*>(this)
+        ->template getEntityToCellMap<dim>();
   }
 
   constexpr static inline bool parallel() { return false; }

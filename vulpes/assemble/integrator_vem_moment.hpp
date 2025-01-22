@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -60,8 +60,8 @@ class WeakFormIntegratorVemMoment : public WeakFormIntegratorBase<
     for (std::size_t i = 0; i < n_dof_loc; ++i) {
       const auto poly = fe_expression.evaluatePoly(m_fe_values, i, -1);
       for (std::size_t j = 0; j < n_dof_loc; ++j) {
-        // poly is made by many monomials, however, fixed j (and the basis func phi_j)
-        // only one of the monomial might be non-zero
+        // poly is made by many monomials, however, fixed j (and the basis func
+        // phi_j) only one of the monomial might be non-zero
 
         // find the dof corresponding to j
         m_poly_table(i, j) = findCoefDof(poly, j);
@@ -70,7 +70,8 @@ class WeakFormIntegratorVemMoment : public WeakFormIntegratorBase<
   }
 
   virtual void integrate(MeshType::index_t cell_id) override {
-    m_integrals = abs(E) * m_poly_table / fe_expression.evaluatePolyCoef(Mapping{1/ diam});
+    m_integrals = abs(E) * m_poly_table /
+                  fe_expression.evaluatePolyCoef(Mapping{1 / diam});
   }
 };
 

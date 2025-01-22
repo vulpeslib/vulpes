@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -85,8 +85,8 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    * polynomial.
    */
   Eigen::Vector<Polynomial2D<T, IsSpaceP>, 2> gradient() const {
-    return Eigen::Vector<Polynomial2D<T, IsSpaceP>, 2>{derivative(0),
-                                                       derivative(1)};
+    return Eigen::Vector<Polynomial2D<T, IsSpaceP>, 2>{
+        derivative(0), derivative(1)};
   }
 
   T evaluate(const Eigen::Vector<T, 2>& x) const { return evaluate(x.data()); }
@@ -137,8 +137,9 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
   template <typename U>
   Polynomial2D<U, IsSpaceP> to() const {
     Polynomial2D<U, IsSpaceP> result(dim());
-    std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   result.data().begin(), vmath::to<U, T>);
+    std::transform(
+        m_coefficients.begin(), m_coefficients.end(), result.data().begin(),
+        vmath::to<U, T>);
     return result;
   }
 
@@ -198,9 +199,9 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
    * @return A reference to the current polynomial after multiplication.
    */
   Polynomial2D<T, IsSpaceP>& operator*=(const T& scalar) {
-    std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   m_coefficients.begin(),
-                   [&](const auto& val) { return val * scalar; });
+    std::transform(
+        m_coefficients.begin(), m_coefficients.end(), m_coefficients.begin(),
+        [&](const auto& val) { return val * scalar; });
     return *this;
   }
 
@@ -216,10 +217,16 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
       const auto jmax = poly.dim() - IsSpaceP * i;
       for (std::size_t j = 0; j < jmax; ++j) {
         if (poly.m_coefficients(i, j) != T(0)) {
-          if (i > 0 || j > 0) os << " + ";
+          if (i > 0 || j > 0) {
+            os << " + ";
+          }
           os << poly.m_coefficients(i, j);
-          if (i > 0) os << "x^" << i;
-          if (j > 0) os << "y^" << j;
+          if (i > 0) {
+            os << "x^" << i;
+          }
+          if (j > 0) {
+            os << "y^" << j;
+          }
         }
       }
     }
@@ -235,9 +242,9 @@ class Polynomial2D : public PolynomialBase<T, 2, Polynomial2D<T, IsSpaceP>> {
       auto result_coef = other.m_coefficients;
       if constexpr (!Add) {
         // Negate coefficients for subtraction
-        std::transform(result_coef.begin(), result_coef.end(),
-                       result_coef.begin(),
-                       [](const auto& val) { return -val; });
+        std::transform(
+            result_coef.begin(), result_coef.end(), result_coef.begin(),
+            [](const auto& val) { return -val; });
       }
       for (std::size_t i = 0; i < dim(); ++i) {
         const auto jmax = dim() - IsSpaceP * i;

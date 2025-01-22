@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -34,14 +34,17 @@
 namespace vulpes {
 namespace assemble {
 
-template <typename MeshType, typename FeExpressionTuple,
-          typename FeExpressionFaceTuple = std::tuple<>>
+template <
+    typename MeshType,
+    typename FeExpressionTuple,
+    typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorBase {
  public:
   WeakFormIntegratorBase(
-      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
-      const FeExpressionTuple &fe_expression,
-      const FeExpressionFaceTuple &fe_expression_face)
+      const MeshType& mesh,
+      const dofs::DofHandler<MeshType>& dof_handler,
+      const FeExpressionTuple& fe_expression,
+      const FeExpressionFaceTuple& fe_expression_face)
       : m_mesh(mesh),
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
@@ -54,15 +57,15 @@ class WeakFormIntegratorBase {
 
   virtual void integrate(MeshType::index_t cell_id) = 0;
 
-  const auto &getIntegrals() const { return m_integrals; }
-  const auto &getFaceIntegrals() const { return m_face_integrals; }
-  const auto &getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
+  const auto& getIntegrals() const { return m_integrals; }
+  const auto& getFaceIntegrals() const { return m_face_integrals; }
+  const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
 
  protected:
-  const MeshType &m_mesh;
-  const dofs::DofHandler<MeshType> &m_dof_handler;
-  const FeExpressionTuple &m_fe_expression;
-  const FeExpressionFaceTuple &m_fe_expression_face;
+  const MeshType& m_mesh;
+  const dofs::DofHandler<MeshType>& m_dof_handler;
+  const FeExpressionTuple& m_fe_expression;
+  const FeExpressionFaceTuple& m_fe_expression_face;
 
   fe::UpdateFlagsType m_update_flags;
   Eigen::MatrixXd m_integrals;

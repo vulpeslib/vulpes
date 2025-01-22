@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,11 +23,12 @@
 #ifndef VULPES_GEOMETRY_SIMPLEXIFY_HPP_
 #define VULPES_GEOMETRY_SIMPLEXIFY_HPP_
 
-#include <tetgen.h>
-#include <triangle.h>
+#include <memory>
 
 #include <Eigen/Core>
-#include <memory>
+
+#include <tetgen.h>
+#include <triangle.h>
 
 #include "vulpes/geometry/traits.hpp"
 #include "vulpes/quadrature/qfree.hpp"
@@ -344,8 +345,9 @@ class Tetrahedralization {
  * @tparam Enable SFINAE helper to restrict the template parameter to valid
  * dimensions.
  */
-template <std::size_t Dim,
-          typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+template <
+    std::size_t Dim,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
 class Simplexify {
  public:
   /**
@@ -376,8 +378,9 @@ class Simplexify {
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
    */
-  explicit Simplexify(const geometry::Cell<Dim, float_t, index_t>& cell,
-                      bool reconstruct_boundaries = false)
+  explicit Simplexify(
+      const geometry::Cell<Dim, float_t, index_t>& cell,
+      bool reconstruct_boundaries = false)
       : m_engine(cell) {
     if constexpr (Dim == 3) {
       // for each face of the cell find the triangles that define a

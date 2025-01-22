@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -32,23 +32,30 @@ namespace vulpes {
 namespace fe {
 
 template <std::size_t Dim, typename DofPolicy>
-class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                                         FeSpaceModalQ<Dim, DofPolicy>> {
+class FeSpaceModalQ : public FeSpaceBase<
+                          Dim,
+                          internal::real_t,
+                          DofPolicy,
+                          FeSpaceModalQ<Dim, DofPolicy>> {
  public:
   using Polynomial =
       polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
   using PolynomialFast =
       polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
   FeSpaceModalQ(std::size_t order)
-      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                    FeSpaceModalQ<Dim, DofPolicy>>(order) {
+      : FeSpaceBase<
+            Dim,
+            internal::real_t,
+            DofPolicy,
+            FeSpaceModalQ<Dim, DofPolicy>>(order) {
     using Polynomial1D = polynomial::Polynomial<internal::real_t>;
 
     const auto n_basis_func = vmath::binomial(order + Dim, Dim);
-    assert((Dim == 1 && n_basis_func == (order + 1)) ||
-           (Dim == 2 && n_basis_func == (order + 1) * (order + 2) / 2) ||
-           (Dim == 3 &&
-            n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
+    assert(
+        (Dim == 1 && n_basis_func == (order + 1)) ||
+        (Dim == 2 && n_basis_func == (order + 1) * (order + 2) / 2) ||
+        (Dim == 3 &&
+         n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
 
     const auto legendre_q =
         polynomial::buildLegendrePolynomials<mpq_class>(order);
@@ -76,8 +83,9 @@ class FeSpaceModalQ : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
       m_polys.back() *= internal::real_t(::sqrt(normalization));
     }
 
-    for(const auto &p : m_polys)
+    for (const auto& p : m_polys) {
       m_polys_fast.push_back(p.template to<double>());
+    }
   }
 
   // constraint on cell shape (simplex, tensor, general)

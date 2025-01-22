@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -95,21 +95,21 @@ TEST(AssembleTest, Test1) {
     std::cout << "cell" << cell_id << std::endl;
     std::cout << integrator_simplexify.getIntegrals() << std::endl;
     std::cout << "------------" << std::endl;
-    const auto &face_ints_IA =
+    const auto& face_ints_IA =
         integrator_simplexify_face_pt1.getFaceIntegrals();
     std::cout << face_ints_IA << std::endl;
     std::cout << "------------" << std::endl;
-    const auto &face_ints_SA =
+    const auto& face_ints_SA =
         integrator_simplexify_face_pt2.getFaceIntegrals();
     std::cout << face_ints_SA << std::endl;
     std::cout << "------------" << std::endl;
-    const auto &face_ints_IAn =
+    const auto& face_ints_IAn =
         integrator_simplexify_face_pt1n.getFaceIntegralsNeigh();
     for (int i = 0; i < face_ints_IAn.dimension(2); ++i) {
       std::cout << face_ints_IAn.chip(i, 2) << std::endl;
     }
     std::cout << "------------" << std::endl;
-    const auto &face_ints_SAn =
+    const auto& face_ints_SAn =
         integrator_simplexify_face_pt2n.getFaceIntegralsNeigh();
     for (int i = 0; i < face_ints_SAn.dimension(2); ++i) {
       std::cout << face_ints_SAn.chip(i, 2) << std::endl;

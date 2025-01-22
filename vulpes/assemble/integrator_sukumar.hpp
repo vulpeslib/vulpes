@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,11 +23,8 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SUKUMAR_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SUKUMAR_HPP_
 
-
 namespace vulpes {
-namespace assemble {
-
-}  // namespace assemble
+namespace assemble {}  // namespace assemble
 }  // namespace vulpes
 
 #endif  // VULPES_ASSEMBLE_INTEGRATOR_SUKUMAR_HPP_

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -32,16 +32,21 @@ namespace assemble {
 
 template <typename MeshType, typename FeExpression>
 class WeakFormIntegratorGauss
-    : WeakFormIntegratorBase<MeshType, FeExpression,
-                             WeakFormIntegratorGauss<MeshType, FeExpression>> {
+    : WeakFormIntegratorBase<
+          MeshType,
+          FeExpression,
+          WeakFormIntegratorGauss<MeshType, FeExpression>> {
  public:
   static inline constexpr std::size_t dim = MeshType::self_dim;
 
   WeakFormIntegratorGauss(
-      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
-      const fe::FeExpressionBase<dim, FeExpression> &fe_expression)
-      : WeakFormIntegratorBase<MeshType, FeExpression,
-                               WeakFormIntegratorGauss<MeshType, FeExpression>>(
+      const MeshType& mesh,
+      const dofs::DofHandler<MeshType>& dof_handler,
+      const fe::FeExpressionBase<dim, FeExpression>& fe_expression)
+      : WeakFormIntegratorBase<
+            MeshType,
+            FeExpression,
+            WeakFormIntegratorGauss<MeshType, FeExpression>>(
             mesh, dof_handler, fe_expression) {
     // cache quadrature rule depending on element type
     using FeSpace = std::decay_t<decltype(fe_expression.feSpace())>;
@@ -61,16 +66,17 @@ class WeakFormIntegratorGauss
         break;
       }
       default:
-        assert(false &&
-               "This FE is neither Simplex nor Tensor, cannot use Gaussian "
-               "integration");
+        assert(
+            false &&
+            "This FE is neither Simplex nor Tensor, cannot use Gaussian "
+            "integration");
         break;
     }
     // some fe spaces are not defined of the qrule reference element
     // e.g. modal tensor legendre are defined in [-1, 1]^n
     if (fe_expression.feSpace().needTrasformation()) {
       const auto mapping = fe_expression.feSpace().getMapping();
-      for (auto &pt : m_qrule_mpf.nodes) {
+      for (auto& pt : m_qrule_mpf.nodes) {
         pt.weight *= mapping.jacobianDet({});
         mapping.transform_(
             Eigen::Map<geometry::Point<mpf_class, dim>>(pt.point.data()));
@@ -86,8 +92,8 @@ class WeakFormIntegratorGauss
     // TODO: cache cell
     const auto cell =
         geometry::Cell<dim, double, std::size_t>{this->m_mesh, cell_id};
-    m_fe_values.evalAndApplyMapping(cell,
-                                    this->m_fe_expression.computeUpdateFlags());
+    m_fe_values.evalAndApplyMapping(
+        cell, this->m_fe_expression.computeUpdateFlags());
     m_integrals.setZero();
     for (std::size_t q = 0; q < n_q_nodes; ++q) {
       for (std::size_t i = 0; i < n_dof_loc; ++i) {

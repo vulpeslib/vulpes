@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -22,7 +22,6 @@
 
 #include <gtest/gtest.h>
 #include <petsc.h>
-
 
 TEST(Petsc, Test) {
   PetscPrintf(PETSC_COMM_WORLD, "Hello World\n");

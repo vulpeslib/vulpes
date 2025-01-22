@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -35,7 +35,8 @@ namespace assemble {
 template <typename MeshType, typename FeExpression>
 class WeakFormIntegratorQFree
     : public WeakFormIntegratorBase<
-          MeshType, FeExpression,
+          MeshType,
+          FeExpression,
           WeakFormIntegratorQFree<MeshType, FeExpression>> {
  public:
   static inline constexpr std::size_t dim = MeshType::self_dim;
@@ -44,15 +45,19 @@ class WeakFormIntegratorQFree
   using PolyType = FeType::FeSpaceType::PolynomialFast;
 
   WeakFormIntegratorQFree(
-      const MeshType &mesh, const dofs::DofHandler<MeshType> &dof_handler,
-      const fe::FeExpressionBase<dim, FeExpression> &fe_expression)
-      : WeakFormIntegratorBase<MeshType, FeExpression,
-                               WeakFormIntegratorQFree<MeshType, FeExpression>>(
+      const MeshType& mesh,
+      const dofs::DofHandler<MeshType>& dof_handler,
+      const fe::FeExpressionBase<dim, FeExpression>& fe_expression)
+      : WeakFormIntegratorBase<
+            MeshType,
+            FeExpression,
+            WeakFormIntegratorQFree<MeshType, FeExpression>>(
             mesh, dof_handler, fe_expression) {
     m_order = fe_expression.computeOrder() + 1;
     const auto n_dof_loc = fe_expression.feSpace().getBasis().size();
-    m_poly_table.resize(n_dof_loc, (int64_t)n_dof_loc,
-                        (int64_t)fe_expression.nPolyComponents());
+    m_poly_table.resize(
+        n_dof_loc, (int64_t)n_dof_loc,
+        (int64_t)fe_expression.nPolyComponents());
 
     for (std::size_t i = 0; i < n_dof_loc; ++i) {
       for (std::size_t j = 0; j < n_dof_loc; ++j) {

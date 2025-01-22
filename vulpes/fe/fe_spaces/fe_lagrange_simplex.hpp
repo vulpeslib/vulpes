@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -69,8 +69,11 @@ Eigen::VectorXd gaussLobattoRoots(std::size_t N);
 Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n);
 Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
-    std::size_t N, double alpha, const Eigen::VectorXd& L1,
-    const Eigen::VectorXd& L2, const Eigen::VectorXd& L3);
+    std::size_t N,
+    double alpha,
+    const Eigen::VectorXd& L1,
+    const Eigen::VectorXd& L2,
+    const Eigen::VectorXd& L3);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
     const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy);
@@ -126,8 +129,8 @@ struct WarpAndBlendNodesPolicy {
         nodes.push_back(clipped_node);
       }
     } else {
-      static_assert(Dim * 0 &&
-                    "WarpAndBlendNodesPolicy not implemented for this Dim.");
+      static_assert(
+          Dim * 0 && "WarpAndBlendNodesPolicy not implemented for this Dim.");
     }
     return nodes;
   }
@@ -135,14 +138,19 @@ struct WarpAndBlendNodesPolicy {
 }  // namespace internal
 
 template <std::size_t Dim, typename DofPolicy, typename NodePolicy>
-class FeSpaceLagrangeP
-    : public FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                         FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>> {
+class FeSpaceLagrangeP : public FeSpaceBase<
+                             Dim,
+                             internal::real_t,
+                             DofPolicy,
+                             FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim>;
   FeSpaceLagrangeP(std::size_t order)
-      : FeSpaceBase<Dim, internal::real_t, DofPolicy,
-                    FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>>(order) {
+      : FeSpaceBase<
+            Dim,
+            internal::real_t,
+            DofPolicy,
+            FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>>(order) {
     const auto nodes = NodePolicy::computeNodes(order + 1);
     const auto coef = internal::computeLagrangianPolyCoef<Dim>(nodes);
     m_polys.reserve(coef.cols());
@@ -179,24 +187,28 @@ class FeSpaceLagrangeP
 };
 
 template <std::size_t Dim>
-using FeSpaceLagrangeCP =
-    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceCP<Dim>,
-                     internal::LagrangianNodesPolicy<Dim>>;
+using FeSpaceLagrangeCP = FeSpaceLagrangeP<
+    Dim,
+    DofPolicyFeSpaceCP<Dim>,
+    internal::LagrangianNodesPolicy<Dim>>;
 
 template <std::size_t Dim>
-using FeSpaceLagrangeDP =
-    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceDP<Dim>,
-                     internal::LagrangianNodesPolicy<Dim>>;
+using FeSpaceLagrangeDP = FeSpaceLagrangeP<
+    Dim,
+    DofPolicyFeSpaceDP<Dim>,
+    internal::LagrangianNodesPolicy<Dim>>;
 
 template <std::size_t Dim>
-using FeSpaceSpectralCP =
-    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceCP<Dim>,
-                     internal::WarpAndBlendNodesPolicy<Dim>>;
+using FeSpaceSpectralCP = FeSpaceLagrangeP<
+    Dim,
+    DofPolicyFeSpaceCP<Dim>,
+    internal::WarpAndBlendNodesPolicy<Dim>>;
 
 template <std::size_t Dim>
-using FeSpaceSpectralDP =
-    FeSpaceLagrangeP<Dim, DofPolicyFeSpaceDP<Dim>,
-                     internal::WarpAndBlendNodesPolicy<Dim>>;
+using FeSpaceSpectralDP = FeSpaceLagrangeP<
+    Dim,
+    DofPolicyFeSpaceDP<Dim>,
+    internal::WarpAndBlendNodesPolicy<Dim>>;
 
 }  // namespace fe
 }  // namespace vulpes

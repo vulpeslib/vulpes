@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,10 +23,11 @@
 #ifndef VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
 #define VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
 
-#include <Eigen/Dense>
 #include <cstddef>
 #include <ostream>
 #include <vector>
+
+#include <Eigen/Dense>
 
 #include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/utils/vmath.hpp"

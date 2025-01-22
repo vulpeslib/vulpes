@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -28,7 +28,7 @@
 
 namespace vulpes {
 template <typename T>
-std::ostream &operator<<(std::ostream &os, const std::vector<T> &v) {
+std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
   using namespace std;
   copy(v.begin(), v.end(), ostream_iterator<T>(os, ", "));
   os << "\n";
@@ -37,8 +37,8 @@ std::ostream &operator<<(std::ostream &os, const std::vector<T> &v) {
 
 namespace vutils {
 template <typename T, typename IndexType>
-std::vector<T> slice(const std::vector<T> &source,
-                     const std::vector<IndexType> &indices) {
+std::vector<T> slice(
+    const std::vector<T>& source, const std::vector<IndexType>& indices) {
   std::vector<T> result;
   result.reserve(indices.size());
   for (size_t index : indices) {

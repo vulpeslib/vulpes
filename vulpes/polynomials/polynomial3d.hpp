@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -151,8 +151,9 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
   template <typename U>
   Polynomial3D<U, IsSpaceP> to() const {
     Polynomial3D<U, IsSpaceP> result(dim());
-    std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   result.data().begin(), vmath::to<U, T>);
+    std::transform(
+        m_coefficients.begin(), m_coefficients.end(), result.data().begin(),
+        vmath::to<U, T>);
     return result;
   }
 
@@ -195,9 +196,9 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
   }
 
   Polynomial3D<T, IsSpaceP>& operator*=(const T& scalar) {
-    std::transform(m_coefficients.begin(), m_coefficients.end(),
-                   m_coefficients.begin(),
-                   [&](const auto& val) { return val * scalar; });
+    std::transform(
+        m_coefficients.begin(), m_coefficients.end(), m_coefficients.begin(),
+        [&](const auto& val) { return val * scalar; });
     return *this;
   }
 
@@ -208,11 +209,19 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
         const auto kmax = poly.dim() - IsSpaceP * (i + j);
         for (std::size_t k = 0; k < kmax; ++k) {
           if (poly.m_coefficients(i, j, k) != T(0)) {
-            if (i > 0 || j > 0 || k > 0) os << " + ";
+            if (i > 0 || j > 0 || k > 0) {
+              os << " + ";
+            }
             os << poly.m_coefficients(i, j, k);
-            if (i > 0) os << "x^" << i;
-            if (j > 0) os << "y^" << j;
-            if (k > 0) os << "z^" << k;
+            if (i > 0) {
+              os << "x^" << i;
+            }
+            if (j > 0) {
+              os << "y^" << j;
+            }
+            if (k > 0) {
+              os << "z^" << k;
+            }
           }
         }
       }
@@ -229,9 +238,9 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
       auto result_coef = other.m_coefficients;
       if constexpr (!Add) {
         // Negate coefficients for subtraction
-        std::transform(result_coef.begin(), result_coef.end(),
-                       result_coef.begin(),
-                       [](const auto& val) { return -val; });
+        std::transform(
+            result_coef.begin(), result_coef.end(), result_coef.begin(),
+            [](const auto& val) { return -val; });
       }
       for (std::size_t i = 0; i < dim(); ++i) {
         const auto jmax = dim() - IsSpaceP * i;

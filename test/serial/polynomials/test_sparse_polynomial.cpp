@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -62,8 +62,8 @@ TEST(SparsePolynomial, Evaluate2D) {
   for (const auto& pt :
        {Eigen::Vector2d{0.1, 0.9}, Eigen::Vector2d{0.7, 0.6},
         Eigen::Vector2d{2.1, 3.2}, Eigen::Vector2d{17., 1.2}}) {
-    EXPECT_DOUBLE_EQ(poly.evaluate(pt),
-                     xx.evaluate(pt[0]) * yy.evaluate(pt[1]));
+    EXPECT_DOUBLE_EQ(
+        poly.evaluate(pt), xx.evaluate(pt[0]) * yy.evaluate(pt[1]));
   }
 }
 

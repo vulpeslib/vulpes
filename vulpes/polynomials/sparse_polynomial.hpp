@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -38,7 +38,9 @@ namespace polynomial {
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
 class SparsePolynomial
     : public PolynomialBase<
-          CoefType, Dim, SparsePolynomial<Dim, IndexType, CoefType, IsScaled>> {
+          CoefType,
+          Dim,
+          SparsePolynomial<Dim, IndexType, CoefType, IsScaled>> {
  public:
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
@@ -181,8 +183,8 @@ class SparsePolynomial
     return *this;
   }
 
-  friend std::ostream& operator<<(std::ostream& os,
-                                  const SparsePolynomial& polynomial) {
+  friend std::ostream& operator<<(
+      std::ostream& os, const SparsePolynomial& polynomial) {
     os << "SparsePolynomial {\n";
     for (const auto& monomial : polynomial.m_monomials) {
       os << "  " << monomial << "\n";
@@ -192,12 +194,12 @@ class SparsePolynomial
   }
 
   // WARNING: very expensive
-  friend bool operator==(const SparsePolynomial& lhs,
-                         const SparsePolynomial& rhs) {
-    return std::set<MonomialType>{lhs.m_monomials.begin(),
-                                  lhs.m_monomials.end()} ==
-           std::set<MonomialType>{rhs.m_monomials.begin(),
-                                  rhs.m_monomials.end()};
+  friend bool operator==(
+      const SparsePolynomial& lhs, const SparsePolynomial& rhs) {
+    return std::set<MonomialType>{
+               lhs.m_monomials.begin(), lhs.m_monomials.end()} ==
+           std::set<MonomialType>{
+               rhs.m_monomials.begin(), rhs.m_monomials.end()};
   }
 
  protected:

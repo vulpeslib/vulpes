@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -100,8 +100,8 @@ class QuadratureLibrary {
 
 template <std::size_t Dim, typename FloatType>
 QuadratureLibrary<Dim, FloatType>::QRuleRef
-QuadratureLibrary<Dim, FloatType>::getRule(QuadratureElemType elem_type,
-                                           std::size_t order) {
+QuadratureLibrary<Dim, FloatType>::getRule(
+    QuadratureElemType elem_type, std::size_t order) {
   // rule storage
   static std::map<QuadratureKey, QRuleRef> s_quadrature_library;
   // lazy build of the rules
@@ -117,15 +117,15 @@ QuadratureLibrary<Dim, FloatType>::getRule(QuadratureElemType elem_type,
       return rule;
     }
   } else {
-    static_assert(Dim * 0,
-                  "Not implemented quadrature rules for Dim > 3 or Dim == 0");
+    static_assert(
+        Dim * 0, "Not implemented quadrature rules for Dim > 3 or Dim == 0");
   }
 };
 
 template <std::size_t Dim, typename FloatType>
 QuadratureLibrary<Dim, FloatType>::QRuleRef
-QuadratureLibrary<Dim, FloatType>::makeRule(QuadratureElemType elem_type,
-                                            std::size_t order) {
+QuadratureLibrary<Dim, FloatType>::makeRule(
+    QuadratureElemType elem_type, std::size_t order) {
   QuadratureRule<mpf_class, Dim> qrule_mpf;
   switch (elem_type) {
     case TensorLegendre: {

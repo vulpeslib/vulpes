@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2024 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -231,7 +231,7 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
 
     // we re-order the partition to minimize the bandwidth
     // of the processors block
-    // In practice if two partitions are connected they should 
+    // In practice if two partitions are connected they should
     // belong also to procs that are close together
     Eigen::MatrixXi dense_proc_adj = Eigen::MatrixXi::Zero(size, size);
     for (index_t cell_id = 0; cell_id < dual.size(); ++cell_id) {
@@ -253,7 +253,7 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     const auto proc_adj = uncomp_proc_adj.template compress<index_t>();
     const auto [perm, perm_inv] =
         dofs::computeReverseCuthillMckeeOrdering(proc_adj, false);
-    for(std::size_t i = 0; i < all_parts.size(); ++i) {
+    for (std::size_t i = 0; i < all_parts.size(); ++i) {
       all_parts[i] = perm[all_parts[i]];
     }
 
