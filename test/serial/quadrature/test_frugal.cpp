@@ -61,10 +61,14 @@ TEST(QuadratureTest, FrugalVandermondeDecomposition2D) {
 }
 
 TEST(QuadratureTest, FrugalQpts) {
-  constexpr double PHI1 = .525731112119133606;
-  constexpr double PHI2 = .850650808352039932;
   constexpr std::size_t Dim = 3;
-  using Point = Eigen::Vector<double, Dim>;
+  using float_t = double;
+  using index_t = int32_t;
+  using Point = Eigen::Vector<float_t, Dim>;
+  constexpr float_t PHI1 = .525731112119133606;
+  constexpr float_t PHI2 = .850650808352039932;
+  constexpr index_t Deg = 5;
+
   std::vector<Point> ico_vtxs = {
       {-PHI1, 0.0, PHI2}, {PHI1, 0.0, PHI2},   {-PHI1, 0.0, -PHI2},
       {PHI1, 0.0, -PHI2}, {0.0, PHI2, PHI1},   {0.0, PHI2, -PHI1},
@@ -74,48 +78,42 @@ TEST(QuadratureTest, FrugalQpts) {
     pt.array() += 0.5;
   }
 
-  datastructure::CrsMapUncompressed<int32_t> ico_faces = {
+  datastructure::CrsMapUncompressed<index_t> ico_faces = {
       {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
       {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
       {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
       {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
-  geometry::Cell3D<double, int32_t> cell(ico_faces, ico_vtxs);
-  geometry::CartesianMapping<double, Dim> map(cell.bbox());
+  geometry::Cell3D<float_t, index_t> cell(ico_faces, ico_vtxs);
+  geometry::CartesianMapping<float_t, Dim> map(cell.bbox());
 
   const auto [vints_real, fints_real] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, 1);
+      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
 
   for (int i = 0; i < cell.vtxs().cols(); ++i) {
     map.transformInv_({&cell.vtxs()(0, i), Dim});
   }
 
   const auto [vints_ref, fints_ref] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, 1);
-  datastructure::SimplexDataView<Dim, true, double, int32_t> vints_view(
+      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
+  datastructure::SimplexDataView<Dim, true, float_t, index_t> vints_view(
       vints_ref.begin(), vints_ref.dim());
-  auto qrule = computeFrugalQuadrature<double, int32_t, Dim>(vints_view);
+  auto qrule = computeFrugalQuadrature<float_t, index_t, Dim>(vints_view);
 
   for (auto& pt : qrule.nodes) {
-    Eigen::Map<Eigen::Vector<double, Dim>> pt_map(pt.point.data());
-    std::cout << "pt" << pt_map.transpose() << std::endl;
-    std::cout << "w-" << pt.weight << std::endl;
+    Eigen::Map<Point> pt_map(pt.point.data());
     map.transform_(pt_map);
     pt.weight *= map.jacobianDet({});
-    std::cout << "pt" << pt_map.transpose() << std::endl;
-    std::cout << "weight" << map.jacobianDet({}) << std::endl;
   }
 
   for (std::size_t l = 0; l < vints_view.numel(); ++l) {
-    const auto ijk = monomial::getMonomial3D<int32_t>(l);
+    const auto ijk = monomial::getMonomial3D<index_t>(l);
     double integral = 0.0;
     for (const auto& pt : qrule.nodes) {
       integral += pt.weight * vmath::pow(pt.point[0], ijk[0]) *
                   vmath::pow(pt.point[1], ijk[1]) *
                   vmath::pow(pt.point[2], ijk[2]);
     }
-    std::cout << "l" << l << " i" << ijk[0] << " j" << ijk[1] << " k" << ijk[2]
-              << " " << std::flush;
-    std::cout << vints_real(ijk[0], ijk[1], ijk[2]) << " " << integral << std::endl;
+    EXPECT_NEAR(vints_real(ijk[0], ijk[1], ijk[2]), integral, 1e-12);
   }
 }
 

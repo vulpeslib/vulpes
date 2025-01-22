@@ -233,6 +233,7 @@ class SparsePolynomial
     return *this;
   }
 
+  // TODO: if the monomial is scaled, diminish the static size
   datastructure::SmallVector<MonomialType, 16> m_monomials;
 };
 

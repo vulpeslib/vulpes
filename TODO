@@ -1,43 +1,35 @@
 # infrastruttura
 - static analysis (cpp lint)
-
 - precommit [https://pre-commit.com/]
 
-- migliorare il CMake
-- google test per MPI
-
-- documentazione
+# meta-code
+- trovare tutto il codice senza documentazione
 - meta documentazione sito web
+
 - unit tests
+  - subtesselation
+  - scaled monomial tests
+  - scaled sparse polynomial tests
 
-# codice
-- gestione dell'elemento e della mesh
-  - gestione di tag su mesh
-  - fare mesh di domini eterogenei o multifisica -> mettere flag sugli elementi e bordo
-  - approccio top-down per la mesh: vedere cosa ci serve durante l'assemblaggio e vedere un po' come strutturare la mesh
+- instanziare tutte le classe template con argomenti sensati
+- split long functions in subroutines
 
-# codice geometria
+- test parallel and serial
+- remove all warnings
+- force inlining, define macro
+
+# code
+- gestione di tag su mesh
+- fare mesh di domini eterogenei o multifisica -> mettere flag sugli elementi e bordo
 - deep review di polymesher 3D (ha qualche piccolo bug, vedi convergenza CVT)
 - gestione dell'agglomerazione
 - valutazione metriche per mesh quality
+- voronoi in parallelo
 
-# codice roadmap
-- write unit test for tessellation
-- test std::function inlining for inner loop in quadrature rule
 - caching normals? find out if inner or outer pointing for a cell give a face
 - qfree for 2d immersed in 3d
 - cell 3d may not need to compute the extra stuff for qfree
 - give various options for pre-computations of a 3D cell
 - implement: frugal numerical integration scheme for polytopal domains
 
-
-
-- scaled monomial tests
-- scaled sparse polynomial tests
-
-- instanziare tutte le classe template con argomenti sensati
-- trovare tutto il codice senza documentazione
-
-
-- linter for boost (order the includes)
-- substitute std::map with unordered_flat_map
+- check if worth substitute std::map with boost::unordered_flat_map
