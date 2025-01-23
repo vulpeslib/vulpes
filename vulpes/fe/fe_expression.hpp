@@ -32,13 +32,6 @@
 namespace vulpes {
 namespace fe {
 
-namespace internal {
-constexpr const char num2str[][3] = {"00", "01", "02", "03", "04", "05",
-                                     "06", "07", "08", "09", "10", "11",
-                                     "12", "13", "14", "15"};
-}
-
-//////////////////////////////////////////////////////////////////////////////
 
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {

@@ -34,6 +34,19 @@
 namespace vulpes {
 namespace polynomial {
 
+/**
+ * @brief Template class to represent and operate on polynomials in 3D.
+ *
+ * This file contains the implementation of a polynomial class template
+ * that supports various operations, including addition, subtraction,
+ * multiplication, division, differentiation, integration, and more.
+ *
+ * @tparam IsSpaceP: select if the polynomial belongs to P space or Q space for
+ * optimized storage
+ *
+ * @note The class is optimized for dense storage, meaning that it is adapt to
+ * cases where most of the coefficients are different from zero.
+ */
 template <typename T, bool IsSpaceP = true>
 class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
  public:
@@ -53,11 +66,23 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
   auto& data() { return m_coefficients; }
   const auto& data() const { return m_coefficients; }
 
+  /**
+   * @brief Computes the gradient of the polynomial.
+   *
+   * @return A new vector of polynomials representing the gradient of the
+   * current polynomial.
+   */
   Eigen::Vector<Polynomial3D<T, IsSpaceP>, 3> gradient() const {
     return Eigen::Vector<Polynomial3D<T, IsSpaceP>, 3>{
         derivative(0), derivative(1), derivative(2)};
   }
 
+  /**
+   * @brief Computes the derivative of the polynomial.
+   *
+   * @return A new polynomial representing the derivative of the current
+   * polynomial.
+   */
   Polynomial3D<T, IsSpaceP> derivative(std::size_t component) const {
     assert(component < 3);
     Polynomial3D<T, IsSpaceP> result(dim());
@@ -96,8 +121,6 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
     return result;
   }
 
-  T evaluate(const Eigen::Vector<T, 3>& x) const { return evaluate(x.data()); }
-
   T integrate(
       const Eigen::Map<Eigen::Vector<T, -1>>& monomial_integrals) const {
     assert(m_coefficients.size() <= monomial_integrals.size());
@@ -108,6 +131,15 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
     return integral;
   }
 
+  /**
+   * @brief Evaluation of the polynomial with Horner's rule
+   */
+  T evaluate(const Eigen::Vector<T, 3>& x) const { return evaluate(x.data()); }
+
+  /**
+   * @brief Evaluation of the polynomial with Horner's rule in a point passed as
+   * a raw buffer
+   */
   T evaluate(const T* x) const {
     // WARNING: this is not thread safe
     static std::vector<T> partial_eval_yz;
@@ -148,6 +180,9 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
     return result * x[0] + partial_eval_x[0];
   }
 
+  /**
+   * @brief Cast the polynomial to a different coefficient type
+   */
   template <typename U>
   Polynomial3D<U, IsSpaceP> to() const {
     Polynomial3D<U, IsSpaceP> result(dim());
@@ -232,6 +267,9 @@ class Polynomial3D : public PolynomialBase<T, 3, Polynomial3D<T, IsSpaceP>> {
  protected:
   datastructure::TetraTensor<IsSpaceP, false, T, std::size_t> m_coefficients;
 
+  /**
+   * @brief add or subtract two polynomials depending of template parameter
+   */
   template <bool Add>
   Polynomial3D<T, IsSpaceP>& add_(const Polynomial3D<T, IsSpaceP>& other) {
     if (dim() < other.dim()) {

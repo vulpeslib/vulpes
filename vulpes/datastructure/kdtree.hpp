@@ -435,6 +435,7 @@ class KDTree {
     }
   }
 
+  // The Kd-tree has been built
   bool m_is_built = false;
   // The maximum number of points allowed in a leaf node.
   int64_t m_leafsize = -1;

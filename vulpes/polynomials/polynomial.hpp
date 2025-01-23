@@ -35,23 +35,48 @@
 namespace vulpes {
 namespace polynomial {
 
+/**
+ * @brief Base template class for a general polynomial
+ *
+ * There are two main kind of polynomials depending of their storage: dense and
+ * sparse. Dense ones are available in 1D, 2D, and 3D. Sparse one are available
+ * in any dimension.
+ */
 template <typename T, std::size_t Dim, typename Polynomial>
 class PolynomialBase {
  public:
+  /**
+   * @brief Evaluate the polynomial in a given point passed as a row array
+   */
   T evaluate(const T* x) const { return self()->evaluate(x); }
+  /**
+   * @brief Evaluate the polynomial in a given point
+   */
   T evaluate(const Eigen::Vector<T, Dim>& x) const {
     return self()->evaluate(x);
   }
+  /**
+   * @brief Integrate the polynomial given the monomials integrals
+   */
   template <bool SimplexData>
   T integrate(
       const datastructure::SimplexDataView<Dim, SimplexData, T, std::size_t>&
           monomial_integrals) const {
     return self()->integrate(monomial_integrals);
   }
+  /**
+   * @brief Compute the gradient of the polynomial
+   */
   Eigen::Vector<Polynomial, Dim> gradient() const { return self()->gradient(); }
+  /**
+   * @brief Compute the derivative of the polynomial
+   */
   Polynomial derivative(std::size_t component) const {
     return self()->derivative(component);
   }
+  /**
+   * @brief Compute the primitive of the polynomial
+   */
   Polynomial primitive(std::size_t component) const {
     return self()->primitive(component);
   }

@@ -314,6 +314,13 @@ class CrsMap {
     }
   }
 
+  /**
+   * @brief Get a CrsMap with the rows of the passed indexes.
+   *
+   * @param subindices The indexes of the rows to keep.
+   *
+   * @return A CrsMap.
+   */
   auto slice(const std::vector<IndexType>& subindices) const {
     std::decay_t<decltype(*this)> slice_map({}, {});
     if constexpr (RowSize == IndexType(-1)) {
@@ -338,6 +345,14 @@ class CrsMap {
     return slice_map;
   }
 
+  /**
+   * @brief Get a CrsMap obtained by applying a permutation to this instance.
+   *
+   * @param perm The new permutation of the elements.
+   * @param perm_inv The inverse of perm
+   *
+   * @return A CrsMap.
+   */
   auto permute(
       const std::vector<IndexType>& perm,
       const std::vector<IndexType>& perm_inv) const {
@@ -361,6 +376,14 @@ class CrsMap {
     return slice_map;
   }
 
+  /**
+   * @brief Get a CrsMap obtained removing elements with a certain value from
+   * this instance.
+   *
+   * @param value_to_remove The value to remove.
+   *
+   * @return A CrsMap.
+   */
   void remove(const DataType& value_to_remove) {
     if (m_indices.size() < 1) {
       return;
@@ -380,9 +403,21 @@ class CrsMap {
     m_data.resize(curr);
   }
 
+  /**
+   * @brief Constant accessor to the data buffer.
+   */
   const auto& data() const { return m_data; }
+  /**
+   * @brief Constant accessor to the indices buffer.
+   */
   const auto& indices() const { return m_indices; }
+  /**
+   * @brief Accessor to the data buffer.
+   */
   auto& data() { return m_data; }
+  /**
+   * @brief Accessor to the indices buffer.
+   */
   auto& indices() { return m_indices; }
 
  protected:
@@ -588,6 +623,13 @@ class SmallVector {
     ++m_size;
   }
 
+  /**
+   * @brief Assign the values in range [first, last) to the container.
+   *
+   * @tparam InputIt The iterator type.
+   * @param first The begin of the assign range.
+   * @param last The end of the assign range.
+   */
   template <class InputIt>
   void assign(InputIt first, InputIt last) {
     m_size = std::distance(first, last);
@@ -809,6 +851,19 @@ using CrsMapUncompressedVariant = std::variant<
     CrsMapUncompressed<DataType, 4096>,
     CrsMapUncompressed<DataType, 8192>>;
 
+/**
+ * @brief Function that builds an UncompressedCrsMap with at least a certain
+ * static storage, up to 8192 elements
+ *
+ * It may happen that you do not know at compile time a good static size to save
+ * the uncompressed data of your map. This function builds a variant with at
+ * least a certain amount of static storage up to 8192 elements.
+ *
+ * @warning the overhead of dispatching an std::visit to the std::variant might
+ * be significant
+ *
+ * @return std::variant containing an UncompressedCrsMap
+ */
 template <typename DataType>
 CrsMapUncompressedVariant<DataType>
 getUncompressedCrsMapWithStaticStorageGreaterThan(std::size_t static_size) {

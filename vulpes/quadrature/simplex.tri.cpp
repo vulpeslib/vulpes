@@ -29,6 +29,33 @@
 
 namespace vulpes {
 namespace qrule {
+
+/**
+ * @brief Get the tabled quadrature rule of selected degree for a triangle
+ *
+ * We mainly use the Witherden-Vincent rules due to their high numerical
+ * precision. Values are computed using
+ * [Polyquad](https://github.com/MatteoCaldana/Polyquad). Tables are available
+ * as supplementary data to the paper
+ * [link](https://ars.els-cdn.com/content/image/1-s2.0-S0898122115001224-mmc1.zip).
+ * All the rules are PI.
+ *
+ * We tested them with all the monomials, they are accurate up to 38 digits.
+ *
+ * *F.D: Witherden, P.E. Vincent. the identification of symmetric quadrature
+ * rules for finite element methods'. Computers and Mathematics with
+ * Applications 69 (2015) 1232-1241.
+ * [DOI 10.1016/j.camwa.2015.03.017](https://doi.org/10.1016/j.camwa.2015.03.017)*
+ *
+ * Since the Witherden-Vincent rules lack a formula of order three, for this
+ * specific case we use the (internal) Hillion rule. To ensure the best accuracy
+ * we apply few iterations of gradient descent in arbitrary precision to the
+ * rule (the loss function is the error on the integrations of the monomials,
+ * symmetry of the formula is preserved).
+ *
+ * *P. Hillion, 'Numerical Integration on a Triangle', International Journal for
+ * Numerical Methods in Engineering, Vol. 11, (1977), pp.797-815.*
+ */
 const QuadratureRule<mpf_class, 2>& getTriangleTabledQuadrature(
     std::size_t deg) {
   assert(

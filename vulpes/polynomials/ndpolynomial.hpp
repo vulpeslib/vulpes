@@ -30,6 +30,9 @@
 namespace vulpes {
 namespace polynomial {
 
+/**
+ * @brief wrapper for dense polynomials in 1D, 2D and 3D
+ */
 template <
     typename T,
     std::size_t Dim,

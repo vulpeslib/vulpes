@@ -35,6 +35,10 @@
 namespace vulpes {
 namespace fe {
 
+/**
+ * @brief Flags that indicate which parts of FeValues shall be updated on each
+ * cell
+ */
 enum UpdateFlags : uint32_t {
   UpdateNothing = 0ULL,
   UpdateMapping = (1ULL << 0ULL),
@@ -50,6 +54,22 @@ enum UpdateFlags : uint32_t {
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
 
+/**
+ *
+ * @brief This class works as a cache table for computing efficiently the value
+ * of the basis function and its derivatives for each cell.
+ *
+ * The values of the basis function and its derivatives saved for the reference
+ * element and the values updated for each cell. Computing the values on the
+ * reference cell is usually expensive since the polynomial of the basis
+ * function is saved in arbitrary precision. The update is usually fast and
+ * involves computing some properties of the mapping function. We minimize the
+ * computations by indicating what needs an update using `UpdateFlags`.
+ *
+ * In DG elements it happens that a cell needs the values of the neighbour. To
+ * accomodate this necessity the class *owns* a pointer to the `FeValues` of the
+ * neighbour.
+ */
 template <std::size_t Dim>
 class FeValues {
  public:

@@ -29,6 +29,15 @@
 
 namespace vulpes {
 namespace qrule {
+
+/**
+ * @brief Get the tabled quadrature rule of selected degree for a tetrahedron
+ *
+ * For the tetrahedron we employ the Jaśkowiec-Sukumar rules up to degree 20.
+ * Jaśkowiec, Jan, and N. Sukumar. 'High‐order cubature rules for tetrahedra.'
+ * International Journal for Numerical Methods in Engineering 121.11 (2020):
+ * 2418-2436. [DOI 10.1002/nme.6313](https://doi.org/10.1002/nme.6313)
+ */
 const QuadratureRule<mpf_class, 3>& getTetrahedronTabledQuadrature(
     std::size_t deg) {
   assert(

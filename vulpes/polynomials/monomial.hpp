@@ -144,6 +144,9 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
   return {{pyramid_lvl - ij[0] - ij[1], ij[0], ij[1]}};
 }
 
+/**
+ * @brief Computes the Dim-D monomial exponents for a given linear index.
+ */
 template <std::size_t Dim, typename T>
 inline std::array<T, Dim> getMonomial(std::size_t n) {
   if constexpr (Dim == 1) {
@@ -169,12 +172,21 @@ class ScaledMonomial {
 class NonScaledMonomial {};
 }  // namespace internal
 
+/**
+ * @brief Class representing a (possibly scaled) monomial
+ *
+ * This class offers the possibility to work with monomials and scaled
+ * monomials, that are monomials of the form (\frac{x - x_0)}{h})^\alpha.
+ */
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
 class Monomial : public std::conditional_t<
                      IsScaled,
                      internal::ScaledMonomial<Dim, IndexType, CoefType>,
                      internal::NonScaledMonomial> {
  public:
+  /**
+   * @brief Constructor for the zero monomial
+   */
   constexpr Monomial() : m_coefficient(0) {
     m_exponent.fill(0);
     if constexpr (IsScaled) {
@@ -183,6 +195,9 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Constructor for the constant monomial
+   */
   explicit constexpr Monomial(const CoefType& coeff) : m_coefficient(coeff) {
     m_exponent.fill(0);
     if constexpr (IsScaled) {
@@ -191,6 +206,9 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Constructor for a general non-scaled monomial
+   */
   constexpr Monomial(
       const std::array<IndexType, Dim>& exponent, const CoefType& coefficient)
       : m_exponent(exponent), m_coefficient(coefficient) {
@@ -200,6 +218,9 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Constructor for a general scaled monomial
+   */
   constexpr Monomial(
       const std::array<IndexType, Dim>& exponent,
       const CoefType& coefficient,
@@ -212,10 +233,16 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Evaluate the monomial in a point
+   */
   constexpr CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
     return evaluate(point.data());
   }
 
+  /**
+   * @brief Evaluate the monomial in a point passed as a raw buffer
+   */
   constexpr CoefType evaluate(const CoefType* point) const {
     CoefType value = m_coefficient;
     for (std::size_t i = 0; i < Dim; ++i) {
@@ -228,6 +255,12 @@ class Monomial : public std::conditional_t<
     return value;
   }
 
+  /**
+   * @brief Compute the derivative
+   *
+   * If the monomial is scaled is expressed as linear combination of scaled
+   * monomials with same scaling
+   */
   constexpr Monomial derivative(std::size_t component) const {
     assert(component < Dim);
 
@@ -248,8 +281,14 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Check if it is the zero monomial
+   */
   constexpr bool empty() const { return m_coefficient == CoefType(0); }
 
+  /**
+   * @brief Compute the gradient of the monomial
+   */
   constexpr Eigen::Vector<Monomial, Dim> gradient() const {
     Eigen::Vector<Monomial, Dim> grad;
     for (std::size_t d = 0; d < Dim; ++d) {
@@ -258,6 +297,9 @@ class Monomial : public std::conditional_t<
     return grad;
   }
 
+  /**
+   * @brief Cast the monomial to a different underlying type
+   */
   template <typename U>
   Monomial<Dim, IndexType, U, IsScaled> to() const {
     if constexpr (IsScaled) {
@@ -274,6 +316,9 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Output operator
+   */
   friend std::ostream& operator<<(std::ostream& os, const Monomial& monomial) {
     os << "Monomial(";
     os << "Coefficient: " << monomial.m_coefficient << ", ";
@@ -302,6 +347,9 @@ class Monomial : public std::conditional_t<
     return os;
   }
 
+  /**
+   * @brief Equality operator
+   */
   friend constexpr bool operator==(const Monomial& lhs, const Monomial& rhs) {
     if constexpr (IsScaled) {
       return lhs.m_coefficient == rhs.m_coefficient &&
@@ -314,6 +362,12 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  /**
+   * @brief Less operator
+   *
+   * First compares exponents lexicographically, than the coefficients, than the
+   * scaling factors and finally the translation lexicographically
+   */
   friend constexpr bool operator<(const Monomial& lhs, const Monomial& rhs) {
     // Compare exponents lexicographically
     if (lhs.m_exponent != rhs.m_exponent) {

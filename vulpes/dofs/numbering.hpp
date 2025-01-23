@@ -38,19 +38,22 @@
 namespace vulpes {
 namespace dofs {
 
-// heavily inspired by
-// https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.reverse_cuthill_mckee.html
-// https://github.com/scipy/scipy/blob/main/scipy/sparse/csgraph/_reordering.pyx
-
+/**
+ * @brief A permutation is an index of permutations and their inverse
+ */
 template <typename T>
 using Permutation = std::pair<std::vector<T>, std::vector<T>>;
+
+/**
+ * @brief Type of a function that renumbers a CrsMap
+ */
 template <typename T>
 using RenumberingFunctor = std::function<Permutation<T>(
     const datastructure::CrsMap<T, T>& sparsity_pattern, bool reversed)>;
 
 namespace internal {
 /**
- * Find the degree of each node (matrix row) in a graph represented
+ * @brief Find the degree of each node (matrix row) in a graph represented
  * by a sparse CSR or CSC matrix.
  */
 template <typename T>
@@ -71,8 +74,18 @@ std::vector<T> nodeDegrees(
 }
 }  // namespace internal
 
+/**
+ * @brief Returns the permutation array that orders a sparse CSR matrix
+ * in Reverse-Cuthill McKee ordering.
+ *
+ * heavily inspired by
+ * https://docs.scipy.org/doc/scipy/reference/generated/scipy.sparse.csgraph.reverse_cuthill_mckee.html
+ * https://github.com/scipy/scipy/blob/main/scipy/sparse/csgraph/_reordering.pyx
+ *
+ * @return Returns a permutation of indices of the CSR matrix
+ */
 template <typename T>
-std::pair<std::vector<T>, std::vector<T>> computeReverseCuthillMckeeOrdering(
+Permutation<T> computeReverseCuthillMckeeOrdering(
     const datastructure::CrsMap<T, T>& sparsity_pattern, bool reversed) {
   const std::vector<T>& ind = sparsity_pattern.data();
   const std::vector<T>& ptr = sparsity_pattern.indices();
@@ -207,8 +220,14 @@ void createGraph(
 }
 }  // namespace internal
 
+/**
+ * @brief Returns the permutation array that orders a sparse CSR matrix
+ * in King ordering as implemented by boost.
+ *
+ * @return Returns a permutation of indices of the CSR matrix
+ */
 template <typename T>
-std::pair<std::vector<T>, std::vector<T>> computeBoostKingOrdering(
+Permutation<T> computeBoostKingOrdering(
     const datastructure::CrsMap<T, T>& sparsity_pattern,
     bool reversed_numbering) {
   boosttypes::Graph graph(sparsity_pattern.size());
@@ -234,8 +253,15 @@ std::pair<std::vector<T>, std::vector<T>> computeBoostKingOrdering(
   return {new_dof_indices, std::vector<T>(inv_perm.begin(), inv_perm.end())};
 }
 
+/**
+ * @brief Returns the permutation array that orders a sparse CSR matrix
+ * in Reverse-Cuthill McKee ordering as implemented by boost.
+ *
+ * @return Returns a permutation of indices of the CSR matrix
+ *
+ */
 template <typename T>
-std::pair<std::vector<T>, std::vector<T>> computeBoostCuthillMckeeOrdering(
+Permutation<T> computeBoostCuthillMckeeOrdering(
     const datastructure::CrsMap<T, T>& sparsity_pattern,
     bool reversed_numbering) {
   boosttypes::Graph graph(sparsity_pattern.size());

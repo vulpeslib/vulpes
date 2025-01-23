@@ -43,22 +43,34 @@ using Point = geometry::Point<DataType, Dim>;
 
 //////////////////////////////////////////////////////////////////////////////
 
-// template policy for dof distribution
-// must specify
-// - buildDofSubdimEntity:
-//    describe how many dofs are associated to sub-dimensional entities
-//    i.e. how many for vertices, edges, faces, cell
-// - computeNumDofs
-//    total number of dofs per cell
-// - dofsInteractionDistance
-//    distance of interaction of dofs in different cells
-//    e.g. 0 for CG, 1 for DG
+/**
+ * @brief Static class describing the template for a DoF policy
+ *
+ * A DoF policy is a static class that specify
+ *  - buildDofSubdimEntity:
+ *    describe how many dofs are associated to sub-dimensional entities
+ *    i.e. how many dofs for each vertices, edges, faces, cell
+ * - dofsInteractionDistance
+ *    distance of interaction of dofs in different cells
+ *    e.g. 0 for CG, 1 for DG
+ */
+template <std::size_t Dim, typename DofPolicy>
+struct DofPolicyBase {
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    return DofPolicy::buildDofSubdimEntity(order);
+  }
+  static constexpr bool dofsInteractionDistance() {
+    return DofPolicy::dofsInteractionDistance();
+  };
+};
 
-// Continuous elements on Q space
+/**
+ * DoF policy for continuous elements on Q polynomial space
+ * @see `DofPolicyBase`
+ */
 template <std::size_t Dim>
-struct DofPolicyFeSpaceCQ {
-  static inline constexpr bool need_cell = false;
-
+struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs;
@@ -68,17 +80,15 @@ struct DofPolicyFeSpaceCQ {
     }
     return ndofs;
   }
-  static std::size_t computeNumDofs(std::size_t order) {
-    return vmath::pow(order + 1, Dim);
-  }
   static constexpr bool dofsInteractionDistance() { return false; };
 };
 
-// Continuous elements on P space
+/**
+ * DoF policy for continuous elements on P polynomial space
+ * @see `DofPolicyBase`
+ */
 template <std::size_t Dim>
-struct DofPolicyFeSpaceCP {
-  static inline constexpr bool need_cell = false;
-
+struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs;
@@ -88,38 +98,30 @@ struct DofPolicyFeSpaceCP {
     }
     return ndofs;
   }
-  static std::size_t computeNumDofs(std::size_t order) {
-    std::size_t res = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      res *= (order + 1) / d;
-    }
-    return res;
-  }
   static constexpr bool dofsInteractionDistance() { return false; };
 };
 
-// Discontinuous elements on Q space
+/**
+ * DoF policy for discontinuous elements on Q polynomial space
+ * @see `DofPolicyBase`
+ */
 template <std::size_t Dim>
-struct DofPolicyFeSpaceDQ {
-  static inline constexpr bool need_cell = false;
-
+struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs = {0};
     ndofs[Dim] = vmath::pow(order + 1, Dim);
     return ndofs;
   }
-  static std::size_t computeNumDofs(std::size_t order) {
-    return vmath::pow(order + 1, Dim);
-  }
   static constexpr bool dofsInteractionDistance() { return true; };
 };
 
-// Discontinuous elements on P space
+/**
+ * DoF policy for discontinuous elements on P polynomial space
+ * @see `DofPolicyBase`
+ */
 template <std::size_t Dim>
-struct DofPolicyFeSpaceDP {
-  static inline constexpr bool need_cell = false;
-
+struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs = {0};
@@ -129,21 +131,16 @@ struct DofPolicyFeSpaceDP {
     }
     return ndofs;
   }
-  static std::size_t computeNumDofs(std::size_t order) {
-    std::size_t res = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      res *= (order + 1) / d;
-    }
-    return res;
-  }
   static constexpr bool dofsInteractionDistance() { return true; };
 };
 
-// VEM space
+/**
+ * DoF policy for VEM space
+ * @see `DofPolicyBase`
+ */
 template <std::size_t Dim>
-struct DofPolicyFeSpaceVEM {
-  static inline constexpr bool need_cell = true;
-
+struct DofPolicyFeSpaceVEM
+    : public DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     assert(order > 0);
@@ -169,32 +166,37 @@ struct DofPolicyFeSpaceVEM {
     }
     return ndofs;
   }
-  template <typename MeshType>
-  static std::size_t computeNumDofs(
-      std::size_t order, const MeshType& mesh, MeshType::index_t cell_id) {
-    assert(order > 0);
-    if constexpr (Dim == 1) {
-      return order + 1;
-    } else if constexpr (Dim == 2) {
-      const auto n_vtxs = mesh.getCellToVtxMap()[cell_id].size();
-      return n_vtxs * order + (order > 1) * (order - 2);
-    } else if constexpr (Dim == 3) {
-      const auto n_vtxs = mesh.getCellToVtxMap()[cell_id].size();
-      const auto n_edges = mesh.getCellToEdgeMap()[cell_id].size();
-      const auto n_faces = mesh.getCellToFacetMap()[cell_id].size();
-      return n_vtxs + n_edges * (order - 1) +
-             (n_faces + 1) * (order > 1) * (order - 2);
-    } else {
-      static_assert(Dim * 0 && "Not implemented");
-    }
-  }
   static constexpr bool dofsInteractionDistance() { return false; };
 };
 
 //////////////////////////////////////////////////////////////////////////////
 
+/**
+ * Definition of the types of cells FE types
+ */
 enum FeType { Simplex, Tensor, Poly };
 
+/**
+ * @brief Class describing the template for a FeSpace
+ *
+ * A FeSpace class should define
+ * - a basis of polynomial in arbitrary float precision
+ * - a basis of polynomial in 32bit or 64bit float precision
+ * - define on which types of elements `FeType` it can work with
+ * - define how many dofs are on any geometrical entity (vertex, edge, ...)
+ * - define the dof interaction distance (at which cell distance, in the dual
+ * map, two dofs may have non-zero integrals)
+ * - polynomial order
+ *
+ * There are 11 avaiable FE spaces:
+ * - Lagrangian/Spectral on Simplex in both Continuous and Discontinuous
+ * versions
+ * - Lagrangian/Spectral on Tensors in both Continuous and Discontinuous
+ * versions
+ * - Modal on Simplex in discontinuous version
+ * - Modal on Tensor in discontinuous version
+ * - VEM
+ */
 template <
     std::size_t Dim,
     typename FloatType,
@@ -207,53 +209,62 @@ class FeSpaceBase {
   using FeSpaceType = FeSpace;
 
   FeSpaceBase(std::size_t order) : m_order(order) {
-    if constexpr (!DofPolicy::need_cell) {
-      m_num_dofs = DofPolicy::computeNumDofs(order);
-    }
-    m_dofs_for_subdim_entity = DofPolicy::buildDofSubdimEntity(order);
+    m_dofs_for_subdim_entity =
+        DofPolicyBase<Dim, DofPolicy>::buildDofSubdimEntity(order);
     if constexpr (std::is_same_v<FloatType, mpf_class>) {
       mpf_set_default_prec(256);
     }
   }
 
-  // this should return a polynomial type, without auto is a pain to make it
-  // compile
+  /**
+   * @brief get the polynomial basis in arbitrary precision
+   * @return vector of Polynomial
+   */
   const auto& getBasis() const { return self()->getBasis(); }
+  /**
+   * @brief get the polynomial basis in fixed precision
+   * @return vector of Polynomial
+   */
   const auto& getBasisFast() const { return self()->getBasisFast(); }
 
-  // constraint on cell shape (simplex, tensor, general)
+  /**
+   * @brief constraint on cell shape (simplex, tensor, general)
+   */
   static constexpr FeType elemType() { return FeSpace::elemType(); };
 
-  // is defined on something that has [0, 1]^n bbox?
+  /**
+   * @brief is defined on something that has [0, 1]^n bbox?
+   */
   static constexpr bool needTrasformation() {
     return FeSpace::needTrasformation();
   };
 
-  // transform a point in [0, 1]^n to the needed space
+  /**
+   * @brief transform a point in [0, 1]^n to the needed space
+   */
   static constexpr const auto& getMapping() { return FeSpace::getMapping(); };
 
-  template <typename Mesh>
-  std::size_t getNumCellDofs(const Mesh& mesh, Mesh::index_t cell_id) const {
-    if constexpr (DofPolicy::need_cell) {
-      // TODO
-      assert(false && "NotImplemented");
-    } else {
-      return m_num_dofs;
-    }
-  };
-
+  /**
+   * @brief number of DoFs associated with each geometric entity
+   * (vtx = 0, edges = 1, faces = 2 or volume cells = 3)
+   */
   std::size_t getNumDofsForSubdimEntity(std::size_t dim) const {
     return m_dofs_for_subdim_entity[dim];
   }
 
-  // cell distance (on the dual graph) up to which compute dof interaction
-  // e.g. in the continuous FE is 0 b.c. a dof belongs to all the cells
-  //      in the discontinous case is 1 b.c. each dof belongs to one cell and
-  //      there are the coupling terms to take into consideration
+  /**
+   * cell distance (on the dual graph) up to which compute dof interaction
+   * e.g. in the continuous FE is 0 b.c. a dof belongs to all the cells
+   *      in the discontinous case is 1 b.c. each dof belongs to one cell and
+   *      there are the coupling terms to take into consideration
+   */
   static constexpr bool dofsInteractionDistance() {
-    return DofPolicy::dofsInteractionDistance();
+    return DofPolicyBase<Dim, DofPolicy>::dofsInteractionDistance();
   };
 
+  /**
+   * @brief Get the polynomial order of the FE Space
+   */
   constexpr std::size_t order() const { return m_order; }
 
  protected:
@@ -261,7 +272,6 @@ class FeSpaceBase {
   const FeSpace* self() const { return static_cast<const FeSpace*>(this); }
 
   const std::size_t m_order;
-  std::size_t m_num_dofs;
   std::array<std::size_t, Dim + 1> m_dofs_for_subdim_entity;
 };
 
@@ -270,6 +280,9 @@ class FeSpaceBase {
 namespace internal {
 using real_t = mpf_class;
 
+/**
+ * @brief: Estimate condition number of a dense matrix using SVD
+ */
 inline double conditionNumber(const Eigen::MatrixXd& A) {
   Eigen::JacobiSVD<Eigen::MatrixXd> svd(A);
   const auto& singularValues = svd.singularValues();
@@ -278,6 +291,9 @@ inline double conditionNumber(const Eigen::MatrixXd& A) {
   return condNum;
 }
 
+/**
+ * @brief: Build Vandermonde matrix for a polynomial of P space
+ */
 template <typename FloatType, std::size_t Dim>
 Eigen::Matrix<FloatType, -1, -1> buildVandermonde(
     const std::vector<Point<FloatType, Dim>>& points) {
@@ -297,6 +313,9 @@ Eigen::Matrix<FloatType, -1, -1> buildVandermonde(
   return V;
 }
 
+/**
+ * @brief: Invert a matrix, use partial pivot if we have exact arithmetic
+ */
 template <typename FloatType>
 Eigen::Matrix<FloatType, -1, -1> computeInverse(
     const Eigen::Matrix<FloatType, -1, -1>& matrix) {
@@ -311,6 +330,10 @@ Eigen::Matrix<FloatType, -1, -1> computeInverse(
   }
 }
 
+/**
+ * @brief: Compute the coefficients of interpolatory lagrangian polynomials of a
+ * set of points
+ */
 template <std::size_t Dim, typename FloatType>
 Eigen::Matrix<FloatType, -1, -1> computeLagrangianPolyCoef(
     const std::vector<Point<FloatType, Dim>>& points) {

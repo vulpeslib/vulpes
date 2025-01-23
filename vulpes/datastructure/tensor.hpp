@@ -48,6 +48,9 @@ namespace datastructure {
  * `double`, `float`).
  * @tparam IndexType The data type for indexing the matrix (typically `int` or
  * `size_t`).
+ * @tparam StorageType The container where to save the data. By default an
+ * std::vector, other used options are a const pointer, indicating that this is
+ * an not-owning view of some data
  */
 template <
     bool Triangular,
@@ -82,6 +85,14 @@ class TriMatrix {
             Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size, DataType(0)) {}
 
+  /**
+   * @brief Copy-constructor (almost).
+   *
+   * This constructor initializes the tensor from the underlying data buffer.
+   * Especially usefull for constructing data views (pass the pointer to the
+   * data)
+   *
+   */
   explicit TriMatrix(const StorageType& data, IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
@@ -192,13 +203,34 @@ class TriMatrix {
     return m_data[ijk(i, j, k)];
   }
 
+  /**
+   * @brief Dimension n of the n \times n matrix (or one slice of the tensor).
+   */
   IndexType dim() const { return m_tri_dim; }
+  /**
+   * @brief Dimension along the tensor dimension.
+   */
   IndexType tdim() const { return m_tensor_size; }
+  /**
+   * @brief Total number of elements.
+   */
   IndexType numel() const { return m_tri_size; }
 
+  /**
+   * @brief Begin iterator.
+   */
   auto begin() { return &m_data[0]; }
+  /**
+   * @brief End iterator.
+   */
   auto end() { return &m_data[0] + numel(); }
+  /**
+   * @brief Const begin iterator.
+   */
   auto begin() const { return &m_data[0]; }
+  /**
+   * @brief Const end iterator.
+   */
   auto end() const { return &m_data[0] + numel(); }
 
  protected:
@@ -257,6 +289,9 @@ class TriMatrix {
  * @tparam Tensor Specifies whether the tensor includes additional dimensions.
  * @tparam DataType The data type of elements stored in the tensor.
  * @tparam IndexType The data type for indexing the tensor.
+ * @tparam StorageType The container where to save the data. By default an
+ * std::vector, other used options are a const pointer, indicating that this is
+ * an not-owning view of some data
  */
 template <
     bool Triangular,
@@ -286,6 +321,14 @@ class TetraTensor {
                        : tri_dim * tri_dim * tri_dim),
         m_data(m_tri_size * m_tensor_size) {}
 
+  /**
+   * @brief Copy-constructor (almost).
+   *
+   * This constructor initializes the tensor from the underlying data buffer.
+   * Especially usefull for constructing data views (pass the pointer to the
+   * data)
+   *
+   */
   explicit TetraTensor(const StorageType& data, IndexType tri_dim)
       : m_tri_dim(tri_dim),
         m_tensor_size(1ULL),
@@ -375,13 +418,34 @@ class TetraTensor {
     return m_data[ijkl(i, j, k, l)];
   }
 
+  /**
+   * @brief Dimension n of the n \times n matrix (or one slice of the tensor).
+   */
   IndexType dim() const { return m_tri_dim; }
+  /**
+   * @brief Dimension along the tensor dimension.
+   */
   IndexType tdim() const { return m_tensor_size; }
+  /**
+   * @brief Total number of elements.
+   */
   IndexType numel() const { return m_tri_size; }
 
+  /**
+   * @brief Begin iterator.
+   */
   auto begin() { return &m_data[0]; }
+  /**
+   * @brief End iterator.
+   */
   auto end() { return &m_data[0] + numel(); }
+  /**
+   * @brief Const begin iterator.
+   */
   auto begin() const { return &m_data[0]; }
+  /**
+   * @brief Const end iterator.
+   */
   auto end() const { return &m_data[0] + numel(); }
 
  protected:

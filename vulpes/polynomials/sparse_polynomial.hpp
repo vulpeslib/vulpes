@@ -35,6 +35,22 @@
 namespace vulpes {
 namespace polynomial {
 
+/**
+ * @brief Template class to represent and operate on polynomials in nD.
+ *
+ * The class is able to handle also polynomials that are sum/difference
+ * of scaled monomials, this comes particularly handy in VEM.
+ *
+ * The monomials are stored in a SmallVector, ensuring static allocation for a
+ * small number of monomials.
+ *
+ * This file contains the implementation of a polynomial class template
+ * that supports various operations, including addition, subtraction,
+ * multiplication, division, differentiation, integration, and more.
+ *
+ * @note The class is optimized for sparse storage, meaning that it is adapt to
+ * cases where most of the coefficients are zero.
+ */
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
 class SparsePolynomial
     : public PolynomialBase<
@@ -45,10 +61,26 @@ class SparsePolynomial
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
   SparsePolynomial() = default;
+
+  /**
+   * @brief Construct a sparse polynomial with one constant monomial with given
+   * coefficient, that is a constant
+   */
   explicit SparsePolynomial(const CoefType& coef)
       : m_monomials({MonomialType{coef}}) {};
+
+  /**
+   * @brief Construct a sparse polynomial with a single monomial
+   */
   explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {};
 
+  /**
+   * @brief Construct a sparse polynomial as a tensor product of Dim 1D
+   * polynomials
+   *
+   * @note Since this is a sparse structure, this is effective if the 1D
+   * polynomials have at least few zeros.
+   */
   SparsePolynomial(
       const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
     std::array<std::size_t, Dim> sizes;
@@ -122,6 +154,9 @@ class SparsePolynomial
     return result;
   }
 
+  /**
+   * @brief Cast the polynomial to a different underlying type
+   */
   template <typename U>
   SparsePolynomial<Dim, IndexType, U, IsScaled> to() const {
     SparsePolynomial<Dim, IndexType, U, IsScaled> result;
@@ -139,6 +174,12 @@ class SparsePolynomial
     return add<false>(other);
   }
 
+  /**
+   * @brief Multiplication by another polynomial
+   *
+   * @warning this might be expensive if the sparse polynomial has many
+   * monomials
+   */
   SparsePolynomial& operator*=(const SparsePolynomial& other) {
     decltype(m_monomials) result_monomials;
     for (const auto& monomial1 : m_monomials) {
@@ -193,7 +234,11 @@ class SparsePolynomial
     return os;
   }
 
-  // WARNING: very expensive
+  /**
+   * @brief Equality operator
+   *
+   * @warning very expensive, the monomials are put in a std::set
+   */
   friend bool operator==(
       const SparsePolynomial& lhs, const SparsePolynomial& rhs) {
     return std::set<MonomialType>{
@@ -203,6 +248,9 @@ class SparsePolynomial
   }
 
  protected:
+  /**
+   * @brief Sum or subtract two sparse polynomials
+   */
   template <bool IsAddition>
   SparsePolynomial& add(const SparsePolynomial& other) {
     for (const auto& other_monomial : other.m_monomials) {
@@ -235,7 +283,6 @@ class SparsePolynomial
     return *this;
   }
 
-  // TODO: if the monomial is scaled, diminish the static size
   datastructure::SmallVector<MonomialType, 16> m_monomials;
 };
 

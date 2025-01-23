@@ -34,6 +34,13 @@
 namespace vulpes {
 namespace geometry {
 
+/** @brief This class wraps any serial mesh class and adds suitable attribute
+ * needed to distributes it in parallel.
+ *
+ * There are the following ways to build a parallel mesh:
+ * - parellize an already build mesh by proc 0 by taking its ownership
+ *
+ */
 template <typename Mesh>
 class ParallelMesh : public Mesh {
  public:
@@ -45,12 +52,13 @@ class ParallelMesh : public Mesh {
 
   ParallelMesh() : Mesh() {}
 
+  /**
+   * @brief Parellize an already build mesh by proc 0 by taking its ownership.
+   *
+   * The partition is done using parmetis
+   */
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     m_rank0_mesh = std::move(rank0_mesh);
-    if (mpi::root()) {
-      m_num_global_cells = m_rank0_mesh->nEntity(self_dim);
-    }
-    mpi::bcast(m_num_global_cells, 0);
     buildGlobalEntitySize();
     std::cout << "partitionWithParmetis" << std::endl;
     std::vector<::idx_t> partition_parmetis = partitionWithParmetis();
@@ -70,14 +78,23 @@ class ParallelMesh : public Mesh {
     buildLocalEntityToCellMaps();
   }
 
+  /**
+   * @brief Number of geometric entities of a certain dim owned by this proc
+   */
   constexpr index_t nLocEntity(std::size_t dim) const {
     return m_own_enty_size[dim];
   }
 
+  /**
+   * @brief Number of ghost geometric entities of a certain dim for this proc
+   */
   constexpr index_t nGhostEntity(std::size_t dim) const {
     return m_ghost_enty_size[dim];
   }
 
+  /**
+   * @brief Global number of geometric entities of a certain dim
+   */
   constexpr index_t nEntity(std::size_t dim) const {
     assert(dim < m_global_entity_size.size());
     return m_global_entity_size[dim];
@@ -85,9 +102,15 @@ class ParallelMesh : public Mesh {
 
   constexpr static inline bool parallel() { return true; }
 
+  /**
+   * @brief Local to global map for geometric entities of a certain dim
+   */
   constexpr const auto& localToGlobal(std::size_t d) const {
     return m_local_numbering[d];
   }
+  /**
+   * @brief Global to local map for geometric entities of a certain dim
+   */
   constexpr const auto& globalToLocal(std::size_t d) const {
     return m_global_numbering[d];
   }
@@ -105,31 +128,58 @@ class ParallelMesh : public Mesh {
   void removeNotOwnedFromLocalEntityToCellMaps();
   std::unique_ptr<Mesh> m_rank0_mesh;
 
-  // cell to cell mapping of cells that share at least a vertex
+  /**
+   * @brief cell to cell mapping of cells that share at least a vertex
+   */
   datastructure::CrsMap<index_t, index_t> m_weak_dual;
 
-  // global number of vertices, edges, faces, cells
+  /**
+   * @brief global number of vertices, edges, faces, cells
+   */
   std::array<index_t, Mesh::self_dim + 1> m_global_entity_size;
 
-  // local to global numbering
+  /**
+   * @brief local to global numbering of vertices, edges, faces, cells
+   *
+   * Contains also ghost cells
+   */
   std::array<std::vector<index_t>, Mesh::self_dim + 1> m_local_numbering;
-  // global to local numbering
+  /**
+   * @brief global to local numbering of vertices, edges, faces, cells
+   *
+   * Contains also ghost cells
+   */
   std::array<GlobalToLocalMap, Mesh::self_dim + 1> m_global_numbering;
 
-  // number of [vtxs, edge, facet, cell] owned by this process
+  /**
+   * @brief number of [vtxs, edge, facet, cell] owned by this process
+   */
   std::array<index_t, Mesh::self_dim + 1> m_own_enty_size = {0};
-  // number of ghost [vtxs, edge, facet, cell] owned by this process
-  // they are the last ones in the local numbering
+  /**
+   * @brief number of ghost [vtxs, edge, facet, cell] owned by this process,
+   * they are the last ones in the local numbering
+   */
   std::array<index_t, Mesh::self_dim + 1> m_ghost_enty_size = {0};
 
-  // number of edge cuts ParMetis makes
+  /**
+   * @brief number of edge cuts ParMetis makes
+   */
   ::idx_t m_edgecut;
-  //
-  index_t m_num_global_cells;
 
-  // global mesh patitioning, only rank 0 knows it
+  /**
+   * @brief global mesh patitioning, only rank 0 knows it
+   *
+   * In each vector the last `m_all_ghost_size` indices indicate the ghost
+   * cells, the other indicate the owned cells
+   */
   std::vector<std::vector<index_t>> m_all_own_and_ghost_cell_id;
+  /**
+   * @brief number of owned cells for each proc, only rank 0 knows it
+   */
   std::vector<index_t> m_all_own_size;
+  /**
+   * @brief number of ghost cells for each proc, only rank 0 knows it
+   */
   std::vector<index_t> m_all_ghost_size;
 };
 
@@ -156,7 +206,6 @@ std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
 
     // build local crs map for others
     for (int p = 1; p < size; ++p) {
-      std::cout << "build local crs map for others" << p << std::endl;
       xadj.resize(vtxdist[p + 1] - vtxdist[p] + 1);
       const std::size_t adjncy_size =
           dual.indices()[vtxdist[p + 1]] - dual.indices()[vtxdist[p]];
@@ -441,30 +490,11 @@ void ParallelMesh<Mesh>::buildWeakDual() {
         weak_neigh.begin(), weak_neigh.end());
   }
   m_weak_dual = weak_dual_uncompressed.template compress<index_t>();
-  ////////////////////////
-  // MPI_Barrier(MPI_COMM_WORLD);
-  // std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  // MPI_Barrier(MPI_COMM_WORLD);
-  // for (int p = 0; p < mpi::size(); ++p) {
-  //   if (mpi::rank() == p) {
-  //     std::cout << "m_weak_dual" << std::endl;
-  //     std::cout << m_weak_dual << std::endl;
-  //   }
-  //   MPI_Barrier(MPI_COMM_WORLD);
-  //   std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  //   MPI_Barrier(MPI_COMM_WORLD);
-  // }
-  // MPI_Barrier(MPI_COMM_WORLD);
-  // std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  // MPI_Barrier(MPI_COMM_WORLD);
 }
 
 template <typename Mesh>
 void ParallelMesh<Mesh>::buildLocalRenumbering() {
-  // build local to global as set
-  SetType vtx_idxs;
-  SetType facet_idxs;
-  SetType edge_idxs;
+  SetType vtx_idxs, facet_idxs, edge_idxs;
 
   // compute the owning part
   const auto n_owned_cells = m_own_enty_size[self_dim];
@@ -598,7 +628,7 @@ void ParallelMesh<Mesh>::removeNotOwnedFromLocalEntityToCellMaps() {
   // large issue since it is a temporary object that is allocated
   // in a staggered way by the processors, since they enter in this
   // function just after rank 0 has finished computing the local map
-  std::vector<bool> owned_table(m_num_global_cells, false);
+  std::vector<bool> owned_table(m_global_entity_size.back(), false);
   for (const auto global_cell_id : m_local_numbering[self_dim]) {
     owned_table[global_cell_id] = true;
   }
