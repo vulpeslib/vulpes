@@ -82,8 +82,8 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
   // possible packing in avx2: https://stackoverflow.com/q/41144668
   const T tria_lvl = static_cast<T>(tria_lvl_f);
   const T before = tria_lvl * (tria_lvl + T(1)) / T(2);
-  assert(before <= n);
-  assert(n < (tria_lvl + 1) * (tria_lvl + 2) / 2);
+  assert(static_cast<std::size_t>(before) <= n);
+  assert(n < static_cast<std::size_t>((tria_lvl + 1) * (tria_lvl + 2) / 2));
   const T remain = n - before;
   return {{tria_lvl - remain, remain}};
 }
@@ -136,9 +136,10 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
   // supposing compiler trunc the float
   const T pyramid_lvl = static_cast<T>(pyramid_lvl_f);
   const T before = pyramid_lvl * (pyramid_lvl + 1) * (pyramid_lvl + 2) / 6;
-  assert(before <= n);
-  assert(n < (pyramid_lvl + 1) * (pyramid_lvl + 2) * (pyramid_lvl + 3) / 6);
-
+  assert(static_cast<std::size_t>(before) <= n);
+  assert(
+      n < static_cast<std::size_t>(
+              (pyramid_lvl + 1) * (pyramid_lvl + 2) * (pyramid_lvl + 3) / 6));
   const T lvl_id = n - before;
   const std::array<T, 2> ij = getMonomial2D<T>(lvl_id);
   return {{pyramid_lvl - ij[0] - ij[1], ij[0], ij[1]}};

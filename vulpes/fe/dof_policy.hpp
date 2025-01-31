@@ -1,0 +1,556 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_FE_DOF_POLICY_HPP_
+#define VULPES_FE_DOF_POLICY_HPP_
+
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/polynomials/polynomial.hpp"
+#include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/utils/vmath.hpp"
+#include "vulpes/utils/vvutils.hpp"
+
+namespace vulpes {
+namespace fe {
+
+/**
+ * @brief Static class describing the template for a DoF policy
+ *
+ * A DoF policy is a static class that specify
+ *  - buildDofSubdimEntity:
+ *    describe how many dofs are associated to sub-dimensional entities
+ *    i.e. how many dofs for each vertices, edges, faces, cell
+ * - dofsInteractionDistance
+ *    distance of interaction of dofs in different cells
+ *    e.g. 0 for CG, 1 for DG
+ */
+template <std::size_t Dim, typename DofPolicy>
+struct DofPolicyBase {
+  DofPolicyBase(std::size_t order) : m_order(order) {}
+
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    return DofPolicy::buildDofSubdimEntity(order);
+  }
+  static constexpr bool dofsInteractionDistance() {
+    return DofPolicy::dofsInteractionDistance();
+  };
+
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    static_assert(Dim == MeshType::self_dim);
+    return self().dofToCellDof(
+        mesh, cell_id, owning_enty_id, enty_dim, enty_multiplicity);
+  }
+
+ protected:
+  const auto& self() const { return static_cast<const DofPolicy&>(*this); }
+  auto& self() { return static_cast<DofPolicy&>(*this); }
+  std::size_t m_order;
+};
+
+/**
+ * DoF policy for continuous elements on Q polynomial space
+ * @see `DofPolicyBase`
+ */
+template <std::size_t Dim>
+struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs;
+    ndofs[0] = 1;
+    for (std::size_t d = 1; d < Dim + 1; ++d) {
+      ndofs[d] = ndofs[d - 1] * (order - 1);
+    }
+    return ndofs;
+  }
+  static constexpr bool dofsInteractionDistance() { return false; };
+
+  /**
+   *
+   *  v0, v1, v5, v4, // Front
+   *  v3, v2, v6, v7, // Back
+   *  v0, v3, v7, v4, // Left
+   *  v1, v2, v6, v5, // Right
+   *  v0, v1, v2, v3, // Bottom
+   *  v4, v5, v6, v7  // Top
+   *     7--------6
+   *    /|       /|
+   *   / |      / |
+   *  4--------5  |
+   *  |  |     |  |
+   *  |  3-----|--2
+   *  | /      | /
+   *  |/       |/
+   *  0--------1
+   *
+   */
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    assert(false && "NotImplemented");
+    // using index_t = MeshType::index_t;
+    // if (enty_dim == 0) {
+    //   const auto& cell_vtxs = mesh.getCellToVtxMap();
+    //   index_t loc_vtx_id = 0;
+    //   for (const auto& vtx_id : cell_vtxs[cell_id]) {
+    //     if (vtx_id == owning_enty_id) {
+    //       break;
+    //     }
+    //     loc_vtx_id++;
+    //   }
+    //   std::array<uint16_t, 1 << Dim> cart_dof = {0};
+    //   cart_dof[loc_vtx_id] = this->m_order + 1;
+    //   const auto dof_it =
+    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+    //   return std::distance(m_dofs.begin(), dof_it);
+    // } else if (enty_dim == 1) {
+    //   if constexpr (Dim == 1) {
+    //     assert(cell_id == owning_enty_id);
+    //     return enty_multiplicity + 1;
+    //   }
+    //   static_assert(Dim > 0 && Dim <= 3);
+    //   using MapType = std::conditional_t<
+    //       Dim == 2, typename MeshType::FacetToVtxMap,
+    //       typename MeshType::EdgeToVtxMap>;
+    //   const MapType* map;
+    //   if constexpr (Dim == 2) {
+    //     map = &mesh.getFacetToVtxMap();
+    //   }
+    //   if constexpr (Dim == 3) {
+    //     map = &mesh.getEdgeToVtxMap();
+    //   }
+    //   const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+    //   std::array<index_t, 2> loc_edge_vtx_id;
+    //   for (std::size_t i = 0; i < Dim + 1; ++i) {
+    //     loc_edge_vtx_id[0] += i * ((*map)[owning_enty_id][0] ==
+    //     cell_vtxs[i]); loc_edge_vtx_id[1] += i * ((*map)[owning_enty_id][1]
+    //     == cell_vtxs[i]);
+    //   }
+    //   std::array<uint16_t, 1 << Dim> cart_dof = {0};
+    //   cart_dof[loc_edge_vtx_id[0]] = this->m_order - enty_multiplicity;
+    //   cart_dof[loc_edge_vtx_id[1]] = enty_multiplicity + 1;
+    //   const auto dof_it =
+    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+    //   return std::distance(m_dofs.begin(), dof_it);
+    // } else if (enty_dim == 2) {
+    //   std::array<index_t, 3> loc_face_vtx_id;
+    //   if constexpr (Dim == 2) {
+    //     loc_face_vtx_id = {0, 1, 2};
+    //   }
+    //   if constexpr (Dim == 3) {
+    //     const auto& map = &mesh.getFacetToVtxMap();
+    //     const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+    //     for (std::size_t i = 0; i < Dim + 1; ++i) {
+    //       for (std::size_t j = 0; j < 3; ++j) {
+    //         loc_face_vtx_id[j] += i * (map[owning_enty_id][j] ==
+    //         cell_vtxs[i]);
+    //       }
+    //     }
+    //   }
+    //   const auto cart_idx_xy =
+    //       monomial::getMonomial2D<uint16_t>(enty_multiplicity);
+    //   std::array<uint16_t, Dim + 1> cart_dof;
+    //   cart_dof[loc_face_vtx_id[1]] = cart_idx_xy[0] + 1;
+    //   cart_dof[loc_face_vtx_id[2]] = cart_idx_xy[1] + 1;
+    //   cart_dof[loc_face_vtx_id[0]] =
+    //       this->m_order - 1 - cart_idx_xy[0] - cart_idx_xy[1];
+    //   const auto dof_it =
+    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+    //   return std::distance(m_dofs.begin(), dof_it);
+    // } else if (enty_dim == 3) {
+    //   const auto cart_idx_xyz =
+    //       monomial::getMonomial3D<uint16_t>(enty_multiplicity);
+    //   std::array<uint16_t, Dim + 1> cart_dof;
+    //   cart_dof[0] = this->m_order + 1;
+    //   for (std::size_t d = 0; d < 3; ++d) {
+    //     cart_dof[d + 1] = cart_idx_xyz[d] + 1;
+    //     cart_dof[0] -= cart_dof[d + 1];
+    //   }
+    //   const auto dof_it =
+    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+    //   return std::distance(m_dofs.begin(), dof_it);
+    // }
+    assert(false);
+    return -1;
+  }
+
+  void buildDofTable() {
+    // TODO
+    // const auto n_pts = this->m_order + 1;
+    // for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
+    //   std::array<uint16_t, Dim> cart_id;
+    //   std::size_t idx = j;
+    //   std::size_t idx_sum = 0;
+    //   for (std::size_t d = 0; d < Dim; ++d) {
+    //     const auto idx_d = idx % n_pts;
+    //     idx_sum += idx_d;
+    //     cart_id[d] = idx_d;
+    //     idx /= n_pts;
+    //   }
+    //   m_dofs.push_back(cart_dof_id);
+    // }
+  }
+
+  std::vector<std::array<uint16_t, 1 << Dim>> m_dofs;
+};
+
+/**
+ * DoF policy for continuous elements on P polynomial space
+ * @see `DofPolicyBase`
+ */
+template <std::size_t Dim>
+struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
+  using CartDofIndexType = int8_t;
+  DofPolicyFeSpaceCP(std::size_t order)
+      : DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>>(order) {
+    buildDofTable();
+  }
+
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs;
+    ndofs[0] = 1;
+    for (std::size_t d = 1; d < Dim + 1; ++d) {
+      ndofs[d] = ndofs[d - 1] * (order - d) / d;
+    }
+    return ndofs;
+  }
+  static constexpr bool dofsInteractionDistance() { return false; };
+
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    using index_t = MeshType::index_t;
+    if (enty_dim == 0) {
+      const auto& cell_vtxs = mesh.getCellToVtxMap();
+      index_t loc_vtx_id = 0;
+      for (const auto& vtx_id : cell_vtxs[cell_id]) {
+        if (vtx_id == owning_enty_id) {
+          break;
+        }
+        loc_vtx_id++;
+      }
+      std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      cart_dof[loc_vtx_id] = this->m_order;
+      const auto dof_it =
+          std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+      assert(*dof_it == cart_dof);
+      const auto dist = std::distance(m_dofs.begin(), dof_it);
+      return m_dofs_perm[dist];
+    } else if (enty_dim == 1) {
+      if constexpr (Dim == 1) {
+        assert(cell_id == owning_enty_id);
+        return enty_multiplicity + 1;
+      }
+      static_assert(Dim > 0 && Dim <= 3);
+      using MapType = std::conditional_t<
+          Dim == 2, typename MeshType::FacetToVtxMap,
+          typename MeshType::EdgeToVtxMap>;
+      const MapType* map;
+      if constexpr (Dim == 2) {
+        map = &mesh.getFacetToVtxMap();
+      }
+      if constexpr (Dim == 3) {
+        map = &mesh.getEdgeToVtxMap();
+      }
+      const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+      std::array<index_t, 2> loc_edge_vtx_id = {0};
+      for (std::size_t i = 0; i < Dim + 1; ++i) {
+        loc_edge_vtx_id[0] += i * ((*map)[owning_enty_id][0] == cell_vtxs[i]);
+        loc_edge_vtx_id[1] += i * ((*map)[owning_enty_id][1] == cell_vtxs[i]);
+      }
+      std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      cart_dof[loc_edge_vtx_id[0]] = this->m_order - enty_multiplicity;
+      cart_dof[loc_edge_vtx_id[1]] = enty_multiplicity;
+      const auto dof_it =
+          std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+      assert(*dof_it == cart_dof);
+      const auto dist = std::distance(m_dofs.begin(), dof_it);
+      return m_dofs_perm[dist];
+    } else if (enty_dim == 2) {
+      std::array<index_t, 3> loc_face_vtx_id = {0};
+      if constexpr (Dim == 2) {
+        loc_face_vtx_id = {0, 1, 2};
+      }
+      if constexpr (Dim == 3) {
+        const auto& map = mesh.getFacetToVtxMap();
+        const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+        for (std::size_t i = 0; i < Dim + 1; ++i) {
+          for (std::size_t j = 0; j < 3; ++j) {
+            loc_face_vtx_id[j] += i * (map[owning_enty_id][j] == cell_vtxs[i]);
+          }
+        }
+      }
+      const auto cart_idx_xy =
+          monomial::getMonomial2D<CartDofIndexType>(enty_multiplicity);
+      std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      cart_dof[loc_face_vtx_id[1]] = cart_idx_xy[0] + 1;
+      cart_dof[loc_face_vtx_id[2]] = cart_idx_xy[1] + 1;
+      cart_dof[loc_face_vtx_id[0]] =
+          this->m_order - 2 - cart_idx_xy[0] - cart_idx_xy[1];
+      const auto dof_it =
+          std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+      assert(*dof_it == cart_dof);
+      const auto dist = std::distance(m_dofs.begin(), dof_it);
+      return m_dofs_perm[dist];
+    } else if (enty_dim == 3) {
+      const auto cart_idx_xyz =
+          monomial::getMonomial3D<CartDofIndexType>(enty_multiplicity);
+      std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      cart_dof[0] = this->m_order;
+      for (std::size_t d = 0; d < 3; ++d) {
+        cart_dof[d + 1] = cart_idx_xyz[d] + 1;
+        cart_dof[0] -= cart_dof[d + 1];
+      }
+      const auto dof_it =
+          std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+      assert(*dof_it == cart_dof);
+      const auto dist = std::distance(m_dofs.begin(), dof_it);
+      return m_dofs_perm[dist];
+    }
+    assert(false);
+    return -1;
+  }
+
+  void buildDofTable() {
+    const auto n_pts = this->m_order + 1;
+    for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
+      std::array<CartDofIndexType, Dim + 1> cart_dof_id;
+      std::size_t idx = j;
+      std::size_t idx_sum = 0;
+      for (std::size_t d = 0; d < Dim; ++d) {
+        const auto idx_d = idx % n_pts;
+        idx_sum += idx_d;
+        cart_dof_id[d + 1] = idx_d;
+        idx /= n_pts;
+      }
+      if (idx_sum > this->m_order) {
+        continue;
+      }
+      cart_dof_id[0] = this->m_order - idx_sum;
+      m_dofs.push_back(cart_dof_id);
+    }
+    m_dofs_perm.resize(m_dofs.size());
+    std::iota(m_dofs_perm.begin(), m_dofs_perm.end(), 0);
+    std::sort(m_dofs_perm.begin(), m_dofs_perm.end(), [this](auto a, auto b) {
+      return this->m_dofs[a] < this->m_dofs[b];
+    });
+    const auto dofs_perm = m_dofs_perm;
+    const auto dofs = m_dofs;
+    for (std::size_t i = 0; i < m_dofs_perm.size(); ++i) {
+      m_dofs_perm[dofs_perm[i]] = i;
+      m_dofs[i] = dofs[dofs_perm[i]];
+    }
+  }
+
+  std::vector<std::array<CartDofIndexType, Dim + 1>> m_dofs;
+  std::vector<std::size_t> m_dofs_perm;
+};
+
+/**
+ * DoF policy for discontinuous elements on Q polynomial space
+ * @see `DofPolicyBase`
+ */
+template <std::size_t Dim>
+struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs = {0};
+    ndofs[Dim] = vmath::pow(order + 1, Dim);
+    return ndofs;
+  }
+  static constexpr bool dofsInteractionDistance() { return true; };
+
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    assert(cell_id == owning_enty_id);
+    assert(enty_dim == Dim);
+    return enty_multiplicity;
+  }
+};
+
+/**
+ * DoF policy for discontinuous elements on P polynomial space
+ * @see `DofPolicyBase`
+ */
+template <std::size_t Dim>
+struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    std::array<std::size_t, Dim + 1> ndofs = {0};
+    ndofs[Dim] = 1;
+    for (std::size_t d = 1; d < Dim + 1; ++d) {
+      ndofs[Dim] *= (order + 1) / d;
+    }
+    return ndofs;
+  }
+  static constexpr bool dofsInteractionDistance() { return true; };
+
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    assert(cell_id == owning_enty_id);
+    assert(enty_dim == Dim);
+    return enty_multiplicity;
+  }
+};
+
+/**
+ * DoF policy for VEM space
+ * @see `DofPolicyBase`
+ */
+template <std::size_t Dim>
+struct DofPolicyFeSpaceVEM
+    : public DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>> {
+  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
+      std::size_t order) {
+    assert(order > 0);
+    std::array<std::size_t, Dim + 1> ndofs;
+    using IndexType = decltype(order);
+    if constexpr (Dim == 1) {
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
+    } else if constexpr (Dim == 2) {
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
+      ndofs[2] =
+          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
+    } else if constexpr (Dim == 3) {
+      ndofs[0] = 1;
+      ndofs[1] = order > 1 ? (order - 2) : 0;
+      ndofs[2] =
+          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
+      ndofs[3] =
+          order > 1 ? vmath::binomial(order + 1, static_cast<IndexType>(3)) : 0;
+    } else {
+      static_assert(Dim * 0 && "Not implemented");
+    }
+    return ndofs;
+  }
+  static constexpr bool dofsInteractionDistance() { return false; };
+
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    assert(false && "NotImplemented");
+    using index_t = MeshType::index_t;
+    static_assert(Dim > 1);  // if dim == 1, use standard elements
+    if (enty_dim == 0) {
+      const auto& cell_vtxs = mesh.getCellToVtxMap();
+      const auto vtx_it = std::find(
+          cell_vtxs[cell_id].begin(), cell_vtxs[cell_id].end(), owning_enty_id);
+      assert(vtx_it != cell_vtxs[cell_id].end());
+      // local vertex id
+      return std::distance(cell_vtxs[cell_id].begin(), vtx_it);
+    } else if (enty_dim == 1) {
+      const auto n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const auto edge_mult = this->m_order - 1;
+      index_t loc_edge_id = -1;
+      if constexpr (Dim == 2) {
+        const auto edge_it = std::find(
+            mesh.getCellToFacetMap()[cell_id].begin(),
+            mesh.getCellToFacetMap()[cell_id].end(), owning_enty_id);
+        assert(edge_it != mesh.getCellToFacetMap()[cell_id].end());
+        loc_edge_id =
+            std::distance(mesh.getCellToFacetMap()[cell_id].begin(), edge_it);
+      }
+      if constexpr (Dim == 3) {
+        const auto edge_it = std::find(
+            mesh.getCellToEdgeMap()[cell_id].begin(),
+            mesh.getCellToEdgeMap()[cell_id].end(), owning_enty_id);
+        assert(edge_it != mesh.getCellToEdgeMap()[cell_id].end());
+        loc_edge_id =
+            std::distance(mesh.getCellToEdgeMap()[cell_id].begin(), edge_it);
+      }
+      return n_verts + loc_edge_id * edge_mult + enty_multiplicity;
+    } else if (enty_dim == 2) {
+      const index_t n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const index_t edge_mult = this->m_order - 1;
+      const index_t n_edges = mesh.getCellToEdgeMap()[cell_id].size();
+      if constexpr (Dim == 2) {
+        assert(cell_id == owning_enty_id);
+        return n_verts + edge_mult * n_edges + enty_multiplicity;
+      }
+      if constexpr (Dim == 3) {
+        const auto face_it = std::find(
+            mesh.getCellToFacetMap()[cell_id].begin(),
+            mesh.getCellToFacetMap()[cell_id].end(), owning_enty_id);
+        assert(face_it != mesh.getCellToFacetMap()[cell_id].end());
+        const index_t loc_face_id =
+            std::distance(mesh.getCellToFacetMap()[cell_id].begin(), face_it);
+        const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
+        return n_verts + edge_mult * n_edges + enty_multiplicity +
+               loc_face_id * face_mult + enty_multiplicity;
+      }
+    } else if (enty_dim == 3) {
+      assert(cell_id == owning_enty_id);
+      const index_t n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const index_t edge_mult = this->m_order - 1;
+      const index_t n_edges = mesh.getCellToEdgeMap()[cell_id].size();
+      const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
+      const index_t n_faces = mesh.getCellToFacetMap()[cell_id].size();
+      return n_verts + edge_mult * n_edges + face_mult * n_faces +
+             enty_multiplicity;
+    }
+    assert(false);
+    return -1;
+  }
+};
+
+}  // namespace fe
+}  // namespace vulpes
+
+#endif  // VULPES_FE_DOF_POLICY_HPP_

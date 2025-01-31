@@ -4,7 +4,11 @@
 
 # meta-code
 - trovare tutto il codice senza documentazione
-- meta documentazione sito web
+- split long functions in subroutines
+- profiling
+- remove all warnings
+
+- test parallel and serial
 
 - unit tests
   - subtesselation
@@ -12,10 +16,6 @@
   - scaled sparse polynomial tests
 
 - instanziare tutte le classe template con argomenti sensati
-- split long functions in subroutines
-
-- test parallel and serial
-- remove all warnings
 - force inlining, define macro
 
 # code

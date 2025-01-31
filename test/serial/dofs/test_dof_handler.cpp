@@ -120,5 +120,105 @@ TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
   }
 }
 
+TEST(DofHandlerTest, LocalCellDof2D_CP) {
+  constexpr std::size_t dim = 2;
+  using index_t = int64_t;
+  using real_t = double;
+
+  const index_t n_el = 4;
+  const std::size_t order = 4;
+  const bool use_tetra_elems = true;
+
+  fe::FeSpaceLagrangeCP<dim> fe_space(order);
+  std::vector<geometry::Point<real_t, dim>> ref_nodes;
+  for (const auto& pt : fe_space.getNodes()) {
+    ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));
+  }
+  auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0., 0.}, {1., 1.}, {n_el, n_el}, use_tetra_elems);
+
+  DofHandler<geometry::Mesh2D<real_t, index_t>> dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::map<index_t, geometry::Point<real_t, dim>> glob_dof_to_pt;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    // transform reference triangle to physical triangle
+    Eigen::Matrix<real_t, dim, dim + 1> vtxs;
+    index_t cnt = 0;
+    for (const auto id : mesh.getCellToVtxMap()[cell_id]) {
+      vtxs.col(cnt++) = mesh.getVertexes()[id];
+    }
+    const auto mapping = geometry::SimplexMapping<real_t, dim>(vtxs);
+    // apply mapping to reference nodes
+    auto real_support = ref_nodes;
+    for (auto& pt : real_support) {
+      pt = mapping.transform(pt);
+    }
+    // for each dof in the cell check that the node is the same
+    // calculated in another cell (if exists, otherwise is added)
+    const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
+    const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
+    ASSERT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
+      const index_t loc_cell_dof = loc_cell_dofs[i];
+      const index_t glob_cell_dof = glob_cell_dofs[i];
+      const auto pt = real_support[loc_cell_dof];
+      if (glob_dof_to_pt.contains(glob_cell_dof)) {
+        EXPECT_NEAR((pt - glob_dof_to_pt[glob_cell_dof]).norm(), 0.0, 1e-12);
+      } else {
+        glob_dof_to_pt[glob_cell_dof] = pt;
+      }
+    }
+  }
+}
+
+TEST(DofHandlerTest, LocalCellDof3D_CP) {
+  constexpr std::size_t dim = 3;
+  using index_t = int64_t;
+  using real_t = double;
+
+  const index_t n_el = 2;
+  const std::size_t order = 4;
+  const bool use_tetra_elems = true;
+
+  fe::FeSpaceLagrangeCP<dim> fe_space(order);
+  std::vector<geometry::Point<real_t, dim>> ref_nodes;
+  for (const auto& pt : fe_space.getNodes()) {
+    ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));
+  }
+  auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
+      {0., 0., 0.}, {1., 1., 1.}, {n_el, n_el, n_el}, use_tetra_elems);
+
+  DofHandler<geometry::Mesh3D<real_t, index_t>> dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::map<index_t, geometry::Point<real_t, dim>> glob_dof_to_pt;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    Eigen::Matrix<real_t, dim, dim + 1> vtxs;
+    index_t cnt = 0;
+    for (const auto id : mesh.getCellToVtxMap()[cell_id]) {
+      vtxs.col(cnt++) = mesh.getVertexes()[id];
+    }
+    const auto mapping = geometry::SimplexMapping<real_t, dim>(vtxs);
+    auto real_support = ref_nodes;
+    for (auto& pt : real_support) {
+      pt = mapping.transform(pt);
+    }
+    const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
+    const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
+    ASSERT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
+      const index_t loc_cell_dof = loc_cell_dofs[i];
+      const index_t glob_cell_dof = glob_cell_dofs[i];
+      const auto pt = real_support[loc_cell_dof];
+      if (glob_dof_to_pt.contains(glob_cell_dof)) {
+        EXPECT_NEAR((pt - glob_dof_to_pt[glob_cell_dof]).norm(), 0.0, 1e-12);
+      } else {
+        glob_dof_to_pt[glob_cell_dof] = pt;
+      }
+    }
+  }
+}
+
 }  // namespace dofs
 }  // namespace vulpes

@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "vulpes/fe/dof_policy.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/polynomials/monomial.hpp"
@@ -40,136 +41,6 @@ namespace fe {
 
 template <typename DataType, std::size_t Dim>
 using Point = geometry::Point<DataType, Dim>;
-
-//////////////////////////////////////////////////////////////////////////////
-
-/**
- * @brief Static class describing the template for a DoF policy
- *
- * A DoF policy is a static class that specify
- *  - buildDofSubdimEntity:
- *    describe how many dofs are associated to sub-dimensional entities
- *    i.e. how many dofs for each vertices, edges, faces, cell
- * - dofsInteractionDistance
- *    distance of interaction of dofs in different cells
- *    e.g. 0 for CG, 1 for DG
- */
-template <std::size_t Dim, typename DofPolicy>
-struct DofPolicyBase {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    return DofPolicy::buildDofSubdimEntity(order);
-  }
-  static constexpr bool dofsInteractionDistance() {
-    return DofPolicy::dofsInteractionDistance();
-  };
-};
-
-/**
- * DoF policy for continuous elements on Q polynomial space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs;
-    ndofs[0] = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      ndofs[d] = ndofs[d - 1] * (order - 1);
-    }
-    return ndofs;
-  }
-  static constexpr bool dofsInteractionDistance() { return false; };
-};
-
-/**
- * DoF policy for continuous elements on P polynomial space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs;
-    ndofs[0] = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      ndofs[d] = ndofs[d - 1] * (order - d) / d;
-    }
-    return ndofs;
-  }
-  static constexpr bool dofsInteractionDistance() { return false; };
-};
-
-/**
- * DoF policy for discontinuous elements on Q polynomial space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs = {0};
-    ndofs[Dim] = vmath::pow(order + 1, Dim);
-    return ndofs;
-  }
-  static constexpr bool dofsInteractionDistance() { return true; };
-};
-
-/**
- * DoF policy for discontinuous elements on P polynomial space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    std::array<std::size_t, Dim + 1> ndofs = {0};
-    ndofs[Dim] = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      ndofs[Dim] *= (order + 1) / d;
-    }
-    return ndofs;
-  }
-  static constexpr bool dofsInteractionDistance() { return true; };
-};
-
-/**
- * DoF policy for VEM space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceVEM
-    : public DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>> {
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    assert(order > 0);
-    std::array<std::size_t, Dim + 1> ndofs;
-    using IndexType = decltype(order);
-    if constexpr (Dim == 1) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-    } else if constexpr (Dim == 2) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-      ndofs[2] =
-          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
-    } else if constexpr (Dim == 3) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-      ndofs[2] =
-          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
-      ndofs[3] =
-          order > 1 ? vmath::binomial(order + 1, static_cast<IndexType>(3)) : 0;
-    } else {
-      static_assert(Dim * 0 && "Not implemented");
-    }
-    return ndofs;
-  }
-  static constexpr bool dofsInteractionDistance() { return false; };
-};
-
-//////////////////////////////////////////////////////////////////////////////
 
 /**
  * Definition of the types of cells FE types
@@ -208,7 +79,7 @@ class FeSpaceBase {
   using real_t = FloatType;
   using FeSpaceType = FeSpace;
 
-  FeSpaceBase(std::size_t order) : m_order(order) {
+  FeSpaceBase(std::size_t order) : m_order(order), m_dof_policy(order) {
     m_dofs_for_subdim_entity =
         DofPolicyBase<Dim, DofPolicy>::buildDofSubdimEntity(order);
     if constexpr (std::is_same_v<FloatType, mpf_class>) {
@@ -267,12 +138,24 @@ class FeSpaceBase {
    */
   constexpr std::size_t order() const { return m_order; }
 
+  template <typename MeshType>
+  constexpr MeshType::index_t dofToCellDof(
+      const MeshType& mesh,
+      MeshType::index_t cell_id,
+      MeshType::index_t owning_enty_id,
+      MeshType::index_t enty_dim,
+      MeshType::index_t enty_multiplicity) const {
+    return m_dof_policy.dofToCellDof(
+        mesh, cell_id, owning_enty_id, enty_dim, enty_multiplicity);
+  }
+
  protected:
   FeSpace* self() { return static_cast<FeSpace*>(this); }
   const FeSpace* self() const { return static_cast<const FeSpace*>(this); }
 
   const std::size_t m_order;
   std::array<std::size_t, Dim + 1> m_dofs_for_subdim_entity;
+  DofPolicy m_dof_policy;
 };
 
 //////////////////////////////////////////////////////////////////////////////

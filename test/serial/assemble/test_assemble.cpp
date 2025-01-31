@@ -23,9 +23,11 @@
 #include <gtest/gtest.h>
 
 // #include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -42,7 +44,7 @@ namespace vulpes {
 // triangles and squares (2d and 3d)
 // if triangulation and quadrature is fine we suppose we
 // should be fine also for polyhedral elements (at the start)
-TEST(AssembleTest, Test1) {
+TEST(AssembleTest, Test2D_DG) {
   using real_t = double;
   using index_t = int64_t;
   constexpr std::size_t Dim = 2;
@@ -205,5 +207,36 @@ TEST(AssembleTest, Test1) {
 
 // qfree, simplexify, smart(gaussian if possible)
 // different shapes
+
+TEST(AssembleTest, Test2D_CGP) {
+  using real_t = double;
+  using index_t = std::size_t;
+  constexpr std::size_t Dim = 2;
+  constexpr std::size_t order = 1;
+  //
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0, 0.}, {2., 3}, {10, 15}, true);
+
+  fe::FeSpaceLagrangeCP<Dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
+
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  //assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler, gradugradv);
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    // integrator.integrate(cell_id);
+    // get integral and put it in matrix
+  }
+
+  // put dirichlet bc
+
+  // solve system
+
+  // check error
+}
 
 }  // namespace vulpes

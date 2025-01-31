@@ -90,6 +90,7 @@ class MeshBase {
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
+  using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
   using FacetToCellMap = std::conditional_t<
       is_manifold,
       datastructure::CrsMap<IndexType, IndexType>,
@@ -98,6 +99,11 @@ class MeshBase {
   using FacetToVtxMap =
       datastructure::CrsMap<IndexType, IndexType, vtx_per_face>;
   using VtxToCellMap = datastructure::CrsMap<IndexType, IndexType>;
+
+  using EdgeVtxs = std::array<IndexType, 2>;
+  using EdgeToVtxMap = std::vector<EdgeVtxs>;
+  using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
+  using EdgeToCellMap = datastructure::CrsMap<IndexType, IndexType>;
 
   std::vector<SelfPoint>& getVertexes() { return m_vertexes; }
   const std::vector<SelfPoint>& getVertexes() const { return m_vertexes; }

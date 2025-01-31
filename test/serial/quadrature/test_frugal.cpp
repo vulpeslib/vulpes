@@ -89,7 +89,7 @@ TEST(QuadratureTest, FrugalQpts) {
   const auto [vints_real, fints_real] =
       integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
 
-  for (int i = 0; i < cell.vtxs().cols(); ++i) {
+  for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
     map.transformInv_({&cell.vtxs()(0, i), Dim});
   }
 
@@ -105,7 +105,7 @@ TEST(QuadratureTest, FrugalQpts) {
     pt.weight *= map.jacobianDet({});
   }
 
-  for (std::size_t l = 0; l < vints_view.numel(); ++l) {
+  for (index_t l = 0; l < vints_view.numel(); ++l) {
     const auto ijk = monomial::getMonomial3D<index_t>(l);
     double integral = 0.0;
     for (const auto& pt : qrule.nodes) {

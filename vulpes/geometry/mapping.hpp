@@ -109,6 +109,37 @@ class CartesianMapping
   const Point<FloatType, Dim> m_translations_inv;
 };
 
+template <typename FloatType, std::size_t Dim>
+class SimplexMapping
+    : MappingBase<FloatType, Dim, SimplexMapping<FloatType, Dim>> {
+ public:
+  constexpr SimplexMapping(const Eigen::Matrix<FloatType, Dim, Dim + 1>& vtxs)
+      : m_translations(vtxs.col(0)),
+        m_homogeneous(vtxs.rightCols(Dim).colwise() - m_translations) {
+    Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(m_homogeneous);
+    m_homogeneous_inv = lu_decomp.inverse();
+    m_jacobian_det = lu_decomp.determinant();
+  }
+
+  constexpr Point<FloatType, Dim> transform(
+      const Point<FloatType, Dim>& pt) const {
+    return m_homogeneous * pt + m_translations;
+  }
+  constexpr Point<FloatType, Dim> transformInv(
+      const Point<FloatType, Dim>& pt) const {
+    return m_homogeneous_inv * (pt - m_translations);
+  }
+  constexpr FloatType jacobianDet(const Point<FloatType, Dim>&) const {
+    return m_jacobian_det;
+  }
+
+ protected:
+  const Point<FloatType, Dim> m_translations;
+  Eigen::Matrix<FloatType, Dim, Dim> m_homogeneous;
+  Eigen::Matrix<FloatType, Dim, Dim> m_homogeneous_inv;
+  FloatType m_jacobian_det;
+};
+
 }  // namespace geometry
 }  // namespace vulpes
 

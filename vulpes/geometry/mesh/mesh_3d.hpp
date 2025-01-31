@@ -67,15 +67,18 @@ class Mesh3D : public MeshBase<
                    Mesh3D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 3>;
-  using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
-  using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
+  using BaseType =
+      MeshBase<FloatType, IndexType, 3, 3, Mesh3D<FloatType, IndexType>>;
+  using typename BaseType::CellToVtxMap;
+  using typename BaseType::CellToVtxMapUncompressed;
   // for each cell a vector with the vertex indices of each face of that cell
   // (like in VTU and voro++)
   using CellsFaceVtxsUncompressed = std::vector<std::vector<IndexType>>;
-  using EdgeVtxs = std::array<IndexType, 2>;
-  using EdgeToVertexMap = std::vector<EdgeVtxs>;
-  using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
-  using EdgeToCellMap = datastructure::CrsMap<IndexType, IndexType>;
+  using typename BaseType::CellToEdgeMap;
+  using typename BaseType::EdgeToCellMap;
+  using typename BaseType::EdgeToVtxMap;
+  using typename BaseType::EdgeVtxs;
+
 
   Mesh3D() = default;
 
@@ -90,8 +93,8 @@ class Mesh3D : public MeshBase<
     buildEdgeMaps();
   }
 
-  EdgeToVertexMap& getEdgeToVertexMap() { return m_edge_to_vtx; }
-  const EdgeToVertexMap& getEdgeToVertexMap() const { return m_edge_to_vtx; }
+  EdgeToVtxMap& getEdgeToVtxMap() { return m_edge_to_vtx; }
+  const EdgeToVtxMap& getEdgeToVtxMap() const { return m_edge_to_vtx; }
 
   CellToEdgeMap& getCellToEdgeMap() { return m_cell_to_edge; }
   const CellToEdgeMap& getCellToEdgeMap() const { return m_cell_to_edge; }
@@ -137,7 +140,7 @@ class Mesh3D : public MeshBase<
   void buildEdgeMaps();
 
   // handy for building the C2E and E2C maps
-  EdgeToVertexMap m_edge_to_vtx;
+  EdgeToVtxMap m_edge_to_vtx;
   // needed by the dof handler
   CellToEdgeMap m_cell_to_edge;
   EdgeToCellMap m_edge_to_cell;

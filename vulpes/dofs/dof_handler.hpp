@@ -174,6 +174,8 @@ class DofHandler {
    */
   const auto& getDofToCell() const { return m_dof_to_cell; }
 
+  const auto& getCellToCellDof() const { return m_cell_to_cell_dof; }
+
  protected:
   /**
    * @brief Compute the sparsity pattern of the global matrix
@@ -290,6 +292,14 @@ class DofHandler {
    */
   void renumberMpiSubdomainWise();
 
+  template <
+      std::size_t Dim,
+      typename FloatType,
+      typename DofPolicy,
+      typename FeSpace>
+  void buildCellToCellDof(
+      const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space);
+
   ////////////////////////////////////////////////////////////////////////////
 
   /**
@@ -305,6 +315,11 @@ class DofHandler {
    * Map each (local) cell to the dofs that are inside it
    */
   datastructure::CrsMap<index_t, index_t> m_cell_to_dof;
+  /**
+   * Map each (local) cell to the dofs inside that cell, in cell enumeration
+   */
+  datastructure::CrsMap<index_t, index_t> m_cell_to_cell_dof;
+
   /**
    * Sparsity pattern for each (local) dof to the (global) dof it interacts with
    */
@@ -412,6 +427,39 @@ class DofHandler {
    */
   std::vector<std::vector<index_t>> m_all_partition_bnd_dofs;
 };
+
+template <typename MeshType>
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename DofPolicy,
+    typename FeSpace>
+void DofHandler<MeshType>::buildCellToCellDof(
+    const fe::FeSpaceBase<Dim, FloatType, DofPolicy, FeSpace>& fe_space) {
+  m_cell_to_cell_dof = m_cell_to_dof;
+  // cell_id is the local id in MPI numeration
+  for (index_t cell_id = 0; cell_id < m_cell_to_cell_dof.size(); ++cell_id) {
+    for (auto& dof_id : m_cell_to_cell_dof[cell_id]) {
+      // expand information of dof_id by expoiting global (geometric)
+      // enumeration
+      index_t enty_dim = 0;
+      while (!(dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
+        enty_dim++;
+        assert(enty_dim < m_glob_cum_ndof_per_entity.size());
+      }
+      const index_t entity_dof_id =
+          dof_id - m_glob_cum_ndof_per_entity[enty_dim];
+      const index_t n_dofs_per_entity =
+          fe_space.getNumDofsForSubdimEntity(enty_dim);
+      const index_t owning_enty_id = entity_dof_id / n_dofs_per_entity;
+      const index_t enty_multiplicity = entity_dof_id % n_dofs_per_entity;
+      // pass the expanded information to the fe space and update dof_id
+      // from global to local numbering (cell based, not MPI partition based)
+      dof_id = fe_space.dofToCellDof(
+          m_mesh, cell_id, owning_enty_id, enty_dim, enty_multiplicity);
+    }
+  }
+}
 
 template <typename MeshType>
 template <
@@ -643,6 +691,8 @@ void DofHandler<MeshType>::distributeDofs(
   }
 
   invertDofToCellMappingAndCompress(dof_to_cell);
+
+  buildCellToCellDof(fe_space);
 
   if constexpr (MeshType::parallel()) {
     computeOwnedCellDofsAndBndDofs();

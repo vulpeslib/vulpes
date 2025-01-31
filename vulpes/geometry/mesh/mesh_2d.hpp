@@ -67,14 +67,6 @@ class Mesh2D : public MeshBase<
                    Mesh2D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 2>;
-  // the two vertices id the identify an edge
-  using EdgeToCellKey = std::array<IndexType, 2>;
-  // the two cell ids to which the cell belongs
-  // -1 if the edge belongs to one cell only (is on boundary)
-  // first cell is the one where the edge is passed with increasing vertex id
-  // last element is the edge id
-  using EdgeToCellVal = std::array<IndexType, 3>;
-
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
 
@@ -129,10 +121,6 @@ class Mesh2D : public MeshBase<
     this->buildVtxToCell();
     this->buildDualGraph();
   }
-  // map a pair of vertices (that identify a facet)
-  // to a pair of cells (one if on boundary, identified as -1)
-  // TODO: maybe an unordered map is slightly faster (if the hash is well done)
-  std::map<EdgeToCellKey, EdgeToCellVal> m_edge_to_cell_map;
   // necessitates m_cell_to_vtx
   void buildFacetToCellAndCellToFacetAndFacetToVertex();
 };
@@ -174,7 +162,15 @@ void Mesh2D<FloatType, IndexType>::outputVTU(
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::
     buildFacetToCellAndCellToFacetAndFacetToVertex() {
+  // the two vertices id the identify an edge
+  using EdgeToCellKey = std::array<IndexType, 2>;
+  // the two cell ids to which the cell belongs
+  // -1 if the edge belongs to one cell only (is on boundary)
+  // first cell is the one where the edge is passed with increasing vertex id
+  // last element is the edge id
+  using EdgeToCellVal = std::array<IndexType, 3>;
   datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
+  std::map<EdgeToCellKey, EdgeToCellVal> edge_to_cell_map;
   cell_to_facet.resize(this->m_cell_to_vtx.size());
   // compute the edge to cell map, each edge belong to two elements if
   // internal one if on the boundary
@@ -187,26 +183,28 @@ void Mesh2D<FloatType, IndexType>::
       // the vertex id in the edge must be increasing
       // moreover, the one with the "correct" orientation is in the first
       // place
-      EdgeToCellVal edge_to_cell_val = {-1, -1, -1};
+      EdgeToCellVal edge_to_cell_val = {
+          static_cast<IndexType>(-1), static_cast<IndexType>(-1),
+          static_cast<IndexType>(-1)};
       std::size_t wrong_orientation = !(edge_left < edge_right);
       EdgeToCellKey edge_to_cell_key =
           wrong_orientation ? EdgeToCellKey{edge_right, edge_left}
                             : EdgeToCellKey{edge_left, edge_right};
       edge_to_cell_val[wrong_orientation] = cell_id;
       auto [it, inserted] =
-          m_edge_to_cell_map.emplace(edge_to_cell_key, edge_to_cell_val);
+          edge_to_cell_map.emplace(edge_to_cell_key, edge_to_cell_val);
       if (!inserted) {
         it->second[wrong_orientation] = cell_id;
       } else {
-        it->second[2] = m_edge_to_cell_map.size() - 1;
+        it->second[2] = edge_to_cell_map.size() - 1;
       }
       cell_to_facet[cell_id].push_back(it->second[2]);
     }
   }
   // fill the data structures
-  std::vector<IndexType> edge_vtx_data(m_edge_to_cell_map.size() * 2);
-  this->m_facet_to_cell.resize(m_edge_to_cell_map.size());
-  for (const auto& [edge_vtxs, cells] : m_edge_to_cell_map) {
+  std::vector<IndexType> edge_vtx_data(edge_to_cell_map.size() * 2);
+  this->m_facet_to_cell.resize(edge_to_cell_map.size());
+  for (const auto& [edge_vtxs, cells] : edge_to_cell_map) {
     edge_vtx_data[2 * cells[2]] = edge_vtxs[0];
     edge_vtx_data[2 * cells[2] + 1] = edge_vtxs[1];
     this->m_facet_to_cell[cells[2]] = {cells[0], cells[1]};
