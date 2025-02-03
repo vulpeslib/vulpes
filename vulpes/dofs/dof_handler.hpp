@@ -682,23 +682,23 @@ void DofHandler<MeshType>::distributeDofs(
 
   computeNumDofs(fe_space);
   dof_to_cell.resize(m_loc_cum_ndof_per_entity[FeSpace::dim + 1]);
-  distributeAllSubentityDofs(fe_space, dof_to_cell);
+  PROFILE(distributeAllSubentityDofs(fe_space, dof_to_cell));
 
   if (MeshType::parallel()) {
     // we sort them because it is easier for rank 0 to use them
     // when computing the global renumbering
-    sortSharedDofs();
+    PROFILE(sortSharedDofs());
   }
 
-  invertDofToCellMappingAndCompress(dof_to_cell);
+  PROFILE(invertDofToCellMappingAndCompress(dof_to_cell));
 
-  buildCellToCellDof(fe_space);
+  PROFILE(buildCellToCellDof(fe_space));
 
   if constexpr (MeshType::parallel()) {
-    computeOwnedCellDofsAndBndDofs();
+    PROFILE(computeOwnedCellDofsAndBndDofs());
   }
 
-  computeSparsityPattern<FeSpace>();
+  PROFILE(computeSparsityPattern<FeSpace>());
 }
 
 template <typename MeshType>
@@ -710,6 +710,8 @@ DofHandler<MeshType>::computeSparsityForDof(
     typename MeshType::index_t* buffer2) {
   static std::array<std::size_t, 2> buffers_size = {0, 0};
   static std::size_t active_buffer = 0;
+  buffers_size = {0, 0};
+  active_buffer = 0;
   std::array<index_t*, 2> buffers = {buffer1, buffer2};
 
   // merge all the dofs that belong to this cell (`dofs_view`) and the

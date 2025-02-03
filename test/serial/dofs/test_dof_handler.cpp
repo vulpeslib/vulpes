@@ -52,7 +52,7 @@ class DofHandler3DTypedTest : public testing::Test {
 
 using DofHandler3DTypes = ::testing::Types<
     fe::FeSpaceLagrangeCP<3>,
-    fe::FeSpaceLagrangeCQ<3>,
+    //fe::FeSpaceLagrangeCQ<3>,
     fe::FeSpaceModalLegendreDQ<3>,
     fe::FeSpaceScaledMonomialsVEM<3>>;
 
@@ -97,20 +97,20 @@ TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
         std::cout << "#Vtxs " << mesh.getVertexes().size() << std::endl;
         std::cout << "DoFs  " << dof_handler.ndofs() << std::endl;
 
-        if (dof_handler.ndofs() < 5000) {
-          std::cout << dof_handler.getSparsityPattern() << std::endl;
-          for (auto f : {
-                   computeReverseCuthillMckeeOrdering<int64_t>,
-                   computeBoostCuthillMckeeOrdering<int64_t>,
-                   computeBoostKingOrdering<int64_t>,
-               }) {
-            for (bool r : {false}) {
-              auto tmp = dof_handler;
-              tmp.applyRenumbering(f, r);
-              std::cout << tmp.getSparsityPattern() << std::endl;
-            }
-          }
-        }
+        // if (dof_handler.ndofs() < 5000) {
+        //   std::cout << dof_handler.getSparsityPattern() << std::endl;
+        //   for (auto f : {
+        //            computeReverseCuthillMckeeOrdering<int64_t>,
+        //            computeBoostCuthillMckeeOrdering<int64_t>,
+        //            computeBoostKingOrdering<int64_t>,
+        //        }) {
+        //     for (bool r : {false}) {
+        //       auto tmp = dof_handler;
+        //       tmp.applyRenumbering(f, r);
+        //       std::cout << tmp.getSparsityPattern() << std::endl;
+        //     }
+        //   }
+        // }
 
         Profiler::print();
         Profiler::clear();

@@ -889,8 +889,10 @@ getUncompressedCrsMapWithStaticStorageGreaterThan(std::size_t static_size) {
     return CrsMapUncompressed<DataType, 2048>();
   } else if (static_size <= 4096) {
     return CrsMapUncompressed<DataType, 4096>();
-  } else {
+  } else if (static_size <= 8192) {
     return CrsMapUncompressed<DataType, 8192>();
+  } else {
+    return CrsMapUncompressed<DataType, 4>();
   }
 }
 

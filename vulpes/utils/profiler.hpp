@@ -29,6 +29,14 @@
 #include <string>
 #include <unordered_map>
 
+#define PROFILE(func) \
+    do { \
+        Profiler::start(#func); \
+        func; \
+        Profiler::stop(#func); \
+    } while (0)
+
+
 class Profiler {
  public:
 #ifndef NPROFILE

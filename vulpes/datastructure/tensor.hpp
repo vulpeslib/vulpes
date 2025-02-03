@@ -23,7 +23,6 @@
 #ifndef VULPES_DATASTRUCTURE_TENSOR_HPP_
 #define VULPES_DATASTRUCTURE_TENSOR_HPP_
 
-#include <iostream>
 #include <type_traits>
 #include <vector>
 

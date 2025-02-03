@@ -25,6 +25,7 @@
 - gestione dell'agglomerazione
 - valutazione metriche per mesh quality
 - voronoi in parallelo
+- salvare mesh parallela in formato file binario
 
 - caching normals? find out if inner or outer pointing for a cell give a face
 - qfree for 2d immersed in 3d

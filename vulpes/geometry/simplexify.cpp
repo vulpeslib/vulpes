@@ -22,8 +22,6 @@
 
 #include "vulpes/geometry/simplexify.hpp"
 
-#include <iostream>
-
 namespace vulpes {
 namespace geometry {
 

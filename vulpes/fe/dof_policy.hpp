@@ -124,107 +124,18 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       MeshType::index_t enty_dim,
       MeshType::index_t enty_multiplicity) const {
     assert(false && "NotImplemented");
-    // using index_t = MeshType::index_t;
-    // if (enty_dim == 0) {
-    //   const auto& cell_vtxs = mesh.getCellToVtxMap();
-    //   index_t loc_vtx_id = 0;
-    //   for (const auto& vtx_id : cell_vtxs[cell_id]) {
-    //     if (vtx_id == owning_enty_id) {
-    //       break;
-    //     }
-    //     loc_vtx_id++;
-    //   }
-    //   std::array<uint16_t, 1 << Dim> cart_dof = {0};
-    //   cart_dof[loc_vtx_id] = this->m_order + 1;
-    //   const auto dof_it =
-    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
-    //   return std::distance(m_dofs.begin(), dof_it);
-    // } else if (enty_dim == 1) {
-    //   if constexpr (Dim == 1) {
-    //     assert(cell_id == owning_enty_id);
-    //     return enty_multiplicity + 1;
-    //   }
-    //   static_assert(Dim > 0 && Dim <= 3);
-    //   using MapType = std::conditional_t<
-    //       Dim == 2, typename MeshType::FacetToVtxMap,
-    //       typename MeshType::EdgeToVtxMap>;
-    //   const MapType* map;
-    //   if constexpr (Dim == 2) {
-    //     map = &mesh.getFacetToVtxMap();
-    //   }
-    //   if constexpr (Dim == 3) {
-    //     map = &mesh.getEdgeToVtxMap();
-    //   }
-    //   const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
-    //   std::array<index_t, 2> loc_edge_vtx_id;
-    //   for (std::size_t i = 0; i < Dim + 1; ++i) {
-    //     loc_edge_vtx_id[0] += i * ((*map)[owning_enty_id][0] ==
-    //     cell_vtxs[i]); loc_edge_vtx_id[1] += i * ((*map)[owning_enty_id][1]
-    //     == cell_vtxs[i]);
-    //   }
-    //   std::array<uint16_t, 1 << Dim> cart_dof = {0};
-    //   cart_dof[loc_edge_vtx_id[0]] = this->m_order - enty_multiplicity;
-    //   cart_dof[loc_edge_vtx_id[1]] = enty_multiplicity + 1;
-    //   const auto dof_it =
-    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
-    //   return std::distance(m_dofs.begin(), dof_it);
-    // } else if (enty_dim == 2) {
-    //   std::array<index_t, 3> loc_face_vtx_id;
-    //   if constexpr (Dim == 2) {
-    //     loc_face_vtx_id = {0, 1, 2};
-    //   }
-    //   if constexpr (Dim == 3) {
-    //     const auto& map = &mesh.getFacetToVtxMap();
-    //     const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
-    //     for (std::size_t i = 0; i < Dim + 1; ++i) {
-    //       for (std::size_t j = 0; j < 3; ++j) {
-    //         loc_face_vtx_id[j] += i * (map[owning_enty_id][j] ==
-    //         cell_vtxs[i]);
-    //       }
-    //     }
-    //   }
-    //   const auto cart_idx_xy =
-    //       monomial::getMonomial2D<uint16_t>(enty_multiplicity);
-    //   std::array<uint16_t, Dim + 1> cart_dof;
-    //   cart_dof[loc_face_vtx_id[1]] = cart_idx_xy[0] + 1;
-    //   cart_dof[loc_face_vtx_id[2]] = cart_idx_xy[1] + 1;
-    //   cart_dof[loc_face_vtx_id[0]] =
-    //       this->m_order - 1 - cart_idx_xy[0] - cart_idx_xy[1];
-    //   const auto dof_it =
-    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
-    //   return std::distance(m_dofs.begin(), dof_it);
-    // } else if (enty_dim == 3) {
-    //   const auto cart_idx_xyz =
-    //       monomial::getMonomial3D<uint16_t>(enty_multiplicity);
-    //   std::array<uint16_t, Dim + 1> cart_dof;
-    //   cart_dof[0] = this->m_order + 1;
-    //   for (std::size_t d = 0; d < 3; ++d) {
-    //     cart_dof[d + 1] = cart_idx_xyz[d] + 1;
-    //     cart_dof[0] -= cart_dof[d + 1];
-    //   }
-    //   const auto dof_it =
-    //       std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
-    //   return std::distance(m_dofs.begin(), dof_it);
-    // }
+    // TODO
+    // the idea is very close to what we do for simplexes but 
+    // with more vertices and slightly more complex geometry
     assert(false);
     return -1;
   }
 
   void buildDofTable() {
     // TODO
-    // const auto n_pts = this->m_order + 1;
-    // for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
-    //   std::array<uint16_t, Dim> cart_id;
-    //   std::size_t idx = j;
-    //   std::size_t idx_sum = 0;
-    //   for (std::size_t d = 0; d < Dim; ++d) {
-    //     const auto idx_d = idx % n_pts;
-    //     idx_sum += idx_d;
-    //     cart_id[d] = idx_d;
-    //     idx /= n_pts;
-    //   }
-    //   m_dofs.push_back(cart_dof_id);
-    // }
+    // the idea here is to use 2^Dim coordinates
+    // convex weights have the following form in 2D 
+    // (1 - u)(1 - v), u (1-v), uv, (1 - u)v 
   }
 
   std::vector<std::array<uint16_t, 1 << Dim>> m_dofs;

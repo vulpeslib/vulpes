@@ -132,6 +132,16 @@ struct WarpAndBlendNodesPolicy {
       static_assert(
           Dim * 0 && "WarpAndBlendNodesPolicy not implemented for this Dim.");
     }
+    std::sort(nodes.begin(), nodes.end(), [](auto a, auto b) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        if (a[Dim - d - 1] < b[Dim - d - 1]) {
+          return true;
+        } else if (a[Dim - d - 1] > b[Dim - d - 1]) {
+          return false;
+        }
+      }
+      return false;
+    });
     return nodes;
   }
 };
