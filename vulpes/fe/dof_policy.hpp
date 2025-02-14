@@ -124,18 +124,19 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       MeshType::index_t enty_dim,
       MeshType::index_t enty_multiplicity) const {
     assert(false && "NotImplemented");
+    std::cerr << "dofToCellDof NotImplemented for Tensor" << std::endl;
+    std::exit(1);
     // TODO
-    // the idea is very close to what we do for simplexes but 
+    // the idea is very close to what we do for simplexes but
     // with more vertices and slightly more complex geometry
-    assert(false);
     return -1;
   }
 
   void buildDofTable() {
     // TODO
     // the idea here is to use 2^Dim coordinates
-    // convex weights have the following form in 2D 
-    // (1 - u)(1 - v), u (1-v), uv, (1 - u)v 
+    // convex weights have the following form in 2D
+    // (1 - u)(1 - v), u (1-v), uv, (1 - u)v
   }
 
   std::vector<std::array<uint16_t, 1 << Dim>> m_dofs;
@@ -396,7 +397,6 @@ struct DofPolicyFeSpaceVEM
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,
       MeshType::index_t enty_multiplicity) const {
-    assert(false && "NotImplemented");
     using index_t = MeshType::index_t;
     static_assert(Dim > 1);  // if dim == 1, use standard elements
     if (enty_dim == 0) {

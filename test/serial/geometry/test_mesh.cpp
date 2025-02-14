@@ -24,6 +24,12 @@
 
 #include <vector>
 
+#include <boost/archive/text_iarchive.hpp>
+#include <boost/archive/text_oarchive.hpp>
+#include <boost/serialization/serialization.hpp>
+#include <boost/serialization/vector.hpp>
+#include <boost/serialization/array.hpp>
+
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
@@ -39,6 +45,29 @@ TEST(GeometryTest, Mesh2D_OutputVTK) {
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
   const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
   mesh.outputVTU("test.vtk");
+}
+
+TEST(GeometryTest, Mesh2D_Serialize) {
+  datastructure::CrsMapUncompressed<int32_t> cell_vertices;
+  cell_vertices.getRow(0) = {0, 2, 4, 5, 3, 1};
+  cell_vertices.getRow(1) = {4, 6, 8, 9, 7, 5};
+  const std::vector<Mesh2D<double, int32_t>::SelfPoint> vertices = {
+      {0, 2}, {0, 5}, {3, 0}, {3, 7},  {6, 2},
+      {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
+  const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
+
+  std::ofstream ofs("mesh2d.vulpes");
+  boost::archive::text_oarchive oa(ofs);
+  oa << mesh.getDualMap();
+
+  // Deserialize
+  {
+    Mesh2D<double, int32_t> mesh_deserialized;
+    std::ifstream ifs("mesh2d.vulpes");
+    boost::archive::text_iarchive ia(ifs);
+    std::decay_t<decltype(mesh.getDualMap())> map;
+    ia >> map;
+  }
 }
 }  // namespace geometry
 }  // namespace vulpes

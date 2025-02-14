@@ -193,7 +193,8 @@ target_link_libraries(
   ${GMP_LIBRARIES}
   ${VTK_LIBRARIES}
   ${PETSC_LIBRARIES}
-  ${ParMETIS_LIBRARIES})
+  ${ParMETIS_LIBRARIES}
+  -lboost_serialization)
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
 
@@ -223,7 +224,8 @@ target_link_libraries(
   ${VTK_LIBRARIES}
   MPI::MPI_CXX
   ${ParMETIS_LIBRARIES}
-  ${PETSC_LIBRARIES})
+  ${PETSC_LIBRARIES}
+  -lboost_serialization)
 
 if(MPI_COMPILE_FLAGS)
   set_target_properties(${CMAKE_TESTS_TARGET_MPI}

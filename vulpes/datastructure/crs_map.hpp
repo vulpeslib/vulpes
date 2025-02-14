@@ -178,6 +178,12 @@ class CrsMap {
       const std::vector<DataType>& data, const std::vector<IndexType>& indices)
       : m_data(data), m_indices(indices) {}
 
+  template <class Archive>
+  void serialize(Archive& ar, const unsigned int version) {
+    ar & m_data;
+    ar & m_indices;
+  }
+
   /**
    * @brief Constructor that initializes a CrsMap by moving the provided data
    * and indices.

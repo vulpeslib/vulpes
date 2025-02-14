@@ -153,6 +153,17 @@ class MeshBase {
 
   constexpr static inline bool parallel() { return false; }
 
+  template <class Archive>
+  void serialize(Archive& ar, const unsigned int version) {
+    //ar & m_vertexes;
+    ar & m_dual_graph;
+    ar & m_cell_to_facet;
+    ar & m_cell_to_vtx;
+    ar & m_facet_to_cell;
+    ar & m_facet_to_vtx;
+    ar & m_vtx_to_cell;
+  }
+
  protected:
   // necessitates m_cell_to_vtx
   void buildVtxToCell() {

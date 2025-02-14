@@ -8,7 +8,7 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y libgmp-dev \
     && apt-get install -y libparmetis4.0 libparmetis-dev \
     && apt-get install -y vtk9 libvtk9-dev \
-    && apt-get install -y libboost-dev libboost1.83-dev \
+    && apt-get install -y libboost-dev libboost-serialization-dev \
     && apt-get install -y cppcheck \
     && apt-get install -y doxygen pdf2svg graphviz \
     && apt-get install -y xsltproc \

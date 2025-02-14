@@ -66,6 +66,8 @@ class Mesh2D : public MeshBase<
                    Mesh2D<FloatType, IndexType>> {
  public:
   using SelfPoint = Point<FloatType, 2>;
+  using BaseType =
+      MeshBase<FloatType, IndexType, 2, 2, Mesh2D<FloatType, IndexType>>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
 
@@ -85,6 +87,11 @@ class Mesh2D : public MeshBase<
     this->m_vertexes = vertexes;
     this->m_cell_to_vtx = cell_vertices;
     buildMesh();
+  }
+
+  template <class Archive>
+  void serialize(Archive& ar, const unsigned int version) {
+    ar& static_cast<const BaseType&>(*this);
   }
 
   void outputVTU(
