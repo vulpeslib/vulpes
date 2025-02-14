@@ -184,6 +184,10 @@ class CrsMap {
     ar & m_indices;
   }
 
+  friend bool operator==(const CrsMap& lhs, const CrsMap& rhs) {
+    return (lhs.m_data == rhs.m_data) && (lhs.m_indices == rhs.m_indices);
+  }
+
   /**
    * @brief Constructor that initializes a CrsMap by moving the provided data
    * and indices.

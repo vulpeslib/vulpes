@@ -147,6 +147,8 @@ target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
+
+# check options
 if(DEFINED Coverage AND Coverage)
   message("Adding coverage flags")
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs
@@ -158,13 +160,15 @@ if(DEFINED Asan AND Asan)
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
   target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
 endif()
+if(DEFINED Native AND Native)
+  message("Adding aggressive optimization")
+  add_compile_options(-march=native -DNDEBUG -ffast-math -funroll-all-loops)
+endif()
+
+# update default options
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
   target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
-endif()
-
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-  add_compile_options(-march=native -DNDEBUG)
 endif()
 
 # add GTest
@@ -235,3 +239,33 @@ if(MPI_LINK_FLAGS)
   set_target_properties(${CMAKE_TESTS_TARGET_MPI}
                         PROPERTIES LINK_FLAGS "${MPI_LINK_FLAGS}")
 endif()
+
+# add examples
+set(EXAMPLES_SOURCE_DIR "examples")
+file(GLOB EXAMPLES_SOURCE "${EXAMPLES_SOURCE_DIR}/*.cpp")
+foreach(EXAMPLE_SOURCE_FILE ${EXAMPLES_SOURCE})
+  get_filename_component(EXE_NAME ${EXAMPLE_SOURCE_FILE} NAME_WE)
+  add_executable(${EXE_NAME} ${EXAMPLE_SOURCE_FILE})
+  target_include_directories(
+    ${EXE_NAME}
+    PUBLIC ${CMAKE_SOURCE_DIR}
+           ${GMP_INCLUDE_DIRS}
+           ${VTK_INCLUDE_DIRS}
+           ${GTEST_INCLUDE_DIRS}
+           ${PETSC_INCLUDES}
+           ${ParMETIS_INCLUDE_DIRS}
+           ${Boost_INCLUDE_DIRS})
+  target_link_libraries(
+    ${EXE_NAME}
+    ${GTEST_LIBRARIES}
+    gtest
+    gtest_main
+    ${CMAKE_PROJECT_NAME}
+    Eigen3::Eigen
+    ${GMP_LIBRARIES}
+    ${VTK_LIBRARIES}
+    MPI::MPI_CXX
+    ${ParMETIS_LIBRARIES}
+    ${PETSC_LIBRARIES}
+    -lboost_serialization)
+endforeach()

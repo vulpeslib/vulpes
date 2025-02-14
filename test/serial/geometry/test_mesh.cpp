@@ -56,17 +56,18 @@ TEST(GeometryTest, Mesh2D_Serialize) {
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
   const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
 
-  std::ofstream ofs("mesh2d.vulpes");
+  std::ofstream ofs("geometrytest.mesh2dserialize.vulpes");
   boost::archive::text_oarchive oa(ofs);
   oa << mesh.getDualMap();
 
   // Deserialize
   {
     Mesh2D<double, int32_t> mesh_deserialized;
-    std::ifstream ifs("mesh2d.vulpes");
+    std::ifstream ifs("geometrytest.mesh2dserialize.vulpes");
     boost::archive::text_iarchive ia(ifs);
     std::decay_t<decltype(mesh.getDualMap())> map;
     ia >> map;
+    EXPECT_EQ(mesh, mesh_deserialized);
   }
 }
 }  // namespace geometry

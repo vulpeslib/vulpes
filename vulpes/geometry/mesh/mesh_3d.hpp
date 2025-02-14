@@ -78,7 +78,6 @@ class Mesh3D : public MeshBase<
   using typename BaseType::EdgeToVtxMap;
   using typename BaseType::EdgeVtxs;
 
-
   Mesh3D() = default;
 
   explicit Mesh3D(
@@ -90,6 +89,22 @@ class Mesh3D : public MeshBase<
     buildFacetToCellAndFacetToVertex(cells_face_vtxs);
     this->buildInternalMaps();
     buildEdgeMaps();
+  }
+
+  template <class Archive>
+  void serialize(Archive& ar, const unsigned int version) {
+    ar& static_cast<const BaseType&>(*this);
+    ar & m_cell_to_edge;
+    ar & m_edge_to_cell;
+    ar & m_edge_to_vtx;
+  }
+
+  friend bool operator==(const Mesh3D& lhs, const Mesh3D& rhs) {
+    return (static_cast<const BaseType&>(lhs) ==
+            static_cast<const BaseType&>(rhs)) &&
+           (lhs.m_cell_to_edge == rhs.m_cell_to_edge) &&
+           (lhs.m_edge_to_cell == rhs.m_edge_to_cell) &&
+           (lhs.m_edge_to_vtx == rhs.m_edge_to_vtx);
   }
 
   EdgeToVtxMap& getEdgeToVtxMap() { return m_edge_to_vtx; }

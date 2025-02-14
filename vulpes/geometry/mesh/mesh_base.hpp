@@ -69,6 +69,18 @@ struct VtuOptions {
   DataMode data_mode = DataMode::Base64;
 };
 
+namespace internal {
+template <class Archive, typename Scalar, int Size>
+void serialize(
+    Archive& ar,
+    Eigen::Matrix<Scalar, Size, 1>& vec,
+    const unsigned int version) {
+  for (int i = 0; i < Size; ++i) {
+    ar& vec[i];
+  }
+}
+}  // namespace internal
+
 template <
     typename FloatType,
     typename IndexType,
@@ -155,13 +167,23 @@ class MeshBase {
 
   template <class Archive>
   void serialize(Archive& ar, const unsigned int version) {
-    //ar & m_vertexes;
+    ar & m_vertexes;
     ar & m_dual_graph;
     ar & m_cell_to_facet;
     ar & m_cell_to_vtx;
     ar & m_facet_to_cell;
     ar & m_facet_to_vtx;
     ar & m_vtx_to_cell;
+  }
+
+  friend bool operator==(const MeshBase& lhs, const MeshBase& rhs) {
+    return (lhs.m_vertexes == rhs.m_vertexes) &&
+           (lhs.m_dual_graph == rhs.m_dual_graph) &&
+           (lhs.m_cell_to_facet == rhs.m_cell_to_facet) &&
+           (lhs.m_cell_to_vtx == rhs.m_cell_to_vtx) &&
+           (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
+           (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
+           (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
   }
 
  protected:

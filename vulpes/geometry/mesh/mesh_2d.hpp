@@ -91,7 +91,12 @@ class Mesh2D : public MeshBase<
 
   template <class Archive>
   void serialize(Archive& ar, const unsigned int version) {
-    ar& static_cast<const BaseType&>(*this);
+    ar & static_cast<const BaseType&>(*this);
+  }
+
+  friend bool operator==(const Mesh2D& lhs, const Mesh2D& rhs) {
+    return static_cast<const BaseType&>(lhs) ==
+           static_cast<const BaseType&>(rhs);
   }
 
   void outputVTU(

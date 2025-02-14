@@ -34,6 +34,29 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+template <class Archive, typename Key, typename Value>
+void serialize(
+    Archive& ar,
+    boost::unordered_flat_map<Key, Value>& map,
+    const unsigned int version) {
+  std::vector<std::pair<Key, Value>> vec;
+
+  if (Archive::is_saving::value) {
+    vec.insert(vec.end(), map.begin(), map.end());
+  }
+
+  ar & vec;
+
+  if (Archive::is_loading::value) {
+    map.clear();
+    for (const auto& pair : vec) {
+      map.insert(pair);
+    }
+  }
+}
+}  // namespace internal
+
 /** @brief This class wraps any serial mesh class and adds suitable attribute
  * needed to distributes it in parallel.
  *
@@ -51,6 +74,36 @@ class ParallelMesh : public Mesh {
   inline static constexpr auto self_dim = Mesh::self_dim;
 
   ParallelMesh() : Mesh() {}
+
+  template <class Archive>
+  void serialize(Archive& ar, const unsigned int version) {
+    ar& static_cast<const Mesh&>(*this);
+    ar & m_weak_dual;
+    ar & m_global_entity_size;
+    ar & m_local_numbering;
+    ar & m_global_numbering;
+    ar & m_own_enty_size;
+    ar & m_ghost_enty_size;
+    ar & m_edgecut;
+    ar & m_all_own_and_ghost_cell_id;
+    ar & m_all_own_size;
+    ar & m_all_ghost_size;
+  }
+
+  friend bool operator==(const ParallelMesh& lhs, const ParallelMesh& rhs) {
+    return (static_cast<const Mesh&>(lhs) == static_cast<const Mesh&>(rhs)) &&
+           (lhs.m_weak_dual == rhs.m_weak_dual) &&
+           (lhs.m_global_entity_size == rhs.m_global_entity_size) &&
+           (lhs.m_local_numbering == rhs.m_local_numbering) &&
+           (lhs.m_global_numbering == rhs.m_global_numbering) &&
+           (lhs.m_own_enty_size == rhs.m_own_enty_size) &&
+           (lhs.m_ghost_enty_size == rhs.m_ghost_enty_size) &&
+           (lhs.m_edgecut == rhs.m_edgecut) &&
+           (lhs.m_all_own_and_ghost_cell_id ==
+            rhs.m_all_own_and_ghost_cell_id) &&
+           (lhs.m_all_own_size == rhs.m_all_own_size) &&
+           (lhs.m_all_ghost_size == rhs.m_all_ghost_size);
+  }
 
   /**
    * @brief Parellize an already build mesh by proc 0 by taking its ownership.
