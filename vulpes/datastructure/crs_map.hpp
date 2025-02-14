@@ -179,7 +179,7 @@ class CrsMap {
       : m_data(data), m_indices(indices) {}
 
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int version) {
+  void serialize(Archive& ar, const unsigned int) {
     ar & m_data;
     ar & m_indices;
   }

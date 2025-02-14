@@ -26,9 +26,9 @@
 
 #include <boost/archive/text_iarchive.hpp>
 #include <boost/archive/text_oarchive.hpp>
+#include <boost/serialization/array.hpp>
 #include <boost/serialization/serialization.hpp>
 #include <boost/serialization/vector.hpp>
-#include <boost/serialization/array.hpp>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -56,17 +56,19 @@ TEST(GeometryTest, Mesh2D_Serialize) {
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
   const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
 
-  std::ofstream ofs("geometrytest.mesh2dserialize.vulpes");
-  boost::archive::text_oarchive oa(ofs);
-  oa << mesh.getDualMap();
+  // Serialize
+  {
+    std::ofstream ofs("geometrytest.mesh2dserialize.vulpes", std::ios::binary);
+    boost::archive::text_oarchive oa(ofs);
+    oa << mesh;
+  }
 
   // Deserialize
   {
     Mesh2D<double, int32_t> mesh_deserialized;
-    std::ifstream ifs("geometrytest.mesh2dserialize.vulpes");
+    std::ifstream ifs("geometrytest.mesh2dserialize.vulpes", std::ios::binary);
     boost::archive::text_iarchive ia(ifs);
-    std::decay_t<decltype(mesh.getDualMap())> map;
-    ia >> map;
+    ia >> mesh_deserialized;
     EXPECT_EQ(mesh, mesh_deserialized);
   }
 }

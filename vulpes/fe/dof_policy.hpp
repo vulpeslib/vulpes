@@ -139,7 +139,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     // (1 - u)(1 - v), u (1-v), uv, (1 - u)v
   }
 
-  std::vector<std::array<uint16_t, 1 << Dim>> m_dofs;
+  std::vector<std::array<uint16_t, 1 << Dim>> m_dofs = {};
 };
 
 /**
@@ -315,7 +315,7 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
-      const MeshType& mesh,
+      const MeshType&,
       MeshType::index_t cell_id,
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,

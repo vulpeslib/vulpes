@@ -53,6 +53,7 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
 #include "vulpes/geometry/traits.hpp"
+#include "vulpes/utils/serialize.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -68,18 +69,6 @@ struct VtuOptions {
       vtkXMLWriterBase::CompressorType::ZLIB;
   DataMode data_mode = DataMode::Base64;
 };
-
-namespace internal {
-template <class Archive, typename Scalar, int Size>
-void serialize(
-    Archive& ar,
-    Eigen::Matrix<Scalar, Size, 1>& vec,
-    const unsigned int version) {
-  for (int i = 0; i < Size; ++i) {
-    ar& vec[i];
-  }
-}
-}  // namespace internal
 
 template <
     typename FloatType,
@@ -166,7 +155,7 @@ class MeshBase {
   constexpr static inline bool parallel() { return false; }
 
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int version) {
+  void serialize(Archive& ar, const unsigned int) {
     ar & m_vertexes;
     ar & m_dual_graph;
     ar & m_cell_to_facet;

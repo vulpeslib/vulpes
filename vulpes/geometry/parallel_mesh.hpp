@@ -34,29 +34,6 @@
 namespace vulpes {
 namespace geometry {
 
-namespace internal {
-template <class Archive, typename Key, typename Value>
-void serialize(
-    Archive& ar,
-    boost::unordered_flat_map<Key, Value>& map,
-    const unsigned int version) {
-  std::vector<std::pair<Key, Value>> vec;
-
-  if (Archive::is_saving::value) {
-    vec.insert(vec.end(), map.begin(), map.end());
-  }
-
-  ar & vec;
-
-  if (Archive::is_loading::value) {
-    map.clear();
-    for (const auto& pair : vec) {
-      map.insert(pair);
-    }
-  }
-}
-}  // namespace internal
-
 /** @brief This class wraps any serial mesh class and adds suitable attribute
  * needed to distributes it in parallel.
  *
@@ -76,8 +53,8 @@ class ParallelMesh : public Mesh {
   ParallelMesh() : Mesh() {}
 
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int version) {
-    ar& static_cast<const Mesh&>(*this);
+  void serialize(Archive& ar, const unsigned int) {
+    ar& static_cast<Mesh&>(*this);
     ar & m_weak_dual;
     ar & m_global_entity_size;
     ar & m_local_numbering;

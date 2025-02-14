@@ -92,8 +92,8 @@ class Mesh3D : public MeshBase<
   }
 
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int version) {
-    ar& static_cast<const BaseType&>(*this);
+  void serialize(Archive& ar, const unsigned int) {
+    ar& static_cast<BaseType&>(*this);
     ar & m_cell_to_edge;
     ar & m_edge_to_cell;
     ar & m_edge_to_vtx;
