@@ -23,10 +23,10 @@
 #include <gtest/gtest.h>
 #include <parmetis.h>
 
-#include <vector>
+#include <iostream>
 #include <memory>
 #include <utility>
-#include <iostream>
+#include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/dofs/dof_handler.hpp"

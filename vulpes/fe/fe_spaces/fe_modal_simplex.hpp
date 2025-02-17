@@ -23,10 +23,10 @@
 #ifndef VULPES_FE_FE_SPACES_FE_MODAL_SIMPLEX_HPP_
 #define VULPES_FE_FE_SPACES_FE_MODAL_SIMPLEX_HPP_
 
-#include <Eigen/Dense>
-
 #include <algorithm>
 #include <vector>
+
+#include <Eigen/Dense>
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"

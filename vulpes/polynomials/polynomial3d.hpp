@@ -25,8 +25,8 @@
 
 #include <cstddef>
 #include <ostream>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/polynomials/polynomial.hpp"

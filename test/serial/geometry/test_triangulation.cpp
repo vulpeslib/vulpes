@@ -24,8 +24,8 @@
 
 #include <chrono>
 #include <cmath>
-#include <vector>
 #include <iostream>
+#include <vector>
 
 #include <tetgen.h>
 #include <triangle.h>

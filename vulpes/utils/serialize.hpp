@@ -34,9 +34,7 @@ namespace boost {
 namespace serialization {
 template <class Archive, typename Scalar, int Size>
 void serialize(
-    Archive& ar,
-    Eigen::Matrix<Scalar, Size, 1>& vec,
-    const unsigned int) {
+    Archive& ar, Eigen::Matrix<Scalar, Size, 1>& vec, const unsigned int) {
   for (int i = 0; i < Size; ++i) {
     ar& vec[i];
   }

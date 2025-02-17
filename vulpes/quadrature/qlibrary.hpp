@@ -57,7 +57,7 @@ enum QuadratureElemType {
  * `mpq_class` (a class that represent a fraction in arbitrary precision
  * implemented in [GNU GMP](https://gmplib.org/)) using the recursive formula of
  * [Legendre polynomials](https://en.wikipedia.org/wiki/Legendre_polynomials)
- * (Bonnet’s recursion formula).
+ * (Bonnet's recursion formula).
  * Evaluation of the polynomials is done using the `mpf_class` to handle
  * floating point in arbitrary precision. Nodes and points are computed using
  * Newton's iterations

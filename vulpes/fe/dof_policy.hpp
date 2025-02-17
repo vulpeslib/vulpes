@@ -23,12 +23,12 @@
 #ifndef VULPES_FE_DOF_POLICY_HPP_
 #define VULPES_FE_DOF_POLICY_HPP_
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 #include <iostream>
-#include <algorithm>
+#include <vector>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"

@@ -23,10 +23,10 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 
-#include <tuple>
 #include <algorithm>
-#include <memory>
 #include <iostream>
+#include <memory>
+#include <tuple>
 
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"

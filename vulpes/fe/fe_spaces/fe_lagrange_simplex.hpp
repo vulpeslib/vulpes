@@ -24,8 +24,8 @@
 #define VULPES_FE_FE_SPACES_FE_LAGRANGE_SIMPLEX_HPP_
 
 #include <cstddef>
-#include <utility>
 #include <limits>
+#include <utility>
 #include <vector>
 
 #include "vulpes/fe/fe_space.hpp"

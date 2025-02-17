@@ -23,9 +23,8 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
-#include <unsupported/Eigen/CXX11/Tensor>
-
 #include <tuple>
+#include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"

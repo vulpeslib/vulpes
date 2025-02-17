@@ -84,7 +84,7 @@ QuadratureRule<T, Dim - 1> baricentrycToCartesian(
  * simplex using the Grundamm-Moller method. The rules are defined in
  * barycentric coordinates. The weights may be negative.
  *
- * A. Grundmann, H. M. Möller, 'Invariant integration formulas for the n-simplex
+ * A. Grundmann, H. M. Moller, 'Invariant integration formulas for the n-simplex
  * by combinatorial methods', SIAM J. Numer. Anal. 15, 282-290 (1978),
  * [DOI 10.1137/0715019](https://doi.org/10.1137/0715019).
  *

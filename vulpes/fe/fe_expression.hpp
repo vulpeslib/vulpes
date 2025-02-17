@@ -23,8 +23,8 @@
 #ifndef VULPES_FE_FE_EXPRESSION_HPP_
 #define VULPES_FE_FE_EXPRESSION_HPP_
 
-#include <cstddef>
 #include <algorithm>
+#include <cstddef>
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_values.hpp"

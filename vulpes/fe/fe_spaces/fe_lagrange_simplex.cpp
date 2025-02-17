@@ -25,10 +25,10 @@
 
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 
-#include <Eigen/Dense>
-
-#include <vector>
 #include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
 
 #include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
@@ -152,8 +152,7 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N) {
   return {x + dx, y + dy};
 }
 
-Eigen::Matrix2Xd xy2rs(
-    const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy) {
+Eigen::Matrix2Xd xy2rs(const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy) {
   const auto& [x, y] = xy;
   const Eigen::VectorXd L1 = ((std::sqrt(3.0) * y).array() + 1.0) / 3.0;
   const Eigen::VectorXd L2 =

@@ -26,8 +26,8 @@
 #include <algorithm>
 #include <cassert>
 #include <numeric>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #include <boost/graph/adjacency_list.hpp>
 #include <boost/graph/cuthill_mckee_ordering.hpp>

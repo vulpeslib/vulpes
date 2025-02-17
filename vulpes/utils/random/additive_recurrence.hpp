@@ -49,8 +49,8 @@ namespace internal {
  * This function uses Newton's method to iteratively solve the equation \f$
  * x^{m+1} = x + 1 \f$. The iterative formula is: \f[ \phi_{n+1} = \phi_n -
  * \frac{\phi_n (\phi_n^m - 1) - 1}{(m+1) \phi_n^m - 1} \f] The iteration stops
- * when the change (\f$ \Delta\phi \f$) is smaller than twice the machine epsilon
- * for `double`.
+ * when the change (\f$ \Delta\phi \f$) is smaller than twice the machine
+ * epsilon for `double`.
  *
  * @note The function is part of the `internal` namespace and is intended for
  * internal use.
@@ -82,21 +82,21 @@ inline double computePhiM(std::size_t m) {
  *
  * @details
  * The function generates a sequence of points using an additive recurrence
- * formula, based on the reciprocal of \f$ \phi_m \f$, the root of the equation \f$
- * x^{m+1} = x + 1 \f$.
+ * formula, based on the reciprocal of \f$ \phi_m \f$, the root of the equation
+ * \f$ x^{m+1} = x + 1 \f$.
  *
  * For each dimension \f$ m \f$, the recurrence formula is:
  * \f[
  * \text{pt}[m] = \text{fmod}(0.5 + \phi_m^{-1} \cdot i, 1.0)
  * \f]
- * where \f$ i \f$ is the sequence index and \f$ \phi_m^{-1} \f$ is the inverse of
- * \f$ \phi_m \f$.
+ * where \f$ i \f$ is the sequence index and \f$ \phi_m^{-1} \f$ is the inverse
+ * of \f$ \phi_m \f$.
  *
  * See:
  * https://extremelearning.com.au/unreasonable-effectiveness-of-quasirandom-sequences/
  *
- * @note If \f$ M \f$ is large, the computation of \f$ \phi_m^{-1} \f$ may become
- * inaccurate as \f$ \phi \f$ approaches 1.
+ * @note If \f$ M \f$ is large, the computation of \f$ \phi_m^{-1} \f$ may
+ * become inaccurate as \f$ \phi \f$ approaches 1.
  */
 template <std::size_t M>
 std::vector<std::array<double, M>> additiveRecurrence(
