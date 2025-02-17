@@ -87,6 +87,8 @@ struct DofPolicyBase {
  */
 template <std::size_t Dim>
 struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
+  explicit DofPolicyFeSpaceCQ(std::size_t order)
+      : DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>>(order) {}
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs;
@@ -310,6 +312,8 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
  */
 template <std::size_t Dim>
 struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
+  explicit DofPolicyFeSpaceDQ(std::size_t order)
+      : DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>>(order) {}
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs = {0};
@@ -339,6 +343,8 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
  */
 template <std::size_t Dim>
 struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
+  explicit DofPolicyFeSpaceDP(std::size_t order)
+      : DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>>(order) {}
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs = {0};
@@ -372,6 +378,8 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
 template <std::size_t Dim>
 struct DofPolicyFeSpaceVEM
     : public DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>> {
+  explicit DofPolicyFeSpaceVEM(std::size_t order)
+      : DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>>(order) {}
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     assert(order > 0);

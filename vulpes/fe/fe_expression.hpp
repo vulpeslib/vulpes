@@ -184,7 +184,7 @@ class FeExpressionGradFunc
 template <std::size_t Dim, typename FeSpace, bool IsTest>
 FeExpressionGradFunc<Dim, FeSpace, IsTest> grad(
     const FeExpressionFunc<Dim, FeSpace, IsTest>& w) {
-  return w;
+  return FeExpressionGradFunc<Dim, FeSpace, IsTest>{w};
 }
 
 //////////////////////////////////////////////////////////////////////////////
@@ -242,7 +242,7 @@ class FeExpressionNeighborFunc
 template <std::size_t Dim, typename FeSpace, bool IsTest>
 FeExpressionNeighborFunc<Dim, FeSpace, IsTest> neigh(
     const FeExpressionFunc<Dim, FeSpace, IsTest>& w) {
-  return w;
+  return FeExpressionNeighborFunc<Dim, FeSpace, IsTest>{w};
 }
 
 //////////////////////////////////////////////////////////////////////////////

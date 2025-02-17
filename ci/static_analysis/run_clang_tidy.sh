@@ -20,7 +20,7 @@
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-# usage: ./run_clang_tidy.sh <vulpes home dir>
+# usage: ./run_clang_tidy.sh <vulpes home dir> <vulpes build dir>
 
 basedir="$1"
 builddir="$2"

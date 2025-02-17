@@ -35,6 +35,20 @@
 namespace vulpes {
 namespace geometry {
 
+/**
+ * @brief Performs K-means clustering on the given dataset.
+ *
+ * @tparam T The data type (e.g., float, double) used for computations.
+ * @tparam Size The fixed dimensionality of the data points.
+ * @param data The input dataset as an Eigen::Map to a matrix of size (Size x dynamic columns).
+ * @param k The number of clusters to partition the data into.
+ * @param toll The convergence tolerance for centroid updates (default is 10 * machine epsilon for T).
+ * @param max_iters The maximum number of iterations to perform (default is 100).
+ * @param seed The seed for random centroid initialization (default is 0).
+ * @return A pair consisting of:
+ *         - A vector of size_t representing the cluster assignment for each data point.
+ *         - An Eigen::Matrix of size (Size x k) containing the final cluster centroids.
+ */
 template <typename T, int Size>
 std::pair<std::vector<size_t>, Eigen::Matrix<T, Size, -1>> kmeans(
     Eigen::Map<const Eigen::Matrix<T, Size, Eigen::Dynamic>> data,

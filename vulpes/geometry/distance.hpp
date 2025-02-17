@@ -103,10 +103,6 @@ class DistanceExpression {
   }
 };
 
-/**
- * @namespace dist2d
- * @brief Namespace for 2D distance functions.
- */
 namespace dist2d {
 
 /**
@@ -238,10 +234,6 @@ class CircleDistance
 };
 }  // namespace dist2d
 
-/**
- * @namespace dist3d
- * @brief Namespace for 3D distance functions.
- */
 namespace dist3d {
 /**
  * @brief Signed distance function for a hexahedron (cuboid) in 3D space.

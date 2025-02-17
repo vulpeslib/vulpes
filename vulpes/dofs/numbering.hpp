@@ -180,26 +180,18 @@ Permutation<T> computeReverseCuthillMckeeOrdering(
 }
 
 namespace boosttypes {
-using boost::adjacency_list;
-using boost::default_color_type;
-using boost::property;
-using boost::undirectedS;
-using boost::vecS;
-using boost::vertex_color_t;
-using boost::vertex_degree_t;
-
-using Graph = adjacency_list<
-    vecS,
-    vecS,
-    undirectedS,
+using Graph = boost::adjacency_list<
+    boost::vecS,
+    boost::vecS,
+    boost::undirectedS,
     boost::property<
-        vertex_color_t,
-        default_color_type,
-        boost::property<vertex_degree_t, int>>>;
-using GraphDegree = property_map<Graph, vertex_degree_t>::type;
-using GraphIndex = property_map<Graph, vertex_index_t>::type;
-using Vertex = graph_traits<Graph>::vertex_descriptor;
-using size_type = graph_traits<Graph>::vertices_size_type;
+        boost::vertex_color_t,
+        boost::default_color_type,
+        boost::property<boost::vertex_degree_t, int>>>;
+using GraphDegree = boost::property_map<Graph, boost::vertex_degree_t>::type;
+using GraphIndex = boost::property_map<Graph, boost::vertex_index_t>::type;
+using Vertex = boost::graph_traits<Graph>::vertex_descriptor;
+using size_type = boost::graph_traits<Graph>::vertices_size_type;
 
 using Pair = std::pair<size_type, size_type>;
 }  // namespace boosttypes
@@ -216,7 +208,7 @@ void createGraph(
     }
   }
 
-  boosttypes::graph_traits<boosttypes::Graph>::vertex_iterator ui, ui_end;
+  boost::graph_traits<boosttypes::Graph>::vertex_iterator ui, ui_end;
 
   graph_degree = get(boost::vertex_degree, graph);
   for (boost::tie(ui, ui_end) = vertices(graph); ui != ui_end; ++ui) {
