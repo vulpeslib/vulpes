@@ -27,6 +27,7 @@
 #include <cassert>
 #include <numeric>
 #include <vector>
+#include <utility>
 
 #include <boost/graph/adjacency_list.hpp>
 #include <boost/graph/cuthill_mckee_ordering.hpp>
@@ -179,20 +180,24 @@ Permutation<T> computeReverseCuthillMckeeOrdering(
 }
 
 namespace boosttypes {
-using namespace boost;
+using boost::adjacency_list;
+using boost::default_color_type;
+using boost::property;
+using boost::undirectedS;
+using boost::vecS;
+using boost::vertex_color_t;
+using boost::vertex_degree_t;
 
 using Graph = adjacency_list<
     vecS,
     vecS,
     undirectedS,
-    property<
+    boost::property<
         vertex_color_t,
         default_color_type,
-        property<vertex_degree_t, int>>>;
-using GraphDegree =
-    property_map<boosttypes::Graph, boosttypes::vertex_degree_t>::type;
-using GraphIndex =
-    property_map<boosttypes::Graph, boosttypes::vertex_index_t>::type;
+        boost::property<vertex_degree_t, int>>>;
+using GraphDegree = property_map<Graph, vertex_degree_t>::type;
+using GraphIndex = property_map<Graph, vertex_index_t>::type;
 using Vertex = graph_traits<Graph>::vertex_descriptor;
 using size_type = graph_traits<Graph>::vertices_size_type;
 

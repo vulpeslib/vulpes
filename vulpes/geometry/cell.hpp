@@ -24,6 +24,8 @@
 #define VULPES_GEOMETRY_CELL_HPP_
 
 #include <set>
+#include <unordered_map>
+#include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"

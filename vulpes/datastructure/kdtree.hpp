@@ -115,7 +115,7 @@ class KDTree {
    * raw data directly, without copying.
    *
    * @param data A pointer to the raw data array.
-   * @param size The indices of the points.
+   * @param indices The indices of the points.
    *
    */
   explicit KDTree(const double* data, const std::vector<int64_t>& indices)

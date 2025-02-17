@@ -25,6 +25,8 @@
 
 #include <cstddef>
 #include <ostream>
+#include <set>
+#include <utility>
 #include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
@@ -289,4 +291,4 @@ class SparsePolynomial
 }  // namespace polynomial
 }  // namespace vulpes
 
-#endif  // VULPES_POLYNOMIALS_POLYNOMIAL_HPP_
+#endif  // VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_

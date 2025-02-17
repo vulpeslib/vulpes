@@ -25,6 +25,11 @@
 
 #include <parmetis.h>
 
+#include <iostream>
+#include <memory>
+#include <utility>
+#include <vector>
+
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <boost/unordered/unordered_flat_set.hpp>
 
@@ -322,8 +327,8 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     }
     datastructure::CrsMapUncompressed<index_t> uncomp_proc_adj;
     uncomp_proc_adj.resize(size);
-    for (long i = 0; i < dense_proc_adj.rows(); ++i) {
-      for (long j = 0; j < dense_proc_adj.cols(); ++j) {
+    for (Eigen::Index i = 0; i < dense_proc_adj.rows(); ++i) {
+      for (Eigen::Index j = 0; j < dense_proc_adj.cols(); ++j) {
         if (dense_proc_adj(i, j)) {
           uncomp_proc_adj[i].push_back(j);
         }

@@ -27,6 +27,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include <iostream>
+#include <algorithm>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -42,17 +44,16 @@ namespace fe {
 /**
  * @brief Static class describing the template for a DoF policy
  *
- * A DoF policy is a static class that specify
- *  - buildDofSubdimEntity:
- *    describe how many dofs are associated to sub-dimensional entities
- *    i.e. how many dofs for each vertices, edges, faces, cell
- * - dofsInteractionDistance
- *    distance of interaction of dofs in different cells
- *    e.g. 0 for CG, 1 for DG
+ * A DoF policy is a static class that specify:
+ * - buildDofSubdimEntity, describe how many dofs are associated to
+ * sub-dimensional entities i.e. how many dofs for each vertices, edges, faces,
+ * cell.
+ * - dofsInteractionDistance, distance of interaction of dofs in different cells
+ * e.g. 0 for CG, 1 for DG.
  */
 template <std::size_t Dim, typename DofPolicy>
 struct DofPolicyBase {
-  DofPolicyBase(std::size_t order) : m_order(order) {}
+  explicit DofPolicyBase(std::size_t order) : m_order(order) {}
 
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
@@ -95,7 +96,9 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     }
     return ndofs;
   }
-  static constexpr bool dofsInteractionDistance() { return false; };
+  inline static constexpr bool dofsInteractionDistance() {  //
+    return false;
+  };
 
   /**
    *
@@ -149,7 +152,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
 template <std::size_t Dim>
 struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
   using CartDofIndexType = int8_t;
-  DofPolicyFeSpaceCP(std::size_t order)
+  explicit DofPolicyFeSpaceCP(std::size_t order)
       : DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>>(order) {
     buildDofTable();
   }
@@ -163,7 +166,9 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     }
     return ndofs;
   }
-  static constexpr bool dofsInteractionDistance() { return false; };
+  inline static constexpr bool dofsInteractionDistance() {  //
+    return false;
+  };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -311,7 +316,9 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
     ndofs[Dim] = vmath::pow(order + 1, Dim);
     return ndofs;
   }
-  static constexpr bool dofsInteractionDistance() { return true; };
+  inline static constexpr bool dofsInteractionDistance() {  //
+    return true;
+  };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -341,7 +348,9 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
     }
     return ndofs;
   }
-  static constexpr bool dofsInteractionDistance() { return true; };
+  inline static constexpr bool dofsInteractionDistance() {  //
+    return true;
+  };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -388,7 +397,9 @@ struct DofPolicyFeSpaceVEM
     }
     return ndofs;
   }
-  static constexpr bool dofsInteractionDistance() { return false; };
+  inline static constexpr bool dofsInteractionDistance() {  //
+    return false;
+  };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(

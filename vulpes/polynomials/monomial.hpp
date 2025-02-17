@@ -80,12 +80,12 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
       (std::sqrt(one + eight * static_cast<real_t>(n)) - one) / two;
   // compiler by default should trunc (we need trunc and nothing else!)
   // possible packing in avx2: https://stackoverflow.com/q/41144668
-  const T tria_lvl = static_cast<T>(tria_lvl_f);
-  const T before = tria_lvl * (tria_lvl + T(1)) / T(2);
+  const uint32_t tria_lvl = static_cast<uint32_t>(tria_lvl_f);
+  const uint32_t before = tria_lvl * (tria_lvl + uint32_t(1)) / uint32_t(2);
   assert(static_cast<std::size_t>(before) <= n);
   assert(n < static_cast<std::size_t>((tria_lvl + 1) * (tria_lvl + 2) / 2));
-  const T remain = n - before;
-  return {{tria_lvl - remain, remain}};
+  const uint32_t remain = n - before;
+  return {{static_cast<T>(tria_lvl - remain), static_cast<T>(remain)}};
 }
 
 /**
@@ -134,15 +134,18 @@ inline std::array<T, 3> getMonomial3D(std::size_t n) {
   const real_t pyramid_lvl_f =
       (six * n_f + (two * x + three) * x * x) / (three * x * (x + two) + two);
   // supposing compiler trunc the float
-  const T pyramid_lvl = static_cast<T>(pyramid_lvl_f);
-  const T before = pyramid_lvl * (pyramid_lvl + 1) * (pyramid_lvl + 2) / 6;
+  const uint32_t pyramid_lvl = static_cast<uint32_t>(pyramid_lvl_f);
+  const uint32_t before =
+      pyramid_lvl * (pyramid_lvl + 1) * (pyramid_lvl + 2) / 6;
   assert(static_cast<std::size_t>(before) <= n);
   assert(
       n < static_cast<std::size_t>(
               (pyramid_lvl + 1) * (pyramid_lvl + 2) * (pyramid_lvl + 3) / 6));
-  const T lvl_id = n - before;
-  const std::array<T, 2> ij = getMonomial2D<T>(lvl_id);
-  return {{pyramid_lvl - ij[0] - ij[1], ij[0], ij[1]}};
+  const uint32_t lvl_id = n - before;
+  const auto ij = getMonomial2D<uint32_t>(lvl_id);
+  return {
+      {static_cast<T>(pyramid_lvl - ij[0] - ij[1]), static_cast<T>(ij[0]),
+       static_cast<T>(ij[1])}};
 }
 
 /**
@@ -177,7 +180,7 @@ class NonScaledMonomial {};
  * @brief Class representing a (possibly scaled) monomial
  *
  * This class offers the possibility to work with monomials and scaled
- * monomials, that are monomials of the form (\frac{x - x_0)}{h})^\alpha.
+ * monomials, that are monomials of the form \f$(\frac{x - x_0)}{h})^\alpha\f$.
  */
 template <std::size_t Dim, typename IndexType, typename CoefType, bool IsScaled>
 class Monomial : public std::conditional_t<

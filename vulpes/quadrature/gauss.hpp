@@ -52,7 +52,7 @@ using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
  * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
  * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
  *
- * @param n Number of quadrature points (\(n \geq 1\)).
+ * @param n Number of quadrature points \f$\(n \geq 1\)\f$.
  * @param precision Bit precision for computations (default: 256 bits).
  * @return A gmp 1D quadrature rule with n nodes and weights.
  */

@@ -24,6 +24,8 @@
 #define VULPES_FE_FE_VALUES_HPP_
 
 #include <cstddef>
+#include <memory>
+#include <vector>
 
 #include <Eigen/Dense>
 

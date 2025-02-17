@@ -23,6 +23,8 @@
 #ifndef VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
 #define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
 
+#include <vector>
+
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/mapping.hpp"
 #include "vulpes/polynomials/polynomial1d.hpp"
@@ -42,7 +44,7 @@ class FeSpaceModalQ : public FeSpaceBase<
       polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
   using PolynomialFast =
       polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
-  FeSpaceModalQ(std::size_t order)
+  explicit FeSpaceModalQ(std::size_t order)
       : FeSpaceBase<
             Dim,
             internal::real_t,
@@ -89,13 +91,17 @@ class FeSpaceModalQ : public FeSpaceBase<
   }
 
   // constraint on cell shape (simplex, tensor, general)
-  static constexpr FeType elemType() { return FeType::Poly; };
+  inline static constexpr FeType elemType() {  //
+    return FeType::Poly;
+  };
 
   // is defined on something that has [0, 1]^n bbox?
   static constexpr bool needTrasformation() { return true; };
 
   // transform a point in [0, 1]^n to the needed space
-  static constexpr const auto& getMapping() { return s_mapping; };
+  inline static constexpr const auto& getMapping() {  //
+    return s_mapping;
+  };
 
   const auto& getBasis() const { return m_polys; }
   const auto& getBasisFast() const { return m_polys_fast; }

@@ -23,14 +23,14 @@
 #ifndef VULPES_UTILS_VVUTILS_HPP_
 #define VULPES_UTILS_VVUTILS_HPP_
 
+#include <algorithm>
 #include <ostream>
 #include <vector>
 
 namespace vulpes {
 template <typename T>
 std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
-  using namespace std;
-  copy(v.begin(), v.end(), ostream_iterator<T>(os, ", "));
+  std::copy(v.begin(), v.end(), std::ostream_iterator<T>(os, ", "));
   os << "\n";
   return os;
 }

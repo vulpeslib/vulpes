@@ -27,6 +27,9 @@
 
 #include <Eigen/Dense>
 
+#include <vector>
+#include <utility>
+
 #include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 
@@ -149,7 +152,7 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N) {
   return {x + dx, y + dy};
 }
 
-std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
+Eigen::Matrix2Xd xy2rs(
     const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy) {
   const auto& [x, y] = xy;
   const Eigen::VectorXd L1 = ((std::sqrt(3.0) * y).array() + 1.0) / 3.0;
@@ -157,8 +160,11 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
       ((-3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
   const Eigen::VectorXd L3 =
       ((3.0 * x).array() - (std::sqrt(3.0) * y).array() + 2.0) / 6.0;
-  return {
-      (-L2 + L3 - L1).array() * 0.5 + 0.5, (-L2 - L3 + L1).array() * 0.5 + 0.5};
+
+  Eigen::Matrix2Xd result(2, L3.size());
+  result.row(0) = (-L2 + L3 - L1).array() * 0.5 + 0.5;
+  result.row(1) = (-L2 - L3 + L1).array() * 0.5 + 0.5;
+  return result;
 }
 
 Eigen::Vector3d normalize(const Eigen::Vector3d& v) {
@@ -276,11 +282,11 @@ Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
   // transform.col(2) = 0.5 * (v4 - v1);
   // Eigen::Matrix<mpf_class, 3, 3> inv_transform = transform.inverse();
   // *************************************************************************
-  const static Eigen::Vector3d v1(-1., -1 / std::sqrt(3), -1 / std::sqrt(6));
-  const static Eigen::Vector3d v2(1, -1 / std::sqrt(3), -1 / std::sqrt(6));
-  const static Eigen::Vector3d v3(0, 2 / std::sqrt(3), -1 / std::sqrt(6));
-  const static Eigen::Vector3d v4(0, 0, 3 / std::sqrt(6));
-  const static Eigen::Vector3d v0 = 0.5 * (v2 + v3 + v4 - v1).array();
+  static const Eigen::Vector3d v1(-1., -1 / std::sqrt(3), -1 / std::sqrt(6));
+  static const Eigen::Vector3d v2(1, -1 / std::sqrt(3), -1 / std::sqrt(6));
+  static const Eigen::Vector3d v3(0, 2 / std::sqrt(3), -1 / std::sqrt(6));
+  static const Eigen::Vector3d v4(0, 0, 3 / std::sqrt(6));
+  static const Eigen::Vector3d v0 = 0.5 * (v2 + v3 + v4 - v1).array();
   static Eigen::Matrix3d s_inv_transform =
       (Eigen::Matrix3d() << 1.00000000000000000e+00, -5.77350269189625765e-01,
        -4.08248290463863016e-01, 0.00000000000000000e+00,

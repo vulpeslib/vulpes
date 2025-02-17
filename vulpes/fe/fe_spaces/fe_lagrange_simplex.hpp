@@ -24,8 +24,12 @@
 #define VULPES_FE_FE_SPACES_FE_LAGRANGE_SIMPLEX_HPP_
 
 #include <cstddef>
+#include <utility>
+#include <limits>
+#include <vector>
 
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 
@@ -75,8 +79,7 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
     const Eigen::VectorXd& L2,
     const Eigen::VectorXd& L3);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N);
-std::pair<Eigen::VectorXd, Eigen::VectorXd> xy2rs(
-    const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy);
+Eigen::Matrix2Xd xy2rs(const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy);
 Eigen::Vector3d normalize(const Eigen::Vector3d& v);
 Eigen::MatrixXd equinNodes3D(std::size_t N);
 Eigen::Matrix3Xd nodes3D(std::size_t p);
@@ -99,10 +102,9 @@ struct WarpAndBlendNodesPolicy {
       }
     } else if constexpr (Dim == 2) {
       const auto nodes_d = xy2rs(nodes2D(n_pts - 1));
-      assert(nodes_d.first.size() == nodes_d.second.size());
-      for (int64_t i = 0; i < nodes_d.first.size(); ++i) {
-        real_t x = nodes_d.first(i);
-        real_t y = nodes_d.second(i);
+      for (int64_t i = 0; i < nodes_d.cols(); ++i) {
+        real_t x = nodes_d(0, i);
+        real_t y = nodes_d(1, i);
         // clip to border
         if (x < k_tol) {
           x = 0.0;
@@ -132,16 +134,6 @@ struct WarpAndBlendNodesPolicy {
       static_assert(
           Dim * 0 && "WarpAndBlendNodesPolicy not implemented for this Dim.");
     }
-    std::sort(nodes.begin(), nodes.end(), [](auto a, auto b) {
-      for (std::size_t d = 0; d < Dim; ++d) {
-        if (a[Dim - d - 1] < b[Dim - d - 1]) {
-          return true;
-        } else if (a[Dim - d - 1] > b[Dim - d - 1]) {
-          return false;
-        }
-      }
-      return false;
-    });
     return nodes;
   }
 };
@@ -155,7 +147,7 @@ class FeSpaceLagrangeP : public FeSpaceBase<
                              FeSpaceLagrangeP<Dim, DofPolicy, NodePolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim>;
-  FeSpaceLagrangeP(std::size_t order)
+  explicit FeSpaceLagrangeP(std::size_t order)
       : FeSpaceBase<
             Dim,
             internal::real_t,
@@ -189,7 +181,9 @@ class FeSpaceLagrangeP : public FeSpaceBase<
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
-  static constexpr FeType elemType() { return FeType::Simplex; };
+  inline static constexpr FeType elemType() {  //
+    return FeType::Simplex;
+  };
 
  protected:
   std::vector<Polynomial> m_polys;

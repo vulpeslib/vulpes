@@ -23,6 +23,9 @@
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <iostream>
+#include <map>
+#include <vector>
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/dofs/numbering.hpp"
@@ -37,10 +40,9 @@ namespace dofs {
 
 TEST(DofsTest, DofHandlerBasic2D) {
   fe::FeSpaceLagrangeCP<2> fe_space(3);
-  const auto mesh =
-      geometry::mesh2d::rectangle<double, int64_t>({0., 0}, {1., 1.}, {2, 2});
+  const auto mesh = geometry::mesh2d::rectangle<double, int64_t>(
+      {0., 0}, {1., 1.}, {2, 2}, true);
   DofHandler<geometry::Mesh2D<double, int64_t>> dof_handler(mesh);
-
   dof_handler.distributeDofs(fe_space);
 }
 
@@ -52,7 +54,7 @@ class DofHandler3DTypedTest : public testing::Test {
 
 using DofHandler3DTypes = ::testing::Types<
     fe::FeSpaceLagrangeCP<3>,
-    //fe::FeSpaceLagrangeCQ<3>,
+    // fe::FeSpaceLagrangeCQ<3>,
     fe::FeSpaceModalLegendreDQ<3>,
     fe::FeSpaceScaledMonomialsVEM<3>>;
 
@@ -120,8 +122,20 @@ TYPED_TEST(DofHandler3DTypedTest, BasicBenchmarkTest) {
   }
 }
 
-TEST(DofHandlerTest, LocalCellDof2D_CP) {
+template <typename T>
+class DofHandler2DCPTypesTest : public testing::Test {
+ public:
+  using DofHandler2DCPType = T;
+};
+
+using DofHandler2DCPTypes =
+    ::testing::Types<fe::FeSpaceLagrangeCP<2>, fe::FeSpaceSpectralCP<2>>;
+
+TYPED_TEST_SUITE(DofHandler2DCPTypesTest, DofHandler2DCPTypes);
+
+TYPED_TEST(DofHandler2DCPTypesTest, DofSupportCheck) {
   constexpr std::size_t dim = 2;
+  using FeSpaceType = typename TestFixture::DofHandler2DCPType;
   using index_t = int64_t;
   using real_t = double;
 
@@ -129,7 +143,7 @@ TEST(DofHandlerTest, LocalCellDof2D_CP) {
   const std::size_t order = 4;
   const bool use_tetra_elems = true;
 
-  fe::FeSpaceLagrangeCP<dim> fe_space(order);
+  FeSpaceType fe_space(order);
   std::vector<geometry::Point<real_t, dim>> ref_nodes;
   for (const auto& pt : fe_space.getNodes()) {
     ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));
@@ -172,8 +186,20 @@ TEST(DofHandlerTest, LocalCellDof2D_CP) {
   }
 }
 
-TEST(DofHandlerTest, LocalCellDof3D_CP) {
+template <typename T>
+class DofHandler3DCPTypesTest : public testing::Test {
+ public:
+  using DofHandler3DCPType = T;
+};
+
+using DofHandler3DCPTypes =
+    ::testing::Types<fe::FeSpaceLagrangeCP<3>, fe::FeSpaceSpectralCP<3>>;
+
+TYPED_TEST_SUITE(DofHandler3DCPTypesTest, DofHandler3DCPTypes);
+
+TYPED_TEST(DofHandler3DCPTypesTest, DofSupportCheck) {
   constexpr std::size_t dim = 3;
+  using FeSpaceType = typename TestFixture::DofHandler3DCPType;
   using index_t = int64_t;
   using real_t = double;
 
@@ -181,7 +207,7 @@ TEST(DofHandlerTest, LocalCellDof3D_CP) {
   const std::size_t order = 4;
   const bool use_tetra_elems = true;
 
-  fe::FeSpaceLagrangeCP<dim> fe_space(order);
+  FeSpaceType fe_space(order);
   std::vector<geometry::Point<real_t, dim>> ref_nodes;
   for (const auto& pt : fe_space.getNodes()) {
     ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));

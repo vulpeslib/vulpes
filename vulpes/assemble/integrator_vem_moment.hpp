@@ -69,7 +69,7 @@ class WeakFormIntegratorVemMoment : public WeakFormIntegratorBase<
     }
   }
 
-  virtual void integrate(MeshType::index_t cell_id) override {
+  void integrate(MeshType::index_t cell_id) override {
     m_integrals = abs(E) * m_poly_table /
                   fe_expression.evaluatePolyCoef(Mapping{1 / diam});
   }

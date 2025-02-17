@@ -79,7 +79,8 @@ class FeSpaceBase {
   using real_t = FloatType;
   using FeSpaceType = FeSpace;
 
-  FeSpaceBase(std::size_t order) : m_order(order), m_dof_policy(order) {
+  explicit FeSpaceBase(std::size_t order)
+      : m_order(order), m_dof_policy(order) {
     m_dofs_for_subdim_entity =
         DofPolicyBase<Dim, DofPolicy>::buildDofSubdimEntity(order);
     if constexpr (std::is_same_v<FloatType, mpf_class>) {
@@ -101,7 +102,9 @@ class FeSpaceBase {
   /**
    * @brief constraint on cell shape (simplex, tensor, general)
    */
-  static constexpr FeType elemType() { return FeSpace::elemType(); };
+  inline static constexpr FeType elemType() {  //
+    return FeSpace::elemType();
+  };
 
   /**
    * @brief is defined on something that has [0, 1]^n bbox?
@@ -113,7 +116,9 @@ class FeSpaceBase {
   /**
    * @brief transform a point in [0, 1]^n to the needed space
    */
-  static constexpr const auto& getMapping() { return FeSpace::getMapping(); };
+  inline static constexpr const auto& getMapping() {  //
+    return FeSpace::getMapping();
+  };
 
   /**
    * @brief number of DoFs associated with each geometric entity

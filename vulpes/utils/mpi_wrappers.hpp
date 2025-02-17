@@ -27,6 +27,8 @@
 #include <petsc.h>
 
 #include <cassert>
+#include <iostream>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -43,21 +45,24 @@ MPI_Datatype getMpiType() {
     return MPI_UNSIGNED_CHAR;
   } else if constexpr (std::is_same_v<T, char>) {
     return MPI_CHAR;
-  } else if constexpr (std::is_same_v<T, short>) {
+  } else if constexpr (std::is_same_v<T, short>) {  // NOLINT(runtime/int)
     return MPI_SHORT;
   } else if constexpr (std::is_same_v<T, int>) {
     return MPI_INT;
-  } else if constexpr (std::is_same_v<T, long>) {
+  } else if constexpr (std::is_same_v<T, long>) {  // NOLINT(runtime/int)
     return MPI_LONG;
-  } else if constexpr (std::is_same_v<T, long long>) {
+  } else if constexpr (std::is_same_v<T, long long>) {  // NOLINT(runtime/int)
     return MPI_LONG_LONG;
-  } else if constexpr (std::is_same_v<T, unsigned short>) {
+  } else if constexpr (std::is_same_v<
+                           T, unsigned short>) {  // NOLINT(runtime/int)
     return MPI_UNSIGNED_SHORT;
   } else if constexpr (std::is_same_v<T, unsigned int>) {
     return MPI_UNSIGNED;
-  } else if constexpr (std::is_same_v<T, unsigned long>) {
+  } else if constexpr (std::is_same_v<
+                           T, unsigned long>) {  // NOLINT(runtime/int)
     return MPI_UNSIGNED_LONG;
-  } else if constexpr (std::is_same_v<T, unsigned long long>) {
+  } else if constexpr (std::is_same_v<
+                           T, unsigned long long>) {  // NOLINT(runtime/int)
     return MPI_UNSIGNED_LONG_LONG;
   } else if constexpr (std::is_same_v<T, float>) {
     return MPI_FLOAT;

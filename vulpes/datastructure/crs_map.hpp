@@ -23,6 +23,7 @@
 #ifndef VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 #define VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <ostream>
@@ -337,7 +338,7 @@ class CrsMap {
       slice_map.m_indices.push_back(0);
       for (std::size_t i = 0; i < subindices.size(); ++i) {
         const auto idx = subindices[i];
-        assert(idx + 1 < m_indices.size());
+        assert(idx + 1 < static_cast<IndexType>(m_indices.size()));
         const IndexType row_size = m_indices[idx + 1] - m_indices[idx];
         slice_map.m_indices.push_back(row_size + slice_map.m_indices.back());
         for (IndexType j = 0; j < row_size; ++j) {
@@ -387,12 +388,10 @@ class CrsMap {
   }
 
   /**
-   * @brief Get a CrsMap obtained removing elements with a certain value from
-   * this instance.
+   * @brief Remove in-place all entries with a certain value
    *
    * @param value_to_remove The value to remove.
    *
-   * @return A CrsMap.
    */
   void remove(const DataType& value_to_remove) {
     if (m_indices.size() < 1) {

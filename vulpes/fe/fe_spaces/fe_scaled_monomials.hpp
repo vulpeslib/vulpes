@@ -35,14 +35,16 @@ class FeSpaceScaledMonomials : public FeSpaceBase<
                                    DofPolicy,
                                    FeSpaceScaledMonomials<Dim, DofPolicy>> {
  public:
-  FeSpaceScaledMonomials(std::size_t order)
+  explicit FeSpaceScaledMonomials(std::size_t order)
       : FeSpaceBase<
             Dim,
             internal::real_t,
             DofPolicy,
             FeSpaceScaledMonomials<Dim, DofPolicy>>(order) {}
 
-  static constexpr FeType elemType() { return FeType::Poly; };
+  inline static constexpr FeType elemType() {  //
+    return FeType::Poly;
+  };
 };
 
 template <std::size_t Dim>

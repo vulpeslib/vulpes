@@ -24,6 +24,7 @@
 #define VULPES_GEOMETRY_SIMPLEXIFY_HPP_
 
 #include <memory>
+#include <vector>
 
 #include <Eigen/Core>
 

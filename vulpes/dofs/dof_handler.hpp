@@ -24,9 +24,12 @@
 #define VULPES_DOFS_DOF_HANDLER_HPP_
 
 #include <algorithm>
+#include <iostream>
 #include <limits>
+#include <memory>
 #include <random>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <boost/unordered/unordered_flat_map.hpp>
@@ -40,7 +43,7 @@
 #include "vulpes/utils/vmath.hpp"
 #include "vulpes/utils/vvutils.hpp"
 
-namespace {
+namespace internal {
 template <typename FloatType>
 struct Statistics {
   FloatType mean;
@@ -107,7 +110,7 @@ Statistics<FloatType> calculateStatistics(std::vector<FloatType> data) {
 
   return stats;
 }
-}  // namespace
+}  // namespace internal
 
 namespace vulpes {
 namespace dofs {
@@ -445,7 +448,8 @@ void DofHandler<MeshType>::buildCellToCellDof(
       index_t enty_dim = 0;
       while (!(dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
         enty_dim++;
-        assert(enty_dim < m_glob_cum_ndof_per_entity.size());
+        assert(
+            enty_dim < static_cast<index_t>(m_glob_cum_ndof_per_entity.size()));
       }
       const index_t entity_dof_id =
           dof_id - m_glob_cum_ndof_per_entity[enty_dim];

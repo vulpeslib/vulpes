@@ -65,7 +65,7 @@ class CartesianMapping
         m_translations_inv(
             -m_jacobian_inv_diag.array() * m_translations.array()) {}
 
-  CartesianMapping(const Eigen::Matrix<double, Dim, 2>& bbox)
+  explicit CartesianMapping(const Eigen::Matrix<double, Dim, 2>& bbox)
       : CartesianMapping(
             (bbox.col(1) - bbox.col(0)) * 0.5,
             (bbox.col(1) + bbox.col(0)) * 0.5) {}
@@ -113,10 +113,12 @@ template <typename FloatType, std::size_t Dim>
 class SimplexMapping
     : MappingBase<FloatType, Dim, SimplexMapping<FloatType, Dim>> {
  public:
-  constexpr SimplexMapping(const Eigen::Matrix<FloatType, Dim, Dim + 1>& vtxs)
+  explicit constexpr SimplexMapping(
+      const Eigen::Matrix<FloatType, Dim, Dim + 1>& vtxs)
       : m_translations(vtxs.col(0)),
         m_homogeneous(vtxs.rightCols(Dim).colwise() - m_translations) {
-    Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(m_homogeneous);
+    Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(
+        m_homogeneous);
     m_homogeneous_inv = lu_decomp.inverse();
     m_jacobian_det = lu_decomp.determinant();
   }

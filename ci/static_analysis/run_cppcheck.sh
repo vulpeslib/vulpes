@@ -21,6 +21,7 @@
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 # usage: ./run_cppcheck.sh <vulpes home dir> <vulpes build dir>
+# NOTE: you need to build the project with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
 
 basedir="$1"
 build_dir="$2"

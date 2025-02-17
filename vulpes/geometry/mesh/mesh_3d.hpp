@@ -464,4 +464,4 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
+#endif  // VULPES_GEOMETRY_MESH_MESH_3D_HPP_

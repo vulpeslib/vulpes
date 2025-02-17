@@ -25,6 +25,7 @@
 #include <chrono>
 #include <cmath>
 #include <vector>
+#include <iostream>
 
 #include <tetgen.h>
 #include <triangle.h>
@@ -46,7 +47,7 @@ TEST(GeometryTest, Triangulation) {
   vulpes::geometry::Cell2D<double> cell;
   cell.vtxs().resize(2, n_pts);
   for (int i = 0; i < n_pts; ++i) {
-    double t = i / double(n_pts);
+    double t = i / static_cast<double>(n_pts);
     cell.vtxs().coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
     cell.vtxs().coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
   }

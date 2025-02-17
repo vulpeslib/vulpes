@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -91,7 +92,7 @@ class Mesh2D : public MeshBase<
 
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {
-    ar & static_cast<BaseType&>(*this);
+    ar& static_cast<BaseType&>(*this);
   }
 
   friend bool operator==(const Mesh2D& lhs, const Mesh2D& rhs) {

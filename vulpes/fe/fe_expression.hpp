@@ -24,14 +24,13 @@
 #define VULPES_FE_FE_EXPRESSION_HPP_
 
 #include <cstddef>
-#include <string_view>
+#include <algorithm>
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_values.hpp"
 
 namespace vulpes {
 namespace fe {
-
 
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
@@ -76,7 +75,8 @@ class FeExpressionFunc
   static constexpr bool is_leaf = true;
   using FeSpaceType = FeSpace;
 
-  constexpr FeExpressionFunc(const FeSpace& fe_space) : m_fe_space(fe_space) {};
+  explicit constexpr FeExpressionFunc(const FeSpace& fe_space)
+      : m_fe_space(fe_space) {};
   FeExpressionFunc(const FeExpressionFunc&) = delete;
   FeExpressionFunc& operator=(const FeExpressionFunc&) = delete;
   FeExpressionFunc(FeExpressionFunc&&) = delete;
@@ -136,7 +136,7 @@ class FeExpressionGradFunc
   static constexpr bool is_leaf = false;
   using FeSpaceType = FeSpace;
 
-  FeExpressionGradFunc(const FeExpressionFunc<Dim, FeSpace, IsTest>& w)
+  explicit FeExpressionGradFunc(const FeExpressionFunc<Dim, FeSpace, IsTest>& w)
       : m_w(w) {}
 
   constexpr const auto& feSpace() const { return m_w.feSpace(); }
@@ -198,7 +198,8 @@ class FeExpressionNeighborFunc
   static constexpr bool is_leaf = false;
   using FeSpaceType = FeSpace;
 
-  FeExpressionNeighborFunc(const FeExpressionFunc<Dim, FeSpace, IsTest>& w)
+  explicit FeExpressionNeighborFunc(
+      const FeExpressionFunc<Dim, FeSpace, IsTest>& w)
       : m_w(w) {}
 
   constexpr const auto& feSpace() const { return m_w.feSpace(); }
@@ -260,9 +261,9 @@ class FeExpressionFaceNormal
 
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
     return fe_values.getFaceNormal();
   }
 
@@ -270,7 +271,7 @@ class FeExpressionFaceNormal
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>& fe_values, std::size_t, std::size_t) const {
     return fe_values.getFaceNormal();
   }
 
@@ -291,7 +292,7 @@ class FeExpressionConstant
  public:
   static constexpr bool is_leaf = true;
 
-  constexpr FeExpressionConstant(double val) : m_val(val) {};
+  explicit constexpr FeExpressionConstant(double val) : m_val(val) {};
   FeExpressionConstant(const FeExpressionConstant&) = delete;
   FeExpressionConstant& operator=(const FeExpressionConstant&) = delete;
   FeExpressionConstant(FeExpressionConstant&&) = delete;
@@ -384,7 +385,7 @@ class FeExpressionPolynomial
   constexpr std::size_t computeOrder() const { return m_func.order(); }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>&, std::size_t, std::size_t) const {
     return m_func;
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }

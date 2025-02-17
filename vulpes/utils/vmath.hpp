@@ -122,6 +122,7 @@ inline constexpr U upow(U base, V exp, U result = U(1)) {
  * @tparam Dummy A dummy template parameter used for SFINAE.
  * @param base The base value to be raised to the power.
  * @param exp The exponent value.
+ * @param result Value from which start accumulate the result
  * @return The computed power `base^exp`. If `exp` is negative, returns
  * `1/(base^|exp|)`.
  *
@@ -153,6 +154,7 @@ inline constexpr U ipow(U base, V exp, U result = U(1)) {
  * @tparam Dummy A dummy template parameter used for SFINAE.
  * @param base The base value to be raised to the power.
  * @param exp The exponent value.
+ * @param result Value from which start accumulate the result
  * @return The computed power `base^exp`. If `exp` is negative, returns
  * `1/(base^|exp|)`.
  *

@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <numeric>
 #include <set>
+#include <vector>
 
 #include "vulpes/datastructure/tensor.hpp"
 #include "vulpes/polynomials/monomial.hpp"

@@ -25,6 +25,9 @@
 
 #include <Eigen/Dense>
 
+#include <algorithm>
+#include <vector>
+
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"
 
@@ -175,7 +178,7 @@ class FeSpaceModalP : public FeSpaceBase<
                           FeSpaceModalP<Dim, DofPolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim>;
-  FeSpaceModalP(std::size_t order)
+  explicit FeSpaceModalP(std::size_t order)
       : FeSpaceBase<
             Dim,
             internal::real_t,

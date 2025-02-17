@@ -23,6 +23,8 @@
 #ifndef VULPES_FE_FE_SPACES_FE_LAGRANGE_TENSOR_HPP_
 #define VULPES_FE_FE_SPACES_FE_LAGRANGE_TENSOR_HPP_
 
+#include <vector>
+
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 
@@ -37,7 +39,7 @@ class FeSpaceLagrangeQ : public FeSpaceBase<
                              FeSpaceLagrangeQ<Dim, DofPolicy, Poly1DPolicy>> {
  public:
   using Polynomial = polynomial::NdPolynomial<internal::real_t, Dim, false>;
-  FeSpaceLagrangeQ(std::size_t order)
+  explicit FeSpaceLagrangeQ(std::size_t order)
       : FeSpaceBase<
             Dim,
             internal::real_t,
@@ -82,7 +84,9 @@ class FeSpaceLagrangeQ : public FeSpaceBase<
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
-  static constexpr FeType elemType() { return FeType::Tensor; };
+  inline static constexpr FeType elemType() {  //
+    return FeType::Tensor;
+  };
 
  protected:
   std::vector<Polynomial> m_polys;

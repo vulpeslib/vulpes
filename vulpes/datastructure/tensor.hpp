@@ -203,7 +203,8 @@ class TriMatrix {
   }
 
   /**
-   * @brief Dimension n of the n \times n matrix (or one slice of the tensor).
+   * @brief Dimension n of the \f$n \times n\f$ matrix (or one slice of the
+   * tensor).
    */
   IndexType dim() const { return m_tri_dim; }
   /**
@@ -418,7 +419,8 @@ class TetraTensor {
   }
 
   /**
-   * @brief Dimension n of the n \times n matrix (or one slice of the tensor).
+   * @brief Dimension n of the \f$n \times n\f$ matrix (or one slice of the
+   * tensor).
    */
   IndexType dim() const { return m_tri_dim; }
   /**

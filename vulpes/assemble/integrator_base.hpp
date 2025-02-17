@@ -25,6 +25,8 @@
 
 #include <unsupported/Eigen/CXX11/Tensor>
 
+#include <tuple>
+
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
@@ -33,11 +35,48 @@
 namespace vulpes {
 namespace assemble {
 
+namespace internal {
+// Primary template: Default case, assumes T is NOT a tuple
+template <typename T>
+struct is_tuple : std::false_type {};
+
+// Specialization: If T is a std::tuple with any types, it is a tuple
+template <typename... Args>
+struct is_tuple<std::tuple<Args...>> : std::true_type {};
+
+template <typename T>
+inline constexpr bool is_tuple_v = is_tuple<T>::value;
+
+//////////////////////////////////////////////////////////////////////////////
+
+// Check if all types inside a tuple are trivially copyable
+template <typename T, typename = void>
+struct is_tuple_of_pointers : std::false_type {};  // Default case: false
+
+// Specialization for std::tuple
+template <typename... Args>
+struct is_tuple_of_pointers<
+    std::tuple<Args...>,
+    std::enable_if_t<(std::conjunction_v<std::is_pointer<Args>...>)>>
+    : std::true_type {};
+
+template <typename T>
+inline constexpr bool is_tuple_of_pointers_v = is_tuple_of_pointers<T>::value;
+
+}  // namespace internal
+
 template <
     typename MeshType,
     typename FeExpressionTuple,
     typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorBase {
+  static_assert(
+      internal::is_tuple_v<FeExpressionTuple>,
+      "fe_expression must be a tuple of pointer to FeExpression");
+  static_assert(
+      internal::is_tuple_v<FeExpressionFaceTuple>,
+      "fe_expression_face must be a tuple of pointer to FeExpression");
+
  public:
   WeakFormIntegratorBase(
       const MeshType& mesh,
@@ -48,10 +87,22 @@ class WeakFormIntegratorBase {
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
-    const auto n_dof_loc = m_fe_expression.feSpace().getBasis().size();
-    m_integrals.resize(n_dof_loc, n_dof_loc);
-    m_face_integrals.resize(n_dof_loc, n_dof_loc);
-    m_update_flags = m_fe_expression.computeUpdateFlags();
+    constexpr uint32_t n_expr = std::tuple_size<FeExpressionTuple>{};
+    const uint32_t n_dof_loc =
+        std::get<0>(m_fe_expression)->feSpace().getBasis().size();
+    m_integrals.resize(n_dof_loc, n_dof_loc, n_expr);
+    m_face_integrals.resize(n_dof_loc, n_dof_loc, n_expr);
+
+    m_update_flags = std::apply(
+                         [](const auto&... expr) {
+                           return (expr->computeUpdateFlags() | ...);
+                         },
+                         fe_expression) |
+                     std::apply(
+                         [](const auto&... expr) {
+                           return (expr->computeUpdateFlags() | ...);
+                         },
+                         fe_expression_face);
   }
 
   virtual void integrate(MeshType::index_t cell_id) = 0;
@@ -63,13 +114,13 @@ class WeakFormIntegratorBase {
  protected:
   const MeshType& m_mesh;
   const dofs::DofHandler<MeshType>& m_dof_handler;
-  const FeExpressionTuple& m_fe_expression;
-  const FeExpressionFaceTuple& m_fe_expression_face;
+  FeExpressionTuple m_fe_expression;
+  FeExpressionFaceTuple m_fe_expression_face;
 
   fe::UpdateFlagsType m_update_flags;
-  Eigen::MatrixXd m_integrals;
-  Eigen::MatrixXd m_face_integrals;
-  Eigen::Tensor<double, 3> m_face_integrals_neigh;
+  Eigen::Tensor<double, 3> m_integrals;
+  Eigen::Tensor<double, 3> m_face_integrals;
+  Eigen::Tensor<double, 4> m_face_integrals_neigh;
 };
 
 }  // namespace assemble
