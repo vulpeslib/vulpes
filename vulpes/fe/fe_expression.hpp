@@ -253,7 +253,7 @@ class FeExpressionFaceNormal
  public:
   static constexpr bool is_leaf = true;
 
-  constexpr FeExpressionFaceNormal() {};
+  constexpr FeExpressionFaceNormal() = default;
   FeExpressionFaceNormal(const FeExpressionFaceNormal&) = delete;
   FeExpressionFaceNormal& operator=(const FeExpressionFaceNormal&) = delete;
   FeExpressionFaceNormal(FeExpressionFaceNormal&&) = delete;
@@ -351,7 +351,7 @@ class FeExpressionFunctionWrapper
 
  protected:
   const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
-  const std::size_t m_order;
+  const std::size_t m_order = 0;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -423,7 +423,7 @@ class FeExpressionIdTable
 
  protected:
   const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
-  const std::size_t m_order;
+  const std::size_t m_order = 0;
 };
 
 //////////////////////////////////////////////////////////////////////////////

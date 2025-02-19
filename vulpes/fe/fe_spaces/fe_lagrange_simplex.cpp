@@ -38,16 +38,16 @@ namespace fe {
 
 namespace internal {
 
-Eigen::VectorXd gaussLobattoRoots(std::size_t N) {
+Eigen::VectorXd gaussLobattoRoots(Eigen::Index N) {
   const auto qrule_gl = qrule::gmpGaussLobattoQuadrature(N, 128);
   Eigen::VectorXd result(N);
-  for (std::size_t i = 0; i < N; ++i) {
+  for (Eigen::Index i = 0; i < N; ++i) {
     result[N - i - 1] = qrule_gl.nodes[i].point[0].get_d();
   }
   return result;
 }
 
-Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n) {
+Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, Eigen::Index n) {
   // WARNING: static variable with non-static storage
   // TODO: evaluate if keep static
   static std::vector<polynomial::Polynomial<mpf_class>> legendre_polys;
@@ -61,25 +61,25 @@ Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n) {
   }
   Eigen::VectorXd result(x.size());
   const mpf_class normalization = ::sqrt(mpf_class(2) / mpf_class(2 * n + 1));
-  for (std::size_t i = 0; i < result.size(); ++i) {
+  for (Eigen::Index i = 0; i < result.size(); ++i) {
     result[i] =
         mpf_class(legendre_polys[n].evaluate(x[i]) / normalization).get_d();
   }
   return result;
 };
 
-Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout) {
+Eigen::VectorXd computeWarp(Eigen::Index N, const Eigen::VectorXd& rout) {
   Eigen::VectorXd LGLr = gaussLobattoRoots(N + 1);
   Eigen::VectorXd req = Eigen::VectorXd::LinSpaced(N + 1, -1.0, 1.0);
 
   Eigen::MatrixXd Veq(req.size(), N + 1);
-  for (std::size_t j = 0; j <= N; ++j) {
+  for (Eigen::Index j = 0; j <= N; ++j) {
     Veq.col(j) = evalLegendre(req, j);
   }
 
-  std::size_t Nr = rout.size();
+  const Eigen::Index Nr = rout.size();
   Eigen::MatrixXd Pmat(N + 1, Nr);
-  for (std::size_t i = 0; i <= N; ++i) {
+  for (Eigen::Index i = 0; i <= N; ++i) {
     Pmat.row(i) = evalLegendre(rout, i);
   }
 
@@ -96,7 +96,7 @@ Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout) {
 }
 
 std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
-    std::size_t N,
+    Eigen::Index N,
     double alpha,
     const Eigen::VectorXd& L1,
     const Eigen::VectorXd& L2,
@@ -127,18 +127,18 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
   return {dx, dy};
 }
 
-std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N) {
+std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(Eigen::Index N) {
   static constexpr double alpha_opt[16] = {
       0,      0.0000, 0.0000, 1.4152, 0.1001, 0.2751, 0.9800, 1.0999,
       1.2832, 1.3648, 1.4773, 1.4959, 1.5743, 1.5770, 1.6223, 1.6258};
-  double alpha = (N < 16) ? alpha_opt[N] : 5.0 / 3.0;
-  std::size_t Np = (N + 1) * (N + 2) / 2;
+  const double alpha = (N < 16) ? alpha_opt[N] : 5.0 / 3.0;
+  const Eigen::Index Np = (N + 1) * (N + 2) / 2;
 
   Eigen::VectorXd L1(Np), L3(Np), L2(Np);
-  std::size_t idx = 0;
+  Eigen::Index idx = 0;
 
-  for (std::size_t n = 0; n <= N; ++n) {
-    for (std::size_t m = 0; m <= N - n; ++m) {
+  for (Eigen::Index n = 0; n <= N; ++n) {
+    for (Eigen::Index m = 0; m <= N - n; ++m) {
       L1(idx) = static_cast<double>(n) / N;
       L3(idx) = static_cast<double>(m) / N;
       idx++;
@@ -170,17 +170,19 @@ Eigen::Vector3d normalize(const Eigen::Vector3d& v) {
   return v / v.norm();
 }
 
-Eigen::MatrixXd equinNodes3D(std::size_t N) {
-  std::size_t Np = (N + 1) * (N + 2) * (N + 3) / 6;  // total number of nodes
+Eigen::MatrixXd equinNodes3D(Eigen::Index N) {
+  const double Nd = static_cast<double>(N);
+  // total number of nodes
+  const Eigen::Index Np = (N + 1) * (N + 2) * (N + 3) / 6;
   Eigen::MatrixXd nodes(Np, 3);
 
-  std::size_t sk = 0;
-  for (std::size_t n = 1; n <= N + 1; ++n) {
-    for (std::size_t m = 1; m <= N + 2 - n; ++m) {
-      for (std::size_t q = 1; q <= N + 3 - n - m; ++q) {
-        nodes(sk, 0) = -1 + (q - 1) * 2.0 / N;
-        nodes(sk, 1) = -1 + (m - 1) * 2.0 / N;
-        nodes(sk, 2) = -1 + (n - 1) * 2.0 / N;
+  Eigen::Index sk = 0;
+  for (Eigen::Index n = 1; n <= N + 1; ++n) {
+    for (Eigen::Index m = 1; m <= N + 2 - n; ++m) {
+      for (Eigen::Index q = 1; q <= N + 3 - n - m; ++q) {
+        nodes(sk, 0) = -1.0 + static_cast<double>(q - 1) * 2.0 / Nd;
+        nodes(sk, 1) = -1.0 + static_cast<double>(m - 1) * 2.0 / Nd;
+        nodes(sk, 2) = -1.0 + static_cast<double>(n - 1) * 2.0 / Nd;
         ++sk;
       }
     }
@@ -188,7 +190,7 @@ Eigen::MatrixXd equinNodes3D(std::size_t N) {
   return nodes;
 }
 
-Eigen::Matrix3Xd nodes3D(std::size_t p) {
+Eigen::Matrix3Xd nodes3D(Eigen::Index p) {
   // Choose optimized blending parameter
   static constexpr double alpha_opt[16] = {
       0,      0,      0,       0,      0.1002, 1.1332, 1.5608, 1.3413,
@@ -224,10 +226,10 @@ Eigen::Matrix3Xd nodes3D(std::size_t p) {
                                      L2 * v3.transpose() + L1 * v4.transpose();
   Eigen::Matrix<double, -1, 3> shift = decltype(shift)::Zero(nodes.rows(), 3);
 
-  static constexpr std::size_t permutations[4][4] = {
+  static constexpr Eigen::Index permutations[4][4] = {
       {0, 1, 2, 3}, {1, 0, 2, 3}, {2, 0, 3, 1}, {3, 0, 2, 1}};
   const Eigen::VectorXd* Ls[] = {&L1, &L2, &L3, &L4};
-  for (std::size_t face = 0; face < 4; ++face) {
+  for (Eigen::Index face = 0; face < 4; ++face) {
     const Eigen::VectorXd& La = *Ls[permutations[face][0]];
     const Eigen::VectorXd& Lb = *Ls[permutations[face][1]];
     const Eigen::VectorXd& Lc = *Ls[permutations[face][2]];
@@ -241,7 +243,7 @@ Eigen::Matrix3Xd nodes3D(std::size_t p) {
                             (Lc.array() + 0.5 * La.array()) *
                             (Ld.array() + 0.5 * La.array());
 
-    for (std::size_t i = 0; i < denom.size(); ++i) {
+    for (Eigen::Index i = 0; i < denom.size(); ++i) {
       if (denom(i) > tol) {
         blend(i) =
             (1 + (alpha * La(i)) * (alpha * La(i))) * blend(i) / denom(i);
@@ -251,7 +253,7 @@ Eigen::Matrix3Xd nodes3D(std::size_t p) {
     shift += (blend.array() * warp1.array()).matrix() * t1[face].transpose() +
              (blend.array() * warp2.array()).matrix() * t2[face].transpose();
 
-    for (std::size_t i = 0; i < La.size(); ++i) {
+    for (Eigen::Index i = 0; i < La.size(); ++i) {
       if ((La(i) < tol) && ((Lb(i) < tol) || (Lc(i) < tol) || (Ld(i) < tol))) {
         shift.row(i) = warp1(i) * t1[face] + warp2(i) * t2[face];
       }

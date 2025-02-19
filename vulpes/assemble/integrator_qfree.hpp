@@ -32,6 +32,7 @@
 namespace vulpes {
 namespace assemble {
 
+/*
 template <typename MeshType, typename FeExpression>
 class WeakFormIntegratorQFree
     : public WeakFormIntegratorBase<
@@ -104,11 +105,15 @@ class WeakFormIntegratorQFree
   }
 
  protected:
-  std::size_t m_order;
+  std::size_t m_order = -1;
   fe::FeValues<dim> m_fe_values;
-  Eigen::Tensor<PolyType, 3> m_poly_table;
+  // poly table for the volume expressions
+  Eigen::Tensor<PolyType, 4> m_poly_table;
+  // poly table for the face expressions
+  Eigen::Tensor<PolyType, 4> m_poly_table_face;
   Eigen::Vector<double, -1> m_poly_comps_coef;
 };
+*/
 
 }  // namespace assemble
 }  // namespace vulpes

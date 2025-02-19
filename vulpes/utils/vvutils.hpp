@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <ostream>
 #include <vector>
+#include <iterator>
 
 namespace vulpes {
 template <typename T>

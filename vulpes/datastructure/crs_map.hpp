@@ -782,7 +782,7 @@ class CrsMapUncompressed {
    * @param value An rvalue reference to the `SmallVector` to append.
    */
   constexpr void push_back(SmallVector<DataType, N>&& value) {
-    m_data.push_back(value);
+    m_data.push_back(std::move(value));
   }
 
   /**

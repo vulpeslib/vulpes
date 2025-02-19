@@ -297,7 +297,8 @@ class Tetrahedralization {
   const auto getTriangleListFacet(index_t face_id) const {
     return Eigen::Map<const Eigen::Matrix<index_t, dim, -1>>(
         m_faces_subsimplexes.data() +
-            3 * m_num_subfaces_per_face_cumsum[face_id],
+            static_cast<std::ptrdiff_t>(
+                3 * m_num_subfaces_per_face_cumsum[face_id]),
         3, m_num_subfaces_per_face[face_id]);
   }
 

@@ -397,7 +397,7 @@ class DofHandler {
    * global dof offset from which this proc can start numbering the owned dofs
    * in the mpi renumbering
    */
-  std::size_t m_dof_offset;
+  std::size_t m_dof_offset = 0;
   /**
    * dofs that belong to owned cells in local enumeration
    */

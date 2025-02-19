@@ -163,7 +163,6 @@ class FeValues {
   const auto& neighValues() const { return *m_fe_values_neigh; }
 
  protected:
-  real_t m_jacobian_det;
   FeValuesScalar m_scalar_shapes;
   FeValuesGrad m_grads_shapes;
   PhysicalQPts m_physical_qpts;

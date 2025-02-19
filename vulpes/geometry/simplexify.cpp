@@ -32,13 +32,16 @@ bool Triangulation::s_behavior_init = false;
 
 Triangulation::Triangulation(
     const geometry::Cell2D<Triangulation::float_t>& cell)
-    : m_cell(cell) {
+    : m_cell(cell), m_in(), m_out() {
   // initialization of data structure
-  m_in.numberofpoints = cell.vtxs().cols();
+  m_in.numberofpoints = static_cast<int>(cell.vtxs().cols());
   const int32_t npts = m_in.numberofpoints;
+  const int32_t npts2 = 2 * npts;
   m_in.numberofpointattributes = 0;
   // by triangle manual, this should be const
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast)
   m_in.pointlist = const_cast<Triangulation::float_t*>(cell.vtxs().data());
+  // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   m_in.pointattributelist = nullptr;
   m_in.pointmarkerlist = nullptr;
   m_in.segmentmarkerlist = nullptr;
@@ -47,11 +50,11 @@ Triangulation::Triangulation(
   m_in.numberofregions = 0;
   m_in.regionlist = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
-  if (npts * 2 < s_buffer_size) {
-    m_static_segmentlist[npts * 2 - 1] = 0;
+  if (npts2 < s_buffer_size) {
+    m_static_segmentlist[npts2 - 1] = 0;
     m_in.segmentlist = m_static_segmentlist;
   } else {
-    m_segmentlist.reserve(npts * 2);
+    m_segmentlist.reserve(npts2);
     m_segmentlist.push_back(0);
     for (int32_t i = 1; i < npts; ++i) {
       m_segmentlist.push_back(i);
@@ -131,9 +134,11 @@ Tetrahedralization::Tetrahedralization(
       m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
   m_in.firstnumber = 0;
-  m_in.numberofpoints = cell.vtxs().cols();
+  m_in.numberofpoints = static_cast<int32_t>(cell.vtxs().cols());
   // by tetgen manual, this should be const
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast)
   m_in.pointlist = const_cast<float_t*>(cell.vtxs().data());
+  // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   m_in.numberoffacets = cell.nfaces();
   tetgen::tetgenio::polygon* polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer

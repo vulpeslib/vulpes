@@ -37,7 +37,7 @@ namespace vulpes {
 namespace qrule {
 
 /// @brief Enum representing the type of quadrature element.
-enum QuadratureElemType {
+enum QuadratureElemType : uint8_t {
   Simplex,         ///< Quadrature over a simplex (e.g., triangles, tetrahedra).
   TensorLegendre,  ///< Tensor-product Gauss-Legendre quadrature.
   TensorLobatto    ///< Tensor-product Gauss-Lobatto quadrature.

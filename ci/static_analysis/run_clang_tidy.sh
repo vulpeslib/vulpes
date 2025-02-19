@@ -25,18 +25,39 @@
 basedir="$1"
 builddir="$2"
 
-cpp_files=($(find $basedir/vulpes $basedir/test -type f -name "*.hpp" -o -name "*.cpp"))
+# List of files to exclude
+excluded_files=("file1.cpp" "file2.hpp")  # Add filenames to exclude
+
+cpp_files=($(find "$basedir/vulpes" "$basedir/test" "$basedir/examples" -type f \( -name "*.hpp" -o -name "*.cpp" \)))
 
 all_successful=true
+total_files=${#cpp_files[@]}
+processed=0
+
 for file in "${cpp_files[@]}"; do
-    ${basedir}/ci/static_analysis/run_clang_tidy_file.sh $file $basedir $builddir
+    filename=$(basename "$file")
+
+    # Skip files containing list of quadrature points
+    if [[ "$filename" == *".tri."* || "$filename" == *".tet."* ]]; then
+        echo "Skipping $filename"
+        ((processed++))
+        continue
+    fi
+
+    echo "Checking $filename ($((processed + 1))/$total_files)"
+    
+    "$basedir/ci/static_analysis/run_clang_tidy_file.sh" "$file" "$basedir" "$builddir"
     if [ $? -ne 0 ]; then
         all_successful=false
     fi
+
+    ((processed++))
 done
 
 if $all_successful; then
+    echo "All files passed."
     exit 0
 else
+    echo "Some files failed static analysis."
     exit 1
 fi

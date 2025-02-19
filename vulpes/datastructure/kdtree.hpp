@@ -80,7 +80,7 @@ class KDTree {
    * @param data A vector of k-dimensional data points.
    */
   explicit KDTree(const std::vector<std::array<double, Dim>>& data)
-      : m_indices(data.size()) {
+      : m_indices(data.size()), m_raw_data(nullptr), m_raw_data_size(0) {
     std::iota(m_indices.begin(), m_indices.end(), 0);
     for (const auto& pt : data) {
       for (double v : pt) {

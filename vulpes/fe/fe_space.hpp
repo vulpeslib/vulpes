@@ -45,7 +45,7 @@ using Point = geometry::Point<DataType, Dim>;
 /**
  * Definition of the types of cells FE types
  */
-enum FeType { Simplex, Tensor, Poly };
+enum FeType : uint8_t { Simplex, Tensor, Poly };
 
 /**
  * @brief Class describing the template for a FeSpace
@@ -80,9 +80,10 @@ class FeSpaceBase {
   using FeSpaceType = FeSpace;
 
   explicit FeSpaceBase(std::size_t order)
-      : m_order(order), m_dof_policy(order) {
-    m_dofs_for_subdim_entity =
-        DofPolicyBase<Dim, DofPolicy>::buildDofSubdimEntity(order);
+      : m_order(order),
+        m_dofs_for_subdim_entity(
+            DofPolicyBase<Dim, DofPolicy>::buildDofSubdimEntity(order)),
+        m_dof_policy(order) {
     if constexpr (std::is_same_v<FloatType, mpf_class>) {
       mpf_set_default_prec(256);
     }

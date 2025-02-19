@@ -31,7 +31,7 @@ cppcheck --project=$build_dir/compile_commands.json --enable=all \
     --suppress=missingIncludeSystem \
     --suppress=useStlAlgorithm \
     --suppress=unusedFunction \
-    -i$basedir/test -i$basedir/thirdparty
+    -i$basedir/thirdparty
 status_project_run=$?
 
 cppcheck --enable=all --cppcheck-build-dir=$build_dir --std=c++20 \

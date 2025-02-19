@@ -70,13 +70,35 @@ template <
     typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorBase {
   static_assert(
-      internal::is_tuple_v<FeExpressionTuple>,
+      internal::is_tuple_of_pointers_v<FeExpressionTuple>,
       "fe_expression must be a tuple of pointer to FeExpression");
   static_assert(
-      internal::is_tuple_v<FeExpressionFaceTuple>,
+      internal::is_tuple_of_pointers_v<FeExpressionFaceTuple>,
       "fe_expression_face must be a tuple of pointer to FeExpression");
 
  public:
+  static inline constexpr uint32_t s_n_expr =
+      std::tuple_size<FeExpressionTuple>{};
+  static inline constexpr uint32_t s_n_face_expr =
+      std::tuple_size<FeExpressionFaceTuple>{};
+
+  void computeUpdateFlags() {
+    if constexpr (s_n_expr) {
+      m_update_flags |= std::apply(
+          [](const auto&... expr) {
+            return (expr->computeUpdateFlags() | ...);
+          },
+          m_fe_expression);
+    }
+    if constexpr (s_n_face_expr) {
+      m_update_flags_face |= std::apply(
+          [](const auto&... expr) {
+            return (expr->computeUpdateFlags() | ...);
+          },
+          m_fe_expression_face);
+    }
+  }
+
   WeakFormIntegratorBase(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
@@ -86,22 +108,11 @@ class WeakFormIntegratorBase {
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
-    constexpr uint32_t n_expr = std::tuple_size<FeExpressionTuple>{};
     const uint32_t n_dof_loc =
         std::get<0>(m_fe_expression)->feSpace().getBasis().size();
-    m_integrals.resize(n_dof_loc, n_dof_loc, n_expr);
-    m_face_integrals.resize(n_dof_loc, n_dof_loc, n_expr);
-
-    m_update_flags = std::apply(
-                         [](const auto&... expr) {
-                           return (expr->computeUpdateFlags() | ...);
-                         },
-                         fe_expression) |
-                     std::apply(
-                         [](const auto&... expr) {
-                           return (expr->computeUpdateFlags() | ...);
-                         },
-                         fe_expression_face);
+    m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
+    m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr);
+    computeUpdateFlags();
   }
 
   virtual void integrate(MeshType::index_t cell_id) = 0;
@@ -116,7 +127,8 @@ class WeakFormIntegratorBase {
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
 
-  fe::UpdateFlagsType m_update_flags;
+  fe::UpdateFlagsType m_update_flags = 0;
+  fe::UpdateFlagsType m_update_flags_face = 0;
   Eigen::Tensor<double, 3> m_integrals;
   Eigen::Tensor<double, 3> m_face_integrals;
   Eigen::Tensor<double, 4> m_face_integrals_neigh;

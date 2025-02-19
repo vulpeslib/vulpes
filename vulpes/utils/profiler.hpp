@@ -29,12 +29,14 @@
 #include <string>
 #include <unordered_map>
 
+// NOLINTBEGIN
 #define PROFILE(func)       \
   do {                      \
     Profiler::start(#func); \
     func;                   \
     Profiler::stop(#func);  \
   } while (0)
+// NOLINTEND
 
 class Profiler {
  public:

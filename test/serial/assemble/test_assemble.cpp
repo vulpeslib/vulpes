@@ -74,138 +74,19 @@ TEST(AssembleTest, Test2D_DG) {
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, dof_handler, std::tuple(&gradugradv),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1(
-  //     mesh, dof_handler, wf_IA);
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2(
-  //     mesh, dof_handler, wf_SA);
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt1n(
-  //     mesh, dof_handler, wf_IAn);
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify_face_pt2n(
-  //     mesh, dof_handler, wf_SAn);
-  // assemble::WeakFormIntegratorQFree integrator_qfree(mesh, dof_handler,
-  //                                                    gradugradv);
+      std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
 
   // ////////////////////////////////////////////////////////////////////////////
   // ////////////////////////////////////////////////////////////////////////////
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
-    // integrator_simplexify_face_pt1.integrate(cell_id);
-    // integrator_simplexify_face_pt2.integrate(cell_id);
-    // integrator_simplexify_face_pt1n.integrate(cell_id);
-    // integrator_simplexify_face_pt2n.integrate(cell_id);
 
     // output
     std::cout << "cell" << cell_id << std::endl;
     std::cout << integrator_simplexify.getIntegrals() << std::endl;
-    // std::cout << "------------" << std::endl;
-    // const auto& face_ints_IA =
-    //     integrator_simplexify_face_pt1.getFaceIntegrals();
-    // std::cout << face_ints_IA << std::endl;
-    // std::cout << "------------" << std::endl;
-    // const auto& face_ints_SA =
-    //     integrator_simplexify_face_pt2.getFaceIntegrals();
-    // std::cout << face_ints_SA << std::endl;
-    // std::cout << "------------" << std::endl;
-    // const auto& face_ints_IAn =
-    //     integrator_simplexify_face_pt1n.getFaceIntegralsNeigh();
-    // for (int i = 0; i < face_ints_IAn.dimension(2); ++i) {
-    //   std::cout << face_ints_IAn.chip(i, 2) << std::endl;
-    // }
-    // std::cout << "------------" << std::endl;
-    // const auto& face_ints_SAn =
-    //     integrator_simplexify_face_pt2n.getFaceIntegralsNeigh();
-    // for (int i = 0; i < face_ints_SAn.dimension(2); ++i) {
-    //   std::cout << face_ints_SAn.chip(i, 2) << std::endl;
-    // }
-    // std::cout << "------------" << std::endl;
     std::cout << "------------" << std::endl;
   }
-
-  // ////////////////////////////////////////////////////////////////////////////
-  // ////////////////////////////////////////////////////////////////////////////
-
-  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //   integrator_qfree.integrate(cell_id);
-  //   std::cout << "cell" << cell_id << std::endl;
-  //   std::cout << integrator_qfree.getIntegrals() << std::endl;
-  // }
-
-  // ////////////////////////////////////////////////////////////////////////////
-  // ////////////////////////////////////////////////////////////////////////////
-  // const auto n_dof_loc = fe_space.getBasis().size();
-  // Eigen::MatrixXd cell_matrix = Eigen::MatrixXd::Zero(n_dof_loc, n_dof_loc);
-  // // TODO: sukumar integration
-  // {
-  //   std::size_t order = gradugradv.computeOrder();
-  //   const auto qrule_suk = qrule::QuadratureLibrary<2, double>::getRule(
-  //       qrule::QuadratureElemType::TensorLegendre,
-  //       std::max((order + 2) / 2, 1UL));
-  //   auto qrule_suk_cpy = *qrule_suk;
-
-  //   using PolynomialDouble =
-  //       std::decay_t<decltype(fe_space.getBasis()[0].to<double>())>;
-  //   std::vector<PolynomialDouble> fast_basis;
-  //   for (const auto& p : fe_space.getBasis()) {
-  //     fast_basis.push_back(p.to<double>());
-  //   }
-
-  //   cell_matrix.setZero();
-  //   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //     std::cout << "cell" << cell_id << std::endl;
-
-  //     auto cell = geometry::Cell2D<double>{mesh, cell_id};
-
-  //     Eigen::Vector<real_t, Dim> center =
-  //         (cell.bbox.col(1) + cell.bbox.col(0)) * 0.5;
-  //     Eigen::Vector<real_t, Dim> half_size =
-  //         (cell.bbox.col(1) - cell.bbox.col(0)) * 0.5;
-  //     cell.vtxs =
-  //         (cell.vtxs.colwise() - center).array().colwise() /
-  //         half_size.array();
-
-  //     fe_values.evalAndApplyMapping(cell, fe::UpdateMapping);
-  //     const auto n_vtxs = cell.vtxs.cols();
-  //     for (int k = 0; k < n_vtxs; ++k) {
-  //       const double x1 = cell.vtxs(0, k);
-  //       const double y1 = cell.vtxs(1, k);
-  //       const double x2 = cell.vtxs(0, (k + 1) % n_vtxs);
-  //       const double y2 = cell.vtxs(1, (k + 1) % n_vtxs);
-
-  //       const double y2y1 = y2 - y1;
-  //       const double x1x2 = x1 - x2;
-  //       const double dij = std::sqrt(y2y1 * y2y1 + x1x2 * x1x2);
-  //       const double bi = (y2y1 * x1 + x1x2 * y1) / dij;
-  //       const double A = bi * dij;
-
-  //       Profiler::start("sukumar");
-  //       for (std::size_t q = 0; q < qrule_suk->nodes.size(); ++q) {
-  //         const auto t = qrule_suk->nodes[q].point[0];
-  //         const auto r = qrule_suk->nodes[q].point[1];
-  //         const auto x = r * (x1 * (1 - t) + x2 * t);
-  //         const auto y = r * (y1 * (1 - t) + y2 * t);
-  //         qrule_suk_cpy.nodes[q].point[0] = x;
-  //         qrule_suk_cpy.nodes[q].point[1] = y;
-  //         fe_values.evalOnReferenceFrame(fast_basis, qrule_suk_cpy);
-  //         fe_values.evalAndApplyMapping(
-  //             cell, fe::UpdateGradients | fe::UpdateWeights);
-  //         for (std::size_t i = 0; i < n_dof_loc; ++i) {
-  //           for (std::size_t j = 0; j < n_dof_loc; ++j) {
-  //             cell_matrix(i, j) += gradugradv.evaluate(fe_values, i, j, q) *
-  //                                  fe_values.weights()[q] * r * A;
-  //           }
-  //         }
-  //       }
-  //       Profiler::stop("sukumar");
-  //     }
-
-  //     std::cout << cell_matrix << std::endl;
-  //     cell_matrix.setZero();
-  //   }
-  // }
-
-  // Profiler::print();
 }
 
 // qfree, simplexify, smart(gaussian if possible)

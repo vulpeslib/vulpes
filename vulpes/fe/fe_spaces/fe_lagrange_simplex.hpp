@@ -69,20 +69,20 @@ struct LagrangianNodesPolicy {
 };
 
 // following code is heavily inspired from https://github.com/tcew/nodal-dg
-Eigen::VectorXd gaussLobattoRoots(std::size_t N);
-Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, std::size_t n);
-Eigen::VectorXd computeWarp(std::size_t N, const Eigen::VectorXd& rout);
+Eigen::VectorXd gaussLobattoRoots(Eigen::Index N);
+Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, Eigen::Index n);
+Eigen::VectorXd computeWarp(Eigen::Index N, const Eigen::VectorXd& rout);
 std::pair<Eigen::VectorXd, Eigen::VectorXd> computeWarpAndBlend(
-    std::size_t N,
+    Eigen::Index N,
     double alpha,
     const Eigen::VectorXd& L1,
     const Eigen::VectorXd& L2,
     const Eigen::VectorXd& L3);
-std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(std::size_t N);
+std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(Eigen::Index N);
 Eigen::Matrix2Xd xy2rs(const std::pair<Eigen::VectorXd, Eigen::VectorXd>& xy);
 Eigen::Vector3d normalize(const Eigen::Vector3d& v);
-Eigen::MatrixXd equinNodes3D(std::size_t N);
-Eigen::Matrix3Xd nodes3D(std::size_t p);
+Eigen::MatrixXd equinNodes3D(Eigen::Index N);
+Eigen::Matrix3Xd nodes3D(Eigen::Index p);
 Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz);
 
 template <std::size_t Dim>
