@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-publish-docs:
+  run-format-checks:
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/devcontainer:latest

@@ -96,12 +96,15 @@ if [ "$COVERAGE" = true ]; then
     lcov --directory ${RUN_DIR} --zerocounters
 fi
 
-${RUN_DIR}/vulpes_tests --gtest_output=xml:${RUN_DIR}/gtest_results.xml
+cd ${RUN_DIR} && ctest
+
+xml_files=$(find "$RUN_DIR" -type f -name "test_*.xml" | xargs)
+python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_results.xml
 
 # post process results
 if [ "$COVERAGE" = true ]; then
     echo "Generate coverage report"
-    lcov --directory ${RUN_DIR}/CMakeFiles/vulpes_tests.dir/ --capture --output ${RUN_DIR}/test_coverage.info --ignore-errors inconsistent
+    lcov $(for dir in "${RUN_DIR}"/CMakeFiles/test*/; do echo -n "-d ${dir} "; done) --capture --output "${RUN_DIR}/test_coverage.info" --ignore-errors inconsistent
     echo "Generate website"
     genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty
 
