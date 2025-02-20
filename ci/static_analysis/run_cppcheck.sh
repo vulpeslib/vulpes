@@ -46,11 +46,10 @@ cppcheck_opts="--enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
 --suppress=duplInheritedMember \
 --suppress=postfixOperator"
 
-
 # Run with compile commands first
 echo "Running cppcheck with compile commands..."
 cppcheck --project=$build_dir/compile_commands.json $cppcheck_opts \
--i$basedir/thirdparty
+    -i$basedir/thirdparty
 status_project_run=$?
 
 # Run dry run

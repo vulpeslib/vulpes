@@ -43,7 +43,7 @@ else
 fi
 
 # Convert checks string to array
-IFS=',' read -ra CHECK_ARRAY <<< "$checks"
+IFS=',' read -ra CHECK_ARRAY <<<"$checks"
 
 # Validate directory and compile commands
 if [ ! -d "$builddir" ]; then
@@ -65,27 +65,27 @@ clangtidy_status=0
 run_check() {
     local check=$1
     case $check in
-        "cppcheck")
-            echo "Running: cppcheck"
-            $basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
-            cppcheck_status=$?
-            echo "Final status: ${cppcheck_status}"
-            ;;
-        "cpplint")
-            echo "Running: cpplint"
-            $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
-            cpplint_status=$?
-            echo "Final status: ${cpplint_status}"
-            ;;
-        "clang-tidy")
-            echo "Running: clang-tidy"
-            $basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
-            clangtidy_status=$?
-            echo "Final status: ${clangtidy_status}"
-            ;;
-        *)
-            echo "WARNING: Unknown check '$check' specified"
-            ;;
+    "cppcheck")
+        echo "Running: cppcheck"
+        $basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
+        cppcheck_status=$?
+        echo "Final status: ${cppcheck_status}"
+        ;;
+    "cpplint")
+        echo "Running: cpplint"
+        $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
+        cpplint_status=$?
+        echo "Final status: ${cpplint_status}"
+        ;;
+    "clang-tidy")
+        echo "Running: clang-tidy"
+        $basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
+        clangtidy_status=$?
+        echo "Final status: ${clangtidy_status}"
+        ;;
+    *)
+        echo "WARNING: Unknown check '$check' specified"
+        ;;
     esac
     echo "##############################################################"
 }
@@ -100,15 +100,15 @@ all_success=true
 for check in "${CHECK_ARRAY[@]}"; do
     check=$(echo $check | tr -d '[:space:]')
     case $check in
-        "cppcheck")
-            [ $cppcheck_status -ne 0 ] && all_success=false
-            ;;
-        "cpplint")
-            [ $cpplint_status -ne 0 ] && all_success=false
-            ;;
-        "clang-tidy")
-            [ $clangtidy_status -ne 0 ] && all_success=false
-            ;;
+    "cppcheck")
+        [ $cppcheck_status -ne 0 ] && all_success=false
+        ;;
+    "cpplint")
+        [ $cpplint_status -ne 0 ] && all_success=false
+        ;;
+    "clang-tidy")
+        [ $clangtidy_status -ne 0 ] && all_success=false
+        ;;
     esac
 done
 
