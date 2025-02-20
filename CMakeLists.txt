@@ -151,7 +151,8 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 # check options
 if(DEFINED Coverage AND Coverage)
   message("-- Adding coverage flags")
-  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC -fprofile-arcs -ftest-coverage)
+  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC -fprofile-arcs
+                                                      -ftest-coverage)
   target_link_options(${CMAKE_PROJECT_NAME} PUBLIC -lgcov --coverage)
 endif()
 if(DEFINED Asan AND Asan)
