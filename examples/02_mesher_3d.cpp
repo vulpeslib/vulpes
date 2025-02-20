@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -20,32 +20,12 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <gtest/gtest.h>
-
 #include <vector>
 
-#include "vulpes/geometry/mesher.hpp"
-#include "vulpes/utils/profiler.hpp"
+#include <vulpes/geometry/mesher.hpp>
 
-namespace vulpes {
-namespace geometry {
-
-TEST(GeometryTest, Polymesher) {
-  const auto distanceRectangle =
-      dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
-  const auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
-  const auto distanceFunction = distanceRectangle | distanceCircle;
-
-  const std::vector<Point<double, 2>> fixed_pts = {
-      {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
-  };
-
-  const Mesh2D<double, int32_t> mesh =
-      polymesher::mesh(distanceFunction, 100, fixed_pts);
-  mesh.outputVTU("voro2d.vtu");
-}
-
-TEST(GeometryTest, Polymesher3D) {
+int main() {
+  using namespace vulpes::geometry;
   const auto distanceR =
       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
   const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
@@ -55,19 +35,5 @@ TEST(GeometryTest, Polymesher3D) {
   const Mesh3D<double, int32_t> mesh =
       polymesher::mesh(distanceFunction, 200, fixed_pts);
   mesh.outputVTU("voro3d.vtu");
+  return 0;
 }
-
-TEST(GeometryTest, Rectangle) {
-  const auto mesh =
-      mesh2d::rectangle<double, int32_t>({0, 0.}, {1., 2}, {10, 20}, true);
-  mesh.outputVTU("rectanlge.vtu");
-}
-
-TEST(GeometryTest, RectCuboid) {
-  const auto mesh = mesh3d::rect_cuboid<double, int32_t>(
-      {0, 0, 0.}, {1., 2, 3}, {10, 10, 10}, true);
-  mesh.outputVTU("rect_cuboid.vtu");
-}
-
-}  // namespace geometry
-}  // namespace vulpes
