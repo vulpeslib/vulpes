@@ -325,7 +325,7 @@ class FeExpressionFunctionWrapper
  public:
   static constexpr bool is_leaf = true;
 
-  constexpr FeExpressionFunctionWrapper(
+  explicit constexpr FeExpressionFunctionWrapper(
       const std::function<double(const Eigen::Vector<double, Dim>&)>& func,
       std::size_t order = 0)
       : m_func(func) {};
@@ -362,7 +362,7 @@ class FeExpressionPolynomial
  public:
   static constexpr bool is_leaf = true;
 
-  constexpr FeExpressionPolynomial(
+  explicit constexpr FeExpressionPolynomial(
       const std::function<double(const Eigen::Vector<double, Dim>&)>& func)
       : m_func(func) {};
   FeExpressionPolynomial(const FeExpressionPolynomial&) = delete;
@@ -403,7 +403,7 @@ class FeExpressionIdTable
  public:
   static constexpr bool is_leaf = true;
 
-  constexpr FeExpressionIdTable(
+  explicit constexpr FeExpressionIdTable(
       const std::function<double(std::size_t id)>& func, std::size_t order = 0)
       : m_func(func) {};
   FeExpressionIdTable(const FeExpressionIdTable&) = delete;

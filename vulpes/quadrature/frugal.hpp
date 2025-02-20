@@ -88,7 +88,7 @@ vandermondeDecomposition(std::size_t order) {
   Eigen::Matrix<FloatType, Dim, -1> pts_truncated =
       pts(Eigen::placeholders::all, permutationIndices.head(n_monomials));
 
-  return std::tie(Q, R_truncated, pts_truncated);
+  return std::tuple(Q, R_truncated, pts_truncated);
 }
 }  // namespace internal
 

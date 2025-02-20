@@ -150,19 +150,23 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 
 # check options
 if(DEFINED Coverage AND Coverage)
-  message("Adding coverage flags")
+  message("-- Adding coverage flags")
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs
                                                        -ftest-coverage)
   target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage)
 endif()
 if(DEFINED Asan AND Asan)
-  message("Adding Asan memory check")
+  message("-- Adding Asan memory check")
   target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
   target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
 endif()
 if(DEFINED Native AND Native)
-  message("Adding aggressive optimization")
+  message("-- Adding aggressive optimization")
   add_compile_options(-march=native -DNDEBUG -ffast-math -funroll-all-loops)
+endif()
+if(DEFINED WError AND WError)
+  message("-- Adding Warnings as Errors")
+  add_compile_options(-Werror)
 endif()
 
 # update default options

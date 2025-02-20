@@ -471,9 +471,11 @@ class Simplexify {
   index_t getNumSimplexes() const {
     if constexpr (Dim == 2) {
       return m_engine.getNumTriangles();
-    }
-    if constexpr (Dim == 3) {
+    } else if constexpr (Dim == 3) {
       return m_engine.getNumTetrahedra();
+    } else {
+      static_assert(Dim * 0, "Not Implemented");
+      return -1;
     }
   }
 
@@ -502,9 +504,10 @@ class Simplexify {
   const SimplexesViewType& getSimplexesList() const {
     if constexpr (Dim == 2) {
       return m_engine.getTriangleList();
-    }
-    if constexpr (Dim == 3) {
+    } else if constexpr (Dim == 3) {
       return m_engine.getTetrahedronList();
+    } else {
+      static_assert(Dim * 0, "Not Implemented");
     }
   }
 

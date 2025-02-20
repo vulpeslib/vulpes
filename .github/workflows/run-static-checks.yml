@@ -1,0 +1,33 @@
+name: 'Run tests'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-docs:
+    runs-on: ubuntu-latest
+    container: 
+      image: ghcr.io/vulpeslib/devcontainer:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: 'Build'
+        run: mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DWError && make -j
+
+      - name: 'Run static checks'
+        run: ./ci/static_analysis/run_all_static_checks.sh /workspaces/vulpes/ /workspaces/vulpes/build/ cppcheck,cpplint

@@ -704,19 +704,21 @@ mesh(
 
   // Increase mesh quality by collapsing and clipping
   if constexpr (Dim == 2) {
-    auto mesh = internal::computeVoronoiMesh2D(
+    auto tmp_mesh = internal::computeVoronoiMesh2D(
         extended_bbox, center_pts, distanceFunction);
     internal::polyMesherCollapseEdges<FloatType, IndexType>(
-        mesh, distanceFunction, params.collapse_edge_toll);
+        tmp_mesh, distanceFunction, params.collapse_edge_toll);
     const auto alpha = std::pow(area / center_pts.size(), 1.0 / Dim);
     // TODO: do this before collapse to remove possible degenerate edges
     internal::polyMesherClipToBoundary<FloatType, IndexType, Dim>(
-        mesh, alpha, distanceFunction, params);
-    return mesh;
+        tmp_mesh, alpha, distanceFunction, params);
+    return tmp_mesh;
   } else if constexpr (Dim == 3) {
-    auto mesh = internal::computeVoronoiMesh3D(
+    auto tmp_mesh = internal::computeVoronoiMesh3D(
         extended_bbox, center_pts, distanceFunction);
-    return mesh;
+    return tmp_mesh;
+  } else {
+    static_assert(Dim * 0, "Not Implemented");
   }
 }
 

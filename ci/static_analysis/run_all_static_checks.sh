@@ -22,6 +22,7 @@
 
 # usage: ./run_all_static_checks.sh [<vulpes home dir>] [<vulpes build dir>]
 
+# Parse command line arguments
 if [ -z "$1" ]; then
     basedir="/workspaces/vulpes"
 else
@@ -34,6 +35,17 @@ else
     builddir="$2"
 fi
 
+# Get the checks to run (optional third argument)
+if [ -z "$3" ]; then
+    checks="cppcheck,cpplint,clang-tidy"
+else
+    checks="$3"
+fi
+
+# Convert checks string to array
+IFS=',' read -ra CHECK_ARRAY <<< "$checks"
+
+# Validate directory and compile commands
 if [ ! -d "$builddir" ]; then
     echo "ERROR: Build directory $builddir does not exist"
     exit 1
@@ -44,25 +56,63 @@ if [ ! -e "$builddir/compile_commands.json" ]; then
     exit 1
 fi
 
-echo "Running: cppcheck"
-$basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
-cppcheck_status=$?
-echo "Final status: ${cppcheck_status}"
-echo "##############################################################"
+# Initialize status variables
+cppcheck_status=0
+cpplint_status=0
+clangtidy_status=0
 
-echo "Running: cpplint"
-$basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
-cpplint_status=$?
-echo "Final status: ${cpplint_status}"
-echo "##############################################################"
+# Function to run a specific check
+run_check() {
+    local check=$1
+    case $check in
+        "cppcheck")
+            echo "Running: cppcheck"
+            $basedir/ci/static_analysis/run_cppcheck.sh $basedir $builddir
+            cppcheck_status=$?
+            echo "Final status: ${cppcheck_status}"
+            ;;
+        "cpplint")
+            echo "Running: cpplint"
+            $basedir/ci/static_analysis/run_cpplint.sh $basedir $builddir
+            cpplint_status=$?
+            echo "Final status: ${cpplint_status}"
+            ;;
+        "clang-tidy")
+            echo "Running: clang-tidy"
+            $basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
+            clangtidy_status=$?
+            echo "Final status: ${clangtidy_status}"
+            ;;
+        *)
+            echo "WARNING: Unknown check '$check' specified"
+            ;;
+    esac
+    echo "##############################################################"
+}
 
-echo "Running: clang-tidy"
-$basedir/ci/static_analysis/run_clang_tidy.sh $basedir $builddir
-clangtidy_status=$?
-echo "Final status: ${clangtidy_status}"
-echo "##############################################################"
+# Run specified checks
+for check in "${CHECK_ARRAY[@]}"; do
+    run_check $(echo $check | tr -d '[:space:]')
+done
 
-if [ $cppcheck_status -eq 0 ] && [ $clangtidy_status -eq 0 ] && [ $cpplint_status -eq 0 ]; then
+# Check if all run checks were successful
+all_success=true
+for check in "${CHECK_ARRAY[@]}"; do
+    check=$(echo $check | tr -d '[:space:]')
+    case $check in
+        "cppcheck")
+            [ $cppcheck_status -ne 0 ] && all_success=false
+            ;;
+        "cpplint")
+            [ $cpplint_status -ne 0 ] && all_success=false
+            ;;
+        "clang-tidy")
+            [ $clangtidy_status -ne 0 ] && all_success=false
+            ;;
+    esac
+done
+
+if [ "$all_success" = true ]; then
     echo "All static checks were successful."
     exit 0
 else

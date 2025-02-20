@@ -982,11 +982,10 @@ void DofHandler<MeshType>::applyRenumbering(
       m_old_to_new_numbering = std::move(tmp);
     }
 
-    std::vector<index_t> owned_dofs_p;
     std::vector<index_t> new_shared_numbering;
     if (mpi::root()) {
       // get the new numbering of the dofs owned by each proc
-      owned_dofs_p = m_owned_dofs;
+      std::vector<index_t> owned_dofs_p = m_owned_dofs;
       for (int p = 0; p < size; ++p) {
         if (p > 0) {
           mpi::recv(owned_dofs_p, p);

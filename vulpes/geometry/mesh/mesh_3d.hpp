@@ -131,6 +131,7 @@ class Mesh3D : public MeshBase<
       return this->getDualMap().size();
     } else {
       assert(false);
+      return -1;
     }
   }
 
@@ -172,10 +173,9 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
     // make a copy that can be modified to partial sort
     auto face_vtxs = cells_face_vtxs[cell_id];
     size_t count = 0;
-    size_t face_size = -1;
     while (count < face_vtxs.size()) {
       //
-      face_size = face_vtxs[count];
+      size_t face_size = face_vtxs[count];
       count++;
       //
       assert(count + face_size <= face_vtxs.size());
@@ -346,10 +346,10 @@ Mesh3D<FloatType, IndexType> readVTU(
     // build faces connectivity
     cells_face_idxs.emplace_back();
     const vtkIdType n_faces = cell->GetNumberOfFaces();
-    vtkIdType* face_vtxs_stream = cell->GetFaces();
+    const vtkIdType* face_vtxs_stream = cell->GetFaces();
     assert(face_vtxs_stream[0] == n_faces);
     size_t ptr = 1;
-    for (vtkIdType i = 0; i < n_faces; ++i) {
+    for (vtkIdType k = 0; k < n_faces; ++k) {
       const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
       cells_face_idxs.back().push_back(n_face_vtxs);
       for (vtkIdType j = 0; j < n_face_vtxs; ++j) {

@@ -25,25 +25,45 @@
 
 basedir="$1"
 build_dir="$2"
+# since we mirror the scipy implementation, we do not handle static analysis
+exclude_file="ckdtree_decl.hpp"
 
-cppcheck --project=$build_dir/compile_commands.json --enable=all \
-    --cppcheck-build-dir=$build_dir --std=c++20 --check-level=exhaustive \
-    --suppress=missingIncludeSystem \
-    --suppress=useStlAlgorithm \
-    --suppress=unusedFunction \
-    -i$basedir/thirdparty
+# Find all .hpp files, excluding thirdparty directory
+hpp_files=$(find "$basedir/vulpes" -type f -name "*.hpp" | grep -v "$exclude_file")
+
+if [ -z "$hpp_files" ]; then
+    echo "No .hpp files found in $basedir"
+    exit 1
+fi
+
+# Common cppcheck options
+cppcheck_opts="--enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
+--check-level=exhaustive \
+--suppress=missingIncludeSystem \
+--suppress=useStlAlgorithm \
+--suppress=unusedFunction \
+--suppress=unusedStructMember \
+--suppress=duplInheritedMember \
+--suppress=postfixOperator"
+
+
+# Run with compile commands first
+echo "Running cppcheck with compile commands..."
+cppcheck --project=$build_dir/compile_commands.json $cppcheck_opts \
+-i$basedir/thirdparty
 status_project_run=$?
 
-cppcheck --enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
-    --check-level=exhaustive \
-    --suppress=missingIncludeSystem \
-    --suppress=useStlAlgorithm \
-    --suppress=unusedFunction \
-    --suppress=missingInclude \
-    $basedir/vulpes
+# Run dry run
+echo "Running dry run check..."
+cppcheck $cppcheck_opts --suppress=missingInclude $basedir/vulpes
 status_dry_run=$?
 
-if [ $status_project_run -eq 0 ] && [ $status_dry_run -eq 0 ]; then
+# Run direct check on all .hpp files
+echo "Running direct check on .hpp files..."
+cppcheck $cppcheck_opts --suppress=missingInclude $hpp_files
+status_hpp_run=$?
+
+if [ $status_project_run -eq 0 ] && [ $status_dry_run -eq 0 ] && [ $status_hpp_run -eq 0 ]; then
     echo "cppcheck analysis PASSED"
     exit 0
 else

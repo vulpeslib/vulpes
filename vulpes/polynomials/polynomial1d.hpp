@@ -272,8 +272,8 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
   template <typename U>
   Polynomial<U> to() const {
     std::vector<U> new_coefficients;
-    for (const auto& coef : m_coefficients) {
-      new_coefficients.push_back(vmath::to<U>(coef));
+    for (const auto& curr_coef : m_coefficients) {
+      new_coefficients.push_back(vmath::to<U>(curr_coef));
     }
     return Polynomial<U>(new_coefficients);
   }

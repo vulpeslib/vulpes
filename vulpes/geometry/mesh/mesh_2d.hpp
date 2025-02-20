@@ -113,6 +113,7 @@ class Mesh2D : public MeshBase<
       return this->getDualMap().size();
     } else {
       assert(false);
+      return -1;
     }
   }
 

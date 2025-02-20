@@ -428,11 +428,12 @@ class UnionDistance : public DistanceExpression<
   void operator()(
       const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
+    constexpr auto this_size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);
     FloatType tmp = distance_buffer[u_distance_size - 1];
     m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::min(tmp, distance_buffer[size - 1]);
+    distance_buffer[this_size - 1] =
+        std::min(tmp, distance_buffer[this_size - 1]);
   }
 
   /**
@@ -539,11 +540,12 @@ class IntersectDistance : public DistanceExpression<
   void operator()(
       const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
+    constexpr auto this_size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);
     FloatType tmp = distance_buffer[u_distance_size - 1];
     m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::max(tmp, distance_buffer[size - 1]);
+    distance_buffer[this_size - 1] =
+        std::max(tmp, distance_buffer[this_size - 1]);
   }
 
   /**
@@ -651,11 +653,12 @@ class DifferenceDistance : public DistanceExpression<
   void operator()(
       const Point<FloatType, Dim>& point, FloatType* distance_buffer) const {
     constexpr auto u_distance_size = std::decay_t<decltype(m_u)>::size();
-    constexpr auto size = std::decay_t<decltype(*this)>::size();
+    constexpr auto this_size = std::decay_t<decltype(*this)>::size();
     m_u(point, distance_buffer);
     FloatType tmp = distance_buffer[u_distance_size - 1];
     m_v(point, distance_buffer + u_distance_size - 1);
-    distance_buffer[size - 1] = std::max(tmp, -distance_buffer[size - 1]);
+    distance_buffer[this_size - 1] =
+        std::max(tmp, -distance_buffer[this_size - 1]);
   }
 
   /**

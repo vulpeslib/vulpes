@@ -87,7 +87,7 @@ fi
 # clean workspace
 rm -rf ${RUN_DIR} && mkdir ${RUN_DIR}
 # compile
-cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE && make
+cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError && make -j
 
 # run tests with specified options
 rm -rf /workspace/vulpes/build/test_coverage

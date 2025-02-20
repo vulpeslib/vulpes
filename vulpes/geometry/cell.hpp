@@ -170,7 +170,8 @@ class Cell3D {
       const Point<FloatType, 3> normal_vector = v1.cross(v2);
       m_normals.col(fi) = normal_vector;
 
-      // with SVD
+#ifndef NDEBUG
+      // compare with SVD
       Eigen::Vector<FloatType, 3> centroid = m_vtxs.rowwise().mean();
       Eigen::Matrix<FloatType, 3, -1> centered_vtxs =
           m_vtxs.colwise() - centroid;
@@ -179,6 +180,7 @@ class Cell3D {
       Eigen::Vector<FloatType, 3> normal = svd.matrixV().col(2).normalized();
 
       assert((m_normals.col(fi).normalized() - normal).norm() < 1e-12);
+#endif
     }
   }
 

@@ -52,8 +52,6 @@ class WeakFormIntegratorVemMoment : public WeakFormIntegratorBase<
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
             mesh, dof_handler, fe_expression, fe_expression_face) {
-    const std::size_t order = fe_expression.computeOrder() + 1;
-
     const auto n_dof_loc = fe_expression.feSpace().getBasis().size();
     m_poly_table.resize(n_dof_loc, n_dof_loc);
 

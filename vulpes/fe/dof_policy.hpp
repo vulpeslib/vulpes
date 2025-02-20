@@ -253,19 +253,21 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
       const auto dist = std::distance(m_dofs.begin(), dof_it);
       return m_dofs_perm[dist];
     } else if (enty_dim == 3) {
-      const auto cart_idx_xyz =
-          monomial::getMonomial3D<CartDofIndexType>(enty_multiplicity);
-      std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
-      cart_dof[0] = this->m_order;
-      for (std::size_t d = 0; d < 3; ++d) {
-        cart_dof[d + 1] = cart_idx_xyz[d] + 1;
-        cart_dof[0] -= cart_dof[d + 1];
+      if constexpr (Dim > 2) {
+        const auto cart_idx_xyz =
+            monomial::getMonomial3D<CartDofIndexType>(enty_multiplicity);
+        std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+        cart_dof[0] = this->m_order;
+        for (std::size_t d = 0; d < 3; ++d) {
+          cart_dof[d + 1] = cart_idx_xyz[d] + 1;
+          cart_dof[0] -= cart_dof[d + 1];
+        }
+        const auto dof_it =
+            std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
+        assert(*dof_it == cart_dof);
+        const auto dist = std::distance(m_dofs.begin(), dof_it);
+        return m_dofs_perm[dist];
       }
-      const auto dof_it =
-          std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
-      assert(*dof_it == cart_dof);
-      const auto dist = std::distance(m_dofs.begin(), dof_it);
-      return m_dofs_perm[dist];
     }
     assert(false);
     return -1;
@@ -327,9 +329,15 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
       const MeshType&,
+#ifndef NDEBUG
       MeshType::index_t cell_id,
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,
+#else
+      MeshType::index_t,
+      MeshType::index_t,
+      MeshType::index_t,
+#endif
       MeshType::index_t enty_multiplicity) const {
     assert(cell_id == owning_enty_id);
     assert(enty_dim == Dim);

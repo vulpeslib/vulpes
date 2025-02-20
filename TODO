@@ -1,6 +1,6 @@
 # infrastruttura
-- static analysis (cpp lint)
-- precommit [https://pre-commit.com/]
+- static analysis (clang)
+- run test for MPI in CI. sort out the Asan issue.
 
 # meta-code
 - trovare tutto il codice senza documentazione

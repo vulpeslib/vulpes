@@ -83,7 +83,7 @@ class SparsePolynomial
    * @note Since this is a sparse structure, this is effective if the 1D
    * polynomials have at least few zeros.
    */
-  SparsePolynomial(
+  explicit SparsePolynomial(
       const std::array<const Polynomial<CoefType>*, Dim>& polynomials) {
     std::array<std::size_t, Dim> sizes;
     std::size_t size_nd = 1;
@@ -243,10 +243,11 @@ class SparsePolynomial
    */
   friend bool operator==(
       const SparsePolynomial& lhs, const SparsePolynomial& rhs) {
-    return std::set<MonomialType>{
-               lhs.m_monomials.begin(), lhs.m_monomials.end()} ==
-           std::set<MonomialType>{
-               rhs.m_monomials.begin(), rhs.m_monomials.end()};
+    const std::set<MonomialType> lhs_set(
+        lhs.m_monomials.begin(), lhs.m_monomials.end());
+    const std::set<MonomialType> rhs_set(
+        rhs.m_monomials.begin(), rhs.m_monomials.end());
+    return lhs_set == rhs_set;
   }
 
  protected:

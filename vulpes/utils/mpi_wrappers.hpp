@@ -145,9 +145,9 @@ void send(
     const std::vector<T>& data,
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
-  const std::size_t size = data.size();
+  const std::size_t count = data.size();
   MPI_Send(
-      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
   MPI_Send(
       data.data(), data.size(), getMpiType<T>(), destination, s_default_tag,
@@ -159,11 +159,11 @@ void send(
     const std::vector<std::array<T, N>>& data,
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
-  const std::size_t size = data.size();
+  const std::size_t count = data.size();
   MPI_Send(
-      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
-  if (size) {
+  if (count) {
     MPI_Send(
         data[0].data(), data.size() * N, getMpiType<T>(), destination,
         s_default_tag, communicator);
@@ -176,11 +176,11 @@ void send(
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
   static_assert(N > 0 && M > 0);
-  const std::size_t size = data.size();
+  const std::size_t count = data.size();
   MPI_Send(
-      &size, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
-  if (size) {
+  if (count) {
     MPI_Send(
         data[0].data(), data.size() * N, getMpiType<T>(), destination,
         s_default_tag, communicator);
@@ -309,13 +309,13 @@ void bcast(T& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
 template <typename T>
 void bcast(
     std::vector<T>& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
-  std::size_t size;
+  std::size_t count = 0;
   if (vulpes::mpi::root()) {
-    size = data.size();
+    count = data.size();
   }
-  MPI_Bcast(&size, 1, getMpiType<std::size_t>(), root, communicator);
-  data.resize(size);
-  MPI_Bcast(data.data(), size, getMpiType<T>(), root, communicator);
+  MPI_Bcast(&count, 1, getMpiType<std::size_t>(), root, communicator);
+  data.resize(count);
+  MPI_Bcast(data.data(), count, getMpiType<T>(), root, communicator);
 }
 
 ///////////////////////////////////////////////////////////////////////////////
