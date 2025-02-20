@@ -48,19 +48,50 @@ inline constexpr bool is_tuple_v = is_tuple<T>::value;
 
 //////////////////////////////////////////////////////////////////////////////
 
+// Type trait to check if a type is derived from FeExpressionBase
+template <typename T, typename = void>
+struct is_fe_expression_derived : std::false_type {};
+
+// Helper to check any dimension
+template <typename T, size_t Dim>
+struct is_fe_expression_derived_dim
+    : std::bool_constant<
+          std::is_convertible_v<T*, fe::FeExpressionBase<Dim, T>*>> {};
+
+// Specialization that checks if T derives from FeExpressionBase of any
+// supported dimension
+template <typename T>
+struct is_fe_expression_derived<T, std::void_t<>>
+    : std::bool_constant<
+          is_fe_expression_derived_dim<T, 1>::value ||
+          is_fe_expression_derived_dim<T, 2>::value ||
+          is_fe_expression_derived_dim<T, 3>::value> {};
+
+// Helper variable template
+template <typename T>
+inline constexpr bool is_fe_expression_derived_v =
+    is_fe_expression_derived<T>::value;
+
+//////////////////////////////////////////////////////////////////////////////
+
 // Check if all types inside a tuple are trivially copyable
 template <typename T, typename = void>
-struct is_tuple_of_pointers : std::false_type {};  // Default case: false
+struct is_tuple_of_fe_expr_pointers : std::false_type {
+};  // Default case: false
 
 // Specialization for std::tuple
 template <typename... Args>
-struct is_tuple_of_pointers<
+struct is_tuple_of_fe_expr_pointers<
     std::tuple<Args...>,
-    std::enable_if_t<(std::conjunction_v<std::is_pointer<Args>...>)>>
+    std::enable_if_t<
+        (std::conjunction_v<std::is_pointer<Args>...>) &&
+        (std::conjunction_v<
+            is_fe_expression_derived<std::remove_pointer_t<Args>>...>)>>
     : std::true_type {};
 
 template <typename T>
-inline constexpr bool is_tuple_of_pointers_v = is_tuple_of_pointers<T>::value;
+inline constexpr bool is_tuple_of_fe_expr_pointers_v =
+    is_tuple_of_fe_expr_pointers<T>::value;
 
 }  // namespace internal
 
@@ -70,10 +101,10 @@ template <
     typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorBase {
   static_assert(
-      internal::is_tuple_of_pointers_v<FeExpressionTuple>,
+      internal::is_tuple_of_fe_expr_pointers_v<FeExpressionTuple>,
       "fe_expression must be a tuple of pointer to FeExpression");
   static_assert(
-      internal::is_tuple_of_pointers_v<FeExpressionFaceTuple>,
+      internal::is_tuple_of_fe_expr_pointers_v<FeExpressionFaceTuple>,
       "fe_expression_face must be a tuple of pointer to FeExpression");
 
  public:

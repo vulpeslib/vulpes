@@ -139,7 +139,7 @@ Tetrahedralization::Tetrahedralization(
   // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast)
   m_in.pointlist = const_cast<float_t*>(cell.vtxs().data());
   // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
-  m_in.numberoffacets = cell.nfaces();
+  m_in.numberoffacets = static_cast<int32_t>(cell.nfaces());
   tetgen::tetgenio::polygon* polygon_buffer = nullptr;
   // if we have few points, avoid dynamic allocation and use static buffer
   if (m_in.numberoffacets < s_static_buffer_size) {
@@ -162,7 +162,9 @@ Tetrahedralization::Tetrahedralization(
     tetgen::tetgenio::polygon* p = &f->polygonlist[0];
     p->numberofvertices = cell.faces()[i].size();
     // by tetgen manual, this should be const
+    // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast)
     p->vertexlist = const_cast<int*>(cell.faces()[i].data());
+    // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   }
 
   // set options
@@ -191,10 +193,10 @@ Tetrahedralization::Tetrahedralization(
 void Tetrahedralization::reconstructBoundaries() {
   // map the points in m_out to the points in m_in
   std::vector<int32_t> outptsid_to_inptsid(m_out.numberofpoints, 0);
-  for (std::size_t out_id = 0; out_id < outptsid_to_inptsid.size(); ++out_id) {
+  for (int32_t out_id = 0; out_id < m_out.numberofpoints; ++out_id) {
     // search among the inpts with good linear heuristic
-    for (std::size_t j = out_id; j < m_in.numberofpoints + out_id; ++j) {
-      const auto in_id = j % m_in.numberofpoints;
+    for (int32_t j = out_id; j < m_in.numberofpoints + out_id; ++j) {
+      const int32_t in_id = j % m_in.numberofpoints;
       const Eigen::Map<const PointType> outpt(m_out.pointlist + 3 * out_id, 3);
       const Eigen::Map<const PointType> inpt(m_in.pointlist + 3 * in_id, 3);
       // if close enoough they are the same point
@@ -217,7 +219,7 @@ void Tetrahedralization::reconstructBoundaries() {
   std::vector<int32_t> face_hashmap(m_cell.faces().size(), 0);
   for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
        ++triface_id) {
-    for (std::size_t d = 0; d < dim; ++d) {
+    for (int32_t d = 0; d < dim; ++d) {
       const auto pt_id =
           outptsid_to_inptsid[m_out.trifacelist[3 * triface_id + d]];
       for (const auto& face_id : m_cell.getVtxToFace()[pt_id]) {
@@ -235,11 +237,13 @@ void Tetrahedralization::reconstructBoundaries() {
   // that is the list of triangles on each face, defined by the tetrahedras
   m_num_subfaces_per_face.resize(m_cell.faces().size());
   m_faces_subsimplexes.resize(3, m_out.numberoftrifaces);
-  std::size_t subsimplex_id = 0;
-  for (std::size_t face_id = 0; face_id < m_cell.faces().size(); ++face_id) {
-    m_num_subfaces_per_face[face_id] = face_to_triface[face_id].size();
+  int32_t subsimplex_id = 0;
+  const int32_t n_faces = m_cell.faces().size();
+  for (int32_t face_id = 0; face_id < n_faces; ++face_id) {
+    m_num_subfaces_per_face[face_id] =
+        static_cast<int32_t>(face_to_triface[face_id].size());
     for (std::size_t j = 0; j < face_to_triface[face_id].size(); ++j) {
-      for (std::size_t d = 0; d < dim; ++d) {
+      for (int32_t d = 0; d < dim; ++d) {
         m_faces_subsimplexes(d, subsimplex_id) = outptsid_to_inptsid
             [m_out.trifacelist[3 * face_to_triface[face_id][j] + d]];
       }

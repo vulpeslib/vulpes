@@ -172,12 +172,10 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
     // make a copy that can be modified to partial sort
     auto face_vtxs = cells_face_vtxs[cell_id];
     size_t count = 0;
-    size_t next_face_size_idx = 0;
     size_t face_size = -1;
     while (count < face_vtxs.size()) {
       //
       face_size = face_vtxs[count];
-      next_face_size_idx += face_size + 1;
       count++;
       //
       assert(count + face_size <= face_vtxs.size());
@@ -312,7 +310,7 @@ void Mesh3D<FloatType, IndexType>::outputVTU(
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool check_vtxs_unique = true) {
+    const std::string& filename, bool /*check_vtxs_unique = true*/) {
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());

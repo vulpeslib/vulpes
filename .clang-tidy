@@ -7,6 +7,7 @@ InheritParentConfig: true
 Checks: '
 bugprone-*,
 -bugprone-easily-swappable-parameters,
+-bugprone-implicit-widening-of-multiplication-result,
 clang-diagnostic-missing-prototypes,
 cppcoreguidelines-*,
 -cppcoreguidelines-avoid-c-arrays,

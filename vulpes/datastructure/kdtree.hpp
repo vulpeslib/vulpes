@@ -80,15 +80,17 @@ class KDTree {
    * @param data A vector of k-dimensional data points.
    */
   explicit KDTree(const std::vector<std::array<double, Dim>>& data)
-      : m_indices(data.size()), m_raw_data(nullptr), m_raw_data_size(0) {
+      : m_indices(data.size()), m_raw_data_size(data.size() * Dim) {
     std::iota(m_indices.begin(), m_indices.end(), 0);
     for (const auto& pt : data) {
       for (double v : pt) {
         m_data.push_back(v);
       }
     }
+    // during the pushback the pointer changes, we cannot initialize it before
+    // NOLINTBEGIN(cppcoreguidelines-prefer-member-initializer)
     m_raw_data = m_data.data();
-    m_raw_data_size = m_data.size();
+    // NOLINTEND(cppcoreguidelines-prefer-member-initializer)
   }
 
   /**
@@ -448,7 +450,7 @@ class KDTree {
   // Pointer to raw data array (external or internal).
   const double* m_raw_data = nullptr;
   // The size of the raw data array (number of doubles).
-  int64_t m_raw_data_size;
+  int64_t m_raw_data_size = 0;
 
   // Maximum values in each dimension.
   std::array<double, Dim> m_maxs;

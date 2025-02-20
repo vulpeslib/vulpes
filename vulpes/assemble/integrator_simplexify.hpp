@@ -100,20 +100,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
     const uint32_t n_dof_loc = fe_space.getBasis().size();
 
-    bool need_neigh = this->m_update_flags & fe::UpdateNeighborValues;
+    const bool need_neigh =
+        this->m_update_flags_face & fe::UpdateNeighborValues;
     if (need_neigh) {
       m_fe_values.createNeighValues();
     }
 
     // TODO: cache cell
-    auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id, true};
+    const bool need_normal =
+        (this->m_update_flags | this->m_update_flags_face) & fe::UpdateNormals;
+    auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id, need_normal};
     const geometry::CartesianMapping<double, dim> mapping(cell.bbox());
 
     // map cell to [-1, 1]^n
     for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
       mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
-    geometry::Simplexify<dim> simplexification(cell);
+    geometry::Simplexify<dim> simplexification(cell, need_neigh);
     const auto& simplex = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // for each simplex

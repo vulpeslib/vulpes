@@ -83,11 +83,7 @@ Eigen::VectorXd computeWarp(Eigen::Index N, const Eigen::VectorXd& rout) {
     Pmat.row(i) = evalLegendre(rout, i);
   }
 
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
   Eigen::MatrixXd Lmat = Veq.transpose().partialPivLu().solve(Pmat);
-#pragma GCC diagnostic pop
-
   Eigen::VectorXd warp = Lmat.transpose() * (LGLr - req);
   Eigen::VectorXd zerof = (rout.array().abs() < 1.0 - 1e-10).cast<double>();
   Eigen::VectorXd sf = 1.0 - (zerof.array() * rout.array()).square();
@@ -139,8 +135,8 @@ std::pair<Eigen::VectorXd, Eigen::VectorXd> nodes2D(Eigen::Index N) {
 
   for (Eigen::Index n = 0; n <= N; ++n) {
     for (Eigen::Index m = 0; m <= N - n; ++m) {
-      L1(idx) = static_cast<double>(n) / N;
-      L3(idx) = static_cast<double>(m) / N;
+      L1(idx) = static_cast<double>(n) / static_cast<double>(N);
+      L3(idx) = static_cast<double>(m) / static_cast<double>(N);
       idx++;
     }
   }

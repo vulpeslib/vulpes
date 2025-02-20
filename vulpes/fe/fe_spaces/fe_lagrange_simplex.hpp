@@ -95,14 +95,15 @@ struct WarpAndBlendNodesPolicy {
     // thus, we take them as our ground truth even if (potentially) a better
     // basis with smaller Lebesque constant could be found (by optimizing alpha)
     std::vector<Point<real_t, Dim>> nodes;
+    const Eigen::Index order = static_cast<Eigen::Index>(n_pts - 1);
     if constexpr (Dim == 1) {
       const auto qrule_gl = qrule::gmpGaussLobattoQuadrature(n_pts, 256);
       for (std::size_t i = 0; i < n_pts; ++i) {
         nodes.emplace_back(qrule_gl.nodes[n_pts - i - 1].point[0]);
       }
     } else if constexpr (Dim == 2) {
-      const auto nodes_d = xy2rs(nodes2D(n_pts - 1));
-      for (int64_t i = 0; i < nodes_d.cols(); ++i) {
+      const auto nodes_d = xy2rs(nodes2D(order));
+      for (Eigen::Index i = 0; i < nodes_d.cols(); ++i) {
         real_t x = nodes_d(0, i);
         real_t y = nodes_d(1, i);
         // clip to border
@@ -119,8 +120,8 @@ struct WarpAndBlendNodesPolicy {
         nodes.push_back(Point<real_t, Dim>{x, y});
       }
     } else if constexpr (Dim == 3) {
-      const auto nodes_d = xyz2rst(nodes3D(n_pts - 1));
-      for (int64_t i = 0; i < nodes_d.cols(); ++i) {
+      const auto nodes_d = xyz2rst(nodes3D(order));
+      for (Eigen::Index i = 0; i < nodes_d.cols(); ++i) {
         // clip to border
         const Point<real_t, Dim> node = nodes_d.col(i).template cast<real_t>();
         Point<real_t, Dim> clipped_node = node.unaryExpr(

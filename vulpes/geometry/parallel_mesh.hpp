@@ -33,6 +33,7 @@
 #include <boost/unordered/unordered_flat_map.hpp>
 #include <boost/unordered/unordered_flat_set.hpp>
 
+#include "vulpes/dofs/numbering.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/vvutils.hpp"
 
@@ -199,7 +200,7 @@ class ParallelMesh : public Mesh {
   /**
    * @brief number of edge cuts ParMetis makes
    */
-  ::idx_t m_edgecut;
+  ::idx_t m_edgecut = -1;
 
   /**
    * @brief global mesh patitioning, only rank 0 knows it
@@ -261,7 +262,7 @@ std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
   } else {
     mpi::recv(xadj, 0);
     adjncy.resize(mpi::recv<std::size_t>(0));
-    mpi::recv(adjncy.data(), adjncy.size(), 0);
+    mpi::recv(adjncy.data(), static_cast<int32_t>(adjncy.size()), 0);
   }
   mpi::bcast(vtxdist, 0);
 
@@ -275,7 +276,7 @@ std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
   idx_t options[3] = {1, 0, random_seed};
   std::vector<real_t> tpwgts(nparts);
   for (int i = 0; i < size; ++i) {
-    tpwgts[i] = 1. / nparts;
+    tpwgts[i] = 1. / static_cast<double>(nparts);
   }
 
   // result buffer

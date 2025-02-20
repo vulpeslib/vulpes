@@ -261,7 +261,7 @@ inline std::vector<std::array<double, 3>> readpts(const std::string& filename) {
     }
 
     if (readingPoints) {
-      std::array<double, 3> point;
+      std::array<double, 3> point = {};
       while (iss >> point[0] >> point[1] >> point[2]) {
         points.push_back(point);
       }
@@ -340,8 +340,8 @@ Mesh2D<FloatType, IndexType> read(
   const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
-    const int n_points = cell->GetNumberOfPoints();
-    for (int j = 0; j < n_points; ++j) {
+    const int32_t n_points = static_cast<int32_t>(cell->GetNumberOfPoints());
+    for (int32_t j = 0; j < n_points; ++j) {
       mesh_cells.getRow(i).push_back(cell->GetPointId(j));
     }
   }

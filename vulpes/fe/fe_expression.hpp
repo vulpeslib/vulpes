@@ -328,7 +328,7 @@ class FeExpressionFunctionWrapper
   constexpr FeExpressionFunctionWrapper(
       const std::function<double(const Eigen::Vector<double, Dim>&)>& func,
       std::size_t order = 0)
-      : m_func(func), m_order(0) {};
+      : m_func(func) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
       delete;
@@ -405,7 +405,7 @@ class FeExpressionIdTable
 
   constexpr FeExpressionIdTable(
       const std::function<double(std::size_t id)>& func, std::size_t order = 0)
-      : m_func(func), m_order(0) {};
+      : m_func(func) {};
   FeExpressionIdTable(const FeExpressionIdTable&) = delete;
   FeExpressionIdTable& operator=(const FeExpressionIdTable&) = delete;
   FeExpressionIdTable(FeExpressionIdTable&&) = delete;
