@@ -1,0 +1,40 @@
+name: 'Run tests'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish-docs:
+    runs-on: ubuntu-latest
+    container: 
+      image: ghcr.io/vulpeslib/devcontainer:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: 'Build and run tests'
+        run: ./test/run_tests.sh $PWD --memcheck --coverage --build=Debug
+
+      - name: 'Configure Git'
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: 'Publish coverage report'
+        run: |
+          git clone https://${{ secrets.PAT_MATTEO_CALDANA_READWRITE_REPORTS }}@github.com/vulpeslib/reports
+          cd reports && git rm -r * && cp -r ../build/test_coverage/* . && git add . && git commit -m "Update reports" && git push

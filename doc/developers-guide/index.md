@@ -1,10 +1,12 @@
 # Developers Setup
 
-1. Install Docker
-2. Install VS Code
-3. Install the "Docker" and "Remote Container" extension
-4. Should be promped to enter the `.devcontaier` when opening the `vulpes` folder
+1. Install Docker Desktop [link](https://docs.docker.com/desktop/) and follow the instruction for your OS. To check that the installation is working try to run `sudo docker run hello-world`
+2. Manage Docker as a non-root user [link](https://docs.docker.com/engine/install/linux-postinstall/)
+3. Install VS Code [link](https://code.visualstudio.com/)
+4. Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
+5. Should be promped to enter the `.devcontaier` when opening the `vulpes` folder
 
+Every time you install a kernel update you may need to restart your pc to use this setup.
 
 # Workflows
 We employ GitHub workflows to check code quality and automate tasks.

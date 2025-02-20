@@ -1,4 +1,22 @@
-# TODO: add copyright
+# ----------------------------------------------------------------------
+#
+# Copyright (C) 2024 - 2025 by the vulpes authors. This file is part of Vulpes.
+#
+# Vulpes is free software; you can redistribute it and/or modify it under the
+# terms of the GNU General Public License as published by the Free Software
+# Foundation, either version 3 of the License, or (at your option) any later
+# version.
+#
+# Vulpes is distributed in the hope that it will be useful, but WITHOUT ANY
+# WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+# A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License along with
+# Vulpes. If not, see <http://www.gnu.org/licenses/>.
+#
+# ----------------------------------------------------------------------
+
+# Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
 
@@ -11,22 +29,150 @@ string(REGEX MATCH "([0-9]+\\.[0-9]+\\.[0-9]+)" VERSION_MATCH
 project(
   vulpes
   VERSION ${VERSION_MATCH}
-  DESCRIPTION "Virtual and Polytopal Elements Method Library"
+  DESCRIPTION "Virtual and Discontinuous Polytopal Elements Method Library"
   HOMEPAGE_URL "https://github.com/vulpeslib/vulpes"
   LANGUAGES CXX)
 
+# Specify the directory where CMake should look for custom modules
+set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
+
+# Set standards and flags
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# the most basic library
-add_library(${CMAKE_PROJECT_NAME} SHARED vulpes/quadrature/gauss.hpp)
-target_include_directories(${CMAKE_PROJECT_NAME} PUBLIC vulpes)
-set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
+enable_language(C)
 
-# TODO: add compile flags for Release/Debug
-set(CMAKE_CXX_FLAGS -Wall -Wextra -Wpedantic)
+if(CMAKE_BUILD_TYPE STREQUAL "")
+  message("CMAKE_BUILD_TYPE Not specified, defaulting to Debug")
+  set(CMAKE_BUILD_TYPE "Debug")
+endif()
+message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
+
+# Find the GMP library
+find_package(GMP REQUIRED)
+# Find the MPI library
+find_package(MPI REQUIRED)
+# Find ParMETIS
+find_package(ParMETIS)
+if(NOT ${ParMETIS_FOUND})
+  message(FATAL_ERROR "ParMETIS_FOUND is ${ParMETIS_FOUND}")
+endif()
+# Find PETSc
+find_package(PETSc)
+if(NOT ${PETSC_FOUND})
+  message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
+endif()
+
+# Recusively add files in "vulpes"
+file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
+file(GLOB_RECURSE VULPES_HEADERS "${CMAKE_SOURCE_DIR}/vulpes/*.hpp")
+
+# Add voro++ as source
+file(GLOB_RECURSE VORO3D_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/*.cc")
+file(GLOB_RECURSE VORO3D_HEADERS
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/*.hh")
+file(GLOB_RECURSE VORO2D_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/*.cc")
+file(GLOB_RECURSE VORO2D_HEADERS
+     "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/*.hh")
+
+list(APPEND VULPES_SOURCES ${VORO3D_SOURCES})
+list(APPEND VULPES_SOURCES ${VORO2D_SOURCES})
+list(APPEND VULPES_HEADERS ${VORO3D_HEADERS})
+list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
+
+set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
+                      "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
+
+# Add triangle as source
+list(APPEND VULPES_SOURCES
+     "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp")
+list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.h")
+set(TRIANGLE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/")
+add_compile_options(-DTRILIBRARY -DANSI_DECLARATORS)
+
+# Add TetGen as source
+list(APPEND VULPES_SOURCES "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx")
+list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.h")
+set(TETGEN_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/")
+add_compile_options(-DTETLIBRARY)
+
+# include Eigen
+add_subdirectory(thirdparty/eigen)
+
+# find VTK
+find_package(
+  VTK REQUIRED
+  COMPONENTS CommonCore
+             CommonDataModel
+             CommonExecutionModel
+             CommonMath
+             CommonMisc
+             CommonTransforms
+             IOCore
+             IOGeometry
+             IOLegacy
+             IOParallel
+             IOParallelXML
+             IOXML
+             ParallelCore
+             ParallelMPI
+             mpi
+             octree)
+
+# Find Boost
+if(POLICY CMP0167)
+  cmake_policy(SET CMP0167 NEW)
+endif()
+find_package(Boost 1.83.0)
+
+# Set the Vulpes library sources
+add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
+target_include_directories(
+  ${CMAKE_PROJECT_NAME}
+  PUBLIC ${CMAKE_SOURCE_DIR}
+         ${VORO_INCLUDE_DIRS}
+         ${GMP_INCLUDE_DIRS}
+         ${VTK_INCLUDE_DIRS}
+         ${TRIANGLE_INCLUDE_DIRS}
+         ${TETGEN_INCLUDE_DIRS}
+         ${PETSC_INCLUDES}
+         ${ParMETIS_INCLUDE_DIRS}
+         ${Boost_INCLUDE_DIRS})
+set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
+target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
+                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
+
+# Update compile flags
+add_compile_options(-Wall -Wextra -Wpedantic)
+
+# check options
+if(DEFINED Coverage AND Coverage)
+  message("-- Adding coverage flags")
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs
+                                                       -ftest-coverage)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage)
+endif()
+if(DEFINED Asan AND Asan)
+  message("-- Adding Asan memory check")
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
+endif()
+if(DEFINED Native AND Native)
+  message("-- Adding aggressive optimization")
+  add_compile_options(-march=native -DNDEBUG -ffast-math -funroll-all-loops)
+endif()
+if(DEFINED WError AND WError)
+  message("-- Adding Warnings as Errors")
+  add_compile_options(-Werror)
+endif()
+
+# update default options
 if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  set(CMAKE_CXX_FLAGS --coverage)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
+  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -g)
 endif()
 
 # add GTest
@@ -34,11 +180,96 @@ add_subdirectory(thirdparty/googletest)
 enable_testing()
 include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 
-# discover tests
+# discover serial tests
 set(CMAKE_TESTS_TARGET vulpes_tests)
-add_executable(${CMAKE_TESTS_TARGET} test/quadrature/test_gauss.cpp)
-target_include_directories(${CMAKE_TESTS_TARGET} PUBLIC ${CMAKE_SOURCE_DIR})
-target_link_libraries(${CMAKE_TESTS_TARGET} gtest gtest_main
-                      ${CMAKE_PROJECT_NAME})
+file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/serial/*.cpp")
+add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+  target_compile_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
+  target_link_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
+endif()
+target_include_directories(
+  ${CMAKE_TESTS_TARGET}
+  PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
+         ${PETSC_INCLUDES} ${ParMETIS_INCLUDE_DIRS} ${Boost_INCLUDE_DIRS})
+target_link_libraries(
+  ${CMAKE_TESTS_TARGET}
+  gtest
+  gtest_main
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  ${PETSC_LIBRARIES}
+  ${ParMETIS_LIBRARIES}
+  -lboost_serialization)
 include(GoogleTest)
 gtest_discover_tests(${CMAKE_TESTS_TARGET})
+
+# discover parallel tests
+set(CMAKE_TESTS_TARGET_MPI vulpes_mpi_tests)
+file(GLOB_RECURSE VULPES_TEST_SOURCES_MPI
+     "${CMAKE_SOURCE_DIR}/test/parallel/*.cpp")
+add_executable(${CMAKE_TESTS_TARGET_MPI} ${VULPES_TEST_SOURCES_MPI})
+
+target_include_directories(
+  ${CMAKE_TESTS_TARGET_MPI}
+  PUBLIC ${CMAKE_SOURCE_DIR}
+         ${GMP_INCLUDE_DIRS}
+         ${VTK_INCLUDE_DIRS}
+         ${GTEST_INCLUDE_DIRS}
+         ${PETSC_INCLUDES}
+         ${ParMETIS_INCLUDE_DIRS}
+         ${Boost_INCLUDE_DIRS})
+target_link_libraries(
+  ${CMAKE_TESTS_TARGET_MPI}
+  ${GTEST_LIBRARIES}
+  gtest
+  gtest_main
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  MPI::MPI_CXX
+  ${ParMETIS_LIBRARIES}
+  ${PETSC_LIBRARIES}
+  -lboost_serialization)
+
+if(MPI_COMPILE_FLAGS)
+  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
+                        PROPERTIES COMPILE_FLAGS "${MPI_COMPILE_FLAGS}")
+endif()
+if(MPI_LINK_FLAGS)
+  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
+                        PROPERTIES LINK_FLAGS "${MPI_LINK_FLAGS}")
+endif()
+
+# add examples
+set(EXAMPLES_SOURCE_DIR "examples")
+file(GLOB EXAMPLES_SOURCE "${EXAMPLES_SOURCE_DIR}/*.cpp")
+foreach(EXAMPLE_SOURCE_FILE ${EXAMPLES_SOURCE})
+  get_filename_component(EXE_NAME ${EXAMPLE_SOURCE_FILE} NAME_WE)
+  add_executable(${EXE_NAME} ${EXAMPLE_SOURCE_FILE})
+  target_include_directories(
+    ${EXE_NAME}
+    PUBLIC ${CMAKE_SOURCE_DIR}
+           ${GMP_INCLUDE_DIRS}
+           ${VTK_INCLUDE_DIRS}
+           ${GTEST_INCLUDE_DIRS}
+           ${PETSC_INCLUDES}
+           ${ParMETIS_INCLUDE_DIRS}
+           ${Boost_INCLUDE_DIRS})
+  target_link_libraries(
+    ${EXE_NAME}
+    ${GTEST_LIBRARIES}
+    gtest
+    gtest_main
+    ${CMAKE_PROJECT_NAME}
+    Eigen3::Eigen
+    ${GMP_LIBRARIES}
+    ${VTK_LIBRARIES}
+    MPI::MPI_CXX
+    ${ParMETIS_LIBRARIES}
+    ${PETSC_LIBRARIES}
+    -lboost_serialization)
+endforeach()

@@ -1,0 +1,124 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
+#define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
+
+#include <vector>
+
+#include "vulpes/fe/fe_space.hpp"
+#include "vulpes/geometry/mapping.hpp"
+#include "vulpes/polynomials/polynomial1d.hpp"
+#include "vulpes/polynomials/sparse_polynomial.hpp"
+
+namespace vulpes {
+namespace fe {
+
+template <std::size_t Dim, typename DofPolicy>
+class FeSpaceModalQ : public FeSpaceBase<
+                          Dim,
+                          internal::real_t,
+                          DofPolicy,
+                          FeSpaceModalQ<Dim, DofPolicy>> {
+ public:
+  using Polynomial =
+      polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
+  using PolynomialFast =
+      polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
+  explicit FeSpaceModalQ(std::size_t order)
+      : FeSpaceBase<
+            Dim,
+            internal::real_t,
+            DofPolicy,
+            FeSpaceModalQ<Dim, DofPolicy>>(order) {
+    using Polynomial1D = polynomial::Polynomial<internal::real_t>;
+
+    const auto n_basis_func = vmath::binomial(order + Dim, Dim);
+    assert(
+        (Dim == 1 && n_basis_func == (order + 1)) ||
+        (Dim == 2 && n_basis_func == (order + 1) * (order + 2) / 2) ||
+        (Dim == 3 &&
+         n_basis_func == (order + 1) * (order + 2) * (order + 3) / 6));
+
+    const auto legendre_q =
+        polynomial::buildLegendrePolynomials<mpq_class>(order);
+    // pass from exact representation to approximate one
+    std::vector<Polynomial1D> legendre(legendre_q.size());
+    std::transform(
+        legendre_q.begin(), legendre_q.end(), legendre.begin(),
+        [](const auto& p) { return p.template to<internal::real_t>(); });
+
+    // loop on each element of the cartesian product of 1D polynomials
+    // such that the sum of the 1D degrees is smaller than size
+    for (std::size_t i = 0; i < n_basis_func; ++i) {
+      const std::array<std::size_t, Dim> cart_idx =
+          monomial::getMonomial<Dim, std::size_t>(i);
+      std::array<const Polynomial1D*, Dim> comps_1d;
+      // `1.0 / vmath::pow(2.0, Dim)` has exact double representation
+      internal::real_t normalization = 1.0 / vmath::pow(2.0, Dim);
+      for (std::size_t d = 0; d < Dim; ++d) {
+        comps_1d[d] = &legendre[cart_idx[d]];
+        normalization *= internal::real_t(2 * cart_idx[d] + 1);
+      }
+      // add the cartesian product of elements indicated by
+      // the cartesian index `cart_idx`
+      m_polys.emplace_back(comps_1d);
+      m_polys.back() *= internal::real_t(::sqrt(normalization));
+    }
+
+    for (const auto& p : m_polys) {
+      m_polys_fast.push_back(p.template to<double>());
+    }
+  }
+
+  // constraint on cell shape (simplex, tensor, general)
+  inline static constexpr FeType elemType() {  //
+    return FeType::Poly;
+  };
+
+  // is defined on something that has [0, 1]^n bbox?
+  static constexpr bool needTrasformation() { return true; };
+
+  // transform a point in [0, 1]^n to the needed space
+  inline static constexpr const auto& getMapping() {  //
+    return s_mapping;
+  };
+
+  const auto& getBasis() const { return m_polys; }
+  const auto& getBasisFast() const { return m_polys_fast; }
+
+ protected:
+  std::vector<Polynomial> m_polys;
+  std::vector<PolynomialFast> m_polys_fast;
+  inline static const Point<internal::real_t, Dim> s_one =
+      Point<internal::real_t, Dim>::Ones(Dim);
+  inline static const geometry::CartesianMapping<internal::real_t, Dim>
+      s_mapping{2.0 * s_one, -s_one};
+};
+
+template <std::size_t Dim>
+using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDQ<Dim>>;
+
+}  // namespace fe
+}  // namespace vulpes
+
+#endif  // VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_

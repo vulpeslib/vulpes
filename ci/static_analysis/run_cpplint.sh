@@ -1,0 +1,32 @@
+#!/bin/bash
+## ---------------------------------------------------------------------
+## Copyright (C) 2024 - 2025 by the vulpes authors.
+##
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes.  If not, see <http://www.gnu.org/licenses/>.
+## ---------------------------------------------------------------------
+
+## Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+# usage: ./run_cpplint.sh <vulpes home dir> <vulpes build dir>
+
+basedir="$1"
+builddir="$2"
+
+python3 $basedir/thirdparty/cpplint/cpplint.py \
+    --verbose=0 \
+    --filter=-whitespace/indent_namespace,-readability/todo,-runtime/references,-readability/braces,-build/include_order,-readability/nolint,-runtime/arrays \
+    --repository=$basedir --recursive --exclude=$basedir/thirdparty --exclude=$basedir/wip \
+    --exclude=$builddir $basedir
