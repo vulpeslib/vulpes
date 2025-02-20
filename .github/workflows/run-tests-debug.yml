@@ -1,4 +1,4 @@
-name: 'Run tests'
+name: 'Run tests debug mode'
 
 on:
   push:
@@ -27,7 +27,7 @@ jobs:
           submodules: 'true'
 
       - name: 'Build and run tests'
-        run: ./test/run_tests.sh $PWD --memcheck --coverage --build=Debug
+        run: ./test/run_tests.sh $PWD --coverage --build=Debug
 
       - name: 'Configure Git'
         run: |
