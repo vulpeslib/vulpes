@@ -99,3 +99,12 @@ find_cmd="${find_cmd} \\) -exec ${basedir}/ci/format_checks/fix_file.sh {} \;"
 echo "Running the following command:"
 echo $find_cmd
 eval $find_cmd
+
+cd "$basedir"
+if git diff --quiet && git diff --cached --quiet; then
+    echo "No changes detected."
+    exit 0
+else
+    echo "Changes detected."
+    exit 1
+fi

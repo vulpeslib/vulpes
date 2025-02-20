@@ -29,8 +29,8 @@
 #include <Eigen/Dense>
 
 #include "vulpes/fe/fe_space.hpp"
-#include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/polynomials/ndpolynomial.hpp"
 
 namespace vulpes {
 namespace fe {

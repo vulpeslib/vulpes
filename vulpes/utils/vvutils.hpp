@@ -24,9 +24,9 @@
 #define VULPES_UTILS_VVUTILS_HPP_
 
 #include <algorithm>
+#include <iterator>
 #include <ostream>
 #include <vector>
-#include <iterator>
 
 namespace vulpes {
 template <typename T>

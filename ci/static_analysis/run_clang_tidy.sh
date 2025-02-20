@@ -26,7 +26,7 @@ basedir="$1"
 builddir="$2"
 
 # List of files to exclude
-excluded_files=("file1.cpp" "file2.hpp")  # Add filenames to exclude
+excluded_files=("file1.cpp" "file2.hpp") # Add filenames to exclude
 
 cpp_files=($(find "$basedir/vulpes" "$basedir/test" "$basedir/examples" -type f \( -name "*.hpp" -o -name "*.cpp" \)))
 
@@ -45,7 +45,7 @@ for file in "${cpp_files[@]}"; do
     fi
 
     echo "Checking $filename ($((processed + 1))/$total_files)"
-    
+
     "$basedir/ci/static_analysis/run_clang_tidy_file.sh" "$file" "$basedir" "$builddir"
     if [ $? -ne 0 ]; then
         all_successful=false

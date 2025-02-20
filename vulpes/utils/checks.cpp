@@ -32,7 +32,7 @@ namespace vulpes {
 namespace vutils {
 namespace internal {
 static void checks() {
-  static_assert(std::is_same_v < int, int32_t>);
+  static_assert(std::is_same_v<int, int32_t>);
 }
 }  // namespace internal
 }  // namespace vutils

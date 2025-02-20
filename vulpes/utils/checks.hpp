@@ -26,7 +26,7 @@
 namespace vulpes {
 namespace vutils {
 namespace internal {
-  static void checks();
+static void checks();
 }
 }  // namespace vutils
 }  // namespace vulpes
