@@ -108,6 +108,7 @@ class WeakFormIntegratorBase {
       "fe_expression_face must be a tuple of pointer to FeExpression");
 
  public:
+  using index_t = typename MeshType::index_t;
   static inline constexpr uint32_t s_n_expr =
       std::tuple_size<FeExpressionTuple>{};
   static inline constexpr uint32_t s_n_face_expr =
@@ -146,11 +147,12 @@ class WeakFormIntegratorBase {
     computeUpdateFlags();
   }
 
-  virtual void integrate(MeshType::index_t cell_id) = 0;
+  virtual void integrate(index_t cell_id) = 0;
 
   const auto& getIntegrals() const { return m_integrals; }
   const auto& getFaceIntegrals() const { return m_face_integrals; }
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
+  const auto& getCell() const { return m_cell; }
 
  protected:
   const MeshType& m_mesh;
@@ -163,6 +165,9 @@ class WeakFormIntegratorBase {
   Eigen::Tensor<double, 3> m_integrals;
   Eigen::Tensor<double, 3> m_face_integrals;
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
+
+  // cell
+  geometry::Cell<MeshType::self_dim, double, index_t> m_cell;
 };
 
 }  // namespace assemble

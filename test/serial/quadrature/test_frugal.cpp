@@ -87,14 +87,14 @@ TEST(QuadratureTest, FrugalQpts) {
   geometry::CartesianMapping<float_t, Dim> map(cell.bbox());
 
   const auto [vints_real, fints_real] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
+      integrateMonomialsQFree3D<true, false>(cell, Deg);
 
   for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
     map.transformInv_({&cell.vtxs()(0, i), Dim});
   }
 
   const auto [vints_ref, fints_ref] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
+      integrateMonomialsQFree3D<true, false>(cell, Deg);
   datastructure::SimplexDataView<Dim, true, float_t, index_t> vints_view(
       vints_ref.begin(), vints_ref.dim());
   auto qrule = computeFrugalQuadrature<float_t, index_t, Dim>(vints_view);

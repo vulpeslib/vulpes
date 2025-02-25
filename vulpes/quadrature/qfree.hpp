@@ -43,6 +43,15 @@
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
+
+// forward declaration
+namespace geometry {
+template <typename FloatType, typename IndexType>
+class Cell2D;
+template <typename FloatType, typename IndexType>
+class Cell3D;
+}
+
 namespace qfree {
 
 using geometry::Point;
@@ -104,8 +113,8 @@ template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<
     AreaIntegral2D<PPoly, FloatType, IndexType>,
     EdgeIntegral2D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree2D(
-    const geometry::Cell2D<FloatType>& cell, IndexType deg) {
+integrateMonomialsQFree2D(
+    const geometry::Cell2D<FloatType, IndexType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;
@@ -257,7 +266,7 @@ template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
 std::pair<
     VolumeIntegral3D<PPoly, FloatType, IndexType>,
     LowerIntegral3D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree3D(
+integrateMonomialsQFree3D(
     const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges().size();
   const IndexType n_faces = elem.nfaces();

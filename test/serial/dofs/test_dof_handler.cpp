@@ -56,7 +56,7 @@ using DofHandler3DTypes = ::testing::Types<
     fe::FeSpaceLagrangeCP<3>,
     // fe::FeSpaceLagrangeCQ<3>,
     fe::FeSpaceModalLegendreDQ<3>,
-    fe::FeSpaceScaledMonomialsVEM<3>>;
+    fe::FeSpaceVEM<3>>;
 
 TYPED_TEST_SUITE(DofHandler3DTypedTest, DofHandler3DTypes);
 

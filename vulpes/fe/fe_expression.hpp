@@ -38,15 +38,12 @@ class FeExpressionBase {
   static constexpr bool is_leaf = false;
   constexpr const auto& feSpace() const { return self().feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return self().evaluate(fe_values, i, j, q);
   }
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>& fe_values, std::size_t i,
+                              std::size_t j) const {
     return self().evaluatePoly(fe_values, i, j);
   }
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
@@ -84,11 +81,8 @@ class FeExpressionFunc
 
   constexpr const FeSpace& feSpace() const { return m_fe_space; }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     if constexpr (IsTest) {
       return fe_values.getShapeEval()(j, q);
     } else {
@@ -99,8 +93,8 @@ class FeExpressionFunc
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateValues; }
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>&, std::size_t i,
+                              std::size_t j) const {
     if constexpr (IsTest) {
       return m_fe_space.getBasis()[j];
     } else {
@@ -115,17 +109,11 @@ class FeExpressionFunc
   const FeSpace& m_fe_space;
 };
 
-template <typename DofPolicy, typename FeSpace>
-using TrialFunction = FeExpressionFunc<
-    FeSpace::dim,
-    FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
-    false>;
+template <typename FeSpace>
+using TrialFunction = FeExpressionFunc<FeSpace::dim, FeSpace, false>;
 
-template <typename DofPolicy, typename FeSpace>
-using TestFunction = FeExpressionFunc<
-    FeSpace::dim,
-    FeSpaceBase<FeSpace::dim, typename FeSpace::real_t, DofPolicy, FeSpace>,
-    true>;
+template <typename FeSpace>
+using TestFunction = FeExpressionFunc<FeSpace::dim, FeSpace, true>;
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -141,11 +129,8 @@ class FeExpressionGradFunc
 
   constexpr const auto& feSpace() const { return m_w.feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     if constexpr (IsTest) {
       return fe_values.getGradEval()(j, q);
     } else {
@@ -158,8 +143,8 @@ class FeExpressionGradFunc
     return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
   }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>&, std::size_t i,
+                              std::size_t j) const {
     // WARNING, TODO
     // we are not caching the gradient, however the polynomial expression
     // evaluation should be cached in a dictionary, thus, this overhead
@@ -191,9 +176,8 @@ FeExpressionGradFunc<Dim, FeSpace, IsTest> grad(
 
 template <std::size_t Dim, typename FeSpace, bool IsTest = false>
 class FeExpressionNeighborFunc
-    : public FeExpressionBase<
-          Dim,
-          FeExpressionNeighborFunc<Dim, FeSpace, IsTest>> {
+    : public FeExpressionBase<Dim,
+                              FeExpressionNeighborFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = false;
   using FeSpaceType = FeSpace;
@@ -204,11 +188,8 @@ class FeExpressionNeighborFunc
 
   constexpr const auto& feSpace() const { return m_w.feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     assert(&fe_values.neighValues());
     if constexpr (IsTest) {
       return fe_values.neighValues().getShapeEval()(j, q);
@@ -222,8 +203,8 @@ class FeExpressionNeighborFunc
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>&, std::size_t i,
+                              std::size_t j) const {
     // TODO
     return;
   }
@@ -259,19 +240,16 @@ class FeExpressionFaceNormal
   FeExpressionFaceNormal(FeExpressionFaceNormal&&) = delete;
   FeExpressionFaceNormal& operator=(FeExpressionFaceNormal&&) = delete;
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t,
-      std::size_t,
-      std::size_t) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t,
+                          std::size_t, std::size_t) const {
     return fe_values.getFaceNormal();
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateNormals; }
   constexpr std::size_t computeOrder() const { return 0; }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>& fe_values, std::size_t,
+                              std::size_t) const {
     return fe_values.getFaceNormal();
   }
 
@@ -279,8 +257,8 @@ class FeExpressionFaceNormal
   constexpr std::size_t nPolyComponents() const { return Dim; }
 };
 
-template <typename DofPolicy, typename FeSpace>
-const auto n(const TrialFunction<DofPolicy, FeSpace>&) {
+template <typename FeSpace>
+const auto n(const TrialFunction<FeSpace>&) {
   return FeExpressionFaceNormal<FeSpace::dim>();
 }
 
@@ -298,16 +276,16 @@ class FeExpressionConstant
   FeExpressionConstant(FeExpressionConstant&&) = delete;
   FeExpressionConstant& operator=(FeExpressionConstant&&) = delete;
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
+  decltype(auto) evaluate(const FeValues<Dim>&, std::size_t, std::size_t,
+                          std::size_t) const {
     return m_val;
   }
 
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateNothing; }
   constexpr std::size_t computeOrder() const { return 0; }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>&, std::size_t,
+                              std::size_t) const {
     return m_val;
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
@@ -336,11 +314,8 @@ class FeExpressionFunctionWrapper
   FeExpressionFunctionWrapper& operator=(FeExpressionFunctionWrapper&&) =
       delete;
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_func(fe_values.getQuadraturePoint(q));
   }
 
@@ -370,11 +345,8 @@ class FeExpressionPolynomial
   FeExpressionPolynomial(FeExpressionPolynomial&&) = delete;
   FeExpressionPolynomial& operator=(FeExpressionPolynomial&&) = delete;
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_func.evaluate(fe_values.getQuadraturePoint(q));
   }
 
@@ -384,8 +356,8 @@ class FeExpressionPolynomial
 
   constexpr std::size_t computeOrder() const { return m_func.order(); }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>&, std::size_t,
+                              std::size_t) const {
     return m_func;
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
@@ -411,11 +383,8 @@ class FeExpressionIdTable
   FeExpressionIdTable(FeExpressionIdTable&&) = delete;
   FeExpressionIdTable& operator=(FeExpressionIdTable&&) = delete;
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_func(fe_values.getObjectId());
   }
   constexpr UpdateFlags computeUpdateFlags() const { return UpdateId; }
@@ -440,11 +409,8 @@ class FeExpressionInner
   // TODO: handle case where different
   constexpr const auto& feSpace() const { return m_v.feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_u.evaluate(fe_values, i, j, q)
         .dot(m_v.evaluate(fe_values, i, j, q));
   }
@@ -456,19 +422,17 @@ class FeExpressionInner
     return m_u.computeOrder() + m_v.computeOrder();
   }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>& fe_values, std::size_t i,
+                              std::size_t j) const {
     using ArrayType = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
-    return ArrayType{
-        m_u.evaluatePoly(fe_values, i, j).array() *
-        m_v.evaluatePoly(fe_values, i, j).array()};
+    return ArrayType{m_u.evaluatePoly(fe_values, i, j).array() *
+                     m_v.evaluatePoly(fe_values, i, j).array()};
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     using ArrayType = std::decay_t<decltype(m_u.evaluatePolyCoef(mapping))>;
-    return ArrayType{
-        m_u.evaluatePolyCoef(mapping).array() *
-        m_v.evaluatePolyCoef(mapping).array()};
+    return ArrayType{m_u.evaluatePolyCoef(mapping).array() *
+                     m_v.evaluatePolyCoef(mapping).array()};
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -504,11 +468,8 @@ class FeExpressionProduct
   // TODO: handle case where different
   constexpr const auto& feSpace() const { return m_v.feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_u.evaluate(fe_values, i, j, q) * m_v.evaluate(fe_values, i, j, q);
   }
 
@@ -519,8 +480,8 @@ class FeExpressionProduct
     return m_u.computeOrder() + m_v.computeOrder();
   }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>& fe_values, std::size_t i,
+                              std::size_t j) const {
     return m_u.evaluatePoly(fe_values, i, j).array() *
            m_v.evaluatePoly(fe_values, i, j).array();
   }
@@ -563,11 +524,8 @@ class FeExpressionSum
   // TODO: handle case where different
   constexpr const auto& feSpace() const { return m_v.feSpace(); }
 
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
+  decltype(auto) evaluate(const FeValues<Dim>& fe_values, std::size_t i,
+                          std::size_t j, std::size_t q) const {
     return m_u.evaluate(fe_values, i, j, q) + m_v.evaluate(fe_values, i, j, q);
   }
 
@@ -578,18 +536,18 @@ class FeExpressionSum
     return std::max(m_u.computeOrder(), m_v.computeOrder());
   }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+  decltype(auto) evaluatePoly(const FeValues<Dim>& fe_values, std::size_t i,
+                              std::size_t j) const {
     using ArrayType =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j).grad())>;
-    return ArrayType{
-        m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j)};
+    return ArrayType{m_u.evaluatePoly(fe_values, i, j),
+                     m_v.evaluatePoly(fe_values, i, j)};
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     using ArrayType = std::decay_t<decltype(m_v.evaluatePoly({}, 0, 0).grad())>;
-    return ArrayType{
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping)};
+    return ArrayType{m_u.evaluatePolyCoef(mapping),
+                     m_v.evaluatePolyCoef(mapping)};
   }
 
   constexpr std::size_t nPolyComponents() const {

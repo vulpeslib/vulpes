@@ -1,0 +1,109 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
+#define VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
+
+#include <tuple>
+
+#include "vulpes/assemble/integrator_simplexify.hpp"
+
+namespace vulpes {
+namespace assemble {
+
+namespace internal {
+// Primary template
+template <typename T, typename U>
+struct concat_tuples;
+
+// Specialization for when both T and U are tuples
+template <typename... Ts, typename... Us>
+struct concat_tuples<std::tuple<Ts...>, std::tuple<Us...>> {
+  using type = std::tuple<Ts..., Us...>;
+};
+
+// Convenience alias
+template <typename T, typename U>
+using concat_tuples_t = typename concat_tuples<T, U>::type;
+}  // namespace internal
+
+template <
+    typename MeshType,
+    typename FeExpressionTuple,
+    typename FeExpressionFaceTuple = std::tuple<>>
+class WeakFormIntegratorVem {
+ public:
+  using FeExpressionTuple0 =
+      std::remove_pointer_t<std::tuple_element_t<0, FeExpressionTuple>>;
+  // WARNING: assuming all fe spaces are the same
+  using FeSpaceType = FeExpressionTuple0::FeSpaceType;
+  // injecting in the FeExpressionTuple the expression needed to compute
+  // local matrices that do not depend only on monomials (e.g. B, D for
+  // the laplacian)
+  using ExtraExpressionTupleType = FeSpaceType::ExtraExpressionTuple;
+  using FeExpressionTupleExtended =
+      internal::concat_tuples_t<FeExpressionTuple, ExtraExpressionTupleType>;
+
+  using WeakFormMonomialIntegrator = WeakFormIntegratorBase<
+      MeshType,
+      FeExpressionTupleExtended,
+      FeExpressionFaceTuple>;
+
+  static inline constexpr std::size_t dim = MeshType::self_dim;
+
+  WeakFormIntegratorVem(
+      const MeshType& mesh,
+      const dofs::DofHandler<MeshType>& dof_handler,
+      const FeExpressionTuple& fe_expression,
+      const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
+      : m_fe_expression(fe_expression),
+        m_fe_expression_face(fe_expression_face) {
+    using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
+        MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
+    const auto& fe_space = std::get<0>(fe_expression)->feSpace();
+    const auto extra_expr = fe_space.getExtraExpression();
+    m_moment_integrator = std::make_unique<WeakFormMonomialIntegratorConcrete>(
+        mesh, dof_handler, std::tuple_cat(fe_expression, extra_expr),
+        fe_expression_face);
+  }
+
+  void integrate(MeshType::index_t cell_id) {
+    m_moment_integrator->integrate(cell_id);
+    // compute the local matrices that are of the FeSpace (e.g. B, D for lapl)
+    const auto& fe_space = std::get<0>(m_fe_expression)->feSpace();
+    auto m_extra_matrices =
+        fe_space.template computeExtraMatrices<typename MeshType::index_t>(
+            m_moment_integrator->getCell(),
+            m_moment_integrator->getIntegrals());
+  }
+
+ protected:
+  std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;
+
+  FeExpressionTuple m_fe_expression;
+  FeExpressionFaceTuple m_fe_expression_face;
+};
+
+}  // namespace assemble
+}  // namespace vulpes
+
+#endif  // VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_

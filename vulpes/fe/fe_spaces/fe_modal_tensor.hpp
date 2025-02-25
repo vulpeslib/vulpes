@@ -95,12 +95,9 @@ class FeSpaceModalQ : public FeSpaceBase<
     return FeType::Poly;
   };
 
-  // is defined on something that has [0, 1]^n bbox?
-  static constexpr bool needTrasformation() { return true; };
-
-  // transform a point in [0, 1]^n to the needed space
-  inline static constexpr const auto& getMapping() {  //
-    return s_mapping;
+  template <typename CellType>
+  inline static constexpr auto getMapping(const CellType& cell) {
+    return geometry::CartesianMapping<double, Dim>{cell.bbox()};
   };
 
   const auto& getBasis() const { return m_polys; }
@@ -109,10 +106,6 @@ class FeSpaceModalQ : public FeSpaceBase<
  protected:
   std::vector<Polynomial> m_polys;
   std::vector<PolynomialFast> m_polys_fast;
-  inline static const Point<internal::real_t, Dim> s_one =
-      Point<internal::real_t, Dim>::Ones(Dim);
-  inline static const geometry::CartesianMapping<internal::real_t, Dim>
-      s_mapping{2.0 * s_one, -s_one};
 };
 
 template <std::size_t Dim>

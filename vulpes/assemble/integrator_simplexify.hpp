@@ -30,6 +30,8 @@
 
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
+#include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
+
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 
@@ -45,6 +47,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                                          FeExpressionTuple,
                                          FeExpressionFaceTuple> {
  public:
+  using index_t = typename MeshType::index_t;
   using WeakFormIntegratorBaseType = WeakFormIntegratorBase<
       MeshType,
       FeExpressionTuple,
@@ -93,11 +96,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     m_qrule_bndry_d.nodes.resize(m_qrule_bndry_d_ref->nodes.size());
   }
 
-  void integrate(MeshType::index_t cell_id) override {
+  void integrate(index_t cell_id) override {
     this->m_integrals.setZero();
     const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
     // WARNING: we assume all the expression we integrate have the same FeSpace
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
+    static_assert(std::is_same_v<std::decay_t<decltype(fe_space)>, fe::FeSpaceVEM<2>>);
     const uint32_t n_dof_loc = fe_space.getBasis().size();
 
     const bool need_neigh =
@@ -109,14 +113,18 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // TODO: cache cell
     const bool need_normal =
         (this->m_update_flags | this->m_update_flags_face) & fe::UpdateNormals;
-    auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id, need_normal};
-    const geometry::CartesianMapping<double, dim> mapping(cell.bbox());
+    geometry::CellInitOptionsType cell_options =
+        geometry::CellInitFaces | geometry::CellInitBBox |
+        (need_normal * geometry::CellInitNormals);
+    this->m_cell = geometry::Cell<dim, double, index_t>{
+        this->m_mesh, cell_id, cell_options};
+    const auto mapping = fe_space.getMapping(this->m_cell);
 
     // map cell to [-1, 1]^n
-    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&cell.vtxs()(0, i), dim});
+    for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
+      mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
     }
-    geometry::Simplexify<dim> simplexification(cell, need_neigh);
+    geometry::Simplexify<dim> simplexification(this->m_cell, need_neigh);
     const auto& simplex = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // for each simplex
@@ -166,7 +174,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       // loop on faces
       this->m_face_integrals.setZero();
       // TODO: resize only if needed
-      const auto nfaces = cell.nfaces();
+      const auto nfaces = this->m_cell.nfaces();
       const auto n_neigh = this->m_mesh.getDualMap()[cell_id].size();
       this->m_face_integrals_neigh.resize(
           n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
@@ -178,7 +186,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             &this->m_face_integrals(0, 0, 0), n_dof_loc, n_dof_loc,
             s_n_face_expr);
 
-        typename MeshType::index_t neigh_cell_id = -1;
+        index_t neigh_cell_id = -1;
         // find to which neighbor cell this face belongs to
         if (need_neigh) {
           // find global face id
@@ -216,10 +224,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           const Eigen::Vector<int32_t, dim> subsimplex =
               face_subsimplexes.col(k);
           Eigen::Vector<double, dim> traslation =
-              cell.vtxs().col(subsimplex[0]);
+              this->m_cell.vtxs().col(subsimplex[0]);
           Eigen::Matrix<double, dim, dim - 1> jacobian;
           for (std::size_t d = 0; d < dim - 1; ++d) {
-            jacobian.col(d) = cell.vtxs().col(subsimplex[d + 1]) - traslation;
+            jacobian.col(d) =
+                this->m_cell.vtxs().col(subsimplex[d + 1]) - traslation;
           }
           // map the q nodes to the simplex
           for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
@@ -235,7 +244,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           // update evaluations and mappings
           m_fe_values.evalOnReferenceFrame(
               fe_space.getBasisFast(), m_qrule_bndry_d);
-          const auto normal = cell.normals().col(face_id);
+          const auto normal = this->m_cell.normals().col(face_id);
           m_fe_values.setFaceNormal(normal.normalized());
           auto bnd_mapping = mapping;
           bnd_mapping.setJacobianDet(normal.norm());
@@ -243,20 +252,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
           if (need_neigh) {
             // compute bounding box neighbor
-            Eigen::Matrix<double, dim, 2> bbox_neigh;
-            bbox_neigh.col(0).setConstant(DBL_MAX);
-            bbox_neigh.col(1).setConstant(-DBL_MAX);
-            for (auto vtx_id : this->m_mesh.getCellToVtxMap()[neigh_cell_id]) {
-              for (std::size_t d = 0; d < dim; ++d) {
-                const double vd = this->m_mesh.getVertexes()[vtx_id][d];
-                bbox_neigh(d, 0) = std::min(bbox_neigh(d, 0), vd);
-                bbox_neigh(d, 1) = std::max(bbox_neigh(d, 1), vd);
-              }
-            }
+            geometry::Cell<dim, double, index_t> neigh_cell(
+                this->m_mesh, neigh_cell_id, geometry::CellInitBBox);
             // map reference quadrature nodes to the one in the bounding
             // box inverse bbox -> neigh bbox
-            const geometry::CartesianMapping<double, dim> neigh_mapping(
-                bbox_neigh);
+            const auto neigh_mapping = fe_space.getMapping(neigh_cell);
             const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
                 neigh_mapping.getJacobianInv().array() *
                 mapping.getJacobian().array();

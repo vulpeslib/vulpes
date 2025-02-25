@@ -226,6 +226,11 @@ class FeSpaceModalP : public FeSpaceBase<
 
   const auto& getBasis() const { return m_polys; }
 
+  template <typename CellType>
+  inline static constexpr auto getMapping(const CellType& cell) {
+    return 0;
+  };
+
  protected:
   std::vector<Polynomial> m_polys;
 };

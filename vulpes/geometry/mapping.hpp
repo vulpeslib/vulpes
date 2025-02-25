@@ -123,6 +123,17 @@ class SimplexMapping
     m_jacobian_det = lu_decomp.determinant();
   }
 
+  explicit constexpr SimplexMapping(
+      const Eigen::Matrix<FloatType, Dim, -1>& vtxs)
+      : m_translations(vtxs.col(0)),
+        m_homogeneous(vtxs.rightCols(Dim).colwise() - m_translations) {
+    assert(vtxs.cols() == Dim + 1);
+    Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(
+        m_homogeneous);
+    m_homogeneous_inv = lu_decomp.inverse();
+    m_jacobian_det = lu_decomp.determinant();
+  }
+
   constexpr Point<FloatType, Dim> transform(
       const Point<FloatType, Dim>& pt) const {
     return m_homogeneous * pt + m_translations;

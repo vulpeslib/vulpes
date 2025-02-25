@@ -86,7 +86,7 @@ class WeakFormIntegratorQFree
 
     // TODO: change integration P/Q depending of polynomial type
     const auto [aints, eints] =
-        qfree::integrateMonomialsQuadratureFree2D<true>(cell, m_order);
+        qfree::integrateMonomialsQFree2D<true>(cell, m_order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 

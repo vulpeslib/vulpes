@@ -72,7 +72,7 @@ TEST(GeometryTest, Triangulation) {
 
   int max_deg = 6;
   const auto [area_ints, edge_ints] =
-      qfree::integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
+      qfree::integrateMonomialsQFree2D<false>(cell, max_deg);
 
   for (int i = 0; i < max_deg; ++i) {
     for (int j = 0; j < max_deg; ++j) {
@@ -190,7 +190,7 @@ TEST(GeometryTest, Tetrahedralize) {
 
   int32_t max_deg = 8;
   const auto [vol_ints, _] =
-      qfree::integrateMonomialsQuadratureFree3D<true, false>(cell, max_deg);
+      qfree::integrateMonomialsQFree3D<true, false>(cell, max_deg);
 
   const auto qrule_tet = qrule::QuadratureLibrary<3, double>::getRule(
       qrule::QuadratureElemType::Simplex, max_deg + 1);
