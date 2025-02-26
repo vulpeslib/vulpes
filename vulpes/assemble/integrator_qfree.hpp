@@ -50,7 +50,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       WeakFormIntegratorBaseType::s_n_expr;
   static inline constexpr uint32_t s_n_face_expr =
       WeakFormIntegratorBaseType::s_n_face_expr;
-  
+
   using FeType = std::remove_pointer_t<
       std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   using PolyType = FeType::FeSpaceType::PolynomialFast;
@@ -89,19 +89,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const Eigen::Index n_dof_loc = fe_space.getBasis().size();
 
     // TODO: cache cell
-    auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id};
-    const geometry::CartesianMapping<double, dim> mapping(cell.bbox());
-
-    // map cell to [-1, 1]^n
-    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&cell.vtxs()(0, i), dim});
+    constexpr auto cell_options = FeType::cellInitOptions();
+    this->m_cell = geometry::Cell<dim, double, index_t>{
+        this->m_mesh, cell_id, cell_options};
+    const auto mapping = fe_space.getMapping(this->m_cell);
+    // map cell to reference element
+    for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
+      mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
     }
     const double jacDet = mapping.jacobianDet({});
 
     // TODO: change integration P/Q depending of polynomial type
     const auto order = static_cast<index_t>(this->m_order);
     const auto [aints, eints] =
-        qfree::integrateMonomialsQFree<true, false, dim, double, index_t>(cell, order);
+        qfree::integrateMonomialsQFree<true, false, dim, double, index_t>(
+            this->m_cell, order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 

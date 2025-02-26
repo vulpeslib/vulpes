@@ -90,6 +90,11 @@ class FeSpaceVEM : public FeSpaceBase<
 
   const auto& getExtraExpression() const { return m_extra_expr; }
 
+  inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
+    return geometry::CellInitFaces | geometry::CellInitBarycenter |
+           geometry::CellInitDiameter | geometry::CellInitNormals;
+  };
+
   template <typename IndexType>
   std::array<Eigen::Index, Dim + 1> computeNumDofs(
       const geometry::Cell<Dim, fast_float_t, IndexType>& cell) const {

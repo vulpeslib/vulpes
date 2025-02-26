@@ -31,7 +31,6 @@
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
-
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 
@@ -57,6 +56,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       WeakFormIntegratorBaseType::s_n_expr;
   static inline constexpr uint32_t s_n_face_expr =
       WeakFormIntegratorBaseType::s_n_face_expr;
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
 
   WeakFormIntegratorSimplexify(
       const MeshType& mesh,
@@ -91,14 +92,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // TODO: cache cell
     const bool need_normal =
         (this->m_update_flags | this->m_update_flags_face) & fe::UpdateNormals;
-    geometry::CellInitOptionsType cell_options =
-        geometry::CellInitFaces | geometry::CellInitBBox |
-        (need_normal * geometry::CellInitNormals);
+    constexpr auto cell_options = FeType::cellInitOptions();
     this->m_cell = geometry::Cell<dim, double, index_t>{
         this->m_mesh, cell_id, cell_options};
     const auto mapping = fe_space.getMapping(this->m_cell);
-
-    // map cell to [-1, 1]^n
+    // map cell to reference frame
     for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
       mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
     }

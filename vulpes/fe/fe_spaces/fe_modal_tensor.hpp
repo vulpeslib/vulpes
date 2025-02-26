@@ -100,6 +100,11 @@ class FeSpaceModalQ : public FeSpaceBase<
     return geometry::CartesianMapping<double, Dim>{cell.bbox()};
   };
 
+  inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
+    return geometry::CellInitFaces | geometry::CellInitBBox |
+           geometry::CellInitNormals;
+  };
+
   const auto& getBasis() const { return m_polys; }
   const auto& getBasisFast() const { return m_polys_fast; }
 

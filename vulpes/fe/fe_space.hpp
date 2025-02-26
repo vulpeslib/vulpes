@@ -123,6 +123,10 @@ class FeSpaceBase {
     return FeSpace::getMapping(cell);
   };
 
+  inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
+    return FeSpace::cellInitOptions();
+  };
+
   /**
    * @brief number of DoFs associated with each geometric entity
    * (vtx = 0, edges = 1, faces = 2 or volume cells = 3)
