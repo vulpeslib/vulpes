@@ -96,9 +96,7 @@ class WeakFormIntegratorVem {
             m_moment_integrator->getIntegrals());
   }
 
-  const auto &getExtraMatrices() const {
-    return m_extra_matrices;
-  }
+  const auto& getExtraMatrices() const { return m_extra_matrices; }
 
  protected:
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;

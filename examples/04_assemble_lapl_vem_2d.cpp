@@ -52,7 +52,7 @@ int main() {
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
-    const auto &extra_mat = integrator.getExtraMatrices();
+    const auto& extra_mat = integrator.getExtraMatrices();
     std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixD] << std::endl;
   }
   return 0;

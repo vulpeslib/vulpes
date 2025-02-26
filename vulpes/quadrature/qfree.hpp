@@ -562,7 +562,12 @@ integrateMonomialsQFree3D(
   return {I_vol, I_faces};
 }
 
-template <bool PPoly, bool Pruning, std::size_t Dim, typename FloatType, typename IndexType>
+template <
+    bool PPoly,
+    bool Pruning,
+    std::size_t Dim,
+    typename FloatType,
+    typename IndexType>
 auto integrateMonomialsQFree(
     const geometry::Cell<Dim, FloatType, IndexType>& elem, IndexType deg) {
   if constexpr (Dim == 2) {
