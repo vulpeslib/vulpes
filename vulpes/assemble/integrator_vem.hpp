@@ -90,10 +90,14 @@ class WeakFormIntegratorVem {
     m_moment_integrator->integrate(cell_id);
     // compute the local matrices that are of the FeSpace (e.g. B, D for lapl)
     const auto& fe_space = std::get<0>(m_fe_expression)->feSpace();
-    auto m_extra_matrices =
+    m_extra_matrices =
         fe_space.template computeExtraMatrices<typename MeshType::index_t>(
             m_moment_integrator->getCell(),
             m_moment_integrator->getIntegrals());
+  }
+
+  const auto &getExtraMatrices() const {
+    return m_extra_matrices;
   }
 
  protected:
@@ -101,6 +105,8 @@ class WeakFormIntegratorVem {
 
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
+
+  std::array<Eigen::MatrixXd, 2> m_extra_matrices;
 };
 
 }  // namespace assemble

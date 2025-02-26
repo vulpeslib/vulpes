@@ -206,12 +206,13 @@ class MeshBase {
   // necessitates m_cell_to_facet and m_facet_to_cell
   void buildDualGraph() {
     datastructure::CrsMapUncompressed<IndexType> dual_graph;
+    dual_graph.resize(m_cell_to_facet.size());
     for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
       for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
         for (const auto cell_neigh : m_facet_to_cell[facet_id]) {
           if (cell_neigh != static_cast<IndexType>(-1) &&
               cell_neigh != cell_id) {
-            dual_graph.getRow(cell_id).push_back(cell_neigh);
+            dual_graph[cell_id].push_back(cell_neigh);
           }
         }
       }

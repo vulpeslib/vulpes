@@ -52,6 +52,8 @@ class FeSpaceVEM : public FeSpaceBase<
       fe::FeExpressionProduct<Dim, MyTrialFunction, MyTestFunction>;
   using ExtraExpressionTuple = std::tuple<ExtraExpression0*>;
 
+  enum ExtraMatrices { MatrixD = 0, MatrixB = 1 };
+
   explicit FeSpaceVEM(std::size_t order)
       : FeSpaceBase<
             Dim,
@@ -114,7 +116,7 @@ class FeSpaceVEM : public FeSpaceBase<
   }
 
   template <typename IndexType>
-  std::array<Eigen::MatrixXd, 1> computeExtraMatrices(
+  std::array<Eigen::MatrixXd, 2> computeExtraMatrices(
       const geometry::Cell<Dim, fast_float_t, IndexType>& cell,
       const Eigen::Tensor<fast_float_t, 3>& integrals) const {
     const Eigen::Index n_basis = m_polys.size();
@@ -193,7 +195,7 @@ class FeSpaceVEM : public FeSpaceBase<
       }
     }
 
-    return {matrix_D};
+    return {matrix_D, matrix_B};
   }
 
   const auto& getBasis() const { return m_polys; }

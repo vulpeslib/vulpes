@@ -21,9 +21,10 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <vector>
-#include <vulpes/geometry/mesher.hpp>
-#include <vulpes/fe/fe_spaces/fe_scaled_monomials.hpp>
+
 #include <vulpes/assemble/integrator_vem.hpp>
+#include <vulpes/fe/fe_spaces/fe_scaled_monomials.hpp>
+#include <vulpes/geometry/mesher.hpp>
 
 int main() {
   using namespace vulpes;
@@ -32,7 +33,12 @@ int main() {
   constexpr std::size_t Dim = 2;
   constexpr std::size_t order = 1;
   //
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>("");
+  const std::vector<Eigen::Vector<real_t, Dim>> vertices = {
+      {3., 5.}, {4., 5.}, {4., 6.}, {3., 6.}};
+  datastructure::CrsMapUncompressed<index_t> cell_vertices;
+  cell_vertices.getRow(0) = {0, 1, 2, 3};
+  const geometry::Mesh2D<real_t, index_t> mesh(vertices, cell_vertices);
+
   fe::FeSpaceVEM<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -41,11 +47,13 @@ int main() {
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
 
-  assemble::WeakFormIntegratorVem integrator_simplexify(
+  assemble::WeakFormIntegratorVem integrator(
       mesh, dof_handler, std::tuple(&gradugradv));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
+    integrator.integrate(cell_id);
+    const auto &extra_mat = integrator.getExtraMatrices();
+    std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixD] << std::endl;
   }
   return 0;
 }
