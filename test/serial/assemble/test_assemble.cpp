@@ -46,50 +46,6 @@ namespace vulpes {
 // triangles and squares (2d and 3d)
 // if triangulation and quadrature is fine we suppose we
 // should be fine also for polyhedral elements (at the start)
-TEST(AssembleTest, Test2D_DG) {
-  // using real_t = double;
-  // using index_t = int64_t;
-  // constexpr std::size_t Dim = 2;
-  // constexpr std::size_t order = 1;
-  // //
-  // const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-  //     "/workspaces/vulpes/wip/Mesh_P_20.vtk");
-  // fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
-  // fe::TrialFunction u(fe_space);
-  // fe::TestFunction v(fe_space);
-  // fe::FeExpressionConstant<Dim> gamma(10.0);
-  // auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  // auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
-  // auto wf_SA = gamma * u * v;
-  // auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
-  // auto wf_SAn = gamma * u * fe::neigh(v);
-
-  // std::cout << "Defined weak form" << std::endl;
-  // fe::FeValues<Dim> fe_values;
-
-  // std::cout << "Defined fe values" << std::endl;
-
-  // dofs::DofHandler dof_handler(mesh);
-  // // dof_handler.distributeDofs(fe_space);
-
-  // assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-  //     mesh, dof_handler, std::tuple(&gradugradv),
-  //     std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
-
-  // //
-  // ////////////////////////////////////////////////////////////////////////////
-  // //
-  // ////////////////////////////////////////////////////////////////////////////
-
-  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //   integrator_simplexify.integrate(cell_id);
-
-  //   // output
-  //   std::cout << "cell" << cell_id << std::endl;
-  //   std::cout << integrator_simplexify.getIntegrals() << std::endl;
-  //   std::cout << "------------" << std::endl;
-  // }
-}
 
 // qfree, simplexify, smart(gaussian if possible)
 // different shapes

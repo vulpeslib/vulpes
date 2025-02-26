@@ -24,8 +24,8 @@
 
 #include <vulpes/geometry/mesher.hpp>
 
-namespace vulpes::geometry {
 int main() {
+  using namespace vulpes::geometry;
   const auto distanceRectangle =
       dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
   const auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
@@ -40,4 +40,3 @@ int main() {
   mesh.outputVTU("voro2d.vtu");
   return 0;
 }
-}  // namespace vulpes::geometry

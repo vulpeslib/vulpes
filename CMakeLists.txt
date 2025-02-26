@@ -249,9 +249,33 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
 endforeach()
 
+# Helper function for example configuration
+function(configure_example_target TARGET_NAME SOURCE_FILES)
+  add_executable(${TARGET_NAME} ${SOURCE_FILES})
+  target_include_directories(
+    ${TARGET_NAME}
+    PUBLIC ${CMAKE_SOURCE_DIR}
+           ${GMP_INCLUDE_DIRS}
+           ${VTK_INCLUDE_DIRS}
+           ${GTEST_INCLUDE_DIRS}
+           ${PETSC_INCLUDES}
+           ${ParMETIS_INCLUDE_DIRS}
+           ${Boost_INCLUDE_DIRS})
+  target_link_libraries(
+    ${TARGET_NAME}
+    PRIVATE ${PROJECT_NAME}
+            Eigen3::Eigen
+            ${GMP_LIBRARIES}
+            ${VTK_LIBRARIES}
+            MPI::MPI_CXX
+            ${ParMETIS_LIBRARIES}
+            ${PETSC_LIBRARIES}
+            -lboost_serialization)
+endfunction()
+
 # Examples
 file(GLOB EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
 foreach(EXAMPLE_SOURCE ${EXAMPLE_SOURCES})
   get_filename_component(EXAMPLE_NAME ${EXAMPLE_SOURCE} NAME_WE)
-  configure_test_target(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})
+  configure_example_target(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})
 endforeach()

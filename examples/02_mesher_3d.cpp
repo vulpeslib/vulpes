@@ -24,8 +24,8 @@
 
 #include <vulpes/geometry/mesher.hpp>
 
-namespace vulpes::geometry {
 int main() {
+  using namespace vulpes::geometry;
   const auto distanceR =
       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
   const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
@@ -37,4 +37,3 @@ int main() {
   mesh.outputVTU("voro3d.vtu");
   return 0;
 }
-}  // namespace vulpes::geometry

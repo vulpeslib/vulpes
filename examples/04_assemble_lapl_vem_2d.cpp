@@ -25,8 +25,8 @@
 #include <vulpes/fe/fe_spaces/fe_scaled_monomials.hpp>
 #include <vulpes/assemble/integrator_vem.hpp>
 
-namespace vulpes {
 int main() {
+  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
@@ -49,4 +49,3 @@ int main() {
   }
   return 0;
 }
-}  // namespace vulpes

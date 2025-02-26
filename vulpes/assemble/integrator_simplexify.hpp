@@ -58,25 +58,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
   static inline constexpr uint32_t s_n_face_expr =
       WeakFormIntegratorBaseType::s_n_face_expr;
 
-  std::size_t computeMaxOrder() const {
-    std::size_t order = 1;
-    if constexpr (s_n_expr) {
-      order += std::apply(
-          [](const auto&... expr) {
-            return std::max({expr->computeOrder()...});
-          },
-          this->m_fe_expression);
-    }
-    if constexpr (s_n_face_expr) {
-      order += std::apply(
-          [](const auto&... expr) {
-            return std::max({expr->computeOrder()...});
-          },
-          this->m_fe_expression_face);
-    }
-    return order;
-  }
-
   WeakFormIntegratorSimplexify(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
@@ -84,15 +65,13 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
             mesh, dof_handler, fe_expression, fe_expression_face) {
-    // the order is the max among the orders of the expressions
-    const std::size_t order = computeMaxOrder();
     // cache quadrature rule
     m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
-        qrule::QuadratureElemType::Simplex, order);
+        qrule::QuadratureElemType::Simplex, this->m_order);
     m_qrule_d = *m_qrule_d_ref;
     //
     m_qrule_bndry_d_ref = qrule::QuadratureLibrary<dim - 1, double>::getRule(
-        qrule::QuadratureElemType::Simplex, order);
+        qrule::QuadratureElemType::Simplex, this->m_order);
     m_qrule_bndry_d.nodes.resize(m_qrule_bndry_d_ref->nodes.size());
   }
 
@@ -101,7 +80,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
     // WARNING: we assume all the expression we integrate have the same FeSpace
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
-    static_assert(std::is_same_v<std::decay_t<decltype(fe_space)>, fe::FeSpaceVEM<2>>);
     const uint32_t n_dof_loc = fe_space.getBasis().size();
 
     const bool need_neigh =
@@ -153,6 +131,9 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       // apply quadrature rule for each pair basis function (i, j)
       for (uint32_t q = 0; q < n_q_nodes_simplex; ++q) {
         for (uint32_t i = 0; i < n_dof_loc; ++i) {
+          // TODO: it is worth it to make further local copies
+          // of data used in the expression to increase cache locality
+          // this should have ~10% speed-up
           for (uint32_t j = 0; j < n_dof_loc; ++j) {
             uint32_t expr_id = 0;
             // TODO: evaluate if the std::apply is better as the most inner
