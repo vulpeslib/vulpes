@@ -130,6 +130,25 @@ class WeakFormIntegratorBase {
     }
   }
 
+  std::size_t computeMaxOrder() const {
+    std::size_t order = 1;
+    if constexpr (s_n_expr) {
+      order += std::apply(
+          [](const auto&... expr) {
+            return std::max({expr->computeOrder()...});
+          },
+          this->m_fe_expression);
+    }
+    if constexpr (s_n_face_expr) {
+      order += std::apply(
+          [](const auto&... expr) {
+            return std::max({expr->computeOrder()...});
+          },
+          this->m_fe_expression_face);
+    }
+    return order;
+  }
+
   WeakFormIntegratorBase(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
@@ -138,7 +157,8 @@ class WeakFormIntegratorBase {
       : m_mesh(mesh),
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
-        m_fe_expression_face(fe_expression_face) {
+        m_fe_expression_face(fe_expression_face),
+        m_order(computeMaxOrder()) {
     const uint32_t n_dof_loc =
         std::get<0>(m_fe_expression)->feSpace().getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
@@ -157,6 +177,7 @@ class WeakFormIntegratorBase {
   const dofs::DofHandler<MeshType>& m_dof_handler;
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
+  std::size_t m_order = -1;
 
   fe::UpdateFlagsType m_update_flags = 0;
   fe::UpdateFlagsType m_update_flags_face = 0;

@@ -32,47 +32,60 @@
 namespace vulpes {
 namespace assemble {
 
-/*
-template <typename MeshType, typename FeExpression>
-class WeakFormIntegratorQFree
-    : public WeakFormIntegratorBase<
-          MeshType,
-          FeExpression,
-          WeakFormIntegratorQFree<MeshType, FeExpression>> {
+template <
+    typename MeshType,
+    typename FeExpressionTuple,
+    typename FeExpressionFaceTuple = std::tuple<>>
+class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
+                                    MeshType,
+                                    FeExpressionTuple,
+                                    FeExpressionFaceTuple> {
  public:
+  using WeakFormIntegratorBaseType = WeakFormIntegratorBase<
+      MeshType,
+      FeExpressionTuple,
+      FeExpressionFaceTuple>;
   static inline constexpr std::size_t dim = MeshType::self_dim;
-
-  using FeType = FeExpression::FeSpaceType;
+  static inline constexpr uint32_t s_n_expr =
+      WeakFormIntegratorBaseType::s_n_expr;
+  static inline constexpr uint32_t s_n_face_expr =
+      WeakFormIntegratorBaseType::s_n_face_expr;
+  
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   using PolyType = FeType::FeSpaceType::PolynomialFast;
 
   WeakFormIntegratorQFree(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
-      const fe::FeExpressionBase<dim, FeExpression>& fe_expression)
-      : WeakFormIntegratorBase<
-            MeshType,
-            FeExpression,
-            WeakFormIntegratorQFree<MeshType, FeExpression>>(
-            mesh, dof_handler, fe_expression) {
-    m_order = fe_expression.computeOrder() + 1;
-    const auto n_dof_loc = fe_expression.feSpace().getBasis().size();
-    m_poly_table.resize(
-        n_dof_loc, (int64_t)n_dof_loc,
-        (int64_t)fe_expression.nPolyComponents());
+      const FeExpressionTuple& fe_expression,
+      const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
+      : WeakFormIntegratorBaseType(
+            mesh, dof_handler, fe_expression, fe_expression_face) {
+    // WARNING: we assume all the expression we integrate have the same FeSpace
+    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
+    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
 
-    for (std::size_t i = 0; i < n_dof_loc; ++i) {
-      for (std::size_t j = 0; j < n_dof_loc; ++j) {
-        const auto poly = fe_expression.evaluatePoly(m_fe_values, i, j);
-        for (int64_t k = 0; k < poly.size(); ++k) {
-          m_poly_table(i, j, k) = poly[k].template to<double>();
-        }
-      }
-    }
+    vutils::for_each_idxed(
+        fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
+          const Eigen::Index n_comps = expr->nPolyComponents();
+          m_poly_table[idx].resize(n_dof_loc, n_dof_loc, n_comps);
+          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+              const auto poly = expr->evaluatePoly(m_fe_values, i, j);
+              for (Eigen::Index k = 0; k < poly.size(); ++k) {
+                m_poly_table[idx](i, j, k) = poly[k].template to<double>();
+              }
+            }
+          }
+        });
   }
 
   void integrate(MeshType::index_t cell_id) {
     this->m_integrals.setZero();
-    const auto n_dof_loc = this->m_fe_expression.feSpace().getBasis().size();
+    // WARNING: we assume all the expression we integrate have the same FeSpace
+    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
+    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
 
     // TODO: cache cell
     auto cell = geometry::Cell2D<double>{this->m_mesh, cell_id};
@@ -86,34 +99,37 @@ class WeakFormIntegratorQFree
 
     // TODO: change integration P/Q depending of polynomial type
     const auto [aints, eints] =
-        qfree::integrateMonomialsQuadratureFree2D<true>(cell, m_order);
+        qfree::integrateMonomialsQuadratureFree2D<true>(cell, this->m_order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 
     // compute transformation coeficients
     // (e.g. the one for the grad-grad term will be different from the mass
     // ones)
-    const auto coef = this->m_fe_expression.evaluatePolyCoef(mapping);
-    for (std::size_t i = 0; i < n_dof_loc; ++i) {
-      for (std::size_t j = 0; j < n_dof_loc; ++j) {
-        for (int64_t k = 0; k < coef.size(); ++k) {
-          this->m_integrals(i, j) +=
-              jacDet * coef[k] * m_poly_table(i, j, k).integrate(aints_view);
-        }
-      }
-    }
+    vutils::for_each_idxed(
+        this->m_fe_expression, [this, n_dof_loc, jacDet, &aints_view, &mapping](
+                                   const auto& expr, Eigen::Index idx) {
+          const auto coef = expr->evaluatePolyCoef(mapping);
+          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+              for (Eigen::Index k = 0; k < coef.size(); ++k) {
+                this->m_integrals(i, j, idx) +=
+                    jacDet * coef[k] *
+                    m_poly_table[idx](i, j, k).integrate(aints_view);
+              }
+            }
+          }
+        });
   }
 
  protected:
-  std::size_t m_order = -1;
   fe::FeValues<dim> m_fe_values;
   // poly table for the volume expressions
-  Eigen::Tensor<PolyType, 4> m_poly_table;
+  std::array<Eigen::Tensor<PolyType, 3>, s_n_expr> m_poly_table;
   // poly table for the face expressions
-  Eigen::Tensor<PolyType, 4> m_poly_table_face;
+  Eigen::Tensor<PolyType, 3> m_poly_table_face;
   Eigen::Vector<double, -1> m_poly_comps_coef;
 };
-*/
 
 }  // namespace assemble
 }  // namespace vulpes

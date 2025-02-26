@@ -22,6 +22,7 @@
 
 #include <iostream>
 
+#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -37,13 +38,14 @@
 #include "vulpes/utils/profiler.hpp"
 
 int main() {
+  using namespace vulpes;
   using real_t = double;
   using index_t = int64_t;
   constexpr std::size_t Dim = 2;
   constexpr std::size_t order = 1;
   //
   const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      "/workspaces/vulpes/wip/Mesh_P_20.vtk");
+      "/workspaces/vulpes/test/data/Mesh_P_20.vtk");
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -55,9 +57,6 @@ int main() {
   auto wf_SAn = gamma * u * fe::neigh(v);
 
   std::cout << "Defined weak form" << std::endl;
-  fe::FeValues<Dim> fe_values;
-
-  std::cout << "Defined fe values" << std::endl;
 
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
@@ -66,17 +65,25 @@ int main() {
       mesh, dof_handler, std::tuple(&gradugradv),
       std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
 
-  //
-  ////////////////////////////////////////////////////////////////////////////
-  //
+  assemble::WeakFormIntegratorQFree integrator_qfree(
+      mesh, dof_handler, std::tuple(&gradugradv));
+
   ////////////////////////////////////////////////////////////////////////////
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
+    integrator_qfree.integrate(cell_id);
 
     // output
     std::cout << "cell" << cell_id << std::endl;
+    std::cout << "------------" << std::endl;
+    std::cout << "integrator_simplexify" << cell_id << std::endl;
     std::cout << integrator_simplexify.getIntegrals() << std::endl;
+    std::cout << "------------" << std::endl;
+    std::cout << "integrator_qfree" << cell_id << std::endl;
+    std::cout << integrator_qfree.getIntegrals() << std::endl;
+    std::cout << "------------" << std::endl;
+    std::cout << "------------" << std::endl;
     std::cout << "------------" << std::endl;
   }
   return 0;
