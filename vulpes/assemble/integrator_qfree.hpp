@@ -54,6 +54,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   using FeType = std::remove_pointer_t<
       std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   using PolyType = FeType::FeSpaceType::PolynomialFast;
+  using index_t = typename MeshType::index_t;
 
   WeakFormIntegratorQFree(
       const MeshType& mesh,
@@ -81,7 +82,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         });
   }
 
-  void integrate(MeshType::index_t cell_id) {
+  void integrate(index_t cell_id) {
     this->m_integrals.setZero();
     // WARNING: we assume all the expression we integrate have the same FeSpace
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
@@ -98,9 +99,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const double jacDet = mapping.jacobianDet({});
 
     // TODO: change integration P/Q depending of polynomial type
-    const auto order = static_cast<MeshType::index_t>(this->m_order);
+    const auto order = static_cast<index_t>(this->m_order);
     const auto [aints, eints] =
-        qfree::integrateMonomialsQFree2D<true>(cell, order);
+        qfree::integrateMonomialsQFree<true, false, dim, double, index_t>(cell, order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 

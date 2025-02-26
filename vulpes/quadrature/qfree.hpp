@@ -50,7 +50,16 @@ template <typename FloatType, typename IndexType>
 class Cell2D;
 template <typename FloatType, typename IndexType>
 class Cell3D;
-}
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename IndexType,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+using Cell = std::conditional_t<
+    Dim == 2,
+    Cell2D<FloatType, IndexType>,
+    Cell3D<FloatType, IndexType>>;
+}  // namespace geometry
 
 namespace qfree {
 
@@ -551,6 +560,19 @@ integrateMonomialsQFree3D(
     }
   }
   return {I_vol, I_faces};
+}
+
+template <bool PPoly, bool Pruning, std::size_t Dim, typename FloatType, typename IndexType>
+auto integrateMonomialsQFree(
+    const geometry::Cell<Dim, FloatType, IndexType>& elem, IndexType deg) {
+  if constexpr (Dim == 2) {
+    return integrateMonomialsQFree2D<PPoly, FloatType, IndexType>(elem, deg);
+  } else if constexpr (Dim == 3) {
+    return integrateMonomialsQFree3D<PPoly, Pruning, FloatType, IndexType>(
+        elem, deg);
+  } else {
+    static_assert(Dim * 0 && "NotImplementedError");
+  }
 }
 
 }  // namespace qfree
