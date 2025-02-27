@@ -421,6 +421,9 @@ class Monomial : public std::conditional_t<
     return false;
   }
 
+  const auto &coef() const { return m_coefficient; }
+  const auto &exp() const { return m_exponent; }
+
  protected:
   std::array<IndexType, Dim> m_exponent;
   CoefType m_coefficient;

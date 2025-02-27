@@ -90,8 +90,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     }
 
     // TODO: cache cell
-    const bool need_normal =
-        (this->m_update_flags | this->m_update_flags_face) & fe::UpdateNormals;
     constexpr auto cell_options = FeType::cellInitOptions();
     this->m_cell = geometry::Cell<dim, double, index_t>{
         this->m_mesh, cell_id, cell_options};
