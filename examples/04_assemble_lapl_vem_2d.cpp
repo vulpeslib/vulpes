@@ -31,7 +31,7 @@ int main() {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  constexpr std::size_t order = 2;
   //
   const std::vector<Eigen::Vector<real_t, Dim>> vertices = {
       {3., 5.}, {4., 5.}, {4., 6.}, {3., 6.}};

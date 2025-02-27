@@ -90,15 +90,19 @@ class WeakFormIntegratorVem {
     m_moment_integrator->integrate(cell_id);
     // compute the local matrices that are of the FeSpace (e.g. B, D for lapl)
     const auto& fe_space = std::get<0>(m_fe_expression)->feSpace();
+    const auto& integrals = m_moment_integrator->getIntegrals();
+    const auto dim0 = integrals.dimension(0);
+    const auto dim1 = integrals.dimension(1);
+    constexpr auto dim2 = std::tuple_size<ExtraExpressionTupleType>{};
+    constexpr auto offset = std::tuple_size<FeExpressionTuple>{};
+    const Eigen::TensorMap<const Eigen::Tensor<double, 3>> extra_integrals(
+        &integrals(0, 0, offset), dim0, dim1, dim2);
     m_extra_matrices =
         fe_space.template computeExtraMatrices<typename MeshType::index_t>(
-            m_moment_integrator->getCell(),
-            m_moment_integrator->getIntegrals());
+            m_moment_integrator->getCell(), extra_integrals);
   }
 
-  const auto &getExtraMatrices() const {
-    return m_extra_matrices;
-  }
+  const auto& getExtraMatrices() const { return m_extra_matrices; }
 
  protected:
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;

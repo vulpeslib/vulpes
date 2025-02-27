@@ -159,6 +159,7 @@ class Cell2D {
   int64_t nfaces() const { return m_vtxs.cols(); }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
+  auto measure() const { return m_measure; }
 
  protected:
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_vtxs;
