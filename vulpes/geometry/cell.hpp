@@ -260,7 +260,7 @@ class Cell3D {
         qfree::integrateMonomialsQFree3D<true, false, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = vol_ints(0, 0, 0);
-    m_face_measures.resize(m_vtxs.cols());
+    m_face_measures.resize(nfaces());
     for (Eigen::Index i = 0; i < nfaces(); ++i) {
       m_face_measures[i] = faces_ints(0, 0, 0, i);
     }

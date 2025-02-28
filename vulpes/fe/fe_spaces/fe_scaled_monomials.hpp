@@ -147,17 +147,16 @@ class FeSpaceVEM : public FeSpaceBase<
       }
       for (Eigen::Index i = n_cum_dofs[0]; i < n_cum_dofs[1]; ++i) {
         const auto iloc = i - n_cum_dofs[0];
-        Eigen::Index pt1_id = -1;
-        Eigen::Index pt2_id = -1;
-        if constexpr (Dim == 2) {
-          // vtxs are sorted accordingly to the edges in 2D
-          pt1_id = iloc / (this->m_order - 1);
-          pt2_id = (pt1_id + 1) % n_edges;
-        }
+        // vtxs are sorted accordingly to the edges in 2D
+        // thus they have the same numbering
+        Eigen::Index pt1_id = iloc / (this->m_order - 1);
+        Eigen::Index pt2_id = (pt1_id + 1) % n_edges;
         if constexpr (Dim == 3) {
-          pt1_id = cell.edges()[iloc][0];
-          pt2_id = cell.edges()[iloc][1];
+          // in 3D we pass from edge numbering to vtx
+          pt1_id = cell.edges()[pt1_id][0];
+          pt2_id = cell.edges()[pt1_id][1];
         }
+        // internal dof index for this edge
         const auto k = iloc % (this->m_order - 1);
         // [0, 1] local parametrization of the edge
         const auto t = m_lobatto_rule.nodes[k + 1].point[0];
@@ -204,9 +203,7 @@ class FeSpaceVEM : public FeSpaceBase<
     }
     // compute the edges contribution
     if constexpr (Dim == 2) {
-      // we compute the integrals with a change of variable
-      // the transformation has a gradient which is a multple of the identity
-      // thus
+      // we compute the edge integrals **without** a change of variable
       const Eigen::Matrix<fast_float_t, -1, -1> unit_normals =
           cell.normals().colwise().normalized();
       // cell vtxs

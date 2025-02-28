@@ -112,14 +112,39 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // ones)
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jacDet, &aints_view, &mapping](
-                                   const auto& expr, Eigen::Index idx) {
+                                   const auto& expr, Eigen::Index expr_id) {
           const auto coef = expr->evaluatePolyCoef(mapping);
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               for (Eigen::Index k = 0; k < coef.size(); ++k) {
-                this->m_integrals(i, j, idx) +=
+                this->m_integrals(i, j, expr_id) +=
                     jacDet * coef[k] *
-                    m_poly_table[idx](i, j, k).integrate(aints_view);
+                    m_poly_table[expr_id](i, j, k).integrate(aints_view);
+              }
+            }
+          }
+        });
+
+    const auto eints_data = eints.begin();
+    const auto slice_dim = aints.dim();
+    // TODO: prepare and use neighbour cell
+    vutils::for_each_idxed(
+        this->m_fe_expression_face,
+        [this, n_dof_loc, jacDet, eints_data, slice_dim, &mapping](
+            const auto& expr, Eigen::Index expr_id) {
+          // TODO: apply nanson rule
+          const auto coef = expr->evaluatePolyCoef(mapping);
+          const auto nfaces = this->m_cell.nfaces();
+          for (Eigen::Index face_id = 0; face_id < nfaces; ++face_id) {
+            const datastructure::SimplexDataView<dim, true, double, std::size_t>
+                eints_view(eints_data + face_id * slice_dim, slice_dim);
+            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+              for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                for (Eigen::Index k = 0; k < coef.size(); ++k) {
+                  this->m_face_integrals(i, j, face_id, expr_id) +=
+                      jacDet * coef[k] *
+                      m_poly_table[expr_id](i, j, k).integrate(eints_view);
+                }
               }
             }
           }

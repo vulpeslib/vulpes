@@ -42,8 +42,120 @@
 namespace vulpes {
 namespace geometry {
 
-TEST(GeometryTest, Triangulation) {
-  int n_pts = 6;
+TEST(GeometryTest, TriangulationTriangle) {
+  vulpes::geometry::Cell2D<double> cell;
+  cell.vtxs().resize(2, 3);
+  cell.vtxs().col(0) = Eigen::Vector2d{0., 0.};
+  cell.vtxs().col(1) = Eigen::Vector2d{3., 0.5};
+  cell.vtxs().col(2) = Eigen::Vector2d{2., 0.5};
+
+  geometry::Simplexify<2> triangulation(cell);
+
+  // check that the triangulation is the original triangle
+  EXPECT_EQ(triangulation.getNumPoints(), 3);
+  EXPECT_EQ(triangulation.getNumSimplexes(), 1);
+  EXPECT_EQ(triangulation.getPointList(), cell.vtxs());
+  EXPECT_EQ(triangulation.getSimplexesList(), (Eigen::Vector3i{0, 1, 2}));
+  for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
+    EXPECT_EQ(
+        triangulation.getSubsimplexesListFacet(fi),
+        (Eigen::Vector2i{fi, (fi + 1) % 3}));
+  }
+}
+
+TEST(GeometryTest, TriangulationSurface) {
+  vulpes::geometry::Cell2D<double> cell;
+  cell.vtxs().resize(2, 10);
+  cell.vtxs().col(0) = Eigen::Vector2d{4.23, 6.45};
+  cell.vtxs().col(1) = Eigen::Vector2d{0.71, 0.87};
+  cell.vtxs().col(2) = Eigen::Vector2d{6.02, 5.44};
+  cell.vtxs().col(3) = Eigen::Vector2d{9.63, 3.83};
+  cell.vtxs().col(4) = Eigen::Vector2d{7.91, 5.28};
+  cell.vtxs().col(5) = Eigen::Vector2d{9.78, 7.99};
+  cell.vtxs().col(6) = Eigen::Vector2d{7.78, 8.70};
+  cell.vtxs().col(7) = Eigen::Vector2d{5.68, 9.25};
+  cell.vtxs().col(8) = Eigen::Vector2d{5.48, 7.15};
+  cell.vtxs().col(9) = Eigen::Vector2d{4.37, 8.91};
+
+  geometry::Simplexify<2> triangulation(cell);
+
+  // check that the surface is made by segments with the original vertexes
+  for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
+    EXPECT_EQ(
+        triangulation.getSubsimplexesListFacet(fi),
+        (Eigen::Vector2i{fi, (fi + 1) % cell.nfaces()}));
+    EXPECT_EQ(triangulation.getPointList().col(fi), cell.vtxs().col(fi));
+  }
+}
+
+TEST(GeometryTest, TetrahedralizeTetrahedron) {
+  using Point = Mesh3D<double, int>::SelfPoint;
+  std::vector<Point> vtxs = {
+      {0., 0., 0.}, {.2, 3., 4.}, {5., .5, 5.}, {3., 6., .4}};
+  datastructure::CrsMapUncompressed<int32_t> faces = {
+      {0, 2, 1}, {0, 1, 3}, {0, 3, 2}, {1, 2, 3}};
+  geometry::Cell3D<double, int32_t> cell(faces, vtxs);
+
+  geometry::Simplexify<3> triangulation(cell, true);
+
+  // check that the triangulation is the original tetrahedron
+  EXPECT_EQ(triangulation.getNumPoints(), 4);
+  EXPECT_EQ(triangulation.getNumSimplexes(), 1);
+  EXPECT_EQ(triangulation.getPointList(), cell.vtxs());
+  EXPECT_EQ(triangulation.getSimplexesList(), (Eigen::Vector4i{0, 1, 2, 3}));
+  for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
+    const auto face = faces[fi];
+    const auto facetri = triangulation.getSubsimplexesListFacet(fi);
+    EXPECT_EQ(facetri, (Eigen::Vector3i{face[0], face[1], face[2]}));
+  }
+}
+
+TEST(GeometryTest, TetrahedralizeSurface) {
+  using Point = Mesh3D<double, int>::SelfPoint;
+  const std::vector<Point> vtxs = {
+      {0.55, 3.21, -3.98},   {1.20, 0.82, -4.04},   {0.67, 0.25, -3.94},
+      {0.30, 0.70, -3.88},   {-2.24, -2.66, -1.76}, {-0.21, -1.17, -3.13},
+      {2.18, -0.74, -0.49},  {2.36, -0.94, 0.42},   {2.43, -0.90, 0.39},
+      {0.81, 3.13, -4.03},   {1.21, 2.59, -4.08},   {-2.61, 3.92, -2.20},
+      {-0.87, 3.81, -3.24},  {-2.23, 3.94, -2.54},  {1.22, 3.24, -3.36},
+      {1.47, 3.10, -3.19},   {2.61, 1.21, 0.95},    {-1.21, -2.64, -0.15},
+      {-0.58, -2.48, 0.38},  {-4.89, -0.73, -0.12}, {-6.52, 1.06, -0.38},
+      {-5.77, -0.47, -0.69}, {-5.97, -0.19, -0.68}, {-1.57, 2.12, 1.77},
+      {0.31, 1.28, 2.54},    {-3.23, 0.05, 1.73},   {-0.63, -0.41, 2.63},
+      {-0.69, -0.45, 2.62},  {-6.30, 2.41, 0.26},   {-6.51, 2.12, 0.27},
+  };
+  const datastructure::CrsMapUncompressed<int32_t> faces = {
+      {2, 1, 10, 9, 0, 3},
+      {5, 6, 1, 2},
+      {0, 9, 14, 12},
+      {15, 14, 9, 10},
+      {10, 1, 6, 8, 16, 15},
+      {18, 7, 8, 6, 5, 4, 17},
+      {19, 17, 4, 21},
+      {3, 0, 12, 13, 20, 22},
+      {22, 21, 4, 5, 2, 3},
+      {24, 26, 27, 25, 29, 28, 23},
+      {7, 26, 24, 16, 8},
+      {23, 28, 11},
+      {13, 12, 14, 15, 16, 24, 23, 11},
+      {22, 20, 29, 25, 19, 21},
+      {25, 27, 18, 17, 19},
+      {7, 18, 27, 26},
+      {11, 28, 29, 20, 13},
+  };
+  geometry::Cell3D<double, int32_t> cell(faces, vtxs);
+
+  geometry::Simplexify<3> triangulation(cell, true);
+
+  // check the subtriangulation of each face is coplanar
+  for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
+    // TODO
+    std::cout << triangulation.getSubsimplexesListFacet(fi) << std::endl;
+  }
+}
+
+TEST(GeometryTest, TriangulationIntegration) {
+  const int n_pts = 6;
   vulpes::geometry::Cell2D<double> cell;
   cell.vtxs().resize(2, n_pts);
   for (int i = 0; i < n_pts; ++i) {
@@ -145,7 +257,7 @@ TEST(GeometryTest, Triangulation) {
   }
 }
 
-TEST(GeometryTest, Tetrahedralize) {
+TEST(GeometryTest, TetrahedralizeIntegration) {
   using Point = Mesh3D<double, int>::SelfPoint;
 
   constexpr double PHI1 = .525731112119133606;

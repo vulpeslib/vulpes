@@ -196,16 +196,17 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         const auto face_subsimplexes =
             simplexification.getSubsimplexesListFacet(face_id);
         const auto nsubsimplexes = face_subsimplexes.cols();
+        const auto simplexification_pts = simplexification.getPointList();
         for (int64_t k = 0; k < nsubsimplexes; ++k) {
           // build the transformation from the reference simplex
           const Eigen::Vector<int32_t, dim> subsimplex =
               face_subsimplexes.col(k);
           Eigen::Vector<double, dim> traslation =
-              this->m_cell.vtxs().col(subsimplex[0]);
+              simplexification_pts.col(subsimplex[0]);
           Eigen::Matrix<double, dim, dim - 1> jacobian;
           for (std::size_t d = 0; d < dim - 1; ++d) {
             jacobian.col(d) =
-                this->m_cell.vtxs().col(subsimplex[d + 1]) - traslation;
+                simplexification_pts.col(subsimplex[d + 1]) - traslation;
           }
           // map the q nodes to the simplex
           for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
