@@ -73,7 +73,7 @@ int main() {
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
-
+ 
     // output
     std::cout << "cell" << cell_id << std::endl;
     std::cout << "------------" << std::endl;

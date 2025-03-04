@@ -24,8 +24,6 @@
 
 #include <iostream>
 
-// #include "vulpes/assemble/integrator_qfree.hpp"
-#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -38,47 +36,96 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 
-// test for several fe spaces on one element mesh of
-// triangles and squares (2d and 3d)
-// if triangulation and quadrature is fine we suppose we
-// should be fine also for polyhedral elements (at the start)
-
-// qfree, simplexify, smart(gaussian if possible)
-// different shapes
-
-TEST(AssembleTest, Test2D_CGP) {
+TEST(AssembleTest, Test2D_DG) {
   using real_t = double;
-  using index_t = std::size_t;
+  using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  const int32_t order = 3;
   //
-  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
-      {0, 0.}, {2., 3}, {10, 15}, true);
-
-  fe::FeSpaceLagrangeCP<Dim> fe_space(order);
-  // fe::TrialFunction u(fe_space);
-  // fe::TestFunction v(fe_space);
-  // auto expr = fe::inner(fe::grad(u), fe::grad(v));
+  const std::string path = "/workspaces/vulpes/test/data/";
+  //
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  fe::FeExpressionConstant<Dim> gamma(10.0);
+  auto uv = u * v;
+  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
+  auto wf_SA = gamma * u * v;
+  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = gamma * u * fe::neigh(v);
 
   dofs::DofHandler dof_handler(mesh);
-  dof_handler.distributeDofs(fe_space);
 
-  // assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler, expr);
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+      mesh, dof_handler, std::tuple(&gradugradv, &uv),
+      std::tuple(&wf_IA, &wf_SA));
 
-  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    // integrator.integrate(cell_id);
-    // get integral and put it in matrix
+  const auto Aloc = io::readCSVToEigenMatrix(path + "Aloc.txt");
+  const auto Mloc = io::readCSVToEigenMatrix(path + "Mprjloc.txt");
+  const auto IAloc = io::readCSVToEigenMatrix(path + "IAloc_self.txt");
+  const auto SAloc = io::readCSVToEigenMatrix(path + "SAloc_self.txt");
+
+  const auto ndof = (order + 1) * (order + 2) / 2;
+  // recover the Matlab permutation
+  std::size_t idx = 0;
+  Eigen::MatrixXd P = Eigen::MatrixXd::Zero(ndof, ndof);
+  for (int i = 0; i < order + 1; ++i) {
+    for (int j = 0; j < order + 1; ++j) {
+      if (i + j > order) {
+        continue;
+      }
+      const auto p = monomial::getLinearIndex<2, int>({i, j});
+      P(idx, p) = 1.0;
+      idx++;
+    }
   }
 
-  // put dirichlet bc
+  std::cout << std::setprecision(17) << std::scientific;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_simplexify.integrate(cell_id);
+    // output
+    std::cout << "cell" << cell_id << std::endl;
+    const auto& I = integrator_simplexify.getIntegrals();
 
-  // solve system
+    Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> Aref(
+        &Aloc(0, cell_id * ndof), ndof, ndof);
+    const auto errMatA = A - P.transpose() * Aref * P;
+    const auto errA = errMatA.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errA, 0.0, 1e-12);
 
-  // check error
+    Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> Mref(
+        &Mloc(0, cell_id * ndof), ndof, ndof);
+    const auto errMatM = M - P.transpose() * Mref * P;
+    const auto errM = errMatM.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errM, 0.0, 1e-15);
+
+    ////////////////////////////////////////////////////////////
+
+    const auto& IF = integrator_simplexify.getFaceIntegrals();
+    Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> IAref(
+        &IAloc(0, cell_id * ndof), ndof, ndof);
+    const auto errMatIA = IA - P.transpose() * IAref * P;
+    const auto errIA = errMatIA.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errIA, 0.0, 1e-12);
+
+    Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> SAref(
+        &SAloc(0, cell_id * ndof), ndof, ndof);
+    const auto errMatSA = SA - P.transpose() * SAref * P;
+    const auto errSA = errMatSA.cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errSA, 0.0, 1e-13);
+  }
 }
 
 }  // namespace vulpes

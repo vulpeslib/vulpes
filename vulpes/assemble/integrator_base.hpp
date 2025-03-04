@@ -122,12 +122,12 @@ class WeakFormIntegratorBase {
       : m_mesh(mesh),
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
-        m_fe_expression_face(fe_expression_face),
-        m_order(computeMaxOrder()) {
+        m_fe_expression_face(fe_expression_face) {
     const uint32_t n_dof_loc =
         std::get<0>(m_fe_expression)->feSpace().getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
     m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr);
+    computeMaxOrder();
     computeUpdateFlags();
   }
   virtual ~WeakFormIntegratorBase() = default;
@@ -151,23 +151,23 @@ class WeakFormIntegratorBase {
     }
   }
 
-  std::size_t computeMaxOrder() const {
-    std::size_t order = 1;
+  void computeMaxOrder() {
+    m_order = 1;
+    m_order_face = 1;
     if constexpr (s_n_expr) {
-      order += std::apply(
+      m_order += std::apply(
           [](const auto&... expr) {
             return std::max({expr->computeOrder()...});
           },
           this->m_fe_expression);
     }
     if constexpr (s_n_face_expr) {
-      order += std::apply(
+      m_order_face += std::apply(
           [](const auto&... expr) {
             return std::max({expr->computeOrder()...});
           },
           this->m_fe_expression_face);
     }
-    return order;
   }
 
   const auto& getIntegrals() const { return m_integrals; }
@@ -181,6 +181,7 @@ class WeakFormIntegratorBase {
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
   std::size_t m_order = -1;
+  std::size_t m_order_face = -1;
 
   fe::UpdateFlagsType m_update_flags = 0;
   fe::UpdateFlagsType m_update_flags_face = 0;

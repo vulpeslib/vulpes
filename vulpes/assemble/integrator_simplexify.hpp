@@ -72,7 +72,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     m_qrule_d = *m_qrule_d_ref;
     //
     m_qrule_bndry_d_ref = qrule::QuadratureLibrary<dim - 1, double>::getRule(
-        qrule::QuadratureElemType::Simplex, this->m_order);
+        qrule::QuadratureElemType::Simplex, this->m_order_face);
     m_qrule_bndry_d.nodes.resize(m_qrule_bndry_d_ref->nodes.size());
   }
 
@@ -164,6 +164,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             s_n_face_expr);
 
         index_t neigh_cell_id = -1;
+        bool have_neigh = true;
         // find to which neighbor cell this face belongs to
         if (need_neigh) {
           // find global face id
@@ -173,7 +174,9 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           const auto cell_ids = this->m_mesh.getFacetToCellMap()[glob_face_id];
           // find the cell that is not cell_id
           neigh_cell_id = cell_ids[(cell_ids[0] == cell_id)];
-          if (neigh_cell_id != static_cast<decltype(neigh_cell_id)>(-1)) {
+          have_neigh =
+              (neigh_cell_id != static_cast<decltype(neigh_cell_id)>(-1));
+          if (have_neigh) {
             // find the local_cell_id in dual map from global id
             const auto neighs_begin =
                 this->m_mesh.getDualMap()[cell_id].begin();
@@ -185,11 +188,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             curr_face_integrals = Eigen::TensorMap<Eigen::Tensor<double, 3>>(
                 &this->m_face_integrals_neigh(0, 0, 0, loc_neigh_cell_id),
                 n_dof_loc, n_dof_loc, s_n_face_expr);
-          } else {
-            std::cout
-                << "WARNING: querying neighbour of boundary cell, skipping!"
-                << std::endl;
-            continue;
           }
         }
         // iterate face sub-simplifixation
@@ -228,7 +226,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           bnd_mapping.setJacobianDet(normal.norm());
           m_fe_values.evalAndApplyMapping(
               bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
-          if (need_neigh) {
+          if (need_neigh && have_neigh) {
             // compute bounding box neighbor
             geometry::Cell<dim, double, index_t> neigh_cell(
                 this->m_mesh, neigh_cell_id, geometry::CellInitBBox);
@@ -263,24 +261,28 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                 neigh_mapping, this->m_update_flags_face);
           }
           // apply quadrature rule for each pair basis function (i, j)
-          for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-            for (uint32_t i = 0; i < n_dof_loc; ++i) {
-              for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                uint32_t expr_id = 0;
-                // TODO: evaluate if the std::apply is better as the most inner
-                // loop (like now) or in the most outer loop
-                std::apply(
-                    [this, &curr_face_integrals, &expr_id, i, j,
-                     q](auto&&... exprs) {
-                      ((curr_face_integrals(i, j, expr_id++) +=
-                        exprs->evaluate(m_fe_values, i, j, q) *
-                        m_fe_values.weights()[q]),
-                       ...);
-                    },
-                    this->m_fe_expression_face);
-              }
-            }
-          }
+
+          // TODO: evaluate if the std::apply is better as the most
+          // inner loop or in the most outer loop
+          vutils::for_each_idxed(
+              this->m_fe_expression_face,
+              [this, have_neigh, n_q_nodes_subsimplex, n_dof_loc,
+               &curr_face_integrals](const auto& expr, Eigen::Index expr_id) {
+                const bool expr_need_neigh =
+                    expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+                if (expr_need_neigh && (!have_neigh)) {
+                  return;
+                }
+                for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                  for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                    for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                      curr_face_integrals(i, j, expr_id) +=
+                          expr->evaluate(m_fe_values, i, j, q) *
+                          m_fe_values.weights()[q];
+                    }
+                  }
+                }
+              });
         }
       }
     }
