@@ -150,20 +150,18 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     if constexpr (s_n_face_expr) {
       // loop on faces
       this->m_face_integrals.setZero();
-      // TODO: resize only if needed
       const auto nfaces = this->m_cell.nfaces();
       const auto n_neigh = this->m_mesh.getDualMap()[cell_id].size();
-      this->m_face_integrals_neigh.resize(
-          n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
+      if (this->m_face_integrals_neigh.dimension(3) < n_neigh) {
+        this->m_face_integrals_neigh.resize(
+            n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
+      }
       this->m_face_integrals_neigh.setZero();
       const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
 
       for (int32_t face_id = 0; face_id < nfaces; ++face_id) {
-        Eigen::TensorMap<Eigen::Tensor<double, 3>> curr_face_integrals(
-            &this->m_face_integrals(0, 0, 0), n_dof_loc, n_dof_loc,
-            s_n_face_expr);
-
         index_t neigh_cell_id = -1;
+        index_t loc_neigh_cell_id = -1;
         bool have_neigh = true;
         // find to which neighbor cell this face belongs to
         if (need_neigh) {
@@ -178,16 +176,13 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               (neigh_cell_id != static_cast<decltype(neigh_cell_id)>(-1));
           if (have_neigh) {
             // find the local_cell_id in dual map from global id
-            const auto neighs_begin =
-                this->m_mesh.getDualMap()[cell_id].begin();
-            const auto neighs_end = this->m_mesh.getDualMap()[cell_id].end();
-            const auto loc_neigh_cell_id = std::distance(
+            const auto& dual_map = this->m_mesh.getDualMap();
+            const auto neighs_begin = dual_map[cell_id].begin();
+            const auto neighs_end = dual_map[cell_id].end();
+            loc_neigh_cell_id = std::distance(
                 neighs_begin,
                 std::find(neighs_begin, neighs_end, neigh_cell_id));
-            // extract buffer where to write local matrix
-            curr_face_integrals = Eigen::TensorMap<Eigen::Tensor<double, 3>>(
-                &this->m_face_integrals_neigh(0, 0, 0, loc_neigh_cell_id),
-                n_dof_loc, n_dof_loc, s_n_face_expr);
+            assert(loc_neigh_cell_id < dual_map[cell_id].size());
           }
         }
         // iterate face sub-simplifixation
@@ -267,16 +262,22 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           vutils::for_each_idxed(
               this->m_fe_expression_face,
               [this, have_neigh, n_q_nodes_subsimplex, n_dof_loc,
-               &curr_face_integrals](const auto& expr, Eigen::Index expr_id) {
+               loc_neigh_cell_id](const auto& expr, Eigen::Index expr_id) {
                 const bool expr_need_neigh =
                     expr->computeUpdateFlags() & fe::UpdateNeighborValues;
                 if (expr_need_neigh && (!have_neigh)) {
                   return;
                 }
+                double* data_ptr = expr_need_neigh
+                                       ? &this->m_face_integrals_neigh(
+                                             0, 0, expr_id, loc_neigh_cell_id)
+                                       : &this->m_face_integrals(0, 0, expr_id);
+                Eigen::Map<Eigen::MatrixXd> curr_integral(
+                    data_ptr, n_dof_loc, n_dof_loc);
                 for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                   for (uint32_t i = 0; i < n_dof_loc; ++i) {
                     for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                      curr_face_integrals(i, j, expr_id) +=
+                      curr_integral(i, j) +=
                           expr->evaluate(m_fe_values, i, j, q) *
                           m_fe_values.weights()[q];
                     }
