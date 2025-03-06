@@ -346,10 +346,11 @@ class CrsMap {
         }
       }
     } else {
+      slice_map.m_data.resize(m_data.size());
       for (std::size_t i = 0; i < subindices.size(); ++i) {
         const auto idx = subindices[i];
         for (IndexType j = 0; j < RowSize; ++j) {
-          slice_map.m_data.push_back(m_data[idx + j]);
+          slice_map.m_data[i * RowSize + j] = m_data[idx * RowSize + j];
         }
       }
     }
