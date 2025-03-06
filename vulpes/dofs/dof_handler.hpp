@@ -159,6 +159,14 @@ class DofHandler {
    */
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   /**
+   * @brief Get the total number of dofs
+   */
+  std::size_t ndofsGlobal() const { return m_glob_cum_ndof_per_entity.back(); }
+  /**
+   * @brief Get the dofs offset of each proc
+   */
+  const auto& dofOffset() const { return m_all_dof_offset; }
+  /**
    * @brief Get the CrsMap of the sparsity pattern
    */
   const auto& getSparsityPattern() const { return m_sparsity_pattern; }
@@ -399,6 +407,11 @@ class DofHandler {
    */
   std::size_t m_dof_offset = 0;
   /**
+   * global dof offset from which this proc can start numbering the owned dofs
+   * in the mpi renumbering for each processor
+   */
+  std::vector<std::size_t> m_all_dof_offset;
+  /**
    * dofs that belong to owned cells in local enumeration
    */
   std::vector<index_t> m_owned_cells_dofs;
@@ -445,14 +458,16 @@ void DofHandler<MeshType>::buildCellToCellDof(
     for (auto& dof_id : m_cell_to_cell_dof[cell_id]) {
       // expand information of dof_id by expoiting global (geometric)
       // enumeration
+      index_t global_dof_id = dof_id;
+      if constexpr (MeshType::parallel()) {
+        global_dof_id = m_local_to_global_dof[dof_id];
+      }
       index_t enty_dim = 0;
-      while (!(dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
+      while (!(global_dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
         enty_dim++;
-        assert(
-            enty_dim < static_cast<index_t>(m_glob_cum_ndof_per_entity.size()));
       }
       const index_t entity_dof_id =
-          dof_id - m_glob_cum_ndof_per_entity[enty_dim];
+          global_dof_id - m_glob_cum_ndof_per_entity[enty_dim];
       const index_t n_dofs_per_entity =
           fe_space.getNumDofsForSubdimEntity(enty_dim);
       const index_t owning_enty_id = entity_dof_id / n_dofs_per_entity;
@@ -703,6 +718,10 @@ void DofHandler<MeshType>::distributeDofs(
   }
 
   PROFILE(computeSparsityPattern<FeSpace>());
+
+  if constexpr (MeshType::parallel()) {
+    renumberMpiSubdomainWise();
+  }
 }
 
 template <typename MeshType>
@@ -933,6 +952,13 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     mpi::send(own_global_old, 0);
     mpi::send(own_global_new, 0);
     mpi::recv(shared_renumbering, 0);
+  }
+  // broadcast the offset
+  m_all_dof_offset.resize(mpi::size() + 1);
+  m_all_dof_offset.back() = m_glob_cum_ndof_per_entity.back();
+  for (int p = 0; p < mpi::size(); ++p) {
+    m_all_dof_offset[p] = m_dof_offset;
+    mpi::bcast(m_all_dof_offset[p], p);
   }
   // apply the shared dof renumbering
   assert(shared_renumbering.size() == m_shared_dofs.size());

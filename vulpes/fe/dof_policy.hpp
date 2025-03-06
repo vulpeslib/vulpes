@@ -180,6 +180,10 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
       MeshType::index_t enty_dim,
       MeshType::index_t enty_multiplicity) const {
     using index_t = MeshType::index_t;
+    index_t owning_enty_id_local = owning_enty_id;
+    if constexpr (MeshType::parallel()) {
+      owning_enty_id_local = mesh.globalToLocal(enty_dim).at(owning_enty_id);
+    }
     if (enty_dim == 0) {
       const auto& cell_vtxs = mesh.getCellToVtxMap();
       index_t loc_vtx_id = 0;
@@ -190,6 +194,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
         loc_vtx_id++;
       }
       std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      assert(loc_vtx_id < index_t(cart_dof.size()));
       cart_dof[loc_vtx_id] = this->m_order;
       const auto dof_it =
           std::lower_bound(m_dofs.begin(), m_dofs.end(), cart_dof);
@@ -198,27 +203,30 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
       return m_dofs_perm[dist];
     } else if (enty_dim == 1) {
       if constexpr (Dim == 1) {
-        assert(cell_id == owning_enty_id);
+        assert(cell_id == owning_enty_id_local);
         return enty_multiplicity + 1;
       }
       static_assert(Dim > 0 && Dim <= 3);
-      using MapType = std::conditional_t<
+      using EdgeToVtxMapType = std::conditional_t<
           Dim == 2, typename MeshType::FacetToVtxMap,
           typename MeshType::EdgeToVtxMap>;
-      const MapType* map;
+      const EdgeToVtxMapType* edge_to_vtx_map;
       if constexpr (Dim == 2) {
-        map = &mesh.getFacetToVtxMap();
+        edge_to_vtx_map = &mesh.getFacetToVtxMap();
       }
       if constexpr (Dim == 3) {
-        map = &mesh.getEdgeToVtxMap();
+        edge_to_vtx_map = &mesh.getEdgeToVtxMap();
       }
       const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
       std::array<index_t, 2> loc_edge_vtx_id = {0};
       for (std::size_t i = 0; i < Dim + 1; ++i) {
-        loc_edge_vtx_id[0] += i * ((*map)[owning_enty_id][0] == cell_vtxs[i]);
-        loc_edge_vtx_id[1] += i * ((*map)[owning_enty_id][1] == cell_vtxs[i]);
+        const auto edge_vtxs = (*edge_to_vtx_map)[owning_enty_id_local];
+        loc_edge_vtx_id[0] += i * (edge_vtxs[0] == cell_vtxs[i]);
+        loc_edge_vtx_id[1] += i * (edge_vtxs[1] == cell_vtxs[i]);
       }
       std::array<CartDofIndexType, Dim + 1> cart_dof = {0};
+      assert(loc_edge_vtx_id[0] < index_t(cart_dof.size()));
+      assert(loc_edge_vtx_id[1] < index_t(cart_dof.size()));
       cart_dof[loc_edge_vtx_id[0]] = this->m_order - enty_multiplicity;
       cart_dof[loc_edge_vtx_id[1]] = enty_multiplicity;
       const auto dof_it =
@@ -232,11 +240,12 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
         loc_face_vtx_id = {0, 1, 2};
       }
       if constexpr (Dim == 3) {
-        const auto& map = mesh.getFacetToVtxMap();
+        const auto& face_to_vtx_map = mesh.getFacetToVtxMap();
         const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
         for (std::size_t i = 0; i < Dim + 1; ++i) {
           for (std::size_t j = 0; j < 3; ++j) {
-            loc_face_vtx_id[j] += i * (map[owning_enty_id][j] == cell_vtxs[i]);
+            loc_face_vtx_id[j] +=
+                i * (face_to_vtx_map[owning_enty_id_local][j] == cell_vtxs[i]);
           }
         }
       }
@@ -328,19 +337,26 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
-      const MeshType&,
 #ifndef NDEBUG
+      const MeshType& mesh,
       MeshType::index_t cell_id,
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,
 #else
+      const MeshType&,
       MeshType::index_t,
       MeshType::index_t,
       MeshType::index_t,
 #endif
       MeshType::index_t enty_multiplicity) const {
-    assert(cell_id == owning_enty_id);
     assert(enty_dim == Dim);
+#ifndef NDEBUG
+    if constexpr (MeshType::parallel()) {
+      owning_enty_id = mesh.globalToLocal(enty_dim).at(owning_enty_id);
+    }
+    assert(cell_id == owning_enty_id);
+#endif
+
     return enty_multiplicity;
   }
 };
