@@ -36,6 +36,8 @@ namespace vulpes {
 namespace la {
 
 class SparseMatrix {
+  static_assert(std::is_same_v<double, PetscScalar>);
+
  public:
   enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized };
 
@@ -81,15 +83,13 @@ class SparseMatrix {
     PetscCall(MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
 
     // TODO: benchmark this cost
-    std::cout << "HII" << std::endl;
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     for (auto dof_id = dof_begin; dof_id < dof_end; ++dof_id) {
       // assert that the key is in the map
-      std::cout << "dof_id" << dof_id << std::endl;
-      const auto loc_dof_id = dof_handler.getCurrToRefNumbering()[dof_id];
-      std::cout << "loc_dof_id" << loc_dof_id << std::endl;
-      std::cout << "dof_handler.getSparsityPattern().size()"
-                << dof_handler.getSparsityPattern().size() << std::endl;
+      const auto loc_dof_id =
+          dof_handler.hasRenumbering()
+              ? dof_handler.getCurrToRefNumbering().at(dof_id)
+              : dof_id;
       const auto sp_row = dof_handler.getSparsityPattern()[loc_dof_id];
       for (const auto glob_dof_nz : sp_row) {
         if (dof_begin <= glob_dof_nz && glob_dof_nz < dof_end) {
@@ -99,7 +99,6 @@ class SparseMatrix {
         }
       }
     }
-    std::cout << "BYE" << std::endl;
 
     // TODO: check the preallocation is correct
     if (type == AcceleratedSIMD) {
@@ -120,13 +119,31 @@ class SparseMatrix {
     return 0;
   }
   PetscInt setValues(const Eigen::MatrixXd& loc_mat, const PetscInt* idxs) {
-    return insertValues(loc_mat, idxs, INSERT_VALUES);
+    assert(loc_mat.cols() == loc_mat.rows());
+    const PetscInt n_loc = loc_mat.rows();
+    return insertValues(loc_mat.data(), idxs, n_loc, INSERT_VALUES, false);
   }
   PetscInt addValues(const Eigen::MatrixXd& loc_mat, const PetscInt* idxs) {
-    return insertValues(loc_mat, idxs, ADD_VALUES);
+    assert(loc_mat.cols() == loc_mat.rows());
+    const PetscInt n_loc = loc_mat.rows();
+    return insertValues(loc_mat.data(), idxs, n_loc, ADD_VALUES, false);
+  }
+  PetscInt setValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat, const PetscInt* idxs) {
+    assert(loc_mat.cols() == loc_mat.rows());
+    const PetscInt n_loc = loc_mat.rows();
+    return insertValues(loc_mat.data(), idxs, n_loc, INSERT_VALUES, false);
+  }
+  PetscInt addValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat, const PetscInt* idxs) {
+    assert(loc_mat.cols() == loc_mat.rows());
+    const PetscInt n_loc = loc_mat.rows();
+    return insertValues(loc_mat.data(), idxs, n_loc, ADD_VALUES, false);
   }
 
   PetscInt print() {
+    PetscCall(PetscViewerPushFormat(
+        PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
     PetscCall(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
     return 0;
   }
@@ -140,12 +157,16 @@ class SparseMatrix {
 
  protected:
   PetscInt insertValues(
-      const Eigen::MatrixXd& loc_mat, const PetscInt* idxs, InsertMode mode) {
-    static_assert(std::is_same_v<double, PetscScalar>);
-    assert(loc_mat.cols() == loc_mat.rows());
-    const PetscInt n_loc = loc_mat.rows();
-    PetscCall(MatSetValues(
-        m_petsc_matrix, n_loc, idxs, n_loc, idxs, loc_mat.data(), mode));
+      const PetscScalar* loc_mat,
+      const PetscInt* idxs,
+      PetscInt n_loc,
+      InsertMode mode,
+      bool row_oriented) {
+    PetscCall(MatSetOption(
+        m_petsc_matrix, MAT_ROW_ORIENTED,
+        row_oriented ? PETSC_TRUE : PETSC_FALSE));
+    PetscCall(
+        MatSetValues(m_petsc_matrix, n_loc, idxs, n_loc, idxs, loc_mat, mode));
     return 0;
   }
 
