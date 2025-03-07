@@ -372,10 +372,7 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs = {0};
-    ndofs[Dim] = 1;
-    for (std::size_t d = 1; d < Dim + 1; ++d) {
-      ndofs[Dim] *= (order + 1) / d;
-    }
+    ndofs[Dim] = vmath::binomial(order + Dim, Dim);
     return ndofs;
   }
   inline static constexpr bool dofsInteractionDistance() {  //
@@ -384,13 +381,25 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
+#ifndef NDEBUG
       const MeshType& mesh,
       MeshType::index_t cell_id,
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,
+#else
+      const MeshType&,
+      MeshType::index_t,
+      MeshType::index_t,
+      MeshType::index_t,
+#endif
       MeshType::index_t enty_multiplicity) const {
-    assert(cell_id == owning_enty_id);
     assert(enty_dim == Dim);
+#ifndef NDEBUG
+    if constexpr (MeshType::parallel()) {
+      owning_enty_id = mesh.globalToLocal(enty_dim).at(owning_enty_id);
+    }
+    assert(cell_id == owning_enty_id);
+#endif
     return enty_multiplicity;
   }
 };

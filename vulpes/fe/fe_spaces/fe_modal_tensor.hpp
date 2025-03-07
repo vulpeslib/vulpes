@@ -114,7 +114,7 @@ class FeSpaceModalQ : public FeSpaceBase<
 };
 
 template <std::size_t Dim>
-using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDQ<Dim>>;
+using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>>;
 
 }  // namespace fe
 }  // namespace vulpes
