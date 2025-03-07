@@ -128,11 +128,18 @@ namespace dofs {
  * condition number of the final matrix). If the mesh is parallel the class
  * automatically applies a preliminary renumbering in order to minimize
  * intra-process communications at assebly-time.
+ *
+ * @note: before using the class call the method `finalize` to apply the
+ * `cell_to_cell_dof` permutation to each of the rows in `cell_to_dof`. This is
+ * not automatically done since the user may want to apply a renumbering to the
+ * dofs.
  */
 template <typename MeshType>
 class DofHandler {
  public:
   using index_t = typename MeshType::index_t;
+  inline static constexpr bool parallel = MeshType::parallel();
+
   explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
   /**
@@ -174,20 +181,28 @@ class DofHandler {
    * @brief Get the cell to dof map.
    *
    * The cell is in local index, the dof in global index
-   * TODO: check is true, and update after renumbering
+   * TODO: check it is updated after renumbering
    */
   const auto& getCellToDof() const { return m_cell_to_dof; }
   /**
    * @brief Get the dof to cell map
    *
    * The dof is in local index, the cell in global index
-   * TODO: check is true, and update after renumbering
+   * TODO: check it is updated after renumbering
    */
   const auto& getDofToCell() const { return m_dof_to_cell; }
 
   const auto& getCellToCellDof() const { return m_cell_to_cell_dof; }
+  const auto& getCurrToRefNumbering() const { return m_new_to_old_numbering; }
+  const auto& getRefToCurrNumbering() const { return m_old_to_new_numbering; }
+  const auto& getGlobToLocNumbering() const { return m_global_to_local_dof; }
+  const auto& getLocToGlobNumbering() const { return m_local_to_global_dof; }
+  bool hasRenumbering() const { return m_has_renumbering; }
+
+  void finalize();
 
  protected:
+  bool m_has_renumbering = false;
   /**
    * @brief Compute the sparsity pattern of the global matrix
    */
@@ -840,6 +855,7 @@ void DofHandler<MeshType>::computeSparsityPattern() {
 
 template <typename MeshType>
 void DofHandler<MeshType>::renumberMpiSubdomainWise() {
+  m_has_renumbering = true;
   const auto size = mpi::size();
   // collect the size of owned dofs and the list of shared dofs
   std::vector<std::size_t> cum_dof_offset(size + 1, 0);
@@ -980,6 +996,7 @@ template <typename MeshType>
 void DofHandler<MeshType>::applyRenumbering(
     const RenumberingFunctor<typename MeshType::index_t>& renumbering_func,
     bool reversed) {
+  m_has_renumbering = true;
   assert(m_old_to_new_numbering.size() == m_new_to_old_numbering.size());
   using SparsityPatternType = decltype(m_sparsity_pattern);
   SparsityPatternType* sparsity_pattern_ptr = &m_sparsity_pattern;
@@ -1108,6 +1125,25 @@ auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
     return owned_map;
   } else {
     return m_sparsity_pattern;
+  }
+}
+
+template <typename MeshType>
+void DofHandler<MeshType>::finalize() {
+  assert(m_cell_to_cell_dof.size() == m_cell_to_dof.size());
+  std::vector<index_t> tmp_buffer;
+  for (index_t cell_id = 0; cell_id < m_cell_to_dof.size(); ++cell_id) {
+    assert(m_cell_to_dof[cell_id].size() == m_cell_to_cell_dof[cell_id].size());
+    const auto row_size = m_cell_to_dof[cell_id].size();
+    if (tmp_buffer.size() < row_size) {
+      tmp_buffer.resize(row_size);
+    }
+    for (index_t i = 0; i < row_size; ++i) {
+      tmp_buffer[m_cell_to_cell_dof[cell_id][i]] = m_cell_to_dof[cell_id][i];
+    }
+    std::copy(
+        tmp_buffer.begin(), tmp_buffer.begin() + row_size,
+        m_cell_to_dof[cell_id].begin());
   }
 }
 
