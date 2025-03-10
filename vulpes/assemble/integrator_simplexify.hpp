@@ -257,6 +257,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           }
           // apply quadrature rule for each pair basis function (i, j)
 
+          m_fe_values.setFaceNeigh(have_neigh);
           // TODO: evaluate if the std::apply is better as the most
           // inner loop or in the most outer loop
           vutils::for_each_idxed(
@@ -274,6 +275,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                                        : &this->m_face_integrals(0, 0, expr_id);
                 Eigen::Map<Eigen::MatrixXd> curr_integral(
                     data_ptr, n_dof_loc, n_dof_loc);
+                expr->precompute(m_fe_values);
                 for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                   for (uint32_t i = 0; i < n_dof_loc; ++i) {
                     for (uint32_t j = 0; j < n_dof_loc; ++j) {

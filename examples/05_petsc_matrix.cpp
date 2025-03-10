@@ -72,8 +72,8 @@ int main(int argc, char* argv[]) {
 
   Profiler::start("assemble-cache");
   for (int32_t cell_id = 0; cell_id < parallel_mesh.numCells(); ++cell_id) {
-    system_matrix.addValues(
-        loc_mat, dof_handler.getCellToDof()[cell_id].data());
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    system_matrix.insertValues(loc_mat.data(), ii, ii, n_loc);
   }
   Profiler::stop("assemble-cache");
   PROFILE(system_matrix.compress());

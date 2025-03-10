@@ -118,33 +118,26 @@ class SparseMatrix {
     PetscCall(MatAssemblyEnd(m_petsc_matrix, MAT_FINAL_ASSEMBLY));
     return 0;
   }
-  PetscInt setValues(const Eigen::MatrixXd& loc_mat, const PetscInt* idxs) {
-    assert(loc_mat.cols() == loc_mat.rows());
-    const PetscInt n_loc = loc_mat.rows();
-    return insertValues(loc_mat.data(), idxs, n_loc, INSERT_VALUES, false);
-  }
-  PetscInt addValues(const Eigen::MatrixXd& loc_mat, const PetscInt* idxs) {
-    assert(loc_mat.cols() == loc_mat.rows());
-    const PetscInt n_loc = loc_mat.rows();
-    return insertValues(loc_mat.data(), idxs, n_loc, ADD_VALUES, false);
-  }
-  PetscInt setValues(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat, const PetscInt* idxs) {
-    assert(loc_mat.cols() == loc_mat.rows());
-    const PetscInt n_loc = loc_mat.rows();
-    return insertValues(loc_mat.data(), idxs, n_loc, INSERT_VALUES, false);
-  }
-  PetscInt addValues(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat, const PetscInt* idxs) {
-    assert(loc_mat.cols() == loc_mat.rows());
-    const PetscInt n_loc = loc_mat.rows();
-    return insertValues(loc_mat.data(), idxs, n_loc, ADD_VALUES, false);
-  }
 
   PetscInt print() {
     PetscCall(PetscViewerPushFormat(
         PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
     PetscCall(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
+    return 0;
+  }
+
+  PetscInt insertValues(
+      const PetscScalar* loc_mat,
+      const PetscInt* idxs_row,
+      const PetscInt* idxs_col,
+      PetscInt n_loc,
+      bool row_oriented = false,
+      InsertMode mode = ADD_VALUES) {
+    PetscCall(MatSetOption(
+        m_petsc_matrix, MAT_ROW_ORIENTED,
+        row_oriented ? PETSC_TRUE : PETSC_FALSE));
+    PetscCall(MatSetValues(
+        m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
     return 0;
   }
 
@@ -156,20 +149,6 @@ class SparseMatrix {
   }
 
  protected:
-  PetscInt insertValues(
-      const PetscScalar* loc_mat,
-      const PetscInt* idxs,
-      PetscInt n_loc,
-      InsertMode mode,
-      bool row_oriented) {
-    PetscCall(MatSetOption(
-        m_petsc_matrix, MAT_ROW_ORIENTED,
-        row_oriented ? PETSC_TRUE : PETSC_FALSE));
-    PetscCall(
-        MatSetValues(m_petsc_matrix, n_loc, idxs, n_loc, idxs, loc_mat, mode));
-    return 0;
-  }
-
   Mat m_petsc_matrix;
 };
 }  // namespace la

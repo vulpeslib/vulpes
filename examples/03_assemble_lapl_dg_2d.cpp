@@ -20,8 +20,10 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
+#include <chrono>
 #include <iostream>
 
+#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
@@ -31,60 +33,107 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-int main() {
+namespace internal {
+// in Matlab monomials are ordered in tensor order
+// instead we order them by exponent sum
+// here we compute the permutation matrix of this correspondence
+Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
+  const auto ndof = (order + 1) * (order + 2) / 2;
+  std::size_t idx = 0;
+  Eigen::VectorXi p(ndof);
+  for (int i = 0; i < order + 1; ++i) {
+    for (int j = 0; j < order + 1; ++j) {
+      if (i + j > order) {
+        continue;
+      }
+      p(idx++) = vulpes::monomial::getLinearIndex<2, int32_t>({i, j});
+    }
+  }
+  Eigen::PermutationMatrix<-1, -1> P;
+  P.indices() = p;
+  return P;
+}
+}  // namespace internal
+
+int main(int argc, char* argv[]) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  using namespace std::chrono;
+  mpi::MpiHandle::init(&argc, &argv);
   //
   const auto mesh = geometry::mesh2d::read<real_t, index_t>(
       "/workspaces/vulpes/test/data/Mesh_P_20.vtk");
+
+  const index_t order = 2;
+  const auto P = internal::computePermutationMatrix(order);
+
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> gamma(10.0);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto &fe_values){
+    return fe_values.getFaceNeigh() ? -0.5 : -1.0;
+  });
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
+  auto wf_IA = bc * fe::inner(fe::n(u), fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
-  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_IAn = half * fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = gamma * u * fe::neigh(v);
 
-  std::cout << "Defined weak form" << std::endl;
-
   dofs::DofHandler dof_handler(mesh);
-  // dof_handler.distributeDofs(fe_space);
+  dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, dof_handler, std::tuple(&gradugradv),
-      std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&gradugradv));
+  std::cout << "dof_handler.getCellToDof()" << std::endl;
+  std::cout << dof_handler.getCellToDof() << std::endl;
 
-  ////////////////////////////////////////////////////////////////////////////
-
+  la::SparseMatrix A(dof_handler), IA(dof_handler);
+  const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
-    integrator_qfree.integrate(cell_id);
- 
-    // output
-    std::cout << "cell" << cell_id << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "integrator_simplexify" << cell_id << std::endl;
-    std::cout << integrator_simplexify.getIntegrals() << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "integrator_qfree" << cell_id << std::endl;
-    std::cout << integrator_qfree.getIntegrals() << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "------------" << std::endl;
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    const auto& I = integrator_simplexify.getIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+      const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
+      A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
+    }
+    const auto& IF = integrator_simplexify.getFaceIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof, ndof);
+      const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
+      IA.insertValues(IAloc_matlab.data(), ii, ii, ndof);
+    }
+
+    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
+      const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
+      IA.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
+    }
   }
+  // A.compress();
+  // A.print();
+
+  IA.compress();
+  IA.print();
+
   return 0;
 }

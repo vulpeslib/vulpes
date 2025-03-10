@@ -45,21 +45,31 @@ namespace internal {
 // in Matlab monomials are ordered in tensor order
 // instead we order them by exponent sum
 // here we compute the permutation matrix of this correspondence
-Eigen::MatrixXd computePermutationMatrix(int32_t order) {
+Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
   const auto ndof = (order + 1) * (order + 2) / 2;
   std::size_t idx = 0;
-  Eigen::MatrixXd P = Eigen::MatrixXd::Zero(ndof, ndof);
+  Eigen::VectorXi p(ndof);
   for (int i = 0; i < order + 1; ++i) {
     for (int j = 0; j < order + 1; ++j) {
       if (i + j > order) {
         continue;
       }
-      const auto p = monomial::getLinearIndex<2, int32_t>({i, j});
-      P(idx, p) = 1.0;
-      idx++;
+      p(idx++) = monomial::getLinearIndex<2, int32_t>({i, j});
     }
   }
+  Eigen::PermutationMatrix<-1, -1> P;
+  P.indices() = p;
   return P;
+}
+
+void compare(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::PermutationMatrix<-1, -1>& P,
+    double toll) {
+  const auto errMat = P.transpose() * A * P - B;
+  const auto err = errMat.cwiseAbs().maxCoeff();
+  EXPECT_NEAR(err, 0.0, toll);
 }
 }  // namespace internal
 
@@ -110,16 +120,12 @@ TEST(AssembleTest, Test2D_DG) {
     Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> Aref(
         &Aloc(0, cell_id * ndof), ndof, ndof);
-    const auto errMatA = A - P.transpose() * Aref * P;
-    const auto errA = errMatA.cwiseAbs().maxCoeff();
-    EXPECT_NEAR(errA, 0.0, 1e-13);
+    internal::compare(A, Aref, P, 1e-13);
 
     Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> Mref(
         &Mloc(0, cell_id * ndof), ndof, ndof);
-    const auto errMatM = M - P.transpose() * Mref * P;
-    const auto errM = errMatM.cwiseAbs().maxCoeff();
-    EXPECT_NEAR(errM, 0.0, 1e-15);
+    internal::compare(M, Mref, P, 1e-15);
 
     // ////////////////////////////////////////////////////////////
     // Face integrals
@@ -129,16 +135,12 @@ TEST(AssembleTest, Test2D_DG) {
     Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> IAref(
         &IAloc(0, cell_id * ndof), ndof, ndof);
-    const auto errMatIA = IA - P.transpose() * IAref * P;
-    const auto errIA = errMatIA.cwiseAbs().maxCoeff();
-    EXPECT_NEAR(errIA, 0.0, 1e-13);
+    internal::compare(IA, IAref, P, 1e-13);
 
     Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> SAref(
         &SAloc(0, cell_id * ndof), ndof, ndof);
-    const auto errMatSA = SA - P.transpose() * SAref * P;
-    const auto errSA = errMatSA.cwiseAbs().maxCoeff();
-    EXPECT_NEAR(errSA, 0.0, 1e-13);
+    internal::compare(SA, SAref, P, 1e-13);
 
     // ////////////////////////////////////////////////////////////
     // Face integrals neighbor
@@ -154,15 +156,11 @@ TEST(AssembleTest, Test2D_DG) {
       Eigen::Map<const Eigen::MatrixXd> IAn(&IFn(0, 0, 2, ni), ndof, ndof);
       Eigen::Map<const Eigen::MatrixXd> IAnref(
           &IAnloc(0, ni * ndof), ndof, ndof);
-      const auto errMatIAn = IAn - P.transpose() * IAnref * P;
-      const auto errIAn = errMatIAn.cwiseAbs().maxCoeff();
-      EXPECT_NEAR(errIAn, 0.0, 1e-13);
+      internal::compare(IAn, IAnref, P, 1e-13);
       Eigen::Map<const Eigen::MatrixXd> SAn(&IFn(0, 0, 3, ni), ndof, ndof);
       Eigen::Map<const Eigen::MatrixXd> SAnref(
           &SAnloc(0, ni * ndof), ndof, ndof);
-      const auto errMatSAn = SAn - P.transpose() * SAnref * P;
-      const auto errSAn = errMatSAn.cwiseAbs().maxCoeff();
-      EXPECT_NEAR(errSAn, 0.0, 1e-13);
+      internal::compare(SAn, SAnref, P, 1e-13);
     }
   }
 }
