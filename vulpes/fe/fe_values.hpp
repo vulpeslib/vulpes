@@ -76,6 +76,7 @@ template <std::size_t Dim>
 class FeValues {
  public:
   using real_t = double;
+  using index_t = int32_t;
   using PhysicalQPts = Eigen::Matrix<real_t, Dim, -1>;
   using FeValuesScalar = Eigen::Matrix<real_t, -1, -1>;
   using FeValuesGrad = Eigen::Matrix<Eigen::Vector<real_t, Dim>, -1, -1>;
@@ -89,8 +90,12 @@ class FeValues {
   void setFaceNormal(const Eigen::Vector<real_t, Dim>& normal) {
     m_face_normal = normal;
   }
-  constexpr bool getFaceNeigh() const { return m_face_has_neigh; }
-  void setFaceNeigh(bool has_neigh) { m_face_has_neigh = has_neigh; }
+  constexpr bool hasFaceNeigh() const { return m_face_has_neigh; }
+  void setHasFaceNeigh(bool has_neigh) { m_face_has_neigh = has_neigh; }
+  index_t getCellId() const { return m_cell_id; }
+  void setCellId(index_t cell_id) { m_cell_id = cell_id; }
+  index_t getFaceId() const { return m_face_id; }
+  void setFaceId(index_t face_id) { m_face_id = face_id; }
 
   template <typename FloatType, typename Polynomial>
   void evalOnReferenceFrame(
@@ -171,6 +176,8 @@ class FeValues {
   QuadtratureWeigths m_quadrature_weights;
   Eigen::Vector<real_t, Dim> m_face_normal;
   bool m_face_has_neigh;
+  index_t m_cell_id;
+  index_t m_face_id;
   //
   FeValuesScalar m_scalar_shapes_ref;
   FeValuesGrad m_grads_shapes_ref;

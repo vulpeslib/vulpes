@@ -103,9 +103,11 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
     const Eigen::Index n_dof_loc = fe_space.getBasis().size();
     // TODO: cache cell
     constexpr auto cell_options = FeType::cellInitOptions();
-    this->m_cell = geometry::Cell<dim, double, index_t>{
-        this->m_mesh, cell_id, cell_options};
-    const auto mapping = fe_space.getMapping(this->m_cell);
+    this->m_cells[cell_id] =
+        std::make_unique<geometry::Cell<dim, double, index_t>>(
+            this->m_mesh, cell_id, cell_options);
+    const auto &cell = *this->m_cells[cell_id];
+    const auto mapping = fe_space.getMapping(cell);
     m_fe_values.evalAndApplyMapping(
         mapping, this->m_update_flags | fe::UpdateWeights);
     this->m_integrals.setZero();

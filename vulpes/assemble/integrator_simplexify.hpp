@@ -88,17 +88,22 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     if (need_neigh) {
       m_fe_values.createNeighValues();
     }
+    m_fe_values.setCellId(cell_id);
 
     // TODO: cache cell
     constexpr auto cell_options = FeType::cellInitOptions();
-    this->m_cell = geometry::Cell<dim, double, index_t>{
-        this->m_mesh, cell_id, cell_options};
-    const auto mapping = fe_space.getMapping(this->m_cell);
-    // map cell to reference frame
-    for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
+    if (!this->m_cells[cell_id]) {
+      this->m_cells[cell_id] =
+          std::make_unique<geometry::Cell<dim, double, index_t>>(
+              this->m_mesh, cell_id, cell_options);
     }
-    geometry::Simplexify<dim> simplexification(this->m_cell, need_neigh);
+    auto& cell = *this->m_cells[cell_id];
+    const auto mapping = fe_space.getMapping(cell);
+    // map cell to reference frame
+    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
+      mapping.transformInv_({&cell.vtxs()(0, i), dim});
+    }
+    geometry::Simplexify<dim> simplexification(cell, need_neigh);
     const auto& simplex = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // for each simplex
@@ -150,7 +155,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     if constexpr (s_n_face_expr) {
       // loop on faces
       this->m_face_integrals.setZero();
-      const auto nfaces = this->m_cell.nfaces();
+      const auto nfaces = cell.nfaces();
       const auto n_neigh = this->m_mesh.getDualMap()[cell_id].size();
       if (this->m_face_integrals_neigh.dimension(3) < n_neigh) {
         this->m_face_integrals_neigh.resize(
@@ -160,6 +165,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
 
       for (int32_t face_id = 0; face_id < nfaces; ++face_id) {
+        m_fe_values.setFaceId(face_id);
         index_t neigh_cell_id = -1;
         index_t loc_neigh_cell_id = -1;
         bool have_neigh = true;
@@ -183,6 +189,22 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                 neighs_begin,
                 std::find(neighs_begin, neighs_end, neigh_cell_id));
             assert(loc_neigh_cell_id < dual_map[cell_id].size());
+            this->m_fe_values.neighValues().setCellId(neigh_cell_id);
+
+            const auto neigh_cell_to_facet =
+                this->m_mesh.getCellToFacetMap()[neigh_cell_id];
+            const auto loc_neigh_face_id = std::distance(
+                neigh_cell_to_facet.begin(),
+                std::find(
+                    neigh_cell_to_facet.begin(), neigh_cell_to_facet.end(),
+                    glob_face_id));
+            assert(loc_neigh_face_id < neigh_cell_to_facet.size());
+            this->m_fe_values.neighValues().setFaceId(loc_neigh_face_id);
+            if (!this->m_cells[neigh_cell_id]) {
+              this->m_cells[neigh_cell_id] =
+                  std::make_unique<geometry::Cell<dim, double, index_t>>(
+                      this->m_mesh, neigh_cell_id, cell_options);
+            }
           }
         }
         // iterate face sub-simplifixation
@@ -215,19 +237,17 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           // update evaluations and mappings
           m_fe_values.evalOnReferenceFrame(
               fe_space.getBasisFast(), m_qrule_bndry_d);
-          const auto normal = this->m_cell.normals().col(face_id);
+          const auto normal = cell.normals().col(face_id);
           m_fe_values.setFaceNormal(normal.normalized());
           auto bnd_mapping = mapping;
           bnd_mapping.setJacobianDet(normal.norm());
           m_fe_values.evalAndApplyMapping(
               bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
           if (need_neigh && have_neigh) {
-            // compute bounding box neighbor
-            geometry::Cell<dim, double, index_t> neigh_cell(
-                this->m_mesh, neigh_cell_id, geometry::CellInitBBox);
             // map reference quadrature nodes to the one in the bounding
             // box inverse bbox -> neigh bbox
-            const auto neigh_mapping = fe_space.getMapping(neigh_cell);
+            const auto neigh_mapping =
+                fe_space.getMapping(*this->m_cells[neigh_cell_id]);
             const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
                 neigh_mapping.getJacobianInv().array() *
                 mapping.getJacobian().array();
@@ -257,7 +277,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           }
           // apply quadrature rule for each pair basis function (i, j)
 
-          m_fe_values.setFaceNeigh(have_neigh);
+          m_fe_values.setHasFaceNeigh(have_neigh);
           // TODO: evaluate if the std::apply is better as the most
           // inner loop or in the most outer loop
           vutils::for_each_idxed(
@@ -275,7 +295,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                                        : &this->m_face_integrals(0, 0, expr_id);
                 Eigen::Map<Eigen::MatrixXd> curr_integral(
                     data_ptr, n_dof_loc, n_dof_loc);
-                expr->precompute(m_fe_values);
+                expr->precompute(m_fe_values, this->m_cells);
                 for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                   for (uint32_t i = 0; i < n_dof_loc; ++i) {
                     for (uint32_t j = 0; j < n_dof_loc; ++j) {

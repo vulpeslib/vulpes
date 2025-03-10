@@ -99,7 +99,7 @@ class WeakFormIntegratorVem {
         &integrals(0, 0, offset), dim0, dim1, dim2);
     m_extra_matrices =
         fe_space.template computeExtraMatrices<typename MeshType::index_t>(
-            m_moment_integrator->getCell(), extra_integrals);
+            *m_moment_integrator->getCells()[cell_id], extra_integrals);
   }
 
   const auto& getExtraMatrices() const { return m_extra_matrices; }

@@ -129,6 +129,7 @@ class WeakFormIntegratorBase {
     m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr);
     computeMaxOrder();
     computeUpdateFlags();
+    m_cells.resize(m_mesh.numCells());
   }
   virtual ~WeakFormIntegratorBase() = default;
 
@@ -173,7 +174,7 @@ class WeakFormIntegratorBase {
   const auto& getIntegrals() const { return m_integrals; }
   const auto& getFaceIntegrals() const { return m_face_integrals; }
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
-  const auto& getCell() const { return m_cell; }
+  const auto& getCells() const { return m_cells; }
 
  protected:
   const MeshType& m_mesh;
@@ -190,7 +191,8 @@ class WeakFormIntegratorBase {
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
 
   // cell
-  geometry::Cell<MeshType::self_dim, double, index_t> m_cell;
+  using CellType = geometry::Cell<MeshType::self_dim, double, index_t>;
+  std::vector<std::unique_ptr<CellType>> m_cells;
 };
 
 }  // namespace assemble

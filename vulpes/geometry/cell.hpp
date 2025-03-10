@@ -112,7 +112,7 @@ class Cell2D {
     if (cell_init_options & CellInitDiameter) {
       computeCellDiameter();
     }
-    if (cell_init_options & CellInitMeasure) {
+    if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
       computeMeasure(cell_init_options & CellInitBarycenter);
     }
     if (cell_init_options & CellInitFaceDiameter) {
@@ -197,6 +197,8 @@ class Cell2D {
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
   auto measure() const { return m_measure; }
+  const auto &faceDiam() const { return m_face_diameter; }
+  const auto &faceKb() const { return m_face_kb; }
 
  protected:
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_vtxs;
@@ -284,7 +286,7 @@ class Cell3D {
     if (cell_init_options & CellInitDiameter) {
       computeCellDiameter();
     }
-    if (cell_init_options & CellInitMeasure) {
+    if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
       computeMeasure(cell_init_options & CellInitBarycenter);
     }
     if (cell_init_options & CellInitFaceDiameter) {
@@ -349,11 +351,12 @@ class Cell3D {
   void computeFaceDiameter() {
     m_face_diameter = decltype(m_face_diameter)::Zero(nfaces());
     for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
-      const Point<FloatType, 3> p0 = m_vtxs.col(m_faces[fi][0]);
-      for (IndexType i = 1; i < m_faces[fi].size(); ++i) {
-        const auto p1_id = m_faces[fi][i];
-        const FloatType d = (p0 - m_vtxs.col(p1_id)).norm();
-        m_face_diameter(fi) = std::max(m_face_diameter(fi), d);
+      for (IndexType i = 0; i < m_faces[fi].size(); ++i) {
+        const Point<FloatType, 3> p0 = m_vtxs.col(m_faces[fi][i]);
+        for (IndexType j = i + 1; j < m_faces[fi].size(); ++j) {
+          const FloatType d = (p0 - m_vtxs.col(m_faces[fi][j])).norm();
+          m_face_diameter(fi) = std::max(m_face_diameter(fi), d);
+        }
       }
     }
   }
@@ -415,6 +418,8 @@ class Cell3D {
   const auto& bbox() const { return m_bbox; }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
+  const auto &faceDiam() const { return m_face_diameter; }
+  const auto &faceKb() const { return m_face_kb; }
 
  protected:
   void buildEdgeToFace();

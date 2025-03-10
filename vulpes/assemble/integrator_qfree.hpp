@@ -90,12 +90,16 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
     // TODO: cache cell
     constexpr auto cell_options = FeType::cellInitOptions();
-    this->m_cell = geometry::Cell<dim, double, index_t>{
-        this->m_mesh, cell_id, cell_options};
-    const auto mapping = fe_space.getMapping(this->m_cell);
+    if (!this->m_cells[cell_id]) {
+      this->m_cells[cell_id] =
+          std::make_unique<geometry::Cell<dim, double, index_t>>(
+              this->m_mesh, cell_id, cell_options);
+    }
+    auto& cell = *this->m_cells[cell_id];
+    const auto mapping = fe_space.getMapping(cell);
     // map cell to reference element
-    for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
+    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
+      mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
     const double jacDet = mapping.jacobianDet({});
 
@@ -103,7 +107,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const auto order = static_cast<index_t>(this->m_order);
     const auto [aints, eints] =
         qfree::integrateMonomialsQFree<true, false, dim, double, index_t>(
-            this->m_cell, order);
+            cell, order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 
@@ -130,11 +134,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // TODO: prepare and use neighbour cell
     vutils::for_each_idxed(
         this->m_fe_expression_face,
-        [this, n_dof_loc, jacDet, eints_data, slice_dim, &mapping](
+        [this, n_dof_loc, jacDet, eints_data, slice_dim, &mapping, &cell](
             const auto& expr, Eigen::Index expr_id) {
           // TODO: apply nanson rule
           const auto coef = expr->evaluatePolyCoef(mapping);
-          const auto nfaces = this->m_cell.nfaces();
+          const auto nfaces = cell.nfaces();
           for (Eigen::Index face_id = 0; face_id < nfaces; ++face_id) {
             const datastructure::SimplexDataView<dim, true, double, std::size_t>
                 eints_view(eints_data + face_id * slice_dim, slice_dim);

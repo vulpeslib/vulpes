@@ -39,6 +39,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
 namespace internal {
@@ -80,16 +81,37 @@ int main(int argc, char* argv[]) {
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
-  fe::FeExpressionConstant<Dim> gamma(10.0);
   fe::FeExpressionConstant<Dim> half(0.5);
-  fe::FeExpressionCellConstant<Dim> bc([](const auto &fe_values){
-    return fe_values.getFaceNeigh() ? -0.5 : -1.0;
+  fe::FeExpressionConstant<Dim> minus(-1.0);
+  fe::FeExpressionCellConstant<Dim> gamma(
+      [order](const auto& fe_values, const auto& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const double penalty = 10.0 * order * order;
+        const double Cinv = cell.measure() / cell.faceKb()[face_id];
+        const double facet_diam = cell.faceDiam()[face_id];
+        const double p_this = penalty * Cinv * (facet_diam / cell.measure());
+        if (fe_values.hasFaceNeigh()) {
+          const auto neigh_cell_id = fe_values.neighValues().getCellId();
+          const auto& neigh_cell = *cells[neigh_cell_id];
+          const auto neigh_face_id = fe_values.neighValues().getFaceId();
+          const double Cinv_neigh =
+              neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
+          const double p_neigh =
+              penalty * Cinv_neigh * (facet_diam / neigh_cell.measure());
+          return std::max(p_this, p_neigh);
+        } else {
+          return p_this;
+        }
+      });
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_IA = bc * fe::inner(fe::n(u), fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
-  auto wf_SAn = gamma * u * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
@@ -101,7 +123,7 @@ int main(int argc, char* argv[]) {
   std::cout << "dof_handler.getCellToDof()" << std::endl;
   std::cout << dof_handler.getCellToDof() << std::endl;
 
-  la::SparseMatrix A(dof_handler), IA(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
@@ -111,12 +133,20 @@ int main(int argc, char* argv[]) {
       Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
       A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
+      dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
     }
     const auto& IF = integrator_simplexify.getFaceIntegrals();
     {
       Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
-      IA.insertValues(IAloc_matlab.data(), ii, ii, ndof);
+      A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
+      A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
+    }
+    {
+      Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof, ndof);
+      const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
+      dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
+      A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
     }
 
     const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
@@ -124,16 +154,31 @@ int main(int argc, char* argv[]) {
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
-      const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
-      IA.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
+      {
+        Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
+        const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
+        A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
+        A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
+      }
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 3, ni), ndof, ndof);
+        const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
+        A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
+        dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
+      }
     }
   }
-  // A.compress();
-  // A.print();
+  A.compress();
+  dGA.compress();
 
-  IA.compress();
-  IA.print();
+  const std::string path = "/workspaces/vulpes/test/data/";
+  {
+    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
+    const auto A_dense = A.toDense();
+    const double errA = (A_dense - Aglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errA << std::endl;
+  }
 
   return 0;
 }

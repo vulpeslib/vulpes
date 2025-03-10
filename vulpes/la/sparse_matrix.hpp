@@ -141,6 +141,31 @@ class SparseMatrix {
     return 0;
   }
 
+  Eigen::MatrixXd toDense() {
+    PetscInt rows, cols;
+    MatGetSize(m_petsc_matrix, &rows, &cols);
+
+    Eigen::MatrixXd eigenMat(rows, cols);
+    eigenMat.setZero();
+
+    PetscInt row_start, row_end, col_start, col_end;
+    MatGetOwnershipRange(m_petsc_matrix, &row_start, &row_end);
+    MatGetOwnershipRangeColumn(m_petsc_matrix, &col_start, &col_end);
+
+    for (PetscInt row = row_start; row < row_end; row++) {
+      PetscInt ncols;
+      const PetscInt* cols_idx;
+      const PetscScalar* vals;
+      MatGetRow(m_petsc_matrix, row, &ncols, &cols_idx, &vals);
+      for (PetscInt j = 0; j < ncols; j++) {
+        eigenMat(row, cols_idx[j]) = vals[j];
+      }
+      MatRestoreRow(m_petsc_matrix, row, &ncols, &cols_idx, &vals);
+    }
+
+    return eigenMat;
+  }
+
   ~SparseMatrix() {
     [this]() {
       PetscCall(MatDestroy(&m_petsc_matrix));
