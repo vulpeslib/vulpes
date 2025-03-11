@@ -84,6 +84,11 @@ class FeValues {
 
   constexpr const auto& getShapeEval() const { return m_scalar_shapes; }
   constexpr const auto& getGradEval() const { return m_grads_shapes; }
+  constexpr const auto& qpts() const { return m_physical_qpts; }
+  constexpr auto& qpts() { return m_physical_qpts; }
+  constexpr const auto& weights() const { return m_quadrature_weights; }
+  constexpr auto& weights() { return m_quadrature_weights; }
+
   constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
   }
@@ -159,9 +164,13 @@ class FeValues {
     if (flags & UpdateValues) {
       m_scalar_shapes = m_scalar_shapes_ref;
     }
-  }
 
-  const auto& weights() const { return m_quadrature_weights; }
+    if (flags & UpdateQuadraturePts) {
+      std::cout << "NOT IMPLEMENTED (flags & UpdateQuadraturePts)" << std::endl;
+      assert(false);
+      std::exit(-1);
+    }
+  }
 
   void createNeighValues() {
     m_fe_values_neigh = std::make_unique<FeValues<Dim>>();

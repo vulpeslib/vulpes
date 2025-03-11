@@ -107,7 +107,12 @@ int main(int argc, char* argv[]) {
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
+  // fe::FeExpressionFunctionWrapper<Dim> force([](const auto& pt) {
+  //   static constexpr double pi2 = 2.0 * M_PI;
+  //   return 2. * (pi2 * pi2) * std::sin(pi2 * pt[0]) * std::cos(pi2 * pt[1]);
+  // });
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
+  // auto wf_F = force * v;
   auto wf_IA = bc * fe::inner(fe::n(u), fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
