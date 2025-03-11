@@ -109,6 +109,8 @@ class WeakFormIntegratorBase {
 
  public:
   using index_t = typename MeshType::index_t;
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   static inline constexpr uint32_t s_n_expr =
       std::tuple_size<FeExpressionTuple>{};
   static inline constexpr uint32_t s_n_face_expr =
@@ -122,7 +124,8 @@ class WeakFormIntegratorBase {
       : m_mesh(mesh),
         m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
-        m_fe_expression_face(fe_expression_face) {
+        m_fe_expression_face(fe_expression_face),
+        m_fe_space(std::get<0>(fe_expression)->feSpace()) {
     const uint32_t n_dof_loc =
         std::get<0>(m_fe_expression)->feSpace().getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
@@ -181,6 +184,7 @@ class WeakFormIntegratorBase {
   const dofs::DofHandler<MeshType>& m_dof_handler;
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
+  const FeType &m_fe_space;
   std::size_t m_order = -1;
   std::size_t m_order_face = -1;
 

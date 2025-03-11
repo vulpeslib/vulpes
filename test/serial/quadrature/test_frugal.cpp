@@ -90,7 +90,7 @@ TEST(QuadratureTest, FrugalQpts) {
       integrateMonomialsQFree3D<true, false>(cell, Deg);
 
   for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
-    map.transformInv_({&cell.vtxs()(0, i), Dim});
+    map.transformInv_(cell.vtxs());
   }
 
   const auto [vints_ref, fints_ref] =

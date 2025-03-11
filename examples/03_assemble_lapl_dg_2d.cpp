@@ -123,7 +123,8 @@ int main(int argc, char* argv[]) {
   std::cout << "dof_handler.getCellToDof()" << std::endl;
   std::cout << dof_handler.getCellToDof() << std::endl;
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler);
+  la::SparseMatrix stiff(dof_handler), IA(dof_handler), SA(dof_handler),
+      A(dof_handler), dGA(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
@@ -134,17 +135,20 @@ int main(int argc, char* argv[]) {
       const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
       A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
       dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
+      stiff.insertValues(Aloc_matlab.data(), ii, ii, ndof);
     }
     const auto& IF = integrator_simplexify.getFaceIntegrals();
     {
       Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
+      IA.insertValues(IAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
     }
     {
       Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof, ndof);
       const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
+      SA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
       dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
     }
@@ -157,6 +161,7 @@ int main(int argc, char* argv[]) {
       {
         Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
         const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
+        IA.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
       }
@@ -164,15 +169,49 @@ int main(int argc, char* argv[]) {
       {
         Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 3, ni), ndof, ndof);
         const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
+        SA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
         dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
       }
     }
   }
   A.compress();
+  IA.compress();
+  SA.compress();
   dGA.compress();
+  stiff.compress();
 
   const std::string path = "/workspaces/vulpes/test/data/";
+  {
+    const auto stiff_glob_ref =
+        io::readCSVToEigenMatrix(path + "stiff_glob.txt");
+    const auto stiff_dense = stiff.toDense();
+    const double err_stiff =
+        (stiff_dense - stiff_glob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << err_stiff << std::endl;
+  }
+
+  {
+    const auto IAglob_ref = io::readCSVToEigenMatrix(path + "IA_glob.txt");
+    const auto IA_dense = IA.toDense();
+    const double errIA = (IA_dense + IAglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errIA << std::endl;
+  }
+
+  {
+    const auto SAglob_ref = io::readCSVToEigenMatrix(path + "SA_glob.txt");
+    const auto SA_dense = SA.toDense();
+    const double errSA = (SA_dense - SAglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errSA << std::endl;
+  }
+
+  {
+    const auto dGAglob_ref = io::readCSVToEigenMatrix(path + "dGA_glob.txt");
+    const auto dGA_dense = dGA.toDense();
+    const double errdGA = (dGA_dense - dGAglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errdGA << std::endl;
+  }
+
   {
     const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
     const auto A_dense = A.toDense();

@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 
 namespace vulpes {
 namespace la {
@@ -48,27 +49,8 @@ class SparseMatrix {
   }
 
   template <typename DofHandler>
-  PetscInt init(const DofHandler& dof_handler, Type type = Plain) {
-    PetscCall(MatCreate(PETSC_COMM_WORLD, &m_petsc_matrix));
-
-    switch (type) {
-      case Plain:
-        PetscCall(MatSetType(m_petsc_matrix, MATAIJ));
-        break;
-      case IntelMKL:
-        PetscCall(MatSetType(m_petsc_matrix, MATAIJMKL));
-        break;
-      case AcceleratedSIMD:
-        PetscCall(MatSetType(m_petsc_matrix, MATAIJSELL));
-        break;
-      case Vectorized:
-        PetscCall(MatSetType(m_petsc_matrix, MATAIJPERM));
-        break;
-      default:
-        assert(false && "Unhandled enum value");
-        PetscCall(MatSetType(m_petsc_matrix, MATAIJ));
-        break;
-    }
+  void init(const DofHandler& dof_handler, Type type = Plain) {
+    createMatrix(type);
 
     const PetscInt n_glob = dof_handler.ndofsGlobal();
     PetscInt dof_begin = 0;
@@ -80,10 +62,60 @@ class SparseMatrix {
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
     std::cout << "nloc" << n_loc << " rank" << mpi::rank() << std::endl;
-    PetscCall(MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
+    PetscCallAbortWorld(
+        MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
 
-    // TODO: benchmark this cost
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
+    computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
+
+    allocateMatrix(type, dnn, onn);
+  }
+
+  void compress();
+  void print();
+
+  void insertValues(
+      const PetscScalar* loc_mat,
+      const PetscInt* idxs_row,
+      const PetscInt* idxs_col,
+      PetscInt n_loc,
+      bool row_oriented = false,
+      InsertMode mode = ADD_VALUES);
+
+  Eigen::MatrixXd toDense();
+  const auto& getPetscMatrix() const { return m_petsc_matrix; }
+  auto& getPetscMatrix() { return m_petsc_matrix; }
+
+  ~SparseMatrix();
+
+ protected:
+  // Matrix creation and setup methods
+  void createMatrix(Type type);
+
+  template <typename DofHandler>
+  void setupParallelSizes(
+      const DofHandler& dof_handler,
+      const PetscInt n_glob,
+      PetscInt& dof_begin,
+      PetscInt& dof_end) {
+    if constexpr (DofHandler::parallel) {
+      dof_begin = dof_handler.dofOffset()[mpi::rank()];
+      dof_end = dof_handler.dofOffset()[mpi::rank() + 1];
+    }
+    // TODO: check not too imbalanced
+    std::cout << "nloc" << (dof_end - dof_begin) << " rank" << mpi::rank()
+              << std::endl;
+  }
+
+  void setMatrixSizes(const PetscInt n_loc, const PetscInt n_glob);
+
+  template <typename DofHandler>
+  void computePreallocationData(
+      const DofHandler& dof_handler,
+      const PetscInt dof_begin,
+      const PetscInt dof_end,
+      std::vector<PetscInt>& dnn,
+      std::vector<PetscInt>& onn) {
     for (auto dof_id = dof_begin; dof_id < dof_end; ++dof_id) {
       // assert that the key is in the map
       const auto loc_dof_id =
@@ -99,83 +131,16 @@ class SparseMatrix {
         }
       }
     }
-
-    // TODO: check the preallocation is correct
-    if (type == AcceleratedSIMD) {
-      PetscCall(MatMPISELLSetPreallocation(
-          m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
-    } else {
-      PetscCall(MatMPIAIJSetPreallocation(
-          m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
-    }
-
-    PetscCall(MatSetUp(m_petsc_matrix));
-    return 0;
   }
 
-  PetscInt compress() {
-    PetscCall(MatAssemblyBegin(m_petsc_matrix, MAT_FINAL_ASSEMBLY));
-    PetscCall(MatAssemblyEnd(m_petsc_matrix, MAT_FINAL_ASSEMBLY));
-    return 0;
-  }
+  void allocateMatrix(
+      Type type,
+      const std::vector<PetscInt>& dnn,
+      const std::vector<PetscInt>& onn);
 
-  PetscInt print() {
-    PetscCall(PetscViewerPushFormat(
-        PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
-    PetscCall(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
-    return 0;
-  }
-
-  PetscInt insertValues(
-      const PetscScalar* loc_mat,
-      const PetscInt* idxs_row,
-      const PetscInt* idxs_col,
-      PetscInt n_loc,
-      bool row_oriented = false,
-      InsertMode mode = ADD_VALUES) {
-    PetscCall(MatSetOption(
-        m_petsc_matrix, MAT_ROW_ORIENTED,
-        row_oriented ? PETSC_TRUE : PETSC_FALSE));
-    PetscCall(MatSetValues(
-        m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
-    return 0;
-  }
-
-  Eigen::MatrixXd toDense() {
-    PetscInt rows, cols;
-    MatGetSize(m_petsc_matrix, &rows, &cols);
-
-    Eigen::MatrixXd eigenMat(rows, cols);
-    eigenMat.setZero();
-
-    PetscInt row_start, row_end, col_start, col_end;
-    MatGetOwnershipRange(m_petsc_matrix, &row_start, &row_end);
-    MatGetOwnershipRangeColumn(m_petsc_matrix, &col_start, &col_end);
-
-    for (PetscInt row = row_start; row < row_end; row++) {
-      PetscInt ncols;
-      const PetscInt* cols_idx;
-      const PetscScalar* vals;
-      MatGetRow(m_petsc_matrix, row, &ncols, &cols_idx, &vals);
-      for (PetscInt j = 0; j < ncols; j++) {
-        eigenMat(row, cols_idx[j]) = vals[j];
-      }
-      MatRestoreRow(m_petsc_matrix, row, &ncols, &cols_idx, &vals);
-    }
-
-    return eigenMat;
-  }
-
-  ~SparseMatrix() {
-    [this]() {
-      PetscCall(MatDestroy(&m_petsc_matrix));
-      return 0;
-    }();
-  }
-
- protected:
   Mat m_petsc_matrix;
 };
+
 }  // namespace la
 }  // namespace vulpes
 
