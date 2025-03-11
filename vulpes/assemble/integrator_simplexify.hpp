@@ -77,23 +77,38 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     m_qrule_bndry_d.nodes.resize(m_qrule_bndry_d_ref->nodes.size());
   }
 
-  auto& getCell(index_t cell_id) {
+  CellType& getCell(index_t cell_id, bool update_mapping = false) {
     constexpr auto cell_options = FeType::cellInitOptions();
+
+    // create cell
     if (!this->m_cells[cell_id]) {
       this->m_cells[cell_id] =
           std::make_unique<geometry::Cell<dim, double, index_t>>(
               this->m_mesh, cell_id, cell_options);
     }
-    return *this->m_cells[cell_id];
+
+    // map to reference frame
+    auto& cell = *this->m_cells[cell_id];
+    std::unique_ptr<MappingType> mapping;
+    if (!this->m_cell_is_normalized[cell_id]) {
+      mapping = std::make_unique<MappingType>(
+          this->m_fe_space.getMapping(*this->m_cells[cell_id]));
+      mapping->transformInv_(cell.vtxs());
+      this->m_cell_is_normalized[cell_id] = true;
+    }
+    if (update_mapping) {
+      if (!mapping) {
+        mapping = std::make_unique<MappingType>(
+            this->m_fe_space.getMapping(*this->m_cells[cell_id]));
+      }
+      m_mapping = std::move(mapping);
+    }
+    return cell;
   }
 
   void integrate(index_t cell_id) override {
     preallocate(cell_id);
-    auto& cell = getCell(m_cell_id);
-    m_mapping = std::make_unique<MappingType>(
-        this->m_fe_space.getMapping(*this->m_cells[cell_id]));
-    // map cell to reference frame
-    m_mapping->transformInv_(cell.vtxs());
+    auto& cell = getCell(m_cell_id, true);
 
     geometry::Simplexify<dim> simplexification(cell, m_need_neigh);
     const auto& simplexes = simplexification.getSimplexesList();
@@ -113,12 +128,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       // loop on faces
       for (m_face_id = 0; m_face_id < cell.nfaces(); ++m_face_id) {
         m_fe_values.setFaceId(m_face_id);
-        findNeigh();
-        // iterate face sub-simplifixation
+        findCellNeigh();
         const auto face_subsimplexes =
             simplexification.getSubsimplexesListFacet(m_face_id);
         const index_t nsubsimplexes = face_subsimplexes.cols();
         const auto simplexification_pts = simplexification.getPointList();
+        // iterate face sub-simplifixation: triangles in 3D, a single line in 2D
         for (index_t k = 0; k < nsubsimplexes; ++k) {
           updateQptsAndMappingForThisAndNeigh(
               face_subsimplexes, simplexification_pts, k);
@@ -197,7 +212,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     }
   }
 
-  void findNeigh() {
+  void findCellNeigh() {
     m_neigh_cell_id = -1;
     m_loc_neigh_cell_id = -1;
     m_have_neigh = true;

@@ -133,6 +133,7 @@ class WeakFormIntegratorBase {
     computeMaxOrder();
     computeUpdateFlags();
     m_cells.resize(m_mesh.numCells());
+    m_cell_is_normalized.resize(m_mesh.numCells(), false);
   }
   virtual ~WeakFormIntegratorBase() = default;
 
@@ -197,6 +198,7 @@ class WeakFormIntegratorBase {
   // cell
   using CellType = geometry::Cell<MeshType::self_dim, double, index_t>;
   std::vector<std::unique_ptr<CellType>> m_cells;
+  std::vector<bool> m_cell_is_normalized;
 };
 
 }  // namespace assemble
