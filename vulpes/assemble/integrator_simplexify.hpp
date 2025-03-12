@@ -174,10 +174,10 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     for (std::size_t d = 0; d < dim; ++d) {
       jacobian.col(d) = vertexes.col(simplexes.coeff(d + 1, k)) - traslation;
     }
-    const double jacDet = std::abs(vmath::determinant(jacobian));
+    const double jac_det = std::abs(vmath::determinant(jacobian));
     // map the q nodes to the simplex
     for (std::size_t q = 0; q < n_q_nodes_simplex; ++q) {
-      m_qrule_d.nodes[q].weight = m_qrule_d_ref->nodes[q].weight * jacDet;
+      m_qrule_d.nodes[q].weight = m_qrule_d_ref->nodes[q].weight * jac_det;
       const Eigen::Map<const Eigen::Vector<double, dim>> pt_map_src(
           m_qrule_d_ref->nodes[q].point.data());
       Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
@@ -215,7 +215,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
   void findCellNeigh() {
     m_neigh_cell_id = -1;
     m_loc_neigh_cell_id = -1;
-    m_have_neigh = true;
+    m_have_neigh = false;
     // find to which neighbor cell this face belongs to
     if (m_need_neigh) {
       // find global face id
@@ -329,12 +329,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         this->m_fe_expression_face,
         [this, n_q_nodes_subsimplex, n_dof_loc](
             const auto& expr, Eigen::Index expr_id) {
-          const bool expr_m_need_neigh =
+          const bool expr_need_neigh =
               expr->computeUpdateFlags() & fe::UpdateNeighborValues;
-          if (expr_m_need_neigh && (!m_have_neigh)) {
+          if (expr_need_neigh && (!m_have_neigh)) {
             return;
           }
-          double* data_ptr = expr_m_need_neigh
+          double* data_ptr = expr_need_neigh
                                  ? &this->m_face_integrals_neigh(
                                        0, 0, expr_id, m_loc_neigh_cell_id)
                                  : &this->m_face_integrals(0, 0, expr_id);
