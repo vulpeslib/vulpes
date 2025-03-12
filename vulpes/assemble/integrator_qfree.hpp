@@ -101,7 +101,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
       mapping.transformInv_({&cell.vtxs()(0, i), dim});
     }
-    const double jacDet = mapping.jacobianDet({});
+    const double jac_det = mapping.jacobianDet({});
 
     // TODO: change integration P/Q depending of polynomial type
     const auto order = static_cast<index_t>(this->m_order);
@@ -115,14 +115,14 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // (e.g. the one for the grad-grad term will be different from the mass
     // ones)
     vutils::for_each_idxed(
-        this->m_fe_expression, [this, n_dof_loc, jacDet, &aints_view, &mapping](
+        this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view, &mapping](
                                    const auto& expr, Eigen::Index expr_id) {
           const auto coef = expr->evaluatePolyCoef(mapping);
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               for (Eigen::Index k = 0; k < coef.size(); ++k) {
                 this->m_integrals(i, j, expr_id) +=
-                    jacDet * coef[k] *
+                    jac_det * coef[k] *
                     m_poly_table[expr_id](i, j, k).integrate(aints_view);
               }
             }
@@ -134,7 +134,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // TODO: prepare and use neighbour cell
     vutils::for_each_idxed(
         this->m_fe_expression_face,
-        [this, n_dof_loc, jacDet, eints_data, slice_dim, &mapping, &cell](
+        [this, n_dof_loc, jac_det, eints_data, slice_dim, &mapping, &cell](
             const auto& expr, Eigen::Index expr_id) {
           // TODO: apply nanson rule
           const auto coef = expr->evaluatePolyCoef(mapping);
@@ -146,7 +146,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                 for (Eigen::Index k = 0; k < coef.size(); ++k) {
                   this->m_face_integrals(i, j, face_id, expr_id) +=
-                      jacDet * coef[k] *
+                      jac_det * coef[k] *
                       m_poly_table[expr_id](i, j, k).integrate(eints_view);
                 }
               }

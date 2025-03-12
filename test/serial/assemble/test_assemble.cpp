@@ -87,17 +87,25 @@ TEST(AssembleTest, Test2D_DG) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> gamma(10.0);
+  fe::FeExpressionConstant<Dim> gD(1.0);
+  fe::FeExpressionFunctionWrapper<Dim> force([](const auto& pt) {
+    static constexpr double pi2 = 2.0 * M_PI;
+    return std::sin(pi2 * pt[0]) * std::cos(pi2 * pt[1]);
+  });
+  auto n = fe::normal(fe_space);
   auto uv = u * v;
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
+  auto wf_F = force * v;
+  auto wf_IA = fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
-  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_IAn = fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = gamma * u * fe::neigh(v);
+  auto wf_F_dirichlet = gD * (gamma * v - fe::inner(n, fe::grad(v)));
 
   dofs::DofHandler dof_handler(mesh);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&gradugradv, &uv),
+      mesh, dof_handler, std::tuple(&gradugradv, &uv, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
@@ -126,6 +134,10 @@ TEST(AssembleTest, Test2D_DG) {
     Eigen::Map<const Eigen::MatrixXd> Mref(
         &Mloc(0, cell_id * ndof), ndof, ndof);
     internal::compare(M, Mref, P, 1e-15);
+
+    const auto &rhs = integrator_simplexify.getRhsIntegrals();
+    std::cout << rhs << std::endl;
+    std::cout << "------" << std::endl;
 
     // ////////////////////////////////////////////////////////////
     // Face integrals

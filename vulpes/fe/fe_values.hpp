@@ -171,9 +171,7 @@ class FeValues {
     }
 
     if (flags & UpdateQuadraturePts) {
-      std::cout << "NOT IMPLEMENTED (flags & UpdateQuadraturePts)" << std::endl;
-      assert(false);
-      std::exit(-1);
+      mapping.transform(m_physical_qpts_ref, m_physical_qpts);
     }
   }
 

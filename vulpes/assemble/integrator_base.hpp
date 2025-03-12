@@ -51,10 +51,35 @@ class WeakFormIntegratorBase {
   using index_t = typename MeshType::index_t;
   using FeType = std::remove_pointer_t<
       std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
-  static inline constexpr uint32_t s_n_expr =
+  /// total number of expression integrated inside the cell
+  static inline constexpr index_t s_n_expr =
       std::tuple_size<FeExpressionTuple>{};
-  static inline constexpr uint32_t s_n_face_expr =
+  /// total number of expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr =
       std::tuple_size<FeExpressionFaceTuple>{};
+
+  using FeExpressionTupleBilinear =
+      decltype(internal::split_expression_tuple(FeExpressionTuple{}).first);
+  using FeExpressionTupleLinear =
+      decltype(internal::split_expression_tuple(FeExpressionTuple{}).second);
+  /// total number of bilinear expression integrated inside the cell
+  static inline constexpr index_t s_n_expr_bilinear =
+      std::tuple_size<FeExpressionTupleBilinear>{};
+  /// total number of linear expression integrated inside the cell
+  static inline constexpr index_t s_n_expr_linear =
+      std::tuple_size<FeExpressionTupleLinear>{};
+
+  using FeExpressionTupleFaceBilinear =
+      decltype(internal::split_expression_tuple(FeExpressionFaceTuple{}).first);
+  using FeExpressionTupleFaceLinear =
+      decltype(internal::split_expression_tuple(FeExpressionFaceTuple{})
+                   .second);
+  /// total number of bilinear expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr_bilinear =
+      std::tuple_size<FeExpressionTupleFaceBilinear>{};
+  /// total number of linear expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr_linear =
+      std::tuple_size<FeExpressionTupleFaceLinear>{};
 
   WeakFormIntegratorBase(
       const MeshType& mesh,
@@ -66,8 +91,7 @@ class WeakFormIntegratorBase {
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
-    const uint32_t n_dof_loc =
-        std::get<0>(m_fe_expression)->feSpace().getBasis().size();
+    const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
     m_rhs.resize(n_dof_loc, s_n_expr);
     m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr);
@@ -76,6 +100,8 @@ class WeakFormIntegratorBase {
     computeUpdateFlags();
     m_cells.resize(m_mesh.numCells());
     m_cell_is_normalized.resize(m_mesh.numCells(), false);
+
+    std::cout << s_n_expr_bilinear << std::endl;
   }
   virtual ~WeakFormIntegratorBase() = default;
 
@@ -118,7 +144,9 @@ class WeakFormIntegratorBase {
   }
 
   const auto& getIntegrals() const { return m_integrals; }
+  const auto& getRhsIntegrals() const { return m_rhs; }
   const auto& getFaceIntegrals() const { return m_face_integrals; }
+  const auto& getRhsFaceIntegrals() const { return m_face_rhs; }
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
   const auto& getCells() const { return m_cells; }
 

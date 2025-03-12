@@ -109,7 +109,7 @@ inline constexpr bool is_tuple_of_fe_expr_pointers_v =
 // Helper: if the I-th element’s type has is_bilinear==true, wrap it in a tuple;
 // otherwise, return an empty tuple.
 template <typename Tuple, std::size_t I>
-auto extract_true(Tuple&& t) {
+constexpr auto extract_true(Tuple&& t) {
   if constexpr (
       std::remove_pointer_t<
           std::tuple_element_t<I, std::decay_t<Tuple>>>::is_bilinear ==
@@ -122,7 +122,7 @@ auto extract_true(Tuple&& t) {
 
 // Similarly, for false:
 template <typename Tuple, std::size_t I>
-auto extract_false(Tuple&& t) {
+constexpr auto extract_false(Tuple&& t) {
   if constexpr (!(std::remove_pointer_t<std::tuple_element_t<
                       I, std::decay_t<Tuple>>>::is_bilinear ==
                   fe::IsBilinear)) {
@@ -134,7 +134,7 @@ auto extract_false(Tuple&& t) {
 
 // Main implementation: iterate over all indices of the tuple.
 template <typename Tuple, std::size_t... Is>
-auto split_tuple_impl(Tuple&& t, std::index_sequence<Is...>) {
+constexpr auto split_tuple_impl(Tuple&& t, std::index_sequence<Is...>) {
   auto true_tuple = std::tuple_cat(extract_true<Tuple, Is>(t)...);
   auto false_tuple = std::tuple_cat(extract_false<Tuple, Is>(t)...);
   return std::make_pair(true_tuple, false_tuple);
@@ -142,7 +142,7 @@ auto split_tuple_impl(Tuple&& t, std::index_sequence<Is...>) {
 
 // Convenience wrapper that deduces the tuple size.
 template <typename... Ts>
-auto split_expression_tuple(std::tuple<Ts...> t) {
+constexpr auto split_expression_tuple(std::tuple<Ts...> t) {
   return split_tuple_impl(t, std::index_sequence_for<Ts...>{});
 }
 }  // namespace internal

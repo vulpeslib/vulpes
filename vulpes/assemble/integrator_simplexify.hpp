@@ -52,10 +52,18 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       FeExpressionTuple,
       FeExpressionFaceTuple>;
   static inline constexpr std::size_t dim = MeshType::self_dim;
-  static inline constexpr uint32_t s_n_expr =
+  static inline constexpr index_t s_n_expr =
       WeakFormIntegratorBaseType::s_n_expr;
-  static inline constexpr uint32_t s_n_face_expr =
+  static inline constexpr index_t s_n_face_expr =
       WeakFormIntegratorBaseType::s_n_face_expr;
+  static inline constexpr index_t s_n_expr_bilinear =
+      WeakFormIntegratorBaseType::s_n_expr_bilinear;
+  static inline constexpr index_t s_n_expr_linear =
+      WeakFormIntegratorBaseType::s_n_expr_linear;
+  static inline constexpr index_t s_n_face_expr_bilinear =
+      WeakFormIntegratorBaseType::s_n_face_expr_bilinear;
+  static inline constexpr index_t s_n_face_expr_linear =
+      WeakFormIntegratorBaseType::s_n_face_expr_linear;
   using FeType = WeakFormIntegratorBaseType::FeType;
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
@@ -113,15 +121,17 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     geometry::Simplexify<dim> simplexification(cell, m_need_neigh);
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
-    // for each simplex
-    for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
-      mapQuadraturePointsToSimplex(simplexes, vertexes, k);
-      // update evaluations of basis functions and mappings
-      m_fe_values.evalOnReferenceFrame(
-          this->m_fe_space.getBasisFast(), m_qrule_d);
-      m_fe_values.evalAndApplyMapping(
-          *m_mapping, this->m_update_flags | fe::UpdateWeights);
-      integrateVolumeCell();
+    if constexpr (s_n_expr) {
+      // for each simplex
+      for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
+        mapQuadraturePointsToSimplex(simplexes, vertexes, k);
+        // update evaluations of basis functions and mappings
+        m_fe_values.evalOnReferenceFrame(
+            this->m_fe_space.getBasisFast(), m_qrule_d);
+        m_fe_values.evalAndApplyMapping(
+            *m_mapping, this->m_update_flags | fe::UpdateWeights);
+        integrateVolumeCell();
+      }
     }
 
     if constexpr (s_n_face_expr) {
@@ -146,6 +156,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
  protected:
   void preallocate(index_t cell_id) {
     this->m_integrals.setZero();
+    this->m_rhs.setZero();
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
     m_need_neigh = this->m_update_flags_face & fe::UpdateNeighborValues;
     if (m_need_neigh) {
@@ -155,6 +166,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     m_fe_values.setCellId(m_cell_id);
     if constexpr (s_n_face_expr) {
       this->m_face_integrals.setZero();
+      this->m_face_rhs.setZero();
     }
     const auto n_neigh = this->m_mesh.getDualMap()[m_cell_id].size();
     if (this->m_face_integrals_neigh.dimension(3) < n_neigh) {
@@ -186,38 +198,47 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
   }
 
   void integrateVolumeCell() {
-    // auto [bilinear_fe_expression, non_bilinear_fe_expression] =
-    //     internal::split_expression_tuple(this->m_fe_expression);
+    auto [bilinear_fe_expression, non_bilinear_fe_expression] =
+        internal::split_expression_tuple(this->m_fe_expression);
     const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
+    std::apply(
+        [this](auto&&... exprs) {
+          ((exprs->precompute(this->m_fe_values, this->m_cells)), ...);
+        },
+        this->m_fe_expression);
     // apply quadrature rule for each pair basis function (i, j)
     for (uint32_t q = 0; q < n_q_nodes_simplex; ++q) {
       for (uint32_t i = 0; i < n_dof_loc; ++i) {
         // TODO: it is worth it to make further local copies
         // of data used in the expression to increase cache locality
         // this should have ~10% speed-up
-        for (uint32_t j = 0; j < n_dof_loc; ++j) {
+        if constexpr (s_n_expr_bilinear) {
+          for (uint32_t j = 0; j < n_dof_loc; ++j) {
+            uint32_t expr_id = 0;
+            // TODO: evaluate if the std::apply is better as the most inner
+            // loop (like now) or in the most outer loop
+            std::apply(
+                [this, &expr_id, i, j, q](auto&&... exprs) {
+                  ((this->m_integrals(i, j, expr_id++) +=
+                    exprs->evaluate(m_fe_values, i, j, q) *
+                    m_fe_values.weights()[q]),
+                   ...);
+                },
+                bilinear_fe_expression);
+          }
+        }
+        if constexpr (s_n_expr_linear) {
           uint32_t expr_id = 0;
-          // TODO: evaluate if the std::apply is better as the most inner
-          // loop (like now) or in the most outer loop
           std::apply(
-              [this, &expr_id, i, j, q](auto&&... exprs) {
-                ((this->m_integrals(i, j, expr_id++) +=
-                  exprs->evaluate(m_fe_values, i, j, q) *
+              [this, &expr_id, i, q](auto&&... exprs) {
+                ((this->m_rhs(i, expr_id++) +=
+                  exprs->evaluate(m_fe_values, -1, i, q) *
                   m_fe_values.weights()[q]),
                  ...);
               },
-              this->m_fe_expression);
+              non_bilinear_fe_expression);
         }
-        // uint32_t expr_id = 0;
-        // std::apply(
-        //     [this, &expr_id, i, q](auto&&... exprs) {
-        //       ((this->m_rhs(i, expr_id++) +=
-        //         exprs->evaluate(m_fe_values, i, -1, q) *
-        //         m_fe_values.weights()[q]),
-        //        ...);
-        //     },
-        //     non_bilinear_fe_expression);
       }
     }
   }
@@ -335,31 +356,49 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
     // TODO: evaluate if the std::apply is better as the most
     // inner loop or in the most outer loop
-    vutils::for_each_idxed(
-        this->m_fe_expression_face,
-        [this, n_q_nodes_subsimplex, n_dof_loc](
-            const auto& expr, Eigen::Index expr_id) {
-          const bool expr_need_neigh =
-              expr->computeUpdateFlags() & fe::UpdateNeighborValues;
-          if (expr_need_neigh && (!m_have_neigh)) {
-            return;
-          }
-          double* data_ptr = expr_need_neigh
-                                 ? &this->m_face_integrals_neigh(
-                                       0, 0, expr_id, m_loc_neigh_cell_id)
-                                 : &this->m_face_integrals(0, 0, expr_id);
-          Eigen::Map<Eigen::MatrixXd> curr_integral(
-              data_ptr, n_dof_loc, n_dof_loc);
-          expr->precompute(m_fe_values, this->m_cells);
-          for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-            for (uint32_t i = 0; i < n_dof_loc; ++i) {
-              for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                curr_integral(i, j) += expr->evaluate(m_fe_values, i, j, q) *
-                                       m_fe_values.weights()[q];
+    auto [bilinear_fe_expression, non_bilinear_fe_expression] =
+        internal::split_expression_tuple(this->m_fe_expression_face);
+    if constexpr (s_n_face_expr_bilinear) {
+      vutils::for_each_idxed(
+          bilinear_fe_expression, [this, n_q_nodes_subsimplex, n_dof_loc](
+                                      const auto& expr, Eigen::Index expr_id) {
+            const bool expr_need_neigh =
+                expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+            if (expr_need_neigh && (!m_have_neigh)) {
+              return;
+            }
+            double* data_ptr = expr_need_neigh
+                                   ? &this->m_face_integrals_neigh(
+                                         0, 0, expr_id, m_loc_neigh_cell_id)
+                                   : &this->m_face_integrals(0, 0, expr_id);
+            Eigen::Map<Eigen::MatrixXd> curr_integral(
+                data_ptr, n_dof_loc, n_dof_loc);
+            expr->precompute(m_fe_values, this->m_cells);
+            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+              for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                  curr_integral(i, j) += expr->evaluate(m_fe_values, i, j, q) *
+                                         m_fe_values.weights()[q];
+                }
               }
             }
-          }
-        });
+          });
+    }
+    if constexpr (s_n_face_expr_linear) {
+      vutils::for_each_idxed(
+          non_bilinear_fe_expression,
+          [this, n_q_nodes_subsimplex, n_dof_loc](
+              const auto& expr, Eigen::Index expr_id) {
+            expr->precompute(m_fe_values, this->m_cells);
+            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+              for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                this->m_face_rhs(j, expr_id) +=
+                    expr->evaluate(m_fe_values, -1, j, q) *
+                    m_fe_values.weights()[q];
+              }
+            }
+          });
+    }
   }
 
   fe::FeValues<dim> m_fe_values;

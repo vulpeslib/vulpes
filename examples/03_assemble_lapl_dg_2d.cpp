@@ -111,11 +111,12 @@ int main(int argc, char* argv[]) {
   //   static constexpr double pi2 = 2.0 * M_PI;
   //   return 2. * (pi2 * pi2) * std::sin(pi2 * pt[0]) * std::cos(pi2 * pt[1]);
   // });
+  auto n = fe::normal(fe_space);
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
   // auto wf_F = force * v;
-  auto wf_IA = bc * fe::inner(fe::n(u), fe::grad(u)) * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
-  auto wf_IAn = half * fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = -(gamma * u * fe::neigh(v));
 
   dofs::DofHandler dof_handler(mesh);

@@ -312,7 +312,7 @@ class FeExpressionFaceNormal
 };
 
 template <typename FeSpace>
-const auto n(const TrialFunction<FeSpace>&) {
+const auto normal(const FeSpace &) {
   return FeExpressionFaceNormal<FeSpace::dim>();
 }
 
@@ -471,7 +471,7 @@ class FeExpressionFunctionWrapper
     const std::size_t nqpts = fe_values.weights().size();
     m_evals.resize(nqpts);
     for (std::size_t q = 0; q < nqpts; ++q) {
-      m_evals[q] = m_func(fe_values.getQpts().col(q));
+      m_evals[q] = m_func(fe_values.qpts().col(q));
     }
   }
 
@@ -728,6 +728,75 @@ FeExpressionSum<Dim, FeExpressionU, FeExpressionV> operator+(
     const FeExpressionBase<Dim, FeExpressionU>& u,
     const FeExpressionBase<Dim, FeExpressionV>& v) {
   return FeExpressionSum<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionDifference
+    : public FeExpressionBase<Dim, FeExpressionDifference<Dim, E1, E2>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
+
+  using FeSpaceType = typename E2::FeSpaceType;
+
+  FeExpressionDifference(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  // TODO: handle case where different
+  constexpr const auto& feSpace() const { return m_v.feSpace(); }
+
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    return m_u.evaluate(fe_values, i, j, q) - m_v.evaluate(fe_values, i, j, q);
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  }
+  constexpr std::size_t computeOrder() const {
+    return std::max(m_u.computeOrder(), m_v.computeOrder());
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+    using ArrayType =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j).grad())>;
+    return ArrayType{
+        m_u.evaluatePoly(fe_values, i, j), -m_v.evaluatePoly(fe_values, i, j)};
+  }
+
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+    using ArrayType = std::decay_t<decltype(m_v.evaluatePoly({}, 0, 0).grad())>;
+    return ArrayType{
+        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping)};
+  }
+
+  constexpr std::size_t nPolyComponents() const {
+    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
+    return m_u.nPolyComponents();
+  }
+  constexpr void precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_u.precompute(fe_values, cells);
+    m_v.precompute(fe_values, cells);
+  }
+
+ protected:
+  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;
+  typename std::conditional_t<E2::is_leaf, const E2&, const E2> m_v;
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionDifference<Dim, FeExpressionU, FeExpressionV> operator-(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionDifference<Dim, FeExpressionU, FeExpressionV>(
       *static_cast<const FeExpressionU*>(&u),
       *static_cast<const FeExpressionV*>(&v));
 }
