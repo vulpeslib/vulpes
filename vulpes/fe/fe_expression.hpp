@@ -37,14 +37,21 @@ using CellType = geometry::Cell<Dim, double, int32_t>;
 template <std::size_t Dim>
 using CellsType = std::vector<std::unique_ptr<CellType<Dim>>>;
 
-template<std::size_t Dim, typename FeExpression>
+template <std::size_t Dim, typename FeExpression>
 class FeExpressionUnaryMinus;
 
+enum IntegrationForm : uint8_t {
+  IsNothing = 0,
+  IsLinearTest = 1,
+  IsLinearTrial = 2,
+  IsBilinear = IsLinearTest | IsLinearTrial
+};
 
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsNothing;
   constexpr const auto& feSpace() const { return self().feSpace(); }
 
   decltype(auto) evaluate(
@@ -90,6 +97,7 @@ class FeExpressionFunc
     : public FeExpressionBase<Dim, FeExpressionFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
   using FeSpaceType = FeSpace;
 
   explicit constexpr FeExpressionFunc(const FeSpace& fe_space)
@@ -147,6 +155,8 @@ class FeExpressionGradFunc
     : public FeExpressionBase<Dim, FeExpressionGradFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
+
   using FeSpaceType = FeSpace;
 
   explicit FeExpressionGradFunc(const FeExpressionFunc<Dim, FeSpace, IsTest>& w)
@@ -211,6 +221,8 @@ class FeExpressionNeighborFunc
           FeExpressionNeighborFunc<Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
+
   using FeSpaceType = FeSpace;
 
   explicit FeExpressionNeighborFunc(
@@ -269,6 +281,7 @@ class FeExpressionFaceNormal
     : public FeExpressionBase<Dim, FeExpressionFaceNormal<Dim>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
 
   constexpr FeExpressionFaceNormal() = default;
   FeExpressionFaceNormal(const FeExpressionFaceNormal&) = delete;
@@ -310,6 +323,7 @@ class FeExpressionUnaryMinus
     : public FeExpressionBase<Dim, FeExpressionUnaryMinus<Dim, E>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
 
   explicit constexpr FeExpressionUnaryMinus(const E& expr) : m_expr(expr) {};
 
@@ -352,6 +366,7 @@ class FeExpressionConstant
     : public FeExpressionBase<Dim, FeExpressionConstant<Dim>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
 
   explicit constexpr FeExpressionConstant(double val) : m_val(val) {};
   FeExpressionConstant(const FeExpressionConstant&) = delete;
@@ -387,6 +402,8 @@ class FeExpressionCellConstant
     : public FeExpressionBase<Dim, FeExpressionCellConstant<Dim>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
   using FuncType =
       std::function<double(const FeValues<Dim>&, const CellsType<Dim>&)>;
 
@@ -428,10 +445,10 @@ class FeExpressionFunctionWrapper
     : public FeExpressionBase<Dim, FeExpressionFunctionWrapper<Dim>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
 
   explicit constexpr FeExpressionFunctionWrapper(
-      const std::function<double(const Eigen::Vector<double, Dim>&)>& func,
-      std::size_t order = 0)
+      const std::function<double(const Eigen::Vector<double, Dim>&)>& func)
       : m_func(func) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -441,22 +458,26 @@ class FeExpressionFunctionWrapper
       delete;
 
   decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
-    return m_func(fe_values.getQuadraturePoint(q));
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_evals[q];
   }
 
   constexpr UpdateFlags computeUpdateFlags() const {
     return UpdateQuadraturePts;
   }
   constexpr std::size_t computeOrder() const { return m_order; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr void precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    const std::size_t nqpts = fe_values.weights().size();
+    m_evals.resize(nqpts);
+    for (std::size_t q = 0; q < nqpts; ++q) {
+      m_evals[q] = m_func(fe_values.getQpts().col(q));
+    }
   }
 
  protected:
   const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
+  mutable std::vector<double> m_evals;
   const std::size_t m_order = 0;
 };
 
@@ -467,6 +488,7 @@ class FeExpressionPolynomial
     : public FeExpressionBase<Dim, FeExpressionPolynomial<Dim, Polynomial>> {
  public:
   static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
 
   explicit constexpr FeExpressionPolynomial(
       const std::function<double(const Eigen::Vector<double, Dim>&)>& func)
@@ -505,44 +527,13 @@ class FeExpressionPolynomial
 
 //////////////////////////////////////////////////////////////////////////////
 
-template <std::size_t Dim>
-class FeExpressionIdTable
-    : public FeExpressionBase<Dim, FeExpressionIdTable<Dim>> {
- public:
-  static constexpr bool is_leaf = true;
-
-  explicit constexpr FeExpressionIdTable(
-      const std::function<double(std::size_t id)>& func, std::size_t order = 0)
-      : m_func(func) {};
-  FeExpressionIdTable(const FeExpressionIdTable&) = delete;
-  FeExpressionIdTable& operator=(const FeExpressionIdTable&) = delete;
-  FeExpressionIdTable(FeExpressionIdTable&&) = delete;
-  FeExpressionIdTable& operator=(FeExpressionIdTable&&) = delete;
-
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
-    return m_func(fe_values.getObjectId());
-  }
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateId; }
-  constexpr std::size_t computeOrder() const { return m_order; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
-  }
-
- protected:
-  const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
-  const std::size_t m_order = 0;
-};
-
-//////////////////////////////////////////////////////////////////////////////
-
 template <std::size_t Dim, typename E1, typename E2>
 class FeExpressionInner
     : public FeExpressionBase<Dim, FeExpressionInner<Dim, E1, E2>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
+
   using FeSpaceType = typename E2::FeSpaceType;
 
   FeExpressionInner(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
@@ -612,6 +603,8 @@ class FeExpressionProduct
     : public FeExpressionBase<Dim, FeExpressionProduct<Dim, E1, E2>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
+
   using FeSpaceType = typename E2::FeSpaceType;
 
   FeExpressionProduct(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
@@ -677,6 +670,8 @@ class FeExpressionSum
     : public FeExpressionBase<Dim, FeExpressionSum<Dim, E1, E2>> {
  public:
   static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
+
   using FeSpaceType = typename E2::FeSpaceType;
 
   FeExpressionSum(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}

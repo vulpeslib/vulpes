@@ -186,6 +186,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
   }
 
   void integrateVolumeCell() {
+    // auto [bilinear_fe_expression, non_bilinear_fe_expression] =
+    //     internal::split_expression_tuple(this->m_fe_expression);
     const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
     // apply quadrature rule for each pair basis function (i, j)
@@ -207,6 +209,15 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               },
               this->m_fe_expression);
         }
+        // uint32_t expr_id = 0;
+        // std::apply(
+        //     [this, &expr_id, i, q](auto&&... exprs) {
+        //       ((this->m_rhs(i, expr_id++) +=
+        //         exprs->evaluate(m_fe_values, i, -1, q) *
+        //         m_fe_values.weights()[q]),
+        //        ...);
+        //     },
+        //     non_bilinear_fe_expression);
       }
     }
   }

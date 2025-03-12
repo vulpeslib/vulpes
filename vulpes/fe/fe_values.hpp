@@ -171,8 +171,8 @@ class FeValues {
     }
 
     if (flags & UpdateQuadraturePts) {
-      std::cout << "NOT IMPLEMENTED ERROR (flags & UpdateQuadraturePts)"
-                << std::endl;
+      std::cout << "NOT IMPLEMENTED (flags & UpdateQuadraturePts)" << std::endl;
+      assert(false);
       std::exit(-1);
     }
   }
