@@ -147,8 +147,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
   void preallocate(index_t cell_id) {
     this->m_integrals.setZero();
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
-    const bool m_need_neigh =
-        this->m_update_flags_face & fe::UpdateNeighborValues;
+    m_need_neigh = this->m_update_flags_face & fe::UpdateNeighborValues;
     if (m_need_neigh) {
       m_fe_values.createNeighValues();
     }
