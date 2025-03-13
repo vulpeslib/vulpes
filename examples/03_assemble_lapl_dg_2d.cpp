@@ -23,6 +23,7 @@
 #include <chrono>
 #include <iostream>
 
+#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -82,28 +83,7 @@ int main(int argc, char* argv[]) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  fe::FeExpressionConstant<Dim> minus(-1.0);
-  fe::FeExpressionCellConstant<Dim> gamma(
-      [order](const auto& fe_values, const auto& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const double penalty = 10.0 * order * order;
-        const double Cinv = cell.measure() / cell.faceKb()[face_id];
-        const double facet_diam = cell.faceDiam()[face_id];
-        const double p_this = penalty * Cinv * (facet_diam / cell.measure());
-        if (fe_values.hasFaceNeigh()) {
-          const auto neigh_cell_id = fe_values.neighValues().getCellId();
-          const auto& neigh_cell = *cells[neigh_cell_id];
-          const auto neigh_face_id = fe_values.neighValues().getFaceId();
-          const double Cinv_neigh =
-              neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
-          const double p_neigh =
-              penalty * Cinv_neigh * (facet_diam / neigh_cell.measure());
-          return std::max(p_this, p_neigh);
-        } else {
-          return p_this;
-        }
-      });
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });

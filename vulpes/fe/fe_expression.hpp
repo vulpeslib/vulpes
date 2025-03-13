@@ -75,9 +75,9 @@ class FeExpressionBase {
     return self().computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const { return self().computeOrder(); }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    self().precompute(fe_values, cells);
+    return self().precompute(fe_values, cells);
   }
 
   FeExpressionUnaryMinus<Dim, FeExpression> operator-() const {
@@ -135,7 +135,8 @@ class FeExpressionFunc
 
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
   constexpr std::size_t nPolyComponents() const { return 1; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 
  protected:
@@ -199,7 +200,8 @@ class FeExpressionGradFunc
   }
 
   constexpr std::size_t nPolyComponents() const { return Dim; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 
  protected:
@@ -261,7 +263,8 @@ class FeExpressionNeighborFunc
   }
 
   constexpr std::size_t nPolyComponents() const { return Dim; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 
  protected:
@@ -307,12 +310,13 @@ class FeExpressionFaceNormal
 
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
   constexpr std::size_t nPolyComponents() const { return Dim; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 };
 
 template <typename FeSpace>
-const auto normal(const FeSpace &) {
+const auto normal(const FeSpace&) {
   return FeExpressionFaceNormal<FeSpace::dim>();
 }
 
@@ -350,9 +354,9 @@ class FeExpressionUnaryMinus
   constexpr std::size_t nPolyComponents() const {
     return m_expr.nPolyComponents();
   }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_expr.precompute(fe_values, cells);
+    return m_expr.precompute(fe_values, cells);
   }
 
  protected:
@@ -388,7 +392,8 @@ class FeExpressionConstant
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
   constexpr std::size_t nPolyComponents() const { return 1; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 
  protected:
@@ -428,15 +433,76 @@ class FeExpressionCellConstant
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
   constexpr std::size_t nPolyComponents() const { return 1; }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     m_val = m_func(fe_values, cells);
+    return true;
   }
 
  protected:
   const FuncType m_func;
   mutable double m_val;
 };
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E>
+class FeExpressionSkipper
+    : public FeExpressionBase<Dim, FeExpressionSkipper<Dim, E>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
+
+  using FuncType =
+      std::function<double(const FeValues<Dim>&, const CellsType<Dim>&)>;
+
+  explicit constexpr FeExpressionSkipper(const FuncType& func, const E& expr)
+      : m_func(func), m_expr(expr) {};
+  FeExpressionSkipper(const FeExpressionSkipper&) = delete;
+  FeExpressionSkipper& operator=(const FeExpressionSkipper&) = delete;
+  FeExpressionSkipper(FeExpressionSkipper&&) = delete;
+  FeExpressionSkipper& operator=(FeExpressionSkipper&&) = delete;
+
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    return m_expr.evaluate(fe_values, i, j, q);
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+    return m_expr.evaluatePoly(fe_values, i, j);
+  }
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+    return m_expr.evaluatePolyCoef(mapping);
+  }
+  constexpr std::size_t nPolyComponents() const {
+    return m_expr.nPolyComponents();
+  }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    if (!m_func(fe_values, cells)) {
+      return false;
+    }
+    return m_expr.precompute(fe_values, cells);
+  }
+
+ protected:
+  const FuncType m_func;
+  typename std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+};
+
+template <std::size_t Dim, typename E>
+auto skip(const E& expr, const typename FeExpressionSkipper<Dim, E>::FuncType& func) {
+  return FeExpressionSkipper<Dim, E>(func, expr);
+}
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -466,13 +532,14 @@ class FeExpressionFunctionWrapper
     return UpdateQuadraturePts;
   }
   constexpr std::size_t computeOrder() const { return m_order; }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
     const std::size_t nqpts = fe_values.weights().size();
     m_evals.resize(nqpts);
     for (std::size_t q = 0; q < nqpts; ++q) {
       m_evals[q] = m_func(fe_values.qpts().col(q));
     }
+    return true;
   }
 
  protected:
@@ -518,7 +585,8 @@ class FeExpressionPolynomial
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
   constexpr std::size_t nPolyComponents() const { return 1; }
-  constexpr void precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
   }
 
  protected:
@@ -576,10 +644,9 @@ class FeExpressionInner
     assert(m_u.nPolyComponents() == m_v.nPolyComponents());
     return m_u.nPolyComponents();
   }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_u.precompute(fe_values, cells);
-    m_v.precompute(fe_values, cells);
+    return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
   }
 
  protected:
@@ -643,10 +710,9 @@ class FeExpressionProduct
     return m_u.nPolyComponents();
   }
 
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_u.precompute(fe_values, cells);
-    m_v.precompute(fe_values, cells);
+    return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
   }
 
  protected:
@@ -712,10 +778,9 @@ class FeExpressionSum
     assert(m_u.nPolyComponents() == m_v.nPolyComponents());
     return m_u.nPolyComponents();
   }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_u.precompute(fe_values, cells);
-    m_v.precompute(fe_values, cells);
+    return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
   }
 
  protected:
@@ -781,10 +846,9 @@ class FeExpressionDifference
     assert(m_u.nPolyComponents() == m_v.nPolyComponents());
     return m_u.nPolyComponents();
   }
-  constexpr void precompute(
+  constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_u.precompute(fe_values, cells);
-    m_v.precompute(fe_values, cells);
+    return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
   }
 
  protected:

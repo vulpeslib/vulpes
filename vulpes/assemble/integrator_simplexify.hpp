@@ -95,7 +95,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               this->m_mesh, cell_id, cell_options);
     }
 
-    // map to reference frame
+    // map cell to reference frame
     auto& cell = *this->m_cells[cell_id];
     std::unique_ptr<MappingType> mapping;
     if (!this->m_cell_is_normalized[cell_id]) {
@@ -121,6 +121,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     geometry::Simplexify<dim> simplexification(cell, m_need_neigh);
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
+    // compute volume integrals
     if constexpr (s_n_expr) {
       // for each simplex
       for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
@@ -133,7 +134,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         integrateVolumeCell();
       }
     }
-
+    // compute boundary integrals
     if constexpr (s_n_face_expr) {
       // loop on faces
       for (m_face_id = 0; m_face_id < cell.nfaces(); ++m_face_id) {
@@ -287,7 +288,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       index_t k) {
     auto& cell = getCell(m_cell_id);
     const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
-    // build the transformation from the reference simplex
+    // build the transformation from the reference (sub)simplex to subsimplex
     const Eigen::Vector<int32_t, dim> subsimplex = face_subsimplexes.col(k);
     Eigen::Vector<double, dim> traslation =
         simplexification_pts.col(subsimplex[0]);
@@ -309,12 +310,19 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // update evaluations and mappings
     m_fe_values.evalOnReferenceFrame(
         this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
+    // set the normal, needed to use the Nanson rule
     const auto normal = cell.normals().col(m_face_id);
     m_fe_values.setFaceNormal(normal.normalized());
     auto bnd_mapping = *m_mapping;
     bnd_mapping.setJacobianDet(normal.norm());
     m_fe_values.evalAndApplyMapping(
         bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
+    // if we need the neigh we need the bounding box of the neigh cell
+    // to compute the transformation. This is the composition of three
+    // transformations since the cell is in reference configuration:
+    // 1. (sub)simplex-to-reference-subsimplex
+    // 2. bbox-transformation of the neigh
+    // 3. inverse-bbox-tranformation of this cell
     if (m_need_neigh && m_have_neigh) {
       // map reference quadrature nodes to the one in the bounding
       // box inverse bbox -> neigh bbox
@@ -339,15 +347,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             m_qrule_bndry_d.nodes[q].point.data());
         pt_map_dst = jacobian * pt_map_src + traslation;
       }
-
-      // compute updated evaluation
+      // compute updated evaluation for the neigh
       m_fe_values.neighValues().evalOnReferenceFrame(
           this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
       m_fe_values.neighValues().evalAndApplyMapping(
           neigh_mapping, this->m_update_flags_face);
     }
-    // apply quadrature rule for each pair basis function (i, j)
-
     m_fe_values.setHasFaceNeigh(m_have_neigh);
   }
 
@@ -373,7 +378,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                                    : &this->m_face_integrals(0, 0, expr_id);
             Eigen::Map<Eigen::MatrixXd> curr_integral(
                 data_ptr, n_dof_loc, n_dof_loc);
-            expr->precompute(m_fe_values, this->m_cells);
+            // the fe expression might want to skip a face
+            // e.g. for Dirichlet boundary conditions
+            if (!expr->precompute(m_fe_values, this->m_cells)) {
+              return;
+            }
             for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
               for (uint32_t i = 0; i < n_dof_loc; ++i) {
                 for (uint32_t j = 0; j < n_dof_loc; ++j) {
@@ -389,7 +398,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           non_bilinear_fe_expression,
           [this, n_q_nodes_subsimplex, n_dof_loc](
               const auto& expr, Eigen::Index expr_id) {
-            expr->precompute(m_fe_values, this->m_cells);
+            // the fe expression might want to skip a face
+            // e.g. for Dirichlet boundary conditions
+            if (!expr->precompute(m_fe_values, this->m_cells)) {
+              return;
+            }
             for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
               for (uint32_t j = 0; j < n_dof_loc; ++j) {
                 this->m_face_rhs(j, expr_id) +=

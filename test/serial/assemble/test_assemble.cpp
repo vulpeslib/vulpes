@@ -87,11 +87,8 @@ TEST(AssembleTest, Test2D_DG) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> gamma(10.0);
-  fe::FeExpressionConstant<Dim> gD(1.0);
-  fe::FeExpressionFunctionWrapper<Dim> force([](const auto& pt) {
-    static constexpr double pi2 = 2.0 * M_PI;
-    return std::sin(pi2 * pt[0]) * std::cos(pi2 * pt[1]);
-  });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); });
   auto n = fe::normal(fe_space);
   auto uv = u * v;
   auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
@@ -100,18 +97,24 @@ TEST(AssembleTest, Test2D_DG) {
   auto wf_SA = gamma * u * v;
   auto wf_IAn = fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = gamma * u * fe::neigh(v);
-  auto wf_F_dirichlet = gD * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
 
   dofs::DofHandler dof_handler(mesh);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, dof_handler, std::tuple(&gradugradv, &uv, &wf_F),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
   const auto Mloc = io::readCSVToEigenMatrix(path + "Mprj_loc.txt");
+  const auto rhsloc = io::readCSVToEigenMatrix(path + "F_loc.txt");
   const auto IAloc = io::readCSVToEigenMatrix(path + "IA_loc_self.txt");
   const auto SAloc = io::readCSVToEigenMatrix(path + "SA_loc_self.txt");
+  const auto rhslocF = io::readCSVToEigenMatrix(path + "F_loc_bnd.txt");
 
   const auto ndof = (order + 1) * (order + 2) / 2;
   // recover the Matlab permutation
@@ -135,9 +138,9 @@ TEST(AssembleTest, Test2D_DG) {
         &Mloc(0, cell_id * ndof), ndof, ndof);
     internal::compare(M, Mref, P, 1e-15);
 
-    const auto &rhs = integrator_simplexify.getRhsIntegrals();
-    std::cout << rhs << std::endl;
-    std::cout << "------" << std::endl;
+    const auto& rhs = integrator_simplexify.getRhsIntegrals();
+    const auto errrhs = (P.transpose() * rhs.col(0)) - rhsloc.col(cell_id);
+    EXPECT_NEAR(errrhs.cwiseAbs().maxCoeff(), 0.0, 3e-16);
 
     // ////////////////////////////////////////////////////////////
     // Face integrals
@@ -153,6 +156,10 @@ TEST(AssembleTest, Test2D_DG) {
     Eigen::Map<const Eigen::MatrixXd> SAref(
         &SAloc(0, cell_id * ndof), ndof, ndof);
     internal::compare(SA, SAref, P, 1e-13);
+
+    const auto& rhsF = integrator_simplexify.getRhsFaceIntegrals();    
+    const auto errrhsF = (P.transpose() * rhsF.col(0)) - rhslocF.col(cell_id);
+    EXPECT_NEAR(errrhsF.cwiseAbs().maxCoeff(), 0.0, 4e-14);
 
     // ////////////////////////////////////////////////////////////
     // Face integrals neighbor
