@@ -1,0 +1,124 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: [Your Name]
+
+#include "vulpes/la/vector.hpp"
+
+namespace vulpes {
+namespace la {
+
+void Vector::createVector() {
+  PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &m_petsc_vector));
+  PetscCallAbortWorld(VecSetType(m_petsc_vector, VECSTANDARD));
+}
+
+void Vector::setVectorSizes(const PetscInt n_loc, const PetscInt n_glob) {
+  PetscCallAbortWorld(VecSetSizes(m_petsc_vector, n_loc, n_glob));
+}
+
+void Vector::setupVector() {
+  PetscCallAbortWorld(VecSetUp(m_petsc_vector));
+}
+
+void Vector::compress() {
+  PetscCallAbortWorld(VecAssemblyBegin(m_petsc_vector));
+  PetscCallAbortWorld(VecAssemblyEnd(m_petsc_vector));
+}
+
+void Vector::print() {
+  PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
+}
+
+void Vector::insertValues(
+    const PetscScalar* values,
+    const PetscInt* indices,
+    PetscInt n_values,
+    InsertMode mode) {
+  PetscCallAbortWorld(
+      VecSetValues(m_petsc_vector, n_values, indices, values, mode));
+}
+
+void Vector::setValue(PetscInt idx, PetscScalar value, InsertMode mode) {
+  PetscCallAbortWorld(VecSetValue(m_petsc_vector, idx, value, mode));
+}
+
+PetscScalar Vector::getValue(PetscInt idx) const {
+  PetscScalar value;
+  PetscCallAbortWorld(VecGetValues(m_petsc_vector, 1, &idx, &value));
+  return value;
+}
+
+void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
+  values.resize(local_size);
+
+  PetscScalar* array;
+  PetscCallAbortWorld(VecGetArray(m_petsc_vector, &array));
+  for (PetscInt i = 0; i < local_size; ++i) {
+    values[i] = array[i];
+  }
+  PetscCallAbortWorld(VecRestoreArray(m_petsc_vector, &array));
+}
+
+Eigen::VectorXd Vector::toEigen() {
+  PetscInt size;
+  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
+
+  Eigen::VectorXd eigen_vec(size);
+  eigen_vec.setZero();
+
+  PetscInt low, high;
+  PetscCallAbortWorld(VecGetOwnershipRange(m_petsc_vector, &low, &high));
+
+  std::vector<PetscScalar> local_values(high - low);
+  std::vector<PetscInt> indices(high - low);
+
+  for (PetscInt i = low; i < high; ++i) {
+    indices[i - low] = i;
+  }
+
+  PetscCallAbortWorld(VecGetValues(
+      m_petsc_vector, high - low, indices.data(), local_values.data()));
+
+  for (PetscInt i = 0; i < high - low; ++i) {
+    eigen_vec(indices[i]) = local_values[i];
+  }
+
+  return eigen_vec;
+}
+
+void Vector::zero() {
+  PetscCallAbortWorld(VecZeroEntries(m_petsc_vector));
+}
+
+PetscScalar Vector::norm2() const {
+  PetscScalar norm;
+  PetscCallAbortWorld(VecNorm(m_petsc_vector, NORM_2, &norm));
+  return norm;
+}
+
+Vector::~Vector() {
+  PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
+}
+
+}  // namespace la
+}  // namespace vulpes
