@@ -63,9 +63,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
             mesh, dof_handler, fe_expression, fe_expression_face) {
-    // WARNING: we assume all the expression we integrate have the same FeSpace
-    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
-    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
     vutils::for_each_idxed(
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
@@ -84,9 +82,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   void integrate(index_t cell_id) {
     this->m_integrals.setZero();
-    // WARNING: we assume all the expression we integrate have the same FeSpace
-    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
-    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
     // TODO: cache cell
     constexpr auto cell_options = FeType::cellInitOptions();
@@ -96,11 +92,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               this->m_mesh, cell_id, cell_options);
     }
     auto& cell = *this->m_cells[cell_id];
-    const auto mapping = fe_space.getMapping(cell);
+    const auto mapping = this->m_fe_space.getMapping(cell);
     // map cell to reference element
-    for (int64_t i = 0; i < cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&cell.vtxs()(0, i), dim});
-    }
+    mapping.transformInv_(cell.vtxs());
     const double jac_det = mapping.jacobianDet({});
 
     // TODO: change integration P/Q depending of polynomial type
@@ -145,7 +139,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
               for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                 for (Eigen::Index k = 0; k < coef.size(); ++k) {
-                  this->m_face_integrals(i, j, face_id, expr_id) +=
+                  this->m_face_integrals(i, j, expr_id) +=
                       jac_det * coef[k] *
                       m_poly_table[expr_id](i, j, k).integrate(eints_view);
                 }

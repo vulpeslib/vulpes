@@ -28,6 +28,7 @@
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_values.hpp"
+#include "vulpes/utils/macros.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -46,6 +47,54 @@ enum IntegrationForm : uint8_t {
   IsLinearTrial = 2,
   IsBilinear = IsLinearTest | IsLinearTrial
 };
+
+namespace internal {
+static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
+  using TypeU = std::decay_t<decltype(u)>;
+  using PolyTypeU = typename TypeU::Scalar;
+  constexpr int RowsU = TypeU::RowsAtCompileTime;
+  constexpr int ColsU = TypeU::ColsAtCompileTime;
+  static_assert(RowsU > 0);
+  static_assert(ColsU > 0);
+  using TypeV = std::decay_t<decltype(v)>;
+  using PolyTypeV = typename TypeV::Scalar;
+  constexpr int RowsV = TypeV::RowsAtCompileTime;
+  constexpr int ColsV = TypeV::ColsAtCompileTime;
+  static_assert(RowsV > 0);
+  static_assert(ColsV > 0);
+  static_assert(std::is_same_v<PolyTypeU, PolyTypeV>);
+  static_assert(RowsU == RowsV);
+  return (Eigen::Matrix<PolyTypeU, RowsU, ColsU + ColsV>() << u, v).finished();
+}
+
+static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
+    const auto& u, const auto& v) {
+  using TypeU = std::decay_t<decltype(u)>;
+  using PolyTypeU = typename TypeU::Scalar;
+  constexpr int RowsU = TypeU::RowsAtCompileTime;
+  constexpr int ColsU = TypeU::ColsAtCompileTime;
+  static_assert(RowsU > 0);
+  static_assert(ColsU > 0);
+
+  using TypeV = std::decay_t<decltype(v)>;
+  using PolyTypeV = typename TypeV::Scalar;
+  constexpr int RowsV = TypeV::RowsAtCompileTime;
+  constexpr int ColsV = TypeV::ColsAtCompileTime;
+  static_assert(RowsV > 0);
+  static_assert(ColsV > 0);
+  static_assert(std::is_same_v<PolyTypeU, PolyTypeV>);
+  static_assert(RowsU == RowsV);
+
+  Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV> result;
+  Eigen::Index k = 0;
+  for (Eigen::Index i = 0; i < ColsU; ++i) {
+    for (Eigen::Index j = 0; j < ColsV; ++j) {
+      result.col(k++) = u.col(i).array() * v.col(j).array();
+    }
+  }
+  return result;
+}
+}  // namespace internal
 
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
@@ -126,14 +175,17 @@ class FeExpressionFunc
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+    using PolynomialType = std::decay_t<decltype(m_fe_space.getBasis()[0])>;
     if constexpr (IsTest) {
-      return m_fe_space.getBasis()[j];
+      return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
     } else {
-      return m_fe_space.getBasis()[i];
+      return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, 1>{1.0};
+  }
   constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
@@ -196,6 +248,9 @@ class FeExpressionGradFunc
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+    using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
+    static_assert(CoefType::RowsAtCompileTime > 0);
+    static_assert(CoefType::ColsAtCompileTime == 1);
     return mapping.jacobianInv({});
   }
 
@@ -307,8 +362,9 @@ class FeExpressionFaceNormal
       const FeValues<Dim>& fe_values, std::size_t, std::size_t) const {
     return fe_values.getFaceNormal();
   }
-
-  decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, Dim>::Ones();
+  }
   constexpr std::size_t nPolyComponents() const { return Dim; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
@@ -388,9 +444,11 @@ class FeExpressionConstant
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>&, std::size_t, std::size_t) const {
-    return m_val;
+    return Eigen::Vector<double, 1>{m_val};
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, 1>{1.0};
+  }
   constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
@@ -500,7 +558,8 @@ class FeExpressionSkipper
 };
 
 template <std::size_t Dim, typename E>
-auto skip(const E& expr, const typename FeExpressionSkipper<Dim, E>::FuncType& func) {
+auto skip(
+    const E& expr, const typename FeExpressionSkipper<Dim, E>::FuncType& func) {
   return FeExpressionSkipper<Dim, E>(func, expr);
 }
 
@@ -627,17 +686,28 @@ class FeExpressionInner
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    using ArrayType = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
-    return ArrayType{
-        m_u.evaluatePoly(fe_values, i, j).array() *
-        m_v.evaluatePoly(fe_values, i, j).array()};
+    // TODO: implement general case with different number of cols
+    using TypeU = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
+    using TypeV = std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j))>;
+    static_assert(TypeU::ColsAtCompileTime == 1);
+    static_assert(TypeV::ColsAtCompileTime == 1);
+    static_assert(TypeU::RowsAtCompileTime == Dim);
+    static_assert(TypeV::RowsAtCompileTime == Dim);
+    // on different rows we have different spatial components
+    // on different cols we have different sum components of the final result
+    // e.g. if we have u * v + inner(grad(u), grad(v))
+    // the u *v and inner(grad(u), grad(v)) have different transformation
+    // when mapping the integral from the reference element to the physical
+    // space, thus, we keep each different addend of the sum on different cols
+    return (m_u.evaluatePoly(fe_values, i, j).array() *
+            m_v.evaluatePoly(fe_values, i, j).array())
+        .transpose();
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    using ArrayType = std::decay_t<decltype(m_u.evaluatePolyCoef(mapping))>;
-    return ArrayType{
-        m_u.evaluatePolyCoef(mapping).array() *
-        m_v.evaluatePolyCoef(mapping).array()};
+    return (m_u.evaluatePolyCoef(mapping).array() *
+            m_v.evaluatePolyCoef(mapping).array())
+        .transpose();
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -696,13 +766,13 @@ class FeExpressionProduct
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    return m_u.evaluatePoly(fe_values, i, j).array() *
-           m_v.evaluatePoly(fe_values, i, j).array();
+    return internal::cartesian_hcat(
+        m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j));
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return m_u.evaluatePolyCoef(mapping).array() *
-           m_v.evaluatePolyCoef(mapping).array();
+    return internal::cartesian_hcat(
+        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -762,16 +832,13 @@ class FeExpressionSum
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    using ArrayType =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j).grad())>;
-    return ArrayType{
-        m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j)};
+    return internal::hcat(
+        m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j));
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    using ArrayType = std::decay_t<decltype(m_v.evaluatePoly({}, 0, 0).grad())>;
-    return ArrayType{
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping)};
+    return internal::hcat(
+        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
   }
 
   constexpr std::size_t nPolyComponents() const {
@@ -830,16 +897,13 @@ class FeExpressionDifference
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    using ArrayType =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j).grad())>;
-    return ArrayType{
-        m_u.evaluatePoly(fe_values, i, j), -m_v.evaluatePoly(fe_values, i, j)};
+    return internal::hcat(
+        m_u.evaluatePoly(fe_values, i, j), -m_v.evaluatePoly(fe_values, i, j));
   }
 
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    using ArrayType = std::decay_t<decltype(m_v.evaluatePoly({}, 0, 0).grad())>;
-    return ArrayType{
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping)};
+    return internal::hcat(
+        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
   }
 
   constexpr std::size_t nPolyComponents() const {

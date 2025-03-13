@@ -25,6 +25,7 @@
 #include <iostream>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
@@ -90,8 +91,9 @@ TEST(AssembleTest, Test2D_DG) {
   fe::FeExpressionFunctionWrapper<Dim> force(
       [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); });
   auto n = fe::normal(fe_space);
-  auto uv = u * v;
-  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
+  auto stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto mass = u * v;
+  auto diff_react = u * v + fe::inner(fe::grad(u), fe::grad(v));
   auto wf_F = force * v;
   auto wf_IA = fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
@@ -106,8 +108,12 @@ TEST(AssembleTest, Test2D_DG) {
   dofs::DofHandler dof_handler(mesh);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&gradugradv, &uv, &wf_F),
+      mesh, dof_handler, std::tuple(&stiff, &mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
+
+  assemble::WeakFormIntegratorQFree integrator_qfree(
+    mesh, dof_handler, std::tuple(&diff_react), std::tuple(&wf_SA, &wf_IA, &wf_SAn)
+  );
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
   const auto Mloc = io::readCSVToEigenMatrix(path + "Mprj_loc.txt");
@@ -157,7 +163,7 @@ TEST(AssembleTest, Test2D_DG) {
         &SAloc(0, cell_id * ndof), ndof, ndof);
     internal::compare(SA, SAref, P, 1e-13);
 
-    const auto& rhsF = integrator_simplexify.getRhsFaceIntegrals();    
+    const auto& rhsF = integrator_simplexify.getRhsFaceIntegrals();
     const auto errrhsF = (P.transpose() * rhsF.col(0)) - rhslocF.col(cell_id);
     EXPECT_NEAR(errrhsF.cwiseAbs().maxCoeff(), 0.0, 4e-14);
 

@@ -35,6 +35,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
@@ -111,6 +112,7 @@ int main(int argc, char* argv[]) {
 
   la::SparseMatrix stiff(dof_handler), IA(dof_handler), SA(dof_handler),
       A(dof_handler), dGA(dof_handler);
+  la::Vector rhs(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
