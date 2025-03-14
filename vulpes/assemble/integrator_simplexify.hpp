@@ -118,6 +118,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     preallocate(cell_id);
     auto& cell = getCell(m_cell_id, true);
 
+    // TODO: in 2D if we integrate only on boundary we do not need
+    // simplexification since the edges are already 1D simplexes
     geometry::Simplexify<dim> simplexification(cell, m_need_neigh);
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();

@@ -510,7 +510,7 @@ using SimplexDataView = std::conditional_t<
     std::conditional_t<
         Dim == 3,
         TetraTensor<Simplex, false, DataType, IndexType, const DataType*>,
-        std::conditional_t<Dim == 1, const DataType*, void>>>;
+        const DataType*>>;
 
 }  // namespace datastructure
 }  // namespace vulpes

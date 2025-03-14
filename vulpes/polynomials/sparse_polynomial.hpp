@@ -168,6 +168,66 @@ class SparsePolynomial
     return result;
   }
 
+  SparsePolynomial<Dim * 3, IndexType, CoefType, IsScaled>
+  applyCartesianMapping() const {
+    using SparsePolynomial1D =
+        SparsePolynomial<3, IndexType, CoefType, IsScaled>;
+    using MonomialType1D = SparsePolynomial1D::MonomialType;
+    // table of (ax + b)^n
+    static std::vector<SparsePolynomial1D> table_1d_linear;
+    // init static table
+    if (table_1d_linear.size() == 0) {
+      table_1d_linear.push_back(SparsePolynomial1D{1});
+      // (ax + b)
+      static SparsePolynomial1D linear_1d;
+      linear_1d.data().push_back(
+          MonomialType1D{std::array<IndexType, 3>{1, 1, 0}, 1});
+      linear_1d.data().push_back(
+          MonomialType1D{std::array<IndexType, 3>{0, 0, 1}, 1});
+      table_1d_linear.push_back(linear_1d);
+    }
+    // find max exponent
+    IndexType max_exp = 0;
+    for (const auto& m : m_monomials) {
+      auto it = std::max_element(m.exp().cbegin(), m.exp().cend());
+      max_exp = std::max(max_exp, *it);
+    }
+    // update the table
+    for (std::size_t i = table_1d_linear.size(); i <= max_exp; ++i) {
+      table_1d_linear.push_back(table_1d_linear.back() * table_1d_linear[1]);
+    }
+    // make the product
+    SparsePolynomial<Dim * 3, IndexType, CoefType, IsScaled> result;
+    for (const auto& m : m_monomials) {
+      auto prod = SparsePolynomial{m.coef()}.template liftDimension<Dim, Dim>();
+      // constexpr for loop -> for(d = 0; d < Dim; ++d)
+      [&]<std::size_t... d>(std::index_sequence<d...>) {
+        ((prod *= table_1d_linear[m.exp()[d]]
+                      .template liftDimension<3 * d, 3 * (Dim - 1 - d)>()),
+         ...);
+      }(std::make_index_sequence<Dim>{});
+      for (const auto& m : prod.data()) {
+        result.data().push_back(m);
+      }
+    }
+    return result;
+  }
+
+  template <std::size_t PreDim, std::size_t PostDim>
+  SparsePolynomial<Dim + PreDim + PostDim, IndexType, CoefType, IsScaled>
+  liftDimension() const {
+    constexpr auto OutDim = Dim + PreDim + PostDim;
+    using OutMonomial =
+        monomial::Monomial<OutDim, IndexType, CoefType, IsScaled>;
+    SparsePolynomial<OutDim, IndexType, CoefType, IsScaled> result;
+    std::array<IndexType, OutDim> exponent = {0};
+    for (const auto& m : m_monomials) {
+      std::copy(m.exp().cbegin(), m.exp().cend(), exponent.begin() + PreDim);
+      result.data().push_back(OutMonomial{exponent, m.coef()});
+    }
+    return result;
+  }
+
   /**
    * @brief Cast the polynomial to a different underlying type
    */
@@ -298,7 +358,9 @@ class SparsePolynomial
     return *this;
   }
 
-  datastructure::SmallVector<MonomialType, 16> m_monomials;
+  static inline constexpr std::size_t CacheSize =
+      (Dim > 3) * 4 + (Dim <= 3) * 64;
+  datastructure::SmallVector<MonomialType, CacheSize> m_monomials;
 };
 
 }  // namespace polynomial
