@@ -127,9 +127,21 @@ class SparsePolynomial
     assert(m_monomials.size() <= monomial_integrals.numel());
     CoefType integral = 0.0;
     for (const auto& monomial : m_monomials) {
-      integral +=
-          monomial.m_coefficient *
-          monomial_integrals(monomial.m_exponent[0], monomial.m_exponent[1]);
+      if constexpr (Dim == 1) {
+        integral +=
+            monomial.m_coefficient * monomial_integrals[monomial.m_exponent[0]];
+      } else if constexpr (Dim == 2) {
+        integral +=
+            monomial.m_coefficient *
+            monomial_integrals(monomial.m_exponent[0], monomial.m_exponent[1]);
+      } else if constexpr (Dim == 3) {
+        integral += monomial.m_coefficient * monomial_integrals(
+                                                 monomial.m_exponent[0],
+                                                 monomial.m_exponent[1],
+                                                 monomial.m_exponent[2]);
+      } else {
+        static_assert(Dim * 0 && "NotImplemented");
+      }
     }
     return integral;
   }
