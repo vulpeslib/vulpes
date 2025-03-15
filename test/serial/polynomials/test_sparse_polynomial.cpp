@@ -24,6 +24,7 @@
 #include <gtest/gtest.h>
 
 #include <numeric>
+#include <random>
 
 #include "vulpes/polynomials/polynomial1d.hpp"
 #include "vulpes/polynomials/sparse_polynomial.hpp"
@@ -142,6 +143,127 @@ TEST(SparsePolynomial, MultOperator) {
   const SparsePoly poly2({&xx2, &yy2, &zz2});
   const SparsePoly polyr({&xxr, &yyr, &zzr});
   EXPECT_EQ(polyr, poly1 * poly2);
+}
+
+TEST(SparsePolynomial, CartesianChangeOfVar1D) {
+  constexpr std::size_t Dim = 1;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> poly_1d({1, 2, 3, 5, 7});
+  const SparsePoly poly({&poly_1d});
+
+  const auto poly_cartesian = poly.applyCartesianMapping();
+
+  std::mt19937 engine(0);
+  std::uniform_real_distribution<double> distribution(-10.0, 10.0);
+  for (int i = 0; i < 10; ++i) {
+    const double a = distribution(engine);
+    const double b = distribution(engine);
+    for (int j = 0; j < 10; ++j) {
+      const double X = distribution(engine);
+      const double X_hat = a * X + b;
+      const std::array<double, 3> Xlifted{a, X, b};
+      const double eval_original = poly_1d.evaluate(X_hat);
+      const double eval_mapped = poly_cartesian.evaluate(Xlifted.data());
+      const double toll = 1e-10 * std::max(1.0, std::abs(eval_original));
+      EXPECT_NEAR(eval_original, eval_mapped, toll);
+    }
+  }
+}
+
+TEST(SparsePolynomial, CartesianChangeOfVar2D) {
+  constexpr std::size_t Dim = 2;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> poly_x({1, 2, 3, 5, 7});
+  const Polynomial<double> poly_y({2, 4, 0, 0, 8});
+  const SparsePoly poly({&poly_x, &poly_y});
+
+  const auto poly_cartesian = poly.applyCartesianMapping();
+
+  std::mt19937 engine(0);
+  std::uniform_real_distribution<double> distribution(-10.0, 10.0);
+  for (int i = 0; i < 10; ++i) {
+    const double ax = distribution(engine);
+    const double ay = distribution(engine);
+    const double bx = distribution(engine);
+    const double by = distribution(engine);
+    for (int j = 0; j < 10; ++j) {
+      const std::array<double, 2> XY = {
+          distribution(engine), distribution(engine)};
+      const std::array<double, 2> XY_hat = {ax * XY[0] + bx, ay * XY[1] + by};
+      const std::array<double, 6> XYlifted{ax, XY[0], bx, ay, XY[1], by};
+      const double eval_original = poly.evaluate(XY_hat.data());
+      const double eval_mapped = poly_cartesian.evaluate(XYlifted.data());
+      const double toll = 1e-10 * std::max(1.0, std::abs(eval_original));
+      EXPECT_NEAR(eval_original, eval_mapped, toll);
+    }
+  }
+}
+
+TEST(SparsePolynomial, CartesianChangeOfVar3D) {
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
+  const Polynomial<double> poly_x({1, 2, 3, 5, 7});
+  const Polynomial<double> poly_y({2, 4, 0, 0, 8});
+  const Polynomial<double> poly_z({1, 1, 0, 3, 0, 9});
+  const SparsePoly poly({&poly_x, &poly_y, &poly_z});
+
+  const auto poly_cartesian = poly.applyCartesianMapping();
+
+  std::mt19937 engine(0);
+  std::uniform_real_distribution<double> distribution(-10.0, 10.0);
+  for (int i = 0; i < 10; ++i) {
+    const double ax = distribution(engine);
+    const double ay = distribution(engine);
+    const double az = distribution(engine);
+    const double bx = distribution(engine);
+    const double by = distribution(engine);
+    const double bz = distribution(engine);
+    for (int j = 0; j < 10; ++j) {
+      const std::array<double, Dim> X = {
+          distribution(engine), distribution(engine), distribution(engine)};
+      const std::array<double, Dim> X_hat = {
+          ax * X[0] + bx, ay * X[1] + by, az * X[2] + bz};
+      const std::array<double, 3 * Dim> Xlifted{ax, X[0], bx,   ay, X[1],
+                                                by, az,   X[2], bz};
+      const double eval_original = poly.evaluate(X_hat.data());
+      const double eval_mapped = poly_cartesian.evaluate(Xlifted.data());
+      const double toll = std::max(1e-15, 1e-7 * std::abs(eval_original));
+      EXPECT_NEAR(eval_original, eval_mapped, toll);
+    }
+  }
+}
+
+TEST(SparsePolynomial, CartesianChangeOfVar3DInt) {
+  constexpr std::size_t Dim = 3;
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, std::size_t, false>;
+  const Polynomial<std::size_t> poly_x({1, 2, 3, 5, 7});
+  const Polynomial<std::size_t> poly_y({2, 4, 0, 0, 8});
+  const Polynomial<std::size_t> poly_z({1, 1, 0, 3, 0, 9});
+  const SparsePoly poly({&poly_x, &poly_y, &poly_z});
+
+  const auto poly_cartesian = poly.applyCartesianMapping();
+
+  std::mt19937 engine(0);
+  std::uniform_int_distribution<std::size_t> distribution(-10, 10);
+  for (int i = 0; i < 10; ++i) {
+    const std::size_t ax = distribution(engine);
+    const std::size_t ay = distribution(engine);
+    const std::size_t az = distribution(engine);
+    const std::size_t bx = distribution(engine);
+    const std::size_t by = distribution(engine);
+    const std::size_t bz = distribution(engine);
+    for (int j = 0; j < 10; ++j) {
+      const std::array<std::size_t, Dim> X = {
+          distribution(engine), distribution(engine), distribution(engine)};
+      const std::array<std::size_t, Dim> X_hat = {
+          ax * X[0] + bx, ay * X[1] + by, az * X[2] + bz};
+      const std::array<std::size_t, 3 * Dim> Xlifted{ax, X[0], bx,   ay, X[1],
+                                                     by, az,   X[2], bz};
+      const std::size_t eval_original = poly.evaluate(X_hat.data());
+      const std::size_t eval_mapped = poly_cartesian.evaluate(Xlifted.data());
+      EXPECT_EQ(eval_original, eval_mapped);
+    }
+  }
 }
 
 }  // namespace polynomial
