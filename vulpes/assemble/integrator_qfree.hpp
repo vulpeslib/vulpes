@@ -93,8 +93,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     vutils::for_each_idxed(
         fe_expression_face,
         [this, n_dof_loc](const auto& expr, std::size_t idx) {
-          using PolyMatType =
-              std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
+          using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+              this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
           if constexpr (expr_poly_dim == dim) {
@@ -118,6 +118,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                   m_poly_table_face[idx](i, j, k) = poly_comps[k];
                 } else {
                   m_poly_table_face_lifted[idx](i, j, k) = poly_comps[k];
+                  m_poly_table_face_lifted[idx](i, j, k).updateMaxExp();
                 }
               }
             }
@@ -148,8 +149,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
                                    const auto& expr, Eigen::Index expr_id) {
-          using PolyMatType =
-              std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
+          using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+              this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
@@ -178,33 +179,46 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       this->m_fe_values.setFaceNormal(ns);
       const double nanson = jac_det / Ans.norm();
 
+      Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
+      if (this->m_need_neigh && this->m_have_neigh) {
+        const auto neigh_map =
+            this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+        // compute composition of ref-to-physic physic-to-ref[neigh]
+        neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
+                                    this->m_mapping->getJacobian().array();
+        neigh_flat_mapping.col(1) =
+            neigh_map.getJacobianInv().array() *
+                this->m_mapping->getTranslation().array() +
+            neigh_map.getTranslationInv().array();
+      }
+
       vutils::for_each_idxed(
           this->m_fe_expression_face,
-          [this, n_dof_loc, nanson, &eints_view](
+          [this, n_dof_loc, nanson, &eints_view, &neigh_flat_mapping](
               const auto& expr, Eigen::Index expr_id) {
-            using PolyMatType =
-                std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
-            constexpr Eigen::Index NumPolyComps =
-                PolyMatType::ColsAtCompileTime;
-
-            // prepare buffer and check if integral can be computed
-            const bool expr_need_neigh =
-                expr->computeUpdateFlags() & fe::UpdateNeighborValues;
-            if (expr_need_neigh) {
-              std::cout << "SKIPPING TBI" << std::endl;
+            using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+                this->m_fe_values, 0, 0))>;
+            constexpr auto NumPolyComps = PolyMatType::ColsAtCompileTime;
+            constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
+            auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
+            if (!curr_integral.size()) {
               return;
             }
-            this->getCurrFaceIntegral(expr, expr_id);
-            
-            // coef depends on the face
             const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
             for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
               for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                 for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
-                  const double tmp =
-                      coef[k] * nanson *
-                      m_poly_table_face[expr_id](i, j, k).integrate(eints_view);
-                  this->m_face_integrals(i, j, expr_id) += tmp;
+                  const double curr_coef = coef[k] * nanson;
+                  double integral;
+                  if constexpr (expr_poly_dim == dim) {
+                    integral = m_poly_table_face[expr_id](i, j, k).integrate(
+                        eints_view);
+                  } else {
+                    integral = m_poly_table_face_lifted[expr_id](i, j, k)
+                                   .template integrateAndEvaluate<dim>(
+                                       eints_view, neigh_flat_mapping.data());
+                  }
+                  curr_integral(i, j) += curr_coef * integral;
                 }
               }
             }

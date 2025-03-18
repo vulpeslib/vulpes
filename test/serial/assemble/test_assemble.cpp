@@ -182,6 +182,7 @@ TEST(AssembleTest, Test2D_DG) {
     // ////////////////////////////////////////////////////////////
 
     const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto& IFn_qfree = integrator_qfree.getFaceIntegralsNeigh();
     const auto cell_id_str = std::to_string(cell_id);
     const auto IAnloc =
         io::readCSVToEigenMatrix(path + "IAn_loc_" + cell_id_str + ".txt");
@@ -189,12 +190,19 @@ TEST(AssembleTest, Test2D_DG) {
         io::readCSVToEigenMatrix(path + "SAn_loc_" + cell_id_str + ".txt");
     for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
       Eigen::Map<const Eigen::MatrixXd> IAn(&IFn(0, 0, 2, ni), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> IAn_qfree(
+          &IFn_qfree(0, 0, 2, ni), ndof, ndof);
       Eigen::Map<const Eigen::MatrixXd> IAnref(
           &IAnloc(0, ni * ndof), ndof, ndof);
+      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
       internal::compare(IAn, IAnref, P, 1e-13);
+      //
       Eigen::Map<const Eigen::MatrixXd> SAn(&IFn(0, 0, 3, ni), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> SAn_qfree(
+          &IFn_qfree(0, 0, 3, ni), ndof, ndof);
       Eigen::Map<const Eigen::MatrixXd> SAnref(
           &SAnloc(0, ni * ndof), ndof, ndof);
+      EXPECT_NEAR((SAn - SAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
       internal::compare(SAn, SAnref, P, 1e-13);
     }
   }
