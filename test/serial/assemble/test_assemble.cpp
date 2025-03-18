@@ -24,8 +24,8 @@
 
 #include <iostream>
 
-#include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
@@ -93,7 +93,6 @@ TEST(AssembleTest, Test2D_DG) {
   auto n = fe::normal(fe_space);
   auto stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto mass = u * v;
-  auto diff_react = u * v + fe::inner(fe::grad(u), fe::grad(v));
   auto wf_F = force * v;
   auto wf_IA = fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
@@ -112,8 +111,8 @@ TEST(AssembleTest, Test2D_DG) {
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   assemble::WeakFormIntegratorQFree integrator_qfree(
-    mesh, dof_handler, std::tuple(&diff_react), std::tuple(&wf_SA, &wf_IA, &wf_SAn)
-  );
+      mesh, dof_handler, std::tuple(&stiff, &mass),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
   const auto Mloc = io::readCSVToEigenMatrix(path + "Mprj_loc.txt");
@@ -129,19 +128,25 @@ TEST(AssembleTest, Test2D_DG) {
   std::cout << std::setprecision(17) << std::scientific;
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
+    integrator_qfree.integrate(cell_id);
     // ////////////////////////////////////////////////////////////
     // Volume integrals
     // ////////////////////////////////////////////////////////////
     const auto& I = integrator_simplexify.getIntegrals();
+    const auto& Iqfree = integrator_qfree.getIntegrals();
 
     Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> Aqfree(&Iqfree(0, 0, 0), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> Aref(
         &Aloc(0, cell_id * ndof), ndof, ndof);
+    EXPECT_NEAR((A - Aqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(A, Aref, P, 1e-13);
 
     Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> Mqfree(&Iqfree(0, 0, 1), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> Mref(
         &Mloc(0, cell_id * ndof), ndof, ndof);
+    EXPECT_NEAR((M - Mqfree).cwiseAbs().maxCoeff(), 0.0, 1e-15);
     internal::compare(M, Mref, P, 1e-15);
 
     const auto& rhs = integrator_simplexify.getRhsIntegrals();
@@ -153,14 +158,19 @@ TEST(AssembleTest, Test2D_DG) {
     // ////////////////////////////////////////////////////////////
 
     const auto& IF = integrator_simplexify.getFaceIntegrals();
+    const auto& IFqfree = integrator_qfree.getFaceIntegrals();
     Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> IAqfree(&IFqfree(0, 0, 0), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> IAref(
         &IAloc(0, cell_id * ndof), ndof, ndof);
+    EXPECT_NEAR((IA - IAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(IA, IAref, P, 1e-13);
 
     Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> SAqfree(&IFqfree(0, 0, 1), ndof, ndof);
     Eigen::Map<const Eigen::MatrixXd> SAref(
         &SAloc(0, cell_id * ndof), ndof, ndof);
+    EXPECT_NEAR((SA - SAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(SA, SAref, P, 1e-13);
 
     const auto& rhsF = integrator_simplexify.getRhsFaceIntegrals();

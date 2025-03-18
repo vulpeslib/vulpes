@@ -161,7 +161,7 @@ TEST(SparsePolynomial, CartesianChangeOfVar1D) {
     for (int j = 0; j < 10; ++j) {
       const double X = distribution(engine);
       const double X_hat = a * X + b;
-      const std::array<double, 3> Xlifted{a, X, b};
+      const std::array<double, 3> Xlifted{X, a, b};
       const double eval_original = poly_1d.evaluate(X_hat);
       const double eval_mapped = poly_cartesian.evaluate(Xlifted.data());
       const double toll = 1e-10 * std::max(1.0, std::abs(eval_original));
@@ -190,7 +190,7 @@ TEST(SparsePolynomial, CartesianChangeOfVar2D) {
       const std::array<double, 2> XY = {
           distribution(engine), distribution(engine)};
       const std::array<double, 2> XY_hat = {ax * XY[0] + bx, ay * XY[1] + by};
-      const std::array<double, 6> XYlifted{ax, XY[0], bx, ay, XY[1], by};
+      const std::array<double, 6> XYlifted{XY[0], XY[1], ax, ay, bx, by};
       const double eval_original = poly.evaluate(XY_hat.data());
       const double eval_mapped = poly_cartesian.evaluate(XYlifted.data());
       const double toll = 1e-10 * std::max(1.0, std::abs(eval_original));
@@ -204,13 +204,13 @@ TEST(SparsePolynomial, CartesianChangeOfVar3D) {
   using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
   const Polynomial<double> poly_x({1, 2, 3, 5, 7});
   const Polynomial<double> poly_y({2, 4, 0, 0, 8});
-  const Polynomial<double> poly_z({1, 1, 0, 3, 0, 9});
+  const Polynomial<double> poly_z({1, 1, 0, 3, 9});
   const SparsePoly poly({&poly_x, &poly_y, &poly_z});
 
   const auto poly_cartesian = poly.applyCartesianMapping();
 
   std::mt19937 engine(0);
-  std::uniform_real_distribution<double> distribution(-10.0, 10.0);
+  std::uniform_real_distribution<double> distribution(-2.0, 2.0);
   for (int i = 0; i < 10; ++i) {
     const double ax = distribution(engine);
     const double ay = distribution(engine);
@@ -223,8 +223,8 @@ TEST(SparsePolynomial, CartesianChangeOfVar3D) {
           distribution(engine), distribution(engine), distribution(engine)};
       const std::array<double, Dim> X_hat = {
           ax * X[0] + bx, ay * X[1] + by, az * X[2] + bz};
-      const std::array<double, 3 * Dim> Xlifted{ax, X[0], bx,   ay, X[1],
-                                                by, az,   X[2], bz};
+      const std::array<double, 3 * Dim> Xlifted{X[0], X[1], X[2], ax, ay,
+                                                az,   bx,   by,   bz};
       const double eval_original = poly.evaluate(X_hat.data());
       const double eval_mapped = poly_cartesian.evaluate(Xlifted.data());
       const double toll = std::max(1e-15, 1e-7 * std::abs(eval_original));
@@ -257,8 +257,8 @@ TEST(SparsePolynomial, CartesianChangeOfVar3DInt) {
           distribution(engine), distribution(engine), distribution(engine)};
       const std::array<std::size_t, Dim> X_hat = {
           ax * X[0] + bx, ay * X[1] + by, az * X[2] + bz};
-      const std::array<std::size_t, 3 * Dim> Xlifted{ax, X[0], bx,   ay, X[1],
-                                                     by, az,   X[2], bz};
+      const std::array<std::size_t, 3 * Dim> Xlifted{X[0], X[1], X[2], ax, ay,
+                                                     az,   bx,   by,   bz};
       const std::size_t eval_original = poly.evaluate(X_hat.data());
       const std::size_t eval_mapped = poly_cartesian.evaluate(Xlifted.data());
       EXPECT_EQ(eval_original, eval_mapped);

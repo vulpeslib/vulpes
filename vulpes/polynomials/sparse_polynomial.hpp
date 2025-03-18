@@ -60,6 +60,8 @@ class SparsePolynomial
           Dim,
           SparsePolynomial<Dim, IndexType, CoefType, IsScaled>> {
  public:
+  inline static constexpr std::size_t dim = Dim;
+
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
 
   SparsePolynomial() = default;
@@ -74,7 +76,9 @@ class SparsePolynomial
   /**
    * @brief Construct a sparse polynomial with a single monomial
    */
-  explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {};
+  explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {
+    updateMaxExp();
+  };
 
   /**
    * @brief Construct a sparse polynomial as a tensor product of Dim 1D
@@ -107,6 +111,7 @@ class SparsePolynomial
         m_monomials.emplace_back(idxs, monomial_coef);
       }
     }
+    updateMaxExp();
   }
 
   CoefType evaluate(const Eigen::Vector<CoefType, Dim>& point) const {
@@ -119,6 +124,53 @@ class SparsePolynomial
       result += monomial.evaluate(point);
     }
     return result;
+  }
+
+  template <std::size_t IntegralDim, std::size_t EvalDim>
+  CoefType evaluateAndIntegrate(
+      const std::array<std::size_t, IntegralDim>& integral_idxs,
+      const datastructure::
+          SimplexDataView<IntegralDim, true, CoefType, std::size_t>&
+              monomial_integrals,
+      const std::array<std::size_t, EvalDim>& eval_idxs,
+      const CoefType* val_ptr) const {
+    static_assert(IntegralDim + EvalDim == Dim);
+    // cache table of evaluations powers
+    Eigen::Matrix<CoefType, EvalDim, -1> eval_table(EvalDim, m_max_exp + 1);
+    eval_table.col(0) = Eigen::Vector<CoefType, EvalDim>::Ones();
+    eval_table.col(1) = Eigen::Map<Eigen::Vector<CoefType, EvalDim>>(val_ptr);
+    for (Eigen::Index i = 2; i < eval_table.cols(); ++i) {
+      eval_table.col(i) =
+          eval_table.col(i - 1).array() * eval_table.col(1).array();
+    }
+    // evaluate/integrate all monomials
+    CoefType integral = 0.0;
+    for (const auto& monomial : m_monomials) {
+      CoefType monomial_integral = monomial.m_coefficient;
+      // integrate part
+      if constexpr (IntegralDim == 1) {
+        monomial_integral *=
+            monomial_integrals[monomial.m_exponent[integral_idxs[0]]];
+      } else if constexpr (IntegralDim == 2) {
+        monomial_integral *= monomial_integrals(
+            monomial.m_exponent[integral_idxs[0]],
+            monomial.m_exponent[integral_idxs[1]]);
+      } else if constexpr (IntegralDim == 3) {
+        monomial_integral *= monomial_integrals(
+            monomial.m_exponent[integral_idxs[0]],
+            monomial.m_exponent[integral_idxs[1]],
+            monomial.m_exponent[integral_idxs[2]]);
+      } else {
+        static_assert(Dim * 0 && "NotImplemented");
+      }
+      // evaluate part
+      for (std::size_t d = 0; d < EvalDim; ++d) {
+        monomial_integral *=
+            eval_table(eval_idxs[d], monomial.m_exponent[eval_idxs[d]]);
+      }
+      integral += monomial_integral;
+    }
+    return integral;
   }
 
   CoefType integrate(
@@ -168,6 +220,14 @@ class SparsePolynomial
     return result;
   }
 
+  void updateMaxExp() {
+    IndexType m_max_exp = 0;
+    for (const auto& m : m_monomials) {
+      auto it = std::max_element(m.exp().cbegin(), m.exp().cend());
+      m_max_exp = std::max(m_max_exp, *it);
+    }
+  }
+
   SparsePolynomial<Dim * 3, IndexType, CoefType, IsScaled>
   applyCartesianMapping() const {
     using SparsePolynomial1D =
@@ -186,13 +246,12 @@ class SparsePolynomial
           MonomialType1D{std::array<IndexType, 3>{0, 0, 1}, 1});
       table_1d_linear.push_back(linear_1d);
     }
-    // find max exponent
+    // update the table
     IndexType max_exp = 0;
     for (const auto& m : m_monomials) {
       auto it = std::max_element(m.exp().cbegin(), m.exp().cend());
       max_exp = std::max(max_exp, *it);
     }
-    // update the table
     for (std::size_t i = table_1d_linear.size(); i <= max_exp; ++i) {
       table_1d_linear.push_back(table_1d_linear.back() * table_1d_linear[1]);
     }
@@ -210,6 +269,17 @@ class SparsePolynomial
         result.data().push_back(m);
       }
     }
+    // permute the indexes so to have first all the initial variables
+    // then the diagonal of the jacobian and then the translation
+    if constexpr (Dim == 1) {
+      result.permuteVariables({1, 0, 2});
+    } else if constexpr (Dim == 2) {
+      result.permuteVariables({1, 4, 0, 3, 2, 5});
+    } else if constexpr (Dim == 3) {
+      result.permuteVariables({1, 4, 7, 0, 3, 6, 2, 5, 8});
+    } else {
+      static_assert(Dim * 0 && "NotImplemented Error");
+    }
     return result;
   }
 
@@ -226,6 +296,16 @@ class SparsePolynomial
       result.data().push_back(OutMonomial{exponent, m.coef()});
     }
     return result;
+  }
+
+  void permuteVariables(const std::array<std::size_t, Dim>& permutation) {
+    std::array<IndexType, Dim> tmp_exp;
+    for (auto& m : m_monomials) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        tmp_exp[d] = m.exp()[permutation[d]];
+      }
+      m.m_exponent = tmp_exp;
+    }
   }
 
   /**
@@ -358,6 +438,7 @@ class SparsePolynomial
     return *this;
   }
 
+  IndexType m_max_exp = 0;
   static inline constexpr std::size_t CacheSize =
       (Dim > 3) * 4 + (Dim <= 3) * 64;
   datastructure::SmallVector<MonomialType, CacheSize> m_monomials;
