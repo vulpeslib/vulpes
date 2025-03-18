@@ -464,6 +464,12 @@ class FeExpressionUnaryMinus
 
 //////////////////////////////////////////////////////////////////////////////
 
+/*
+ * @note: the m_val could be injected either in the evaluatePoly or the
+ * evaluatePolyCoef. We choose the latter to avoid creating a constant
+ * polynomial and avoid extra operations (returning void means returning the
+ * identity).
+ */
 template <std::size_t Dim>
 class FeExpressionConstant
     : public FeExpressionBase<Dim, FeExpressionConstant<Dim>> {

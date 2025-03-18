@@ -81,6 +81,10 @@ class WeakFormIntegratorBase {
   static inline constexpr index_t s_n_face_expr_linear =
       std::tuple_size<FeExpressionTupleFaceLinear>{};
 
+  static inline constexpr std::size_t dim = MeshType::self_dim;
+  using CellType = geometry::Cell<dim, double, index_t>;
+  using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
+
   WeakFormIntegratorBase(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
@@ -141,6 +145,115 @@ class WeakFormIntegratorBase {
     }
   }
 
+  CellType& getCell(index_t cell_id, bool update_mapping = false) {
+    constexpr auto cell_options = FeType::cellInitOptions();
+
+    // create cell
+    if (!this->m_cells[cell_id]) {
+      this->m_cells[cell_id] =
+          std::make_unique<geometry::Cell<dim, double, index_t>>(
+              this->m_mesh, cell_id, cell_options);
+    }
+
+    // map cell to reference frame
+    auto& cell = *this->m_cells[cell_id];
+    std::unique_ptr<MappingType> mapping;
+    if (!this->m_cell_is_normalized[cell_id]) {
+      mapping = std::make_unique<MappingType>(
+          this->m_fe_space.getMapping(*this->m_cells[cell_id]));
+      mapping->transformInv_(cell.vtxs());
+      this->m_cell_is_normalized[cell_id] = true;
+    }
+    if (update_mapping) {
+      if (!mapping) {
+        mapping = std::make_unique<MappingType>(
+            this->m_fe_space.getMapping(*this->m_cells[cell_id]));
+      }
+      m_mapping = std::move(mapping);
+    }
+    return cell;
+  }
+
+  void preallocate(index_t cell_id) {
+    this->m_integrals.setZero();
+    this->m_rhs.setZero();
+    const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
+    this->m_need_neigh = this->m_update_flags_face & fe::UpdateNeighborValues;
+    if (this->m_need_neigh) {
+      this->m_fe_values.createNeighValues();
+    }
+    this->m_cell_id = cell_id;
+    this->m_fe_values.setCellId(this->m_cell_id);
+    if constexpr (s_n_face_expr) {
+      this->m_face_integrals.setZero();
+      this->m_face_rhs.setZero();
+    }
+    const auto n_neigh = this->m_mesh.getDualMap()[this->m_cell_id].size();
+    if (this->m_face_integrals_neigh.dimension(3) < n_neigh) {
+      this->m_face_integrals_neigh.resize(
+          n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
+    }
+    this->m_face_integrals_neigh.setZero();
+  }
+
+  void findCellNeigh() {
+    m_neigh_cell_id = -1;
+    m_loc_neigh_cell_id = -1;
+    m_have_neigh = false;
+    // find to which neighbor cell this face belongs to
+    if (m_need_neigh) {
+      // find global face id
+      const auto glob_face_id =
+          this->m_mesh.getCellToFacetMap()[m_cell_id][m_face_id];
+      // find the two cells to which this face belongs to
+      const auto cell_ids = this->m_mesh.getFacetToCellMap()[glob_face_id];
+      // find the cell that is not cell_id
+      m_neigh_cell_id = cell_ids[(cell_ids[0] == m_cell_id)];
+      m_have_neigh = (m_neigh_cell_id != static_cast<index_t>(-1));
+      if (m_have_neigh) {
+        // find the local_cell_id in dual map from global id
+        const auto& dual_map = this->m_mesh.getDualMap();
+        const auto neighs_begin = dual_map[m_cell_id].begin();
+        const auto neighs_end = dual_map[m_cell_id].end();
+        m_loc_neigh_cell_id = std::distance(
+            neighs_begin, std::find(neighs_begin, neighs_end, m_neigh_cell_id));
+        assert(m_loc_neigh_cell_id < dual_map[m_cell_id].size());
+        this->m_fe_values.neighValues().setCellId(m_neigh_cell_id);
+
+        const auto neigh_cell_to_facet =
+            this->m_mesh.getCellToFacetMap()[m_neigh_cell_id];
+        const auto loc_neigh_face_id = std::distance(
+            neigh_cell_to_facet.begin(),
+            std::find(
+                neigh_cell_to_facet.begin(), neigh_cell_to_facet.end(),
+                glob_face_id));
+        assert(loc_neigh_face_id < neigh_cell_to_facet.size());
+        this->m_fe_values.neighValues().setFaceId(loc_neigh_face_id);
+        getCell(m_neigh_cell_id);
+      }
+    }
+  }
+
+  Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
+      const auto& expr, Eigen::Index expr_id) {
+    const bool expr_need_neigh =
+        expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+    if (expr_need_neigh && (!this->m_have_neigh)) {
+      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+    }
+    // the fe expression might want to skip a face
+    // e.g. for Dirichlet boundary conditions
+    if (!expr->precompute(this->m_fe_values, this->m_cells)) {
+      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+    }
+    double* data_ptr = expr_need_neigh
+                           ? &this->m_face_integrals_neigh(
+                                 0, 0, expr_id, this->m_loc_neigh_cell_id)
+                           : &this->m_face_integrals(0, 0, expr_id);
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
+    return Eigen::Map<Eigen::MatrixXd>{data_ptr, n_dof_loc, n_dof_loc};
+  }
+
   const auto& getIntegrals() const { return m_integrals; }
   const auto& getRhsIntegrals() const { return m_rhs; }
   const auto& getFaceIntegrals() const { return m_face_integrals; }
@@ -165,10 +278,19 @@ class WeakFormIntegratorBase {
   Eigen::MatrixXd m_face_rhs;
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
 
+  fe::FeValues<dim> m_fe_values;
+
   // cell
-  using CellType = geometry::Cell<MeshType::self_dim, double, index_t>;
   std::vector<std::unique_ptr<CellType>> m_cells;
   std::vector<bool> m_cell_is_normalized;
+
+  bool m_need_neigh;
+  bool m_have_neigh;
+  index_t m_cell_id;
+  index_t m_face_id;
+  index_t m_neigh_cell_id;
+  index_t m_loc_neigh_cell_id;
+  std::unique_ptr<MappingType> m_mapping;
 };
 
 }  // namespace assemble

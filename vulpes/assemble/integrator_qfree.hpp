@@ -126,23 +126,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   }
 
   void integrate(index_t cell_id) {
-    this->m_integrals.setZero();
-    this->m_face_integrals.setZero();
-    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
+    this->preallocate(cell_id);
+    auto& cell = this->getCell(this->m_cell_id, true);
 
-    // TODO: cache cell
-    constexpr auto cell_options = FeType::cellInitOptions();
-    if (!this->m_cells[cell_id]) {
-      this->m_cells[cell_id] =
-          std::make_unique<geometry::Cell<dim, double, index_t>>(
-              this->m_mesh, cell_id, cell_options);
-    }
-    auto& cell = *this->m_cells[cell_id];
-    const auto mapping = this->m_fe_space.getMapping(cell);
     // map cell to reference element
-    mapping.transformInv_(cell.vtxs());
-    const double jac_det = mapping.jacobianDet({});
-    const auto jac = mapping.getJacobian();
+    const double jac_det = this->m_mapping->jacobianDet({});
+    const auto jac = this->m_mapping->getJacobian();
 
     // TODO: change integration P/Q depending of polynomial type
     const auto order = static_cast<index_t>(this->m_order);
@@ -155,14 +144,14 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // compute transformation coeficients
     // (e.g. the one for the grad-grad term will be different from the mass
     // ones)
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
     vutils::for_each_idxed(
-        this->m_fe_expression,
-        [this, n_dof_loc, jac_det, &aints_view, &mapping](
-            const auto& expr, Eigen::Index expr_id) {
+        this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
+                                   const auto& expr, Eigen::Index expr_id) {
           using PolyMatType =
               std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
-          const auto coef = expr->evaluatePolyCoef(mapping);
+          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
@@ -176,42 +165,63 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
     const auto eints_data = eints.begin();
     const auto slice_dim = aints.numel();
-    vutils::for_each_idxed(
-        this->m_fe_expression_face,
-        [this, n_dof_loc, jac_det, &jac, eints_data, slice_dim, &mapping,
-         &cell](const auto& expr, Eigen::Index expr_id) {
-          using PolyMatType =
-              std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
-          constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
-          if (expr->computeUpdateFlags() & fe::UpdateNeighborValues) {
-            std::cout << "skipping due to needing neigh, TBI" << std::endl;
-            return;
-          }
-          const auto nfaces = cell.nfaces();
-          for (Eigen::Index face_id = 0; face_id < nfaces; ++face_id) {
-            const datastructure::SimplexDataView<dim, true, double, std::size_t>
-                eints_view(eints_data + face_id * slice_dim, slice_dim);
-            const Eigen::Vector<double, dim> ns =
-                cell.normals().col(face_id).normalized();
-            const Eigen::Vector<double, dim> Ans = jac.array() * ns.array();
-            m_fe_values.setFaceNormal(ns);
-            // do precomputations for fe expression
-            expr->precompute(m_fe_values, this->m_cells);
+    for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
+         ++this->m_face_id) {
+      m_fe_values.setFaceId(this->m_face_id);
+      this->findCellNeigh();
+
+      const datastructure::SimplexDataView<dim, true, double, std::size_t>
+          eints_view(eints_data + this->m_face_id * slice_dim, slice_dim);
+      const Eigen::Vector<double, dim> ns =
+          cell.normals().col(this->m_face_id).normalized();
+      const Eigen::Vector<double, dim> Ans = jac.array() * ns.array();
+      m_fe_values.setFaceNormal(ns);
+      const double nanson = jac_det / Ans.norm();
+
+      vutils::for_each_idxed(
+          this->m_fe_expression_face,
+          [this, n_dof_loc, nanson, &eints_view](
+              const auto& expr, Eigen::Index expr_id) {
+            using PolyMatType =
+                std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
+            constexpr Eigen::Index NumPolyComps =
+                PolyMatType::ColsAtCompileTime;
+
+            // prepare buffer and check if integral can be computed
+            const bool expr_need_neigh =
+                expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+            if (expr_need_neigh) {
+              std::cout << "SKIPPING TBI" << std::endl;
+              return;
+            }
+            if (expr_need_neigh && (!this->m_have_neigh)) {
+              return;
+            }
+            double* data_ptr =
+                expr_need_neigh ? &this->m_face_integrals_neigh(
+                                      0, 0, expr_id, this->m_loc_neigh_cell_id)
+                                : &this->m_face_integrals(0, 0, expr_id);
+            Eigen::Map<Eigen::MatrixXd> curr_integral(
+                data_ptr, n_dof_loc, n_dof_loc);
+            // the fe expression might want to skip a face
+            // e.g. for Dirichlet boundary conditions
+            if (!expr->precompute(this->m_fe_values, this->m_cells)) {
+              return;
+            }
             // coef depends on the face
-            const auto coef = expr->evaluatePolyCoef(mapping);
-            const double nanson = 1.0 / Ans.norm();
+            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
             for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
               for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                 for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
                   const double tmp =
-                      jac_det * coef[k] * nanson *
+                      coef[k] * nanson *
                       m_poly_table_face[expr_id](i, j, k).integrate(eints_view);
                   this->m_face_integrals(i, j, expr_id) += tmp;
                 }
               }
             }
-          }
-        });
+          });
+    }
   }
 
  protected:
