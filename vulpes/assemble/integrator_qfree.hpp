@@ -74,12 +74,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
           constexpr Eigen::Index NumPolyComps =
               std::decay_t<decltype(expr->evaluatePoly(
-                  m_fe_values, 0, 0))>::ColsAtCompileTime;
+                  this->m_fe_values, 0, 0))>::ColsAtCompileTime;
           m_poly_table[idx].resize(n_dof_loc, n_dof_loc, NumPolyComps);
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               const Eigen::Vector<PolyType, NumPolyComps> poly_comps =
-                  expr->evaluatePoly(m_fe_values, i, j)
+                  expr->evaluatePoly(this->m_fe_values, i, j)
                       .unaryExpr([](const auto& p) {
                         return p.template to<double>();
                       });
@@ -94,7 +94,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         fe_expression_face,
         [this, n_dof_loc](const auto& expr, std::size_t idx) {
           using PolyMatType =
-              std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
+              std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
           if constexpr (expr_poly_dim == dim) {
@@ -109,7 +109,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               using ExprPolyType = std::conditional_t<
                   expr_poly_dim == dim, PolyType, PolyTypeLifted>;
               const Eigen::Vector<ExprPolyType, NumPolyComps> poly_comps =
-                  expr->evaluatePoly(m_fe_values, i, j)
+                  expr->evaluatePoly(this->m_fe_values, i, j)
                       .unaryExpr([](const auto& p) {
                         return p.template to<double>();
                       });
@@ -149,7 +149,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
                                    const auto& expr, Eigen::Index expr_id) {
           using PolyMatType =
-              std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
+              std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
@@ -167,7 +167,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const auto slice_dim = aints.numel();
     for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
          ++this->m_face_id) {
-      m_fe_values.setFaceId(this->m_face_id);
+      this->m_fe_values.setFaceId(this->m_face_id);
       this->findCellNeigh();
 
       const datastructure::SimplexDataView<dim, true, double, std::size_t>
@@ -175,7 +175,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       const Eigen::Vector<double, dim> ns =
           cell.normals().col(this->m_face_id).normalized();
       const Eigen::Vector<double, dim> Ans = jac.array() * ns.array();
-      m_fe_values.setFaceNormal(ns);
+      this->m_fe_values.setFaceNormal(ns);
       const double nanson = jac_det / Ans.norm();
 
       vutils::for_each_idxed(
@@ -183,7 +183,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           [this, n_dof_loc, nanson, &eints_view](
               const auto& expr, Eigen::Index expr_id) {
             using PolyMatType =
-                std::decay_t<decltype(expr->evaluatePoly(m_fe_values, 0, 0))>;
+                std::decay_t<decltype(expr->evaluatePoly(this->m_fe_values, 0, 0))>;
             constexpr Eigen::Index NumPolyComps =
                 PolyMatType::ColsAtCompileTime;
 
@@ -194,20 +194,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               std::cout << "SKIPPING TBI" << std::endl;
               return;
             }
-            if (expr_need_neigh && (!this->m_have_neigh)) {
-              return;
-            }
-            double* data_ptr =
-                expr_need_neigh ? &this->m_face_integrals_neigh(
-                                      0, 0, expr_id, this->m_loc_neigh_cell_id)
-                                : &this->m_face_integrals(0, 0, expr_id);
-            Eigen::Map<Eigen::MatrixXd> curr_integral(
-                data_ptr, n_dof_loc, n_dof_loc);
-            // the fe expression might want to skip a face
-            // e.g. for Dirichlet boundary conditions
-            if (!expr->precompute(this->m_fe_values, this->m_cells)) {
-              return;
-            }
+            this->getCurrFaceIntegral(expr, expr_id);
+            
             // coef depends on the face
             const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
             for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
@@ -225,7 +213,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   }
 
  protected:
-  fe::FeValues<dim> m_fe_values;
   // poly table for the volume expressions
   std::array<Eigen::Tensor<PolyType, 3>, s_n_expr> m_poly_table;
   // poly table for the face expressions
