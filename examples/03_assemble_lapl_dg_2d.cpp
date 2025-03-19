@@ -34,6 +34,7 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
@@ -74,8 +75,9 @@ int main(int argc, char* argv[]) {
   using namespace std::chrono;
   mpi::MpiHandle::init(&argc, &argv);
   //
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      "/workspaces/vulpes/test/data/Mesh_P_20.vtk");
+  const std::string path = "/workspaces/vulpes/test/data/";
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
   const index_t order = 2;
   const auto P = internal::computePermutationMatrix(order);
@@ -88,31 +90,31 @@ int main(int argc, char* argv[]) {
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
-  // fe::FeExpressionFunctionWrapper<Dim> force([](const auto& pt) {
-  //   static constexpr double pi2 = 2.0 * M_PI;
-  //   return 2. * (pi2 * pi2) * std::sin(pi2 * pt[0]) * std::cos(pi2 * pt[1]);
-  // });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); });
   auto n = fe::normal(fe_space);
-  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  // auto wf_F = force * v;
+  auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&gradugradv),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass, &wf_F),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-  std::cout << "dof_handler.getCellToDof()" << std::endl;
-  std::cout << dof_handler.getCellToDof() << std::endl;
-
-  la::SparseMatrix stiff(dof_handler), IA(dof_handler), SA(dof_handler),
-      A(dof_handler), dGA(dof_handler);
-  la::Vector rhs(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
@@ -123,22 +125,27 @@ int main(int argc, char* argv[]) {
       const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
       A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
       dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
-      stiff.insertValues(Aloc_matlab.data(), ii, ii, ndof);
     }
     const auto& IF = integrator_simplexify.getFaceIntegrals();
     {
       Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
-      IA.insertValues(IAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
     }
     {
       Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof, ndof);
       const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
-      SA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
       dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
+    }
+    {
+      const Eigen::VectorXd rhsloc =
+          (P.transpose() * integrator_simplexify.getRhsIntegrals().col(0));
+      const Eigen::VectorXd rhsloc_bnd =
+          (P.transpose() * integrator_simplexify.getRhsFaceIntegrals().col(0));
+      rhs.insertValues(rhsloc.data(), ii, ndof);
+      rhs.insertValues(rhsloc_bnd.data(), ii, ndof);
     }
 
     const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
@@ -149,7 +156,6 @@ int main(int argc, char* argv[]) {
       {
         Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
         const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
-        IA.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
       }
@@ -157,55 +163,38 @@ int main(int argc, char* argv[]) {
       {
         Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 3, ni), ndof, ndof);
         const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
-        SA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
         dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
       }
     }
   }
   A.compress();
-  IA.compress();
-  SA.compress();
   dGA.compress();
-  stiff.compress();
-
-  const std::string path = "/workspaces/vulpes/test/data/";
-  {
-    const auto stiff_glob_ref =
-        io::readCSVToEigenMatrix(path + "stiff_glob.txt");
-    const auto stiff_dense = stiff.toDense();
-    const double err_stiff =
-        (stiff_dense - stiff_glob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << err_stiff << std::endl;
-  }
-
-  {
-    const auto IAglob_ref = io::readCSVToEigenMatrix(path + "IA_glob.txt");
-    const auto IA_dense = IA.toDense();
-    const double errIA = (IA_dense + IAglob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << errIA << std::endl;
-  }
-
-  {
-    const auto SAglob_ref = io::readCSVToEigenMatrix(path + "SA_glob.txt");
-    const auto SA_dense = SA.toDense();
-    const double errSA = (SA_dense - SAglob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << errSA << std::endl;
-  }
-
-  {
-    const auto dGAglob_ref = io::readCSVToEigenMatrix(path + "dGA_glob.txt");
-    const auto dGA_dense = dGA.toDense();
-    const double errdGA = (dGA_dense - dGAglob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << errdGA << std::endl;
-  }
+  rhs.compress();
 
   {
     const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
-    const auto A_dense = A.toDense();
+    const auto A_dense = A.toEigenDense();
     const double errA = (A_dense - Aglob_ref).cwiseAbs().maxCoeff();
     std::cout << "err:" << errA << std::endl;
   }
+
+  {
+    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
+    assert(Fglob_ref.cols() == 1);
+    const auto F_dense = rhs.toEigen();
+    const double errF = (F_dense - Fglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errF << std::endl;
+  }
+
+  la::LinearSolver solver(la::LinearSolver::LU, la::LinearSolver::None);
+  solver.setOperators(A);
+  solver.solve(rhs, x);
+
+  la::Vector residual(dof_handler);
+  A.vmult(x, residual);
+  residual.add(-1.0, rhs);
+  std::cout << "residual: " << residual.norm() << std::endl;
 
   return 0;
 }

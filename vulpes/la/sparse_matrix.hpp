@@ -30,6 +30,7 @@
 #include <memory>
 #include <vector>
 
+#include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 
@@ -72,7 +73,7 @@ class SparseMatrix {
   }
 
   void compress();
-  void print();
+  void print() const;
 
   void insertValues(
       const PetscScalar* loc_mat,
@@ -82,13 +83,43 @@ class SparseMatrix {
       bool row_oriented = false,
       InsertMode mode = ADD_VALUES);
 
-  Eigen::MatrixXd toDense();
+  Eigen::MatrixXd toEigenDense() const;
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
   auto& getPetscMatrix() { return m_petsc_matrix; }
+
+  void vmult(const Vector& in, Vector& out) const;
+  void vmultT(const Vector& in, Vector& out) const;
+  void vmultAdd(const Vector& in_mult, const Vector& in_add, Vector& out) const;
+  void vmultTAdd(
+      const Vector& in_mult, const Vector& in_add, Vector& out) const;
+  // Matrix multiplication operations that create a new matrix
+  SparseMatrix matMult(
+      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
+  SparseMatrix matMultTranspose(
+      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
+  SparseMatrix transposeMatMult(
+      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
+
+  // In-place matrix multiplication operations
+  void matMult_(
+      const SparseMatrix& B,
+      SparseMatrix& C,
+      PetscReal fill = PETSC_DETERMINE) const;
+  void matMultTranspose_(
+      const SparseMatrix& B,
+      SparseMatrix& C,
+      PetscReal fill = PETSC_DETERMINE) const;
+  void transposeMatMult_(
+      const SparseMatrix& B,
+      SparseMatrix& C,
+      PetscReal fill = PETSC_DETERMINE) const;
 
   ~SparseMatrix();
 
  protected:
+  // Protected constructor for wrapping an existing PETSc matrix
+  explicit SparseMatrix(Mat existing_matrix)
+      : m_petsc_matrix(existing_matrix) {}
   // Matrix creation and setup methods
   void createMatrix(Type type);
 

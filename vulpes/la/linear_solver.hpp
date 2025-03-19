@@ -27,6 +27,7 @@
 #include <petscsys.h>
 
 #include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
 
 namespace vulpes {
 namespace la {
@@ -38,6 +39,7 @@ class LinearSolver {
     GMRES,     // Generalized Minimal Residual
     BiCGStab,  // Biconjugate Gradient Stabilized
     MINRES,    // Minimal Residual
+    // DIRECT METHODS
     LU,        // Direct LU factorization
     Cholesky,  // Direct Cholesky factorization
     SuperLU,   // SuperLU_DIST direct solver
@@ -74,11 +76,12 @@ class LinearSolver {
       PetscReal tolerance = 0.0);
   void setOperators(const SparseMatrix& A);
   void setOperators(const SparseMatrix& A, const SparseMatrix& P);
-  void solve(Vec b, Vec x);
+  void solve(const Vector& b, Vector& x);
   PetscInt getIterationCount();
   PetscReal getResidualNorm();
   KSPConvergedReason getConvergenceReason();
   PC getPC();
+  const auto& getKSP() const { return m_ksp; }
   void printConvergenceInfo();
 
   ~LinearSolver();

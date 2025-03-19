@@ -37,7 +37,17 @@ void LinearSolver::init(Type solver_type, PrecondType pc_type) {
   PetscCallAbortWorld(KSPCreate(PETSC_COMM_WORLD, &m_ksp));
 
   setType(solver_type);
-  setPreconditioner(pc_type);
+  // if the solver is not direct
+  if (solver_type < LU) {
+    setPreconditioner(pc_type);
+  } else {
+    assert(pc_type == None);
+    if (pc_type != None) {
+      std::cout << "WARNING: setting preconditioner with direct method solver. "
+                   "Will likely produce unwanted results!"
+                << std::endl;
+    }
+  }
 
   // Set default options
   PetscCallAbortWorld(
@@ -209,10 +219,10 @@ void LinearSolver::setHYPREAMGOptions(
 #else
   PC pc;
   PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
-  //PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxLevels(pc, maxLevels));
-  //PetscCallAbortWorld(PCHYPREBoomerAMGSetStrongThreshold(pc, strongThreshold));
-  //PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxIter(pc, maxIter));
-  //PetscCallAbortWorld(PCHYPREBoomerAMGSetTol(pc, tolerance));
+  // PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxLevels(pc, maxLevels));
+  // PetscCallAbortWorld(PCHYPREBoomerAMGSetStrongThreshold(pc,
+  // strongThreshold)); PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxIter(pc,
+  // maxIter)); PetscCallAbortWorld(PCHYPREBoomerAMGSetTol(pc, tolerance));
 #endif
 }
 
@@ -228,8 +238,8 @@ void LinearSolver::setOperators(const SparseMatrix& A, const SparseMatrix& P) {
   PetscCallAbortWorld(KSPSetUp(m_ksp));
 }
 
-void LinearSolver::solve(Vec b, Vec x) {
-  PetscCallAbortWorld(KSPSolve(m_ksp, b, x));
+void LinearSolver::solve(const Vector& b, Vector& x) {
+  PetscCallAbortWorld(KSPSolve(m_ksp, b.getPetscVector(), x.getPetscVector()));
 }
 
 PetscInt LinearSolver::getIterationCount() {

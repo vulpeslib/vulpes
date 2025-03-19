@@ -53,9 +53,10 @@ void SparseMatrix::setMatrixSizes(const PetscInt n_loc, const PetscInt n_glob) {
       MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
 }
 
-void SparseMatrix::allocateMatrix(Type type, 
-                                 const std::vector<PetscInt>& dnn, 
-                                 const std::vector<PetscInt>& onn) {
+void SparseMatrix::allocateMatrix(
+    Type type,
+    const std::vector<PetscInt>& dnn,
+    const std::vector<PetscInt>& onn) {
   // TODO: check the preallocation is correct
   if (type == AcceleratedSIMD) {
     PetscCallAbortWorld(MatMPISELLSetPreallocation(
@@ -73,7 +74,7 @@ void SparseMatrix::compress() {
   PetscCallAbortWorld(MatAssemblyEnd(m_petsc_matrix, MAT_FINAL_ASSEMBLY));
 }
 
-void SparseMatrix::print() {
+void SparseMatrix::print() const {
   PetscCallAbortWorld(PetscViewerPushFormat(
       PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
   PetscCallAbortWorld(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
@@ -93,7 +94,7 @@ void SparseMatrix::insertValues(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
 }
 
-Eigen::MatrixXd SparseMatrix::toDense() {
+Eigen::MatrixXd SparseMatrix::toEigenDense() const {
   PetscInt rows, cols;
   PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &rows, &cols));
 
@@ -122,8 +123,74 @@ Eigen::MatrixXd SparseMatrix::toDense() {
   return eigen_mat;
 }
 
-SparseMatrix::~SparseMatrix() { 
-  PetscCallAbortWorld(MatDestroy(&m_petsc_matrix)); 
+void SparseMatrix::vmult(const Vector& in, Vector& out) const {
+  PetscCallAbortWorld(
+      MatMult(m_petsc_matrix, in.getPetscVector(), out.getPetscVector()));
+}
+void SparseMatrix::vmultT(const Vector& in, Vector& out) const {
+  PetscCallAbortWorld(MatMultTranspose(
+      m_petsc_matrix, in.getPetscVector(), out.getPetscVector()));
+}
+void SparseMatrix::vmultAdd(
+    const Vector& in_mult, const Vector& in_add, Vector& out) const {
+  PetscCallAbortWorld(MatMultAdd(
+      m_petsc_matrix, in_mult.getPetscVector(), in_add.getPetscVector(),
+      out.getPetscVector()));
+}
+void SparseMatrix::vmultTAdd(
+    const Vector& in_mult, const Vector& in_add, Vector& out) const {
+  PetscCallAbortWorld(MatMultTransposeAdd(
+      m_petsc_matrix, in_mult.getPetscVector(), in_add.getPetscVector(),
+      out.getPetscVector()));
+}
+
+SparseMatrix SparseMatrix::matMult(
+    const SparseMatrix& B, PetscReal fill) const {
+  Mat C;
+  PetscCallAbortWorld(MatMatMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
+  return SparseMatrix(C);
+}
+
+void SparseMatrix::matMult_(
+    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+  PetscCallAbortWorld(MatMatMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
+      &C.getPetscMatrix()));
+}
+
+SparseMatrix SparseMatrix::matMultTranspose(
+    const SparseMatrix& B, PetscReal fill) const {
+  Mat C;
+  PetscCallAbortWorld(MatMatTransposeMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
+  return SparseMatrix(C);
+}
+
+void SparseMatrix::matMultTranspose_(
+    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+  PetscCallAbortWorld(MatMatTransposeMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
+      &C.getPetscMatrix()));
+}
+
+SparseMatrix SparseMatrix::transposeMatMult(
+    const SparseMatrix& B, PetscReal fill) const {
+  Mat C;
+  PetscCallAbortWorld(MatTransposeMatMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
+  return SparseMatrix(C);
+}
+
+void SparseMatrix::transposeMatMult_(
+    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+  PetscCallAbortWorld(MatTransposeMatMult(
+      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
+      &C.getPetscMatrix()));
+}
+
+SparseMatrix::~SparseMatrix() {
+  PetscCallAbortWorld(MatDestroy(&m_petsc_matrix));
 }
 
 }  // namespace la

@@ -63,7 +63,7 @@ class Vector {
   }
 
   void compress();
-  void print();
+  void print() const;
 
   void insertValues(
       const PetscScalar* values,
@@ -77,12 +77,32 @@ class Vector {
 
   void getLocalValues(std::vector<PetscScalar>& values) const;
 
-  Eigen::VectorXd toEigen();
+  Eigen::VectorXd toEigen() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }
 
   void zero();
-  PetscScalar norm2() const;
+  PetscScalar norm(NormType norm_type = NORM_2) const;
+  // this += alpha x
+  void add(PetscScalar alpha, const Vector& x);
+  // this = x + alpha this
+  void addScaled(PetscScalar alpha, const Vector& x);
+  // this = alpha x + beta this
+  void addGeneric(PetscScalar alpha, PetscScalar beta, const Vector& x);
+  // this = alpha x + y
+  void addCouple(PetscScalar alpha, const Vector& x, const Vector& y);
+  // this = alpha x + beta y + gamma this
+  void addTriplet(
+      PetscScalar alpha,
+      PetscScalar beta,
+      PetscScalar gamma,
+      const Vector& x,
+      const Vector& y);
+  // Replaces each component of a vector by its p-th power
+  void pow(PetscScalar power);
+  PetscInt getSize() const;
+  PetscInt getLocalSize() const;
+  PetscScalar sum() const;
 
   ~Vector();
 

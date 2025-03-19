@@ -43,7 +43,7 @@ void Vector::compress() {
   PetscCallAbortWorld(VecAssemblyEnd(m_petsc_vector));
 }
 
-void Vector::print() {
+void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
 }
 
@@ -79,7 +79,7 @@ void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
   PetscCallAbortWorld(VecRestoreArray(m_petsc_vector, &array));
 }
 
-Eigen::VectorXd Vector::toEigen() {
+Eigen::VectorXd Vector::toEigen() const {
   PetscInt size;
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
 
@@ -110,10 +110,61 @@ void Vector::zero() {
   PetscCallAbortWorld(VecZeroEntries(m_petsc_vector));
 }
 
-PetscScalar Vector::norm2() const {
+PetscScalar Vector::norm(NormType norm_type) const {
   PetscScalar norm;
-  PetscCallAbortWorld(VecNorm(m_petsc_vector, NORM_2, &norm));
+  PetscCallAbortWorld(VecNorm(m_petsc_vector, norm_type, &norm));
   return norm;
+}
+
+void Vector::add(PetscScalar alpha, const Vector& x) {
+  PetscCallAbortWorld(VecAXPY(m_petsc_vector, alpha, x.getPetscVector()));
+}
+
+void Vector::addScaled(PetscScalar alpha, const Vector& x) {
+  PetscCallAbortWorld(VecAYPX(m_petsc_vector, alpha, x.getPetscVector()));
+}
+
+void Vector::addGeneric(PetscScalar alpha, PetscScalar beta, const Vector& x) {
+  PetscCallAbortWorld(
+      VecAXPBY(m_petsc_vector, alpha, beta, x.getPetscVector()));
+}
+
+void Vector::addCouple(PetscScalar alpha, const Vector& x, const Vector& y) {
+  PetscCallAbortWorld(
+      VecWAXPY(m_petsc_vector, alpha, x.getPetscVector(), y.getPetscVector()));
+}
+
+void Vector::addTriplet(
+    PetscScalar alpha,
+    PetscScalar beta,
+    PetscScalar gamma,
+    const Vector& x,
+    const Vector& y) {
+  PetscCallAbortWorld(VecAXPBYPCZ(
+      m_petsc_vector, alpha, beta, gamma, x.getPetscVector(),
+      y.getPetscVector()));
+}
+
+void Vector::pow(PetscScalar power) {
+  PetscCallAbortWorld(VecPow(m_petsc_vector, power));
+}
+
+PetscInt Vector::getSize() const {
+  PetscInt size;
+  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
+  return size;
+}
+
+PetscInt Vector::getLocalSize() const {
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
+  return local_size;
+}
+
+PetscScalar Vector::sum() const {
+  PetscScalar sum;
+  PetscCallAbortWorld(VecSum(m_petsc_vector, &sum));
+  return sum;
 }
 
 Vector::~Vector() {
