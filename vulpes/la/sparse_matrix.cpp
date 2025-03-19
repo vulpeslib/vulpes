@@ -62,8 +62,17 @@ void SparseMatrix::allocateMatrix(
     PetscCallAbortWorld(MatMPISELLSetPreallocation(
         m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
   } else {
-    PetscCallAbortWorld(MatMPIAIJSetPreallocation(
-        m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
+    if (mpi::size() == 1) {
+      std::vector<PetscInt> nnz = dnn;
+      for (std::size_t i = 0; i < nnz.size(); ++i) {
+        nnz[i] += onn[i];
+      }
+      PetscCallAbortWorld(
+          MatSeqAIJSetPreallocation(m_petsc_matrix, -1, nnz.data()));
+    } else {
+      PetscCallAbortWorld(MatMPIAIJSetPreallocation(
+          m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
+    }
   }
 
   PetscCallAbortWorld(MatSetUp(m_petsc_matrix));

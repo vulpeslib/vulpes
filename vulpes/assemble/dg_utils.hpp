@@ -32,7 +32,7 @@ namespace dg {
 
 template <std::size_t Dim>
 auto createPenaltyExpression(std::size_t order, double gamma) {
-  return fe::FeExpressionCellConstant<Dim>(
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
       [order, gamma](
           const fe::FeValues<Dim>& fe_values,
           const fe::CellsType<Dim>& cells) {

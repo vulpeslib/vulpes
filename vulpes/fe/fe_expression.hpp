@@ -555,6 +555,58 @@ class FeExpressionCellConstant
 
 //////////////////////////////////////////////////////////////////////////////
 
+template <std::size_t Dim>
+class FeExpressionCellConstantNeedNeigh
+    : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using FuncType =
+      std::function<double(const FeValues<Dim>&, const CellsType<Dim>&)>;
+
+  explicit constexpr FeExpressionCellConstantNeedNeigh(const FuncType& func)
+      : m_func(func) {};
+  FeExpressionCellConstantNeedNeigh(const FeExpressionCellConstantNeedNeigh&) =
+      delete;
+  FeExpressionCellConstantNeedNeigh& operator=(
+      const FeExpressionCellConstantNeedNeigh&) = delete;
+  FeExpressionCellConstantNeedNeigh(FeExpressionCellConstantNeedNeigh&&) =
+      delete;
+  FeExpressionCellConstantNeedNeigh& operator=(
+      FeExpressionCellConstantNeedNeigh&&) = delete;
+
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
+    return m_val;
+  }
+
+  constexpr UpdateFlags computeUpdateFlags() const {
+    return UpdateNeighborValues;
+  }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&, std::size_t, std::size_t) const {
+    return;
+  }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, 1>{m_val};
+  }
+  constexpr std::size_t nPolyComponents() const { return 1; }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_val = m_func(fe_values, cells);
+    return true;
+  }
+
+ protected:
+  const FuncType m_func;
+  mutable double m_val;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
 template <std::size_t Dim, typename E>
 class FeExpressionSkipper
     : public FeExpressionBase<Dim, FeExpressionSkipper<Dim, E>> {
