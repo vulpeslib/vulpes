@@ -76,8 +76,7 @@ class SparsePolynomial
   /**
    * @brief Construct a sparse polynomial with a single monomial
    */
-  explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {
-  };
+  explicit SparsePolynomial(const MonomialType& coef) : m_monomials({coef}) {};
 
   /**
    * @brief Construct a sparse polynomial as a tensor product of Dim 1D
@@ -133,7 +132,8 @@ class SparsePolynomial
     static_assert(IntegralDim < Dim);
     constexpr auto EvalDim = Dim - IntegralDim;
     // cache table of evaluations powers
-    Eigen::Matrix<CoefType, EvalDim, -1> eval_table(EvalDim, m_max_exp + 1);
+    const IndexType ncols = std::max((IndexType)2, m_max_exp + 1);
+    Eigen::Matrix<CoefType, EvalDim, -1> eval_table(EvalDim, ncols);
     eval_table.col(0) = Eigen::Vector<CoefType, EvalDim>::Ones();
     eval_table.col(1) =
         Eigen::Map<const Eigen::Vector<CoefType, EvalDim>>(val_ptr);
