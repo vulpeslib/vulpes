@@ -70,6 +70,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             mesh, dof_handler, fe_expression, fe_expression_face) {
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
+    // cache the polynomials of the expressions
+    // they are computed in reference configuration, thus they do not change
+    // to take into account the transformation we split the polynomials
+    // into components that need different transformations
+    // Finally, the coef of the transformation is computed on the fly during
+    // the actual integration.
     vutils::for_each_idxed(
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
           constexpr Eigen::Index NumPolyComps =
@@ -90,6 +96,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
 
+    // Expressions on the boundary may need the mapping of the neighbour
+    // In these cases the polynomials are lifted in higher dimension,
+    // that is, we add dummy variables representing the coef of the map
     vutils::for_each_idxed(
         fe_expression_face,
         [this, n_dof_loc](const auto& expr, std::size_t idx) {
@@ -126,11 +135,27 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         });
   }
 
+  // composition of ref-to-physic physic-to-ref[neigh]
+  // first column is the jacobian (diagonal), the second the translation
+  auto computeRefToNeighRefMap() const {
+    Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
+    if (this->m_need_neigh && this->m_have_neigh) {
+      const auto neigh_map =
+          this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+      neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
+                                  this->m_mapping->getJacobian().array();
+      neigh_flat_mapping.col(1) =
+          neigh_map.getJacobianInv().array() *
+              this->m_mapping->getTranslation().array() +
+          neigh_map.getTranslationInv().array();
+    }
+    return neigh_flat_mapping;
+  }
+
   void integrate(index_t cell_id) {
     this->preallocate(cell_id);
     auto& cell = this->getCell(this->m_cell_id, true);
 
-    // map cell to reference element
     const double jac_det = this->m_mapping->jacobianDet({});
     const auto jac = this->m_mapping->getJacobian();
 
@@ -142,9 +167,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 
-    // compute transformation coeficients
-    // (e.g. the one for the grad-grad term will be different from the mass
-    // ones)
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
@@ -175,26 +197,19 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           eints_view(eints_data + this->m_face_id * slice_dim, slice_dim);
       const Eigen::Vector<double, dim> ns =
           cell.normals().col(this->m_face_id).normalized();
-      const Eigen::Vector<double, dim> Ans = jac.array() * ns.array();
+      const Eigen::Vector<double, dim> Fns = jac.array() * ns.array();
       this->m_fe_values.setFaceNormal(ns);
-      const double nanson = jac_det / Ans.norm();
+      // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
+      // N unit outer in ref. By expoiting linearity and F is diagonal we have
+      // J/||Fn||, where n is the unit normal in physical space. See:
+      // https://en.wikipedia.org/wiki/Finite_strain_theory#Transformation_of_a_surface_and_volume_element
+      const double nanson = jac_det / Fns.norm();
 
-      Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
-      if (this->m_need_neigh && this->m_have_neigh) {
-        const auto neigh_map =
-            this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
-        // compute composition of ref-to-physic physic-to-ref[neigh]
-        neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
-                                    this->m_mapping->getJacobian().array();
-        neigh_flat_mapping.col(1) =
-            neigh_map.getJacobianInv().array() *
-                this->m_mapping->getTranslation().array() +
-            neigh_map.getTranslationInv().array();
-      }
+      const Eigen::Matrix<double, dim, 2> neigh_map = computeRefToNeighRefMap();
 
       vutils::for_each_idxed(
           this->m_fe_expression_face,
-          [this, n_dof_loc, nanson, &eints_view, &neigh_flat_mapping](
+          [this, n_dof_loc, nanson, &eints_view, &neigh_map](
               const auto& expr, Eigen::Index expr_id) {
             using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
                 this->m_fe_values, 0, 0))>;
@@ -210,13 +225,15 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                 for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
                   const double curr_coef = coef[k] * nanson;
                   double integral;
+                  // if we need the neigh mapping the poly is lifted in
+                  // higher dimension and we need to provide the mapping
                   if constexpr (expr_poly_dim == dim) {
                     integral = m_poly_table_face[expr_id](i, j, k).integrate(
                         eints_view);
                   } else {
                     integral = m_poly_table_face_lifted[expr_id](i, j, k)
                                    .template integrateAndEvaluate<dim>(
-                                       eints_view, neigh_flat_mapping.data());
+                                       eints_view, neigh_map.data());
                   }
                   curr_integral(i, j) += curr_coef * integral;
                 }
