@@ -445,10 +445,10 @@ class FeExpressionUnaryMinus
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    return -m_expr.evaluatePoly(fe_values, i, j);
+    return m_expr.evaluatePoly(fe_values, i, j);
   }
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return m_expr.evaluatePolyCoef(mapping);
+    return -m_expr.evaluatePolyCoef(mapping);
   }
   constexpr std::size_t nPolyComponents() const {
     return m_expr.nPolyComponents();
@@ -538,7 +538,9 @@ class FeExpressionCellConstant
       const FeValues<Dim>&, std::size_t, std::size_t) const {
     return;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const { return m_val; }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, 1>{m_val};
+  }
   constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
