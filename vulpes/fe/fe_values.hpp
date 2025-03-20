@@ -51,7 +51,8 @@ enum UpdateFlags : uint32_t {
   UpdateQuadraturePts = (1ULL << 5ULL),
   UpdateNormals = (1ULL << 6ULL),
   UpdateId = (1ULL << 7ULL),
-  UpdateNeighborValues = (1ULL << 8ULL),
+  UpdateNeighborCell = (1ULL << 8ULL),
+  UpdateNeighborValues = (1ULL << 9ULL),
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;

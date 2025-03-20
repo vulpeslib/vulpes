@@ -91,7 +91,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
 
     // TODO: in 2D if we integrate only on boundary we do not need
     // simplexification since the edges are already 1D simplexes
-    geometry::Simplexify<dim> simplexification(cell, this->m_need_neigh);
+    geometry::Simplexify<dim> simplexification(cell, this->m_need_neigh_values);
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
@@ -112,7 +112,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       // loop on faces
       for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
            ++this->m_face_id) {
-        this->m_fe_values.setFaceId(this->m_face_id);
         this->findCellNeigh();
         const auto face_subsimplexes =
             simplexification.getSubsimplexesListFacet(this->m_face_id);
@@ -237,7 +236,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // 1. (sub)simplex-to-reference-subsimplex
     // 2. bbox-transformation of the neigh
     // 3. inverse-bbox-tranformation of this cell
-    if (this->m_need_neigh && this->m_have_neigh) {
+    if (this->m_need_neigh_values && this->m_have_neigh) {
       // map reference quadrature nodes to the one in the bounding
       // box inverse bbox -> neigh bbox
       const auto neigh_mapping =
@@ -267,7 +266,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       this->m_fe_values.neighValues().evalAndApplyMapping(
           neigh_mapping, this->m_update_flags_face);
     }
-    this->m_fe_values.setHasFaceNeigh(this->m_have_neigh);
   }
 
   void integrateSurfaceSubcell() {

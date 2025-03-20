@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
   fe::FeExpressionFunctionWrapper<Dim> force(
-      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); });
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); }, order);
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
@@ -110,31 +110,35 @@ int main(int argc, char* argv[]) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass, &wf_F),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
+      mesh, dof_handler, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree integrator_qfree(
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
+    integrator_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
-    const auto& I = integrator_simplexify.getIntegrals();
+    const auto& I = integrator_qfree.getIntegrals();
     {
       Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
       A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
       dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
     }
-    const auto& IF = integrator_simplexify.getFaceIntegrals();
+    const auto& IFq = integrator_qfree.getFaceIntegrals();
     {
-      Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> IAloc(&IFq(0, 0, 0), ndof, ndof);
       const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
     }
     {
-      Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> SAloc(&IFq(0, 0, 1), ndof, ndof);
       const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
       dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
       A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
@@ -154,14 +158,14 @@ int main(int argc, char* argv[]) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       {
-        Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 2, ni), ndof, ndof);
+        Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 0, ni), ndof, ndof);
         const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
         A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
         A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
       }
 
       {
-        Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 3, ni), ndof, ndof);
+        Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 1, ni), ndof, ndof);
         const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
         A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
         dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);

@@ -150,10 +150,7 @@ class FeExpressionBase {
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     return self().evaluatePolyCoef(mapping);
   }
-  constexpr std::size_t nPolyComponents() const {
-    return self().nPolyComponents();
-  }
-  constexpr UpdateFlags computeUpdateFlags() const {
+  constexpr UpdateFlagsType computeUpdateFlags() const {
     return self().computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const { return self().computeOrder(); }
@@ -204,7 +201,7 @@ class FeExpressionFunc
     }
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateValues; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
   Eigen::Vector<PolynomialType, 1> evaluatePoly(
@@ -219,7 +216,6 @@ class FeExpressionFunc
   decltype(auto) evaluatePolyCoef(const auto&) const {
     return Eigen::Vector<double, 1>{1.0};
   }
-  constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
   }
@@ -262,7 +258,7 @@ class FeExpressionGradFunc
     }
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateGradients; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateGradients; }
   constexpr std::size_t computeOrder() const {
     return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
   }
@@ -287,7 +283,6 @@ class FeExpressionGradFunc
     return mapping.jacobianInv({});
   }
 
-  constexpr std::size_t nPolyComponents() const { return Dim; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
   }
@@ -334,8 +329,8 @@ class FeExpressionNeighborFunc
     }
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateNeighborValues;
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateNeighborValues | UpdateNeighborCell;
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }
 
@@ -357,7 +352,6 @@ class FeExpressionNeighborFunc
     return m_w.evaluatePolyCoef(mapping);
   }
 
-  constexpr std::size_t nPolyComponents() const { return Dim; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
   }
@@ -395,7 +389,7 @@ class FeExpressionFaceNormal
     return fe_values.getFaceNormal();
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateNormals; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNormals; }
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
@@ -403,7 +397,6 @@ class FeExpressionFaceNormal
     return;
   }
   decltype(auto) evaluatePolyCoef(const auto&) const { return m_normal; }
-  constexpr std::size_t nPolyComponents() const { return Dim; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
     m_normal = fe_values.getFaceNormal();
@@ -438,7 +431,7 @@ class FeExpressionUnaryMinus
     return -m_expr.evaluate(fe_values, i, j, q);
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
+  constexpr UpdateFlagsType computeUpdateFlags() const {
     return m_expr.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
@@ -448,10 +441,8 @@ class FeExpressionUnaryMinus
     return m_expr.evaluatePoly(fe_values, i, j);
   }
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return -m_expr.evaluatePolyCoef(mapping);
-  }
-  constexpr std::size_t nPolyComponents() const {
-    return m_expr.nPolyComponents();
+    using MatType = std::decay_t<decltype(m_expr.evaluatePolyCoef(mapping))>;
+    return MatType{-m_expr.evaluatePolyCoef(mapping)};
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
@@ -488,7 +479,7 @@ class FeExpressionConstant
     return m_val;
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
@@ -498,7 +489,6 @@ class FeExpressionConstant
   decltype(auto) evaluatePolyCoef(const auto&) const {
     return Eigen::Vector<double, 1>{m_val};
   }
-  constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
   }
@@ -531,7 +521,7 @@ class FeExpressionCellConstant
     return m_val;
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
@@ -541,7 +531,6 @@ class FeExpressionCellConstant
   decltype(auto) evaluatePolyCoef(const auto&) const {
     return Eigen::Vector<double, 1>{m_val};
   }
-  constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     m_val = m_func(fe_values, cells);
@@ -550,7 +539,7 @@ class FeExpressionCellConstant
 
  protected:
   const FuncType m_func;
-  mutable double m_val;
+  mutable double m_val = std::numeric_limits<double>::quiet_NaN();
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -581,8 +570,8 @@ class FeExpressionCellConstantNeedNeigh
     return m_val;
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateNeighborValues;
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateNeighborCell;
   }
   constexpr std::size_t computeOrder() const { return 0; }
 
@@ -593,7 +582,6 @@ class FeExpressionCellConstantNeedNeigh
   decltype(auto) evaluatePolyCoef(const auto&) const {
     return Eigen::Vector<double, 1>{m_val};
   }
-  constexpr std::size_t nPolyComponents() const { return 1; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     m_val = m_func(fe_values, cells);
@@ -632,7 +620,7 @@ class FeExpressionSkipper
     return m_expr.evaluate(fe_values, i, j, q);
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
+  constexpr UpdateFlagsType computeUpdateFlags() const {
     return m_expr.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
@@ -643,9 +631,6 @@ class FeExpressionSkipper
   }
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     return m_expr.evaluatePolyCoef(mapping);
-  }
-  constexpr std::size_t nPolyComponents() const {
-    return m_expr.nPolyComponents();
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
@@ -676,8 +661,8 @@ class FeExpressionFunctionWrapper
   static constexpr uint8_t is_bilinear = IsNothing;
 
   explicit constexpr FeExpressionFunctionWrapper(
-      const std::function<double(const Eigen::Vector<double, Dim>&)>& func)
-      : m_func(func) {};
+      const std::function<double(const Eigen::Vector<double, Dim>&)>& func, std::size_t order = 0)
+      : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
       delete;
@@ -690,7 +675,7 @@ class FeExpressionFunctionWrapper
     return m_evals[q];
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
+  constexpr UpdateFlagsType computeUpdateFlags() const {
     return UpdateQuadraturePts;
   }
   constexpr std::size_t computeOrder() const { return m_order; }
@@ -735,7 +720,7 @@ class FeExpressionPolynomial
     return m_func.evaluate(fe_values.getQuadraturePoint(q));
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
+  constexpr UpdateFlagsType computeUpdateFlags() const {
     return UpdateQuadraturePts;
   }
 
@@ -745,8 +730,9 @@ class FeExpressionPolynomial
       const FeValues<Dim>&, std::size_t, std::size_t) const {
     return m_func;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const { return 1.0; }
-  constexpr std::size_t nPolyComponents() const { return 1; }
+  decltype(auto) evaluatePolyCoef(const auto&) const {
+    return Eigen::Vector<double, 1>{1.0};
+  }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
   }
@@ -781,8 +767,8 @@ class FeExpressionInner
         .dot(m_v.evaluate(fe_values, i, j, q));
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const {
     return m_u.computeOrder() + m_v.computeOrder();
@@ -824,10 +810,6 @@ class FeExpressionInner
             .transpose()};
   }
 
-  constexpr std::size_t nPolyComponents() const {
-    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
-    return m_u.nPolyComponents();
-  }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
@@ -871,8 +853,8 @@ class FeExpressionProduct
     return m_u.evaluate(fe_values, i, j, q) * m_v.evaluate(fe_values, i, j, q);
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const {
     return m_u.computeOrder() + m_v.computeOrder();
@@ -895,11 +877,6 @@ class FeExpressionProduct
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     return internal::cartesian_hcat(
         m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
-  }
-
-  constexpr std::size_t nPolyComponents() const {
-    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
-    return m_u.nPolyComponents();
   }
 
   constexpr bool precompute(
@@ -945,8 +922,8 @@ class FeExpressionSum
     return m_u.evaluate(fe_values, i, j, q) + m_v.evaluate(fe_values, i, j, q);
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const {
     return std::max(m_u.computeOrder(), m_v.computeOrder());
@@ -963,10 +940,6 @@ class FeExpressionSum
         m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
   }
 
-  constexpr std::size_t nPolyComponents() const {
-    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
-    return m_u.nPolyComponents();
-  }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
@@ -1010,8 +983,8 @@ class FeExpressionDifference
     return m_u.evaluate(fe_values, i, j, q) - m_v.evaluate(fe_values, i, j, q);
   }
 
-  constexpr UpdateFlags computeUpdateFlags() const {
-    return UpdateFlags(m_u.computeUpdateFlags() | m_v.computeUpdateFlags());
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();
   }
   constexpr std::size_t computeOrder() const {
     return std::max(m_u.computeOrder(), m_v.computeOrder());
@@ -1028,10 +1001,6 @@ class FeExpressionDifference
         m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
   }
 
-  constexpr std::size_t nPolyComponents() const {
-    assert(m_u.nPolyComponents() == m_v.nPolyComponents());
-    return m_u.nPolyComponents();
-  }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
