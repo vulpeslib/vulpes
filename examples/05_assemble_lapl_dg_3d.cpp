@@ -50,7 +50,6 @@ int main(int argc, char* argv[]) {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
-  using namespace std::chrono;
   //
   const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
       {0, 0., 0.}, {1., 2, 3}, {4, 5, 6});
@@ -95,8 +94,6 @@ int main(int argc, char* argv[]) {
     PROFILE(integrator_qfree.integrate(cell_id));
   }
 
-  Profiler::start("A");
-  Profiler::stop("A");
   Profiler::print();
 
   return 0;

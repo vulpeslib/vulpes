@@ -72,7 +72,6 @@ int main(int argc, char* argv[]) {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  using namespace std::chrono;
   mpi::MpiHandle::init(&argc, &argv);
   //
   const std::string path = "/workspaces/vulpes/test/data/";
