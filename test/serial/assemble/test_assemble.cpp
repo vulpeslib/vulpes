@@ -24,6 +24,7 @@
 
 #include <iostream>
 
+#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
@@ -47,9 +48,9 @@ namespace internal {
 // instead we order them by exponent sum
 // here we compute the permutation matrix of this correspondence
 Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
-  const auto ndof = (order + 1) * (order + 2) / 2;
+  const auto ndof_loc = (order + 1) * (order + 2) / 2;
   std::size_t idx = 0;
-  Eigen::VectorXi p(ndof);
+  Eigen::VectorXi p(ndof_loc);
   for (int i = 0; i < order + 1; ++i) {
     for (int j = 0; j < order + 1; ++j) {
       if (i + j > order) {
@@ -74,7 +75,7 @@ void compare(
 }
 }  // namespace internal
 
-TEST(AssembleTest, Test2D_DG) {
+TEST(AssembleTest, Test2D_DG_Local) {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
@@ -106,11 +107,11 @@ TEST(AssembleTest, Test2D_DG) {
 
   dofs::DofHandler dof_handler(mesh);
 
-  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, dof_handler, std::tuple(&stiff, &mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-  assemble::WeakFormIntegratorQFree integrator_qfree(
+  assemble::WeakFormIntegratorQFree int_qfree(
       mesh, dof_handler, std::tuple(&stiff, &mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
@@ -121,35 +122,37 @@ TEST(AssembleTest, Test2D_DG) {
   const auto SAloc = io::readCSVToEigenMatrix(path + "SA_loc_self.txt");
   const auto rhslocF = io::readCSVToEigenMatrix(path + "F_loc_bnd.txt");
 
-  const auto ndof = (order + 1) * (order + 2) / 2;
+  const auto ndof_loc = (order + 1) * (order + 2) / 2;
   // recover the Matlab permutation
   const auto P = internal::computePermutationMatrix(order);
 
   std::cout << std::setprecision(17) << std::scientific;
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
-    integrator_qfree.integrate(cell_id);
+    int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
     // ////////////////////////////////////////////////////////////
     // Volume integrals
     // ////////////////////////////////////////////////////////////
-    const auto& I = integrator_simplexify.getIntegrals();
-    const auto& Iqfree = integrator_qfree.getIntegrals();
+    const auto& I = int_simplexify.getIntegrals();
+    const auto& Iqfree = int_qfree.getIntegrals();
 
-    Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof, ndof);
-    Eigen::Map<const Eigen::MatrixXd> Aqfree(&Iqfree(0, 0, 0), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Aqfree(
+        &Iqfree(0, 0, 0), ndof_loc, ndof_loc);
     Eigen::Map<const Eigen::MatrixXd> Aref(
-        &Aloc(0, cell_id * ndof), ndof, ndof);
+        &Aloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
     EXPECT_NEAR((A - Aqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(A, Aref, P, 1e-13);
 
-    Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof, ndof);
-    Eigen::Map<const Eigen::MatrixXd> Mqfree(&Iqfree(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Mqfree(
+        &Iqfree(0, 0, 1), ndof_loc, ndof_loc);
     Eigen::Map<const Eigen::MatrixXd> Mref(
-        &Mloc(0, cell_id * ndof), ndof, ndof);
+        &Mloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
     EXPECT_NEAR((M - Mqfree).cwiseAbs().maxCoeff(), 0.0, 1e-15);
     internal::compare(M, Mref, P, 1e-15);
 
-    const auto& rhs = integrator_simplexify.getRhsIntegrals();
+    const auto& rhs = int_simplexify.getRhsIntegrals();
     const auto errrhs = (P.transpose() * rhs.col(0)) - rhsloc.col(cell_id);
     EXPECT_NEAR(errrhs.cwiseAbs().maxCoeff(), 0.0, 3e-16);
 
@@ -157,23 +160,25 @@ TEST(AssembleTest, Test2D_DG) {
     // Face integrals
     // ////////////////////////////////////////////////////////////
 
-    const auto& IF = integrator_simplexify.getFaceIntegrals();
-    const auto& IFqfree = integrator_qfree.getFaceIntegrals();
-    Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof, ndof);
-    Eigen::Map<const Eigen::MatrixXd> IAqfree(&IFqfree(0, 0, 0), ndof, ndof);
+    const auto& IF = int_simplexify.getFaceIntegrals();
+    const auto& IFqfree = int_qfree.getFaceIntegrals();
+    Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> IAqfree(
+        &IFqfree(0, 0, 0), ndof_loc, ndof_loc);
     Eigen::Map<const Eigen::MatrixXd> IAref(
-        &IAloc(0, cell_id * ndof), ndof, ndof);
+        &IAloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
     EXPECT_NEAR((IA - IAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(IA, IAref, P, 1e-13);
 
-    Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof, ndof);
-    Eigen::Map<const Eigen::MatrixXd> SAqfree(&IFqfree(0, 0, 1), ndof, ndof);
+    Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> SAqfree(
+        &IFqfree(0, 0, 1), ndof_loc, ndof_loc);
     Eigen::Map<const Eigen::MatrixXd> SAref(
-        &SAloc(0, cell_id * ndof), ndof, ndof);
+        &SAloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
     EXPECT_NEAR((SA - SAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
     internal::compare(SA, SAref, P, 1e-13);
 
-    const auto& rhsF = integrator_simplexify.getRhsFaceIntegrals();
+    const auto& rhsF = int_simplexify.getRhsFaceIntegrals();
     const auto errrhsF = (P.transpose() * rhsF.col(0)) - rhslocF.col(cell_id);
     EXPECT_NEAR(errrhsF.cwiseAbs().maxCoeff(), 0.0, 4e-14);
 
@@ -181,30 +186,150 @@ TEST(AssembleTest, Test2D_DG) {
     // Face integrals neighbor
     // ////////////////////////////////////////////////////////////
 
-    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
-    const auto& IFn_qfree = integrator_qfree.getFaceIntegralsNeigh();
+    const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
+    const auto& IFn_qfree = int_qfree.getFaceIntegralsNeigh();
     const auto cell_id_str = std::to_string(cell_id);
     const auto IAnloc =
         io::readCSVToEigenMatrix(path + "IAn_loc_" + cell_id_str + ".txt");
     const auto SAnloc =
         io::readCSVToEigenMatrix(path + "SAn_loc_" + cell_id_str + ".txt");
     for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
-      Eigen::Map<const Eigen::MatrixXd> IAn(&IFn(0, 0, 2, ni), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> IAn(
+          &IFn(0, 0, 2, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> IAn_qfree(
-          &IFn_qfree(0, 0, 2, ni), ndof, ndof);
+          &IFn_qfree(0, 0, 2, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> IAnref(
-          &IAnloc(0, ni * ndof), ndof, ndof);
+          &IAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
       EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
       internal::compare(IAn, IAnref, P, 1e-13);
       //
-      Eigen::Map<const Eigen::MatrixXd> SAn(&IFn(0, 0, 3, ni), ndof, ndof);
+      Eigen::Map<const Eigen::MatrixXd> SAn(
+          &IFn(0, 0, 3, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> SAn_qfree(
-          &IFn_qfree(0, 0, 3, ni), ndof, ndof);
+          &IFn_qfree(0, 0, 3, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> SAnref(
-          &SAnloc(0, ni * ndof), ndof, ndof);
+          &SAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
       EXPECT_NEAR((SAn - SAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
       internal::compare(SAn, SAnref, P, 1e-13);
     }
+  }
+}
+
+TEST(AssembleTest, Test2D_DG_Global) {
+  using namespace vulpes;
+  using real_t = double;
+  using index_t = int32_t;
+  constexpr std::size_t Dim = 2;
+  //
+  const std::string path = "/workspaces/vulpes/test/data/";
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+
+  const index_t order = 2;
+  const auto P = internal::computePermutationMatrix(order);
+
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); }, order);
+  auto n = fe::normal(fe_space);
+  auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
+  auto wf_SA = gamma * u * v;
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, dof_handler, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA));
+
+  const auto ndof = dof_handler.ndofs();
+  Eigen::MatrixXd A = Eigen::MatrixXd::Zero(ndof, ndof);
+  Eigen::VectorXd rhs = Eigen::VectorXd::Zero(ndof);
+  const Eigen::Index ndof_loc = fe_space.getBasis().size();
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
+    const auto ii = Eigen::Map<const Eigen::VectorXi>{
+        dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
+    const auto& I = int_qfree.getIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof_loc, ndof_loc);
+      Eigen::MatrixXd tmp = P.transpose() * Aloc * P;
+      A(ii, ii) += tmp;
+    }
+    const auto& IF = int_qfree.getFaceIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof_loc, ndof_loc);
+      Eigen::MatrixXd tmp = P.transpose() * IAloc * P;
+      A(ii, ii) += tmp;
+      A(ii, ii) += tmp.transpose();
+    }
+    {
+      Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof_loc, ndof_loc);
+      Eigen::MatrixXd tmp = P.transpose() * SAloc * P;
+      A(ii, ii) += tmp;
+    }
+    {
+      Eigen::VectorXd tmp =
+          P.transpose() * int_simplexify.getRhsIntegrals().col(0);
+      rhs(ii) += tmp;
+      tmp = P.transpose() * int_simplexify.getRhsFaceIntegrals().col(0);
+      rhs(ii) += tmp;
+    }
+
+    const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = Eigen::Map<const Eigen::VectorXi>{
+          dof_handler.getCellToDof()[neigh_cell_id].data(), ndof_loc};
+      {
+        Eigen::Map<const Eigen::MatrixXd> IAnloc(
+            &IFn(0, 0, 0, ni), ndof_loc, ndof_loc);
+        Eigen::MatrixXd tmp = P.transpose() * IAnloc * P;
+        A(ii, iin) += tmp;
+        A(iin, ii) += tmp.transpose();
+      }
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> SAnloc(
+            &IFn(0, 0, 1, ni), ndof_loc, ndof_loc);
+        Eigen::MatrixXd tmp = P.transpose() * SAnloc * P;
+        A(ii, iin) += tmp;
+      }
+    }
+  }
+
+  {
+    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
+    const double errA = (A - Aglob_ref).cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errA, 0.0, 1e-11);
+  }
+
+  {
+    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
+    const double errF = (rhs - Fglob_ref).cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errF, 0.0, 1e-11);
   }
 }
 
