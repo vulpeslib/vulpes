@@ -182,15 +182,9 @@ class DofHandler {
    *
    * The cell is in local index, the dof in global index
    * TODO: check it is updated after renumbering
+   * TODO: this should also take into account the m_cell_to_cell_dof
    */
   const auto& getCellToDof() const { return m_cell_to_dof; }
-  /**
-   * @brief Get the dof to cell map
-   *
-   * The dof is in local index, the cell in global index
-   * TODO: check it is updated after renumbering
-   */
-  const auto& getDofToCell() const { return m_dof_to_cell; }
 
   const auto& getCellToCellDof() const { return m_cell_to_cell_dof; }
   const auto& getCurrToRefNumbering() const { return m_new_to_old_numbering; }

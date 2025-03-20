@@ -210,6 +210,7 @@ Tetrahedralization::Tetrahedralization(
   options.opt_max_flip_level = 3;  // -O#, 3.
   options.opt_scheme = 7;          // -O/#, 7.
   options.opt_iterations = 3;      // -O//#, 3.
+  options.quiet = 1;               // -Q
 
   const bool is_tetrahedra = (m_in.numberofpoints == 4);
 

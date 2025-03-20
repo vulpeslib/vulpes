@@ -146,6 +146,7 @@ class WeakFormIntegratorBase {
   }
 
   CellType& getCell(index_t cell_id, bool update_mapping = false) {
+    Profiler::start("getCell");
     constexpr auto cell_options = FeType::cellInitOptions();
 
     // create cell
@@ -171,6 +172,7 @@ class WeakFormIntegratorBase {
       }
       m_mapping = std::move(mapping);
     }
+    Profiler::stop("getCell");
     return cell;
   }
 

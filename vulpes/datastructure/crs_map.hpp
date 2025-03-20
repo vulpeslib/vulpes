@@ -578,6 +578,27 @@ class SmallVector {
     }
   }
 
+  SmallVector(const T* begin, const T* end) {
+    if (end < begin) {
+      m_size = begin - end;
+      if (m_size <= N) {
+        std::copy(
+            std::make_reverse_iterator(begin), std::make_reverse_iterator(end),
+            std::get<StaticStorage>(m_storage).begin());
+      } else {
+        m_storage = DynamicStorage(
+            std::make_reverse_iterator(begin), std::make_reverse_iterator(end));
+      }
+    } else {
+      m_size = end - begin;
+      if (m_size <= N) {
+        std::copy(begin, end, std::get<StaticStorage>(m_storage).begin());
+      } else {
+        m_storage = DynamicStorage(begin, end);
+      }
+    }
+  }
+
   /**
    * @brief Add an element to the end of the vector.
    *
@@ -784,6 +805,11 @@ class CrsMapUncompressed {
    */
   constexpr void push_back(SmallVector<DataType, N>&& value) {
     m_data.push_back(std::move(value));
+  }
+
+  template <class... Args>
+  constexpr void emplace_back(Args&&... args) {
+    m_data.emplace_back(std::forward<Args>(args)...);
   }
 
   /**
