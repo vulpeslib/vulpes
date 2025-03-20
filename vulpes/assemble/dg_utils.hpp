@@ -43,6 +43,7 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
         const double facet_diam = cell.faceDiam()[face_id];
         const double p_this = penalty * Cinv * (facet_diam / cell.measure());
         if (fe_values.hasFaceNeigh()) {
+          assert(&fe_values.neighValues());
           const auto neigh_cell_id = fe_values.neighValues().getCellId();
           const auto& neigh_cell = *cells[neigh_cell_id];
           const auto neigh_face_id = fe_values.neighValues().getFaceId();
@@ -56,8 +57,8 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
         }
       });
 }
-}  // namespace dg
 
+}  // namespace dg
 }  // namespace assemble
 }  // namespace vulpes
 

@@ -139,7 +139,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   // first column is the jacobian (diagonal), the second the translation
   auto computeRefToNeighRefMap() const {
     Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
-    if (this->m_need_neigh && this->m_have_neigh) {
+    if (this->m_need_neigh_values && this->m_have_neigh) {
       const auto neigh_map =
           this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
       neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
@@ -190,7 +190,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const auto slice_dim = aints.numel();
     for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
          ++this->m_face_id) {
-      this->m_fe_values.setFaceId(this->m_face_id);
       this->findCellNeigh();
 
       const datastructure::SimplexDataView<dim, true, double, std::size_t>
