@@ -82,7 +82,9 @@ enum CellInitOptions : uint32_t {
   CellInitBBox = (1ULL << 5ULL),
   CellInitDiameter = (1ULL << 6ULL),
   CellInitMeasure = (1ULL << 7ULL),
-  CellInitBarycenter = (1ULL << 7ULL),
+  CellInitBarycenter = (1ULL << 8ULL),
+  CellInitFaceDiameter = (1ULL << 9ULL),
+  CellInitFaceKb = (1ULL << 10ULL),
   CellInitAll = 0xFFFFFFFFUL,
 };
 
@@ -98,7 +100,7 @@ class Cell2D {
       CellInitOptionsType cell_init_options = CellInitVtxOnly) {
     const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
     m_vtxs.resize(2, cell_to_vtxs.size());
-    for (int64_t loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
+    for (Eigen::Index loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
       m_vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
     }
     if (cell_init_options & CellInitBBox) {
@@ -110,8 +112,14 @@ class Cell2D {
     if (cell_init_options & CellInitDiameter) {
       computeCellDiameter();
     }
-    if (cell_init_options & CellInitMeasure) {
+    if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
       computeMeasure(cell_init_options & CellInitBarycenter);
+    }
+    if (cell_init_options & CellInitFaceDiameter) {
+      computeFaceDiameter();
+    }
+    if (cell_init_options & CellInitFaceKb) {
+      computeFaceKb();
     }
   }
   void computeBbox() {
@@ -120,9 +128,9 @@ class Cell2D {
   }
   void computeNormals() {
     m_normals.resize(m_vtxs.rows(), m_vtxs.cols());
-    const int64_t nvtxs = m_vtxs.cols();
-    for (int64_t i = 0; i < nvtxs; ++i) {
-      Eigen::Vector<FloatType, 2> v12 =
+    const Eigen::Index nvtxs = m_vtxs.cols();
+    for (Eigen::Index i = 0; i < nvtxs; ++i) {
+      const Point<FloatType, 2> v12 =
           m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs);
       m_normals(0, i) = -v12(1);
       m_normals(1, i) = v12(0);
@@ -133,6 +141,35 @@ class Cell2D {
       for (Eigen::Index j = 0; j < i; ++j) {
         const FloatType dij = (m_vtxs.col(i) - m_vtxs.col(j)).norm();
         m_diameter = std::max(m_diameter, dij);
+      }
+    }
+  }
+  void computeFaceDiameter() {
+    if (m_normals.size()) {
+      m_face_diameter = m_normals.colwise().norm();
+      assert(m_face_diameter.size() == m_normals.cols());
+    } else {
+      m_face_diameter.resize(m_vtxs.rows());
+      const Eigen::Index nvtxs = m_vtxs.cols();
+      for (Eigen::Index i = 0; i < nvtxs; ++i) {
+        m_face_diameter(i) =
+            (m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs)).norm();
+      }
+    }
+  }
+  void computeFaceKb() {
+    const Eigen::Index nvtxs = m_vtxs.cols();
+    m_face_kb = Eigen::Vector<FloatType, -1>::Zero(nvtxs);
+    for (Eigen::Index fi = 0; fi < nvtxs; ++fi) {
+      const Point<FloatType, 2> p1 = m_vtxs.col(fi);
+      const Point<FloatType, 2> p2 = m_vtxs.col((fi + 1) % nvtxs);
+      for (Eigen::Index vi = 1; vi < nvtxs - 1; ++vi) {
+        const Point<FloatType, 2> p3 = m_vtxs.col((fi + vi + 1) % nvtxs);
+        const FloatType simplex_area =
+            0.5 * std::abs(
+                      p1[0] * (p2[1] - p3[1]) + p2[0] * (p3[1] - p1[1]) +
+                      p3[0] * (p1[1] - p2[1]));
+        m_face_kb(fi) = std::max(m_face_kb(fi), simplex_area);
       }
     }
   }
@@ -156,9 +193,12 @@ class Cell2D {
   auto& vtxs() { return m_vtxs; }
   const auto& bbox() const { return m_bbox; }
   const auto& normals() const { return m_normals; }
-  int64_t nfaces() const { return m_vtxs.cols(); }
+  Eigen::Index nfaces() const { return m_vtxs.cols(); }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
+  auto measure() const { return m_measure; }
+  const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceKb() const { return m_face_kb; }
 
  protected:
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_vtxs;
@@ -168,11 +208,16 @@ class Cell2D {
   FloatType m_measure = 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
   Eigen::Vector<FloatType, 2> m_barycenter;
+
+  Eigen::Vector<FloatType, -1> m_face_diameter;
+  Eigen::Vector<FloatType, -1> m_face_kb;
 };
 
 template <typename FloatType, typename IndexType>
 class Cell3D {
  public:
+  Cell3D() = default;
+
   Cell3D(
       const datastructure::CrsMapUncompressed<IndexType>& faces,
       const std::vector<Point<FloatType, 3>>& coords,
@@ -204,10 +249,17 @@ class Cell3D {
     if (cell_init_options & CellInitFaces) {
       datastructure::CrsMapUncompressed<IndexType> uncompressed_faces;
       for (const auto face_id : mesh.getCellToFacetMap()[cell_id]) {
-        uncompressed_faces.push_back({});
-        for (const auto vtx_id : mesh.getFacetToVtxMap()[face_id]) {
-          uncompressed_faces[uncompressed_faces.size() - 1].push_back(
-              vtx_global_to_local[vtx_id]);
+        const auto fw_cell = mesh.getFacetToCellMap()[face_id][0];
+        const auto vtx_begin = mesh.getFacetToVtxMap()[face_id].begin();
+        const auto vtx_end = mesh.getFacetToVtxMap()[face_id].end();
+        if (fw_cell == cell_id) {
+          uncompressed_faces.emplace_back(vtx_begin, vtx_end);
+        } else {
+          uncompressed_faces.emplace_back(vtx_end, vtx_begin);
+        }
+        auto& last_face = uncompressed_faces[uncompressed_faces.size() - 1];
+        for (auto it = last_face.begin(); it < last_face.end(); ++it) {
+          *it = vtx_global_to_local[*it];
         }
       }
       m_faces = uncompressed_faces.template compress<IndexType>();
@@ -222,6 +274,13 @@ class Cell3D {
   }
 
   void init(CellInitOptionsType cell_init_options) {
+    if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
+      cell_init_options |= CellInitLocalMaps;
+    }
+    //
+    if (cell_init_options & CellInitFaceKb) {
+      cell_init_options |= CellInitNormals;
+    }
     if (cell_init_options & CellInitBBox) {
       computeBbox();
     }
@@ -240,8 +299,14 @@ class Cell3D {
     if (cell_init_options & CellInitDiameter) {
       computeCellDiameter();
     }
-    if (cell_init_options & CellInitMeasure) {
+    if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
       computeMeasure(cell_init_options & CellInitBarycenter);
+    }
+    if (cell_init_options & CellInitFaceDiameter) {
+      computeFaceDiameter();
+    }
+    if (cell_init_options & CellInitFaceKb) {
+      computeFaceKb();
     }
   }
 
@@ -259,7 +324,7 @@ class Cell3D {
         qfree::integrateMonomialsQFree3D<true, false, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = vol_ints(0, 0, 0);
-    m_face_measures.resize(m_vtxs.cols());
+    m_face_measures.resize(nfaces());
     for (Eigen::Index i = 0; i < nfaces(); ++i) {
       m_face_measures[i] = faces_ints(0, 0, 0, i);
     }
@@ -280,28 +345,77 @@ class Cell3D {
 
       const Point<FloatType, 3> v1 = p2 - p1;
       const Point<FloatType, 3> v2 = p3 - p1;
-
-      const Point<FloatType, 3> normal_vector = v1.cross(v2);
-      m_normals.col(fi) = normal_vector;
+      m_normals.col(fi) = v1.cross(v2);
 
 #ifndef NDEBUG
       // compare with SVD
-      Eigen::Vector<FloatType, 3> centroid = m_vtxs.rowwise().mean();
+      Eigen::Map<const Eigen::Vector<IndexType, -1>> face_ids(
+          m_faces[fi].data(), m_faces[fi].size());
+      const Eigen::Matrix<FloatType, 3, -1> face_vtxs =
+          m_vtxs(Eigen::placeholders::all, face_ids);
+      Eigen::Vector<FloatType, 3> centroid = face_vtxs.rowwise().mean();
       Eigen::Matrix<FloatType, 3, -1> centered_vtxs =
-          m_vtxs.colwise() - centroid;
+          face_vtxs.colwise() - centroid;
       Eigen::JacobiSVD<decltype(centered_vtxs)> svd(
           centered_vtxs, Eigen::ComputeThinU | Eigen::ComputeThinV);
-      Eigen::Vector<FloatType, 3> normal = svd.matrixV().col(2).normalized();
-
-      assert((m_normals.col(fi).normalized() - normal).norm() < 1e-12);
+      Eigen::Vector<FloatType, 3> normal_svd =
+          svd.matrixU().col(2).normalized();
+      Eigen::Vector<FloatType, 3> normal = m_normals.col(fi).normalized();
+      assert(
+          ((normal_svd - normal).norm() < 1e-12) ||
+          ((normal_svd + normal).norm() < 1e-12));
 #endif
+    }
+  }
+
+  void computeFaceDiameter() {
+    m_face_diameter = decltype(m_face_diameter)::Zero(nfaces());
+    for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
+      for (IndexType i = 0; i < m_faces[fi].size(); ++i) {
+        const Point<FloatType, 3> p0 = m_vtxs.col(m_faces[fi][i]);
+        for (IndexType j = i + 1; j < m_faces[fi].size(); ++j) {
+          const FloatType d = (p0 - m_vtxs.col(m_faces[fi][j])).norm();
+          m_face_diameter(fi) = std::max(m_face_diameter(fi), d);
+        }
+      }
+    }
+  }
+  void computeFaceKb() {
+    m_face_kb = decltype(m_face_kb)::Zero(nfaces());
+    for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
+      // maximum distance between this face and any vertex
+      FloatType max_dist = 0.0;
+      // find the plane as equation ax + by + cz + d = 0
+      const Point<FloatType, 3> abc = m_normals.col(fi).normalized();
+      const FloatType d = -m_normals.col(fi).dot(m_vtxs.col(m_faces[fi][0]));
+      for (IndexType vi = 0; vi < m_vtxs.cols(); ++vi) {
+        const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
+        max_dist = std::max(max_dist, dist);
+      }
+      // maximum triangle area in the face
+      FloatType max_tria_area = 0.0;
+      const auto nvtxs = m_vtxs.cols();
+      for (Eigen::Index i = 0; i < nvtxs; ++i) {
+        const Point<FloatType, 3> p1 = m_vtxs.col(i);
+        for (Eigen::Index j = i + 1; j < nvtxs; ++j) {
+          const Point<FloatType, 3> v1 = m_vtxs.col(j) - p1;
+          for (Eigen::Index k = j + 1; k < nvtxs; ++k) {
+            const Point<FloatType, 3> v2 = m_vtxs.col(k) - p1;
+            const FloatType area = 0.5 * v1.cross(v2).norm();
+            max_tria_area = std::max(max_tria_area, area);
+          }
+        }
+      }
+      // simplex area
+      m_face_kb(fi) = max_dist * max_tria_area / 3.0;
     }
   }
 
   const auto& vtxs() const { return m_vtxs; }
   auto& vtxs() { return m_vtxs; }
   const auto& faces() const { return m_faces; }
-  int64_t nfaces() const { return m_faces.size(); }
+  Eigen::Index nfaces() const { return m_faces.size(); }
+  const auto& normals() const { return m_normals; }
   const auto& edges() const {
     assert(m_local_map_built);
     return m_edges;
@@ -325,6 +439,9 @@ class Cell3D {
   const auto& bbox() const { return m_bbox; }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
+  auto measure() const { return m_measure; }
+  const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceKb() const { return m_face_kb; }
 
  protected:
   void buildEdgeToFace();
@@ -350,7 +467,8 @@ class Cell3D {
   std::vector<std::array<IndexType, 2>> m_edges_to_faces;
   // origin of the coordinates system for each face as the index of a vertex
   std::vector<IndexType> m_face_xF_idx;
-  // list of indices of the edges that necessitates the integrals to be computed
+  // list of indices of the edges that necessitates the integrals to be
+  // computed
   std::vector<IndexType> m_edges_to_compute;
 
   datastructure::CrsMap<IndexType, IndexType> m_vtx_to_faces;
@@ -361,6 +479,9 @@ class Cell3D {
   FloatType m_measure = 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
   Eigen::Vector<FloatType, 3> m_barycenter;
+
+  Eigen::Vector<FloatType, -1> m_face_diameter;
+  Eigen::Vector<FloatType, -1> m_face_kb;
 };
 
 template <typename FloatType, typename IndexType>
@@ -424,8 +545,7 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
   std::set<std::array<IndexType, 2>> edges_unq(m_edges.begin(), m_edges.end());
   m_edges.assign(edges_unq.begin(), edges_unq.end());
 
-  m_edges_to_faces.resize(
-      m_edges.size(), std::array<IndexType, 2>{IndexType(-1), IndexType(-1)});
+  m_edges_to_faces.resize(m_edges.size(), {IndexType(-1), IndexType(-1)});
   for (size_t i = 0; i < face_edge_flat_map.size(); ++i) {
     size_t edge_idx = 0;
     while (m_edges[edge_idx] != std::get<0>(face_edge_flat_map[i])) {
@@ -435,6 +555,12 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
     m_edges_to_faces[edge_idx][1 - static_cast<int>(ordered)] =
         std::get<1>(face_edge_flat_map[i]);
   }
+#ifndef DNDEBUG
+  for (const auto& edge : m_edges_to_faces) {
+    assert(edge[0] != IndexType(-1));
+    assert(edge[1] != IndexType(-1));
+  }
+#endif
   m_local_map_built = true;
 }
 

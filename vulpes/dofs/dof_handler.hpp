@@ -128,11 +128,18 @@ namespace dofs {
  * condition number of the final matrix). If the mesh is parallel the class
  * automatically applies a preliminary renumbering in order to minimize
  * intra-process communications at assebly-time.
+ *
+ * @note: before using the class call the method `finalize` to apply the
+ * `cell_to_cell_dof` permutation to each of the rows in `cell_to_dof`. This is
+ * not automatically done since the user may want to apply a renumbering to the
+ * dofs.
  */
 template <typename MeshType>
 class DofHandler {
  public:
   using index_t = typename MeshType::index_t;
+  inline static constexpr bool parallel = MeshType::parallel();
+
   explicit DofHandler(const MeshType& mesh) : m_mesh(mesh) {}
 
   /**
@@ -159,6 +166,14 @@ class DofHandler {
    */
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   /**
+   * @brief Get the total number of dofs
+   */
+  std::size_t ndofsGlobal() const { return m_glob_cum_ndof_per_entity.back(); }
+  /**
+   * @brief Get the dofs offset of each proc
+   */
+  const auto& dofOffset() const { return m_all_dof_offset; }
+  /**
    * @brief Get the CrsMap of the sparsity pattern
    */
   const auto& getSparsityPattern() const { return m_sparsity_pattern; }
@@ -166,20 +181,22 @@ class DofHandler {
    * @brief Get the cell to dof map.
    *
    * The cell is in local index, the dof in global index
-   * TODO: check is true, and update after renumbering
+   * TODO: check it is updated after renumbering
+   * TODO: this should also take into account the m_cell_to_cell_dof
    */
   const auto& getCellToDof() const { return m_cell_to_dof; }
-  /**
-   * @brief Get the dof to cell map
-   *
-   * The dof is in local index, the cell in global index
-   * TODO: check is true, and update after renumbering
-   */
-  const auto& getDofToCell() const { return m_dof_to_cell; }
 
   const auto& getCellToCellDof() const { return m_cell_to_cell_dof; }
+  const auto& getCurrToRefNumbering() const { return m_new_to_old_numbering; }
+  const auto& getRefToCurrNumbering() const { return m_old_to_new_numbering; }
+  const auto& getGlobToLocNumbering() const { return m_global_to_local_dof; }
+  const auto& getLocToGlobNumbering() const { return m_local_to_global_dof; }
+  bool hasRenumbering() const { return m_has_renumbering; }
+
+  void finalize();
 
  protected:
+  bool m_has_renumbering = false;
   /**
    * @brief Compute the sparsity pattern of the global matrix
    */
@@ -399,6 +416,11 @@ class DofHandler {
    */
   std::size_t m_dof_offset = 0;
   /**
+   * global dof offset from which this proc can start numbering the owned dofs
+   * in the mpi renumbering for each processor
+   */
+  std::vector<std::size_t> m_all_dof_offset;
+  /**
    * dofs that belong to owned cells in local enumeration
    */
   std::vector<index_t> m_owned_cells_dofs;
@@ -445,14 +467,16 @@ void DofHandler<MeshType>::buildCellToCellDof(
     for (auto& dof_id : m_cell_to_cell_dof[cell_id]) {
       // expand information of dof_id by expoiting global (geometric)
       // enumeration
+      index_t global_dof_id = dof_id;
+      if constexpr (MeshType::parallel()) {
+        global_dof_id = m_local_to_global_dof[dof_id];
+      }
       index_t enty_dim = 0;
-      while (!(dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
+      while (!(global_dof_id < m_glob_cum_ndof_per_entity[enty_dim + 1])) {
         enty_dim++;
-        assert(
-            enty_dim < static_cast<index_t>(m_glob_cum_ndof_per_entity.size()));
       }
       const index_t entity_dof_id =
-          dof_id - m_glob_cum_ndof_per_entity[enty_dim];
+          global_dof_id - m_glob_cum_ndof_per_entity[enty_dim];
       const index_t n_dofs_per_entity =
           fe_space.getNumDofsForSubdimEntity(enty_dim);
       const index_t owning_enty_id = entity_dof_id / n_dofs_per_entity;
@@ -703,6 +727,10 @@ void DofHandler<MeshType>::distributeDofs(
   }
 
   PROFILE(computeSparsityPattern<FeSpace>());
+
+  if constexpr (MeshType::parallel()) {
+    renumberMpiSubdomainWise();
+  }
 }
 
 template <typename MeshType>
@@ -821,6 +849,7 @@ void DofHandler<MeshType>::computeSparsityPattern() {
 
 template <typename MeshType>
 void DofHandler<MeshType>::renumberMpiSubdomainWise() {
+  m_has_renumbering = true;
   const auto size = mpi::size();
   // collect the size of owned dofs and the list of shared dofs
   std::vector<std::size_t> cum_dof_offset(size + 1, 0);
@@ -934,6 +963,13 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
     mpi::send(own_global_new, 0);
     mpi::recv(shared_renumbering, 0);
   }
+  // broadcast the offset
+  m_all_dof_offset.resize(mpi::size() + 1);
+  m_all_dof_offset.back() = m_glob_cum_ndof_per_entity.back();
+  for (int p = 0; p < mpi::size(); ++p) {
+    m_all_dof_offset[p] = m_dof_offset;
+    mpi::bcast(m_all_dof_offset[p], p);
+  }
   // apply the shared dof renumbering
   assert(shared_renumbering.size() == m_shared_dofs.size());
   for (std::size_t i = 0; i < m_shared_dofs.size(); ++i) {
@@ -954,6 +990,7 @@ template <typename MeshType>
 void DofHandler<MeshType>::applyRenumbering(
     const RenumberingFunctor<typename MeshType::index_t>& renumbering_func,
     bool reversed) {
+  m_has_renumbering = true;
   assert(m_old_to_new_numbering.size() == m_new_to_old_numbering.size());
   using SparsityPatternType = decltype(m_sparsity_pattern);
   SparsityPatternType* sparsity_pattern_ptr = &m_sparsity_pattern;
@@ -1082,6 +1119,25 @@ auto DofHandler<MeshType>::computeOwnedSparsityPattern() {
     return owned_map;
   } else {
     return m_sparsity_pattern;
+  }
+}
+
+template <typename MeshType>
+void DofHandler<MeshType>::finalize() {
+  assert(m_cell_to_cell_dof.size() == m_cell_to_dof.size());
+  std::vector<index_t> tmp_buffer;
+  for (index_t cell_id = 0; cell_id < m_cell_to_dof.size(); ++cell_id) {
+    assert(m_cell_to_dof[cell_id].size() == m_cell_to_cell_dof[cell_id].size());
+    const auto row_size = m_cell_to_dof[cell_id].size();
+    if (tmp_buffer.size() < row_size) {
+      tmp_buffer.resize(row_size);
+    }
+    for (index_t i = 0; i < row_size; ++i) {
+      tmp_buffer[m_cell_to_cell_dof[cell_id][i]] = m_cell_to_dof[cell_id][i];
+    }
+    std::copy(
+        tmp_buffer.begin(), tmp_buffer.begin() + row_size,
+        m_cell_to_dof[cell_id].begin());
   }
 }
 

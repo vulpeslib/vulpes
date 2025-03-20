@@ -31,12 +31,12 @@ int main() {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  constexpr std::size_t order = 2;
   //
   const std::vector<Eigen::Vector<real_t, Dim>> vertices = {
-      {3., 5.}, {4., 5.}, {4., 6.}, {3., 6.}};
+      {0., 0.}, {3., 0.}, {3., 2.}, {1.5, 4.}, {0., 4.}};
   datastructure::CrsMapUncompressed<index_t> cell_vertices;
-  cell_vertices.getRow(0) = {0, 1, 2, 3};
+  cell_vertices.getRow(0) = {0, 1, 2, 3, 4};
   const geometry::Mesh2D<real_t, index_t> mesh(vertices, cell_vertices);
 
   fe::FeSpaceVEM<Dim> fe_space(order);
@@ -52,8 +52,12 @@ int main() {
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
-    const auto& extra_mat = integrator.getExtraMatrices();
+    const auto &extra_mat = integrator.getExtraMatrices();
+    std::cout << "MatrixB" << std::endl;
+    std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixB] << std::endl;
+    std::cout << "MatrixD" << std::endl;
     std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixD] << std::endl;
+    std::cout << "====================" << std::endl;
   }
   return 0;
 }

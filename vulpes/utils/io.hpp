@@ -1,0 +1,104 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_UTILS_IO_HPP_
+#define VULPES_UTILS_IO_HPP_
+
+#include <fstream>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+#include <Eigen/Dense>
+
+namespace vulpes {
+namespace io {
+
+/**
+ * Reads a CSV file containing a dense matrix and returns an Eigen::MatrixXd.
+ *
+ * @param filename Path to the CSV file to read
+ * @param delimiter Character that separates values in the CSV file (default is
+ * comma)
+ * @return Eigen::MatrixXd containing the data from the CSV file
+ * @throws std::runtime_error if the file cannot be opened or has inconsistent
+ * row lengths
+ */
+Eigen::MatrixXd readCSVToEigenMatrix(
+    const std::string& filename, char delimiter = ',') {
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    throw std::runtime_error("Could not open file: " + filename);
+  }
+
+  std::string line;
+  std::vector<double> data;
+  size_t numRows = 0;
+  size_t numCols = 0;
+  while (std::getline(file, line)) {
+    std::stringstream ss(line);
+    std::string cell;
+    size_t colsInCurrentRow = 0;
+
+    while (std::getline(ss, cell, delimiter)) {
+      // Trim whitespace
+      cell.erase(0, cell.find_first_not_of(" \t\r\n"));
+      cell.erase(cell.find_last_not_of(" \t\r\n") + 1);
+
+      // Convert to double and add to data
+      try {
+        data.push_back(std::stod(cell));
+      } catch (const std::exception& e) {
+        throw std::runtime_error(
+            "Failed to convert value to double at row " +
+            std::to_string(numRows + 1) + ", column " +
+            std::to_string(colsInCurrentRow + 1) + ": " + cell);
+      }
+
+      colsInCurrentRow++;
+    }
+
+    // For the first row, establish the column count
+    if (numRows == 0) {
+      numCols = colsInCurrentRow;
+    }
+    // For subsequent rows, check column consistency
+    else if (colsInCurrentRow != numCols) {
+      throw std::runtime_error(
+          "Inconsistent number of columns at row " +
+          std::to_string(numRows + 1) + ": expected " +
+          std::to_string(numCols) + " but got " +
+          std::to_string(colsInCurrentRow));
+    }
+
+    numRows++;
+  }
+
+  return Eigen::Map<Eigen::Matrix<double, -1, -1, Eigen::RowMajor>>(
+      data.data(), numRows, numCols);
+}
+
+}  // namespace io
+}  // namespace vulpes
+
+#endif  // VULPES_UTILS_IO_HPP_

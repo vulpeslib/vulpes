@@ -54,6 +54,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   using FeType = std::remove_pointer_t<
       std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   using PolyType = FeType::FeSpaceType::PolynomialFast;
+  // when considering the neighbour polynomial, the basis polynomial
+  // is lifted in a higher dimensional space to account for the mapping
+  // into the neigh bounding box (2*dim extra dimensions: diag(J) + transl)
+  using PolyTypeLifted =
+      std::decay_t<decltype(PolyType{}.template liftDimension<0, 2 * dim>())>;
   using index_t = typename MeshType::index_t;
 
   WeakFormIntegratorQFree(
@@ -63,75 +68,187 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
             mesh, dof_handler, fe_expression, fe_expression_face) {
-    // WARNING: we assume all the expression we integrate have the same FeSpace
-    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
-    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
+    // cache the polynomials of the expressions
+    // they are computed in reference configuration, thus they do not change
+    // to take into account the transformation we split the polynomials
+    // into components that need different transformations
+    // Finally, the coef of the transformation is computed on the fly during
+    // the actual integration.
     vutils::for_each_idxed(
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
-          const Eigen::Index n_comps = expr->nPolyComponents();
-          m_poly_table[idx].resize(n_dof_loc, n_dof_loc, n_comps);
+          constexpr Eigen::Index NumPolyComps =
+              std::decay_t<decltype(expr->evaluatePoly(
+                  this->m_fe_values, 0, 0))>::ColsAtCompileTime;
+          m_poly_table[idx].resize(n_dof_loc, n_dof_loc, NumPolyComps);
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              const auto poly = expr->evaluatePoly(m_fe_values, i, j);
-              for (Eigen::Index k = 0; k < poly.size(); ++k) {
-                m_poly_table[idx](i, j, k) = poly[k].template to<double>();
+              const Eigen::Vector<PolyType, NumPolyComps> poly_comps =
+                  expr->evaluatePoly(this->m_fe_values, i, j)
+                      .unaryExpr([](const auto& p) {
+                        return p.template to<double>();
+                      });
+              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+                m_poly_table[idx](i, j, k) = poly_comps[k];
+              }
+            }
+          }
+        });
+
+    // Expressions on the boundary may need the mapping of the neighbour
+    // In these cases the polynomials are lifted in higher dimension,
+    // that is, we add dummy variables representing the coef of the map
+    vutils::for_each_idxed(
+        fe_expression_face,
+        [this, n_dof_loc](const auto& expr, std::size_t idx) {
+          using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+              this->m_fe_values, 0, 0))>;
+          constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
+          constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
+          if constexpr (expr_poly_dim == dim) {
+            m_poly_table_face[idx].resize(n_dof_loc, n_dof_loc, NumPolyComps);
+          } else {
+            m_poly_table_face_lifted[idx].resize(
+                n_dof_loc, n_dof_loc, NumPolyComps);
+          }
+
+          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+              using ExprPolyType = std::conditional_t<
+                  expr_poly_dim == dim, PolyType, PolyTypeLifted>;
+              const Eigen::Vector<ExprPolyType, NumPolyComps> poly_comps =
+                  expr->evaluatePoly(this->m_fe_values, i, j)
+                      .unaryExpr([](const auto& p) {
+                        return p.template to<double>();
+                      });
+              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+                if constexpr (expr_poly_dim == dim) {
+                  m_poly_table_face[idx](i, j, k) = poly_comps[k];
+                } else {
+                  m_poly_table_face_lifted[idx](i, j, k) = poly_comps[k];
+                  m_poly_table_face_lifted[idx](i, j, k).updateMaxExp();
+                }
               }
             }
           }
         });
   }
 
-  void integrate(index_t cell_id) {
-    this->m_integrals.setZero();
-    // WARNING: we assume all the expression we integrate have the same FeSpace
-    const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
-    const Eigen::Index n_dof_loc = fe_space.getBasis().size();
-
-    // TODO: cache cell
-    constexpr auto cell_options = FeType::cellInitOptions();
-    this->m_cell = geometry::Cell<dim, double, index_t>{
-        this->m_mesh, cell_id, cell_options};
-    const auto mapping = fe_space.getMapping(this->m_cell);
-    // map cell to reference element
-    for (int64_t i = 0; i < this->m_cell.vtxs().cols(); ++i) {
-      mapping.transformInv_({&this->m_cell.vtxs()(0, i), dim});
+  // composition of ref-to-physic physic-to-ref[neigh]
+  // first column is the jacobian (diagonal), the second the translation
+  auto computeRefToNeighRefMap() const {
+    Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
+    if (this->m_need_neigh_values && this->m_have_neigh) {
+      const auto neigh_map =
+          this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+      neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
+                                  this->m_mapping->getJacobian().array();
+      neigh_flat_mapping.col(1) =
+          neigh_map.getJacobianInv().array() *
+              this->m_mapping->getTranslation().array() +
+          neigh_map.getTranslationInv().array();
     }
-    const double jacDet = mapping.jacobianDet({});
+    return neigh_flat_mapping;
+  }
+
+  void integrate(index_t cell_id) {
+    this->preallocate(cell_id);
+    auto& cell = this->getCell(this->m_cell_id, true);
+
+    const double jac_det = this->m_mapping->jacobianDet({});
+    const auto jac = this->m_mapping->getJacobian();
 
     // TODO: change integration P/Q depending of polynomial type
     const auto order = static_cast<index_t>(this->m_order);
     const auto [aints, eints] =
         qfree::integrateMonomialsQFree<true, false, dim, double, index_t>(
-            this->m_cell, order);
+            cell, order);
     const datastructure::SimplexDataView<dim, true, double, std::size_t>
         aints_view(aints.begin(), aints.dim());
 
-    // compute transformation coeficients
-    // (e.g. the one for the grad-grad term will be different from the mass
-    // ones)
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
     vutils::for_each_idxed(
-        this->m_fe_expression, [this, n_dof_loc, jacDet, &aints_view, &mapping](
-                                   const auto& expr, Eigen::Index idx) {
-          const auto coef = expr->evaluatePolyCoef(mapping);
+        this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
+                                   const auto& expr, Eigen::Index expr_id) {
+          using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+              this->m_fe_values, 0, 0))>;
+          constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
+          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              for (Eigen::Index k = 0; k < coef.size(); ++k) {
-                this->m_integrals(i, j, idx) +=
-                    jacDet * coef[k] *
-                    m_poly_table[idx](i, j, k).integrate(aints_view);
+              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+                this->m_integrals(i, j, expr_id) +=
+                    jac_det * coef[k] *
+                    m_poly_table[expr_id](i, j, k).integrate(aints_view);
               }
             }
           }
         });
+
+    const auto eints_data = eints.begin();
+    const auto slice_dim = aints.numel();
+    for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
+         ++this->m_face_id) {
+      this->findCellNeigh();
+
+      const datastructure::SimplexDataView<dim, true, double, std::size_t>
+          eints_view(eints_data + this->m_face_id * slice_dim, slice_dim);
+      const Eigen::Vector<double, dim> ns =
+          cell.normals().col(this->m_face_id).normalized();
+      const Eigen::Vector<double, dim> Fns = jac.array() * ns.array();
+      this->m_fe_values.setFaceNormal(ns);
+      // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
+      // N unit outer in ref. By expoiting linearity and F is diagonal we have
+      // J/||Fn||, where n is the unit normal in physical space. See:
+      // https://en.wikipedia.org/wiki/Finite_strain_theory#Transformation_of_a_surface_and_volume_element
+      const double nanson = jac_det / Fns.norm();
+
+      const Eigen::Matrix<double, dim, 2> neigh_map = computeRefToNeighRefMap();
+
+      vutils::for_each_idxed(
+          this->m_fe_expression_face,
+          [this, n_dof_loc, nanson, &eints_view, &neigh_map](
+              const auto& expr, Eigen::Index expr_id) {
+            using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
+                this->m_fe_values, 0, 0))>;
+            constexpr auto NumPolyComps = PolyMatType::ColsAtCompileTime;
+            constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
+            auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
+            if (!curr_integral.size()) {
+              return;
+            }
+            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
+            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+              for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+                  const double curr_coef = coef[k] * nanson;
+                  double integral;
+                  // if we need the neigh mapping the poly is lifted in
+                  // higher dimension and we need to provide the mapping
+                  if constexpr (expr_poly_dim == dim) {
+                    integral = m_poly_table_face[expr_id](i, j, k).integrate(
+                        eints_view);
+                  } else {
+                    integral = m_poly_table_face_lifted[expr_id](i, j, k)
+                                   .template integrateAndEvaluate<dim>(
+                                       eints_view, neigh_map.data());
+                  }
+                  curr_integral(i, j) += curr_coef * integral;
+                }
+              }
+            }
+          });
+    }
   }
 
  protected:
-  fe::FeValues<dim> m_fe_values;
   // poly table for the volume expressions
   std::array<Eigen::Tensor<PolyType, 3>, s_n_expr> m_poly_table;
   // poly table for the face expressions
-  Eigen::Tensor<PolyType, 3> m_poly_table_face;
+  std::array<Eigen::Tensor<PolyType, 3>, s_n_face_expr> m_poly_table_face;
+  std::array<Eigen::Tensor<PolyTypeLifted, 3>, s_n_face_expr>
+      m_poly_table_face_lifted;
   Eigen::Vector<double, -1> m_poly_comps_coef;
 };
 

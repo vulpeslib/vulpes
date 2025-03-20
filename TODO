@@ -34,3 +34,7 @@
 - implement: frugal numerical integration scheme for polytopal domains
 
 - check if worth substitute std::map with boost::unordered_flat_map
+
+
+# BEWARE!!
+- in integrators, if you couple qfree and simplexify, you double the cost of cell init

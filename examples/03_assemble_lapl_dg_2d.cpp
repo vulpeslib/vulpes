@@ -20,8 +20,11 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
+#include <chrono>
 #include <iostream>
 
+#include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
@@ -31,60 +34,170 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/linear_solver.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
+#include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-int main() {
+namespace internal {
+// in Matlab monomials are ordered in tensor order
+// instead we order them by exponent sum
+// here we compute the permutation matrix of this correspondence
+Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
+  const auto ndof = (order + 1) * (order + 2) / 2;
+  std::size_t idx = 0;
+  Eigen::VectorXi p(ndof);
+  for (int i = 0; i < order + 1; ++i) {
+    for (int j = 0; j < order + 1; ++j) {
+      if (i + j > order) {
+        continue;
+      }
+      p(idx++) = vulpes::monomial::getLinearIndex<2, int32_t>({i, j});
+    }
+  }
+  Eigen::PermutationMatrix<-1, -1> P;
+  P.indices() = p;
+  return P;
+}
+}  // namespace internal
+
+int main(int argc, char* argv[]) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  mpi::MpiHandle::init(&argc, &argv);
   //
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      "/workspaces/vulpes/test/data/Mesh_P_20.vtk");
+  const std::string path = "/workspaces/vulpes/test/data/";
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+
+  const index_t order = 2;
+  const auto P = internal::computePermutationMatrix(order);
+
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
-  fe::FeExpressionConstant<Dim> gamma(10.0);
-  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); }, order);
+  auto n = fe::normal(fe_space);
+  auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
-  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
-  auto wf_SAn = gamma * u * fe::neigh(v);
-
-  std::cout << "Defined weak form" << std::endl;
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
 
   dofs::DofHandler dof_handler(mesh);
-  // dof_handler.distributeDofs(fe_space);
+  dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&gradugradv),
-      std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
-
+      mesh, dof_handler, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&gradugradv));
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA));
 
-  ////////////////////////////////////////////////////////////////////////////
-
+  la::SparseMatrix A(dof_handler), dGA(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler);
+  const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    const auto& I = integrator_qfree.getIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+      const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
+      A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
+      dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
+    }
+    const auto& IFq = integrator_qfree.getFaceIntegrals();
+    {
+      Eigen::Map<const Eigen::MatrixXd> IAloc(&IFq(0, 0, 0), ndof, ndof);
+      const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
+      A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
+      A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
+    }
+    {
+      Eigen::Map<const Eigen::MatrixXd> SAloc(&IFq(0, 0, 1), ndof, ndof);
+      const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
+      dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
+      A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
+    }
+    {
+      const Eigen::VectorXd rhsloc =
+          (P.transpose() * integrator_simplexify.getRhsIntegrals().col(0));
+      const Eigen::VectorXd rhsloc_bnd =
+          (P.transpose() * integrator_simplexify.getRhsFaceIntegrals().col(0));
+      rhs.insertValues(rhsloc.data(), ii, ndof);
+      rhs.insertValues(rhsloc_bnd.data(), ii, ndof);
+    }
 
-    // output
-    std::cout << "cell" << cell_id << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "integrator_simplexify" << cell_id << std::endl;
-    std::cout << integrator_simplexify.getIntegrals() << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "integrator_qfree" << cell_id << std::endl;
-    std::cout << integrator_qfree.getIntegrals() << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "------------" << std::endl;
-    std::cout << "------------" << std::endl;
+    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      {
+        Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 0, ni), ndof, ndof);
+        const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
+        A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
+        A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
+      }
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 1, ni), ndof, ndof);
+        const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
+        A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
+        dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
+      }
+    }
   }
+  A.compress();
+  dGA.compress();
+  rhs.compress();
+
+  {
+    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
+    const auto A_dense = A.toEigenDense();
+    const double errA = (A_dense - Aglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errA << std::endl;
+  }
+
+  {
+    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
+    assert(Fglob_ref.cols() == 1);
+    const auto F_dense = rhs.toEigen();
+    const double errF = (F_dense - Fglob_ref).cwiseAbs().maxCoeff();
+    std::cout << "err:" << errF << std::endl;
+  }
+
+  la::LinearSolver solver(la::LinearSolver::LU, la::LinearSolver::None);
+  solver.setOperators(A);
+  solver.solve(rhs, x);
+
+  la::Vector residual(dof_handler);
+  A.vmult(x, residual);
+  residual.add(-1.0, rhs);
+  std::cout << "residual: " << residual.norm() << std::endl;
+
   return 0;
 }
