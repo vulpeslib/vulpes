@@ -555,7 +555,7 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
     m_edges_to_faces[edge_idx][1 - static_cast<int>(ordered)] =
         std::get<1>(face_edge_flat_map[i]);
   }
-#ifndef DNDEBUG
+#ifndef NDEBUG
   for (const auto& edge : m_edges_to_faces) {
     assert(edge[0] != IndexType(-1));
     assert(edge[1] != IndexType(-1));

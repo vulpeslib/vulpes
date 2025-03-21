@@ -88,10 +88,7 @@ TEST(QuadratureTest, FrugalQpts) {
 
   const auto [vints_real, fints_real] =
       integrateMonomialsQFree3D<true, false>(cell, Deg);
-
-  for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
-    map.transformInv_(cell.vtxs());
-  }
+  map.transformInv_(cell.vtxs());
 
   const auto [vints_ref, fints_ref] =
       integrateMonomialsQFree3D<true, false>(cell, Deg);
