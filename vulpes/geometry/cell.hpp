@@ -139,10 +139,11 @@ class Cell2D {
   void computeCellDiameter() {
     for (Eigen::Index i = 0; i < m_vtxs.cols(); ++i) {
       for (Eigen::Index j = 0; j < i; ++j) {
-        const FloatType dij = (m_vtxs.col(i) - m_vtxs.col(j)).norm();
+        const FloatType dij = (m_vtxs.col(i) - m_vtxs.col(j)).squaredNorm();
         m_diameter = std::max(m_diameter, dij);
       }
     }
+    m_diameter = std::sqrt(m_diameter);
   }
   void computeFaceDiameter() {
     if (m_normals.size()) {
@@ -313,10 +314,11 @@ class Cell3D {
   void computeCellDiameter() {
     for (Eigen::Index i = 0; i < m_vtxs.cols(); ++i) {
       for (Eigen::Index j = 0; j < i; ++j) {
-        const FloatType dij = (m_vtxs.col(i) - m_vtxs.col(j)).norm();
+        const FloatType dij = (m_vtxs.col(i) - m_vtxs.col(j)).squaredNorm();
         m_diameter = std::max(m_diameter, dij);
       }
     }
+    m_diameter = std::sqrt(m_diameter);
   }
 
   void computeMeasure(bool compute_barycenter) {
@@ -374,9 +376,10 @@ class Cell3D {
       for (IndexType i = 0; i < m_faces[fi].size(); ++i) {
         const Point<FloatType, 3> p0 = m_vtxs.col(m_faces[fi][i]);
         for (IndexType j = i + 1; j < m_faces[fi].size(); ++j) {
-          const FloatType d = (p0 - m_vtxs.col(m_faces[fi][j])).norm();
+          const FloatType d = (p0 - m_vtxs.col(m_faces[fi][j])).squaredNorm();
           m_face_diameter(fi) = std::max(m_face_diameter(fi), d);
         }
+        m_face_diameter(fi) = std::sqrt(m_face_diameter(fi));
       }
     }
   }
@@ -392,6 +395,7 @@ class Cell3D {
         const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
         max_dist = std::max(max_dist, dist);
       }
+      assert((m_diameter == 0) || (max_dist < m_diameter));
       // maximum triangle area in the face
       FloatType max_tria_area = 0.0;
       const auto nvtxs = m_vtxs.cols();
@@ -401,11 +405,15 @@ class Cell3D {
           const Point<FloatType, 3> v1 = m_vtxs.col(j) - p1;
           for (Eigen::Index k = j + 1; k < nvtxs; ++k) {
             const Point<FloatType, 3> v2 = m_vtxs.col(k) - p1;
-            const FloatType area = 0.5 * v1.cross(v2).norm();
+            const FloatType area = 0.5 * v1.cross(v2).squaredNorm();
             max_tria_area = std::max(max_tria_area, area);
           }
         }
       }
+      max_tria_area = std::sqrt(max_tria_area);
+      assert(
+          (m_face_measures.size() == 0) ||
+          (max_tria_area < m_face_measures(fi)));
       // simplex area
       m_face_kb(fi) = max_dist * max_tria_area / 3.0;
     }

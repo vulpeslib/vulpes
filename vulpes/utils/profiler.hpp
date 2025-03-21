@@ -61,10 +61,47 @@ class Profiler {
   // Static method to print the accumulated times for all labels
   static void print() {
     std::cout << "Profiler results (in milliseconds):\n";
+
+    // Find the longest label for proper alignment
+    size_t maxLabelLength = 0;
     for (const auto& entry : Profiler::time_map) {
-      std::cout << "Label: " << entry.first
-                << ", Time: " << static_cast<double>(entry.second) / 1e6
-                << " ms\n";
+      maxLabelLength = std::max(maxLabelLength, entry.first.length());
+    }
+
+    // Create a vector of entries for sorting
+    std::vector<std::pair<std::string, long long>> sorted_entries(
+        Profiler::time_map.begin(), Profiler::time_map.end());
+
+    // Sort by time in decreasing order
+    std::sort(
+        sorted_entries.begin(), sorted_entries.end(),
+        [](const auto& a, const auto& b) { return a.second > b.second; });
+
+    // Find the maximum width needed for time values with fixed precision
+    size_t maxTimeWidth = 0;
+    std::ostringstream oss;
+    for (const auto& entry : sorted_entries) {
+      oss.str("");
+      oss << std::fixed << std::setprecision(3)
+          << (static_cast<double>(entry.second) / 1e6);
+      maxTimeWidth = std::max(maxTimeWidth, oss.str().length());
+    }
+
+    // Print table header with proper alignment
+    std::cout << std::left << std::setw(maxLabelLength + 2) << "Label"
+              << "| Time (ms)" << std::endl;
+
+    // Print separator line
+    std::cout << std::string(maxLabelLength + 2, '-') << "+"
+              << std::string(maxTimeWidth + 2, '-') << std::endl;
+
+    // Print each entry with aligned times
+    for (const auto& entry : sorted_entries) {
+      double time_ms = static_cast<double>(entry.second) / 1e6;
+
+      std::cout << std::left << std::setw(maxLabelLength + 2) << entry.first
+                << "| " << std::right << std::setw(maxTimeWidth) << std::fixed
+                << std::setprecision(3) << time_ms << std::endl;
     }
   }
 
