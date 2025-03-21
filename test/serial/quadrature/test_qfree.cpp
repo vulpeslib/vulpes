@@ -223,19 +223,6 @@ using QuadratureFree3DInstances = ::testing::Types<
     OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
 
-template <typename T>
-std::ostream& operator<<(std::ostream& os, const std::vector<T>& vec) {
-  os << "[";
-  for (size_t i = 0; i < vec.size(); ++i) {
-    os << vec[i];
-    if (i != vec.size() - 1) {
-      os << ", ";
-    }
-  }
-  os << "]";
-  return os;
-}
-
 TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;
 
