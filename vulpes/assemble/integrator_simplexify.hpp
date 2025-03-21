@@ -91,7 +91,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
 
     // TODO: in 2D if we integrate only on boundary we do not need
     // simplexification since the edges are already 1D simplexes
-    geometry::Simplexify<dim> simplexification(cell, this->m_need_neigh_values);
+    const bool need_bnd = s_n_face_expr || this->m_need_neigh_values;
+    geometry::Simplexify<dim> simplexification(cell, need_bnd);
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
