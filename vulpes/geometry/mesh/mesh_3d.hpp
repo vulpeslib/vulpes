@@ -441,12 +441,12 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
         } else {
           // Store the cell as eight vertex indices (defining a hexahedron)
           cell_indices.push_back({v0, v1, v2, v3, v4, v5, v6, v7});
-          cells_face_vtxs.push_back({4, v0, v1, v5, v4,    // Front
-                                     4, v2, v3, v7, v6,    // Back
-                                     4, v3, v0, v4, v7,    // Left
-                                     4, v1, v2, v6, v5,    // Right
-                                     4, v1, v0, v3, v2,    // Bottom
-                                     4, v4, v5, v6, v7});  // Top
+          cells_face_vtxs.push_back({4, v0, v4, v5, v1,    // Front
+                                     4, v2, v6, v7, v3,    // Back
+                                     4, v3, v7, v4, v0,    // Left
+                                     4, v1, v5, v6, v2,    // Right
+                                     4, v1, v2, v3, v0,    // Bottom
+                                     4, v4, v7, v6, v5});  // Top
         }
       }
     }
