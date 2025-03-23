@@ -32,6 +32,12 @@
 namespace vulpes {
 namespace assemble {
 
+struct CompressedMonomial {
+  double coef;
+  uint32_t int_id;
+  uint32_t eva_id;
+};
+
 template <
     typename MeshType,
     typename FeExpressionTuple,
@@ -98,12 +104,13 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
 
+    std::set<std::array<uint8_t, dim * 2>> eva_coef_table;
     // Expressions on the boundary may need the mapping of the neighbour
     // In these cases the polynomials are lifted in higher dimension,
     // that is, we add dummy variables representing the coef of the map
     vutils::for_each_idxed(
         fe_expression_face,
-        [this, n_dof_loc](const auto& expr, std::size_t idx) {
+        [this, n_dof_loc, &eva_coef_table](const auto& expr, std::size_t idx) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
@@ -151,8 +158,44 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           } else {
             m_poly_table_face_lifted_flat[idx] =
                 poly_table_tmp.template compress<index_t>();
+            std::array<uint8_t, dim * 2> tmp;
+            for (const auto& row : poly_table_tmp) {
+              for (const auto monomial : row) {
+                std::copy(
+                    monomial.exp().begin() + dim,
+                    monomial.exp().begin() + 3 * dim, tmp.begin());
+                eva_coef_table.insert(tmp);
+              }
+            }
           }
         });
+
+    m_eva_idx_table.insert(
+        m_eva_idx_table.end(), eva_coef_table.begin(), eva_coef_table.end());
+
+    for (std::size_t i = 0; i < m_poly_table_face_lifted_flat.size(); ++i) {
+      const auto& old_table = m_poly_table_face_lifted_flat[i];
+      auto& new_table = m_poly_table_face_lifted_flat_compressed[i];
+      new_table.indices() = old_table.indices();
+      new_table.data().reserve(old_table.data().size());
+      CompressedMonomial tmp;
+      for (const auto& mono : old_table.data()) {
+        tmp.coef = mono.coef();
+        std::array<uint32_t, dim> int_ids;
+        for(std::size_t d = 0; d < dim; ++d) {
+          int_ids[d] = mono.exp()[d];
+        }
+        std::array<uint8_t, dim * 2> eva_ids;
+        for(std::size_t d = 0; d < dim * 2; ++d) {
+          eva_ids[d] = mono.exp()[d + dim];
+        }
+        tmp.int_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
+        const auto it = std::lower_bound(
+            m_eva_idx_table.begin(), m_eva_idx_table.end(), eva_ids);
+        tmp.eva_id = std::distance(m_eva_idx_table.begin(), it);
+        new_table.data().push_back(tmp);
+      }
+    }
   }
 
   // composition of ref-to-physic physic-to-ref[neigh]
@@ -228,7 +271,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
       const Eigen::Matrix<double, dim, 2> neigh_map = computeRefToNeighRefMap();
 
-      Profiler::start("integrate-bnd-qfree");
+      Profiler::start("integrate-bnd-qfree-precomp");
       Eigen::Matrix<double, dim * 2, -1> eval_table(dim * 2, 32);
       eval_table.col(0) = Eigen::VectorXd::Ones(dim * 2);
       eval_table.col(1) =
@@ -237,10 +280,18 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         eval_table.col(i) =
             eval_table.col(i - 1).array() * eval_table.col(1).array();
       }
+      std::vector<double> eval_table_ext(m_eva_idx_table.size(), 1.0);
+      for (std::size_t i = 0; i < eval_table_ext.size(); ++i) {
+        for (std::size_t d = 0; d < 2 * dim; ++d) {
+          eval_table_ext[i] *= eval_table(d, m_eva_idx_table[i][d]);
+        }
+      }
+      Profiler::stop("integrate-bnd-qfree-precomp");
 
+      Profiler::start("integrate-bnd-qfree");
       vutils::for_each_idxed(
           this->m_fe_expression_face,
-          [this, n_dof_loc, nanson, &eints_view, &eval_table](
+          [this, n_dof_loc, nanson, &eints_view, &eval_table_ext](
               const auto& expr, Eigen::Index expr_id) {
             using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
                 this->m_fe_values, 0, 0))>;
@@ -262,7 +313,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                   if constexpr (expr_poly_dim == dim) {
                     if constexpr (false) {
                       integral = m_poly_table_face[expr_id](i, j, k).integrate(
-                        eints_view);
+                          eints_view);
                     } else {
                       const auto begin =
                           m_poly_table_face_flat[expr_id][poly_idx].begin();
@@ -287,30 +338,16 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                   } else {
                     // evaluate/integrate all monomials
                     const auto begin =
-                        m_poly_table_face_lifted_flat[expr_id][poly_idx]
-                            .begin();
+                        m_poly_table_face_lifted_flat_compressed[expr_id]
+                                                                [poly_idx]
+                                                                    .begin();
                     const auto end =
-                        m_poly_table_face_lifted_flat[expr_id][poly_idx].end();
+                        m_poly_table_face_lifted_flat_compressed[expr_id]
+                                                                [poly_idx]
+                                                                    .end();
                     for (auto it = begin; it < end; ++it) {
-                      double monomial_integral = it->coef();
-                      // integrate part
-                      if constexpr (dim == 1) {
-                        monomial_integral *= eints_view[it->exp()[0]];
-                      } else if constexpr (dim == 2) {
-                        monomial_integral *=
-                            eints_view(it->exp()[0], it->exp()[1]);
-                      } else if constexpr (dim == 3) {
-                        monomial_integral *= eints_view(
-                            it->exp()[0], it->exp()[1], it->exp()[2]);
-                      } else {
-                        static_assert(dim * 0 && "NotImplemented");
-                      }
-                      // evaluate part
-                      for (std::size_t d = 0; d < dim * 2; ++d) {
-                        monomial_integral *= eval_table(d, it->exp()[d +
-                        dim]);
-                      }
-                      integral += monomial_integral;
+                      integral += it->coef * eval_table_ext[it->eva_id] *
+                                  eints_view.begin()[it->int_id];
                     }
                   }
                   curr_integral(i, j) += curr_coef * integral;
@@ -336,6 +373,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
   using FlatPolyTypeLifted = datastructure::CrsMap<MonoTypeLifted, index_t>;
   std::array<FlatPolyTypeLifted, s_n_face_expr> m_poly_table_face_lifted_flat;
+
+  std::vector<std::array<uint8_t, dim * 2>> m_eva_idx_table;
+  using FlatPolyTypeCompressed =
+      datastructure::CrsMap<CompressedMonomial, index_t>;
+  std::array<FlatPolyTypeCompressed, s_n_face_expr>
+      m_poly_table_face_lifted_flat_compressed;
 };
 
 }  // namespace assemble
