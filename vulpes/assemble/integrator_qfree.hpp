@@ -54,11 +54,13 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   using FeType = std::remove_pointer_t<
       std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   using PolyType = FeType::FeSpaceType::PolynomialFast;
+  using MonoType = PolyType::MonomialType;
   // when considering the neighbour polynomial, the basis polynomial
   // is lifted in a higher dimensional space to account for the mapping
   // into the neigh bounding box (2*dim extra dimensions: diag(J) + transl)
   using PolyTypeLifted =
       std::decay_t<decltype(PolyType{}.template liftDimension<0, 2 * dim>())>;
+  using MonoTypeLifted = PolyTypeLifted::MonomialType;
   using index_t = typename MeshType::index_t;
 
   WeakFormIntegratorQFree(
@@ -113,6 +115,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                 n_dof_loc, n_dof_loc, NumPolyComps);
           }
 
+          using MonoTypeCurr = std::conditional_t<
+              expr_poly_dim == dim, MonoType, MonoTypeLifted>;
+          datastructure::CrsMapUncompressed<MonoTypeCurr> poly_table_tmp;
+          std::size_t poly_idx = 0;
+
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               using ExprPolyType = std::conditional_t<
@@ -129,8 +136,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                   m_poly_table_face_lifted[idx](i, j, k) = poly_comps[k];
                   m_poly_table_face_lifted[idx](i, j, k).updateMaxExp();
                 }
+                auto& row = poly_table_tmp.getRow(poly_idx);
+                for (const auto& monomial : poly_comps[k].data()) {
+                  row.push_back(monomial);
+                }
+                poly_idx++;
               }
             }
+          }
+
+          if constexpr (expr_poly_dim == dim) {
+            m_poly_table_face_flat[idx] =
+                poly_table_tmp.template compress<index_t>();
+          } else {
+            m_poly_table_face_lifted_flat[idx] =
+                poly_table_tmp.template compress<index_t>();
           }
         });
   }
@@ -168,6 +188,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         aints_view(aints.begin(), aints.dim());
 
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
+    Profiler::start("integrate-volume-qfree");
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, &aints_view](
                                    const auto& expr, Eigen::Index expr_id) {
@@ -185,6 +206,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             }
           }
         });
+    Profiler::stop("integrate-volume-qfree");
 
     const auto eints_data = eints.begin();
     const auto slice_dim = aints.numel();
@@ -206,9 +228,19 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
       const Eigen::Matrix<double, dim, 2> neigh_map = computeRefToNeighRefMap();
 
+      Profiler::start("integrate-bnd-qfree");
+      Eigen::Matrix<double, dim * 2, -1> eval_table(dim * 2, 32);
+      eval_table.col(0) = Eigen::VectorXd::Ones(dim * 2);
+      eval_table.col(1) =
+          Eigen::Map<const Eigen::VectorXd>(neigh_map.data(), dim * 2);
+      for (Eigen::Index i = 2; i < eval_table.cols(); ++i) {
+        eval_table.col(i) =
+            eval_table.col(i - 1).array() * eval_table.col(1).array();
+      }
+
       vutils::for_each_idxed(
           this->m_fe_expression_face,
-          [this, n_dof_loc, nanson, &eints_view, &neigh_map](
+          [this, n_dof_loc, nanson, &eints_view, &eval_table](
               const auto& expr, Eigen::Index expr_id) {
             using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
                 this->m_fe_values, 0, 0))>;
@@ -219,26 +251,75 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               return;
             }
             const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
+            index_t poly_idx = 0;
             for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
               for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                 for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
                   const double curr_coef = coef[k] * nanson;
-                  double integral;
+                  double integral = 0.0;
                   // if we need the neigh mapping the poly is lifted in
                   // higher dimension and we need to provide the mapping
                   if constexpr (expr_poly_dim == dim) {
-                    integral = m_poly_table_face[expr_id](i, j, k).integrate(
+                    if constexpr (false) {
+                      integral = m_poly_table_face[expr_id](i, j, k).integrate(
                         eints_view);
+                    } else {
+                      const auto begin =
+                          m_poly_table_face_flat[expr_id][poly_idx].begin();
+                      const auto end =
+                          m_poly_table_face_flat[expr_id][poly_idx].end();
+                      for (auto it = begin; it < end; ++it) {
+                        if constexpr (dim == 1) {
+                          integral += it->coef() * eints_view[it->exp()[0]];
+                        } else if constexpr (dim == 2) {
+                          integral += it->coef() *
+                                      eints_view(it->exp()[0], it->exp()[1]);
+                        } else if constexpr (dim == 3) {
+                          integral +=
+                              it->coef() *
+                              eints_view(
+                                  it->exp()[0], it->exp()[1], it->exp()[2]);
+                        } else {
+                          static_assert(dim * 0 && "NotImplemented");
+                        }
+                      }
+                    }
                   } else {
-                    integral = m_poly_table_face_lifted[expr_id](i, j, k)
-                                   .template integrateAndEvaluate<dim>(
-                                       eints_view, neigh_map.data());
+                    // evaluate/integrate all monomials
+                    const auto begin =
+                        m_poly_table_face_lifted_flat[expr_id][poly_idx]
+                            .begin();
+                    const auto end =
+                        m_poly_table_face_lifted_flat[expr_id][poly_idx].end();
+                    for (auto it = begin; it < end; ++it) {
+                      double monomial_integral = it->coef();
+                      // integrate part
+                      if constexpr (dim == 1) {
+                        monomial_integral *= eints_view[it->exp()[0]];
+                      } else if constexpr (dim == 2) {
+                        monomial_integral *=
+                            eints_view(it->exp()[0], it->exp()[1]);
+                      } else if constexpr (dim == 3) {
+                        monomial_integral *= eints_view(
+                            it->exp()[0], it->exp()[1], it->exp()[2]);
+                      } else {
+                        static_assert(dim * 0 && "NotImplemented");
+                      }
+                      // evaluate part
+                      for (std::size_t d = 0; d < dim * 2; ++d) {
+                        monomial_integral *= eval_table(d, it->exp()[d +
+                        dim]);
+                      }
+                      integral += monomial_integral;
+                    }
                   }
                   curr_integral(i, j) += curr_coef * integral;
+                  poly_idx++;
                 }
               }
             }
           });
+      Profiler::stop("integrate-bnd-qfree");
     }
   }
 
@@ -250,6 +331,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   std::array<Eigen::Tensor<PolyTypeLifted, 3>, s_n_face_expr>
       m_poly_table_face_lifted;
   Eigen::Vector<double, -1> m_poly_comps_coef;
+
+  using FlatPolyType = datastructure::CrsMap<MonoType, index_t>;
+  std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
+  using FlatPolyTypeLifted = datastructure::CrsMap<MonoTypeLifted, index_t>;
+  std::array<FlatPolyTypeLifted, s_n_face_expr> m_poly_table_face_lifted_flat;
 };
 
 }  // namespace assemble

@@ -45,16 +45,15 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-int main(int argc, char* argv[]) {
+int main() {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
   //
   const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-      {0, 0., 0.}, {1., 2, 3}, {4, 5, 6});
-
-  const index_t order = 2;
+      {0, 0., 0.}, {1., 2, 3}, {5, 5, 5});
+  const index_t order = 7; 
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -69,7 +68,6 @@ int main(int argc, char* argv[]) {
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
-  auto wf_F = force * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
@@ -84,14 +82,73 @@ int main(int argc, char* argv[]) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass));
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass));
-
-  const Eigen::Index ndof = fe_space.getBasis().size();
+      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
+ 
+  const Eigen::Index ndof_loc = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     PROFILE(integrator_simplexify.integrate(cell_id));
     PROFILE(integrator_qfree.integrate(cell_id));
+
+    {
+      const auto& I1 = integrator_simplexify.getIntegrals();
+      const auto& I2 = integrator_qfree.getIntegrals();
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> A1(&I1(0, 0, 0), ndof_loc, ndof_loc);
+        Eigen::Map<const Eigen::MatrixXd> A2(&I2(0, 0, 0), ndof_loc, ndof_loc);
+        std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+      }
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> A1(&I1(0, 0, 1), ndof_loc, ndof_loc);
+        Eigen::Map<const Eigen::MatrixXd> A2(&I2(0, 0, 1), ndof_loc, ndof_loc);
+        std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+      }
+    }
+    {
+      const auto& I1 = integrator_simplexify.getFaceIntegrals();
+      const auto& I2 = integrator_qfree.getFaceIntegrals();
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> A1(&I1(0, 0, 0), ndof_loc, ndof_loc);
+        Eigen::Map<const Eigen::MatrixXd> A2(&I2(0, 0, 0), ndof_loc, ndof_loc);
+        std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+      }
+
+      {
+        Eigen::Map<const Eigen::MatrixXd> A1(&I1(0, 0, 1), ndof_loc, ndof_loc);
+        Eigen::Map<const Eigen::MatrixXd> A2(&I2(0, 0, 1), ndof_loc, ndof_loc);
+        std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+      }
+    }
+
+    {
+      const auto& IFn1 = integrator_simplexify.getFaceIntegralsNeigh();
+      const auto& IFn2 = integrator_qfree.getFaceIntegralsNeigh();
+      const auto n_neighs = mesh.getDualMap()[cell_id].size();
+      for (index_t ni = 0; ni < n_neighs; ++ni) {
+        {
+          Eigen::Map<const Eigen::MatrixXd> A1(
+              &IFn1(0, 0, 2, ni), ndof_loc, ndof_loc);
+          Eigen::Map<const Eigen::MatrixXd> A2(
+              &IFn2(0, 0, 2, ni), ndof_loc, ndof_loc);
+          std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+        }
+        {
+          Eigen::Map<const Eigen::MatrixXd> A1(
+              &IFn1(0, 0, 3, ni), ndof_loc, ndof_loc);
+          Eigen::Map<const Eigen::MatrixXd> A2(
+              &IFn2(0, 0, 3, ni), ndof_loc, ndof_loc);
+          std::cout << (A1 - A2).cwiseAbs().maxCoeff() << std::endl;
+        }
+      }
+    }
+
+    std::cout << "-------" << std::endl;
   }
 
   Profiler::print();

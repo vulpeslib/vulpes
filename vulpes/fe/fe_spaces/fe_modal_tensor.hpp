@@ -41,9 +41,9 @@ class FeSpaceModalQ : public FeSpaceBase<
                           FeSpaceModalQ<Dim, DofPolicy>> {
  public:
   using Polynomial =
-      polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
+      polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
   using PolynomialFast =
-      polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
+      polynomial::SparsePolynomial<Dim, uint8_t, double, false>;
   explicit FeSpaceModalQ(std::size_t order)
       : FeSpaceBase<
             Dim,

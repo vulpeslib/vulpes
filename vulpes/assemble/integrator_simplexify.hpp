@@ -92,20 +92,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // TODO: in 2D if we integrate only on boundary we do not need
     // simplexification since the edges are already 1D simplexes
     const bool need_bnd = s_n_face_expr || this->m_need_neigh_values;
+    Profiler::start("simplexification");
     geometry::Simplexify<dim> simplexification(cell, need_bnd);
+    Profiler::stop("simplexification");
+    std::cout << "nsimplex:" <<  simplexification.getSimplexesList().cols() << std::endl;
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
     if constexpr (s_n_expr) {
       // for each simplex
       for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
-        mapQuadraturePointsToSimplex(simplexes, vertexes, k);
+        PROFILE(mapQuadraturePointsToSimplex(simplexes, vertexes, k));
         // update evaluations of basis functions and mappings
         this->m_fe_values.evalOnReferenceFrame(
             this->m_fe_space.getBasisFast(), m_qrule_d);
         this->m_fe_values.evalAndApplyMapping(
             *(this->m_mapping), this->m_update_flags | fe::UpdateWeights);
-        integrateVolumeCell();
+        PROFILE(integrateVolumeCell());
       }
     }
     // compute boundary integrals
@@ -113,16 +116,16 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       // loop on faces
       for (this->m_face_id = 0; this->m_face_id < cell.nfaces();
            ++this->m_face_id) {
-        this->findCellNeigh();
+        PROFILE(this->findCellNeigh());
         const auto face_subsimplexes =
             simplexification.getSubsimplexesListFacet(this->m_face_id);
         const index_t nsubsimplexes = face_subsimplexes.cols();
         const auto simplexification_pts = simplexification.getPointList();
         // iterate face sub-simplifixation: triangles in 3D, a single line in 2D
         for (index_t k = 0; k < nsubsimplexes; ++k) {
-          updateQptsAndMappingForThisAndNeigh(
-              face_subsimplexes, simplexification_pts, k);
-          integrateSurfaceSubcell();
+          PROFILE(updateQptsAndMappingForThisAndNeigh(
+              face_subsimplexes, simplexification_pts, k));
+          PROFILE(integrateSurfaceSubcell());
         }
       }
     }

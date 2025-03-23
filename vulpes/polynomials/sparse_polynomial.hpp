@@ -96,7 +96,7 @@ class SparsePolynomial
     // loop on each element of the cartesian product
     for (std::size_t i = 0; i < size_nd; ++i) {
       // get the list of indices
-      std::array<std::size_t, Dim> idxs;
+      std::array<IndexType, Dim> idxs;
       // this is like writing `i` in radix
       std::size_t idx = i;
       CoefType monomial_coef = CoefType(1);
@@ -434,9 +434,7 @@ class SparsePolynomial
   }
 
   IndexType m_max_exp = 0;
-  static inline constexpr std::size_t CacheSize =
-      (Dim > 3) * 4 + (Dim <= 3) * 64;
-  datastructure::SmallVector<MonomialType, CacheSize> m_monomials;
+  std::vector<MonomialType> m_monomials;
 };
 
 }  // namespace polynomial

@@ -25,6 +25,8 @@
 #include <memory>
 #include <vector>
 
+#include "vulpes/utils/profiler.hpp"
+
 namespace vulpes {
 namespace geometry {
 
@@ -233,7 +235,7 @@ Tetrahedralization::Tetrahedralization(
   }
 
   if (reconstruct_boundary) {
-    reconstructBoundaries();
+    PROFILE(reconstructBoundaries());
   }
 }
 
