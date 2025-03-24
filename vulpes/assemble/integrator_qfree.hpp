@@ -38,6 +38,19 @@ struct CompressedMonomial {
   uint32_t eva_id;
 };
 
+template <std::size_t Dim>
+struct GatheredMonomial {
+  uint16_t integr_id;
+  std::array<uint8_t, Dim * 2> evalut_id;
+  std::vector<std::pair<double, std::array<uint8_t, Dim * 2>>> gather;
+};
+
+struct CompressedGatheredMonomial {
+  uint16_t integr_id;
+  uint16_t evalut_id;
+  uint32_t gather_id;
+};
+
 template <
     typename MeshType,
     typename FeExpressionTuple,
@@ -104,13 +117,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
 
-    std::set<std::array<uint8_t, dim * 2>> eva_coef_table;
     // Expressions on the boundary may need the mapping of the neighbour
     // In these cases the polynomials are lifted in higher dimension,
     // that is, we add dummy variables representing the coef of the map
     vutils::for_each_idxed(
         fe_expression_face,
-        [this, n_dof_loc, &eva_coef_table](const auto& expr, std::size_t idx) {
+        [this, n_dof_loc](const auto& expr, std::size_t idx) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0))>;
           constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
@@ -158,135 +170,156 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           } else {
             m_poly_table_face_lifted_flat[idx] =
                 poly_table_tmp.template compress<index_t>();
-            std::array<uint8_t, dim * 2> tmp;
-            for (const auto& row : poly_table_tmp) {
-              for (const auto monomial : row) {
-                std::copy(
-                    monomial.exp().begin() + dim,
-                    monomial.exp().begin() + 3 * dim, tmp.begin());
-                eva_coef_table.insert(tmp);
-              }
-            }
           }
         });
 
+    // gather the lifted monomials
+    std::array<std::vector<std::vector<GatheredMonomial<dim>>>, s_n_face_expr>
+        gathered_monos_table;
+    for (std::size_t i = 0; i < m_poly_table_face_lifted_flat.size(); ++i) {
+      const auto& old_table = m_poly_table_face_lifted_flat[i];
+      for (index_t poly_id = 0; poly_id < old_table.size(); ++poly_id) {
+        std::vector<GatheredMonomial<dim>> gathered_poly;
+        for (const auto& mono : old_table[poly_id]) {
+          std::array<uint32_t, dim> int_ids;
+          for (std::size_t d = 0; d < dim; ++d) {
+            int_ids[d] = mono.exp()[d];
+          }
+          std::array<uint8_t, dim * 2> eva_ids;
+          for (std::size_t d = 0; d < dim * 2; ++d) {
+            eva_ids[d] = mono.exp()[d + dim];
+          }
+          const uint16_t int_id =
+              monomial::getLinearIndex<dim, uint32_t>(int_ids);
+
+          std::size_t mono_id = -1;
+          for (std::size_t j = 0; j < gathered_poly.size(); ++j) {
+            if (gathered_poly[j].integr_id == int_id) {
+              mono_id = j;
+              break;
+            }
+          }
+
+          if (mono_id == std::size_t(-1)) {
+            GatheredMonomial<dim> tmp;
+            tmp.integr_id = int_id;
+            tmp.gather.push_back({mono.coef(), eva_ids});
+            gathered_poly.push_back(tmp);
+          } else {
+            gathered_poly[mono_id].gather.push_back({mono.coef(), eva_ids});
+          }
+        }
+        // do gathering
+        for (auto& mono : gathered_poly) {
+          std::array<uint8_t, dim * 2> min_id;
+          min_id.fill(255);
+          for (const auto& c : mono.gather) {
+            for (std::size_t d = 0; d < dim * 2; ++d) {
+              min_id[d] = std::min(min_id[d], c.second[d]);
+            }
+          }
+          mono.evalut_id = min_id;
+          for (auto& c : mono.gather) {
+            for (std::size_t d = 0; d < dim * 2; ++d) {
+              c.second[d] -= min_id[d];
+            }
+          }
+        }
+        // insert
+        gathered_monos_table[i].push_back(gathered_poly);
+      }
+    }
+
+    std::set<std::array<uint8_t, dim * 2>> eva_coef_table;
+    for (const auto& gathered_monos : gathered_monos_table) {
+      for (const auto& poly : gathered_monos) {
+        for (const auto& mono : poly) {
+          eva_coef_table.insert(mono.evalut_id);
+          for (const auto& c : mono.gather) {
+            eva_coef_table.insert(c.second);
+          }
+        }
+      }
+    }
     m_eva_idx_table.insert(
         m_eva_idx_table.end(), eva_coef_table.begin(), eva_coef_table.end());
 
-    // compress the lifted monomials
-    std::size_t n_total_monos = 0;
-    std::size_t n_gathered_monos = 0;
-    std::vector<PolyGathering> gathered_monos;
-    for (std::size_t i = 0; i < m_poly_table_face_lifted_flat.size(); ++i) {
-      const auto& old_table = m_poly_table_face_lifted_flat[i];
-      auto& new_table = m_poly_table_face_lifted_flat_compressed[i];
-      new_table.indices() = old_table.indices();
-      new_table.data().reserve(old_table.data().size());
-      CompressedMonomial tmp;
-      for (const auto& mono : old_table.data()) {
-        tmp.coef = mono.coef();
-        std::array<uint32_t, dim> int_ids;
-        for (std::size_t d = 0; d < dim; ++d) {
-          int_ids[d] = mono.exp()[d];
-        }
-        std::array<uint8_t, dim * 2> eva_ids;
-        for (std::size_t d = 0; d < dim * 2; ++d) {
-          eva_ids[d] = mono.exp()[d + dim];
-        }
-        tmp.int_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
-        const auto it = std::lower_bound(
-            m_eva_idx_table.begin(), m_eva_idx_table.end(), eva_ids);
-        tmp.eva_id = std::distance(m_eva_idx_table.begin(), it);
-        new_table.data().push_back(tmp);
-      }
+    std::map<std::vector<std::pair<double, uint16_t>>, uint32_t> gather_table;
 
-      // test possible partial gather
-      std::vector<uint32_t> unq_monos;
-      std::vector<uint32_t> unq_monos_lot_to_glob;
-      for (int j = 0; j < new_table.size(); ++j) {
-        const auto poly = new_table[j];
-        for (auto mono : poly) {
-          const auto gathering_id = mono.int_id;
-          const auto other_id = mono.eva_id;
-          const auto it =
-              std::find(unq_monos.begin(), unq_monos.end(), gathering_id);
-          if (it == unq_monos.end()) {
-            unq_monos_lot_to_glob.push_back(gathered_monos.size());
-            gathered_monos.push_back({std::tuple{mono.coef, other_id}});
-            unq_monos.push_back(gathering_id);
-          } else {
-            const auto loc_id = std::distance(unq_monos.begin(), it);
-            const auto glob_id = unq_monos_lot_to_glob[loc_id];
-            gathered_monos[glob_id].emplace_back(mono.coef, other_id);
+    // compress the monomials
+    std::array<
+        std::vector<std::vector<CompressedGatheredMonomial>>, s_n_face_expr>
+        compr_gathered_monos_table;
+    for (std::size_t expr_id = 0; expr_id < compr_gathered_monos_table.size();
+         ++expr_id) {
+      auto& compr_gathered_monos = compr_gathered_monos_table[expr_id];
+      compr_gathered_monos.resize(gathered_monos_table[expr_id].size());
+      for (std::size_t i = 0; i < gathered_monos_table[expr_id].size(); ++i) {
+        const auto& poly = gathered_monos_table[expr_id][i];
+        compr_gathered_monos[i].resize(poly.size());
+        for (std::size_t j = 0; j < poly.size(); ++j) {
+          const auto& mono = poly[j];
+          auto& compr_mono = compr_gathered_monos[i][j];
+          compr_mono.integr_id = mono.integr_id;
+          const auto it = std::lower_bound(
+              m_eva_idx_table.begin(), m_eva_idx_table.end(), mono.evalut_id);
+          assert(it != m_eva_idx_table.end());
+          assert(*it == mono.evalut_id);
+          compr_mono.evalut_id = std::distance(m_eva_idx_table.begin(), it);
+
+          std::vector<std::pair<double, uint16_t>> sorted_gather;
+          for (const auto& [coef, eval_id] : mono.gather) {
+            const auto eval_it = std::lower_bound(
+                m_eva_idx_table.begin(), m_eva_idx_table.end(), eval_id);
+            assert(eval_it != m_eva_idx_table.end());
+            assert(*eval_it == eval_id);
+            sorted_gather.push_back(
+                {coef, std::distance(m_eva_idx_table.begin(), eval_it)});
           }
-        }
-
-        n_total_monos += poly.size();
-        n_gathered_monos += unq_monos.size();
-
-        unq_monos.clear();
-        unq_monos_lot_to_glob.clear();
-      }
-    }
-    std::cout << "total_monos: " << n_total_monos << std::endl;
-    std::cout << "gathered_monos: " << n_gathered_monos << std::endl;
-    std::cout << "gathered_monos: " << gathered_monos.size() << std::endl;
-
-    for (auto& row : gathered_monos) {
-      std::sort(row.begin(), row.end());
-    }
-
-    std::set<PolyGathering> gathered_monos_set(
-        gathered_monos.begin(), gathered_monos.end());
-    std::cout << "gathered_monos: " << gathered_monos_set.size() << std::endl;
-
-    std::vector<PolyGathering> tmp;
-    for (const auto& m : gathered_monos_set) {
-      if (m.size() > 1) {
-        tmp.push_back(m);
-      }
-    }
-    std::cout << "gathered_monos: " << tmp.size() << std::endl;
-
-    for (auto& poly : tmp) {
-      std::vector<std::array<uint8_t, dim * 2>> mono_eva_id;
-      for (const auto& mono : poly) {
-        mono_eva_id.push_back(m_eva_idx_table[std::get<1>(mono)]);
-      }
-
-      std::array<uint8_t, dim * 2> min_id;
-      min_id.fill(255);
-      for (const auto& mono : mono_eva_id) {
-        for (int d = 0; d < dim * 2; ++d) {
-          min_id[d] = std::min(min_id[d], mono[d]);
+          std::sort(sorted_gather.begin(), sorted_gather.end());
+          const auto [gather_it, inserted] = gather_table.emplace(
+              sorted_gather, (uint32_t)gather_table.size());
+          compr_mono.gather_id = gather_it->second;
         }
       }
 
-      for (auto& mono : mono_eva_id) {
-        for (int d = 0; d < dim * 2; ++d) {
-          mono[d] -= min_id[d];
-        }
-      }
-
-      for (std::size_t j = 0; j < mono_eva_id.size(); ++j) {
-        const auto it = std::lower_bound(
-            m_eva_idx_table.begin(), m_eva_idx_table.end(), mono_eva_id[j]);
-        std::get<1>(poly[j]) = std::distance(m_eva_idx_table.begin(), it);
-      }
+      m_poly_table_face_lifted_flat_compressed_gathered[expr_id] =
+          FlatPolyTypeCompressedGathered{compr_gathered_monos_table[expr_id]};
     }
 
-    gathered_monos_set.clear();
-    gathered_monos_set.insert(tmp.begin(), tmp.end());
-
-    std::cout << "gathered_monos: " << gathered_monos_set.size() << std::endl;
-
-    tmp.clear();
-    for (const auto& m : gathered_monos_set) {
-      tmp.push_back(m);
+    assert(m_eva_idx_table.size() < (1 << 16));
+    assert(gather_table.size() < (1UL << 32UL));
+    std::vector<PolyGathering> gather_table_flat(gather_table.size());
+    for (const auto& [gather, id] : gather_table) {
+      gather_table_flat[id] = gather;
     }
 
-    m_gathered_monos = decltype(m_gathered_monos)({tmp.begin(), tmp.end()});
-    
+    m_gathered_monos = decltype(m_gathered_monos)(gather_table_flat);
+
+    for (int expr_id = 0; expr_id < s_n_face_expr; ++expr_id) {
+      std::cout << "m_poly_table_face_lifted_flat"
+                << m_poly_table_face_lifted_flat[expr_id].size()
+                << std::endl;
+      std::cout
+          << "m_poly_table_face_lifted_flat"
+          << m_poly_table_face_lifted_flat[expr_id].data().size()
+          << std::endl;
+
+      std::cout
+          << "m_poly_table_face_lifted_flat_compressed_gathered"
+          << m_poly_table_face_lifted_flat_compressed_gathered[expr_id].size()
+          << std::endl;
+      std::cout << "m_poly_table_face_lifted_flat_compressed_gathered"
+                << m_poly_table_face_lifted_flat_compressed_gathered[expr_id]
+                       .data()
+                       .size()
+                << std::endl;
+    }
+    std::cout << "m_gathered_monos.size()" << m_gathered_monos.size()
+              << std::endl;
+    std::cout << "m_gathered_monos.data().size()"
+              << m_gathered_monos.data().size() << std::endl;
+    std::cout << "m_eva_idx_table" << m_eva_idx_table.size() << std::endl;
   }
 
   // composition of ref-to-physic physic-to-ref[neigh]
@@ -380,19 +413,18 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       Profiler::stop("integrate-bnd-qfree-precomp");
 
       Profiler::start("integrate-bnd-qfree-precomp-v2");
-      std::vector<double> coefs(m_gathered_monos.size(), 0.0);
-      for (std::size_t i = 0; i < coefs.size(); ++i) {
-        coefs[i] += eval_table_ext[i % eval_table_ext.size()];
-        // for (const auto& [coef, id] : m_gathered_monos[i]) {
-        //   coefs[i] += coef * eval_table_ext[id];
-        // }
+      std::vector<double> gather_coef(m_gathered_monos.size(), 0.0);
+      for (std::size_t i = 0; i < gather_coef.size(); ++i) {
+        for (const auto& [coef, id] : m_gathered_monos[i]) {
+          gather_coef[i] += coef * eval_table_ext[id];
+        }
       }
       Profiler::stop("integrate-bnd-qfree-precomp-v2");
 
       Profiler::start("integrate-bnd-qfree");
       vutils::for_each_idxed(
           this->m_fe_expression_face,
-          [this, n_dof_loc, nanson, &eints_view, &eval_table_ext](
+          [this, n_dof_loc, nanson, &eints_view, &eval_table_ext, &gather_coef](
               const auto& expr, Eigen::Index expr_id) {
             using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
                 this->m_fe_values, 0, 0))>;
@@ -439,16 +471,17 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                   } else {
                     // evaluate/integrate all monomials
                     const auto begin =
-                        m_poly_table_face_lifted_flat_compressed[expr_id]
-                                                                [poly_idx]
-                                                                    .begin();
+                        m_poly_table_face_lifted_flat_compressed_gathered
+                            [expr_id][poly_idx]
+                                .begin();
                     const auto end =
-                        m_poly_table_face_lifted_flat_compressed[expr_id]
-                                                                [poly_idx]
-                                                                    .end();
+                        m_poly_table_face_lifted_flat_compressed_gathered
+                            [expr_id][poly_idx]
+                                .end();
                     for (auto it = begin; it < end; ++it) {
-                      integral += it->coef * eval_table_ext[it->eva_id] *
-                                  eints_view.begin()[it->int_id];
+                      integral += gather_coef[it->gather_id] *
+                                  eval_table_ext[it->evalut_id] *
+                                  eints_view.begin()[it->integr_id];
                     }
                   }
                   curr_integral(i, j) += curr_coef * integral;
@@ -481,8 +514,13 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   std::array<FlatPolyTypeCompressed, s_n_face_expr>
       m_poly_table_face_lifted_flat_compressed;
 
-  using PolyGathering = std::vector<std::tuple<double, uint32_t>>;
-  datastructure::CrsMap<std::tuple<double, uint32_t>, index_t> m_gathered_monos;
+  using FlatPolyTypeCompressedGathered =
+      datastructure::CrsMap<CompressedGatheredMonomial, index_t>;
+  std::array<FlatPolyTypeCompressedGathered, s_n_face_expr>
+      m_poly_table_face_lifted_flat_compressed_gathered;
+
+  using PolyGathering = std::vector<std::pair<double, uint16_t>>;
+  datastructure::CrsMap<std::pair<double, uint16_t>, index_t> m_gathered_monos;
 };
 
 }  // namespace assemble
