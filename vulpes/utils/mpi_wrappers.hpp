@@ -34,11 +34,6 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 
-#define PetscCallAbortWorld(...)                   \
-  do {                                             \
-    PetscCallAbort(PETSC_COMM_WORLD, __VA_ARGS__); \
-  } while (0)
-
 namespace vulpes {
 namespace mpi {
 

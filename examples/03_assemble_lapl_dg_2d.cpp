@@ -190,9 +190,11 @@ int main(int argc, char* argv[]) {
     std::cout << "err:" << errF << std::endl;
   }
 
-  la::LinearSolver solver(la::LinearSolver::LU, la::LinearSolver::None);
+  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::None);
+  solver.setTolerances(1e-14, 1e-14, 1e10, 10000);
   solver.setOperators(A);
   solver.solve(rhs, x);
+  solver.printConvergenceInfo();
 
   la::Vector residual(dof_handler);
   A.vmult(x, residual);

@@ -33,6 +33,7 @@
 #include <Eigen/Dense>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/la/petsc_utils.hpp"
 
 namespace vulpes {
 namespace la {

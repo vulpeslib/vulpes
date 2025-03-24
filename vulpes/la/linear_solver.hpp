@@ -28,6 +28,8 @@
 
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/petsc_utils.hpp"
+
 
 namespace vulpes {
 namespace la {
@@ -39,21 +41,21 @@ class LinearSolver {
     GMRES,     // Generalized Minimal Residual
     BiCGStab,  // Biconjugate Gradient Stabilized
     MINRES,    // Minimal Residual
-    // DIRECT METHODS
-    LU,        // Direct LU factorization
-    Cholesky,  // Direct Cholesky factorization
-    SuperLU,   // SuperLU_DIST direct solver
-    MUMPS      // MUMPS direct solver
+    PREONLY    // Apply only preconditioner
   };
 
   enum PrecondType {
     None,
     Jacobi,
-    SOR,  // Successive Over-Relaxation
-    ASM,  // Additive Schwarz Method
+    SOR,          // Successive Over-Relaxation
+    ASM,          // Additive Schwarz Method
     BlockJacobi,
-    BoomerAMG,  // HYPRE BoomerAMG
-    EuclidILU   // HYPRE ILU preconditioner
+    BoomerAMG,    // HYPRE BoomerAMG
+    EuclidILU,    // HYPRE ILU preconditioner
+    LU,           // Direct LU factorization
+    Cholesky,     // Direct Cholesky factorization
+    SuperLU,      // SuperLU_DIST direct solver
+    MUMPS         // MUMPS direct solver
   };
 
   LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);

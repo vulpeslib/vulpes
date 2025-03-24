@@ -37,17 +37,7 @@ void LinearSolver::init(Type solver_type, PrecondType pc_type) {
   PetscCallAbortWorld(KSPCreate(PETSC_COMM_WORLD, &m_ksp));
 
   setType(solver_type);
-  // if the solver is not direct
-  if (solver_type < LU) {
-    setPreconditioner(pc_type);
-  } else {
-    assert(pc_type == None);
-    if (pc_type != None) {
-      std::cout << "WARNING: setting preconditioner with direct method solver. "
-                   "Will likely produce unwanted results!"
-                << std::endl;
-    }
-  }
+  setPreconditioner(pc_type);
 
   // Set default options
   PetscCallAbortWorld(
@@ -71,41 +61,8 @@ void LinearSolver::setType(Type solver_type) {
     case MINRES:
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPMINRES));
       break;
-    case LU:
+    case PREONLY:
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
-      PC pc;
-      PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
-      PetscCallAbortWorld(PCSetType(pc, PCLU));
-      break;
-    case Cholesky:
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
-      PC pc_chol;
-      PetscCallAbortWorld(KSPGetPC(m_ksp, &pc_chol));
-      PetscCallAbortWorld(PCSetType(pc_chol, PCCHOLESKY));
-      break;
-    case SuperLU:
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
-      PC pc_superlu;
-      PetscCallAbortWorld(KSPGetPC(m_ksp, &pc_superlu));
-      PetscCallAbortWorld(PCSetType(pc_superlu, PCLU));
-#if !defined(PETSC_HAVE_SUPERLU_DIST)
-      SETERRQ(
-          PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires SUPERLU_DIST");
-#else
-      PetscCallAbortWorld(
-          PCFactorSetMatSolverType(pc_superlu, MATSOLVERSUPERLU_DIST));
-#endif
-      break;
-    case MUMPS:
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
-      PC pc_mumps;
-      PetscCallAbortWorld(KSPGetPC(m_ksp, &pc_mumps));
-      PetscCallAbortWorld(PCSetType(pc_mumps, PCLU));
-#if !defined(PETSC_HAVE_MUMPS)
-      SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
-#else
-      PetscCallAbortWorld(PCFactorSetMatSolverType(pc_mumps, MATSOLVERMUMPS));
-#endif
       break;
     default:
       assert(false && "Unhandled solver enum value");
@@ -152,6 +109,30 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
 #else
       PetscCallAbortWorld(PCSetType(pc, PCHYPRE));
       PetscCallAbortWorld(PCHYPRESetType(pc, "euclid"));
+#endif
+      break;
+    case LU:
+      PetscCallAbortWorld(PCSetType(pc, PCLU));
+      break;
+    case Cholesky:
+      PetscCallAbortWorld(PCSetType(pc, PCCHOLESKY));
+      break;
+    case SuperLU:
+      PetscCallAbortWorld(PCSetType(pc, PCLU));
+#if !defined(PETSC_HAVE_SUPERLU_DIST)
+      SETERRQ(
+          PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires SUPERLU_DIST");
+#else
+      PetscCallAbortWorld(
+          PCFactorSetMatSolverType(pc, MATSOLVERSUPERLU_DIST));
+#endif
+      break;
+    case MUMPS:
+      PetscCallAbortWorld(PCSetType(pc, PCLU));
+#if !defined(PETSC_HAVE_MUMPS)
+      SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
+#else
+      PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif
       break;
     default:

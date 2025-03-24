@@ -33,6 +33,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/la/petsc_utils.hpp"
 
 namespace vulpes {
 namespace la {
