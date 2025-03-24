@@ -52,8 +52,8 @@ int main() {
   constexpr std::size_t Dim = 3;
   //
   const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-      {0, 0., 0.}, {1., 2, 3}, {5, 5, 5});
-  const index_t order = 7; 
+      {0, 0., 0.}, {1., 2, 3}, {10, 10, 10}, true);
+  const index_t order = 5; 
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);

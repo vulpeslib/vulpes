@@ -169,6 +169,16 @@ class CrsMap {
   using ConstRowView = RowView<false>;   ///< View for constant rows.
   using MutableRowView = RowView<true>;  ///< View for mutable rows.
 
+  explicit CrsMap(const std::vector<std::vector<DataType>>& data) {
+    m_indices = {0};
+    for (size_t i = 0; i < data.size(); ++i) {
+      m_indices.push_back(m_indices.back() + data[i].size());
+      for (const auto& e : data[i]) {
+        m_data.push_back(e);
+      }
+    }
+  }
+
   /**
    * @brief Construct a `CrsMap` with the provided data and index arrays.
    *

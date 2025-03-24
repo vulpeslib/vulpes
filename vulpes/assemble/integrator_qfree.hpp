@@ -173,6 +173,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     m_eva_idx_table.insert(
         m_eva_idx_table.end(), eva_coef_table.begin(), eva_coef_table.end());
 
+    // compress the lifted monomials
+    std::size_t n_total_monos = 0;
+    std::size_t n_gathered_monos = 0;
+    std::vector<PolyGathering> gathered_monos;
     for (std::size_t i = 0; i < m_poly_table_face_lifted_flat.size(); ++i) {
       const auto& old_table = m_poly_table_face_lifted_flat[i];
       auto& new_table = m_poly_table_face_lifted_flat_compressed[i];
@@ -182,11 +186,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       for (const auto& mono : old_table.data()) {
         tmp.coef = mono.coef();
         std::array<uint32_t, dim> int_ids;
-        for(std::size_t d = 0; d < dim; ++d) {
+        for (std::size_t d = 0; d < dim; ++d) {
           int_ids[d] = mono.exp()[d];
         }
         std::array<uint8_t, dim * 2> eva_ids;
-        for(std::size_t d = 0; d < dim * 2; ++d) {
+        for (std::size_t d = 0; d < dim * 2; ++d) {
           eva_ids[d] = mono.exp()[d + dim];
         }
         tmp.int_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
@@ -195,7 +199,94 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         tmp.eva_id = std::distance(m_eva_idx_table.begin(), it);
         new_table.data().push_back(tmp);
       }
+
+      // test possible partial gather
+      std::vector<uint32_t> unq_monos;
+      std::vector<uint32_t> unq_monos_lot_to_glob;
+      for (int j = 0; j < new_table.size(); ++j) {
+        const auto poly = new_table[j];
+        for (auto mono : poly) {
+          const auto gathering_id = mono.int_id;
+          const auto other_id = mono.eva_id;
+          const auto it =
+              std::find(unq_monos.begin(), unq_monos.end(), gathering_id);
+          if (it == unq_monos.end()) {
+            unq_monos_lot_to_glob.push_back(gathered_monos.size());
+            gathered_monos.push_back({std::tuple{mono.coef, other_id}});
+            unq_monos.push_back(gathering_id);
+          } else {
+            const auto loc_id = std::distance(unq_monos.begin(), it);
+            const auto glob_id = unq_monos_lot_to_glob[loc_id];
+            gathered_monos[glob_id].emplace_back(mono.coef, other_id);
+          }
+        }
+
+        n_total_monos += poly.size();
+        n_gathered_monos += unq_monos.size();
+
+        unq_monos.clear();
+        unq_monos_lot_to_glob.clear();
+      }
     }
+    std::cout << "total_monos: " << n_total_monos << std::endl;
+    std::cout << "gathered_monos: " << n_gathered_monos << std::endl;
+    std::cout << "gathered_monos: " << gathered_monos.size() << std::endl;
+
+    for (auto& row : gathered_monos) {
+      std::sort(row.begin(), row.end());
+    }
+
+    std::set<PolyGathering> gathered_monos_set(
+        gathered_monos.begin(), gathered_monos.end());
+    std::cout << "gathered_monos: " << gathered_monos_set.size() << std::endl;
+
+    std::vector<PolyGathering> tmp;
+    for (const auto& m : gathered_monos_set) {
+      if (m.size() > 1) {
+        tmp.push_back(m);
+      }
+    }
+    std::cout << "gathered_monos: " << tmp.size() << std::endl;
+
+    for (auto& poly : tmp) {
+      std::vector<std::array<uint8_t, dim * 2>> mono_eva_id;
+      for (const auto& mono : poly) {
+        mono_eva_id.push_back(m_eva_idx_table[std::get<1>(mono)]);
+      }
+
+      std::array<uint8_t, dim * 2> min_id;
+      min_id.fill(255);
+      for (const auto& mono : mono_eva_id) {
+        for (int d = 0; d < dim * 2; ++d) {
+          min_id[d] = std::min(min_id[d], mono[d]);
+        }
+      }
+
+      for (auto& mono : mono_eva_id) {
+        for (int d = 0; d < dim * 2; ++d) {
+          mono[d] -= min_id[d];
+        }
+      }
+
+      for (std::size_t j = 0; j < mono_eva_id.size(); ++j) {
+        const auto it = std::lower_bound(
+            m_eva_idx_table.begin(), m_eva_idx_table.end(), mono_eva_id[j]);
+        std::get<1>(poly[j]) = std::distance(m_eva_idx_table.begin(), it);
+      }
+    }
+
+    gathered_monos_set.clear();
+    gathered_monos_set.insert(tmp.begin(), tmp.end());
+
+    std::cout << "gathered_monos: " << gathered_monos_set.size() << std::endl;
+
+    tmp.clear();
+    for (const auto& m : gathered_monos_set) {
+      tmp.push_back(m);
+    }
+
+    m_gathered_monos = decltype(m_gathered_monos)({tmp.begin(), tmp.end()});
+    
   }
 
   // composition of ref-to-physic physic-to-ref[neigh]
@@ -288,6 +379,16 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       }
       Profiler::stop("integrate-bnd-qfree-precomp");
 
+      Profiler::start("integrate-bnd-qfree-precomp-v2");
+      std::vector<double> coefs(m_gathered_monos.size(), 0.0);
+      for (std::size_t i = 0; i < coefs.size(); ++i) {
+        coefs[i] += eval_table_ext[i % eval_table_ext.size()];
+        // for (const auto& [coef, id] : m_gathered_monos[i]) {
+        //   coefs[i] += coef * eval_table_ext[id];
+        // }
+      }
+      Profiler::stop("integrate-bnd-qfree-precomp-v2");
+
       Profiler::start("integrate-bnd-qfree");
       vutils::for_each_idxed(
           this->m_fe_expression_face,
@@ -379,6 +480,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       datastructure::CrsMap<CompressedMonomial, index_t>;
   std::array<FlatPolyTypeCompressed, s_n_face_expr>
       m_poly_table_face_lifted_flat_compressed;
+
+  using PolyGathering = std::vector<std::tuple<double, uint32_t>>;
+  datastructure::CrsMap<std::tuple<double, uint32_t>, index_t> m_gathered_monos;
 };
 
 }  // namespace assemble
