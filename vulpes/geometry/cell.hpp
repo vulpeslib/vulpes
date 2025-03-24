@@ -395,17 +395,17 @@ class Cell3D {
         const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
         max_dist = std::max(max_dist, dist);
       }
-      assert((m_diameter == 0) || (max_dist < m_diameter));
+      assert((m_diameter == 0) || (max_dist <= m_diameter));
       // maximum triangle area in the face
       FloatType max_tria_area = 0.0;
-      const auto nvtxs = m_vtxs.cols();
+      const auto nvtxs = m_faces[fi].size();
       for (Eigen::Index i = 0; i < nvtxs; ++i) {
-        const Point<FloatType, 3> p1 = m_vtxs.col(i);
+        const Point<FloatType, 3> p1 = m_vtxs.col(m_faces[fi][i]);
         for (Eigen::Index j = i + 1; j < nvtxs; ++j) {
-          const Point<FloatType, 3> v1 = m_vtxs.col(j) - p1;
+          const Point<FloatType, 3> v1 = m_vtxs.col(m_faces[fi][j]) - p1;
           for (Eigen::Index k = j + 1; k < nvtxs; ++k) {
-            const Point<FloatType, 3> v2 = m_vtxs.col(k) - p1;
-            const FloatType area = 0.5 * v1.cross(v2).squaredNorm();
+            const Point<FloatType, 3> v2 = m_vtxs.col(m_faces[fi][k]) - p1;
+            const FloatType area = 0.25 * v1.cross(v2).squaredNorm();
             max_tria_area = std::max(max_tria_area, area);
           }
         }
@@ -413,7 +413,7 @@ class Cell3D {
       max_tria_area = std::sqrt(max_tria_area);
       assert(
           (m_face_measures.size() == 0) ||
-          (max_tria_area < m_face_measures(fi)));
+          (max_tria_area <= m_face_measures(fi) * (1.0 + 1e-10)));
       // simplex area
       m_face_kb(fi) = max_dist * max_tria_area / 3.0;
     }

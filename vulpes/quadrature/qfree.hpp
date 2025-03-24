@@ -288,28 +288,20 @@ integrateMonomialsQFree3D(
 
   std::vector<FloatType> ds_face(n_faces);
   std::vector<Point<FloatType, 3>> norm_faces(n_faces);
-  
+
   // compute the unit outer normal and the signed face distance
-  // if available cache the values from the cell
-  if (elem.normals().cols()) {
-    for (IndexType fi = 0; fi < n_faces; ++fi) {
-      norm_faces[fi] = elem.normals().col(fi).normalized();
-      ds_face[fi] = norm_faces[fi].dot(elem.vtxs().col(elem.faces()[fi][0]));
-    }
-  } else {
-    for (IndexType fi = 0; fi < n_faces; ++fi) {
-      const auto p1 = elem.vtxs().col(elem.faces()[fi][0]);
-      const auto p2 = elem.vtxs().col(elem.faces()[fi][1]);
-      const auto p3 = elem.vtxs().col(elem.faces()[fi][2]);
+  for (IndexType fi = 0; fi < n_faces; ++fi) {
+    const auto p1 = elem.vtxs().col(elem.faces()[fi][0]);
+    const auto p2 = elem.vtxs().col(elem.faces()[fi][1]);
+    const auto p3 = elem.vtxs().col(elem.faces()[fi][2]);
 
-      const Point<FloatType, 3> v1 = p2 - p1;
-      const Point<FloatType, 3> v2 = p3 - p1;
+    const Point<FloatType, 3> v1 = p2 - p1;
+    const Point<FloatType, 3> v2 = p3 - p1;
 
-      norm_faces[fi] = v1.cross(v2);
-      norm_faces[fi] /= norm_faces[fi].norm();
+    norm_faces[fi] = v1.cross(v2);
+    norm_faces[fi] /= norm_faces[fi].norm();
 
-      ds_face[fi] = norm_faces[fi].dot(p1);
-    }
+    ds_face[fi] = norm_faces[fi].dot(p1);
   }
 
   // length of the edge (distance between two points)

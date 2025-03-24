@@ -421,22 +421,22 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
         if (tetra_elements) {
           cell_indices.push_back({v0, v1, v5, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v1, v5, 3, v0, v1, v6, 3, v0, v5, v6, 3, v1, v5, v6});
+              {3, v0, v5, v1, 3, v0, v1, v6, 3, v0, v6, v5, 3, v1, v5, v6});
           cell_indices.push_back({v0, v5, v4, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v5, v4, 3, v0, v5, v6, 3, v0, v4, v6, 3, v5, v4, v6});
+              {3, v0, v4, v5, 3, v0, v5, v6, 3, v0, v6, v4, 3, v5, v4, v6});
           cell_indices.push_back({v0, v1, v2, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v1, v2, 3, v0, v1, v6, 3, v0, v2, v6, 3, v1, v2, v6});
+              {3, v0, v1, v2, 3, v0, v6, v1, 3, v0, v2, v6, 3, v1, v6, v2});
           cell_indices.push_back({v0, v3, v2, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v3, v2, 3, v0, v3, v6, 3, v0, v2, v6, 3, v3, v2, v6});
+              {3, v0, v2, v3, 3, v0, v3, v6, 3, v0, v6, v2, 3, v3, v2, v6});
           cell_indices.push_back({v0, v3, v7, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v3, v7, 3, v0, v3, v6, 3, v0, v7, v6, 3, v3, v7, v6});
+              {3, v0, v3, v7, 3, v0, v6, v3, 3, v0, v7, v6, 3, v3, v6, v7});
           cell_indices.push_back({v0, v4, v7, v6});
           cells_face_vtxs.push_back(
-              {3, v0, v4, v7, 3, v0, v4, v6, 3, v0, v7, v6, 3, v4, v7, v6});
+              {3, v0, v7, v4, 3, v0, v4, v6, 3, v0, v6, v7, 3, v4, v7, v6});
 
         } else {
           // Store the cell as eight vertex indices (defining a hexahedron)

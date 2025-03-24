@@ -182,11 +182,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       for (const auto& mono : old_table.data()) {
         tmp.coef = mono.coef();
         std::array<uint32_t, dim> int_ids;
-        for(std::size_t d = 0; d < dim; ++d) {
+        for (std::size_t d = 0; d < dim; ++d) {
           int_ids[d] = mono.exp()[d];
         }
         std::array<uint8_t, dim * 2> eva_ids;
-        for(std::size_t d = 0; d < dim * 2; ++d) {
+        for (std::size_t d = 0; d < dim * 2; ++d) {
           eva_ids[d] = mono.exp()[d + dim];
         }
         tmp.int_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
