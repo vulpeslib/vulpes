@@ -35,6 +35,7 @@ project(
 
 # Specify the directory where CMake should look for custom modules
 set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
+include(LibTorch)
 
 # Set standards and flags
 set(CMAKE_CXX_STANDARD 23)
@@ -127,6 +128,11 @@ if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
 find_package(Boost 1.83.0)
+
+# Find torch
+download_and_find_libtorch()
+message(STATUS "Torch include dirs: ${TORCH_INCLUDE_DIRS}")
+message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
 
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
@@ -274,6 +280,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
             MPI::MPI_CXX
             ${ParMETIS_LIBRARIES}
             ${PETSC_LIBRARIES}
+            ${TORCH_LIBRARIES}
             -lboost_serialization)
 endfunction()
 
