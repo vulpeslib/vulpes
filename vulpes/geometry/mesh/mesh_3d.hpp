@@ -37,8 +37,11 @@
 
 #include <vtkCell.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
+#include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
+#include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataReader.h>
@@ -297,6 +300,23 @@ void Mesh3D<FloatType, IndexType>::outputVTU(
         VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
         faces->GetPointer(0));
   }
+
+  // add a scalar
+  vtkNew<vtkFloatArray> scalar;
+  scalar->SetName("ScalarField");
+  for (const auto& vtx : this->m_vertexes) {
+    scalar->InsertNextValue(vtx[0] + vtx[1] + vtx[2]);
+  }
+  unstructured_grid->GetPointData()->SetScalars(scalar);
+
+  // add a cell data
+  vtkNew<vtkIntArray> integer;
+  integer->SetName("ID");
+  for (IndexType i = 0; i < this->numCells(); ++i) {
+    integer->InsertNextValue(i % 4);
+  }
+  unstructured_grid->GetPointData()->SetScalars(scalar);
+  unstructured_grid->GetCellData()->AddArray(integer);
 
   // save
   vtkNew<vtkXMLUnstructuredGridWriter> writer;
