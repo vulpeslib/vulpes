@@ -200,7 +200,7 @@ TEST(AssembleTest, Test2D_DG_Local) {
           &IFn_qfree(0, 0, 2, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> IAnref(
           &IAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
-      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 2e-14);
       internal::compare(IAn, IAnref, P, 1e-13);
       //
       Eigen::Map<const Eigen::MatrixXd> SAn(

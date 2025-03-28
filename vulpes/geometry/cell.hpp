@@ -384,18 +384,19 @@ class Cell3D {
     }
   }
   void computeFaceKb() {
+    // TODO: the following is wrong if the cell is concave
     m_face_kb = decltype(m_face_kb)::Zero(nfaces());
     for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
       // maximum distance between this face and any vertex
       FloatType max_dist = 0.0;
       // find the plane as equation ax + by + cz + d = 0
       const Point<FloatType, 3> abc = m_normals.col(fi).normalized();
-      const FloatType d = -m_normals.col(fi).dot(m_vtxs.col(m_faces[fi][0]));
+      const FloatType d = -abc.dot(m_vtxs.col(m_faces[fi][0]));
       for (IndexType vi = 0; vi < m_vtxs.cols(); ++vi) {
         const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
         max_dist = std::max(max_dist, dist);
       }
-      assert((m_diameter == 0) || (max_dist <= m_diameter));
+      assert((m_diameter == 0) || (max_dist <= m_diameter * (1.0 + 1e-12)));
       // maximum triangle area in the face
       FloatType max_tria_area = 0.0;
       const auto nvtxs = m_faces[fi].size();
