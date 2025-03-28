@@ -198,6 +198,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     gatherMonomials();
   }
 
+  /**
+   * @brief Gather the common terms for each polynomial (row of the map) in
+   * m_poly_table_face_lifted_flat.
+   */
   std::array<std::vector<GatheredPolynomial>, s_n_face_expr>
   gatherUpcompressedMonomials() {
     // gather the lifted monomials
@@ -287,6 +291,14 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         eva_set.begin(), eva_set.end());
   }
 
+  /**
+   * @brief compress the gathered monomials in CompressedGatheredMonomial
+   *
+   * The gathered monomial are stored as three indexes: one that indicates the
+   * integral (with respect to the space variable), one that indicates an
+   * homogenous term (e.g. the `a` in `xa(b + 1)`) and one the indicates the sum
+   * of other monomials, that is the index in the gathered_monos table
+   */
   void compressGatheredPolynomials(
       const std::array<std::vector<GatheredPolynomial>, s_n_face_expr>&
           gathered_monos_table) {
@@ -347,6 +359,14 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     m_gathered_monos = decltype(m_gathered_monos)(gather_table_flat);
   }
 
+  /**
+   * @brief gather the lifted monomials to reduce their number
+   *
+   * The number of elements in the CrsMap containing the monomials is directly
+   * proportional to the cost of integration of each cell. For this reason we
+   * compress them by gathering common terms and using suitable lookup table for
+   * the value of the components of the gathered monomials
+   */
   void gatherMonomials() {
     const auto gathered_monos_table = gatherUpcompressedMonomials();
     // find all the unique coefficients of the evaluate part
