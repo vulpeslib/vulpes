@@ -134,6 +134,8 @@ class FeExpressionBase {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsNothing;
+  using FeSpaceType = void;
+
   constexpr const auto& feSpace() const { return self().feSpace(); }
 
   decltype(auto) evaluate(
@@ -209,13 +211,13 @@ class FeExpressionFunc
       if constexpr (k_index_begin <= J && J < k_index_end) {
         return fe_values.getShapeEval()(j, q);
       } else {
-        return 0.0;
+        return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
         return fe_values.getShapeEval()(i, q);
       } else {
-        return 0.0;
+        return void();
       }
     }
   }
@@ -243,11 +245,19 @@ class FeExpressionFunc
   const FeSpace& m_fe_space;
 };
 
-template <typename FeSpace>
-using TrialFunction = FeExpressionFunc<0, 1, FeSpace::dim, FeSpace, false>;
+template <
+    typename FeSpace,
+    std::size_t IndexBegin = 0,
+    std::size_t IndexEnd = 1>
+using TrialFunction =
+    FeExpressionFunc<IndexBegin, IndexEnd, FeSpace::dim, FeSpace, false>;
 
-template <typename FeSpace>
-using TestFunction = FeExpressionFunc<0, 1, FeSpace::dim, FeSpace, true>;
+template <
+    typename FeSpace,
+    std::size_t IndexBegin = 0,
+    std::size_t IndexEnd = 1>
+using TestFunction =
+    FeExpressionFunc<IndexBegin, IndexEnd, FeSpace::dim, FeSpace, true>;
 
 //////////////////////////////////////////////////////////////////////////////
 
@@ -286,13 +296,13 @@ class FeExpressionGradFunc
       if constexpr (k_index_begin <= J && J < k_index_end) {
         return fe_values.getGradEval()(j, q);
       } else {
-        return Eigen::Vector<double, 1>{0.0};
+        return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
         return fe_values.getGradEval()(i, q);
       } else {
-        return Eigen::Vector<double, 1>{0.0};
+        return void();
       }
     }
   }
@@ -350,6 +360,186 @@ template <
     std::size_t IndexEnd,
     std::size_t Dim,
     typename FeSpace,
+    bool IsTest = false>
+class FeExpressionSymGradFunc
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
+  using FeSpaceType = FeSpace;
+  using PolynomialType = std::decay_t<decltype(FeSpace{0}.getBasis()[0])>;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  explicit FeExpressionSymGradFunc(
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w)
+      : m_w(w) {}
+
+  constexpr const auto& feSpace() const { return m_w.feSpace(); }
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    static constexpr auto DI = I - IndexBegin;
+    static constexpr auto DJ = J - IndexBegin;
+    static const Eigen::Array<double, Dim, 1> ci = []() {
+      Eigen::Array<double, Dim, 1> result =
+          Eigen::Array<double, Dim, 1>::Constant(Dim, 1, std::sqrt(2));
+      result[DI] = 1.0;
+      return result;
+    }();
+    static const Eigen::Array<double, Dim, 1> cj = []() {
+      Eigen::Array<double, Dim, 1> result =
+          Eigen::Array<double, Dim, 1>::Constant(Dim, 1, std::sqrt(2));
+      result[DJ] = 1.0;
+      return result;
+    }();
+    if constexpr (IsTest) {
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        return (fe_values.getGradEval()(j, q).array() * cj).matrix();
+      } else {
+        return void();
+      }
+    } else {
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        return (fe_values.getGradEval()(i, q).array() * ci).matrix();
+      } else {
+        return void();
+      }
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateGradients;
+  }
+  constexpr std::size_t computeOrder() const {
+    return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
+  }
+
+  Eigen::Vector<PolynomialType, Dim> evaluatePoly(
+      const FeValues<Dim>&, std::size_t i, std::size_t j) const {}
+
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {}
+
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
+  }
+
+ protected:
+  const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& m_w;
+};
+
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+FeExpressionSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> symgrad(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
+  return FeExpressionSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{w};
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest = false>
+class FeExpressionTraceSymGradFunc : public FeExpressionBase<
+                                         Dim,
+                                         FeExpressionTraceSymGradFunc<
+                                             IndexBegin,
+                                             IndexEnd,
+                                             Dim,
+                                             FeSpace,
+                                             IsTest>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
+  using FeSpaceType = FeSpace;
+  using PolynomialType = std::decay_t<decltype(FeSpace{0}.getBasis()[0])>;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  explicit FeExpressionTraceSymGradFunc(
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w)
+      : m_w(w) {}
+
+  constexpr const auto& feSpace() const { return m_w.feSpace(); }
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    static constexpr auto DI = I - IndexBegin;
+    static constexpr auto DJ = J - IndexBegin;
+    if constexpr (IsTest) {
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        return fe_values.getGradEval()(j, q)[DJ];
+      } else {
+        return void();
+      }
+    } else {
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        return fe_values.getGradEval()(i, q)[DI];
+      } else {
+        return void();
+      }
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateGradients;
+  }
+  constexpr std::size_t computeOrder() const {
+    return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
+  }
+
+  Eigen::Vector<PolynomialType, Dim> evaluatePoly(
+      const FeValues<Dim>&, std::size_t i, std::size_t j) const {}
+
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {}
+
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
+  }
+
+ protected:
+  const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& m_w;
+};
+
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+FeExpressionTraceSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>
+trsymgrad(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
+  return FeExpressionTraceSymGradFunc<
+      IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{w};
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
     bool IsTest>
 class FeExpressionNeighborFunc : public FeExpressionBase<
                                      Dim,
@@ -385,13 +575,13 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
       if constexpr (k_index_begin <= J && J < k_index_end) {
         return fe_values.neighValues().getShapeEval()(j, q);
       } else {
-        return 0.0;
+        return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
         return fe_values.neighValues().getShapeEval()(i, q);
       } else {
-        return 0.0;
+        return void();
       }
     }
   }
@@ -454,6 +644,7 @@ class FeExpressionFaceNormal
   FeExpressionFaceNormal(FeExpressionFaceNormal&&) = delete;
   FeExpressionFaceNormal& operator=(FeExpressionFaceNormal&&) = delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t,
@@ -496,12 +687,13 @@ class FeExpressionUnaryMinus
 
   explicit constexpr FeExpressionUnaryMinus(const E& expr) : m_expr(expr) {};
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return -m_expr.evaluate(fe_values, i, j, q);
+    return -m_expr.template evaluate<I, J>(fe_values, i, j, q);
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -528,7 +720,7 @@ class FeExpressionUnaryMinus
 
 //////////////////////////////////////////////////////////////////////////////
 
-/*
+/**
  * @note: the m_val could be injected either in the evaluatePoly or the
  * evaluatePolyCoef. We choose the latter to avoid creating a constant
  * polynomial and avoid extra operations (returning void means returning the
@@ -547,6 +739,7 @@ class FeExpressionConstant
   FeExpressionConstant(FeExpressionConstant&&) = delete;
   FeExpressionConstant& operator=(FeExpressionConstant&&) = delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -589,6 +782,7 @@ class FeExpressionCellConstant
   FeExpressionCellConstant(FeExpressionCellConstant&&) = delete;
   FeExpressionCellConstant& operator=(FeExpressionCellConstant&&) = delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -638,6 +832,7 @@ class FeExpressionCellConstantNeedNeigh
   FeExpressionCellConstantNeedNeigh& operator=(
       FeExpressionCellConstantNeedNeigh&&) = delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -685,12 +880,13 @@ class FeExpressionSkipper
   FeExpressionSkipper(FeExpressionSkipper&&) = delete;
   FeExpressionSkipper& operator=(FeExpressionSkipper&&) = delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return m_expr.evaluate(fe_values, i, j, q);
+    return m_expr.template evaluate<I, J>(fe_values, i, j, q);
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -744,6 +940,7 @@ class FeExpressionFunctionWrapper
   FeExpressionFunctionWrapper& operator=(FeExpressionFunctionWrapper&&) =
       delete;
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
     return m_evals[q];
@@ -771,52 +968,6 @@ class FeExpressionFunctionWrapper
 
 //////////////////////////////////////////////////////////////////////////////
 
-template <std::size_t Dim, typename Polynomial>
-class FeExpressionPolynomial
-    : public FeExpressionBase<Dim, FeExpressionPolynomial<Dim, Polynomial>> {
- public:
-  static constexpr bool is_leaf = true;
-  static constexpr uint8_t is_bilinear = IsNothing;
-
-  explicit constexpr FeExpressionPolynomial(
-      const std::function<double(const Eigen::Vector<double, Dim>&)>& func)
-      : m_func(func) {};
-  FeExpressionPolynomial(const FeExpressionPolynomial&) = delete;
-  FeExpressionPolynomial& operator=(const FeExpressionPolynomial&) = delete;
-  FeExpressionPolynomial(FeExpressionPolynomial&&) = delete;
-  FeExpressionPolynomial& operator=(FeExpressionPolynomial&&) = delete;
-
-  decltype(auto) evaluate(
-      const FeValues<Dim>& fe_values,
-      std::size_t i,
-      std::size_t j,
-      std::size_t q) const {
-    return m_func.evaluate(fe_values.getQuadraturePoint(q));
-  }
-
-  constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateQuadraturePts;
-  }
-
-  constexpr std::size_t computeOrder() const { return m_func.order(); }
-
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
-    return m_func;
-  }
-  decltype(auto) evaluatePolyCoef(const auto&) const {
-    return Eigen::Vector<double, 1>{1.0};
-  }
-  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
-    return true;
-  }
-
- protected:
-  const Polynomial m_func;
-};
-
-//////////////////////////////////////////////////////////////////////////////
-
 template <std::size_t Dim, typename E1, typename E2>
 class FeExpressionInner
     : public FeExpressionBase<Dim, FeExpressionInner<Dim, E1, E2>> {
@@ -824,21 +975,43 @@ class FeExpressionInner
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
 
-  using FeSpaceType = typename E2::FeSpaceType;
+  static_assert(
+      std::is_same_v<typename E1::FeSpaceType, void> ||
+      std::is_same_v<typename E2::FeSpaceType, void> ||
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);
+  using FeSpaceType = std::conditional_t<
+      std::is_same_v<typename E1::FeSpaceType, void>,
+      typename E2::FeSpaceType,
+      typename E1::FeSpaceType>;
+  constexpr const auto& feSpace() const {
+    if constexpr (std::is_same_v<FeSpaceType, void>) {
+      return nullptr;
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {
+      return m_v.feSpace();
+    } else {
+      return m_u.feSpace();
+    }
+  }
+
   using PolynomialType = std::decay_t<decltype(FeSpaceType{0}.getBasis()[0])>;
 
   FeExpressionInner(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  // TODO: handle case where different
-  constexpr const auto& feSpace() const { return m_v.feSpace(); }
-
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return m_u.evaluate(fe_values, i, j, q)
-        .dot(m_v.evaluate(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q)
+          .dot(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -912,19 +1085,41 @@ class FeExpressionProduct
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
 
-  using FeSpaceType = typename E2::FeSpaceType;
-
   FeExpressionProduct(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  // TODO: handle case where different
-  constexpr const auto& feSpace() const { return m_v.feSpace(); }
+  static_assert(
+      std::is_same_v<typename E1::FeSpaceType, void> ||
+      std::is_same_v<typename E2::FeSpaceType, void> ||
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);
+  using FeSpaceType = std::conditional_t<
+      std::is_same_v<typename E1::FeSpaceType, void>,
+      typename E2::FeSpaceType,
+      typename E1::FeSpaceType>;
+  constexpr const auto& feSpace() const {
+    if constexpr (std::is_same_v<FeSpaceType, void>) {
+      return nullptr;
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {
+      return m_v.feSpace();
+    } else {
+      return m_u.feSpace();
+    }
+  }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return m_u.evaluate(fe_values, i, j, q) * m_v.evaluate(fe_values, i, j, q);
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -981,19 +1176,45 @@ class FeExpressionSum
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
 
-  using FeSpaceType = typename E2::FeSpaceType;
-
   FeExpressionSum(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  // TODO: handle case where different
-  constexpr const auto& feSpace() const { return m_v.feSpace(); }
+  static_assert(
+      std::is_same_v<typename E1::FeSpaceType, void> ||
+      std::is_same_v<typename E2::FeSpaceType, void> ||
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);
+  using FeSpaceType = std::conditional_t<
+      std::is_same_v<typename E1::FeSpaceType, void>,
+      typename E2::FeSpaceType,
+      typename E1::FeSpaceType>;
+  constexpr const auto& feSpace() const {
+    if constexpr (std::is_same_v<FeSpaceType, void>) {
+      return nullptr;
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {
+      return m_v.feSpace();
+    } else {
+      return m_u.feSpace();
+    }
+  }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return m_u.evaluate(fe_values, i, j, q) + m_v.evaluate(fe_values, i, j, q);
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else if constexpr (std::is_same_v<TypeEvalU, void>) {
+      return m_v.template evaluate<I, J>(fe_values, i, j, q);
+    } else if constexpr (std::is_same_v<TypeEvalV, void>) {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) +
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -1042,19 +1263,45 @@ class FeExpressionDifference
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;
 
-  using FeSpaceType = typename E2::FeSpaceType;
-
   FeExpressionDifference(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  // TODO: handle case where different
-  constexpr const auto& feSpace() const { return m_v.feSpace(); }
+  static_assert(
+      std::is_same_v<typename E1::FeSpaceType, void> ||
+      std::is_same_v<typename E2::FeSpaceType, void> ||
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);
+  using FeSpaceType = std::conditional_t<
+      std::is_same_v<typename E1::FeSpaceType, void>,
+      typename E2::FeSpaceType,
+      typename E1::FeSpaceType>;
+  constexpr const auto& feSpace() const {
+    if constexpr (std::is_same_v<FeSpaceType, void>) {
+      return nullptr;
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {
+      return m_v.feSpace();
+    } else {
+      return m_u.feSpace();
+    }
+  }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    return m_u.evaluate(fe_values, i, j, q) - m_v.evaluate(fe_values, i, j, q);
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else if constexpr (std::is_same_v<TypeEvalU, void>) {
+      return -m_v.template evaluate<I, J>(fe_values, i, j, q);
+    } else if constexpr (std::is_same_v<TypeEvalV, void>) {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) -
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {

@@ -95,7 +95,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     Profiler::start("simplexification");
     geometry::Simplexify<dim> simplexification(cell, need_bnd);
     Profiler::stop("simplexification");
-    std::cout << "nsimplex:" <<  simplexification.getSimplexesList().cols() << std::endl;
+    std::cout << "nsimplex:" << simplexification.getSimplexesList().cols()
+              << std::endl;
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
@@ -165,6 +166,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         this->m_fe_expression);
     // apply quadrature rule for each pair basis function (i, j)
     for (uint32_t q = 0; q < n_q_nodes_simplex; ++q) {
+      const double Jdx = this->m_fe_values.weights()[q];
       for (uint32_t i = 0; i < n_dof_loc; ++i) {
         // TODO: it is worth it to make further local copies
         // of data used in the expression to increase cache locality
@@ -174,11 +176,24 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             uint32_t expr_id = 0;
             // TODO: evaluate if the std::apply is better as the most inner
             // loop (like now) or in the most outer loop
+            constexpr auto fe_dim = FeType::fe_space_dim;
+            constexpr auto fe_dim2 = fe_dim * fe_dim;
+
             std::apply(
-                [this, &expr_id, i, j, q](auto&&... exprs) {
-                  ((this->m_integrals(i, j, expr_id++) +=
-                    exprs->evaluate(this->m_fe_values, i, j, q) *
-                    this->m_fe_values.weights()[q]),
+                [this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&&... exprs) {
+                  (([this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&& expr) {
+                     [this, expr_id, i, j, q, Jdx, expr,
+                      n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
+                       ((this->m_integrals(
+                             i + n_dof_loc * (d % fe_dim),
+                             j + n_dof_loc * (d / fe_dim), expr_id) +=
+                         expr->template evaluate<d % fe_dim, d / fe_dim>(
+                             this->m_fe_values, i, j, q) *
+                         Jdx),
+                        ...);
+                     }(std::make_index_sequence<fe_dim2>{});
+                     expr_id++;
+                   }(exprs)),
                    ...);
                 },
                 bilinear_fe_expression);

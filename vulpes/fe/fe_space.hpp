@@ -76,6 +76,7 @@ template <
 class FeSpaceBase {
  public:
   static constexpr std::size_t dim = Dim;
+  static constexpr std::size_t fe_space_dim = 1;
   using real_t = FloatType;
   using FeSpaceType = FeSpace;
 

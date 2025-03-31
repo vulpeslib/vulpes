@@ -1,0 +1,98 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#include <chrono>
+#include <iostream>
+
+#include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_gauss.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/linear_solver.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
+#include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/quadrature/qlibrary.hpp"
+#include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
+#include "vulpes/utils/profiler.hpp"
+
+namespace internal {
+// in Matlab monomials are ordered in tensor order
+// instead we order them by exponent sum
+// here we compute the permutation matrix of this correspondence
+Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
+  const auto ndof = (order + 1) * (order + 2) / 2;
+  std::size_t idx = 0;
+  Eigen::VectorXi p(ndof);
+  for (int i = 0; i < order + 1; ++i) {
+    for (int j = 0; j < order + 1; ++j) {
+      if (i + j > order) {
+        continue;
+      }
+      p(idx++) = vulpes::monomial::getLinearIndex<2, int32_t>({i, j});
+    }
+  }
+  Eigen::PermutationMatrix<-1, -1> P;
+  P.indices() = p;
+  return P;
+}
+}  // namespace internal
+
+int main(int argc, char* argv[]) {
+  using namespace vulpes;
+  using real_t = double;
+  using index_t = int32_t;
+  constexpr std::size_t Dim = 2;
+  mpi::MpiHandle::init(&argc, &argv);
+  //
+  const std::string path = "/workspaces/vulpes/test/data/";
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+
+  const index_t order = 2;
+  const auto P = internal::computePermutationMatrix(order);
+
+  using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
+  FeSpace fe_space(order);
+  fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
+  fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
+  auto wf_stiff = fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                  fe::trsymgrad(u) * fe::trsymgrad(v);
+
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+      mesh, dof_handler, std::tuple(&wf_stiff));
+
+  return 0;
+}
