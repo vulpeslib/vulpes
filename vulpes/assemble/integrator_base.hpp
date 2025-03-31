@@ -96,7 +96,10 @@ class WeakFormIntegratorBase {
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
-    m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr_bilinear);
+    const uint32_t nblocks = std::get<0>(fe_expression)->k_index_end -
+                             std::get<0>(fe_expression)->k_index_begin;
+    m_integrals.resize(
+        n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
     m_rhs.resize(n_dof_loc, s_n_expr_linear);
     m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr_bilinear);
     m_face_rhs.resize(n_dof_loc, s_n_face_expr_linear);
