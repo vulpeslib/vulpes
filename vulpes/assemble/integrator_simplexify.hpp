@@ -97,8 +97,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     Profiler::start("simplexification");
     geometry::Simplexify<dim> simplexification(cell, need_bnd);
     Profiler::stop("simplexification");
-    std::cout << "nsimplex:" << simplexification.getSimplexesList().cols()
-              << std::endl;
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals

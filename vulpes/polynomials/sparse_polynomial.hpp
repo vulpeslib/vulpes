@@ -63,6 +63,7 @@ class SparsePolynomial
   inline static constexpr std::size_t dim = Dim;
 
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
+  using ScalarType = CoefType;
 
   SparsePolynomial() = default;
 

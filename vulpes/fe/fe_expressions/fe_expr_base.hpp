@@ -132,12 +132,12 @@ static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:
-  static constexpr bool is_leaf = false;
-  static constexpr uint8_t is_bilinear = IsNothing;
-  using FeSpaceType = void;
-  static constexpr std::size_t k_index_begin = -1;
-  static constexpr std::size_t k_index_end = 0;
+  inline static constexpr bool is_leaf = false;
+  inline static constexpr uint8_t is_bilinear = IsNothing;
+  inline static constexpr std::size_t k_index_begin = -1;
+  inline static constexpr std::size_t k_index_end = 0;
 
+  using FeSpaceType = void;
   constexpr const auto& feSpace() const { return self().feSpace(); }
 
   decltype(auto) evaluate(

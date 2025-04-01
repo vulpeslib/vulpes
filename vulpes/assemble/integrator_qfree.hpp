@@ -127,20 +127,17 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // the actual integration.
     vutils::for_each_idxed(
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
-          constexpr Eigen::Index NumPolyComps =
-              std::decay_t<decltype(expr->evaluatePoly(
-                  this->m_fe_values, 0, 0))>::ColsAtCompileTime;
-
           datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
           std::size_t poly_idx = 0;
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              const Eigen::Vector<PolyType, NumPolyComps> poly_comps =
+              // TODO: clean the zero slices
+              const Eigen::Matrix<PolyType, 1, -1> poly_comps =
                   expr->evaluatePoly(this->m_fe_values, i, j)
                       .unaryExpr([](const auto& p) {
                         return p.template to<double>();
                       });
-              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+              for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
                 auto& row = poly_table_tmp.getRow(poly_idx);
                 for (const auto& monomial : poly_comps[k].data()) {
                   row.push_back(monomial);
@@ -160,7 +157,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         [this, n_dof_loc](const auto& expr, std::size_t idx) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0))>;
-          constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
 
           using MonoTypeCurr = std::conditional_t<
@@ -171,12 +167,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
               using ExprPolyType = std::conditional_t<
                   expr_poly_dim == dim, PolyType, PolyTypeLifted>;
-              const Eigen::Vector<ExprPolyType, NumPolyComps> poly_comps =
+              const Eigen::Matrix<ExprPolyType, 1, -1> poly_comps =
                   expr->evaluatePoly(this->m_fe_values, i, j)
                       .unaryExpr([](const auto& p) {
                         return p.template to<double>();
                       });
-              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+              for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
                 auto& row = poly_table_tmp.getRow(poly_idx);
                 for (const auto& monomial : poly_comps[k].data()) {
                   row.push_back(monomial);
@@ -196,6 +192,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
     gatherMonomials();
+    std::cout << "GATHER DONE" << std::endl;
   }
 
   /**
@@ -399,14 +396,16 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data](
                                    const auto& expr, Eigen::Index expr_id) {
-          using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
-              this->m_fe_values, 0, 0))>;
-          constexpr Eigen::Index NumPolyComps = PolyMatType::ColsAtCompileTime;
           const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
+          assert(
+              coef.size() ==
+              expr->evaluatePoly(this->m_fe_values, 0, 0).size());
+          assert(coef.rows() == 1);
+          const auto ncoef = coef.size();
           index_t poly_idx = 0;
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+              for (Eigen::Index k = 0; k < ncoef; ++k) {
                 double integral = 0.0;
                 const auto& table = m_poly_table_flat[expr_id];
                 const auto begin = table[poly_idx].begin();
@@ -480,17 +479,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             const auto& expr, Eigen::Index expr_id) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0))>;
-          constexpr auto NumPolyComps = PolyMatType::ColsAtCompileTime;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
           auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
           if (!curr_integral.size()) {
             return;
           }
           const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
+          assert(
+              coef.size() ==
+              expr->evaluatePoly(this->m_fe_values, 0, 0).size());
+          assert(coef.rows() == 1);
+          const auto ncoef = coef.size();
           index_t poly_idx = 0;
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              for (Eigen::Index k = 0; k < NumPolyComps; ++k) {
+              for (Eigen::Index k = 0; k < ncoef; ++k) {
                 const double curr_coef = coef[k] * nanson;
                 double integral = 0.0;
                 // if we need the neigh mapping the poly is lifted in

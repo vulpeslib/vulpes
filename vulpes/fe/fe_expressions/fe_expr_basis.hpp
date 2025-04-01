@@ -63,6 +63,7 @@ class FeExpressionFunc
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
+    // TODO: in vectorial case return vector
     if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
         return fe_values.getShapeEval()(j, q);
@@ -81,15 +82,26 @@ class FeExpressionFunc
   constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   Eigen::Vector<PolynomialType, 1> evaluatePoly(
       const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+    // TODO: in vectorial case return vector
     if constexpr (IsTest) {
-      return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
+      } else {
+        return Eigen::Vector<PolynomialType, 1>{};
+      }
     } else {
-      return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
+      } else {
+        return Eigen::Vector<PolynomialType, 1>{};
+      }
     }
   }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluatePolyCoef(const auto&) const {
     return Eigen::Vector<double, 1>{1.0};
   }
@@ -150,13 +162,25 @@ class FeExpressionGradFunc
       std::size_t q) const {
     if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
-        return fe_values.getGradEval()(j, q);
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return fe_values.getGradEval()(j, q);
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DJ = J - IndexBegin;
+          return EigenVulpes::makeRowMat<DJ>(fe_values.getGradEval()(j, q));
+        }
       } else {
         return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
-        return fe_values.getGradEval()(i, q);
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return fe_values.getGradEval()(i, q);
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DI = I - IndexBegin;
+          return EigenVulpes::makeRowMat<DI>(fe_values.getGradEval()(i, q));
+        }
       } else {
         return void();
       }
@@ -170,24 +194,61 @@ class FeExpressionGradFunc
     return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
   }
 
-  Eigen::Vector<PolynomialType, Dim> evaluatePoly(
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluatePoly(
       const FeValues<Dim>&, std::size_t i, std::size_t j) const {
-    // WARNING, TODO
-    // we are not caching the gradient, however the polynomial expression
-    // evaluation should be cached in a dictionary, thus, this overhead
-    // should be seldomly encountered
+    // WARNING gradient is not cached, we expect to be done by the user
+    // TODO: in vectorial case return matrix
     if constexpr (IsTest) {
-      return feSpace().getBasis()[j].gradient();
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return feSpace().getBasis()[j].gradient();
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DJ = J - IndexBegin;
+          Eigen::Matrix<PolynomialType, Dim, Dim> result;
+          result.row(DJ) = feSpace().getBasis()[j].gradient();
+          return result;
+        }
+      } else {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        } else {
+          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+        }
+      }
     } else {
-      return feSpace().getBasis()[i].gradient();
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return feSpace().getBasis()[i].gradient();
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DI = I - IndexBegin;
+          Eigen::Matrix<PolynomialType, Dim, Dim> result;
+          result.row(DI) = feSpace().getBasis()[i].gradient();
+          return result;
+        }
+      } else {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        } else {
+          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+        }
+      }
     }
   }
 
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
     static_assert(CoefType::RowsAtCompileTime > 0);
     static_assert(CoefType::ColsAtCompileTime == 1);
-    return mapping.jacobianInv({});
+    if constexpr (k_index_end - k_index_begin == 1) {
+      return mapping.jacobianInv({});
+    } else {
+      return Eigen::Vector<double, Dim * Dim>{
+          mapping.jacobianInv({}).replicate(Dim, 1)};
+    }
   }
 
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
@@ -242,7 +303,7 @@ class FeExpressionSymGradFunc
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-        if constexpr (IsTest) {
+    if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
         static constexpr auto DJ = J - IndexBegin;
         return EigenVulpes::makeSymMat<DJ>(fe_values.getGradEval()(j, q));
@@ -266,10 +327,63 @@ class FeExpressionSymGradFunc
     return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
   }
 
-  Eigen::Vector<PolynomialType, Dim> evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {}
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+    // WARNING gradient is not cached, we expect to be done by the user
+    // TODO: in vectorial case return matrix
+    if constexpr (IsTest) {
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return feSpace().getBasis()[j].gradient();
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DJ = J - IndexBegin;
+          Eigen::Matrix<PolynomialType, Dim, Dim> result;
+          using real_t = PolynomialType::ScalarType;
+          const auto halfp = feSpace().getBasis()[j] * real_t(0.5);
+          result.row(DJ) = halfp.gradient();
+          result.col(DJ) = halfp.gradient();
+          return result;
+        }
+      } else {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        } else {
+          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+        }
+      }
+    } else {
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return feSpace().getBasis()[i].gradient();
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DI = I - IndexBegin;
+          Eigen::Matrix<PolynomialType, Dim, Dim> result;
+          using real_t = PolynomialType::ScalarType;
+          const auto halfp = feSpace().getBasis()[i] * real_t(0.5);
+          result.row(DI) = halfp.gradient();
+          result.col(DI) = halfp.gradient();
+          return result;
+        }
+      } else {
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        } else {
+          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+        }
+      }
+    }
+  }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {}
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+    using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
+    static_assert(CoefType::RowsAtCompileTime > 0);
+    static_assert(CoefType::ColsAtCompileTime == 1);
+    return mapping.jacobianInv({});
+  }
 
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
@@ -327,16 +441,16 @@ class FeExpressionTraceSymGradFunc : public FeExpressionBase<
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    static constexpr auto DI = I - IndexBegin;
-    static constexpr auto DJ = J - IndexBegin;
     if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
+        static constexpr auto DJ = J - IndexBegin;
         return fe_values.getGradEval()(j, q)[DJ];
       } else {
         return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
+        static constexpr auto DI = I - IndexBegin;
         return fe_values.getGradEval()(i, q)[DI];
       } else {
         return void();
@@ -351,10 +465,41 @@ class FeExpressionTraceSymGradFunc : public FeExpressionBase<
     return m_w.computeOrder() > 0 ? m_w.computeOrder() - 1 : 0;
   }
 
-  Eigen::Vector<PolynomialType, Dim> evaluatePoly(
-      const FeValues<Dim>&, std::size_t i, std::size_t j) const {}
+  template <std::size_t I = 0, std::size_t J = 0>
+  Eigen::Vector<PolynomialType, 1> evaluatePoly(
+      const FeValues<Dim>&, std::size_t i, std::size_t j) const {
+    if constexpr (IsTest) {
+      if constexpr (k_index_begin <= J && J < k_index_end) {
+        static constexpr auto DJ = J - IndexBegin;
+        return Eigen::Vector<PolynomialType, 1>{
+            feSpace().getBasis()[j].gradient()[DJ]};
+      } else {
+        return Eigen::Vector<PolynomialType, 1>{};
+      }
+    } else {
+      if constexpr (k_index_begin <= I && I < k_index_end) {
+        static constexpr auto DI = I - IndexBegin;
+        return Eigen::Vector<PolynomialType, 1>{
+            feSpace().getBasis()[i].gradient()[DI]};
+      } else {
+        return Eigen::Vector<PolynomialType, 1>{};
+      }
+    }
+  }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {}
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+    using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
+    static_assert(CoefType::RowsAtCompileTime > 0);
+    static_assert(CoefType::ColsAtCompileTime == 1);
+    if constexpr (IsTest) {
+      static constexpr auto DJ = J - IndexBegin;
+      return Eigen::Vector<double, 1>{mapping.jacobianInv({})[DJ]};
+    } else {
+      static constexpr auto DI = I - IndexBegin;
+      return Eigen::Vector<double, 1>{mapping.jacobianInv({})[DI]};
+    }
+  }
 
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;

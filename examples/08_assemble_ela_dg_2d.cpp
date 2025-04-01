@@ -92,13 +92,17 @@ int main() {
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, dof_handler, std::tuple(&wf_stiff));
+  assemble::WeakFormIntegratorQFree integrator_qfree(
+      mesh, dof_handler, std::tuple(&wf_stiff));
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
+
+  Profiler::start("integration");
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
-    const auto& I = integrator_simplexify.getIntegrals();
-    Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
-    std::cout << Aloc << std::endl;
+    integrator_qfree.integrate(cell_id);
   }
+  Profiler::stop("integration");
+  Profiler::print();
 
   return 0;
 }

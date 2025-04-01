@@ -95,7 +95,8 @@ class FeExpressionInner
       return void();
     } else {
       return m_u.template evaluate<I, J>(fe_values, i, j, q)
-          .cwiseProduct(m_v.template evaluate<I, J>(fe_values, i, j, q)).sum();
+          .cwiseProduct(m_v.template evaluate<I, J>(fe_values, i, j, q))
+          .sum();
     }
   }
 
@@ -115,20 +116,21 @@ class FeExpressionInner
       return Eigen::Matrix<PolynomialType, 1, Dim>{
           m_u.evaluatePoly(fe_values, i, j).transpose()};
     } else {
-      static_assert(TypeU::ColsAtCompileTime == 1);
-      static_assert(TypeV::ColsAtCompileTime == 1);
-      static_assert(TypeU::RowsAtCompileTime == Dim);
-      static_assert(TypeV::RowsAtCompileTime == Dim);
+      static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
+      static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
+      constexpr auto Rows = TypeU::RowsAtCompileTime;
+      constexpr auto Cols = TypeU::ColsAtCompileTime;
       // on different rows we have different spatial components
       // on different cols we have different sum components of the final result
       // e.g. if we have u * v + inner(grad(u), grad(v))
       // the u * v and inner(grad(u), grad(v)) have different transformation
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
-      return Eigen::Matrix<PolynomialType, 1, Dim>{
-          (m_u.evaluatePoly(fe_values, i, j).array() *
-           m_v.evaluatePoly(fe_values, i, j).array())
-              .transpose()};
+      Eigen::Matrix<PolynomialType, Rows, Cols> tmp =
+          m_u.evaluatePoly(fe_values, i, j)
+              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j));
+      using ResultType = Eigen::Matrix<PolynomialType, 1, Rows * Cols>;
+      return ResultType{Eigen::Map<ResultType>(tmp.data())};
     }
   }
 
