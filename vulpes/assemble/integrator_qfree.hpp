@@ -551,7 +551,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
  protected:
   // poly table for the volume expressions
-  std::array<FlatPolyType, s_n_face_expr> m_poly_table_flat;
+  std::array<FlatPolyType, s_n_expr> m_poly_table_flat;
   // poly table for the face expressions
   std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
   // poly table for the face expressions that must be lifted (need neigh map)
