@@ -67,18 +67,17 @@ Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
 }
 }  // namespace internal
 
-int main(int argc, char* argv[]) {
+int main() {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  mpi::MpiHandle::init(&argc, &argv);
   //
   const std::string path = "/workspaces/vulpes/test/data/";
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
-  const index_t order = 2;
+  const index_t order = 1;
   const auto P = internal::computePermutationMatrix(order);
 
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
@@ -93,6 +92,13 @@ int main(int argc, char* argv[]) {
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, dof_handler, std::tuple(&wf_stiff));
+  const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_simplexify.integrate(cell_id);
+    const auto& I = integrator_simplexify.getIntegrals();
+    Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+    std::cout << Aloc << std::endl;
+  }
 
   return 0;
 }

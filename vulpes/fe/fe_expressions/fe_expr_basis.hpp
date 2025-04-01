@@ -23,9 +23,8 @@
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
 
-
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
-
+#include "vulpes/utils/eigen.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -246,26 +245,14 @@ class FeExpressionSymGradFunc
         if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
         static constexpr auto DJ = J - IndexBegin;
-        static const Eigen::Vector<double, Dim> cj = []() {
-          Eigen::Vector<double, Dim> result =
-              Eigen::Vector<double, Dim>::Constant(Dim, 1. / std::sqrt(2));
-          result[DJ] = 1.0;
-          return result;
-        }();
-        return fe_values.getGradEval()(j, q).cwiseProduct(cj);
+        return EigenVulpes::makeSymMat<DJ>(fe_values.getGradEval()(j, q));
       } else {
         return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
         static constexpr auto DI = I - IndexBegin;
-        static const Eigen::Vector<double, Dim> ci = []() {
-          Eigen::Vector<double, Dim> result =
-              Eigen::Vector<double, Dim>::Constant(Dim, 1. / std::sqrt(2));
-          result[DI] = 1.0;
-          return result;
-        }();
-        return fe_values.getGradEval()(i, q).cwiseProduct(ci);
+        return EigenVulpes::makeSymMat<DI>(fe_values.getGradEval()(i, q));
       } else {
         return void();
       }

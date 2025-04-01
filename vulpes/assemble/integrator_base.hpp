@@ -85,6 +85,12 @@ class WeakFormIntegratorBase {
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
 
+  static inline constexpr uint32_t nblocks =
+      std::remove_pointer_t<
+          std::tuple_element_t<0, FeExpressionTuple>>::k_index_end -
+      std::remove_pointer_t<
+          std::tuple_element_t<0, FeExpressionTuple>>::k_index_begin;
+
   WeakFormIntegratorBase(
       const MeshType& mesh,
       const dofs::DofHandler<MeshType>& dof_handler,
@@ -96,8 +102,6 @@ class WeakFormIntegratorBase {
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
-    const uint32_t nblocks = std::get<0>(fe_expression)->k_index_end -
-                             std::get<0>(fe_expression)->k_index_begin;
     m_integrals.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
     m_rhs.resize(n_dof_loc, s_n_expr_linear);

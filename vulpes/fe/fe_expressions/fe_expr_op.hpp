@@ -47,6 +47,7 @@ namespace fe {
   static_assert(!std::is_same_v<FeSpaceType, void>);                           \
   constexpr const auto& feSpace() const {                                      \
     if constexpr (std::is_same_v<FeSpaceType, void>) {                         \
+      /* this is always false, see static assert */                            \
       return nullptr;                                                          \
     } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {     \
       return m_v.feSpace();                                                    \
@@ -94,7 +95,7 @@ class FeExpressionInner
       return void();
     } else {
       return m_u.template evaluate<I, J>(fe_values, i, j, q)
-          .dot(m_v.template evaluate<I, J>(fe_values, i, j, q));
+          .cwiseProduct(m_v.template evaluate<I, J>(fe_values, i, j, q)).sum();
     }
   }
 

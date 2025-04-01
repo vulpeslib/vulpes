@@ -64,6 +64,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       WeakFormIntegratorBaseType::s_n_face_expr_bilinear;
   static inline constexpr index_t s_n_face_expr_linear =
       WeakFormIntegratorBaseType::s_n_face_expr_linear;
+  static inline constexpr index_t s_n_blocks =
+      WeakFormIntegratorBaseType::nblocks;
   using FeType = WeakFormIntegratorBaseType::FeType;
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
@@ -176,22 +178,20 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             uint32_t expr_id = 0;
             // TODO: evaluate if the std::apply is better as the most inner
             // loop (like now) or in the most outer loop
-            constexpr auto fe_dim = FeType::fe_space_dim;
-            constexpr auto fe_dim2 = fe_dim * fe_dim;
-
             std::apply(
                 [this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&&... exprs) {
                   (([this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&& expr) {
                      [this, expr_id, i, j, q, Jdx, expr,
                       n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
                        ((this->m_integrals(
-                             i + n_dof_loc * (d % fe_dim),
-                             j + n_dof_loc * (d / fe_dim), expr_id) +=
-                         expr->template evaluate<d % fe_dim, d / fe_dim>(
+                             i + n_dof_loc * (d % s_n_blocks),
+                             j + n_dof_loc * (d / s_n_blocks), expr_id) +=
+                         expr->template evaluate<
+                             d % s_n_blocks, d / s_n_blocks>(
                              this->m_fe_values, i, j, q) *
                          Jdx),
                         ...);
-                     }(std::make_index_sequence<fe_dim2>{});
+                     }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
                      expr_id++;
                    }(exprs)),
                    ...);
