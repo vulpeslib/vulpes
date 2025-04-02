@@ -54,10 +54,16 @@ class FeExpressionFaceNormal
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
     return;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const { return m_normal; }
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+    return m_normal;
+  }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
     m_normal = fe_values.getFaceNormal();
@@ -104,10 +110,14 @@ class FeExpressionConstant
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
     return;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const {
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
@@ -147,10 +157,14 @@ class FeExpressionCellConstant
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
     return;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const {
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(
@@ -199,10 +213,14 @@ class FeExpressionCellConstantNeedNeigh
   constexpr std::size_t computeOrder() const { return 0; }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>&, std::size_t, std::size_t) const {
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
     return;
   }
-  decltype(auto) evaluatePolyCoef(const auto&) const {
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(
@@ -250,10 +268,15 @@ class FeExpressionSkipper
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t,
+      std::size_t) const {
     return m_expr.evaluatePoly(fe_values, i, j);
   }
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t, std::size_t) const {
     return m_expr.evaluatePolyCoef(mapping);
   }
   constexpr bool precompute(

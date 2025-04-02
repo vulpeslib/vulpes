@@ -148,8 +148,12 @@ class FeExpressionBase {
     return self().evaluate(fe_values, i, j, q);
   }
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    return self().evaluatePoly(fe_values, i, j);
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    return self().evaluatePoly(fe_values, i, j, bi, bj);
   }
   decltype(auto) evaluatePolyCoef(const auto& mapping) const {
     return self().evaluatePolyCoef(mapping);
@@ -199,12 +203,18 @@ class FeExpressionUnaryMinus
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    return m_expr.evaluatePoly(fe_values, i, j);
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_expr.evaluatePoly(fe_values, i, j, bi, bj);
   }
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    using MatType = std::decay_t<decltype(m_expr.evaluatePolyCoef(mapping))>;
-    return MatType{-m_expr.evaluatePolyCoef(mapping)};
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    using MatType =
+        std::decay_t<decltype(m_expr.evaluatePolyCoef(mapping, bi, bj))>;
+    return MatType{-m_expr.evaluatePolyCoef(mapping, bi, bj)};
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {

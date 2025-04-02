@@ -100,6 +100,19 @@ int main() {
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
+
+    const auto& I = integrator_simplexify.getIntegrals();
+    const auto& Iq = integrator_qfree.getIntegrals();
+
+    {
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+      std::cout << Aloc << std::endl;
+    }
+    {
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&Iq(0, 0, 0), ndof, ndof);
+      std::cout << Aloc << std::endl;
+    }
+    std::cout << "------" << std::endl;
   }
   Profiler::stop("integration");
   Profiler::print();

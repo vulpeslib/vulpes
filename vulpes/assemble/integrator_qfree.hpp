@@ -81,6 +81,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   using MonoTypeLifted = PolyTypeLifted::MonomialType;
   using index_t = typename MeshType::index_t;
 
+  static inline constexpr index_t s_n_blocks =
+      WeakFormIntegratorBaseType::nblocks;
+
   // uncompressed gathered polynomial
   using GatheredPolynomial = std::vector<GatheredMonomial<dim>>;
   // gathered coefficient for a compressed gathered polynomial
@@ -129,20 +132,24 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
           datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
           std::size_t poly_idx = 0;
-          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              // TODO: clean the zero slices
-              const Eigen::Matrix<PolyType, 1, -1> poly_comps =
-                  expr->evaluatePoly(this->m_fe_values, i, j)
-                      .unaryExpr([](const auto& p) {
-                        return p.template to<double>();
-                      });
-              for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
-                auto& row = poly_table_tmp.getRow(poly_idx);
-                for (const auto& monomial : poly_comps[k].data()) {
-                  row.push_back(monomial);
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                  // TODO: clean the zero slices
+                  const Eigen::Matrix<PolyType, 1, -1> poly_comps =
+                      expr->evaluatePoly(this->m_fe_values, i, j, bi, bj)
+                          .unaryExpr([](const auto& p) {
+                            return p.template to<double>();
+                          });
+                  for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
+                    auto& row = poly_table_tmp.getRow(poly_idx);
+                    for (const auto& monomial : poly_comps[k].data()) {
+                      row.push_back(monomial);
+                    }
+                    poly_idx++;
+                  }
                 }
-                poly_idx++;
               }
             }
           }
@@ -156,28 +163,32 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         fe_expression_face,
         [this, n_dof_loc](const auto& expr, std::size_t idx) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
-              this->m_fe_values, 0, 0))>;
+              this->m_fe_values, 0, 0, 0, 0))>;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
 
           using MonoTypeCurr = std::conditional_t<
               expr_poly_dim == dim, MonoType, MonoTypeLifted>;
           datastructure::CrsMapUncompressed<MonoTypeCurr> poly_table_tmp;
           std::size_t poly_idx = 0;
-          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              using ExprPolyType = std::conditional_t<
-                  expr_poly_dim == dim, PolyType, PolyTypeLifted>;
-              const Eigen::Matrix<ExprPolyType, 1, -1> poly_comps =
-                  expr->evaluatePoly(this->m_fe_values, i, j)
-                      .unaryExpr([](const auto& p) {
-                        return p.template to<double>();
-                      });
-              for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
-                auto& row = poly_table_tmp.getRow(poly_idx);
-                for (const auto& monomial : poly_comps[k].data()) {
-                  row.push_back(monomial);
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                  using ExprPolyType = std::conditional_t<
+                      expr_poly_dim == dim, PolyType, PolyTypeLifted>;
+                  const Eigen::Matrix<ExprPolyType, 1, -1> poly_comps =
+                      expr->evaluatePoly(this->m_fe_values, i, j, bi, bj)
+                          .unaryExpr([](const auto& p) {
+                            return p.template to<double>();
+                          });
+                  for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
+                    auto& row = poly_table_tmp.getRow(poly_idx);
+                    for (const auto& monomial : poly_comps[k].data()) {
+                      row.push_back(monomial);
+                    }
+                    poly_idx++;
+                  }
                 }
-                poly_idx++;
               }
             }
           }
@@ -396,26 +407,33 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data](
                                    const auto& expr, Eigen::Index expr_id) {
-          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
-          assert(
-              coef.size() ==
-              expr->evaluatePoly(this->m_fe_values, 0, 0).size());
-          assert(coef.rows() == 1);
-          const auto ncoef = coef.size();
           index_t poly_idx = 0;
-          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              for (Eigen::Index k = 0; k < ncoef; ++k) {
-                double integral = 0.0;
-                const auto& table = m_poly_table_flat[expr_id];
-                const auto begin = table[poly_idx].begin();
-                const auto end = table[poly_idx].end();
-                for (auto it = begin; it < end; ++it) {
-                  integral += it->coef * aints_data[it->integr_id];
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              const auto coef =
+                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+#ifndef NDEBUG
+              const auto poly = expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
+              assert(coef.size() == poly.size());
+#endif
+              assert(coef.rows() == 1);
+              const auto ncoef = coef.size();
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                  for (Eigen::Index k = 0; k < ncoef; ++k) {
+                    double integral = 0.0;
+                    const auto& table = m_poly_table_flat[expr_id];
+                    const auto begin = table[poly_idx].begin();
+                    const auto end = table[poly_idx].end();
+                    for (auto it = begin; it < end; ++it) {
+                      integral += it->coef * aints_data[it->integr_id];
+                    }
+                    this->m_integrals(
+                        i + bi * n_dof_loc, j + bj * n_dof_loc, expr_id) +=
+                        jac_det * coef[k] * integral;
+                    poly_idx++;
+                  }
                 }
-                this->m_integrals(i, j, expr_id) +=
-                    jac_det * coef[k] * integral;
-                poly_idx++;
               }
             }
           }
@@ -478,47 +496,54 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         [this, n_dof_loc, nanson, eints_data](
             const auto& expr, Eigen::Index expr_id) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
-              this->m_fe_values, 0, 0))>;
+              this->m_fe_values, 0, 0, 0, 0))>;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
           auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
           if (!curr_integral.size()) {
             return;
           }
-          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping));
-          assert(
-              coef.size() ==
-              expr->evaluatePoly(this->m_fe_values, 0, 0).size());
-          assert(coef.rows() == 1);
-          const auto ncoef = coef.size();
           index_t poly_idx = 0;
-          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-              for (Eigen::Index k = 0; k < ncoef; ++k) {
-                const double curr_coef = coef[k] * nanson;
-                double integral = 0.0;
-                // if we need the neigh mapping the poly is lifted in
-                // higher dimension and we need to provide the mapping
-                if constexpr (expr_poly_dim == dim) {
-                  const auto& table = m_poly_table_face_flat[expr_id];
-                  const auto begin = table[poly_idx].begin();
-                  const auto end = table[poly_idx].end();
-                  for (auto it = begin; it < end; ++it) {
-                    integral += it->coef * eints_data[it->integr_id];
-                  }
-                } else {
-                  // evaluate + integrate all monomials
-                  const auto& table =
-                      m_poly_table_face_lifted_gathered[expr_id];
-                  const auto begin = table[poly_idx].begin();
-                  const auto end = table[poly_idx].end();
-                  for (auto it = begin; it < end; ++it) {
-                    integral += m_gather_coef[it->gather_id] *
-                                m_eval_table_ext[it->evalut_id] *
-                                eints_data[it->integr_id];
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              const auto coef =
+                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+#ifndef NDEBUG
+              const auto poly = expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
+              assert(coef.size() == poly.size());
+#endif
+              assert(coef.rows() == 1);
+              const auto ncoef = coef.size();
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                  for (Eigen::Index k = 0; k < ncoef; ++k) {
+                    const double curr_coef = coef[k] * nanson;
+                    double integral = 0.0;
+                    // if we need the neigh mapping the poly is lifted in
+                    // higher dimension and we need to provide the mapping
+                    if constexpr (expr_poly_dim == dim) {
+                      const auto& table = m_poly_table_face_flat[expr_id];
+                      const auto begin = table[poly_idx].begin();
+                      const auto end = table[poly_idx].end();
+                      for (auto it = begin; it < end; ++it) {
+                        integral += it->coef * eints_data[it->integr_id];
+                      }
+                    } else {
+                      // evaluate + integrate all monomials
+                      const auto& table =
+                          m_poly_table_face_lifted_gathered[expr_id];
+                      const auto begin = table[poly_idx].begin();
+                      const auto end = table[poly_idx].end();
+                      for (auto it = begin; it < end; ++it) {
+                        integral += m_gather_coef[it->gather_id] *
+                                    m_eval_table_ext[it->evalut_id] *
+                                    eints_data[it->integr_id];
+                      }
+                    }
+                    curr_integral(i + bi * n_dof_loc, j + bj * n_dof_loc) +=
+                        curr_coef * integral;
+                    poly_idx++;
                   }
                 }
-                curr_integral(i, j) += curr_coef * integral;
-                poly_idx++;
               }
             }
           }

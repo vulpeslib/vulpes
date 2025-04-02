@@ -105,16 +105,22 @@ class FeExpressionInner
   }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
     // TODO: implement general case with different number of cols
-    using TypeU = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
-    using TypeV = std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j))>;
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_v.evaluatePoly(fe_values, i, j).transpose()};
+          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
     } else if constexpr (std::is_same_v<void, TypeV>) {
       return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_u.evaluatePoly(fe_values, i, j).transpose()};
+          m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
     } else {
       static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
       static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
@@ -127,17 +133,20 @@ class FeExpressionInner
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
       Eigen::Matrix<PolynomialType, Rows, Cols> tmp =
-          m_u.evaluatePoly(fe_values, i, j)
-              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j));
+          m_u.evaluatePoly(fe_values, i, j, bi, bj)
+              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj));
       using ResultType = Eigen::Matrix<PolynomialType, 1, Rows * Cols>;
       return ResultType{Eigen::Map<ResultType>(tmp.data())};
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return Eigen::Matrix<double, 1, Dim>{
-        (m_u.evaluatePolyCoef(mapping).array() *
-         m_v.evaluatePolyCoef(mapping).array())
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    constexpr auto N = std::decay_t<decltype(m_u.evaluatePolyCoef(
+        mapping, bi, bj))>::RowsAtCompileTime;
+    return Eigen::Matrix<double, 1, N>{
+        (m_u.evaluatePolyCoef(mapping, bi, bj).array() *
+         m_v.evaluatePolyCoef(mapping, bi, bj).array())
             .transpose()};
   }
 };
@@ -182,22 +191,31 @@ class FeExpressionProduct
   }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
-    using TypeU = std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j))>;
-    using TypeV = std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j))>;
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      return m_v.evaluatePoly(fe_values, i, j);
+      return m_v.evaluatePoly(fe_values, i, j, bi, bj);
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      return m_u.evaluatePoly(fe_values, i, j);
+      return m_u.evaluatePoly(fe_values, i, j, bi, bj);
     } else {
       return internal::cartesian_hcat(
-          m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j));
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
     return internal::cartesian_hcat(
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
   }
 };
 
@@ -245,14 +263,21 @@ class FeExpressionSum
   }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePoly(fe_values, i, j), m_v.evaluatePoly(fe_values, i, j));
+        m_u.evaluatePoly(fe_values, i, j, bi, bj),
+        m_v.evaluatePoly(fe_values, i, j, bi, bj));
   }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
   }
 };
 
@@ -300,14 +325,21 @@ class FeExpressionDifference
   }
 
   decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values, std::size_t i, std::size_t j) const {
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePoly(fe_values, i, j), -m_v.evaluatePoly(fe_values, i, j));
+        m_u.evaluatePoly(fe_values, i, j, bi, bj),
+        -m_v.evaluatePoly(fe_values, i, j, bi, bj));
   }
 
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping), m_v.evaluatePolyCoef(mapping));
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
   }
 };
 
