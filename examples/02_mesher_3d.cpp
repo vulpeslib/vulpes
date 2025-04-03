@@ -22,8 +22,8 @@
 
 #include <vector>
 
-#include <vulpes/geometry/mesher.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
+#include <vulpes/geometry/mesher.hpp>
 
 int main() {
   using namespace vulpes::geometry;
@@ -36,7 +36,15 @@ int main() {
   const Mesh3D<double, int32_t> mesh =
       polymesher::mesh(distanceFunction, 200, fixed_pts);
 
+  MeshDataAttachement<double, int32_t> data;
+  for (const auto& pt : mesh.getVertexes()) {
+    data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
+  }
+  for (int i = 0; i < mesh.numCells(); ++i) {
+    data.cell_data["id"].push_back(i % 4);
+  }
   MeshExporter exporter(mesh);
+  exporter.setData(data);
   exporter.save("voro3d.vtu");
   return 0;
 }
