@@ -40,6 +40,7 @@
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/random/additive_recurrence.hpp"
 #include "vulpes/utils/vmath.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -155,8 +156,14 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
                       vtx1.cwiseAbs2().sum() + vtx2.cwiseAbs2().sum();
                   if (dist_sqrd / magn_sqrd < same_vertex_distance_tol) {
                     collision_found = true;
-                    vertices_idxs.getRow(id).push_back(
-                        vertices_idxs.getRow(neigh)[vidn]);
+                    const auto new_vtx_id = vertices_idxs.getRow(neigh)[vidn];
+                    // workaround voro bug
+                    auto& row = vertices_idxs.getRow(id);
+                    if ((row.size() == 0) ||
+                        (new_vtx_id != row[row.size() - 1])) {
+                      row.push_back(new_vtx_id);
+                    }
+
                     break;
                   }
                 }
