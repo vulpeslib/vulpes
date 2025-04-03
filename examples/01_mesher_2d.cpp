@@ -22,6 +22,7 @@
 
 #include <vector>
 
+#include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
 int main() {
@@ -37,6 +38,7 @@ int main() {
 
   const Mesh2D<double, int32_t> mesh =
       polymesher::mesh(distanceFunction, 100, fixed_pts);
-  mesh.outputVTU("voro2d.vtu");
+  MeshExporter exporter(mesh);
+  exporter.save("voro2d.vtu");
   return 0;
 }

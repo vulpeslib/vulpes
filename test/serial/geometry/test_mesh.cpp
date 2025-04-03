@@ -32,6 +32,7 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -44,7 +45,8 @@ TEST(GeometryTest, Mesh2D_OutputVTK) {
       {0, 2}, {0, 5}, {3, 0}, {3, 7},  {6, 2},
       {6, 5}, {9, 0}, {9, 7}, {12, 2}, {12, 5}};
   const Mesh2D<double, int32_t> mesh(vertices, cell_vertices);
-  mesh.outputVTU("test.vtk");
+  MeshExporter exporter(mesh);
+  exporter.save("test.vtu");
 }
 
 TEST(GeometryTest, Mesh2D_Serialize) {

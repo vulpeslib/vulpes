@@ -125,8 +125,6 @@ class Mesh2D : public MeshBase<
     }
   }
 
-  vtkSmartPointer<vtkUnstructuredGrid> buildVtkMesh() const;
-
  protected:
   void buildMesh() {
     buildFacetToCellAndCellToFacetAndFacetToVertex();
@@ -136,34 +134,6 @@ class Mesh2D : public MeshBase<
   // necessitates m_cell_to_vtx
   void buildFacetToCellAndCellToFacetAndFacetToVertex();
 };
-
-template <typename FloatType, typename IndexType>
-vtkSmartPointer<vtkUnstructuredGrid>
-Mesh2D<FloatType, IndexType>::buildVtkMesh() const {
-  vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid =
-      vtkSmartPointer<vtkUnstructuredGrid>::New();
-
-  // set vertices
-  vtkNew<vtkPoints> points;
-  for (const auto& point : this->m_vertexes) {
-    points->InsertNextPoint(point[0], point[1], 0.0);
-  }
-  vtk_unstructured_grid->SetPoints(points);
-
-  // set cells
-  vtkNew<vtkCellArray> cells;
-  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
-    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
-    vtkNew<vtkPolygon> vtk_cell;
-    vtk_cell->GetPointIds()->SetNumberOfIds(cell.size());
-    for (IndexType i = 0; i < cell.size(); ++i) {
-      vtk_cell->GetPointIds()->SetId(i, cell[i]);
-    }
-    cells->InsertNextCell(vtk_cell);
-  }
-  vtk_unstructured_grid->SetCells(VTK_POLYGON, cells);
-  return vtk_unstructured_grid;
-}
 
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::

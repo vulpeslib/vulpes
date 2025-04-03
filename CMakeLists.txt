@@ -112,6 +112,7 @@ find_package(
              CommonMath
              CommonMisc
              CommonTransforms
+             FiltersCore
              IOCore
              IOGeometry
              IOLegacy

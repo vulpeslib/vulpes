@@ -145,8 +145,6 @@ class Mesh3D : public MeshBase<
     }
   }
 
-  vtkSmartPointer<vtkUnstructuredGrid> buildVtkMesh() const;
-
  protected:
   // necessitates also m_cell_to_vtx
   void buildFacetToCellAndFacetToVertex(
@@ -259,45 +257,6 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
     }
   }
   m_edge_to_cell = edge_to_cell.template compress<IndexType>();
-}
-
-template <typename FloatType, typename IndexType>
-vtkSmartPointer<vtkUnstructuredGrid>
-Mesh3D<FloatType, IndexType>::buildVtkMesh() const {
-  vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid =
-      vtkSmartPointer<vtkUnstructuredGrid>::New();
-  // set points
-  vtkNew<vtkPoints> points;
-  for (const auto& vtx : this->m_vertexes) {
-    points->InsertNextPoint(vtx.data());
-  }
-  vtk_unstructured_grid->SetPoints(points);
-
-  // set cells
-  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
-    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
-    std::vector<vtkIdType> vtk_vtx_ids;
-    for (IndexType i = 0; i < cell.size(); ++i) {
-      vtk_vtx_ids.push_back(cell[i]);
-    }
-
-    vtkNew<vtkIdList> faces;
-    const IndexType n_faces = this->m_cell_to_facet[cell_id].size();
-
-    for (IndexType i = 0; i < n_faces; ++i) {
-      const IndexType face_id = this->m_cell_to_facet[cell_id][i];
-      const IndexType face_size = this->m_facet_to_vtx[face_id].size();
-      faces->InsertNextId(face_size);
-
-      for (IndexType j = 0; j < face_size; ++j) {
-        faces->InsertNextId(this->m_facet_to_vtx[face_id][j]);
-      }
-    }
-    vtk_unstructured_grid->InsertNextCell(
-        VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
-        faces->GetPointer(0));
-  }
-  return vtk_unstructured_grid;
 }
 
 namespace mesh3d {

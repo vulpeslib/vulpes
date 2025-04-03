@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <vulpes/geometry/mesher.hpp>
+#include <vulpes/geometry/mesh_exporter.hpp>
 
 int main() {
   using namespace vulpes::geometry;
@@ -34,6 +35,8 @@ int main() {
   const std::vector<Point<double, 3>> fixed_pts = {};
   const Mesh3D<double, int32_t> mesh =
       polymesher::mesh(distanceFunction, 200, fixed_pts);
-  mesh.outputVTU("voro3d.vtu");
+
+  MeshExporter exporter(mesh);
+  exporter.save("voro3d.vtu");
   return 0;
 }

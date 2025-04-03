@@ -35,6 +35,7 @@
 
 #include <Eigen/Dense>
 
+#include <vtkAppendFilter.h>
 #include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
@@ -60,26 +61,6 @@
 
 namespace vulpes {
 namespace geometry {
-
-enum DataMode : std::uint8_t {
-  Ascii = vtkXMLWriterBase::Ascii,
-  Binary = vtkXMLWriterBase::Binary,
-  Base64 = vtkXMLWriterBase::Appended
-};
-
-struct VtuOptions {
-  vtkXMLWriterBase::CompressorType compressor_type =
-      vtkXMLWriterBase::CompressorType::ZLIB;
-  DataMode data_mode = DataMode::Base64;
-};
-
-template <typename FloatType, typename IndexType>
-struct MeshDataAttachement {
-  std::unordered_map<std::string, std::vector<FloatType>> vertex_data;
-  std::unordered_map<std::string, std::vector<FloatType>> cell_data;
-  std::unordered_map<std::string, datastructure::CrsMap<FloatType, IndexType>>
-      vertex_discontinuous_data;
-};
 
 template <std::size_t Dim>
 struct MeshTag {
@@ -193,20 +174,10 @@ class MeshBase {
            (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
   }
 
-  vtkSmartPointer<vtkUnstructuredGrid> buildVtkMesh() const {
-    return self().buildVtkMesh();
-  };
-  void outputVTU(
-      const std::string& filename,
-      const MeshDataAttachement<FloatType, IndexType>& data,
-      const VtuOptions& options = {}) const;
-
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const {
-    outputVTU(filename, MeshDataAttachement<FloatType, IndexType>{}, options);
-  };
-
  protected:
+  const auto& self() const { return static_cast<const Derived&>(*this); }
+  auto& self() { return static_cast<Derived&>(*this); }
+
   // necessitates m_cell_to_vtx
   void buildVtxToCell() {
     datastructure::CrsMapUncompressed<IndexType> vtx_to_cell;
@@ -263,71 +234,7 @@ class MeshBase {
   VtxToCellMap m_vtx_to_cell;
 
   MeshTag<SelfDim> m_mesh_tags;
-
-  const auto& self() const { return static_cast<const Derived&>(*this); }
-  auto& self() { return static_cast<Derived&>(*this); }
-  void addDataToVtkMesh(
-      vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid,
-      const MeshDataAttachement<FloatType, IndexType>& data) const;
 };
-
-template <
-    typename FloatType,
-    typename IndexType,
-    IndexType OuterDim,
-    IndexType SelfDim,
-    typename Derived>
-void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
-    addDataToVtkMesh(
-        vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid,
-        const MeshDataAttachement<FloatType, IndexType>& data) const {
-  assert(vtk_unstructured_grid);
-  // vertex data
-  for (const auto& [label, scalar_data] : data.vertex_data) {
-    assert(scalar_data.size() == m_vertexes.size());
-    vtkNew<vtkFloatArray> scalar;
-    scalar->SetName(label.c_str());
-    for (std::size_t i = 0; i < scalar_data.size(); ++i) {
-      scalar->InsertNextValue(scalar_data[i]);
-    }
-    vtk_unstructured_grid->GetPointData()->SetScalars(scalar);
-  }
-
-  // cell data
-  for (const auto& [label, scalar_data] : data.cell_data) {
-    assert(scalar_data.size() == numCells());
-    vtkNew<vtkFloatArray> scalar;
-    scalar->SetName(label.c_str());
-    for (std::size_t i = 0; i < scalar_data.size(); ++i) {
-      scalar->InsertNextValue(scalar_data[i]);
-    }
-    vtk_unstructured_grid->GetCellData()->SetScalars(scalar);
-  }
-
-  // discontinuous data
-  // TODO
-}
-
-template <
-    typename FloatType,
-    typename IndexType,
-    IndexType OuterDim,
-    IndexType SelfDim,
-    typename Derived>
-void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::outputVTU(
-    const std::string& filename,
-    const MeshDataAttachement<FloatType, IndexType>& data,
-    const VtuOptions& options) const {
-  vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid = buildVtkMesh();
-  addDataToVtkMesh(vtk_unstructured_grid, data);
-  // save
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputData(vtk_unstructured_grid);
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
-}
 
 }  // namespace geometry
 }  // namespace vulpes

@@ -1,0 +1,255 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+#define VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
+
+#include <vtkAppendFilter.h>
+#include <vtkCell.h>
+#include <vtkCellArray.h>
+#include <vtkCellData.h>
+#include <vtkFloatArray.h>
+#include <vtkIdList.h>
+#include <vtkNew.h>
+#include <vtkPointData.h>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataReader.h>
+#include <vtkPolygon.h>
+#include <vtkPolyhedron.h>
+#include <vtkSmartPointer.h>
+#include <vtkType.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
+#include <vtkXMLUnstructuredGridWriter.h>
+
+#include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/datastructure/kdtree.hpp"
+#include "vulpes/geometry/traits.hpp"
+#include "vulpes/utils/serialize.hpp"
+
+namespace vulpes {
+namespace geometry {
+
+enum DataMode : std::uint8_t {
+  Ascii = vtkXMLWriterBase::Ascii,
+  Binary = vtkXMLWriterBase::Binary,
+  Base64 = vtkXMLWriterBase::Appended
+};
+
+struct VtuOptions {
+  vtkXMLWriterBase::CompressorType compressor_type =
+      vtkXMLWriterBase::CompressorType::ZLIB;
+  DataMode data_mode = DataMode::Base64;
+};
+
+template <typename FloatType, typename IndexType>
+struct MeshDataAttachement {
+  std::unordered_map<std::string, std::vector<FloatType>> vertex_data;
+  std::unordered_map<std::string, std::vector<FloatType>> cell_data;
+  std::unordered_map<std::string, datastructure::CrsMap<FloatType, IndexType>>
+      vertex_discontinuous_data;
+};
+
+template <typename MeshDerived>
+class MeshExporter {
+ public:
+  using index_t = MeshDerived::index_t;
+
+  MeshExporter(const MeshDerived& mesh, std::size_t min_n_submesh_elem = 0)
+      : m_mesh(mesh) {
+    initVtkStructures(min_n_submesh_elem);
+  };
+  void setData(const MeshDataAttachement<double, index_t>& data) const;
+  void save(const std::string& filename, const VtuOptions& options = {}) const;
+
+ protected:
+  void buildVtkMesh2D(std::size_t min_n_submesh_elem);
+  void buildVtkMesh3D(std::size_t min_n_submesh_elem);
+
+  void initVtkStructures(std::size_t min_n_submesh_elem);
+  const MeshDerived& m_mesh;
+
+  std::vector<vtkSmartPointer<vtkUnstructuredGrid>> m_vtk_grids;
+};
+
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::initVtkStructures(
+    std::size_t min_n_submesh_elem) {
+  if (MeshDerived::self_dim == 2) {
+    buildVtkMesh2D(min_n_submesh_elem);
+  } else if (MeshDerived::self_dim == 3) {
+    buildVtkMesh3D(min_n_submesh_elem);
+  } else {
+    assert(false && "NotImplemented");
+  }
+}
+
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::setData(
+    const MeshDataAttachement<double, index_t>& data) const {
+  assert(!m_vtk_grids.empty());
+  if (m_vtk_grids.size() == 1) {
+    auto vtk_unstructured_grid = m_vtk_grids[0];
+    // vertex data
+    for (const auto& [label, scalar_data] : data.vertex_data) {
+      assert(scalar_data.size() == m_mesh.getVertexes().size());
+      vtkNew<vtkFloatArray> scalar;
+      scalar->SetName(label.c_str());
+      for (std::size_t i = 0; i < scalar_data.size(); ++i) {
+        scalar->InsertNextValue(scalar_data[i]);
+      }
+      vtk_unstructured_grid->GetPointData()->SetScalars(scalar);
+    }
+
+    // cell data
+    for (const auto& [label, scalar_data] : data.cell_data) {
+      assert(scalar_data.size() == m_mesh.numCells());
+      vtkNew<vtkFloatArray> scalar;
+      scalar->SetName(label.c_str());
+      for (std::size_t i = 0; i < scalar_data.size(); ++i) {
+        scalar->InsertNextValue(scalar_data[i]);
+      }
+      vtk_unstructured_grid->GetCellData()->SetScalars(scalar);
+    }
+  } else {
+    // TODO
+    assert(false);
+  }
+
+  // discontinuous data
+  if (data.vertex_discontinuous_data.size()) {
+    // TODO
+    assert(false);
+  }
+}
+
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::save(
+    const std::string& filename, const VtuOptions& options) const {
+  vtkNew<vtkAppendFilter> merged_grids;
+  for (const auto& grid : m_vtk_grids) {
+    merged_grids->AddInputData(grid);
+  }
+  merged_grids->MergePointsOff();
+  merged_grids->Update();
+  //
+  vtkNew<vtkXMLUnstructuredGridWriter> writer;
+  writer->SetFileName(filename.c_str());
+  writer->SetInputConnection(merged_grids->GetOutputPort());
+  writer->SetCompressorType(options.compressor_type);
+  writer->SetDataMode(options.data_mode);
+  writer->Write();
+}
+
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::buildVtkMesh2D(std::size_t min_n_submesh_elem) {
+  if (min_n_submesh_elem == 0) {
+    m_vtk_grids.resize(1);
+    m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    auto vtk_unstructured_grid = m_vtk_grids[0];
+    // set vertices
+    vtkNew<vtkPoints> points;
+    for (const auto& point : m_mesh.getVertexes()) {
+      points->InsertNextPoint(point[0], point[1], 0.0);
+    }
+    vtk_unstructured_grid->SetPoints(points);
+
+    // set cells
+    vtkNew<vtkCellArray> cells;
+    for (index_t cell_id = 0; cell_id < m_mesh.getCellToVtxMap().size();
+         ++cell_id) {
+      const auto cell = m_mesh.getCellToVtxMap().getRow(cell_id);
+      vtkNew<vtkPolygon> vtk_cell;
+      vtk_cell->GetPointIds()->SetNumberOfIds(cell.size());
+      for (index_t i = 0; i < cell.size(); ++i) {
+        vtk_cell->GetPointIds()->SetId(i, cell[i]);
+      }
+      cells->InsertNextCell(vtk_cell);
+    }
+    vtk_unstructured_grid->SetCells(VTK_POLYGON, cells);
+  } else {
+    // TODO
+    assert(false);
+  }
+}
+
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::buildVtkMesh3D(std::size_t min_n_submesh_elem) {
+  if (min_n_submesh_elem == 0) {
+    m_vtk_grids.resize(1);
+    m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
+    auto vtk_unstructured_grid = m_vtk_grids[0];
+    // set points
+    vtkNew<vtkPoints> points;
+    for (const auto& vtx : m_mesh.getVertexes()) {
+      points->InsertNextPoint(vtx.data());
+    }
+    vtk_unstructured_grid->SetPoints(points);
+
+    // set cells
+    for (index_t cell_id = 0; cell_id < m_mesh.getCellToVtxMap().size();
+         ++cell_id) {
+      const auto cell = m_mesh.getCellToVtxMap().getRow(cell_id);
+      std::vector<vtkIdType> vtk_vtx_ids;
+      for (index_t i = 0; i < cell.size(); ++i) {
+        vtk_vtx_ids.push_back(cell[i]);
+      }
+
+      vtkNew<vtkIdList> faces;
+      const index_t n_faces = m_mesh.getCellToFacetMap()[cell_id].size();
+
+      for (index_t i = 0; i < n_faces; ++i) {
+        const index_t face_id = m_mesh.getCellToFacetMap()[cell_id][i];
+        const index_t face_size = m_mesh.getFacetToVtxMap()[face_id].size();
+        faces->InsertNextId(face_size);
+
+        for (index_t j = 0; j < face_size; ++j) {
+          faces->InsertNextId(m_mesh.getFacetToVtxMap()[face_id][j]);
+        }
+      }
+      vtk_unstructured_grid->InsertNextCell(
+          VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
+          faces->GetPointer(0));
+    }
+  } else {
+    // TODO
+    assert(false);
+  }
+}
+
+}  // namespace geometry
+}  // namespace vulpes
+
+#endif  // VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
