@@ -116,9 +116,6 @@ class Mesh3D : public MeshBase<
   EdgeToCellMap& getEdgeToCellMap() { return m_edge_to_cell; }
   const EdgeToCellMap& getEdgeToCellMap() const { return m_edge_to_cell; }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
-
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();
@@ -147,6 +144,8 @@ class Mesh3D : public MeshBase<
       static_assert(dim * 0);
     }
   }
+
+  vtkSmartPointer<vtkUnstructuredGrid> buildVtkMesh() const;
 
  protected:
   // necessitates also m_cell_to_vtx
@@ -263,15 +262,16 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
 }
 
 template <typename FloatType, typename IndexType>
-void Mesh3D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
-  vtkNew<vtkUnstructuredGrid> unstructured_grid;
+vtkSmartPointer<vtkUnstructuredGrid>
+Mesh3D<FloatType, IndexType>::buildVtkMesh() const {
+  vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid =
+      vtkSmartPointer<vtkUnstructuredGrid>::New();
   // set points
   vtkNew<vtkPoints> points;
   for (const auto& vtx : this->m_vertexes) {
     points->InsertNextPoint(vtx.data());
   }
-  unstructured_grid->SetPoints(points);
+  vtk_unstructured_grid->SetPoints(points);
 
   // set cells
   for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
@@ -293,18 +293,11 @@ void Mesh3D<FloatType, IndexType>::outputVTU(
         faces->InsertNextId(this->m_facet_to_vtx[face_id][j]);
       }
     }
-    unstructured_grid->InsertNextCell(
+    vtk_unstructured_grid->InsertNextCell(
         VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
         faces->GetPointer(0));
   }
-
-  // save
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputData(unstructured_grid);
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
+  return vtk_unstructured_grid;
 }
 
 namespace mesh3d {

@@ -100,9 +100,6 @@ class Mesh2D : public MeshBase<
            static_cast<const BaseType&>(rhs);
   }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
-
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();
@@ -128,6 +125,8 @@ class Mesh2D : public MeshBase<
     }
   }
 
+  vtkSmartPointer<vtkUnstructuredGrid> buildVtkMesh() const;
+
  protected:
   void buildMesh() {
     buildFacetToCellAndCellToFacetAndFacetToVertex();
@@ -139,16 +138,17 @@ class Mesh2D : public MeshBase<
 };
 
 template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
-  vtkNew<vtkUnstructuredGrid> unstructured_grid;
+vtkSmartPointer<vtkUnstructuredGrid>
+Mesh2D<FloatType, IndexType>::buildVtkMesh() const {
+  vtkSmartPointer<vtkUnstructuredGrid> vtk_unstructured_grid =
+      vtkSmartPointer<vtkUnstructuredGrid>::New();
 
   // set vertices
   vtkNew<vtkPoints> points;
   for (const auto& point : this->m_vertexes) {
     points->InsertNextPoint(point[0], point[1], 0.0);
   }
-  unstructured_grid->SetPoints(points);
+  vtk_unstructured_grid->SetPoints(points);
 
   // set cells
   vtkNew<vtkCellArray> cells;
@@ -161,15 +161,8 @@ void Mesh2D<FloatType, IndexType>::outputVTU(
     }
     cells->InsertNextCell(vtk_cell);
   }
-  unstructured_grid->SetCells(VTK_POLYGON, cells);
-
-  // save
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputData(unstructured_grid);
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
+  vtk_unstructured_grid->SetCells(VTK_POLYGON, cells);
+  return vtk_unstructured_grid;
 }
 
 template <typename FloatType, typename IndexType>
