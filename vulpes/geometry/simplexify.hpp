@@ -67,6 +67,8 @@ class Triangulation {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
+  const static triangle::behavior s_default_options;
+
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of segment lists. The enumeration is always the same
@@ -80,7 +82,9 @@ class Triangulation {
    * @param cell A 2D cell to be triangulated, represented by
    * `geometry::Cell2D`.
    */
-  explicit Triangulation(const geometry::Cell2D<float_t>& cell);
+  explicit Triangulation(
+      const geometry::Cell2D<float_t>& cell,
+      triangle::behavior options = s_default_options);
   /**
    * @brief Destructor for the Triangulation class.
    *
@@ -173,12 +177,6 @@ class Triangulation {
       113, 113, 114, 114, 115, 115, 116, 116, 117, 117, 118, 118, 119, 119, 120,
       120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127, 127,
       0};
-  /**
-   * @brief Static flag to ensure the behavior structure initialization for the
-   * Triangle library. That is the stucture that sets the options of the
-   * library.
-   */
-  static bool s_behavior_init;
 
   /**
    * @brief Unique pointer to an Eigen::Map representing the list of points in

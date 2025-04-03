@@ -30,10 +30,20 @@
 namespace vulpes {
 namespace geometry {
 
-bool Triangulation::s_behavior_init = false;
+// triangulations options, refer to triangle manual for details
+// https://www.cs.cmu.edu/~quake/triangle.html
+// pzeqQ
+const triangle::behavior Triangulation::s_default_options = {
+    .poly = 1,
+    .quality = 1,
+    .firstnumber = 0,
+    .edgesout = 1,
+    .quiet = 1,
+};
 
 Triangulation::Triangulation(
-    const geometry::Cell2D<Triangulation::float_t>& cell)
+    const geometry::Cell2D<Triangulation::float_t>& cell,
+    triangle::behavior options)
     : m_cell(cell), m_in(), m_out() {
   // initialization of data structure
   m_in.numberofpoints = static_cast<int>(cell.vtxs().cols());
@@ -77,18 +87,6 @@ Triangulation::Triangulation(
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
-  // set triangulation options
-  static struct triangle::behavior b;
-  if (!s_behavior_init) {
-    // hacky workaround to set the options once
-    // since in the C code `triangle::behavior` is not initialized
-    //
-    // triangulations options, refer to triangle manual for details
-    // https://www.cs.cmu.edu/~quake/triangle.html
-    const char* options[] = {"pzeqQ"};
-    triangle::parsecommandline(1, options, &b);
-    s_behavior_init = true;
-  }
   const bool is_triangle = (m_in.numberofpoints == 3);
 
   // if it is a triangle we do not sub-triangulate it
@@ -107,7 +105,7 @@ Triangulation::Triangulation(
     m_out.numberoftriangles = 1;
   } else {
     // actual triangulation
-    triangle::triangulate(b, &m_in, &m_out, nullptr);
+    triangle::triangulate(options, &m_in, &m_out, nullptr);
 
     // build structured view to the triangle output
     m_point_list = std::make_unique<PointsViewType>(
