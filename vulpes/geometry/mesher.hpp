@@ -188,7 +188,7 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
     const std::vector<Point<double, 3>>& points,
     const DistanceExpression<double, Dim, D>& distanceFunction) {
   // the square of the euclidean distance
-  constexpr double same_vertex_distance_tol = 1e-30;
+  constexpr double same_vertex_distance_tol = 1e-18;
 
   datastructure::CrsMapUncompressed<int32_t> vertices_idxs;
   std::vector<Point<double, 3>> vertices;
@@ -203,6 +203,7 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
     const auto dist = computeDistance(points[id], distanceFunction).back();
 
     if (dist <= 0.0) {
+      auto& curr_cell_vtx = vertices_idxs.getRow(id);
       cell.vertices(
           points[id][0], points[id][1], points[id][2], vertices_buffer);
       assert(vertices_buffer.size() % 3 == 0);
@@ -228,8 +229,7 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
                   vtx1.cwiseAbs2().sum() + vtx2.cwiseAbs2().sum();
               if (dist_sqrd / magn_sqrd < same_vertex_distance_tol) {
                 collision_found = true;
-                vertices_idxs.getRow(id).push_back(
-                    vertices_idxs.getRow(neigh)[vidn]);
+                curr_cell_vtx.push_back(vertices_idxs.getRow(neigh)[vidn]);
                 break;
               }
             }
@@ -240,15 +240,17 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
           vertices.emplace_back(
               vertices_buffer[3 * vid], vertices_buffer[3 * vid + 1],
               vertices_buffer[3 * vid + 2]);
-          vertices_idxs.getRow(id).push_back(vertices.size() - 1);
+          curr_cell_vtx.push_back(vertices.size() - 1);
         }
       }
       visited[id] = true;
 
       // Get face-vertices connectivity
       cell.face_vertices(face_vertices, face_sizes);
-
-      faces_staggered.emplace_back();
+      if (static_cast<std::size_t>(id) >= faces_staggered.size()) {
+        faces_staggered.resize(id + 1);
+      }
+      auto& curr_cell_face_vtx = faces_staggered[id];
       size_t count = 0;
       // for each face
       for (size_t j = 0; j < face_sizes.size(); ++j) {
@@ -256,12 +258,14 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
           assert(count < face_vertices.size());
           if (k == 0) {
             assert(face_vertices[count] == face_sizes[j]);
-            faces_staggered.back().push_back(face_vertices[count++]);
+            curr_cell_face_vtx.push_back(face_vertices[count]);
           } else {
-            faces_staggered.back().push_back(
-                vertices_idxs.getRow(id)[face_vertices[count++]]);
+            curr_cell_face_vtx.push_back(curr_cell_vtx[face_vertices[count]]);
           }
+          count++;
         }
+        std::reverse(
+            curr_cell_face_vtx.end() - face_sizes[j], curr_cell_face_vtx.end());
       }
       assert(count == face_vertices.size());
     }

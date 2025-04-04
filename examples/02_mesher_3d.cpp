@@ -41,10 +41,21 @@ int main() {
     data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
   }
   for (int i = 0; i < mesh.numCells(); ++i) {
-    data.cell_data["id"].push_back(i % 4);
+    data.cell_data["id"].push_back(i);
   }
-  MeshExporter exporter(mesh);
-  exporter.setData(data);
-  exporter.save("voro3d.vtu");
+
+  {
+    MeshExporter exporter(mesh);
+    exporter.setData(data);
+    exporter.save("voro3d.vtu");
+  }
+  {
+    MeshExporter exporter(mesh, 1);
+    exporter.save("voro3d_1.vtu");
+  }
+  {
+    MeshExporter exporter(mesh, 10);
+    exporter.save("voro3d_10.vtu");
+  }
   return 0;
 }

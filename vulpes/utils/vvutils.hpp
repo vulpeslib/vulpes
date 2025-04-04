@@ -36,6 +36,13 @@ std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
   return os;
 }
 
+template <typename T, std::size_t N>
+std::ostream& operator<<(std::ostream& os, const std::array<T, N>& v) {
+  std::copy(v.begin(), v.end(), std::ostream_iterator<T>(os, ", "));
+  os << "\n";
+  return os;
+}
+
 namespace vutils {
 template <typename T, typename IndexType>
 std::vector<T> slice(

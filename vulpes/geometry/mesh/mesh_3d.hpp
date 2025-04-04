@@ -176,9 +176,8 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
       count++;
       //
       assert(count + face_size <= face_vtxs.size());
-      std::partial_sort(
-          &face_vtxs[count], &face_vtxs[count + 3],
-          &face_vtxs[count + face_size]);
+      const auto face_begin = face_vtxs.begin() + count;
+      std::partial_sort(face_begin, face_begin + 3, face_begin + face_size);
       const auto face_key =
           FaceKey{face_vtxs[count], face_vtxs[count + 1], face_vtxs[count + 2]};
       const auto [it, inserted] =

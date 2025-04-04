@@ -33,7 +33,7 @@ namespace geometry {
 // triangulations options, refer to triangle manual for details
 // https://www.cs.cmu.edu/~quake/triangle.html
 // pzeqQ
-const triangle::behavior Triangulation::s_default_options = {
+const triangle::behavior Triangulation::s_triangle_default_options = {
     .poly = 1,
     .quality = 1,
     .firstnumber = 0,
@@ -152,9 +152,27 @@ Triangulation::~Triangulation() {
 
 tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
 tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
+// set options
+// see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
+const tetgen::tetgenbehavior Tetrahedralization::s_tetgen_default_options =
+    []() {
+      tetgen::tetgenbehavior options;
+      options.plc = 1;                 // -p
+      options.zeroindex = 1;           // -z
+      options.quality = 1;             // -q
+      options.minratio = 2.0;          // -q#, 0.0.
+      options.mindihedral = 3.5;       // -q/#, 5.0.
+      options.opt_max_flip_level = 3;  // -O#, 3.
+      options.opt_scheme = 7;          // -O/#, 7.
+      options.opt_iterations = 3;      // -O//#, 3.
+      options.quiet = 1;               // -Q
+      return options;
+    }();
 
 Tetrahedralization::Tetrahedralization(
-    const geometry::Cell3D<float_t, int>& cell, bool reconstruct_boundary)
+    const geometry::Cell3D<float_t, int>& cell,
+    bool reconstruct_boundary,
+    tetgen::tetgenbehavior options)
     : m_cell(cell),
       m_in(false) /*input does not own the memory, this class owns it*/
 {
@@ -198,19 +216,6 @@ Tetrahedralization::Tetrahedralization(
     p->vertexlist = const_cast<int*>(cell.faces()[i].data());
     // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   }
-
-  // set options
-  // see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
-  tetgen::tetgenbehavior options;
-  options.plc = 1;                 // -p
-  options.zeroindex = 1;           // -z
-  options.quality = 1;             // -q
-  options.minratio = 2.0;          // -q#, 0.0.
-  options.mindihedral = 3.5;       // -q/#, 5.0.
-  options.opt_max_flip_level = 3;  // -O#, 3.
-  options.opt_scheme = 7;          // -O/#, 7.
-  options.opt_iterations = 3;      // -O//#, 3.
-  options.quiet = 1;               // -Q
 
   const bool is_tetrahedra = (m_in.numberofpoints == 4);
 

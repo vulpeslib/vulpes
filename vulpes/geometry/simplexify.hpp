@@ -67,7 +67,7 @@ class Triangulation {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
-  const static triangle::behavior s_default_options;
+  const static triangle::behavior s_triangle_default_options;
 
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
@@ -84,7 +84,7 @@ class Triangulation {
    */
   explicit Triangulation(
       const geometry::Cell2D<float_t>& cell,
-      triangle::behavior options = s_default_options);
+      triangle::behavior options = s_triangle_default_options);
   /**
    * @brief Destructor for the Triangulation class.
    *
@@ -230,6 +230,8 @@ class Tetrahedralization {
   using PointsViewType = Eigen::Map<PointsType>;
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
+
+  const static tetgen::tetgenbehavior s_tetgen_default_options;
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of facet and polygon lists.
@@ -247,7 +249,8 @@ class Tetrahedralization {
    */
   explicit Tetrahedralization(
       const geometry::Cell3D<float_t, index_t>& cell,
-      bool reconstruct_boundary = false);
+      bool reconstruct_boundary = false, 
+      tetgen::tetgenbehavior options = s_tetgen_default_options);
 
   /**
    * @brief Gets the number of points in the tetrahedralization.

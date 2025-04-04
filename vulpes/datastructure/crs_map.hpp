@@ -689,6 +689,7 @@ class SmallVector {
    * @return Reference to the element.
    */
   T& operator[](std::size_t index) {
+    assert(index < m_size);
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
     }
@@ -702,6 +703,7 @@ class SmallVector {
    * @return Constant reference to the element.
    */
   const T& operator[](std::size_t index) const {
+    assert(index < m_size);
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
     }

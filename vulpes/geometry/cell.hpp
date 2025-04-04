@@ -24,8 +24,9 @@
 #define VULPES_GEOMETRY_CELL_HPP_
 
 #include <set>
-#include <unordered_map>
 #include <vector>
+
+#include <boost/unordered/unordered_flat_map.hpp>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -180,9 +181,11 @@ class Cell2D {
         qfree::integrateMonomialsQFree2D<true, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = area_ints(0, 0);
+    assert(m_measure > 0);
     m_face_measures.resize(m_vtxs.cols());
     for (IndexType i = 0; i < m_vtxs.cols(); ++i) {
       m_face_measures[i] = edges_ints(0, 0, i);
+      assert(m_face_measures[i] > 0);
     }
     if (compute_barycenter) {
       m_barycenter[0] = area_ints(1, 0) / m_measure;
@@ -236,7 +239,7 @@ class Cell3D {
       IndexType cell_id,
       CellInitOptionsType cell_init_options = CellInitVtxOnly) {
     // copy coordinates
-    std::unordered_map<IndexType, IndexType> vtx_global_to_local;
+    boost::unordered_flat_map<IndexType, IndexType> vtx_global_to_local;
     std::size_t nvtxs = 0;
     m_vtxs.resize(3, mesh.getCellToVtxMap()[cell_id].size());
     for (const auto vtx_id : mesh.getCellToVtxMap()[cell_id]) {
@@ -326,9 +329,11 @@ class Cell3D {
         qfree::integrateMonomialsQFree3D<true, false, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = vol_ints(0, 0, 0);
+    assert(m_measure > 0);
     m_face_measures.resize(nfaces());
     for (Eigen::Index i = 0; i < nfaces(); ++i) {
       m_face_measures[i] = faces_ints(0, 0, 0, i);
+      assert(m_face_measures[i] > 0);
     }
     if (compute_barycenter) {
       m_barycenter[0] = vol_ints(1, 0, 0) / m_measure;
