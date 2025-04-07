@@ -53,8 +53,8 @@
 #include <vtkTriangle.h>
 #include <vtkType.h>
 #include <vtkUnstructuredGrid.h>
+#include <vtkUnstructuredGridWriter.h>
 #include <vtkXMLUnstructuredGridReader.h>
-#include <vtkXMLUnstructuredGridWriter.h>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
@@ -172,12 +172,23 @@ void MeshExporter<MeshDerived>::save(
   merged_grids->MergePointsOff();
   merged_grids->Update();
   //
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputConnection(merged_grids->GetOutputPort());
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
+  if (filename.ends_with(".vtu")) {
+    vtkNew<vtkXMLUnstructuredGridWriter> writer;
+    writer->SetFileName(filename.c_str());
+    writer->SetInputConnection(merged_grids->GetOutputPort());
+    writer->SetCompressorType(options.compressor_type);
+    writer->SetDataMode(options.data_mode);
+    writer->Write();
+  } else if (filename.ends_with(".vtk")) {
+    vtkNew<vtkUnstructuredGridWriter> writer;
+    writer->SetFileName(filename.c_str());
+    writer->SetInputConnection(merged_grids->GetOutputPort());
+    writer->SetFileTypeToASCII();
+    writer->Write();
+  } else {
+    assert(false && "Unhandled output format");
+    std::cout << "Unhandled output format" << std::endl;
+  }
 }
 
 template <typename MeshDerived>
