@@ -80,6 +80,12 @@ class Mesh3D : public MeshBase<
 
   Mesh3D() = default;
 
+  template <typename MeshType>
+  static Mesh3D extrude(
+      const MeshBase<FloatType, IndexType, 2, 2, MeshType>& mesh_2d,
+      const Eigen::Vector<FloatType, 2> z_range,
+      IndexType n_elems);
+
   explicit Mesh3D(
       const std::vector<SelfPoint>& vertexes,
       const CellToVtxMapUncompressed& cell_vertices,
@@ -157,6 +163,102 @@ class Mesh3D : public MeshBase<
   CellToEdgeMap m_cell_to_edge;
   EdgeToCellMap m_edge_to_cell;
 };
+
+template <typename FloatType, typename IndexType>
+template <typename MeshType>
+Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
+    const MeshBase<FloatType, IndexType, 2, 2, MeshType>& mesh_2d,
+    const Eigen::Vector<FloatType, 2> z_range,
+    IndexType n_elems) {
+  assert(n_elems > 0);
+  Mesh3D mesh;
+  const Eigen::Vector<FloatType, -1> zz =
+      Eigen::Vector<FloatType, -1>::LinSpaced(
+          n_elems + 1, z_range[0], z_range[1]);
+  // 1. build vertexes
+  for (IndexType k = 0; k < n_elems + 1; ++k) {
+    for (const auto& pt_2d : mesh_2d.getVertexes()) {
+      mesh.m_vertexes.push_back({pt_2d[0], pt_2d[1], zz[k]});
+    }
+  }
+  // 2. build cell to vtx
+  const auto n_cells_2d = mesh_2d.numCells();
+  mesh.m_cell_to_vtx.indices().push_back(0);
+  const auto n_vtxs_2d = mesh_2d.getVertexes().size();
+  for (IndexType cell_id = 0; cell_id < n_cells_2d; ++cell_id) {
+    for (IndexType k = 0; k < n_elems; ++k) {
+      const auto cell_vtxs = mesh_2d.getCellToVtxMap()[cell_id];
+      for (IndexType lvid = 0; lvid < cell_vtxs.size(); ++lvid) {
+        const auto vid = cell_vtxs[lvid];
+        mesh.m_cell_to_vtx.data().push_back(vid + n_vtxs_2d * k);
+        mesh.m_cell_to_vtx.data().push_back(vid + n_vtxs_2d * (k + 1));
+      }
+      mesh.m_cell_to_vtx.indices().push_back(mesh.m_cell_to_vtx.data().size());
+    }
+  }
+  // 3. build facet to cell & facet to vertex
+  // 3.1 facets that in 2D are cells
+  mesh.m_facet_to_vtx.indices().push_back(0);
+  for (IndexType cell_id = 0; cell_id < n_cells_2d; ++cell_id) {
+    // build facet to cell
+    // first and last slice are the only one that belong to one cell
+    mesh.m_facet_to_cell.push_back({cell_id * n_elems, -1});
+    for (IndexType k = 1; k < n_elems; ++k) {
+      mesh.m_facet_to_cell.push_back(
+          {cell_id * n_elems + k - 1, cell_id * n_elems + k});
+    }
+    mesh.m_facet_to_cell.push_back({-1, (cell_id + 1) * n_elems - 1});
+    // build facet to vertex, the same map of cell to vtx for mesh_2d
+    const auto cell_vtxs = mesh_2d.getCellToVtxMap()[cell_id];
+    const auto n_cell_vtxs = cell_vtxs.size();
+    for (IndexType k = 0; k < n_elems + 1; ++k) {
+      for (IndexType lvid = 0; lvid < n_cell_vtxs; ++lvid) {
+        const auto vid = cell_vtxs[lvid];
+        mesh.m_facet_to_vtx.data().push_back(vid + n_vtxs_2d * k);
+      }
+      mesh.m_facet_to_vtx.indices().push_back(
+          mesh.m_facet_to_vtx.indices().back() + n_cell_vtxs);
+    }
+  }
+  // 3.2 facets that in 2D are edges (i.e. facets for the mesh_2d)
+  const auto n_facets_2d =
+      static_cast<IndexType>(mesh_2d.getFacetToCellMap().size());
+  for (IndexType face_id = 0; face_id < n_facets_2d; ++face_id) {
+    const auto facet_to_cell = mesh_2d.getFacetToCellMap()[face_id];
+    // facet to cell, the same of 2d facet to cell but
+    // repeated for each slice and reversed order to maintain ccw
+    if (facet_to_cell[0] == -1) {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back({facet_to_cell[1] * n_elems + k, -1});
+      }
+    } else if (facet_to_cell[1] == -1) {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back({-1, facet_to_cell[0] * n_elems + k});
+      }
+    } else {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back(
+            {facet_to_cell[1] * n_elems + k,
+             facet_to_cell[0] * n_elems + k});
+      }
+    }
+    // facet to vertex, each facet has 4 vtxs (side of the prism)
+    const auto facet_to_vtx = mesh_2d.getFacetToVtxMap()[face_id];
+    const std::array<IndexType, 2> edge_vtxs{facet_to_vtx[0], facet_to_vtx[1]};
+    for (IndexType k = 0; k < n_elems; ++k) {
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[0] + k * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[1] + k * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[1] + (k + 1) * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[0] + (k + 1) * n_vtxs_2d);
+      mesh.m_facet_to_vtx.indices().push_back(
+          mesh.m_facet_to_vtx.indices().back() + 4);
+    }
+  }
+  // 4. build other maps
+  mesh.buildInternalMaps();
+  mesh.buildEdgeMaps();
+  return mesh;
+}
 
 template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
