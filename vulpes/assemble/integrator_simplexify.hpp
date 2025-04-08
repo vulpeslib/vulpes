@@ -30,7 +30,7 @@
 
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
-#include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
+#include "vulpes/fe/fe_spaces/fe_vem.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 

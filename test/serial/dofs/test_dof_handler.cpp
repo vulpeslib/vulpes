@@ -32,7 +32,7 @@
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_tensor.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
-#include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
+#include "vulpes/fe/fe_spaces/fe_vem.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {

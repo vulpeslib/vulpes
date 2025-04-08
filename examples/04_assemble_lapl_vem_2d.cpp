@@ -24,7 +24,7 @@
 
 #include <vulpes/assemble/integrator_vem.hpp>
 #include <vulpes/dofs/dof_handler.hpp>
-#include <vulpes/fe/fe_spaces/fe_scaled_monomials.hpp>
+#include <vulpes/fe/fe_spaces/fe_vem.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
 int main() {

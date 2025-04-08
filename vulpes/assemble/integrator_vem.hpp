@@ -26,6 +26,7 @@
 #include <tuple>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -69,6 +70,8 @@ class WeakFormIntegratorVem {
 
   static inline constexpr std::size_t dim = MeshType::self_dim;
 
+  enum Backend { IntegratorSimplexifyBackend, IntegratorQFreeBackend };
+
   WeakFormIntegratorVem(
       const MeshType& mesh,
       CellManager<MeshType, FeType>& cell_manager,
@@ -77,13 +80,28 @@ class WeakFormIntegratorVem {
       : m_cell_manager(cell_manager),
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
-    using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
-        MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
     const auto& fe_space = std::get<0>(fe_expression)->feSpace();
     const auto extra_expr = fe_space.getExtraExpression();
-    m_moment_integrator = std::make_unique<WeakFormMonomialIntegratorConcrete>(
-        mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
-        fe_expression_face);
+    // TODO: lift this variable to be choosen by user
+    Backend backend = IntegratorSimplexifyBackend;
+    if (backend == IntegratorSimplexifyBackend) {
+      using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
+          MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
+      m_moment_integrator =
+          std::make_unique<WeakFormMonomialIntegratorConcrete>(
+              mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
+              fe_expression_face);
+    } else if (backend == IntegratorQFreeBackend) {
+      using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorQFree<
+          MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
+      m_moment_integrator =
+          std::make_unique<WeakFormMonomialIntegratorConcrete>(
+              mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
+              fe_expression_face);
+    } else {
+      assert(false && "NotImplemented");
+      std::cout << "NotImplemented" << std::endl;
+    }
   }
 
   void integrate(MeshType::index_t cell_id) {

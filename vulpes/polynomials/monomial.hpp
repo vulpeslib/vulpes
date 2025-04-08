@@ -345,6 +345,15 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  template <std::size_t PreDim, std::size_t PostDim>
+  Monomial<Dim + PreDim + PostDim, IndexType, CoefType, IsScaled>
+  liftDimension() const {
+    constexpr auto OutDim = Dim + PreDim + PostDim;
+    std::array<IndexType, OutDim> exponent = {0};
+    std::copy(exp().cbegin(), exp().cend(), exponent.begin() + PreDim);
+    return {exponent, coef()};
+  }
+
   /**
    * @brief Output operator
    */
@@ -421,8 +430,8 @@ class Monomial : public std::conditional_t<
     return false;
   }
 
-  const auto &coef() const { return m_coefficient; }
-  const auto &exp() const { return m_exponent; }
+  const auto& coef() const { return m_coefficient; }
+  const auto& exp() const { return m_exponent; }
 
  protected:
   std::array<IndexType, Dim> m_exponent;
