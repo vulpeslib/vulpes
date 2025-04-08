@@ -48,7 +48,10 @@ int main() {
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
 
-  assemble::WeakFormIntegratorVem integrator(mesh, std::tuple(&gradugradv));
+  assemble::CellManager cell_manager(mesh, fe_space);
+
+  assemble::WeakFormIntegratorVem integrator(
+      mesh, cell_manager, std::tuple(&gradugradv));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);

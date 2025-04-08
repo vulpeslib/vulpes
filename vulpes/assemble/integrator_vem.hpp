@@ -52,14 +52,13 @@ template <
     typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorVem {
  public:
-  using FeExpressionTuple0 =
-      std::remove_pointer_t<std::tuple_element_t<0, FeExpressionTuple>>;
   // WARNING: assuming all fe spaces are the same
-  using FeSpaceType = FeExpressionTuple0::FeSpaceType;
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   // injecting in the FeExpressionTuple the expression needed to compute
   // local matrices that do not depend only on monomials (e.g. B, D for
   // the laplacian)
-  using ExtraExpressionTupleType = FeSpaceType::ExtraExpressionTuple;
+  using ExtraExpressionTupleType = FeType::ExtraExpressionTuple;
   using FeExpressionTupleExtended =
       internal::concat_tuples_t<FeExpressionTuple, ExtraExpressionTupleType>;
 
@@ -72,16 +71,18 @@ class WeakFormIntegratorVem {
 
   WeakFormIntegratorVem(
       const MeshType& mesh,
+      CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
-      : m_fe_expression(fe_expression),
+      : m_cell_manager(cell_manager),
+        m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
     using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
         MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
     const auto& fe_space = std::get<0>(fe_expression)->feSpace();
     const auto extra_expr = fe_space.getExtraExpression();
     m_moment_integrator = std::make_unique<WeakFormMonomialIntegratorConcrete>(
-        mesh, std::tuple_cat(fe_expression, extra_expr),
+        mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
         fe_expression_face);
   }
 
@@ -98,12 +99,13 @@ class WeakFormIntegratorVem {
         &integrals(0, 0, offset), dim0, dim1, dim2);
     m_extra_matrices =
         fe_space.template computeExtraMatrices<typename MeshType::index_t>(
-            *m_moment_integrator->getCells()[cell_id], extra_integrals);
+            m_cell_manager.getCell(cell_id), extra_integrals);
   }
 
   const auto& getExtraMatrices() const { return m_extra_matrices; }
 
  protected:
+  CellManager<MeshType, FeType>& m_cell_manager;
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;
 
   FeExpressionTuple m_fe_expression;

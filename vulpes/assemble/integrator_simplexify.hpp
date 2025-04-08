@@ -72,10 +72,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
 
   WeakFormIntegratorSimplexify(
       const MeshType& mesh,
+      CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, fe_expression, fe_expression_face) {
+            mesh, cell_manager, fe_expression, fe_expression_face) {
     // cache quadrature rule
     m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
         qrule::QuadratureElemType::Simplex, this->m_order);
@@ -160,7 +161,9 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
     std::apply(
         [this](auto&&... exprs) {
-          ((exprs->precompute(this->m_fe_values, this->m_cells)), ...);
+          ((exprs->precompute(
+               this->m_fe_values, this->m_cell_manager.getCells())),
+           ...);
         },
         this->m_fe_expression);
     // apply quadrature rule for each pair basis function (i, j)
@@ -252,11 +255,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // 1. (sub)simplex-to-reference-subsimplex
     // 2. bbox-transformation of the neigh
     // 3. inverse-bbox-tranformation of this cell
-    if (this->m_need_neigh_values && this->m_have_neigh) {
+    if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
       // map reference quadrature nodes to the one in the bounding
       // box inverse bbox -> neigh bbox
-      const auto neigh_mapping =
-          this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+      const auto& neigh_mapping = *this->m_cell_manager.getMapping(
+          this->m_cell_neigh_info.neigh_cell_id);
       const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
           neigh_mapping.getJacobianInv().array() *
           this->m_mapping->getJacobian().array();
@@ -318,7 +321,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               const auto& expr, Eigen::Index expr_id) {
             // the fe expression might want to skip a face
             // e.g. for Dirichlet boundary conditions
-            if (!expr->precompute(this->m_fe_values, this->m_cells)) {
+            if (!expr->precompute(
+                    this->m_fe_values, this->m_cell_manager.getCells())) {
               return;
             }
             for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {

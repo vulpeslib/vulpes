@@ -115,10 +115,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   WeakFormIntegratorQFree(
       const MeshType& mesh,
+      CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, fe_expression, fe_expression_face) {
+            mesh, cell_manager, fe_expression, fe_expression_face) {
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
     // cache the polynomials of the expressions
@@ -386,9 +387,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   // first column is the jacobian (diagonal), the second the translation
   auto computeRefToNeighRefMap() const {
     Eigen::Matrix<double, dim, 2> neigh_flat_mapping;
-    if (this->m_need_neigh_values && this->m_have_neigh) {
-      const auto neigh_map =
-          this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+    if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
+      const auto& neigh_map = *this->m_cell_manager.getMapping(
+          this->m_cell_neigh_info.neigh_cell_id);
       neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
                                   this->m_mapping->getJacobian().array();
       neigh_flat_mapping.col(1) =
@@ -412,7 +413,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               const auto coef =
                   expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
 #ifndef NDEBUG
-              const auto poly = expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
+              const auto poly =
+                  expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
               assert(coef.size() == poly.size());
 #endif
               assert(coef.rows() == 1);
@@ -507,7 +509,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               const auto coef =
                   expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
 #ifndef NDEBUG
-              const auto poly = expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
+              const auto poly =
+                  expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
               assert(coef.size() == poly.size());
 #endif
               assert(coef.rows() == 1);

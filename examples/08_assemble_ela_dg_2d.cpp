@@ -89,11 +89,12 @@ int main() {
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, std::tuple(&wf_stiff));
+      mesh, cell_manager, std::tuple(&wf_stiff));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, std::tuple(&wf_stiff));
+      mesh, cell_manager, std::tuple(&wf_stiff));
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
 
   Profiler::start("integration");

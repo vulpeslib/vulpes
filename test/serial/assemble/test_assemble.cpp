@@ -24,6 +24,7 @@
 
 #include <iostream>
 
+#include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -106,13 +107,14 @@ TEST(AssembleTest, Test2D_DG_Local) {
       });
 
   dofs::DofHandler dof_handler(mesh);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, std::tuple(&stiff, &mass, &wf_F),
+      mesh, cell_manager, std::tuple(&stiff, &mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, std::tuple(&stiff, &mass),
+      mesh, cell_manager, std::tuple(&stiff, &mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
@@ -255,10 +257,14 @@ TEST(AssembleTest, Test2D_DG_Global) {
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
+  assemble::CellManager cell_manager(mesh, fe_space);
+
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, std::tuple(&wf_F), std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+      mesh, cell_manager, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, std::tuple(&wf_stiff, &wf_mass), std::tuple(&wf_IA, &wf_SA));
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA));
 
   const auto ndof = dof_handler.ndofs();
   Eigen::MatrixXd A = Eigen::MatrixXd::Zero(ndof, ndof);
