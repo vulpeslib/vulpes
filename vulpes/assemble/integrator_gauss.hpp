@@ -54,11 +54,10 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
 
   WeakFormIntegratorGauss(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, dof_handler, fe_expression, fe_expression_face) {
+            mesh, fe_expression, fe_expression_face) {
     // cache quadrature rule depending on element type
     constexpr auto elem_type = FeType::elemType();
     // static_assert(

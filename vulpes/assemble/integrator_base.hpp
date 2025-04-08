@@ -27,10 +27,10 @@
 #include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/assemble/integrator_traits.hpp"
-#include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -93,11 +93,9 @@ class WeakFormIntegratorBase {
 
   WeakFormIntegratorBase(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face)
       : m_mesh(mesh),
-        m_dof_handler(dof_handler),
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
@@ -274,7 +272,6 @@ class WeakFormIntegratorBase {
 
  protected:
   const MeshType& m_mesh;
-  const dofs::DofHandler<MeshType>& m_dof_handler;
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
   const FeType& m_fe_space;

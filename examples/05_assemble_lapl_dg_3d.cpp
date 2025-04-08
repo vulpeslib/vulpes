@@ -82,10 +82,10 @@ int main() {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
  
   const Eigen::Index ndof_loc = fe_space.getBasis().size();

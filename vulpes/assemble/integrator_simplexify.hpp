@@ -72,11 +72,10 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
 
   WeakFormIntegratorSimplexify(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, dof_handler, fe_expression, fe_expression_face) {
+            mesh, fe_expression, fe_expression_face) {
     // cache quadrature rule
     m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
         qrule::QuadratureElemType::Simplex, this->m_order);

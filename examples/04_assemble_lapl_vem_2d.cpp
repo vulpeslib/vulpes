@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <vulpes/assemble/integrator_vem.hpp>
+#include <vulpes/dofs/dof_handler.hpp>
 #include <vulpes/fe/fe_spaces/fe_scaled_monomials.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
@@ -47,12 +48,11 @@ int main() {
   dofs::DofHandler dof_handler(mesh);
   // dof_handler.distributeDofs(fe_space);
 
-  assemble::WeakFormIntegratorVem integrator(
-      mesh, dof_handler, std::tuple(&gradugradv));
+  assemble::WeakFormIntegratorVem integrator(mesh, std::tuple(&gradugradv));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
-    const auto &extra_mat = integrator.getExtraMatrices();
+    const auto& extra_mat = integrator.getExtraMatrices();
     std::cout << "MatrixB" << std::endl;
     std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixB] << std::endl;
     std::cout << "MatrixD" << std::endl;

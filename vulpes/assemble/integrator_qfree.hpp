@@ -115,11 +115,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   WeakFormIntegratorQFree(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, dof_handler, fe_expression, fe_expression_face) {
+            mesh, fe_expression, fe_expression_face) {
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
     // cache the polynomials of the expressions

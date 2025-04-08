@@ -109,10 +109,10 @@ int main(int argc, char* argv[]) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_F),
+      mesh, std::tuple(&wf_F),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler);

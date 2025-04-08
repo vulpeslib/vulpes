@@ -91,9 +91,9 @@ int main() {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_stiff));
+      mesh, std::tuple(&wf_stiff));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff));
+      mesh, std::tuple(&wf_stiff));
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
 
   Profiler::start("integration");

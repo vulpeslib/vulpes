@@ -26,7 +26,6 @@
 #include <tuple>
 #include <type_traits>
 
-#include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
 #include "vulpes/geometry/mesh.hpp"

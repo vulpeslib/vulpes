@@ -108,11 +108,11 @@ TEST(AssembleTest, Test2D_DG_Local) {
   dofs::DofHandler dof_handler(mesh);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, dof_handler, std::tuple(&stiff, &mass, &wf_F),
+      mesh, std::tuple(&stiff, &mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, dof_handler, std::tuple(&stiff, &mass),
+      mesh, std::tuple(&stiff, &mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
@@ -256,11 +256,9 @@ TEST(AssembleTest, Test2D_DG_Global) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, dof_handler, std::tuple(&wf_F),
-      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+      mesh, std::tuple(&wf_F), std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IA, &wf_SA));
+      mesh, std::tuple(&wf_stiff, &wf_mass), std::tuple(&wf_IA, &wf_SA));
 
   const auto ndof = dof_handler.ndofs();
   Eigen::MatrixXd A = Eigen::MatrixXd::Zero(ndof, ndof);

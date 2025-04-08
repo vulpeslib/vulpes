@@ -72,7 +72,6 @@ class WeakFormIntegratorVem {
 
   WeakFormIntegratorVem(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : m_fe_expression(fe_expression),
@@ -82,7 +81,7 @@ class WeakFormIntegratorVem {
     const auto& fe_space = std::get<0>(fe_expression)->feSpace();
     const auto extra_expr = fe_space.getExtraExpression();
     m_moment_integrator = std::make_unique<WeakFormMonomialIntegratorConcrete>(
-        mesh, dof_handler, std::tuple_cat(fe_expression, extra_expr),
+        mesh, std::tuple_cat(fe_expression, extra_expr),
         fe_expression_face);
   }
 
