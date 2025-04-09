@@ -61,7 +61,7 @@ void LinearSolver::setType(Type solver_type) {
     case MINRES:
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPMINRES));
       break;
-    case PREONLY:
+    case PrecondOnly:
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
       break;
     default:
@@ -76,7 +76,7 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
   PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
 
   switch (pc_type) {
-    case None:
+    case NoPrecond:
       PetscCallAbortWorld(PCSetType(pc, PCNONE));
       break;
     case Jacobi:

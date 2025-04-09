@@ -103,7 +103,8 @@ class FeSpaceModalQ : public FeSpaceBase<
   inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
     return geometry::CellInitFaces | geometry::CellInitBBox |
            geometry::CellInitNormals | geometry::CellInitMeasure |
-           geometry::CellInitFaceDiameter | geometry::CellInitFaceKb;
+           geometry::CellInitFaceDiameter | geometry::CellInitFaceKb |
+           geometry::CellInitDiameter;
   };
 
   const auto& getBasis() const { return m_polys; }

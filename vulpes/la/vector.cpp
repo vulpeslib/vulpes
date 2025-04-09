@@ -47,6 +47,26 @@ void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
 }
 
+void Vector::saveAsMatlab(const std::string& filename) const {
+  PetscViewer viewer;
+
+  // Create a PETSc viewer for the specified file
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERASCII));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  // Set the format to MATLAB
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+
+  // Write the vector to the file
+  PetscCallAbortWorld(VecView(m_petsc_vector, viewer));
+
+  // Clean up
+  PetscCallAbortWorld(PetscViewerPopFormat(viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+}
+
 void Vector::insertValues(
     const PetscScalar* values,
     const PetscInt* indices,

@@ -75,6 +75,7 @@ class SparseMatrix {
 
   void compress();
   void print() const;
+  void saveAsMatlab(const std::string& filename) const;
 
   void insertValues(
       const PetscScalar* loc_mat,

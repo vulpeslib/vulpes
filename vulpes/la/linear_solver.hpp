@@ -41,11 +41,11 @@ class LinearSolver {
     GMRES,     // Generalized Minimal Residual
     BiCGStab,  // Biconjugate Gradient Stabilized
     MINRES,    // Minimal Residual
-    PREONLY    // Apply only preconditioner
+    PrecondOnly    // Apply only preconditioner
   };
 
   enum PrecondType {
-    None,
+    NoPrecond,
     Jacobi,
     SOR,          // Successive Over-Relaxation
     ASM,          // Additive Schwarz Method

@@ -23,6 +23,7 @@
 #include <chrono>
 #include <iostream>
 
+#include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -38,6 +39,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -45,52 +47,55 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-namespace internal {
-// in Matlab monomials are ordered in tensor order
-// instead we order them by exponent sum
-// here we compute the permutation matrix of this correspondence
-Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
-  const auto ndof = (order + 1) * (order + 2) / 2;
-  std::size_t idx = 0;
-  Eigen::VectorXi p(ndof);
-  for (int i = 0; i < order + 1; ++i) {
-    for (int j = 0; j < order + 1; ++j) {
-      if (i + j > order) {
-        continue;
-      }
-      p(idx++) = vulpes::monomial::getLinearIndex<2, int32_t>({i, j});
-    }
+constexpr std::size_t Dim = 2;
+using real_t = double;
+using index_t = int32_t;
+using namespace vulpes;
+
+auto getPolyMeshes2D(const std::string& base_path) {
+  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
+  for (index_t nel : {20}) {
+    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+        base_path + "mesh_P_" + std::to_string(nel) + "_err.vtk"));
   }
-  Eigen::PermutationMatrix<-1, -1> P;
-  P.indices() = p;
-  return P;
+  return meshes;
 }
-}  // namespace internal
 
-int main(int argc, char* argv[]) {
-  using namespace vulpes;
-  using real_t = double;
-  using index_t = int32_t;
-  constexpr std::size_t Dim = 2;
-  mpi::MpiHandle::init(&argc, &argv);
-  //
-  const std::string path = "/workspaces/vulpes/test/data/";
-  const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+auto getCartesianMeshes2D(index_t n_lvls) {
+  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
+  for (index_t n = 2; n < n_lvls + 2; ++n) {
+    meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+  }
+  return meshes;
+}
 
-  const index_t order = 2;
-  const auto P = internal::computePermutationMatrix(order);
+struct ProbInfo {
+  double errL2;
+  double errH1;
+  double h;
+};
 
+ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 1.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
   fe::FeExpressionFunctionWrapper<Dim> force(
-      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); }, order);
+      [](const auto& pt) {
+        return 8 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
+               std::sin(2 * M_PI * pt[1]);
+      },
+      order);
+  fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
+      [](const auto& pt) {
+        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
+      },
+      order);
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
@@ -104,104 +109,129 @@ int main(int argc, char* argv[]) {
       fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
+  auto wf_rhs_exact = u_exact_expr * v;
 
+  assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  assemble::CellManager cell_manager(mesh, fe_space);
-
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F),
+      mesh, cell_manager, std::tuple(&wf_F, &wf_rhs_exact),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
+
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
     const auto& I = integrator_qfree.getIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
-      const Eigen::MatrixXd Aloc_matlab = P.transpose() * Aloc * P;
-      A.insertValues(Aloc_matlab.data(), ii, ii, ndof);
-      dGA.insertValues(Aloc_matlab.data(), ii, ii, ndof);
-    }
+    A.insertValues(&I(0, 0, 0), ii, ii, ndof);
+    dGA.insertValues(&I(0, 0, 0), ii, ii, ndof);
+    Mprj.insertValues(&I(0, 0, 1), ii, ii, ndof);
+
     const auto& IFq = integrator_qfree.getFaceIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> IAloc(&IFq(0, 0, 0), ndof, ndof);
-      const Eigen::MatrixXd IAloc_matlab = P.transpose() * IAloc * P;
-      A.insertValues(IAloc_matlab.data(), ii, ii, ndof);
-      A.insertValues(IAloc_matlab.data(), ii, ii, ndof, true);
-    }
-    {
-      Eigen::Map<const Eigen::MatrixXd> SAloc(&IFq(0, 0, 1), ndof, ndof);
-      const Eigen::MatrixXd SAloc_matlab = P.transpose() * SAloc * P;
-      dGA.insertValues(SAloc_matlab.data(), ii, ii, ndof);
-      A.insertValues(SAloc_matlab.data(), ii, ii, ndof);
-    }
-    {
-      const Eigen::VectorXd rhsloc =
-          (P.transpose() * integrator_simplexify.getRhsIntegrals().col(0));
-      const Eigen::VectorXd rhsloc_bnd =
-          (P.transpose() * integrator_simplexify.getRhsFaceIntegrals().col(0));
-      rhs.insertValues(rhsloc.data(), ii, ndof);
-      rhs.insertValues(rhsloc_bnd.data(), ii, ndof);
-    }
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+    A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+
+    const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
+    const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
+    rhs.insertValues(&rhsloc(0, 0), ii, ndof);
+    rhs_exact.insertValues(&rhsloc(0, 1), ii, ndof);
+    rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
 
     const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      {
-        Eigen::Map<const Eigen::MatrixXd> IAnloc(&IFn(0, 0, 0, ni), ndof, ndof);
-        const Eigen::MatrixXd IAnloc_matlab = P.transpose() * IAnloc * P;
-        A.insertValues(IAnloc_matlab.data(), ii, iin, ndof);
-        A.insertValues(IAnloc_matlab.data(), iin, ii, ndof, true);
-      }
-
-      {
-        Eigen::Map<const Eigen::MatrixXd> SAnloc(&IFn(0, 0, 1, ni), ndof, ndof);
-        const Eigen::MatrixXd SAnloc_matlab = P.transpose() * SAnloc * P;
-        A.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
-        dGA.insertValues(SAnloc_matlab.data(), ii, iin, ndof);
-      }
+      A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
   }
   A.compress();
   dGA.compress();
   rhs.compress();
+  Mprj.compress();
+  rhs_exact.compress();
 
-  {
-    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
-    const auto A_dense = A.toEigenDense();
-    const double errA = (A_dense - Aglob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << errA << std::endl;
-  }
-
-  {
-    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
-    assert(Fglob_ref.cols() == 1);
-    const auto F_dense = rhs.toEigen();
-    const double errF = (F_dense - Fglob_ref).cwiseAbs().maxCoeff();
-    std::cout << "err:" << errF << std::endl;
-  }
-
-  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::None);
-  solver.setTolerances(1e-14, 1e-14, 1e10, 10000);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
-  solver.printConvergenceInfo();
 
   la::Vector residual(dof_handler);
   A.vmult(x, residual);
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
+
+  la::Vector u_exact(dof_handler);
+
+  // Risolve il sistema Mprj * u_exact = rhs_exact
+  la::LinearSolver solver_mass(
+      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver_mass.setOperators(Mprj);
+
+  // Solves Mprj * u_exact = rhs_exact
+  solver_mass.solve(rhs_exact, u_exact);
+
+  const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
+  const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
+
+  double h = 0;
+  for (const auto& cell_ptr : cell_manager.getCells()) {
+    h = std::max(h, cell_ptr->diameter());
+  }
+
+  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+}
+
+int main(int argc, char* argv[]) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  // Uncomment the following lines to read meshes from files
+  const std::string path = "/workspaces/vulpes/test/data/";
+
+  const auto meshes = getPolyMeshes2D(path);
+
+  std::vector<double> L2_errors(meshes.size());
+  std::vector<double> DG_errors(meshes.size());
+  std::vector<double> h_vec(meshes.size());
+
+  index_t order = 1;
+  if (argc > 1) {
+    order = std::atoi(argv[1]);
+    if (order < 1 || order > 16) {
+      order = 1;
+    }
+  }
+  std::cout << "Solving with P" << order << std::endl;
+
+  for (std::size_t i = 0; i < meshes.size(); i++) {
+    const auto info = solveAndComputeError(meshes[i], order);
+
+    L2_errors[i] = info.errL2;
+    DG_errors[i] = info.errH1;
+    h_vec[i] = info.h;
+
+    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
+              << std::endl;
+    std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+              << std::endl;
+  }
+
+  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
+  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   return 0;
 }
