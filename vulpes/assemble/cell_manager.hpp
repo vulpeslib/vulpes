@@ -30,6 +30,19 @@
 namespace vulpes {
 namespace assemble {
 
+/**
+ * @brief Manages geometrical informations about the cell and its mapping to the
+ * reference element
+ *
+ * This class constructs lazily all the cells of a mesh (in a mesh all cells are
+ * represented implicitly). This requires a lot of extra memory, but the having
+ * contiguous information (e.g., for vertices) significantly improves the speed
+ * of the code. The cells are initialized builinding all the extra informations
+ * required by the finite element space. The cells are then mapped to the
+ * reference element and the mapping is stored.
+ * This class also offers the possibility to query the neighbour of the cell in
+ * local cell enumeration, which is more costly to do in global mesh enumeration
+ */
 template <typename MeshType, typename FeSpaceType>
 class CellManager {
  public:
@@ -39,6 +52,9 @@ class CellManager {
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
 
+  /**
+   * @brief Information about the neighbouring cell for a certain face
+   */
   struct NeighInfo {
     index_t neigh_cell_id = -1;
     index_t loc_neigh_cell_id = -1;
@@ -58,6 +74,9 @@ class CellManager {
         m_mesh.getCellToFacetMap().data().size());
   }
 
+  /**
+   * @brief Get and build lazily the cells
+   */
   const CellType& getCell(index_t cell_id) {
     Profiler::start("getCell");
     constexpr auto cell_options = FeType::cellInitOptions();
@@ -92,10 +111,11 @@ class CellManager {
     return m_mappings[cell_id];
   }
 
-  const auto &getCells() const {
-    return m_cells;
-  }
+  /// @brief Access the underlying memory buffer for cells (some might be empty)
+  const auto& getCells() const { return m_cells; }
 
+  /// @brief Find the neighbour of a cell with respect to a face in local cell
+  /// enumeration
   NeighInfo findCellNeigh(index_t cell_id, index_t loc_face_id) {
     auto& neigh_info = m_cell_to_facet_neigh[cell_id][loc_face_id];
     if (neigh_info.built) {
@@ -140,7 +160,9 @@ class CellManager {
   std::vector<bool> m_cell_is_normalized;
   // mappings for each cell
   std::vector<std::unique_ptr<MappingType>> m_mappings;
-  // for each facet of each cell the info about its neighbour
+  /// @brief For each facet of each cell store the info about its neighbour
+  /// The map is built lazily, the skeleton is stolen from the cell to facet
+  /// map of the mesh, so that we do not have to pass in uncompressed format
   datastructure::CrsMap<NeighInfo, index_t> m_cell_to_facet_neigh;
 };
 

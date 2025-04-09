@@ -27,14 +27,9 @@
 - voronoi in parallelo
 - salvare mesh parallela in formato file binario
 
-- caching normals? find out if inner or outer pointing for a cell give a face
 - qfree for 2d immersed in 3d
 - cell 3d may not need to compute the extra stuff for qfree
 - give various options for pre-computations of a 3D cell
 - implement: frugal numerical integration scheme for polytopal domains
 
 - check if worth substitute std::map with boost::unordered_flat_map
-
-
-# BEWARE!!
-- in integrators, if you couple qfree and simplexify, you double the cost of cell init
