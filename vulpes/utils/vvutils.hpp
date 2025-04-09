@@ -69,7 +69,8 @@ void for_each(Tuple&& tuple, Func&& func) {
 }
 
 template <typename Tuple, typename Func, std::size_t... Is>
-void for_each_impl_idxed(Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
+void for_each_impl_idxed(
+    Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
   (func(std::get<Is>(tuple), Is), ...);  // Fold expression (C++17)
 }
 
