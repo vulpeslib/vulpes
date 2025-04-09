@@ -25,8 +25,8 @@
 
 #include <tuple>
 
-#include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -121,7 +121,9 @@ class WeakFormIntegratorVem {
   }
 
   const auto& getExtraMatrices() const { return m_extra_matrices; }
-
+  const auto& getIntegrals() const {
+    return m_moment_integrator->getIntegrals();
+  }
  protected:
   CellManager<MeshType, FeType>& m_cell_manager;
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;
@@ -129,7 +131,7 @@ class WeakFormIntegratorVem {
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
 
-  std::array<Eigen::MatrixXd, 2> m_extra_matrices;
+  std::array<Eigen::MatrixXd, 3> m_extra_matrices;
 };
 
 }  // namespace assemble

@@ -198,6 +198,7 @@ class Cell2D {
   const auto& bbox() const { return m_bbox; }
   const auto& normals() const { return m_normals; }
   Eigen::Index nfaces() const { return m_vtxs.cols(); }
+  Eigen::Index nedges() const { return m_vtxs.cols(); }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
   auto measure() const { return m_measure; }
@@ -429,6 +430,10 @@ class Cell3D {
   auto& vtxs() { return m_vtxs; }
   const auto& faces() const { return m_faces; }
   Eigen::Index nfaces() const { return m_faces.size(); }
+  Eigen::Index nedges() const {
+    assert(m_local_map_built);
+    return m_edges.size();
+  }
   const auto& normals() const { return m_normals; }
   const auto& edges() const {
     assert(m_local_map_built);

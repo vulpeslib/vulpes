@@ -31,6 +31,7 @@
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/polynomials/sparse_polynomial.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -57,7 +58,7 @@ class FeSpaceVEM : public FeSpaceBase<
       fe::FeExpressionProduct<Dim, MyTrialFunction, MyTestFunction>;
   using ExtraExpressionTuple = std::tuple<ExtraExpression0*>;
 
-  enum ExtraMatrices { MatrixD = 0, MatrixB = 1 };
+  enum ExtraMatrices { MatrixD = 0, MatrixB = 1, MomentProjection = 2 };
 
   explicit FeSpaceVEM(std::size_t order)
       : FeSpaceBase<
@@ -125,21 +126,25 @@ class FeSpaceVEM : public FeSpaceBase<
     // volume dofs
     n_cum_dofs[Dim] = n_cum_dofs[Dim - 1] +
                       ((order > 1) ? vmath::binomial(order + Dim - 2, Dim) : 0);
-    std::cout << "n_cum_dofs" << std::endl;
-    std::cout << n_cum_dofs[0] << n_cum_dofs[1] << n_cum_dofs[2] << std::endl;
+    std::cout << "n_cum_dofs: " << n_cum_dofs << std::endl;
     return n_cum_dofs;
   }
 
   template <typename IndexType>
-  std::array<Eigen::Matrix<fast_float_t, -1, -1>, 2> computeExtraMatrices(
+  std::array<Eigen::Matrix<fast_float_t, -1, -1>, 3> computeExtraMatrices(
       const geometry::Cell<Dim, fast_float_t, IndexType>& cell,
       const Eigen::TensorMap<const Eigen::Tensor<fast_float_t, 3>>& integrals)
       const {
+    assert(
+        std::abs(cell.measure() - integrals(0, 0, 0)) <
+        1e-14 * std::abs(cell.measure()));
     const auto n_cum_dofs = computeNumDofs<IndexType>(cell);
     const auto matrix_D =
         computeMatrixD<IndexType>(cell, integrals, n_cum_dofs);
     const auto matrix_B = computeMatrixB<IndexType>(cell, n_cum_dofs);
-    return {matrix_D, matrix_B};
+    const auto moment_prj =
+        computeMomentProjection(matrix_D, n_cum_dofs[0], integrals);
+    return {matrix_D, matrix_B, moment_prj};
   }
 
   const auto& getBasis() const { return m_polys_fast; }
@@ -165,6 +170,12 @@ class FeSpaceVEM : public FeSpaceBase<
       const geometry::Cell<Dim, fast_float_t, IndexType>& cell,
       const std::array<Eigen::Index, Dim + 1>&) const;
 
+  Eigen::Matrix<fast_float_t, -1, -1> computeMomentProjection(
+      const Eigen::Matrix<fast_float_t, -1, -1>& matrix_D,
+      Eigen::Index n_vtxs,
+      const Eigen::TensorMap<const Eigen::Tensor<fast_float_t, 3>>& integrals)
+      const;
+
   std::vector<PolynomialFast> m_polys_fast;
   std::vector<Monomial> m_monos;
   std::vector<Eigen::Vector<Monomial, Dim>> m_monos_grad;
@@ -180,6 +191,33 @@ class FeSpaceVEM : public FeSpaceBase<
 };
 
 template <std::size_t Dim>
+Eigen::Matrix<typename FeSpaceVEM<Dim>::fast_float_t, -1, -1>
+FeSpaceVEM<Dim>::computeMomentProjection(
+    const Eigen::Matrix<fast_float_t, -1, -1>& matrix_D,
+    Eigen::Index n_vtxs,
+    const Eigen::TensorMap<const Eigen::Tensor<fast_float_t, 3>>& integrals)
+    const {
+  const Eigen::Index ndofs = m_monos.size();
+  Eigen::Matrix<fast_float_t, -1, -1> prj(1, ndofs);
+  if (this->m_order > 1) {
+    // integral projection
+    for (Eigen::Index i = 0; i < ndofs; ++i) {
+      prj(i) = integrals(i, 0, 0) / integrals(0, 0, 0);
+    }
+  } else {
+    // vertex average projection
+    prj.setZero();
+    for (Eigen::Index i = 0; i < ndofs; ++i) {
+      for (Eigen::Index j = 0; j < n_vtxs; ++j) {
+        prj(i) += matrix_D(j, i);
+      }
+      prj(i) /= n_vtxs;
+    }
+  }
+  return prj;
+}
+
+template <std::size_t Dim>
 template <typename IndexType>
 Eigen::Matrix<typename FeSpaceVEM<Dim>::fast_float_t, -1, -1>
 FeSpaceVEM<Dim>::computeMatrixD(
@@ -189,7 +227,7 @@ FeSpaceVEM<Dim>::computeMatrixD(
   const Eigen::Index n_basis = m_monos.size();
   const auto n_dofs = n_cum_dofs.back();
   Eigen::Matrix<fast_float_t, -1, -1> matrix_D(n_dofs, n_basis);
-  // fill vtx dof
+  // fill vtx dof, just evaluate the monomials on vtxs
   for (Eigen::Index i = 0; i < n_cum_dofs[0]; ++i) {
     for (Eigen::Index j = 0; j < n_basis; ++j) {
       matrix_D(i, j) = m_monos[j].evaluate(cell.vtxs().col(i));
@@ -197,14 +235,9 @@ FeSpaceVEM<Dim>::computeMatrixD(
   }
   // fill edge dof
   if (this->m_order > 1) {
-    Eigen::Index n_edges = -1;
-    if constexpr (Dim == 2) {
-      n_edges = cell.nfaces();
-    }
-    if constexpr (Dim == 3) {
-      n_edges = cell.edges().size();
-    }
+    const auto n_edges = cell.nedges();
     for (Eigen::Index i = n_cum_dofs[0]; i < n_cum_dofs[1]; ++i) {
+      // index of the edge dof
       const auto iloc = i - n_cum_dofs[0];
       // vtxs are sorted accordingly to the edges in 2D
       // thus they have the same numbering
@@ -219,16 +252,17 @@ FeSpaceVEM<Dim>::computeMatrixD(
       const auto k = iloc % (this->m_order - 1);
       // [0, 1] local parametrization of the edge
       const auto t = m_lobatto_rule.nodes[k + 1].point[0];
-      // recover the point in space
+      // recover the point in space as convex combination
       const Eigen::Vector<fast_float_t, Dim> dof_pt =
           t * cell.vtxs().col(pt1_id) + (1.0 - t) * cell.vtxs().col(pt2_id);
+      // evaluate on the point on the edge for each basis function
       for (Eigen::Index j = 0; j < n_basis; ++j) {
         matrix_D(i, j) = m_monos[j].evaluate(dof_pt);
       }
     }
     // fill face dof
     // TODO
-    // fill volume dof
+    // fill volume dof, use the mass integral injected in the integrator
     const auto meausure = cell.measure();
     for (Eigen::Index i = n_cum_dofs[Dim - 1]; i < n_cum_dofs[Dim]; ++i) {
       for (Eigen::Index j = 0; j < n_basis; ++j) {
@@ -258,10 +292,11 @@ FeSpaceVEM<Dim>::computeMatrixB(
     for (Eigen::Index i = 0; i < n_basis; ++i) {
       // for each monomial in the laplacian
       for (std::size_t d = 0; d < Dim; ++d) {
-        // find the j dof corresponding to this monomial
+        // find the j-th dof corresponding to this monomial
         const auto& lapl_mono = m_monos_lapl[i][d];
-        const auto j =
-            n_cum_dofs[Dim - 1] + monomial::getLinearIndex(lapl_mono.exp());
+        const auto linear_mono_id = monomial::getLinearIndex(lapl_mono.exp());
+        // add the offset of the other dofs
+        const auto j = n_cum_dofs[Dim - 1] + linear_mono_id;
         // the h2 factor come from the double derivative in the computation
         // of the coefficients, not from the change of variable
         matrix_B(i, j) -= meausure * lapl_mono.coef() / h2;
@@ -273,18 +308,28 @@ FeSpaceVEM<Dim>::computeMatrixB(
     // we compute the edge integrals **without** a change of variable
     const Eigen::Matrix<fast_float_t, -1, -1> unit_normals =
         cell.normals().colwise().normalized();
-    // cell vtxs
+    // loop on each vtx of the cell
+    // or to be more precise on each dof associated to a vertex
+    // indeed, j indicates the index of the basis function that is non-zero here
     for (Eigen::Index j = 0; j < n_cum_dofs[0]; ++j) {
-      // each vertex of the cell influences two edge integrals
+      // the evaluation of the basis in this point influences
+      // two edges integrals (since the vtx is shared among the two)
+      // find the two edges to which this vertex belongs to
       const auto edge_id1 = (j + cell.nfaces() - 1) % cell.nfaces();
       const auto edge_id2 = j;
+      // find the two points that compose the two edges
+      // <pt_prev_id> --- <j> --- <pt_next_id>
       const auto pt_prev_id = edge_id1;
       const auto pt_next_id = (j + 1) % cell.nfaces();
+      // compute the jacobian (norm) or each edge and rescale the
+      // lobatto weight accordingly (for the numerical integration)
       const Eigen::Vector<fast_float_t, Dim> pt = cell.vtxs().col(j);
       const auto jac1 = (pt - cell.vtxs().col(pt_prev_id)).norm();
       const auto jac2 = (pt - cell.vtxs().col(pt_next_id)).norm();
       const auto weight1 = m_lobatto_rule.nodes[0].weight * jac1;
       const auto weight2 = m_lobatto_rule.nodes[0].weight * jac2;
+      // integrate the dot(grad(u), n)
+      // by definition of the basis func, only on one GL the basis is non-zero
       for (Eigen::Index i = 1; i < n_basis; ++i) {
         for (std::size_t d = 0; d < Dim; ++d) {
           const auto mono_eval = m_monos_grad[i][d].evaluate(pt);
@@ -293,10 +338,12 @@ FeSpaceVEM<Dim>::computeMatrixB(
         }
       }
     }
-    // nodes internal to the edge
+    // we do the same of the above but now we loop on
+    // nodes internal to the edge, or better the basis functions
+    // associated to them
     if (this->m_order > 1) {
       for (Eigen::Index j = n_cum_dofs[0]; j < n_cum_dofs[1]; ++j) {
-        // find edge, weight, physical point
+        // find edge id, weight and physical extrema defining the edge
         const auto jloc = j - n_cum_dofs[0];
         const auto edge_id = jloc / (this->m_order - 1);
         const auto weight_id = jloc % (this->m_order - 1);
@@ -304,10 +351,15 @@ FeSpaceVEM<Dim>::computeMatrixB(
         const auto pt2_id = (edge_id + 1) % cell.nfaces();
         const Eigen::Vector<fast_float_t, Dim> pt1 = cell.vtxs().col(pt1_id);
         const Eigen::Vector<fast_float_t, Dim> pt2 = cell.vtxs().col(pt2_id);
+        // find the parametric coordinate of the node
         const auto t = m_lobatto_rule.nodes[weight_id + 1].point[0];
+        // find the physical point of the node
         const Eigen::Vector<fast_float_t, Dim> pt = t * pt1 + (1.0 - t) * pt2;
+        // compute the jacobian (norm) of the edge and rescale accordingly
         const auto jac = (pt1 - pt2).norm();
         const auto weight = m_lobatto_rule.nodes[weight_id + 1].weight * jac;
+        // integrate the dot(grad(u), n)
+        // by definition of the basis func, only on one GL the basis is non-zero
         for (Eigen::Index i = 1; i < n_basis; ++i) {
           for (std::size_t d = 0; d < Dim; ++d) {
             const auto mono_eval = m_monos_grad[i][d].evaluate(pt);

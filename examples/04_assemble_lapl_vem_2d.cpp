@@ -53,13 +53,28 @@ int main() {
   assemble::WeakFormIntegratorVem integrator(
       mesh, cell_manager, std::tuple(&gradugradv));
 
+  const Eigen::Index ndof = fe_space.getBasis().size();
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
     const auto& extra_mat = integrator.getExtraMatrices();
+    const auto B = extra_mat[fe::FeSpaceVEM<Dim>::MatrixB];
+    const auto D = extra_mat[fe::FeSpaceVEM<Dim>::MatrixD];
     std::cout << "MatrixB" << std::endl;
-    std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixB] << std::endl;
+    std::cout << B << std::endl;
     std::cout << "MatrixD" << std::endl;
-    std::cout << extra_mat[fe::FeSpaceVEM<Dim>::MatrixD] << std::endl;
+    std::cout << D << std::endl;
+    const auto& I = integrator.getIntegrals();
+    Eigen::Map<const Eigen::MatrixXd> almost_G(&I(0, 0, 0), ndof, ndof);
+    std::cout << "MatrixG" << std::endl;
+    Eigen::MatrixXd G = almost_G;
+    G.col(0).array() = 0.0;
+    G.row(0) = extra_mat[fe::FeSpaceVEM<Dim>::MomentProjection];
+    std::cout << G << std::endl;
+    std::cout << "BD" << std::endl;
+    std::cout << B * D << std::endl;
+    std::cout << "err" << std::endl;
+    std::cout << (G - B * D).cwiseAbs().maxCoeff() << std::endl;
     std::cout << "====================" << std::endl;
   }
   return 0;
