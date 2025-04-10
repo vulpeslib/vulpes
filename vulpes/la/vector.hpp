@@ -32,8 +32,8 @@
 
 #include <Eigen/Dense>
 
-#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/la/petsc_utils.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 
 namespace vulpes {
 namespace la {
@@ -65,7 +65,8 @@ class Vector {
 
   void compress();
   void print() const;
-  void saveAsMatlab(const std::string& filename) const;
+  void saveAsMatlab(
+      const std::string& filename, const std::string& vecname = "") const;
 
   void insertValues(
       const PetscScalar* values,

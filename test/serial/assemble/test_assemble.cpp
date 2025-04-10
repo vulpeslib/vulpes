@@ -65,6 +65,20 @@ Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
   return P;
 }
 
+Eigen::MatrixXd applyMatPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::MatrixXd> Aloc(data, ndof_loc, ndof_loc);
+  return P.transpose() * Aloc * P;
+}
+
+Eigen::VectorXd applyVecPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::VectorXd> Aloc(data, ndof_loc);
+  return P.transpose() * Aloc;
+}
+
 void compare(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B,
@@ -276,30 +290,16 @@ TEST(AssembleTest, Test2D_DG_Global) {
     const auto ii = Eigen::Map<const Eigen::VectorXi>{
         dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
     const auto& I = int_qfree.getIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * Aloc * P;
-      A(ii, ii) += tmp;
-    }
+    A(ii, ii) += internal::applyMatPermutation(&I(0, 0, 0), P);
+    std::cout << internal::applyMatPermutation(&I(0, 0, 0), P) << std::endl;
     const auto& IF = int_qfree.getFaceIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * IAloc * P;
-      A(ii, ii) += tmp;
-      A(ii, ii) += tmp.transpose();
-    }
-    {
-      Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * SAloc * P;
-      A(ii, ii) += tmp;
-    }
-    {
-      Eigen::VectorXd tmp =
-          P.transpose() * int_simplexify.getRhsIntegrals().col(0);
-      rhs(ii) += tmp;
-      tmp = P.transpose() * int_simplexify.getRhsFaceIntegrals().col(0);
-      rhs(ii) += tmp;
-    }
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P);
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P).transpose();
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 1), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsIntegrals()(0, 0), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsFaceIntegrals()(0, 0), P);
 
     const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
@@ -307,22 +307,13 @@ TEST(AssembleTest, Test2D_DG_Global) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = Eigen::Map<const Eigen::VectorXi>{
           dof_handler.getCellToDof()[neigh_cell_id].data(), ndof_loc};
-      {
-        Eigen::Map<const Eigen::MatrixXd> IAnloc(
-            &IFn(0, 0, 0, ni), ndof_loc, ndof_loc);
-        Eigen::MatrixXd tmp = P.transpose() * IAnloc * P;
-        A(ii, iin) += tmp;
-        A(iin, ii) += tmp.transpose();
-      }
-
-      {
-        Eigen::Map<const Eigen::MatrixXd> SAnloc(
-            &IFn(0, 0, 1, ni), ndof_loc, ndof_loc);
-        Eigen::MatrixXd tmp = P.transpose() * SAnloc * P;
-        A(ii, iin) += tmp;
-      }
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 0, ni), P);
+      A(iin, ii) +=
+          internal::applyMatPermutation(&IFn(0, 0, 0, ni), P).transpose();
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 1, ni), P);
     }
   }
+  std::cout << A << std::endl;
 
   {
     const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");

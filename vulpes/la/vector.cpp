@@ -47,7 +47,8 @@ void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
 }
 
-void Vector::saveAsMatlab(const std::string& filename) const {
+void Vector::saveAsMatlab(
+    const std::string& filename, const std::string& vecname) const {
   PetscViewer viewer;
 
   // Create a PETSc viewer for the specified file
@@ -58,6 +59,12 @@ void Vector::saveAsMatlab(const std::string& filename) const {
 
   // Set the format to MATLAB
   PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+
+  if (!vecname.empty()) {
+    // Set the variable name for the matrix in MATLAB
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_vector, vecname.c_str()));
+  }
 
   // Write the vector to the file
   PetscCallAbortWorld(VecView(m_petsc_vector, viewer));

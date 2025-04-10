@@ -30,10 +30,10 @@
 #include <memory>
 #include <vector>
 
+#include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
-#include "vulpes/la/petsc_utils.hpp"
 
 namespace vulpes {
 namespace la {
@@ -75,7 +75,8 @@ class SparseMatrix {
 
   void compress();
   void print() const;
-  void saveAsMatlab(const std::string& filename) const;
+  void saveAsMatlab(
+      const std::string& filename, const std::string& matname = "") const;
 
   void insertValues(
       const PetscScalar* loc_mat,

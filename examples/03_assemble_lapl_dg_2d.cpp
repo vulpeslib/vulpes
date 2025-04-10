@@ -54,9 +54,9 @@ using namespace vulpes;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {20}) {
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512, 1024, 2048}) {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "mesh_P_" + std::to_string(nel) + "_err.vtk"));
+        base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
@@ -104,7 +104,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = -(gamma * u * fe::neigh(v));
-  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
       fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
