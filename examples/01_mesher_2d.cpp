@@ -40,25 +40,24 @@ int main() {
     const Mesh2D<double, int32_t> mesh =
         polymesher::mesh(distanceFunction, 100, fixed_pts);
 
-    MeshDataAttachement<double, int32_t> data;
-    for (const auto& pt : mesh.getVertexes()) {
-      data.vertex_data["field"].push_back(pt[0] + pt[1]);
-    }
-    for (int i = 0; i < mesh.numCells(); ++i) {
-      data.cell_data["id"].push_back(i % 4);
-    }
-
     {
       MeshExporter exporter(mesh);
+      decltype(exporter)::MeshDataAttachement data;
+      for (const auto& pt : mesh.getVertexes()) {
+        data.vertex_data["field"].push_back(pt[0] + pt[1]);
+      }
+      for (int i = 0; i < mesh.numCells(); ++i) {
+        data.cell_data["id"].push_back(i % 4);
+      }
       exporter.setData(data);
       exporter.save("voro2d.vtu");
     }
     {
-      MeshExporter exporter(mesh, 1);
+      MeshExporterSubmesh exporter(mesh, 1);
       exporter.save("voro2d_1.vtu");
     }
     {
-      MeshExporter exporter(mesh, 10);
+      MeshExporterSubmesh exporter(mesh, 10);
       exporter.save("voro2d_10.vtu");
     }
   }

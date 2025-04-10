@@ -55,21 +55,20 @@ int main() {
         distanceFunction, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
 
-    MeshDataAttachement<double, int32_t> data;
-    for (const auto& pt : mesh.getVertexes()) {
-      data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
-    }
-    for (int i = 0; i < mesh.numCells(); ++i) {
-      data.cell_data["id"].push_back(i);
-    }
-    
     {
       MeshExporter exporter(mesh);
+      decltype(exporter)::MeshDataAttachement data;
+      for (const auto& pt : mesh.getVertexes()) {
+        data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
+      }
+      for (int i = 0; i < mesh.numCells(); ++i) {
+        data.cell_data["id"].push_back(i);
+      }
       exporter.setData(data);
       exporter.save("voro3d.vtu");
     }
     {
-      MeshExporter exporter(mesh, 1);
+      MeshExporterSubmesh exporter(mesh, 1);
       exporter.save("voro3d_1.vtu");
     }
   }

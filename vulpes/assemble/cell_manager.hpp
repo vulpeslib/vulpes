@@ -74,6 +74,8 @@ class CellManager {
         m_mesh.getCellToFacetMap().data().size());
   }
 
+  const auto &getFeSpace() const { return m_fe_space; }
+  const auto &getMesh() const { return m_mesh; }
   /**
    * @brief Get and build lazily the cells
    */

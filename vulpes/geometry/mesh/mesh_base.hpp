@@ -86,6 +86,7 @@ class MeshBase {
   static constexpr IndexType vtx_per_face = self_dim <= 2 ? self_dim : -1;
   static constexpr bool is_manifold = !(outer_dim == self_dim);
   using index_t = IndexType;
+  using float_t = FloatType;
   using SelfPoint = Point<FloatType, SelfDim>;
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;

@@ -34,12 +34,14 @@
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -54,7 +56,7 @@ using namespace vulpes;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {8, 16, 32, 64, 128, 256, 512, 1024, 2048}) {
+  for (index_t nel : {8, 32, 128}) {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
         base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
@@ -190,6 +192,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   for (const auto& cell_ptr : cell_manager.getCells()) {
     h = std::max(h, cell_ptr->diameter());
   }
+
+  geometry::MeshExporterSubmesh exporter(mesh, 20);
+  typename decltype(exporter)::MeshDataAttachement data;
+  data.vertex_data["solution"] = postprocessing::projectSolutionSubmesh(
+      exporter, dof_handler, cell_manager, x);
+  exporter.setData(data);
+  exporter.save("Mesh_P_" + std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
