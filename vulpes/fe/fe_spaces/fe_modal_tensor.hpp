@@ -82,7 +82,7 @@ class FeSpaceModalQ : public FeSpaceBase<
       // add the cartesian product of elements indicated by
       // the cartesian index `cart_idx`
       m_polys.emplace_back(comps_1d);
-      m_polys.back() *= internal::real_t(::sqrt(normalization));
+      //m_polys.back() *= internal::real_t(::sqrt(normalization));
     }
 
     for (const auto& p : m_polys) {

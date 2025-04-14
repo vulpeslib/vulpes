@@ -49,7 +49,7 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-constexpr std::size_t Dim = 2;
+constexpr std::size_t dim = 3;
 using real_t = double;
 using index_t = int32_t;
 using namespace vulpes;
@@ -63,13 +63,37 @@ auto getPolyMeshes2D(const std::string& base_path) {
   return meshes;
 }
 
-auto getCartesianMeshes2D(index_t n_lvls) {
-  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t n = 2; n < n_lvls + 2; ++n) {
-    meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
-  }
+auto getPolyMeshes3D(const std::string& base_path) {
+  std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
+  meshes.push_back(
+      geometry::mesh3d::readVTU<real_t, index_t>(base_path + "mesh_tet_6.vtu"));
+  meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
+      base_path + "mesh_tet_48.vtu"));
   return meshes;
+}
+
+template <std::size_t Dim>
+auto getCartesianMeshes(index_t n_lvls) {
+  if constexpr (Dim == 2) {
+    std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
+    index_t n = 2;
+    for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+      meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
+          {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+      n *= 2;
+    }
+    return meshes;
+  }
+  if constexpr (Dim == 3) {
+    std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
+    index_t n = 2;
+    for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+      meshes.push_back(geometry::mesh3d::rect_cuboid<real_t, index_t>(
+          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
+      n *= 2;
+    }
+    return meshes;
+  }
 }
 
 struct ProbInfo {
@@ -79,23 +103,27 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
-  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
+  fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
+  for (const auto& fn : fe_space.getBasisFast()) {
+    std::cout << fn << std::endl;
+  }
+
+  std::cout << "------" << std::endl;
+
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
-  fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 1.0);
-  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
-    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-  });
-  fe::FeExpressionFunctionWrapper<Dim> force(
+  fe::FeExpressionConstant<dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, 10.0);
+  fe::FeExpressionCellConstantNeedNeigh<dim> bc(
+      [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+      });
+  fe::FeExpressionFunctionWrapper<dim> force(
+      [](const auto& pt) { return pt[0] * pt[1] * pt[2]; }, order);
+  fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [](const auto& pt) {
-        return 8 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
-               std::sin(2 * M_PI * pt[1]);
-      },
-      order);
-  fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
-      [](const auto& pt) {
-        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
+        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
+               std::sin(2 * M_PI * pt[2]);
       },
       order);
   auto n = fe::normal(fe_space);
@@ -108,7 +136,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto wf_SAn = -(gamma * u * fe::neigh(v));
   auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
-      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+      fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
   auto wf_rhs_exact = u_exact_expr * v;
@@ -125,6 +153,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
+      SAn(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
@@ -143,6 +173,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
+    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
+    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    SA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+
     const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
     const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
     rhs.insertValues(&rhsloc(0, 0), ii, ndof);
@@ -158,6 +192,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
       A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
       dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+
+      IAn.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+      IAn.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      SAn.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
   }
   A.compress();
@@ -165,6 +203,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
+
+  IA.compress();
+  SA.compress();
+  IAn.compress();
+  SAn.compress();
+
+  const auto n_dofs_str = std::to_string(dof_handler.ndofs());
+  A.saveAsMatlab("A_cpp_" + n_dofs_str + ".m", "A_cpp");
+  Mprj.saveAsMatlab("M_cpp_" + n_dofs_str + ".m", "M_cpp");
+  IA.saveAsMatlab("I_cpp_" + n_dofs_str + ".m", "I_cpp");
+  SA.saveAsMatlab("S_cpp_" + n_dofs_str + ".m", "S_cpp");
+  IAn.saveAsMatlab("In_cpp_" + n_dofs_str + ".m", "In_cpp");
+  SAn.saveAsMatlab("Sn_cpp_" + n_dofs_str + ".m", "Sn_cpp");
+  rhs.saveAsMatlab("b_cpp_" + n_dofs_str + ".m", "b_cpp");
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
@@ -193,12 +245,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  geometry::MeshExporterSubmesh exporter(mesh, 20);
-  typename decltype(exporter)::MeshDataAttachement data;
-  data.vertex_data["solution"] = postprocessing::projectSolutionSubmesh(
-      exporter, dof_handler, cell_manager, x);
-  exporter.setData(data);
-  exporter.save("Mesh_P_" + std::to_string(mesh.numCells()) + "_solution.vtu");
+  geometry::MeshExporter exporter(mesh);
+  exporter.save("tetra" + std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
@@ -209,7 +257,8 @@ int main(int argc, char* argv[]) {
   // Uncomment the following lines to read meshes from files
   const std::string path = "/workspaces/vulpes/test/data/";
 
-  const auto meshes = getPolyMeshes2D(path);
+  // const auto meshes = getCartesianMeshes<dim>(6);
+  const auto meshes = getPolyMeshes3D(path);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());

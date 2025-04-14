@@ -238,8 +238,7 @@ Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
     } else {
       for (IndexType k = 0; k < n_elems; ++k) {
         mesh.m_facet_to_cell.push_back(
-            {facet_to_cell[1] * n_elems + k,
-             facet_to_cell[0] * n_elems + k});
+            {facet_to_cell[1] * n_elems + k, facet_to_cell[0] * n_elems + k});
       }
     }
     // facet to vertex, each facet has 4 vtxs (side of the prism)
@@ -363,7 +362,7 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool /*check_vtxs_unique = true*/) {
+    const std::string& filename, bool /*check_vtxs_unique*/ = true) {
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -388,7 +387,6 @@ Mesh3D<FloatType, IndexType> readVTU(
   const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
-    assert(cell->GetCellType() == VTK_POLYHEDRON);
 
     // build cell vertexes
     vtkIdList* point_ids = cell->GetPointIds();
@@ -397,18 +395,47 @@ Mesh3D<FloatType, IndexType> readVTU(
     }
 
     // build faces connectivity
-    cells_face_idxs.emplace_back();
-    const vtkIdType n_faces = cell->GetNumberOfFaces();
-    const vtkIdType* face_vtxs_stream = cell->GetFaces();
-    assert(face_vtxs_stream[0] == n_faces);
-    size_t ptr = 1;
-    for (vtkIdType k = 0; k < n_faces; ++k) {
-      const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
-      cells_face_idxs.back().push_back(n_face_vtxs);
-      for (vtkIdType j = 0; j < n_face_vtxs; ++j) {
-        const vtkIdType vtx_id = face_vtxs_stream[ptr++];
-        cells_face_idxs.back().push_back(vtx_id);
+    if (cell->GetCellType() == VTK_POLYHEDRON) {
+      cells_face_idxs.emplace_back();
+      auto& cell_faces = cells_face_idxs.back();
+      const vtkIdType n_faces = cell->GetNumberOfFaces();
+      const vtkIdType* face_vtxs_stream = cell->GetFaces();
+      assert(face_vtxs_stream[0] == n_faces);
+      size_t ptr = 1;
+      for (vtkIdType k = 0; k < n_faces; ++k) {
+        const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
+        cell_faces.push_back(n_face_vtxs);
+        for (vtkIdType j = 0; j < n_face_vtxs; ++j) {
+          const vtkIdType vtx_id = face_vtxs_stream[ptr++];
+          cell_faces.push_back(vtx_id);
+        }
       }
+    } else if (cell->GetCellType() == VTK_TETRA) {
+      // The VTK tetrahedron is defined by the four points (0-3); where (0,1,2)
+      // is the base of the tetrahedron which, using the right hand rule, forms
+      // a triangle whose normal points in the direction of the fourth point.
+      const auto& vtxs = cell_vtxs.getRow(i);
+      cells_face_idxs.push_back({
+          3,
+          vtxs[0],
+          vtxs[2],
+          vtxs[1],
+          3,
+          vtxs[1],
+          vtxs[2],
+          vtxs[3],
+          3,
+          vtxs[0],
+          vtxs[3],
+          vtxs[2],
+          3,
+          vtxs[0],
+          vtxs[1],
+          vtxs[3],
+      });
+    } else {
+      assert(false && "NotImplemented");
+      std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
     }
   }
   return Mesh3D<FloatType, IndexType>{mesh_vtxs, cell_vtxs, cells_face_idxs};

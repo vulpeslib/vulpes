@@ -363,7 +363,7 @@ class Monomial : public std::conditional_t<
 
     os << "Exponents: [";
     for (std::size_t i = 0; i < Dim; ++i) {
-      os << monomial.m_exponent[i];
+      os << static_cast<std::size_t>(monomial.m_exponent[i]);
       if (i < Dim - 1) {
         os << ", ";
       }
