@@ -56,6 +56,33 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
       });
 }
 
+template <std::size_t Dim>
+auto createPenaltyExpression_(std::size_t order, double gamma) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [order, gamma](
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const double penalty = gamma * order * order;
+        const double Cinv = cell.measure() / cell.faceKb()[face_id];
+        const double facet_diam = cell.faceDiam()[face_id];
+        const double p_this = penalty * Cinv * (facet_diam / cell.measure());
+        if (fe_values.hasFaceNeigh()) {
+          assert(&fe_values.neighValues());
+          const auto neigh_cell_id = fe_values.neighValues().getCellId();
+          const auto& neigh_cell = *cells[neigh_cell_id];
+          const auto neigh_face_id = fe_values.neighValues().getFaceId();
+          const double Cinv_neigh =
+              neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
+          const double p_neigh =
+              penalty * Cinv_neigh * (facet_diam / neigh_cell.measure());
+          return std::max(p_this, p_neigh);
+        } else {
+          return p_this;
+        }
+      });
+}
+
 template <typename MeshType>
 double computeError(
     const dofs::DofHandler<MeshType>& dof_handler,

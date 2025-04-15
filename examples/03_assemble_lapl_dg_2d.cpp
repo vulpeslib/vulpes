@@ -57,43 +57,43 @@ using namespace vulpes;
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
-    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(
+        geometry::mesh2d::read<real_t, index_t>(
+            base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
-  meshes.push_back(
-      geometry::mesh3d::readVTU<real_t, index_t>(base_path + "mesh_tet_6.vtu"));
-  meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
-      base_path + "mesh_tet_48.vtu"));
+  for (index_t nel : {6, 48, 384, 1296}) {
+    meshes.push_back(
+        geometry::mesh3d::readVTU<real_t, index_t>(
+            base_path + "mesh_tet_" + std::to_string(nel) + ".vtu"));
+  }
   return meshes;
 }
 
 template <std::size_t Dim>
 auto getCartesianMeshes(index_t n_lvls) {
-  if constexpr (Dim == 2) {
-    std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-    index_t n = 2;
-    for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-      meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
-          {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
-      n *= 2;
+  using MeshType = std::conditional_t<
+      Dim == 2, geometry::Mesh2D<real_t, index_t>,
+      std::conditional_t<Dim == 3, geometry::Mesh3D<real_t, index_t>, void>>;
+  std::vector<MeshType> meshes;
+  index_t n = 2;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    if constexpr (Dim == 2) {
+      meshes.push_back(
+          geometry::mesh2d::rectangle<real_t, index_t>(
+              {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+    } else if constexpr (Dim == 3) {
+      meshes.push_back(
+          geometry::mesh3d::rect_cuboid<real_t, index_t>(
+              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
     }
-    return meshes;
+    n *= 2;
   }
-  if constexpr (Dim == 3) {
-    std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
-    index_t n = 2;
-    for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-      meshes.push_back(geometry::mesh3d::rect_cuboid<real_t, index_t>(
-          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
-      n *= 2;
-    }
-    return meshes;
-  }
+  return meshes;
 }
 
 struct ProbInfo {
@@ -104,12 +104,6 @@ struct ProbInfo {
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
-  for (const auto& fn : fe_space.getBasisFast()) {
-    std::cout << fn << std::endl;
-  }
-
-  std::cout << "------" << std::endl;
-
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<dim> half(0.5);
@@ -119,7 +113,11 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
   fe::FeExpressionFunctionWrapper<dim> force(
-      [](const auto& pt) { return pt[0] * pt[1] * pt[2]; }, order);
+      [](const auto& pt) {
+        return 12.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
+               std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]);
+      },
+      order);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [](const auto& pt) {
         return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *

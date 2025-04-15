@@ -40,6 +40,8 @@ class FeSpaceModalQ : public FeSpaceBase<
                           DofPolicy,
                           FeSpaceModalQ<Dim, DofPolicy>> {
  public:
+  inline static constexpr bool needBasisScaling() { return Dim == 3; }
+
   using Polynomial =
       polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
   using PolynomialFast =
@@ -82,7 +84,11 @@ class FeSpaceModalQ : public FeSpaceBase<
       // add the cartesian product of elements indicated by
       // the cartesian index `cart_idx`
       m_polys.emplace_back(comps_1d);
-      //m_polys.back() *= internal::real_t(::sqrt(normalization));
+      if (Dim == 2) {
+        // we match Lymph implementation but unit norm is not really needed
+        // since it does not hold on the polygon but only on the bbox
+        m_polys.back() *= internal::real_t(::sqrt(normalization));
+      }
     }
 
     for (const auto& p : m_polys) {

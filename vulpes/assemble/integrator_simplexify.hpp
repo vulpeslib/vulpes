@@ -211,6 +211,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         }
       }
     }
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
+      const double scaling = std::sqrt(mapping->jacobianDet({}));
+      this->m_rhs *= scaling;
+    }
   }
 
   void updateQptsAndMappingForThisAndNeigh(
@@ -332,6 +337,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               }
             }
           });
+    }
+
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
+      const double scaling = std::sqrt(mapping->jacobianDet({}));
+      this->m_face_rhs *= scaling;
     }
   }
 
