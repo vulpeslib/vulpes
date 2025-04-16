@@ -26,10 +26,10 @@
 #include <petscmat.h>
 #include <petscsys.h>
 
+#include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/la/petsc_utils.hpp"
-
+#include "vulpes/la/boomer_amg.hpp"
 
 namespace vulpes {
 namespace la {
@@ -37,25 +37,25 @@ namespace la {
 class LinearSolver {
  public:
   enum Type {
-    CG,        // Conjugate Gradient
-    GMRES,     // Generalized Minimal Residual
-    BiCGStab,  // Biconjugate Gradient Stabilized
-    MINRES,    // Minimal Residual
-    PrecondOnly    // Apply only preconditioner
+    CG,          // Conjugate Gradient
+    GMRES,       // Generalized Minimal Residual
+    BiCGStab,    // Biconjugate Gradient Stabilized
+    MINRES,      // Minimal Residual
+    PrecondOnly  // Apply only preconditioner
   };
 
   enum PrecondType {
     NoPrecond,
     Jacobi,
-    SOR,          // Successive Over-Relaxation
-    ASM,          // Additive Schwarz Method
+    SOR,  // Successive Over-Relaxation
+    ASM,  // Additive Schwarz Method
     BlockJacobi,
-    BoomerAMG,    // HYPRE BoomerAMG
-    EuclidILU,    // HYPRE ILU preconditioner
-    LU,           // Direct LU factorization
-    Cholesky,     // Direct Cholesky factorization
-    SuperLU,      // SuperLU_DIST direct solver
-    MUMPS         // MUMPS direct solver
+    BoomerAMG,  // HYPRE BoomerAMG
+    EuclidILU,  // HYPRE ILU preconditioner
+    LU,         // Direct LU factorization
+    Cholesky,   // Direct Cholesky factorization
+    SuperLU,    // SuperLU_DIST direct solver
+    MUMPS       // MUMPS direct solver
   };
 
   LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
@@ -71,11 +71,7 @@ class LinearSolver {
   void setGMRESRestart(PetscInt restart);
   void setSORParameters(
       PetscReal omega, PetscInt iterations = 1, PetscReal rtol = 0.0);
-  void setHYPREAMGOptions(
-      PetscInt maxLevels = 25,
-      PetscReal strongThreshold = 0.25,
-      PetscInt maxIter = 1,
-      PetscReal tolerance = 0.0);
+  void setOptionsBoomerAMG(DataBoomerAMG data);
   void setOperators(const SparseMatrix& A);
   void setOperators(const SparseMatrix& A, const SparseMatrix& P);
   void solve(const Vector& b, Vector& x);

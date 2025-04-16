@@ -85,6 +85,8 @@ class Vector {
   Vec& getPetscVector() { return m_petsc_vector; }
 
   void zero();
+  void set(double value);
+  void scale(double value);
   PetscScalar norm(NormType norm_type = NORM_2) const;
   // this += alpha x
   void add(PetscScalar alpha, const Vector& x);

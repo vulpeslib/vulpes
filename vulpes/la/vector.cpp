@@ -137,6 +137,14 @@ void Vector::zero() {
   PetscCallAbortWorld(VecZeroEntries(m_petsc_vector));
 }
 
+void Vector::set(double value) {
+  PetscCallAbortWorld(VecSet(m_petsc_vector, value));
+}
+
+void Vector::scale(double value) {
+  PetscCallAbortWorld(VecScale(m_petsc_vector, value));
+}
+
 PetscScalar Vector::norm(NormType norm_type) const {
   PetscScalar norm;
   PetscCallAbortWorld(VecNorm(m_petsc_vector, norm_type, &norm));
