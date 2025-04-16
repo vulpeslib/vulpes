@@ -203,7 +203,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
     gatherMonomials();
-    std::cout << "GATHER DONE" << std::endl;
   }
 
   /**
@@ -246,10 +245,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
           if (mono_id == std::size_t(-1)) {
             // if the common term is not present, we add a new term
-            gathered_poly.push_back(GatheredMonomial<dim>{
-                .integr_id = int_id,
-                .evalut_id = {0},
-                .gather = {{mono.coef(), eva_ids}}});
+            gathered_poly.push_back(
+                GatheredMonomial<dim>{
+                    .integr_id = int_id,
+                    .evalut_id = {0},
+                    .gather = {{mono.coef(), eva_ids}}});
           } else {
             // the term is already presend, we append the non-common part
             gathered_poly[mono_id].gather.push_back({mono.coef(), eva_ids});
@@ -558,7 +558,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     auto& cell = this->getCell(this->m_cell_id, true);
 
     // TODO: change integration P/Q depending of polynomial type
-    const auto order = static_cast<index_t>(this->m_order);
+    const auto order = std::max(this->m_order, this->m_order_face);
     Profiler::start("integrateMonomialsQFree");
     const auto integrateMonomials =
         qfree::integrateMonomialsQFree<true, false, dim, double, index_t>;
