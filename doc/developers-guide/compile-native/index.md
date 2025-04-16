@@ -1,0 +1,65 @@
+# vtk
+
+```
+cmake .. \
+  -DCMAKE_BUILD_TYPE=Release \
+  -DBUILD_SHARED_LIBS=ON \
+  -DVTK_GROUP_ENABLE_Qt=NO \
+  -DVTK_WRAP_PYTHON=OFF \
+  -DVTK_USE_RENDERING=OFF \
+  -DVTK_BUILD_TESTING=OFF \
+  -DVTK_USE_X=OFF \
+  -DVTK_OPENGL_HAS_OSMESA=ON \
+  -DVTK_DEFAULT_RENDER_WINDOW_OFFSCREEN=ON \
+  -DVTK_USE_OFFSCREEN=ON \
+  -DVTK_GROUP_ENABLE_MPI=YES \
+  -DVTK_MODULE_ENABLE_VTK_ParallelMPI=YES \
+  -DVTK_USE_MPI=ON \
+  -DMPIEXEC_EXECUTABLE=$(which mpiexec) \
+  -DMPI_C_COMPILER=$(which mpicc) \
+  -DMPI_CXX_COMPILER=$(which mpicxx)
+```
+
+# boost
+
+```
+wget https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
+tar -xvzf boost_1_88_0.tar.gz
+cd boost_1_88_0
+./bootstrap.sh --prefix=${HOME}/boost
+./b2 --with-serialization --with-unordered --with-graph
+./b2 headers
+./b2 install
+```
+
+# parmetis
+
+git clone https://github.com/KarypisLab/GKlib.git
+git clone https://github.com/KarypisLab/METIS.git
+git clone https://github.com/KarypisLab/ParMETIS.git
+
+cd GKlib
+make config
+make
+make install
+
+
+# spack
+
+```
+source /opt/mox/spack/share/spack/setup-env.sh 
+spack load gcc@12.1.0
+spack load mpich@4.1.2
+spack load petsc@3.20.1%gcc@12.1.0 /47qod2s
+```
+
+spack load metis@5.1.0%gcc@12.1.0 /qu4efxi
+spack load parmetis@4.0.3%gcc@12.1.0 /7shc2am
+
+spack load parmetis@4.0.3%gcc@12.1.0 /ke7auhk
+spack load petsc@3.20.1%gcc@12.1.0 /cpthtdp
+spack load metis@5.1.0%gcc@12.1.0 /2wj6juc
+
+/7shc2am -> ^metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
+/47qod2s -> ^metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
+/qu4efxi ->  metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
