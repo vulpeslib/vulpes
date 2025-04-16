@@ -211,6 +211,10 @@ PetscInt LinearSolver::getIterationCount() {
   return its;
 }
 
+void LinearSolver::setNormType(KSPNormType type) {
+  PetscCallAbortWorld(KSPSetNormType(m_ksp, type));
+}
+
 PetscReal LinearSolver::getResidualNorm() {
   PetscReal norm;
   PetscCallAbortWorld(KSPGetResidualNorm(m_ksp, &norm));

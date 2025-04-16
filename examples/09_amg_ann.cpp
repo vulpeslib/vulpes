@@ -20,10 +20,11 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <fstream>
 #include <chrono>
+#include <fstream>
 #include <iostream>
 #include <nlohmann/json.hpp>
+#include <regex>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -57,63 +58,49 @@ using index_t = int32_t;
 using namespace vulpes;
 using json = nlohmann::json;
 
-auto getPolyMeshes2D(const std::string& base_path) {
-  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {8, 32, 128, 256, 512}) {
-    meshes.push_back(
-        geometry::mesh2d::read<real_t, index_t>(
-            base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+geometry::Mesh2D<real_t, index_t> getMesh(const std::string& path) {
+  if (path.ends_with(".vtk")) {
+    return geometry::mesh2d::read<real_t, index_t>(path);
+  } else if (std::smatch match;
+             std::regex_match(path, match, std::regex("^cartesian(\\d+)$"))) {
+    index_t n = std::stoi(match[1]);
+    return geometry::mesh2d::rectangle<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+  } else {
+    std::cout << "ERROR: cannot handle mesh " << path << std::endl;
+    std::exit(-1);
   }
-  return meshes;
+  return {};
 }
 
-auto getPolyMeshes3D(const std::string& base_path) {
-  std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
-  for (index_t nel : {6, 48, 384, 1296}) {
-    meshes.push_back(
-        geometry::mesh3d::readVTU<real_t, index_t>(
-            base_path + "mesh_tet_" + std::to_string(nel) + ".vtu"));
-  }
-  return meshes;
-}
-
-template <std::size_t Dim>
-auto getCartesianMeshes(index_t n_lvls) {
-  using MeshType = std::conditional_t<
-      Dim == 2, geometry::Mesh2D<real_t, index_t>,
-      std::conditional_t<Dim == 3, geometry::Mesh3D<real_t, index_t>, void>>;
-  std::vector<MeshType> meshes;
-  index_t n = 2;
-  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    if constexpr (Dim == 2) {
-      meshes.push_back(
-          geometry::mesh2d::rectangle<real_t, index_t>(
-              {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
-    } else if constexpr (Dim == 3) {
-      meshes.push_back(
-          geometry::mesh3d::rect_cuboid<real_t, index_t>(
-              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
-    }
-    n *= 2;
-  }
-  return meshes;
-}
-
-struct ProbInfo {
-  double errL2;
-  double errH1;
-  double h;
+struct DiffusionInfo {
+  std::size_t seed;
+  double lower;
+  double upper;
 };
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
+void solve(
+    const auto& mesh,
+    std::size_t order,
+    double penalty,
+    const DiffusionInfo& diff_info,
+    const std::vector<double>& thetas) {
+  std::mt19937 generator(diff_info.seed);
+  std::uniform_real_distribution<double> dist(diff_info.lower, diff_info.upper);
+  std::vector<double> mu_values;
+  for (index_t i = 0; i < mesh.numCells(); ++i) {
+    mu_values.push_back(std::pow(10.0, dist(generator)));
+  }
+
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<dim> half(0.5);
-  fe::FeExpressionCellConstant<dim> mu([](const auto &fe_values, const auto &cells) {
-    return 1.0;
-  });
-  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, 10.0);
+  fe::FeExpressionCellConstant<dim> mu(
+      [&mu_values](const auto& fe_values, const auto&) {
+        return mu_values[fe_values.getCellId()];
+      });
+  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, penalty);
   fe::FeExpressionCellConstantNeedNeigh<dim> bc(
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
@@ -131,29 +118,26 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       order);
   auto n = fe::normal(fe_space);
   auto wf_stiff = mu * fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_mass = u * v;
   auto wf_F = force * v;
-  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
-  auto wf_SA = gamma * u * v;
-  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
-  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_IA = bc * (mu * fe::inner(n, fe::grad(u)) * v);
+  auto wf_SA = gamma * (mu * u * v);
+  auto wf_IAn = half * (mu * fe::inner(n, fe::grad(u)) * fe::neigh(v));
+  auto wf_SAn = -(gamma * (mu * u * fe::neigh(v)));
   auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
-  auto wf_rhs_exact = u_exact_expr * v;
 
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F, &wf_rhs_exact),
+      mesh, cell_manager, std::tuple(&wf_F),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IA, &wf_SA));
+      mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
@@ -166,7 +150,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     const auto& I = integrator_qfree.getIntegrals();
     A.insertValues(&I(0, 0, 0), ii, ii, ndof);
     dGA.insertValues(&I(0, 0, 0), ii, ii, ndof);
-    Mprj.insertValues(&I(0, 0, 1), ii, ii, ndof);
 
     const auto& IFq = integrator_qfree.getFaceIntegrals();
     A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
@@ -177,7 +160,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
     const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
     rhs.insertValues(&rhsloc(0, 0), ii, ndof);
-    rhs_exact.insertValues(&rhsloc(0, 1), ii, ndof);
     rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
 
     const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
@@ -194,35 +176,29 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   A.compress();
   dGA.compress();
   rhs.compress();
-  Mprj.compress();
-  rhs_exact.compress();
 
   la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
+  solver.setNormType(KSP_NORM_PRECONDITIONED);
   solver.setOperators(A);
-  solver.solve(rhs, x);
 
-  la::Vector residual(dof_handler);
-  A.vmult(x, residual);
-  residual.add(-1.0, rhs);
-  std::cout << "residual: " << residual.norm() << std::endl;
+  for (const auto& theta : thetas) {
+    x.zero();
+    solver.setOptionsBoomerAMG({.strong_threshold = theta});
+    solver.solve(rhs, x);
 
-  la::Vector u_exact(dof_handler);
-
-  la::LinearSolver solver_mass(
-      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver_mass.setOperators(Mprj);
-
-  solver_mass.solve(rhs_exact, u_exact);
-
-  const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
-  const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
-
-  double h = 0;
-  for (const auto& cell_ptr : cell_manager.getCells()) {
-    h = std::max(h, cell_ptr->diameter());
+    la::Vector residual(dof_handler);
+    A.vmult(x, residual);
+    residual.add(-1.0, rhs);
+    std::cout << "residual: " << residual.norm() << std::endl;
   }
 
-  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  geometry::MeshExporter exporter(mesh);
+  using MeshData = decltype(exporter)::MeshDataAttachement;
+  MeshData data;
+  data.vertex_data["sol"] =
+      postprocessing::projectSolution(dof_handler, cell_manager, x);
+  exporter.setData(data);
+  exporter.save("solution.vtu");
 }
 
 json parseCmdOptions(int argc, char* argv[]) {
@@ -237,7 +213,7 @@ json parseCmdOptions(int argc, char* argv[]) {
   std::cout << "Using as settings file: " << filename << std::endl;
 
   std::ifstream f(filename);
-  if(!f) {
+  if (!f) {
     std::cout << "ERROR: cannot open file " << filename << std::endl;
     std::exit(-1);
   }
@@ -248,36 +224,26 @@ int main(int argc, char* argv[]) {
   const auto settings = parseCmdOptions(argc, argv);
   mpi::MpiHandle::init(&argc, &argv);
 
-  // Uncomment the following lines to read meshes from files
-  const std::string path = "/workspaces/vulpes/test/data/";
-
-  // const auto meshes = getCartesianMeshes<dim>(6);
-  const auto meshes = getPolyMeshes2D(path);
-
-  std::vector<double> L2_errors(meshes.size());
-  std::vector<double> DG_errors(meshes.size());
-  std::vector<double> h_vec(meshes.size());
+  const std::string mesh_path = settings["mesh_path"];
+  const auto mesh = getMesh(mesh_path);
 
   index_t order = settings["order"];
-  std::cout << "Solving with P" << order << std::endl;
+  double penalty = settings["penalty"];
+  DiffusionInfo mu_info = {
+      .seed = settings["seed"],
+      .lower = settings["mu_lower"],
+      .upper = settings["mu_upper"],
+  };
+  std::vector<double> thetas;
+  const double theta0 = settings["theta_lower"];
+  const double theta1 = settings["theta_upper"];
+  const double thetad = settings["theta_delta"];
 
-  for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order);
-
-    L2_errors[i] = info.errL2;
-    DG_errors[i] = info.errH1;
-    h_vec[i] = info.h;
-
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
-    std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-              << std::endl;
+  for (double t = theta0; t < theta1; t += thetad) {
+    thetas.push_back(t);
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  solve(mesh, order, penalty, mu_info, thetas);
 
   return 0;
 }

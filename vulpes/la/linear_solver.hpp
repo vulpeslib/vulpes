@@ -76,6 +76,7 @@ class LinearSolver {
   void setOperators(const SparseMatrix& A, const SparseMatrix& P);
   void solve(const Vector& b, Vector& x);
   PetscInt getIterationCount();
+  void setNormType(KSPNormType type);
   PetscReal getResidualNorm();
   KSPConvergedReason getConvergenceReason();
   PC getPC();
