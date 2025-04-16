@@ -330,9 +330,10 @@ class FeExpressionFunctionWrapper
   constexpr std::size_t computeOrder() const { return m_order; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
-    const std::size_t nqpts = fe_values.weights().size();
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
     m_evals.resize(nqpts);
-    for (std::size_t q = 0; q < nqpts; ++q) {
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
       m_evals[q] = m_func(fe_values.qpts().col(q));
     }
     return true;
