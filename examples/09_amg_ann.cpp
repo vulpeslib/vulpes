@@ -80,6 +80,7 @@ struct DiffusionInfo {
 };
 
 void solve(
+    const std::string& out_filename,
     const auto& mesh,
     std::size_t order,
     double penalty,
@@ -180,25 +181,47 @@ void solve(
   la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
   solver.setNormType(KSP_NORM_PRECONDITIONED);
   solver.setOperators(A);
+  solver.setMaxIterations(1000);
 
+  std::ofstream fout(out_filename);
+  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt" << std::endl;
   for (const auto& theta : thetas) {
-    x.zero();
-    solver.setOptionsBoomerAMG({.strong_threshold = theta});
-    solver.solve(rhs, x);
+    for (double max_row_sum : {0.5, 0.9}) {
+      for (uint nagg : {0, 2, 4}) {
+        for (int smooth : {6, 12, 13}) {
+          for (uint max_iter : {1, 2, 4}) {
+            x.zero();
+            solver.setOptionsBoomerAMG(
+                la::DataBoomerAMG{
+                    .strong_threshold = theta,
+                    .max_row_sum = max_row_sum,
+                    .aggressive_coarsening_num_levels = nagg,
+                    .relaxation_type_up =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .relaxation_type_down =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .max_iter = max_iter});
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            solver.solve(rhs, x);
+            const auto t1 = std::chrono::high_resolution_clock::now();
+            const auto dt =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
+                    .count();
 
-    la::Vector residual(dof_handler);
-    A.vmult(x, residual);
-    residual.add(-1.0, rhs);
-    std::cout << "residual: " << residual.norm() << std::endl;
+            la::Vector residual(dof_handler);
+            A.vmult(x, residual);
+            residual.add(-1.0, rhs);
+            const double rn = residual.norm();
+            const auto nit = solver.getIterationCount();
+            const double prn = solver.getResidualNorm();
+            fout << theta << "," << max_row_sum << "," << nagg << "," << smooth
+                 << "," << max_iter << "," << rn << "," << prn << "," << nit
+                 << "," << dt / 1.e6 << std::flush << std::endl;
+          }
+        }
+      }
+    }
   }
-
-  geometry::MeshExporter exporter(mesh);
-  using MeshData = decltype(exporter)::MeshDataAttachement;
-  MeshData data;
-  data.vertex_data["sol"] =
-      postprocessing::projectSolution(dof_handler, cell_manager, x);
-  exporter.setData(data);
-  exporter.save("solution.vtu");
 }
 
 json parseCmdOptions(int argc, char* argv[]) {
@@ -217,7 +240,9 @@ json parseCmdOptions(int argc, char* argv[]) {
     std::cout << "ERROR: cannot open file " << filename << std::endl;
     std::exit(-1);
   }
-  return json::parse(f);
+  json settings = json::parse(f);
+  settings["filename"] = filename;
+  return settings;
 }
 
 int main(int argc, char* argv[]) {
@@ -239,11 +264,11 @@ int main(int argc, char* argv[]) {
   const double theta1 = settings["theta_upper"];
   const double thetad = settings["theta_delta"];
 
-  for (double t = theta0; t < theta1; t += thetad) {
+  for (double t = theta0; t <= theta1; t += thetad) {
     thetas.push_back(t);
   }
-
-  solve(mesh, order, penalty, mu_info, thetas);
+  const auto filename = settings["filename"].get<std::string>() + ".csv";
+  solve(filename, mesh, order, penalty, mu_info, thetas);
 
   return 0;
 }

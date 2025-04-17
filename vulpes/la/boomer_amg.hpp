@@ -44,8 +44,7 @@ struct DataBoomerAMG {
     CG,
     Chebyshev,
     FCFJacobi,
-    l1scaledJacobi,
-    None
+    l1scaledJacobi
   };
 
   /**

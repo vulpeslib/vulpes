@@ -259,52 +259,48 @@ namespace internal {
  */
 std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
   std::string string_type;
-
   switch (relaxation_type) {
     case DataBoomerAMG::RelaxationType::Jacobi:
-      string_type = "Jacobi";
+      string_type = "jacobi";
       break;
     case DataBoomerAMG::RelaxationType::sequentialGaussSeidel:
-      string_type = "sequential-Gauss-Seidel";
+      string_type = "sequential-gauss-seidel";
       break;
     case DataBoomerAMG::RelaxationType::seqboundaryGaussSeidel:
-      string_type = "seqboundary-Gauss-Seidel";
+      string_type = "seqboundary-gauss-seidel";
       break;
     case DataBoomerAMG::RelaxationType::SORJacobi:
-      string_type = "SOR/Jacobi";
+      string_type = "sor/jacobi";
       break;
     case DataBoomerAMG::RelaxationType::backwardSORJacobi:
-      string_type = "backward-SOR/Jacobi";
+      string_type = "backward-sor/jacobi";
       break;
     case DataBoomerAMG::RelaxationType::symmetricSORJacobi:
-      string_type = "symmetric-SOR/Jacobi";
+      string_type = "symmetric-sor/jacobi";
       break;
     case DataBoomerAMG::RelaxationType::l1scaledSORJacobi:
-      string_type = " l1scaled-SOR/Jacobi";
+      string_type = "l1scaled-sor/jacobi";
       break;
     case DataBoomerAMG::RelaxationType::GaussianElimination:
-      string_type = "Gaussian-elimination";
+      string_type = "gaussian-elimination";
       break;
     case DataBoomerAMG::RelaxationType::l1GaussSeidel:
-      string_type = "l1-Gauss-Seidel";
+      string_type = "l1-gauss-seidel";
       break;
     case DataBoomerAMG::RelaxationType::backwardl1GaussSeidel:
-      string_type = "backward-l1-Gauss-Seidel";
+      string_type = "backward-l1-gauss-seidel";
       break;
     case DataBoomerAMG::RelaxationType::CG:
-      string_type = "CG";
+      string_type = "cg";
       break;
     case DataBoomerAMG::RelaxationType::Chebyshev:
-      string_type = "Chebyshev";
+      string_type = "chebyshev";
       break;
     case DataBoomerAMG::RelaxationType::FCFJacobi:
-      string_type = "FCF-Jacobi";
+      string_type = "fcf-jacobi";
       break;
     case DataBoomerAMG::RelaxationType::l1scaledJacobi:
-      string_type = "l1scaled-Jacobi";
-      break;
-    case DataBoomerAMG::RelaxationType::None:
-      string_type = "None";
+      string_type = "l1scaled-jacobi";
       break;
     default:
       assert(false && "NotImplemented");
@@ -368,7 +364,6 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
                    DataBoomerAMG::RelaxationType::symmetricSORJacobi ||
                relaxation_type ==
                    DataBoomerAMG::RelaxationType::GaussianElimination ||
-               relaxation_type == DataBoomerAMG::RelaxationType::None ||
                relaxation_type ==
                    DataBoomerAMG::RelaxationType::l1scaledJacobi ||
                relaxation_type == DataBoomerAMG::RelaxationType::CG ||
