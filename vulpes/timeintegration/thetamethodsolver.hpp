@@ -35,55 +35,64 @@ using namespace vulpes;
 template <std::size_t Dim, typename real_t, typename index_t>
 class ThetaMethodSolver {
 public:
-    using ForcingFunction = std::function<double(const Eigen::Vector<double, Dim>&, double)>;
+    using ForcingFunction = std::function<real_t(const Eigen::Vector<double, Dim>&, real_t)>;
 
-    ThetaMethodSolver(double dt,
-                      double theta,
-                      double t0,
-                      double T,
-                      bool is_error,
-                      fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
-                      const geometry::Mesh2D<real_t, index_t>& mesh,
-                      std::shared_ptr<const la::SparseMatrix> M,
-                      std::shared_ptr<const la::SparseMatrix> A,
-                      std::shared_ptr<const la::SparseMatrix> Mprj,
-                      ForcingFunction forcing_function);
+    ThetaMethodSolver(real_t dt_,
+                      real_t theta_,
+                      real_t t0_,
+                      real_t T_,
+                      bool is_error_,
+                      fe::FeSpaceModalLegendreDQ<Dim>& fe_space_,
+                      const geometry::Mesh2D<real_t, index_t>& mesh_,
+                      std::shared_ptr<const la::SparseMatrix> M_,
+                      std::shared_ptr<const la::SparseMatrix> A_,
+                      std::shared_ptr<const la::SparseMatrix> Mprj_,
+                      ForcingFunction forcing_function_);
 
     void setInitialCondition(const la::Vector& u0);
     void initialize();            // Forcing at t=0
-    void step(double t);          // Advance one time step
+    void step(real_t t);          // Advance one time step
 
     const la::Vector& getSolution() const;
     double getIntegratedError() const;
 
 private:
-    double dt_;
-    double theta_;
-    double T_;
-    bool is_error_;
-    double time_;  // Internal time
+    /* Here we define all the main elements needed for the Time Integration:
+        - t0: initial time instant of the interval (in general, equal to 0)
+        - T: final time instant of the interval
+        - u0: initial Cauchy condition (already discretized as a Vector)
+        - theta: double, ranged in [0,1]
+        - dt: time discretization step of the interval [t0,T]
+        - f:  right hand side term of the original heat equation
+        */
+    real_t t0;
+    real_t dt;
+    real_t theta;
+    real_t T;
+    bool is_error;
+    real_t time;  
 
-    fe::FeSpaceModalLegendreDQ<Dim>& fe_space_;
-    const geometry::Mesh2D<real_t, index_t>& mesh_;
-    dofs::DofHandler<geometry::Mesh2D<real_t, index_t>> dof_handler_;
-    assemble::CellManager<geometry::Mesh2D<real_t, index_t>, fe::FeSpaceModalLegendreDQ<Dim>> cell_manager_;
+    fe::FeSpaceModalLegendreDQ<Dim>& fe_space;
+    const geometry::Mesh2D<real_t, index_t>& mesh;
+    dofs::DofHandler<geometry::Mesh2D<real_t, index_t>> dof_handler;
+    assemble::CellManager<geometry::Mesh2D<real_t, index_t>, fe::FeSpaceModalLegendreDQ<Dim>> cell_manager;
 
-    std::shared_ptr<const la::SparseMatrix> M_;
-    std::shared_ptr<const la::SparseMatrix> A_;
-    std::shared_ptr<const la::SparseMatrix> Mprj_;
+    std::shared_ptr<const la::SparseMatrix> M;
+    std::shared_ptr<const la::SparseMatrix> A;
+    std::shared_ptr<const la::SparseMatrix> Mprj;
 
-    la::SparseMatrix LHS_;
-    la::SparseMatrix RHS_;
-    la::Vector u_old_;
-    la::Vector u_h_;
-    la::Vector F_new_;
-    double int_error_;
+    la::SparseMatrix LHS;
+    la::SparseMatrix RHS;
+    la::Vector u_old;
+    la::Vector u_h;
+    la::Vector F_new;
+    double int_error;
 
-    ForcingFunction forcing_function_;
+    ForcingFunction forcing_function;
 
     void assembleStaticSystem();
-    void computeForcingTerm(double t, la::Vector& F);
-    void computeError(double t);
+    void computeForcingTerm(real_t t, la::Vector& F);
+    void computeError(real_t t);
 };
 
 
