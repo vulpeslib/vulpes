@@ -105,7 +105,7 @@ void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(real_t t, la::V
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf_f), std::tuple());
 
-    for (index_t cell_id = 0; cell_id < mesh_.numCells(); ++cell_id) {
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
         integrator.integrate(cell_id);
         const auto& rhs_loc = integrator.getRhsIntegrals();
         const auto ii = dof_handler.getCellToDof()[cell_id].data();
@@ -117,7 +117,7 @@ void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(real_t t, la::V
 }
 
 template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::computeError(double t) {
+void ThetaMethodSolver<Dim, real_t, index_t>::computeError(real_t t) {
     std::cout << "[TODO] implement computeError(t = " << t << ")\n";
 }
 
