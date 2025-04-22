@@ -81,6 +81,7 @@ struct DiffusionInfo {
 
 void solve(
     const std::string& out_filename,
+    index_t max_dofs,
     const auto& mesh,
     std::size_t order,
     double penalty,
@@ -129,6 +130,13 @@ void solve(
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
+
+  const index_t ndofs = mesh.numCells() * fe_space.getBasis().size();
+  if (ndofs > max_dofs) {
+    std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
+              << std::endl;
+    return;
+  }
 
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
@@ -268,7 +276,10 @@ int main(int argc, char* argv[]) {
     thetas.push_back(t);
   }
   const auto filename = settings["filename"].get<std::string>() + ".csv";
-  solve(filename, mesh, order, penalty, mu_info, thetas);
+  const index_t max_dofs = settings.contains("max_dofs")
+                               ? settings["max_dofs"].get<index_t>()
+                               : std::numeric_limits<index_t>::max();
+  solve(filename, max_dofs, mesh, order, penalty, mu_info, thetas);
 
   return 0;
 }

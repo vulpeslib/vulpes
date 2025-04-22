@@ -120,8 +120,9 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
     case SuperLU:
       PetscCallAbortWorld(PCSetType(pc, PCLU));
 #if !defined(PETSC_HAVE_SUPERLU_DIST)
-      SETERRQ(
-          PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires SUPERLU_DIST");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+          "This solver requires SUPERLU_DIST");
 #else
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERSUPERLU_DIST));
 #endif
@@ -129,7 +130,8 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
     case MUMPS:
       PetscCallAbortWorld(PCSetType(pc, PCLU));
 #if !defined(PETSC_HAVE_MUMPS)
-      SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
 #else
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif

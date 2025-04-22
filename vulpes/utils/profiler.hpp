@@ -23,11 +23,14 @@
 #ifndef VULPES_UTILS_PROFILER_HPP_
 #define VULPES_UTILS_PROFILER_HPP_
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 // NOLINTBEGIN
 #define PROFILE(func)       \
