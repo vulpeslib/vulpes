@@ -107,6 +107,16 @@ void solve(
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
+  fe::FeExpressionCellConstantNeedNeigh<dim> mu_avg(
+      [&mu_values](const auto& fe_values, const auto&) {
+        const auto mu = mu_values[fe_values.getCellId()];
+        if (fe_values.hasFaceNeigh()) {
+          const auto mu_n = mu_values[fe_values.neighValues().getCellId()];
+          return 2.0 / (1. / mu + 1. / mu_n);
+        } else {
+          return mu;
+        }
+      });
   fe::FeExpressionFunctionWrapper<dim> force(
       [](const auto& pt) {
         return 8.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
@@ -121,10 +131,10 @@ void solve(
   auto n = fe::normal(fe_space);
   auto wf_stiff = mu * fe::inner(fe::grad(u), fe::grad(v));
   auto wf_F = force * v;
-  auto wf_IA = bc * (mu * fe::inner(n, fe::grad(u)) * v);
-  auto wf_SA = gamma * (mu * u * v);
-  auto wf_IAn = half * (mu * fe::inner(n, fe::grad(u)) * fe::neigh(v));
-  auto wf_SAn = -(gamma * (mu * u * fe::neigh(v)));
+  auto wf_IA = bc * (mu_avg * fe::inner(n, fe::grad(u)) * v);
+  auto wf_SA = gamma * (mu_avg * u * v);
+  auto wf_IAn = half * (mu_avg * fe::inner(n, fe::grad(u)) * fe::neigh(v));
+  auto wf_SAn = -(gamma * (mu_avg * u * fe::neigh(v)));
   auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
