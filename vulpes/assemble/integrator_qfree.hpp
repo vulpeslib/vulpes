@@ -407,6 +407,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     vutils::for_each_idxed(
         this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data](
                                    const auto& expr, Eigen::Index expr_id) {
+          expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
           index_t poly_idx = 0;
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {

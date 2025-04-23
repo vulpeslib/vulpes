@@ -231,7 +231,7 @@ class FeExpressionCellConstantNeedNeigh
 
  protected:
   const FuncType m_func;
-  mutable double m_val;
+  mutable double m_val = std::numeric_limits<double>::quiet_NaN();
 };
 
 //////////////////////////////////////////////////////////////////////////////
