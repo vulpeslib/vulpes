@@ -30,17 +30,47 @@
 
 namespace vulpes {
 template <typename T>
-std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
-  std::copy(v.begin(), v.end(), std::ostream_iterator<T>(os, ", "));
-  os << "\n";
+struct is_printable_container : std::false_type {};
+
+template <typename... Args>
+struct is_printable_container<std::vector<Args...>> : std::true_type {};
+
+template <typename... Args>
+struct is_printable_container<std::set<Args...>> : std::true_type {};
+
+template <typename T, std::size_t N>
+struct is_printable_container<std::array<T, N>> : std::true_type {};
+
+template <typename Container>
+std::ostream& print(
+    std::ostream& os,
+    const Container& container,
+    const std::string& separator = ",",
+    const std::string& postpend = "\n",
+    const std::string& prepend = ""
+    ) {
+  auto it = container.begin();
+  if (!prepend.empty()) {
+    os << prepend;
+  }
+  if (it != container.end()) {
+    os << *it;
+    ++it;
+    for (; it != container.end(); ++it) {
+      os << separator << *it;
+    }
+  }
+  if (!postpend.empty()) {
+    os << postpend;
+  }
   return os;
 }
 
-template <typename T, std::size_t N>
-std::ostream& operator<<(std::ostream& os, const std::array<T, N>& v) {
-  std::copy(v.begin(), v.end(), std::ostream_iterator<T>(os, ", "));
-  os << "\n";
-  return os;
+template <typename Container>
+typename std::
+    enable_if<is_printable_container<Container>::value, std::ostream&>::type
+    operator<<(std::ostream& os, const Container& container) {
+  return print(os, container);
 }
 
 namespace vutils {

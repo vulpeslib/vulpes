@@ -80,13 +80,123 @@ struct DiffusionInfo {
 };
 
 void solve(
+    la::SparseMatrix& A,
+    la::Vector& rhs,
+    la::Vector& x,
+    la::Vector& residual,
+    const std::string& out_filename,
+    const std::vector<double>& thetas) {
+  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
+  solver.setNormType(KSP_NORM_PRECONDITIONED);
+  solver.setOperators(A);
+  solver.setMaxIterations(1000);
+
+  std::ofstream fout(out_filename);
+  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt" << std::endl;
+  for (uint nagg : {0, 2}) {
+    for (int smooth : {6, 12, 13}) {
+      for (const auto& theta : thetas) {
+        for (double max_row_sum : {0.9}) {
+          for (uint max_iter : {1}) {
+            x.zero();
+            solver.setOptionsBoomerAMG(
+                la::DataBoomerAMG{
+                    .strong_threshold = theta,
+                    .max_row_sum = max_row_sum,
+                    .aggressive_coarsening_num_levels = nagg,
+                    .relaxation_type_up =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .relaxation_type_down =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .max_iter = max_iter});
+            const auto t0 = std::chrono::high_resolution_clock::now();
+            solver.solve(rhs, x);
+            const auto t1 = std::chrono::high_resolution_clock::now();
+            const auto dt =
+                std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
+                    .count();
+
+            A.vmult(x, residual);
+            residual.add(-1.0, rhs);
+            const double rn = residual.norm();
+            const auto nit = solver.getIterationCount();
+            const double prn = solver.getResidualNorm();
+            fout << theta << "," << max_row_sum << "," << nagg << "," << smooth
+                 << "," << max_iter << "," << rn << "," << prn << "," << nit
+                 << "," << dt / 1.e6 << std::flush << std::endl;
+          }
+        }
+      }
+    }
+  }
+}
+
+void pooling(
+    la::SparseMatrix& A,
+    index_t pooling_size,
+    const std::string& out_filename) {
+  const std::string pooling_out_filename =
+      out_filename.substr(0, out_filename.size() - 4) + ".view.txt";
+  const auto ps2 = pooling_size * pooling_size;
+  std::vector<PetscScalar> system_matrix_view(ps2, 0.0),
+      system_matrix_view_max_pp(ps2, 0.0), system_matrix_view_max_np(ps2, 0.0);
+  std::vector<PetscInt> system_matrix_view_count(ps2, 0);
+
+  const auto& petsc_matrix = A.getPetscMatrix();
+  PetscInt ncols;
+  const PetscInt* cols;
+  const PetscScalar* vals;
+
+  const PetscInt n = A.getSize()[0];
+  const PetscInt q = n / pooling_size;
+  const PetscInt q1 = q + 1;
+  const PetscInt p = n % pooling_size;
+  const PetscInt t = q1 * p;
+
+  for (PetscInt i = 0; i < n; ++i) {
+    if (MatGetRow(petsc_matrix, i, &ncols, &cols, &vals) != 0) {
+      std::cout << "MatGetRow ierr" << std::endl;
+      std::exit(1);
+    }
+    const auto bin_row = (i < t) ? (i / q1) : ((i - t) / q + p);
+    for (PetscInt j = 0; j < ncols; ++j) {
+      const PetscInt col = cols[j];
+      const auto bin_col = (col < t) ? (col / q1) : ((col - t) / q + p);
+      const auto flat_bin = pooling_size * bin_row + bin_col;
+      system_matrix_view[flat_bin] += vals[j];
+      system_matrix_view_count[flat_bin] += 1;
+
+      system_matrix_view_max_pp[flat_bin] = std::max(
+          std::max(vals[j], PetscScalar(0.0)),
+          system_matrix_view_max_pp[flat_bin]);
+      system_matrix_view_max_np[flat_bin] = std::max(
+          std::max(-vals[j], PetscScalar(0.0)),
+          system_matrix_view_max_np[flat_bin]);
+    }
+    if (MatRestoreRow(petsc_matrix, i, &ncols, &cols, &vals) != 0) {
+      std::cout << "MatRestoreRow ierr" << std::endl;
+      std::exit(1);
+    }
+  }
+
+  std::ofstream fout(pooling_out_filename);
+  fout << pooling_size << ",";
+  print(fout, system_matrix_view, ",", ",");
+  print(fout, system_matrix_view, ",", ",");
+  print(fout, system_matrix_view_count, ",", ",");
+  print(fout, system_matrix_view_max_pp, ",", ",");
+  print(fout, system_matrix_view_max_np, ",");
+}
+
+void assembleAndSolve(
     const std::string& out_filename,
     index_t max_dofs,
     const auto& mesh,
     std::size_t order,
     double penalty,
     const DiffusionInfo& diff_info,
-    const std::vector<double>& thetas) {
+    const std::vector<double>& thetas,
+    index_t pooling_size) {
   std::mt19937 generator(diff_info.seed);
   std::uniform_real_distribution<double> dist(diff_info.lower, diff_info.upper);
   std::vector<double> mu_values;
@@ -159,7 +269,8 @@ void solve(
       mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
+      residual(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -195,50 +306,10 @@ void solve(
   A.compress();
   dGA.compress();
   rhs.compress();
-
-  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
-  solver.setNormType(KSP_NORM_PRECONDITIONED);
-  solver.setOperators(A);
-  solver.setMaxIterations(1000);
-
-  std::ofstream fout(out_filename);
-  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt" << std::endl;
-  for (uint nagg : {0, 2}) {
-    for (int smooth : {6, 12, 13}) {
-      for (const auto& theta : thetas) {
-        for (double max_row_sum : {0.9}) {
-          for (uint max_iter : {1}) {
-            x.zero();
-            solver.setOptionsBoomerAMG(
-                la::DataBoomerAMG{
-                    .strong_threshold = theta,
-                    .max_row_sum = max_row_sum,
-                    .aggressive_coarsening_num_levels = nagg,
-                    .relaxation_type_up =
-                        la::DataBoomerAMG::RelaxationType(smooth),
-                    .relaxation_type_down =
-                        la::DataBoomerAMG::RelaxationType(smooth),
-                    .max_iter = max_iter});
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            solver.solve(rhs, x);
-            const auto t1 = std::chrono::high_resolution_clock::now();
-            const auto dt =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
-                    .count();
-
-            la::Vector residual(dof_handler);
-            A.vmult(x, residual);
-            residual.add(-1.0, rhs);
-            const double rn = residual.norm();
-            const auto nit = solver.getIterationCount();
-            const double prn = solver.getResidualNorm();
-            fout << theta << "," << max_row_sum << "," << nagg << "," << smooth
-                 << "," << max_iter << "," << rn << "," << prn << "," << nit
-                 << "," << dt / 1.e6 << std::flush << std::endl;
-          }
-        }
-      }
-    }
+  if (pooling_size > 0) {
+    pooling(A, pooling_size, out_filename);
+  } else {
+    solve(A, rhs, x, residual, out_filename, thetas);
   }
 }
 
@@ -278,9 +349,15 @@ int main(int argc, char* argv[]) {
       .upper = settings["mu_upper"],
   };
   std::vector<double> thetas;
-  const double theta0 = settings["theta_lower"];
-  const double theta1 = settings["theta_upper"];
-  const double thetad = settings["theta_delta"];
+  const double theta0 = settings.contains("theta_lower")
+                            ? settings["theta_lower"].get<double>()
+                            : 0.25;
+  const double theta1 = settings.contains("theta_upper")
+                            ? settings["theta_upper"].get<double>()
+                            : 0.25;
+  const double thetad = settings.contains("theta_delta")
+                            ? settings["theta_delta"].get<double>()
+                            : 1.0;
 
   for (double t = theta0; t <= theta1; t += thetad) {
     thetas.push_back(t);
@@ -289,7 +366,11 @@ int main(int argc, char* argv[]) {
   const index_t max_dofs = settings.contains("max_dofs")
                                ? settings["max_dofs"].get<index_t>()
                                : std::numeric_limits<index_t>::max();
-  solve(filename, max_dofs, mesh, order, penalty, mu_info, thetas);
+  const index_t pooling_size = settings.contains("pooling_size")
+                                   ? settings["pooling_size"].get<index_t>()
+                                   : 0;
+  assembleAndSolve(
+      filename, max_dofs, mesh, order, penalty, mu_info, thetas, pooling_size);
 
   return 0;
 }

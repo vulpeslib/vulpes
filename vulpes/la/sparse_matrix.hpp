@@ -78,6 +78,12 @@ class SparseMatrix {
   void saveAsMatlab(
       const std::string& filename, const std::string& matname = "") const;
 
+  std::array<PetscInt, 2> getSize() const {
+    std::array<PetscInt, 2> size;
+    PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &size[0], &size[1]));
+    return size;
+  }
+
   void insertValues(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
