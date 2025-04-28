@@ -136,7 +136,7 @@ void pooling(
     index_t pooling_size,
     const std::string& out_filename) {
   const std::string pooling_out_filename =
-      out_filename.substr(0, out_filename.size() - 4) + ".view.txt";
+      out_filename.substr(0, out_filename.size() - 4) + ".view.csv";
   const auto ps2 = pooling_size * pooling_size;
   std::vector<PetscScalar> system_matrix_view(ps2, 0.0),
       system_matrix_view_max_pp(ps2, 0.0), system_matrix_view_max_np(ps2, 0.0);
@@ -180,12 +180,13 @@ void pooling(
   }
 
   std::ofstream fout(pooling_out_filename);
+  fout << "view_size,view,view_count,view_max_pp,view_max_np\n";
   fout << pooling_size << ",";
-  print(fout, system_matrix_view, ",", ",");
-  print(fout, system_matrix_view, ",", ",");
-  print(fout, system_matrix_view_count, ",", ",");
-  print(fout, system_matrix_view_max_pp, ",", ",");
-  print(fout, system_matrix_view_max_np, ",");
+  print(fout, system_matrix_view, ";", ",");
+  print(fout, system_matrix_view, ";", ",");
+  print(fout, system_matrix_view_count, ";", ",");
+  print(fout, system_matrix_view_max_pp, ";", ",");
+  print(fout, system_matrix_view_max_np, ";");
 }
 
 void assembleAndSolve(
