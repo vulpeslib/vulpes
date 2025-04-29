@@ -90,9 +90,10 @@ void solve(
   solver.setNormType(KSP_NORM_PRECONDITIONED);
   solver.setOperators(A);
   solver.setMaxIterations(1000);
+  const auto ndof = A.getSize()[0];
 
   std::ofstream fout(out_filename);
-  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt" << std::endl;
+  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt,ndof" << std::endl;
   for (uint nagg : {0, 2}) {
     for (int smooth : {6, 12, 13}) {
       for (const auto& theta : thetas) {
@@ -123,7 +124,7 @@ void solve(
             const double prn = solver.getResidualNorm();
             fout << theta << "," << max_row_sum << "," << nagg << "," << smooth
                  << "," << max_iter << "," << rn << "," << prn << "," << nit
-                 << "," << dt / 1.e6 << std::flush << std::endl;
+                 << "," << dt / 1.e6 << "," << ndof << std::flush << std::endl;
           }
         }
       }
@@ -180,7 +181,6 @@ void pooling(
   std::ofstream fout(out_filename);
   fout << "view_size,view,view_count,view_max_pp,view_max_np\n";
   fout << pooling_size << ",";
-  print(fout, system_matrix_view, ";", ",");
   print(fout, system_matrix_view, ";", ",");
   print(fout, system_matrix_view_count, ";", ",");
   print(fout, system_matrix_view_max_pp, ";", ",");
