@@ -97,11 +97,21 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   });
 
 
-  fe::FeExpressionFunctionWrapper<Dim> force_expr(
-      [&t](const auto& pt) {
+  /*fe::FeExpressionFunctionWrapper<Dim> force_expr(
+      [t](const auto& pt) {
         return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
       },
+      order);*/
+  auto force_expr_factory = [order](double t) {
+    return fe::FeExpressionFunctionWrapper<Dim>(
+      [t](const auto& pt) {
+        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) *
+        (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
+      },
       order);
+    };
+
+  auto force_expr= force_expr_factory(t0);
 
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
       [T](const auto& pt) {
@@ -180,8 +190,11 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   A.compress();
   dGA.compress();
   rhs.compress();
-  Mprj.compress();
   rhs_exact.compress();
+  Mprj.compress();
+  // we have here completed the assembly of the static matrices
+
+  //assembly of rhs at time t0
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);

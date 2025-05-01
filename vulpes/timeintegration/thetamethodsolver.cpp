@@ -92,12 +92,8 @@ template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(real_t t, la::Vector& F) {
     F.zero();
 
-    fe::FeExpressionFunctionWrapper<Dim> wrapper(
-        [this, t](const Eigen::Vector<double, Dim>& pt) {
-            return forcing_function(pt, t);
-        },
-        fe_space.order());
-
+    fe::FeExpressionFunctionWrapper<Dim> wrapper = forcing_function(t);
+    
     fe::TrialFunction u(fe_space);
     fe::TestFunction v(fe_space);
     auto wf_f = wrapper * v;

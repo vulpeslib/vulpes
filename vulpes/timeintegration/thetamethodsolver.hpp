@@ -35,7 +35,7 @@ using namespace vulpes;
 template <std::size_t Dim, typename real_t, typename index_t>
 class ThetaMethodSolver {
 public:
-    using ForcingFunction = std::function<real_t(const Eigen::Vector<double, Dim>&, real_t)>;
+    using ForcingFunction = std::function<fe::FeExpressionFunctionWrapper<Dim>(real_t)>;
 
     ThetaMethodSolver(real_t dt_,
                       real_t theta_,
