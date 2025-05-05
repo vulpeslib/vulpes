@@ -94,7 +94,7 @@ void solve(
 
   std::ofstream fout(out_filename);
   fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt,ndof" << std::endl;
-  for (uint nagg : {0, 2}) {
+  for (uint nagg : {0}) {
     for (int smooth : {6, 12, 13}) {
       for (const auto& theta : thetas) {
         for (double max_row_sum : {0.9}) {
