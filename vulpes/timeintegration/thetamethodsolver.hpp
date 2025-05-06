@@ -32,6 +32,28 @@
 using namespace vulpes;
 
 
+// 1. il codice non e` formattato
+// 2. non state seguendo le convenzioni della libreria
+//    - gli attributi delle classi iniziano con "m_"
+//    - i nomi dei parametri non hanno il trailing "_"
+//    - non c'e` il copyright con gli autori all'inizio del file
+//    - non ci sono i namespaces
+//    - non c'e` documentazione (ma per ora va bene cosi` si mette piu` avanti)
+// 3. perche` passate le matrici come shared pointer se si possono passare come (const) reference?
+// 4. il time-stepper implementato cosi` ha due grossi problemi
+//    4.1 forte coupling con componenti di altre classi. idealmente il coupling tra le 
+//        componenti dovrebbe essere sempre il piu` basso possibile. In pratica, dovete
+//        cercare di usare il minor numero di altre classi possibili: un time-stepper per 
+//        funzionare dovrebbe necessitare solo di vettori e matrici, non gli dovrebbe 
+//        interessare niente dello spazione a elementi finiti o della mesh. Queste parti
+//        sono di assemblaggio e dovrebbero essere fatte da un'altra parte
+//    4.2 poca generalizzazione. l'idea del time-stepper e` generica ed e` un ottimo 
+//        punto dove usare il polymorphismo (dinamico o statico, in questo caso forse meglio 
+//        dinamico). Invece, questa classe non si presta a cambiamenti e generalizzazioni.
+// 5. vedi file *.cpp
+
+
+
 template <std::size_t Dim, typename real_t, typename index_t>
 class ThetaMethodSolver {
 public:

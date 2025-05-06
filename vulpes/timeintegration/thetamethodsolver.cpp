@@ -43,6 +43,9 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
 template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
     LHS = *Mprj;
+    // se vi serve un operazione tipo questa, aggiungete un metodo alla classe 
+    // sparse matrix, non fate cosi`. Inoltre non state gestendo il possibile errore che 
+    // la chiamata alla funzione ritorna.
     MatAXPY(LHS.getPetscMatrix(), dt * theta, A->getPetscMatrix(), DIFFERENT_NONZERO_PATTERN);
     MatAXPY(LHS.getPetscMatrix(), dt * theta, M->getPetscMatrix(), DIFFERENT_NONZERO_PATTERN);
 
