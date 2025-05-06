@@ -25,13 +25,18 @@
 
 #include <Eigen/Dense>
 
+// forward declaration
+namespace EigenVulpes {
 template <Eigen::Index CrossId, class ArgType>
 class SymMat;
+template <Eigen::Index RowId, class ArgType>
+class RowMat;
+}  // namespace EigenVulpes
 
 namespace Eigen {
 namespace internal {
 template <Eigen::Index CrossId, class ArgType>
-struct traits<SymMat<CrossId, ArgType>> {
+struct traits<EigenVulpes::SymMat<CrossId, ArgType>> {
   typedef Eigen::Dense StorageKind;
   typedef Eigen::MatrixXpr XprKind;
   typedef typename ArgType::StorageIndex StorageIndex;
@@ -47,31 +52,12 @@ struct traits<SymMat<CrossId, ArgType>> {
 }  // namespace internal
 }  // namespace Eigen
 
-template <Eigen::Index CrossId, class ArgType>
-class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
- public:
-  explicit SymMat(const ArgType& arg) : m_arg(arg) {
-    EIGEN_STATIC_ASSERT(
-        ArgType::ColsAtCompileTime == 1,
-        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
-  }
-
-  typedef typename Eigen::internal::ref_selector<SymMat>::type Nested;
-
-  typedef Eigen::Index Index;
-  Index rows() const { return m_arg.rows(); }
-  Index cols() const { return m_arg.rows(); }
-
-  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
-  ArgTypeNested m_arg;
-};
-
 namespace Eigen {
 namespace internal {
 template <Eigen::Index CrossId, typename ArgType>
-struct evaluator<SymMat<CrossId, ArgType>>
-    : evaluator_base<SymMat<CrossId, ArgType>> {
-  typedef SymMat<CrossId, ArgType> XprType;
+struct evaluator<EigenVulpes::SymMat<CrossId, ArgType>>
+    : evaluator_base<EigenVulpes::SymMat<CrossId, ArgType>> {
+  typedef EigenVulpes::SymMat<CrossId, ArgType> XprType;
   typedef typename nested_eval<ArgType, XprType::ColsAtCompileTime>::type
       ArgTypeNested;
   typedef remove_all_t<ArgTypeNested> ArgTypeNestedCleaned;
@@ -106,13 +92,10 @@ struct evaluator<SymMat<CrossId, ArgType>>
 
 ///////////////////////////////////////////////////////////////////////////////
 
-template <Eigen::Index RowId, class ArgType>
-class RowMat;
-
 namespace Eigen {
 namespace internal {
 template <Eigen::Index RowId, class ArgType>
-struct traits<RowMat<RowId, ArgType>> {
+struct traits<EigenVulpes::RowMat<RowId, ArgType>> {
   typedef Eigen::Dense StorageKind;
   typedef Eigen::MatrixXpr XprKind;
   typedef typename ArgType::StorageIndex StorageIndex;
@@ -128,31 +111,12 @@ struct traits<RowMat<RowId, ArgType>> {
 }  // namespace internal
 }  // namespace Eigen
 
-template <Eigen::Index RowId, class ArgType>
-class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
- public:
-  explicit RowMat(const ArgType& arg) : m_arg(arg) {
-    EIGEN_STATIC_ASSERT(
-        ArgType::ColsAtCompileTime == 1,
-        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
-  }
-
-  typedef typename Eigen::internal::ref_selector<RowMat>::type Nested;
-
-  typedef Eigen::Index Index;
-  Index rows() const { return m_arg.rows(); }
-  Index cols() const { return m_arg.rows(); }
-
-  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
-  ArgTypeNested m_arg;
-};
-
 namespace Eigen {
 namespace internal {
 template <Eigen::Index RowId, typename ArgType>
-struct evaluator<RowMat<RowId, ArgType>>
-    : evaluator_base<RowMat<RowId, ArgType>> {
-  typedef RowMat<RowId, ArgType> XprType;
+struct evaluator<EigenVulpes::RowMat<RowId, ArgType>>
+    : evaluator_base<EigenVulpes::RowMat<RowId, ArgType>> {
+  typedef EigenVulpes::RowMat<RowId, ArgType> XprType;
   typedef typename nested_eval<ArgType, XprType::ColsAtCompileTime>::type
       ArgTypeNested;
   typedef remove_all_t<ArgTypeNested> ArgTypeNestedCleaned;
@@ -183,10 +147,50 @@ struct evaluator<RowMat<RowId, ArgType>>
 ///////////////////////////////////////////////////////////////////////////////
 
 namespace EigenVulpes {
+
+template <Eigen::Index CrossId, class ArgType>
+class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
+ public:
+  explicit SymMat(const ArgType& arg) : m_arg(arg) {
+    EIGEN_STATIC_ASSERT(
+        ArgType::ColsAtCompileTime == 1,
+        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
+  }
+
+  typedef typename Eigen::internal::ref_selector<SymMat>::type Nested;
+
+  typedef Eigen::Index Index;
+  Index rows() const { return m_arg.rows(); }
+  Index cols() const { return m_arg.rows(); }
+
+  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
+  ArgTypeNested m_arg;
+};
+
 template <Eigen::Index CrossId, class ArgType>
 SymMat<CrossId, ArgType> makeSymMat(const Eigen::MatrixBase<ArgType>& arg) {
   return SymMat<CrossId, ArgType>(arg.derived());
 }
+
+template <Eigen::Index RowId, class ArgType>
+class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
+ public:
+  explicit RowMat(const ArgType& arg) : m_arg(arg) {
+    EIGEN_STATIC_ASSERT(
+        ArgType::ColsAtCompileTime == 1,
+        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
+  }
+
+  typedef typename Eigen::internal::ref_selector<RowMat>::type Nested;
+
+  typedef Eigen::Index Index;
+  Index rows() const { return m_arg.rows(); }
+  Index cols() const { return m_arg.rows(); }
+
+  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
+  ArgTypeNested m_arg;
+};
+
 template <Eigen::Index RowId, class ArgType>
 RowMat<RowId, ArgType> makeRowMat(const Eigen::MatrixBase<ArgType>& arg) {
   return RowMat<RowId, ArgType>(arg.derived());
