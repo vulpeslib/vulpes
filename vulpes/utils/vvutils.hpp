@@ -71,10 +71,9 @@ std::ostream& print(
 }
 
 template <typename Container>
-typename std::enable_if<
-    is_printable_container<Container>::value,
-    std::ostream&>::type
-operator<<(std::ostream& os, const Container& container) {
+typename std::
+    enable_if<is_printable_container<Container>::value, std::ostream&>::type
+    operator<<(std::ostream& os, const Container& container) {
   return print(os, container);
 }
 
