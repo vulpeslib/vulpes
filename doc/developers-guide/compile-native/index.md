@@ -1,4 +1,6 @@
-# vtk
+# Compile on NEMESIS cluster without Docker
+
+## vtk
 
 ```
 cmake .. \
@@ -20,7 +22,7 @@ cmake .. \
   -DMPI_CXX_COMPILER=$(which mpicxx)
 ```
 
-# boost
+## boost
 
 ```
 wget https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
@@ -32,7 +34,7 @@ cd boost_1_88_0
 ./b2 install
 ```
 
-# parmetis
+## parmetis
 
 git clone https://github.com/KarypisLab/GKlib.git
 git clone https://github.com/KarypisLab/METIS.git
@@ -44,7 +46,7 @@ make
 make install
 
 
-# spack
+## spack
 
 ```
 source /opt/mox/spack/share/spack/setup-env.sh 

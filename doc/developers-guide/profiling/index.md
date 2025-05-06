@@ -9,7 +9,7 @@ Valgrind's Callgrind is a powerful tool for profiling C++ applications. It helps
 
 ### Using Callgrind
 - **Run Your Program Under Callgrind:**
-  The following command executes your program while collecting detailed profiling information about function calls and CPU usage. Callgrind creates output files (typically named callgrind.out.<pid>) that contain the profiling data. These files can be examined to understand which parts of your code are consuming the most resources.
+  The following command executes your program while collecting detailed profiling information about function calls and CPU usage. Callgrind creates output files (typically named `callgrind.out.<pid>`) that contain the profiling data. These files can be examined to understand which parts of your code are consuming the most resources.
 ```bash
   valgrind --tool=callgrind ./your_program
 ```
