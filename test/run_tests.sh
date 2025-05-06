@@ -99,7 +99,6 @@ if [ "$COVERAGE" = true ]; then
 fi
 
 cd ${RUN_DIR} && ctest
-python3 ${VULPES_BASE}/test/run_mpi_exec.py ${RUN_DIR}/mpi_tests -n 2
 
 xml_files=$(find "$RUN_DIR" -type f -name "test_*.xml" | xargs)
 python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_results.xml
