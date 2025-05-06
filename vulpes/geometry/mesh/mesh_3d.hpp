@@ -313,11 +313,7 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
 template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   // compute edge to vertex by loop on all the faces vertices
-
-  std::unordered_map<EdgeVtxs, IndexType, decltype([](const auto& key) {
-                       return key[0];
-                     })>
-      vtx_to_edge;
+  std::map<EdgeVtxs, IndexType> vtx_to_edge;
   datastructure::CrsMapUncompressed<IndexType> cell_to_edge;
   const auto n_faces = this->m_facet_to_vtx.size();
   for (IndexType face_id = 0; face_id < n_faces; ++face_id) {
@@ -330,7 +326,6 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
       const auto [it, inserted] = vtx_to_edge.emplace(
           EdgeVtxs{vmin, vmax}, static_cast<IndexType>(vtx_to_edge.size()));
       const IndexType edge_id = it->second;
-
       // update cell to edge
       if (inserted) {
         for (const auto cell_id : this->m_facet_to_cell[face_id]) {
