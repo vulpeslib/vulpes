@@ -112,6 +112,11 @@ class ParallelMesh : public Mesh {
     buildLocalRenumbering();
     std::cout << "buildLocalEntityToCellMaps" << std::endl;
     buildLocalEntityToCellMaps();
+    if constexpr (self_dim == 3) {
+      std::cout << "buildEdgeToVertex" << std::endl;
+      this->getEdgeToVtxMap() = vutils::slice(
+          m_rank0_mesh->getEdgeToVtxMap(), m_local_numbering[self_dim - 2]);
+    }
   }
 
   /**
