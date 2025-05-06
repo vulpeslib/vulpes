@@ -306,11 +306,11 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
   if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
-    //std::cout << "rank 0 | part: " << part << std::endl;
+    // std::cout << "rank 0 | part: " << part << std::endl;
     all_parts = part;
     for (int p = 1; p < size; ++p) {
       mpi::recv(part, p);
-      //std::cout << "rank " << p << " | part: " << part << std::endl;
+      // std::cout << "rank " << p << " | part: " << part << std::endl;
       all_parts.insert(all_parts.end(), part.begin(), part.end());
     }
 

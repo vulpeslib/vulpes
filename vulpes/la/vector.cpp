@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/la/vector.hpp"
 

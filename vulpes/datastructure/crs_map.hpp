@@ -423,9 +423,9 @@ class CrsMap {
     m_data.resize(curr);
   }
 
-  void pushBack(const std::vector<DataType> &row) {
+  void pushBack(const std::vector<DataType>& row) {
     m_data.reserve(m_data.size() + row.size());
-    for(const auto &e : row) {
+    for (const auto& e : row) {
       m_data.push_back(e);
     }
     m_indices.push_back(m_data.size());

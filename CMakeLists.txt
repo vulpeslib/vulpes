@@ -53,9 +53,8 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
-# Find ParMETIS
-# giving higher priority to installation in local path because on cluster 
-# we prefer the manual installation
+# Find ParMETIS giving higher priority to installation in local path because on
+# cluster we prefer the manual installation
 find_path(
   ParMETIS_INCLUDE_DIRS parmetis.h
   HINTS $ENV{HOME}/local /usr/include /usr/local/include ${CMAKE_PREFIX_PATH}

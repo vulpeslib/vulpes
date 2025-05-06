@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_LA_PETSC_UTILS_HPP_
 #define VULPES_LA_PETSC_UTILS_HPP_

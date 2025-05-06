@@ -47,8 +47,7 @@ std::ostream& print(
     const Container& container,
     const std::string& separator = ",",
     const std::string& postpend = "\n",
-    const std::string& prepend = ""
-    ) {
+    const std::string& prepend = "") {
   auto it = container.begin();
   if (!prepend.empty()) {
     os << prepend;

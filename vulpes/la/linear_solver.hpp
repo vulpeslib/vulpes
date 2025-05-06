@@ -26,10 +26,10 @@
 #include <petscmat.h>
 #include <petscsys.h>
 
+#include "vulpes/la/boomer_amg.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/la/boomer_amg.hpp"
 
 namespace vulpes {
 namespace la {

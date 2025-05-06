@@ -124,6 +124,7 @@ class WeakFormIntegratorVem {
   const auto& getIntegrals() const {
     return m_moment_integrator->getIntegrals();
   }
+
  protected:
   CellManager<MeshType, FeType>& m_cell_manager;
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;

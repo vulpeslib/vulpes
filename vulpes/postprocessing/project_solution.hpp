@@ -82,7 +82,7 @@ projectSolutionSubmesh(
     const la::Vector& solution) {
   using index_t = MeshType::index_t;
   using Point = MeshType::SelfPoint;
-  
+
   const auto& mesh = cell_manager.getMesh();
   const auto n_cells = mesh.numCells();
   const auto& fe_space = cell_manager.getFeSpace();
@@ -104,7 +104,8 @@ projectSolutionSubmesh(
     cell_vtx_evals.resize(n_loc_vtxs);
     std::fill(cell_vtx_evals.begin(), cell_vtx_evals.end(), 0.0);
     for (index_t loc_vtx_id = 0; loc_vtx_id < n_loc_vtxs; ++loc_vtx_id) {
-      static_assert(Point::RowsAtCompileTime > 0 && Point::RowsAtCompileTime <= 3);
+      static_assert(
+          Point::RowsAtCompileTime > 0 && Point::RowsAtCompileTime <= 3);
       double point_buffer[3];
       points->GetPoint(loc_vtx_id, point_buffer);
       Eigen::Map<Point> ref_pt(point_buffer);

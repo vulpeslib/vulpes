@@ -124,7 +124,6 @@ struct DataBoomerAMG {
   bool w_cycle = false;
 };
 
-
 }  // namespace la
 }  // namespace vulpes
 
