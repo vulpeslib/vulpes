@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_POSTPROCESSING_ERR_ORDER_HPP_
 #define VULPES_POSTPROCESSING_ERR_ORDER_HPP_

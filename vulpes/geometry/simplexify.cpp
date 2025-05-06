@@ -93,7 +93,8 @@ Triangulation::Triangulation(
   if (is_triangle) {
     m_point_list = std::make_unique<PointsViewType>(
         m_in.pointlist, 2, m_in.numberofpoints);
-    m_out.trianglelist = (int32_t*)malloc(3 * sizeof(int32_t));
+    // we use malloc to match the `free` done by the triangle library
+    m_out.trianglelist = static_cast<int32_t*>(malloc(3 * sizeof(int32_t)));
     m_out.trianglelist[0] = 0;
     m_out.trianglelist[1] = 1;
     m_out.trianglelist[2] = 2;
@@ -174,8 +175,7 @@ Tetrahedralization::Tetrahedralization(
     bool reconstruct_boundary,
     tetgen::tetgenbehavior options)
     : m_cell(cell),
-      m_in(false) /*input does not own the memory, this class owns it*/
-{
+      m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
   m_in.firstnumber = 0;
   m_in.numberofpoints = static_cast<int32_t>(cell.vtxs().cols());
@@ -221,7 +221,7 @@ Tetrahedralization::Tetrahedralization(
 
   if (is_tetrahedra) {
     m_point_list = std::make_unique<PointsViewType>(m_in.pointlist, 3, 4);
-    const static int32_t s_tetrahedronlist[] = {0, 1, 2, 3};
+    static const int32_t s_tetrahedronlist[] = {0, 1, 2, 3};
     m_tetrahedra_list =
         std::make_unique<SimplexesViewType>(s_tetrahedronlist, 4, 1);
     m_out.numberofpoints = 4;

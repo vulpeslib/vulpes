@@ -20,13 +20,14 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
-#define VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+#ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
+#define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -82,7 +83,7 @@ class MeshExporterBase {
  public:
   using index_t = MeshDerived::index_t;
 
-  MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
+  explicit MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
 
   void save(const std::string& filename, const VtuOptions& options = {}) const;
   const auto& getMesh() const { return m_mesh; }
@@ -133,7 +134,8 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     std::unordered_map<std::string, std::vector<float_t>> cell_data;
   };
 
-  MeshExporter(const MeshDerived& mesh) : MeshExporterBase<MeshDerived>(mesh) {
+  explicit MeshExporter(const MeshDerived& mesh)
+      : MeshExporterBase<MeshDerived>(mesh) {
     if (MeshDerived::self_dim == 2) {
       buildVtkMesh2D();
     } else if (MeshDerived::self_dim == 3) {
@@ -286,7 +288,8 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
 
       Cell2D<double> cell(
           this->m_mesh, cell_id, CellInitFaces | CellInitMeasure);
-      const auto max_area = cell.measure() / double(min_n_submesh_elem);
+      const auto max_area =
+          cell.measure() / static_cast<double>(min_n_submesh_elem);
       auto options = Triangulation::s_triangle_default_options;
       options.maxarea = max_area;
       options.fixedarea = 1;
@@ -362,9 +365,10 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
-      const auto cell_options = CellInitFaces | CellInitFaces | CellInitMeasure;
+      const auto cell_options = CellInitFaces | CellInitMeasure;
       Cell3D<double, index_t> cell(this->m_mesh, cell_id, cell_options);
-      const auto max_volume = cell.measure() / double(min_n_submesh_elem);
+      const auto max_volume =
+          cell.measure() / static_cast<double>(min_n_submesh_elem);
       assert(max_volume > 0);
       auto options = Tetrahedralization::s_tetgen_default_options;
       options.maxvolume = max_volume;
@@ -397,4 +401,4 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+#endif  // VULPES_GEOMETRY_MESH_EXPORTER_HPP_

@@ -58,7 +58,7 @@ class LinearSolver {
     MUMPS       // MUMPS direct solver
   };
 
-  LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
+  explicit LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
   void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
   void setType(Type solver_type);
   void setPreconditioner(PrecondType pc_type);

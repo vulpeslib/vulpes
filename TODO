@@ -9,6 +9,7 @@
 - remove all warnings
 
 - test parallel and serial
+- add parallel tests to workflows
 
 - unit tests
   - subtesselation

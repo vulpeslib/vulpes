@@ -27,7 +27,9 @@
 #include <petscsys.h>
 
 #include <cstddef>
+#include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "vulpes/la/petsc_utils.hpp"
@@ -45,7 +47,7 @@ class SparseMatrix {
   enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized };
 
   template <typename DofHandler>
-  SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
+  explicit SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
     init(dof_handler, type);
   }

@@ -23,7 +23,9 @@
 #ifndef VULPES_GEOMETRY_CELL_HPP_
 #define VULPES_GEOMETRY_CELL_HPP_
 
+#include <algorithm>
 #include <set>
+#include <utility>
 #include <vector>
 
 #include <boost/unordered/unordered_flat_map.hpp>

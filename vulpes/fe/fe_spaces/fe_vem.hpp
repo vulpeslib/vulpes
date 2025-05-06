@@ -23,8 +23,12 @@
 #ifndef VULPES_FE_FE_SPACES_FE_VEM_HPP_
 #define VULPES_FE_FE_SPACES_FE_VEM_HPP_
 
-#include <unsupported/Eigen/CXX11/Tensor>
+#include <iostream>
+#include <memory>
+#include <tuple>
 #include <vector>
+
+#include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_space.hpp"

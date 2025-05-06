@@ -50,7 +50,7 @@ struct traits<SymMat<CrossId, ArgType>> {
 template <Eigen::Index CrossId, class ArgType>
 class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
  public:
-  SymMat(const ArgType& arg) : m_arg(arg) {
+  explicit SymMat(const ArgType& arg) : m_arg(arg) {
     EIGEN_STATIC_ASSERT(
         ArgType::ColsAtCompileTime == 1,
         YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
@@ -82,7 +82,8 @@ struct evaluator<SymMat<CrossId, ArgType>>
     Flags = Eigen::ColMajor
   };
 
-  evaluator(const XprType& xpr) : m_argImpl(xpr.m_arg), m_rows(xpr.rows()) {}
+  explicit evaluator(const XprType& xpr)
+      : m_argImpl(xpr.m_arg), m_rows(xpr.rows()) {}
 
   CoeffReturnType coeff(Index row, Index col) const {
     if (row == CrossId) {
@@ -130,7 +131,7 @@ struct traits<RowMat<RowId, ArgType>> {
 template <Eigen::Index RowId, class ArgType>
 class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
  public:
-  RowMat(const ArgType& arg) : m_arg(arg) {
+  explicit RowMat(const ArgType& arg) : m_arg(arg) {
     EIGEN_STATIC_ASSERT(
         ArgType::ColsAtCompileTime == 1,
         YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
@@ -162,7 +163,8 @@ struct evaluator<RowMat<RowId, ArgType>>
     Flags = Eigen::ColMajor
   };
 
-  evaluator(const XprType& xpr) : m_argImpl(xpr.m_arg), m_rows(xpr.rows()) {}
+  explicit evaluator(const XprType& xpr)
+      : m_argImpl(xpr.m_arg), m_rows(xpr.rows()) {}
 
   CoeffReturnType coeff(Index row, Index col) const {
     if (row == RowId) {

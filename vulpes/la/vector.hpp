@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -43,7 +44,7 @@ class Vector {
 
  public:
   template <typename DofHandler>
-  Vector(const DofHandler& dof_handler) {
+  explicit Vector(const DofHandler& dof_handler) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
     init(dof_handler);
   }

@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <vector>
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/fe/fe_values.hpp"

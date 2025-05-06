@@ -72,7 +72,7 @@ class Profiler {
     }
 
     // Create a vector of entries for sorting
-    std::vector<std::pair<std::string, long long>> sorted_entries(
+    std::vector<std::pair<std::string, std::size_t>> sorted_entries(
         Profiler::time_map.begin(), Profiler::time_map.end());
 
     // Sort by time in decreasing order

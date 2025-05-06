@@ -609,8 +609,10 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
         std::decay_t<decltype(m_w.evaluatePoly(fe_values, i, j, 0, 0))>;
     constexpr int RowsW = TypeW::RowsAtCompileTime;
     constexpr int ColsW = TypeW::ColsAtCompileTime;
+    // NOLINTBEGIN
     using PolyTypeLifted =
         std::decay_t<decltype(TypeW{}(0, 0).applyCartesianMapping())>;
+    // NOLINTEND
     return Eigen::Matrix<PolyTypeLifted, RowsW, ColsW>{
         m_w.evaluatePoly(fe_values, i, j, bi, bj)
             .unaryExpr(

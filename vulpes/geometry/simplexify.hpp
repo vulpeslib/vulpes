@@ -67,7 +67,7 @@ class Triangulation {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
-  const static triangle::behavior s_triangle_default_options;
+  static const triangle::behavior s_triangle_default_options;
 
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
@@ -232,7 +232,7 @@ class Tetrahedralization {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
-  const static tetgen::tetgenbehavior s_tetgen_default_options;
+  static const tetgen::tetgenbehavior s_tetgen_default_options;
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of facet and polygon lists.

@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <string>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -232,7 +233,6 @@ TEST(AssembleTest, Test2D_DG_Local) {
 }
 
 TEST(AssembleTest, Test2D_DG_Global) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
@@ -248,7 +248,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });

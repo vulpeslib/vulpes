@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_ASSEMBLE_DG_UTILS_HPP_
 #define VULPES_ASSEMBLE_DG_UTILS_HPP_
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -57,7 +59,7 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
 }
 
 template <std::size_t Dim>
-auto createPenaltyExpression_(std::size_t order, double gamma) {
+auto createPenaltyExpressionKb(std::size_t order, double gamma) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
       [order, gamma](
           const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {

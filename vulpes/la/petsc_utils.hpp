@@ -25,6 +25,8 @@
 
 #include <petscsys.h>
 
+#include <string>
+
 #include "vulpes/utils/mpi_wrappers.hpp"
 
 #define PetscCallAbortWorld(...)                   \

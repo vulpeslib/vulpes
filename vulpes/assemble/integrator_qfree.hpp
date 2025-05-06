@@ -23,6 +23,12 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_QFREE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_QFREE_HPP_
 
+#include <algorithm>
+#include <map>
+#include <set>
+#include <tuple>
+#include <vector>
+
 #include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/assemble/integrator_base.hpp"

@@ -23,6 +23,7 @@
 #ifndef VULPES_POLYNOMIALS_MONOMIAL_HPP_
 #define VULPES_POLYNOMIALS_MONOMIAL_HPP_
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>

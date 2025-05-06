@@ -23,7 +23,9 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
+#include <algorithm>
 #include <tuple>
+
 #include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/assemble/cell_manager.hpp"
@@ -245,15 +247,15 @@ class WeakFormIntegratorBase {
 
   fe::FeValues<dim> m_fe_values;
 
-  bool m_need_neigh_cell;
+  bool m_need_neigh_cell = -1;
   // subset of the above, if this true, than the above is true
-  bool m_need_neigh_values;
+  bool m_need_neigh_values = -1;
 
   using CellNeighInfo = CellManager<MeshType, FeType>::NeighInfo;
-  index_t m_cell_id;
-  index_t m_face_id;
+  index_t m_cell_id = -1;
+  index_t m_face_id = -1;
   CellNeighInfo m_cell_neigh_info;
-  const MappingType* m_mapping;
+  const MappingType* m_mapping = nullptr;
 };
 
 }  // namespace assemble

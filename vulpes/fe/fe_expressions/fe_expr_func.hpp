@@ -23,6 +23,9 @@
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 
+#include <limits>
+#include <vector>
+
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 
 namespace vulpes {

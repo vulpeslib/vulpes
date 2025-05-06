@@ -170,7 +170,8 @@ class CrsMap {
   using MutableRowView = RowView<true>;  ///< View for mutable rows.
 
   explicit CrsMap(const std::vector<std::vector<DataType>>& data) {
-    m_indices = {0};
+    m_indices.reserve(data.size() + 1);
+    m_indices.push_back(0);
     for (size_t i = 0; i < data.size(); ++i) {
       m_indices.push_back(m_indices.back() + data[i].size());
       for (const auto& e : data[i]) {

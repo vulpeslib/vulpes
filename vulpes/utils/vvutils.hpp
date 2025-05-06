@@ -26,6 +26,8 @@
 #include <algorithm>
 #include <iterator>
 #include <ostream>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace vulpes {
@@ -91,10 +93,9 @@ void for_each_impl(Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
 
 template <typename Tuple, typename Func>
 void for_each(Tuple&& tuple, Func&& func) {
-  constexpr std::size_t size = std::tuple_size<std::decay_t<Tuple>>::value;
   for_each_impl(
       std::forward<Tuple>(tuple), std::forward<Func>(func),
-      std::make_index_sequence<size>{});
+      std::make_index_sequence<std::tuple_size<std::decay_t<Tuple>>::value>{});
 }
 
 template <typename Tuple, typename Func, std::size_t... Is>
@@ -105,10 +106,9 @@ void for_each_impl_idxed(
 
 template <typename Tuple, typename Func>
 void for_each_idxed(Tuple&& tuple, Func&& func) {
-  constexpr std::size_t size = std::tuple_size<std::decay_t<Tuple>>::value;
   for_each_impl_idxed(
       std::forward<Tuple>(tuple), std::forward<Func>(func),
-      std::make_index_sequence<size>{});
+      std::make_index_sequence<std::tuple_size<std::decay_t<Tuple>>::value>{});
 }
 
 }  // namespace vutils

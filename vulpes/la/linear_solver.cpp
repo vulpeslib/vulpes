@@ -23,6 +23,7 @@
 #include "vulpes/la/linear_solver.hpp"
 
 #include <iostream>
+#include <string>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
 

@@ -23,6 +23,9 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_GAUSS_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_GAUSS_HPP_
 
+#include <memory>
+#include <tuple>
+
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"

@@ -23,6 +23,8 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 
+#include <iostream>
+#include <memory>
 #include <tuple>
 
 #include "vulpes/assemble/integrator_qfree.hpp"
