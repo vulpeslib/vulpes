@@ -206,5 +206,11 @@ Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
 }
 
+double dot(const Vector& a, const Vector& b) {
+  double result;
+  PetscCallAbortWorld(VecDot(a.getPetscVector(), b.getPetscVector(), &result));
+  return result;
+}
+
 }  // namespace la
 }  // namespace vulpes

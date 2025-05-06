@@ -119,6 +119,8 @@ class Vector {
   Vec m_petsc_vector;
 };
 
+double dot(const Vector& a, const Vector& b);
+
 }  // namespace la
 }  // namespace vulpes
 

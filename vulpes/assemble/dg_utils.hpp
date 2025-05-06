@@ -98,9 +98,7 @@ double computeError(
   // Compute the error norm using the provided matrix
   la::Vector temp(dof_handler);
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
-  double dot = 0.0;
-  VecDot(error_u.getPetscVector(), temp.getPetscVector(), &dot);
-  return std::sqrt(dot);
+  return std::sqrt(la::dot(error_u, temp));
 }
 
 }  // namespace dg
