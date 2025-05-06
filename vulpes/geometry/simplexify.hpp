@@ -81,6 +81,7 @@ class Triangulation {
    *
    * @param cell A 2D cell to be triangulated, represented by
    * `geometry::Cell2D`.
+   * @param options Triangle library options
    */
   explicit Triangulation(
       const geometry::Cell2D<float_t>& cell,
@@ -246,10 +247,14 @@ class Tetrahedralization {
    *
    * @param cell A 3D cell to be tetrahedralized, represented by
    * `geometry::Cell3D`.
+   * @param reconstruct_boundary For every triangular face of each tetrahedron
+   * in the tessellation, identify the corresponding face of the cell to which
+   * it belongs.
+   * @param options Tetgen library options
    */
   explicit Tetrahedralization(
       const geometry::Cell3D<float_t, index_t>& cell,
-      bool reconstruct_boundary = false, 
+      bool reconstruct_boundary = false,
       tetgen::tetgenbehavior options = s_tetgen_default_options);
 
   /**
@@ -432,7 +437,6 @@ class Simplexify {
    *
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
-   * @param reconstruct_boundaries, used only in 3D
    */
   template <typename T = void, typename = std::enable_if_t<Dim == 2, T>>
   explicit Simplexify(
