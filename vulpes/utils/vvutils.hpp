@@ -32,7 +32,8 @@
 
 namespace vulpes {
 
-namespace {
+namespace vvutils {
+namespace internal {
 template <typename T>
 struct is_printable_container : std::false_type {};
 
@@ -44,7 +45,8 @@ struct is_printable_container<std::set<Args...>> : std::true_type {};
 
 template <typename T, std::size_t N>
 struct is_printable_container<std::array<T, N>> : std::true_type {};
-}  // namespace
+}  // namespace internal
+}  // namespace vvutils
 
 template <typename Container>
 std::ostream& print(
@@ -71,9 +73,10 @@ std::ostream& print(
 }
 
 template <typename Container>
-typename std::
-    enable_if<is_printable_container<Container>::value, std::ostream&>::type
-    operator<<(std::ostream& os, const Container& container) {
+typename std::enable_if<
+    vvutils::internal::is_printable_container<Container>::value,
+    std::ostream&>::type
+operator<<(std::ostream& os, const Container& container) {
   return print(os, container);
 }
 
