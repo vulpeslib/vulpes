@@ -23,9 +23,12 @@
 #ifndef VULPES_GEOMETRY_CELL_HPP_
 #define VULPES_GEOMETRY_CELL_HPP_
 
+#include <algorithm>
 #include <set>
-#include <unordered_map>
+#include <utility>
 #include <vector>
+
+#include <boost/unordered/unordered_flat_map.hpp>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
@@ -180,9 +183,11 @@ class Cell2D {
         qfree::integrateMonomialsQFree2D<true, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = area_ints(0, 0);
+    assert(m_measure > 0);
     m_face_measures.resize(m_vtxs.cols());
     for (IndexType i = 0; i < m_vtxs.cols(); ++i) {
       m_face_measures[i] = edges_ints(0, 0, i);
+      assert(m_face_measures[i] > 0);
     }
     if (compute_barycenter) {
       m_barycenter[0] = area_ints(1, 0) / m_measure;
@@ -195,6 +200,7 @@ class Cell2D {
   const auto& bbox() const { return m_bbox; }
   const auto& normals() const { return m_normals; }
   Eigen::Index nfaces() const { return m_vtxs.cols(); }
+  Eigen::Index nedges() const { return m_vtxs.cols(); }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
   auto measure() const { return m_measure; }
@@ -236,7 +242,7 @@ class Cell3D {
       IndexType cell_id,
       CellInitOptionsType cell_init_options = CellInitVtxOnly) {
     // copy coordinates
-    std::unordered_map<IndexType, IndexType> vtx_global_to_local;
+    boost::unordered_flat_map<IndexType, IndexType> vtx_global_to_local;
     std::size_t nvtxs = 0;
     m_vtxs.resize(3, mesh.getCellToVtxMap()[cell_id].size());
     for (const auto vtx_id : mesh.getCellToVtxMap()[cell_id]) {
@@ -326,9 +332,11 @@ class Cell3D {
         qfree::integrateMonomialsQFree3D<true, false, FloatType, IndexType>(
             *this, IndexType(compute_barycenter));
     m_measure = vol_ints(0, 0, 0);
+    assert(m_measure > 0);
     m_face_measures.resize(nfaces());
     for (Eigen::Index i = 0; i < nfaces(); ++i) {
       m_face_measures[i] = faces_ints(0, 0, 0, i);
+      assert(m_face_measures[i] > 0);
     }
     if (compute_barycenter) {
       m_barycenter[0] = vol_ints(1, 0, 0) / m_measure;
@@ -384,18 +392,19 @@ class Cell3D {
     }
   }
   void computeFaceKb() {
+    // TODO: the following is wrong if the cell is concave
     m_face_kb = decltype(m_face_kb)::Zero(nfaces());
     for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
       // maximum distance between this face and any vertex
       FloatType max_dist = 0.0;
       // find the plane as equation ax + by + cz + d = 0
       const Point<FloatType, 3> abc = m_normals.col(fi).normalized();
-      const FloatType d = -m_normals.col(fi).dot(m_vtxs.col(m_faces[fi][0]));
+      const FloatType d = -abc.dot(m_vtxs.col(m_faces[fi][0]));
       for (IndexType vi = 0; vi < m_vtxs.cols(); ++vi) {
         const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
         max_dist = std::max(max_dist, dist);
       }
-      assert((m_diameter == 0) || (max_dist <= m_diameter));
+      assert((m_diameter == 0) || (max_dist <= m_diameter * (1.0 + 1e-12)));
       // maximum triangle area in the face
       FloatType max_tria_area = 0.0;
       const auto nvtxs = m_faces[fi].size();
@@ -423,6 +432,10 @@ class Cell3D {
   auto& vtxs() { return m_vtxs; }
   const auto& faces() const { return m_faces; }
   Eigen::Index nfaces() const { return m_faces.size(); }
+  Eigen::Index nedges() const {
+    assert(m_local_map_built);
+    return m_edges.size();
+  }
   const auto& normals() const { return m_normals; }
   const auto& edges() const {
     assert(m_local_map_built);

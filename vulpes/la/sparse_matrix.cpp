@@ -22,6 +22,9 @@
 
 #include "vulpes/la/sparse_matrix.hpp"
 
+#include <string>
+#include <vector>
+
 namespace vulpes {
 namespace la {
 
@@ -87,6 +90,33 @@ void SparseMatrix::print() const {
   PetscCallAbortWorld(PetscViewerPushFormat(
       PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
   PetscCallAbortWorld(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
+}
+
+void SparseMatrix::saveAsMatlab(
+    const std::string& filename, const std::string& matname) const {
+  PetscViewer viewer;
+
+  // Create a PETSc viewer for the specified file
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERASCII));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  // Set the format to MATLAB
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+
+  if (!matname.empty()) {
+    // Set the variable name for the matrix in MATLAB
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_matrix, matname.c_str()));
+  }
+
+  // Write the matrix to the file
+  PetscCallAbortWorld(MatView(m_petsc_matrix, viewer));
+
+  // Clean up
+  PetscCallAbortWorld(PetscViewerPopFormat(viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
 void SparseMatrix::insertValues(

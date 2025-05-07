@@ -23,6 +23,7 @@
 #ifndef VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_
 #define VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_
 
+#include <algorithm>
 #include <cstddef>
 #include <ostream>
 #include <set>
@@ -63,6 +64,7 @@ class SparsePolynomial
   inline static constexpr std::size_t dim = Dim;
 
   using MonomialType = monomial::Monomial<Dim, IndexType, CoefType, IsScaled>;
+  using ScalarType = CoefType;
 
   SparsePolynomial() = default;
 
@@ -260,8 +262,8 @@ class SparsePolynomial
                       .template liftDimension<3 * d, 3 * (Dim - 1 - d)>()),
          ...);
       }(std::make_index_sequence<Dim>{});
-      for (const auto& m : prod.data()) {
-        result.data().push_back(m);
+      for (const auto& mono_lifted : prod.data()) {
+        result.data().push_back(mono_lifted);
       }
     }
     // permute the indexes so to have first all the initial variables

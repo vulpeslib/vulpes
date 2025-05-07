@@ -18,9 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/la/vector.hpp"
+
+#include <string>
+#include <vector>
 
 namespace vulpes {
 namespace la {
@@ -45,6 +48,33 @@ void Vector::compress() {
 
 void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
+}
+
+void Vector::saveAsMatlab(
+    const std::string& filename, const std::string& vecname) const {
+  PetscViewer viewer;
+
+  // Create a PETSc viewer for the specified file
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERASCII));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  // Set the format to MATLAB
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+
+  if (!vecname.empty()) {
+    // Set the variable name for the matrix in MATLAB
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_vector, vecname.c_str()));
+  }
+
+  // Write the vector to the file
+  PetscCallAbortWorld(VecView(m_petsc_vector, viewer));
+
+  // Clean up
+  PetscCallAbortWorld(PetscViewerPopFormat(viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
 void Vector::insertValues(
@@ -110,6 +140,14 @@ void Vector::zero() {
   PetscCallAbortWorld(VecZeroEntries(m_petsc_vector));
 }
 
+void Vector::set(double value) {
+  PetscCallAbortWorld(VecSet(m_petsc_vector, value));
+}
+
+void Vector::scale(double value) {
+  PetscCallAbortWorld(VecScale(m_petsc_vector, value));
+}
+
 PetscScalar Vector::norm(NormType norm_type) const {
   PetscScalar norm;
   PetscCallAbortWorld(VecNorm(m_petsc_vector, norm_type, &norm));
@@ -169,6 +207,12 @@ PetscScalar Vector::sum() const {
 
 Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
+}
+
+double dot(const Vector& a, const Vector& b) {
+  double result;
+  PetscCallAbortWorld(VecDot(a.getPetscVector(), b.getPetscVector(), &result));
+  return result;
 }
 
 }  // namespace la

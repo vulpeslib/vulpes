@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -83,6 +84,12 @@ class Mesh3D : public MeshBase<
 
   Mesh3D() = default;
 
+  template <typename MeshType>
+  static Mesh3D extrude(
+      const MeshBase<FloatType, IndexType, 2, 2, MeshType>& mesh_2d,
+      const Eigen::Vector<FloatType, 2> z_range,
+      IndexType n_elems);
+
   explicit Mesh3D(
       const std::vector<SelfPoint>& vertexes,
       const CellToVtxMapUncompressed& cell_vertices,
@@ -118,9 +125,6 @@ class Mesh3D : public MeshBase<
 
   EdgeToCellMap& getEdgeToCellMap() { return m_edge_to_cell; }
   const EdgeToCellMap& getEdgeToCellMap() const { return m_edge_to_cell; }
-
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
 
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
@@ -165,6 +169,101 @@ class Mesh3D : public MeshBase<
 };
 
 template <typename FloatType, typename IndexType>
+template <typename MeshType>
+Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
+    const MeshBase<FloatType, IndexType, 2, 2, MeshType>& mesh_2d,
+    const Eigen::Vector<FloatType, 2> z_range,
+    IndexType n_elems) {
+  assert(n_elems > 0);
+  Mesh3D mesh;
+  const Eigen::Vector<FloatType, -1> zz =
+      Eigen::Vector<FloatType, -1>::LinSpaced(
+          n_elems + 1, z_range[0], z_range[1]);
+  // 1. build vertexes
+  for (IndexType k = 0; k < n_elems + 1; ++k) {
+    for (const auto& pt_2d : mesh_2d.getVertexes()) {
+      mesh.m_vertexes.push_back({pt_2d[0], pt_2d[1], zz[k]});
+    }
+  }
+  // 2. build cell to vtx
+  const auto n_cells_2d = mesh_2d.numCells();
+  mesh.m_cell_to_vtx.indices().push_back(0);
+  const auto n_vtxs_2d = mesh_2d.getVertexes().size();
+  for (IndexType cell_id = 0; cell_id < n_cells_2d; ++cell_id) {
+    for (IndexType k = 0; k < n_elems; ++k) {
+      const auto cell_vtxs = mesh_2d.getCellToVtxMap()[cell_id];
+      for (IndexType lvid = 0; lvid < cell_vtxs.size(); ++lvid) {
+        const auto vid = cell_vtxs[lvid];
+        mesh.m_cell_to_vtx.data().push_back(vid + n_vtxs_2d * k);
+        mesh.m_cell_to_vtx.data().push_back(vid + n_vtxs_2d * (k + 1));
+      }
+      mesh.m_cell_to_vtx.indices().push_back(mesh.m_cell_to_vtx.data().size());
+    }
+  }
+  // 3. build facet to cell & facet to vertex
+  // 3.1 facets that in 2D are cells
+  mesh.m_facet_to_vtx.indices().push_back(0);
+  for (IndexType cell_id = 0; cell_id < n_cells_2d; ++cell_id) {
+    // build facet to cell
+    // first and last slice are the only one that belong to one cell
+    mesh.m_facet_to_cell.push_back({cell_id * n_elems, -1});
+    for (IndexType k = 1; k < n_elems; ++k) {
+      mesh.m_facet_to_cell.push_back(
+          {cell_id * n_elems + k - 1, cell_id * n_elems + k});
+    }
+    mesh.m_facet_to_cell.push_back({-1, (cell_id + 1) * n_elems - 1});
+    // build facet to vertex, the same map of cell to vtx for mesh_2d
+    const auto cell_vtxs = mesh_2d.getCellToVtxMap()[cell_id];
+    const auto n_cell_vtxs = cell_vtxs.size();
+    for (IndexType k = 0; k < n_elems + 1; ++k) {
+      for (IndexType lvid = 0; lvid < n_cell_vtxs; ++lvid) {
+        const auto vid = cell_vtxs[lvid];
+        mesh.m_facet_to_vtx.data().push_back(vid + n_vtxs_2d * k);
+      }
+      mesh.m_facet_to_vtx.indices().push_back(
+          mesh.m_facet_to_vtx.indices().back() + n_cell_vtxs);
+    }
+  }
+  // 3.2 facets that in 2D are edges (i.e. facets for the mesh_2d)
+  const auto n_facets_2d =
+      static_cast<IndexType>(mesh_2d.getFacetToCellMap().size());
+  for (IndexType face_id = 0; face_id < n_facets_2d; ++face_id) {
+    const auto facet_to_cell = mesh_2d.getFacetToCellMap()[face_id];
+    // facet to cell, the same of 2d facet to cell but
+    // repeated for each slice and reversed order to maintain ccw
+    if (facet_to_cell[0] == -1) {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back({facet_to_cell[1] * n_elems + k, -1});
+      }
+    } else if (facet_to_cell[1] == -1) {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back({-1, facet_to_cell[0] * n_elems + k});
+      }
+    } else {
+      for (IndexType k = 0; k < n_elems; ++k) {
+        mesh.m_facet_to_cell.push_back(
+            {facet_to_cell[1] * n_elems + k, facet_to_cell[0] * n_elems + k});
+      }
+    }
+    // facet to vertex, each facet has 4 vtxs (side of the prism)
+    const auto facet_to_vtx = mesh_2d.getFacetToVtxMap()[face_id];
+    const std::array<IndexType, 2> edge_vtxs{facet_to_vtx[0], facet_to_vtx[1]};
+    for (IndexType k = 0; k < n_elems; ++k) {
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[0] + k * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[1] + k * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[1] + (k + 1) * n_vtxs_2d);
+      mesh.m_facet_to_vtx.data().push_back(edge_vtxs[0] + (k + 1) * n_vtxs_2d);
+      mesh.m_facet_to_vtx.indices().push_back(
+          mesh.m_facet_to_vtx.indices().back() + 4);
+    }
+  }
+  // 4. build other maps
+  mesh.buildInternalMaps();
+  mesh.buildEdgeMaps();
+  return mesh;
+}
+
+template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
     const CellsFaceVtxsUncompressed& cells_face_vtxs) {
   // the three vtxs in the face with smallest id, define uniquely a face
@@ -182,9 +281,8 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
       count++;
       //
       assert(count + face_size <= face_vtxs.size());
-      std::partial_sort(
-          &face_vtxs[count], &face_vtxs[count + 3],
-          &face_vtxs[count + face_size]);
+      const auto face_begin = face_vtxs.begin() + count;
+      std::partial_sort(face_begin, face_begin + 3, face_begin + face_size);
       const auto face_key =
           FaceKey{face_vtxs[count], face_vtxs[count + 1], face_vtxs[count + 2]};
       const auto [it, inserted] =
@@ -218,11 +316,7 @@ void Mesh3D<FloatType, IndexType>::buildFacetToCellAndFacetToVertex(
 template <typename FloatType, typename IndexType>
 void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   // compute edge to vertex by loop on all the faces vertices
-
-  std::unordered_map<EdgeVtxs, IndexType, decltype([](const auto& key) {
-                       return key[0];
-                     })>
-      vtx_to_edge;
+  std::map<EdgeVtxs, IndexType> vtx_to_edge;
   datastructure::CrsMapUncompressed<IndexType> cell_to_edge;
   const auto n_faces = this->m_facet_to_vtx.size();
   for (IndexType face_id = 0; face_id < n_faces; ++face_id) {
@@ -235,7 +329,6 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
       const auto [it, inserted] = vtx_to_edge.emplace(
           EdgeVtxs{vmin, vmax}, static_cast<IndexType>(vtx_to_edge.size()));
       const IndexType edge_id = it->second;
-
       // update cell to edge
       if (inserted) {
         for (const auto cell_id : this->m_facet_to_cell[face_id]) {
@@ -265,72 +358,10 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   m_edge_to_cell = edge_to_cell.template compress<IndexType>();
 }
 
-template <typename FloatType, typename IndexType>
-void Mesh3D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
-  vtkNew<vtkUnstructuredGrid> unstructured_grid;
-  // set points
-  vtkNew<vtkPoints> points;
-  for (const auto& vtx : this->m_vertexes) {
-    points->InsertNextPoint(vtx.data());
-  }
-  unstructured_grid->SetPoints(points);
-
-  // set cells
-  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
-    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
-    std::vector<vtkIdType> vtk_vtx_ids;
-    for (IndexType i = 0; i < cell.size(); ++i) {
-      vtk_vtx_ids.push_back(cell[i]);
-    }
-
-    vtkNew<vtkIdList> faces;
-    const IndexType n_faces = this->m_cell_to_facet[cell_id].size();
-
-    for (IndexType i = 0; i < n_faces; ++i) {
-      const IndexType face_id = this->m_cell_to_facet[cell_id][i];
-      const IndexType face_size = this->m_facet_to_vtx[face_id].size();
-      faces->InsertNextId(face_size);
-
-      for (IndexType j = 0; j < face_size; ++j) {
-        faces->InsertNextId(this->m_facet_to_vtx[face_id][j]);
-      }
-    }
-    unstructured_grid->InsertNextCell(
-        VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
-        faces->GetPointer(0));
-  }
-
-  // add a scalar
-  vtkNew<vtkFloatArray> scalar;
-  scalar->SetName("ScalarField");
-  for (const auto& vtx : this->m_vertexes) {
-    scalar->InsertNextValue(vtx[0] + vtx[1] + vtx[2]);
-  }
-  unstructured_grid->GetPointData()->SetScalars(scalar);
-
-  // add a cell data
-  vtkNew<vtkIntArray> integer;
-  integer->SetName("ID");
-  for (IndexType i = 0; i < this->numCells(); ++i) {
-    integer->InsertNextValue(i % 4);
-  }
-  unstructured_grid->GetPointData()->SetScalars(scalar);
-  unstructured_grid->GetCellData()->AddArray(integer);
-
-  // save
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputData(unstructured_grid);
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
-}
-
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool /*check_vtxs_unique = true*/) {
+    const std::string& filename, bool /*check_vtxs_unique*/ = true) {
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -355,7 +386,6 @@ Mesh3D<FloatType, IndexType> readVTU(
   const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
-    assert(cell->GetCellType() == VTK_POLYHEDRON);
 
     // build cell vertexes
     vtkIdList* point_ids = cell->GetPointIds();
@@ -364,18 +394,47 @@ Mesh3D<FloatType, IndexType> readVTU(
     }
 
     // build faces connectivity
-    cells_face_idxs.emplace_back();
-    const vtkIdType n_faces = cell->GetNumberOfFaces();
-    const vtkIdType* face_vtxs_stream = cell->GetFaces();
-    assert(face_vtxs_stream[0] == n_faces);
-    size_t ptr = 1;
-    for (vtkIdType k = 0; k < n_faces; ++k) {
-      const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
-      cells_face_idxs.back().push_back(n_face_vtxs);
-      for (vtkIdType j = 0; j < n_face_vtxs; ++j) {
-        const vtkIdType vtx_id = face_vtxs_stream[ptr++];
-        cells_face_idxs.back().push_back(vtx_id);
+    if (cell->GetCellType() == VTK_POLYHEDRON) {
+      cells_face_idxs.emplace_back();
+      auto& cell_faces = cells_face_idxs.back();
+      const vtkIdType n_faces = cell->GetNumberOfFaces();
+      const vtkIdType* face_vtxs_stream = cell->GetFaces();
+      assert(face_vtxs_stream[0] == n_faces);
+      size_t ptr = 1;
+      for (vtkIdType k = 0; k < n_faces; ++k) {
+        const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
+        cell_faces.push_back(n_face_vtxs);
+        for (vtkIdType j = 0; j < n_face_vtxs; ++j) {
+          const vtkIdType vtx_id = face_vtxs_stream[ptr++];
+          cell_faces.push_back(vtx_id);
+        }
       }
+    } else if (cell->GetCellType() == VTK_TETRA) {
+      // The VTK tetrahedron is defined by the four points (0-3); where (0,1,2)
+      // is the base of the tetrahedron which, using the right hand rule, forms
+      // a triangle whose normal points in the direction of the fourth point.
+      const auto& vtxs = cell_vtxs.getRow(i);
+      cells_face_idxs.push_back({
+          3,
+          vtxs[0],
+          vtxs[2],
+          vtxs[1],
+          3,
+          vtxs[1],
+          vtxs[2],
+          vtxs[3],
+          3,
+          vtxs[0],
+          vtxs[3],
+          vtxs[2],
+          3,
+          vtxs[0],
+          vtxs[1],
+          vtxs[3],
+      });
+    } else {
+      assert(false && "NotImplemented");
+      std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
     }
   }
   return Mesh3D<FloatType, IndexType>{mesh_vtxs, cell_vtxs, cells_face_idxs};

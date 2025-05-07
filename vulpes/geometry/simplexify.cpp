@@ -30,10 +30,20 @@
 namespace vulpes {
 namespace geometry {
 
-bool Triangulation::s_behavior_init = false;
+// triangulations options, refer to triangle manual for details
+// https://www.cs.cmu.edu/~quake/triangle.html
+// pzeqQ
+const triangle::behavior Triangulation::s_triangle_default_options = {
+    .poly = 1,
+    .quality = 1,
+    .firstnumber = 0,
+    .edgesout = 1,
+    .quiet = 1,
+};
 
 Triangulation::Triangulation(
-    const geometry::Cell2D<Triangulation::float_t>& cell)
+    const geometry::Cell2D<Triangulation::float_t>& cell,
+    triangle::behavior options)
     : m_cell(cell), m_in(), m_out() {
   // initialization of data structure
   m_in.numberofpoints = static_cast<int>(cell.vtxs().cols());
@@ -77,25 +87,14 @@ Triangulation::Triangulation(
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
-  // set triangulation options
-  static struct triangle::behavior b;
-  if (!s_behavior_init) {
-    // hacky workaround to set the options once
-    // since in the C code `triangle::behavior` is not initialized
-    //
-    // triangulations options, refer to triangle manual for details
-    // https://www.cs.cmu.edu/~quake/triangle.html
-    const char* options[] = {"pzeqQ"};
-    triangle::parsecommandline(1, options, &b);
-    s_behavior_init = true;
-  }
   const bool is_triangle = (m_in.numberofpoints == 3);
 
   // if it is a triangle we do not sub-triangulate it
   if (is_triangle) {
     m_point_list = std::make_unique<PointsViewType>(
         m_in.pointlist, 2, m_in.numberofpoints);
-    m_out.trianglelist = (int32_t*)malloc(3 * sizeof(int32_t));
+    // we use malloc to match the `free` done by the triangle library
+    m_out.trianglelist = static_cast<int32_t*>(malloc(3 * sizeof(int32_t)));
     m_out.trianglelist[0] = 0;
     m_out.trianglelist[1] = 1;
     m_out.trianglelist[2] = 2;
@@ -107,7 +106,7 @@ Triangulation::Triangulation(
     m_out.numberoftriangles = 1;
   } else {
     // actual triangulation
-    triangle::triangulate(b, &m_in, &m_out, nullptr);
+    triangle::triangulate(options, &m_in, &m_out, nullptr);
 
     // build structured view to the triangle output
     m_point_list = std::make_unique<PointsViewType>(
@@ -154,12 +153,29 @@ Triangulation::~Triangulation() {
 
 tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
 tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
+// set options
+// see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
+const tetgen::tetgenbehavior Tetrahedralization::s_tetgen_default_options =
+    []() {
+      tetgen::tetgenbehavior options;
+      options.plc = 1;                 // -p
+      options.zeroindex = 1;           // -z
+      options.quality = 1;             // -q
+      options.minratio = 2.0;          // -q#, 0.0.
+      options.mindihedral = 3.5;       // -q/#, 5.0.
+      options.opt_max_flip_level = 3;  // -O#, 3.
+      options.opt_scheme = 7;          // -O/#, 7.
+      options.opt_iterations = 3;      // -O//#, 3.
+      options.quiet = 1;               // -Q
+      return options;
+    }();
 
 Tetrahedralization::Tetrahedralization(
-    const geometry::Cell3D<float_t, int>& cell, bool reconstruct_boundary)
+    const geometry::Cell3D<float_t, int>& cell,
+    bool reconstruct_boundary,
+    tetgen::tetgenbehavior options)
     : m_cell(cell),
-      m_in(false) /*input does not own the memory, this class owns it*/
-{
+      m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
   m_in.firstnumber = 0;
   m_in.numberofpoints = static_cast<int32_t>(cell.vtxs().cols());
@@ -201,24 +217,11 @@ Tetrahedralization::Tetrahedralization(
     // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   }
 
-  // set options
-  // see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
-  tetgen::tetgenbehavior options;
-  options.plc = 1;                 // -p
-  options.zeroindex = 1;           // -z
-  options.quality = 1;             // -q
-  options.minratio = 2.0;          // -q#, 0.0.
-  options.mindihedral = 3.5;       // -q/#, 5.0.
-  options.opt_max_flip_level = 3;  // -O#, 3.
-  options.opt_scheme = 7;          // -O/#, 7.
-  options.opt_iterations = 3;      // -O//#, 3.
-  options.quiet = 1;               // -Q
-
   const bool is_tetrahedra = (m_in.numberofpoints == 4);
 
   if (is_tetrahedra) {
     m_point_list = std::make_unique<PointsViewType>(m_in.pointlist, 3, 4);
-    const static int32_t s_tetrahedronlist[] = {0, 1, 2, 3};
+    static const int32_t s_tetrahedronlist[] = {0, 1, 2, 3};
     m_tetrahedra_list =
         std::make_unique<SimplexesViewType>(s_tetrahedronlist, 4, 1);
     m_out.numberofpoints = 4;

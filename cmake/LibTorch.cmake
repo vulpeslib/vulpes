@@ -9,7 +9,7 @@ function(download_and_find_libtorch)
   # Download and extract LibTorch if it is not already present.
   if(NOT EXISTS "${LIBTORCH_DIR}")
     message(STATUS "Downloading LibTorch from ${LIBTORCH_URL} ...")
-    file(DOWNLOAD ${LIBTORCH_URL} ${LIBTORCH_ARCHIVE} STATUS download_status)
+    file(DOWNLOAD ${LIBTORCH_URL} ${LIBTORCH_ARCHIVE} SHOW_PROGRESS STATUS download_status)
     list(GET download_status 0 status_code)
     if(NOT status_code EQUAL 0)
       message(FATAL_ERROR "Error downloading LibTorch!")

@@ -30,9 +30,9 @@
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/kmeans.hpp"
+#include "vulpes/geometry/mapping.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
-#include "vulpes/geometry/mapping.hpp"
 
 namespace vulpes {
 namespace fe {

@@ -40,6 +40,10 @@ IncludeCategories:
     Priority:        4
     SortPriority:    0
     CaseSensitive:   true
+  - Regex:           '^<unsupported/Eigen.*>'
+    Priority:        4
+    SortPriority:    0
+    CaseSensitive:   true
   - Regex:           '^<boost/.*>'
     Priority:        5
     SortPriority:    0

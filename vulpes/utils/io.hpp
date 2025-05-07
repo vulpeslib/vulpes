@@ -81,9 +81,8 @@ Eigen::MatrixXd readCSVToEigenMatrix(
     // For the first row, establish the column count
     if (numRows == 0) {
       numCols = colsInCurrentRow;
-    }
-    // For subsequent rows, check column consistency
-    else if (colsInCurrentRow != numCols) {
+    } else if (colsInCurrentRow != numCols) {
+      // For subsequent rows, check column consistency
       throw std::runtime_error(
           "Inconsistent number of columns at row " +
           std::to_string(numRows + 1) + ": expected " +

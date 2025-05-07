@@ -30,7 +30,6 @@
 
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
-#include "vulpes/fe/fe_spaces/fe_scaled_monomials.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 
@@ -64,17 +63,19 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       WeakFormIntegratorBaseType::s_n_face_expr_bilinear;
   static inline constexpr index_t s_n_face_expr_linear =
       WeakFormIntegratorBaseType::s_n_face_expr_linear;
+  static inline constexpr index_t s_n_blocks =
+      WeakFormIntegratorBaseType::nblocks;
   using FeType = WeakFormIntegratorBaseType::FeType;
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
 
   WeakFormIntegratorSimplexify(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
+      CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
       : WeakFormIntegratorBaseType(
-            mesh, dof_handler, fe_expression, fe_expression_face) {
+            mesh, cell_manager, fe_expression, fe_expression_face) {
     // cache quadrature rule
     m_qrule_d_ref = qrule::QuadratureLibrary<dim, double>::getRule(
         qrule::QuadratureElemType::Simplex, this->m_order);
@@ -95,7 +96,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     Profiler::start("simplexification");
     geometry::Simplexify<dim> simplexification(cell, need_bnd);
     Profiler::stop("simplexification");
-    std::cout << "nsimplex:" <<  simplexification.getSimplexesList().cols() << std::endl;
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
@@ -160,11 +160,14 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     const uint32_t n_dof_loc = this->m_fe_space.getBasis().size();
     std::apply(
         [this](auto&&... exprs) {
-          ((exprs->precompute(this->m_fe_values, this->m_cells)), ...);
+          ((exprs->precompute(
+               this->m_fe_values, this->m_cell_manager.getCells())),
+           ...);
         },
         this->m_fe_expression);
     // apply quadrature rule for each pair basis function (i, j)
     for (uint32_t q = 0; q < n_q_nodes_simplex; ++q) {
+      const double Jdx = this->m_fe_values.weights()[q];
       for (uint32_t i = 0; i < n_dof_loc; ++i) {
         // TODO: it is worth it to make further local copies
         // of data used in the expression to increase cache locality
@@ -175,10 +178,21 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             // TODO: evaluate if the std::apply is better as the most inner
             // loop (like now) or in the most outer loop
             std::apply(
-                [this, &expr_id, i, j, q](auto&&... exprs) {
-                  ((this->m_integrals(i, j, expr_id++) +=
-                    exprs->evaluate(this->m_fe_values, i, j, q) *
-                    this->m_fe_values.weights()[q]),
+                [this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&&... exprs) {
+                  (([this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&& expr) {
+                     [this, expr_id, i, j, q, Jdx, expr,
+                      n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
+                       ((this->m_integrals(
+                             i + n_dof_loc * (d % s_n_blocks),
+                             j + n_dof_loc * (d / s_n_blocks), expr_id) +=
+                         expr->template evaluate<
+                             d % s_n_blocks, d / s_n_blocks>(
+                             this->m_fe_values, i, j, q) *
+                         Jdx),
+                        ...);
+                     }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
+                     expr_id++;
+                   }(exprs)),
                    ...);
                 },
                 bilinear_fe_expression);
@@ -196,6 +210,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               non_bilinear_fe_expression);
         }
       }
+    }
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
+      const double scaling = std::sqrt(mapping->jacobianDet({}));
+      this->m_rhs *= scaling;
     }
   }
 
@@ -240,11 +259,11 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // 1. (sub)simplex-to-reference-subsimplex
     // 2. bbox-transformation of the neigh
     // 3. inverse-bbox-tranformation of this cell
-    if (this->m_need_neigh_values && this->m_have_neigh) {
+    if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
       // map reference quadrature nodes to the one in the bounding
       // box inverse bbox -> neigh bbox
-      const auto neigh_mapping =
-          this->m_fe_space.getMapping(*this->m_cells[this->m_neigh_cell_id]);
+      const auto& neigh_mapping = *this->m_cell_manager.getMapping(
+          this->m_cell_neigh_info.neigh_cell_id);
       const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
           neigh_mapping.getJacobianInv().array() *
           this->m_mapping->getJacobian().array();
@@ -306,7 +325,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               const auto& expr, Eigen::Index expr_id) {
             // the fe expression might want to skip a face
             // e.g. for Dirichlet boundary conditions
-            if (!expr->precompute(this->m_fe_values, this->m_cells)) {
+            if (!expr->precompute(
+                    this->m_fe_values, this->m_cell_manager.getCells())) {
               return;
             }
             for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
@@ -317,6 +337,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               }
             }
           });
+    }
+
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
+      const double scaling = std::sqrt(mapping->jacobianDet({}));
+      this->m_face_rhs *= scaling;
     }
   }
 

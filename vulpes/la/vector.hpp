@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
@@ -28,12 +28,13 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
 
-#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/la/petsc_utils.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 
 namespace vulpes {
 namespace la {
@@ -43,7 +44,7 @@ class Vector {
 
  public:
   template <typename DofHandler>
-  Vector(const DofHandler& dof_handler) {
+  explicit Vector(const DofHandler& dof_handler) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
     init(dof_handler);
   }
@@ -65,6 +66,8 @@ class Vector {
 
   void compress();
   void print() const;
+  void saveAsMatlab(
+      const std::string& filename, const std::string& vecname = "") const;
 
   void insertValues(
       const PetscScalar* values,
@@ -83,6 +86,8 @@ class Vector {
   Vec& getPetscVector() { return m_petsc_vector; }
 
   void zero();
+  void set(double value);
+  void scale(double value);
   PetscScalar norm(NormType norm_type = NORM_2) const;
   // this += alpha x
   void add(PetscScalar alpha, const Vector& x);
@@ -114,6 +119,8 @@ class Vector {
 
   Vec m_petsc_vector;
 };
+
+double dot(const Vector& a, const Vector& b);
 
 }  // namespace la
 }  // namespace vulpes

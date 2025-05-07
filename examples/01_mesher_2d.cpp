@@ -22,21 +22,54 @@
 
 #include <vector>
 
+#include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
 int main() {
   using namespace vulpes::geometry;
-  const auto distanceRectangle =
-      dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
-  const auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
-  const auto distanceFunction = distanceRectangle | distanceCircle;
+  {
+    const auto distanceRectangle =
+        dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
+    const auto distanceCircle = dist2d::CircleDistance<double>({3, 2}, 0.5);
+    const auto distanceFunction = distanceRectangle | distanceCircle;
 
-  const std::vector<Point<double, 2>> fixed_pts = {
-      {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
-  };
+    const std::vector<Point<double, 2>> fixed_pts = {
+        {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
+    };
 
-  const Mesh2D<double, int32_t> mesh =
-      polymesher::mesh(distanceFunction, 100, fixed_pts);
-  mesh.outputVTU("voro2d.vtu");
+    const Mesh2D<double, int32_t> mesh =
+        polymesher::mesh(distanceFunction, 100, fixed_pts);
+
+    {
+      MeshExporter exporter(mesh);
+      decltype(exporter)::MeshDataAttachement data;
+      for (const auto& pt : mesh.getVertexes()) {
+        data.vertex_data["field"].push_back(pt[0] + pt[1]);
+      }
+      for (int i = 0; i < mesh.numCells(); ++i) {
+        data.cell_data["id"].push_back(i % 4);
+      }
+      exporter.setData(data);
+      exporter.save("voro2d.vtu");
+    }
+    {
+      MeshExporterSubmesh exporter(mesh, 1);
+      exporter.save("voro2d_1.vtu");
+    }
+    {
+      MeshExporterSubmesh exporter(mesh, 10);
+      exporter.save("voro2d_10.vtu");
+    }
+  }
+
+  ////////////////////////////////////////////////////////////////////////////
+
+  {
+    const auto mesh = polymesher::buildHexagonTessellation<double, int32_t>(
+        {0., 0.}, {1., 1.}, {10, 10});
+    MeshExporter exporter(mesh);
+    exporter.save("hexa2d.vtu");
+  }
+
   return 0;
 }

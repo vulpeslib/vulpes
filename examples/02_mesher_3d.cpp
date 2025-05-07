@@ -22,18 +22,70 @@
 
 #include <vector>
 
+#include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
 int main() {
   using namespace vulpes::geometry;
-  const auto distanceR =
-      dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
-  const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
-  const auto distanceFunction = distanceR - distanceC;
+  // example of CVT on a cube
+  {
+    const auto distanceR =
+        dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
 
-  const std::vector<Point<double, 3>> fixed_pts = {};
-  const Mesh3D<double, int32_t> mesh =
-      polymesher::mesh(distanceFunction, 200, fixed_pts);
-  mesh.outputVTU("voro3d.vtu");
+    const std::vector<Point<double, 3>> fixed_pts = {};
+    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+        distanceR, 200, fixed_pts,
+        polymesher::PolyMesherParams<double>{
+            .max_iter = 1000,
+            .clipping_relax = 0.0,
+        });
+
+    MeshExporter exporter(mesh);
+    exporter.save("CVT3d.vtu");
+  }
+  // example of more complex geometry
+  {
+    const auto distanceR =
+        dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
+    const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
+    const auto distanceFunction = distanceR - distanceC;
+
+    const std::vector<Point<double, 3>> fixed_pts = {};
+    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+        distanceFunction, 200, fixed_pts,
+        polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
+
+    {
+      MeshExporter exporter(mesh);
+      decltype(exporter)::MeshDataAttachement data;
+      for (const auto& pt : mesh.getVertexes()) {
+        data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
+      }
+      for (int i = 0; i < mesh.numCells(); ++i) {
+        data.cell_data["id"].push_back(i);
+      }
+      exporter.setData(data);
+      exporter.save("voro3d.vtu");
+    }
+    {
+      MeshExporterSubmesh exporter(mesh, 1);
+      exporter.save("voro3d_1.vtu");
+    }
+  }
+  // example of octahedron space-filling tessellation
+  {
+    const auto mesh = polymesher::buildOctahedronTessellation<double, int32_t>(
+        {0., 0., 0.}, {1., 1., 1.}, {10, 10, 10});
+    MeshExporter exporter(mesh);
+    exporter.save("octa3d.vtu");
+  }
+  // example of extrusion of heagonal 2d-space-filling tessellation
+  {
+    const auto mesh_2d = polymesher::buildHexagonTessellation<double, int32_t>(
+        {0., 0.}, {1., 1.}, {10, 10});
+    const auto mesh = Mesh3D<double, int32_t>::extrude(mesh_2d, {0, 1.}, 3);
+    MeshExporter exporter(mesh);
+    exporter.save("hexa3d.vtu");
+  }
   return 0;
 }

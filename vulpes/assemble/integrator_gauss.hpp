@@ -23,6 +23,9 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_GAUSS_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_GAUSS_HPP_
 
+#include <memory>
+#include <tuple>
+
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
@@ -54,11 +57,9 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
 
   WeakFormIntegratorGauss(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
-      : WeakFormIntegratorBaseType(
-            mesh, dof_handler, fe_expression, fe_expression_face) {
+      : WeakFormIntegratorBaseType(mesh, fe_expression, fe_expression_face) {
     // cache quadrature rule depending on element type
     constexpr auto elem_type = FeType::elemType();
     // static_assert(
@@ -106,7 +107,7 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
     this->m_cells[cell_id] =
         std::make_unique<geometry::Cell<dim, double, index_t>>(
             this->m_mesh, cell_id, cell_options);
-    const auto &cell = *this->m_cells[cell_id];
+    const auto& cell = *this->m_cells[cell_id];
     const auto mapping = fe_space.getMapping(cell);
     m_fe_values.evalAndApplyMapping(
         mapping, this->m_update_flags | fe::UpdateWeights);

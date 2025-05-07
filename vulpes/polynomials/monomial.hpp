@@ -23,6 +23,7 @@
 #ifndef VULPES_POLYNOMIALS_MONOMIAL_HPP_
 #define VULPES_POLYNOMIALS_MONOMIAL_HPP_
 
+#include <algorithm>
 #include <array>
 #include <cassert>
 #include <cmath>
@@ -345,6 +346,15 @@ class Monomial : public std::conditional_t<
     }
   }
 
+  template <std::size_t PreDim, std::size_t PostDim>
+  Monomial<Dim + PreDim + PostDim, IndexType, CoefType, IsScaled>
+  liftDimension() const {
+    constexpr auto OutDim = Dim + PreDim + PostDim;
+    std::array<IndexType, OutDim> exponent = {0};
+    std::copy(exp().cbegin(), exp().cend(), exponent.begin() + PreDim);
+    return {exponent, coef()};
+  }
+
   /**
    * @brief Output operator
    */
@@ -354,7 +364,7 @@ class Monomial : public std::conditional_t<
 
     os << "Exponents: [";
     for (std::size_t i = 0; i < Dim; ++i) {
-      os << monomial.m_exponent[i];
+      os << static_cast<std::size_t>(monomial.m_exponent[i]);
       if (i < Dim - 1) {
         os << ", ";
       }
@@ -421,8 +431,8 @@ class Monomial : public std::conditional_t<
     return false;
   }
 
-  const auto &coef() const { return m_coefficient; }
-  const auto &exp() const { return m_exponent; }
+  const auto& coef() const { return m_coefficient; }
+  const auto& exp() const { return m_exponent; }
 
  protected:
   std::array<IndexType, Dim> m_exponent;

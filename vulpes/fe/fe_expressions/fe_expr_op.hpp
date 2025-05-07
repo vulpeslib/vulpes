@@ -1,0 +1,360 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
+#define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
+
+#include <algorithm>
+
+#include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
+
+namespace vulpes {
+namespace fe {
+
+// While I would like to avoid macros as much as possible this is a lot of
+// boilerplate to copy and paste on each binary expression.
+// Inheritance is out of the possibilities because it is needed to inherit
+// directly from the base class to solve at compile time the `decltype(auto)`
+// with the CRTP
+#define FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)                                 \
+ public:                                                                       \
+  static constexpr bool is_leaf = false;                                       \
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;    \
+  static_assert(                                                               \
+      std::is_same_v<typename E1::FeSpaceType, void> ||                        \
+      std::is_same_v<typename E2::FeSpaceType, void> ||                        \
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);     \
+  using FeSpaceType = std::conditional_t<                                      \
+      std::is_same_v<typename E1::FeSpaceType, void>,                          \
+      typename E2::FeSpaceType, typename E1::FeSpaceType>;                     \
+  static_assert(!std::is_same_v<FeSpaceType, void>);                           \
+  constexpr const auto& feSpace() const {                                      \
+    if constexpr (std::is_same_v<FeSpaceType, void>) {                         \
+      /* this is always false, see static assert */                            \
+      return nullptr;                                                          \
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {     \
+      return m_v.feSpace();                                                    \
+    } else {                                                                   \
+      return m_u.feSpace();                                                    \
+    }                                                                          \
+  }                                                                            \
+  using PolynomialType = std::decay_t<decltype(FeSpaceType{0}.getBasis()[0])>; \
+  static constexpr std::size_t k_index_begin =                                 \
+      std::min(E1::k_index_begin, E2::k_index_begin);                          \
+  static constexpr std::size_t k_index_end =                                   \
+      std::max(E1::k_index_end, E2::k_index_end);                              \
+  constexpr UpdateFlagsType computeUpdateFlags() const {                       \
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();                \
+  }                                                                            \
+  constexpr bool precompute(                                                   \
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {     \
+    return m_u.precompute(fe_values, cells) &&                                 \
+           m_v.precompute(fe_values, cells);                                   \
+  }                                                                            \
+                                                                               \
+ protected:                                                                    \
+  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;           \
+  typename std::conditional_t<E2::is_leaf, const E2&, const E2> m_v;
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionInner
+    : public FeExpressionBase<Dim, FeExpressionInner<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionInner(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q)
+          .cwiseProduct(m_v.template evaluate<I, J>(fe_values, i, j, q))
+          .sum();
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    // TODO: implement general case with different number of cols
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+    if constexpr (std::is_same_v<void, TypeU>) {
+      return Eigen::Matrix<PolynomialType, 1, Dim>{
+          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+    } else if constexpr (std::is_same_v<void, TypeV>) {
+      return Eigen::Matrix<PolynomialType, 1, Dim>{
+          m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+    } else {
+      static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
+      static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
+      constexpr auto Rows = TypeU::RowsAtCompileTime;
+      constexpr auto Cols = TypeU::ColsAtCompileTime;
+      // on different rows we have different spatial components
+      // on different cols we have different sum components of the final result
+      // e.g. if we have u * v + inner(grad(u), grad(v))
+      // the u * v and inner(grad(u), grad(v)) have different transformation
+      // when mapping the integral from the reference element to the physical
+      // space, thus, we keep each different addend of the sum on different cols
+      Eigen::Matrix<PolynomialType, Rows, Cols> tmp =
+          m_u.evaluatePoly(fe_values, i, j, bi, bj)
+              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using ResultType = Eigen::Matrix<PolynomialType, 1, Rows * Cols>;
+      return ResultType{Eigen::Map<ResultType>(tmp.data())};
+    }
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    constexpr auto N = std::decay_t<decltype(m_u.evaluatePolyCoef(
+        mapping, bi, bj))>::RowsAtCompileTime;
+    return Eigen::Matrix<double, 1, N>{
+        (m_u.evaluatePolyCoef(mapping, bi, bj).array() *
+         m_v.evaluatePolyCoef(mapping, bi, bj).array())
+            .transpose()};
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionInner<Dim, FeExpressionU, FeExpressionV> inner(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionInner<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionProduct
+    : public FeExpressionBase<Dim, FeExpressionProduct<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionProduct(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+    if constexpr (std::is_same_v<void, TypeU>) {
+      return m_v.evaluatePoly(fe_values, i, j, bi, bj);
+    } else if constexpr (std::is_same_v<void, TypeV>) {
+      return m_u.evaluatePoly(fe_values, i, j, bi, bj);
+    } else {
+      return internal::cartesian_hcat(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+    }
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    return internal::cartesian_hcat(
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionProduct<Dim, FeExpressionU, FeExpressionV> operator*(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionProduct<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionSum
+    : public FeExpressionBase<Dim, FeExpressionSum<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionSum(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else if constexpr (std::is_same_v<TypeEvalU, void>) {
+      return m_v.template evaluate<I, J>(fe_values, i, j, q);
+    } else if constexpr (std::is_same_v<TypeEvalV, void>) {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) +
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return std::max(m_u.computeOrder(), m_v.computeOrder());
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    return internal::hcat(
+        m_u.evaluatePoly(fe_values, i, j, bi, bj),
+        m_v.evaluatePoly(fe_values, i, j, bi, bj));
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    return internal::hcat(
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionSum<Dim, FeExpressionU, FeExpressionV> operator+(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionSum<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionDifference
+    : public FeExpressionBase<Dim, FeExpressionDifference<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionDifference(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else if constexpr (std::is_same_v<TypeEvalU, void>) {
+      return -m_v.template evaluate<I, J>(fe_values, i, j, q);
+    } else if constexpr (std::is_same_v<TypeEvalV, void>) {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) -
+             m_v.template evaluate<I, J>(fe_values, i, j, q);
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return std::max(m_u.computeOrder(), m_v.computeOrder());
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    return internal::hcat(
+        m_u.evaluatePoly(fe_values, i, j, bi, bj),
+        -m_v.evaluatePoly(fe_values, i, j, bi, bj));
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    return internal::hcat(
+        m_u.evaluatePolyCoef(mapping, bi, bj),
+        m_v.evaluatePolyCoef(mapping, bi, bj));
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionDifference<Dim, FeExpressionU, FeExpressionV> operator-(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionDifference<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+}  // namespace fe
+}  // namespace vulpes
+
+#endif  // VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_

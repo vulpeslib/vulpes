@@ -22,9 +22,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <iostream>
+#include <set>
 #include <vector>
 
 #include <tetgen.h>
@@ -168,24 +170,23 @@ TEST(GeometryTest, TetrahedralizeSurface) {
       {3.4897726839074101e+00, 1.2122762571358361e+01, 1.0270389467069482e+01},
   };
   const datastructure::CrsMapUncompressed<int32_t> faces = {
-      {2, 1, 10, 9, 0, 3},
-      {5, 6, 1, 2},
-      {0, 9, 14, 12},
-      {15, 14, 9, 10},
-      {10, 1, 6, 8, 16, 15},
-      {18, 7, 8, 6, 5, 4, 17},
-      {19, 17, 4, 21},
-      {3, 0, 12, 13, 20, 22},
-      {22, 21, 4, 5, 2, 3},
-      {24, 26, 27, 25, 29, 28, 23},
-      {7, 26, 24, 16, 8},
-      {23, 28, 11},
-      {13, 12, 14, 15, 16, 24, 23, 11},
-      {22, 20, 29, 25, 19, 21},
-      {25, 27, 18, 17, 19},
-      {7, 18, 27, 26},
-      {11, 28, 29, 20, 13},
-  };
+      {3, 0, 9, 10, 1, 2},
+      {2, 1, 6, 5},
+      {12, 14, 9, 0},
+      {10, 9, 14, 15},
+      {15, 16, 8, 6, 1, 10},
+      {17, 4, 5, 6, 8, 7, 18},
+      {21, 4, 17, 19},
+      {22, 20, 13, 12, 0, 3},
+      {3, 2, 5, 4, 21, 22},
+      {23, 28, 29, 25, 27, 26, 24},
+      {8, 16, 24, 26, 7},
+      {11, 28, 23},
+      {11, 23, 24, 16, 15, 14, 12, 13},
+      {21, 19, 25, 29, 20, 22},
+      {19, 17, 18, 27, 25},
+      {26, 27, 18, 7},
+      {13, 20, 29, 28, 11}};
   geometry::Cell3D<double, int32_t> cell(faces, vtxs);
 
   geometry::Simplexify<3> triangulation(cell, true);
@@ -212,8 +213,8 @@ TEST(GeometryTest, TriangulationIntegration) {
   cell.vtxs().resize(2, n_pts);
   for (int32_t i = 0; i < n_pts; ++i) {
     double t = i / static_cast<double>(n_pts);
-    cell.vtxs().coeffRef(0, i) = std::sin(t * 2 * M_PI) + 0.5;
-    cell.vtxs().coeffRef(1, i) = std::cos(t * 2 * M_PI) + 0.5;
+    cell.vtxs().coeffRef(0, i) = std::cos(t * 2 * M_PI) + 0.5;
+    cell.vtxs().coeffRef(1, i) = std::sin(t * 2 * M_PI) + 0.5;
   }
 
   geometry::Simplexify<2> triangulation(cell);
@@ -257,7 +258,7 @@ TEST(GeometryTest, TriangulationIntegration) {
           integral += loc_integral * jac;
         }
         std::cout << " | " << std::abs(integral + area_ints(i, j));
-        EXPECT_NEAR(-integral, area_ints(i, j), 1e-15);
+        EXPECT_NEAR(integral, area_ints(i, j), 1e-15);
       }
       // sukumar integration
       {
@@ -379,10 +380,10 @@ TEST(GeometryTest, TetrahedralizeIntegration) {
   }
 
   datastructure::CrsMapUncompressed<int32_t> ico_faces = {
-      {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
-      {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
-      {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
-      {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
+      {0, 1, 4},  {0, 4, 9},  {9, 4, 5},  {4, 8, 5},  {4, 1, 8},
+      {8, 1, 10}, {8, 10, 3}, {5, 8, 3},  {5, 3, 2},  {2, 3, 7},
+      {7, 3, 10}, {7, 10, 6}, {7, 6, 11}, {11, 6, 0}, {0, 6, 1},
+      {6, 10, 1}, {9, 11, 0}, {9, 2, 11}, {9, 5, 2},  {7, 11, 2}};
   geometry::Cell3D<double, int32_t> cell(ico_faces, ico_vtxs);
 
   Tetrahedralization tetrify(cell);
@@ -428,7 +429,7 @@ TEST(GeometryTest, TetrahedralizeIntegration) {
             integral += loc_integral * jac;
           }
           std::cout << " | " << std::abs(integral + qfree_integral);
-          EXPECT_NEAR(-integral, qfree_integral, 1e-14);
+          EXPECT_NEAR(integral, qfree_integral, 1e-14);
         }
 
         // sukumar integration
@@ -504,24 +505,23 @@ TEST(GeometryTest, TetrahedralizeIntegrationSurface) {
       {3.4897726839074101e+00, 1.2122762571358361e+01, 1.0270389467069482e+01},
   };
   const datastructure::CrsMapUncompressed<int32_t> faces = {
-      {2, 1, 10, 9, 0, 3},
-      {5, 6, 1, 2},
-      {0, 9, 14, 12},
-      {15, 14, 9, 10},
-      {10, 1, 6, 8, 16, 15},
-      {18, 7, 8, 6, 5, 4, 17},
-      {19, 17, 4, 21},
-      {3, 0, 12, 13, 20, 22},
-      {22, 21, 4, 5, 2, 3},
-      {24, 26, 27, 25, 29, 28, 23},
-      {7, 26, 24, 16, 8},
-      {23, 28, 11},
-      {13, 12, 14, 15, 16, 24, 23, 11},
-      {22, 20, 29, 25, 19, 21},
-      {25, 27, 18, 17, 19},
-      {7, 18, 27, 26},
-      {11, 28, 29, 20, 13},
-  };
+      {3, 0, 9, 10, 1, 2},
+      {2, 1, 6, 5},
+      {12, 14, 9, 0},
+      {10, 9, 14, 15},
+      {15, 16, 8, 6, 1, 10},
+      {17, 4, 5, 6, 8, 7, 18},
+      {21, 4, 17, 19},
+      {22, 20, 13, 12, 0, 3},
+      {3, 2, 5, 4, 21, 22},
+      {23, 28, 29, 25, 27, 26, 24},
+      {8, 16, 24, 26, 7},
+      {11, 28, 23},
+      {11, 23, 24, 16, 15, 14, 12, 13},
+      {21, 19, 25, 29, 20, 22},
+      {19, 17, 18, 27, 25},
+      {26, 27, 18, 7},
+      {13, 20, 29, 28, 11}};
   geometry::Cell3D<double, int32_t> cell(faces, vtxs);
 
   geometry::Simplexify<3> triangulation(cell, true);

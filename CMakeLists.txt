@@ -18,7 +18,7 @@
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.26 FATAL_ERROR)
 
 # load library version
 file(READ "VERSION" PROJECT_VERSION)
@@ -53,11 +53,33 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
-# Find ParMETIS
-find_package(ParMETIS)
-if(NOT ${ParMETIS_FOUND})
-  message(FATAL_ERROR "ParMETIS_FOUND is ${ParMETIS_FOUND}")
+# Find ParMETIS giving higher priority to installation in local path because on
+# cluster we prefer the manual installation
+find_path(
+  ParMETIS_INCLUDE_DIRS parmetis.h
+  HINTS $ENV{HOME}/local /usr/include /usr/local/include ${CMAKE_PREFIX_PATH}
+  PATH_SUFFIXES include parmetis
+  NO_DEFAULT_PATH)
+
+find_library(
+  ParMETIS_LIBRARIES parmetis
+  HINTS $ENV{HOME}/local /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}
+  PATH_SUFFIXES lib
+  NO_DEFAULT_PATH)
+
+if(NOT ParMETIS_INCLUDE_DIRS)
+  message(
+    FATAL_ERROR
+      "ParMETIS include directory not found. Please set ParMETIS_INCLUDE_DIRS.")
 endif()
+
+if(NOT ParMETIS_LIBRARIES)
+  message(
+    FATAL_ERROR "ParMETIS library not found. Please set ParMETIS_LIBRARIES.")
+endif()
+
+message("-- Found ParMETIS: ${ParMETIS_INCLUDE_DIRS}:${ParMETIS_LIBRARIES}.")
+
 # Find PETSc
 find_package(PETSc)
 if(NOT ${PETSC_FOUND})
@@ -105,13 +127,14 @@ add_subdirectory(thirdparty/eigen)
 
 # find VTK
 find_package(
-  VTK REQUIRED
+  VTK REQUIRED HINTS $ENV{HOME}/vtk/build
   COMPONENTS CommonCore
              CommonDataModel
              CommonExecutionModel
              CommonMath
              CommonMisc
              CommonTransforms
+             FiltersCore
              IOCore
              IOGeometry
              IOLegacy
@@ -127,12 +150,16 @@ find_package(
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Boost 1.83.0)
+find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost)
 
 # Find torch
 download_and_find_libtorch()
 message(STATUS "Torch include dirs: ${TORCH_INCLUDE_DIRS}")
 message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
+
+# Find nlohmann json
+set(NLOHMANN_JSON_INCLUDE_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/json/single_include)
 
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
@@ -146,7 +173,8 @@ target_include_directories(
          ${TETGEN_INCLUDE_DIRS}
          ${PETSC_INCLUDES}
          ${ParMETIS_INCLUDE_DIRS}
-         ${Boost_INCLUDE_DIRS})
+         ${Boost_INCLUDE_DIRS}
+         ${NLOHMANN_JSON_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
@@ -201,7 +229,8 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
            ${ParMETIS_INCLUDE_DIRS}
-           ${Boost_INCLUDE_DIRS})
+           ${Boost_INCLUDE_DIRS}
+           ${NLOHMANN_JSON_INCLUDE_DIRS})
   target_link_libraries(
     ${TARGET_NAME}
     PRIVATE gtest
@@ -270,7 +299,8 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
            ${ParMETIS_INCLUDE_DIRS}
-           ${Boost_INCLUDE_DIRS})
+           ${Boost_INCLUDE_DIRS}
+           ${NLOHMANN_JSON_INCLUDE_DIRS})
   target_link_libraries(
     ${TARGET_NAME}
     PRIVATE ${PROJECT_NAME}

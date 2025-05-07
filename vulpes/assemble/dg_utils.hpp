@@ -19,12 +19,20 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_ASSEMBLE_DG_UTILS_HPP_
 #define VULPES_ASSEMBLE_DG_UTILS_HPP_
 
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+
+#include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -34,8 +42,27 @@ template <std::size_t Dim>
 auto createPenaltyExpression(std::size_t order, double gamma) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
       [order, gamma](
-          const fe::FeValues<Dim>& fe_values,
-          const fe::CellsType<Dim>& cells) {
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const double penalty = gamma * order * order;
+        const double p_this = penalty / cell.diameter();
+        if (fe_values.hasFaceNeigh()) {
+          assert(&fe_values.neighValues());
+          const auto neigh_cell_id = fe_values.neighValues().getCellId();
+          const auto& neigh_cell = *cells[neigh_cell_id];
+          const double p_neigh = penalty / neigh_cell.diameter();
+          return std::max(p_this, p_neigh);
+        } else {
+          return p_this;
+        }
+      });
+}
+
+template <std::size_t Dim>
+auto createPenaltyExpressionKb(std::size_t order, double gamma) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [order, gamma](
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
         const auto& cell = *cells[fe_values.getCellId()];
         const auto face_id = fe_values.getFaceId();
         const double penalty = gamma * order * order;
@@ -56,6 +83,24 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
           return p_this;
         }
       });
+}
+
+template <typename MeshType>
+double computeError(
+    const dofs::DofHandler<MeshType>& dof_handler,
+    const la::Vector& u_h,
+    const la::Vector& u_exact,
+    const la::SparseMatrix& matrix) {
+  // Compute the residual: error_u = u_exact - u_h
+  la::Vector error_u(dof_handler);
+  error_u.add(-1.0, u_h);
+  error_u.add(1.0, u_exact);
+  error_u.compress();
+
+  // Compute the error norm using the provided matrix
+  la::Vector temp(dof_handler);
+  matrix.vmult(error_u, temp);  // temp = matrix * error_u
+  return std::sqrt(la::dot(error_u, temp));
 }
 
 }  // namespace dg

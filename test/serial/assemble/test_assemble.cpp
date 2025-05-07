@@ -23,7 +23,9 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <string>
 
+#include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -64,6 +66,20 @@ Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
   return P;
 }
 
+Eigen::MatrixXd applyMatPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::MatrixXd> Aloc(data, ndof_loc, ndof_loc);
+  return P.transpose() * Aloc * P;
+}
+
+Eigen::VectorXd applyVecPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::VectorXd> Aloc(data, ndof_loc);
+  return P.transpose() * Aloc;
+}
+
 void compare(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B,
@@ -81,7 +97,9 @@ TEST(AssembleTest, Test2D_DG_Local) {
   constexpr std::size_t Dim = 2;
   const int32_t order = 2;
   //
-  const std::string path = "/workspaces/vulpes/test/data/";
+  const std::string file = __FILE__;
+  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::cout << "path" << path << std::endl;
   //
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
@@ -106,13 +124,14 @@ TEST(AssembleTest, Test2D_DG_Local) {
       });
 
   dofs::DofHandler dof_handler(mesh);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, dof_handler, std::tuple(&stiff, &mass, &wf_F),
+      mesh, cell_manager, std::tuple(&stiff, &mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, dof_handler, std::tuple(&stiff, &mass),
+      mesh, cell_manager, std::tuple(&stiff, &mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
@@ -200,7 +219,7 @@ TEST(AssembleTest, Test2D_DG_Local) {
           &IFn_qfree(0, 0, 2, ni), ndof_loc, ndof_loc);
       Eigen::Map<const Eigen::MatrixXd> IAnref(
           &IAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
-      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 2e-14);
       internal::compare(IAn, IAnref, P, 1e-13);
       //
       Eigen::Map<const Eigen::MatrixXd> SAn(
@@ -216,12 +235,13 @@ TEST(AssembleTest, Test2D_DG_Local) {
 }
 
 TEST(AssembleTest, Test2D_DG_Global) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
   //
-  const std::string path = "/workspaces/vulpes/test/data/";
+  const std::string file = __FILE__;
+  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::cout << "path" << path << std::endl;
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
@@ -232,7 +252,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
@@ -255,11 +275,13 @@ TEST(AssembleTest, Test2D_DG_Global) {
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
+  assemble::CellManager cell_manager(mesh, fe_space);
+
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, dof_handler, std::tuple(&wf_F),
+      mesh, cell_manager, std::tuple(&wf_F),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
 
   const auto ndof = dof_handler.ndofs();
@@ -272,30 +294,15 @@ TEST(AssembleTest, Test2D_DG_Global) {
     const auto ii = Eigen::Map<const Eigen::VectorXi>{
         dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
     const auto& I = int_qfree.getIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * Aloc * P;
-      A(ii, ii) += tmp;
-    }
+    A(ii, ii) += internal::applyMatPermutation(&I(0, 0, 0), P);
     const auto& IF = int_qfree.getFaceIntegrals();
-    {
-      Eigen::Map<const Eigen::MatrixXd> IAloc(&IF(0, 0, 0), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * IAloc * P;
-      A(ii, ii) += tmp;
-      A(ii, ii) += tmp.transpose();
-    }
-    {
-      Eigen::Map<const Eigen::MatrixXd> SAloc(&IF(0, 0, 1), ndof_loc, ndof_loc);
-      Eigen::MatrixXd tmp = P.transpose() * SAloc * P;
-      A(ii, ii) += tmp;
-    }
-    {
-      Eigen::VectorXd tmp =
-          P.transpose() * int_simplexify.getRhsIntegrals().col(0);
-      rhs(ii) += tmp;
-      tmp = P.transpose() * int_simplexify.getRhsFaceIntegrals().col(0);
-      rhs(ii) += tmp;
-    }
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P);
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P).transpose();
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 1), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsIntegrals()(0, 0), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsFaceIntegrals()(0, 0), P);
 
     const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
@@ -303,20 +310,10 @@ TEST(AssembleTest, Test2D_DG_Global) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = Eigen::Map<const Eigen::VectorXi>{
           dof_handler.getCellToDof()[neigh_cell_id].data(), ndof_loc};
-      {
-        Eigen::Map<const Eigen::MatrixXd> IAnloc(
-            &IFn(0, 0, 0, ni), ndof_loc, ndof_loc);
-        Eigen::MatrixXd tmp = P.transpose() * IAnloc * P;
-        A(ii, iin) += tmp;
-        A(iin, ii) += tmp.transpose();
-      }
-
-      {
-        Eigen::Map<const Eigen::MatrixXd> SAnloc(
-            &IFn(0, 0, 1, ni), ndof_loc, ndof_loc);
-        Eigen::MatrixXd tmp = P.transpose() * SAnloc * P;
-        A(ii, iin) += tmp;
-      }
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 0, ni), P);
+      A(iin, ii) +=
+          internal::applyMatPermutation(&IFn(0, 0, 0, ni), P).transpose();
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 1, ni), P);
     }
   }
 

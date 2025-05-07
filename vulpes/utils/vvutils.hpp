@@ -26,14 +26,58 @@
 #include <algorithm>
 #include <iterator>
 #include <ostream>
+#include <string>
+#include <utility>
 #include <vector>
 
 namespace vulpes {
+
+namespace vvutils {
+namespace internal {
 template <typename T>
-std::ostream& operator<<(std::ostream& os, const std::vector<T>& v) {
-  std::copy(v.begin(), v.end(), std::ostream_iterator<T>(os, ", "));
-  os << "\n";
+struct is_printable_container : std::false_type {};
+
+template <typename... Args>
+struct is_printable_container<std::vector<Args...>> : std::true_type {};
+
+template <typename... Args>
+struct is_printable_container<std::set<Args...>> : std::true_type {};
+
+template <typename T, std::size_t N>
+struct is_printable_container<std::array<T, N>> : std::true_type {};
+}  // namespace internal
+}  // namespace vvutils
+
+template <typename Container>
+std::ostream& print(
+    std::ostream& os,
+    const Container& container,
+    const std::string& separator = ",",
+    const std::string& postpend = "\n",
+    const std::string& prepend = "") {
+  auto it = container.begin();
+  if (!prepend.empty()) {
+    os << prepend;
+  }
+  if (it != container.end()) {
+    os << *it;
+    ++it;
+    for (; it != container.end(); ++it) {
+      os << separator << *it;
+    }
+  }
+  if (!postpend.empty()) {
+    os << postpend;
+  }
   return os;
+}
+
+template <typename Container>
+typename std::enable_if<
+    vvutils::internal::is_printable_container<Container>::value,
+    std::ostream&>::type
+operator<<(std::ostream& os, const Container& container) {
+  return print(os, container);
 }
 
 namespace vutils {
@@ -55,23 +99,22 @@ void for_each_impl(Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
 
 template <typename Tuple, typename Func>
 void for_each(Tuple&& tuple, Func&& func) {
-  constexpr std::size_t size = std::tuple_size<std::decay_t<Tuple>>::value;
   for_each_impl(
       std::forward<Tuple>(tuple), std::forward<Func>(func),
-      std::make_index_sequence<size>{});
+      std::make_index_sequence<std::tuple_size<std::decay_t<Tuple>>::value>{});
 }
 
 template <typename Tuple, typename Func, std::size_t... Is>
-void for_each_impl_idxed(Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
+void for_each_impl_idxed(
+    Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
   (func(std::get<Is>(tuple), Is), ...);  // Fold expression (C++17)
 }
 
 template <typename Tuple, typename Func>
 void for_each_idxed(Tuple&& tuple, Func&& func) {
-  constexpr std::size_t size = std::tuple_size<std::decay_t<Tuple>>::value;
   for_each_impl_idxed(
       std::forward<Tuple>(tuple), std::forward<Func>(func),
-      std::make_index_sequence<size>{});
+      std::make_index_sequence<std::tuple_size<std::decay_t<Tuple>>::value>{});
 }
 
 }  // namespace vutils

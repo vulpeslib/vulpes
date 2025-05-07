@@ -51,9 +51,9 @@ int main() {
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
   //
-  const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-      {0, 0., 0.}, {1., 2, 3}, {5, 5, 5});
-  const index_t order = 7; 
+  const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
+      "/workspaces/vulpes/test/data/mesh_tet_6.vtu");
+  const index_t order = 1;
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -80,14 +80,15 @@ int main() {
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, dof_handler, std::tuple(&wf_stiff, &wf_mass),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_SA, &wf_IA, &wf_SAn, &wf_IAn));
- 
+
   const Eigen::Index ndof_loc = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     PROFILE(integrator_simplexify.integrate(cell_id));

@@ -27,13 +27,15 @@
 #include <petscsys.h>
 
 #include <cstddef>
+#include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
+#include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
-#include "vulpes/la/petsc_utils.hpp"
 
 namespace vulpes {
 namespace la {
@@ -45,7 +47,7 @@ class SparseMatrix {
   enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized };
 
   template <typename DofHandler>
-  SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
+  explicit SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
     init(dof_handler, type);
   }
@@ -75,6 +77,14 @@ class SparseMatrix {
 
   void compress();
   void print() const;
+  void saveAsMatlab(
+      const std::string& filename, const std::string& matname = "") const;
+
+  std::array<PetscInt, 2> getSize() const {
+    std::array<PetscInt, 2> size;
+    PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &size[0], &size[1]));
+    return size;
+  }
 
   void insertValues(
       const PetscScalar* loc_mat,

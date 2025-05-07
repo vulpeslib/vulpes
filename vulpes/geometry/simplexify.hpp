@@ -67,6 +67,8 @@ class Triangulation {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
+  static const triangle::behavior s_triangle_default_options;
+
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of segment lists. The enumeration is always the same
@@ -79,8 +81,11 @@ class Triangulation {
    *
    * @param cell A 2D cell to be triangulated, represented by
    * `geometry::Cell2D`.
+   * @param options Triangle library options
    */
-  explicit Triangulation(const geometry::Cell2D<float_t>& cell);
+  explicit Triangulation(
+      const geometry::Cell2D<float_t>& cell,
+      triangle::behavior options = s_triangle_default_options);
   /**
    * @brief Destructor for the Triangulation class.
    *
@@ -173,12 +178,6 @@ class Triangulation {
       113, 113, 114, 114, 115, 115, 116, 116, 117, 117, 118, 118, 119, 119, 120,
       120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127, 127,
       0};
-  /**
-   * @brief Static flag to ensure the behavior structure initialization for the
-   * Triangle library. That is the stucture that sets the options of the
-   * library.
-   */
-  static bool s_behavior_init;
 
   /**
    * @brief Unique pointer to an Eigen::Map representing the list of points in
@@ -232,6 +231,8 @@ class Tetrahedralization {
   using PointsViewType = Eigen::Map<PointsType>;
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
+
+  static const tetgen::tetgenbehavior s_tetgen_default_options;
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of facet and polygon lists.
@@ -246,10 +247,15 @@ class Tetrahedralization {
    *
    * @param cell A 3D cell to be tetrahedralized, represented by
    * `geometry::Cell3D`.
+   * @param reconstruct_boundary For every triangular face of each tetrahedron
+   * in the tessellation, identify the corresponding face of the cell to which
+   * it belongs.
+   * @param options Tetgen library options
    */
   explicit Tetrahedralization(
       const geometry::Cell3D<float_t, index_t>& cell,
-      bool reconstruct_boundary = false);
+      bool reconstruct_boundary = false,
+      tetgen::tetgenbehavior options = s_tetgen_default_options);
 
   /**
    * @brief Gets the number of points in the tetrahedralization.
@@ -431,7 +437,6 @@ class Simplexify {
    *
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
-   * @param reconstruct_boundaries, used only in 3D
    */
   template <typename T = void, typename = std::enable_if_t<Dim == 2, T>>
   explicit Simplexify(

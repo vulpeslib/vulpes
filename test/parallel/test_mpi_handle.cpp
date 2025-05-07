@@ -21,12 +21,23 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
+#include <petsc.h>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  vulpes::mpi::MpiHandle::init(argc, argv);
+  return RUN_ALL_TESTS();
+}
 
 TEST(MPITest, ProcessRank) {
   int rank = vulpes::mpi::rank();
   int size = vulpes::mpi::size();
   ASSERT_GE(rank, 0) << "Rank should be non-negative";
   ASSERT_LT(rank, size) << "Rank should be less than size";
+}
+
+TEST(MPITest, Petsc) {
+  PetscPrintf(PETSC_COMM_WORLD, "Hello World\n");
 }

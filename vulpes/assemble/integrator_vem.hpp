@@ -23,8 +23,11 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 
+#include <iostream>
+#include <memory>
 #include <tuple>
 
+#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 
 namespace vulpes {
@@ -52,14 +55,13 @@ template <
     typename FeExpressionFaceTuple = std::tuple<>>
 class WeakFormIntegratorVem {
  public:
-  using FeExpressionTuple0 =
-      std::remove_pointer_t<std::tuple_element_t<0, FeExpressionTuple>>;
   // WARNING: assuming all fe spaces are the same
-  using FeSpaceType = FeExpressionTuple0::FeSpaceType;
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
   // injecting in the FeExpressionTuple the expression needed to compute
   // local matrices that do not depend only on monomials (e.g. B, D for
   // the laplacian)
-  using ExtraExpressionTupleType = FeSpaceType::ExtraExpressionTuple;
+  using ExtraExpressionTupleType = FeType::ExtraExpressionTuple;
   using FeExpressionTupleExtended =
       internal::concat_tuples_t<FeExpressionTuple, ExtraExpressionTupleType>;
 
@@ -70,20 +72,38 @@ class WeakFormIntegratorVem {
 
   static inline constexpr std::size_t dim = MeshType::self_dim;
 
+  enum Backend { IntegratorSimplexifyBackend, IntegratorQFreeBackend };
+
   WeakFormIntegratorVem(
       const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
+      CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
       const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
-      : m_fe_expression(fe_expression),
+      : m_cell_manager(cell_manager),
+        m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
-    using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
-        MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
     const auto& fe_space = std::get<0>(fe_expression)->feSpace();
     const auto extra_expr = fe_space.getExtraExpression();
-    m_moment_integrator = std::make_unique<WeakFormMonomialIntegratorConcrete>(
-        mesh, dof_handler, std::tuple_cat(fe_expression, extra_expr),
-        fe_expression_face);
+    // TODO: lift this variable to be choosen by user
+    Backend backend = IntegratorSimplexifyBackend;
+    if (backend == IntegratorSimplexifyBackend) {
+      using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
+          MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
+      m_moment_integrator =
+          std::make_unique<WeakFormMonomialIntegratorConcrete>(
+              mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
+              fe_expression_face);
+    } else if (backend == IntegratorQFreeBackend) {
+      using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorQFree<
+          MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;
+      m_moment_integrator =
+          std::make_unique<WeakFormMonomialIntegratorConcrete>(
+              mesh, cell_manager, std::tuple_cat(fe_expression, extra_expr),
+              fe_expression_face);
+    } else {
+      assert(false && "NotImplemented");
+      std::cout << "NotImplemented" << std::endl;
+    }
   }
 
   void integrate(MeshType::index_t cell_id) {
@@ -99,18 +119,22 @@ class WeakFormIntegratorVem {
         &integrals(0, 0, offset), dim0, dim1, dim2);
     m_extra_matrices =
         fe_space.template computeExtraMatrices<typename MeshType::index_t>(
-            *m_moment_integrator->getCells()[cell_id], extra_integrals);
+            m_cell_manager.getCell(cell_id), extra_integrals);
   }
 
   const auto& getExtraMatrices() const { return m_extra_matrices; }
+  const auto& getIntegrals() const {
+    return m_moment_integrator->getIntegrals();
+  }
 
  protected:
+  CellManager<MeshType, FeType>& m_cell_manager;
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;
 
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
 
-  std::array<Eigen::MatrixXd, 2> m_extra_matrices;
+  std::array<Eigen::MatrixXd, 3> m_extra_matrices;
 };
 
 }  // namespace assemble

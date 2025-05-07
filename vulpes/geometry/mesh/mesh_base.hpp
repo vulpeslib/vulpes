@@ -35,10 +35,14 @@
 
 #include <Eigen/Dense>
 
+#include <vtkAppendFilter.h>
 #include <vtkCell.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
+#include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
+#include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataReader.h>
@@ -58,16 +62,12 @@
 namespace vulpes {
 namespace geometry {
 
-enum DataMode : std::uint8_t {
-  Ascii = vtkXMLWriterBase::Ascii,
-  Binary = vtkXMLWriterBase::Binary,
-  Base64 = vtkXMLWriterBase::Appended
-};
-
-struct VtuOptions {
-  vtkXMLWriterBase::CompressorType compressor_type =
-      vtkXMLWriterBase::CompressorType::ZLIB;
-  DataMode data_mode = DataMode::Base64;
+template <std::size_t Dim>
+struct MeshTag {
+  using TagLabel = std::string;
+  using TagType = std::size_t;
+  using TagTable = std::unordered_map<TagLabel, std::vector<TagType>>;
+  std::array<TagTable, Dim + 1> tags;
 };
 
 template <
@@ -86,6 +86,7 @@ class MeshBase {
   static constexpr IndexType vtx_per_face = self_dim <= 2 ? self_dim : -1;
   static constexpr bool is_manifold = !(outer_dim == self_dim);
   using index_t = IndexType;
+  using float_t = FloatType;
   using SelfPoint = Point<FloatType, SelfDim>;
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
@@ -139,17 +140,16 @@ class MeshBase {
   }
 
   constexpr IndexType nEntity(std::size_t dim) const {
-    return static_cast<const Derived*>(this)->nEntity(dim);
+    return self().nEntity(dim);
   }
 
   constexpr IndexType nLocEntity(std::size_t dim) const {
-    return static_cast<const Derived*>(this)->nEntity(dim);
+    return self().nEntity(dim);
   }
 
   template <std::size_t dim>
   constexpr auto& getEntityToCellMap() const {
-    return static_cast<const Derived*>(this)
-        ->template getEntityToCellMap<dim>();
+    return self().template getEntityToCellMap<dim>();
   }
 
   constexpr static inline bool parallel() { return false; }
@@ -176,6 +176,9 @@ class MeshBase {
   }
 
  protected:
+  const auto& self() const { return static_cast<const Derived&>(*this); }
+  auto& self() { return static_cast<Derived&>(*this); }
+
   // necessitates m_cell_to_vtx
   void buildVtxToCell() {
     datastructure::CrsMapUncompressed<IndexType> vtx_to_cell;
@@ -230,6 +233,8 @@ class MeshBase {
   // in 1D facets are isomophic to vertices
   FacetToVtxMap m_facet_to_vtx;
   VtxToCellMap m_vtx_to_cell;
+
+  MeshTag<SelfDim> m_mesh_tags;
 };
 
 }  // namespace geometry
