@@ -33,8 +33,8 @@ using namespace vulpes;
 
 
 // NOTE:
-// 1. il codice non e` formattato
-// 2. non state seguendo le convenzioni della libreria
+// 1. bisognerebbe aggiungere la formattazione del codice
+// 2. dovreste seguire alcune convenzioni della libreria
 //    - gli attributi delle classi iniziano con "m_"
 //    - i nomi dei parametri non hanno il trailing "_"
 //    - non c'e` il copyright con gli autori all'inizio del file
@@ -53,6 +53,7 @@ using namespace vulpes;
 //        dinamico). Invece, questa classe non si presta a cambiamenti e generalizzazioni.
 //        Un'idea puo` essere
 //        - una classe base astratta TimeStepper
+//          che risolve il problema Mu' + Au = F
 //        - classe figlia RungeKuttaStepper (comprende il theta method)
 //          -> genera automaticamente il butcher table dato un enum
 //        - classe figlia BdfStepper

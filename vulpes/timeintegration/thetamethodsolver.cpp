@@ -92,7 +92,7 @@ void ThetaMethodSolver<Dim, real_t, index_t>::step(real_t t) {
     // il problema. potete, anzi vi consiglio, di cambiare come funziona il linear
     // solver: lasciate che il construttore non prenda nessun argomento e il 
     // metodo di soluzione possa essere cambiato in ogni momento con un metodo
-    // simile all'attuale `inti`
+    // simile all'attuale `init`
     la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(LHS);
     solver.solve(rhs, u_h);
