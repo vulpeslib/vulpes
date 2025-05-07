@@ -26,6 +26,11 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
       mesh(mesh_),
       dof_handler(mesh_),
       cell_manager(mesh_, fe_space_),
+      // NOTE:
+      // non e` un unique pointer potete passarlo per copia o const reference
+      // in questo caso passare come
+      // copia + move costa come const referece + copy constructor
+      // ma il secondo ha un comportamento piu` prevedibile
       M(std::move(M_)),
       A(std::move(A_)),
       Mprj(std::move(Mprj_)),
@@ -43,6 +48,7 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
 template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
     LHS = *Mprj;
+    // NOTE:
     // se vi serve un operazione tipo questa, aggiungete un metodo alla classe 
     // sparse matrix, non fate cosi`. Inoltre non state gestendo il possibile errore che 
     // la chiamata alla funzione ritorna.
@@ -80,10 +86,19 @@ void ThetaMethodSolver<Dim, real_t, index_t>::step(real_t t) {
     rhs.add(dt * theta, F_new);
     rhs.add(dt * (1.0 - theta), F_old);
 
+    // NOTE:
+    // il solver potrebbe essere un membro della classe
+    // cosi` che l'utente possa scegliere il metodo che vuole per risolvere 
+    // il problema. potete, anzi vi consiglio, di cambiare come funziona il linear
+    // solver: lasciate che il construttore non prenda nessun argomento e il 
+    // metodo di soluzione possa essere cambiato in ogni momento con un metodo
+    // simile all'attuale `inti`
     la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(LHS);
     solver.solve(rhs, u_h);
 
+    // NOTE:
+    // il calcolo dell'errore non e` compito di questa classe
     if (is_error) {
         computeError(t);
     }

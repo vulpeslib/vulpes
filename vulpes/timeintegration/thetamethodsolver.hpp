@@ -32,6 +32,7 @@
 using namespace vulpes;
 
 
+// NOTE:
 // 1. il codice non e` formattato
 // 2. non state seguendo le convenzioni della libreria
 //    - gli attributi delle classi iniziano con "m_"
@@ -50,6 +51,11 @@ using namespace vulpes;
 //    4.2 poca generalizzazione. l'idea del time-stepper e` generica ed e` un ottimo 
 //        punto dove usare il polymorphismo (dinamico o statico, in questo caso forse meglio 
 //        dinamico). Invece, questa classe non si presta a cambiamenti e generalizzazioni.
+//        Un'idea puo` essere
+//        - una classe base astratta TimeStepper
+//        - classe figlia RungeKuttaStepper (comprende il theta method)
+//          -> genera automaticamente il butcher table dato un enum
+//        - classe figlia BdfStepper
 // 5. vedi file *.cpp
 
 
