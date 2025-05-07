@@ -39,9 +39,9 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
     bool is_error,
     fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
     const geometry::Mesh2D<real_t, index_t>& mesh,
-    std::shared_ptr<const la::SparseMatrix> M,
-    std::shared_ptr<const la::SparseMatrix> A,
-    std::shared_ptr<const la::SparseMatrix> Mprj,
+    const la::SparseMatrix& M,
+    const la::SparseMatrix& A,
+    const la::SparseMatrix& Mprj,
     ForcingFunction forcing_function)
     : m_dt(dt),
       m_theta(theta),
@@ -52,9 +52,9 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
       m_mesh(mesh),
       m_dofhandler(mesh),
       m_cellmanager(mesh, fe_space),
-      m_M(std::move(M)),
-      m_A(std::move(A)),
-      m_Mprj(std::move(Mprj)),
+      m_M(M),
+      m_A(A),
+      m_Mprj(Mprj),
       m_LHS(m_dofhandler),
       m_RHS(m_dofhandler),
       m_uold(m_dofhandler),
@@ -68,20 +68,20 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
 
 template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
-  m_LHS = *m_Mprj;
+  m_LHS = m_Mprj;
   MatAXPY(
-      m_LHS.getPetscMatrix(), m_dt * m_theta, m_A->getPetscMatrix(),
+      m_LHS.getPetscMatrix(), m_dt * m_theta, m_A.getPetscMatrix(),
       DIFFERENT_NONZERO_PATTERN);
   MatAXPY(
-      m_LHS.getPetscMatrix(), m_dt * m_theta, m_M->getPetscMatrix(),
+      m_LHS.getPetscMatrix(), m_dt * m_theta, m_M.getPetscMatrix(),
       DIFFERENT_NONZERO_PATTERN);
 
-  m_RHS = *m_Mprj;
+  m_RHS = m_Mprj;
   MatAXPY(
-      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_A->getPetscMatrix(),
+      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_A.getPetscMatrix(),
       DIFFERENT_NONZERO_PATTERN);
   MatAXPY(
-      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_M->getPetscMatrix(),
+      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_M.getPetscMatrix(),
       DIFFERENT_NONZERO_PATTERN);
 
   m_LHS.compress();

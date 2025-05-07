@@ -69,9 +69,9 @@ class ThetaMethodSolver {
       bool is_error,
       fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
       const geometry::Mesh2D<real_t, index_t>& mesh,
-      std::shared_ptr<const la::SparseMatrix> M,
-      std::shared_ptr<const la::SparseMatrix> A,
-      std::shared_ptr<const la::SparseMatrix> Mprj,
+      const la::SparseMatrix& M,
+      const la::SparseMatrix& A,
+      const la::SparseMatrix& Mprj,
       ForcingFunction forcing_function);
 
   void setInitialCondition(const la::Vector& u0);
@@ -97,9 +97,9 @@ class ThetaMethodSolver {
       fe::FeSpaceModalLegendreDQ<Dim>>
       m_cellmanager;
 
-  std::shared_ptr<const la::SparseMatrix> m_M;
-  std::shared_ptr<const la::SparseMatrix> m_A;
-  std::shared_ptr<const la::SparseMatrix> m_Mprj;
+  const la::SparseMatrix& m_M;
+  const la::SparseMatrix& m_A;
+  const la::SparseMatrix& m_Mprj;
 
   la::SparseMatrix m_LHS;
   la::SparseMatrix m_RHS;
