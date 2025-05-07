@@ -18,7 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Carlo Genito, Yeshua Giacalone
+// Authors: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>,
+//          Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -46,9 +47,9 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/timeintegration/thetamethodsolver.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
-#include "vulpes/timeintegration/thetamethodsolver.hpp"
 
 constexpr std::size_t Dim = 2;
 using real_t = double;
@@ -58,8 +59,9 @@ using namespace vulpes;
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
-    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(
+        geometry::mesh2d::read<real_t, index_t>(
+            base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
@@ -67,8 +69,9 @@ auto getPolyMeshes2D(const std::string& base_path) {
 auto getCartesianMeshes2D(index_t n_lvls) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t n = 2; n < n_lvls + 2; ++n) {
-    meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+    meshes.push_back(
+        geometry::mesh2d::rectangle<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
   }
   return meshes;
 }
@@ -80,12 +83,11 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
-
-  real_t t0=0.0;
-  real_t t=0.0;
-  real_t T=1.0;
-  real_t dt=0.01;
-  real_t theta=0.5;
+  real_t t0 = 0.0;
+  real_t t = 0.0;
+  real_t T = 1.0;
+  real_t dt = 0.01;
+  real_t theta = 0.5;
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -96,32 +98,32 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
 
-
   /*fe::FeExpressionFunctionWrapper<Dim> force_expr(
       [t](const auto& pt) {
-        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
+        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * (std::cos(t) +
+     2 * M_PI * M_PI * std::sin(t));
       },
       order);*/
   auto force_expr_factory = [order](double t) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-      [t](const auto& pt) {
-        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) *
-        (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
-      },
-      order);
-    };
+        [t](const auto& pt) {
+          return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) *
+                 (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
+        },
+        order);
+  };
 
-  auto force_expr= force_expr_factory(t0);
+  auto force_expr = force_expr_factory(t0);
 
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
       [T](const auto& pt) {
-        return std::sin( M_PI * pt[0]) * std::sin(M_PI * pt[1])*std::sin(T);
+        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * std::sin(T);
       },
       order);
 
-    fe::FeExpressionFunctionWrapper<Dim> u0_expr(
+  fe::FeExpressionFunctionWrapper<Dim> u0_expr(
       [t0](const auto& pt) {
-        return std::sin( M_PI * pt[0]) * std::sin(M_PI * pt[1])*std::sin(t0);
+        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * std::sin(t0);
       },
       order);
 
@@ -169,7 +171,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
     dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
-    
+
     const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
     const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
     rhs.insertValues(&rhsloc(0, 0), ii, ndof);
@@ -194,7 +196,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   Mprj.compress();
   // we have here completed the assembly of the static matrices
 
-  //assembly of rhs at time t0
+  // assembly of rhs at time t0
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
