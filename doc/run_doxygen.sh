@@ -23,7 +23,7 @@
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 vulpes_base="$1"
-vulpes_version=$(cat $vulpes_base/VERSION)
+vulpes_version=$(cat $vulpes_base/VERSION.vulpes)
 doxygen_out=$vulpes_base/doc/
 
 echo "VULPES_BASE:    $vulpes_base"

@@ -21,7 +21,7 @@
 cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
 
 # load library version
-file(READ "VERSION" PROJECT_VERSION)
+file(READ "VERSION.vulpes" PROJECT_VERSION)
 string(REGEX MATCH "([0-9]+\\.[0-9]+\\.[0-9]+)" VERSION_MATCH
              ${PROJECT_VERSION})
 
