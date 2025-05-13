@@ -33,7 +33,7 @@ namespace vulpes {
 namespace qfree {
 
 using real_t = double;
-using index_t = uint32_t;
+using index_t = int32_t;
 
 namespace {
 constexpr real_t area_ints_ex[6][6] = {
@@ -107,8 +107,8 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   const auto [area_ints, edge_ints] =
       integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
 
-  for (uint32_t i = 0; i < max_deg; ++i) {
-    for (uint32_t j = 0; j < max_deg; ++j) {
+  for (index_t i = 0; i < max_deg; ++i) {
+    for (index_t j = 0; j < max_deg; ++j) {
       EXPECT_NEAR(area_ints(i, j), area_ints_ex[i][j], eps);
       EXPECT_NEAR(edge_ints(i, j, 0), edge_ints_ex1[i][j], eps);
       EXPECT_NEAR(edge_ints(i, j, 1), edge_ints_ex2[i][j], eps);
@@ -128,8 +128,8 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   const auto [area_ints, edge_ints] =
       integrateMonomialsQuadratureFree2D<true>(cell, max_deg);
 
-  for (uint32_t i = 0; i < max_deg; ++i) {
-    for (uint32_t j = 0; j < max_deg; ++j) {
+  for (index_t i = 0; i < max_deg; ++i) {
+    for (index_t j = 0; j < max_deg; ++j) {
       if (i + j > max_deg) {
         continue;
       }
@@ -266,17 +266,17 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
         if (OptionedQuadratureFree3D::is_ppoly && (i + j + k) > max_deg) {
           continue;
         }
-        const real_t Ix = (vmath::upow(2.0, i + 1) - 1.0) / (i + 1);
-        const real_t Iy = (vmath::upow(2.0, j + 1) - 1.0) / (j + 1);
-        const real_t Iz = (vmath::upow(2.0, k + 1) - 1.0) / (k + 1);
+        const real_t Ix = (vmath::pow(2.0, i + 1) - 1.0) / (i + 1);
+        const real_t Iy = (vmath::pow(2.0, j + 1) - 1.0) / (j + 1);
+        const real_t Iz = (vmath::pow(2.0, k + 1) - 1.0) / (k + 1);
         EXPECT_DOUBLE_EQ(vol_ints(i, j, k), Ix * Iy * Iz);
 
         EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 0), Ix * Iy);
         EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 1), Iy * Iz);
         EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 2), Ix * Iz);
-        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 3), Ix * Iy * vmath::upow(2.0, k));
-        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 4), Ix * vmath::upow(2.0, j) * Iz);
-        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 5), vmath::upow(2.0, i) * Iy * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 3), Ix * Iy * vmath::pow(2.0, k));
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 4), Ix * vmath::pow(2.0, j) * Iz);
+        EXPECT_DOUBLE_EQ(surf_ints(i, j, k, 5), vmath::pow(2.0, i) * Iy * Iz);
       }
     }
   }
@@ -332,17 +332,17 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         }
         // compute the integrals as difference of two parallelepiped
         const real_t Ix_outer =
-            (vmath::upow(2.5, i + 1) - vmath::upow(0.5, i + 1)) / (i + 1);
+            (vmath::pow(2.5, i + 1) - vmath::pow(0.5, i + 1)) / (i + 1);
         const real_t Iy_outer =
-            (vmath::upow(3.5, j + 1) - vmath::upow(0.5, j + 1)) / (j + 1);
+            (vmath::pow(3.5, j + 1) - vmath::pow(0.5, j + 1)) / (j + 1);
 
         const real_t Ix_inner =
-            (vmath::upow(2.5, i + 1) - vmath::upow(1.5, i + 1)) / (i + 1);
+            (vmath::pow(2.5, i + 1) - vmath::pow(1.5, i + 1)) / (i + 1);
         const real_t Iy_inner =
-            (vmath::upow(2.5, j + 1) - vmath::upow(1.5, j + 1)) / (j + 1);
+            (vmath::pow(2.5, j + 1) - vmath::pow(1.5, j + 1)) / (j + 1);
 
         const real_t Iz =
-            (vmath::upow(1.3, k + 1) - vmath::upow(0.3, k + 1)) / (k + 1);
+            (vmath::pow(1.3, k + 1) - vmath::pow(0.3, k + 1)) / (k + 1);
 
         EXPECT_DOUBLE_EQ(
             vol_ints(i, j, k),
@@ -351,10 +351,10 @@ TYPED_TEST(QFreeTestOptioned3D, QFree3DConcave) {
         // check the face integrals on the concave faces
         EXPECT_DOUBLE_EQ(
             surf_ints(i, j, k, 0),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(0.3, k));
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::pow(0.3, k));
         EXPECT_DOUBLE_EQ(
             surf_ints(i, j, k, 1),
-            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::upow(1.3, k));
+            (Ix_outer * Iy_outer - Ix_inner * Iy_inner) * vmath::pow(1.3, k));
       }
     }
   }
