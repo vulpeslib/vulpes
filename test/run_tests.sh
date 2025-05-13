@@ -21,17 +21,17 @@
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #!/bin/sh
+# exit immidiatly in case of error
+set -e
 
 SCRIPT_NAME=$(basename "$0")
 BUILD_DIR=build/
 BUILD_TYPE=Debug
-MEMCHECK=false
 COVERAGE=false
 VULPES_BASE="$1"
 
 help() {
     echo "Usage: .run_tests.sh <VULPES_BASE> [options]
-       -m --memcheck         use valgrind to checks for memory errors
        -b --buildtype        build type (default: Debug)
        -c --coverage         generate coverage report
        -h --help             shows this message"
@@ -40,15 +40,11 @@ help() {
 
 ## parse command line inputs
 SHORT=m,b:,c,h
-LONG=memcheck,buildtype:,coverage,help
+LONG=buildtype:,coverage,help
 OPTS=$(getopt -a --n "$SCRIPT_NAME" --options $SHORT --longoptions $LONG -- "$@")
 eval set -- "$OPTS"
 while :; do
     case "$1" in
-    -m | --memcheck)
-        MEMCHECK=true
-        shift 1
-        ;;
     -b | --buildtype)
         BUILD_TYPE=$2
         shift 2
@@ -74,7 +70,6 @@ done
 echo "Running with the following configuration:"
 echo "VULPES_BASE:    $VULPES_BASE"
 echo "BUILD_TYPE:     $BUILD_TYPE"
-echo "MEMCHECK:       $MEMCHECK"
 echo "COVERAGE:       $COVERAGE"
 
 RUN_DIR=$VULPES_BASE/$BUILD_DIR
@@ -84,10 +79,18 @@ if [ "$BUILD_TYPE" != "Debug" ] && [ "$COVERAGE" = true ]; then
     exit 1
 fi
 
+compile_options=""
+if [ "$COVERAGE" = true ]; then
+    compile_options="$compile_options -DCoverage=ON"
+fi
+if [ "$BUILD_TYPE" == "Debug" ]; then
+    compile_options="$compile_options -DAsan=ON"
+fi
+
 # clean workspace
 rm -rf ${RUN_DIR} && mkdir ${RUN_DIR}
 # compile
-cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError && make -j
+cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError=ON $compile_options && make
 
 # run tests with specified options
 rm -rf /workspace/vulpes/build/test_coverage
@@ -95,28 +98,17 @@ if [ "$COVERAGE" = true ]; then
     lcov --directory ${RUN_DIR} --zerocounters
 fi
 
-if [ "$MEMCHECK" = true ]; then
-    ulimit -n 1024
-    valgrind --leak-check=full --track-origins=yes --show-reachable=yes --show-leak-kinds=all --num-callers=50 -s ${RUN_DIR}/vulpes_tests --gtest_output=xml:${RUN_DIR}/gtest_results.xml 2>${RUN_DIR}/test_results.log
-else
-    ${RUN_DIR}/vulpes_tests --gtest_output=xml:${RUN_DIR}/gtest_results.xml
-fi
+cd ${RUN_DIR} && ctest
+
+xml_files=$(find "$RUN_DIR" -type f -name "test_*.xml" | xargs)
+python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_results.xml
 
 # post process results
 if [ "$COVERAGE" = true ]; then
     echo "Generate coverage report"
-    lcov --directory ${RUN_DIR}/CMakeFiles/vulpes_tests.dir/ --capture --output ${RUN_DIR}/test_coverage.info
+    lcov $(for dir in "${RUN_DIR}"/CMakeFiles/test*/; do echo -n "-d ${dir} "; done) --capture --output "${RUN_DIR}/test_coverage.info" --ignore-errors inconsistent
     echo "Generate website"
-    genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude gtest
-
-    if [ "$MEMCHECK" = true ]; then
-        echo "Extract memory check results"
-        sed -n '/HEAP SUMMARY/,$p' ${RUN_DIR}/test_results.log | sed 's/==[0-9]\+== //g' | sed 's/.*/<p>&<\/p>/' >${RUN_DIR}/memcheck_summary.txt
-        echo "Insert memory check results into coverage report"
-        MEMCHECK_HMTL="<center>\n<h1>Memcheck report<\/h1>\n<table width="80%" border=0 cellspacing=0 cellpadding=0>\n<tr><td class="coverFile">\n<p>SUMMARY<\/p>\n<\/td><\/tr>\n<\/table>\n<\/center>\n"
-        sed -i "s/<\/body>/${MEMCHECK_HMTL}<\/body>/g" ${RUN_DIR}/test_coverage/index.html
-        sed -i "/<p>SUMMARY<\/p>/r ${RUN_DIR}/memcheck_summary.txt" ${RUN_DIR}/test_coverage/index.html
-    fi
+    genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty
 
     echo "Transform gtest results to html"
     xsltproc ${VULPES_BASE}/doc/gtest2html.xslt ${RUN_DIR}/gtest_results.xml >${RUN_DIR}/gtest_results.html

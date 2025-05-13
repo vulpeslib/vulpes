@@ -31,20 +31,23 @@ namespace geometry {
 template <typename FloatType, std::size_t Dim, typename Mapping>
 class MappingBase {
  public:
-  constexpr Point<FloatType, Dim> transform(
-      const Point<FloatType, Dim>& pt) const {
-    return self().transform(pt);
-  }
-  constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
-    self().transform(pt);
-  }
-  constexpr Eigen::Matrix<FloatType, Dim, Dim> jacobian(
-      const Point<FloatType, Dim>& pt) const {
-    return self().jacobian(pt);
-  }
-  constexpr FloatType jacobianDet(const Point<FloatType, Dim>& pt) const {
-    return self().jacobianDet(pt);
-  }
+  using MappingType = Mapping;
+
+  // constexpr Point<FloatType, Dim> transform(
+  //     const Point<FloatType, Dim>& pt) const {
+  //   return self().transform(pt);
+  // }
+
+  // constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
+  //   self().transform(pt);
+  // }
+  // constexpr Eigen::Matrix<FloatType, Dim, Dim> jacobian(
+  //     const Point<FloatType, Dim>& pt) const {
+  //   return self().jacobian(pt);
+  // }
+  // constexpr FloatType jacobianDet(const Point<FloatType, Dim>& pt) const {
+  //   return self().jacobianDet(pt);
+  // }
 
  protected:
   auto& self() { return static_cast<Mapping const&>(*this); }
@@ -70,13 +73,25 @@ class CartesianMapping
             (bbox.col(1) - bbox.col(0)) * 0.5,
             (bbox.col(1) + bbox.col(0)) * 0.5) {}
 
-  constexpr void transform_(Eigen::Map<Point<FloatType, Dim>> pt) const {
-    pt.array() *= m_jacobian_diag.array();
-    pt += m_translations;
+  template <typename Derived>
+  constexpr void transform_(Eigen::MatrixBase<Derived>& pts) const {
+    assert(pts.rows() == Dim);
+    for (Eigen::Index i = 0; i < pts.cols(); ++i) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        pts(d, i) *= m_jacobian_diag[d];
+        pts(d, i) += m_translations[d];
+      }
+    }
   }
-  constexpr void transformInv_(Eigen::Map<Point<FloatType, Dim>> pt) const {
-    pt.array() *= m_jacobian_inv_diag.array();
-    pt += m_translations_inv;
+  template <typename Derived>
+  constexpr void transformInv_(Eigen::MatrixBase<Derived>& pts) const {
+    assert(pts.rows() == Dim);
+    for (Eigen::Index i = 0; i < pts.cols(); ++i) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        pts(d, i) *= m_jacobian_inv_diag[d];
+        pts(d, i) += m_translations_inv[d];
+      }
+    }
   }
   constexpr Point<FloatType, Dim> transform(
       const Point<FloatType, Dim>& pt) const {
@@ -86,6 +101,27 @@ class CartesianMapping
       const Point<FloatType, Dim>& pt) const {
     return pt.array() * m_jacobian_inv_diag.array() + m_translations_inv;
   }
+
+  constexpr void transform(
+      const Eigen::Matrix<FloatType, Dim, -1>& pts_in,
+      Eigen::Matrix<FloatType, Dim, -1>& pts_out) const {
+    for (Eigen::Index i = 0; i < pts_in.cols(); ++i) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        pts_out(d, i) = m_jacobian_diag[d] * pts_in(d, i) + m_translations[d];
+      }
+    }
+  }
+  constexpr void transformInv(
+      const Eigen::Matrix<FloatType, Dim, -1>& pts_in,
+      Eigen::Matrix<FloatType, Dim, -1>& pts_out) const {
+    for (Eigen::Index i = 0; i < pts_in.cols(); ++i) {
+      for (std::size_t d = 0; d < Dim; ++d) {
+        pts_out(d, i) =
+            m_jacobian_inv_diag[d] * pts_in(d, i) + m_translations_inv[d];
+      }
+    }
+  }
+
   constexpr FloatType jacobianDet(const Point<FloatType, Dim>&) const {
     return m_jacobian_det;
   }
@@ -121,6 +157,35 @@ class SimplexMapping
         m_homogeneous);
     m_homogeneous_inv = lu_decomp.inverse();
     m_jacobian_det = lu_decomp.determinant();
+  }
+
+  explicit constexpr SimplexMapping(
+      const Eigen::Matrix<FloatType, Dim, -1>& vtxs)
+      : m_translations(vtxs.col(0)),
+        m_homogeneous(vtxs.rightCols(Dim).colwise() - m_translations) {
+    assert(vtxs.cols() == Dim + 1);
+    Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(
+        m_homogeneous);
+    m_homogeneous_inv = lu_decomp.inverse();
+    m_jacobian_det = lu_decomp.determinant();
+  }
+
+  template <typename Derived>
+  explicit constexpr SimplexMapping(
+      const Eigen::MatrixBase<Derived>& vtxs,
+      const Eigen::Vector<int32_t, Dim + 1>& idxs,
+      bool compute_inverse = true)
+      : m_translations(vtxs.col(idxs(0))) {
+    for (std::size_t d = 0; d < Dim; ++d) {
+      m_homogeneous.col(d) = vtxs.col(idxs(d + 1)) - m_translations;
+    }
+    assert(vtxs.cols() == Dim + 1);
+    if (compute_inverse) {
+      Eigen::FullPivLU<Eigen::Matrix<FloatType, Dim, Dim>> lu_decomp(
+          m_homogeneous);
+      m_homogeneous_inv = lu_decomp.inverse();
+      m_jacobian_det = lu_decomp.determinant();
+    }
   }
 
   constexpr Point<FloatType, Dim> transform(

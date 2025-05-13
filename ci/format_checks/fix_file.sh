@@ -83,7 +83,7 @@ if [ -z "$authors" ]; then
 else
     if [ ! -z "$diff" ]; then
         line_num_1=$((line_num_1 + $(echo "$authors" | wc -l) + 1))
-        authors_new=$(printf "$authors\n$this_author\n" | uniq)
+        authors_new=$(printf "$authors\n$this_author\n" | sort | uniq)
         if [ "$authors" != "$authors_new" ]; then
             echo "    Adding author"
             {

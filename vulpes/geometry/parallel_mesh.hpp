@@ -112,6 +112,11 @@ class ParallelMesh : public Mesh {
     buildLocalRenumbering();
     std::cout << "buildLocalEntityToCellMaps" << std::endl;
     buildLocalEntityToCellMaps();
+    if constexpr (self_dim == 3) {
+      std::cout << "buildEdgeToVertex" << std::endl;
+      this->getEdgeToVtxMap() = vutils::slice(
+          m_rank0_mesh->getEdgeToVtxMap(), m_local_numbering[self_dim - 2]);
+    }
   }
 
   /**
@@ -306,11 +311,11 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
   if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
-    std::cout << "rank 0 | part: " << part << std::endl;
+    // std::cout << "rank 0 | part: " << part << std::endl;
     all_parts = part;
     for (int p = 1; p < size; ++p) {
       mpi::recv(part, p);
-      std::cout << "rank " << p << " | part: " << part << std::endl;
+      // std::cout << "rank " << p << " | part: " << part << std::endl;
       all_parts.insert(all_parts.end(), part.begin(), part.end());
     }
 
@@ -406,29 +411,6 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
         &m_local_numbering[self_dim][m_own_enty_size[self_dim]],
         m_ghost_enty_size[self_dim], 0, MPI_COMM_WORLD);
   }
-
-  if (mpi::root()) {
-    std::cout << "ghost cells as seen by 0" << std::endl;
-    for (const auto& g : m_all_own_and_ghost_cell_id) {
-      std::cout << g << std::endl;
-    }
-  }
-  ////////////////////////
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
-  for (int p = 0; p < mpi::size(); ++p) {
-    if (mpi::rank() == p) {
-      std::cout << "m_local_numbering" << std::endl;
-      std::cout << m_local_numbering[self_dim] << std::endl;
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
 }
 
 template <typename Mesh>

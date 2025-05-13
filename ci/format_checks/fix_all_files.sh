@@ -71,11 +71,12 @@ echo "============================================"
 export VULPESDEVELOPERNAME=$name
 export VULPESDEVELOPEREMAIL=$email
 
+git config --global safe.directory '*' --add
 basedir=$(git rev-parse --show-toplevel)
 
 # Define the array of file extensions and directories to search for
 extensions=(".cpp" ".hpp" ".sh" "CMakeLists.txt")
-directories=("vulpes" "doc" "test" "ci" ".github" "CMakeLists.txt")
+directories=("vulpes" "doc" "test" "examples" "ci" ".github" "CMakeLists.txt")
 
 # Initialize the find command with the search directories
 find_cmd="find"

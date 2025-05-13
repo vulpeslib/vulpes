@@ -25,13 +25,25 @@
 #include <memory>
 #include <vector>
 
+#include "vulpes/utils/profiler.hpp"
+
 namespace vulpes {
 namespace geometry {
 
-bool Triangulation::s_behavior_init = false;
+// triangulations options, refer to triangle manual for details
+// https://www.cs.cmu.edu/~quake/triangle.html
+// pzeqQ
+const triangle::behavior Triangulation::s_triangle_default_options = {
+    .poly = 1,
+    .quality = 1,
+    .firstnumber = 0,
+    .edgesout = 1,
+    .quiet = 1,
+};
 
 Triangulation::Triangulation(
-    const geometry::Cell2D<Triangulation::float_t>& cell)
+    const geometry::Cell2D<Triangulation::float_t>& cell,
+    triangle::behavior options)
     : m_cell(cell), m_in(), m_out() {
   // initialization of data structure
   m_in.numberofpoints = static_cast<int>(cell.vtxs().cols());
@@ -75,29 +87,43 @@ Triangulation::Triangulation(
   m_out.edgelist = nullptr;
   m_out.edgemarkerlist = nullptr;
 
-  // set triangulation options
-  static struct triangle::behavior b;
-  if (!s_behavior_init) {
-    // hacky workaround to set the options once
-    // since in the C code `triangle::behavior` is not initialized
-    //
-    // triangulations options, refer to triangle manual for details
-    // https://www.cs.cmu.edu/~quake/triangle.html
-    const char* options[] = {"pzeqQ"};
-    triangle::parsecommandline(1, options, &b);
-    s_behavior_init = true;
+  const bool is_triangle = (m_in.numberofpoints == 3);
+
+  // if it is a triangle we do not sub-triangulate it
+  if (is_triangle) {
+    m_point_list = std::make_unique<PointsViewType>(
+        m_in.pointlist, 2, m_in.numberofpoints);
+    // we use malloc to match the `free` done by the triangle library
+    m_out.trianglelist = static_cast<int32_t*>(malloc(3 * sizeof(int32_t)));
+    m_out.trianglelist[0] = 0;
+    m_out.trianglelist[1] = 1;
+    m_out.trianglelist[2] = 2;
+    m_triangle_list =
+        std::make_unique<SimplexesViewType>(m_out.trianglelist, 3, 1);
+    m_surface_segment_list = std::make_unique<SubsimplexesViewType>(
+        m_in.segmentlist, 2, m_in.numberofpoints);
+    m_out.numberofpoints = 3;
+    m_out.numberoftriangles = 1;
+  } else {
+    // actual triangulation
+    triangle::triangulate(options, &m_in, &m_out, nullptr);
+
+    // build structured view to the triangle output
+    m_point_list = std::make_unique<PointsViewType>(
+        m_out.pointlist, 2, m_out.numberofpoints);
+    m_triangle_list = std::make_unique<SimplexesViewType>(
+        m_out.trianglelist, 3, m_out.numberoftriangles);
+    m_surface_segment_list = std::make_unique<SubsimplexesViewType>(
+        m_in.segmentlist, 2, m_in.numberofpoints);
+
+#ifndef NDEBUG
+    // this property is used for boundary reconstruction
+    // it is not guaranteed by the manual but seems experimentally true
+    for (int32_t i = 0; i < m_in.numberofpoints * 2; ++i) {
+      assert(m_in.pointlist[i] == m_out.pointlist[i]);
+    }
+#endif
   }
-
-  // actual triangulation
-  triangle::triangulate(b, &m_in, &m_out, nullptr);
-
-  // build structured view to the triangle output
-  m_point_list = std::make_unique<PointsViewType>(
-      m_out.pointlist, 2, m_out.numberofpoints);
-  m_triangle_list = std::make_unique<SimplexesViewType>(
-      m_out.trianglelist, 3, m_out.numberoftriangles);
-  m_surface_segment_list = std::make_unique<SubsimplexesViewType>(
-      m_in.segmentlist, 2, m_in.numberofpoints);
 }
 
 Triangulation::~Triangulation() {
@@ -127,9 +153,27 @@ Triangulation::~Triangulation() {
 
 tetgen::tetgenio::facet Tetrahedralization::s_facelist[] = {};
 tetgen::tetgenio::polygon Tetrahedralization::s_polygons[] = {};
+// set options
+// see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
+const tetgen::tetgenbehavior Tetrahedralization::s_tetgen_default_options =
+    []() {
+      tetgen::tetgenbehavior options;
+      options.plc = 1;                 // -p
+      options.zeroindex = 1;           // -z
+      options.quality = 1;             // -q
+      options.minratio = 2.0;          // -q#, 0.0.
+      options.mindihedral = 3.5;       // -q/#, 5.0.
+      options.opt_max_flip_level = 3;  // -O#, 3.
+      options.opt_scheme = 7;          // -O/#, 7.
+      options.opt_iterations = 3;      // -O//#, 3.
+      options.quiet = 1;               // -Q
+      return options;
+    }();
 
 Tetrahedralization::Tetrahedralization(
-    const geometry::Cell3D<float_t, int>& cell)
+    const geometry::Cell3D<float_t, int>& cell,
+    bool reconstruct_boundary,
+    tetgen::tetgenbehavior options)
     : m_cell(cell),
       m_in(false) /*input does not own the memory, this class owns it*/ {
   // initialize input structure
@@ -152,7 +196,13 @@ Tetrahedralization::Tetrahedralization(
     m_in.facetlist = m_facelist.data();
     polygon_buffer = m_polygons.data();
   }
-  m_in.facetmarkerlist = nullptr;
+  if (reconstruct_boundary) {
+    m_facetmarkerlist.resize(m_in.numberoffacets);
+    std::iota(m_facetmarkerlist.begin(), m_facetmarkerlist.end(), 0);
+    m_in.facetmarkerlist = m_facetmarkerlist.data();
+  } else {
+    m_in.facetmarkerlist = nullptr;
+  }
   for (int32_t i = 0; i < m_in.numberoffacets; ++i) {
     tetgen::tetgenio::facet* f = &m_in.facetlist[i];
     f->numberofpolygons = 1;
@@ -167,87 +217,73 @@ Tetrahedralization::Tetrahedralization(
     // NOLINTEND(cppcoreguidelines-pro-type-const-cast)
   }
 
-  // set options
-  // see: https://wias-berlin.de/software/index.jsp?id=TetGen&lang=1
-  tetgen::tetgenbehavior options;
-  options.plc = 1;                 // -p
-  options.zeroindex = 1;           // -z
-  options.quality = 1;             // -q
-  options.minratio = 2.0;          // -q#, 0.0.
-  options.mindihedral = 3.5;       // -q/#, 5.0.
-  options.opt_max_flip_level = 3;  // -O#, 3.
-  options.opt_scheme = 7;          // -O/#, 7.
-  options.opt_iterations = 3;      // -O//#, 3.
+  const bool is_tetrahedra = (m_in.numberofpoints == 4);
 
-  // run tetrahedralize
-  tetgen::tetrahedralize(&options, &m_in, &m_out);
+  if (is_tetrahedra) {
+    m_point_list = std::make_unique<PointsViewType>(m_in.pointlist, 3, 4);
+    static const int32_t s_tetrahedronlist[] = {0, 1, 2, 3};
+    m_tetrahedra_list =
+        std::make_unique<SimplexesViewType>(s_tetrahedronlist, 4, 1);
+    m_out.numberofpoints = 4;
+    m_out.numberoftetrahedra = 1;
+  } else {
+    // run tetrahedralize
+    tetgen::tetrahedralize(&options, &m_in, &m_out);
 
-  // map raw buffers to eigen
-  m_point_list = std::make_unique<PointsViewType>(
-      m_out.pointlist, 3, m_out.numberofpoints);
-  m_tetrahedra_list = std::make_unique<SimplexesViewType>(
-      m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
+    // map raw buffers to eigen
+    m_point_list = std::make_unique<PointsViewType>(
+        m_out.pointlist, 3, m_out.numberofpoints);
+    m_tetrahedra_list = std::make_unique<SimplexesViewType>(
+        m_out.tetrahedronlist, 4, m_out.numberoftetrahedra);
+  }
+
+  if (reconstruct_boundary) {
+    PROFILE(reconstructBoundaries());
+  }
 }
 
 // reconstruct the triangulation of each face independently
 void Tetrahedralization::reconstructBoundaries() {
-  // map the points in m_out to the points in m_in
-  std::vector<int32_t> outptsid_to_inptsid(m_out.numberofpoints, 0);
-  for (int32_t out_id = 0; out_id < m_out.numberofpoints; ++out_id) {
-    // search among the inpts with good linear heuristic
-    for (int32_t j = out_id; j < m_in.numberofpoints + out_id; ++j) {
-      const int32_t in_id = j % m_in.numberofpoints;
-      const Eigen::Map<const PointType> outpt(m_out.pointlist + 3 * out_id, 3);
-      const Eigen::Map<const PointType> inpt(m_in.pointlist + 3 * in_id, 3);
-      // if close enoough they are the same point
-      if ((outpt - inpt).norm() < 2 * vmath::epsilon<float_t>()) {
-        outptsid_to_inptsid[out_id] = in_id;
-        break;
-      }
+  const bool is_tetrahedra = (m_in.numberofpoints == 4);
+  if (is_tetrahedra) {
+    m_num_subfaces_per_face.resize(4, 1);
+    m_faces_subsimplexes =
+        decltype(m_faces_subsimplexes)::Map(m_cell.faces().data().data(), 3, 4);
+
+    m_num_subfaces_per_face_cumsum.resize(5);
+    std::iota(
+        m_num_subfaces_per_face_cumsum.begin(),
+        m_num_subfaces_per_face_cumsum.end(), 0);
+  } else {
+    const int32_t n_faces = m_cell.nfaces();
+    m_num_subfaces_per_face.resize(n_faces);
+    m_faces_subsimplexes.resize(3, m_out.numberoftrifaces);
+
+    // build the cumsum vector
+    m_num_subfaces_per_face_cumsum.resize(m_num_subfaces_per_face.size() + 1);
+    m_num_subfaces_per_face_cumsum[0] = 0;
+    for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
+         ++triface_id) {
+      const auto face_id = m_out.trifacemarkerlist[triface_id];
+      m_num_subfaces_per_face[face_id]++;
     }
-  }
-
-  // check all points in m_in have been matched
-  assert(
-      std::accumulate(
-          outptsid_to_inptsid.begin(), outptsid_to_inptsid.end(), 0) ==
-      m_in.numberofpoints * (m_in.numberofpoints + 1) / 2);
-
-  // find to which face each triangle on the boundary belongs to
-  datastructure::CrsMapUncompressed<int32_t, 8> face_to_triface;
-  face_to_triface.resize(m_cell.faces().size());
-  std::vector<int32_t> face_hashmap(m_cell.faces().size(), 0);
-  for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
-       ++triface_id) {
-    for (int32_t d = 0; d < dim; ++d) {
-      const auto pt_id =
-          outptsid_to_inptsid[m_out.trifacelist[3 * triface_id + d]];
-      for (const auto& face_id : m_cell.getVtxToFace()[pt_id]) {
-        face_hashmap[face_id]++;
-      }
+    for (std::size_t i = 0; i < m_num_subfaces_per_face.size(); ++i) {
+      m_num_subfaces_per_face_cumsum[i + 1] =
+          m_num_subfaces_per_face_cumsum[i] + m_num_subfaces_per_face[i];
     }
-    // the face is the one that contains most vertexes of the triangle
-    const auto face_iter =
-        std::max_element(face_hashmap.begin(), face_hashmap.end());
-    const auto face_id = std::distance(face_hashmap.begin(), face_iter);
-    face_to_triface[face_id].push_back(triface_id);
-  }
 
-  // build m_faces_subsimplexes in input enumeration
-  // that is the list of triangles on each face, defined by the tetrahedras
-  m_num_subfaces_per_face.resize(m_cell.faces().size());
-  m_faces_subsimplexes.resize(3, m_out.numberoftrifaces);
-  int32_t subsimplex_id = 0;
-  const int32_t n_faces = m_cell.faces().size();
-  for (int32_t face_id = 0; face_id < n_faces; ++face_id) {
-    m_num_subfaces_per_face[face_id] =
-        static_cast<int32_t>(face_to_triface[face_id].size());
-    for (std::size_t j = 0; j < face_to_triface[face_id].size(); ++j) {
-      for (int32_t d = 0; d < dim; ++d) {
-        m_faces_subsimplexes(d, subsimplex_id) = outptsid_to_inptsid
-            [m_out.trifacelist[3 * face_to_triface[face_id][j] + d]];
+    // build m_faces_subsimplexes in **output** enumeration
+    // using the face markers
+    std::vector<int32_t> curr_number_of_trifaces_in_face(n_faces, 0);
+    for (int32_t triface_id = 0; triface_id < m_out.numberoftrifaces;
+         ++triface_id) {
+      const auto face_id = m_out.trifacemarkerlist[triface_id];
+      for (int32_t d = 0; d < 3; ++d) {
+        const auto offset = m_num_subfaces_per_face_cumsum[face_id] +
+                            curr_number_of_trifaces_in_face[face_id];
+        m_faces_subsimplexes(d, offset) = m_out.trifacelist[3 * triface_id + d];
       }
-      subsimplex_id++;
+      curr_number_of_trifaces_in_face[face_id]++;
     }
   }
 }

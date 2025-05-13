@@ -1,4 +1,4 @@
-name: 'Run tests'
+name: 'Run static checks'
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build-and-publish-docs:
+  run-static-checks:
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/devcontainer:latest
@@ -27,7 +27,7 @@ jobs:
           submodules: 'true'
 
       - name: 'Build'
-        run: mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DWError && make -j
+        run: mkdir build && cd build && cmake .. -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DWError=ON && make
 
       - name: 'Run static checks'
-        run: ./ci/static_analysis/run_all_static_checks.sh /workspaces/vulpes/ /workspaces/vulpes/build/ cppcheck,cpplint
+        run: ./ci/static_analysis/run_all_static_checks.sh $PWD $PWD/build/ cppcheck,cpplint

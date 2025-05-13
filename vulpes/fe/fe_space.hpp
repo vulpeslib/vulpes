@@ -75,7 +75,9 @@ template <
     typename FeSpace>
 class FeSpaceBase {
  public:
-  static constexpr std::size_t dim = Dim;
+  inline static constexpr std::size_t dim = Dim;
+  inline static constexpr std::size_t fe_space_dim = 1;
+  inline static constexpr bool needBasisScaling() { return false; }
   using real_t = FloatType;
   using FeSpaceType = FeSpace;
 
@@ -115,10 +117,16 @@ class FeSpaceBase {
   };
 
   /**
-   * @brief transform a point in [0, 1]^n to the needed space
+   * @brief Get the geometrical mapping that maps a cell to the reference
+   * element (on which are defined the basis functions)
    */
-  inline static constexpr const auto& getMapping() {  //
-    return FeSpace::getMapping();
+  template <typename CellType>
+  inline static constexpr auto getMapping(const CellType& cell) {
+    return FeSpace::getMapping(cell);
+  };
+
+  inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
+    return FeSpace::cellInitOptions();
   };
 
   /**
@@ -144,6 +152,20 @@ class FeSpaceBase {
    */
   constexpr std::size_t order() const { return m_order; }
 
+  /**
+   * @brief From the global descriptors of a dof, get the dof in local cell
+   * enumeration.
+   *
+   * @param mesh the mesh
+   * @param cell_id global id of the cell in cosideration (with MPI is the
+   * (global) id in local proc enumeration)
+   * @param owning_enty_id id of the geometric entity that owns the dof (e.g.
+   * the dof may belong to a vertex, an edge, a face or be internal to the cell)
+   * @param enty_dim dimension of the entity, that is this specify if the entity
+   * considered in the previous parameter is a vertex (0), and edge (2) etc.
+   * @param enty_multiplicity id within the entity, e.g. to an edge might belong
+   * more than one dof, this indicates which is the id within these
+   */
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
       const MeshType& mesh,

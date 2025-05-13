@@ -8,6 +8,10 @@
 
 Every time you install a kernel update you may need to restart your pc to use this setup.
 
+# Use the Docker from VSCode
+- To create a new terminal from VS Code use `Ctrl+Shift+P` and select `Terminal: Create New Terminal`
+- To enter the docker from a generic terminal, find the name of the container using `docker ps -a`, then use `docker exec -it <docker container name> /bin/bash` to open the container in interactive mode
+
 # Workflows
 We employ GitHub workflows to check code quality and automate tasks.
 If you are interested in testing locally a workflow before pushing it use [Act](https://nektosact.com/installation/index.html).

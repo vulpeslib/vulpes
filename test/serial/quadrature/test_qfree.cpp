@@ -100,12 +100,12 @@ TEST(QFreeTest, QFree2DSpaceQTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  geometry::Cell2D<real_t> cell;
+  geometry::Cell2D<real_t, index_t> cell;
   cell.vtxs().resize(2, 3);
   cell.vtxs() << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] =
-      integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
+      integrateMonomialsQFree2D<false>(cell, max_deg);
 
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
@@ -121,12 +121,12 @@ TEST(QFreeTest, QFree2DSpacePTest) {
   constexpr index_t max_deg = 6;
   constexpr real_t eps = 5e-16;
 
-  geometry::Cell2D<real_t> cell;
+  geometry::Cell2D<real_t, index_t> cell;
   cell.vtxs().resize(2, 3);
   cell.vtxs() << .5, -1, 1.5, 1, -1, -1;
 
   const auto [area_ints, edge_ints] =
-      integrateMonomialsQuadratureFree2D<true>(cell, max_deg);
+      integrateMonomialsQFree2D<true>(cell, max_deg);
 
   for (index_t i = 0; i < max_deg; ++i) {
     for (index_t j = 0; j < max_deg; ++j) {
@@ -145,13 +145,13 @@ TEST(QFreeTest, QFree2DNonconvexTest) {
   constexpr index_t max_deg = 1;
   constexpr real_t eps = 3e-16;
 
-  geometry::Cell2D<real_t> cell;
+  geometry::Cell2D<real_t, index_t> cell;
   cell.vtxs().resize(2, 8);
   // a "C" like shape translated by [10, 10]
   cell.vtxs() << 10, 12, 12, 11, 11, 12, 12, 10, 10, 10, 11, 11, 12, 12, 13, 13;
 
   const auto [area_ints, edge_ints] =
-      integrateMonomialsQuadratureFree2D<false>(cell, max_deg);
+      integrateMonomialsQFree2D<false>(cell, max_deg);
   EXPECT_NEAR(area_ints(0, 0), 5, eps);
   EXPECT_NEAR(area_ints(1, 0), 54.5, eps);
   EXPECT_NEAR(area_ints(0, 1), 57.5, eps);
@@ -205,7 +205,7 @@ struct OperatorQuadratureFree3D {
       VolumeIntegral3D<PPoly, real_t, index_t>,
       LowerIntegral3D<PPoly, real_t, index_t>>
   operator()(const geometry::Cell3D<real_t, index_t>& elem, index_t deg) const {
-    return integrateMonomialsQuadratureFree3D<PPoly, Pruning, real_t, index_t>(
+    return integrateMonomialsQFree3D<PPoly, Pruning, real_t, index_t>(
         elem, deg);
   }
 };
@@ -222,19 +222,6 @@ using QuadratureFree3DInstances = ::testing::Types<
     OperatorQuadratureFree3D<true, false>,
     OperatorQuadratureFree3D<true, true>>;
 TYPED_TEST_SUITE(QFreeTestOptioned3D, QuadratureFree3DInstances);
-
-template <typename T>
-std::ostream& operator<<(std::ostream& os, const std::vector<T>& vec) {
-  os << "[";
-  for (size_t i = 0; i < vec.size(); ++i) {
-    os << vec[i];
-    if (i != vec.size() - 1) {
-      os << ", ";
-    }
-  }
-  os << "]";
-  return os;
-}
 
 TYPED_TEST(QFreeTestOptioned3D, QFree3DCube) {
   constexpr index_t max_deg = 4;

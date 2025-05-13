@@ -23,9 +23,11 @@
 #include <gtest/gtest.h>
 
 #include <iostream>
+#include <string>
 
-// #include "vulpes/assemble/integrator_qfree.hpp"
-#include "vulpes/assemble/integrator_gauss.hpp"
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -38,89 +40,294 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 
-// test for several fe spaces on one element mesh of
-// triangles and squares (2d and 3d)
-// if triangulation and quadrature is fine we suppose we
-// should be fine also for polyhedral elements (at the start)
-TEST(AssembleTest, Test2D_DG) {
+namespace internal {
+// in Matlab monomials are ordered in tensor order
+// instead we order them by exponent sum
+// here we compute the permutation matrix of this correspondence
+Eigen::PermutationMatrix<-1, -1> computePermutationMatrix(int32_t order) {
+  const auto ndof_loc = (order + 1) * (order + 2) / 2;
+  std::size_t idx = 0;
+  Eigen::VectorXi p(ndof_loc);
+  for (int i = 0; i < order + 1; ++i) {
+    for (int j = 0; j < order + 1; ++j) {
+      if (i + j > order) {
+        continue;
+      }
+      p(idx++) = monomial::getLinearIndex<2, int32_t>({i, j});
+    }
+  }
+  Eigen::PermutationMatrix<-1, -1> P;
+  P.indices() = p;
+  return P;
+}
+
+Eigen::MatrixXd applyMatPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::MatrixXd> Aloc(data, ndof_loc, ndof_loc);
+  return P.transpose() * Aloc * P;
+}
+
+Eigen::VectorXd applyVecPermutation(
+    const double* data, const Eigen::PermutationMatrix<-1, -1>& P) {
+  const auto ndof_loc = P.size();
+  Eigen::Map<const Eigen::VectorXd> Aloc(data, ndof_loc);
+  return P.transpose() * Aloc;
+}
+
+void compare(
+    const Eigen::MatrixXd& A,
+    const Eigen::MatrixXd& B,
+    const Eigen::PermutationMatrix<-1, -1>& P,
+    double toll) {
+  const auto errMat = P.transpose() * A * P - B;
+  const auto err = errMat.cwiseAbs().maxCoeff();
+  EXPECT_NEAR(err, 0.0, toll);
+}
+}  // namespace internal
+
+TEST(AssembleTest, Test2D_DG_Local) {
   using real_t = double;
-  using index_t = int64_t;
+  using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
+  const int32_t order = 2;
   //
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      "/workspaces/vulpes/wip/Mesh_P_20.vtk");
+  const std::string file = __FILE__;
+  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::cout << "path" << path << std::endl;
+  //
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> gamma(10.0);
-  auto gradugradv = fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_IA = fe::inner(fe::n(u), fe::grad(u)) * v;
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); });
+  auto n = fe::normal(fe_space);
+  auto stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
-  auto wf_IAn = fe::inner(fe::n(u), fe::grad(u)) * fe::neigh(v);
+  auto wf_IAn = fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = gamma * u * fe::neigh(v);
-
-  std::cout << "Defined weak form" << std::endl;
-  fe::FeValues<Dim> fe_values;
-
-  std::cout << "Defined fe values" << std::endl;
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
 
   dofs::DofHandler dof_handler(mesh);
-  // dof_handler.distributeDofs(fe_space);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
-  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, dof_handler, std::tuple(&gradugradv),
-      std::tuple(&wf_SA, &wf_IA, &wf_IAn, &wf_SAn));
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, cell_manager, std::tuple(&stiff, &mass, &wf_F),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-  // ////////////////////////////////////////////////////////////////////////////
-  // ////////////////////////////////////////////////////////////////////////////
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager, std::tuple(&stiff, &mass),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
+  const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
+  const auto Mloc = io::readCSVToEigenMatrix(path + "Mprj_loc.txt");
+  const auto rhsloc = io::readCSVToEigenMatrix(path + "F_loc.txt");
+  const auto IAloc = io::readCSVToEigenMatrix(path + "IA_loc_self.txt");
+  const auto SAloc = io::readCSVToEigenMatrix(path + "SA_loc_self.txt");
+  const auto rhslocF = io::readCSVToEigenMatrix(path + "F_loc_bnd.txt");
+
+  const auto ndof_loc = (order + 1) * (order + 2) / 2;
+  // recover the Matlab permutation
+  const auto P = internal::computePermutationMatrix(order);
+
+  std::cout << std::setprecision(17) << std::scientific;
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
+    int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
+    // ////////////////////////////////////////////////////////////
+    // Volume integrals
+    // ////////////////////////////////////////////////////////////
+    const auto& I = int_simplexify.getIntegrals();
+    const auto& Iqfree = int_qfree.getIntegrals();
 
-    // output
-    std::cout << "cell" << cell_id << std::endl;
-    std::cout << integrator_simplexify.getIntegrals() << std::endl;
-    std::cout << "------------" << std::endl;
+    Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Aqfree(
+        &Iqfree(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Aref(
+        &Aloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
+    EXPECT_NEAR((A - Aqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+    internal::compare(A, Aref, P, 1e-13);
+
+    Eigen::Map<const Eigen::MatrixXd> M(&I(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Mqfree(
+        &Iqfree(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> Mref(
+        &Mloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
+    EXPECT_NEAR((M - Mqfree).cwiseAbs().maxCoeff(), 0.0, 1e-15);
+    internal::compare(M, Mref, P, 1e-15);
+
+    const auto& rhs = int_simplexify.getRhsIntegrals();
+    const auto errrhs = (P.transpose() * rhs.col(0)) - rhsloc.col(cell_id);
+    EXPECT_NEAR(errrhs.cwiseAbs().maxCoeff(), 0.0, 3e-16);
+
+    // ////////////////////////////////////////////////////////////
+    // Face integrals
+    // ////////////////////////////////////////////////////////////
+
+    const auto& IF = int_simplexify.getFaceIntegrals();
+    const auto& IFqfree = int_qfree.getFaceIntegrals();
+    Eigen::Map<const Eigen::MatrixXd> IA(&IF(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> IAqfree(
+        &IFqfree(0, 0, 0), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> IAref(
+        &IAloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
+    EXPECT_NEAR((IA - IAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+    internal::compare(IA, IAref, P, 1e-13);
+
+    Eigen::Map<const Eigen::MatrixXd> SA(&IF(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> SAqfree(
+        &IFqfree(0, 0, 1), ndof_loc, ndof_loc);
+    Eigen::Map<const Eigen::MatrixXd> SAref(
+        &SAloc(0, cell_id * ndof_loc), ndof_loc, ndof_loc);
+    EXPECT_NEAR((SA - SAqfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+    internal::compare(SA, SAref, P, 1e-13);
+
+    const auto& rhsF = int_simplexify.getRhsFaceIntegrals();
+    const auto errrhsF = (P.transpose() * rhsF.col(0)) - rhslocF.col(cell_id);
+    EXPECT_NEAR(errrhsF.cwiseAbs().maxCoeff(), 0.0, 4e-14);
+
+    // ////////////////////////////////////////////////////////////
+    // Face integrals neighbor
+    // ////////////////////////////////////////////////////////////
+
+    const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
+    const auto& IFn_qfree = int_qfree.getFaceIntegralsNeigh();
+    const auto cell_id_str = std::to_string(cell_id);
+    const auto IAnloc =
+        io::readCSVToEigenMatrix(path + "IAn_loc_" + cell_id_str + ".txt");
+    const auto SAnloc =
+        io::readCSVToEigenMatrix(path + "SAn_loc_" + cell_id_str + ".txt");
+    for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
+      Eigen::Map<const Eigen::MatrixXd> IAn(
+          &IFn(0, 0, 2, ni), ndof_loc, ndof_loc);
+      Eigen::Map<const Eigen::MatrixXd> IAn_qfree(
+          &IFn_qfree(0, 0, 2, ni), ndof_loc, ndof_loc);
+      Eigen::Map<const Eigen::MatrixXd> IAnref(
+          &IAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
+      EXPECT_NEAR((IAn - IAn_qfree).cwiseAbs().maxCoeff(), 0.0, 2e-14);
+      internal::compare(IAn, IAnref, P, 1e-13);
+      //
+      Eigen::Map<const Eigen::MatrixXd> SAn(
+          &IFn(0, 0, 3, ni), ndof_loc, ndof_loc);
+      Eigen::Map<const Eigen::MatrixXd> SAn_qfree(
+          &IFn_qfree(0, 0, 3, ni), ndof_loc, ndof_loc);
+      Eigen::Map<const Eigen::MatrixXd> SAnref(
+          &SAnloc(0, ni * ndof_loc), ndof_loc, ndof_loc);
+      EXPECT_NEAR((SAn - SAn_qfree).cwiseAbs().maxCoeff(), 0.0, 1e-14);
+      internal::compare(SAn, SAnref, P, 1e-13);
+    }
   }
 }
 
-// qfree, simplexify, smart(gaussian if possible)
-// different shapes
-
-TEST(AssembleTest, Test2D_CGP) {
+TEST(AssembleTest, Test2D_DG_Global) {
   using real_t = double;
-  using index_t = std::size_t;
+  using index_t = int32_t;
   constexpr std::size_t Dim = 2;
-  constexpr std::size_t order = 1;
   //
-  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
-      {0, 0.}, {2., 3}, {10, 15}, true);
+  const std::string file = __FILE__;
+  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::cout << "path" << path << std::endl;
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
-  fe::FeSpaceLagrangeCP<Dim> fe_space(order);
-  // fe::TrialFunction u(fe_space);
-  // fe::TestFunction v(fe_space);
-  // auto expr = fe::inner(fe::grad(u), fe::grad(v));
+  const index_t order = 2;
+  const auto P = internal::computePermutationMatrix(order);
+
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) { return 10.0 * (pt[0] * pt[1]); }, order);
+  auto n = fe::normal(fe_space);
+  auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
+  auto wf_SA = gamma * u * v;
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = force * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  // assemble::WeakFormIntegratorGauss integrator(mesh, dof_handler, expr);
+  assemble::CellManager cell_manager(mesh, fe_space);
 
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, cell_manager, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA));
+
+  const auto ndof = dof_handler.ndofs();
+  Eigen::MatrixXd A = Eigen::MatrixXd::Zero(ndof, ndof);
+  Eigen::VectorXd rhs = Eigen::VectorXd::Zero(ndof);
+  const Eigen::Index ndof_loc = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    // integrator.integrate(cell_id);
-    // get integral and put it in matrix
+    int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
+    const auto ii = Eigen::Map<const Eigen::VectorXi>{
+        dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
+    const auto& I = int_qfree.getIntegrals();
+    A(ii, ii) += internal::applyMatPermutation(&I(0, 0, 0), P);
+    const auto& IF = int_qfree.getFaceIntegrals();
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P);
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P).transpose();
+    A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 1), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsIntegrals()(0, 0), P);
+    rhs(ii) += internal::applyVecPermutation(
+        &int_simplexify.getRhsFaceIntegrals()(0, 0), P);
+
+    const auto& IFn = int_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = Eigen::Map<const Eigen::VectorXi>{
+          dof_handler.getCellToDof()[neigh_cell_id].data(), ndof_loc};
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 0, ni), P);
+      A(iin, ii) +=
+          internal::applyMatPermutation(&IFn(0, 0, 0, ni), P).transpose();
+      A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 1, ni), P);
+    }
   }
 
-  // put dirichlet bc
+  {
+    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
+    const double errA = (A - Aglob_ref).cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errA, 0.0, 1e-11);
+  }
 
-  // solve system
-
-  // check error
+  {
+    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
+    const double errF = (rhs - Fglob_ref).cwiseAbs().maxCoeff();
+    EXPECT_NEAR(errF, 0.0, 1e-11);
+  }
 }
 
 }  // namespace vulpes

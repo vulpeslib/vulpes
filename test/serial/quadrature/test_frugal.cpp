@@ -79,22 +79,19 @@ TEST(QuadratureTest, FrugalQpts) {
   }
 
   datastructure::CrsMapUncompressed<index_t> ico_faces = {
-      {0, 4, 1},  {0, 9, 4},  {9, 5, 4},  {4, 5, 8},  {4, 8, 1},
-      {8, 10, 1}, {8, 3, 10}, {5, 3, 8},  {5, 2, 3},  {2, 7, 3},
-      {7, 10, 3}, {7, 6, 10}, {7, 11, 6}, {11, 0, 6}, {0, 1, 6},
-      {6, 1, 10}, {9, 0, 11}, {9, 11, 2}, {9, 2, 5},  {7, 2, 11}};
+      {0, 1, 4},  {0, 4, 9},  {9, 4, 5},  {4, 8, 5},  {4, 1, 8},
+      {8, 1, 10}, {8, 10, 3}, {5, 8, 3},  {5, 3, 2},  {2, 3, 7},
+      {7, 3, 10}, {7, 10, 6}, {7, 6, 11}, {11, 6, 0}, {0, 6, 1},
+      {6, 10, 1}, {9, 11, 0}, {9, 2, 11}, {9, 5, 2},  {7, 11, 2}};
   geometry::Cell3D<float_t, index_t> cell(ico_faces, ico_vtxs);
   geometry::CartesianMapping<float_t, Dim> map(cell.bbox());
 
   const auto [vints_real, fints_real] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
-
-  for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
-    map.transformInv_({&cell.vtxs()(0, i), Dim});
-  }
+      integrateMonomialsQFree3D<true, false>(cell, Deg);
+  map.transformInv_(cell.vtxs());
 
   const auto [vints_ref, fints_ref] =
-      integrateMonomialsQuadratureFree3D<true, false>(cell, Deg);
+      integrateMonomialsQFree3D<true, false>(cell, Deg);
   datastructure::SimplexDataView<Dim, true, float_t, index_t> vints_view(
       vints_ref.begin(), vints_ref.dim());
   auto qrule = computeFrugalQuadrature<float_t, index_t, Dim>(vints_view);
@@ -115,6 +112,11 @@ TEST(QuadratureTest, FrugalQpts) {
     }
     EXPECT_NEAR(vints_real(ijk[0], ijk[1], ijk[2]), integral, 1e-12);
   }
+  // the edge
+  const double a = 2 * PHI1;
+  // icosahedron volume
+  EXPECT_NEAR(
+      vints_real(0, 0, 0), 5 * (3 + std::sqrt(5)) * a * a * a / 12, 1e-12);
 }
 
 }  // namespace qfree

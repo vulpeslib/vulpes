@@ -31,8 +31,8 @@ template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<
     AreaIntegral2D<PPoly, FloatType, IndexType>,
     EdgeIntegral2D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree2D(
-    const geometry::Cell2D<FloatType>& cell, IndexType deg) {
+integrateMonomialsQFree2D(
+    const geometry::Cell2D<FloatType, IndexType>& cell, IndexType deg) {
   constexpr FloatType Dim = 2.0;
   using AreaIntegral = AreaIntegral2D<PPoly, FloatType, IndexType>;
   using EdgeIntegral = EdgeIntegral2D<PPoly, FloatType, IndexType>;
@@ -101,7 +101,7 @@ template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
 std::pair<
     VolumeIntegral3D<PPoly, FloatType, IndexType>,
     LowerIntegral3D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree3D(
+integrateMonomialsQFree3D(
     const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg) {
   const IndexType n_edges = elem.edges().size();
   const IndexType n_faces = elem.nfaces();
@@ -114,6 +114,8 @@ integrateMonomialsQuadratureFree3D(
 
   std::vector<FloatType> ds_face(n_faces);
   std::vector<Point<FloatType, 3>> norm_faces(n_faces);
+
+  // compute the unit outer normal and the signed face distance
   for (IndexType fi = 0; fi < n_faces; ++fi) {
     const auto p1 = elem.vtxs().col(elem.faces()[fi][0]);
     const auto p2 = elem.vtxs().col(elem.faces()[fi][1]);
@@ -122,11 +124,10 @@ integrateMonomialsQuadratureFree3D(
     const Point<FloatType, 3> v1 = p2 - p1;
     const Point<FloatType, 3> v2 = p3 - p1;
 
-    Point<FloatType, 3> normal_vector = v1.cross(v2);
-    normal_vector /= normal_vector.norm();
+    norm_faces[fi] = v1.cross(v2);
+    norm_faces[fi] /= norm_faces[fi].norm();
 
-    ds_face[fi] = normal_vector.dot(p1);
-    norm_faces[fi] = normal_vector;
+    ds_face[fi] = norm_faces[fi].dot(p1);
   }
 
   // length of the edge (distance between two points)
@@ -391,37 +392,37 @@ integrateMonomialsQuadratureFree3D(
 template std::pair<
     AreaIntegral2D<true, double, int32_t>,
     EdgeIntegral2D<true, double, int32_t>>
-integrateMonomialsQuadratureFree2D<true, double, int32_t>(
-    const geometry::Cell2D<double>& cell, int32_t deg);
+integrateMonomialsQFree2D<true, double, int32_t>(
+    const geometry::Cell2D<double, int32_t>& cell, int32_t deg);
 
 template std::pair<
     AreaIntegral2D<false, double, int32_t>,
     EdgeIntegral2D<false, double, int32_t>>
-integrateMonomialsQuadratureFree2D<false, double, int32_t>(
-    const geometry::Cell2D<double>& cell, int32_t deg);
+integrateMonomialsQFree2D<false, double, int32_t>(
+    const geometry::Cell2D<double, int32_t>& cell, int32_t deg);
 
 template std::pair<
     VolumeIntegral3D<true, double, int32_t>,
     LowerIntegral3D<true, double, int32_t>>
-integrateMonomialsQuadratureFree3D<true, true, double, int32_t>(
+integrateMonomialsQFree3D<true, true, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 template std::pair<
     VolumeIntegral3D<true, double, int32_t>,
     LowerIntegral3D<true, double, int32_t>>
-integrateMonomialsQuadratureFree3D<true, false, double, int32_t>(
+integrateMonomialsQFree3D<true, false, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 template std::pair<
     VolumeIntegral3D<false, double, int32_t>,
     LowerIntegral3D<false, double, int32_t>>
-integrateMonomialsQuadratureFree3D<false, true, double, int32_t>(
+integrateMonomialsQFree3D<false, true, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 template std::pair<
     VolumeIntegral3D<false, double, int32_t>,
     LowerIntegral3D<false, double, int32_t>>
-integrateMonomialsQuadratureFree3D<false, false, double, int32_t>(
+integrateMonomialsQFree3D<false, false, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 }  // namespace qfree

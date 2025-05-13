@@ -67,6 +67,8 @@ class Triangulation {
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
 
+  static const triangle::behavior s_triangle_default_options;
+
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of segment lists. The enumeration is always the same
@@ -79,8 +81,11 @@ class Triangulation {
    *
    * @param cell A 2D cell to be triangulated, represented by
    * `geometry::Cell2D`.
+   * @param options Triangle library options
    */
-  explicit Triangulation(const geometry::Cell2D<float_t>& cell);
+  explicit Triangulation(
+      const geometry::Cell2D<float_t>& cell,
+      triangle::behavior options = s_triangle_default_options);
   /**
    * @brief Destructor for the Triangulation class.
    *
@@ -173,12 +178,6 @@ class Triangulation {
       113, 113, 114, 114, 115, 115, 116, 116, 117, 117, 118, 118, 119, 119, 120,
       120, 121, 121, 122, 122, 123, 123, 124, 124, 125, 125, 126, 126, 127, 127,
       0};
-  /**
-   * @brief Static flag to ensure the behavior structure initialization for the
-   * Triangle library. That is the stucture that sets the options of the
-   * library.
-   */
-  static bool s_behavior_init;
 
   /**
    * @brief Unique pointer to an Eigen::Map representing the list of points in
@@ -232,6 +231,8 @@ class Tetrahedralization {
   using PointsViewType = Eigen::Map<PointsType>;
   using SimplexesViewType = Eigen::Map<SimplexesType>;
   using SubsimplexesViewType = Eigen::Map<SubsimplexesType>;
+
+  static const tetgen::tetgenbehavior s_tetgen_default_options;
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of facet and polygon lists.
@@ -246,8 +247,15 @@ class Tetrahedralization {
    *
    * @param cell A 3D cell to be tetrahedralized, represented by
    * `geometry::Cell3D`.
+   * @param reconstruct_boundary For every triangular face of each tetrahedron
+   * in the tessellation, identify the corresponding face of the cell to which
+   * it belongs.
+   * @param options Tetgen library options
    */
-  explicit Tetrahedralization(const geometry::Cell3D<float_t, index_t>& cell);
+  explicit Tetrahedralization(
+      const geometry::Cell3D<float_t, index_t>& cell,
+      bool reconstruct_boundary = false,
+      tetgen::tetgenbehavior options = s_tetgen_default_options);
 
   /**
    * @brief Gets the number of points in the tetrahedralization.
@@ -334,6 +342,12 @@ class Tetrahedralization {
    * enough.
    */
   std::vector<tetgen::tetgenio::polygon> m_polygons;
+  /**
+   * @brief Boundary markers are tags (integers) used mainly to identify which
+   * entities are associated with which boundary element of the input PLC. We
+   * use it to reconstruct to which face each triface belongs to
+   */
+  std::vector<int32_t> m_facetmarkerlist;
   /**
    * @brief Static buffer for storing the list of facets in the
    * tetrahedralization.
@@ -423,21 +437,29 @@ class Simplexify {
    *
    * @param cell A geometric cell to be simplexified, represented by
    * `geometry::Cell<Dim, float_t, index_t>`.
+   */
+  template <typename T = void, typename = std::enable_if_t<Dim == 2, T>>
+  explicit Simplexify(
+      const geometry::Cell<2, float_t, index_t>& cell, bool /*unused*/ = false)
+      : m_engine(cell) {}
+
+  /**
+   * @brief Constructs a simplexification for the given geometric cell.
+   *
+   * The appropriate simplexification engine (`Triangulation` or
+   * `Tetrahedralization`) is initialized based on the dimension of the input
+   * cell.
+   *
+   * @param cell A geometric cell to be simplexified, represented by
+   * `geometry::Cell<Dim, float_t, index_t>`.
    * @param reconstruct_boundaries Boolean indicating the necessity to find
    * which faces of the tetrahedrons belong to the boundary of the cell
    */
+  template <typename T = void, typename = std::enable_if_t<Dim == 3, T>>
   explicit Simplexify(
-      const geometry::Cell<Dim, float_t, index_t>& cell,
+      const geometry::Cell<3, float_t, index_t>& cell,
       bool reconstruct_boundaries = false)
-      : m_engine(cell) {
-    if constexpr (Dim == 3) {
-      // for each face of the cell find the triangles that define a
-      // sub-triangulation
-      if (reconstruct_boundaries) {
-        m_engine.reconstructBoundaries();
-      }
-    }
-  }
+      : m_engine(cell, reconstruct_boundaries) {}
 
   /**
    * @brief List the sub-simplexes (segments in 2D or triangles in 3D) that make
@@ -445,10 +467,12 @@ class Simplexify {
    */
   auto getSubsimplexesListFacet(index_t face_id) const {
     if constexpr (Dim == 2) {
+      // this supposes that the first points in m_out are a copy of the points
+      // in m_in
       return Eigen::Vector2i{face_id, (face_id + 1) % m_engine.cell().nfaces()};
     }
     if constexpr (Dim == 3) {
-      return getTriangleListFacet(face_id);
+      return m_engine.getTriangleListFacet(face_id);
     }
   };
 

@@ -169,6 +169,17 @@ class CrsMap {
   using ConstRowView = RowView<false>;   ///< View for constant rows.
   using MutableRowView = RowView<true>;  ///< View for mutable rows.
 
+  explicit CrsMap(const std::vector<std::vector<DataType>>& data) {
+    m_indices.reserve(data.size() + 1);
+    m_indices.push_back(0);
+    for (size_t i = 0; i < data.size(); ++i) {
+      m_indices.push_back(m_indices.back() + data[i].size());
+      for (const auto& e : data[i]) {
+        m_data.push_back(e);
+      }
+    }
+  }
+
   /**
    * @brief Construct a `CrsMap` with the provided data and index arrays.
    *
@@ -346,10 +357,11 @@ class CrsMap {
         }
       }
     } else {
+      slice_map.m_data.resize(m_data.size());
       for (std::size_t i = 0; i < subindices.size(); ++i) {
         const auto idx = subindices[i];
         for (IndexType j = 0; j < RowSize; ++j) {
-          slice_map.m_data.push_back(m_data[idx + j]);
+          slice_map.m_data[i * RowSize + j] = m_data[idx * RowSize + j];
         }
       }
     }
@@ -410,6 +422,14 @@ class CrsMap {
       row_start = row_end;
     }
     m_data.resize(curr);
+  }
+
+  void pushBack(const std::vector<DataType>& row) {
+    m_data.reserve(m_data.size() + row.size());
+    for (const auto& e : row) {
+      m_data.push_back(e);
+    }
+    m_indices.push_back(m_data.size());
   }
 
   /**
@@ -577,6 +597,27 @@ class SmallVector {
     }
   }
 
+  SmallVector(const T* begin, const T* end) {
+    if (end < begin) {
+      m_size = begin - end;
+      if (m_size <= N) {
+        std::copy(
+            std::make_reverse_iterator(begin), std::make_reverse_iterator(end),
+            std::get<StaticStorage>(m_storage).begin());
+      } else {
+        m_storage = DynamicStorage(
+            std::make_reverse_iterator(begin), std::make_reverse_iterator(end));
+      }
+    } else {
+      m_size = end - begin;
+      if (m_size <= N) {
+        std::copy(begin, end, std::get<StaticStorage>(m_storage).begin());
+      } else {
+        m_storage = DynamicStorage(begin, end);
+      }
+    }
+  }
+
   /**
    * @brief Add an element to the end of the vector.
    *
@@ -657,6 +698,7 @@ class SmallVector {
    * @return Reference to the element.
    */
   T& operator[](std::size_t index) {
+    assert(index < m_size);
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
     }
@@ -670,6 +712,7 @@ class SmallVector {
    * @return Constant reference to the element.
    */
   const T& operator[](std::size_t index) const {
+    assert(index < m_size);
     if (std::holds_alternative<StaticStorage>(m_storage)) {
       return std::get<StaticStorage>(m_storage)[index];
     }
@@ -783,6 +826,11 @@ class CrsMapUncompressed {
    */
   constexpr void push_back(SmallVector<DataType, N>&& value) {
     m_data.push_back(std::move(value));
+  }
+
+  template <class... Args>
+  constexpr void emplace_back(Args&&... args) {
+    m_data.emplace_back(std::forward<Args>(args)...);
   }
 
   /**

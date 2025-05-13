@@ -82,6 +82,7 @@ class TriMatrix {
         m_tensor_size(1ULL),
         m_tri_size(
             Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(m_tri_size * m_tensor_size, DataType(0)) {}
 
   /**
@@ -97,6 +98,7 @@ class TriMatrix {
         m_tensor_size(1ULL),
         m_tri_size(
             Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(data) {}
 
   /**
@@ -121,6 +123,7 @@ class TriMatrix {
         m_tensor_size(tensor_size),
         m_tri_size(
             Triangular ? (tri_dim + 1) * tri_dim / 2 : tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(m_tri_size * tensor_size, DataType(0)) {}
 
   /**
@@ -214,7 +217,7 @@ class TriMatrix {
   /**
    * @brief Total number of elements.
    */
-  IndexType numel() const { return m_tri_size; }
+  IndexType numel() const { return m_numel; }
 
   /**
    * @brief Begin iterator.
@@ -238,8 +241,10 @@ class TriMatrix {
   IndexType m_tri_dim;
   /// Size of the tensor dimension, if applicable.
   IndexType m_tensor_size;
-  /// Total number of elements stored in the matrix.
+  /// Total number of elements in one slice.
   IndexType m_tri_size;
+  /// Total number of elements stored in the matrix.
+  IndexType m_numel;
   /// Underlying data storage.
   StorageType m_data;
 
@@ -319,6 +324,7 @@ class TetraTensor {
         m_tri_size(
             Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
                        : tri_dim * tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -335,6 +341,7 @@ class TetraTensor {
         m_tri_size(
             Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
                        : tri_dim * tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(data) {}
 
   /**
@@ -356,6 +363,7 @@ class TetraTensor {
         m_tri_size(
             Triangular ? (tri_dim + 2) * (tri_dim + 1) * tri_dim / 6
                        : tri_dim * tri_dim * tri_dim),
+        m_numel(m_tri_size * m_tensor_size),
         m_data(m_tri_size * m_tensor_size) {}
 
   /**
@@ -430,7 +438,7 @@ class TetraTensor {
   /**
    * @brief Total number of elements.
    */
-  IndexType numel() const { return m_tri_size; }
+  IndexType numel() const { return m_numel; }
 
   /**
    * @brief Begin iterator.
@@ -454,8 +462,10 @@ class TetraTensor {
   IndexType m_tri_dim;
   /// Size of the tensor dimension.
   IndexType m_tensor_size;
-  /// Total number of elements stored.
+  /// Total number of elements in one slice.
   IndexType m_tri_size;
+  /// Total number of elements stored.
+  IndexType m_numel;
   /// Data storage.
   StorageType m_data;
 
@@ -500,7 +510,7 @@ using SimplexDataView = std::conditional_t<
     std::conditional_t<
         Dim == 3,
         TetraTensor<Simplex, false, DataType, IndexType, const DataType*>,
-        void>>;
+        const DataType*>>;
 
 }  // namespace datastructure
 }  // namespace vulpes

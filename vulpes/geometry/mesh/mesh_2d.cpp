@@ -107,40 +107,6 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
 }
 
 template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::outputVTU(
-    const std::string& filename, const VtuOptions& options) const {
-  vtkNew<vtkUnstructuredGrid> unstructured_grid;
-
-  // set vertices
-  vtkNew<vtkPoints> points;
-  for (const auto& point : this->m_vertexes) {
-    points->InsertNextPoint(point[0], point[1], 0.0);
-  }
-  unstructured_grid->SetPoints(points);
-
-  // set cells
-  vtkNew<vtkCellArray> cells;
-  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
-    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
-    vtkNew<vtkPolygon> vtk_cell;
-    vtk_cell->GetPointIds()->SetNumberOfIds(cell.size());
-    for (IndexType i = 0; i < cell.size(); ++i) {
-      vtk_cell->GetPointIds()->SetId(i, cell[i]);
-    }
-    cells->InsertNextCell(vtk_cell);
-  }
-  unstructured_grid->SetCells(VTK_POLYGON, cells);
-
-  // save
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName(filename.c_str());
-  writer->SetInputData(unstructured_grid);
-  writer->SetCompressorType(options.compressor_type);
-  writer->SetDataMode(options.data_mode);
-  writer->Write();
-}
-
-template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::
     buildFacetToCellAndCellToFacetAndFacetToVertex() {
   // the two vertices id the identify an edge

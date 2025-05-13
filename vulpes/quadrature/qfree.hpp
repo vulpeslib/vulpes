@@ -43,6 +43,24 @@
 #include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
+
+// forward declaration
+namespace geometry {
+template <typename FloatType, typename IndexType>
+class Cell2D;
+template <typename FloatType, typename IndexType>
+class Cell3D;
+template <
+    std::size_t Dim,
+    typename FloatType,
+    typename IndexType,
+    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
+using Cell = std::conditional_t<
+    Dim == 2,
+    Cell2D<FloatType, IndexType>,
+    Cell3D<FloatType, IndexType>>;
+}  // namespace geometry
+
 namespace qfree {
 
 using geometry::Point;
@@ -104,8 +122,8 @@ template <bool PPoly, typename FloatType, typename IndexType>
 std::pair<
     AreaIntegral2D<PPoly, FloatType, IndexType>,
     EdgeIntegral2D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree2D(
-    const geometry::Cell2D<FloatType>& cell, IndexType deg);
+integrateMonomialsQFree2D(
+    const geometry::Cell2D<FloatType, IndexType>& cell, IndexType deg);
 
 ///////////////////////////////////////////////////////////////////////////////
 // 3D
@@ -194,7 +212,7 @@ template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
 std::pair<
     VolumeIntegral3D<PPoly, FloatType, IndexType>,
     LowerIntegral3D<PPoly, FloatType, IndexType>>
-integrateMonomialsQuadratureFree3D(
+integrateMonomialsQFree3D(
     const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg);
 
 //////////////////////////////////////////////////////////////////////////////
@@ -202,38 +220,56 @@ integrateMonomialsQuadratureFree3D(
 extern template std::pair<
     AreaIntegral2D<true, double, int32_t>,
     EdgeIntegral2D<true, double, int32_t>>
-integrateMonomialsQuadratureFree2D<true, double, int32_t>(
-    const geometry::Cell2D<double>& cell, int32_t deg);
+integrateMonomialsQFree2D<true, double, int32_t>(
+    const geometry::Cell2D<double, int32_t>& cell, int32_t deg);
 
 extern template std::pair<
     AreaIntegral2D<false, double, int32_t>,
     EdgeIntegral2D<false, double, int32_t>>
-integrateMonomialsQuadratureFree2D<false, double, int32_t>(
-    const geometry::Cell2D<double>& cell, int32_t deg);
+integrateMonomialsQFree2D<false, double, int32_t>(
+    const geometry::Cell2D<double, int32_t>& cell, int32_t deg);
 
 extern template std::pair<
     VolumeIntegral3D<true, double, int32_t>,
     LowerIntegral3D<true, double, int32_t>>
-integrateMonomialsQuadratureFree3D<true, true, double, int32_t>(
+integrateMonomialsQFree3D<true, true, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 extern template std::pair<
     VolumeIntegral3D<true, double, int32_t>,
     LowerIntegral3D<true, double, int32_t>>
-integrateMonomialsQuadratureFree3D<true, false, double, int32_t>(
+integrateMonomialsQFree3D<true, false, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 extern template std::pair<
     VolumeIntegral3D<false, double, int32_t>,
     LowerIntegral3D<false, double, int32_t>>
-integrateMonomialsQuadratureFree3D<false, true, double, int32_t>(
+integrateMonomialsQFree3D<false, true, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
 
 extern template std::pair<
     VolumeIntegral3D<false, double, int32_t>,
     LowerIntegral3D<false, double, int32_t>>
-integrateMonomialsQuadratureFree3D<false, false, double, int32_t>(
+integrateMonomialsQFree3D<false, false, double, int32_t>(
     const geometry::Cell3D<double, int32_t>& elem, int32_t deg);
+
+template <
+    bool PPoly,
+    bool Pruning,
+    std::size_t Dim,
+    typename FloatType,
+    typename IndexType>
+auto integrateMonomialsQFree(
+    const geometry::Cell<Dim, FloatType, IndexType>& elem, IndexType deg) {
+  if constexpr (Dim == 2) {
+    return integrateMonomialsQFree2D<PPoly, FloatType, IndexType>(elem, deg);
+  } else if constexpr (Dim == 3) {
+    return integrateMonomialsQFree3D<PPoly, Pruning, FloatType, IndexType>(
+        elem, deg);
+  } else {
+    static_assert(Dim * 0 && "NotImplementedError");
+  }
+}
 
 }  // namespace qfree
 }  // namespace vulpes

@@ -101,9 +101,6 @@ class Mesh2D : public MeshBase<
            static_cast<const BaseType&>(rhs);
   }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
-
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();

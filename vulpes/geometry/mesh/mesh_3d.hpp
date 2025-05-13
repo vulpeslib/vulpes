@@ -27,6 +27,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -52,6 +53,7 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
+#include "vulpes/geometry/mesh/mesh_2d.hpp"
 #include "vulpes/geometry/mesh/mesh_base.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -80,6 +82,11 @@ class Mesh3D : public MeshBase<
   using typename BaseType::EdgeVtxs;
 
   Mesh3D() = default;
+
+  static Mesh3D extrude(
+      const Mesh2D<FloatType, IndexType>& mesh_2d,
+      const Eigen::Vector<FloatType, 2> z_range,
+      IndexType n_elems);
 
   explicit Mesh3D(
       const std::vector<SelfPoint>& vertexes,
@@ -117,9 +124,6 @@ class Mesh3D : public MeshBase<
   EdgeToCellMap& getEdgeToCellMap() { return m_edge_to_cell; }
   const EdgeToCellMap& getEdgeToCellMap() const { return m_edge_to_cell; }
 
-  void outputVTU(
-      const std::string& filename, const VtuOptions& options = {}) const;
-
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();
@@ -149,7 +153,7 @@ class Mesh3D : public MeshBase<
     }
   }
 
-  Mesh3D agglomerate(const std::vector<IndexType>& old_to_new_cell) {
+  Mesh3D agglomerate(const std::vector<IndexType>& old_to_new_cell) const {
     auto agg_mesh = this->agglomerateBase(old_to_new_cell);
     PROFILE(agg_mesh.buildEdgeMaps());
     return agg_mesh;
@@ -176,7 +180,7 @@ extern template class Mesh3D<double, uint64_t>;
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool /*check_vtxs_unique = true*/);
+    const std::string& filename, bool /*check_vtxs_unique*/ = false);
 
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> rect_cuboid(

@@ -40,10 +40,12 @@ class FeSpaceModalQ : public FeSpaceBase<
                           DofPolicy,
                           FeSpaceModalQ<Dim, DofPolicy>> {
  public:
+  inline static constexpr bool needBasisScaling() { return Dim == 3; }
+
   using Polynomial =
-      polynomial::SparsePolynomial<Dim, std::size_t, internal::real_t, false>;
+      polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
   using PolynomialFast =
-      polynomial::SparsePolynomial<Dim, std::size_t, double, false>;
+      polynomial::SparsePolynomial<Dim, uint8_t, double, false>;
   explicit FeSpaceModalQ(std::size_t order)
       : FeSpaceBase<
             Dim,
@@ -82,7 +84,11 @@ class FeSpaceModalQ : public FeSpaceBase<
       // add the cartesian product of elements indicated by
       // the cartesian index `cart_idx`
       m_polys.emplace_back(comps_1d);
-      m_polys.back() *= internal::real_t(::sqrt(normalization));
+      if (Dim == 2) {
+        // we match Lymph implementation but unit norm is not really needed
+        // since it does not hold on the polygon but only on the bbox
+        m_polys.back() *= internal::real_t(::sqrt(normalization));
+      }
     }
 
     for (const auto& p : m_polys) {
@@ -95,12 +101,16 @@ class FeSpaceModalQ : public FeSpaceBase<
     return FeType::Poly;
   };
 
-  // is defined on something that has [0, 1]^n bbox?
-  static constexpr bool needTrasformation() { return true; };
+  template <typename CellType>
+  inline static constexpr auto getMapping(const CellType& cell) {
+    return geometry::CartesianMapping<double, Dim>{cell.bbox()};
+  };
 
-  // transform a point in [0, 1]^n to the needed space
-  inline static constexpr const auto& getMapping() {  //
-    return s_mapping;
+  inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
+    return geometry::CellInitFaces | geometry::CellInitBBox |
+           geometry::CellInitNormals | geometry::CellInitMeasure |
+           geometry::CellInitFaceDiameter | geometry::CellInitFaceKb |
+           geometry::CellInitDiameter;
   };
 
   const auto& getBasis() const { return m_polys; }
@@ -109,14 +119,10 @@ class FeSpaceModalQ : public FeSpaceBase<
  protected:
   std::vector<Polynomial> m_polys;
   std::vector<PolynomialFast> m_polys_fast;
-  inline static const Point<internal::real_t, Dim> s_one =
-      Point<internal::real_t, Dim>::Ones(Dim);
-  inline static const geometry::CartesianMapping<internal::real_t, Dim>
-      s_mapping{2.0 * s_one, -s_one};
 };
 
 template <std::size_t Dim>
-using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDQ<Dim>>;
+using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>>;
 
 }  // namespace fe
 }  // namespace vulpes

@@ -242,5 +242,20 @@ TEST(MonomialTest, EnumerationMatchesDatastructure3D) {
     EXPECT_EQ(i, datastruct(cart_idx[0], cart_idx[1], cart_idx[2]));
   }
 }
+
+TEST(MonomialTest, LinearIndex2D) {
+  constexpr std::size_t idx_max = 1000;
+  for (std::size_t i = 0; i < idx_max; ++i) {
+    EXPECT_EQ(i, getLinearIndex(getMonomial2D<std::size_t>(i)));
+  }
+}
+
+TEST(MonomialTest, LinearIndex3D) {
+  constexpr std::size_t idx_max = 1000;
+  for (std::size_t i = 0; i < idx_max; ++i) {
+    EXPECT_EQ(i, getLinearIndex(getMonomial3D<std::size_t>(i)));
+  }
+}
+
 }  // namespace monomial
 }  // namespace vulpes

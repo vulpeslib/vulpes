@@ -20,12 +20,12 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <gtest/gtest.h>
+#include <torch/torch.h>
 
-#include "vulpes/utils/mpi_wrappers.hpp"
+#include <iostream>
 
-int main(int argc, char** argv) {
-  ::testing::InitGoogleTest(&argc, argv);
-  vulpes::mpi::MpiHandle::init(argc, argv);
-  return RUN_ALL_TESTS();
+int main() {
+  torch::Tensor tensor = torch::rand({2, 3});
+  std::cout << tensor << std::endl;
+  return 0;
 }

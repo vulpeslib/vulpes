@@ -18,7 +18,7 @@
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-cmake_minimum_required(VERSION 3.28 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.26 FATAL_ERROR)
 
 # load library version
 file(READ "VERSION.vulpes" PROJECT_VERSION)
@@ -35,6 +35,7 @@ project(
 
 # Specify the directory where CMake should look for custom modules
 set(CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake" ${CMAKE_MODULE_PATH})
+include(LibTorch)
 
 # Set standards and flags
 set(CMAKE_CXX_STANDARD 23)
@@ -52,11 +53,33 @@ message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 find_package(GMP REQUIRED)
 # Find the MPI library
 find_package(MPI REQUIRED)
-# Find ParMETIS
-find_package(ParMETIS)
-if(NOT ${ParMETIS_FOUND})
-  message(FATAL_ERROR "ParMETIS_FOUND is ${ParMETIS_FOUND}")
+# Find ParMETIS giving higher priority to installation in local path because on
+# cluster we prefer the manual installation
+find_path(
+  ParMETIS_INCLUDE_DIRS parmetis.h
+  HINTS $ENV{HOME}/local /usr/include /usr/local/include ${CMAKE_PREFIX_PATH}
+  PATH_SUFFIXES include parmetis
+  NO_DEFAULT_PATH)
+
+find_library(
+  ParMETIS_LIBRARIES parmetis
+  HINTS $ENV{HOME}/local /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}
+  PATH_SUFFIXES lib
+  NO_DEFAULT_PATH)
+
+if(NOT ParMETIS_INCLUDE_DIRS)
+  message(
+    FATAL_ERROR
+      "ParMETIS include directory not found. Please set ParMETIS_INCLUDE_DIRS.")
 endif()
+
+if(NOT ParMETIS_LIBRARIES)
+  message(
+    FATAL_ERROR "ParMETIS library not found. Please set ParMETIS_LIBRARIES.")
+endif()
+
+message("-- Found ParMETIS: ${ParMETIS_INCLUDE_DIRS}:${ParMETIS_LIBRARIES}.")
+
 # Find PETSc
 find_package(PETSc)
 if(NOT ${PETSC_FOUND})
@@ -104,13 +127,14 @@ add_subdirectory(thirdparty/eigen)
 
 # find VTK
 find_package(
-  VTK REQUIRED
+  VTK REQUIRED HINTS $ENV{HOME}/vtk/build
   COMPONENTS CommonCore
              CommonDataModel
              CommonExecutionModel
              CommonMath
              CommonMisc
              CommonTransforms
+             FiltersCore
              IOCore
              IOGeometry
              IOLegacy
@@ -126,7 +150,16 @@ find_package(
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Boost 1.83.0)
+find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost)
+
+# Find torch
+download_and_find_libtorch()
+message(STATUS "Torch include dirs: ${TORCH_INCLUDE_DIRS}")
+message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
+
+# Find nlohmann json
+set(NLOHMANN_JSON_INCLUDE_DIRS
+    ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/json/single_include)
 
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
@@ -140,7 +173,8 @@ target_include_directories(
          ${TETGEN_INCLUDE_DIRS}
          ${PETSC_INCLUDES}
          ${ParMETIS_INCLUDE_DIRS}
-         ${Boost_INCLUDE_DIRS})
+         ${Boost_INCLUDE_DIRS}
+         ${NLOHMANN_JSON_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
                       ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
@@ -151,14 +185,18 @@ add_compile_options(-Wall -Wextra -Wpedantic)
 # check options
 if(DEFINED Coverage AND Coverage)
   message("-- Adding coverage flags")
-  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fprofile-arcs
-                                                       -ftest-coverage)
-  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -lgcov --coverage)
+  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC -fprofile-arcs
+                                                      -ftest-coverage)
+  target_link_options(${CMAKE_PROJECT_NAME} PUBLIC -lgcov --coverage)
 endif()
 if(DEFINED Asan AND Asan)
   message("-- Adding Asan memory check")
-  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
-  target_link_options(${CMAKE_PROJECT_NAME} PRIVATE -fsanitize=address)
+  target_compile_options(${CMAKE_PROJECT_NAME} PUBLIC -fsanitize=address)
+  target_link_options(${CMAKE_PROJECT_NAME} PUBLIC -fsanitize=address)
+endif()
+if(DEFINED NDebug AND NDebug)
+  message("-- Adding NDEBUG macro variable")
+  add_compile_options(-DNDEBUG)
 endif()
 if(DEFINED Native AND Native)
   message("-- Adding aggressive optimization")
@@ -180,96 +218,105 @@ add_subdirectory(thirdparty/googletest)
 enable_testing()
 include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 
-# discover serial tests
-set(CMAKE_TESTS_TARGET vulpes_tests)
-file(GLOB_RECURSE VULPES_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/serial/*.cpp")
-add_executable(${CMAKE_TESTS_TARGET} ${VULPES_TEST_SOURCES})
-if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-  target_compile_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
-  target_link_options(${CMAKE_TESTS_TARGET} PRIVATE -fsanitize=address -g)
-endif()
-target_include_directories(
-  ${CMAKE_TESTS_TARGET}
-  PUBLIC ${CMAKE_SOURCE_DIR} ${GMP_INCLUDE_DIRS} ${VTK_INCLUDE_DIRS}
-         ${PETSC_INCLUDES} ${ParMETIS_INCLUDE_DIRS} ${Boost_INCLUDE_DIRS})
-target_link_libraries(
-  ${CMAKE_TESTS_TARGET}
-  gtest
-  gtest_main
-  ${CMAKE_PROJECT_NAME}
-  Eigen3::Eigen
-  ${GMP_LIBRARIES}
-  ${VTK_LIBRARIES}
-  ${PETSC_LIBRARIES}
-  ${ParMETIS_LIBRARIES}
-  -lboost_serialization)
-include(GoogleTest)
-gtest_discover_tests(${CMAKE_TESTS_TARGET})
-
-# discover parallel tests
-set(CMAKE_TESTS_TARGET_MPI vulpes_mpi_tests)
-file(GLOB_RECURSE VULPES_TEST_SOURCES_MPI
-     "${CMAKE_SOURCE_DIR}/test/parallel/*.cpp")
-add_executable(${CMAKE_TESTS_TARGET_MPI} ${VULPES_TEST_SOURCES_MPI})
-
-target_include_directories(
-  ${CMAKE_TESTS_TARGET_MPI}
-  PUBLIC ${CMAKE_SOURCE_DIR}
-         ${GMP_INCLUDE_DIRS}
-         ${VTK_INCLUDE_DIRS}
-         ${GTEST_INCLUDE_DIRS}
-         ${PETSC_INCLUDES}
-         ${ParMETIS_INCLUDE_DIRS}
-         ${Boost_INCLUDE_DIRS})
-target_link_libraries(
-  ${CMAKE_TESTS_TARGET_MPI}
-  ${GTEST_LIBRARIES}
-  gtest
-  gtest_main
-  ${CMAKE_PROJECT_NAME}
-  Eigen3::Eigen
-  ${GMP_LIBRARIES}
-  ${VTK_LIBRARIES}
-  MPI::MPI_CXX
-  ${ParMETIS_LIBRARIES}
-  ${PETSC_LIBRARIES}
-  -lboost_serialization)
-
-if(MPI_COMPILE_FLAGS)
-  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
-                        PROPERTIES COMPILE_FLAGS "${MPI_COMPILE_FLAGS}")
-endif()
-if(MPI_LINK_FLAGS)
-  set_target_properties(${CMAKE_TESTS_TARGET_MPI}
-                        PROPERTIES LINK_FLAGS "${MPI_LINK_FLAGS}")
-endif()
-
-# add examples
-set(EXAMPLES_SOURCE_DIR "examples")
-file(GLOB EXAMPLES_SOURCE "${EXAMPLES_SOURCE_DIR}/*.cpp")
-foreach(EXAMPLE_SOURCE_FILE ${EXAMPLES_SOURCE})
-  get_filename_component(EXE_NAME ${EXAMPLE_SOURCE_FILE} NAME_WE)
-  add_executable(${EXE_NAME} ${EXAMPLE_SOURCE_FILE})
+# Helper function for test configuration
+function(configure_test_target TARGET_NAME SOURCE_FILES)
+  add_executable(${TARGET_NAME} ${SOURCE_FILES})
   target_include_directories(
-    ${EXE_NAME}
+    ${TARGET_NAME}
     PUBLIC ${CMAKE_SOURCE_DIR}
            ${GMP_INCLUDE_DIRS}
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
            ${ParMETIS_INCLUDE_DIRS}
-           ${Boost_INCLUDE_DIRS})
+           ${Boost_INCLUDE_DIRS}
+           ${NLOHMANN_JSON_INCLUDE_DIRS})
   target_link_libraries(
-    ${EXE_NAME}
-    ${GTEST_LIBRARIES}
-    gtest
-    gtest_main
-    ${CMAKE_PROJECT_NAME}
-    Eigen3::Eigen
-    ${GMP_LIBRARIES}
-    ${VTK_LIBRARIES}
-    MPI::MPI_CXX
-    ${ParMETIS_LIBRARIES}
-    ${PETSC_LIBRARIES}
-    -lboost_serialization)
+    ${TARGET_NAME}
+    PRIVATE gtest
+            gtest_main
+            ${PROJECT_NAME}
+            Eigen3::Eigen
+            ${GMP_LIBRARIES}
+            ${VTK_LIBRARIES}
+            MPI::MPI_CXX
+            ${ParMETIS_LIBRARIES}
+            ${PETSC_LIBRARIES}
+            -lboost_serialization)
+endfunction()
+
+# Serial tests
+file(GLOB_RECURSE SERIAL_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/serial/*.cpp")
+# Create a dedicated test binary directory
+set(TEST_BINARY_DIR "${CMAKE_BINARY_DIR}/tests")
+file(MAKE_DIRECTORY ${TEST_BINARY_DIR})
+foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
+  get_filename_component(TEST_NAME ${TEST_SOURCE} NAME_WE)
+  configure_test_target(${TEST_NAME} ${TEST_SOURCE})
+  # Set output directory for all test executables
+  set_target_properties(
+    ${TEST_NAME}
+    PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${TEST_BINARY_DIR}"
+               RUNTIME_OUTPUT_DIRECTORY_DEBUG "${TEST_BINARY_DIR}"
+               RUNTIME_OUTPUT_DIRECTORY_RELEASE "${TEST_BINARY_DIR}")
+  add_test(NAME ${TEST_NAME}
+           COMMAND ${TEST_NAME} --gtest_output=xml:${TEST_NAME}_results.xml)
+endforeach()
+
+# Parallel tests
+file(GLOB_RECURSE SERIAL_TEST_SOURCES "${CMAKE_SOURCE_DIR}/test/parallel/*.cpp")
+# Create a dedicated test binary directory
+set(MPI_TEST_BINARY_DIR "${CMAKE_BINARY_DIR}/mpi_tests")
+file(MAKE_DIRECTORY ${MPI_TEST_BINARY_DIR})
+foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
+  get_filename_component(TEST_NAME ${TEST_SOURCE} NAME_WE)
+  set(TEST_NAME "mpi_${TEST_NAME}")
+  configure_test_target(${TEST_NAME} ${TEST_SOURCE})
+  if(MPI_COMPILE_FLAGS)
+    set_target_properties(${TEST_NAME} PROPERTIES COMPILE_FLAGS
+                                                  "${MPI_COMPILE_FLAGS}")
+  endif()
+  if(MPI_LINK_FLAGS)
+    set_target_properties(${TEST_NAME} PROPERTIES LINK_FLAGS
+                                                  "${MPI_LINK_FLAGS}")
+  endif()
+  # Set output directory for all test executables
+  set_target_properties(
+    ${TEST_NAME}
+    PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MPI_TEST_BINARY_DIR}"
+               RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
+               RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
+endforeach()
+
+# Helper function for example configuration
+function(configure_example_target TARGET_NAME SOURCE_FILES)
+  add_executable(${TARGET_NAME} ${SOURCE_FILES})
+  target_include_directories(
+    ${TARGET_NAME}
+    PUBLIC ${CMAKE_SOURCE_DIR}
+           ${GMP_INCLUDE_DIRS}
+           ${VTK_INCLUDE_DIRS}
+           ${GTEST_INCLUDE_DIRS}
+           ${PETSC_INCLUDES}
+           ${ParMETIS_INCLUDE_DIRS}
+           ${Boost_INCLUDE_DIRS}
+           ${NLOHMANN_JSON_INCLUDE_DIRS})
+  target_link_libraries(
+    ${TARGET_NAME}
+    PRIVATE ${PROJECT_NAME}
+            Eigen3::Eigen
+            ${GMP_LIBRARIES}
+            ${VTK_LIBRARIES}
+            MPI::MPI_CXX
+            ${ParMETIS_LIBRARIES}
+            ${PETSC_LIBRARIES}
+            ${TORCH_LIBRARIES}
+            -lboost_serialization)
+endfunction()
+
+# Examples
+file(GLOB EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
+foreach(EXAMPLE_SOURCE ${EXAMPLE_SOURCES})
+  get_filename_component(EXAMPLE_NAME ${EXAMPLE_SOURCE} NAME_WE)
+  configure_example_target(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})
 endforeach()

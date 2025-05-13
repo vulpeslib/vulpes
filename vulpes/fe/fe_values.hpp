@@ -51,7 +51,8 @@ enum UpdateFlags : uint32_t {
   UpdateQuadraturePts = (1ULL << 5ULL),
   UpdateNormals = (1ULL << 6ULL),
   UpdateId = (1ULL << 7ULL),
-  UpdateNeighborValues = (1ULL << 8ULL),
+  UpdateNeighborCell = (1ULL << 8ULL),
+  UpdateNeighborValues = (1ULL << 9ULL),
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
@@ -76,6 +77,7 @@ template <std::size_t Dim>
 class FeValues {
  public:
   using real_t = double;
+  using index_t = int32_t;
   using PhysicalQPts = Eigen::Matrix<real_t, Dim, -1>;
   using FeValuesScalar = Eigen::Matrix<real_t, -1, -1>;
   using FeValuesGrad = Eigen::Matrix<Eigen::Vector<real_t, Dim>, -1, -1>;
@@ -83,12 +85,27 @@ class FeValues {
 
   constexpr const auto& getShapeEval() const { return m_scalar_shapes; }
   constexpr const auto& getGradEval() const { return m_grads_shapes; }
+  constexpr const auto& weights() const { return m_quadrature_weights; }
+  constexpr auto& weights() { return m_quadrature_weights; }
+  constexpr const auto& qpts() const { return m_physical_qpts; }
+  constexpr auto& qpts() { return m_physical_qpts; }
+  constexpr const auto& weightsRef() const { return m_quadrature_weights_ref; }
+  constexpr auto& weightsRef() { return m_quadrature_weights_ref; }
+  constexpr const auto& qptsRef() const { return m_physical_qpts_ref; }
+  constexpr auto& qptsRef() { return m_physical_qpts_ref; }
+
   constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
   }
   void setFaceNormal(const Eigen::Vector<real_t, Dim>& normal) {
     m_face_normal = normal;
   }
+  constexpr bool hasFaceNeigh() const { return m_face_has_neigh; }
+  void setHasFaceNeigh(bool has_neigh) { m_face_has_neigh = has_neigh; }
+  index_t getCellId() const { return m_cell_id; }
+  void setCellId(index_t cell_id) { m_cell_id = cell_id; }
+  index_t getFaceId() const { return m_face_id; }
+  void setFaceId(index_t face_id) { m_face_id = face_id; }
 
   template <typename FloatType, typename Polynomial>
   void evalOnReferenceFrame(
@@ -103,6 +120,7 @@ class FeValues {
       m_scalar_shapes.resize(basis_size, nodes_size);
       m_grads_shapes.resize(basis_size, nodes_size);
       m_physical_qpts_ref.resize(Dim, nodes_size);
+      m_physical_qpts.resize(Dim, nodes_size);
       m_quadrature_weights_ref.resize(nodes_size);
       m_quadrature_weights.resize(nodes_size);
     }
@@ -152,9 +170,11 @@ class FeValues {
     if (flags & UpdateValues) {
       m_scalar_shapes = m_scalar_shapes_ref;
     }
-  }
 
-  const auto& weights() const { return m_quadrature_weights; }
+    if (flags & UpdateQuadraturePts) {
+      mapping.transform(m_physical_qpts_ref, m_physical_qpts);
+    }
+  }
 
   void createNeighValues() {
     m_fe_values_neigh = std::make_unique<FeValues<Dim>>();
@@ -168,6 +188,9 @@ class FeValues {
   PhysicalQPts m_physical_qpts;
   QuadtratureWeigths m_quadrature_weights;
   Eigen::Vector<real_t, Dim> m_face_normal;
+  bool m_face_has_neigh;
+  index_t m_cell_id;
+  index_t m_face_id;
   //
   FeValuesScalar m_scalar_shapes_ref;
   FeValuesGrad m_grads_shapes_ref;

@@ -30,6 +30,7 @@
 
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/kmeans.hpp"
+#include "vulpes/geometry/mapping.hpp"
 #include "vulpes/polynomials/ndpolynomial.hpp"
 #include "vulpes/quadrature/gauss.hpp"
 
@@ -184,6 +185,11 @@ class FeSpaceLagrangeP : public FeSpaceBase<
   const auto& getBasis() const { return m_polys; }
   inline static constexpr FeType elemType() {  //
     return FeType::Simplex;
+  };
+
+  template <typename CellType>
+  inline static constexpr auto getMapping(const CellType& cell) {
+    return 0;
   };
 
  protected:

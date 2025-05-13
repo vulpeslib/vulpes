@@ -20,9 +20,9 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <gtest/gtest.h>
-#include <petsc.h>
+#ifndef VULPES_UTILS_MACROS_HPP_
+#define VULPES_UTILS_MACROS_HPP_
 
-TEST(Petsc, Test) {
-  PetscPrintf(PETSC_COMM_WORLD, "Hello World\n");
-}
+#define VULPES_ALWAYS_INLINE __attribute__((always_inline))
+
+#endif  // VULPES_UTILS_MACROS_HPP_

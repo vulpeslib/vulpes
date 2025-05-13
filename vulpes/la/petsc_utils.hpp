@@ -20,37 +20,34 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_
-#define VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_
+#ifndef VULPES_LA_PETSC_UTILS_HPP_
+#define VULPES_LA_PETSC_UTILS_HPP_
 
-#include "vulpes/fe/fe_space.hpp"
+#include <petscsys.h>
+
+#include <string>
+
+#include "vulpes/utils/mpi_wrappers.hpp"
+
+#define PetscCallAbortWorld(...)                   \
+  do {                                             \
+    PetscCallAbort(PETSC_COMM_WORLD, __VA_ARGS__); \
+  } while (0)
 
 namespace vulpes {
-namespace fe {
+namespace la {
 
-template <std::size_t Dim, typename DofPolicy>
-class FeSpaceScaledMonomials : public FeSpaceBase<
-                                   Dim,
-                                   internal::real_t,
-                                   DofPolicy,
-                                   FeSpaceScaledMonomials<Dim, DofPolicy>> {
- public:
-  explicit FeSpaceScaledMonomials(std::size_t order)
-      : FeSpaceBase<
-            Dim,
-            internal::real_t,
-            DofPolicy,
-            FeSpaceScaledMonomials<Dim, DofPolicy>>(order) {}
+/**
+ * Set an option in the global PETSc database. This function just wraps
+ * PetscOptionsSetValue and checks the error return value.
+ */
+inline void setPETScOptionValue(
+    const std::string& name, const std::string& value) {
+  PetscCallAbortWorld(
+      PetscOptionsSetValue(nullptr, name.c_str(), value.c_str()));
+}
 
-  inline static constexpr FeType elemType() {  //
-    return FeType::Poly;
-  };
-};
-
-template <std::size_t Dim>
-using FeSpaceScaledMonomialsVEM =
-    FeSpaceScaledMonomials<Dim, DofPolicyFeSpaceVEM<Dim>>;
-}  // namespace fe
+}  // namespace la
 }  // namespace vulpes
 
-#endif  // VULPES_FE_FE_SPACES_FE_SCALED_MONOMIALS_HPP_
+#endif  // VULPES_LA_PETSC_UTILS_HPP_

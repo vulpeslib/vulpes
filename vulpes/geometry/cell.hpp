@@ -23,108 +23,162 @@
 #ifndef VULPES_GEOMETRY_CELL_HPP_
 #define VULPES_GEOMETRY_CELL_HPP_
 
+#include <algorithm>
 #include <set>
-#include <unordered_map>
+#include <utility>
 #include <vector>
+
+#include <boost/unordered/unordered_flat_map.hpp>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/traits.hpp"
+#include "vulpes/quadrature/qfree.hpp"
 
 namespace vulpes {
+
+// forward declaration
+namespace geometry {
+template <typename FloatType, typename IndexType>
+class Cell2D;
+template <typename FloatType, typename IndexType>
+class Cell3D;
+}  // namespace geometry
+
+// forward declaration
+namespace qfree {
+template <bool PPoly, typename FloatType, typename IndexType>
+using AreaIntegral2D =
+    datastructure::TriMatrix<PPoly, false, FloatType, IndexType>;
+template <bool PPoly, typename FloatType, typename IndexType>
+using EdgeIntegral2D =
+    datastructure::TriMatrix<PPoly, true, FloatType, IndexType>;
+template <bool PPoly, typename FloatType, typename IndexType>
+std::pair<
+    AreaIntegral2D<PPoly, FloatType, IndexType>,
+    EdgeIntegral2D<PPoly, FloatType, IndexType>>
+integrateMonomialsQFree2D(
+    const geometry::Cell2D<FloatType, IndexType>& cell, IndexType deg);
+template <bool PPoly, typename FloatType, typename IndexType>
+using VolumeIntegral3D =
+    datastructure::TetraTensor<PPoly, false, FloatType, IndexType>;
+template <bool PPoly, typename FloatType, typename IndexType>
+using LowerIntegral3D =
+    datastructure::TetraTensor<PPoly, true, FloatType, IndexType>;
+template <bool PPoly, bool Pruning, typename FloatType, typename IndexType>
+std::pair<
+    VolumeIntegral3D<PPoly, FloatType, IndexType>,
+    LowerIntegral3D<PPoly, FloatType, IndexType>>
+integrateMonomialsQFree3D(
+    const geometry::Cell3D<FloatType, IndexType>& elem, IndexType deg);
+}  // namespace qfree
+
 namespace geometry {
 
-template <typename FloatType>
+enum CellInitOptions : uint32_t {
+  CellInitVtxOnly = 0ULL,
+  CellInitNormals = (1ULL << 0ULL),
+  CellInitLocalMaps = (1ULL << 1ULL),
+  CellInitInverseMaps = (1ULL << 2ULL),
+  CellInitEdgeToCompute = (1ULL << 3ULL),
+  CellInitFaces = (1ULL << 4ULL),
+  CellInitBBox = (1ULL << 5ULL),
+  CellInitDiameter = (1ULL << 6ULL),
+  CellInitMeasure = (1ULL << 7ULL),
+  CellInitBarycenter = (1ULL << 8ULL),
+  CellInitFaceDiameter = (1ULL << 9ULL),
+  CellInitFaceKb = (1ULL << 10ULL),
+  CellInitAll = 0xFFFFFFFFUL,
+};
+
+using CellInitOptionsType = std::underlying_type_t<CellInitOptions>;
+
+template <typename FloatType, typename IndexType = int32_t>
 class Cell2D {
  public:
   Cell2D() = default;
-  template <typename IndexType>
   Cell2D(
       const Mesh2D<FloatType, IndexType>& mesh,
       IndexType cell_id,
-      bool compute_normals = false) {
-    const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
-    m_vtxs.resize(2, cell_to_vtxs.size());
-    for (int64_t loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
-      m_vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
-    }
-    computeBbox();
-    if (compute_normals) {
-      computeNormals();
-    }
+      CellInitOptionsType cell_init_options = CellInitVtxOnly);
+
+  void computeBbox() {
+    m_bbox.col(0) = m_vtxs.rowwise().minCoeff();
+    m_bbox.col(1) = m_vtxs.rowwise().maxCoeff();
   }
-  void computeBbox();
+
   void computeNormals();
+  void computeCellDiameter();
+  void computeFaceDiameter();
+  void computeFaceKb();
+
+  void computeMeasure(bool compute_barycenter);
 
   const auto& vtxs() const { return m_vtxs; }
   auto& vtxs() { return m_vtxs; }
   const auto& bbox() const { return m_bbox; }
   const auto& normals() const { return m_normals; }
-  int64_t nfaces() const { return m_vtxs.cols(); }
+  Eigen::Index nfaces() const { return m_vtxs.cols(); }
+  Eigen::Index nedges() const { return m_vtxs.cols(); }
+  const auto& barycenter() const { return m_barycenter; }
+  auto diameter() const { return m_diameter; }
+  auto measure() const { return m_measure; }
+  const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceKb() const { return m_face_kb; }
 
  protected:
+  void init(CellInitOptionsType cell_init_options);
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_vtxs;
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_normals;
   Eigen::Matrix<FloatType, 2, 2> m_bbox;
+  FloatType m_diameter = 0.0;
+  FloatType m_measure = 0.0;
+  Eigen::Vector<FloatType, -1> m_face_measures;
+  Eigen::Vector<FloatType, 2> m_barycenter;
+
+  Eigen::Vector<FloatType, -1> m_face_diameter;
+  Eigen::Vector<FloatType, -1> m_face_kb;
 };
 
 template <typename FloatType, typename IndexType>
 class Cell3D {
  public:
+  Cell3D() = default;
+
   Cell3D(
       const datastructure::CrsMapUncompressed<IndexType>& faces,
       const std::vector<Point<FloatType, 3>>& coords,
-      bool compute_normals = false,
-      bool build_local_maps = true,
-      bool build_inverse_maps = true,
-      bool find_edges_to_compute = true);
+      CellInitOptionsType cell_init_options = CellInitAll);
 
   Cell3D(
       const Mesh3D<FloatType, IndexType>& mesh,
       IndexType cell_id,
-      bool compute_normals = false,
-      bool build_local_maps = true,
-      bool build_inverse_maps = true,
-      bool find_edges_to_compute = true) {
-    // copy coordinates
-    std::unordered_map<IndexType, IndexType> vtx_global_to_local;
-    std::size_t nvtxs = 0;
-    m_vtxs.resize(3, mesh.getCellToVtxMap()[cell_id].size());
-    for (const auto vtx_id : mesh.getCellToVtxMap()[cell_id]) {
-      vtx_global_to_local[vtx_id] = nvtxs;
-      m_vtxs.col(nvtxs++) = mesh.getVertexes()[vtx_id];
-    }
-    // copy faces
-    datastructure::CrsMapUncompressed<IndexType> uncompressed_faces;
-    for (const auto face_id : mesh.getCellToFacetMap()[cell_id]) {
-      uncompressed_faces.push_back({});
-      for (const auto vtx_id : mesh.getFacetToVtxMap()[face_id]) {
-        uncompressed_faces[uncompressed_faces.size() - 1].push_back(
-            vtx_global_to_local[vtx_id]);
-      }
-    }
-    m_faces = uncompressed_faces.template compress<IndexType>();
-    //
-    init(
-        compute_normals, build_local_maps, build_inverse_maps,
-        find_edges_to_compute);
+      CellInitOptionsType cell_init_options = CellInitVtxOnly);
+
+  void computeBbox() {
+    m_bbox.col(0) = m_vtxs.rowwise().minCoeff();
+    m_bbox.col(1) = m_vtxs.rowwise().maxCoeff();
   }
 
-  void computeBbox();
-  void init(
-      bool compute_normals,
-      bool build_local_maps,
-      bool build_inverse_maps,
-      bool find_edges_to_compute);
+  void init(CellInitOptionsType cell_init_options);
+
+  void computeCellDiameter();
+
+  void computeMeasure(bool compute_barycenter);
   void computeNormals();
-  void buildEdgeToFace();
-  void buildInverseMaps();
-  void findEdgesToCompute();
+
+  void computeFaceDiameter();
+  void computeFaceKb();
 
   const auto& vtxs() const { return m_vtxs; }
   auto& vtxs() { return m_vtxs; }
   const auto& faces() const { return m_faces; }
-  int64_t nfaces() const { return m_faces.size(); }
+  Eigen::Index nfaces() const { return m_faces.size(); }
+  Eigen::Index nedges() const {
+    assert(m_local_map_built);
+    return m_edges.size();
+  }
+  const auto& normals() const { return m_normals; }
   const auto& edges() const {
     assert(m_local_map_built);
     return m_edges;
@@ -146,8 +200,17 @@ class Cell3D {
     return m_vtx_to_faces;
   }
   const auto& bbox() const { return m_bbox; }
+  const auto& barycenter() const { return m_barycenter; }
+  auto diameter() const { return m_diameter; }
+  auto measure() const { return m_measure; }
+  const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceKb() const { return m_face_kb; }
 
  protected:
+  void buildEdgeToFace();
+  void buildInverseMaps();
+  void findEdgesToCompute();
+
   bool m_local_map_built = false;
   bool m_inverse_map_built = false;
   bool m_edges_to_compute_built = false;
@@ -167,12 +230,21 @@ class Cell3D {
   std::vector<std::array<IndexType, 2>> m_edges_to_faces;
   // origin of the coordinates system for each face as the index of a vertex
   std::vector<IndexType> m_face_xF_idx;
-  // list of indices of the edges that necessitates the integrals to be computed
+  // list of indices of the edges that necessitates the integrals to be
+  // computed
   std::vector<IndexType> m_edges_to_compute;
 
   datastructure::CrsMap<IndexType, IndexType> m_vtx_to_faces;
   datastructure::CrsMap<IndexType, IndexType> m_vtx_to_edge;
   datastructure::CrsMap<IndexType, IndexType> m_face_to_edge;
+
+  FloatType m_diameter = 0.0;
+  FloatType m_measure = 0.0;
+  Eigen::Vector<FloatType, -1> m_face_measures;
+  Eigen::Vector<FloatType, 3> m_barycenter;
+
+  Eigen::Vector<FloatType, -1> m_face_diameter;
+  Eigen::Vector<FloatType, -1> m_face_kb;
 };
 
 template <
@@ -180,14 +252,19 @@ template <
     typename FloatType,
     typename IndexType,
     typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-using Cell = std::
-    conditional_t<Dim == 2, Cell2D<FloatType>, Cell3D<FloatType, IndexType>>;
+using Cell = std::conditional_t<
+    Dim == 2,
+    Cell2D<FloatType, IndexType>,
+    Cell3D<FloatType, IndexType>>;
 
-extern template class Cell2D<double>;
+extern template class Cell2D<double, int32_t>;
+// extern template class Cell2D<double, uint32_t>;
+// extern template class Cell2D<double, int64_t>;
+// extern template class Cell2D<double, uint64_t>;
 extern template class Cell3D<double, int32_t>;
-extern template class Cell3D<double, uint32_t>;
-extern template class Cell3D<double, int64_t>;
-extern template class Cell3D<double, uint64_t>;
+// extern template class Cell3D<double, uint32_t>;
+// extern template class Cell3D<double, int64_t>;
+// extern template class Cell3D<double, uint64_t>;
 
 }  // namespace geometry
 }  // namespace vulpes

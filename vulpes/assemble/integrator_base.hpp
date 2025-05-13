@@ -23,77 +23,20 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
+#include <algorithm>
 #include <tuple>
+
 #include <unsupported/Eigen/CXX11/Tensor>
 
-#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/integrator_traits.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 namespace assemble {
-
-namespace internal {
-// Primary template: Default case, assumes T is NOT a tuple
-template <typename T>
-struct is_tuple : std::false_type {};
-
-// Specialization: If T is a std::tuple with any types, it is a tuple
-template <typename... Args>
-struct is_tuple<std::tuple<Args...>> : std::true_type {};
-
-template <typename T>
-inline constexpr bool is_tuple_v = is_tuple<T>::value;
-
-//////////////////////////////////////////////////////////////////////////////
-
-// Type trait to check if a type is derived from FeExpressionBase
-template <typename T, typename = void>
-struct is_fe_expression_derived : std::false_type {};
-
-// Helper to check any dimension
-template <typename T, size_t Dim>
-struct is_fe_expression_derived_dim
-    : std::bool_constant<
-          std::is_convertible_v<T*, fe::FeExpressionBase<Dim, T>*>> {};
-
-// Specialization that checks if T derives from FeExpressionBase of any
-// supported dimension
-template <typename T>
-struct is_fe_expression_derived<T, std::void_t<>>
-    : std::bool_constant<
-          is_fe_expression_derived_dim<T, 1>::value ||
-          is_fe_expression_derived_dim<T, 2>::value ||
-          is_fe_expression_derived_dim<T, 3>::value> {};
-
-// Helper variable template
-template <typename T>
-inline constexpr bool is_fe_expression_derived_v =
-    is_fe_expression_derived<T>::value;
-
-//////////////////////////////////////////////////////////////////////////////
-
-// Check if all types inside a tuple are trivially copyable
-template <typename T, typename = void>
-struct is_tuple_of_fe_expr_pointers : std::false_type {
-};  // Default case: false
-
-// Specialization for std::tuple
-template <typename... Args>
-struct is_tuple_of_fe_expr_pointers<
-    std::tuple<Args...>,
-    std::enable_if_t<
-        (std::conjunction_v<std::is_pointer<Args>...>) &&
-        (std::conjunction_v<
-            is_fe_expression_derived<std::remove_pointer_t<Args>>...>)>>
-    : std::true_type {};
-
-template <typename T>
-inline constexpr bool is_tuple_of_fe_expr_pointers_v =
-    is_tuple_of_fe_expr_pointers<T>::value;
-
-}  // namespace internal
 
 template <
     typename MeshType,
@@ -108,10 +51,71 @@ class WeakFormIntegratorBase {
       "fe_expression_face must be a tuple of pointer to FeExpression");
 
  public:
-  static inline constexpr uint32_t s_n_expr =
+  using index_t = typename MeshType::index_t;
+  using FeType = std::remove_pointer_t<
+      std::tuple_element_t<0, FeExpressionTuple>>::FeSpaceType;
+  /// total number of expression integrated inside the cell
+  static inline constexpr index_t s_n_expr =
       std::tuple_size<FeExpressionTuple>{};
-  static inline constexpr uint32_t s_n_face_expr =
+  /// total number of expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr =
       std::tuple_size<FeExpressionFaceTuple>{};
+
+  using FeExpressionTupleBilinear =
+      decltype(internal::split_expression_tuple(FeExpressionTuple{}).first);
+  using FeExpressionTupleLinear =
+      decltype(internal::split_expression_tuple(FeExpressionTuple{}).second);
+  /// total number of bilinear expression integrated inside the cell
+  static inline constexpr index_t s_n_expr_bilinear =
+      std::tuple_size<FeExpressionTupleBilinear>{};
+  /// total number of linear expression integrated inside the cell
+  static inline constexpr index_t s_n_expr_linear =
+      std::tuple_size<FeExpressionTupleLinear>{};
+
+  using FeExpressionTupleFaceBilinear =
+      decltype(internal::split_expression_tuple(FeExpressionFaceTuple{}).first);
+  using FeExpressionTupleFaceLinear =
+      decltype(internal::split_expression_tuple(FeExpressionFaceTuple{})
+                   .second);
+  /// total number of bilinear expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr_bilinear =
+      std::tuple_size<FeExpressionTupleFaceBilinear>{};
+  /// total number of linear expression integrated on the boundary of the cell
+  static inline constexpr index_t s_n_face_expr_linear =
+      std::tuple_size<FeExpressionTupleFaceLinear>{};
+
+  static inline constexpr std::size_t dim = MeshType::self_dim;
+  using CellType = geometry::Cell<dim, double, index_t>;
+  using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
+
+  static inline constexpr uint32_t nblocks =
+      std::remove_pointer_t<
+          std::tuple_element_t<0, FeExpressionTuple>>::k_index_end -
+      std::remove_pointer_t<
+          std::tuple_element_t<0, FeExpressionTuple>>::k_index_begin;
+
+  WeakFormIntegratorBase(
+      const MeshType& mesh,
+      CellManager<MeshType, FeType>& cell_manager,
+      const FeExpressionTuple& fe_expression,
+      const FeExpressionFaceTuple& fe_expression_face)
+      : m_mesh(mesh),
+        m_cell_manager(cell_manager),
+        m_fe_expression(fe_expression),
+        m_fe_expression_face(fe_expression_face),
+        m_fe_space(std::get<0>(fe_expression)->feSpace()) {
+    const uint32_t n_dof_loc = m_fe_space.getBasis().size();
+    m_integrals.resize(
+        n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
+    m_rhs.resize(n_dof_loc, s_n_expr_linear);
+    m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr_bilinear);
+    m_face_rhs.resize(n_dof_loc, s_n_face_expr_linear);
+    computeMaxOrder();
+    computeUpdateFlags();
+  }
+  virtual ~WeakFormIntegratorBase() = default;
+
+  virtual void integrate(index_t cell_id) = 0;
 
   void computeUpdateFlags() {
     if constexpr (s_n_expr) {
@@ -130,39 +134,128 @@ class WeakFormIntegratorBase {
     }
   }
 
-  WeakFormIntegratorBase(
-      const MeshType& mesh,
-      const dofs::DofHandler<MeshType>& dof_handler,
-      const FeExpressionTuple& fe_expression,
-      const FeExpressionFaceTuple& fe_expression_face)
-      : m_mesh(mesh),
-        m_dof_handler(dof_handler),
-        m_fe_expression(fe_expression),
-        m_fe_expression_face(fe_expression_face) {
-    const uint32_t n_dof_loc =
-        std::get<0>(m_fe_expression)->feSpace().getBasis().size();
-    m_integrals.resize(n_dof_loc, n_dof_loc, s_n_expr);
-    m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr);
-    computeUpdateFlags();
+  void computeMaxOrder() {
+    m_order = 1;
+    m_order_face = 1;
+    if constexpr (s_n_expr) {
+      m_order += std::apply(
+          [](const auto&... expr) {
+            return std::max({expr->computeOrder()...});
+          },
+          m_fe_expression);
+    }
+    if constexpr (s_n_face_expr) {
+      m_order_face += std::apply(
+          [](const auto&... expr) {
+            return std::max({expr->computeOrder()...});
+          },
+          m_fe_expression_face);
+    }
   }
 
-  virtual void integrate(MeshType::index_t cell_id) = 0;
+  const CellType& getCell(index_t cell_id, bool update_mapping = false) {
+    const auto& cell = m_cell_manager.getCell(cell_id);
+    if (update_mapping) {
+      m_mapping = m_cell_manager.getMapping(cell_id).get();
+    }
+    return cell;
+  }
+
+  void preallocate(index_t cell_id) {
+    m_integrals.setZero();
+    m_rhs.setZero();
+    const uint32_t n_dof_loc = m_fe_space.getBasis().size();
+    m_need_neigh_cell = (m_update_flags_face & fe::UpdateNeighborCell) ||
+                        (m_update_flags_face & fe::UpdateNeighborValues);
+    m_need_neigh_values = m_update_flags_face & fe::UpdateNeighborValues;
+    if (m_need_neigh_cell) {
+      m_fe_values.createNeighValues();
+    }
+    m_cell_id = cell_id;
+    m_fe_values.setCellId(m_cell_id);
+    if constexpr (s_n_face_expr) {
+      m_face_integrals.setZero();
+      m_face_rhs.setZero();
+    }
+    const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
+    if (m_face_integrals_neigh.dimension(3) < n_neigh) {
+      m_face_integrals_neigh.resize(
+          n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
+    }
+    m_face_integrals_neigh.setZero();
+  }
+
+  void findCellNeigh() {
+    m_fe_values.setFaceId(m_face_id);
+    if (m_need_neigh_cell) {
+      m_cell_neigh_info = m_cell_manager.findCellNeigh(m_cell_id, m_face_id);
+      if (m_cell_neigh_info.have_neigh) {
+        auto& neigh_fe_values = m_fe_values.neighValues();
+        neigh_fe_values.setCellId(m_cell_neigh_info.neigh_cell_id);
+        neigh_fe_values.setFaceId(m_cell_neigh_info.loc_neigh_face_id);
+        getCell(m_cell_neigh_info.neigh_cell_id);
+      }
+    } else {
+      m_cell_neigh_info = decltype(m_cell_neigh_info){};
+    }
+    m_fe_values.setHasFaceNeigh(m_cell_neigh_info.have_neigh);
+  }
+
+  Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
+      const auto& expr, Eigen::Index expr_id) {
+    const bool expr_need_neigh =
+        expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+    if (expr_need_neigh && (!m_cell_neigh_info.have_neigh)) {
+      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+    }
+    // the fe expression might want to skip a face
+    // e.g. for Dirichlet boundary conditions
+    if (!expr->precompute(m_fe_values, m_cell_manager.getCells())) {
+      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+    }
+    double* data_ptr =
+        expr_need_neigh
+            ? &m_face_integrals_neigh(
+                  0, 0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
+            : &m_face_integrals(0, 0, expr_id);
+    const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
+    return Eigen::Map<Eigen::MatrixXd>{data_ptr, n_dof_loc, n_dof_loc};
+  }
 
   const auto& getIntegrals() const { return m_integrals; }
+  const auto& getRhsIntegrals() const { return m_rhs; }
   const auto& getFaceIntegrals() const { return m_face_integrals; }
+  const auto& getRhsFaceIntegrals() const { return m_face_rhs; }
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
 
  protected:
   const MeshType& m_mesh;
-  const dofs::DofHandler<MeshType>& m_dof_handler;
+  CellManager<MeshType, FeType>& m_cell_manager;
   FeExpressionTuple m_fe_expression;
   FeExpressionFaceTuple m_fe_expression_face;
+  const FeType& m_fe_space;
+  std::size_t m_order = -1;
+  std::size_t m_order_face = -1;
 
   fe::UpdateFlagsType m_update_flags = 0;
   fe::UpdateFlagsType m_update_flags_face = 0;
   Eigen::Tensor<double, 3> m_integrals;
+  Eigen::MatrixXd m_rhs;
   Eigen::Tensor<double, 3> m_face_integrals;
+  Eigen::MatrixXd m_face_rhs;
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
+
+  fe::FeValues<dim> m_fe_values;
+
+  bool m_need_neigh_cell = -1;
+  // subset of the above, if this true, than the above is true
+  bool m_need_neigh_values = -1;
+
+  using CellNeighInfo = CellManager<MeshType, FeType>::NeighInfo;
+  index_t m_cell_id = -1;
+  index_t m_face_id = -1;
+  CellNeighInfo m_cell_neigh_info;
+  const MappingType* m_mapping = nullptr;
 };
 
 }  // namespace assemble
