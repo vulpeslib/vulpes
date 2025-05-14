@@ -62,26 +62,28 @@ namespace timeintegration {
 //    - non c'e` il copyright con gli autori all'inizio del file
 //    - non ci sono i namespaces
 //    - non c'e` documentazione (ma per ora va bene cosi` si mette piu` avanti)
-// 3. perche` passate le matrici come shared pointer se si possono passare come (const) reference?
+// 3. perche` passate le matrici come shared pointer se si possono passare come
+// (const) reference?
 // 4. il time-stepper implementato cosi` ha due grossi problemi
-//    4.1 forte coupling con componenti di altre classi. idealmente il coupling tra le 
-//        componenti dovrebbe essere sempre il piu` basso possibile. In pratica, dovete
-//        cercare di usare il minor numero di altre classi possibili: un time-stepper per 
-//        funzionare dovrebbe necessitare solo di vettori e matrici, non gli dovrebbe 
-//        interessare niente dello spazione a elementi finiti o della mesh. Queste parti
-//        sono di assemblaggio e dovrebbero essere fatte da un'altra parte
-//    4.2 poca generalizzazione. l'idea del time-stepper e` generica ed e` un ottimo 
-//        punto dove usare il polymorphismo (dinamico o statico, in questo caso forse meglio 
-//        dinamico). Invece, questa classe non si presta a cambiamenti e generalizzazioni.
-//        Un'idea puo` essere
+//    4.1 forte coupling con componenti di altre classi. idealmente il coupling
+//    tra le
+//        componenti dovrebbe essere sempre il piu` basso possibile. In pratica,
+//        dovete cercare di usare il minor numero di altre classi possibili: un
+//        time-stepper per funzionare dovrebbe necessitare solo di vettori e
+//        matrici, non gli dovrebbe interessare niente dello spazione a elementi
+//        finiti o della mesh. Queste parti sono di assemblaggio e dovrebbero
+//        essere fatte da un'altra parte
+//    4.2 poca generalizzazione. l'idea del time-stepper e` generica ed e` un
+//    ottimo
+//        punto dove usare il polymorphismo (dinamico o statico, in questo caso
+//        forse meglio dinamico). Invece, questa classe non si presta a
+//        cambiamenti e generalizzazioni. Un'idea puo` essere
 //        - una classe base astratta TimeStepper
 //          che risolve il problema Mu' + Au = F
 //        - classe figlia RungeKuttaStepper (comprende il theta method)
 //          -> genera automaticamente il butcher table dato un enum
 //        - classe figlia BdfStepper
 // 5. vedi file *.cpp
-
-
 
 template <std::size_t Dim, typename real_t, typename index_t>
 class ThetaMethodSolver {
@@ -94,7 +96,6 @@ class ThetaMethodSolver {
       real_t theta,
       real_t t0,
       real_t T,
-      bool is_error,
       fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
       const geometry::Mesh2D<real_t, index_t>& mesh,
       const la::SparseMatrix& M,
@@ -107,7 +108,6 @@ class ThetaMethodSolver {
   void step();        // Advance one time step
 
   const la::Vector& getSolution() const;
-  double getIntegratedError() const;
 
  private:
   real_t m_t0;
@@ -115,7 +115,6 @@ class ThetaMethodSolver {
   real_t m_theta;
   real_t m_T;
   real_t m_time;  // Current time
-  bool m_iserror;
 
   fe::FeSpaceModalLegendreDQ<Dim>& m_fespace;
   const geometry::Mesh2D<real_t, index_t>& m_mesh;
@@ -134,13 +133,11 @@ class ThetaMethodSolver {
   la::Vector m_uold;
   la::Vector m_uh;
   la::Vector m_Fnew;
-  double m_interror;
 
   ForcingFunction m_forcingfunction;
 
   void assembleStaticSystem();
   void computeForcingTerm(la::Vector& F);
-  void computeError();
 };
 
 }  // namespace timeintegration

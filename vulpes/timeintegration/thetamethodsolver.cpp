@@ -35,7 +35,6 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
     real_t theta,
     real_t t0,
     real_t T,
-    bool is_error,
     fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
     const geometry::Mesh2D<real_t, index_t>& mesh,
     const la::SparseMatrix& M,
@@ -45,7 +44,6 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
     : m_dt(dt),
       m_theta(theta),
       m_T(T),
-      m_iserror(is_error),
       m_time(t0),  // Initialize time with t0
       m_fespace(fe_space),
       m_mesh(mesh),
@@ -59,7 +57,6 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
       m_uold(m_dofhandler),
       m_uh(m_dofhandler),
       m_Fnew(m_dofhandler),
-      m_interror(0.0),
       m_forcingfunction(std::move(forcing_function)) {
   m_dofhandler.distributeDofs(fe_space);
   assembleStaticSystem();
@@ -111,10 +108,6 @@ void ThetaMethodSolver<Dim, real_t, index_t>::step() {
   solver.setOperators(m_LHS);
   solver.solve(rhs, m_uh);
 
-  if (m_iserror) {
-    computeError();  // Use the class member t
-  }
-
   m_uold = m_uh;
 }
 
@@ -145,19 +138,8 @@ void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(
 }
 
 template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::computeError() {
-  std::cout << "[TODO] implement computeError(t = " << m_time
-            << ")\n";  // Use the class member t
-}
-
-template <std::size_t Dim, typename real_t, typename index_t>
 const la::Vector& ThetaMethodSolver<Dim, real_t, index_t>::getSolution() const {
   return m_uh;
-}
-
-template <std::size_t Dim, typename real_t, typename index_t>
-double ThetaMethodSolver<Dim, real_t, index_t>::getIntegratedError() const {
-  return m_interror;
 }
 
 // Explicit template instantiation
