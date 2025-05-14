@@ -18,8 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Authors: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>,
-//          Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include "vulpes/timeintegration/thetamethodsolver.hpp"
 
@@ -68,21 +67,15 @@ ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
 
 template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
-  m_LHS = m_Mprj;
-  MatAXPY(
-      m_LHS.getPetscMatrix(), m_dt * m_theta, m_A.getPetscMatrix(),
-      DIFFERENT_NONZERO_PATTERN);
-  MatAXPY(
-      m_LHS.getPetscMatrix(), m_dt * m_theta, m_M.getPetscMatrix(),
-      DIFFERENT_NONZERO_PATTERN);
+  m_LHS = m_Mprj;                              // Initialize LHS with Mprj
+  m_LHS.addScaledMatrix(m_A, m_dt * m_theta);  // Add dt * theta * A
+  m_LHS.addScaledMatrix(m_M, m_dt * m_theta);  // Add dt * theta * M
 
-  m_RHS = m_Mprj;
-  MatAXPY(
-      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_A.getPetscMatrix(),
-      DIFFERENT_NONZERO_PATTERN);
-  MatAXPY(
-      m_RHS.getPetscMatrix(), -m_dt * (1.0 - m_theta), m_M.getPetscMatrix(),
-      DIFFERENT_NONZERO_PATTERN);
+  m_RHS = m_Mprj;  // Initialize RHS with Mprj
+  m_RHS.addScaledMatrix(
+      m_A, -m_dt * (1.0 - m_theta));  // Add -dt * (1 - theta) * A
+  m_RHS.addScaledMatrix(
+      m_M, -m_dt * (1.0 - m_theta));  // Add -dt * (1 - theta) * M
 
   m_LHS.compress();
   m_RHS.compress();

@@ -18,8 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Authors: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>,
-//          Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_HEAT_THETAMETHODSOLVER_HPP
 #define VULPES_HEAT_THETAMETHODSOLVER_HPP

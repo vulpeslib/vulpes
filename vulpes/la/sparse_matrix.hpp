@@ -117,6 +117,9 @@ class SparseMatrix {
       SparseMatrix& C,
       PetscReal fill = PETSC_DETERMINE) const;
 
+  // Add a method to perform MatAXPY
+  void addScaledMatrix(const SparseMatrix& other, PetscScalar scale);
+
   ~SparseMatrix();
 
  protected:
