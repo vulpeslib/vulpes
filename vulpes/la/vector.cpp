@@ -106,6 +106,15 @@ void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
   PetscCallAbortWorld(VecRestoreArray(m_petsc_vector, &array));
 }
 
+std::pair<PetscInt, PetscInt> Vector::getVectorSizes() const {
+  PetscInt global_size, local_size;
+  PetscCallAbortWorld(
+      VecGetSize(m_petsc_vector, &global_size));  // Get global size
+  PetscCallAbortWorld(
+      VecGetLocalSize(m_petsc_vector, &local_size));  // Get local size
+  return {local_size, global_size};                   // Return as a pair
+}
+
 Eigen::VectorXd Vector::toEigen() const {
   PetscInt size;
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));

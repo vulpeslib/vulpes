@@ -48,6 +48,12 @@ class Vector {
     init(dof_handler);
   }
 
+  Vector(const std::pair<PetscInt, PetscInt>& sizes) {
+    createVector();                             // Create the PETSc vector
+    setVectorSizes(sizes.first, sizes.second);  // Set local and global sizes
+    setupVector();                              // Finalize setup
+  }
+
   template <typename DofHandler>
   void init(const DofHandler& dof_handler) {
     createVector();
@@ -79,6 +85,8 @@ class Vector {
   PetscScalar getValue(PetscInt idx) const;
 
   void getLocalValues(std::vector<PetscScalar>& values) const;
+
+  std::pair<PetscInt, PetscInt> getVectorSizes() const;
 
   Eigen::VectorXd toEigen() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
