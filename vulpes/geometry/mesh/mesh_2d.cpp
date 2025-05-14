@@ -65,8 +65,14 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
     boost::unordered_flat_map<IndexType, std::array<IndexType, IndexType>>
         edges_as_vtx_pairs;
     for (const auto fid : this->m_cell_to_facet[cid]) {
-      edges_as_vtx_pairs[this->m_facet_to_vtx[fid][0]] = {
-          this->m_facet_to_vtx[fid][1], fid};
+      // check the edge orientation
+      if (this->m_facet_to_cell[fid][0] == cid) {
+        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][0]] = {
+            this->m_facet_to_vtx[fid][1], fid};
+      } else {
+        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][1]] = {
+            this->m_facet_to_vtx[fid][0], fid};
+      }
     }
 
     auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
@@ -83,8 +89,14 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
   for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
     std::vector<std::array<IndexType, 3>> edges_as_vtx_pairs;
     for (const auto fid : this->m_cell_to_facet[cid]) {
-      edges_as_vtx_pairs.push_back(
-          {this->m_facet_to_vtx[fid][0], this->m_facet_to_vtx[fid][1], fid});
+      // check the edge orientation
+      if (this->m_facet_to_cell[fid][0] == cid) {
+        edges_as_vtx_pairs.push_back(
+            {this->m_facet_to_vtx[fid][0], this->m_facet_to_vtx[fid][1], fid});
+      } else {
+        edges_as_vtx_pairs.push_back(
+            {this->m_facet_to_vtx[fid][1], this->m_facet_to_vtx[fid][0], fid});
+      }
     }
 
     auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
@@ -133,7 +145,7 @@ void Mesh2D<FloatType, IndexType>::
       EdgeToCellVal edge_to_cell_val = {
           static_cast<IndexType>(-1), static_cast<IndexType>(-1),
           static_cast<IndexType>(-1)};
-      std::size_t wrong_orientation = !(edge_left < edge_right);
+      const std::size_t wrong_orientation = !(edge_left < edge_right);
       EdgeToCellKey edge_to_cell_key =
           wrong_orientation ? EdgeToCellKey{edge_right, edge_left}
                             : EdgeToCellKey{edge_left, edge_right};

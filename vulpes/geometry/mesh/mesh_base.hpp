@@ -195,7 +195,11 @@ class MeshBase {
       const auto& new_to_old_cell,
       const auto& old_to_new_vtx,
       Derived& agg_mesh) const;
-  Derived agglomerateBase(const std::vector<index_t>& old_to_new_cell) const;
+  Derived agglomerateBase(
+      const std::vector<index_t>& old_to_new_cell,
+      bool check_connected = true) const;
+  void agglomerateCheckConnected(
+      const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell) const;
 
   // necessitates m_cell_to_vtx
   void buildVtxToCell();
@@ -260,11 +264,11 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
     for (const auto old_cid : new_to_old_cell[new_cid]) {
       for (const auto old_fid : m_cell_to_facet[old_cid]) {
-#ifdef AGG_BOOST_TABLE
-        facet_table[old_fid] += 1;
-#else
+        // we only care if the count is only exactly 1
+        // it can be only 0 [face does not belong to cell]
+        //                1 [face is on boundary]
+        //                2 [face is internal]
         facet_table[old_fid] = !facet_table[old_fid];
-#endif
       }
       for (auto it = facet_table.begin(); it != facet_table.end(); ++it) {
 #ifdef AGG_BOOST_TABLE
@@ -362,19 +366,74 @@ template <
     IndexType OuterDim,
     IndexType SelfDim,
     typename Derived>
+void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
+    agglomerateCheckConnected(
+        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
+        const {
+  // safety check: check each new cell is made by connected components
+  std::vector<IndexType> glob_to_loc(numCells());
+  for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
+    std::vector<IndexType> old_cids(
+        new_to_old_cell[new_cid].begin(), new_to_old_cell[new_cid].end());
+    if (old_cids.size() <= 1) {
+      continue;
+    }
+    std::sort(old_cids.begin(), old_cids.end());
+    // dfs to check it's connected
+    std::vector<bool> visited(old_cids.size(), false);
+    std::vector<IndexType> to_visit = {old_cids[0]};
+    for (std::size_t i = 0; i < old_cids.size(); ++i) {
+      glob_to_loc[old_cids[i]] = i;
+    }
+    while (!to_visit.empty()) {
+      const auto curr = to_visit.back();
+      visited[glob_to_loc[curr]] = true;
+      to_visit.pop_back();
+      for (const auto neigh : m_dual_graph[curr]) {
+        if (!visited[glob_to_loc[neigh]]) {
+          const auto it =
+              std::lower_bound(old_cids.begin(), old_cids.end(), neigh);
+          if ((it != old_cids.end()) && (*it == neigh)) {
+            to_visit.push_back(neigh);
+          }
+        }
+      }
+    }
+    // check all are visited
+    for (std::size_t i = 0; i < visited.size(); ++i) {
+      assert(visited[i]);
+      if (!visited[i]) {
+        std::cout << "ERROR: in new cell " + std::to_string(new_cid) +
+                         " the old cell " + std::to_string(old_cids[0]) +
+                         " is not connected to the old cell " +
+                         std::to_string(old_cids[i])
+                  << std::endl;
+        std::exit(-1);
+      }
+    }
+  }
+}
+
+template <
+    typename FloatType,
+    typename IndexType,
+    IndexType OuterDim,
+    IndexType SelfDim,
+    typename Derived>
 Derived
 MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
-    const std::vector<IndexType>& old_to_new_cell) const {
+    const std::vector<IndexType>& old_to_new_cell, bool check_connected) const {
   Derived agg_mesh;
   // invert old to new cell
   Profiler::start("invertCellAgglomeration");
   const auto new_to_old_cell = invertCellAgglomeration(old_to_new_cell);
   Profiler::stop("invertCellAgglomeration");
 
-#ifndef NDEBUG
-// safety check
-// TODO: check components are connected
-#endif
+  if (check_connected) {
+    Profiler::start("agglomerateCheckConnected");
+    agglomerateCheckConnected(new_to_old_cell);
+    Profiler::stop("agglomerateCheckConnected");
+  }
 
   // cell to faces and facet to facet (old/new)
   Profiler::start("buildNewToOldFacetAgglomeration");
@@ -392,6 +451,10 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   Profiler::start("buildCellToVtxAgglomeration");
   buildCellToVtxAgglomeration(new_to_old_cell, old_to_new_vtx, agg_mesh);
   Profiler::stop("buildCellToVtxAgglomeration");
+
+  Profiler::start("buildDualGraph");
+  agg_mesh.buildDualGraph();
+  Profiler::stop("buildDualGraph");
   return agg_mesh;
 }
 
