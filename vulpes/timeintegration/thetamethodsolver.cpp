@@ -29,41 +29,35 @@
 namespace vulpes {
 namespace timeintegration {
 
-template <std::size_t Dim, typename real_t, typename index_t>
-ThetaMethodSolver<Dim, real_t, index_t>::ThetaMethodSolver(
+template <typename real_t>
+ThetaMethodSolver<real_t>::ThetaMethodSolver(
     real_t dt,
     real_t theta,
     real_t t0,
     real_t T,
-    fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
-    const geometry::Mesh2D<real_t, index_t>& mesh,
     const la::SparseMatrix& M,
     const la::SparseMatrix& A,
     const la::SparseMatrix& Mprj,
-    ForcingFunction forcing_function)
+    const la::Vector& u0,
+    const la::Vector& F)
     : m_dt(dt),
       m_theta(theta),
       m_T(T),
       m_time(t0),  // Initialize time with t0
-      m_fespace(fe_space),
-      m_mesh(mesh),
-      m_dofhandler(mesh),
-      m_cellmanager(mesh, fe_space),
       m_M(M),
       m_A(A),
       m_Mprj(Mprj),
-      m_LHS(m_dofhandler),
-      m_RHS(m_dofhandler),
-      m_uold(m_dofhandler),
-      m_uh(m_dofhandler),
-      m_Fnew(m_dofhandler),
-      m_forcingfunction(std::move(forcing_function)) {
-  m_dofhandler.distributeDofs(fe_space);
+      m_uh(u0),
+      m_uold(u0),
+      m_Fold(F),
+      m_Fnew(F),
+      m_LHS(Mprj.getMatrixSizes()),
+      m_RHS(Mprj.getMatrixSizes()) {
   assembleStaticSystem();
 }
 
-template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
+template <typename real_t>
+void ThetaMethodSolver<real_t>::assembleStaticSystem() {
   m_LHS = m_Mprj;                              // Initialize LHS with Mprj
   m_LHS.addScaledMatrix(m_A, m_dt * m_theta);  // Add dt * theta * A
   m_LHS.addScaledMatrix(m_M, m_dt * m_theta);  // Add dt * theta * M
@@ -78,40 +72,34 @@ void ThetaMethodSolver<Dim, real_t, index_t>::assembleStaticSystem() {
   m_RHS.compress();
 }
 
-template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::setInitialCondition(
-    const la::Vector& u0) {
-  m_uold = u0;
-}
-
-template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::initialize() {
-  computeForcingTerm(m_Fnew);  // Use the class member t
-}
-
-template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::step() {
+template <typename real_t>
+void ThetaMethodSolver<real_t>::step() {
   std::cout << " - Time: " << m_time << std::endl;
 
   // Increment time by dt
   m_time += m_dt;
 
-  la::Vector F_old = m_Fnew;
-  computeForcingTerm(m_Fnew);  // Use the class member t
+  // computeForcingTerm(m_Fnew);  // Use the class member t
 
-  la::Vector rhs(m_dofhandler);
+  la::Vector rhs(m_Fnew.getVectorSizes());
   m_RHS.vmult(m_uold, rhs);
   rhs.add(m_dt * m_theta, m_Fnew);
-  rhs.add(m_dt * (1.0 - m_theta), F_old);
+  rhs.add(m_dt * (1.0 - m_theta), m_Fold);
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(m_LHS);
   solver.solve(rhs, m_uh);
 
   m_uold = m_uh;
+  m_Fold = m_Fnew;
 }
 
-template <std::size_t Dim, typename real_t, typename index_t>
+template <typename real_t>
+void ThetaMethodSolver<real_t>::setForcing(const la::Vector& F) {
+  m_Fnew = F;
+}
+
+/*template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(
     la::Vector& F) {
   F.zero();
@@ -135,15 +123,15 @@ void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(
   }
 
   F.compress();
-}
+}*/
 
-template <std::size_t Dim, typename real_t, typename index_t>
-const la::Vector& ThetaMethodSolver<Dim, real_t, index_t>::getSolution() const {
+template <typename real_t>
+const la::Vector& ThetaMethodSolver<real_t>::getSolution() const {
   return m_uh;
 }
 
 // Explicit template instantiation
-template class ThetaMethodSolver<2, double, int32_t>;
+template class ThetaMethodSolver<double>;
 
 }  // namespace timeintegration
 }  // namespace vulpes

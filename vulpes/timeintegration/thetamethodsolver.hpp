@@ -85,27 +85,24 @@ namespace timeintegration {
 //        - classe figlia BdfStepper
 // 5. vedi file *.cpp
 
-template <std::size_t Dim, typename real_t, typename index_t>
+template <typename real_t>
 class ThetaMethodSolver {
  public:
-  using ForcingFunction =
-      std::function<fe::FeExpressionFunctionWrapper<Dim>(real_t)>;
-
   ThetaMethodSolver(
       real_t dt,
       real_t theta,
       real_t t0,
       real_t T,
-      fe::FeSpaceModalLegendreDQ<Dim>& fe_space,
-      const geometry::Mesh2D<real_t, index_t>& mesh,
       const la::SparseMatrix& M,
       const la::SparseMatrix& A,
       const la::SparseMatrix& Mprj,
-      ForcingFunction forcing_function);
+      const la::Vector& u0,
+      const la::Vector& F);
 
-  void setInitialCondition(const la::Vector& u0);
+  // void setInitialCondition(const la::Vector& u0);
   void initialize();  // Forcing at t=0
   void step();        // Advance one time step
+  void setForcing(const la::Vector& F);
 
   const la::Vector& getSolution() const;
 
@@ -116,14 +113,6 @@ class ThetaMethodSolver {
   real_t m_T;
   real_t m_time;  // Current time
 
-  fe::FeSpaceModalLegendreDQ<Dim>& m_fespace;
-  const geometry::Mesh2D<real_t, index_t>& m_mesh;
-  dofs::DofHandler<geometry::Mesh2D<real_t, index_t>> m_dofhandler;
-  assemble::CellManager<
-      geometry::Mesh2D<real_t, index_t>,
-      fe::FeSpaceModalLegendreDQ<Dim>>
-      m_cellmanager;
-
   const la::SparseMatrix& m_M;
   const la::SparseMatrix& m_A;
   const la::SparseMatrix& m_Mprj;
@@ -132,12 +121,13 @@ class ThetaMethodSolver {
   la::SparseMatrix m_RHS;
   la::Vector m_uold;
   la::Vector m_uh;
+  la::Vector m_Fold;
   la::Vector m_Fnew;
 
-  ForcingFunction m_forcingfunction;
+  // ForcingFunction m_forcingfunction;
 
   void assembleStaticSystem();
-  void computeForcingTerm(la::Vector& F);
+  // void computeForcingTerm(la::Vector& F);
 };
 
 }  // namespace timeintegration
