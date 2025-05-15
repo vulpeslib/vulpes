@@ -52,7 +52,8 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
       m_Fold(F),
       m_Fnew(F),
       m_LHS(Mprj.getMatrixSizes()),
-      m_RHS(Mprj.getMatrixSizes()) {
+      m_RHS(Mprj.getMatrixSizes()),
+      m_solver() {
   assembleStaticSystem();
 }
 
@@ -86,9 +87,9 @@ void ThetaMethodSolver<real_t>::step() {
   rhs.add(m_dt * m_theta, m_Fnew);
   rhs.add(m_dt * (1.0 - m_theta), m_Fold);
 
-  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver.setOperators(m_LHS);
-  solver.solve(rhs, m_uh);
+  // Solve the linear system
+  m_solver.setOperators(m_LHS);
+  m_solver.solve(rhs, m_uh);
 
   m_uold = m_uh;
   m_Fold = m_Fnew;
@@ -99,6 +100,12 @@ void ThetaMethodSolver<real_t>::setForcing(const la::Vector& F) {
   m_Fnew = F;
 }
 
+template <typename real_t>
+void ThetaMethodSolver<real_t>::setSolver(
+    la::LinearSolver::Type solver_type, la::LinearSolver::PrecondType pc_type) {
+  m_solver.setType(solver_type);
+  m_solver.setPreconditioner(pc_type);
+}
 /*template <std::size_t Dim, typename real_t, typename index_t>
 void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(
     la::Vector& F) {
