@@ -50,6 +50,12 @@ class SparseMatrix {
     init(dof_handler, type);
   }
 
+  SparseMatrix(const std::pair<PetscInt, PetscInt>& sizes, Type type = Plain) {
+    createMatrix(type);
+    setMatrixSizes(sizes.first, sizes.second);
+    PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
+  }
+
   template <typename DofHandler>
   void init(const DofHandler& dof_handler, Type type = Plain) {
     createMatrix(type);
@@ -89,6 +95,7 @@ class SparseMatrix {
   Eigen::MatrixXd toEigenDense() const;
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
   auto& getPetscMatrix() { return m_petsc_matrix; }
+  std::pair<PetscInt, PetscInt> getMatrixSizes() const;
 
   void vmult(const Vector& in, Vector& out) const;
   void vmultT(const Vector& in, Vector& out) const;

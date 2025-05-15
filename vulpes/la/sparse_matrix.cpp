@@ -159,6 +159,13 @@ Eigen::MatrixXd SparseMatrix::toEigenDense() const {
   return eigen_mat;
 }
 
+std::pair<PetscInt, PetscInt> SparseMatrix::getMatrixSizes() const {
+  PetscInt global_size, local_size;
+  PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &global_size, nullptr));
+  PetscCallAbortWorld(MatGetLocalSize(m_petsc_matrix, &local_size, nullptr));
+  return {local_size, global_size};
+}
+
 void SparseMatrix::vmult(const Vector& in, Vector& out) const {
   PetscCallAbortWorld(
       MatMult(m_petsc_matrix, in.getPetscVector(), out.getPetscVector()));
