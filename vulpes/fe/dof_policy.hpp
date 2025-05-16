@@ -138,17 +138,56 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   }
 
   void buildDofTable() {
-    // TODO
-    // the idea here is to use 2^Dim coordinates
-    // convex weights have the following form in 2D
-    // (1 - u)(1 - v), u (1-v), uv, (1 - u)v
+    const auto n_pts = this->m_order + 1;
+    // list the local dofs
+    for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {
+      // compute the cartesian index (x, y, z)
+      std::array<std::size_t, Dim> cart_dof_id;
+      std::size_t idx = j;
+      std::size_t idx_sum = 0;
+      for (std::size_t d = 0; d < Dim; ++d) {
+        const auto idx_d = idx % n_pts;
+        idx_sum += idx_d;
+        cart_dof_id[d] = idx_d;
+        idx /= n_pts;
+      }
+      // convert to convex combination of vertices
+      ConvexCartIndex convx_cart_dof_id;
+      convx_cart_dof_id[covx_id].fill(1);
+      // for each vertex of the hexahedron
+      for (std::size_t covx_id = 0; covx_id < (1 << Dim); ++covx_id) {
+        for (std::size_t d = 0; d < Dim; ++d) {
+          const auto i = covx_id & (1 << d);
+          convx_cart_dof_id[covx_id] *=
+              (i * cart_dof_id[d] + (1 - i) * (1 - cart_dof_id[d]));
+        }
+      }
+      m_dofs.push_back(convx_cart_dof_id);
+    }
+    // sort the dofs
+    m_dofs_perm.resize(m_dofs.size());
+    std::iota(m_dofs_perm.begin(), m_dofs_perm.end(), 0);
+    std::sort(m_dofs_perm.begin(), m_dofs_perm.end(), [this](auto a, auto b) {
+      return this->m_dofs[a] < this->m_dofs[b];
+    });
+    const auto dofs_perm = m_dofs_perm;
+    const auto dofs = m_dofs;
+    for (std::size_t i = 0; i < m_dofs_perm.size(); ++i) {
+      m_dofs_perm[dofs_perm[i]] = i;
+      m_dofs[i] = dofs[dofs_perm[i]];
+    }
   }
 
-  std::vector<std::array<uint16_t, 1 << Dim>> m_dofs = {};
+  using ConvexCartIndex = std::array<int16_t, 1 << Dim>;
+  std::vector<ConvexCartIndex> m_dofs = {};
 };
 
 /**
  * DoF policy for continuous elements on P polynomial space
+ *
+ * @warning The simplex must follow the correct vertex convention
+ * in the cell to vertex datastructure
+ *
  * @see `DofPolicyBase`
  */
 template <std::size_t Dim>
@@ -313,7 +352,11 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     }
   }
 
+  // list of dofs in local cartesian enumeration
+  // that is in convex combination of vertices of the simplex
+  // the dofs are sorted
   std::vector<std::array<CartDofIndexType, Dim + 1>> m_dofs;
+  // inverse permutation vector to have lexicographycally sorted cartesian dofs
   std::vector<std::size_t> m_dofs_perm;
 };
 
