@@ -103,6 +103,8 @@ class ThetaMethodSolver {
   void initialize();  // Forcing at t=0
   void step();        // Advance one time step
   void setForcing(const la::Vector& F);
+  // NOTE: esporrei direttamente il solver con un non-constant getter
+  auto &getSolver() { return m_solver; }
   void setSolver(
       la::LinearSolver::Type solver_type,
       la::LinearSolver::PrecondType pc_type);

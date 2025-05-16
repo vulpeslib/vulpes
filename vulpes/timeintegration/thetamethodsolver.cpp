@@ -51,6 +51,7 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
       m_uold(u0),
       m_Fold(F),
       m_Fnew(F),
+      // NOTE: stai attento alla sparsity pattern, se si puo` riutilizzare da quella dei dati
       m_LHS(Mprj.getMatrixSizes()),
       m_RHS(Mprj.getMatrixSizes()),
       m_solver() {
@@ -60,6 +61,11 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
 template <typename real_t>
 void ThetaMethodSolver<real_t>::assembleStaticSystem() {
   m_LHS = m_Mprj;                              // Initialize LHS with Mprj
+  // NOTE: reminder che nel caso di dt adattivo
+  //       si puo` ri-utilizzare lo sparsity pattern della matrice
+  //       e salvare qualcosina in termini di costo computazionale
+  // NOTE: qua si ha l'esatto sparsity pattern del primo argomento
+  //       visto che inizialmente LHS e` vuoto (solo zeri)
   m_LHS.addScaledMatrix(m_A, m_dt * m_theta);  // Add dt * theta * A
   m_LHS.addScaledMatrix(m_M, m_dt * m_theta);  // Add dt * theta * M
 
@@ -82,6 +88,8 @@ void ThetaMethodSolver<real_t>::step() {
 
   // computeForcingTerm(m_Fnew);  // Use the class member t
 
+  // NOTE: se rhs diventa un membro della classe si puo` evitare la sua 
+  //       allocazione/deallocazione ad ogni step
   la::Vector rhs(m_Fnew.getVectorSizes());
   m_RHS.vmult(m_uold, rhs);
   rhs.add(m_dt * m_theta, m_Fnew);
