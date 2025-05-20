@@ -135,34 +135,35 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       MeshType::index_t owning_enty_id,
       MeshType::index_t enty_dim,
       MeshType::index_t enty_multiplicity) const {
+    static_assert(Dim > 0 && Dim <= 3);
     using index_t = MeshType::index_t;
     index_t owning_enty_id_local = owning_enty_id;
+    constexpr auto MAX =
+        std::numeric_limits<typename NnzComp::value_type>::max();
     if constexpr (MeshType::parallel()) {
       owning_enty_id_local = mesh.globalToLocal(enty_dim).at(owning_enty_id);
     }
     if (enty_dim == 0) {
       const auto& cell_vtxs = mesh.getCellToVtxMap();
-      index_t loc_vtx_id = 0;
+      NnzComp loc_vtx_id;
+      loc_vtx_id.fill(MAX);
+      loc_vtx_id[0] = 0;
       for (const auto& vtx_id : cell_vtxs[cell_id]) {
         if (vtx_id == owning_enty_id) {
           break;
         }
-        loc_vtx_id++;
+        loc_vtx_id[0]++;
       }
-      ConvexCartIndex convx_cart_dof = {0};
-      assert(loc_vtx_id < index_t(convx_cart_dof.size()));
-      convx_cart_dof[loc_vtx_id] = vmath::pow(this->m_order, Dim);
-      const auto dof_it =
-          std::lower_bound(m_dofs.begin(), m_dofs.end(), convx_cart_dof);
-      assert((dof_it < m_dofs.end()) && ((*dof_it) == convx_cart_dof));
-      const std::size_t dist = std::distance(m_dofs.begin(), dof_it);
-      return m_dofs_perm[dist];
+      const auto it = std::lower_bound(
+          m_dofs_groups.begin(), m_dofs_groups.end(), loc_vtx_id,
+          [](const auto& pair, const auto& key) { return pair.first < key; });
+      assert((it != m_dofs_groups.end()) && (it->first == loc_vtx_id));
+      return it->second[enty_multiplicity];
     } else if (enty_dim == 1) {
       if constexpr (Dim == 1) {
         assert(cell_id == owning_enty_id_local);
         return enty_multiplicity + 1;
       }
-      static_assert(Dim > 0 && Dim <= 3);
       using EdgeToVtxMapType = std::conditional_t<
           Dim == 2, typename MeshType::FacetToVtxMap,
           typename MeshType::EdgeToVtxMap>;
@@ -175,104 +176,46 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       }
       const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
       const auto edge_vtxs = (*edge_to_vtx_map)[owning_enty_id_local];
-      const auto edge_vtxs0 = edge_vtxs[0];
-      const auto edge_vtxs1 = edge_vtxs[1];
-      std::array<index_t, 2> loc_edge_vtx_id = {0};
+      NnzComp loc_edge_vtx_id;
+      loc_edge_vtx_id.fill(MAX);
+      loc_edge_vtx_id[0] = loc_edge_vtx_id[1] = 0;
       for (std::size_t i = 0; i < (1 << Dim); ++i) {
-        loc_edge_vtx_id[0] += i * (edge_vtxs0 == cell_vtxs[i]);
-        loc_edge_vtx_id[1] += i * (edge_vtxs1 == cell_vtxs[i]);
+        loc_edge_vtx_id[0] += i * (edge_vtxs[0] == cell_vtxs[i]);
+        loc_edge_vtx_id[1] += i * (edge_vtxs[1] == cell_vtxs[i]);
       }
-      ConvexCartIndex convx_cart_dof = {0};
-      static_assert(Dim > 0);
-      const index_t shift = vmath::pow(this->m_order, Dim - 1);
-      assert(loc_edge_vtx_id[0] < index_t(convx_cart_dof.size()));
-      assert(loc_edge_vtx_id[1] < index_t(convx_cart_dof.size()));
-      convx_cart_dof[loc_edge_vtx_id[0]] =
-          shift * (this->m_order - enty_multiplicity - 1);
-      convx_cart_dof[loc_edge_vtx_id[1]] = shift * (enty_multiplicity + 1);
-      const auto dof_it =
-          std::lower_bound(m_dofs.begin(), m_dofs.end(), convx_cart_dof);
-      std::cout << "convx_cart_dof" << convx_cart_dof << std::endl;
-      assert((dof_it < m_dofs.end()) && ((*dof_it) == convx_cart_dof));
-      const std::size_t dist = std::distance(m_dofs.begin(), dof_it);
-      return m_dofs_perm[dist];
+      if (loc_edge_vtx_id[0] > loc_edge_vtx_id[1]) {
+        std::swap(loc_edge_vtx_id[0], loc_edge_vtx_id[1]);
+      }
+      const auto it = std::lower_bound(
+          m_dofs_groups.begin(), m_dofs_groups.end(), loc_edge_vtx_id,
+          [](const auto& pair, const auto& key) { return pair.first < key; });
+      assert((it != m_dofs_groups.end()) && (it->first == loc_edge_vtx_id));
+      return it->second[enty_multiplicity];
     } else if (enty_dim == 2) {
-      std::array<index_t, 4> loc_face_vtx_id = {0};
       if constexpr (Dim == 2) {
-        loc_face_vtx_id = {0, 1, 3, 2};
+        return m_dofs_groups[0].second[enty_multiplicity];
       }
       if constexpr (Dim == 3) {
+        NnzComp loc_face_vtx_id;
+        loc_face_vtx_id = {0, 0, 0, 0, MAX, MAX, MAX, MAX};
         const auto& face_to_vtx_map = mesh.getFacetToVtxMap();
         const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
-        for (std::size_t i = 0; i < (1 << Dim); ++i) {
+        for (std::size_t i = 0; i < 8; ++i) {
           for (std::size_t j = 0; j < 4; ++j) {
             loc_face_vtx_id[j] +=
                 i * (face_to_vtx_map[owning_enty_id_local][j] == cell_vtxs[i]);
           }
         }
+        std::sort(loc_face_vtx_id.begin(), loc_face_vtx_id.begin() + 4);
+        const auto it = std::lower_bound(
+            m_dofs_groups.begin(), m_dofs_groups.end(), loc_face_vtx_id,
+            [](const auto& pair, const auto& key) { return pair.first < key; });
+        assert((it != m_dofs_groups.end()) && (it->first == loc_face_vtx_id));
+        return it->second[enty_multiplicity];
       }
-      // to cart index
-      std::array<index_t, 2> cart_id;
-      const index_t npts = this->m_order - 1;
-      auto idx = enty_multiplicity;
-      for (std::size_t d = 0; d < 2; ++d) {
-        // the +1 is for counting the boundary dof on each direction
-        cart_id[d] = idx % npts + 1;
-        idx /= npts;
-      }
-      // to convex index
-      ConvexCartIndex convx_cart_dof;
-      for (std::size_t d = 0; d < 4; ++d) {
-        convx_cart_dof[loc_face_vtx_id[d]] = 1;
-      }
-      const index_t max_id = this->m_order;
-      const index_t shift = Dim > 2 ? vmath::pow(this->m_order, Dim - 1) : 1;
-      for (std::size_t covx_id = 0; covx_id < 4; ++covx_id) {
-        for (std::size_t d = 0; d < 2; ++d) {
-          const index_t i = (covx_id & (1 << d)) > 0;
-          convx_cart_dof[loc_face_vtx_id[covx_id]] *=
-              (i * cart_id[d] + (1 - i) * (max_id - cart_id[d]));
-        }
-        if constexpr (Dim > 2) {
-          convx_cart_dof[loc_face_vtx_id[covx_id]] *= shift;
-        }
-      }
-      // find and return
-      const auto dof_it =
-          std::lower_bound(m_dofs.begin(), m_dofs.end(), convx_cart_dof);
-      std::cout << "convx_cart_dof" << convx_cart_dof << std::endl;
-      assert((dof_it < m_dofs.end()) && ((*dof_it) == convx_cart_dof));
-      const std::size_t dist = std::distance(m_dofs.begin(), dof_it);
-      return m_dofs_perm[dist];
     } else if (enty_dim == 3) {
-      if constexpr (Dim > 2) {
-        const index_t npts = (this->m_order - 1);
-        // 1. to cartesian
-        std::array<index_t, Dim> cart_id;
-        auto idx = enty_multiplicity;
-        for (std::size_t d = 0; d < Dim; ++d) {
-          // the +1 is for counting the boundary dof on each direction
-          cart_id[d] = idx % npts + 1;
-          idx /= npts;
-        }
-        // 2. to convex
-        ConvexCartIndex convx_cart_dof;
-        convx_cart_dof.fill(1);
-        const index_t max_id = this->m_order;
-        for (std::size_t covx_id = 0; covx_id < (1 << Dim); ++covx_id) {
-          for (std::size_t d = 0; d < Dim; ++d) {
-            const index_t i = (covx_id & (1 << d)) > 0;
-            convx_cart_dof[covx_id] *=
-                (i * cart_id[d] + (1 - i) * (max_id - cart_id[d]));
-          }
-        }
-        // 3. find convex
-        const auto dof_it =
-            std::lower_bound(m_dofs.begin(), m_dofs.end(), convx_cart_dof);
-        assert((dof_it < m_dofs.end()) && ((*dof_it) == convx_cart_dof));
-        // 4. return idx
-        const std::size_t dist = std::distance(m_dofs.begin(), dof_it);
-        return m_dofs_perm[dist];
+      if constexpr (Dim == 3) {
+        return m_dofs_groups[0].second[enty_multiplicity];
       }
     }
     assert(false);
@@ -332,7 +275,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       }
       m_dofs.push_back(convx_cart_dof);
     }
-    // sort the dofs
+    // sort the dofs to speed up search
     m_dofs_perm.resize(m_dofs.size());
     std::iota(m_dofs_perm.begin(), m_dofs_perm.end(), 0);
     std::sort(m_dofs_perm.begin(), m_dofs_perm.end(), [this](auto a, auto b) {
@@ -344,9 +287,24 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       m_dofs_perm[dofs_perm[i]] = i;
       m_dofs[i] = dofs[dofs_perm[i]];
     }
-
-    for (const auto& e : m_dofs) {
-      std::cout << e << std::endl;
+    // group the dofs by the ids of (non-zero) vertices used in the
+    // convex combination
+    std::map<NnzComp, DofGroup> dofs_groups;
+    for (std::size_t i = 0; i < m_dofs.size(); ++i) {
+      const auto& cvx_dof = m_dofs[i];
+      NnzComp nnz;
+      nnz.fill(-1);
+      std::size_t cnt = 0;
+      for (std::size_t i = 0; i < cvx_dof.size(); ++i) {
+        if (cvx_dof[i] > 0) {
+          nnz[cnt++] = i;
+        }
+      }
+      dofs_groups[nnz].push_back(m_dofs_perm[i]);
+    }
+    // transform map to vectors to speed up search
+    for (const auto& pair_nnz_group : dofs_groups) {
+      m_dofs_groups.push_back(pair_nnz_group);
     }
   }
 
@@ -360,6 +318,16 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   std::vector<ConvexCartIndex> m_dofs = {};
   // inverse permutation vector to have lexicographycally sorted cartesian dofs
   std::vector<std::size_t> m_dofs_perm;
+
+  // when building the map from global to cell dof we are not interested in 
+  // reconstructing the whole convex dof, we just need to find which are the 
+  // vertexes that define that entity (the non-zeros in the convex combination)
+  // NnzComp lists the (sorted) vertex indexes that are non-zero padded with 
+  // the MAX integer on the right
+  using NnzComp = std::array<uint8_t, 1 << Dim>;
+  using DofGroup = std::vector<std::size_t>;
+  using DofGroupMap = std::vector<std::pair<NnzComp, DofGroup>>;
+  DofGroupMap m_dofs_groups;
 };
 
 /**
