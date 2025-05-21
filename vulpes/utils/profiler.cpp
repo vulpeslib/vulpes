@@ -66,17 +66,30 @@ void Profiler::stopInterval(const std::string& label) {
 }
 
 void Profiler::print() {
+  // merge the Profiler::time_map and the starts and stops timings
+  decltype(Profiler::time_map) all_times_map = Profiler::time_map;
+  for (const auto& [label, time_starts] : Profiler::start_time_intervals) {
+    const auto time_ends = Profiler::stop_time_intervals[label];
+    const auto n = std::min(time_ends.size(), time_starts.size());
+    for (std::size_t i = 0; i < n; ++i) {
+      all_times_map[label] +=
+          std::chrono::duration_cast<std::chrono::nanoseconds>(
+              time_ends[i] - time_starts[i])
+              .count();
+    }
+  }
+
   std::cout << "Profiler results (in milliseconds):\n";
 
   // Find the longest label for proper alignment
   size_t maxLabelLength = 0;
-  for (const auto& entry : Profiler::time_map) {
+  for (const auto& entry : all_times_map) {
     maxLabelLength = std::max(maxLabelLength, entry.first.length());
   }
 
   // Create a vector of entries for sorting
   std::vector<std::pair<std::string, std::size_t>> sorted_entries(
-      Profiler::time_map.begin(), Profiler::time_map.end());
+      all_times_map.begin(), all_times_map.end());
 
   // Sort by time in decreasing order
   std::sort(

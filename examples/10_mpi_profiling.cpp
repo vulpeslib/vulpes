@@ -26,42 +26,53 @@
 #include <iostream>
 #include <vector>
 
+#include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
+using namespace vulpes;
 int main(int argc, char** argv) {
-  vulpes::mpi::MpiHandle::init(argc, argv);
-  const int rank = vulpes::mpi::rank();
-  const int size = vulpes::mpi::size();
+  mpi::MpiHandle::init(argc, argv);
 
-  // Example: profile an MPI broadcast + local compute on each rank
-  Profiler::startInterval("allocate");
-  std::vector<uint8_t> data(10000000);
-  Profiler::stopInterval("allocate");
-
-  Profiler::startInterval("broadcast");
-  vulpes::mpi::bcast(data, 0);
-  Profiler::stopInterval("broadcast");
-
-  // Some dummy work: e.g. sleep proportional to rank
-  Profiler::startInterval("work");
-  for (volatile int i = 0; i < 10000000 * (rank + 1); ++i) {
-    // busy‐wait
+  using MeshType = geometry::Mesh3D<double, int32_t>;
+  geometry::ParallelMesh<MeshType> parallel_mesh;
+  std::unique_ptr<MeshType> mesh_ptr;
+  std::cout << "generating mesh on rank 0" << std::endl;
+  if (mpi::root()) {
+    mesh_ptr = std::make_unique<MeshType>(
+        geometry::mesh3d::rect_cuboid<double, int32_t>(
+            {0, 0., 0.}, {1., 2, 3}, {32, 32, 32}, true));
   }
-  Profiler::stopInterval("work");
+  std::cout << "initFromRank0" << std::endl;
+  parallel_mesh.initFromRank0(std::move(mesh_ptr));
 
-  // Optionally, synchronize so all ranks finish before dumping
-  Profiler::startInterval("barrier");
-  MPI_Barrier(MPI_COMM_WORLD);
-  Profiler::stopInterval("barrier");
+  for (int order : {1, 2, 3}) {
+    std::cout << "building dof handler" << std::endl;
+    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+    std::cout << "building fe space" << std::endl;
+    fe::FeSpaceLagrangeCP<3> fe_space(order);
+    std::cout << "distributing dofs" << std::endl;
+    dof_handler.distributeDofs(fe_space);
+    std::cout << "deallocation done" << std::endl;
+  }
 
-  // Dump JSON stats
+  dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+  fe::FeSpaceModalLegendreDQ<3> fe_space(4);
+  dof_handler.distributeDofs(fe_space);
+
+
+  ////////////////////////////////////////////////////////////////////////////
+
+  const auto rank = mpi::rank();
   auto j = Profiler::dumpJson();
-
-  // Create a per‐rank filename
   std::ostringstream fname;
   fname << "profile_rank_" << rank << ".json";
-
   std::ofstream ofs(fname.str());
   if (!ofs) {
     std::cerr << "Rank " << rank << ": failed to open " << fname.str() << "\n";
