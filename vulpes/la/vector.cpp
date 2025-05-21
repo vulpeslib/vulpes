@@ -203,6 +203,25 @@ PetscScalar Vector::sum() const {
   return sum;
 }
 
+// Deep copy assignment operator
+Vector& Vector::operator=(const Vector& other) {
+  if (this != &other) {
+    if (m_petsc_vector) {
+      VecDestroy(&m_petsc_vector);
+      m_petsc_vector = nullptr;
+    }
+    VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
+    VecCopy(other.m_petsc_vector, m_petsc_vector);
+  }
+  return *this;
+}
+
+// Deep copy copy constructor
+Vector::Vector(const Vector& other) {
+  VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
+  VecCopy(other.m_petsc_vector, m_petsc_vector);
+}
+
 Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
 }

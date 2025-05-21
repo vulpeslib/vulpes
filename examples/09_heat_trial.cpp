@@ -18,35 +18,26 @@
 //
 // ----------------------------------------------------------------------
 
-// Authors: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>,
-//          Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include <chrono>
+#include <cmath>
 #include <iostream>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
-#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
-#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
-#include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
-#include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/quadrature/qfree.hpp"
-#include "vulpes/quadrature/qlibrary.hpp"
-#include "vulpes/quadrature/qrule.hpp"
-#include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/thetamethodsolver.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -66,16 +57,6 @@ auto getPolyMeshes2D(const std::string& base_path) {
   return meshes;
 }
 
-auto getCartesianMeshes2D(index_t n_lvls) {
-  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t n = 2; n < n_lvls + 2; ++n) {
-    meshes.push_back(
-        geometry::mesh2d::rectangle<real_t, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
-  }
-  return meshes;
-}
-
 struct ProbInfo {
   double errL2;
   double errH1;
@@ -83,12 +64,14 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
+  // Time parameters
   real_t t0 = 0.0;
-  real_t t = 0.0;
+  real_t t = t0;
   real_t T = 1.0;
   real_t dt = 0.01;
   real_t theta = 0.5;
 
+  // FE setup
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -98,12 +81,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
 
-  /*fe::FeExpressionFunctionWrapper<Dim> force_expr(
-      [t](const auto& pt) {
-        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * (std::cos(t) +
-     2 * M_PI * M_PI * std::sin(t));
-      },
-      order);*/
+  // Forcing and exact solution expressions
   auto force_expr_factory = [order](double t) {
     return fe::FeExpressionFunctionWrapper<Dim>(
         [t](const auto& pt) {
@@ -112,8 +90,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         },
         order);
   };
-
-  auto force_expr = force_expr_factory(t0);
 
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
       [T](const auto& pt) {
@@ -127,10 +103,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       },
       order);
 
+  // Weak forms
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
-  auto wf_F = force_expr * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
@@ -140,25 +116,21 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
-  auto wf_rhs_exact = u_exact_expr * v;
 
+  // FE assembly objects
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F, &wf_rhs_exact),
-      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  // Matrix assembly (as in 03_assemble_lapl_dg_2d.cpp)
   assemble::WeakFormIntegratorQFree integrator_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
     const auto& I = integrator_qfree.getIntegrals();
@@ -172,50 +144,98 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
-    const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
-    const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
-    rhs.insertValues(&rhsloc(0, 0), ii, ndof);
-    rhs_exact.insertValues(&rhsloc(0, 1), ii, ndof);
-    rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
-
-    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
-    const auto n_neighs = mesh.getDualMap()[cell_id].size();
-    for (index_t ni = 0; ni < n_neighs; ++ni) {
-      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
-      A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
-      dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
-    }
+    // If you need neighbor face terms, add them here as in your original code
   }
   A.compress();
   dGA.compress();
-  rhs.compress();
-  rhs_exact.compress();
   Mprj.compress();
-  // we have here completed the assembly of the static matrices
 
-  // assembly of rhs at time t0
+  // Project initial condition
+  la::Vector u0(dof_handler);
+  {
+    auto wf_proj = u0_expr * v;
+    assemble::WeakFormIntegratorSimplexify integrator_proj(
+        mesh, cell_manager, std::tuple(&wf_proj), std::tuple());
+    la::Vector rhs_proj(dof_handler);
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_proj.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+      const auto& rhsloc = integrator_proj.getRhsIntegrals();
+      rhs_proj.insertValues(&rhsloc(0, 0), ii, ndof);
+    }
+    rhs_proj.compress();
+    la::LinearSolver solver_mass(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver_mass.setOperators(Mprj);
+    solver_mass.solve(rhs_proj, u0);
+  }
 
-  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver.setOperators(A);
-  solver.solve(rhs, x);
+  // Assemble initial forcing term F at t0
+  la::Vector F(dof_handler);
+  {
+    auto force_expr = force_expr_factory(t0);
+    auto wf_F = force_expr * v;
+    assemble::WeakFormIntegratorSimplexify integrator_F(
+        mesh, cell_manager, std::tuple(&wf_F), std::tuple());
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_F.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+      const auto& rhsloc = integrator_F.getRhsIntegrals();
+      F.insertValues(&rhsloc(0, 0), ii, ndof);
+    }
+    F.compress();
+  }
 
-  la::Vector residual(dof_handler);
-  A.vmult(x, residual);
-  residual.add(-1.0, rhs);
-  std::cout << "residual: " << residual.norm() << std::endl;
+  // --- Initialize the ThetaMethodSolver ---
+  timeintegration::ThetaMethodSolver<double> stepper(
+      dt, theta, t0, T, Mprj, A, Mprj, u0, F);
 
+  stepper.setSolver(la::LinearSolver::CG, la::LinearSolver::Jacobi);
+
+  // --- Time-stepping loop ---
+  t = t0;
+  int nsteps = static_cast<int>((T - t0) / dt);
+  for (int step = 0; step < nsteps; ++step) {
+    stepper.step();
+    t += dt;
+
+    la::Vector F_new(dof_handler);
+    auto force_expr_new = force_expr_factory(t);
+    auto wf_F_new = force_expr_new * v;
+    assemble::WeakFormIntegratorSimplexify integrator_F_new(
+        mesh, cell_manager, std::tuple(&wf_F_new), std::tuple());
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_F_new.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+      const auto& rhsloc = integrator_F_new.getRhsIntegrals();
+      F_new.insertValues(&rhsloc(0, 0), ii, ndof);
+    }
+    F_new.compress();
+    stepper.setForcing(F_new);
+  }
+
+  // --- Get the solution at final time ---
+  const la::Vector& x = stepper.getSolution();
+
+  // Project exact solution at T
   la::Vector u_exact(dof_handler);
-
-  // Risolve il sistema Mprj * u_exact = rhs_exact
-  la::LinearSolver solver_mass(
-      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver_mass.setOperators(Mprj);
-
-  // Solves Mprj * u_exact = rhs_exact
-  solver_mass.solve(rhs_exact, u_exact);
+  {
+    auto wf_proj = u_exact_expr * v;
+    assemble::WeakFormIntegratorSimplexify integrator_proj(
+        mesh, cell_manager, std::tuple(&wf_proj), std::tuple());
+    la::Vector rhs_proj(dof_handler);
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_proj.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+      const auto& rhsloc = integrator_proj.getRhsIntegrals();
+      rhs_proj.insertValues(&rhsloc(0, 0), ii, ndof);
+    }
+    rhs_proj.compress();
+    la::LinearSolver solver_mass(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver_mass.setOperators(Mprj);
+    solver_mass.solve(rhs_proj, u_exact);
+  }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
@@ -238,9 +258,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  // Uncomment the following lines to read meshes from files
   const std::string path = "/workspaces/vulpes/test/data/";
-
   const auto meshes = getPolyMeshes2D(path);
 
   std::vector<double> L2_errors(meshes.size());

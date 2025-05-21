@@ -54,6 +54,12 @@ class Vector {
     setupVector();                              // Finalize setup
   }
 
+  // Deep copy assignment operator
+  Vector& operator=(const Vector& other);
+
+  // Deep copy copy constructor
+  Vector(const Vector& other);
+
   template <typename DofHandler>
   void init(const DofHandler& dof_handler) {
     createVector();
