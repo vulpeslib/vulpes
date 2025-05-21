@@ -104,7 +104,7 @@ class ThetaMethodSolver {
   void step();        // Advance one time step
   void setForcing(const la::Vector& F);
   // NOTE: esporrei direttamente il solver con un non-constant getter
-  auto &getSolver() { return m_solver; }
+  auto& getSolver() { return m_solver; }
   void setSolver(
       la::LinearSolver::Type solver_type,
       la::LinearSolver::PrecondType pc_type);
@@ -119,7 +119,6 @@ class ThetaMethodSolver {
 
   const la::SparseMatrix& m_M;
   const la::SparseMatrix& m_A;
-  const la::SparseMatrix& m_Mprj;
 
   la::SparseMatrix m_LHS;
   la::SparseMatrix m_RHS;

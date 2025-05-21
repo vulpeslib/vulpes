@@ -233,11 +233,10 @@ void SparseMatrix::transposeMatMult_(
 }
 
 void SparseMatrix::addScaledMatrix(
-    const SparseMatrix& other, PetscScalar scale) {
+    const SparseMatrix& other, PetscScalar scale, MatStructure str) {
   // Use MatAXPY to add a scaled matrix to the current matrix
-  PetscCallAbortWorld(MatAXPY(
-      m_petsc_matrix, scale, other.getPetscMatrix(),
-      DIFFERENT_NONZERO_PATTERN));
+  PetscCallAbortWorld(
+      MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
 }
 
 SparseMatrix::~SparseMatrix() {

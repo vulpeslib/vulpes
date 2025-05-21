@@ -56,6 +56,13 @@ class SparseMatrix {
     PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
   }
 
+  SparseMatrix(const SparseMatrix& other, bool copy_values) {
+    PetscCallAbortWorld(MatDuplicate(
+        other.m_petsc_matrix,
+        copy_values ? MAT_COPY_VALUES : MAT_DO_NOT_COPY_VALUES,
+        &m_petsc_matrix));
+  }
+
   template <typename DofHandler>
   void init(const DofHandler& dof_handler, Type type = Plain) {
     createMatrix(type);
@@ -125,8 +132,10 @@ class SparseMatrix {
       PetscReal fill = PETSC_DETERMINE) const;
 
   // Add a method to perform MatAXPY
-  // NOTE: manca l'argomento per il tipo di "fill"
-  void addScaledMatrix(const SparseMatrix& other, PetscScalar scale);
+  void addScaledMatrix(
+      const SparseMatrix& other,
+      PetscScalar scale,
+      MatStructure str = UNKNOWN_NONZERO_PATTERN);
 
   ~SparseMatrix();
 
