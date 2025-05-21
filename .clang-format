@@ -64,6 +64,10 @@ IncludeCategories:
     Priority:        8
     SortPriority:    0
     CaseSensitive:   true
+  - Regex:           '^<nlohmann.*>'
+    Priority:        9
+    SortPriority:    0
+    CaseSensitive:   true
   - Regex:           '^<vulpes.*>'
     Priority:        99
     SortPriority:    0
