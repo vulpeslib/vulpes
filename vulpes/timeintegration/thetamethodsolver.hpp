@@ -126,6 +126,7 @@ class ThetaMethodSolver {
   la::Vector m_uh;
   la::Vector m_Fold;
   la::Vector m_Fnew;
+  la::Vector m_rhs;
 
   la::LinearSolver m_solver;
 

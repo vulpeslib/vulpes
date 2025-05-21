@@ -53,7 +53,8 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
       m_Fnew(F),
       m_LHS(Mprj, true),
       m_RHS(Mprj, true),
-      m_solver() {
+      m_solver(),
+      m_rhs(F.getVectorSizes()) {
   assembleStaticSystem();
 }
 
@@ -88,16 +89,13 @@ void ThetaMethodSolver<real_t>::step() {
 
   // computeForcingTerm(m_Fnew);  // Use the class member t
 
-  // NOTE: se rhs diventa un membro della classe si puo` evitare la sua
-  //       allocazione/deallocazione ad ogni step
-  la::Vector rhs(m_Fnew.getVectorSizes());
-  m_RHS.vmult(m_uold, rhs);
-  rhs.add(m_dt * m_theta, m_Fnew);
-  rhs.add(m_dt * (1.0 - m_theta), m_Fold);
+  m_RHS.vmult(m_uold, m_rhs);
+  m_rhs.add(m_dt * m_theta, m_Fnew);
+  m_rhs.add(m_dt * (1.0 - m_theta), m_Fold);
 
   // Solve the linear system
   m_solver.setOperators(m_LHS);
-  m_solver.solve(rhs, m_uh);
+  m_solver.solve(m_rhs, m_uh);
 
   m_uold = m_uh;
   m_Fold = m_Fnew;
