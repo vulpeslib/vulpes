@@ -126,9 +126,30 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
       const IndexType edge_id = it->second;
       // update cell to edge
       if (inserted) {
-        for (const auto cell_id : this->m_facet_to_cell[face_id]) {
-          if (cell_id != static_cast<IndexType>(-1)) {
-            cell_to_edge.getRow(cell_id).push_back(edge_id);
+        const auto v_start =
+            this->m_vtx_to_cell[vmin].size() > this->m_vtx_to_cell[vmax].size()
+                ? vmax
+                : vmin;
+        for (const auto cell_id : this->m_vtx_to_cell[v_start]) {
+          bool found = false;
+          for (const auto other_face : this->m_cell_to_facet[cell_id]) {
+            const auto facet_to_vtx_view = this->m_facet_to_vtx[other_face];
+            const auto n_vxts = facet_to_vtx_view.size();
+            for (IndexType j = 0; j < n_vxts; ++j) {
+              const auto vtx_id = facet_to_vtx_view[j];
+              const auto vtx_prev =
+                  facet_to_vtx_view[(j + n_vxts - 1) % n_vxts];
+              const auto vtx_next =
+                  facet_to_vtx_view[(j + n_vxts + 1) % n_vxts];
+              if ((vtx_id == v1) && ((vtx_prev == v2) || (vtx_next == v2))) {
+                cell_to_edge.getRow(cell_id).push_back(edge_id);
+                found = true;
+                break;
+              }
+            }
+            if (found) {
+              break;
+            }
           }
         }
       }
