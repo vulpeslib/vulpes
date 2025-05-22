@@ -266,7 +266,7 @@ class KMeansElkan : public KMeansBase<T, Dim> {
 
   Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>
       m_half_cc_distances;
-  std::vector<T> m_dist_closest_ctr_to_ctr;
+  std::vector<T> m_dist_closest_ctr_to_ctr_dist;
   Eigen::Vector<T, Eigen::Dynamic> m_centers_shift;
   LabelType m_global_labels;
   size_t m_n_local_samples;
@@ -277,25 +277,41 @@ class KMeansElkan : public KMeansBase<T, Dim> {
 };
 
 template <typename T, int Dim>
-std::vector<T> computeClosestCtrToCtr(const Eigen::Matrix<T, Dim, -1>& c_mat) {
-  auto mat = c_mat;
+std::vector<T> computeClosestCtrToCtrDist(
+    const Eigen::Matrix<T, Dim, -1>& mat) {
   const auto n_cols = mat.cols();
   std::vector<T> res(n_cols);
-  auto row_begin = mat.data();
+  auto it = mat.data();
+
+  T smallest = std::numeric_limits<T>::max(),
+    second_smallest = std::numeric_limits<T>::max();
 
   // Verify matrix layout
   static_assert(
-      !std::decay_t<decltype(mat)>::IsRowMajor, "Matrix must be column-major");
+      !std::decay_t<decltype(mat)>::IsRowMajor,
+      "computeClosestCtrCtr input matrix must be column-major");
   assert(
       mat.cols() == mat.rows() &&
       "computeClosestCtrCtr admits only square matrices");
 
   for (size_t i = 0; i < n_cols; i++) {
-    std::nth_element(row_begin, row_begin + 1, row_begin + n_cols);
-    res[i] = *(row_begin + 1);
-    row_begin += n_cols;
-  }
+    for (size_t j = 0; j < n_cols; j++) {
+      if (*it < second_smallest) {
+        if (*it < smallest) {
+          second_smallest = smallest;
+          smallest = *it;
+        } else {
+          second_smallest = *it;
+        }
+      }
+          it++;
+    }
 
+    res[i] = second_smallest;
+    smallest = std::numeric_limits<T>::max();
+    second_smallest = std::numeric_limits<T>::max();
+
+  }
   return res;
 };
 
@@ -337,7 +353,7 @@ void KMeansElkan<T, Dim>::fit() {
   // Expensive calls!
   computeHalfCCDistances<CenterSelect::Current>();
   m_new_centers.setZero();
-  m_dist_closest_ctr_to_ctr = computeClosestCtrToCtr(m_half_cc_distances);
+  m_dist_closest_ctr_to_ctr_dist = computeClosestCtrToCtrDist(m_half_cc_distances);
 
   initializeBounds();
 
@@ -346,7 +362,7 @@ void KMeansElkan<T, Dim>::fit() {
     iterate();
 
     computeHalfCCDistances<CenterSelect::Old>();
-    m_dist_closest_ctr_to_ctr = computeClosestCtrToCtr(m_half_cc_distances);
+    m_dist_closest_ctr_to_ctr_dist = computeClosestCtrToCtrDist(m_half_cc_distances);
 
     for (size_t i = 0; i < this->K; i++) {
       m_centers_shift(i) =
@@ -371,7 +387,7 @@ void KMeansElkan<T, Dim>::fit() {
       break;
     }
 
-    m_old_labels = m_labels;
+    m_old_labels = m_labels;  // Useless
   }
   // We can add an attribute
 
@@ -425,40 +441,40 @@ void KMeansElkan<T, Dim>::iterate() {
   local_weighted_centers.setZero();
   global_weighted_centers.setZero();
 
-    for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
-      upper_bound = m_upper_bounds[loc_i];
-      label = m_labels[loc_i];
-      is_bound_tight = false;
+  for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
+    upper_bound = m_upper_bounds[loc_i];
+    label = m_labels[loc_i];
+    is_bound_tight = false;
 
-      if (upper_bound > m_dist_closest_ctr_to_ctr[label]) {
-        for (size_t j = 0; j < this->K; j++) {
-          if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
+    if (upper_bound > m_dist_closest_ctr_to_ctr_dist[label]) {
+      for (size_t j = 0; j < this->K; j++) {
+        if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
+            upper_bound > m_half_cc_distances(label, j)) {
+          if (!is_bound_tight) {
+            upper_bound =
+                (this->m_x.col(loc_i) - m_centers.col(label)).squaredNorm();
+            m_lower_bounds(loc_i, label) = upper_bound;
+            is_bound_tight = true;
+          }
+
+          if (upper_bound > m_lower_bounds(loc_i, j) &&
               upper_bound > m_half_cc_distances(label, j)) {
-            if (!is_bound_tight) {
-              upper_bound =
-                  (this->m_x.col(loc_i) - m_centers.col(label)).squaredNorm();
-              m_lower_bounds(loc_i, label) = upper_bound;
-              is_bound_tight = true;
-            }
+            dist = (this->m_x.col(loc_i) - m_centers.col(j)).squaredNorm();
+            m_lower_bounds(loc_i, j) = dist;
 
-            if (upper_bound > m_lower_bounds(loc_i, j) &&
-                upper_bound > m_half_cc_distances(label, j)) {
-              dist = (this->m_x.col(loc_i) - m_centers.col(j)).squaredNorm();
-              m_lower_bounds(loc_i, j) = dist;
-
-              if (dist < upper_bound) {
-                upper_bound = dist;
-                label = j;
-              }
+            if (dist < upper_bound) {
+              upper_bound = dist;
+              label = j;
             }
           }
         }
-        m_labels[loc_i] = label;
-        m_upper_bounds[loc_i] = upper_bound;
       }
-      n_local_cluster_elems[label]++;
-      local_weighted_centers.col(label) += this->m_x.col(loc_i);
+      m_labels[loc_i] = label;
+      m_upper_bounds[loc_i] = upper_bound;
     }
+    n_local_cluster_elems[label]++;
+    local_weighted_centers.col(label) += this->m_x.col(loc_i);
+  }
 
   mpi::reduce(
       n_local_cluster_elems.data(), n_gloabal_cluster_elems.data(), this->K,
