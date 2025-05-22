@@ -36,33 +36,24 @@
 namespace vulpes {
 namespace geometry {
 
-/**
- * @brief Performs K-means clustering on the given dataset.
- *
- * @tparam T The data type (e.g., float, double) used for computations.
- * @tparam Size The fixed dimensionality of the data points.
- * @param data The input dataset as an Eigen::Map to a matrix of size (Size x
- * dynamic columns).
- * @param k The number of clusters to partition the data into.
- * @param toll The convergence tolerance for centroid updates (default is 10 *
- * machine epsilon for T).
- * @param max_iters The maximum number of iterations to perform (default is
- * 100).
- * @param seed The seed for random centroid initialization (default is 0).
- * @return A pair consisting of:
- *         - A vector of size_t representing the cluster assignment for each
- * data point.
- *         - An Eigen::Matrix of size (Size x k) containing the final cluster
- * centroids.
- */
+// NOTE: TODO: if the template class has template arguments that are easily
+//       known (like this case, Dim = 1, 2, 3, T = double, float). Prefer to
+//       separate the code in hpp/cpp see for e.g. the cell.hpp or mesh_*d.hpp
+//       classes. In these cases you use explicit instantiation at the end of
+//       the cpp file and indicate its presence with the `extern` keywork at the
+//       end of the hpp file.
 
 enum class CenterSelect { Current, Old };
 
-template <typename T, int Dim>
-Eigen::Matrix<T, Dim, Eigen::Dynamic> CentersRandomPointPick(
+// NOTE: for convention Dim we use size_t
+// NOTE: functions have camelCase (first letter in lower)
+// NOTE: TODO: try to always use integers with fixed bit sizes e.g., int32_t
+template <typename T, size_t Dim>
+Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPick(
     Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>> X,
     size_t K,
-    T seed = 0) {
+    // NOTE: the seed should be an integer
+    size_t seed = 0) {
   Eigen::Matrix<T, Dim, Eigen::Dynamic> initialized_centers(Dim, K);
 
   std::mt19937 gen(seed);
@@ -75,19 +66,18 @@ Eigen::Matrix<T, Dim, Eigen::Dynamic> CentersRandomPointPick(
   return initialized_centers;
 };
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 class KMeansBase {
  public:
   using LabelType = std::vector<size_t>;
-  using DataType = Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>>;
   using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
+  using DataType = Eigen::Map<const CentersType>;
 
-  static inline T dummy_data[Dim] = {0};
-
-  KMeansBase(DataType x, size_t k, size_t max_iter, T tol = 10e-5, T seed = 0)
+  KMeansBase(
+      DataType x, size_t k, size_t max_iter, T tol = 10e-5, size_t seed = 0)
       : m_fitted(false),
-        m_x(x),
-        K(k),
+        m_data_points(x),
+        m_num_clusters(k),
         m_max_iter(max_iter),
         m_tol(tol),
         m_seed(seed),
@@ -95,133 +85,133 @@ class KMeansBase {
     m_n_samples = x.cols();
   };
 
-  KMeansBase() : m_x(dummy_data, Dim, 0) {};
+  KMeansBase() : m_data_points(nullptr, Dim, 0) {};
 
   virtual void fit() = 0;
 
   int getIterNum() const { return m_n_iter; };
   T getInertia() const { return m_inertia; };
-  LabelType getLabels() const { return m_labels; };
-  CentersType getCentroids() const { return m_centroids; };
+  // NOTE: return const reference to avoid copy
+  const LabelType& getLabels() const { return m_labels; };
+  const CentersType& getCentroids() const { return m_centroids; };
 
  protected:
   bool m_fitted;
 
-  DataType m_x;
-  size_t K;
+  // NOTE: use names that are more explicative than `m_x`
+  DataType m_data_points;
+  size_t m_num_clusters;
   size_t m_max_iter;
   T m_tol;
   size_t m_seed;
-  CentersType m_centers_init;
-
   size_t m_n_samples;
-
   size_t m_n_iter;
   T m_inertia;
   CentersType m_centroids;
   LabelType m_labels;
-
- private:
 };
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 class KMeansNaive : public KMeansBase<T, Dim> {
  public:
-  using LabelType = std::vector<size_t>;
-  using DataType = Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>>;
-  using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
+  // NOTE: define types using the base class
+  //       in this way you can only change them in the base class
+  //       and they propagate
+  using LabelType = KMeansBase<T, Dim>::LabelType;
+  using DataType = KMeansBase<T, Dim>::DataType;
+  using CentersType = KMeansBase<T, Dim>::CentersType;
 
-  KMeansNaive(DataType x, size_t k, size_t max_iter, T tol = 10e-5, T seed = 0)
+  KMeansNaive(
+      DataType x,
+      size_t k,
+      size_t max_iter,
+      T tol = 10e-5,
+      std::size_t seed = 0)
       : KMeansBase<T, Dim>(x, k, max_iter, tol, seed) {};
 
   void fit() override;
 };
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 void KMeansNaive<T, Dim>::fit() {
-  size_t i = 0;
-  bool converged = false;
-
-  std::vector<size_t> old_labels(this->m_n_samples);
-  std::vector<size_t> labels(this->m_n_samples);
-
-  CentersType centers(Dim, this->K);
-  CentersType new_centers(Dim, this->K);
-
-  std::vector<size_t> cluster_size(this->K);
-
-  centers = CentersRandomPointPick(this->m_x, this->K);
-
+  this->m_n_iter = 0;
+  // NOTE: avoid evitables copies, work direcly on members
+  this->m_labels.resize(this->m_n_samples);
+  // NOTE: put together initialization and declaration if possible
+  this->m_centroids =
+      centersRandomPointPick<T, Dim>(this->m_data_points, this->m_num_clusters);
+  CentersType new_centers(Dim, this->m_num_clusters);
+  std::vector<size_t> cluster_size(this->m_num_clusters);
   T err = std::numeric_limits<T>::max();
-
-  while (err > this->m_tol && i < this->m_max_iter) {
+  while (err > this->m_tol && this->m_n_iter < this->m_max_iter) {
     // Compute new labels
-
     for (size_t j = 0; j < this->m_n_samples; j++) {
       T best_distance = std::numeric_limits<T>::max();
-      T distance;
-
-      for (size_t h = 0; h < this->K; h++) {
-        distance = (this->m_x.col(j) - new_centers.col(h)).squaredNorm();
-
+      for (size_t h = 0; h < this->m_num_clusters; h++) {
+        // NOTE: minimize the scope of the variables (for `distance`)
+        // NOTE: the distance is computed with respect to the old centers
+        //       the new one contain the old old after the swap
+        const T distance =
+            (this->m_data_points.col(j) - this->m_centroids.col(h))
+                .squaredNorm();
         if (distance < best_distance) {
           best_distance = distance;
-          labels[j] = h;
+          this->m_labels[j] = h;
         }
       }
     }
 
     // Compute new centers
-
     std::fill(cluster_size.begin(), cluster_size.end(), 0);
     new_centers.setZero();
     for (size_t j = 0; j < this->m_n_samples; j++) {
-      new_centers.col(labels[j]) += this->m_x.col(j);
-      cluster_size[labels[j]]++;
+      new_centers.col(this->m_labels[j]) += this->m_data_points.col(j);
+      cluster_size[this->m_labels[j]]++;
     }
 
-    for (size_t j = 0; j < this->K; ++j) {
+    for (size_t j = 0; j < this->m_num_clusters; ++j) {
       if (cluster_size[j] > 0) {
         new_centers.col(j) /= cluster_size[j];
       } else {
         // We can also pick a random point
-        new_centers.col(j) = this->m_x.col(0);
+        new_centers.col(j) = this->m_data_points.col(0);
       }
     }
 
-    // Check and copute exit conditions
-    err = (centers - new_centers).norm();
-    std::swap(centers, new_centers);
-    i++;
+    // Check and compute exit conditions
+    err = (this->m_centroids - new_centers).norm();
+    std::swap(this->m_centroids, new_centers);
+    this->m_n_iter++;
   }
-
-  this->m_n_iter = i;
-  this->m_centroids = centers;
-  this->m_labels = labels;
 };
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 class KMeansElkan : public KMeansBase<T, Dim> {
  public:
-  using LabelType = std::vector<size_t>;
+  using LabelType = KMeansBase<T, Dim>::LabelType;
+  using CentersType = KMeansBase<T, Dim>::CentersType;
+  using DataType = KMeansBase<T, Dim>::DataType;
+
   using LowerBoundMatrix = Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>;
   using CenterDistancesMatrix =
       Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>;
   using UpperBoundVector = std::vector<T>;
-  using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
-  using DataType = Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>>;
 
   KMeansElkan(
       DataType x,
       size_t k,
       size_t max_iter,
       T tol,
-      T seed,
+      size_t seed,
       size_t n_local_samples,
-      std::vector<int> displacements,
-      std::vector<int> send_count,
-      std::vector<int> lab_displacements,
-      std::vector<int> lab_send_count)
+      // NOTE: pass object always as const & if their size is larger than 64bit
+      // NOTE: TODO: I would hide the explicit necessity of these vectors from
+      //       the user bring the `parallelFit` function inside the constructor
+      //       and remove these from here
+      const std::vector<int>& displacements,
+      const std::vector<int>& send_count,
+      const std::vector<int>& lab_displacements,
+      const std::vector<int>& lab_send_count)
       : KMeansBase<T, Dim>(x, k, max_iter, tol, seed),
         m_n_local_samples(n_local_samples),
         m_displacement(displacements),
@@ -229,11 +219,11 @@ class KMeansElkan : public KMeansBase<T, Dim> {
         m_label_displacement(lab_displacements),
         m_label_send_count(lab_send_count) {
     // Initialize matrices with proper sizes first
-    m_centers.resize(Dim, this->K);
-    m_new_centers.resize(Dim, this->K);
-    m_centers_shift.resize(this->K);
-    m_half_cc_distances.resize(this->K, this->K);
-    m_lower_bounds.resize(m_n_local_samples, this->K);
+    m_centers.resize(Dim, this->m_num_clusters);
+    m_new_centers.resize(Dim, this->m_num_clusters);
+    m_centers_shift.resize(this->m_num_clusters);
+    m_half_cc_distances.resize(this->m_num_clusters, this->m_num_clusters);
+    m_lower_bounds.resize(m_n_local_samples, this->m_num_clusters);
     m_upper_bounds.resize(m_n_local_samples);
     m_labels.resize(m_n_local_samples);
     m_old_labels.resize(m_n_local_samples);
@@ -248,13 +238,14 @@ class KMeansElkan : public KMeansBase<T, Dim> {
   LabelType getGlobalLabels() { return m_global_labels; }
 
  private:
-  template <CenterSelect center_s>
-  void computeHalfCCDistances();
+  void computeHalfCCDistances(const auto& ctrs);
   void initializeBounds();
   void iterate();
   void iterate_chunck();
 
  private:
+  // NOTE: TODO: we already have `m_centroids` in the base class
+  //       are these really needed?
   CentersType m_centers;
   CentersType m_new_centers;
 
@@ -276,12 +267,19 @@ class KMeansElkan : public KMeansBase<T, Dim> {
   std::vector<int> m_label_send_count;
 };
 
-template <typename T, int Dim>
-std::vector<T> computeClosestCtrToCtr(const Eigen::Matrix<T, Dim, -1>& c_mat) {
-  auto mat = c_mat;
+
+// NOTE: TODO: I think something in this function is wrong.
+//       You use it by passing `m_half_cc_distances`, which is a square matrix
+//       with fully dynamic size (# clusters, # clustes), instead the argument 
+//       here has a static number of rows equal to Dim
+template <typename T, size_t Dim>
+std::vector<T> computeClosestCtrToCtr(const Eigen::Matrix<T, Dim, -1>& cc_mat) {
+  // NOTE: this copy is not usefull, we are not changing the contents of cc_mat
+  // auto mat = c_mat;
   const auto n_cols = mat.cols();
-  std::vector<T> res(n_cols);
-  auto row_begin = mat.data();
+  // NOTE: we initialze it with max, so that we can find the minimum in place
+  std::vector<T> res(n_cols, std::numeric_limits<T>::max());
+  // auto row_begin = mat.data();
 
   // Verify matrix layout
   static_assert(
@@ -289,81 +287,112 @@ std::vector<T> computeClosestCtrToCtr(const Eigen::Matrix<T, Dim, -1>& c_mat) {
   assert(
       mat.cols() == mat.rows() &&
       "computeClosestCtrCtr admits only square matrices");
-
-  for (size_t i = 0; i < n_cols; i++) {
-    std::nth_element(row_begin, row_begin + 1, row_begin + n_cols);
-    res[i] = *(row_begin + 1);
-    row_begin += n_cols;
+  
+  // NOTE: use integers types of the same types in the loop
+  //       Here the size of the matrix is given in the `Eigen::Index`
+  for (Eigen::Index i = 0; i < n_cols; i++) {
+    // NOTE: std::nth_element is a very nice function from the std
+    //       library and in many applications like this one is useful.
+    //       However, here we know where the minimum is!
+    //       We can just skip it in a linear search.
+    // std::nth_element(row_begin, row_begin + 1, row_begin + n_cols);
+    // res[i] = *(row_begin + 1);
+    // row_begin += n_cols;
+    for(Eigen::Index j = 0; j < n_cols; ++j) {
+      if(i != j) {
+        res[i] = std::min(res[i], cc_mat(i, j));
+      }
+    }
   }
 
   return res;
 };
 
-template <typename T, int Dim>
-template <CenterSelect center_s>
-void KMeansElkan<T, Dim>::computeHalfCCDistances() {
-  const auto& ctrs =
-      (center_s == CenterSelect::Current) ? m_centers : m_new_centers;
+// NOTE: this template policy function is a really nice idea
+//       However in this case I would avoid it, since it makes sense
+//       if the function is called at least million of times per second
+//       In particular, here I would prefer to pass a const reference to
+//       the centers instead of adding this template argument
+template <typename T, size_t Dim>
+// template <CenterSelect center_s>
+void KMeansElkan<T, Dim>::computeHalfCCDistances(const auto& ctrs) {
+  // const auto& ctrs =
+  //     (center_s == CenterSelect::Current) ? m_centers : m_new_centers;
 
   // Compute lower triangle (including diagonal)
-  for (size_t i = 0; i < this->K; i++) {
-    for (size_t j = 0; j <= i; j++) {
-      m_half_cc_distances(i, j) =
-          (ctrs.col(i) - ctrs.col(j)).squaredNorm() / 2.0;
+  for (size_t i = 0; i < this->m_num_clusters; i++) {
+    // NOTE: if i == j then the distance is zero, set it and remove the equal
+    m_half_cc_distances(i, i) = 0.0;
+    for (size_t j = 0; j < i; j++) {
+      const auto dij = (ctrs.col(i) - ctrs.col(j)).squaredNorm() / 2.0;
+      m_half_cc_distances(i, j) = dij;
+      m_half_cc_distances(j, i) = dij;
     }
   }
 
-  // Copy the upper triangle
-  for (size_t i = 0; i < this->K; i++) {
-    for (size_t j = i + 1; j < this->K; j++) {
-      m_half_cc_distances(i, j) = m_half_cc_distances(j, i);
-    }
-  }
+  // NOTE: you can do this in one loop (less code). see above
+  // // Copy the upper triangle
+  // for (size_t i = 0; i < this->m_num_clusters; i++) {
+  //   for (size_t j = i + 1; j < this->m_num_clusters; j++) {
+  //     m_half_cc_distances(i, j) = m_half_cc_distances(j, i);
+  //   }
+  // }
 }
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 void KMeansElkan<T, Dim>::fit() {
   const auto my_rank = mpi::rank();
-  const auto comm_sz = mpi::size();
 
   // Initialize centers
   if (my_rank == 0) {
-    m_centers = CentersRandomPointPick(this->m_x, this->K);
-    vulpes::mpi::bcast(m_centers.data(), Dim * this->K, 0);
+    m_centers = centersRandomPointPick<T, Dim>(
+        this->m_data_points, this->m_num_clusters);
+    // NOTE: if you use size, you are sure the size is correct!
+    vulpes::mpi::bcast(m_centers.data(), m_centers.size(), 0);
   } else {
-    vulpes::mpi::bcast(m_centers.data(), Dim * this->K, 0);
+    vulpes::mpi::bcast(m_centers.data(), m_centers.size(), 0);
   }
 
   // Expensive calls!
-  computeHalfCCDistances<CenterSelect::Current>();
+  computeHalfCCDistances(m_centers);
   m_new_centers.setZero();
-  m_dist_closest_ctr_to_ctr = computeClosestCtrToCtr(m_half_cc_distances);
+  m_dist_closest_ctr_to_ctr =
+      computeClosestCtrToCtr<T, Dim>(m_half_cc_distances);
 
   initializeBounds();
 
-  size_t it;
-  for (it = 0; it < this->m_max_iter; it++) {
+  // NOTE: use directly members of the class (or their reference) when possible
+  for (this->m_n_iter = 0; this->m_n_iter < this->m_max_iter;
+       this->m_n_iter++) {
     iterate();
 
-    computeHalfCCDistances<CenterSelect::Old>();
-    m_dist_closest_ctr_to_ctr = computeClosestCtrToCtr(m_half_cc_distances);
+    computeHalfCCDistances(m_new_centers);
+    m_dist_closest_ctr_to_ctr =
+        computeClosestCtrToCtr<T, Dim>(m_half_cc_distances);
 
-    for (size_t i = 0; i < this->K; i++) {
+    for (size_t i = 0; i < this->m_num_clusters; i++) {
+      // NOTE: TODO: be really carefull here, you are using the norm squared,
+      //       which I think is wrong since you want the Euclidean distance.
+      //       It is fine to use the squared distance if you want to find the
+      //       minimal distance (like in the naive iteration, line 149 of this
+      //       file), however here you use it to update the bounds and the
+      //       centers. Beware that this happens in many points see:
+      //       https://github.com/scikit-learn/scikit-learn/blob/98ed9dc73a86f5f11781a0e21f24c8f47979ec67/sklearn/cluster/_k_means_common.pyx#L311
       m_centers_shift(i) =
           (m_new_centers.col(i) - m_centers.col(i)).squaredNorm();
     }
 
-    for (size_t i = 0; i < this->K; i++) {
+    for (size_t i = 0; i < this->m_num_clusters; i++) {
       m_upper_bounds[i] += m_centers_shift(i);
     }
 
     for (size_t i = 0; i < m_n_local_samples; i++) {
-      for (size_t j = 0; j < this->K; j++) {
+      for (size_t j = 0; j < this->m_num_clusters; j++) {
         m_lower_bounds(i, j) += m_centers_shift(j);
       }
     }
-
-    T err = this->m_centers_shift.squaredNorm();
+    // NOTE: put const when possible
+    const T err = this->m_centers_shift.squaredNorm();
     std::swap(m_centers, m_new_centers);
 
     if (err < this->m_tol) {
@@ -378,9 +407,9 @@ void KMeansElkan<T, Dim>::fit() {
   T min_distance;
   for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
     min_distance = std::numeric_limits<T>::max();
-    for (size_t j = 0; j < this->K; j++) {
+    for (size_t j = 0; j < this->m_num_clusters; j++) {
       T current_dist =
-          (this->m_x.col(loc_i) - m_new_centers.col(j)).squaredNorm();
+          (this->m_data_points.col(loc_i) - m_new_centers.col(j)).squaredNorm();
       if (current_dist < min_distance) {
         min_distance = current_dist;
         m_labels[loc_i] = j;
@@ -404,101 +433,111 @@ void KMeansElkan<T, Dim>::fit() {
       m_label_send_count.data(), m_label_displacement.data(), 0);
 
   this->m_centroids = m_new_centers;
-  this->m_n_iter = it;
 }
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 void KMeansElkan<T, Dim>::iterate() {
   const auto my_rank = mpi::rank();
   const auto comm_sz = mpi::size();
 
-  T upper_bound;
-  T dist;
-  bool is_bound_tight;
-  size_t label;
+  // NOTE: minimize the scope of variables in static memory
+  // T upper_bound;
+  // T dist;
+  // bool is_bound_tight;
+  // size_t label;
 
-  std::vector<size_t> n_local_cluster_elems(this->K, 0),
-      n_gloabal_cluster_elems(this->K, 0);
-  Eigen::Matrix<T, Dim, Eigen::Dynamic> local_weighted_centers(Dim, this->K),
-      global_weighted_centers(Dim, this->K);
+  std::vector<size_t> n_local_cluster_elems(this->m_num_clusters, 0),
+      n_gloabal_cluster_elems(this->m_num_clusters, 0);
+  Eigen::Matrix<T, Dim, Eigen::Dynamic> local_weighted_centers(
+      Dim, this->m_num_clusters),
+      global_weighted_centers(Dim, this->m_num_clusters);
 
   local_weighted_centers.setZero();
   global_weighted_centers.setZero();
 
-    for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
-      upper_bound = m_upper_bounds[loc_i];
-      label = m_labels[loc_i];
-      is_bound_tight = false;
+  // NOTE: it is not cheap to initialize this objects
+  //       we put them in an outer scope
+  std::mt19937 gen(this->m_seed);
+  std::uniform_int_distribution<size_t> distribution(
+      0, this->m_data_points.cols() - 1);
 
-      if (upper_bound > m_dist_closest_ctr_to_ctr[label]) {
-        for (size_t j = 0; j < this->K; j++) {
-          if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
+  for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
+    // NOTE: you can take the reference to the object to avoid
+    //       assigning to them again the value later
+    auto& upper_bound = m_upper_bounds[loc_i];
+    auto& label = m_labels[loc_i];
+    bool is_bound_tight = false;
+
+    if (upper_bound > m_dist_closest_ctr_to_ctr[label]) {
+      for (size_t j = 0; j < this->m_num_clusters; j++) {
+        if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
+            upper_bound > m_half_cc_distances(label, j)) {
+          if (!is_bound_tight) {
+            upper_bound =
+                (this->m_data_points.col(loc_i) - m_centers.col(label))
+                    .squaredNorm();
+            m_lower_bounds(loc_i, label) = upper_bound;
+            is_bound_tight = true;
+          }
+
+          if (upper_bound > m_lower_bounds(loc_i, j) &&
               upper_bound > m_half_cc_distances(label, j)) {
-            if (!is_bound_tight) {
-              upper_bound =
-                  (this->m_x.col(loc_i) - m_centers.col(label)).squaredNorm();
-              m_lower_bounds(loc_i, label) = upper_bound;
-              is_bound_tight = true;
-            }
+            const T dist = (this->m_data_points.col(loc_i) - m_centers.col(j))
+                               .squaredNorm();
+            m_lower_bounds(loc_i, j) = dist;
 
-            if (upper_bound > m_lower_bounds(loc_i, j) &&
-                upper_bound > m_half_cc_distances(label, j)) {
-              dist = (this->m_x.col(loc_i) - m_centers.col(j)).squaredNorm();
-              m_lower_bounds(loc_i, j) = dist;
-
-              if (dist < upper_bound) {
-                upper_bound = dist;
-                label = j;
-              }
+            if (dist < upper_bound) {
+              upper_bound = dist;
+              label = j;
             }
           }
         }
-        m_labels[loc_i] = label;
-        m_upper_bounds[loc_i] = upper_bound;
       }
-      n_local_cluster_elems[label]++;
-      local_weighted_centers.col(label) += this->m_x.col(loc_i);
     }
+    n_local_cluster_elems[label]++;
+    local_weighted_centers.col(label) += this->m_data_points.col(loc_i);
+  }
 
   mpi::reduce(
-      n_local_cluster_elems.data(), n_gloabal_cluster_elems.data(), this->K,
-      MPI_SUM, 0);
+      n_local_cluster_elems.data(), n_gloabal_cluster_elems.data(),
+      this->m_num_clusters, MPI_SUM, 0);
   mpi::reduce(
       local_weighted_centers.data(), global_weighted_centers.data(),
-      this->K * Dim, MPI_SUM, 0);
+      this->m_num_clusters * Dim, MPI_SUM, 0);
 
   if (my_rank == 0) {
-    for (size_t i = 0; i < this->K; i++) {
+    for (size_t i = 0; i < this->m_num_clusters; i++) {
       if (n_gloabal_cluster_elems[i] != 0) {
         m_new_centers.col(i) =
             global_weighted_centers.col(i) / n_gloabal_cluster_elems[i];
       } else {
-        std::mt19937 gen(this->m_seed);
-        std::uniform_int_distribution<size_t> dist(0, this->m_x.cols() - 1);
-        m_new_centers.col(i) = this->m_x.col(dist(gen));
+        m_new_centers.col(i) = this->m_data_points.col(distribution(gen));
       }
     }
   }
 
-  mpi::bcast(m_new_centers.data(), this->K * Dim, 0);
+  mpi::bcast(m_new_centers.data(), this->m_num_clusters * Dim, 0);
 };
 
-template <typename T, int Dim>
+template <typename T, size_t Dim>
 void KMeansElkan<T, Dim>::initializeBounds() {
   const auto my_rank = vulpes::mpi::rank();
   const auto comm_sz = vulpes::mpi::size();
 
-  T min_dist, dist;
+  // NOTE: minimize the scope of the variables
+  // T min_dist, dist;
 
   for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
     // Asign to the first center
     m_labels[loc_i] = 0;
-    min_dist = (this->m_x.col(loc_i) - m_centers.col(0)).squaredNorm();
+    T min_dist =
+        (this->m_data_points.col(loc_i) - m_centers.col(0)).squaredNorm();
     m_upper_bounds[loc_i] = min_dist;
     // Check all the others
-    for (size_t c = 1; c < this->K; c++) {
+    for (size_t c = 1; c < this->m_num_clusters; c++) {
       if (m_upper_bounds[loc_i] > m_half_cc_distances(m_labels[loc_i], c)) {
-        dist = (this->m_x.col(loc_i) - m_centers.col(c)).squaredNorm();
+        const T dist =
+            (this->m_data_points.col(loc_i) - m_centers.col(c)).squaredNorm();
         m_lower_bounds(loc_i, c) = dist;
         if (dist < min_dist) {
           m_labels[loc_i] = c;
@@ -510,14 +549,18 @@ void KMeansElkan<T, Dim>::initializeBounds() {
   }
 };
 
-template <typename T, int Dim>
+// NOTE: TODO: integrate this call inside the class for the kmeans
+//       From a design point of view I think this makes the usage
+//       of kmeans less clear from the perspective of the user
+//       since it can be called both from a class and a function
+template <typename T, size_t Dim>
 std::pair<std::vector<size_t>, Eigen::Matrix<T, Dim, Eigen::Dynamic>>
 parallelFit(
     const Eigen::Matrix<T, Dim, Eigen::Dynamic>& X,
     size_t K,
     size_t max_iter,
     T tol,
-    int seed) {
+    size_t seed) {
   const auto my_rank = mpi::rank();
   const auto comm_sz = mpi::size();
 
@@ -529,9 +572,11 @@ parallelFit(
 
   mpi::bcast(n_samples, 0);
 
-  size_t chunck_sz = n_samples / comm_sz;
-  size_t last_chunck_sz = n_samples % comm_sz;
-  size_t n_local_samples = chunck_sz + ((my_rank < last_chunck_sz) ? 1 : 0);
+  // NOTE: use constant when possible
+  const size_t chunck_sz = n_samples / comm_sz;
+  const size_t last_chunck_sz = n_samples % comm_sz;
+  const size_t n_local_samples =
+      chunck_sz + ((my_rank < last_chunck_sz) ? 1 : 0);
 
   Eigen::Matrix<T, Dim, Eigen::Dynamic> local_X;
   local_X.resize(Dim, n_local_samples);

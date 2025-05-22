@@ -416,16 +416,16 @@ void gatherv(
     int* displs,
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
-MPI_Gatherv(
-      send_data,    // Pointer to local send buffer
-      send_count,          // Number of elements sent from this rank
+  MPI_Gatherv(
+      send_data,        // Pointer to local send buffer
+      send_count,       // Number of elements sent from this rank
       getMpiType<T>(),  // Datatype of send buffer elements
-      recv_data,          // Pointer to receive buffer (valid only on root)
-      recv_count,  // Array: number of elements each rank sends
-      displs,  // Array: displacements at which to place each segment
+      recv_data,        // Pointer to receive buffer (valid only on root)
+      recv_count,       // Array: number of elements each rank sends
+      displs,           // Array: displacements at which to place each segment
       getMpiType<T>(),  // Datatype of receive buffer elements
-      root,               // Root process rank
-      communicator           // Communicator
+      root,             // Root process rank
+      communicator      // Communicator
   );
 }
 
@@ -477,8 +477,8 @@ void scatterv(
     MPI_Datatype send_t = getMpiType<T>(),
     MPI_Datatype recv_t = getMpiType<T>()) {
   MPI_Scatterv(
-      send_data, send_counts, displacements, send_t,
-      recv_data, recv_count, recv_t, root, mpi_comm);
+      send_data, send_counts, displacements, send_t, recv_data, recv_count,
+      recv_t, root, mpi_comm);
 }
 
 // all 2 all, v
