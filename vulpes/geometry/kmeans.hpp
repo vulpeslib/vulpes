@@ -257,7 +257,7 @@ class KMeansElkan : public KMeansBase<T, Dim> {
 
   Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic, Eigen::ColMajor>
       m_half_cc_distances;
-  std::vector<T> m_dist_closest_ctr_to_ctr;
+  std::vector<T> m_dist_closest_ctr_to_ctr_dist;
   Eigen::Vector<T, Eigen::Dynamic> m_centers_shift;
   LabelType m_global_labels;
   size_t m_n_local_samples;
@@ -267,44 +267,33 @@ class KMeansElkan : public KMeansBase<T, Dim> {
   std::vector<int> m_label_send_count;
 };
 
-
 // NOTE: TODO: I think something in this function is wrong.
 //       You use it by passing `m_half_cc_distances`, which is a square matrix
-//       with fully dynamic size (# clusters, # clustes), instead the argument 
+//       with fully dynamic size (# clusters, # clustes), instead the argument
 //       here has a static number of rows equal to Dim
-template <typename T, size_t Dim>
-std::vector<T> computeClosestCtrToCtr(const Eigen::Matrix<T, Dim, -1>& cc_mat) {
-  // NOTE: this copy is not usefull, we are not changing the contents of cc_mat
-  // auto mat = c_mat;
+template <typename T, int Dim>
+std::vector<T> computeClosestCtrToCtrDist(
+    const Eigen::Matrix<T, Dim, -1>& mat) {
   const auto n_cols = mat.cols();
-  // NOTE: we initialze it with max, so that we can find the minimum in place
+  // we can compute the minimum in place
   std::vector<T> res(n_cols, std::numeric_limits<T>::max());
-  // auto row_begin = mat.data();
 
   // Verify matrix layout
   static_assert(
-      !std::decay_t<decltype(mat)>::IsRowMajor, "Matrix must be column-major");
+      !std::decay_t<decltype(mat)>::IsRowMajor,
+      "computeClosestCtrCtr input matrix must be column-major");
   assert(
       mat.cols() == mat.rows() &&
       "computeClosestCtrCtr admits only square matrices");
-  
-  // NOTE: use integers types of the same types in the loop
-  //       Here the size of the matrix is given in the `Eigen::Index`
-  for (Eigen::Index i = 0; i < n_cols; i++) {
-    // NOTE: std::nth_element is a very nice function from the std
-    //       library and in many applications like this one is useful.
-    //       However, here we know where the minimum is!
-    //       We can just skip it in a linear search.
-    // std::nth_element(row_begin, row_begin + 1, row_begin + n_cols);
-    // res[i] = *(row_begin + 1);
-    // row_begin += n_cols;
-    for(Eigen::Index j = 0; j < n_cols; ++j) {
-      if(i != j) {
-        res[i] = std::min(res[i], cc_mat(i, j));
+
+  for (size_t i = 0; i < n_cols; i++) {
+    for (size_t j = 0; j < n_cols; j++) {
+      // NOTE: we know the minimum is on the diagonal ;)
+      if (i != j) {
+        res[i] = std::min(res[i], mat(i, j));
       }
     }
   }
-
   return res;
 };
 
@@ -356,8 +345,8 @@ void KMeansElkan<T, Dim>::fit() {
   // Expensive calls!
   computeHalfCCDistances(m_centers);
   m_new_centers.setZero();
-  m_dist_closest_ctr_to_ctr =
-      computeClosestCtrToCtr<T, Dim>(m_half_cc_distances);
+  m_dist_closest_ctr_to_ctr_dist =
+      computeClosestCtrToCtrDist(m_half_cc_distances);
 
   initializeBounds();
 
@@ -367,8 +356,8 @@ void KMeansElkan<T, Dim>::fit() {
     iterate();
 
     computeHalfCCDistances(m_new_centers);
-    m_dist_closest_ctr_to_ctr =
-        computeClosestCtrToCtr<T, Dim>(m_half_cc_distances);
+    m_dist_closest_ctr_to_ctr_dist =
+        computeClosestCtrToCtrDist(m_half_cc_distances);
 
     for (size_t i = 0; i < this->m_num_clusters; i++) {
       // NOTE: TODO: be really carefull here, you are using the norm squared,
@@ -400,7 +389,7 @@ void KMeansElkan<T, Dim>::fit() {
       break;
     }
 
-    m_old_labels = m_labels;
+    m_old_labels = m_labels;  // Useless
   }
   // We can add an attribute
 
@@ -468,7 +457,7 @@ void KMeansElkan<T, Dim>::iterate() {
     auto& label = m_labels[loc_i];
     bool is_bound_tight = false;
 
-    if (upper_bound > m_dist_closest_ctr_to_ctr[label]) {
+    if (upper_bound > m_dist_closest_ctr_to_ctr_dist[label]) {
       for (size_t j = 0; j < this->m_num_clusters; j++) {
         if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
             upper_bound > m_half_cc_distances(label, j)) {
