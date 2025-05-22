@@ -33,6 +33,7 @@
 #include <Eigen/Dense>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 namespace mpi {
@@ -130,14 +131,18 @@ void send(
     int count,
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-send");
   MPI_Send(
       data, count, getMpiType<T>(), destination, s_default_tag, communicator);
+  Profiler::stopInterval("MPI-send");
 }
 
 template <typename T>
 void send(
     const T& data, int destination, MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-send");
   MPI_Send(&data, 1, getMpiType<T>(), destination, s_default_tag, communicator);
+  Profiler::stopInterval("MPI-send");
 }
 
 template <typename T>
@@ -146,12 +151,14 @@ void send(
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
   const std::size_t count = data.size();
+  Profiler::startInterval("MPI-send");
   MPI_Send(
       &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
   MPI_Send(
       data.data(), data.size(), getMpiType<T>(), destination, s_default_tag,
       communicator);
+  Profiler::stopInterval("MPI-send");
 }
 
 template <typename T, std::size_t N>
@@ -160,6 +167,7 @@ void send(
     int destination,
     MPI_Comm communicator = MPI_COMM_WORLD) {
   const std::size_t count = data.size();
+  Profiler::startInterval("MPI-send");
   MPI_Send(
       &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
@@ -168,6 +176,7 @@ void send(
         data[0].data(), data.size() * N, getMpiType<T>(), destination,
         s_default_tag, communicator);
   }
+  Profiler::stopInterval("MPI-send");
 }
 
 template <typename T, int N, int M, int Options>
@@ -177,6 +186,7 @@ void send(
     MPI_Comm communicator = MPI_COMM_WORLD) {
   static_assert(N > 0 && M > 0);
   const std::size_t count = data.size();
+  Profiler::startInterval("MPI-send");
   MPI_Send(
       &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
       communicator);
@@ -185,6 +195,7 @@ void send(
         data[0].data(), data.size() * N, getMpiType<T>(), destination,
         s_default_tag, communicator);
   }
+  Profiler::stopInterval("MPI-send");
 }
 
 template <
@@ -210,9 +221,11 @@ void recv(
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
     MPI_Status* status = nullptr) {
+  Profiler::startInterval("MPI-recv");
   MPI_Recv(
       data, count, getMpiType<T>(), source, s_default_tag, communicator,
       status);
+  Profiler::stopInterval("MPI-recv");
 }
 
 template <typename T>
@@ -232,6 +245,7 @@ void recv(
     MPI_Comm communicator = MPI_COMM_WORLD,
     MPI_Status* status = nullptr) {
   std::size_t count;
+  Profiler::startInterval("MPI-recv");
   MPI_Recv(
       &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
       status);
@@ -239,6 +253,7 @@ void recv(
   MPI_Recv(
       data.data(), count, getMpiType<T>(), source, s_default_tag, communicator,
       status);
+  Profiler::stopInterval("MPI-recv");
 }
 
 template <typename T, std::size_t N>
@@ -248,6 +263,7 @@ void recv(
     MPI_Comm communicator = MPI_COMM_WORLD,
     MPI_Status* status = nullptr) {
   std::size_t count;
+  Profiler::startInterval("MPI-recv");
   MPI_Recv(
       &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
       status);
@@ -257,6 +273,7 @@ void recv(
         data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
         communicator, status);
   }
+  Profiler::stopInterval("MPI-recv");
 }
 
 template <typename T, int N, int M, int Options>
@@ -267,6 +284,7 @@ void recv(
     MPI_Status* status = nullptr) {
   static_assert(N > 0 && M > 0);
   std::size_t count;
+  Profiler::startInterval("MPI-recv");
   MPI_Recv(
       &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
       status);
@@ -276,6 +294,7 @@ void recv(
         data[0].data(), count * N, getMpiType<T>(), source, s_default_tag,
         communicator, status);
   }
+  Profiler::stopInterval("MPI-recv");
 }
 
 template <
@@ -298,7 +317,9 @@ void recv(
 template <typename T>
 void bcast(
     T* data, int count, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-bcast");
   MPI_Bcast(data, count, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-bcast");
 }
 
 template <typename T>
@@ -313,9 +334,11 @@ void bcast(
   if (vulpes::mpi::root()) {
     count = data.size();
   }
+  Profiler::startInterval("MPI-bcast");
   MPI_Bcast(&count, 1, getMpiType<std::size_t>(), root, communicator);
   data.resize(count);
   MPI_Bcast(data.data(), count, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-bcast");
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -330,8 +353,10 @@ void reduce(
     MPI_Op op,
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-reduce");
   MPI_Reduce(
       send_data, recv_data, count, getMpiType<T>(), op, root, communicator);
+  Profiler::stopInterval("MPI-reduce");
 }
 
 template <typename T>
@@ -341,8 +366,10 @@ T reduce(
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
   T recv_data;
+  Profiler::startInterval("MPI-reduce");
   MPI_Reduce(
       &send_data, &recv_data, 1, getMpiType<T>(), op, root, communicator);
+  Profiler::stopInterval("MPI-reduce");
   return recv_data;
 }
 
@@ -358,9 +385,11 @@ void gather(
     int recv_count,
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-gather");
   MPI_Gather(
       send_data, send_count, getMpiType<T>(), recv_data, recv_count,
       getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-gather");
 }
 
 template <typename T>
@@ -371,9 +400,11 @@ void gather(
     MPI_Comm communicator = MPI_COMM_WORLD) {
   int send_count = send_data.size();
   int recv_count = recv_data.size() / size();
+  Profiler::startInterval("MPI-gather");
   MPI_Gather(
       send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
       recv_count, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-gather");
 }
 
 template <typename T>
@@ -410,9 +441,11 @@ void scatter(
     int recv_count,
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-scatter");
   MPI_Scatter(
       send_data, send_count, getMpiType<T>(), recv_data, recv_count,
       getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-scatter");
 }
 
 template <typename T>
@@ -423,9 +456,11 @@ void scatter(
     MPI_Comm communicator = MPI_COMM_WORLD) {
   int recv_count = recv_data.size();
   int send_count = send_data.size() / size();
+  Profiler::startInterval("MPI-scatter");
   MPI_Scatter(
       send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
       recv_count, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-scatter");
 }
 
 // We can add an optional<> for the recvtype if we want to be more generic
