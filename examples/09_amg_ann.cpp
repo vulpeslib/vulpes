@@ -52,20 +52,34 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-constexpr std::size_t dim = 2;
 using real_t = double;
 using index_t = int32_t;
 using namespace vulpes;
 using json = nlohmann::json;
 
-geometry::Mesh2D<real_t, index_t> getMesh(const std::string& path) {
-  if (path.ends_with(".vtk")) {
+geometry::Mesh2D<real_t, index_t> getMesh2D(const std::string& path) {
+  if (path.ends_with(".vtk") || path.ends_with(".vtu")) {
     return geometry::mesh2d::read<real_t, index_t>(path);
   } else if (std::smatch match;
              std::regex_match(path, match, std::regex("^cartesian(\\d+)$"))) {
     index_t n = std::stoi(match[1]);
     return geometry::mesh2d::rectangle<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+  } else {
+    std::cout << "ERROR: cannot handle mesh " << path << std::endl;
+    std::exit(-1);
+  }
+  return {};
+}
+
+geometry::Mesh3D<real_t, index_t> getMesh3D(const std::string& path) {
+  if (path.ends_with(".vtu")) {
+    return geometry::mesh3d::readVTU<real_t, index_t>(path);
+  } else if (std::smatch match;
+             std::regex_match(path, match, std::regex("^cartesian(\\d+)$"))) {
+    index_t n = std::stoi(match[1]);
+    return geometry::mesh3d::rect_cuboid<real_t, index_t>(
+        {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false);
   } else {
     std::cout << "ERROR: cannot handle mesh " << path << std::endl;
     std::exit(-1);
@@ -100,14 +114,16 @@ void solve(
         for (double max_row_sum : {0.9}) {
           for (uint max_iter : {1}) {
             x.zero();
-            solver.setOptionsBoomerAMG(la::DataBoomerAMG{
-                .strong_threshold = theta,
-                .max_row_sum = max_row_sum,
-                .aggressive_coarsening_num_levels = nagg,
-                .relaxation_type_up = la::DataBoomerAMG::RelaxationType(smooth),
-                .relaxation_type_down =
-                    la::DataBoomerAMG::RelaxationType(smooth),
-                .max_iter = max_iter});
+            solver.setOptionsBoomerAMG(
+                la::DataBoomerAMG{
+                    .strong_threshold = theta,
+                    .max_row_sum = max_row_sum,
+                    .aggressive_coarsening_num_levels = nagg,
+                    .relaxation_type_up =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .relaxation_type_down =
+                        la::DataBoomerAMG::RelaxationType(smooth),
+                    .max_iter = max_iter});
             const auto t0 = std::chrono::high_resolution_clock::now();
             solver.solve(rhs, x);
             const auto t1 = std::chrono::high_resolution_clock::now();
@@ -185,6 +201,7 @@ void pooling(
   print(fout, system_matrix_view_max_np, ";");
 }
 
+template <std::size_t dim>
 void assembleAndSolve(
     const std::string& out_filename,
     index_t max_dofs,
@@ -336,7 +353,6 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   const std::string mesh_path = settings["mesh_path"];
-  const auto mesh = getMesh(mesh_path);
 
   index_t order = settings["order"];
   double penalty = settings["penalty"];
@@ -366,8 +382,22 @@ int main(int argc, char* argv[]) {
   const index_t pooling_size = settings.contains("pooling_size")
                                    ? settings["pooling_size"].get<index_t>()
                                    : 0;
-  assembleAndSolve(
-      filename, max_dofs, mesh, order, penalty, mu_info, thetas, pooling_size);
+
+  const std::size_t dim =
+      settings.contains("dim") ? settings["dim"].get<std::size_t>() : 2;
+  if (dim == 2) {
+    const auto mesh = getMesh2D(mesh_path);
+    assembleAndSolve<2>(
+        filename, max_dofs, mesh, order, penalty, mu_info, thetas,
+        pooling_size);
+  } else if (dim == 3) {
+    const auto mesh = getMesh3D(mesh_path);
+    assembleAndSolve<3>(
+        filename, max_dofs, mesh, order, penalty, mu_info, thetas,
+        pooling_size);
+  } else {
+    std::cout << "ERROR: unhandled dim: " << dim << std::endl;
+  }
 
   return 0;
 }
