@@ -69,7 +69,7 @@ int main(int argc, char* argv[]) {
   kmeans.fit();
   
   auto cluster_centers = kmeans.getCentroids();
-  auto labels = kmeans.getLabels();
+  auto labels = kmeans.getGlobalLabels();
 
   // Save the cluster centroids  in a .vtu file
   if (my_rank == 0) {
@@ -78,8 +78,10 @@ int main(int argc, char* argv[]) {
 
     for (vtkIdType i = 0; i < cluster_centers.cols(); i++) {
       std::array<double, 3> ctr{
-          ctr[0] = cluster_centers.col(i)[0],
-          ctr[1] = cluster_centers.col(i)[1], ctr[2] = 0};
+          cluster_centers.col(i)[0],
+          cluster_centers.col(i)[1],
+          0.0
+      };
       cc_points->InsertPoint(i, ctr.data());
     }
 
@@ -118,9 +120,12 @@ int main(int argc, char* argv[]) {
     cluster_labels->SetName("ClusterID");
     cluster_labels->SetNumberOfComponents(1);
     cluster_labels->SetNumberOfTuples(n_cells);
+    
+    // Explicitly cast size_t labels to int for VTK
     for (vtkIdType i = 0; i < static_cast<vtkIdType>(n_cells); ++i) {
-      cluster_labels->SetValue(i, labels[i]);
+        cluster_labels->SetValue(i, static_cast<int>(labels[i]));
     }
+
     vtk_unstructured_grid->GetCellData()->AddArray(cluster_labels);
     vtk_unstructured_grid->GetCellData()->SetScalars(cluster_labels);
 

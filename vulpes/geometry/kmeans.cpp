@@ -29,90 +29,9 @@ namespace geometry {
 //       with fully dynamic size (# clusters, # clustes), instead the argument
 //       here has a static number of rows equal to Dim
 
-// NOTE: TODO: integrate this call inside the class for the kmeans
-//       From a design point of view I think this makes the usage
-//       of kmeans less clear from the perspective of the user
-//       since it can be called both from a class and a function
-
-/*
-template <typename T, size_t Dim>
-std::pair<std::vector<size_t>, Eigen::Matrix<T, Dim, Eigen::Dynamic>>
-parallelFit(
-    const Eigen::Matrix<T, Dim, Eigen::Dynamic>& X,
-    size_t K,
-    size_t max_iter,
-    T tol,
-    size_t seed) {
-  const auto my_rank = mpi::rank();
-  const auto comm_sz = mpi::size();
-
-  int n_samples = 0;
-
-  if (my_rank == 0) {
-    n_samples = X.cols();
-  }
-
-  mpi::bcast(n_samples, 0);
-
-  // NOTE: use constant when possible
-  const size_t chunck_sz = n_samples / comm_sz;
-  const size_t last_chunck_sz = n_samples % comm_sz;
-  const size_t n_local_samples =
-      chunck_sz + ((my_rank < last_chunck_sz) ? 1 : 0);
-
-  Eigen::Matrix<T, Dim, Eigen::Dynamic> local_X;
-  local_X.resize(Dim, n_local_samples);
-
-  std::vector<int> displacement(comm_sz);
-  std::vector<int> send_count(comm_sz);
-
-  for (int i = 0; i < comm_sz; i++) {
-    send_count[i] = Dim * n_local_samples;
-  }
-
-  displacement[0] = 0;
-  for (int i = 1; i < comm_sz; i++) {
-    displacement[i] = displacement[i - 1] + send_count[i - 1];
-  }
-
-  mpi::scatterv<T>(
-      X.data(), send_count.data(), displacement.data(), local_X.data(),
-      n_local_samples * Dim, 0);
-
-  std::vector<int> lab_send_count(comm_sz);
-  std::vector<int> lab_displacement(comm_sz);
-
-  for (int i = 0; i < comm_sz; i++) {
-    lab_send_count[i] = chunck_sz + ((i < last_chunck_sz) ? 1 : 0);
-  }
-
-  lab_displacement[0] = 0;
-  for (int i = 1; i < comm_sz; i++) {
-    lab_displacement[i] = lab_displacement[i - 1] + lab_send_count[i - 1];
-  }
-
-  ParallelKMeansElkan<T, Dim> kmeans(
-      {local_X.data(), local_X.rows(), local_X.cols()}, K, max_iter, tol, 0,
-      n_local_samples, displacement, send_count, lab_displacement,
-      lab_send_count);
-
-  kmeans.fit();
-
-  if (my_rank == 0) {
-    return std::make_pair(kmeans.getGlobalLabels(), kmeans.getCentroids());
-  } else {
-    return std::make_pair(
-        std::vector<size_t>{},  // Empty vector
-        Eigen::Matrix<T, Dim, Eigen::Dynamic>(
-            Dim, 0)  // Empty matrix with 0 columns
-    );
-  }
-};
-*/
-
 template <typename T, int Dim>
 std::vector<T> computeClosestCtrToCtrDist(
-    const Eigen::Matrix<T, Dim, -1>& mat) {
+    const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& mat) {
   const auto n_cols = mat.cols();
   // we can compute the minimum in place
   std::vector<T> res(n_cols, std::numeric_limits<T>::max());
@@ -145,14 +64,14 @@ template <typename T, size_t Dim>
 // template <CenterSelect center_s>
 void ParallelKMeansElkan<T, Dim>::computeHalfCCDistances(const auto& ctrs) {
   // const auto& ctrs =
-  //     (center_s == CenterSelect::Current) ? m_centers : m_new_centers;
+  //     (center_s == CenterSelect::Current) ? m_centers : m_new_centroids;
 
   // Compute lower triangle (including diagonal)
   for (size_t i = 0; i < this->m_n_clusters; i++) {
     // NOTE: if i == j then the distance is zero, set it and remove the equal
     m_half_cc_distances(i, i) = 0.0;
     for (size_t j = 0; j < i; j++) {
-      const auto dij = (ctrs.col(i) - ctrs.col(j)).squaredNorm() / 2.0;
+      const auto dij = (ctrs.col(i) - ctrs.col(j)).norm() / 2.0;
       m_half_cc_distances(i, j) = dij;
       m_half_cc_distances(j, i) = dij;
     }
@@ -171,21 +90,9 @@ template <typename T, size_t Dim>
 void ParallelKMeansElkan<T, Dim>::fit() {
   const auto my_rank = mpi::rank();
 
-  // Initialize centers
-  if (my_rank == 0) {
-    m_centers =
-        centersRandomPointPick<T, Dim>(m_local_data_points, this->m_n_clusters);
-    // NOTE: if you use size, you are sure the size is correct!
-    vulpes::mpi::bcast(m_centers.data(), m_centers.size(), 0);
-  } else {
-    vulpes::mpi::bcast(m_centers.data(), m_centers.size(), 0);
-  }
-
-  // Expensive calls!
-  computeHalfCCDistances(m_centers);
-  m_new_centers.setZero();
+  computeHalfCCDistances(this->m_centroids);
   m_dist_closest_ctr_to_ctr_dist =
-      computeClosestCtrToCtrDist(m_half_cc_distances);
+      computeClosestCtrToCtrDist<T, Dim>(m_half_cc_distances);
 
   initializeBounds();
 
@@ -194,9 +101,9 @@ void ParallelKMeansElkan<T, Dim>::fit() {
        this->m_n_iter++) {
     iterate();
 
-    computeHalfCCDistances(m_new_centers);
+    computeHalfCCDistances(m_new_centroids);
     m_dist_closest_ctr_to_ctr_dist =
-        computeClosestCtrToCtrDist(m_half_cc_distances);
+        computeClosestCtrToCtrDist<T, Dim>(m_half_cc_distances);
 
     for (size_t i = 0; i < this->m_n_clusters; i++) {
       // NOTE: TODO: be really carefull here, you are using the norm squared,
@@ -206,60 +113,39 @@ void ParallelKMeansElkan<T, Dim>::fit() {
       //       file), however here you use it to update the bounds and the
       //       centers. Beware that this happens in many points see:
       //       https://github.com/scikit-learn/scikit-learn/blob/98ed9dc73a86f5f11781a0e21f24c8f47979ec67/sklearn/cluster/_k_means_common.pyx#L311
-      m_centers_shift(i) =
-          (m_new_centers.col(i) - m_centers.col(i)).squaredNorm();
+      m_centroids_shift(i) =
+          (m_new_centroids.col(i) - this->m_centroids.col(i)).norm();
     }
 
-    for (size_t i = 0; i < this->m_n_clusters; i++) {
-      m_upper_bounds[i] += m_centers_shift(i);
-    }
+    for (size_t i = 0; i < this->m_n_local_samples; i++) {
+      
+      m_upper_bounds[i] += m_centroids_shift(this->m_labels[i]);
 
-    for (size_t i = 0; i < m_n_local_samples; i++) {
       for (size_t j = 0; j < this->m_n_clusters; j++) {
-        m_lower_bounds(i, j) += m_centers_shift(j);
+        m_lower_bounds(i, j) -= m_centroids_shift(j);
+        if (m_lower_bounds(i, j) < 0) {
+          m_lower_bounds(i, j) = 0;
+        }
       }
     }
+
     // NOTE: put const when possible
-    const T err = this->m_centers_shift.squaredNorm();
-    std::swap(m_centers, m_new_centers);
+    const T err = this->m_centroids_shift.squaredNorm();
+    std::swap(this->m_centroids, m_new_centroids);
 
     if (err < this->m_tol) {
-      std::cout << "Tol exit!" << std::endl;
       break;
     }
-
-  }
-  // We can add an attribute
-
-  T min_distance;
-  for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
-    min_distance = std::numeric_limits<T>::max();
-    for (size_t j = 0; j < this->m_n_clusters; j++) {
-      T current_dist =
-          (m_local_data_points.col(loc_i) - m_new_centers.col(j)).squaredNorm();
-      if (current_dist < min_distance) {
-        min_distance = current_dist;
-        this->m_labels[loc_i] = j;
-      }
-    }
   }
 
-  // Resize global labels vector only on root
-  if (my_rank == 0) {
-    size_t total_samples = 0;
-    for (const auto& count : m_send_count) {
-      total_samples += count;
-    }
-    total_samples /= Dim;
-    m_global_labels.resize(total_samples);
-  }
+  m_global_labels.resize(this->m_n_samples);
 
   // Gather labels using MPI wrapper instead of direct MPI call
   vulpes::mpi::gatherv(
       this->m_labels.data(), m_n_local_samples, m_global_labels.data(),
       m_label_send_count.data(), m_label_displacement.data(), 0);
 
-  this->m_centroids = m_new_centers;
+  this->m_centroids = m_new_centroids;
 }
 
 template <typename T, size_t Dim>
@@ -301,16 +187,17 @@ void ParallelKMeansElkan<T, Dim>::iterate() {
             upper_bound > m_half_cc_distances(label, j)) {
           if (!is_bound_tight) {
             upper_bound =
-                (m_local_data_points.col(loc_i) - m_centers.col(label))
-                    .squaredNorm();
+                (m_local_data_points.col(loc_i) - this->m_centroids.col(label))
+                    .norm();
             m_lower_bounds(loc_i, label) = upper_bound;
             is_bound_tight = true;
           }
 
           if (upper_bound > m_lower_bounds(loc_i, j) &&
               upper_bound > m_half_cc_distances(label, j)) {
-            const T dist = (m_local_data_points.col(loc_i) - m_centers.col(j))
-                               .squaredNorm();
+            const T dist =
+                (m_local_data_points.col(loc_i) - this->m_centroids.col(j))
+                    .norm();
             m_lower_bounds(loc_i, j) = dist;
 
             if (dist < upper_bound) {
@@ -335,15 +222,15 @@ void ParallelKMeansElkan<T, Dim>::iterate() {
   if (my_rank == 0) {
     for (size_t i = 0; i < this->m_n_clusters; i++) {
       if (n_gloabal_cluster_elems[i] != 0) {
-        m_new_centers.col(i) =
+        m_new_centroids.col(i) =
             global_weighted_centers.col(i) / n_gloabal_cluster_elems[i];
       } else {
-        m_new_centers.col(i) = m_local_data_points.col(distribution(gen));
+        m_new_centroids.col(i) = m_local_data_points.col(distribution(gen));
       }
     }
   }
 
-  mpi::bcast(m_new_centers.data(), this->m_n_clusters * Dim, 0);
+  mpi::bcast(m_new_centroids.data(), this->m_n_clusters * Dim, 0);
 };
 
 template <typename T, size_t Dim>
@@ -358,24 +245,23 @@ void ParallelKMeansElkan<T, Dim>::initializeBounds() {
     // Asign to the first center
     this->m_labels[loc_i] = 0;
     T min_dist =
-        (m_local_data_points.col(loc_i) - m_centers.col(0)).squaredNorm();
-    m_upper_bounds[loc_i] = min_dist;
+        (m_local_data_points.col(loc_i) - this->m_centroids.col(0)).norm();
+    m_lower_bounds(loc_i, 0) = min_dist;
     // Check all the others
     for (size_t c = 1; c < this->m_n_clusters; c++) {
-      if (m_upper_bounds[loc_i] > m_half_cc_distances(this->m_labels[loc_i], c)) {
+      if (min_dist > m_half_cc_distances(this->m_labels[loc_i], c)) {
         const T dist =
-            (m_local_data_points.col(loc_i) - m_centers.col(c)).squaredNorm();
+            (m_local_data_points.col(loc_i) - this->m_centroids.col(c)).norm();
         m_lower_bounds(loc_i, c) = dist;
         if (dist < min_dist) {
           this->m_labels[loc_i] = c;
           min_dist = dist;
-          m_upper_bounds[loc_i] = min_dist;
         }
       }
     }
+    m_upper_bounds[loc_i] = min_dist;
   }
 };
-
 
 template <typename T, size_t Dim>
 ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
@@ -403,7 +289,7 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
   m_send_count.resize(comm_sz);
 
   for (int i = 0; i < comm_sz; i++) {
-    m_send_count[i] = Dim * m_n_local_samples;
+    m_send_count[i] = Dim * (chunck_sz + ((i < last_chunck_sz) ? 1 : 0));
   }
 
   m_displacement[0] = 0;
@@ -426,22 +312,36 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
 
   m_label_displacement[0] = 0;
   for (int32_t i = 1; i < comm_sz; i++) {
-    m_label_displacement[i] = m_label_displacement[i - 1] + m_label_send_count[i - 1];
+    m_label_displacement[i] =
+        m_label_displacement[i - 1] + m_label_send_count[i - 1];
+  }
+
+  // Initialize centers
+  this->m_centroids.resize(Dim, this->m_n_clusters);
+
+  if (my_rank == 0) {
+    this->m_centroids = centersRandomPointPick<T, Dim>(X, this->m_n_clusters);
+    vulpes::mpi::bcast(this->m_centroids.data(), this->m_centroids.size(), 0);
+  } else {
+    vulpes::mpi::bcast(this->m_centroids.data(), this->m_centroids.size(), 0);
   }
 
   // Initializing size of the necessary datastructure
-  m_centers.resize(Dim, this->m_n_clusters);
-  m_new_centers.resize(Dim, this->m_n_clusters);
-  m_centers_shift.resize(this->m_n_clusters);
+  m_new_centroids.resize(Dim, this->m_n_clusters);
   m_half_cc_distances.resize(this->m_n_clusters, this->m_n_clusters);
   m_lower_bounds.resize(m_n_local_samples, this->m_n_clusters);
-  m_upper_bounds.resize(m_n_local_samples);
-  this->m_labels.resize(m_n_local_samples);
+  m_centroids_shift.resize(this->m_n_clusters);
+  m_upper_bounds.resize(m_n_local_samples, 0);
+  this->m_labels.resize(m_n_local_samples, 0);
 
   // Zero initialize where needed
-  m_new_centers.setZero();
+  m_centroids_shift.setZero();
+  m_new_centroids.setZero();
   m_half_cc_distances.setZero();
   m_lower_bounds.setZero();
+
+  this->m_n_iter = 0;
+
 };
 
 template class KMeansNaive<float, 1>;
