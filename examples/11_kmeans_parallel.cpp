@@ -17,11 +17,12 @@
 #include <vulpes/geometry/mesher.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 
+
+
 int main(int argc, char* argv[]) {
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   const auto my_rank = vulpes::mpi::rank();
-  const auto comm_sz = vulpes::mpi::size();
 
   using namespace vulpes::geometry;
 
@@ -62,8 +63,13 @@ int main(int argc, char* argv[]) {
   double tol = 10e-12;
   int seed = 0;
 
-  auto [labels, cluster_centers] =
-      parallelFit<double, 2>(centroid_mat, K, max_iter, tol, seed);
+  
+  ParallelKMeansElkan<double,2> kmeans(centroid_mat, K, max_iter, tol, seed);
+
+  kmeans.fit();
+  
+  auto cluster_centers = kmeans.getCentroids();
+  auto labels = kmeans.getLabels();
 
   // Save the cluster centroids  in a .vtu file
   if (my_rank == 0) {
