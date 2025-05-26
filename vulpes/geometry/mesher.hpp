@@ -53,9 +53,10 @@ struct PolyMesherParams {
   const FloatType toll = 1e-4;
   const FloatType finite_difference_h = 1e-8;  // \epsilon
   const FloatType reflection_relax = 0.85;     // \eta
-  const size_t max_iter = 2;
+  const size_t max_iter = 200;
   const FloatType clipping_relax = 0.3;
   const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
+  const bool clip_to_bnd = true;
 };
 }  // namespace polymesher
 
@@ -599,12 +600,14 @@ template <
     typename FloatType,
     typename IndexType,
     IndexType Dim,
-    typename D,
     typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-std::conditional_t<
+using Mesh = std::conditional_t<
     Dim == 2,
     Mesh2D<FloatType, IndexType>,
-    Mesh3D<FloatType, IndexType>>
+    Mesh3D<FloatType, IndexType>>;
+
+template <typename FloatType, typename IndexType, IndexType Dim, typename D>
+std::pair<Mesh<FloatType, IndexType, Dim>, std::vector<Point<FloatType, Dim>>>
 mesh(
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     size_t n_elems,
@@ -654,21 +657,12 @@ mesh(
     }
   }
 
-  return mesh(seed_pts, distanceFunction, fixed_pts, params);
+  return {mesh(seed_pts, distanceFunction, fixed_pts, params), seed_pts};
 }
 
-template <
-    typename FloatType,
-    typename IndexType,
-    IndexType Dim,
-    typename D,
-    typename = std::enable_if_t<(Dim == 2) || (Dim == 3)>>
-std::conditional_t<
-    Dim == 2,
-    Mesh2D<FloatType, IndexType>,
-    Mesh3D<FloatType, IndexType>>
-mesh(
-    const std::vector<Point<FloatType, Dim>>& seed_pts,
+template <typename FloatType, typename IndexType, IndexType Dim, typename D>
+Mesh<FloatType, IndexType, Dim> mesh(
+    std::vector<Point<FloatType, Dim>>& center_pts,
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
     const PolyMesherParams<FloatType>& params = {}) {
@@ -681,7 +675,6 @@ mesh(
   FloatType area = (bbox[1] - bbox[0]).prod();
 
   FloatType err = std::numeric_limits<FloatType>::infinity();
-  std::vector<Point<FloatType, Dim>> center_pts = seed_pts;
   for (size_t it = 0; it < params.max_iter; ++it) {
     const size_t n_elems = center_pts.size();
     // average relaxed width of an element
@@ -722,15 +715,19 @@ mesh(
         tmp_mesh, distanceFunction, params.collapse_edge_toll);
     const auto alpha = std::pow(area / center_pts.size(), 1.0 / Dim);
     // TODO: do this before collapse to remove possible degenerate edges
-    internal::polyMesherClipToBoundary<FloatType>(
-        tmp_mesh, alpha, distanceFunction, params);
+    if (params.clip_to_bnd) {
+      internal::polyMesherClipToBoundary<FloatType>(
+          tmp_mesh, alpha, distanceFunction, params);
+    }
     return tmp_mesh;
   } else if constexpr (Dim == 3) {
     auto tmp_mesh = internal::computeVoronoiMesh3D(
         extended_bbox, center_pts, distanceFunction);
     const auto alpha = std::pow(area / tmp_mesh.numCells(), 1.0 / Dim);
-    internal::polyMesherClipToBoundary<FloatType>(
-        tmp_mesh, alpha, distanceFunction, params);
+    if (params.clip_to_bnd) {
+      internal::polyMesherClipToBoundary<FloatType>(
+          tmp_mesh, alpha, distanceFunction, params);
+    }
     return tmp_mesh;
   } else {
     static_assert(Dim * 0, "Not Implemented");

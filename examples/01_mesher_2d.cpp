@@ -27,6 +27,101 @@
 
 int main() {
   using namespace vulpes::geometry;
+
+  {
+    const auto distanceRectangle =
+        dist2d::RectangleDistance<double>({0., 0.}, {1., 1.});
+    const auto distanceCircle1 = dist2d::CircleDistance<double>({0, 0}, 0.2);
+    const auto distanceCircle2 = dist2d::CircleDistance<double>({1, 1}, 0.2);
+
+    const auto distanceFunction1 =
+        (distanceRectangle - distanceCircle1) - distanceCircle2;
+    const auto distanceFunction2 = distanceRectangle & distanceCircle1;
+    const auto distanceFunction3 = distanceRectangle & distanceCircle2;
+
+    const auto [mesh1, centroid1] =
+        polymesher::mesh(distanceFunction1, 1000, {});
+    const auto [mesh2, centroid2] =
+        polymesher::mesh(distanceFunction2, 300, {});
+    const auto [mesh3, centroid3] =
+        polymesher::mesh(distanceFunction3, 300, {});
+
+    {
+      MeshExporter exporter(mesh1);
+      exporter.save("mesh1.vtu");
+    }
+    {
+      MeshExporter exporter(mesh2);
+      exporter.save("mesh2.vtu");
+    }
+    {
+      MeshExporter exporter(mesh3);
+      exporter.save("mesh3.vtu");
+    }
+
+    std::vector<Point<double, 2>> centroids;
+    for (const auto& pt : centroid1) {
+      if (computeDistance(pt, distanceFunction1).back() < 0.0) {
+        centroids.push_back(pt);
+      }
+    }
+    for (const auto& pt : centroid2) {
+      if (computeDistance(pt, distanceFunction2).back() < 0.0) {
+        centroids.push_back(pt);
+      }
+    }
+    for (const auto& pt : centroid3) {
+      if (computeDistance(pt, distanceFunction3).back() < 0.0) {
+        centroids.push_back(pt);
+      }
+    }
+
+    auto mesh4 = polymesher::mesh(
+        centroids, distanceRectangle, {},
+        polymesher::PolyMesherParams<double>{.max_iter = 1});
+
+    {
+      MeshExporter exporter(mesh4);
+      exporter.save("mesh4.vtu");
+    }
+
+    {
+      Point<double, 2> C(0.0, 0.0);
+      double r = 0.191;
+      for (auto& vtx : mesh4.getVertexes()) {
+        const auto d = (vtx - C).norm();
+        if (d > .186 && d < .196) {
+          const auto v = vtx - C;
+          const double distance = v.norm();
+          const auto v_normalized = v / distance;
+          vtx = C + r * v_normalized;
+        }
+      }
+    }
+    {
+      Point<double, 2> C(1.0, 1.0);
+      double r = 0.193;
+      for (auto& vtx : mesh4.getVertexes()) {
+        const auto d = (vtx - C).norm();
+        if (d > .185 && d < .198) {
+          const auto v = vtx - C;
+          const double distance = v.norm();
+          const auto v_normalized = v / distance;
+          vtx = C + r * v_normalized;
+        }
+      }
+    }
+
+    {
+      MeshExporter exporter(mesh4);
+      exporter.save("mesh4_v2.vtu");
+    }
+  }
+
+  return 0;
+
+  ////////////////////////////////////////////////////////////////////////////
+
   {
     const auto distanceRectangle =
         dist2d::RectangleDistance<double>({1., 1.}, {3., 2.});
@@ -37,7 +132,7 @@ int main() {
         {2.5, 2.0}, {3.0, 1.5}, {1, 1}, {1, 2}, {3, 1},
     };
 
-    const Mesh2D<double, int32_t> mesh =
+    const auto [mesh, centroid] =
         polymesher::mesh(distanceFunction, 100, fixed_pts);
 
     {

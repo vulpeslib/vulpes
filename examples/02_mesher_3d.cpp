@@ -33,7 +33,7 @@ int main() {
         dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
 
     const std::vector<Point<double, 3>> fixed_pts = {};
-    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+    const auto [mesh, centroids] = polymesher::mesh(
         distanceR, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{
             .max_iter = 1000,
@@ -51,7 +51,7 @@ int main() {
     const auto distanceFunction = distanceR - distanceC;
 
     const std::vector<Point<double, 3>> fixed_pts = {};
-    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+    const auto [mesh, centroids] = polymesher::mesh(
         distanceFunction, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
 
