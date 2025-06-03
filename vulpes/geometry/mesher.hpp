@@ -160,7 +160,8 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
                     // workaround voro bug
                     auto& row = vertices_idxs.getRow(id);
                     if ((row.size() == 0) ||
-                        (new_vtx_id != row[row.size() - 1])) {
+                        ((new_vtx_id != row[row.size() - 1]) &&
+                         (new_vtx_id != row[0]))) {
                       row.push_back(new_vtx_id);
                     }
 
