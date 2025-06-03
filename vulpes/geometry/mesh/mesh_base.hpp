@@ -59,6 +59,7 @@
 #include "vulpes/geometry/traits.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/serialize.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -506,14 +507,16 @@ template <
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     buildDualGraph() {
   datastructure::CrsMapUncompressed<IndexType> dual_graph;
+  dual_graph.resize(m_cell_to_facet.size());
   for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
-    for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
+    for (const auto facet_id : m_cell_to_facet[cell_id]) {
       for (const auto cell_neigh : m_facet_to_cell[facet_id]) {
         if (cell_neigh != static_cast<IndexType>(-1) && cell_neigh != cell_id) {
-          dual_graph.getRow(cell_id).push_back(cell_neigh);
+          dual_graph[cell_id].push_back(cell_neigh);
         }
       }
     }
+    assert(dual_graph[cell_id].size() > 0 && "Cell is unconnected");
   }
   m_dual_graph = dual_graph.template compress<IndexType>();
 }

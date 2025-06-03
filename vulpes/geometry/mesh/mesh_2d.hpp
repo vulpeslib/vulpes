@@ -59,15 +59,15 @@
 namespace vulpes {
 namespace geometry {
 
-  /**
-   * Properties of the 2D mesh
-   * - cell to vertex: vertex are ordered in CCW order for the cell
-   * - cell to facet: facets are ordered according to vetexes in CCW order
-   * - facet to vertex: two vertexes are always orderered increasingly
-   * - facet to cell: the first is the one with correct orientation w.r.t. 
-   *   the CCW order, the second one is the other. One of the two is -1 if 
-   *   the facet is on the boundary of the mesh.
-   */
+/**
+ * Properties of the 2D mesh
+ * - cell to vertex: vertex are ordered in CCW order for the cell
+ * - cell to facet: facets are ordered according to vetexes in CCW order
+ * - facet to vertex: two vertexes are always orderered increasingly
+ * - facet to cell: the first is the one with correct orientation w.r.t.
+ *   the CCW order, the second one is the other. One of the two is -1 if
+ *   the facet is on the boundary of the mesh.
+ */
 template <typename FloatType, typename IndexType>
 class Mesh2D : public MeshBase<
                    FloatType,
@@ -140,6 +140,9 @@ class Mesh2D : public MeshBase<
     PROFILE(agg_mesh.fixVertexAndFacetsOrders());
     return agg_mesh;
   }
+
+  Mesh2D intersectCartesianGrid(
+      IndexType n_cells_x, FloatType stretch = 1) const;
 
  protected:
   void buildMesh() {

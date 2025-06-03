@@ -121,7 +121,7 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
     const std::vector<Point<double, 2>>& points,
     const DistanceExpression<double, Dim, D>& distanceFunction) {
   // the square of the euclidean distance
-  constexpr double same_vertex_distance_tol = 1e-30;
+  constexpr double same_vertex_distance_tol = 1e-18;
 
   datastructure::CrsMapUncompressed<int32_t> vertices_idxs;
   std::vector<Point<double, 2>> vertices;
@@ -161,7 +161,8 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
                     // workaround voro bug
                     auto& row = vertices_idxs.getRow(id);
                     if ((row.size() == 0) ||
-                        (new_vtx_id != row[row.size() - 1])) {
+                        ((new_vtx_id != row[row.size() - 1]) &&
+                         (new_vtx_id != row[0]))) {
                       row.push_back(new_vtx_id);
                     }
 

@@ -78,7 +78,8 @@ int main() {
 
     auto mesh4 = polymesher::mesh(
         centroids, distanceRectangle, {},
-        polymesher::PolyMesherParams<double>{.max_iter = 1});
+        polymesher::PolyMesherParams<double>{
+            .max_iter = 1, .clip_to_bnd = false});
 
     {
       MeshExporter exporter(mesh4);
@@ -114,7 +115,10 @@ int main() {
 
     {
       MeshExporter exporter(mesh4);
+      MeshExporterSubmesh sub_exporter(mesh4, 10);
       exporter.save("mesh4_v2.vtu");
+      sub_exporter.setData({});
+      sub_exporter.save("sub_mesh4_v2.vtu");
     }
   }
 
