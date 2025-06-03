@@ -68,7 +68,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   real_t t0 = 0.0;
   real_t t = t0;
   real_t T = 1.0;
-  real_t dt = 0.01;
+  real_t dt = 0.005;
   real_t theta = 0.5;
 
   // FE setup
@@ -107,6 +107,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
+  auto force_expr = force_expr_factory(t0);
+  auto wf_F = force_expr * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
@@ -123,6 +125,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dof_handler.distributeDofs(fe_space);
 
   // Matrix assembly (as in 03_assemble_lapl_dg_2d.cpp)
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+      mesh, cell_manager, std::tuple(&wf_F),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
@@ -131,6 +136,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
     const auto& I = integrator_qfree.getIntegrals();
@@ -145,7 +151,18 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
     // If you need neighbor face terms, add them here as in your original code
+    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+    }
   }
+ 
   A.compress();
   dGA.compress();
   Mprj.compress();
@@ -169,23 +186,24 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     solver_mass.setOperators(Mprj);
     solver_mass.solve(rhs_proj, u0);
   }
-
+  
   // Assemble initial forcing term F at t0
   la::Vector F(dof_handler);
   {
-    auto force_expr = force_expr_factory(t0);
-    auto wf_F = force_expr * v;
     assemble::WeakFormIntegratorSimplexify integrator_F(
         mesh, cell_manager, std::tuple(&wf_F), std::tuple());
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_simplexify.integrate(cell_id);
       integrator_F.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id].data();
       const auto& rhsloc = integrator_F.getRhsIntegrals();
+      const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
       F.insertValues(&rhsloc(0, 0), ii, ndof);
+      F.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
     }
     F.compress();
   }
-
+  
   // --- Initialize the ThetaMethodSolver ---
   timeintegration::ThetaMethodSolver<double> stepper(
       dt, theta, t0, T, Mprj, A, Mprj, u0, F);
@@ -198,17 +216,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   for (int step = 0; step < nsteps; ++step) {
     stepper.step();
     t += dt;
-
+    
     la::Vector F_new(dof_handler);
     auto force_expr_new = force_expr_factory(t);
     auto wf_F_new = force_expr_new * v;
     assemble::WeakFormIntegratorSimplexify integrator_F_new(
         mesh, cell_manager, std::tuple(&wf_F_new), std::tuple());
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_simplexify.integrate(cell_id);
       integrator_F_new.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id].data();
       const auto& rhsloc = integrator_F_new.getRhsIntegrals();
+      const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
       F_new.insertValues(&rhsloc(0, 0), ii, ndof);
+      F_new.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
     }
     F_new.compress();
     stepper.setForcing(F_new);
@@ -280,6 +301,8 @@ int main(int argc, char* argv[]) {
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
+
+    std::cout << 'h value = ' << info.h << std::endl;
 
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
