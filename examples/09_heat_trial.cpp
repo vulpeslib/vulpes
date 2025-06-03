@@ -49,7 +49,7 @@ using namespace vulpes;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {8, 32, 128}) {
+  for (index_t nel : {128, 256, 512, 1024}) {
     meshes.push_back(
         geometry::mesh2d::read<real_t, index_t>(
             base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
@@ -67,8 +67,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   // Time parameters
   real_t t0 = 0.0;
   real_t t = t0;
-  real_t T = 1.0;
-  real_t dt = 0.005;
+  real_t T = 0.1;
+  real_t dt = 1e-5;
   real_t theta = 0.5;
 
   // FE setup
@@ -162,7 +162,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
   }
- 
+
   A.compress();
   dGA.compress();
   Mprj.compress();
@@ -186,7 +186,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     solver_mass.setOperators(Mprj);
     solver_mass.solve(rhs_proj, u0);
   }
-  
+
   // Assemble initial forcing term F at t0
   la::Vector F(dof_handler);
   {
@@ -203,7 +203,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     }
     F.compress();
   }
-  
+
   // --- Initialize the ThetaMethodSolver ---
   timeintegration::ThetaMethodSolver<double> stepper(
       dt, theta, t0, T, Mprj, A, Mprj, u0, F);
@@ -216,7 +216,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   for (int step = 0; step < nsteps; ++step) {
     stepper.step();
     t += dt;
-    
+
     la::Vector F_new(dof_handler);
     auto force_expr_new = force_expr_factory(t);
     auto wf_F_new = force_expr_new * v;
@@ -301,8 +301,6 @@ int main(int argc, char* argv[]) {
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
-
-    std::cout << 'h value = ' << info.h << std::endl;
 
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
