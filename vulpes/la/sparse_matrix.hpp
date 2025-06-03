@@ -56,12 +56,16 @@ class SparseMatrix {
     PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
   }
 
-  SparseMatrix(const SparseMatrix& other, bool copy_values) {
-    PetscCallAbortWorld(MatDuplicate(
-        other.m_petsc_matrix,
-        copy_values ? MAT_COPY_VALUES : MAT_DO_NOT_COPY_VALUES,
-        &m_petsc_matrix));
+  SparseMatrix(
+      const SparseMatrix& other, MatDuplicateOption duplicate_options) {
+    PetscCallAbortWorld(
+        MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
   }
+
+  SparseMatrix& operator=(const SparseMatrix& other) = delete;
+  SparseMatrix(const SparseMatrix&) = delete;
+  SparseMatrix(SparseMatrix&&) = delete;
+  SparseMatrix& operator=(SparseMatrix&&) = delete;
 
   template <typename DofHandler>
   void init(const DofHandler& dof_handler, Type type = Plain) {

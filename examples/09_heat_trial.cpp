@@ -302,7 +302,7 @@ int main(int argc, char* argv[]) {
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
-    std::cout << 'h value = ' << info.h << std::endl;
+    std::cout << "h value = " << info.h << std::endl;
 
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;

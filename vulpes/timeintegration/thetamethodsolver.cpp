@@ -51,8 +51,8 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
       m_uold(u0),
       m_Fold(F),
       m_Fnew(F),
-      m_LHS(Mprj, true),
-      m_RHS(Mprj, true),
+      m_LHS(Mprj, MAT_COPY_VALUES),
+      m_RHS(Mprj, MAT_COPY_VALUES),
       m_solver(),
       m_rhs(F.getVectorSizes()) {
   assembleStaticSystem();
@@ -66,8 +66,7 @@ void ThetaMethodSolver<real_t>::assembleStaticSystem() {
 
   // All matrices are assembled with the same dof_handler, so we can use
   // SAME_NONZERO_PATTERN
-  constexpr MatStructure pattern = SAME_NONZERO_PATTERN;
-
+  constexpr MatStructure pattern = UNKNOWN_NONZERO_PATTERN;
   m_LHS.addScaledMatrix(m_A, m_dt * m_theta, pattern);  // Add dt * theta * A
   m_LHS.addScaledMatrix(m_M, m_dt * m_theta, pattern);  // Add dt * theta * M
 
