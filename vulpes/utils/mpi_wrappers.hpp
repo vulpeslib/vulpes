@@ -306,8 +306,10 @@ void recv(
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
     MPI_Status* status = nullptr) {
+  Profiler::startInterval("MPI-recv");
   recv(map.data(), source, communicator, status);
   recv(map.indices(), source, communicator, status);
+  Profiler::stopInterval("MPI-recv");
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -416,6 +418,7 @@ void gatherv(
     int* displs,
     int root,
     MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-gatherv");
   MPI_Gatherv(
       send_data,        // Pointer to local send buffer
       send_count,       // Number of elements sent from this rank
@@ -427,6 +430,7 @@ void gatherv(
       root,             // Root process rank
       communicator      // Communicator
   );
+  Profiler::stopInterval("MPI-gatherv");
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -476,9 +480,11 @@ void scatterv(
     MPI_Comm mpi_comm = MPI_COMM_WORLD,
     MPI_Datatype send_t = getMpiType<T>(),
     MPI_Datatype recv_t = getMpiType<T>()) {
+  Profiler::startInterval("MPI-scatterv");
   MPI_Scatterv(
       send_data, send_counts, displacements, send_t, recv_data, recv_count,
       recv_t, root, mpi_comm);
+  Profiler::stopInterval("MPI-scatterv");
 }
 
 // all 2 all, v

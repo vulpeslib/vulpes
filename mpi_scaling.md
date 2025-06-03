@@ -1,5 +1,5 @@
 # MPI Scaling Results with 8 Cores
--> Volevo creare una successione di mesh piu lungas ma l'oggetto mesher quando ho qualche molti punti da errori
+-> Volevo creare una successione di mesh piu lungas ma l'oggetto mesher quando ho molti punti da errori
 
 | Mesh Size (cells) | Primo test (ms) | MPI-reduce (ms) | MPI-bcast (ms) | Total (ms) |
 |------------------|-----------------|-----------------|----------------|------------|
@@ -20,4 +20,18 @@
 | 8          | 231.794       | 16.642         | 0.208         | 248.644    |
 | 16         | 174.465       | 23.706         | 0.182         | 198.353    |
 
+From this table we can compute
+
+# Speed up and Efficiency 
+Speed up is definied as S=(Tsequential/Tparallelized)
+Efficiency is the speedup diveded by the number of cores
+
+
+| Processors | Primo test (ms) | Speedup | Efficiency |
+|------------|-----------------|---------|------------|
+| 1          | 1392.626        | 1.00    | 1.00       |
+| 2          | 718.260         | 1.94    | 0.97       |
+| 4          | 394.186         | 3.53    | 0.88       |
+| 8          | 231.794         | 6.01    | 0.75       |
+| 16         | 174.465         | 7.98    | 0.50       |
 
