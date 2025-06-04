@@ -141,9 +141,6 @@ class Mesh2D : public MeshBase<
     return agg_mesh;
   }
 
-  Mesh2D intersectCartesianGrid(
-      IndexType n_cells_x, FloatType stretch = 1) const;
-
  protected:
   void buildMesh() {
     buildFacetToCellAndCellToFacetAndFacetToVertex();
@@ -163,6 +160,12 @@ extern template class Mesh2D<double, uint64_t>;
 namespace mesh2d {
 
 template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> intersectCartesianGrid(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch = 1);
+
+template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
     const std::string& filename, bool check_vtxs_unique = true);
 
@@ -172,6 +175,9 @@ Mesh2D<FloatType, IndexType> rectangle(
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
     bool tria_elements = false);
+
+extern template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
+    const Mesh2D<double, int32_t>&, int32_t, double);
 
 extern template Mesh2D<double, int32_t> read<double, int32_t>(
     const std::string&, bool);
