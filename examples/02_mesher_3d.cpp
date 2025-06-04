@@ -57,14 +57,15 @@ int main() {
 
     {
       MeshExporter exporter(mesh);
-      decltype(exporter)::MeshDataAttachement data;
+      std::vector<double> field, id;
       for (const auto& pt : mesh.getVertexes()) {
-        data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
+        field.push_back(pt[0] + pt[1] + pt[2]);
       }
       for (int i = 0; i < mesh.numCells(); ++i) {
-        data.cell_data["id"].push_back(i);
+        id.push_back(i % 4);
       }
-      exporter.setData(data);
+      exporter.attachVertexData("field", field);
+      exporter.attachCellData("id", id);
       exporter.save("voro3d.vtu");
     }
     {

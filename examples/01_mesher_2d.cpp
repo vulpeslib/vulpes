@@ -117,7 +117,6 @@ int main() {
       MeshExporter exporter(mesh4);
       MeshExporterSubmesh sub_exporter(mesh4, 10);
       exporter.save("mesh4_v2.vtu");
-      sub_exporter.setData({});
       sub_exporter.save("sub_mesh4_v2.vtu");
     }
   }
@@ -141,14 +140,15 @@ int main() {
 
     {
       MeshExporter exporter(mesh);
-      decltype(exporter)::MeshDataAttachement data;
+      std::vector<double> field, id;
       for (const auto& pt : mesh.getVertexes()) {
-        data.vertex_data["field"].push_back(pt[0] + pt[1]);
+        field.push_back(pt[0] + pt[1]);
       }
       for (int i = 0; i < mesh.numCells(); ++i) {
-        data.cell_data["id"].push_back(i % 4);
+        id.push_back(i % 4);
       }
-      exporter.setData(data);
+      exporter.attachVertexData("field", field);
+      exporter.attachCellData("id", id);
       exporter.save("voro2d.vtu");
     }
     {

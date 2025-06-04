@@ -31,15 +31,12 @@ int main() {
   const auto mesh =
       mesh2d::read<double, int32_t>("/workspaces/vulpes/BrainCoronalNoHoles_fixed.vtu");
   MeshExporter exporter(mesh);
-  decltype(exporter)::MeshDataAttachement data;
   std::vector<double> cellids(mesh.numCells());
   std::iota(cellids.begin(), cellids.end(), 0);
-  data.cell_data["CellID"] = cellids;
-  exporter.setData(data);
+  exporter.attachCellData("CellID", cellids);
   exporter.save("BrainCoronalHoles_IO.vtu");
 
-  
-  mesh.intersectCartesianGrid(16);
+  mesh2d::intersectCartesianGrid(mesh, 16);
 
   // double mind = 100000000;
   // for(int i = 0; i < mesh.getVertexes().size(); ++i) {
