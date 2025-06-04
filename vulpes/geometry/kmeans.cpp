@@ -25,7 +25,7 @@
 namespace vulpes {
 namespace geometry {
 
-//----------------------------------------------------------------------------  
+//----------------------------------------------------------------------------
 // NOTE: TODO: I think something in this function is wrong.
 //       You use it by passing `m_half_cc_distances`, which is a square matrix
 //       with fully dynamic size (# clusters, # clustes), instead the argument
@@ -33,7 +33,7 @@ namespace geometry {
 
 template <typename T, size_t Dim>
 Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPick(
-    Eigen::Matrix<T, Dim, Eigen::Dynamic> X,
+    const Eigen::Matrix<T, Dim, Eigen::Dynamic>& X,
     size_t K,
     //------------------------------------
     // NOTE: the seed should be an integer
@@ -50,11 +50,31 @@ Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPick(
   return initialized_centers;
 };
 
+template <typename T, int Dim>
+Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPickMap(
+    Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>> X,
+    size_t K,
+    int32_t seed = 0) {
+  Eigen::Matrix<T, Dim, Eigen::Dynamic> initialized_centers(Dim, K);
+
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<size_t> dist(0, X.cols() - 1);
+
+  for (size_t j = 0; j < K; j++) {
+    initialized_centers.col(j) = X.col(dist(gen));
+  }
+
+  return initialized_centers;
+};
+
 template <typename T, size_t Dim>
 void KMeansNaive<T, Dim>::fit() {
+
   CentersType new_centers(Dim, this->m_n_clusters);
   std::vector<size_t> cluster_size(this->m_n_clusters);
+  this->m_centroids = centersRandomPointPickMap(m_data_points, this->m_n_clusters);
   T err = std::numeric_limits<T>::max();
+  
   while (err > this->m_tol && this->m_n_iter < this->m_max_iter) {
     // Compute new labels
     for (size_t j = 0; j < this->m_n_samples; j++) {
@@ -143,7 +163,7 @@ void ParallelKMeansElkan<T, Dim>::computeHalfCCDistances(const auto& ctrs) {
       m_half_cc_distances(j, i) = dij;
     }
   }
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: you can do this in one loop (less code). see above
   // // Copy the upper triangle
   // for (size_t i = 0; i < this->m_n_clusters; i++) {
@@ -162,7 +182,7 @@ void ParallelKMeansElkan<T, Dim>::fit() {
       computeClosestCtrToCtrDist<T, Dim>(m_half_cc_distances);
 
   initializeBounds();
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: use directly members of the class (or their reference) when possible
   for (this->m_n_iter = 0; this->m_n_iter < this->m_max_iter;
        this->m_n_iter++) {
@@ -186,7 +206,6 @@ void ParallelKMeansElkan<T, Dim>::fit() {
     }
 
     for (size_t i = 0; i < this->m_n_local_samples; i++) {
-      
       m_upper_bounds[i] += m_centroids_shift(this->m_labels[i]);
 
       for (size_t j = 0; j < this->m_n_clusters; j++) {
@@ -196,7 +215,7 @@ void ParallelKMeansElkan<T, Dim>::fit() {
         }
       }
     }
-//-------------------------------------------------------------
+    //-------------------------------------------------------------
     // NOTE: put const when possible
     const T err = this->m_centroids_shift.squaredNorm();
     std::swap(this->m_centroids, m_new_centroids);
@@ -207,7 +226,7 @@ void ParallelKMeansElkan<T, Dim>::fit() {
   }
 
   m_global_labels.resize(this->m_n_samples);
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // Gather labels using MPI wrapper instead of direct MPI call
   vulpes::mpi::gatherv(
       this->m_labels.data(), m_n_local_samples, m_global_labels.data(),
@@ -220,7 +239,7 @@ template <typename T, size_t Dim>
 void ParallelKMeansElkan<T, Dim>::iterate() {
   const auto my_rank = mpi::rank();
   const auto comm_sz = mpi::size();
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: minimize the scope of variables in static memory
   // T upper_bound;
   // T dist;
@@ -236,7 +255,7 @@ void ParallelKMeansElkan<T, Dim>::iterate() {
   local_weighted_centers.setZero();
   global_weighted_centers.setZero();
 
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: it is not cheap to initialize this objects
   //       we put them in an outer scope
   std::mt19937 gen(this->m_seed);
@@ -307,7 +326,7 @@ template <typename T, size_t Dim>
 void ParallelKMeansElkan<T, Dim>::initializeBounds() {
   const auto my_rank = vulpes::mpi::rank();
   const auto comm_sz = vulpes::mpi::size();
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: minimize the scope of the variables
   // T min_dist, dist;
 
@@ -349,7 +368,7 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
   }
 
   mpi::bcast(this->m_n_samples, 0);
-//-------------------------------------------------------------
+  //-------------------------------------------------------------
   // NOTE: use constant when possible CHECK
   const int32_t chunck_sz = this->m_n_samples / comm_sz;
   const int32_t last_chunck_sz = this->m_n_samples % comm_sz;
@@ -411,7 +430,6 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
   m_lower_bounds.setZero();
 
   this->m_n_iter = 0;
-
 };
 
 template class KMeansNaive<float, 1>;

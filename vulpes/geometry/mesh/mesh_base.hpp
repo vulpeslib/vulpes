@@ -30,6 +30,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -235,6 +236,9 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     invertCellAgglomeration(
         const std::vector<IndexType>& old_to_new_cell) const {
   datastructure::CrsMapUncompressed<IndexType, 64> new_to_old_cell_uncompr;
+  auto it = std::max_element(old_to_new_cell.begin(), old_to_new_cell.end());
+  new_to_old_cell_uncompr.resize((*it) + 1);
+
   for (std::size_t cell_id = 0; cell_id < old_to_new_cell.size(); ++cell_id) {
     const auto cell_id_new = old_to_new_cell[cell_id];
     new_to_old_cell_uncompr[cell_id_new].push_back(cell_id);
@@ -270,22 +274,33 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
         //                2 [face is internal]
         facet_table[old_fid] = !facet_table[old_fid];
       }
-      for (auto it = facet_table.begin(); it != facet_table.end(); ++it) {
+    }
+    for (auto it = facet_table.begin(); it != facet_table.end(); ++it) {
 #ifdef AGG_BOOST_TABLE
-        const auto count = it->second;
-        const auto old_fid = it->first;
+      const auto count = it->second;
+      const auto old_fid = it->first;
 #else
-        const auto count = *it;
-        const auto old_fid = std::distance(facet_table.begin(), it);
+      const auto count = *it;
+      const auto old_fid = std::distance(facet_table.begin(), it);
 #endif
-        if (count) {
-          const auto new_fid = new_to_old_facet.size();
+      if (count) {
+        IndexType new_fid = old_to_new_facet[old_fid];
+        if (new_fid == -1) {
+          new_fid = new_to_old_facet.size();
           old_to_new_facet[old_fid] = new_fid;
-          new_cell_to_facets_uncpr[new_cid].push_back(new_fid);
           new_to_old_facet.push_back(old_fid);
         }
+        new_cell_to_facets_uncpr.getRow(new_cid).push_back(new_fid);
       }
     }
+
+#ifdef AGG_BOOST_TABLE
+    // Is this right?? I'm not sure
+    std::cerr << "implement this thign" << std::endl;
+    facet_table.clear();
+#else
+    std::fill(facet_table.begin(), facet_table.end(), false);
+#endif
   }
   agg_mesh.m_cell_to_facet =
       new_cell_to_facets_uncpr.template compress<IndexType>();
@@ -304,10 +319,13 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
         const std::vector<IndexType>& old_to_new_cell,
         Derived& agg_mesh) const {
   constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+
   std::vector<IndexType> new_to_old_vtx;
   std::vector<IndexType> old_to_new_vtx(m_vertexes.size(), UNDEF);
+
   agg_mesh.m_facet_to_cell.resize(new_to_old_facet.size(), {UNDEF, UNDEF});
   agg_mesh.m_facet_to_vtx.indices().push_back(0);
+
   for (std::size_t new_fid = 0; new_fid < new_to_old_facet.size(); ++new_fid) {
     const auto old_fid = new_to_old_facet[new_fid];
     // face to cell
@@ -321,9 +339,12 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
 
     // facet to vertex and vertex to vertex (old/new)
     for (const auto old_vid : m_facet_to_vtx[old_fid]) {
-      const auto new_vid = new_to_old_vtx.size();
-      new_to_old_vtx.push_back(old_vid);
-      old_to_new_vtx[old_vid] = new_vid;
+      IndexType new_vid = old_to_new_vtx[old_vid];
+      if (new_vid == UNDEF) {
+        new_vid = new_to_old_vtx.size();
+        new_to_old_vtx.push_back(old_vid);
+        old_to_new_vtx[old_vid] = new_vid;
+      }
       agg_mesh.m_facet_to_vtx.data().push_back(new_vid);
     }
     if constexpr (vtx_per_face == -1) {
@@ -331,6 +352,13 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
           agg_mesh.m_facet_to_vtx.data().size());
     }
   }
+
+  agg_mesh.m_vertexes.clear();
+  agg_mesh.m_vertexes.reserve(new_to_old_vtx.size());
+  for (auto old_vid : new_to_old_vtx) {
+    agg_mesh.m_vertexes.push_back(this->m_vertexes[old_vid]);
+  }
+
   return old_to_new_vtx;
 }
 
@@ -346,15 +374,21 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
         const auto& old_to_new_vtx,
         Derived& agg_mesh) const {
   agg_mesh.m_cell_to_vtx.indices().push_back(0);
+  std::vector<bool> is_vtx_present(old_to_new_vtx.size(), false);
+
   for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
     for (const auto old_cid : new_to_old_cell[new_cid]) {
       for (const auto old_vid : m_cell_to_vtx[old_cid]) {
         const auto new_vid = old_to_new_vtx[old_vid];
-        if (new_vid != static_cast<IndexType>(-1)) {
+
+        if (new_vid != static_cast<IndexType>(-1) &&
+            is_vtx_present[old_vid] == false) {
           agg_mesh.m_cell_to_vtx.data().push_back(new_vid);
+          is_vtx_present[old_vid] = true;
         }
       }
     }
+    std::fill(is_vtx_present.begin(), is_vtx_present.end(), false);
     agg_mesh.m_cell_to_vtx.indices().push_back(
         agg_mesh.m_cell_to_vtx.data().size());
   }
@@ -424,6 +458,7 @@ Derived
 MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
     const std::vector<IndexType>& old_to_new_cell, bool check_connected) const {
   Derived agg_mesh;
+
   // invert old to new cell
   Profiler::start("invertCellAgglomeration");
   const auto new_to_old_cell = invertCellAgglomeration(old_to_new_cell);
@@ -434,7 +469,6 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
     agglomerateCheckConnected(new_to_old_cell);
     Profiler::stop("agglomerateCheckConnected");
   }
-
   // cell to faces and facet to facet (old/new)
   Profiler::start("buildNewToOldFacetAgglomeration");
   const auto new_to_old_facet =
@@ -452,9 +486,14 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   buildCellToVtxAgglomeration(new_to_old_cell, old_to_new_vtx, agg_mesh);
   Profiler::stop("buildCellToVtxAgglomeration");
 
+  Profiler::start("buildCellToFacet");
+  agg_mesh.buildCellToFacet();
+  Profiler::stop("buildCellToFacet");
+
   Profiler::start("buildDualGraph");
   agg_mesh.buildDualGraph();
   Profiler::stop("buildDualGraph");
+
   return agg_mesh;
 }
 
@@ -507,12 +546,16 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     buildDualGraph() {
   datastructure::CrsMapUncompressed<IndexType> dual_graph;
   for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
+    std::unordered_set<IndexType> unique_neighbors;
     for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
       for (const auto cell_neigh : m_facet_to_cell[facet_id]) {
         if (cell_neigh != static_cast<IndexType>(-1) && cell_neigh != cell_id) {
-          dual_graph.getRow(cell_id).push_back(cell_neigh);
+          unique_neighbors.insert(cell_neigh);
         }
       }
+    }
+    for (auto n : unique_neighbors) {
+      dual_graph.getRow(cell_id).push_back(n);
     }
   }
   m_dual_graph = dual_graph.template compress<IndexType>();

@@ -61,6 +61,7 @@ namespace geometry {
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
 #ifdef AGG_BOOST_TABLE
+std::cout << "branhc if" << std::endl;
   for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
     boost::unordered_flat_map<IndexType, std::array<IndexType, IndexType>>
         edges_as_vtx_pairs;

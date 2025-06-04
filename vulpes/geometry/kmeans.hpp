@@ -110,7 +110,11 @@ class KMeansNaive : public KMeansBase<T, Dim> {
       size_t max_iter,
       T tol = 10e-5,
       std::size_t seed = 0)
-      : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {};
+      : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
+        this->m_n_samples = x.cols();
+        this->m_centroids.resize(Dim, k);
+        this->m_labels.resize(this->m_n_samples);
+      };
 
   void fit() override;
 

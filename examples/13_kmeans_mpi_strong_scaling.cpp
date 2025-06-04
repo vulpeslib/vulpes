@@ -19,20 +19,20 @@
 #include <vulpes/utils/profiler.hpp>
 
 
+constexpr int NUM_CELLS = 100000;
+
 int main(int argc, char* argv[]) {
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   const auto my_rank = vulpes::mpi::rank();
-
+  const auto comm_sz = vulpes::mpi::size();
   using namespace vulpes::geometry;
 
   Eigen::Matrix<double, 2, Eigen::Dynamic> centroid_mat;
   Mesh2D<double, int32_t> mesh;
   size_t n_cells;
 
-  std::vector<int> mesh_sizes = {100, 200, 400, 800, 1600, 3200, 6400};
 
-  for(auto elem: mesh_sizes){
   // First rank loads data
   if (my_rank == 0) {
     // Mesh generation
@@ -44,10 +44,10 @@ int main(int argc, char* argv[]) {
     std::vector<Point<double, 2>> fixed_points = {
         {-1.0, 0.0}, {1.0, 0.0}, {1, 1}, {-1, 1}, {0, 2}};
 
-    mesh = polymesher::mesh(dist, elem, fixed_points);
+    mesh = polymesher::mesh(dist, NUM_CELLS, fixed_points);
 
     n_cells = mesh.numCells();
-
+    std::cout << "Num cells: " << n_cells << std::endl;
     std::vector<Cell2D<double>> cell_v;
     cell_v.reserve(n_cells);
     for (size_t i = 0; i < n_cells; i++) {
@@ -65,13 +65,29 @@ int main(int argc, char* argv[]) {
   size_t max_iter = 1000;
   double tol = 10e-12;
   int seed = 0;
+
   MPI_Barrier(MPI_COMM_WORLD);
-  Profiler::start("Primo test");
+  
+  Profiler::start("ParallelKMeans initialization");
   ParallelKMeansElkan<double,2> kmeans(centroid_mat, K, max_iter, tol, seed);
+  Profiler::stop("ParallelKMeans initialization");
+  
+  Profiler::start("ParallelKMeans fit");
   kmeans.fit();
-  Profiler::stop("Primo test");
-  if(my_rank==0)
+  Profiler::stop("ParallelKMeans fit");
+  
+  if(my_rank==0){
   Profiler::print();
+    auto init_time = Profiler::getDuration("ParallelKMeans initialization");
+    auto fit_time = Profiler::getDuration("ParallelKMeans fit");
+    std::cout << init_time << "  " << fit_time << std::endl;
+  std::ofstream ofs("./build/StrongScaling.log", std::ios::app);
+  if(!ofs){
+    std::cerr << "Impossibile aprire il file" << std::endl;
+  }{
+    ofs << comm_sz << ' ' << init_time << ' ' << fit_time << std::endl;
   }
+  }
+
   return 0;
 }
