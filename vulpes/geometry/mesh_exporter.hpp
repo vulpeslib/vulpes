@@ -302,8 +302,8 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
   void attachCellData(
       const std::string& label, const std::vector<double>& data) const {
     attachCellData(
-        label,
-        Eigen::Map<const Eigen::Vector<float_t, -1>>{data.data(), data.size()});
+        label, Eigen::Map<const Eigen::Vector<float_t, -1>>{
+                   data.data(), static_cast<Eigen::Index>(data.size())});
   }
 
  protected:

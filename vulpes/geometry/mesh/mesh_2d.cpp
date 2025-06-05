@@ -315,13 +315,12 @@ findBoundaryCartCells(
       end_idx[d] = std::distance(grids[d].begin(), it1) - 1;
       step[d] = (direction[d] > 0) ? 1 : -1;
 
-      const FloatType cell_start = grids[d][start_idx[d]];
-      const FloatType cell_end = grids[d][start_idx[d] + step[d]];
       const FloatType dist_to_boundary =
-          (step[d] > 0) ? cell_end - vtx1[d] : vtx1[d] - cell_start;
+          (step[d] > 0) ? grids[d][start_idx[d] + 1] - vtx1[d]
+                        : vtx1[d] - grids[d][start_idx[d]];
 
       t_delta[d] = (direction[d] != 0)
-                       ? std::abs((cell_end - cell_start) / direction[d])
+                       ? std::abs((grids[d][1] - grids[d][0]) / direction[d])
                        : std::numeric_limits<FloatType>::infinity();
       t_max[d] = (direction[d] != 0)
                      ? dist_to_boundary / std::abs(direction[d])
@@ -331,7 +330,7 @@ findBoundaryCartCells(
     Eigen::Vector<int64_t, 2> cell = start_idx;
     while (true) {
       cartesian_cell_intersect(cell[0], cell[1]) = BND;
-      cart_cell_to_facet_uncpr[cell[0] + cell[1] * cart_rows].push_back(fid);
+      cart_cell_to_facet_uncpr[cell[0] * cart_cols + cell[1]].push_back(fid);
       if (cell == end_idx) {
         break;
       }
@@ -376,67 +375,76 @@ template <typename FloatType, typename IndexType>
 auto extractInternalVtxsAndCells(
     const Mesh2D<FloatType, IndexType>& cart_mesh,
     const CartesianCellStatues& cart_cell_intersect) {
+  constexpr auto UNDEF = static_cast<IndexType>(-1);
   std::vector<Point<FloatType, 2>> new_vtxs;
-  boost::unordered_flat_map<IndexType, IndexType> vtx_old_to_new;
+  std::vector<IndexType> vtx_old_to_new(cart_mesh.getVertexes().size(), UNDEF);
   datastructure::CrsMapUncompressed<IndexType> new_cell_to_vtxs;
-  const auto cart_rows = cart_cell_intersect.rows();
+  const auto cart_cols = cart_cell_intersect.cols();
   for (Eigen::Index i = 0; i < cart_cell_intersect.rows(); ++i) {
     for (Eigen::Index j = 0; j < cart_cell_intersect.cols(); ++j) {
+      if (cart_cell_intersect(i, j) == EXTERNAL) {
+        continue;
+      }
       if (cart_cell_intersect(i, j) == INTERNAL) {
         new_cell_to_vtxs.emplace_back();
-        const auto cell_id = i + j * cart_rows;
-        for (const auto vid : cart_mesh.getCellToVtxMap()[cell_id]) {
-          const auto [it, inserted] =
-              vtx_old_to_new.emplace(vid, new_vtxs.size());
-          auto& new_cell_to_vtxs_back =
-              new_cell_to_vtxs[new_cell_to_vtxs.size() - 1];
-          if (inserted) {
-            new_cell_to_vtxs_back.push_back(new_vtxs.size());
-            new_vtxs.push_back(cart_mesh.getVertexes()[vid]);
-          } else {
-            new_cell_to_vtxs_back.push_back(it->second);
-          }
+      }
+      const auto cell_id = i * cart_cols + j;
+      for (const auto vid : cart_mesh.getCellToVtxMap()[cell_id]) {
+        if (vtx_old_to_new[vid] == UNDEF) {
+          vtx_old_to_new[vid] = new_vtxs.size();
+          new_vtxs.push_back(cart_mesh.getVertexes()[vid]);
+        }
+        if (cart_cell_intersect(i, j) == INTERNAL) {
+          new_cell_to_vtxs.back().push_back(vtx_old_to_new[vid]);
         }
       }
     }
   }
-  return std::pair{new_vtxs, new_cell_to_vtxs};
+  return std::tuple{new_vtxs, new_cell_to_vtxs, vtx_old_to_new};
 }
 
-// map two edges (fine, cartesian) to the id of the vertex they intersect
+// map two edges (fine v1, fine v2, cartesian facet) to the id of the vertex
+// they intersect
 template <typename IndexType>
-using EdgeIntersection = std::array<IndexType, 2>;
+using EdgeIntersection = std::array<IndexType, 3>;
 
 template <typename IndexType>
 using EdgeIntersectionTable = std::map<EdgeIntersection<IndexType>, IndexType>;
 
+template <typename IndexType>
+using IntersectionPtr = typename EdgeIntersectionTable<IndexType>::iterator;
+
 template <typename FloatType, typename IndexType>
-auto intersectCartCellWithFineFacets(
+auto intersectCartCellWithFineFacet(
     const Mesh2D<FloatType, IndexType>& mesh,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
     const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
     IndexType ccid,
-    IndexType ffid,
-    std::vector<typename EdgeIntersectionTable<IndexType>::iterator>&
-        intersects,
+    IndexType fvid1,
+    IndexType fvid2,
     EdgeIntersectionTable<IndexType>& edges_intersections,
     std::vector<Point<FloatType, 2>>& new_vtxs) {
   constexpr IndexType UNDEF = static_cast<IndexType>(-1);
   constexpr FloatType EPS = 1e3 * std::numeric_limits<FloatType>::epsilon();
   const auto& f_vtxs = mesh.getVertexes();
-  const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
-  const auto fvtx1 = f_vtxs[f_facet_to_vtx[ffid][0]];
-  const auto fvtx2 = f_vtxs[f_facet_to_vtx[ffid][1]];
+  const auto fvtx1 = f_vtxs[fvid1];
+  const auto fvtx2 = f_vtxs[fvid2];
+
+  std::vector<IntersectionPtr<IndexType>> intersections;
+
   for (std::size_t lcfid = 0; lcfid < 4; ++lcfid) {
+    if (intersections.size() == 2) {
+      break;
+    }
     const auto cfid = cart_mesh.getCellToFacetMap()[ccid][lcfid];
-    const EdgeIntersection intersect_key = {ffid, cfid};
+    const EdgeIntersection intersect_key = {fvid1, fvid2, cfid};
     auto [edge_intersection_it, inserted] =
         edges_intersections.emplace(intersect_key, UNDEF);
 
     // check if we already computed the intersection
     if (!inserted) {
       if (edge_intersection_it->second != UNDEF) {
-        intersects.push_back(edge_intersection_it);
+        intersections.push_back(edge_intersection_it);
       }
       continue;
     }
@@ -457,6 +465,7 @@ auto intersectCartCellWithFineFacets(
 
     // segments are (almost) parallel
     if (std::abs(rxs) < EPS) {
+      std::cout << "WARNING: parallel segments" << std::endl;
       continue;
     }
 
@@ -472,19 +481,22 @@ auto intersectCartCellWithFineFacets(
     const Point<FloatType, 2> intersect_vtx = p + t * r;
     edge_intersection_it->second = new_vtxs.size();
     new_vtxs.push_back(intersect_vtx);
-    intersects.push_back(edge_intersection_it);
+    intersections.push_back(edge_intersection_it);
   }
+  return intersections;
 }
 
 template <typename FloatType, typename IndexType>
 IndexType findCartVtxOnTheRight(
+    const Mesh2D<FloatType, IndexType>& mesh,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
-    IndexType cfid,
-    const Point<FloatType, 2>& fvtx1,
-    const Point<FloatType, 2>& fvtx2,
+    IntersectionPtr<IndexType> intersection,
     bool right = true) {
   const auto& cvtxs = cart_mesh.getVertexes();
   const auto& c_facet_to_vtx = cart_mesh.getFacetToVtxMap();
+  const auto cfid = intersection->first[2];
+  const auto fvtx1 = mesh.getVertexes()[intersection->first[0]];
+  const auto fvtx2 = mesh.getVertexes()[intersection->first[1]];
   const auto cvtx1 = cvtxs[c_facet_to_vtx[cfid][0]];
   const auto cvtx2 = cvtxs[c_facet_to_vtx[cfid][1]];
   const Point<FloatType, 2> dir = fvtx2 - fvtx1;
@@ -501,11 +513,47 @@ IndexType findCartVtxOnTheRight(
 }
 
 template <typename FloatType, typename IndexType>
+auto splitFacetsIntoSequencesOfVtxs(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    IndexType ccid) {
+  constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+  const auto fine_facets = cart_cell_to_fine_facet[ccid];
+  boost::unordered_flat_map<IndexType, IndexType> fvid_next;
+  boost::unordered_flat_map<IndexType, IndexType> vtx_cnt;
+  const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
+  for (const auto ffid : fine_facets) {
+    if (mesh.getFacetToCellMap()[ffid][0] == UNDEF) {
+      fvid_next[f_facet_to_vtx[ffid][1]] = f_facet_to_vtx[ffid][0];
+    } else {
+      assert(mesh.getFacetToCellMap()[ffid][1] == UNDEF);
+      fvid_next[f_facet_to_vtx[ffid][0]] = f_facet_to_vtx[ffid][1];
+    }
+    vtx_cnt[f_facet_to_vtx[ffid][0]]++;
+    vtx_cnt[f_facet_to_vtx[ffid][1]]++;
+  }
+  std::vector<std::vector<IndexType>> fvid_seqs;
+  for (const auto [fvid, cnt] : vtx_cnt) {
+    if ((cnt == 1) && fvid_next.contains(fvid)) {
+      auto curr_fvid = fvid;
+      fvid_seqs.push_back({curr_fvid});
+      while (fvid_next.contains(curr_fvid)) {
+        const auto next_fvid = fvid_next[curr_fvid];
+        fvid_seqs.back().push_back(next_fvid);
+        curr_fvid = next_fvid;
+      }
+    }
+  }
+  return fvid_seqs;
+}
+
+template <typename FloatType, typename IndexType>
 auto clipBoundaryCells(
     const Mesh2D<FloatType, IndexType>& mesh,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
     const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
     const CartesianCellStatues& cart_cell_intersect,
+    const std::vector<IndexType>& old_to_new_cart_vid,
     std::vector<Point<FloatType, 2>>& new_vtxs,
     datastructure::CrsMapUncompressed<IndexType>& new_cell_to_vtxs) {
   constexpr IndexType UNDEF = static_cast<IndexType>(-1);
@@ -515,140 +563,133 @@ auto clipBoundaryCells(
   const auto& f_facet_to_cell = mesh.getFacetToCellMap();
   const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
   // for each cartesia cell
-  for (Eigen::Index ccid = 0; ccid < cart_cell_intersect.size(); ++ccid) {
+  const auto n_cart_cells = static_cast<IndexType>(cart_cell_intersect.size());
+  assert(n_cart_cells == cart_cell_to_fine_facet.size());
+  for (IndexType ccid = 0; ccid < n_cart_cells; ++ccid) {
+    std::cout << "clipping cell " << ccid << std::endl;
+    for (const auto cvid : cart_mesh.getCellToVtxMap()[ccid]) {
+      std::cout << cart_mesh.getVertexes()[cvid].transpose() << std::endl;
+    }
+    std::cout << "--" << std::endl;
     if (cart_cell_intersect(
-            ccid % cart_cell_intersect.rows(),
-            ccid / cart_cell_intersect.rows()) != BND) {
+            ccid / cart_cell_intersect.cols(),
+            ccid % cart_cell_intersect.cols()) != BND) {
       continue;
     }
-    const auto fine_facets = cart_cell_to_fine_facet[ccid];
-    std::vector<bool> visited(fine_facets.size(), false);
-    const auto cart_facets = cart_mesh.getCellToFacetMap()[ccid];
-    using IntersectType = decltype(edges_intersections)::iterator;
-    std::vector<IntersectType> intersects;
-    while (!(*std::min_element(visited.begin(), visited.end()))) {
-      // find starting point
-      IndexType lffid = 0;
-      for (; lffid < fine_facets.size(); ++lffid) {
-        if (visited[lffid]) {
-          continue;
+
+    // TMP
+    // const Mesh2D<FloatType, IndexType> tmp_mesh(new_vtxs, new_cell_to_vtxs);
+    // MeshExporterSubmesh exporter(tmp_mesh, 1);
+    // std::vector<double> id(tmp_mesh.numCells());
+    // std::iota(id.begin(), id.end(), 0.0);
+    // exporter.attachCellData("ID", id);
+    // exporter.save("cartesian_tmp_" + std::format("{:05}", ccid) + ".vtu");
+
+    // split into ordered vertices sequences
+    const auto fvid_seqs =
+        splitFacetsIntoSequencesOfVtxs(mesh, cart_cell_to_fine_facet, ccid);
+
+    EdgeIntersectionTable<IndexType> edges_intersections;
+
+    // create a new cell for each sequence
+    std::cout << "fvid_seqs" << fvid_seqs.size() << std::endl;
+    for (const auto& fvid_seq : fvid_seqs) {
+      for (const auto fvid : fvid_seq) {
+        std::cout << "fvid" << fvid << std::endl;
+        std::cout << mesh.getVertexes()[fvid].transpose() << std::endl;
+      }
+
+      std::vector<IntersectionPtr<IndexType>> intersections(2);
+      new_cell_to_vtxs.emplace_back();
+      if (fvid_seq.size() == 2) {
+        intersections = intersectCartCellWithFineFacet(
+            mesh, cart_mesh, cart_cell_to_fine_facet, ccid, fvid_seq[0],
+            fvid_seq[1], edges_intersections, new_vtxs);
+        assert(intersections.size() == 2);
+        // order intersections to follow fine edge orientation
+        // we compare them using the distance from the first fine vertex
+        // we assume they are all aligned
+        const Point<FloatType, 2> fvtx1 = mesh.getVertexes()[fvid_seq[0]];
+        const Point<FloatType, 2> ivtx1 = new_vtxs[intersections[0]->second];
+        const Point<FloatType, 2> ivtx2 = new_vtxs[intersections[1]->second];
+        const FloatType t1 = (ivtx1 - fvtx1).squaredNorm();
+        const FloatType t2 = (ivtx2 - fvtx1).squaredNorm();
+        if (t2 < t1) {
+          std::cout << "SWAPPING" << std::endl;
+          std::swap(intersections[0], intersections[1]);
         }
-        intersectCartCellWithFineFacets(
-            mesh, cart_mesh, cart_cell_to_fine_facet,
-            static_cast<IndexType>(ccid), fine_facets[lffid], intersects,
-            edges_intersections, new_vtxs);
-      }
-      if (intersects.size() > 0) {
-        visited[lffid] = true;
-        break;
-      }
-    }
-    // find vtxs of fine edge
-    if (intersects.size() > 1) {
-      assert(intersects[0]->first[0] == intersects[1]->first[0]);
-    }
-    const auto ffid = intersects[0]->first[0];
-    auto fvtx1 = f_vtxs[f_facet_to_vtx[ffid][0]];
-    auto fvtx2 = f_vtxs[f_facet_to_vtx[ffid][1]];
-    // put vtxs in CCW order
-    if (f_facet_to_cell[ffid][0] == UNDEF) {
-      std::swap(fvtx1, fvtx2);
-    } else {
-      assert(f_facet_to_cell[ffid][1] == UNDEF);
-    }
-    if (intersects.size() == 2) {
-      // order intersections to follow fine edge orientation
-      const Point<FloatType, 2> ivtx1 = new_vtxs[intersects[0]->second];
-      const Point<FloatType, 2> ivtx2 = new_vtxs[intersects[1]->second];
-      const Point<FloatType, 2> dir = fvtx2 - fvtx1;
-      const FloatType len2 = dir.squaredNorm();
-      const FloatType t1 = (ivtx1 - fvtx1).dot(dir) / len2;
-      const FloatType t2 = (ivtx2 - fvtx1).dot(dir) / len2;
-      if (t2 > t1) {
-        std::swap(intersects[0], intersects[1]);
-      }
-    }
-    // find cartesian vtx that lies to the left of 1st intersection
-    // using the signed area
-    IndexType cvid_end =
-        findCartVtxOnTheRight(cart_mesh, intersects[0]->first[1], fvtx1, fvtx2);
-    // start by adding to the new cell the first intersection
-    new_cell_to_vtxs.emplace_back();
-    new_cell_to_vtxs.end()->push_back(intersects[0]->second);
-    // compute fine part of new cell
-    if (intersects.size() == 2) {
-      // if the fine edge intersects two times the cartesian edge
-      // the new cell is made by only one fine edge
-      const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
-      new_cell_to_vtxs.end()->push_back(intersects[1]->second);
-    } else {
-      assert(intersects.size() == 1);
-      // follow sequence of fine facets
-      IndexType curr_ffid = ffid;
-      if (f_facet_to_cell[ffid][0] == UNDEF) {
-        new_cell_to_vtxs.end()->push_back(f_facet_to_vtx[ffid][0]);
+        new_cell_to_vtxs.back().push_back(intersections[0]->second);
+        new_cell_to_vtxs.back().push_back(intersections[1]->second);
       } else {
-        new_cell_to_vtxs.end()->push_back(f_facet_to_vtx[ffid][1]);
+        const auto intersections_begin = intersectCartCellWithFineFacet(
+            mesh, cart_mesh, cart_cell_to_fine_facet, ccid, fvid_seq[0],
+            fvid_seq[1], edges_intersections, new_vtxs);
+        assert(intersections_begin.size() == 1);
+        new_cell_to_vtxs.back().push_back(intersections_begin[0]->second);
+        for (std::size_t i = 1; i < fvid_seq.size() - 1; ++i) {
+          new_cell_to_vtxs.back().push_back(new_vtxs.size());
+          new_vtxs.push_back(f_vtxs[fvid_seq[i]]);
+        }
+        const auto intersections_end = intersectCartCellWithFineFacet(
+            mesh, cart_mesh, cart_cell_to_fine_facet, ccid,
+            fvid_seq[fvid_seq.size() - 2], fvid_seq.back(), edges_intersections,
+            new_vtxs);
+        assert(intersections_end.size() == 1);
+        new_cell_to_vtxs.back().push_back(intersections_end[0]->second);
+        intersections[0] = intersections_begin[0];
+        intersections[1] = intersections_end[0];
       }
-      for (IndexType _ = 0; _ < fine_facets.size(); ++_) {
-        // find next [l]ffid ([local] fine facet id)
-        IndexType lffid = 0;
-        const auto& new_cell = *new_cell_to_vtxs.end();
-        const auto last_vtx = new_cell[new_cell.size() - 1];
-        const auto second_last_vtx = new_cell[new_cell.size() - 2];
-        for (; lffid < fine_facets.size(); ++lffid) {
-          const auto ffid = fine_facets[lffid];
-          const auto vtx12 = f_facet_to_vtx[ffid];
-          if (((vtx12[0] == last_vtx) || (vtx12[1] == last_vtx)) &&
-              (vtx12[0] != second_last_vtx) && (vtx12[1] != second_last_vtx)) {
-            break;
-          }
-        }
-        visited[lffid] = true;
-        curr_ffid = fine_facets[lffid];
 
-        intersectCartCellWithFineFacets(
-            mesh, cart_mesh, cart_cell_to_fine_facet,
-            static_cast<IndexType>(ccid), curr_ffid, intersects,
-            edges_intersections, new_vtxs);
+      std::cout << "begin intersection" << std::endl;
+      std::cout << new_vtxs[intersections[0]->second].transpose() << std::endl;
+      std::cout << "end intersection" << std::endl;
+      std::cout << new_vtxs[intersections[1]->second].transpose() << std::endl;
 
-        //  if intersect, we end the cut
-        if (intersects.size() == 2) {
-          new_cell_to_vtxs.end()->push_back(intersects[1]->second);
-          // set the fine edge limits to determine the end of the cell
-          fvtx1 = f_vtxs[f_facet_to_vtx[curr_ffid][0]];
-          fvtx2 = f_vtxs[f_facet_to_vtx[curr_ffid][1]];
-          if (f_facet_to_cell[curr_ffid][0] == UNDEF) {
-            std::swap(fvtx1, fvtx2);
-          } else {
-            assert(f_facet_to_cell[curr_ffid][1] == UNDEF);
-          }
-          break;
-        }
-        // else, add to the new cell the second vtx of the facet
-        if (f_facet_to_vtx[curr_ffid][0] == last_vtx) {
-          new_cell_to_vtxs.end()->push_back(f_facet_to_vtx[curr_ffid][1]);
-        } else {
-          assert(f_facet_to_vtx[curr_ffid][1] == last_vtx);
-          new_cell_to_vtxs.end()->push_back(f_facet_to_vtx[curr_ffid][0]);
+      const auto cvid_begin =
+          findCartVtxOnTheRight(mesh, cart_mesh, intersections[1], true);
+      const auto cvid_end =
+          findCartVtxOnTheRight(mesh, cart_mesh, intersections[0], false);
+
+      std::cout << "cvid_begin" << cvid_begin << std::endl;
+      std::cout << "cvid_end" << cvid_end << std::endl;
+
+      // compute cartesian part of new cell
+      std::size_t lcvid_begin = 0;
+      const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
+      for (const auto e : c_cell_vtxs) {
+        std::cout << e << ", ";
+      }
+      std::cout << std::endl;
+      while (c_cell_vtxs[lcvid_begin] != cvid_begin) {
+        lcvid_begin++;
+      }
+      if (cvid_begin == cvid_end) {
+        // patological case with entrance and exit of fine grid on same
+        // cartesian edge
+        const auto ivtx1 = new_vtxs[intersections[0]->second];
+        const auto ivtx2 = new_vtxs[intersections[1]->second];
+        const auto cvtx = cart_mesh.getVertexes()[cvid_end];
+        const FloatType t1 = (ivtx1 - cvtx).squaredNorm();
+        const FloatType t2 = (ivtx2 - cvtx).squaredNorm();
+        // we have to add all the vertexes of cartesian cell
+        // thus we start by forcing the first step
+        if (t2 < t1) {
+          new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid_end]);
+          lcvid_begin = (lcvid_begin + 1) % 4;
         }
       }
+      while (c_cell_vtxs[lcvid_begin] != cvid_end) {
+        const auto cvid = c_cell_vtxs[lcvid_begin];
+        new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid]);
+        lcvid_begin = (lcvid_begin + 1) % 4;
+      }
+
+      std::cout << "the new cell" << new_vtxs.size() << std::endl;
+      for (const auto vid : new_cell_to_vtxs.back()) {
+        std::cout << "vid" << vid << std::endl;
+        std::cout << new_vtxs[vid].transpose() << std::endl;
+      }
     }
-    // find cartesian vtx that lies to the right of 2nd intersection
-    // using the signed area
-    const auto cvid_begin = findCartVtxOnTheRight(
-        cart_mesh, intersects[1]->first[1], fvtx1, fvtx2, false);
-    // compute cartesian part of new cell
-    std::size_t lcvid_begin = 0;
-    const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
-    while (c_cell_vtxs[lcvid_begin] != cvid_begin) {
-      lcvid_begin++;
-    }
-    while (c_cell_vtxs[lcvid_begin] != cvid_end) {
-      new_cell_to_vtxs.end()->push_back(c_cell_vtxs[lcvid_begin]);
-      lcvid_begin = (lcvid_begin + 1) % 4;
-    }
-    intersects.clear();
   }
 }
 
@@ -660,34 +701,53 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
     IndexType n_cells_x,
     FloatType stretch) {
   // create grid object
+  std::cout << "buildCartesianBbox" << std::endl;
   const auto grids = internal::buildCartesianBbox(mesh, n_cells_x, stretch);
   // find which cells of the cartesian grid intersect the mesh
+  std::cout << "findBoundaryCartCells" << std::endl;
   auto [cart_cell_intersect, cart_cell_to_fine_facet] =
       internal::findBoundaryCartCells(mesh, grids);
   // find which cells of the cartesian grid are internal to the mesh
+  std::cout << "findInternalCartCells" << std::endl;
   internal::findInternalCartCells(mesh, grids, cart_cell_intersect);
   // create cartesian mesh
+  std::cout << "mesh2d::rectangle" << std::endl;
   const auto cart_mesh = mesh2d::rectangle<FloatType, IndexType>(
       {grids[0][0], grids[1][0]}, {grids[0].back(), grids[1].back()},
       {grids[0].size() - 1, grids[1].size() - 1});
 
   // TMP
-  MeshExporter exporter(mesh);
-  Eigen::MatrixXd tmp = cart_cell_intersect.transpose().template cast<double>();
-  exporter.attachCellData(
-      "CellInsertectStatus",
-      Eigen::Map<const Eigen::VectorXd>{tmp.data(), tmp.size()});
-  exporter.save("cartesian.vtu");
+  {
+    MeshExporter exporter(cart_mesh);
+    Eigen::MatrixXd tmp =
+        cart_cell_intersect.transpose().template cast<double>();
+    exporter.attachCellData(
+        "CellInsertectStatus",
+        Eigen::Map<const Eigen::VectorXd>{tmp.data(), tmp.size()});
+    exporter.save("cartesian.vtu");
+  }
 
-  auto [new_vtxs, new_cell_to_vtxs] =
+  std::cout << "extractInternalVtxsAndCells" << std::endl;
+  auto [new_vtxs, new_cell_to_vtxs, old_to_new_cart_vid] =
       internal::extractInternalVtxsAndCells(cart_mesh, cart_cell_intersect);
   // clip the cartesian cells that are tagged as boundary
+  std::cout << "clipBoundaryCells" << std::endl;
   internal::clipBoundaryCells(
-      mesh, cart_mesh, cart_cell_to_fine_facet, cart_cell_intersect, new_vtxs,
-      new_cell_to_vtxs);
+      mesh, cart_mesh, cart_cell_to_fine_facet, cart_cell_intersect,
+      old_to_new_cart_vid, new_vtxs, new_cell_to_vtxs);
   auto new_mesh = Mesh2D<FloatType, IndexType>(new_vtxs, new_cell_to_vtxs);
   // merge cells with small area
   // TODO
+
+  // TMP
+  {
+    MeshExporterSubmesh exporter(new_mesh, 1);
+    std::vector<double> id(new_mesh.numCells());
+    std::iota(id.begin(), id.end(), 0.0);
+    exporter.attachCellData("ID", id);
+    exporter.save("cartesian_new_.vtu");
+  }
+
   return new_mesh;
 }
 
