@@ -566,39 +566,16 @@ auto clipBoundaryCells(
   const auto n_cart_cells = static_cast<IndexType>(cart_cell_intersect.size());
   assert(n_cart_cells == cart_cell_to_fine_facet.size());
   for (IndexType ccid = 0; ccid < n_cart_cells; ++ccid) {
-    std::cout << "clipping cell " << ccid << std::endl;
-    for (const auto cvid : cart_mesh.getCellToVtxMap()[ccid]) {
-      std::cout << cart_mesh.getVertexes()[cvid].transpose() << std::endl;
-    }
-    std::cout << "--" << std::endl;
     if (cart_cell_intersect(
             ccid / cart_cell_intersect.cols(),
             ccid % cart_cell_intersect.cols()) != BND) {
       continue;
     }
-
-    // TMP
-    // const Mesh2D<FloatType, IndexType> tmp_mesh(new_vtxs, new_cell_to_vtxs);
-    // MeshExporterSubmesh exporter(tmp_mesh, 1);
-    // std::vector<double> id(tmp_mesh.numCells());
-    // std::iota(id.begin(), id.end(), 0.0);
-    // exporter.attachCellData("ID", id);
-    // exporter.save("cartesian_tmp_" + std::format("{:05}", ccid) + ".vtu");
-
     // split into ordered vertices sequences
     const auto fvid_seqs =
         splitFacetsIntoSequencesOfVtxs(mesh, cart_cell_to_fine_facet, ccid);
-
-    EdgeIntersectionTable<IndexType> edges_intersections;
-
     // create a new cell for each sequence
-    std::cout << "fvid_seqs" << fvid_seqs.size() << std::endl;
     for (const auto& fvid_seq : fvid_seqs) {
-      for (const auto fvid : fvid_seq) {
-        std::cout << "fvid" << fvid << std::endl;
-        std::cout << mesh.getVertexes()[fvid].transpose() << std::endl;
-      }
-
       std::vector<IntersectionPtr<IndexType>> intersections(2);
       new_cell_to_vtxs.emplace_back();
       if (fvid_seq.size() == 2) {
@@ -615,7 +592,6 @@ auto clipBoundaryCells(
         const FloatType t1 = (ivtx1 - fvtx1).squaredNorm();
         const FloatType t2 = (ivtx2 - fvtx1).squaredNorm();
         if (t2 < t1) {
-          std::cout << "SWAPPING" << std::endl;
           std::swap(intersections[0], intersections[1]);
         }
         new_cell_to_vtxs.back().push_back(intersections[0]->second);
@@ -640,26 +616,14 @@ auto clipBoundaryCells(
         intersections[1] = intersections_end[0];
       }
 
-      std::cout << "begin intersection" << std::endl;
-      std::cout << new_vtxs[intersections[0]->second].transpose() << std::endl;
-      std::cout << "end intersection" << std::endl;
-      std::cout << new_vtxs[intersections[1]->second].transpose() << std::endl;
-
       const auto cvid_begin =
           findCartVtxOnTheRight(mesh, cart_mesh, intersections[1], true);
       const auto cvid_end =
           findCartVtxOnTheRight(mesh, cart_mesh, intersections[0], false);
 
-      std::cout << "cvid_begin" << cvid_begin << std::endl;
-      std::cout << "cvid_end" << cvid_end << std::endl;
-
       // compute cartesian part of new cell
       std::size_t lcvid_begin = 0;
       const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
-      for (const auto e : c_cell_vtxs) {
-        std::cout << e << ", ";
-      }
-      std::cout << std::endl;
       while (c_cell_vtxs[lcvid_begin] != cvid_begin) {
         lcvid_begin++;
       }
@@ -682,12 +646,6 @@ auto clipBoundaryCells(
         const auto cvid = c_cell_vtxs[lcvid_begin];
         new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid]);
         lcvid_begin = (lcvid_begin + 1) % 4;
-      }
-
-      std::cout << "the new cell" << new_vtxs.size() << std::endl;
-      for (const auto vid : new_cell_to_vtxs.back()) {
-        std::cout << "vid" << vid << std::endl;
-        std::cout << new_vtxs[vid].transpose() << std::endl;
       }
     }
   }
@@ -738,16 +696,6 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
   auto new_mesh = Mesh2D<FloatType, IndexType>(new_vtxs, new_cell_to_vtxs);
   // merge cells with small area
   // TODO
-
-  // TMP
-  {
-    MeshExporterSubmesh exporter(new_mesh, 1);
-    std::vector<double> id(new_mesh.numCells());
-    std::iota(id.begin(), id.end(), 0.0);
-    exporter.attachCellData("ID", id);
-    exporter.save("cartesian_new_.vtu");
-  }
-
   return new_mesh;
 }
 

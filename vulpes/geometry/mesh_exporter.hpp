@@ -338,7 +338,7 @@ void MeshExporterSubmesh<MeshDerived>::attachCellData(
     const std::string& label,
     const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const {
   auto& grids = this->m_vtk_grids;
-  assert(data_view.size() == grids.size());
+  assert(data_view.size() == static_cast<Eigen::Index>(grids.size()));
   for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
     auto grid = grids[grid_id];
     vtkNew<vtkFloatArray> scalar;
