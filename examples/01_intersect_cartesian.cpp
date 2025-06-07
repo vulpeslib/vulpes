@@ -36,7 +36,7 @@ int main() {
   exporter.attachCellData("CellID", cellids);
   exporter.save("BrainCoronalHoles_IO.vtu");
 
-  const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 16);
+  const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 12);
   std::cout << "Exporting mesh" << std::endl;
   {
     MeshExporterSubmesh exporter(new_mesh, 1);
@@ -45,6 +45,11 @@ int main() {
     exporter.attachCellData("ID", id);
     exporter.save("cartesian_new_.vtu");
   }
+
+  std::cout << "Starting mesh: " << mesh.numCells() << " " << mesh.nEntity(1)
+            << std::endl;
+  std::cout << "Clipped cmesh: " << new_mesh.numCells() << " "
+            << new_mesh.nEntity(1) << std::endl;
 
   // double mind = 100000000;
   // for(int i = 0; i < mesh.getVertexes().size(); ++i) {
