@@ -49,7 +49,7 @@ using namespace vulpes;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {128, 256, 512, 1024}) {
+  for (index_t nel : {128, 256, 512, 1024, 2048}) {
     meshes.push_back(
         geometry::mesh2d::read<real_t, index_t>(
             base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
@@ -67,8 +67,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   // Time parameters
   real_t t0 = 0.0;
   real_t t = t0;
-  real_t T = 0.1;
-  real_t dt = 1e-5;
+  real_t T = 1e-4;
+  real_t dt = 1e-6;
   real_t theta = 0.5;
 
   // FE setup
@@ -76,7 +76,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 1.0);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
@@ -85,21 +85,23 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto force_expr_factory = [order](double t) {
     return fe::FeExpressionFunctionWrapper<Dim>(
         [t](const auto& pt) {
-          return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) *
-                 (std::cos(t) + 2 * M_PI * M_PI * std::sin(t));
+          return 2 * M_PI * M_PI * std::cos(M_PI * pt[0]) *
+                 std::cos(M_PI * pt[1]) * std::exp(-t);
         },
         order);
   };
 
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
       [T](const auto& pt) {
-        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * std::sin(T);
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
+               std::exp(-T);
       },
       order);
 
   fe::FeExpressionFunctionWrapper<Dim> u0_expr(
       [t0](const auto& pt) {
-        return std::sin(M_PI * pt[0]) * std::sin(M_PI * pt[1]) * std::sin(t0);
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
+               std::exp(-t0);
       },
       order);
 
