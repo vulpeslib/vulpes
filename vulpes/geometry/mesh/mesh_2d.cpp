@@ -683,7 +683,6 @@ auto mergeLastCell(
   while (cvid_cnt(lcvid, sid) == 0) {
     sid++;
   };
-  std::cout << "WARNING: SUPERIMPOSED" << std::endl;
   const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
   const auto first_elem = old_to_new_cart_vid[c_cell_vtxs[lcvid]];
   auto& last_cell = new_cell_to_vtxs.back();
@@ -702,9 +701,6 @@ auto mergeLastCell(
     cart_cell.push_back(old_to_new_cart_vid[cvid]);
   }
   rotate(cart_cell, first_elem);
-  print(std::cout, last_cell);
-  print(std::cout, superimposed_cell);
-  print(std::cout, cart_cell);
   // extract the cut from last cell
   auto it_begin = last_cell.begin();
   while (std::find(cart_cell.begin(), cart_cell.end(), *it_begin) !=
@@ -718,19 +714,16 @@ auto mergeLastCell(
     it_end++;
   }
   std::vector<IndexType> cut(it_begin, it_end);
-  std::cout << "cut " << cut << std::endl;
   // for each point of the superimposed, find if on bnd of ccell
   // if yes, compute angle and find point of insertion
   const FloatType x0 = grids[0][crow];
   const FloatType y0 = grids[1][ccol];
   const FloatType x1 = grids[0][crow + 1];
   const FloatType y1 = grids[1][ccol + 1];
-  std::cout << x0 << " " << y0 << ";;" << x1 << " " << y1 << std::endl;
   const auto onBoundary = [&](auto vid) {
     constexpr auto EPS = 1e4 * std::numeric_limits<FloatType>::epsilon();
     const auto x = new_vtxs[vid][0];
     const auto y = new_vtxs[vid][1];
-    std::cout << x << " " << y << std::endl;
     const bool on_bottom =
         (std::abs(y - y0) <= EPS) && (x >= x0 - EPS && x <= x1 + EPS);
     const bool on_top =
@@ -749,27 +742,16 @@ auto mergeLastCell(
       bnd_vid.push_back(vid);
     }
   }
-  std::cout << "on bnd" << bnd_vid << std::endl;
   const auto calculateAngle = [&](auto vid) {
     const auto vtx = new_vtxs[vid];
     return std::atan2(vtx[1] - yc, vtx[0] - xc);
   };
   const auto angle = calculateAngle(cut[0]);
-  std::cout << cut[0] << " " << new_vtxs[cut[0]].transpose() << " " << angle
-            << std::endl;
-  std::cout << "---" << std::endl;
 
   IndexType ins_vid = -1;
   for (std::size_t i = 0; i < bnd_vid.size(); ++i) {
     const auto current_angle = calculateAngle(bnd_vid[i]);
     const auto next_angle = calculateAngle(bnd_vid[(i + 1) % bnd_vid.size()]);
-    std::cout << i << " " << bnd_vid[i] << " "
-              << new_vtxs[bnd_vid[i]].transpose() << " " << current_angle
-              << std::endl;
-    std::cout << i + 1 << " " << bnd_vid[(i + 1) % bnd_vid.size()] << " "
-              << new_vtxs[bnd_vid[(i + 1) % bnd_vid.size()]].transpose() << " "
-              << next_angle << std::endl;
-    std::cout << "---" << std::endl;
     if (current_angle > next_angle) {
       if (angle > current_angle || angle < next_angle) {
         ins_vid = bnd_vid[i];
@@ -795,11 +777,31 @@ auto mergeLastCell(
       merged_cell.push_back(*it);
     }
     i++;
+    // check if the cut is cutting corners of the cartesian cell
+    const auto ins_end_angle = calculateAngle(*(it_end - 1));
+    const auto first_new_angle = calculateAngle(superimposed_cell[i]);
+    if (ins_end_angle > first_new_angle) {
+      for (; i < superimposed_cell.size(); ++i) {
+        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+          break;
+        }
+      }
+    } else if (ins_end_angle < 0 && first_new_angle > 0) {
+      for (; i < superimposed_cell.size(); ++i) {
+        if(calculateAngle(superimposed_cell[i]) < 0) {
+          break;
+        }
+      }
+      for (; i < superimposed_cell.size(); ++i) {
+        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+          break;
+        }
+      }
+    }
+    // add the remaining points
     for (; i < superimposed_cell.size(); ++i) {
       merged_cell.push_back(superimposed_cell[i]);
     }
-    std::cout << "merged: ";
-    print(std::cout, merged_cell);
   }
   superimposed_cell = merged_cell;
 
@@ -827,11 +829,6 @@ auto clipBoundaryCells(
     const auto ccol = ccid % cart_cell_intersect.cols();
     if (cart_cell_intersect(crow, ccol) != BND) {
       continue;
-    }
-    std::cout << "ccid: " << ccid << "(" << crow << "," << ccol << ")"
-              << std::endl;
-    for (const auto cvid : cart_mesh.getCellToVtxMap()[ccid]) {
-      std::cout << cart_mesh.getVertexes()[cvid].transpose() << std::endl;
     }
     // split into ordered vertices sequences
     const auto fvid_seqs = splitFacetsIntoSequencesOfVtxs(

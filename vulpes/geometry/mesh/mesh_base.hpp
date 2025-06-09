@@ -516,7 +516,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
         }
       }
     }
-    //assert(dual_graph[cell_id].size() > 0 && "Cell is unconnected");
+    assert(dual_graph[cell_id].size() > 0 && "Cell is unconnected");
   }
   m_dual_graph = dual_graph.template compress<IndexType>();
 }
