@@ -61,9 +61,8 @@ namespace geometry {
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
 #ifdef AGG_BOOST_TABLE
-std::cout << "branhc if" << std::endl;
   for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
-    boost::unordered_flat_map<IndexType, std::array<IndexType, IndexType>>
+    boost::unordered_flat_map<IndexType, std::array<IndexType, 2>>
         edges_as_vtx_pairs;
     for (const auto fid : this->m_cell_to_facet[cid]) {
       // check the edge orientation
@@ -83,8 +82,10 @@ std::cout << "branhc if" << std::endl;
     for (IndexType i = 1; i < edges_as_vtx_pairs.size(); ++i) {
       const auto next = edges_as_vtx_pairs[curr_cell_vtxs[i - 1]];
       curr_cell_vtxs[i] = next[0];
-      curr_cell_facets[i] = next[1];
+      curr_cell_facets[i - 1] = next[1];
     }
+    const auto iback = edges_as_vtx_pairs.size() - 1;
+    curr_cell_facets[iback] = edges_as_vtx_pairs[curr_cell_vtxs[iback]][1];
   }
 #else
   for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
@@ -103,7 +104,6 @@ std::cout << "branhc if" << std::endl;
     auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
     auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
     curr_cell_vtxs[0] = edges_as_vtx_pairs[0][0];
-    curr_cell_facets[0] = edges_as_vtx_pairs[0][2];
     for (std::size_t i = 1; i < edges_as_vtx_pairs.size(); ++i) {
       std::array<IndexType, 3> next;
       for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
@@ -113,10 +113,25 @@ std::cout << "branhc if" << std::endl;
         }
       }
       curr_cell_vtxs[i] = next[1];
-      curr_cell_facets[i] = next[2];
+      curr_cell_facets[i - 1] = next[2];
+    }
+    // fill last edge
+    const auto iback = edges_as_vtx_pairs.size() - 1;
+    for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
+      if (edges_as_vtx_pairs[j][0] == curr_cell_vtxs[iback]) {
+        curr_cell_facets[iback] = edges_as_vtx_pairs[j][2];
+        break;
+      }
     }
   }
 #endif
+  // fix the convention that `this->m_facet_to_vtx[fid]` is sorted
+  for (IndexType fid = 0; fid < this->m_facet_to_vtx.size(); ++fid) {
+    if (this->m_facet_to_vtx[fid][0] > this->m_facet_to_vtx[fid][1]) {
+      std::swap(this->m_facet_to_vtx[fid][0], this->m_facet_to_vtx[fid][1]);
+      std::swap(this->m_facet_to_cell[fid][0], this->m_facet_to_cell[fid][1]);
+    }
+  }
 }
 
 template <typename FloatType, typename IndexType>
