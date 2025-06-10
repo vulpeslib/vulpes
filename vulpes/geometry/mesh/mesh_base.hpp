@@ -357,10 +357,12 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   }
 
   // add vtxs
-  agg_mesh.m_vertexes.resize(old_to_new_vtx.size());
   for (std::size_t ovid = 0; ovid < old_to_new_vtx.size(); ++ovid) {
     const auto nvid = old_to_new_vtx[ovid];
     if (nvid != UNDEF) {
+      if (agg_mesh.m_vertexes.size() < static_cast<std::size_t>(nvid + 1)) {
+        agg_mesh.m_vertexes.resize(nvid + 1);
+      }
       agg_mesh.m_vertexes[nvid] = m_vertexes[ovid];
     }
   }
