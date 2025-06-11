@@ -44,6 +44,7 @@
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/expression_parser.hpp"
 
 namespace internal {
 // in Matlab monomials are ordered in tensor order
@@ -73,6 +74,7 @@ int main() {
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
   //
+  ExpressionParser<Dim> expr("sin(x)*y", {"x", "y"});
   const std::string path = "/workspaces/vulpes/test/data/";
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
@@ -84,8 +86,10 @@ int main() {
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  auto wf_stiff = fe::inner(fe::symgrad(u), fe::symgrad(v)) +
-                  fe::trsymgrad(u) * fe::trsymgrad(v);
+  fe::FeExpressionConstant<Dim> lambda(1.0);
+  fe::FeExpressionConstant<Dim> twice_mu(1.0);
+  auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                  lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
@@ -96,6 +100,8 @@ int main() {
   assemble::WeakFormIntegratorQFree integrator_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff));
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
+
+  std::cout << std::scientific << std::setprecision(17);
 
   Profiler::start("integration");
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {

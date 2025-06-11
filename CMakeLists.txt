@@ -161,6 +161,14 @@ message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
 set(NLOHMANN_JSON_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/json/single_include)
 
+# Add mathpresso library
+set(ASMJIT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/asmjit)
+set(MATHPRESSO_STATIC TRUE)
+set(MATHPRESSO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mathpresso)
+add_subdirectory(${MATHPRESSO_DIR})
+set(MATHPRESSO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mathpresso)
+set(MATHPRESSO_INCLUDE_DIRS ${MATHPRESSO_DIR}/src)
+
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
@@ -174,10 +182,17 @@ target_include_directories(
          ${PETSC_INCLUDES}
          ${ParMETIS_INCLUDE_DIRS}
          ${Boost_INCLUDE_DIRS}
-         ${NLOHMANN_JSON_INCLUDE_DIRS})
+         ${NLOHMANN_JSON_INCLUDE_DIRS}
+         ${MATHPRESSO_INCLUDE_DIRS})
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
-                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
+target_link_libraries(
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  ${PETSC_LIBRARIES}
+  ${ParMETIS_LIBRARIES}
+  mathpresso)
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)

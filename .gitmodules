@@ -19,3 +19,9 @@
 [submodule "thirdparty/tetgen"]
 	path = thirdparty/tetgen
 	url = https://github.com/MatteoCaldana/tetgen.git
+[submodule "thirdparty/asmjit"]
+	path = thirdparty/asmjit
+	url = https://github.com/asmjit/asmjit
+[submodule "thirdparty/mathpresso"]
+	path = thirdparty/mathpresso
+	url = https://github.com/MatteoCaldana/mathpresso.git
