@@ -36,29 +36,19 @@ int main() {
   exporter.attachCellData("CellID", cellids);
   exporter.save("BrainCoronalHoles_IO.vtu");
 
-  const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 12);
+  const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 16);
   std::cout << "Exporting mesh" << std::endl;
   {
-    MeshExporterSubmesh exporter(new_mesh, 1);
+    MeshExporter exporter(new_mesh);
     std::vector<double> id(new_mesh.numCells());
     std::iota(id.begin(), id.end(), 0.0);
     exporter.attachCellData("ID", id);
-    exporter.save("cartesian_new_.vtu");
+    exporter.save("cartesian_new.vtk");
   }
 
   std::cout << "Starting mesh: " << mesh.numCells() << " " << mesh.nEntity(1)
             << std::endl;
   std::cout << "Clipped cmesh: " << new_mesh.numCells() << " "
             << new_mesh.nEntity(1) << std::endl;
-
-  // double mind = 100000000;
-  // for(int i = 0; i < mesh.getVertexes().size(); ++i) {
-  //   for(int j = 0; j < i; ++j) {
-  //     const double dij = (mesh.getVertexes()[i] -
-  //     mesh.getVertexes()[j]).norm(); mind = std::min(mind, dij);
-  //   }
-  //   std::cout << i << " / " << mesh.getVertexes().size() << " " << mind <<
-  //   std::endl;
-  // }
   return 0;
 }
