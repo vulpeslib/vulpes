@@ -25,12 +25,14 @@
 
 #include <Eigen/Dense>
 
+///////////////////////////////////////////////////////////////////////////////
+// SymMat
+///////////////////////////////////////////////////////////////////////////////
+
 // forward declaration
 namespace EigenVulpes {
 template <Eigen::Index CrossId, class ArgType>
 class SymMat;
-template <Eigen::Index RowId, class ArgType>
-class RowMat;
 }  // namespace EigenVulpes
 
 namespace Eigen {
@@ -90,7 +92,42 @@ struct evaluator<EigenVulpes::SymMat<CrossId, ArgType>>
 }  // namespace internal
 }  // namespace Eigen
 
+namespace EigenVulpes {
+
+template <Eigen::Index CrossId, class ArgType>
+class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
+ public:
+  explicit SymMat(const ArgType& arg) : m_arg(arg) {
+    EIGEN_STATIC_ASSERT(
+        ArgType::ColsAtCompileTime == 1,
+        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
+  }
+
+  typedef typename Eigen::internal::ref_selector<SymMat>::type Nested;
+
+  typedef Eigen::Index Index;
+  Index rows() const { return m_arg.rows(); }
+  Index cols() const { return m_arg.rows(); }
+
+  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
+  ArgTypeNested m_arg;
+};
+
+template <Eigen::Index CrossId, class ArgType>
+SymMat<CrossId, ArgType> makeSymMat(const Eigen::MatrixBase<ArgType>& arg) {
+  return SymMat<CrossId, ArgType>(arg.derived());
+}
+}  // namespace EigenVulpes
+
 ///////////////////////////////////////////////////////////////////////////////
+// RowMat
+///////////////////////////////////////////////////////////////////////////////
+
+// forward declaration
+namespace EigenVulpes {
+template <Eigen::Index RowId, class ArgType>
+class RowMat;
+}  // namespace EigenVulpes
 
 namespace Eigen {
 namespace internal {
@@ -144,33 +181,7 @@ struct evaluator<EigenVulpes::RowMat<RowId, ArgType>>
 }  // namespace internal
 }  // namespace Eigen
 
-///////////////////////////////////////////////////////////////////////////////
-
 namespace EigenVulpes {
-
-template <Eigen::Index CrossId, class ArgType>
-class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
- public:
-  explicit SymMat(const ArgType& arg) : m_arg(arg) {
-    EIGEN_STATIC_ASSERT(
-        ArgType::ColsAtCompileTime == 1,
-        YOU_TRIED_CALLING_A_VECTOR_METHOD_ON_A_MATRIX);
-  }
-
-  typedef typename Eigen::internal::ref_selector<SymMat>::type Nested;
-
-  typedef Eigen::Index Index;
-  Index rows() const { return m_arg.rows(); }
-  Index cols() const { return m_arg.rows(); }
-
-  typedef typename Eigen::internal::ref_selector<ArgType>::type ArgTypeNested;
-  ArgTypeNested m_arg;
-};
-
-template <Eigen::Index CrossId, class ArgType>
-SymMat<CrossId, ArgType> makeSymMat(const Eigen::MatrixBase<ArgType>& arg) {
-  return SymMat<CrossId, ArgType>(arg.derived());
-}
 
 template <Eigen::Index RowId, class ArgType>
 class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
@@ -195,6 +206,91 @@ template <Eigen::Index RowId, class ArgType>
 RowMat<RowId, ArgType> makeRowMat(const Eigen::MatrixBase<ArgType>& arg) {
   return RowMat<RowId, ArgType>(arg.derived());
 }
+}  // namespace EigenVulpes
+
+///////////////////////////////////////////////////////////////////////////////
+// OneComponentVector
+///////////////////////////////////////////////////////////////////////////////
+
+namespace EigenVulpes {
+template <Eigen::Index Idx, typename Scalar_, Eigen::Index Size_>
+class OneComponentVector;
+}
+
+namespace Eigen {
+namespace internal {
+template <Eigen::Index Idx, typename Scalar_, Eigen::Index Size_>
+struct traits<EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>> {
+  using Scalar = Scalar_;
+  using StorageIndex = Eigen::Index;
+  using StorageKind = Eigen::Dense;
+  using XprKind = Eigen::MatrixXpr;
+
+  enum {
+    RowsAtCompileTime = Size_,
+    ColsAtCompileTime = 1,
+    MaxRowsAtCompileTime = Size_,
+    MaxColsAtCompileTime = 1,
+    Flags = Eigen::ColMajor | Eigen::PacketAccessBit
+  };
+};
+
+}  // namespace internal
+}  // namespace Eigen
+
+namespace Eigen {
+namespace internal {
+template <Eigen::Index Idx, typename Scalar_, Eigen::Index Size_>
+struct evaluator<EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>>
+    : evaluator_base<EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>> {
+  using XprType = EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>;
+  using CoeffReturnType = Scalar_;
+
+  enum {
+    CoeffReadCost = NumTraits<Scalar_>::ReadCost,
+    Flags = Eigen::ColMajor
+  };
+
+  evaluator(const XprType& xpr) : m_value(xpr.value()) {}
+
+  EIGEN_STRONG_INLINE Scalar_ coeff(Index row, Index col = 0) const {
+    EIGEN_UNUSED_VARIABLE(col);
+    return row == Idx ? m_value : Scalar_(0);
+  }
+
+  Scalar_ m_value;
+};
+}  // namespace internal
+}  // namespace Eigen
+
+namespace EigenVulpes {
+template <Eigen::Index Idx, typename Scalar_, Eigen::Index Size_>
+class OneComponentVector
+    : public Eigen::MatrixBase<OneComponentVector<Idx, Scalar_, Size_>> {
+ public:
+  EIGEN_STATIC_ASSERT(Idx >= 0 && Idx < Size_, INDEX_OUT_OF_BOUNDS);
+
+  using Scalar = Scalar_;
+  using Index = Eigen::Index;
+  using Base = Eigen::MatrixBase<OneComponentVector<Idx, Scalar_, Size_>>;
+  using Nested =
+      typename Eigen::internal::ref_selector<OneComponentVector>::type;
+
+  explicit OneComponentVector(Scalar value = Scalar(1)) : m_value(value) {}
+
+  Index rows() const { return Size_; }
+  Index cols() const { return 1; }
+
+  Scalar coeff(Index row, Index col = 0) const {
+    EIGEN_UNUSED_VARIABLE(col);
+    return row == Idx ? m_value : Scalar(0);
+  }
+
+  Scalar value() const { return m_value; }
+
+ private:
+  Scalar m_value;
+};
 }  // namespace EigenVulpes
 
 #endif  // VULPES_UTILS_EIGEN_HPP_
