@@ -63,16 +63,30 @@ class FeExpressionFunc
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    // TODO: in vectorial case return vector
+    using ScalarType = typename FeValues<Dim>::real_t;
     if constexpr (IsTest) {
       if constexpr (k_index_begin <= J && J < k_index_end) {
-        return fe_values.getShapeEval()(j, q);
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return fe_values.getShapeEval()(j, q);
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DJ = J - IndexBegin;
+          return EigenVulpes::OneComponentVector<DJ, ScalarType, Dim>(
+              fe_values.getShapeEval()(j, q));
+        }
       } else {
         return void();
       }
     } else {
       if constexpr (k_index_begin <= I && I < k_index_end) {
-        return fe_values.getShapeEval()(i, q);
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return fe_values.getShapeEval()(i, q);
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          static constexpr auto DI = I - IndexBegin;
+          return EigenVulpes::OneComponentVector<DI, ScalarType, Dim>(
+              fe_values.getShapeEval()(i, q));
+        }
       } else {
         return void();
       }
@@ -82,7 +96,7 @@ class FeExpressionFunc
   constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
-  Eigen::Vector<PolynomialType, 1> evaluatePoly(
+  decltype(auto) evaluatePoly(
       const FeValues<Dim>&,
       std::size_t i,
       std::size_t j,
@@ -91,21 +105,50 @@ class FeExpressionFunc
     // TODO: in vectorial case return vector
     if constexpr (IsTest) {
       if (k_index_begin <= bj && bj < k_index_end) {
-        return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          Eigen::Vector<PolynomialType, Dim> result;
+          result(bj - IndexBegin) = m_fe_space.getBasis()[j];
+          return result;
+        }
       } else {
-        return Eigen::Vector<PolynomialType, 1>{};
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, 1>{};
+        } else {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        }
       }
     } else {
       if (k_index_begin <= bi && bi < k_index_end) {
-        return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
+        } else {
+          static_assert(k_index_end - k_index_begin == Dim);
+          Eigen::Vector<PolynomialType, Dim> result;
+          result(bi - IndexBegin) = m_fe_space.getBasis()[i];
+          return result;
+        }
       } else {
-        return Eigen::Vector<PolynomialType, 1>{};
+        if constexpr (k_index_end - k_index_begin == 1) {
+          return Eigen::Vector<PolynomialType, 1>{};
+        } else {
+          return Eigen::Vector<PolynomialType, Dim>{};
+        }
       }
     }
   }
 
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
-    return Eigen::Vector<double, 1>{1.0};
+    using ScalarType = typename FeValues<Dim>::real_t;
+    if constexpr (k_index_end - k_index_begin == 1) {
+      return Eigen::Vector<ScalarType, 1>{1.0};
+    } else {
+      static_assert(k_index_end - k_index_begin == Dim);
+      return Eigen::Vector<ScalarType, Dim>{
+          Eigen::Vector<ScalarType, Dim>::Ones()};
+    }
   }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
     return true;
@@ -250,7 +293,8 @@ class FeExpressionGradFunc
       return mapping.jacobianInv({});
     } else {
       const auto row_jac = mapping.jacobianInv({});
-      Eigen::Vector<double, Dim * Dim> result;
+      using ScalarType = typename FeValues<Dim>::real_t;
+      Eigen::Vector<ScalarType, Dim * Dim> result;
       for (std::size_t i = 0; i < Dim * Dim; ++i) {
         result(i) = row_jac(i / Dim);
       }
@@ -391,8 +435,9 @@ class FeExpressionSymGradFunc
         k_index_end - k_index_begin == Dim &&
         "The SymGrad is defined only for vector spaces.");
     const auto jac_row = mapping.jacobianInv({});
-    Eigen::Vector<double, Dim * Dim> result;
-    Eigen::Map<Eigen::Matrix<double, Dim, Dim>> jac_mat(result.data());
+    using ScalarType = typename FeValues<Dim>::real_t;
+    Eigen::Vector<ScalarType, Dim * Dim> result;
+    Eigen::Map<Eigen::Matrix<ScalarType, Dim, Dim>> jac_mat(result.data());
     if constexpr (IsTest) {
       jac_mat.row(bj - IndexBegin) = jac_row;
       jac_mat.col(bj - IndexBegin) = jac_row;
@@ -509,14 +554,15 @@ class FeExpressionTraceSymGradFunc : public FeExpressionBase<
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
     using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
+    using ScalarType = typename FeValues<Dim>::real_t;
     static_assert(CoefType::RowsAtCompileTime > 0);
     static_assert(CoefType::ColsAtCompileTime == 1);
     if constexpr (IsTest) {
       const auto DJ = bj - IndexBegin;
-      return Eigen::Vector<double, 1>{mapping.jacobianInv({})[DJ]};
+      return Eigen::Vector<ScalarType, 1>{mapping.jacobianInv({})[DJ]};
     } else {
       const auto DI = bi - IndexBegin;
-      return Eigen::Vector<double, 1>{mapping.jacobianInv({})[DI]};
+      return Eigen::Vector<ScalarType, 1>{mapping.jacobianInv({})[DI]};
     }
   }
 

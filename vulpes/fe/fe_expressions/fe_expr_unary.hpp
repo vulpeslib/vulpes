@@ -128,6 +128,65 @@ class FeExpressionComponentDth
   typename std::conditional_t<E::is_leaf, const E&, const E> m_expr;
 };
 
+template <std::size_t Dim, typename E>
+class FeExpressionDiagOnly
+    : public FeExpressionBase<Dim, FeExpressionDiagOnly<Dim, E>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
+  using FeSpaceType = typename E::FeSpaceType;
+  using PolynomialType = E::PolynomialType;
+  static constexpr std::size_t k_index_begin = E::k_index_begin;
+  static constexpr std::size_t k_index_end = E::k_index_end;
+
+  explicit constexpr FeExpressionDiagOnly(const E& expr) : m_expr(expr) {};
+
+  constexpr const auto& feSpace() const { return m_expr.feSpace(); }
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    if constexpr (I == J) {
+      return m_expr.template evaluate<I, J>(fe_values, i, j, q);
+    } else {
+      return 0.0;
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_expr.evaluatePoly(fe_values, i, j, bi, bj);
+  }
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    return m_expr.evaluatePolyCoef(mapping, bi, bj);
+  }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_expr.precompute(fe_values, cells);
+  }
+
+ protected:
+  typename std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+};
+
+template <std::size_t Dim, typename E>
+FeExpressionDiagOnly<Dim, E> ondiag(const E& w) {
+  return FeExpressionDiagOnly<Dim, E>{w};
+}
+
 }  // namespace fe
 }  // namespace vulpes
 
