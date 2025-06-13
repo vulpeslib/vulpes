@@ -72,17 +72,17 @@ int main() {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  constexpr std::size_t Dim = 3;
+  constexpr std::size_t Dim = 2;
   //
   const std::string path = "/workspaces/vulpes/test/data/";
-  // const auto mesh =
-  //     geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_2048.vtk");
+  const auto mesh =
+      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
-  const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-      {0, 0, 0}, {1, 1, 1}, {10, 10, 10});
+  // const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
+  //     {0, 0, 0}, {1, 1, 1}, {15, 15, 15});
   std::cout << std::scientific << std::setprecision(17);
 
-  for (const auto order : {1, 2, 3, 4}) {
+  for (const auto order : {1}) {
     const auto P = internal::computePermutationMatrix(order);
 
     using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
@@ -96,8 +96,13 @@ int main() {
     auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
                     lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
 
+    auto n = fe::normal(fe_space);
+    auto wf_bnd1 = twice_mu * fe::inner(fe::symgrad(u), fe::outer(v, n)) +
+                   lambda * (fe::trsymgrad(u) * fe::inner(v, n));
+
     auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
     auto wf_mass_comp = u_comp * v_comp;
+    auto wf_stiff_comp = fe::inner(u_comp, v_comp);
 
     const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
     const Eigen::Index ndof_comp = fe_space.getBasis().size();
@@ -108,8 +113,10 @@ int main() {
 
     assemble::WeakFormIntegratorSimplexify integrator_simplexify(
         mesh, cell_manager, std::tuple(&wf_stiff));
-    assemble::WeakFormIntegratorQFree integrator_qfree(
+    assemble::WeakFormIntegratorQFree integrator_qfree_s1(
         mesh, cell_manager, std::tuple(&wf_stiff));
+    assemble::WeakFormIntegratorQFree integrator_qfree_s2(
+        mesh, cell_manager, std::tuple(&wf_stiff_comp));
 
     ////
     assemble::WeakFormIntegratorSimplexify integrator_simplexify_m1(
@@ -124,16 +131,18 @@ int main() {
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       // integrator_simplexify.integrate(cell_id);
-      PROFILE(integrator_simplexify_m1.integrate(cell_id));
+      // PROFILE(integrator_simplexify_m1.integrate(cell_id));
       PROFILE(integrator_simplexify_m2.integrate(cell_id));
       PROFILE(integrator_qfree_m1.integrate(cell_id));
       PROFILE(integrator_qfree_m2.integrate(cell_id));
+      PROFILE(integrator_qfree_s1.integrate(cell_id));
+      PROFILE(integrator_qfree_s2.integrate(cell_id));
       // integrator_qfree.integrate(cell_id);
 
       // const auto& I = integrator_simplexify.getIntegrals();
-      const auto& Im1 = integrator_simplexify_m1.getIntegrals();
+      // const auto& Im1 = integrator_simplexify_m1.getIntegrals();
       const auto& Im2 = integrator_simplexify_m2.getIntegrals();
-      const auto& Iqm1 = integrator_qfree_m1.getIntegrals();
+      // const auto& Iqm1 = integrator_qfree_m1.getIntegrals();
       const auto& Iqm2 = integrator_qfree_m2.getIntegrals();
       // const auto& Iq = integrator_qfree.getIntegrals();
 
@@ -142,22 +151,22 @@ int main() {
       //   std::cout << Mloc << std::endl;
       // }
       // std::cout << "------" << std::endl;
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Mloc(
-      //       &Im2(0, 0, 0), ndof_comp, ndof_comp);
-      //   std::cout << Mloc << std::endl;
-      // }
+      {
+        Eigen::Map<const Eigen::MatrixXd> Mloc(
+            &Im2(0, 0, 0), ndof_comp, ndof_comp);
+        std::cout << Mloc << std::endl;
+      }
       // std::cout << "------" << std::endl;
       // {
       //   Eigen::Map<const Eigen::MatrixXd> Mloc(&Iqm1(0, 0, 0), ndof, ndof);
       //   std::cout << Mloc << std::endl;
       // }
-      // std::cout << "------" << std::endl;
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Mloc(
-      //       &Iqm2(0, 0, 0), ndof_comp, ndof_comp);
-      //   std::cout << Mloc << std::endl;
-      // }
+      std::cout << "------" << std::endl;
+      {
+        Eigen::Map<const Eigen::MatrixXd> Mloc(
+            &Iqm2(0, 0, 0), ndof_comp, ndof_comp);
+        std::cout << Mloc << std::endl;
+      }
 
       // {
       //   Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
@@ -167,9 +176,9 @@ int main() {
       //   Eigen::Map<const Eigen::MatrixXd> Aloc(&Iq(0, 0, 0), ndof, ndof);
       //   std::cout << Aloc << std::endl;
       // }
-      // std::cout << "------" << std::endl;
-      // std::cout << "------" << std::endl;
-      // std::cout << "------" << std::endl;
+      std::cout << "------" << std::endl;
+      std::cout << "------" << std::endl;
+      std::cout << "------" << std::endl;
     }
     Profiler::print();
     Profiler::clear();

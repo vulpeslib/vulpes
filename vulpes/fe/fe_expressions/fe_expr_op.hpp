@@ -165,6 +165,60 @@ FeExpressionInner<Dim, FeExpressionU, FeExpressionV> inner(
 //////////////////////////////////////////////////////////////////////////////
 
 template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionOuter
+    : public FeExpressionBase<Dim, FeExpressionOuter<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionOuter(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
+             m_v.template evaluate<I, J>(fe_values, i, j, q).transpose();
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    // TODO
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping, std::size_t bi, std::size_t bj) const {
+    // TODO
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionOuter<Dim, FeExpressionU, FeExpressionV> outer(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionOuter<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
 class FeExpressionProduct
     : public FeExpressionBase<Dim, FeExpressionProduct<Dim, E1, E2>> {
   FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
