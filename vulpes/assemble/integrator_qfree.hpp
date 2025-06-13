@@ -48,13 +48,24 @@ struct GatheredMonomial {
 struct CompressedMonomial {
   double coef;
   std::size_t integr_id;
+
+  bool operator<(const CompressedMonomial& other) const {
+    return std::tie(coef, integr_id) < std::tie(other.coef, other.integr_id);
+  }
 };
 
 struct CompressedGatheredMonomial {
   uint16_t integr_id;
   uint16_t evalut_id;
   uint32_t gather_id;
+
+  bool operator<(const CompressedGatheredMonomial& other) const {
+    return std::tie(integr_id, evalut_id, gather_id) <
+           std::tie(other.integr_id, other.evalut_id, other.gather_id);
+  }
 };
+
+// #define ORIGINAL
 
 template <
     typename MeshType,
@@ -209,6 +220,99 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
         });
     gatherMonomials();
+
+    ///////////////////////////////////////////////////////////////////////////
+    //////////////////////////////////////////////////////////////////////////
+
+    const auto tables = std::tuple(
+        std::tuple(
+            &m_poly_table_flat,             //
+            &m_poly_table_flat_nodupes,     //
+            &m_poly_table_flat_unique_ijs,  //
+            &m_poly_table_flat_ijs_table),
+        std::tuple(
+            &m_poly_table_face_flat,          //
+            &m_poly_table_face_flat_nodupes,  //
+            &m_poly_table_face_flat_unique_ijs,
+            &m_poly_table_face_flat_ijs_table),
+        std::tuple(
+            &m_poly_table_face_lifted_gathered,
+            &m_poly_table_face_lifted_gathered_nodupes,
+            &m_poly_table_face_lifted_gathered_unique_ijs,
+            &m_poly_table_face_lifted_gathered_ijs_table));
+
+    vutils::for_each_idxed(
+        tables, [n_dof_loc, this](auto tpts, std::size_t tid) {
+          auto tpt = std::get<0>(tpts);
+          auto tpt_nodup = std::get<1>(tpts);
+          auto tpt_ijs = std::get<2>(tpts);
+          auto tpt_ijs_rep = std::get<3>(tpts);
+          std::cout << "Table " << tid << std::endl;
+          for (std::size_t exi = 0; exi < tpt->size(); ++exi) {
+            std::cout << "  Expression " << exi;
+            using TmpMonomialType = std::decay_t<decltype((*tpt)[0][0][0])>;
+            using TmpPolynomialType = std::vector<TmpMonomialType>;
+            using TmpPolynomialTypeIJ = std::vector<TmpPolynomialType>;
+            const auto npolys = (*tpt)[exi].size();
+            const auto slice_size =
+                n_dof_loc * n_dof_loc * s_n_blocks * s_n_blocks;
+            const auto ks = npolys / slice_size;
+
+            std::size_t unq_entries_in_slice = 0;
+
+            index_t poly_idx = 0;
+            std::vector<index_t> keep_idxs;
+            std::set<TmpPolynomialType> unq_poly_ks;
+            for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+              for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+                std::map<TmpPolynomialTypeIJ, TypeIJ> unq_polys;
+                for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+                  for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                    const TypeIJ ij = {i + bi * n_dof_loc, j + bj * n_dof_loc};
+
+                    TmpPolynomialTypeIJ poly_ij;
+                    for (Eigen::Index k = 0; k < ks; ++k) {
+                      TmpPolynomialType poly;
+                      for (auto mono : (*tpt)[exi][poly_idx]) {
+                        poly.push_back(mono);
+                      }
+                      std::sort(poly.begin(), poly.end());
+                      unq_poly_ks.insert(poly);
+                      poly_ij.push_back(poly);
+                      poly_idx++;
+                    }
+                    const auto [it, inserted] = unq_polys.emplace(poly_ij, ij);
+                    if (inserted) {
+                      (*tpt_ijs)[exi](bi, bj).push_back(ij);
+                      for (index_t k = poly_idx - ks; k < poly_idx; ++k) {
+                        keep_idxs.push_back(k);
+                      }
+                    } else {
+                      bool empty = true;
+                      for (auto poly : poly_ij) {
+                        if (poly.size()) {
+                          empty = false;
+                          break;
+                        }
+                      }
+                      if (!empty) {
+                        (*tpt_ijs_rep)[exi](bi, bj).push_back({ij, it->second});
+                      }
+                    }
+                  }
+                }
+                unq_entries_in_slice += (*tpt_ijs)[exi](bi, bj).size();
+              }
+            }
+
+            (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
+
+            std::cout << " | slice size:" << slice_size
+                      << " unique:" << unq_entries_in_slice
+                      << " unique k comps:" << unq_poly_ks.size()
+                      << " check:" << (npolys % slice_size) << std::endl;
+          }
+        });
   }
 
   /**
@@ -426,23 +530,45 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 #endif
               assert(coef.rows() == 1);
               const auto ncoef = coef.size();
+#ifdef ORIGINAL
               for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                 for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+#else
+              for (const auto [i, j] : m_poly_table_flat_unique_ijs[expr_id](bi, bj)) {
+                {
+#endif
                   for (Eigen::Index k = 0; k < ncoef; ++k) {
                     double integral = 0.0;
+#ifdef ORIGINAL
                     const auto& table = m_poly_table_flat[expr_id];
+#else
+                    const auto& table = m_poly_table_flat_nodupes[expr_id];
+#endif
                     const auto begin = table[poly_idx].begin();
                     const auto end = table[poly_idx].end();
                     for (auto it = begin; it < end; ++it) {
                       integral += it->coef * aints_data[it->integr_id];
                     }
+#ifdef ORIGINAL
                     this->m_integrals(
                         i + bi * n_dof_loc, j + bj * n_dof_loc, expr_id) +=
+#else
+                    this->m_integrals(i, j, expr_id) +=
+#endif
+                        // TODO: lift jac_det multiplication outside
                         jac_det * coef[k] * integral;
                     poly_idx++;
                   }
                 }
               }
+
+#ifndef ORIGINAL
+              for (const auto [ij_dst, ij_src] :
+                   m_poly_table_flat_ijs_table[expr_id](bi, bj)) {
+                this->m_integrals(ij_dst[0], ij_dst[1], expr_id) =
+                    this->m_integrals(ij_src[0], ij_src[1], expr_id);
+              }
+#endif
             }
           }
         });
@@ -587,15 +713,32 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   }
 
  protected:
+  using TypeIJ = std::array<Eigen::Index, 2>;
+  using TypeIJs = std::vector<TypeIJ>;
+  using UniqueIJ = Eigen::Matrix<TypeIJs, s_n_blocks, s_n_blocks>;
+  using RepeatingTableIJ =
+      Eigen::Matrix<std::vector<std::array<TypeIJ, 2>>, s_n_blocks, s_n_blocks>;
   // poly table for the volume expressions
   std::array<FlatPolyType, s_n_expr> m_poly_table_flat;
+  std::array<FlatPolyType, s_n_expr> m_poly_table_flat_nodupes;
+  std::array<UniqueIJ, s_n_expr> m_poly_table_flat_unique_ijs;
+  std::array<RepeatingTableIJ, s_n_expr> m_poly_table_flat_ijs_table;
   // poly table for the face expressions
   std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
+  std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat_nodupes;
+  std::array<UniqueIJ, s_n_face_expr> m_poly_table_face_flat_unique_ijs;
+  std::array<RepeatingTableIJ, s_n_face_expr> m_poly_table_face_flat_ijs_table;
   // poly table for the face expressions that must be lifted (need neigh map)
   std::array<FlatPolyTypeLifted, s_n_face_expr> m_poly_table_face_lifted_flat;
   // compressed and gathered version of `m_poly_table_face_lifted_flat`
   std::array<CompressedListGatheredPoly, s_n_face_expr>
       m_poly_table_face_lifted_gathered;
+  std::array<CompressedListGatheredPoly, s_n_face_expr>
+      m_poly_table_face_lifted_gathered_nodupes;
+  std::array<UniqueIJ, s_n_face_expr>
+      m_poly_table_face_lifted_gathered_unique_ijs;
+  std::array<RepeatingTableIJ, s_n_face_expr>
+      m_poly_table_face_lifted_gathered_ijs_table;
   // coefficients of the components of the polynomials
   Eigen::Vector<double, -1> m_poly_comps_coef;
   // table to map a monomial exponent to an integer and vice-versa
