@@ -107,9 +107,10 @@ class WeakFormIntegratorBase {
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_integrals.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
-    m_rhs.resize(n_dof_loc, s_n_expr_linear);
-    m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr_bilinear);
-    m_face_rhs.resize(n_dof_loc, s_n_face_expr_linear);
+    m_rhs.resize(n_dof_loc * nblocks, s_n_expr_linear);
+    m_face_integrals.resize(
+        n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_face_expr_bilinear);
+    m_face_rhs.resize(n_dof_loc * nblocks, s_n_face_expr_linear);
     computeMaxOrder();
     computeUpdateFlags();
   }
@@ -180,7 +181,7 @@ class WeakFormIntegratorBase {
     const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
     if (m_face_integrals_neigh.dimension(3) < n_neigh) {
       m_face_integrals_neigh.resize(
-          n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
+          n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_face_expr, n_neigh);
     }
     m_face_integrals_neigh.setZero();
   }
@@ -219,7 +220,8 @@ class WeakFormIntegratorBase {
                   0, 0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
             : &m_face_integrals(0, 0, expr_id);
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
-    return Eigen::Map<Eigen::MatrixXd>{data_ptr, n_dof_loc, n_dof_loc};
+    return Eigen::Map<Eigen::MatrixXd>{
+        data_ptr, n_dof_loc * nblocks, n_dof_loc * nblocks};
   }
 
   const auto& getIntegrals() const { return m_integrals; }

@@ -436,8 +436,7 @@ class FeExpressionSymGradFunc
         "The SymGrad is defined only for vector spaces.");
     const auto jac_row = mapping.jacobianInv({});
     using ScalarType = typename FeValues<Dim>::real_t;
-    Eigen::Vector<ScalarType, Dim * Dim> result;
-    Eigen::Map<Eigen::Matrix<ScalarType, Dim, Dim>> jac_mat(result.data());
+    Eigen::Matrix<ScalarType, Dim, Dim> jac_mat;
     if constexpr (IsTest) {
       jac_mat.row(bj - IndexBegin) = jac_row;
       jac_mat.col(bj - IndexBegin) = jac_row;
@@ -445,7 +444,7 @@ class FeExpressionSymGradFunc
       jac_mat.row(bi - IndexBegin) = jac_row;
       jac_mat.col(bi - IndexBegin) = jac_row;
     }
-    return result;
+    return Eigen::Vector<ScalarType, Dim * Dim>{jac_mat.reshaped()};
   }
 
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {

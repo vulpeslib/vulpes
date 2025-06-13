@@ -62,7 +62,7 @@ class FeExpressionFaceNormal
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return m_normal;
@@ -118,7 +118,7 @@ class FeExpressionConstant
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
@@ -165,7 +165,7 @@ class FeExpressionCellConstant
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
@@ -221,7 +221,7 @@ class FeExpressionCellConstantNeedNeigh
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};

@@ -134,11 +134,10 @@ class FeExpressionInner
       // the u * v and inner(grad(u), grad(v)) have different transformation
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
-      Eigen::Matrix<PolynomialType, Rows, Cols> tmp =
+      return Eigen::Matrix<PolynomialType, 1, Rows * Cols>{
           m_u.evaluatePoly(fe_values, i, j, bi, bj)
-              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj));
-      using ResultType = Eigen::Matrix<PolynomialType, 1, Rows * Cols>;
-      return ResultType{Eigen::Map<ResultType>(tmp.data())};
+              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj))
+              .reshaped()};
     }
   }
 
@@ -198,12 +197,46 @@ class FeExpressionOuter
       std::size_t j,
       std::size_t bi,
       std::size_t bj) const {
-    // TODO
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+    if constexpr (std::is_same_v<void, TypeU>) {
+      static_assert(TypeV::ColsAtCompileTime == 1);
+      return Eigen::Matrix<PolynomialType, Dim, Dim>{
+          m_v.evaluatePoly(fe_values, i, j, bi, bj)
+              .transpose()
+              .replicate(Dim, 1)};
+    } else if constexpr (std::is_same_v<void, TypeV>) {
+      static_assert(TypeU::ColsAtCompileTime == 1);
+      return Eigen::Matrix<PolynomialType, Dim, Dim>{
+          m_u.evaluatePoly(fe_values, i, j, bi, bj).replicate(1, Dim)};
+    } else {
+      static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
+      static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
+      static_assert(TypeU::ColsAtCompileTime == 1);
+      constexpr auto Rows = TypeU::RowsAtCompileTime;
+      constexpr auto Cols = TypeU::ColsAtCompileTime;
+      return Eigen::Matrix<PolynomialType, Rows, Rows>{
+          m_u.evaluatePoly(fe_values, i, j, bi, bj) *
+          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+    }
   }
 
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
-    // TODO
+    using TypeU = std::decay_t<decltype(m_u.evaluatePolyCoef(mapping, bi, bj))>;
+    constexpr auto NU = TypeU::RowsAtCompileTime;
+    using TypeV = std::decay_t<decltype(m_v.evaluatePolyCoef(mapping, bi, bj))>;
+    constexpr auto NV = TypeV::RowsAtCompileTime;
+    static_assert(TypeU::RowsAtCompileTime == Dim);
+    static_assert(TypeV::RowsAtCompileTime == Dim);
+    static_assert(TypeU::ColsAtCompileTime == 1);
+    static_assert(TypeV::ColsAtCompileTime == 1);
+    return Eigen::Vector<double, NU * NV>{
+        (m_u.evaluatePolyCoef(mapping, bi, bj) *
+         m_v.evaluatePolyCoef(mapping, bi, bj).transpose())
+            .reshaped()};
   }
 };
 

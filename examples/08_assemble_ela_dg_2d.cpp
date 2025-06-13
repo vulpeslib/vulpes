@@ -112,70 +112,23 @@ int main() {
     assemble::CellManager cell_manager(mesh, fe_space);
 
     assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-        mesh, cell_manager, std::tuple(&wf_stiff));
-    assemble::WeakFormIntegratorQFree integrator_qfree_s1(
-        mesh, cell_manager, std::tuple(&wf_stiff));
-    assemble::WeakFormIntegratorQFree integrator_qfree_s2(
-        mesh, cell_manager, std::tuple(&wf_stiff_comp));
-
-    ////
-    assemble::WeakFormIntegratorSimplexify integrator_simplexify_m1(
-        mesh, cell_manager, std::tuple(&wf_mass));
-    assemble::WeakFormIntegratorSimplexify integrator_simplexify_m2(
-        mesh, cell_manager, std::tuple(&wf_mass_comp));
-    assemble::WeakFormIntegratorQFree integrator_qfree_m1(
-        mesh, cell_manager, std::tuple(&wf_mass));
-    assemble::WeakFormIntegratorQFree integrator_qfree_m2(
-        mesh, cell_manager, std::tuple(&wf_mass_comp));
-    ////
+        mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_bnd1));
+    assemble::WeakFormIntegratorQFree integrator_qfree(
+        mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_bnd1));
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      // integrator_simplexify.integrate(cell_id);
-      // PROFILE(integrator_simplexify_m1.integrate(cell_id));
-      PROFILE(integrator_simplexify_m2.integrate(cell_id));
-      PROFILE(integrator_qfree_m1.integrate(cell_id));
-      PROFILE(integrator_qfree_m2.integrate(cell_id));
-      PROFILE(integrator_qfree_s1.integrate(cell_id));
-      PROFILE(integrator_qfree_s2.integrate(cell_id));
-      // integrator_qfree.integrate(cell_id);
+      PROFILE(integrator_simplexify.integrate(cell_id));
+      PROFILE(integrator_qfree.integrate(cell_id));
 
-      // const auto& I = integrator_simplexify.getIntegrals();
-      // const auto& Im1 = integrator_simplexify_m1.getIntegrals();
-      const auto& Im2 = integrator_simplexify_m2.getIntegrals();
-      // const auto& Iqm1 = integrator_qfree_m1.getIntegrals();
-      const auto& Iqm2 = integrator_qfree_m2.getIntegrals();
-      // const auto& Iq = integrator_qfree.getIntegrals();
+      const auto& I = integrator_simplexify.getFaceIntegrals();
+      const auto& Iq = integrator_qfree.getFaceIntegrals();
 
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Mloc(&Im1(0, 0, 0), ndof, ndof);
-      //   std::cout << Mloc << std::endl;
-      // }
-      // std::cout << "------" << std::endl;
-      {
-        Eigen::Map<const Eigen::MatrixXd> Mloc(
-            &Im2(0, 0, 0), ndof_comp, ndof_comp);
-        std::cout << Mloc << std::endl;
-      }
-      // std::cout << "------" << std::endl;
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Mloc(&Iqm1(0, 0, 0), ndof, ndof);
-      //   std::cout << Mloc << std::endl;
-      // }
-      std::cout << "------" << std::endl;
-      {
-        Eigen::Map<const Eigen::MatrixXd> Mloc(
-            &Iqm2(0, 0, 0), ndof_comp, ndof_comp);
-        std::cout << Mloc << std::endl;
-      }
+      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+      std::cout << Aloc << std::endl;
 
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
-      //   std::cout << Aloc << std::endl;
-      // }
-      // {
-      //   Eigen::Map<const Eigen::MatrixXd> Aloc(&Iq(0, 0, 0), ndof, ndof);
-      //   std::cout << Aloc << std::endl;
-      // }
+      Eigen::Map<const Eigen::MatrixXd> Alocq(&Iq(0, 0, 0), ndof, ndof);
+      std::cout << Alocq << std::endl;
+      std::cout << (Alocq - Aloc).cwiseAbs().maxCoeff() << std::endl;
       std::cout << "------" << std::endl;
       std::cout << "------" << std::endl;
       std::cout << "------" << std::endl;

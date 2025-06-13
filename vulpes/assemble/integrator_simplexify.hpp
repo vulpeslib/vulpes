@@ -199,12 +199,21 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           }
         }
         if constexpr (s_n_expr_linear) {
+          constexpr auto UNDEF = static_cast<std::size_t>(-1);
           uint32_t expr_id = 0;
           std::apply(
-              [this, &expr_id, i, q](auto&&... exprs) {
-                ((this->m_rhs(i, expr_id++) +=
-                  exprs->evaluate(this->m_fe_values, -1, i, q) *
-                  this->m_fe_values.weights()[q]),
+              [this, &expr_id, i, q, n_dof_loc](auto&&... exprs) {
+                (([this, &expr_id, i, q, n_dof_loc](auto&& expr) {
+                   [this, expr_id, i, q, expr,
+                    n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
+                     ((this->m_rhs(i + n_dof_loc * d, expr_id) +=
+                       expr->template evaluate<UNDEF, d>(
+                           this->m_fe_values, -1, i, q) *
+                       this->m_fe_values.weights()[q]),
+                      ...);
+                   }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
+                   expr_id++;
+                 }(exprs)),
                  ...);
               },
               non_bilinear_fe_expression);
@@ -307,15 +316,27 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             if (!curr_integral.size()) {
               return;
             }
-            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-              const double dx = this->m_fe_values.weights()[q];
-              for (uint32_t i = 0; i < n_dof_loc; ++i) {
-                for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                  curr_integral(i, j) +=
-                      expr->evaluate(this->m_fe_values, i, j, q) * dx;
-                }
-              }
-            }
+
+            [&]<std::size_t... d>(std::index_sequence<d...>) {
+              (
+                  [&]() {
+                    for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                      const double dx = this->m_fe_values.weights()[q];
+                      for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                        for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                          constexpr auto bi = d % s_n_blocks;
+                          constexpr auto bj = d / s_n_blocks;
+                          curr_integral(
+                              i + n_dof_loc * bi, j + n_dof_loc * bj) +=
+                              expr->template evaluate<bi, bj>(
+                                  this->m_fe_values, i, j, q) *
+                              dx;
+                        }
+                      }
+                    }
+                  }(),
+                  ...);
+            }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
           });
     }
     if constexpr (s_n_face_expr_linear) {
