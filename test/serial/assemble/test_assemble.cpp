@@ -291,7 +291,6 @@ TEST(AssembleTest, Test2D_DG_Global) {
         dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
     const auto& I = int_qfree.getIntegrals();
     A(ii, ii) += internal::applyMatPermutation(&I(0, 0, 0), P);
-    std::cout << internal::applyMatPermutation(&I(0, 0, 0), P) << std::endl;
     const auto& IF = int_qfree.getFaceIntegrals();
     A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P);
     A(ii, ii) += internal::applyMatPermutation(&IF(0, 0, 0), P).transpose();
@@ -313,7 +312,6 @@ TEST(AssembleTest, Test2D_DG_Global) {
       A(ii, iin) += internal::applyMatPermutation(&IFn(0, 0, 1, ni), P);
     }
   }
-  std::cout << A << std::endl;
 
   {
     const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
