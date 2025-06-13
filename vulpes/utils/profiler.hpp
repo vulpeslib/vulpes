@@ -57,54 +57,58 @@ class Profiler {
         std::chrono::duration_cast<std::chrono::nanoseconds>(
             end_time - start_time)
             .count();
-    Profiler::time_map[label] +=
-        duration;  // Accumulate the duration for the label
+    // Accumulate the duration for the label
+    auto& [total_duration, count] = Profiler::time_map[label];
+    total_duration += duration;
+    count += 1;
   }
 
   // Static method to print the accumulated times for all labels
   static void print() {
     std::cout << "Profiler results (in milliseconds):\n";
 
-    // Find the longest label for proper alignment
-    size_t maxLabelLength = 0;
-    for (const auto& entry : Profiler::time_map) {
-      maxLabelLength = std::max(maxLabelLength, entry.first.length());
+    // Calculate alignment widths
+    size_t max_label_len = 0;
+    for (const auto& entry : time_map) {
+      max_label_len = std::max(max_label_len, entry.first.length());
     }
 
-    // Create a vector of entries for sorting
-    std::vector<std::pair<std::string, std::size_t>> sorted_entries(
-        Profiler::time_map.begin(), Profiler::time_map.end());
+    // Sort entries by total time
+    std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>>
+        sorted_entries(time_map.begin(), time_map.end());
 
-    // Sort by time in decreasing order
     std::sort(
         sorted_entries.begin(), sorted_entries.end(),
-        [](const auto& a, const auto& b) { return a.second > b.second; });
+        [](const auto& a, const auto& b) {
+          return a.second.first > b.second.first;
+        });
 
-    // Find the maximum width needed for time values with fixed precision
-    size_t maxTimeWidth = 0;
+    // Determine max time width for formatting
+    size_t max_time_width = 0;
     std::ostringstream oss;
     for (const auto& entry : sorted_entries) {
       oss.str("");
       oss << std::fixed << std::setprecision(3)
-          << (static_cast<double>(entry.second) / 1e6);
-      maxTimeWidth = std::max(maxTimeWidth, oss.str().length());
+          << (static_cast<double>(entry.second.first) / 1e6);
+      max_time_width = std::max(max_time_width, oss.str().length());
     }
 
-    // Print table header with proper alignment
-    std::cout << std::left << std::setw(maxLabelLength + 2) << "Label"
-              << "| Time (ms)" << std::endl;
+    // Header
+    std::cout << std::left << std::setw(max_label_len + 2) << "Label"
+              << "| " << std::right << std::setw(max_time_width) << "Time (ms)"
+              << " | Count" << std::endl;
 
-    // Print separator line
-    std::cout << std::string(maxLabelLength + 2, '-') << "+"
-              << std::string(maxTimeWidth + 2, '-') << std::endl;
+    std::cout << std::string(max_label_len + 2, '-') << "+"
+              << std::string(max_time_width + 2, '-') << "+"
+              << "--------" << std::endl;
 
-    // Print each entry with aligned times
+    // Entries
     for (const auto& entry : sorted_entries) {
-      double time_ms = static_cast<double>(entry.second) / 1e6;
-
-      std::cout << std::left << std::setw(maxLabelLength + 2) << entry.first
-                << "| " << std::right << std::setw(maxTimeWidth) << std::fixed
-                << std::setprecision(3) << time_ms << std::endl;
+      double time_ms = static_cast<double>(entry.second.first) / 1e6;
+      std::cout << std::left << std::setw(max_label_len + 2) << entry.first
+                << "| " << std::right << std::setw(max_time_width) << std::fixed
+                << std::setprecision(3) << time_ms << " | "
+                << entry.second.second << std::endl;
     }
   }
 
@@ -119,7 +123,8 @@ class Profiler {
 #endif
 
   using time_point = std::chrono::high_resolution_clock::time_point;
-  static std::unordered_map<std::string, std::size_t> time_map;
+  using TimeCounter = std::pair<std::size_t, std::size_t>;
+  static std::unordered_map<std::string, TimeCounter> time_map;
   static std::unordered_map<std::string, time_point> start_times;
 };
 

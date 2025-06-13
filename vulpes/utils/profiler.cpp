@@ -27,6 +27,7 @@
 #include <string>
 #include <unordered_map>
 
-std::unordered_map<std::string, std::size_t> Profiler::time_map = {};
+std::unordered_map<std::string, std::pair<std::size_t, std::size_t>>
+    Profiler::time_map = {};
 std::unordered_map<std::string, std::chrono::high_resolution_clock::time_point>
     Profiler::start_times = {};
