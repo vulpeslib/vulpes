@@ -65,7 +65,7 @@ struct CompressedGatheredMonomial {
   }
 };
 
-// #define ORIGINAL
+#define ORIGINAL
 
 template <
     typename MeshType,
@@ -221,95 +221,74 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         });
     gatherMonomials();
 
-    ///////////////////////////////////////////////////////////////////////////
-    //////////////////////////////////////////////////////////////////////////
+    // ///////////////////////////////////////////////////////////////////////////
+    // //////////////////////////////////////////////////////////////////////////
 
     const auto tables = std::tuple(
         std::tuple(
-            &m_poly_table_flat,             //
-            &m_poly_table_flat_nodupes,     //
-            &m_poly_table_flat_unique_ijs,  //
+            &m_poly_table_flat,          //
+            &m_poly_table_flat_nodupes,  //
             &m_poly_table_flat_ijs_table),
         std::tuple(
             &m_poly_table_face_flat,          //
             &m_poly_table_face_flat_nodupes,  //
-            &m_poly_table_face_flat_unique_ijs,
             &m_poly_table_face_flat_ijs_table),
         std::tuple(
             &m_poly_table_face_lifted_gathered,
             &m_poly_table_face_lifted_gathered_nodupes,
-            &m_poly_table_face_lifted_gathered_unique_ijs,
             &m_poly_table_face_lifted_gathered_ijs_table));
 
     vutils::for_each_idxed(
         tables, [n_dof_loc, this](auto tpts, std::size_t tid) {
           auto tpt = std::get<0>(tpts);
           auto tpt_nodup = std::get<1>(tpts);
-          auto tpt_ijs = std::get<2>(tpts);
-          auto tpt_ijs_rep = std::get<3>(tpts);
+          auto tpt_ijk = std::get<2>(tpts);
           std::cout << "Table " << tid << std::endl;
           for (std::size_t exi = 0; exi < tpt->size(); ++exi) {
             std::cout << "  Expression " << exi;
             using TmpMonomialType = std::decay_t<decltype((*tpt)[0][0][0])>;
             using TmpPolynomialType = std::vector<TmpMonomialType>;
-            using TmpPolynomialTypeIJ = std::vector<TmpPolynomialType>;
             const auto npolys = (*tpt)[exi].size();
             const auto slice_size =
                 n_dof_loc * n_dof_loc * s_n_blocks * s_n_blocks;
             const auto ks = npolys / slice_size;
 
-            std::size_t unq_entries_in_slice = 0;
-
             index_t poly_idx = 0;
             std::vector<index_t> keep_idxs;
-            std::set<TmpPolynomialType> unq_poly_ks;
+            datastructure::CrsMapUncompressed<TypeIJ> table;
+            std::map<TmpPolynomialType, std::size_t> unq_polys;
             for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
               for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-                std::map<TmpPolynomialTypeIJ, TypeIJ> unq_polys;
                 for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                   for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-                    const TypeIJ ij = {i + bi * n_dof_loc, j + bj * n_dof_loc};
-
-                    TmpPolynomialTypeIJ poly_ij;
                     for (Eigen::Index k = 0; k < ks; ++k) {
+                      const TypeIJ ij = {
+                          i + bi * n_dof_loc, j + bj * n_dof_loc, k};
                       TmpPolynomialType poly;
                       for (auto mono : (*tpt)[exi][poly_idx]) {
                         poly.push_back(mono);
                       }
                       std::sort(poly.begin(), poly.end());
-                      unq_poly_ks.insert(poly);
-                      poly_ij.push_back(poly);
-                      poly_idx++;
-                    }
-                    const auto [it, inserted] = unq_polys.emplace(poly_ij, ij);
-                    if (inserted) {
-                      (*tpt_ijs)[exi](bi, bj).push_back(ij);
-                      for (index_t k = poly_idx - ks; k < poly_idx; ++k) {
-                        keep_idxs.push_back(k);
-                      }
-                    } else {
-                      bool empty = true;
-                      for (auto poly : poly_ij) {
-                        if (poly.size()) {
-                          empty = false;
-                          break;
+                      if (poly.size()) {
+                        const auto [it, inserted] =
+                            unq_polys.emplace(poly, unq_polys.size());
+                        table.getRow(it->second).push_back(ij);
+                        if (inserted) {
+                          keep_idxs.push_back(poly_idx);
                         }
                       }
-                      if (!empty) {
-                        (*tpt_ijs_rep)[exi](bi, bj).push_back({ij, it->second});
-                      }
+                      poly_idx++;
                     }
                   }
                 }
-                unq_entries_in_slice += (*tpt_ijs)[exi](bi, bj).size();
               }
             }
 
             (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
+            (*tpt_ijk)[exi] = table.template compress<index_t>();
 
-            std::cout << " | slice size:" << slice_size
-                      << " unique:" << unq_entries_in_slice
-                      << " unique k comps:" << unq_poly_ks.size()
+            std::cout << " | slice size:" << (*tpt)[exi].size()
+                      << " unique:" << (*tpt_nodup)[exi].size()
                       << " check:" << (npolys % slice_size) << std::endl;
           }
         });
@@ -514,61 +493,31 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     Profiler::start("integrate-volume-qfree");
     const double jac_det = this->m_mapping->jacobianDet({});
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
+    std::vector<double> buffer;
     vutils::for_each_idxed(
-        this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data](
+        this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data, &buffer](
                                    const auto& expr, Eigen::Index expr_id) {
+          {
+            const auto& table = m_poly_table_flat_nodupes[expr_id];
+            buffer.resize(table.size());
+            for (index_t i = 0; i < table.size(); ++i) {
+              double integral = 0.0;
+              for (const auto mono : table[i]) {
+                integral += mono.coef * aints_data[mono.integr_id];
+              }
+              buffer[i] = integral;
+            }
+          }
           expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
-          index_t poly_idx = 0;
-          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
-#ifndef NDEBUG
-              const auto poly =
-                  expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
-              assert(coef.size() == poly.size());
-#endif
-              assert(coef.rows() == 1);
-              const auto ncoef = coef.size();
-#ifdef ORIGINAL
-              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-#else
-              for (const auto [i, j] : m_poly_table_flat_unique_ijs[expr_id](bi, bj)) {
-                {
-#endif
-                  for (Eigen::Index k = 0; k < ncoef; ++k) {
-                    double integral = 0.0;
-#ifdef ORIGINAL
-                    const auto& table = m_poly_table_flat[expr_id];
-#else
-                    const auto& table = m_poly_table_flat_nodupes[expr_id];
-#endif
-                    const auto begin = table[poly_idx].begin();
-                    const auto end = table[poly_idx].end();
-                    for (auto it = begin; it < end; ++it) {
-                      integral += it->coef * aints_data[it->integr_id];
-                    }
-#ifdef ORIGINAL
-                    this->m_integrals(
-                        i + bi * n_dof_loc, j + bj * n_dof_loc, expr_id) +=
-#else
-                    this->m_integrals(i, j, expr_id) +=
-#endif
-                        // TODO: lift jac_det multiplication outside
-                        jac_det * coef[k] * integral;
-                    poly_idx++;
-                  }
-                }
-              }
-
-#ifndef ORIGINAL
-              for (const auto [ij_dst, ij_src] :
-                   m_poly_table_flat_ijs_table[expr_id](bi, bj)) {
-                this->m_integrals(ij_dst[0], ij_dst[1], expr_id) =
-                    this->m_integrals(ij_src[0], ij_src[1], expr_id);
-              }
-#endif
+          const auto& table = m_poly_table_flat_ijs_table[expr_id];
+          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
+          for (index_t pid = 0; pid < table.size(); ++pid) {
+            for (const auto ijk : table[pid]) {
+              const auto i = ijk[0];
+              const auto j = ijk[1];
+              const auto k = ijk[2];
+              this->m_integrals(i, j, expr_id) +=
+                  jac_det * coef[k] * buffer[pid];
             }
           }
         });
@@ -625,60 +574,65 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   void integrateFaceCell(const double* eints_data, double nanson) {
     Profiler::start("integrate-bnd-qfree");
     const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
+    std::vector<double> buffer;
     vutils::for_each_idxed(
         this->m_fe_expression_face,
-        [this, n_dof_loc, nanson, eints_data](
+        [this, n_dof_loc, nanson, eints_data, &buffer](
             const auto& expr, Eigen::Index expr_id) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0, 0, 0))>;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
+
+          if constexpr (expr_poly_dim == dim) {
+            const auto& table = m_poly_table_face_flat_nodupes[expr_id];
+            buffer.resize(table.size());
+            for (index_t i = 0; i < table.size(); ++i) {
+              double integral = 0.0;
+              for (const auto mono : table[i]) {
+                integral += mono.coef * eints_data[mono.integr_id];
+              }
+              buffer[i] = integral;
+            }
+          } else {
+            const auto& table =
+                m_poly_table_face_lifted_gathered_nodupes[expr_id];
+            buffer.resize(table.size());
+            for (index_t i = 0; i < table.size(); ++i) {
+              double integral = 0.0;
+              for (const auto mono : table[i]) {
+                integral += m_gather_coef[mono.gather_id] *
+                            m_eval_table_ext[mono.evalut_id] *
+                            eints_data[mono.integr_id];
+              }
+              buffer[i] = integral;
+            }
+          }
           auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
           if (!curr_integral.size()) {
             return;
           }
-          index_t poly_idx = 0;
-          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
-#ifndef NDEBUG
-              const auto poly =
-                  expr->evaluatePoly(this->m_fe_values, 0, 0, bi, bj);
-              assert(coef.size() == poly.size());
-#endif
-              assert(coef.rows() == 1);
-              const auto ncoef = coef.size();
-              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-                for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-                  for (Eigen::Index k = 0; k < ncoef; ++k) {
-                    const double curr_coef = coef[k] * nanson;
-                    double integral = 0.0;
-                    // if we need the neigh mapping the poly is lifted in
-                    // higher dimension and we need to provide the mapping
-                    if constexpr (expr_poly_dim == dim) {
-                      const auto& table = m_poly_table_face_flat[expr_id];
-                      const auto begin = table[poly_idx].begin();
-                      const auto end = table[poly_idx].end();
-                      for (auto it = begin; it < end; ++it) {
-                        integral += it->coef * eints_data[it->integr_id];
-                      }
-                    } else {
-                      // evaluate + integrate all monomials
-                      const auto& table =
-                          m_poly_table_face_lifted_gathered[expr_id];
-                      const auto begin = table[poly_idx].begin();
-                      const auto end = table[poly_idx].end();
-                      for (auto it = begin; it < end; ++it) {
-                        integral += m_gather_coef[it->gather_id] *
-                                    m_eval_table_ext[it->evalut_id] *
-                                    eints_data[it->integr_id];
-                      }
-                    }
-                    curr_integral(i + bi * n_dof_loc, j + bj * n_dof_loc) +=
-                        curr_coef * integral;
-                    poly_idx++;
-                  }
-                }
+
+          if constexpr (expr_poly_dim == dim) {
+            const auto& table = m_poly_table_face_flat_ijs_table[expr_id];
+            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
+            for (index_t pid = 0; pid < table.size(); ++pid) {
+              for (const auto ijk : table[pid]) {
+                const auto i = ijk[0];
+                const auto j = ijk[1];
+                const auto k = ijk[2];
+                curr_integral(i, j) += coef[k] * nanson * buffer[pid];
+              }
+            }
+          } else {
+            const auto& table =
+                m_poly_table_face_lifted_gathered_ijs_table[expr_id];
+            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
+            for (index_t pid = 0; pid < table.size(); ++pid) {
+              for (const auto ijk : table[pid]) {
+                const auto i = ijk[0];
+                const auto j = ijk[1];
+                const auto k = ijk[2];
+                curr_integral(i, j) += coef[k] * nanson * buffer[pid];
               }
             }
           }
@@ -713,20 +667,15 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   }
 
  protected:
-  using TypeIJ = std::array<Eigen::Index, 2>;
-  using TypeIJs = std::vector<TypeIJ>;
-  using UniqueIJ = Eigen::Matrix<TypeIJs, s_n_blocks, s_n_blocks>;
-  using RepeatingTableIJ =
-      Eigen::Matrix<std::vector<std::array<TypeIJ, 2>>, s_n_blocks, s_n_blocks>;
+  using TypeIJ = std::array<Eigen::Index, 3>;
+  using RepeatingTableIJ = datastructure::CrsMap<TypeIJ, index_t>;
   // poly table for the volume expressions
   std::array<FlatPolyType, s_n_expr> m_poly_table_flat;
   std::array<FlatPolyType, s_n_expr> m_poly_table_flat_nodupes;
-  std::array<UniqueIJ, s_n_expr> m_poly_table_flat_unique_ijs;
   std::array<RepeatingTableIJ, s_n_expr> m_poly_table_flat_ijs_table;
   // poly table for the face expressions
   std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
   std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat_nodupes;
-  std::array<UniqueIJ, s_n_face_expr> m_poly_table_face_flat_unique_ijs;
   std::array<RepeatingTableIJ, s_n_face_expr> m_poly_table_face_flat_ijs_table;
   // poly table for the face expressions that must be lifted (need neigh map)
   std::array<FlatPolyTypeLifted, s_n_face_expr> m_poly_table_face_lifted_flat;
@@ -735,8 +684,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       m_poly_table_face_lifted_gathered;
   std::array<CompressedListGatheredPoly, s_n_face_expr>
       m_poly_table_face_lifted_gathered_nodupes;
-  std::array<UniqueIJ, s_n_face_expr>
-      m_poly_table_face_lifted_gathered_unique_ijs;
   std::array<RepeatingTableIJ, s_n_face_expr>
       m_poly_table_face_lifted_gathered_ijs_table;
   // coefficients of the components of the polynomials

@@ -72,17 +72,17 @@ int main() {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  constexpr std::size_t Dim = 2;
+  constexpr std::size_t Dim = 3;
   //
   const std::string path = "/workspaces/vulpes/test/data/";
-  const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+  // const auto mesh =
+  //     geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
 
-  // const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-  //     {0, 0, 0}, {1, 1, 1}, {15, 15, 15});
+  const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
+      {0, 0, 0}, {1, 1, 1}, {15, 15, 15});
   std::cout << std::scientific << std::setprecision(17);
 
-  for (const auto order : {1}) {
+  for (const auto order : {1, 2, 3, 4, 5}) {
     const auto P = internal::computePermutationMatrix(order);
 
     using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
@@ -104,6 +104,8 @@ int main() {
     auto wf_mass_comp = u_comp * v_comp;
     auto wf_stiff_comp = fe::inner(u_comp, v_comp);
 
+    auto wf_IA = fe::inner(n, fe::grad(u_comp)) * v_comp;
+
     const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
     const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
@@ -113,28 +115,34 @@ int main() {
 
     assemble::WeakFormIntegratorSimplexify integrator_simplexify(
         mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_bnd1));
-    assemble::WeakFormIntegratorQFree integrator_qfree(
-        mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_bnd1));
+    assemble::WeakFormIntegratorQFree integrator_qfree_vec(
+        mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+        std::tuple(&wf_bnd1));
+    assemble::WeakFormIntegratorQFree integrator_qfree_sca(
+        mesh, cell_manager, std::tuple(&wf_stiff_comp, &wf_mass_comp),
+        std::tuple(&wf_IA));
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      PROFILE(integrator_simplexify.integrate(cell_id));
-      PROFILE(integrator_qfree.integrate(cell_id));
+      PROFILE(integrator_qfree_vec.integrate(cell_id));
+      PROFILE(integrator_qfree_sca.integrate(cell_id));
 
-      const auto& I = integrator_simplexify.getFaceIntegrals();
-      const auto& Iq = integrator_qfree.getFaceIntegrals();
+      // const auto& I = integrator_simplexify.getFaceIntegrals();
+      // const auto& Iq = integrator_qfree.getFaceIntegrals();
 
-      Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
-      std::cout << Aloc << std::endl;
+      // Eigen::Map<const Eigen::MatrixXd> Aloc(&I(0, 0, 0), ndof, ndof);
+      // std::cout << Aloc << std::endl;
 
-      Eigen::Map<const Eigen::MatrixXd> Alocq(&Iq(0, 0, 0), ndof, ndof);
-      std::cout << Alocq << std::endl;
-      std::cout << (Alocq - Aloc).cwiseAbs().maxCoeff() << std::endl;
-      std::cout << "------" << std::endl;
-      std::cout << "------" << std::endl;
-      std::cout << "------" << std::endl;
+      // Eigen::Map<const Eigen::MatrixXd> Alocq(&Iq(0, 0, 0), ndof, ndof);
+      // std::cout << Alocq << std::endl;
+      // std::cout << (Alocq - Aloc).cwiseAbs().maxCoeff() << std::endl;
+      // std::cout << "------" << std::endl;
+      // std::cout << "------" << std::endl;
+      // std::cout << "------" << std::endl;
     }
     Profiler::print();
     Profiler::clear();
+    std::cout << "------" << std::endl;
+    std::cout << "------" << std::endl;
   }
 
   return 0;
