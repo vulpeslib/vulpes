@@ -65,8 +65,6 @@ struct CompressedGatheredMonomial {
   }
 };
 
-#define ORIGINAL
-
 template <
     typename MeshType,
     typename FeExpressionTuple,
@@ -224,6 +222,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     // ///////////////////////////////////////////////////////////////////////////
     // //////////////////////////////////////////////////////////////////////////
 
+    // TODO: reorder for cache aligment
+
     const auto tables = std::tuple(
         std::tuple(
             &m_poly_table_flat,          //
@@ -257,13 +257,17 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             std::vector<index_t> keep_idxs;
             datastructure::CrsMapUncompressed<TypeIJ> table;
             std::map<TmpPolynomialType, std::size_t> unq_polys;
+
+            // dummy just to compute automatically the `kbibj` offset
+            Eigen::Tensor<double, 3> tmp(ks, s_n_blocks, s_n_blocks);
             for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
               for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
                 for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                   for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
                     for (Eigen::Index k = 0; k < ks; ++k) {
+                      const auto kbibj = &tmp(k, bi, bj) - tmp.data();
                       const TypeIJ ij = {
-                          i + bi * n_dof_loc, j + bj * n_dof_loc, k};
+                          i + bi * n_dof_loc, j + bj * n_dof_loc, kbibj};
                       TmpPolynomialType poly;
                       for (auto mono : (*tpt)[exi][poly_idx]) {
                         poly.push_back(mono);
@@ -510,14 +514,31 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
           expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
           const auto& table = m_poly_table_flat_ijs_table[expr_id];
-          const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
+
+          using CoefType =
+              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
+          constexpr auto K = CoefType::ColsAtCompileTime;
+          static_assert(K > 0);
+          using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
+          Eigen::TensorFixedSize<double, TensorSizes> coefs;
+
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              const auto coef =
+                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              for (Eigen::Index k = 0; k < K; ++k) {
+                coefs(k, bi, bj) = coef[k];
+              }
+            }
+          }
+
           for (index_t pid = 0; pid < table.size(); ++pid) {
             for (const auto ijk : table[pid]) {
               const auto i = ijk[0];
               const auto j = ijk[1];
               const auto k = ijk[2];
               this->m_integrals(i, j, expr_id) +=
-                  jac_det * coef[k] * buffer[pid];
+                  jac_det * coefs.data()[k] * buffer[pid];
             }
           }
         });
@@ -612,28 +633,38 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             return;
           }
 
-          if constexpr (expr_poly_dim == dim) {
-            const auto& table = m_poly_table_face_flat_ijs_table[expr_id];
-            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
-            for (index_t pid = 0; pid < table.size(); ++pid) {
-              for (const auto ijk : table[pid]) {
-                const auto i = ijk[0];
-                const auto j = ijk[1];
-                const auto k = ijk[2];
-                curr_integral(i, j) += coef[k] * nanson * buffer[pid];
+          using CoefType =
+              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
+          constexpr auto K = CoefType::ColsAtCompileTime;
+          static_assert(K > 0);
+          using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
+          Eigen::TensorFixedSize<double, TensorSizes> coefs;
+
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+              const auto coef =
+                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              for (Eigen::Index k = 0; k < K; ++k) {
+                coefs(k, bi, bj) = coef[k];
               }
             }
+          }
+
+          using TableType = std::decay_t<std::conditional_t<
+              expr_poly_dim == dim, decltype(m_poly_table_face_flat_ijs_table[0]),
+              decltype(m_poly_table_face_lifted_gathered_ijs_table[0])>>;
+          const TableType* table = nullptr;
+          if constexpr (expr_poly_dim == dim) {
+            table = &m_poly_table_face_flat_ijs_table[expr_id];
           } else {
-            const auto& table =
-                m_poly_table_face_lifted_gathered_ijs_table[expr_id];
-            const auto coef = expr->evaluatePolyCoef(*(this->m_mapping), 0, 0);
-            for (index_t pid = 0; pid < table.size(); ++pid) {
-              for (const auto ijk : table[pid]) {
-                const auto i = ijk[0];
-                const auto j = ijk[1];
-                const auto k = ijk[2];
-                curr_integral(i, j) += coef[k] * nanson * buffer[pid];
-              }
+            table = &m_poly_table_face_lifted_gathered_ijs_table[expr_id];
+          }
+          for (index_t pid = 0; pid < (*table).size(); ++pid) {
+            for (const auto ijk : (*table)[pid]) {
+              const auto i = ijk[0];
+              const auto j = ijk[1];
+              const auto k = ijk[2];
+              curr_integral(i, j) += coefs.data()[k] * nanson * buffer[pid];
             }
           }
         });
