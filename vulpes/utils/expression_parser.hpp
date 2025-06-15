@@ -26,23 +26,27 @@
 #include <mathpresso/mathpresso.h>
 
 namespace vulpes {
+namespace vutils {
 
 template <size_t N>
 class ExpressionParser {
  public:
-  ExpressionParser(
-      const std::string& expression,
-      const std::array<std::string_view, N>& variable_names) {
+  template <typename... Args>
+  ExpressionParser(const char* expression, Args&&... args) {
+    static_assert(
+        sizeof...(Args) == N, "Incorrect number of variable names provided");
     m_context.addBuiltIns();
+    std::array<std::string_view, N> variable_names{std::forward<Args>(args)...};
     for (size_t i = 0; i < N; ++i) {
-      m_context.addVariable(variable_names[i].data(), i);
+      m_context.addVariable(variable_names[i].data(), i * sizeof(double));
     }
 
-    auto err =
-        m_expr.compile(m_context, expression.c_str(), mathpresso::kNoOptions);
+    const auto options = mathpresso::kNoOptions;
+    auto err = m_expr.compile(m_context, expression, options);
     if (err != mathpresso::kErrorOk) {
       throw std::runtime_error(
-          "Failed to compile expression: " + std::to_string(err));
+          "Failed to compile expression: '" + std::string(expression) +
+          "'. Error: " + std::to_string(err));
     }
   }
 
@@ -53,6 +57,7 @@ class ExpressionParser {
   mathpresso::Expression m_expr;
 };
 
+}  // namespace vutils
 }  // namespace vulpes
 
 #endif  // VULPES_UTILS_EXPRESSION_PARSER_HPP_
