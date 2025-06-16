@@ -24,4 +24,4 @@
 	url = https://github.com/asmjit/asmjit
 [submodule "thirdparty/mathpresso"]
 	path = thirdparty/mathpresso
-	url = https://github.com/MatteoCaldana/mathpresso.git
+	url = https://github.com/kobalicek/mathpresso.git
