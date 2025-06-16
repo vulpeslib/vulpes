@@ -436,7 +436,8 @@ class FeExpressionSymGradFunc
         "The SymGrad is defined only for vector spaces.");
     const auto jac_row = mapping.jacobianInv({});
     using ScalarType = typename FeValues<Dim>::real_t;
-    Eigen::Matrix<ScalarType, Dim, Dim> jac_mat;
+    Eigen::Matrix<ScalarType, Dim, Dim> jac_mat =
+        Eigen::Matrix<ScalarType, Dim, Dim>::Zero();
     if constexpr (IsTest) {
       jac_mat.row(bj - IndexBegin) = jac_row;
       jac_mat.col(bj - IndexBegin) = jac_row;
@@ -624,19 +625,7 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
       std::size_t j,
       std::size_t q) const {
     assert(&fe_values.neighValues());
-    if constexpr (IsTest) {
-      if constexpr (k_index_begin <= J && J < k_index_end) {
-        return fe_values.neighValues().getShapeEval()(j, q);
-      } else {
-        return void();
-      }
-    } else {
-      if constexpr (k_index_begin <= I && I < k_index_end) {
-        return fe_values.neighValues().getShapeEval()(i, q);
-      } else {
-        return void();
-      }
-    }
+    return m_w.template evaluate<I, J>(fe_values.neighValues(), i, j, q);
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {

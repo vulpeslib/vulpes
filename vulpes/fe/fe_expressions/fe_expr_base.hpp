@@ -69,6 +69,46 @@ static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
       (Eigen::Matrix<PolyTypeU, RowsU, ColsU + ColsV>() << u, v).finished()};
 }
 
+static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
+    const auto& u, const auto& v) {
+  using TypeU = std::decay_t<decltype(u)>;
+  using PolyTypeU = typename TypeU::Scalar;
+  using TypeV = std::decay_t<decltype(v)>;
+  using PolyTypeV = typename TypeV::Scalar;
+
+  if constexpr (std::is_same_v<PolyTypeU, PolyTypeV>) {
+    return std::pair<TypeU, TypeV>{u, v};
+  } else {
+    if constexpr (PolyTypeU::dim > PolyTypeV::dim) {
+      constexpr int RowsV = TypeV::RowsAtCompileTime;
+      constexpr int ColsV = TypeV::ColsAtCompileTime;
+      using LiftedTypeV = Eigen::Matrix<PolyTypeU, RowsV, ColsV>;
+      LiftedTypeV v_lift;
+      for (Eigen::Index i = 0; i < RowsV; ++i) {
+        for (Eigen::Index j = 0; j < ColsV; ++j) {
+          v_lift(i, j) =
+              v(i, j).template liftDimension<0, 2 * PolyTypeV::dim>();
+        }
+      }
+      return std::pair<TypeU, LiftedTypeV>{u, v_lift};
+    } else if constexpr (PolyTypeU::dim < PolyTypeV::dim) {
+      constexpr int RowsU = TypeU::RowsAtCompileTime;
+      constexpr int ColsU = TypeU::ColsAtCompileTime;
+      using LiftedTypeU = Eigen::Matrix<PolyTypeV, RowsU, ColsU>;
+      LiftedTypeU u_lift;
+      for (Eigen::Index i = 0; i < RowsU; ++i) {
+        for (Eigen::Index j = 0; j < ColsU; ++j) {
+          u_lift(i, j) =
+              u(i, j).template liftDimension<0, 2 * PolyTypeU::dim>();
+        }
+      }
+      return std::pair<LiftedTypeU, TypeV>{u_lift, v};
+    } else {
+      assert(false);
+    }
+  }
+}
+
 static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
@@ -86,47 +126,19 @@ static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
   static_assert(ColsV > 0);
   static_assert(RowsU == RowsV);
 
-  // one polynomial may be in higher dimension than the other
-  // due to the cartesian mapping
-  if constexpr (std::is_same_v<PolyTypeU, PolyTypeV>) {
-    Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV> result;
-    Eigen::Index idx = 0;
-    for (Eigen::Index i = 0; i < ColsU; ++i) {
-      for (Eigen::Index j = 0; j < ColsV; ++j) {
-        for (Eigen::Index k = 0; k < RowsU; ++k) {
-          result(k, idx) = u(k, i) * v(k, j);
-        }
-        idx++;
+  // assume that polynomials are already lifted to the correct space
+  static_assert(std::is_same_v<PolyTypeU, PolyTypeV>);
+  Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV> result;
+  Eigen::Index idx = 0;
+  for (Eigen::Index i = 0; i < ColsU; ++i) {
+    for (Eigen::Index j = 0; j < ColsV; ++j) {
+      for (Eigen::Index k = 0; k < RowsU; ++k) {
+        result(k, idx) = u(k, i) * v(k, j);
       }
+      idx++;
     }
-    return Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV>{result};
-  } else {
-    using PolyTypeFinal = std::conditional_t<
-        (PolyTypeU::dim >= PolyTypeV::dim), PolyTypeU, PolyTypeV>;
-    Eigen::Matrix<PolyTypeFinal, RowsU, ColsU * ColsV> result;
-
-    Eigen::Index idx = 0;
-    for (Eigen::Index i = 0; i < ColsU; ++i) {
-      for (Eigen::Index j = 0; j < ColsV; ++j) {
-        for (Eigen::Index k = 0; k < RowsU; ++k) {
-          if constexpr (PolyTypeU::dim == PolyTypeV::dim) {
-            result(k, idx) = u(k, i) * v(k, j);
-          } else if constexpr (PolyTypeU::dim > PolyTypeV::dim) {
-            result(k, idx) =
-                u(k, i) *
-                v(k, j).template liftDimension<0, 2 * PolyTypeV::dim>();
-          } else {
-            result(k, idx) =
-                u(k, i).template liftDimension<0, 2 * PolyTypeU::dim>() *
-                v(k, j);
-          }
-        }
-        idx++;
-      }
-    }
-
-    return Eigen::Matrix<PolyTypeFinal, RowsU, ColsU * ColsV>{result};
   }
+  return Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV>{result};
 }
 }  // namespace internal
 

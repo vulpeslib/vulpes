@@ -118,14 +118,16 @@ class FeExpressionInner
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+      return m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+      return m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
     } else {
-      static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
-      static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
+      static_assert(
+          static_cast<int>(TypeU::ColsAtCompileTime) ==
+          static_cast<int>(TypeV::ColsAtCompileTime));
+      static_assert(
+          static_cast<int>(TypeU::RowsAtCompileTime) ==
+          static_cast<int>(TypeV::RowsAtCompileTime));
       constexpr auto Rows = TypeU::RowsAtCompileTime;
       constexpr auto Cols = TypeU::ColsAtCompileTime;
       // on different rows we have different spatial components
@@ -134,10 +136,12 @@ class FeExpressionInner
       // the u * v and inner(grad(u), grad(v)) have different transformation
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
-      return Eigen::Matrix<PolynomialType, 1, Rows * Cols>{
-          m_u.evaluatePoly(fe_values, i, j, bi, bj)
-              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj))
-              .reshaped()};
+      const auto [pu, pv] = internal::lift_to_same_space(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using PolyLiftedType = decltype(pu)::Scalar;
+      return Eigen::Matrix<PolyLiftedType, 1, Rows * Cols>{
+          pu.cwiseProduct(pv).reshaped()};
     }
   }
 
@@ -203,13 +207,13 @@ class FeExpressionOuter
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       static_assert(TypeV::ColsAtCompileTime == 1);
-      return Eigen::Matrix<PolynomialType, Dim, Dim>{
+      return Eigen::Matrix<typename TypeV::Scalar, Dim, Dim>{
           m_v.evaluatePoly(fe_values, i, j, bi, bj)
               .transpose()
               .replicate(Dim, 1)};
     } else if constexpr (std::is_same_v<void, TypeV>) {
       static_assert(TypeU::ColsAtCompileTime == 1);
-      return Eigen::Matrix<PolynomialType, Dim, Dim>{
+      return Eigen::Matrix<typename TypeU::Scalar, Dim, Dim>{
           m_u.evaluatePoly(fe_values, i, j, bi, bj).replicate(1, Dim)};
     } else {
       static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
@@ -217,9 +221,11 @@ class FeExpressionOuter
       static_assert(TypeU::ColsAtCompileTime == 1);
       constexpr auto Rows = TypeU::RowsAtCompileTime;
       constexpr auto Cols = TypeU::ColsAtCompileTime;
-      return Eigen::Matrix<PolynomialType, Rows, Rows>{
-          m_u.evaluatePoly(fe_values, i, j, bi, bj) *
-          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+      const auto [pu, pv] = internal::lift_to_same_space(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using PolyLiftedType = decltype(pu)::Scalar;
+      return Eigen::Matrix<PolyLiftedType, Rows, Rows>{pu * pv.transpose()};
     }
   }
 
@@ -294,9 +300,10 @@ class FeExpressionProduct
     } else if constexpr (std::is_same_v<void, TypeV>) {
       return m_u.evaluatePoly(fe_values, i, j, bi, bj);
     } else {
-      return internal::cartesian_hcat(
+      const auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, i, j, bi, bj),
           m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      return internal::cartesian_hcat(pu, pv);
     }
   }
 
