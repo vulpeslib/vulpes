@@ -117,7 +117,7 @@ static constexpr const char *ss[] = {s01, s02, s03, s04, s05, s06, s07, s08, s09
 // clang-format on
 }  // namespace internal
 
-TEST(ExpressionParser, Func1) {
+TEST(ExpressionParser, Evaluation) {
   constexpr std::size_t k_num_pts_tests = 1000;
   constexpr std::size_t k_num_func_tests =
       sizeof(internal::ss) / sizeof(internal::ss[0]);

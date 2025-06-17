@@ -100,7 +100,7 @@ TEST(AssembleTest, Test2D_DG_Local) {
   const std::string path = "/workspaces/vulpes/test/data/";
   //
   const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+      geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -132,12 +132,13 @@ TEST(AssembleTest, Test2D_DG_Local) {
       mesh, cell_manager, std::tuple(&stiff, &mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  const auto Aloc = io::readCSVToEigenMatrix(path + "A_loc.txt");
-  const auto Mloc = io::readCSVToEigenMatrix(path + "Mprj_loc.txt");
-  const auto rhsloc = io::readCSVToEigenMatrix(path + "F_loc.txt");
-  const auto IAloc = io::readCSVToEigenMatrix(path + "IA_loc_self.txt");
-  const auto SAloc = io::readCSVToEigenMatrix(path + "SA_loc_self.txt");
-  const auto rhslocF = io::readCSVToEigenMatrix(path + "F_loc_bnd.txt");
+  const auto mat_path = path + "/laplacian/";
+  const auto Aloc = io::readCSVToEigenMatrix(mat_path + "A_loc.txt");
+  const auto Mloc = io::readCSVToEigenMatrix(mat_path + "Mprj_loc.txt");
+  const auto rhsloc = io::readCSVToEigenMatrix(mat_path + "F_loc.txt");
+  const auto IAloc = io::readCSVToEigenMatrix(mat_path + "IA_loc_self.txt");
+  const auto SAloc = io::readCSVToEigenMatrix(mat_path + "SA_loc_self.txt");
+  const auto rhslocF = io::readCSVToEigenMatrix(mat_path + "F_loc_bnd.txt");
 
   const auto ndof_loc = (order + 1) * (order + 2) / 2;
   // recover the Matlab permutation
@@ -207,9 +208,9 @@ TEST(AssembleTest, Test2D_DG_Local) {
     const auto& IFn_qfree = int_qfree.getFaceIntegralsNeigh();
     const auto cell_id_str = std::to_string(cell_id);
     const auto IAnloc =
-        io::readCSVToEigenMatrix(path + "IAn_loc_" + cell_id_str + ".txt");
+        io::readCSVToEigenMatrix(mat_path + "IAn_loc_" + cell_id_str + ".txt");
     const auto SAnloc =
-        io::readCSVToEigenMatrix(path + "SAn_loc_" + cell_id_str + ".txt");
+        io::readCSVToEigenMatrix(mat_path + "SAn_loc_" + cell_id_str + ".txt");
     for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
       Eigen::Map<const Eigen::MatrixXd> IAn(
           &IFn(0, 0, 2, ni), ndof_loc, ndof_loc);
@@ -239,7 +240,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
   //
   const std::string path = "/workspaces/vulpes/test/data/";
   const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(path + "Mesh_P_20.vtk");
+      geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");
 
   const index_t order = 2;
   const auto P = internal::computePermutationMatrix(order);
@@ -314,13 +315,15 @@ TEST(AssembleTest, Test2D_DG_Global) {
   }
 
   {
-    const auto Aglob_ref = io::readCSVToEigenMatrix(path + "A_glob.txt");
+    const auto Aglob_ref =
+        io::readCSVToEigenMatrix(path + "laplacian/A_glob.txt");
     const double errA = (A - Aglob_ref).cwiseAbs().maxCoeff();
     EXPECT_NEAR(errA, 0.0, 1e-11);
   }
 
   {
-    const auto Fglob_ref = io::readCSVToEigenMatrix(path + "F_glob.txt");
+    const auto Fglob_ref =
+        io::readCSVToEigenMatrix(path + "laplacian/F_glob.txt");
     const double errF = (rhs - Fglob_ref).cwiseAbs().maxCoeff();
     EXPECT_NEAR(errF, 0.0, 1e-11);
   }

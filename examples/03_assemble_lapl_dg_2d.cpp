@@ -58,7 +58,7 @@ auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
