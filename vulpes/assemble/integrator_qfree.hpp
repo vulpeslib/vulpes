@@ -151,7 +151,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
               for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                 for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-                  // TODO: clean the zero slices
                   const Eigen::Matrix<PolyType, 1, -1> poly_comps =
                       expr->evaluatePoly(this->m_fe_values, i, j, bi, bj)
                           .unaryExpr([](const auto& p) {
@@ -217,13 +216,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                 poly_table_tmp.template compress<index_t>();
           }
         });
+    // speed-up polynomial evaluation by gathering common monomials
     gatherMonomials();
+    // often polynomials are repeated in a local matrix
+    // we find out where are the repetions and build a table
+    // with one of each kind of polynomial and a table with the
+    // list of entriens where it should be put
+    buildLookupTables();
+  }
 
-    // ///////////////////////////////////////////////////////////////////////////
-    // //////////////////////////////////////////////////////////////////////////
+  void buildLookupTables() {
+    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
-    // TODO: reorder for cache aligment
-
+    // since we have to apply the same procedure to the integrals
+    // in the volume, on the boundary and with the neighbour
+    // we wrap together the datastructures to avoid code duplication
     const auto tables = std::tuple(
         std::tuple(
             &m_poly_table_flat,          //
@@ -238,64 +245,55 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             &m_poly_table_face_lifted_gathered_nodupes,
             &m_poly_table_face_lifted_gathered_ijs_table));
 
-    vutils::for_each_idxed(
-        tables, [n_dof_loc, this](auto tpts, std::size_t tid) {
-          auto tpt = std::get<0>(tpts);
-          auto tpt_nodup = std::get<1>(tpts);
-          auto tpt_ijk = std::get<2>(tpts);
-          std::cout << "Table " << tid << std::endl;
-          for (std::size_t exi = 0; exi < tpt->size(); ++exi) {
-            std::cout << "  Expression " << exi;
-            using TmpMonomialType = std::decay_t<decltype((*tpt)[0][0][0])>;
-            using TmpPolynomialType = std::vector<TmpMonomialType>;
-            const auto npolys = (*tpt)[exi].size();
-            const auto slice_size =
-                n_dof_loc * n_dof_loc * s_n_blocks * s_n_blocks;
-            const auto ks = npolys / slice_size;
+    vutils::for_each(tables, [n_dof_loc, this](auto tpts) {
+      auto tpt = std::get<0>(tpts);
+      auto tpt_nodup = std::get<1>(tpts);
+      auto tpt_ijk = std::get<2>(tpts);
+      for (std::size_t exi = 0; exi < tpt->size(); ++exi) {
+        using MonomialType = std::decay_t<decltype((*tpt)[0][0][0])>;
+        using PolynomialType = std::vector<MonomialType>;
+        const auto npolys = (*tpt)[exi].size();
+        const auto slice_size = n_dof_loc * n_dof_loc * s_n_blocks * s_n_blocks;
+        const auto n_k_comps = npolys / slice_size;
 
-            index_t poly_idx = 0;
-            std::vector<index_t> keep_idxs;
-            datastructure::CrsMapUncompressed<TypeIJ> table;
-            std::map<TmpPolynomialType, std::size_t> unq_polys;
-
-            // dummy just to compute automatically the `kbibj` offset
-            Eigen::Tensor<double, 3> tmp(ks, s_n_blocks, s_n_blocks);
-            for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-              for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-                for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-                  for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
-                    for (Eigen::Index k = 0; k < ks; ++k) {
-                      const auto kbibj = &tmp(k, bi, bj) - tmp.data();
-                      const TypeIJ ij = {
-                          i + bi * n_dof_loc, j + bj * n_dof_loc, kbibj};
-                      TmpPolynomialType poly;
-                      for (auto mono : (*tpt)[exi][poly_idx]) {
-                        poly.push_back(mono);
-                      }
-                      std::sort(poly.begin(), poly.end());
-                      if (poly.size()) {
-                        const auto [it, inserted] =
-                            unq_polys.emplace(poly, unq_polys.size());
-                        table.getRow(it->second).push_back(ij);
-                        if (inserted) {
-                          keep_idxs.push_back(poly_idx);
-                        }
-                      }
-                      poly_idx++;
+        index_t poly_idx = 0;
+        std::vector<index_t> keep_idxs;
+        datastructure::CrsMapUncompressed<TypeIJ> table;
+        std::map<PolynomialType, std::size_t> unq_polys;
+        // dummy just to compute automatically the `kbibj` offset
+        Eigen::Tensor<double, 3> dummy(n_k_comps, s_n_blocks, s_n_blocks);
+        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+          for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+              for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+                for (Eigen::Index k = 0; k < n_k_comps; ++k) {
+                  const auto kbibj = &dummy(k, bi, bj) - dummy.data();
+                  const TypeIJ ij = {
+                      i + bi * n_dof_loc, j + bj * n_dof_loc, kbibj};
+                  PolynomialType poly;
+                  for (auto mono : (*tpt)[exi][poly_idx]) {
+                    poly.push_back(mono);
+                  }
+                  std::sort(poly.begin(), poly.end());
+                  if (poly.size()) {
+                    const auto [it, inserted] =
+                        unq_polys.emplace(poly, unq_polys.size());
+                    table.getRow(it->second).push_back(ij);
+                    if (inserted) {
+                      keep_idxs.push_back(poly_idx);
                     }
                   }
+                  poly_idx++;
                 }
               }
             }
-
-            (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
-            (*tpt_ijk)[exi] = table.template compress<index_t>();
-
-            std::cout << " | slice size:" << (*tpt)[exi].size()
-                      << " unique:" << (*tpt_nodup)[exi].size()
-                      << " check:" << (npolys % slice_size) << std::endl;
           }
-        });
+        }
+
+        (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
+        (*tpt_ijk)[exi] = table.template compress<index_t>();
+      }
+    });
   }
 
   /**
@@ -496,10 +494,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   void integrateVolumeCell(const double* aints_data) {
     Profiler::start("integrate-volume-qfree");
     const double jac_det = this->m_mapping->jacobianDet({});
-    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
     std::vector<double> buffer;
     vutils::for_each_idxed(
-        this->m_fe_expression, [this, n_dof_loc, jac_det, aints_data, &buffer](
+        this->m_fe_expression, [this, jac_det, aints_data, &buffer](
                                    const auto& expr, Eigen::Index expr_id) {
           {
             const auto& table = m_poly_table_flat_nodupes[expr_id];
@@ -533,12 +530,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
 
           for (index_t pid = 0; pid < table.size(); ++pid) {
+            const auto integral = jac_det * buffer[pid];
             for (const auto ijk : table[pid]) {
-              const auto i = ijk[0];
-              const auto j = ijk[1];
-              const auto k = ijk[2];
-              this->m_integrals(i, j, expr_id) +=
-                  jac_det * coefs.data()[k] * buffer[pid];
+              this->m_integrals(ijk[0], ijk[1], expr_id) +=
+                  coefs.data()[ijk[2]] * integral;
             }
           }
         });
@@ -594,11 +589,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   void integrateFaceCell(const double* eints_data, double nanson) {
     Profiler::start("integrate-bnd-qfree");
-    const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
     std::vector<double> buffer;
     vutils::for_each_idxed(
         this->m_fe_expression_face,
-        [this, n_dof_loc, nanson, eints_data, &buffer](
+        [this, nanson, eints_data, &buffer](
             const auto& expr, Eigen::Index expr_id) {
           using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
               this->m_fe_values, 0, 0, 0, 0))>;
@@ -651,7 +645,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
 
           using TableType = std::decay_t<std::conditional_t<
-              expr_poly_dim == dim, decltype(m_poly_table_face_flat_ijs_table[0]),
+              expr_poly_dim == dim,
+              decltype(m_poly_table_face_flat_ijs_table[0]),
               decltype(m_poly_table_face_lifted_gathered_ijs_table[0])>>;
           const TableType* table = nullptr;
           if constexpr (expr_poly_dim == dim) {
@@ -660,11 +655,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             table = &m_poly_table_face_lifted_gathered_ijs_table[expr_id];
           }
           for (index_t pid = 0; pid < (*table).size(); ++pid) {
+            const auto integral = nanson * buffer[pid];
             for (const auto ijk : (*table)[pid]) {
-              const auto i = ijk[0];
-              const auto j = ijk[1];
-              const auto k = ijk[2];
-              curr_integral(i, j) += coefs.data()[k] * nanson * buffer[pid];
+              curr_integral(ijk[0], ijk[1]) += coefs.data()[ijk[2]] * integral;
             }
           }
         });
@@ -717,8 +710,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       m_poly_table_face_lifted_gathered_nodupes;
   std::array<RepeatingTableIJ, s_n_face_expr>
       m_poly_table_face_lifted_gathered_ijs_table;
-  // coefficients of the components of the polynomials
-  Eigen::Vector<double, -1> m_poly_comps_coef;
   // table to map a monomial exponent to an integer and vice-versa
   // the monomials are ordered lexicographycally
   std::vector<std::array<uint8_t, dim * 2>> m_eva_idx_table;
