@@ -183,8 +183,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                      [this, expr_id, i, j, q, Jdx, expr,
                       n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
                        ((this->m_integrals(
-                             i + n_dof_loc * (d % s_n_blocks),
-                             j + n_dof_loc * (d / s_n_blocks), expr_id) +=
+                             i * s_n_blocks + d % s_n_blocks,
+                             j * s_n_blocks + d / s_n_blocks, expr_id) +=
                          expr->template evaluate<
                              d % s_n_blocks, d / s_n_blocks>(
                              this->m_fe_values, i, j, q) *
@@ -206,7 +206,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                 (([this, &expr_id, i, q, n_dof_loc](auto&& expr) {
                    [this, expr_id, i, q, expr,
                     n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
-                     ((this->m_rhs(i + n_dof_loc * d, expr_id) +=
+                     ((this->m_rhs(i * s_n_blocks + d, expr_id) +=
                        expr->template evaluate<UNDEF, d>(
                            this->m_fe_values, -1, i, q) *
                        this->m_fe_values.weights()[q]),
@@ -327,7 +327,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                           constexpr auto bi = d % s_n_blocks;
                           constexpr auto bj = d / s_n_blocks;
                           curr_integral(
-                              i + n_dof_loc * bi, j + n_dof_loc * bj) +=
+                              i * s_n_blocks + bi, j * s_n_blocks + bj) +=
                               expr->template evaluate<bi, bj>(
                                   this->m_fe_values, i, j, q) *
                               dx;

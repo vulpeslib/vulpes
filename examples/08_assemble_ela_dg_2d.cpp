@@ -165,7 +165,6 @@ int main() {
     const auto Sn_ref_all = io::readCSVToEigenMatrix(
         path + "elasticity/Sn_loc_ela_" + cell_id_str + ".txt");
     for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
-      std::cout << "------------" << std::endl;
       {
         const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
         const auto ITnq = int_qfree.getIntegral(&wf_ITn, ni);
@@ -176,7 +175,6 @@ int main() {
         const double err2 = (ITn - ITn_ref).cwiseAbs().maxCoeff();
         assert(err2 < 1e-14);
       }
-      std::cout << "---" << std::endl;
       {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
         const auto Snq = int_qfree.getIntegral(&wf_Sn, ni);
@@ -188,8 +186,6 @@ int main() {
         assert(err2 < 1e-14);
       }
     }
-    std::cout << "===================" << std::endl;
-    std::cout << "===================" << std::endl;
   }
 
   return 0;

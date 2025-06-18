@@ -269,7 +269,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                 for (Eigen::Index k = 0; k < n_k_comps; ++k) {
                   const auto kbibj = &dummy(k, bi, bj) - dummy.data();
                   const TypeIJ ij = {
-                      i + bi * n_dof_loc, j + bj * n_dof_loc, kbibj};
+                      i * s_n_blocks + bi, j * s_n_blocks + bj, kbibj};
                   PolynomialType poly;
                   for (auto mono : (*tpt)[exi][poly_idx]) {
                     poly.push_back(mono);
