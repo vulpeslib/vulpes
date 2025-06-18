@@ -281,6 +281,9 @@ class WeakFormIntegratorBase {
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
 
   const auto getIntegral(auto wf_ptr, index_t loc_neigh_id = 0) const {
+    assert(
+        (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
+        (loc_neigh_id == 0));
     constexpr bool is_bilinear =
         std::remove_pointer_t<decltype(wf_ptr)>::is_bilinear == fe::IsBilinear;
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();

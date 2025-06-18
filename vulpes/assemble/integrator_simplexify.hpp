@@ -211,7 +211,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                            this->m_fe_values, -1, i, q) *
                        this->m_fe_values.weights()[q]),
                       ...);
-                   }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
+                   }(std::make_index_sequence<s_n_blocks>{});
                    expr_id++;
                  }(exprs)),
                  ...);

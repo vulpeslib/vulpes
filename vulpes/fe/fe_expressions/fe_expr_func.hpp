@@ -303,16 +303,19 @@ auto skip(
 
 //////////////////////////////////////////////////////////////////////////////
 
-template <std::size_t Dim>
+template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
-    : public FeExpressionBase<Dim, FeExpressionFunctionWrapper<Dim>> {
+    : public FeExpressionBase<Dim, FeExpressionFunctionWrapper<Dim, OutputDim>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
 
+  using OutputType = std::
+      conditional_t<OutputDim == 1, double, Eigen::Vector<double, OutputDim>>;
+  using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
+
   explicit constexpr FeExpressionFunctionWrapper(
-      const std::function<double(const Eigen::Vector<double, Dim>&)>& func,
-      std::size_t order = 0)
+      const FuncT& func, std::size_t order = 0)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -343,8 +346,8 @@ class FeExpressionFunctionWrapper
   }
 
  protected:
-  const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
-  mutable std::vector<double> m_evals;
+  const FuncT m_func;
+  mutable std::vector<OutputType> m_evals;
   const std::size_t m_order = 0;
 };
 

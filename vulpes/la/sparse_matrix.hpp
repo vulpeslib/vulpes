@@ -44,16 +44,28 @@ class SparseMatrix {
   static_assert(std::is_same_v<double, PetscScalar>);
 
  public:
-  enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized };
+  enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized, Block };
 
   template <typename DofHandler>
-  explicit SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
+  explicit SparseMatrix(
+      const DofHandler& dof_handler,
+      Type type = Plain,
+      PetscInt block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
-    init(dof_handler, type);
+    init(dof_handler, type, block_size);
   }
 
   template <typename DofHandler>
-  void init(const DofHandler& dof_handler, Type type = Plain) {
+  void init(
+      const DofHandler& dof_handler,
+      Type type = Plain,
+      PetscInt block_size = 1) {
+    if ((block_size != 1) && (type != Block)) {
+      std::cout
+          << "ERROR: block size != 1 available only with block type matrices"
+          << std::endl;
+      std::exit(-1);
+    }
     createMatrix(type);
 
     const PetscInt n_glob = dof_handler.ndofsGlobal();
@@ -66,13 +78,17 @@ class SparseMatrix {
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
     std::cout << "nloc" << n_loc << " rank" << mpi::rank() << std::endl;
-    PetscCallAbortWorld(
-        MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
+    if(type == Block) {
+      PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
+      setMatrixSizes(PETSC_DECIDE, n_glob * block_size);
+    } else {
+      setMatrixSizes(n_loc, n_glob);
+    }
 
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
 
-    allocateMatrix(type, dnn, onn);
+    allocateMatrix(type, dnn, onn, block_size);
   }
 
   void compress();
@@ -87,6 +103,14 @@ class SparseMatrix {
   }
 
   void insertValues(
+      const PetscScalar* loc_mat,
+      const PetscInt* idxs_row,
+      const PetscInt* idxs_col,
+      PetscInt n_loc,
+      bool row_oriented = false,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
@@ -178,7 +202,8 @@ class SparseMatrix {
   void allocateMatrix(
       Type type,
       const std::vector<PetscInt>& dnn,
-      const std::vector<PetscInt>& onn);
+      const std::vector<PetscInt>& onn,
+      PetscInt block_size);
 
   Mat m_petsc_matrix;
 };
