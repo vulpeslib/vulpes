@@ -86,6 +86,15 @@ void Vector::insertValues(
       VecSetValues(m_petsc_vector, n_values, indices, values, mode));
 }
 
+void Vector::insertValuesBlocked(
+    const PetscScalar* values,
+    const PetscInt* indices,
+    PetscInt n_values,
+    InsertMode mode) {
+  PetscCallAbortWorld(
+      VecSetValuesBlocked(m_petsc_vector, n_values, indices, values, mode));
+}
+
 void Vector::setValue(PetscInt idx, PetscScalar value, InsertMode mode) {
   PetscCallAbortWorld(VecSetValue(m_petsc_vector, idx, value, mode));
 }

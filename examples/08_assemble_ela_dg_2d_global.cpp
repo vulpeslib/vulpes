@@ -32,11 +32,13 @@
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -73,7 +75,7 @@ int main(int argc, char* argv[]) {
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> force(
       [](const auto& pt) {
-        return Eigen::Vector2d{std::sin(pt[0]), std::sin(pt[1])};
+        return Eigen::Vector2d{std::sin(3 * pt[0]), std::sin(3 * pt[1])};
       },
       order);
 
@@ -106,6 +108,7 @@ int main(int argc, char* argv[]) {
   la::SparseMatrix system_matrix_IT(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix system_matrix_S(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix system_matrix_M(dof_handler, la::SparseMatrix::Block, Dim);
+  la::Vector force_vec(dof_handler, Dim);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
@@ -137,6 +140,9 @@ int main(int argc, char* argv[]) {
       assert(err1 < 1e-14);
       system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
+
+    const auto Floc = int_simplexify.getIntegral(&wf_F);
+    force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
 
     /////////////////////////////////////////////////////////////////////////
 
@@ -185,7 +191,30 @@ int main(int argc, char* argv[]) {
   }
 
   system_matrix.compress();
-  system_matrix.print();
+  system_matrix_M.compress();
+
+  force_vec.compress();
+
+  la::Vector force_nodal(dof_handler, Dim);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver.setOperators(system_matrix_M);
+  solver.solve(force_vec, force_nodal);
+
+  {
+    geometry::MeshExporter exporter(mesh);
+    exporter.attachVertexData(
+        "force", postprocessing::projectSolution(
+                     dof_handler, cell_manager, force_nodal));
+    exporter.save("Force.vtu");
+  }
+
+  {
+    geometry::MeshExporterSubmesh exporter(mesh, 20);
+    exporter.attachVertexData(
+        "force", postprocessing::projectSolutionSubmesh(
+                     exporter, dof_handler, cell_manager, force_nodal));
+    exporter.save("ForceSubmesh.vtu");
+  }
 
   return 0;
 }

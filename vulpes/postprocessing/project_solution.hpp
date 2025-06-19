@@ -34,7 +34,7 @@ namespace vulpes {
 namespace postprocessing {
 
 template <typename MeshType, typename FeSpaceType>
-std::vector<double> projectSolution(
+Eigen::MatrixXd projectSolution(
     const dofs::DofHandler<MeshType>& dof_handler,
     const assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const la::Vector& solution) {
@@ -51,7 +51,7 @@ std::vector<double> projectSolution(
   const auto bs = solution.getBlockSize();
   const auto sol_data = solution.toEigenMap();
 
-  std::vector<double> solution_on_vtxs(vtxs.size() * bs, 0.0);
+  Eigen::MatrixXd solution_on_vtxs = Eigen::MatrixXd::Zero(bs, vtxs.size());
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto& cell = cell_manager.getCells()[cell_id];
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
@@ -62,7 +62,7 @@ std::vector<double> projectSolution(
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
           const double coef = sol_data[dof_ids[fn_id] * bs + b];
-          solution_on_vtxs[cell_vtxs[loc_vtx_id] * bs + b] += coef * fn_eval;
+          solution_on_vtxs(b, cell_vtxs[loc_vtx_id]) += coef * fn_eval;
         }
       }
     }
@@ -71,7 +71,7 @@ std::vector<double> projectSolution(
   if (fe_space.getNumDofsForSubdimEntity(0) == 0) {
     for (std::size_t vtx_id = 0; vtx_id < vtxs.size(); ++vtx_id) {
       for (PetscInt b = 0; b < bs; ++b) {
-        solution_on_vtxs[vtx_id * bs + b] /=
+        solution_on_vtxs(b, vtx_id) /=
             mesh.getVtxToCellMap()[vtx_id].size();
       }
     }

@@ -78,6 +78,12 @@ class Vector {
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  void insertValuesBlocked(
+      const PetscScalar* values,
+      const PetscInt* indices,
+      PetscInt n_values,
+      InsertMode mode = ADD_VALUES);
+
   void setValue(
       PetscInt idx, PetscScalar value, InsertMode mode = INSERT_VALUES);
   PetscScalar getValue(PetscInt idx) const;
