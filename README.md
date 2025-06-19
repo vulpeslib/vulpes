@@ -2,6 +2,13 @@
 
 ---
 
+![Docker workflow](https://github.com/vulpeslib/vulpes/actions/workflows/build-publish-docker-image.yml/badge.svg)
+![Doc workflow](https://github.com/vulpeslib/vulpes/actions/workflows/build-publish-docs.yml/badge.svg)
+![Format workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-format-checks.yml/badge.svg)
+![Static workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-static-checks.yml/badge.svg)
+![Test Debug workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-debug.yml/badge.svg)
+![Test Release workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-release.yml/badge.svg)
+
 **Vulpes** (**V**irt**U**a**L** and Discontinuous **P**olytopal **E**lement**S** method) is an open-source library.
 
 ## Get started

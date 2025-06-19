@@ -50,28 +50,28 @@ TEST(Parmetis, Test) {
   int size = mpi::size();
 
   // Simple mesh example: each process has 1000 vertices
-  idx_t nVertices = 100;
+  idx_t n_vertices = 100;
   idx_t ncon = 1;  // Number of constraints
 
   // Setup graph data
   std::vector<idx_t> vtxdist((size + 1));
   for (int i = 0; i <= size; i++) {
-    vtxdist[i] = i * nVertices;
+    vtxdist[i] = i * n_vertices;
   }
 
   // Create adjacency structure (simple 1D mesh)
-  std::vector<idx_t> xadj(nVertices + 1);
-  std::vector<idx_t> adjncy(nVertices * 2);
+  std::vector<idx_t> xadj(n_vertices + 1);
+  std::vector<idx_t> adjncy(n_vertices * 2);
 
-  for (idx_t i = 0; i < nVertices; i++) {
+  for (idx_t i = 0; i < n_vertices; i++) {
     xadj[i] = i * 2;
-    adjncy[i * 2] = vtxdist[rank] + ((i + nVertices - 1) % nVertices);
-    adjncy[i * 2 + 1] = vtxdist[rank] + ((i + 1) % nVertices);
+    adjncy[i * 2] = vtxdist[rank] + ((i + n_vertices - 1) % n_vertices);
+    adjncy[i * 2 + 1] = vtxdist[rank] + ((i + 1) % n_vertices);
   }
-  xadj[nVertices] = nVertices * 2;
+  xadj[n_vertices] = n_vertices * 2;
 
   // Vertex weights and sizes
-  std::vector<idx_t> part(nVertices);
+  std::vector<idx_t> part(n_vertices);
 
   // ParMETIS parameters
   idx_t wgtflag = 0;

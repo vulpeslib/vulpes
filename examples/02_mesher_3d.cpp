@@ -33,7 +33,7 @@ int main() {
         dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
 
     const std::vector<Point<double, 3>> fixed_pts = {};
-    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+    const auto [mesh, centroids] = polymesher::mesh(
         distanceR, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{
             .max_iter = 1000,
@@ -51,20 +51,21 @@ int main() {
     const auto distanceFunction = distanceR - distanceC;
 
     const std::vector<Point<double, 3>> fixed_pts = {};
-    const Mesh3D<double, int32_t> mesh = polymesher::mesh(
+    const auto [mesh, centroids] = polymesher::mesh(
         distanceFunction, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
 
     {
       MeshExporter exporter(mesh);
-      decltype(exporter)::MeshDataAttachement data;
+      std::vector<double> field, id;
       for (const auto& pt : mesh.getVertexes()) {
-        data.vertex_data["field"].push_back(pt[0] + pt[1] + pt[2]);
+        field.push_back(pt[0] + pt[1] + pt[2]);
       }
       for (int i = 0; i < mesh.numCells(); ++i) {
-        data.cell_data["id"].push_back(i);
+        id.push_back(i % 4);
       }
-      exporter.setData(data);
+      exporter.attachVertexData("field", field);
+      exporter.attachCellData("id", id);
       exporter.save("voro3d.vtu");
     }
     {

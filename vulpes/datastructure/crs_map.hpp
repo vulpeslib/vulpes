@@ -788,6 +788,16 @@ class CrsMapUncompressed {
    * @return A constant iterator to one past the last `SmallVector` in the map.
    */
   constexpr auto end() const { return m_data.end(); }
+  /**
+   * @brief Returns a constant reference to the last row of the map.
+   * @return A constant reference to the last row.
+   */
+  constexpr const auto& back() const { return m_data.back(); }
+  /**
+   * @brief Returns a reference to the last row of the map.
+   * @return A reference to the last row.
+   */
+  constexpr auto& back() { return m_data.back(); }
 
   /**
    * @brief Resizes the map to contain the specified number of `SmallVector`

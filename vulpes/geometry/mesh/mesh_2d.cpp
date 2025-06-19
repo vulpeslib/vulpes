@@ -1,0 +1,1075 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#include "vulpes/geometry/mesh/mesh_2d.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include <Eigen/Dense>
+
+#include <vtkCell.h>
+#include <vtkCellArray.h>
+#include <vtkIdList.h>
+#include <vtkNew.h>
+#include <vtkPoints.h>
+#include <vtkPolyData.h>
+#include <vtkPolyDataReader.h>
+#include <vtkPolygon.h>
+#include <vtkPolyhedron.h>
+#include <vtkSmartPointer.h>
+#include <vtkType.h>
+#include <vtkUnstructuredGrid.h>
+#include <vtkXMLUnstructuredGridReader.h>
+#include <vtkXMLUnstructuredGridWriter.h>
+
+#include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/datastructure/kdtree.hpp"
+#include "vulpes/geometry/mesh/mesh_base.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/vvutils.hpp"
+
+namespace vulpes {
+namespace geometry {
+
+template <typename FloatType, typename IndexType>
+void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
+#ifdef AGG_BOOST_TABLE
+  for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
+    boost::unordered_flat_map<IndexType, std::array<IndexType, IndexType>>
+        edges_as_vtx_pairs;
+    for (const auto fid : this->m_cell_to_facet[cid]) {
+      // check the edge orientation
+      if (this->m_facet_to_cell[fid][0] == cid) {
+        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][0]] = {
+            this->m_facet_to_vtx[fid][1], fid};
+      } else {
+        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][1]] = {
+            this->m_facet_to_vtx[fid][0], fid};
+      }
+    }
+
+    auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
+    auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
+    curr_cell_vtxs[0] = edges_as_vtx_pairs.begin()->first;
+    curr_cell_facets[0] = edges_as_vtx_pairs.begin()->second[1];
+    for (IndexType i = 1; i < edges_as_vtx_pairs.size(); ++i) {
+      const auto next = edges_as_vtx_pairs[curr_cell_vtxs[i - 1]];
+      curr_cell_vtxs[i] = next[0];
+      curr_cell_facets[i] = next[1];
+    }
+  }
+#else
+  for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
+    std::vector<std::array<IndexType, 3>> edges_as_vtx_pairs;
+    for (const auto fid : this->m_cell_to_facet[cid]) {
+      // check the edge orientation
+      if (this->m_facet_to_cell[fid][0] == cid) {
+        edges_as_vtx_pairs.push_back(
+            {this->m_facet_to_vtx[fid][0], this->m_facet_to_vtx[fid][1], fid});
+      } else {
+        edges_as_vtx_pairs.push_back(
+            {this->m_facet_to_vtx[fid][1], this->m_facet_to_vtx[fid][0], fid});
+      }
+    }
+
+    auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
+    auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
+    curr_cell_vtxs[0] = edges_as_vtx_pairs[0][0];
+    curr_cell_facets[0] = edges_as_vtx_pairs[0][2];
+    for (std::size_t i = 1; i < edges_as_vtx_pairs.size(); ++i) {
+      std::array<IndexType, 3> next;
+      for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
+        if (edges_as_vtx_pairs[j][0] == curr_cell_vtxs[i - 1]) {
+          next = edges_as_vtx_pairs[j];
+          break;
+        }
+      }
+      curr_cell_vtxs[i] = next[1];
+      curr_cell_facets[i] = next[2];
+    }
+  }
+#endif
+}
+
+template <typename FloatType, typename IndexType>
+void Mesh2D<FloatType, IndexType>::
+    buildFacetToCellAndCellToFacetAndFacetToVertex() {
+  // the two vertices id the identify an edge
+  using EdgeToCellKey = std::array<IndexType, 2>;
+  // the two cell ids to which the cell belongs
+  // -1 if the edge belongs to one cell only (is on boundary)
+  // first cell is the one where the edge is passed with increasing vertex id
+  // last element is the edge id
+  using EdgeToCellVal = std::array<IndexType, 3>;
+  datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
+  std::map<EdgeToCellKey, EdgeToCellVal> edge_to_cell_map;
+  cell_to_facet.resize(this->m_cell_to_vtx.size());
+  // compute the edge to cell map, each edge belong to two elements if
+  // internal one if on the boundary
+  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
+    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
+    for (IndexType v_id = 0; v_id < cell.size(); ++v_id) {
+      // vertex id of the points in the edge
+      const IndexType edge_left = cell[v_id];
+      const IndexType edge_right = cell[(v_id + 1) % cell.size()];
+      // the vertex id in the edge must be increasing
+      // moreover, the one with the "correct" orientation is in the first
+      // place
+      EdgeToCellVal edge_to_cell_val = {
+          static_cast<IndexType>(-1), static_cast<IndexType>(-1),
+          static_cast<IndexType>(-1)};
+      const std::size_t wrong_orientation = !(edge_left < edge_right);
+      EdgeToCellKey edge_to_cell_key =
+          wrong_orientation ? EdgeToCellKey{edge_right, edge_left}
+                            : EdgeToCellKey{edge_left, edge_right};
+      edge_to_cell_val[wrong_orientation] = cell_id;
+      auto [it, inserted] =
+          edge_to_cell_map.emplace(edge_to_cell_key, edge_to_cell_val);
+      if (!inserted) {
+        assert(it->second[wrong_orientation] == static_cast<IndexType>(-1));
+        it->second[wrong_orientation] = cell_id;
+      } else {
+        it->second[2] = edge_to_cell_map.size() - 1;
+      }
+      cell_to_facet[cell_id].push_back(it->second[2]);
+    }
+  }
+  // fill the data structures
+  std::vector<IndexType> edge_vtx_data(edge_to_cell_map.size() * 2);
+  this->m_facet_to_cell.resize(edge_to_cell_map.size());
+  for (const auto& [edge_vtxs, cells] : edge_to_cell_map) {
+    edge_vtx_data[2 * cells[2]] = edge_vtxs[0];
+    edge_vtx_data[2 * cells[2] + 1] = edge_vtxs[1];
+    this->m_facet_to_cell[cells[2]] = {cells[0], cells[1]};
+  }
+  using FacetToVtxMap = decltype(this->m_facet_to_vtx);
+  this->m_facet_to_vtx = FacetToVtxMap(std::move(edge_vtx_data), {});
+  this->m_cell_to_facet = cell_to_facet.template compress<IndexType>();
+}
+
+template class Mesh2D<double, int32_t>;
+template class Mesh2D<double, uint32_t>;
+template class Mesh2D<double, int64_t>;
+template class Mesh2D<double, uint64_t>;
+
+namespace mesh2d {
+
+namespace internal {
+
+inline std::string getFileExtension(const std::string& filename) {
+  std::size_t dotPos = filename.find_last_of('.');
+
+  if (dotPos == std::string::npos || dotPos == 0 ||
+      dotPos == filename.length() - 1) {
+    return "";
+  }
+
+  return filename.substr(dotPos + 1);
+}
+
+inline std::vector<std::array<double, 3>> readpts(const std::string& filename) {
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    std::cerr << "Error: Could not open file " << filename << std::endl;
+    return {};
+  }
+
+  std::vector<std::array<double, 3>> points;
+  std::string line;
+  bool readingPoints = false;
+  int num_points = 0;
+
+  while (std::getline(file, line)) {
+    std::istringstream iss(line);
+    if (line.find("POINTS") != std::string::npos) {
+      std::string keyword;
+      iss >> keyword;
+      iss >> num_points;
+      readingPoints = true;
+      continue;
+    }
+
+    if (readingPoints) {
+      std::array<double, 3> point = {};
+      while (iss >> point[0] >> point[1] >> point[2]) {
+        points.push_back(point);
+      }
+    }
+
+    if (readingPoints && points.size() >= static_cast<size_t>(num_points)) {
+      break;
+    }
+  }
+
+  file.close();
+  return points;
+}
+
+template <typename FloatType, typename IndexType>
+std::array<std::vector<FloatType>, 2> buildCartesianBbox(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch) {
+  constexpr auto MAX = std::numeric_limits<FloatType>::max();
+  Point<FloatType, 2> min_corner = Point<FloatType, 2>::Ones() * MAX;
+  Point<FloatType, 2> max_corner = -Point<FloatType, 2>::Ones() * MAX;
+  for (const auto& point : mesh.getVertexes()) {
+    min_corner = min_corner.cwiseMin(point);
+    max_corner = max_corner.cwiseMax(point);
+  }
+  // avoid exact match of cartesian grid with mesh by adding little extra space
+  const Point<FloatType, 2> bbox_size = max_corner - min_corner;
+  constexpr auto DELTA = 1e-2;
+  min_corner -= bbox_size * DELTA;
+  max_corner(0) += bbox_size(0) * DELTA;
+  using Vectord = Eigen::Vector<FloatType, -1>;
+  const Vectord x_grid =
+      Vectord::LinSpaced(n_cells_x + 1, min_corner(0), max_corner(0));
+  std::array<FloatType, 2> h = {(max_corner(0) - min_corner(0)) / n_cells_x, 0};
+  h[1] = h[0] * stretch;
+  std::array<std::vector<FloatType>, 2> grids = {
+      std::vector<FloatType>{min_corner[0]},
+      std::vector<FloatType>{min_corner[1]}};
+  for (std::size_t d = 0; d < 2; ++d) {
+    std::size_t i = 1;
+    do {
+      grids[d].push_back(grids[d][0] + i * h[d]);
+      i++;
+    } while (grids[d].back() < max_corner(d));
+  }
+  return grids;
+}
+
+using CellIntersectStatusType = int8_t;
+enum CellIntersectStatus : CellIntersectStatusType {
+  BND = 0,
+  INTERNAL = 1,
+  EXTERNAL = 2
+};
+using CartesianCellStatues = Eigen::Matrix<CellIntersectStatusType, -1, -1>;
+template <typename IndexType>
+using CartCellToFineFacet = datastructure::CrsMap<IndexType, IndexType>;
+
+template <typename FloatType, typename IndexType>
+std::pair<CartesianCellStatues, CartCellToFineFacet<IndexType>>
+findBoundaryCartCells(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const std::array<std::vector<FloatType>, 2>& grids) {
+  constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+  const auto cart_rows = grids[0].size() - 1;
+  const auto cart_cols = grids[1].size() - 1;
+  CartesianCellStatues cartesian_cell_intersect =
+      CartesianCellStatues::Constant(cart_rows, cart_cols, EXTERNAL);
+  datastructure::CrsMapUncompressed<IndexType> cart_cell_to_facet_uncpr;
+  cart_cell_to_facet_uncpr.resize(cartesian_cell_intersect.size());
+  for (IndexType fid = 0; fid < mesh.getFacetToCellMap().size(); ++fid) {
+    // if not boundary (i.e. facet belongs to 2 cells), skip
+    if ((mesh.getFacetToCellMap()[fid][0] != UNDEF) &&
+        (mesh.getFacetToCellMap()[fid][1] != UNDEF)) {
+      continue;
+    }
+    // Amanatides & Woo algorithm
+    // https://github.com/cgyurgyik/fast-voxel-traversal-algorithm/blob/master/overview/FastVoxelTraversalOverview.md
+    const auto vtx1 = mesh.getVertexes()[mesh.getFacetToVtxMap()[fid][0]];
+    const auto vtx2 = mesh.getVertexes()[mesh.getFacetToVtxMap()[fid][1]];
+
+    Eigen::Vector<int64_t, 2> start_idx, end_idx, step;
+    Point<FloatType, 2> t_max, t_delta;
+    Point<FloatType, 2> direction = vtx2 - vtx1;
+
+    // Compute start and end indices, step, t_delta and t_max for each axis
+    for (std::size_t d = 0; d < 2; ++d) {
+      const auto& grid = grids[d];
+      const auto it0 = std::upper_bound(grid.begin(), grid.end(), vtx1[d]);
+      assert(it0 > grid.begin());
+      const auto it1 = std::upper_bound(grid.begin(), grid.end(), vtx2[d]);
+      assert(it1 > grid.begin());
+      start_idx[d] = std::distance(grids[d].begin(), it0) - 1;
+      end_idx[d] = std::distance(grids[d].begin(), it1) - 1;
+      step[d] = (direction[d] > 0) ? 1 : -1;
+
+      const FloatType dist_to_boundary =
+          (step[d] > 0) ? grids[d][start_idx[d] + 1] - vtx1[d]
+                        : vtx1[d] - grids[d][start_idx[d]];
+
+      t_delta[d] = (direction[d] != 0)
+                       ? std::abs((grids[d][1] - grids[d][0]) / direction[d])
+                       : std::numeric_limits<FloatType>::infinity();
+      t_max[d] = (direction[d] != 0)
+                     ? dist_to_boundary / std::abs(direction[d])
+                     : std::numeric_limits<FloatType>::infinity();
+    }
+
+    Eigen::Vector<int64_t, 2> cell = start_idx;
+    while (true) {
+      cartesian_cell_intersect(cell[0], cell[1]) = BND;
+      cart_cell_to_facet_uncpr[cell[0] * cart_cols + cell[1]].push_back(fid);
+      if (cell == end_idx) {
+        break;
+      }
+      const int64_t d = (t_max[0] < t_max[1]) ? 0 : 1;
+      cell[d] += step[d];
+      t_max[d] += t_delta[d];
+    }
+  }
+  const auto cart_cell_to_facet =
+      cart_cell_to_facet_uncpr.template compress<IndexType>();
+  return {cartesian_cell_intersect, cart_cell_to_facet};
+}
+
+// WARNING: we suppose that a cell is internal if there is at least
+// a vertex inside it. This assumption is reasonable only if the
+// cartesian grid is much more coarse that the original grid
+template <typename FloatType, typename IndexType>
+void findInternalCartCells(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    CartesianCellStatues& cart_cell_intersect) {
+  for (const auto& vtx : mesh.getVertexes()) {
+    std::array<std::size_t, 2> cart_id;
+    for (std::size_t d = 0; d < 2; ++d) {
+      const auto& grid = grids[d];
+      const auto it = std::upper_bound(grid.begin(), grid.end(), vtx[d]);
+      cart_id[d] = std::distance(grid.begin(), it);
+      assert(cart_id[d] > 0);
+      cart_id[d]--;
+      if (*it == vtx[d] && (grid.begin() != it)) {
+        std::cout << "WARNING: Point in landing exactly on cartesian grid"
+                  << std::endl;
+      }
+    }
+    if (cart_cell_intersect(cart_id[0], cart_id[1]) == EXTERNAL) {
+      cart_cell_intersect(cart_id[0], cart_id[1]) = INTERNAL;
+    }
+  }
+}
+
+template <typename FloatType, typename IndexType>
+auto extractInternalVtxsAndCells(
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    const CartesianCellStatues& cart_cell_intersect) {
+  constexpr auto UNDEF = static_cast<IndexType>(-1);
+  std::vector<Point<FloatType, 2>> new_vtxs;
+  std::vector<IndexType> vtx_old_to_new(cart_mesh.getVertexes().size(), UNDEF);
+  datastructure::CrsMapUncompressed<IndexType> new_cell_to_vtxs;
+  const auto cart_cols = cart_cell_intersect.cols();
+  for (Eigen::Index i = 0; i < cart_cell_intersect.rows(); ++i) {
+    for (Eigen::Index j = 0; j < cart_cell_intersect.cols(); ++j) {
+      if (cart_cell_intersect(i, j) == EXTERNAL) {
+        continue;
+      }
+      if (cart_cell_intersect(i, j) == INTERNAL) {
+        new_cell_to_vtxs.emplace_back();
+      }
+      const auto cell_id = i * cart_cols + j;
+      for (const auto vid : cart_mesh.getCellToVtxMap()[cell_id]) {
+        if (vtx_old_to_new[vid] == UNDEF) {
+          vtx_old_to_new[vid] = new_vtxs.size();
+          new_vtxs.push_back(cart_mesh.getVertexes()[vid]);
+        }
+        if (cart_cell_intersect(i, j) == INTERNAL) {
+          new_cell_to_vtxs.back().push_back(vtx_old_to_new[vid]);
+        }
+      }
+    }
+  }
+  return std::tuple{new_vtxs, new_cell_to_vtxs, vtx_old_to_new};
+}
+
+// map two edges (fine v1, fine v2, cartesian facet) to the id of the vertex
+// they intersect
+template <typename IndexType>
+using EdgeIntersection = std::array<IndexType, 3>;
+
+template <typename IndexType>
+using EdgeIntersectionTable = std::map<EdgeIntersection<IndexType>, IndexType>;
+
+template <typename IndexType>
+using IntersectionPtr = typename EdgeIntersectionTable<IndexType>::iterator;
+
+template <typename FloatType, typename IndexType>
+auto intersectCartCellWithFineFacet(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    IndexType ccid,
+    IndexType fvid1,
+    IndexType fvid2,
+    EdgeIntersectionTable<IndexType>& edges_intersections,
+    std::vector<Point<FloatType, 2>>& new_vtxs) {
+  constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+  constexpr FloatType EPS = 1e3 * std::numeric_limits<FloatType>::epsilon();
+  const auto& f_vtxs = mesh.getVertexes();
+  const auto fvtx1 = f_vtxs[fvid1];
+  const auto fvtx2 = f_vtxs[fvid2];
+
+  std::vector<IntersectionPtr<IndexType>> intersections;
+
+  for (std::size_t lcfid = 0; lcfid < 4; ++lcfid) {
+    if (intersections.size() == 2) {
+      break;
+    }
+    const auto cfid = cart_mesh.getCellToFacetMap()[ccid][lcfid];
+    const EdgeIntersection intersect_key = {fvid1, fvid2, cfid};
+    auto [edge_intersection_it, inserted] =
+        edges_intersections.emplace(intersect_key, UNDEF);
+
+    // check if we already computed the intersection
+    if (!inserted) {
+      if (edge_intersection_it->second != UNDEF) {
+        intersections.push_back(edge_intersection_it);
+      }
+      continue;
+    }
+
+    const auto& cvtxs = cart_mesh.getVertexes();
+    const auto& c_facet_to_vtx = cart_mesh.getFacetToVtxMap();
+    const auto cvtx1 = cvtxs[c_facet_to_vtx[cfid][0]];
+    const auto cvtx2 = cvtxs[c_facet_to_vtx[cfid][1]];
+
+    // compute the segment intersection
+    const Point<FloatType, 2> p = fvtx1;
+    const Point<FloatType, 2> r = fvtx2 - fvtx1;
+    const Point<FloatType, 2> q = cvtx1;
+    const Point<FloatType, 2> s = cvtx2 - cvtx1;
+    const FloatType rxs = r[0] * s[1] - r[1] * s[0];
+    const Point<FloatType, 2> q_p = q - p;
+    const FloatType qpxr = q_p[0] * r[1] - q_p[1] * r[0];
+
+    // segments are (almost) parallel
+    if (std::abs(rxs) < EPS) {
+      std::cout << "WARNING: parallel segments" << std::endl;
+      continue;
+    }
+
+    const FloatType t = (q_p[0] * s[1] - q_p[1] * s[0]) / rxs;
+    const FloatType u = qpxr / rxs;
+
+    // lines are not parallel but they do not intersect
+    if (!(t >= -EPS && t <= 1.0 + EPS && u >= -EPS && u <= 1.0 + EPS)) {
+      continue;
+    }
+
+    // add new intersection point
+    const Point<FloatType, 2> intersect_vtx = p + t * r;
+    edge_intersection_it->second = new_vtxs.size();
+    new_vtxs.push_back(intersect_vtx);
+    intersections.push_back(edge_intersection_it);
+  }
+  return intersections;
+}
+
+template <typename FloatType, typename IndexType>
+IndexType findCartVtxOnTheRight(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    IntersectionPtr<IndexType> intersection,
+    bool right = true) {
+  const auto& cvtxs = cart_mesh.getVertexes();
+  const auto& c_facet_to_vtx = cart_mesh.getFacetToVtxMap();
+  const auto cfid = intersection->first[2];
+  const auto fvtx1 = mesh.getVertexes()[intersection->first[0]];
+  const auto fvtx2 = mesh.getVertexes()[intersection->first[1]];
+  const auto cvtx1 = cvtxs[c_facet_to_vtx[cfid][0]];
+  const auto cvtx2 = cvtxs[c_facet_to_vtx[cfid][1]];
+  const Point<FloatType, 2> dir = fvtx2 - fvtx1;
+  const Point<FloatType, 2> rel1 = cvtx1 - fvtx1;
+  const Point<FloatType, 2> rel2 = cvtx2 - fvtx1;
+  const FloatType cross1 = dir[0] * rel1[1] - dir[1] * rel1[0];
+  const FloatType cross2 = dir[0] * rel2[1] - dir[1] * rel2[0];
+  assert((cross1 * cross2 < 0) && (cross1 != cross2));
+  if (right) {
+    return c_facet_to_vtx[cfid][cross1 < cross2];
+  } else {
+    return c_facet_to_vtx[cfid][cross1 > cross2];
+  }
+}
+
+template <typename FloatType, typename IndexType>
+auto splitFacetsIntoSequencesOfVtxs(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    IndexType ccid) {
+  constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+  // compute cart cell bbox
+  const auto ncols = grids[1].size() - 1;
+  const auto crow = ccid / ncols;
+  const auto ccol = ccid % ncols;
+  const auto isInside = [&grids, &mesh, crow, ccol](IndexType fvid) {
+    const Point<FloatType, 2> vtx = mesh.getVertexes()[fvid];
+    return (vtx[0] > grids[0][crow]) && (vtx[0] <= grids[0][crow + 1]) &&
+           (vtx[1] > grids[1][ccol]) && (vtx[1] <= grids[1][ccol + 1]);
+  };
+  // compute connectivity map of vertices
+  const auto fine_facets = cart_cell_to_fine_facet[ccid];
+  boost::unordered_flat_map<IndexType, IndexType> fvid_next;
+  boost::unordered_flat_map<IndexType, IndexType> vtx_cnt;
+  const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
+  for (const auto ffid : fine_facets) {
+    if (mesh.getFacetToCellMap()[ffid][0] == UNDEF) {
+      fvid_next[f_facet_to_vtx[ffid][1]] = f_facet_to_vtx[ffid][0];
+    } else {
+      assert(mesh.getFacetToCellMap()[ffid][1] == UNDEF);
+      fvid_next[f_facet_to_vtx[ffid][0]] = f_facet_to_vtx[ffid][1];
+    }
+    vtx_cnt[f_facet_to_vtx[ffid][0]]++;
+    vtx_cnt[f_facet_to_vtx[ffid][1]]++;
+  }
+  // traverse the connectivity map for each vertex that is a starting point
+  std::vector<std::vector<IndexType>> fvid_seqs;
+  for (const auto [fvid, cnt] : vtx_cnt) {
+    if ((cnt == 1) && fvid_next.contains(fvid)) {
+      auto curr_fvid = fvid;
+      fvid_seqs.push_back({curr_fvid});
+      while (fvid_next.contains(curr_fvid)) {
+        // if the sequence of vtxs gets outside, we add one extra cut
+        if ((fvid_seqs.back().size() > 1) && (!isInside(curr_fvid))) {
+          fvid_seqs.push_back({curr_fvid});
+        }
+        const auto next_fvid = fvid_next[curr_fvid];
+        fvid_seqs.back().push_back(next_fvid);
+        curr_fvid = next_fvid;
+      }
+    }
+  }
+  return fvid_seqs;
+}
+
+template <typename FloatType, typename IndexType>
+auto createNewCell(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    const CartesianCellStatues& cart_cell_intersect,
+    const std::vector<IndexType>& old_to_new_cart_vid,
+    const std::vector<IndexType>& fvid_seq,
+    IndexType ccid,
+    EdgeIntersectionTable<IndexType>& edges_intersections,
+    std::vector<Point<FloatType, 2>>& new_vtxs,
+    datastructure::CrsMapUncompressed<IndexType>& new_cell_to_vtxs,
+    Eigen::Map<Eigen::Vector4i> cvid_cnt) {
+  const auto& f_vtxs = mesh.getVertexes();
+  const auto& f_facet_to_cell = mesh.getFacetToCellMap();
+  const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
+  std::vector<IntersectionPtr<IndexType>> intersections(2);
+  new_cell_to_vtxs.emplace_back();
+  if (fvid_seq.size() == 2) {
+    intersections = intersectCartCellWithFineFacet(
+        mesh, cart_mesh, cart_cell_to_fine_facet, ccid, fvid_seq[0],
+        fvid_seq[1], edges_intersections, new_vtxs);
+    assert(intersections.size() == 2);
+    // order intersections to follow fine edge orientation
+    // we compare them using the distance from the first fine vertex
+    // we assume they are all aligned
+    const Point<FloatType, 2> fvtx1 = mesh.getVertexes()[fvid_seq[0]];
+    const Point<FloatType, 2> ivtx1 = new_vtxs[intersections[0]->second];
+    const Point<FloatType, 2> ivtx2 = new_vtxs[intersections[1]->second];
+    const FloatType t1 = (ivtx1 - fvtx1).squaredNorm();
+    const FloatType t2 = (ivtx2 - fvtx1).squaredNorm();
+    if (t2 < t1) {
+      std::swap(intersections[0], intersections[1]);
+    }
+    new_cell_to_vtxs.back().push_back(intersections[0]->second);
+    new_cell_to_vtxs.back().push_back(intersections[1]->second);
+  } else {
+    const auto intersections_begin = intersectCartCellWithFineFacet(
+        mesh, cart_mesh, cart_cell_to_fine_facet, ccid, fvid_seq[0],
+        fvid_seq[1], edges_intersections, new_vtxs);
+    assert(intersections_begin.size() == 1);
+    new_cell_to_vtxs.back().push_back(intersections_begin[0]->second);
+    for (std::size_t i = 1; i < fvid_seq.size() - 1; ++i) {
+      new_cell_to_vtxs.back().push_back(new_vtxs.size());
+      new_vtxs.push_back(f_vtxs[fvid_seq[i]]);
+    }
+    const auto intersections_end = intersectCartCellWithFineFacet(
+        mesh, cart_mesh, cart_cell_to_fine_facet, ccid,
+        fvid_seq[fvid_seq.size() - 2], fvid_seq.back(), edges_intersections,
+        new_vtxs);
+    assert(intersections_end.size() == 1);
+    new_cell_to_vtxs.back().push_back(intersections_end[0]->second);
+    intersections[0] = intersections_begin[0];
+    intersections[1] = intersections_end[0];
+  }
+
+  const auto cvid_begin =
+      findCartVtxOnTheRight(mesh, cart_mesh, intersections[1], true);
+  const auto cvid_end =
+      findCartVtxOnTheRight(mesh, cart_mesh, intersections[0], false);
+
+  // compute cartesian part of new cell
+  std::size_t lcvid_begin = 0;
+  const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
+  while (c_cell_vtxs[lcvid_begin] != cvid_begin) {
+    lcvid_begin++;
+  }
+  if (cvid_begin == cvid_end) {
+    // patological case with entrance and exit of fine grid on same
+    // cartesian edge
+    const auto ivtx1 = new_vtxs[intersections[0]->second];
+    const auto ivtx2 = new_vtxs[intersections[1]->second];
+    const auto cvtx = cart_mesh.getVertexes()[cvid_end];
+    const FloatType t1 = (ivtx1 - cvtx).squaredNorm();
+    const FloatType t2 = (ivtx2 - cvtx).squaredNorm();
+    // we have to add all the vertexes of cartesian cell
+    // thus we start by forcing the first step
+    if (t2 < t1) {
+      new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid_end]);
+      cvid_cnt[lcvid_begin] = 1;
+      lcvid_begin = (lcvid_begin + 1) % 4;
+    }
+  }
+  while (c_cell_vtxs[lcvid_begin] != cvid_end) {
+    const auto cvid = c_cell_vtxs[lcvid_begin];
+    new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid]);
+    cvid_cnt[lcvid_begin] = 1;
+    lcvid_begin = (lcvid_begin + 1) % 4;
+  }
+}
+
+template <typename FloatType, typename IndexType>
+auto mergeLastCell(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    const CartesianCellStatues& cart_cell_intersect,
+    const std::vector<IndexType>& old_to_new_cart_vid,
+    const std::vector<std::vector<IndexType>>& fvid_seqs,
+    const Eigen::Matrix4Xi& cvid_cnt,
+    IndexType ccid,
+    const std::vector<Point<FloatType, 2>>& new_vtxs,
+    datastructure::CrsMapUncompressed<IndexType>& new_cell_to_vtxs) {
+  const Eigen::VectorXi sum = cvid_cnt.rowwise().sum();
+  const IndexType nccol = grids[1].size() - 1;
+  const auto crow = ccid / nccol;
+  const auto ccol = ccid % nccol;
+  // find common vertex, and which prev cell is superimposed
+  Eigen::Index lcvid = 0, sid = 0;
+  while (sum[lcvid] <= 1) {
+    lcvid++;
+  };
+  while (cvid_cnt(lcvid, sid) == 0) {
+    sid++;
+  };
+  const auto c_cell_vtxs = cart_mesh.getCellToVtxMap()[ccid];
+  const auto first_elem = old_to_new_cart_vid[c_cell_vtxs[lcvid]];
+  auto& last_cell = new_cell_to_vtxs.back();
+  auto& superimposed_cell =
+      new_cell_to_vtxs[new_cell_to_vtxs.size() - fvid_seqs.size() + sid];
+  // rotate cell to start with the common vtx
+  const auto rotate = [&](auto& v, auto e) {
+    const auto it = std::find(v.begin(), v.end(), e);
+    assert(it != v.end());
+    std::rotate(v.begin(), it, v.end());
+  };
+  rotate(last_cell, first_elem);
+  rotate(superimposed_cell, first_elem);
+  std::vector<IndexType> cart_cell;
+  for (const auto cvid : c_cell_vtxs) {
+    cart_cell.push_back(old_to_new_cart_vid[cvid]);
+  }
+  rotate(cart_cell, first_elem);
+  // extract the cut from last cell
+  auto it_begin = last_cell.begin();
+  while (std::find(cart_cell.begin(), cart_cell.end(), *it_begin) !=
+         cart_cell.end()) {
+    it_begin++;
+  }
+  auto it_end = it_begin + 1;
+  while ((it_end != last_cell.end()) &&
+         (std::find(cart_cell.begin(), cart_cell.end(), *it_end) ==
+          cart_cell.end())) {
+    it_end++;
+  }
+  std::vector<IndexType> cut(it_begin, it_end);
+  // for each point of the superimposed, find if on bnd of ccell
+  // if yes, compute angle and find point of insertion
+  const FloatType x0 = grids[0][crow];
+  const FloatType y0 = grids[1][ccol];
+  const FloatType x1 = grids[0][crow + 1];
+  const FloatType y1 = grids[1][ccol + 1];
+  const auto onBoundary = [&](auto vid) {
+    constexpr auto EPS = 1e4 * std::numeric_limits<FloatType>::epsilon();
+    const auto x = new_vtxs[vid][0];
+    const auto y = new_vtxs[vid][1];
+    const bool on_bottom =
+        (std::abs(y - y0) <= EPS) && (x >= x0 - EPS && x <= x1 + EPS);
+    const bool on_top =
+        (std::abs(y - y1) <= EPS) && (x >= x0 - EPS && x <= x1 + EPS);
+    const bool on_left =
+        (std::abs(x - x0) <= EPS) && (y >= y0 - EPS && y <= y1 + EPS);
+    const bool on_right =
+        (std::abs(x - x1) <= EPS) && (y >= y0 - EPS && y <= y1 + EPS);
+    return on_bottom || on_top || on_left || on_right;
+  };
+  const FloatType xc = (x0 + x1) / 2;
+  const FloatType yc = (y0 + y1) / 2;
+  std::vector<IndexType> bnd_vid;
+  for (auto vid : superimposed_cell) {
+    if (onBoundary(vid)) {
+      bnd_vid.push_back(vid);
+    }
+  }
+  const auto calculateAngle = [&](auto vid) {
+    const auto vtx = new_vtxs[vid];
+    return std::atan2(vtx[1] - yc, vtx[0] - xc);
+  };
+  const auto angle = calculateAngle(cut[0]);
+
+  IndexType ins_vid = -1;
+  for (std::size_t i = 0; i < bnd_vid.size(); ++i) {
+    const auto current_angle = calculateAngle(bnd_vid[i]);
+    const auto next_angle = calculateAngle(bnd_vid[(i + 1) % bnd_vid.size()]);
+    if (current_angle > next_angle) {
+      if (angle > current_angle || angle < next_angle) {
+        ins_vid = bnd_vid[i];
+        break;
+      }
+    } else if (angle >= current_angle && angle < next_angle) {
+      ins_vid = bnd_vid[i];
+      break;
+    }
+  }
+
+  // merge cells together
+  datastructure::SmallVector<IndexType, 16> merged_cell;
+  {
+    IndexType i = 0;
+    for (; i < superimposed_cell.size(); ++i) {
+      merged_cell.push_back(superimposed_cell[i]);
+      if (superimposed_cell[i] == ins_vid) {
+        break;
+      }
+    }
+    for (auto it = it_begin; it != it_end; ++it) {
+      merged_cell.push_back(*it);
+    }
+    i++;
+    // check if the cut is cutting corners of the cartesian cell
+    const auto ins_end_angle = calculateAngle(*(it_end - 1));
+    const auto first_new_angle = calculateAngle(superimposed_cell[i]);
+    if (ins_end_angle > first_new_angle) {
+      for (; i < superimposed_cell.size(); ++i) {
+        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+          break;
+        }
+      }
+    } else if (ins_end_angle < 0 && first_new_angle > 0) {
+      for (; i < superimposed_cell.size(); ++i) {
+        if(calculateAngle(superimposed_cell[i]) < 0) {
+          break;
+        }
+      }
+      for (; i < superimposed_cell.size(); ++i) {
+        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+          break;
+        }
+      }
+    }
+    // add the remaining points
+    for (; i < superimposed_cell.size(); ++i) {
+      merged_cell.push_back(superimposed_cell[i]);
+    }
+  }
+  superimposed_cell = merged_cell;
+
+  // remove last cell (we have merged it) and update table
+  new_cell_to_vtxs.resize(new_cell_to_vtxs.size() - 1);
+}
+
+template <typename FloatType, typename IndexType>
+auto clipBoundaryCells(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& cart_mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    const CartesianCellStatues& cart_cell_intersect,
+    const std::vector<IndexType>& old_to_new_cart_vid,
+    std::vector<Point<FloatType, 2>>& new_vtxs,
+    datastructure::CrsMapUncompressed<IndexType>& new_cell_to_vtxs) {
+  // map two edges (fine, cartesian) to the id of the vertex they intersect
+  EdgeIntersectionTable<IndexType> edges_intersections;
+  // for each cartesia cell
+  const auto n_cart_cells = static_cast<IndexType>(cart_cell_intersect.size());
+  assert(n_cart_cells == cart_cell_to_fine_facet.size());
+  for (IndexType ccid = 0; ccid < n_cart_cells; ++ccid) {
+    const auto crow = ccid / cart_cell_intersect.cols();
+    const auto ccol = ccid % cart_cell_intersect.cols();
+    if (cart_cell_intersect(crow, ccol) != BND) {
+      continue;
+    }
+    // split into ordered vertices sequences
+    const auto fvid_seqs = splitFacetsIntoSequencesOfVtxs(
+        mesh, cart_cell_to_fine_facet, grids, ccid);
+
+    // create a new cell for each sequence
+    // we may need to merge it with another if they have common vtxs
+    Eigen::Matrix4Xi cvid_cnt = Eigen::Matrix4Xi::Zero(4, fvid_seqs.size());
+    for (std::size_t sid = 0; sid < fvid_seqs.size(); ++sid) {
+      createNewCell(
+          mesh, cart_mesh, grids, cart_cell_to_fine_facet, cart_cell_intersect,
+          old_to_new_cart_vid, fvid_seqs[sid], ccid, edges_intersections,
+          new_vtxs, new_cell_to_vtxs,
+          Eigen::Map<Eigen::Vector4i>{cvid_cnt.col(sid).data(), 4});
+      // check if the new created cell is superimposed with old one
+      // by checking if there are common cartesian vertices
+      const Eigen::VectorXi sum = cvid_cnt.rowwise().sum();
+      if (sum.maxCoeff() > 1) {
+        mergeLastCell<FloatType, IndexType>(
+            mesh, cart_mesh, grids, cart_cell_to_fine_facet,
+            cart_cell_intersect, old_to_new_cart_vid, fvid_seqs, cvid_cnt, ccid,
+            new_vtxs, new_cell_to_vtxs);
+        cvid_cnt.col(sid).setZero();
+      }
+    }
+  }
+}
+
+}  // namespace internal
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> intersectCartesianGrid(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch) {
+  // create grid object
+  std::cout << "buildCartesianBbox" << std::endl;
+  const auto grids = internal::buildCartesianBbox(mesh, n_cells_x, stretch);
+  // find which cells of the cartesian grid intersect the mesh
+  std::cout << "findBoundaryCartCells" << std::endl;
+  auto [cart_cell_intersect, cart_cell_to_fine_facet] =
+      internal::findBoundaryCartCells(mesh, grids);
+  // find which cells of the cartesian grid are internal to the mesh
+  std::cout << "findInternalCartCells" << std::endl;
+  internal::findInternalCartCells(mesh, grids, cart_cell_intersect);
+  // create cartesian mesh
+  std::cout << "mesh2d::rectangle" << std::endl;
+  const auto cart_mesh = mesh2d::rectangle<FloatType, IndexType>(
+      {grids[0][0], grids[1][0]}, {grids[0].back(), grids[1].back()},
+      {grids[0].size() - 1, grids[1].size() - 1});
+
+  // TMP
+  {
+    MeshExporter exporter(cart_mesh);
+    Eigen::MatrixXd tmp =
+        cart_cell_intersect.transpose().template cast<double>();
+    exporter.attachCellData(
+        "CellInsertectStatus",
+        Eigen::Map<const Eigen::VectorXd>{tmp.data(), tmp.size()});
+    exporter.save("cartesian.vtu");
+  }
+
+  std::cout << "extractInternalVtxsAndCells" << std::endl;
+  auto [new_vtxs, new_cell_to_vtxs, old_to_new_cart_vid] =
+      internal::extractInternalVtxsAndCells(cart_mesh, cart_cell_intersect);
+  // clip the cartesian cells that are tagged as boundary
+  std::cout << "clipBoundaryCells" << std::endl;
+  internal::clipBoundaryCells(
+      mesh, cart_mesh, grids, cart_cell_to_fine_facet, cart_cell_intersect,
+      old_to_new_cart_vid, new_vtxs, new_cell_to_vtxs);
+  auto new_mesh = Mesh2D<FloatType, IndexType>(new_vtxs, new_cell_to_vtxs);
+  // merge cells with small area
+  // TODO
+  return new_mesh;
+}
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> read(
+    const std::string& filename, bool check_vtxs_unique) {
+  vtkSmartPointer<vtkPointSet> unstructured_grid;
+  bool read_pts = false;
+  // read file
+  const auto ext = internal::getFileExtension(filename);
+  if (ext == "vtu") {
+    vtkNew<vtkXMLUnstructuredGridReader> reader;
+    reader->SetFileName(filename.c_str());
+    reader->Update();
+    unstructured_grid = reader->GetOutput();
+  } else if (ext == "vtk") {
+    vtkNew<vtkPolyDataReader> reader;
+    reader->SetFileName(filename.c_str());
+    reader->Update();
+    unstructured_grid = reader->GetOutput();
+    static_assert(
+        std::is_same_v<
+            decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
+    read_pts = true;
+  } else {
+    assert(false && "File with not supported extension");
+  }
+
+  std::vector<std::array<double, 3>> precise_pts;
+  if (read_pts) {
+    precise_pts = internal::readpts(filename);
+  }
+  // get points
+  std::vector<Point<FloatType, 2>> mesh_vtxs;
+  vtkPoints* points = unstructured_grid->GetPoints();
+  mesh_vtxs.resize(points->GetNumberOfPoints());
+  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
+    const double* point = read_pts ? &precise_pts[i][0] : points->GetPoint(i);
+    mesh_vtxs[i][0] = point[0];
+    mesh_vtxs[i][1] = point[1];
+    assert(point[2] == 0);
+  }
+
+  // TODO: should this become a method of mesh to check consistency?
+  // TODO: implement query radius instead of looking for the 2 nearest
+  if (check_vtxs_unique) {
+    datastructure::KDTree<2> tree_vtx(&mesh_vtxs[0][0], mesh_vtxs.size() * 2);
+    tree_vtx.build(16, true, true);
+    // TODO: put 1e-14 as constant outside
+    // TODO: add for 3D
+    for (std::size_t vid = 0; vid < mesh_vtxs.size(); ++vid) {
+      const auto& vtx = mesh_vtxs[vid];
+      const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(vtx.data(), 1, 2);
+      if (dists(1, 0) < 1e-8) {
+        std::cout << "ERROR: Vertex collision between vertex " << vid
+                  << " and vertex " << indxs(1, 0) << " with coordinates "
+                  << vtx.transpose() << " and "
+                  << mesh_vtxs[indxs(1, 0)].transpose() << std::endl;
+        std::exit(-1);
+      }
+    }
+  }
+
+  // get cells
+  datastructure::CrsMapUncompressed<IndexType> mesh_cells;
+  const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
+  for (vtkIdType i = 0; i < n_cells; ++i) {
+    vtkCell* cell = unstructured_grid->GetCell(i);
+    const int32_t n_points = static_cast<int32_t>(cell->GetNumberOfPoints());
+    for (int32_t j = 0; j < n_points; ++j) {
+      mesh_cells.getRow(i).push_back(cell->GetPointId(j));
+    }
+
+    if (cell->GetCellType() == VTK_TRIANGLE) {
+      const auto p1 = mesh_vtxs[mesh_cells.getRow(i)[0]];
+      const auto p2 = mesh_vtxs[mesh_cells.getRow(i)[1]];
+      const auto p3 = mesh_vtxs[mesh_cells.getRow(i)[2]];
+      const double cross =
+          (p2 - p1)[0] * (p3 - p1)[1] - (p2 - p1)[1] * (p3 - p1)[0];
+      if (cross < 0.0) {
+        const auto tmp = mesh_cells.getRow(i)[0];
+        mesh_cells.getRow(i)[0] = mesh_cells.getRow(i)[1];
+        mesh_cells.getRow(i)[1] = tmp;
+      }
+    }
+  }
+
+  return Mesh2D<FloatType, IndexType>{mesh_vtxs, mesh_cells};
+}
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> rectangle(
+    const Point<FloatType, 2>& corner_a,
+    const Point<FloatType, 2>& corner_b,
+    const Point<IndexType, 2>& n_divisions,
+    bool tria_elements) {
+  datastructure::CrsMapUncompressed<IndexType> cell_indices;
+  std::vector<Point<FloatType, 2>> vertices;
+  // Calculate the step size in x and y direction
+  const FloatType x_step = (corner_b[0] - corner_a[0]) / n_divisions[0];
+  const FloatType y_step = (corner_b[1] - corner_a[1]) / n_divisions[1];
+
+  // Generate the vertices
+  for (IndexType i = 0; i <= n_divisions[0]; ++i) {
+    for (IndexType j = 0; j <= n_divisions[1]; ++j) {
+      // Compute the x and y coordinates of the vertex
+      const FloatType x = corner_a[0] + i * x_step;
+      const FloatType y = corner_a[1] + j * y_step;
+      vertices.push_back({x, y});
+    }
+  }
+
+  // Generate the cell indices
+  for (IndexType i = 0; i < n_divisions[0]; ++i) {
+    for (IndexType j = 0; j < n_divisions[1]; ++j) {
+      // Index of the bottom-left vertex of the cell
+      const IndexType bottom_left = i * (n_divisions[1] + 1) + j;
+      const IndexType bottom_right = (i + 1) * (n_divisions[1] + 1) + j;
+      const IndexType top_left = i * (n_divisions[1] + 1) + (j + 1);
+      const IndexType top_right = (i + 1) * (n_divisions[1] + 1) + (j + 1);
+      // Store the cell as four vertex indices
+      if (tria_elements) {
+        cell_indices.push_back({bottom_left, bottom_right, top_left});
+        cell_indices.push_back({bottom_right, top_right, top_left});
+      } else {
+        cell_indices.push_back(
+            {bottom_left, bottom_right, top_right, top_left});
+      }
+    }
+  }
+
+  return Mesh2D<FloatType, IndexType>{vertices, cell_indices};
+}
+
+template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
+    const Mesh2D<double, int32_t>&, int32_t, double);
+
+template Mesh2D<double, int32_t> read<double, int32_t>(
+    const std::string&, bool);
+template Mesh2D<double, uint32_t> read<double, uint32_t>(
+    const std::string&, bool);
+template Mesh2D<double, int64_t> read<double, int64_t>(
+    const std::string&, bool);
+template Mesh2D<double, uint64_t> read<double, uint64_t>(
+    const std::string&, bool);
+
+template Mesh2D<double, int32_t> rectangle<double, int32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int32_t, 2>&,
+    bool);
+template Mesh2D<double, uint32_t> rectangle<double, uint32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint32_t, 2>&,
+    bool);
+template Mesh2D<double, int64_t> rectangle<double, int64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int64_t, 2>&,
+    bool);
+template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint64_t, 2>&,
+    bool);
+
+}  // namespace mesh2d
+
+}  // namespace geometry
+}  // namespace vulpes
