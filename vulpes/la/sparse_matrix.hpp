@@ -78,12 +78,11 @@ class SparseMatrix {
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
     std::cout << "nloc" << n_loc << " rank" << mpi::rank() << std::endl;
-    if(type == Block) {
+    if (type == Block) {
       PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
-      setMatrixSizes(PETSC_DECIDE, n_glob * block_size);
-    } else {
-      setMatrixSizes(n_loc, n_glob);
+      setMatrixSizes(PETSC_DECIDE, n_glob);
     }
+    setMatrixSizes(n_loc * block_size, n_glob * block_size);
 
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
