@@ -76,7 +76,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
@@ -115,9 +115,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_SAn = -(gamma * u * fe::neigh(v));
-  auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-  auto wf_F_dirichlet =
-      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+  auto wf_F_0_bnd = u0_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_0_dirichlet =
+      fe::skip<Dim>(wf_F_0_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
 
@@ -129,7 +129,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   // Matrix assembly (as in 03_assemble_lapl_dg_2d.cpp)
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, cell_manager, std::tuple(&wf_F),
-      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_0_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA));
@@ -195,8 +195,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     assemble::WeakFormIntegratorSimplexify integrator_F(
         mesh, cell_manager, std::tuple(&wf_F), std::tuple());
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      integrator_simplexify.integrate(cell_id);
       integrator_F.integrate(cell_id);
+      integrator_simplexify.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id].data();
       const auto& rhsloc = integrator_F.getRhsIntegrals();
       const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
@@ -210,7 +210,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   timeintegration::ThetaMethodSolver<double> stepper(
       dt, theta, t0, T, Mprj, A, Mprj, u0, F);
 
-  stepper.setSolver(la::LinearSolver::CG, la::LinearSolver::Jacobi);
+  stepper.setSolver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
 
   // --- Time-stepping loop ---
   t = t0;
@@ -221,15 +221,27 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
     la::Vector F_new(dof_handler);
     auto force_expr_new = force_expr_factory(t);
+    fe::FeExpressionFunctionWrapper<Dim> u_exact_expr_new(
+        [t](const auto& pt) {
+          return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
+                 std::exp(-t);
+        },
+        order);
     auto wf_F_new = force_expr_new * v;
+    auto wf_F_bnd_new =
+        u_exact_expr_new * (gamma * v - fe::inner(n, fe::grad(v)));
+    auto wf_F_dirichlet_new =
+        fe::skip<Dim>(wf_F_bnd_new, [](const auto& fe_values, const auto&) {
+          return !fe_values.hasFaceNeigh();
+        });
     assemble::WeakFormIntegratorSimplexify integrator_F_new(
-        mesh, cell_manager, std::tuple(&wf_F_new), std::tuple());
+        mesh, cell_manager, std::tuple(&wf_F_new),
+        std::tuple(&wf_F_dirichlet_new));
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      integrator_simplexify.integrate(cell_id);
       integrator_F_new.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id].data();
       const auto& rhsloc = integrator_F_new.getRhsIntegrals();
-      const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
+      const auto& rhsloc_bnd = integrator_F_new.getRhsFaceIntegrals();
       F_new.insertValues(&rhsloc(0, 0), ii, ndof);
       F_new.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
     }
