@@ -20,9 +20,13 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <chrono>
-#include <iostream>
+#include <gtest/gtest.h>
 
+#include <filesystem>
+#include <iostream>
+#include <string>
+
+#include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -33,10 +37,6 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
-#include "vulpes/la/linear_solver.hpp"
-#include "vulpes/la/sparse_matrix.hpp"
-#include "vulpes/la/vector.hpp"
-#include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -44,27 +44,25 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-int main() {
-  using namespace vulpes;
+namespace vulpes {
+
+TEST(AssembleTest, Test2D_DG_ElasticityLocal) {
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
   //
-  const std::string path = "/workspaces/vulpes/test/data/";
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
+  std::cout << "path" << path << std::endl;
+  //
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");
-
-  // const auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
-  //     {0, 0, 0}, {1, 1, 1}, {15, 15, 15});
-  std::cout << std::scientific << std::setprecision(17);
-
   const index_t order = 1;
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  fe::TrialFunction<FeSpace> u_comp(fe_space);
-  fe::TestFunction<FeSpace> v_comp(fe_space);
   fe::FeExpressionConstant<Dim> lambda(1.0);
   fe::FeExpressionConstant<Dim> twice_mu(1.0);
   fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(2.0);
@@ -84,13 +82,8 @@ int main() {
   // It has no effect if you employ qfree integration
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
   auto wf_Sn = lambda_plus_twice_mu * fe::inner(u, fe::neigh(v));
-  auto wf_mass_comp = u_comp * v_comp;
-  auto wf_stiff_comp = fe::inner(u_comp, v_comp);
-
-  auto wf_IA = fe::inner(n, fe::grad(u_comp)) * v_comp;
 
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
-  const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
@@ -102,13 +95,10 @@ int main() {
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-  assemble::WeakFormIntegratorQFree int_qfree_sca(
-      mesh, cell_manager, std::tuple(&wf_stiff_comp, &wf_mass_comp),
-      std::tuple(&wf_IA));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    PROFILE(int_simplexify.integrate(cell_id));
-    PROFILE(int_qfree.integrate(cell_id));
+    int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
 
     const auto cell_id_str = std::to_string(cell_id);
 
@@ -119,8 +109,8 @@ int main() {
       const auto Aloc_ref = io::readCSVToEigenMatrix(
           path + "elasticity/A_loc_ela_" + cell_id_str + ".txt");
       const double err2 = (Aloc_ref - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
-      assert(err2 < 1e-14);
+      EXPECT_NEAR(err1, 0.0, 1e-14);
+      EXPECT_NEAR(err2, 0.0, 1e-14);
     }
 
     {
@@ -130,8 +120,8 @@ int main() {
       const auto Mloc_ref = io::readCSVToEigenMatrix(
           path + "elasticity/M_loc_ela_" + cell_id_str + ".txt");
       const double err2 = (Mloc_ref - Mloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
-      assert(err2 < 1e-14);
+      EXPECT_NEAR(err1, 0.0, 1e-14);
+      EXPECT_NEAR(err2, 0.0, 1e-14);
     }
 
     /////////////////////////////////////////////////////////////////////////
@@ -143,8 +133,8 @@ int main() {
       const auto Aloc_ref = io::readCSVToEigenMatrix(
           path + "elasticity/IT_loc_ela_" + cell_id_str + ".txt");
       const double err2 = (Aloc_ref - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
-      assert(err2 < 1e-14);
+      EXPECT_NEAR(err1, 0.0, 1e-14);
+      EXPECT_NEAR(err2, 0.0, 1e-14);
     }
 
     {
@@ -154,8 +144,8 @@ int main() {
       const auto Mloc_ref = io::readCSVToEigenMatrix(
           path + "elasticity/S_loc_ela_" + cell_id_str + ".txt");
       const double err2 = (Mloc_ref - Mloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
-      assert(err2 < 1e-14);
+      EXPECT_NEAR(err1, 0.0, 1e-14);
+      EXPECT_NEAR(err2, 0.0, 1e-14);
     }
 
     /////////////////////////////////////////////////////////////////////////
@@ -171,9 +161,9 @@ int main() {
         Eigen::Map<const Eigen::MatrixXd> ITn_ref{
             ITn_ref_all.data() + ndof * ndof * ni, ndof, ndof};
         const double err1 = (ITn - ITnq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-14);
         const double err2 = (ITn - ITn_ref).cwiseAbs().maxCoeff();
-        assert(err2 < 1e-14);
+        EXPECT_NEAR(err1, 0.0, 1e-14);
+        EXPECT_NEAR(err2, 0.0, 1e-14);
       }
       {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
@@ -181,12 +171,12 @@ int main() {
         Eigen::Map<const Eigen::MatrixXd> Sn_ref{
             Sn_ref_all.data() + ndof * ndof * ni, ndof, ndof};
         const double err1 = (Sn - Snq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-14);
         const double err2 = (Sn - Sn_ref).cwiseAbs().maxCoeff();
-        assert(err2 < 1e-14);
+        EXPECT_NEAR(err1, 0.0, 1e-14);
+        EXPECT_NEAR(err2, 0.0, 1e-14);
       }
     }
   }
-
-  return 0;
 }
+
+}  // namespace vulpes

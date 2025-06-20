@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -97,8 +98,9 @@ TEST(AssembleTest, Test2D_DG_Local) {
   constexpr std::size_t Dim = 2;
   const int32_t order = 2;
   //
-  const std::string file = __FILE__;
-  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
   std::cout << "path" << path << std::endl;
   //
   const auto mesh =
@@ -240,8 +242,9 @@ TEST(AssembleTest, Test2D_DG_Global) {
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
   //
-  const std::string file = __FILE__;
-  const std::string path = file.substr(0, file.size() - 17) + "../../data/";
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
   std::cout << "path" << path << std::endl;
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");

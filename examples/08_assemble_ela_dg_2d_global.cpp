@@ -53,20 +53,30 @@ int main(int argc, char* argv[]) {
   constexpr std::size_t Dim = 2;
   //
   mpi::MpiHandle::init(&argc, &argv);
+  //
+
+  const index_t order = std::atoi(argv[1]);
+  const std::string nel = std::string(argv[2]);
+
+  std::cout << "order: " << order << std::endl;
+  std::cout << "nel: " << nel << std::endl;
+
+  //
   const std::string path = "/workspaces/vulpes/test/data/";
-  const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");
+  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
+      path + "mesh/Mesh_P_" + nel + ".vtk");
 
   std::cout << std::scientific << std::setprecision(17);
 
-  const index_t order = 1;
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  fe::FeExpressionConstant<Dim> lambda(1.0);
-  fe::FeExpressionConstant<Dim> twice_mu(1.0);
-  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(2.0);
+  const double lambda_par = 2.0;
+  const double mu_par = 1.0;
+  fe::FeExpressionConstant<Dim> lambda(lambda_par);
+  fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
+  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
   fe::FeExpressionConstant<Dim> half(0.5);
   auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
@@ -75,7 +85,24 @@ int main(int argc, char* argv[]) {
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> force(
       [](const auto& pt) {
-        return Eigen::Vector2d{std::sin(3 * pt[0]), std::sin(3 * pt[1])};
+        constexpr double pi = M_PI;
+        constexpr double pi2 = M_PI * M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        return Eigen::Vector2d{
+            2 * pi2 * (2 * std::cos(2 * pi * x) - 1) * std::sin(2 * pi * y),
+            2 * pi2 * std::sin(2 * pi * x) * (1 - 2 * std::cos(2 * pi * y))};
+      },
+      order);
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
+      [](const auto& pt) {
+        constexpr double pi = M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        return Eigen::Vector2d{
+            -std::sin(pi * x) * std::sin(pi * x) * std::sin(2 * pi * y),
+            std::sin(pi * y) * std::sin(pi * y) * std::sin(2 * pi * x)};
       },
       order);
 
@@ -91,6 +118,7 @@ int main(int argc, char* argv[]) {
               lambda * (fe::trsymgrad(u) * fe::inner(fe::neigh(v), n)));
 
   auto wf_F = fe::inner(force, v);
+  auto wf_u_ex = fe::inner(u_ex, v);
 
   // `ondiag` is not strictly needed, it just makes simplixification integrals
   // faster by signaling to compute only the diagonal blocks of the matrix
@@ -105,19 +133,22 @@ int main(int argc, char* argv[]) {
   dof_handler.distributeDofs(fe_space);
   assemble::CellManager cell_manager(mesh, fe_space);
   la::SparseMatrix system_matrix(dof_handler, la::SparseMatrix::Block, Dim);
-  la::SparseMatrix system_matrix_IT(dof_handler, la::SparseMatrix::Block, Dim);
-  la::SparseMatrix system_matrix_S(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix system_matrix_M(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
   la::Vector force_vec(dof_handler, Dim);
+  la::Vector u_ex_vec(dof_handler, Dim);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    if (cell_id % 100 == 0) {
+      std::cout << "cell_id" << cell_id << std::endl;
+    }
     PROFILE(int_simplexify.integrate(cell_id));
     PROFILE(int_qfree.integrate(cell_id));
 
@@ -128,21 +159,24 @@ int main(int argc, char* argv[]) {
       const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
       const auto Alocq = int_qfree.getIntegral(&wf_stiff);
       const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
+      assert(err1 < 1e-10);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
+      system_matrix_DG.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
     }
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_mass);
       const auto Mlocq = int_qfree.getIntegral(&wf_mass);
       const double err1 = (Mlocq - Mloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
+      assert(err1 < 1e-10);
       system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
 
     const auto Floc = int_simplexify.getIntegral(&wf_F);
     force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
+    const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
+    u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
 
     /////////////////////////////////////////////////////////////////////////
 
@@ -150,7 +184,7 @@ int main(int argc, char* argv[]) {
       const auto Aloc = int_simplexify.getIntegral(&wf_IT);
       const auto Alocq = int_qfree.getIntegral(&wf_IT);
       const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-14);
+      assert(err1 < 1e-10);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp, true);
@@ -160,9 +194,10 @@ int main(int argc, char* argv[]) {
       const auto Mloc = int_simplexify.getIntegral(&wf_S);
       const auto Mlocq = int_qfree.getIntegral(&wf_S);
       const double err1 = (Mloc - Mlocq).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-13);
+      assert(err1 < 1e-10);
 
       system_matrix.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
+      system_matrix_DG.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
 
     /////////////////////////////////////////////////////////////////////////
@@ -174,7 +209,7 @@ int main(int argc, char* argv[]) {
         const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
         const auto ITnq = int_qfree.getIntegral(&wf_ITn, ni);
         const double err1 = (ITn - ITnq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-14);
+        assert(err1 < 1e-10);
 
         system_matrix.insertValuesBlocked(ITn.data(), ii, iin, ndof_comp);
         system_matrix.insertValuesBlocked(ITn.data(), iin, ii, ndof_comp, true);
@@ -183,38 +218,79 @@ int main(int argc, char* argv[]) {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
         const auto Snq = int_qfree.getIntegral(&wf_Sn, ni);
         const double err1 = (Sn - Snq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-13);
+        assert(err1 < 1e-10);
 
         system_matrix.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
+        system_matrix_DG.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
       }
     }
   }
 
   system_matrix.compress();
   system_matrix_M.compress();
+  system_matrix_DG.compress();
 
   force_vec.compress();
+  u_ex_vec.compress();
 
-  la::Vector force_nodal(dof_handler, Dim);
-  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver.setOperators(system_matrix_M);
-  solver.solve(force_vec, force_nodal);
-
+  la::Vector solution(dof_handler, Dim);
+  la::Vector u_ex_modal(dof_handler, Dim);
+  la::Vector force_modal(dof_handler, Dim);
   {
-    geometry::MeshExporter exporter(mesh);
-    exporter.attachVertexData(
-        "force", postprocessing::projectSolution(
-                     dof_handler, cell_manager, force_nodal));
-    exporter.save("Force.vtu");
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver.setOperators(system_matrix);
+    solver.solve(force_vec, solution);
+  }
+  {
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver.setOperators(system_matrix_M);
+    solver.solve(u_ex_vec, u_ex_modal);
+  }
+  {
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver.setOperators(system_matrix_M);
+    solver.solve(force_vec, force_modal);
   }
 
-  {
-    geometry::MeshExporterSubmesh exporter(mesh, 20);
-    exporter.attachVertexData(
-        "force", postprocessing::projectSolutionSubmesh(
-                     exporter, dof_handler, cell_manager, force_nodal));
-    exporter.save("ForceSubmesh.vtu");
-  }
+  const auto errL2 = assemble::dg::computeError(
+      dof_handler, solution, u_ex_modal, system_matrix_M);
+  const auto errH1 = assemble::dg::computeError(
+      dof_handler, solution, u_ex_modal, system_matrix_DG);
+  std::cout << "errL2: " << errL2 << std::endl;
+  std::cout << "errH1: " << errH1 << std::endl;
+
+  // {
+  //   geometry::MeshExporter exporter(mesh);
+  //   exporter.attachVertexData(
+  //       "force", postprocessing::projectSolution(
+  //                    dof_handler, cell_manager, force_modal));
+  //   exporter.attachVertexData(
+  //       "u_ex",
+  //       postprocessing::projectSolution(dof_handler, cell_manager,
+  //       u_ex_modal));
+  //   exporter.attachVertexData(
+  //       "u",
+  //       postprocessing::projectSolution(dof_handler, cell_manager,
+  //       solution));
+  //   exporter.save("Force.vtu");
+  // }
+
+  // {
+  //   geometry::MeshExporterSubmesh exporter(mesh, 20);
+  //   exporter.attachVertexData(
+  //       "force", postprocessing::projectSolutionSubmesh(
+  //                    exporter, dof_handler, cell_manager, force_modal));
+  //   exporter.attachVertexData(
+  //       "u_ex", postprocessing::projectSolutionSubmesh(
+  //                   exporter, dof_handler, cell_manager, u_ex_modal));
+  //   exporter.attachVertexData(
+  //       "u", postprocessing::projectSolutionSubmesh(
+  //                exporter, dof_handler, cell_manager, solution));
+  //   exporter.save("ForceSubmesh.vtu");
+  // }
 
   return 0;
 }

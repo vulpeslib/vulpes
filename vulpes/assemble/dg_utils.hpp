@@ -92,13 +92,13 @@ double computeError(
     const la::Vector& u_exact,
     const la::SparseMatrix& matrix) {
   // Compute the residual: error_u = u_exact - u_h
-  la::Vector error_u(dof_handler);
+  la::Vector error_u(dof_handler, u_h.getBlockSize());
   error_u.add(-1.0, u_h);
   error_u.add(1.0, u_exact);
   error_u.compress();
 
   // Compute the error norm using the provided matrix
-  la::Vector temp(dof_handler);
+  la::Vector temp(dof_handler, u_h.getBlockSize());
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
   return std::sqrt(la::dot(error_u, temp));
 }
