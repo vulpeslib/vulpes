@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 
 #include "vulpes/timeintegration/thetamethodsolver.hpp"
 
@@ -39,22 +40,22 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
     const la::SparseMatrix& A,
     const la::SparseMatrix& Mprj,
     const la::Vector& u0,
-    const la::Vector& F)
+    const la::Vector& F_old,
+    const la::Vector& F_new)
     : m_dt(dt),
       m_theta(theta),
       m_T(T),
       m_time(t0),  // Initialize time with t0
       m_M(M),
       m_A(A),
-      // m_Mprj(Mprj),
       m_uh(u0),
       m_uold(u0),
-      m_Fold(F),
-      m_Fnew(F),
+      m_Fold(F_old),
+      m_Fnew(F_new),
       m_LHS(Mprj, true),
       m_RHS(Mprj, true),
       m_solver(),
-      m_rhs(F.getVectorSizes()) {
+      m_rhs(F_old.getVectorSizes()) {
   assembleStaticSystem();
 }
 
@@ -64,8 +65,6 @@ void ThetaMethodSolver<real_t>::assembleStaticSystem() {
   //       si puo` ri-utilizzare lo sparsity pattern della matrice
   //       e salvare qualcosina in termini di costo computazionale
 
-  // All matrices are assembled with the same dof_handler, so we can use
-  // SAME_NONZERO_PATTERN
   constexpr MatStructure pattern = DIFFERENT_NONZERO_PATTERN;
 
   m_LHS.addScaledMatrix(m_A, m_dt * m_theta, pattern);  // Add dt * theta * A
@@ -86,8 +85,6 @@ void ThetaMethodSolver<real_t>::step() {
 
   // Increment time by dt
   m_time += m_dt;
-
-  // computeForcingTerm(m_Fnew);  // Use the class member t
 
   m_RHS.vmult(m_uold, m_rhs);
   m_rhs.add(m_dt * m_theta, m_Fnew);
@@ -112,31 +109,6 @@ void ThetaMethodSolver<real_t>::setSolver(
   m_solver.setType(solver_type);
   m_solver.setPreconditioner(pc_type);
 }
-/*template <std::size_t Dim, typename real_t, typename index_t>
-void ThetaMethodSolver<Dim, real_t, index_t>::computeForcingTerm(
-    la::Vector& F) {
-  F.zero();
-
-  fe::FeExpressionFunctionWrapper<Dim> wrapper =
-      m_forcingfunction(m_time);  // Use the class member t
-
-  fe::TrialFunction u(m_fespace);
-  fe::TestFunction v(m_fespace);
-  auto wf_f = wrapper * v;
-
-  assemble::WeakFormIntegratorSimplexify integrator(
-      m_mesh, m_cellmanager, std::tuple(&wf_f), std::tuple());
-
-  for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-    integrator.integrate(cell_id);
-    const auto& rhs_loc = integrator.getRhsIntegrals();
-    const auto ii = m_dofhandler.getCellToDof()[cell_id].data();
-    const Eigen::Index ndof = m_fespace.getBasis().size();
-    F.insertValues(&rhs_loc(0, 0), ii, ndof);
-  }
-
-  F.compress();
-}*/
 
 template <typename real_t>
 const la::Vector& ThetaMethodSolver<real_t>::getSolution() const {
