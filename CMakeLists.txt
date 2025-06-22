@@ -174,10 +174,13 @@ target_include_directories(
          ${PETSC_INCLUDES}
          ${ParMETIS_INCLUDE_DIRS}
          ${Boost_INCLUDE_DIRS}
-         ${NLOHMANN_JSON_INCLUDE_DIRS})
+         ${NLOHMANN_JSON_INCLUDE_DIRS}
+         ${TORCH_INCLUDE_DIRS})
+
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
-                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
+                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES}
+                      ${TORCH_LIBRARIES}) 
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
