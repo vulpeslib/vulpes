@@ -32,7 +32,8 @@ struct MeshToTorchIndex<int64_t> {
 };
 
 template <typename MeshType, SAGEType SAGE_t>
-GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(const MeshType& mesh)
+GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
+    const MeshType& mesh, const std::string& models_dir)
     : m_mesh(mesh) {
   using MeshFloatType = MeshType::float_t;
   using MeshIndexType = MeshType::index_t;
@@ -41,9 +42,11 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(const MeshType& mesh)
   auto TorchMeshIndexType = MeshToTorchIndex<MeshIndexType>::type;
 
   MeshIndexType n_cells = mesh.numCells();
-  auto n_features = MeshType::outer_dim + 1;
+  constexpr index_t n_features = (SAGE_t == SAGEType::Heterogeneous)
+                                     ? MeshType::outer_dim + 2
+                                     : MeshType::outer_dim + 1;
 
-  std::vector<Cell2D<double>> cell_v;
+  std::vector<Cell2D<MeshFloatType, MeshIndexType>> cell_v;
   cell_v.reserve(n_cells);
   for (size_t i = 0; i < n_cells; i++) {
     cell_v.emplace_back(mesh, i, CellInitBarycenter);
@@ -56,21 +59,50 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(const MeshType& mesh)
   // First we stack all the centroids vectors and measures in separate tensors
   std::cout << "Constructing feature tensor" << std::endl;
 
-  Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> barycenter_mat(
-      MeshType::outer_dim, n_cells);
-  Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> measure_mat(1, n_cells);
   Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> feature_mat(
       n_features, n_cells);
 
-  for (size_t i = 0; i < n_cells; i++) {
-    barycenter_mat.col(i) = cell_v[i].barycenter();
-    measure_mat(0, i) = cell_v[i].measure();
+  if constexpr (SAGE_t == SAGEType::Heterogeneous) {
+    const auto& cells_tags = mesh.getMeshTags().tags[MeshType::self_dim];
+    std::cout << cells_tags.size() << std::endl;
+    assert(cells_tags.size() == 1);
+    auto it = cells_tags.begin();
+
+    std::string tag_name = it->first;
+    const auto& mat_prop_vec = it->second;
+
+    Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> barycenter_mat(
+        MeshType::outer_dim, n_cells);
+    Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> measure_mat(
+        1, n_cells);
+    Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> material_property_mat(
+        1, n_cells);
+
+    for (size_t i = 0; i < n_cells; i++) {
+      barycenter_mat.col(i) = cell_v[i].barycenter();
+      measure_mat(0, i) = cell_v[i].measure();
+      material_property_mat(0, i) = mat_prop_vec[i];
+    }
+
+    feature_mat.topRows(MeshType::outer_dim) = barycenter_mat;
+    feature_mat.row(n_features - 2) = measure_mat;
+    feature_mat.bottomRows(1) = material_property_mat;
+    feature_mat.transposeInPlace();
   }
+  if constexpr (SAGE_t == SAGEType::Base) {
+    Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> barycenter_mat(
+        MeshType::outer_dim, n_cells);
+    Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> measure_mat(
+        1, n_cells);
 
-  feature_mat.topRows(MeshType::outer_dim) = barycenter_mat;
-  feature_mat.bottomRows(1) = measure_mat;
-  feature_mat.transposeInPlace();
-
+    for (size_t i = 0; i < n_cells; i++) {
+      barycenter_mat.col(i) = cell_v[i].barycenter();
+      measure_mat(0, i) = cell_v[i].measure();
+    }
+    feature_mat.topRows(MeshType::outer_dim) = barycenter_mat;
+    feature_mat.bottomRows(1) = measure_mat;
+    feature_mat.transposeInPlace();
+  }
   m_feature_tensor =
       torch::from_blob(
           feature_mat.data(), {feature_mat.rows(), feature_mat.cols()},
@@ -80,7 +112,6 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(const MeshType& mesh)
   if (TorchMeshFloatType != torch::kFloat32) {
     m_feature_tensor = m_feature_tensor.to(torch::kFloat32);
   }
-
   m_n_nodes = m_feature_tensor.size(0);
 
   //------------------------------
@@ -126,15 +157,25 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(const MeshType& mesh)
   // Load the SAGE m_model
   //-----------------------
 
-  std::string models_directory =
-                  "/workspaces/vulpes/vulpes/geometry/gnn_models/",
-              model_file;
-  switch (SAGE_t) {
-    case SAGEType::Base:
-      model_file = models_directory + "SAGEbase2D.pt";
-      break;
-  }
+  std::string model_file;
 
+  if constexpr (MeshType::self_dim == 2) {
+    switch (SAGE_t) {
+      case SAGEType::Base:
+        model_file = models_dir + "SAGEbase2D.pt";
+      case SAGEType::Heterogeneous:
+        model_file = models_dir + "SAGEhetero2D.pt";
+        break;
+    }
+  } else if constexpr (MeshType::self_dim == 3) {
+    switch (SAGE_t) {
+      case SAGEType::Base:
+        model_file = models_dir + "SAGEbase3D.pt";
+      case SAGEType::Heterogeneous:
+        model_file = models_dir + "SAGEhetero3D.pt";
+        break;
+    }
+  }
   m_model = torch::jit::load(model_file);
 }
 
@@ -360,11 +401,11 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
     // They have the same disposition in memory
 
     barycenter_tens.contiguous();
-
-    KMeansNaive<float_t, dim> kmeans(
-        Eigen::Map<const Eigen::Matrix<float_t, dim, Eigen::Dynamic>>(
-            barycenter_tens.data_ptr<float_t>(), dim, barycenter_tens.size(1)),
-        2, 10e3);
+    // PROBLEMI: Queste linee restituiscono tutti punti identici
+    KMeansNaive<float, dim> kmeans(
+        Eigen::Map<const Eigen::Matrix<float, dim, Eigen::Dynamic>>(
+            barycenter_tens.data_ptr<float>(), dim, barycenter_tens.size(0)),
+        2, 10e6);
 
     kmeans.fit();
     auto labels = kmeans.getLabels();
@@ -381,7 +422,6 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
   return {class_0_indices, class_1_indices};
 };
 
-
 template <typename MeshType, SAGEType SAGE_t>
 torch::Tensor GNNAgglomeration<MeshType, SAGE_t>::bisectGraph(
     const GNNGraph& m_graph) {
@@ -391,5 +431,8 @@ torch::Tensor GNNAgglomeration<MeshType, SAGE_t>::bisectGraph(
 };
 
 template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>;
+template class GNNAgglomeration<
+    Mesh2D<double, int32_t>,
+    SAGEType::Heterogeneous>;
 }  // namespace geometry
 }  // namespace vulpes

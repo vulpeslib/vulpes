@@ -19,7 +19,8 @@ int main(int argc, char* argv[]) {
   Mesh2D<double, int32_t> mesh = polymesher::mesh(dist, 100, fixed_points);
 
   // Creation of the GNNagglomerate object
-  GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base> gnn_agg(mesh);
+  std::string models_dir =  "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+  GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base> gnn_agg(mesh, models_dir);
 
   auto agg_mesh = gnn_agg.bisectNRef(2);
 

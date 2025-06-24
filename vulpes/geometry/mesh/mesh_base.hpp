@@ -138,6 +138,9 @@ class MeshBase {
   VtxToCellMap& getVtxToCellMap() { return m_vtx_to_cell; }
   const VtxToCellMap& getVtxToCellMap() const { return m_vtx_to_cell; }
 
+  MeshTag<self_dim>& getMeshTags() { return m_mesh_tags; }
+  const MeshTag<self_dim>& getMeshTags() const { return m_mesh_tags; }
+
   IndexType numCells() const {
     assert(m_cell_to_facet.size() == m_dual_graph.size());
     assert(m_cell_to_facet.size() == m_cell_to_vtx.size());

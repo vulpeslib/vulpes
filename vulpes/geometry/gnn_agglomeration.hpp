@@ -1,4 +1,3 @@
-
 #ifndef VULPES_GEOMETRY_GNN_AGGLOMERATION_HPP_
 #define VULPES_GEOMETRY_GNN_AGGLOMERATION_HPP_
 
@@ -31,7 +30,7 @@
 namespace vulpes {
 namespace geometry {
 
-enum class SAGEType { Base = 0, Enanched };
+enum class SAGEType { Base = 0, Heterogeneous};
 
 template <typename MeshType, SAGEType SAGE_t>
 class GNNAgglomeration {
@@ -45,7 +44,7 @@ class GNNAgglomeration {
   
   constexpr static index_t dim = MeshType::outer_dim;
 
-  GNNAgglomeration(const MeshType& mesh);
+  GNNAgglomeration(const MeshType& mesh, const std::string& models_dir);
 
   MeshType bisectNRef(
     const index_t n_ref, std::vector<IndVec> subset = {});
@@ -66,6 +65,7 @@ class GNNAgglomeration {
 };
 
 extern template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>;
+extern template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Heterogeneous>;
 
 }  // namespace geometry
 }  // namespace vulpes
