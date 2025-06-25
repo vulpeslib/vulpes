@@ -5,42 +5,10 @@
 namespace vulpes {
 namespace geometry {
 
-template <typename MeshFloatType>
-struct MeshToTorchFloat;
-
-template <>
-struct MeshToTorchFloat<float> {
-  static constexpr torch::ScalarType type = torch::kFloat32;
-};
-
-template <>
-struct MeshToTorchFloat<double> {
-  static constexpr torch::ScalarType type = torch::kFloat64;
-};
-
-template <typename MeshIndexType>
-struct MeshToTorchIndex;
-
-template <>
-struct MeshToTorchIndex<int32_t> {
-  static constexpr torch::ScalarType type = torch::kInt32;
-};
-
-template <>
-struct MeshToTorchIndex<int64_t> {
-  static constexpr torch::ScalarType type = torch::kInt64;
-};
-
 template <typename MeshType, SAGEType SAGE_t>
 GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
     const MeshType& mesh, const std::string& models_dir)
     : m_mesh(mesh) {
-  using MeshFloatType = MeshType::float_t;
-  using MeshIndexType = MeshType::index_t;
-
-  auto TorchMeshFloatType = MeshToTorchFloat<MeshFloatType>::type;
-  auto TorchMeshIndexType = MeshToTorchIndex<MeshIndexType>::type;
-
   MeshIndexType n_cells = mesh.numCells();
   constexpr index_t n_features = (SAGE_t == SAGEType::Heterogeneous)
                                      ? MeshType::outer_dim + 2
@@ -55,16 +23,13 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
   //---------------------------------
   // Construct the feature tensor
   //---------------------------------
-
   // First we stack all the centroids vectors and measures in separate tensors
-  std::cout << "Constructing feature tensor" << std::endl;
 
   Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> feature_mat(
       n_features, n_cells);
 
   if constexpr (SAGE_t == SAGEType::Heterogeneous) {
     const auto& cells_tags = mesh.getMeshTags().tags[MeshType::self_dim];
-    std::cout << cells_tags.size() << std::endl;
     assert(cells_tags.size() == 1);
     auto it = cells_tags.begin();
 
@@ -163,6 +128,7 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
     switch (SAGE_t) {
       case SAGEType::Base:
         model_file = models_dir + "SAGEbase2D.pt";
+        break;
       case SAGEType::Heterogeneous:
         model_file = models_dir + "SAGEhetero2D.pt";
         break;
@@ -171,6 +137,7 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
     switch (SAGE_t) {
       case SAGEType::Base:
         model_file = models_dir + "SAGEbase3D.pt";
+        break;
       case SAGEType::Heterogeneous:
         model_file = models_dir + "SAGEhetero3D.pt";
         break;
@@ -206,7 +173,6 @@ MeshType GNNAgglomeration<MeshType, SAGE_t>::bisectNRef(
   //---------------------------
   // Agglomeration step
   //------------------------------
-
   // If one or more subsets is specified the bisection process is applied only
   // on those elements The remaining one from the mess will be left unchanged
   // The final label vector will be agglomerated labels + unchaged labels
@@ -277,13 +243,6 @@ MeshType GNNAgglomeration<MeshType, SAGE_t>::bisectNRef(
 
   vtk_unstructured_grid->GetCellData()->AddArray(cluster_labels);
   vtk_unstructured_grid->GetCellData()->SetScalars(cluster_labels);
-
-  // Print some information about the vtk mesh
-  auto cellData = vtk_unstructured_grid->GetCellData();
-  // std::cout << "CellData arrays in the mesh:" << std::endl;
-  for (int i = 0; i < cellData->GetNumberOfArrays(); ++i) {
-    // std::cout << " - " << cellData->GetArrayName(i) << std::endl;
-  }
 
   // Save mesh in .vtu file
   vtkNew<vtkXMLUnstructuredGridWriter> writer;
@@ -387,24 +346,37 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
 
   // Check if the agglomeration failed -> fallback on kmeans
   if (class_0_indices.size() == 0 || class_1_indices.size() == 0) {
-    std::cout << "KMeans" << std::endl;
+
     class_0_indices.clear();
     class_1_indices.clear();
 
-    torch::Tensor indices =
+    torch::Tensor idx_cols =
         torch::arange(0, dim, torch::TensorOptions().dtype(torch::kInt64));
-    auto barycenter_tens =
-        m_feature_tensor.index({torch::indexing::Slice(), indices});
+    torch::Tensor idx_rows =
+        torch::from_blob(
+            subset.data(), {static_cast<long>(subset.size())},
+            TorchMeshIndexType)
+            .clone();
 
-    // KMeans expects a Dim * N_Sample with col major layout
-    // We have N_sample * dim tensor with row major layout
-    // They have the same disposition in memory
+    idx_rows = idx_rows.to(torch::kInt64);
 
-    barycenter_tens.contiguous();
-    // PROBLEMI: Queste linee restituiscono tutti punti identici
+    auto selected_rows =
+        m_feature_tensor.index({idx_rows, at::indexing::Slice()}).clone();
+    auto barycenters =
+        selected_rows.index({at::indexing::Slice(), idx_cols}).clone();
+
+    barycenters = barycenters.contiguous();
+    /*
+          barycenters is a row major N_sample * dim tensor 
+          KMeans expects a column major matrix  dim * N_samples matrix
+    
+          They have the same memory layout. I dont know if its a reliable thing.
+    
+    */
     KMeansNaive<float, dim> kmeans(
         Eigen::Map<const Eigen::Matrix<float, dim, Eigen::Dynamic>>(
-            barycenter_tens.data_ptr<float>(), dim, barycenter_tens.size(0)),
+            barycenters.template data_ptr<float>(), barycenters.size(1),
+            barycenters.size(0)),
         2, 10e6);
 
     kmeans.fit();
@@ -418,7 +390,6 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
       }
     };
   };
-
   return {class_0_indices, class_1_indices};
 };
 

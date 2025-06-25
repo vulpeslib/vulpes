@@ -8,6 +8,9 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 
+namespace vulpes{
+namespace geometry {
+
 class GNNGraph {
  public:
   // SAGEconv models assume the following datatypes
@@ -66,11 +69,6 @@ class GNNGraph {
         0, next_sub_edge, torch::TensorOptions().dtype(torch::kInt64));
     sub_edge_index = sub_edge_index.index({"...", inds});
 
-    IndVec new_to_old;
-    for (int i = 0; i < subset.size(); i++) {
-      new_to_old.push_back(subset[i]);
-    }
-
     return {sub_tensor, sub_edge_index};
   }
 
@@ -79,20 +77,11 @@ class GNNGraph {
   }
 
   std::vector<IndVec> connectedComponents(const IndVec& subset) {
-    // std::cout << "Before subgraph" << std::endl;
+
     auto sub_graph = getSubGraph(subset);
-    // std::cout << "After subgraph" << std::endl;
-
-    auto [x, e] = sub_graph.getData();
-
-    // std::cout << "x\n" << x << std::endl;
-    // std::cout << "ed\n" << e << std::endl;
-
-    // std::cout << "A1" << std::endl;
     auto new_ind_comps = sub_graph.connectedComponents();
+    
     index_t curr_comp = 0;
-
-    // std::cout << "A2" << std::endl;
     std::vector<IndVec> old_ind_comps(new_ind_comps.size());
 
     for (auto& vec : new_ind_comps) {
@@ -101,6 +90,7 @@ class GNNGraph {
       }
       curr_comp++;
     }
+
     return old_ind_comps;
   }
 
@@ -144,9 +134,9 @@ class GNNGraph {
   };
 
   void buildDual() {
-
     m_dual_map = IndMap();  // We need an erase() method;
     m_dual_map.resize(m_n_nodes);
+
     for (int j = 0; j < m_edge_index.size(1); j++) {
       m_dual_map.getRow(m_edge_index.index({0, j}).item<index_t>())
           .push_back(m_edge_index.index({1, j}).item<index_t>());
@@ -160,5 +150,8 @@ class GNNGraph {
   index_t m_n_features;
   torch::Tensor m_edge_index;
 };
+
+}
+}
 
 #endif  // VULPES_GEOMETRY_GNN_GRAPH_HPP_

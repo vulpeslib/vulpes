@@ -4,9 +4,9 @@
 #include <torch/script.h>
 #include <torch/torch.h>
 
+#include <set>
 #include <string>
 #include <vector>
-#include <set>
 
 #include <Eigen/Dense>
 
@@ -24,30 +24,57 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/gnn_graph.hpp"
-#include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/kmeans.hpp"
+#include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
 namespace geometry {
 
-enum class SAGEType { Base = 0, Heterogeneous};
+enum class SAGEType { Base = 0, Heterogeneous };
+template <typename MeshFloatType>
+struct MeshToTorchFloat;
 
+template <>
+struct MeshToTorchFloat<float> {
+  static constexpr torch::ScalarType type = torch::kFloat32;
+};
+
+template <>
+struct MeshToTorchFloat<double> {
+  static constexpr torch::ScalarType type = torch::kFloat64;
+};
+
+template <typename MeshIndexType>
+struct MeshToTorchIndex;
+
+template <>
+struct MeshToTorchIndex<int32_t> {
+  static constexpr torch::ScalarType type = torch::kInt32;
+};
+
+template <>
+struct MeshToTorchIndex<int64_t> {
+  static constexpr torch::ScalarType type = torch::kInt64;
+};
 template <typename MeshType, SAGEType SAGE_t>
 class GNNAgglomeration {
  public:
- 
-
   using Module = torch::jit::script::Module;
   using float_t = MeshType::float_t;
   using index_t = MeshType::index_t;
   using IndVec = std::vector<index_t>;
-  
+
+  using MeshFloatType = typename MeshType::float_t;
+  using MeshIndexType = typename MeshType::index_t;
+
+  static constexpr torch::ScalarType TorchMeshFloatType = MeshToTorchFloat<MeshFloatType>::type;
+  static constexpr torch::ScalarType TorchMeshIndexType = MeshToTorchIndex<MeshIndexType>::type;
+
   constexpr static index_t dim = MeshType::outer_dim;
 
   GNNAgglomeration(const MeshType& mesh, const std::string& models_dir);
 
-  MeshType bisectNRef(
-    const index_t n_ref, std::vector<IndVec> subset = {});
+  MeshType bisectNRef(const index_t n_ref, std::vector<IndVec> subset = {});
   // MeshType bisectMultFact(const double mult_fact);
 
  private:
@@ -56,8 +83,8 @@ class GNNAgglomeration {
   torch::Tensor bisectGraph(const GNNGraph& graph);
 
  private:
-    index_t m_n_nodes;
-  const MeshType& m_mesh; 
+  index_t m_n_nodes;
+  const MeshType& m_mesh;
   GNNGraph m_graph;
   torch::Tensor m_feature_tensor;
   torch::Tensor m_edge_index;
@@ -65,7 +92,9 @@ class GNNAgglomeration {
 };
 
 extern template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>;
-extern template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Heterogeneous>;
+extern template class GNNAgglomeration<
+    Mesh2D<double, int32_t>,
+    SAGEType::Heterogeneous>;
 
 }  // namespace geometry
 }  // namespace vulpes
