@@ -16,7 +16,7 @@ int main(int argc, char* argv[]) {
   std::vector<Point<double, 2>> fixed_points = {
       {-1.0, 0.0}, {1.0, 0.0}, {1., 2.}, {-1., 2.}};
 
-  Mesh2D<double, int32_t> mesh = polymesher::mesh(dist, 100, fixed_points);
+  Mesh2D<double, int32_t> mesh = polymesher::mesh(dist, 50, fixed_points);
 
   // Creation of the GNNagglomerate object
   std::string models_dir =  "/workspaces/vulpes/vulpes/geometry/gnn_models/";

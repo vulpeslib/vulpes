@@ -432,19 +432,19 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
   this->m_n_iter = 0;
 };
 
-template class KMeansNaive<float, 1>;
-template class KMeansNaive<float, 2>;
-template class KMeansNaive<float, 3>;
-template class KMeansNaive<double, 1>;
+//template class KMeansNaive<float, 1>;
+//template class KMeansNaive<float, 2>;
+//template class KMeansNaive<float, 3>;
+//template class KMeansNaive<double, 1>;
 template class KMeansNaive<double, 2>;
-template class KMeansNaive<double, 3>;
+//template class KMeansNaive<double, 3>;
 
-template class ParallelKMeansElkan<float, 1>;
-template class ParallelKMeansElkan<float, 2>;
-template class ParallelKMeansElkan<float, 3>;
-template class ParallelKMeansElkan<double, 1>;
+//template class ParallelKMeansElkan<float, 1>;
+//template class ParallelKMeansElkan<float, 2>;
+//template class ParallelKMeansElkan<float, 3>;
+//template class ParallelKMeansElkan<double, 1>;
 template class ParallelKMeansElkan<double, 2>;
-template class ParallelKMeansElkan<double, 3>;
+//template class ParallelKMeansElkan<double, 3>;
 
 }  // namespace geometry
 }  // namespace vulpes
