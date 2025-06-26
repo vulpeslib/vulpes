@@ -115,7 +115,7 @@ class Cell2D {
   void computeInscribedDiameter();
   void computeFaceKb();
 
-  void computeMeasure();
+  void computeMeasure(bool compute_baricent);
   void computeFrontierMeasure();
 
   const auto& vtxs() const { return m_vtxs; }
@@ -176,6 +176,7 @@ class Cell3D {
   void computeFrontierMeasure(bool compute_barycenter);
   void computeNormals();
 
+  void computeInscribedDiameter();
   void computeFaceDiameter();
   void computeFaceKb();
 

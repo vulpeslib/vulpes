@@ -7,7 +7,7 @@
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
-int main(int argc, char* argv[]) {
+int main() {
   using namespace vulpes::geometry;
   // Mesh generation
   auto dist_rect = dist2d::RectangleDistance<double>({-1.0, 0}, {1.0, 2.0});

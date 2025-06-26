@@ -92,14 +92,14 @@ template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::computeInscribedDiameter() {
   // We assume the barycenter is the center of the inscribed circonference
 
-  auto nvtxs = m_vtx.size();
+  auto nvtxs = m_vtxs.size();
   FloatType min_radius = std::numeric_limits<FloatType>::max();
 
   for (IndexType i = 0; i < nfaces(); i++) {
     auto AB = m_vtxs.col((i + 1) % nvtxs) - m_vtxs.col(i);
     auto AP = m_barycenter - m_vtxs.col(i);
 
-    auto dist = ((AB.cross(AP)).norm()) / (AB.norm());
+    auto dist = std::abs(AB.cross(AP)) / (AB.norm());
     min_radius = std::min(min_radius, dist);
   }
   m_inscribed_diameter = min_radius;
@@ -160,7 +160,7 @@ void Cell2D<FloatType, IndexType>::computeFrontierMeasure() {
   FloatType partial_sum = 0.0;
   auto nvtxs = m_vtxs.cols();
   for (IndexType i = 0; i < nvtxs; i++) {
-    partial_sum += (m_vtxs.col(i) - m_vtx.col((i + 1) % nvtxs)).norm();
+    partial_sum += (m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs)).norm();
   }
   m_frontier_measure = partial_sum;
 }
@@ -244,8 +244,11 @@ void Cell3D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitDiameter) {
     computeCellDiameter();
   }
-  if (cell_init_options & (CellInitMeasure | CellInitBarycenter | CellInitInscribedDiameter)) {
-    computeMeasure((cell_init_options & CellInitBarycenter) || (cell_init_options | CellInitInscribedDiameter));
+  if (cell_init_options &
+      (CellInitMeasure | CellInitBarycenter | CellInitInscribedDiameter)) {
+    computeMeasure(
+        (cell_init_options & CellInitBarycenter) ||
+        (cell_init_options | CellInitInscribedDiameter));
   }
   if (cell_init_options & CellInitFaceDiameter) {
     computeFaceDiameter();
@@ -273,11 +276,7 @@ void Cell3D<FloatType, IndexType>::computeCellDiameter() {
 }
 
 template <typename FloatType, typename IndexType>
-void Cell3D<FloatType, IndexType>::computeInscribedDiameter() {
-  
-
-
-}
+void Cell3D<FloatType, IndexType>::computeInscribedDiameter() {}
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {

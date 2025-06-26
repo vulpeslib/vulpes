@@ -433,7 +433,7 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
 };
 
 //template class KMeansNaive<float, 1>;
-//template class KMeansNaive<float, 2>;
+template class KMeansNaive<float, 2>;
 //template class KMeansNaive<float, 3>;
 //template class KMeansNaive<double, 1>;
 template class KMeansNaive<double, 2>;

@@ -137,7 +137,9 @@ class GNNGraph {
     m_dual_map = IndMap();  // We need an erase() method;
     m_dual_map.resize(m_n_nodes);
 
-    for (int j = 0; j < m_edge_index.size(1); j++) {
+    int64_t n_edges = m_edge_index.size(1);
+
+    for (int64_t j = 0; j < n_edges; j++) {
       m_dual_map.getRow(m_edge_index.index({0, j}).item<index_t>())
           .push_back(m_edge_index.index({1, j}).item<index_t>());
     }

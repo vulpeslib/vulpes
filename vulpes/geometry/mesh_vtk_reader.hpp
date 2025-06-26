@@ -41,7 +41,7 @@ MeshType VTKReader(const std::string& filename) {
     size_t n_points = points->GetNumberOfPoints();
     size_t n_components = MeshType::self_dim;
 
-    int data_type = points->GetData()->GetDataType();
+    //int data_type = points->GetData()->GetDataType();
 
     std::vector<typename MeshType::SelfPoint> vertexes;
     typename MeshType::SelfPoint self_point;
@@ -68,7 +68,7 @@ MeshType VTKReader(const std::string& filename) {
 
     typename MeshType::CellToVtxMapUncompressed cell_to_vtx;
 
-    size_t n_cells = cells->GetNumberOfCells();
+    //size_t n_cells = cells->GetNumberOfCells();
 
     vtkIdType index = 0;
 
@@ -104,7 +104,7 @@ MeshType VTKReader(const std::string& filename) {
       auto cur_array_ptr = cells_data->GetArray(i);
       auto n_elems = cur_array_ptr->GetNumberOfTuples();
 
-      for (size_t j = 0; j < n_elems; j++) {
+      for (int64_t j = 0; j < n_elems; j++) {
         auto ptr = cur_array_ptr->GetTuple(j);
         mesh_tag.tags[cells_tags_idx][tag_name].push_back(
             static_cast<size_t>(

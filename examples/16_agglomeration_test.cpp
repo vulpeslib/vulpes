@@ -18,7 +18,7 @@
 
 using namespace vulpes::geometry;
 
-int main(int argc, char* argv[]) {
+int main() {
   // Creation of a fine mesh
   // Mesh generation
 

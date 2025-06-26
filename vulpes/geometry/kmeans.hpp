@@ -177,7 +177,7 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
 };
 
 //extern template class KMeansNaive<float, 1>;
-//extern template class KMeansNaive<float, 2>;
+extern template class KMeansNaive<float, 2>;
 //extern template class KMeansNaive<float, 3>;
 //extern template class KMeansNaive<double, 1>;
 extern template class KMeansNaive<double, 2>;
