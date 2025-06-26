@@ -25,7 +25,7 @@ class MeshMetrics {
   using index_t = typename MeshType::index_t;
 
   using MetricsVec = std::vector<float_t>;
-  using CellType = std::conditional<MeshType::self_dim == 2, Cell2D, Cell3D>;
+  using CellType = std::conditional_t<MeshType::self_dim == 2, Cell2D<float_t, index_t>, Cell3D<float_t, index_t>>;
 
   static constexpr index_t dim = MeshType::self_dim;
 
@@ -50,8 +50,8 @@ class MeshMetrics {
 //extern template class MeshMetrics<Mesh2D<float, int32_t>>;
 //extern template class MeshMetrics<Mesh2D<float, int64_t>>;
 
-//extern template class MeshMetrics<Mesh2D<double, int32_t>>;
-extern template class MeshMetrics<Mesh2D<double, int64_t>>;
+extern template class MeshMetrics<Mesh2D<double, int32_t>>;
+//extern template class MeshMetrics<Mesh2D<double, int64_t>>;
 
 //extern template class MeshMetrics<Mesh3D<float, int32_t>>;
 //extern template class MeshMetrics<Mesh3D<float, int64_t>>;

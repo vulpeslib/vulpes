@@ -75,6 +75,9 @@ void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitFrontierMeasure) {
     computeFrontierMeasure();
   }
+  if(cell_init_options & CellInitInscribedDiameter){
+    computeInscribedDiameter();
+  }
 }
 
 template <typename FloatType, typename IndexType>
@@ -92,7 +95,7 @@ template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::computeInscribedDiameter() {
   // We assume the barycenter is the center of the inscribed circonference
 
-  auto nvtxs = m_vtxs.size();
+  auto nvtxs = m_vtxs.cols();
   FloatType min_radius = std::numeric_limits<FloatType>::max();
 
   for (IndexType i = 0; i < nfaces(); i++) {
@@ -102,7 +105,7 @@ void Cell2D<FloatType, IndexType>::computeInscribedDiameter() {
     auto dist = std::abs(AB.cross(AP)) / (AB.norm());
     min_radius = std::min(min_radius, dist);
   }
-  m_inscribed_diameter = min_radius;
+  m_inscribed_diameter = 2*min_radius;
 }
 
 template <typename FloatType, typename IndexType>
@@ -229,7 +232,7 @@ void Cell3D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitBBox) {
     computeBbox();
   }
-  if (cell_init_options & CellInitNormals) {
+  if (cell_init_options & (CellInitNormals | CellInitInscribedDiameter)) {
     computeNormals();
   }
   if (cell_init_options & CellInitLocalMaps) {
@@ -276,7 +279,25 @@ void Cell3D<FloatType, IndexType>::computeCellDiameter() {
 }
 
 template <typename FloatType, typename IndexType>
-void Cell3D<FloatType, IndexType>::computeInscribedDiameter() {}
+void Cell3D<FloatType, IndexType>::computeInscribedDiameter() {
+  // We assume the barycenter is the center of the inscribed circle
+  // That's an approximation!
+  // ATTENTION: This method works if the cell is convex
+
+  FloatType min_radius = std::numeric_limits<FloatType>::max();
+
+  for (IndexType fid = 0; fid < nfaces(); fid++) {
+    // We need to compute the barycenter-face distance for each face
+    // The facet defines a plane a*x+b*y+c*z+d=0
+    const Point<FloatType, 3> abc = m_normals.col(fid).normalized();
+    const FloatType d = -abc.dot(m_vtxs.col(m_faces[fid][0]));
+
+    const FloatType distance = std::abs(abc.dot(m_barycenter) + d);
+
+    min_radius = std::min(min_radius, distance);
+  }
+  m_inscribed_diameter = 2*min_radius;
+}
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {

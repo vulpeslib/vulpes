@@ -6,8 +6,7 @@ namespace geometry {
 template <typename MeshType>
 typename MeshMetrics<MeshType>::MetricsVec
 MeshMetrics<MeshType>::getCircleRatios() const {
-  constexpr CellInitOptions options =
-      CellInitDiameter || CellInitInscribedDiameter;
+  constexpr auto options = CellInitDiameter | CellInitInscribedDiameter;
   MetricsVec circle_ratios;
 
   for (index_t i = 0; i < m_n_cells; i++) {
@@ -18,10 +17,12 @@ MeshMetrics<MeshType>::getCircleRatios() const {
     float_t circum_circle_diam = cell.diameter();
 
     // Get the inscribed circonference diameter
-    float inscribed_circle_diam = cell.inscribed_diameter();
-
+    float_t inscribed_circle_diam = cell.inscribedDiameter();
+    std::cout << "diam: " << circum_circle_diam << "\n inscr"
+              << inscribed_circle_diam << "\n ratio "
+              << inscribed_circle_diam / circum_circle_diam << std::endl;
     // Push back the ratio
-    circle_raties.push_back(inscribed_circle_diam / circum_circle_diam)
+    circle_ratios.push_back(inscribed_circle_diam / circum_circle_diam);
   }
   return circle_ratios;
 };
@@ -30,13 +31,12 @@ template <typename MeshType>
 typename MeshMetrics<MeshType>::MetricsVec
 MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
   MetricsVec areas_to_perim_ratios;
-  constexpr CellInitOptions options =
-      CellInitMeasure || CellInitFrontierMeasure;
+  constexpr auto options = CellInitMeasure | CellInitFrontierMeasure;
 
   for (index_t i = 0; i < m_n_cells; i++) {
     CellType cell(m_mesh, i, options);
 
-    float_t frontier_measure = cell.frontier_measure();
+    float_t frontier_measure = cell.frontierMeasure();
     float_t measure = cell.measure();
 
     if constexpr (dim == 2) {
@@ -65,7 +65,7 @@ MeshMetrics<MeshType>::getUniformityFactors() const {
   }
 
   float_t max_diameter =
-      std::max(uniformity_ratios.begin(), uniformity_ratios.end());
+      *(std::max_element(uniformity_ratios.begin(), uniformity_ratios.end()));
 
   std::transform(
       uniformity_ratios.begin(), uniformity_ratios.end(),
@@ -92,7 +92,7 @@ MeshMetrics<MeshType>::getVolumeDifferences() const {
   std::transform(
       volumes.begin(), volumes.end(), volumes.begin(),
       [volume_hat](float_t elem) {
-        return 1 / (1 + std::abs(elem - volume_hat) / volume_hat);
+        return 1 / (1 + (std::abs(elem - volume_hat) / volume_hat));
       });
 
   return volumes;
@@ -101,14 +101,14 @@ MeshMetrics<MeshType>::getVolumeDifferences() const {
 template <typename MeshType>
 std::vector<typename MeshMetrics<MeshType>::MetricsVec>
 MeshMetrics<MeshType>::getMetrics() const {
-    std::vector<MetricsVec> all_metrics;
+  std::vector<MetricsVec> all_metrics;
 
-    all_metrics.push_back(getCircleRatios);
-    all_metrics.push_back(getAreaToPerimeterRatios);
-    all_metrics.push_back(getUniformityFactors);
-    all_metrics.push_back(getVolumeDifferences);
+  all_metrics.push_back(getCircleRatios());
+  all_metrics.push_back(getAreaToPerimeterRatios());
+  all_metrics.push_back(getUniformityFactors());
+  all_metrics.push_back(getVolumeDifferences());
 
-    return all_metrics;
+  return all_metrics;
 }
 
 // MeshType -> Mesh2D, Mesh3D
@@ -118,8 +118,8 @@ MeshMetrics<MeshType>::getMetrics() const {
 // template class MeshMetrics<Mesh2D<float, int32_t>>;
 // template class MeshMetrics<Mesh2D<float, int64_t>>;
 
-// template class MeshMetrics<Mesh2D<double, int32_t>>;
-template class MeshMetrics<Mesh2D<double, int64_t>>;
+template class MeshMetrics<Mesh2D<double, int32_t>>;
+// template class MeshMetrics<Mesh2D<double, int64_t>>;
 
 // template class MeshMetrics<Mesh3D<float, int32_t>>;
 // template class MeshMetrics<Mesh3D<float, int64_t>>;

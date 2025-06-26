@@ -138,7 +138,7 @@ class Cell2D {
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_normals;
   Eigen::Matrix<FloatType, 2, 2> m_bbox;
   FloatType m_diameter = 0.0;
-  FloatType m_inscribed_diameter = 0.0;
+  FloatType m_inscribed_diameter;
   FloatType m_measure = 0.0;
   FloatType m_frontier_measure = 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
@@ -250,6 +250,7 @@ class Cell3D {
   datastructure::CrsMap<IndexType, IndexType> m_face_to_edge;
 
   FloatType m_diameter = 0.0;
+  FloatType m_inscribed_diameter = 0.0;
   FloatType m_measure = 0.0;
   FloatType m_frontier_measure= 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
