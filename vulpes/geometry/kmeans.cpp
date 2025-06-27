@@ -437,7 +437,7 @@ template class KMeansNaive<float, 2>;
 //template class KMeansNaive<float, 3>;
 //template class KMeansNaive<double, 1>;
 template class KMeansNaive<double, 2>;
-//template class KMeansNaive<double, 3>;
+template class KMeansNaive<double, 3>;
 
 //template class ParallelKMeansElkan<float, 1>;
 //template class ParallelKMeansElkan<float, 2>;
