@@ -50,81 +50,96 @@ int main(int argc, char* argv[]) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  constexpr std::size_t Dim = 2;
+  constexpr std::size_t Dim = 3;
   //
   mpi::MpiHandle::init(&argc, &argv);
   //
 
   const index_t order = std::atoi(argv[1]);
-  const std::string nel = std::string(argv[2]);
 
   std::cout << "order: " << order << std::endl;
-  std::cout << "nel: " << nel << std::endl;
 
   //
   const std::string path = "/workspaces/vulpes/test/data/";
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      path + "mesh/Mesh_P_" + nel + ".vtk");
+  const auto mesh =
+      geometry::mesh3d::readVTU<real_t, index_t>(path + "mesh_tet_48.vtu");
 
-  std::cout << std::scientific << std::setprecision(17);
+  std::cout << std::scientific << std::setprecision(4);
 
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  const double lambda_par = 2.0;
+  const double lambda_par = 1.0;
   const double mu_par = 1.0;
   fe::FeExpressionConstant<Dim> lambda(lambda_par);
   fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
   fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(
+      order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> force(
-      [](const auto& pt) {
+      [&](const auto& p) {
         constexpr double pi = M_PI;
-        constexpr double pi2 = M_PI * M_PI;
-        const auto x = pt[0];
-        const auto y = pt[1];
-        return Eigen::Vector2d{
-            2 * pi2 * (2 * std::cos(2 * pi * x) - 1) * std::sin(2 * pi * y),
-            2 * pi2 * std::sin(2 * pi * x) * (1 - 2 * std::cos(2 * pi * y))};
+        return Eigen::Vector3d{
+            3 * pi * pi * cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[1]) * sin(pi * p[0]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[2]) * sin(pi * p[0]) * sin(pi * p[1]) *
+                (lambda_par + 2 * mu_par)};
+      },
+      7);
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
+      [](const auto& p) {
+        constexpr double pi = M_PI;
+        return Eigen::Vector3d{
+            cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
       },
       order);
 
-  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
-      [](const auto& pt) {
-        constexpr double pi = M_PI;
-        const auto x = pt[0];
-        const auto y = pt[1];
-        return Eigen::Vector2d{
-            -std::sin(pi * x) * std::sin(pi * x) * std::sin(2 * pi * y),
-            std::sin(pi * y) * std::sin(pi * y) * std::sin(2 * pi * x)};
-      },
-      order);
+  auto n = fe::normal(fe_space);
+
+  const auto S = [&](auto&& w, auto&& t) {
+    return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
+  };
+  const auto IT = [&](auto&& w, auto&& t) {
+    return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
+           lambda * (fe::trsymgrad(w) * fe::inner(t, n));
+  };
 
   auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
                   lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
 
-  auto n = fe::normal(fe_space);
-  auto wf_IT = bc * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(v, n)) +
-                     lambda * (fe::trsymgrad(u) * fe::inner(v, n)));
-  auto wf_S = gamma * (lambda_plus_twice_mu * fe::inner(u, v));
-  auto wf_ITn =
-      half * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(fe::neigh(v), n)) +
-              lambda * (fe::trsymgrad(u) * fe::inner(fe::neigh(v), n)));
+  auto wf_IT = bc * IT(u, v);
+  auto wf_S = S(u, v);
+  auto wf_Sn = -S(u, fe::neigh(v));
+  auto wf_ITn = half * IT(u, fe::neigh(v));
 
   auto wf_F = fe::inner(force, v);
+  // auto wf_F_bnd_pt1 = IT(v, u_ex);
+  auto wf_F_bnd_pt2 = gamma * fe::inner(u_ex, v);
+  // auto wf_F_dir_pt1 =
+  //     fe::skip<Dim>(wf_F_bnd_pt1, [](const auto& fe_values, const auto&) {
+  //       return !fe_values.hasFaceNeigh();
+  //     });
+  auto wf_F_dir_pt2 =
+      fe::skip<Dim>(wf_F_bnd_pt2, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
   auto wf_u_ex = fe::inner(u_ex, v);
 
   // `ondiag` is not strictly needed, it just makes simplixification integrals
   // faster by signaling to compute only the diagonal blocks of the matrix
   // It has no effect if you employ qfree integration
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
-  auto wf_Sn = -(gamma * (lambda_plus_twice_mu * fe::inner(u, fe::neigh(v))));
 
   const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
   const Eigen::Index ndof_comp = fe_space.getBasis().size();
@@ -146,9 +161,7 @@ int main(int argc, char* argv[]) {
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    if (cell_id % 100 == 0) {
-      std::cout << "cell_id" << cell_id << std::endl;
-    }
+    std::cout << "cell_id" << cell_id << std::endl;
     PROFILE(int_simplexify.integrate(cell_id));
     PROFILE(int_qfree.integrate(cell_id));
 
@@ -230,8 +243,14 @@ int main(int argc, char* argv[]) {
   system_matrix_M.compress();
   system_matrix_DG.compress();
 
+  system_matrix.saveAsMatlab("export_stiff_matrix_C.m", "stiff_matrix_C");
+  system_matrix_M.saveAsMatlab("export_mass_matrix_C.m", "mass_matrix_C");
+  system_matrix_DG.saveAsMatlab("export_dg_matrix_C.m", "dg_matrix_C");
+
   force_vec.compress();
   u_ex_vec.compress();
+
+  force_vec.saveAsMatlab("export_rhs_C.m", "rhs_C");
 
   la::Vector solution(dof_handler, Dim);
   la::Vector u_ex_modal(dof_handler, Dim);
@@ -275,21 +294,7 @@ int main(int argc, char* argv[]) {
   //       "u",
   //       postprocessing::projectSolution(dof_handler, cell_manager,
   //       solution));
-  //   exporter.save("Force.vtu");
-  // }
-
-  // {
-  //   geometry::MeshExporterSubmesh exporter(mesh, 20);
-  //   exporter.attachVertexData(
-  //       "force", postprocessing::projectSolutionSubmesh(
-  //                    exporter, dof_handler, cell_manager, force_modal));
-  //   exporter.attachVertexData(
-  //       "u_ex", postprocessing::projectSolutionSubmesh(
-  //                   exporter, dof_handler, cell_manager, u_ex_modal));
-  //   exporter.attachVertexData(
-  //       "u", postprocessing::projectSolutionSubmesh(
-  //                exporter, dof_handler, cell_manager, solution));
-  //   exporter.save("ForceSubmesh.vtu");
+  //   exporter.save("Ela"+nel+".vtu");
   // }
 
   return 0;

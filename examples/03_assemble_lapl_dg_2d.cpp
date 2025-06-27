@@ -203,15 +203,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   IAn.compress();
   SAn.compress();
 
-  const auto n_dofs_str = std::to_string(dof_handler.ndofs());
-  A.saveAsMatlab("A_cpp_" + n_dofs_str + ".m", "A_cpp");
-  Mprj.saveAsMatlab("M_cpp_" + n_dofs_str + ".m", "M_cpp");
-  IA.saveAsMatlab("I_cpp_" + n_dofs_str + ".m", "I_cpp");
-  SA.saveAsMatlab("S_cpp_" + n_dofs_str + ".m", "S_cpp");
-  IAn.saveAsMatlab("In_cpp_" + n_dofs_str + ".m", "In_cpp");
-  SAn.saveAsMatlab("Sn_cpp_" + n_dofs_str + ".m", "Sn_cpp");
-  rhs.saveAsMatlab("b_cpp_" + n_dofs_str + ".m", "b_cpp");
-
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
