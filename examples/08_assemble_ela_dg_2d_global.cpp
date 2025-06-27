@@ -103,7 +103,7 @@ int main(int argc, char* argv[]) {
             sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
             sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
       },
-      order);
+      7);
 
   auto n = fe::normal(fe_space);
 
@@ -124,14 +124,9 @@ int main(int argc, char* argv[]) {
   auto wf_ITn = half * IT(u, fe::neigh(v));
 
   auto wf_F = fe::inner(force, v);
-  // auto wf_F_bnd_pt1 = IT(v, u_ex);
-  auto wf_F_bnd_pt2 = gamma * fe::inner(u_ex, v);
-  // auto wf_F_dir_pt1 =
-  //     fe::skip<Dim>(wf_F_bnd_pt1, [](const auto& fe_values, const auto&) {
-  //       return !fe_values.hasFaceNeigh();
-  //     });
-  auto wf_F_dir_pt2 =
-      fe::skip<Dim>(wf_F_bnd_pt2, [](const auto& fe_values, const auto&) {
+  auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
+  auto wf_F_dir =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
   auto wf_u_ex = fe::inner(u_ex, v);
@@ -155,7 +150,7 @@ int main(int argc, char* argv[]) {
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
-      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
+      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
@@ -187,7 +182,9 @@ int main(int argc, char* argv[]) {
     }
 
     const auto Floc = int_simplexify.getIntegral(&wf_F);
+    const auto Floc_bnd = int_simplexify.getIntegral(&wf_F_dir);
     force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
+    force_vec.insertValuesBlocked(Floc_bnd.data(), ii, ndof_comp);
     const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
     u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
 
@@ -296,6 +293,8 @@ int main(int argc, char* argv[]) {
   //       solution));
   //   exporter.save("Ela"+nel+".vtu");
   // }
+
+  Profiler::print();
 
   return 0;
 }
