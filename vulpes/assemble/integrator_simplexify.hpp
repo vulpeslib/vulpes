@@ -128,6 +128,12 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           PROFILE(integrateSurfaceSubcell());
         }
       }
+
+      if constexpr (FeType::needBasisScaling()) {
+        const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
+        const double scaling = std::sqrt(mapping->jacobianDet({}));
+        this->m_face_rhs *= scaling;
+      }
     }
   }
 
@@ -340,6 +346,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           });
     }
     if constexpr (s_n_face_expr_linear) {
+      constexpr auto UNDEF = static_cast<std::size_t>(-1);
       vutils::for_each_idxed(
           non_bilinear_fe_expression,
           [this, n_q_nodes_subsimplex, n_dof_loc](
@@ -350,20 +357,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                     this->m_fe_values, this->m_cell_manager.getCells())) {
               return;
             }
-            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-              const double dx = this->m_fe_values.weights()[q];
-              for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                this->m_face_rhs(j, expr_id) +=
-                    expr->evaluate(this->m_fe_values, -1, j, q) * dx;
-              }
-            }
-          });
-    }
 
-    if constexpr (FeType::needBasisScaling()) {
-      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
-      const double scaling = std::sqrt(mapping->jacobianDet({}));
-      this->m_face_rhs *= scaling;
+            [&]<std::size_t... d>(std::index_sequence<d...>) {
+              (
+                  [&]() {
+                    for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                      const double dx = this->m_fe_values.weights()[q];
+                      for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                        this->m_face_rhs(j * s_n_blocks + d, expr_id) +=
+                            expr->template evaluate<UNDEF, d>(
+                                this->m_fe_values, -1, j, q) *
+                            dx;
+                      }
+                    }
+                  }(),
+                  ...);
+            }(std::make_index_sequence<s_n_blocks>{});
+          });
     }
   }
 
