@@ -30,49 +30,62 @@
 namespace vulpes {
 namespace fe {
 
+namespace internal {
+// Helper struct for when FeSpaceType is not void
+template <typename T, typename = void>
+struct PolynomialTypeHelper {
+  using type = std::decay_t<decltype(T{0}.getBasis()[0])>;
+};
+
+// Specialization for when FeSpaceType is void
+template <typename T>
+struct PolynomialTypeHelper<T, std::enable_if_t<std::is_same_v<T, void>>> {
+  using type = void;
+};
+}  // namespace internal
+
 // While I would like to avoid macros as much as possible this is a lot of
 // boilerplate to copy and paste on each binary expression.
 // Inheritance is out of the possibilities because it is needed to inherit
 // directly from the base class to solve at compile time the `decltype(auto)`
 // with the CRTP
-#define FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)                                 \
- public:                                                                       \
-  static constexpr bool is_leaf = false;                                       \
-  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;    \
-  static_assert(                                                               \
-      std::is_same_v<typename E1::FeSpaceType, void> ||                        \
-      std::is_same_v<typename E2::FeSpaceType, void> ||                        \
-      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);     \
-  using FeSpaceType = std::conditional_t<                                      \
-      std::is_same_v<typename E1::FeSpaceType, void>,                          \
-      typename E2::FeSpaceType, typename E1::FeSpaceType>;                     \
-  static_assert(!std::is_same_v<FeSpaceType, void>);                           \
-  constexpr const auto& feSpace() const {                                      \
-    if constexpr (std::is_same_v<FeSpaceType, void>) {                         \
-      /* this is always false, see static assert */                            \
-      return nullptr;                                                          \
-    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {     \
-      return m_v.feSpace();                                                    \
-    } else {                                                                   \
-      return m_u.feSpace();                                                    \
-    }                                                                          \
-  }                                                                            \
-  using PolynomialType = std::decay_t<decltype(FeSpaceType{0}.getBasis()[0])>; \
-  static constexpr std::size_t k_index_begin =                                 \
-      std::min(E1::k_index_begin, E2::k_index_begin);                          \
-  static constexpr std::size_t k_index_end =                                   \
-      std::max(E1::k_index_end, E2::k_index_end);                              \
-  constexpr UpdateFlagsType computeUpdateFlags() const {                       \
-    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();                \
-  }                                                                            \
-  constexpr bool precompute(                                                   \
-      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {     \
-    return m_u.precompute(fe_values, cells) &&                                 \
-           m_v.precompute(fe_values, cells);                                   \
-  }                                                                            \
-                                                                               \
- protected:                                                                    \
-  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;           \
+#define FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)                              \
+ public:                                                                    \
+  static constexpr bool is_leaf = false;                                    \
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear; \
+  static_assert(                                                            \
+      std::is_same_v<typename E1::FeSpaceType, void> ||                     \
+      std::is_same_v<typename E2::FeSpaceType, void> ||                     \
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);  \
+  using FeSpaceType = std::conditional_t<                                   \
+      std::is_same_v<typename E1::FeSpaceType, void>,                       \
+      typename E2::FeSpaceType, typename E1::FeSpaceType>;                  \
+  constexpr const auto& feSpace() const {                                   \
+    if constexpr (std::is_same_v<FeSpaceType, void>) {                      \
+      /* this is always false, see static assert */                         \
+      return nullptr;                                                       \
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {  \
+      return m_v.feSpace();                                                 \
+    } else {                                                                \
+      return m_u.feSpace();                                                 \
+    }                                                                       \
+  }                                                                         \
+  using PolynomialType = internal::PolynomialTypeHelper<FeSpaceType>::type; \
+  static constexpr std::size_t k_index_begin =                              \
+      std::min(E1::k_index_begin, E2::k_index_begin);                       \
+  static constexpr std::size_t k_index_end =                                \
+      std::max(E1::k_index_end, E2::k_index_end);                           \
+  constexpr UpdateFlagsType computeUpdateFlags() const {                    \
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();             \
+  }                                                                         \
+  constexpr bool precompute(                                                \
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {  \
+    return m_u.precompute(fe_values, cells) &&                              \
+           m_v.precompute(fe_values, cells);                                \
+  }                                                                         \
+                                                                            \
+ protected:                                                                 \
+  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;        \
   typename std::conditional_t<E2::is_leaf, const E2&, const E2> m_v;
 
 //////////////////////////////////////////////////////////////////////////////
