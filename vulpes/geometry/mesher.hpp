@@ -120,7 +120,7 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
     const std::vector<Point<double, 2>>& points,
     const DistanceExpression<double, Dim, D>& distanceFunction) {
   // the square of the euclidean distance
-  constexpr double same_vertex_distance_tol = 1e-30;
+  constexpr double same_vertex_distance_tol = 1e-18;
 
   datastructure::CrsMapUncompressed<int32_t> vertices_idxs;
   std::vector<Point<double, 2>> vertices;
