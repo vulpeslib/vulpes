@@ -1,31 +1,29 @@
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
-from io import StringIO
+import matplotlib.pyplot as plt
 
+# Load the CSV file
+df = pd.read_csv("comparison.csv")  
 
-filename = "C:\\Users\\anast\Desktop\\vulpes_repos\\vulpes\\metrics_data\\metrics.csv"
+# Convert to long format for seaborn
+df_melted = pd.melt(
+    df,
+    id_vars="Model",
+    var_name="Metric",
+    value_name="Value"
+)
 
-# Read the CSV data
-data = pd.read_csv(filename)
-
-# Melt the DataFrame for Seaborn
-data_long = data.melt(var_name="Metric", value_name="Value")
-
-# Create violin plot
+# Create the boxplot
 plt.figure(figsize=(10, 6))
-sns.violinplot(x="Metric", y="Value", data=data_long, inner="quartile")
-plt.title("Violin Plots of Cell Metrics")
-plt.xticks(rotation=15)
-plt.grid(True)
-plt.tight_layout()
-plt.show()
+sns.boxplot(data=df_melted, x="Metric", y="Value", hue="Model")
 
-# Create box plot
-plt.figure(figsize=(10, 6))
-sns.boxplot(x="Metric", y="Value", data=data_long)
-plt.title("Box Plots of Cell Metrics")
-plt.xticks(rotation=15)
-plt.grid(True)
+# Optional enhancements
+plt.title("Distribution of Metrics per Model")
+plt.ylim(0, 1.05)
 plt.tight_layout()
+plt.legend(title="Model")
+plt.grid(True, linestyle='--', alpha=0.3)
+
+# Display the plot
 plt.show()
+# Or save it: plt.savefig("metric_boxplot.png", dpi=300)

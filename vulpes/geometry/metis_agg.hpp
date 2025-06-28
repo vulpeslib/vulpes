@@ -33,16 +33,21 @@
 namespace vulpes {
 namespace geometry {
 
-template <typename IndexType>
-std::vector<::idx_t> agglomerateWithParmetis(
-    datastructure::CrsMap<IndexType, IndexType>& dual, idx_t nparts) {
+template <typename MeshType>
+std::pair<MeshType, std::vector<typename MeshType::index_t>>
+agglomerateWithParmetis(const MeshType& mesh, typename MeshType::index_t nparts) {
+  using index_t = typename MeshType::index_t;
+  using float_t = typename MeshType::float_t;
   const auto rank = mpi::rank();
   const auto size = mpi::size();
+
+  auto dual = mesh.getDualMap();
+
   // how many vertices on each proc
-  std::vector<::idx_t> vtxdist(size + 1);
+  std::vector<index_t> vtxdist(size + 1);
   // crs map in Metis format
-  std::vector<::idx_t> xadj;
-  std::vector<::idx_t> adjncy;
+  std::vector<index_t> xadj;
+  std::vector<index_t> adjncy;
 
   if (rank == 0) {
     // how many vertices on each proc
@@ -80,12 +85,12 @@ std::vector<::idx_t> agglomerateWithParmetis(
   mpi::bcast(vtxdist, 0);
 
   // ParMETIS parameters
-  idx_t ncon = 1;
-  idx_t wgtflag = 0;
-  idx_t numflag = 0;
+  index_t ncon = 1;
+  index_t wgtflag = 0;
+  index_t numflag = 0;
   real_t ubvec = 1.05;
-  const idx_t random_seed = 0;
-  idx_t options[3] = {1, 0, random_seed};
+  const index_t random_seed = 0;
+  index_t options[3] = {1, 0, random_seed};
   assert(ncon == 1);
   std::vector<real_t> tpwgts(ncon * nparts);
   for (int i = 0; i < nparts; ++i) {
@@ -93,17 +98,75 @@ std::vector<::idx_t> agglomerateWithParmetis(
   }
 
   // result buffer
-  std::vector<idx_t> part(vtxdist[rank + 1] - vtxdist[rank]);
+  std::vector<index_t> part(vtxdist[rank + 1] - vtxdist[rank]);
 
   std::cout << "Partition the graph;" << std::endl;
   // Partition the graph
   auto comm = MPI_COMM_WORLD;
-  idx_t edgecut;
+  index_t edgecut;
   ParMETIS_V3_PartKway(
       vtxdist.data(), xadj.data(), adjncy.data(), nullptr, nullptr, &wgtflag,
       &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
       part.data(), &comm);
-  return part;
+
+  // Make connected-> if there are unconnected set of nodes in a partition
+  // assign them a new partition
+
+  // We first create new_to_old datastructure
+  std::vector<std::vector<index_t>> new_to_old(nparts);
+  for (index_t i = 0; i < part.size(); i++) {
+    new_to_old[part[i]].push_back(i);
+  }
+
+  std::vector<std::vector<index_t>> connected_comps;
+  std::queue<index_t> node_queue;
+  std::vector<index_t> current_comp;
+  std::vector<bool> visited(part.size(), false);
+
+  for (index_t new_cid = 0; new_cid < nparts; new_cid++) {
+    std::vector<index_t> old_cids(
+        new_to_old[new_cid].begin(), new_to_old[new_cid].end());
+
+    std::sort(old_cids.begin(), old_cids.end());
+
+    for (auto cur_cid : old_cids) {
+      if (!visited[cur_cid]) {
+        visited[cur_cid] = true;
+        node_queue.push(cur_cid);
+        current_comp.push_back(cur_cid);
+
+        while (!node_queue.empty()) {
+          auto node = node_queue.front();
+          node_queue.pop();
+
+          for (index_t j = 0; j < dual[node].size(); j++) {
+            auto next_node = dual[node][j];
+            auto it =
+                std::lower_bound(old_cids.begin(), old_cids.end(), next_node);
+            if (!visited[next_node] &&
+                (it != old_cids.end() && (*it == next_node))) {
+              node_queue.push(next_node);
+              visited[next_node] = true;
+              current_comp.push_back(next_node);
+            }
+          }
+        }
+        connected_comps.push_back(current_comp);
+        current_comp.clear();
+      }
+    }
+  }
+
+  // for all new groups
+  std::vector<index_t> final_labels(part.size());
+
+  for (index_t i = 0; i < connected_comps.size(); i++) {
+    for (index_t j = 0; j < connected_comps[i].size(); j++) {
+      final_labels[connected_comps[i][j]] = i;
+    }
+  }
+
+  return {mesh.agglomerate(final_labels), final_labels};
 }
 
 }  // namespace geometry

@@ -26,12 +26,14 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <queue>
 #include <random>
 #include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
 
+#include "vulpes/geometry/cell.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 
 namespace vulpes {
@@ -111,10 +113,10 @@ class KMeansNaive : public KMeansBase<T, Dim> {
       T tol = 10e-5,
       std::size_t seed = 0)
       : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
-        this->m_n_samples = x.cols();
-        this->m_centroids.resize(Dim, k);
-        this->m_labels.resize(this->m_n_samples);
-      };
+    this->m_n_samples = x.cols();
+    this->m_centroids.resize(Dim, k);
+    this->m_labels.resize(this->m_n_samples);
+  };
 
   void fit() override;
 
@@ -152,7 +154,6 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   void iterate_chunck();
 
  private:
-
   //----------------------------------------------------------
   // NOTE: TODO: we already have `m_centroids` in the base class
   //       are these really needed?
@@ -176,19 +177,140 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   std::vector<int32_t> m_label_send_count;
 };
 
-//extern template class KMeansNaive<float, 1>;
+enum class AlgType : u_int32_t { Base, Parallel };
+
+template <typename MeshType, AlgType AlgT = AlgType::Base>
+std::pair<MeshType, std::vector<typename MeshType::index_t>> agglomerateWithKMeans(
+    const MeshType& mesh,
+    size_t k,
+    size_t max_iter = 10e6,
+    typename MeshType::float_t tol = 10e-6,
+    size_t seed = 0) {
+  // Extraction of the barycenter matrix
+
+  using float_t = typename MeshType::float_t;
+  using index_t = typename MeshType::index_t;
+
+  constexpr static index_t dim = MeshType::self_dim;
+
+  using CellType = Cell<
+      MeshType::self_dim, typename MeshType::float_t,
+      typename MeshType::index_t>;
+
+  std::vector<CellType> cell_v;
+  size_t n_cells = mesh.numCells();
+
+  for (size_t i = 0; i < n_cells; i++) {
+    cell_v.emplace_back(mesh, i, CellInitBarycenter);
+  }
+
+  Eigen::Matrix<float_t, dim, Eigen::Dynamic> centroid_mat(dim, n_cells);
+  for (size_t i = 0; i < n_cells; i++) {
+    centroid_mat.col(i) = cell_v[i].barycenter();
+  }
+
+  // Creation of kmeans obj and computation of the labels
+
+  std::vector<size_t> labels;
+
+  if constexpr (AlgT == AlgType::Parallel) {
+    ParallelKMeansElkan<float_t, dim> kmeans(
+        centroid_mat, k, max_iter, tol, seed);
+    kmeans.fit();
+    labels = kmeans.getGlobalLabels();
+  }
+  if constexpr (AlgT == AlgType::Base) {
+    KMeansNaive<float_t, dim> kmeans_naive(
+        Eigen::Map<const Eigen::Matrix<float_t, dim, Eigen::Dynamic>>(
+            centroid_mat.data(), centroid_mat.rows(), centroid_mat.cols()),
+        k, max_iter, tol, seed);
+    kmeans_naive.fit();
+    labels = kmeans_naive.getLabels();
+  }
+
+  // Conversion of label to adequate type
+
+  std::vector<index_t> labels_t(labels.size());
+
+  std::transform(
+      labels.begin(), labels.end(), labels_t.begin(),
+      [](size_t elem) { return static_cast<index_t>(elem); });
+
+  // Make connected-> if there are unconnected set of nodes in a partition
+  // assign them a new partition
+
+  // We first create new_to_old datastructure
+  std::vector<std::vector<index_t>> new_to_old(k);
+  for (index_t i = 0; i < labels_t.size(); i++) {
+    new_to_old[labels_t[i]].push_back(i);
+  }
+
+  auto dual_map = mesh.getDualMap();
+  std::vector<std::vector<index_t>> connected_comps;
+  std::queue<index_t> node_queue;
+  std::vector<index_t> current_comp;
+  std::vector<bool> visited(labels_t.size(), false);
+  index_t comp_idx = 0;
+
+  for (index_t new_cid = 0; new_cid < k; new_cid++) {
+    std::vector<index_t> old_cids(
+        new_to_old[new_cid].begin(), new_to_old[new_cid].end());
+
+    std::sort(old_cids.begin(), old_cids.end());
+
+    for (auto cur_cid : old_cids) {
+      if (!visited[cur_cid]) {
+        visited[cur_cid] = true;
+        node_queue.push(cur_cid);
+        current_comp.push_back(cur_cid);
+
+        while (!node_queue.empty()) {
+          auto node = node_queue.front();
+          node_queue.pop();
+
+          for (index_t j = 0; j < dual_map[node].size(); j++) {
+            auto next_node = dual_map[node][j];
+            auto it =
+                std::lower_bound(old_cids.begin(), old_cids.end(), next_node);
+            if (!visited[next_node] &&
+                (it != old_cids.end() && (*it == next_node))) {
+              node_queue.push(next_node);
+              visited[next_node] = true;
+              current_comp.push_back(next_node);
+            }
+          }
+        }
+        connected_comps.push_back(current_comp);
+        current_comp.clear();
+      }
+    }
+  }
+
+  // for all new groups
+  std::vector<index_t> final_labels(labels_t.size());
+
+  for (index_t i = 0; i < connected_comps.size(); i++) {
+    for (index_t j = 0; j < connected_comps[i].size(); j++) {
+      final_labels[connected_comps[i][j]]=i;
+    }
+  }
+
+  return {mesh.agglomerate(final_labels), final_labels};
+}
+
+// extern template class KMeansNaive<float, 1>;
 extern template class KMeansNaive<float, 2>;
-//extern template class KMeansNaive<float, 3>;
-//extern template class KMeansNaive<double, 1>;
+// extern template class KMeansNaive<float, 3>;
+// extern template class KMeansNaive<double, 1>;
 extern template class KMeansNaive<double, 2>;
 extern template class KMeansNaive<double, 3>;
 
-//extern template class ParallelKMeansElkan<float, 1>;
-//extern template class ParallelKMeansElkan<float, 2>;
-//extern template class ParallelKMeansElkan<float, 3>;
-//extern template class ParallelKMeansElkan<double, 1>;
+// extern template class ParallelKMeansElkan<float, 1>;
+// extern template class ParallelKMeansElkan<float, 2>;
+// extern template class ParallelKMeansElkan<float, 3>;
+// extern template class ParallelKMeansElkan<double, 1>;
 extern template class ParallelKMeansElkan<double, 2>;
-//extern template class ParallelKMeansElkan<double, 3>;
+// extern template class ParallelKMeansElkan<double, 3>;
 
 }  // namespace geometry
 }  // namespace vulpes

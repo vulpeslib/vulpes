@@ -10,10 +10,10 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesh_metrics.hpp>
+#include <vulpes/geometry/mesh_vtk_reader.hpp>
 #include <vulpes/geometry/mesher.hpp>
 #include <vulpes/geometry/metis_agg.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
-#include <vulpes/geometry/mesh_vtk_reader.hpp>
 
 int main(int argc, char* argv[]) {
   /*
@@ -33,16 +33,25 @@ int main(int argc, char* argv[]) {
 
   */
 
+  //-----------------
+  // Options
+  //-------------
+
+  constexpr int32_t n_initial_cells = 2048;
+  constexpr int32_t n_target_agg_cell = 1024;
+
+  using namespace vulpes::geometry;
+
   //-------------------------------
   // Mesh creation
   //----------------------------
 
-  using namespace vulpes::geometry;
   vulpes::mpi::MpiHandle::init(&argc, &argv);
   auto dist = dist2d::RectangleDistance<double>({-1.0, 0}, {1.0, 2.0});
   std::vector<Point<double, 2>> fixed_points = {
       {-1.0, 0.0}, {1.0, 0.0}, {1., 2.}, {-1., 2.}};
-  Mesh2D<double, int32_t> mesh = polymesher::mesh(dist, 128, fixed_points);
+  Mesh2D<double, int32_t> mesh =
+      polymesher::mesh(dist, n_initial_cells, fixed_points);
 
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
 
@@ -50,34 +59,13 @@ int main(int argc, char* argv[]) {
   // KMeans
   //-----------------------------
 
-  size_t n_cells = mesh.numCells();
-  std::vector<Cell2D<double>> cell_v;
-
-  for (size_t i = 0; i < n_cells; i++) {
-    cell_v.emplace_back(mesh, i, CellInitBarycenter);
-  }
-
-  Eigen::Matrix<double, 2, Eigen::Dynamic> centroid_mat(2, n_cells);
-  for (size_t i = 0; i < n_cells; i++) {
-    centroid_mat.col(i) = cell_v[i].barycenter();
-  }
-
-  ParallelKMeansElkan<double, 2> kmeans(centroid_mat, 32, 10e6, 10e-6, 0);
-
-  kmeans.fit();
-  auto kmeans_labels = kmeans.getGlobalLabels();
-
-  std::vector<int32_t> labels_32i(kmeans_labels.size());
-  std::transform(
-      kmeans_labels.begin(), kmeans_labels.end(), labels_32i.begin(),
-      [](size_t elem) { return static_cast<int32_t>(elem); });
-
-  auto kmeans_mesh = mesh.agglomerate(labels_32i);
-  meshes["KMeans"] = kmeans_mesh;
-
-    
-
-  VTKExportLabelledMesh<Mesh2D<double, int32_t>, int32_t>(mesh, labels_32i, "kmeans.vtu");
+  auto [k_mesh, k_labels] = agglomerateWithKMeans(mesh, n_target_agg_cell);
+  VTKExportLabelledMesh<Mesh2D<double, int32_t>, int32_t>(
+      mesh, k_labels, "kmeans_comp.vtu");
+  MeshExporter k_exp(k_mesh);
+  k_exp.save("kmeans_agg.vtu");
+  
+  meshes["KMeans"] = k_mesh;
 
   //------------------
   // SAGEConv
@@ -88,18 +76,21 @@ int main(int argc, char* argv[]) {
       mesh, models_dir);
   auto gnn_mesh = gnn_agg.bisectNRef(5);
 
+  MeshExporter g_exp(gnn_mesh);
+  g_exp.save("gnn_agg.vtu");
   meshes["GNNAgglomeration"] = gnn_mesh;
 
   //-----------------
   // Metis
   //---------------------
 
-  auto csr_map = mesh.getDualMap();
-  auto parmetis_labels = agglomerateWithParmetis<int32_t>(csr_map, 32);
-  VTKExportLabelledMesh<Mesh2D<double, int32_t>, int32_t>(mesh, parmetis_labels, "parmetis.vtu");
-  auto parmetis_mesh = mesh.agglomerate(parmetis_labels);
+  auto [p_mesh, p_labels] = agglomerateWithParmetis(mesh, n_target_agg_cell);
+  VTKExportLabelledMesh<Mesh2D<double, int32_t>, int32_t>(
+      mesh, p_labels, "parmetis_comp.vtu");
 
-  meshes["Parmetis"] = parmetis_mesh;
+  MeshExporter p_exp(p_mesh);
+  p_exp.save("part_agg.vtu");
+  meshes["Parmetis"] = p_mesh;
 
   //------------------
   // Save result to a csv
