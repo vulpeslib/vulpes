@@ -31,7 +31,7 @@ template <typename MeshType>
 typename MeshMetrics<MeshType>::MetricsVec
 MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
   MetricsVec areas_to_perim_ratios;
-  constexpr auto options = CellInitMeasure | CellInitFrontierMeasure;
+  constexpr auto options = CellInitMeasure;
 
   for (index_t i = 0; i < m_n_cells; i++) {
     CellType cell(m_mesh, i, options);

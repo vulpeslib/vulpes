@@ -35,7 +35,8 @@ namespace geometry {
 
 template <typename MeshType>
 std::pair<MeshType, std::vector<typename MeshType::index_t>>
-agglomerateWithParmetis(const MeshType& mesh, typename MeshType::index_t nparts) {
+agglomerateWithParmetis(
+    const MeshType& mesh, typename MeshType::index_t nparts) {
   using index_t = typename MeshType::index_t;
   using float_t = typename MeshType::float_t;
   const auto rank = mpi::rank();
@@ -112,6 +113,12 @@ agglomerateWithParmetis(const MeshType& mesh, typename MeshType::index_t nparts)
   // Make connected-> if there are unconnected set of nodes in a partition
   // assign them a new partition
 
+  // NOTE: TODO: the idea is good but I think this is the wrong place
+  // where to put this code. In particular, it could be very general and
+  // should be put in the agglomeration method to automatically create new
+  // partitions. As of now, it is a duplicate with the very similar code in
+  // k-means. Please, put one unique implementation in the mesh_base.hpp
+
   // We first create new_to_old datastructure
   std::vector<std::vector<index_t>> new_to_old(nparts);
   for (index_t i = 0; i < part.size(); i++) {
@@ -119,6 +126,7 @@ agglomerateWithParmetis(const MeshType& mesh, typename MeshType::index_t nparts)
   }
 
   std::vector<std::vector<index_t>> connected_comps;
+  // NOTE: TODO: use an std::vector, the queue order is not needed
   std::queue<index_t> node_queue;
   std::vector<index_t> current_comp;
   std::vector<bool> visited(part.size(), false);

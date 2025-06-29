@@ -116,7 +116,7 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
     m_edge_index = m_edge_index.to(torch::kInt64);
   }
 
-  m_graph = GNNGraph(m_feature_tensor, m_edge_index);
+  m_graph = GNNGraph(m_feature_tensor, mesh.getDualMap());
 
   //-----------------------
   // Load the SAGE m_model
@@ -292,7 +292,8 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectNRefRecursive(
       int64_subset[i] = static_cast<int64_t>(subset[i]);
     }
 
-    auto int64_conect_comps = m_graph.connectedComponents(int64_subset);
+    auto int64_conect_comps =
+        m_graph.getSubGraph(int64_subset).connectedComponents();
 
     std::vector<IndVec> mesh_index_type_connected_comps;
     mesh_index_type_connected_comps.reserve(int64_conect_comps.size());
@@ -308,7 +309,7 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectNRefRecursive(
     return mesh_index_type_connected_comps;
 
   } else {
-    return m_graph.connectedComponents(subset);
+    return m_graph.getSubGraph(subset).connectedComponents();
   }
 };
 
@@ -346,7 +347,6 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
 
   // Check if the agglomeration failed -> fallback on kmeans
   if (class_0_indices.size() == 0 || class_1_indices.size() == 0) {
-
     class_0_indices.clear();
     class_1_indices.clear();
 
@@ -367,11 +367,11 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
 
     barycenters = barycenters.contiguous();
     /*
-          barycenters is a row major N_sample * dim tensor 
+          barycenters is a row major N_sample * dim tensor
           KMeans expects a column major matrix  dim * N_samples matrix
-    
+
           They have the same memory layout. I dont know if its a reliable thing.
-    
+
     */
     KMeansNaive<float, dim> kmeans(
         Eigen::Map<const Eigen::Matrix<float, dim, Eigen::Dynamic>>(
@@ -395,8 +395,9 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
 
 template <typename MeshType, SAGEType SAGE_t>
 torch::Tensor GNNAgglomeration<MeshType, SAGE_t>::bisectGraph(
-    const GNNGraph& m_graph) {
-  const auto& [X, edge_ind] = m_graph.getData();
+    const GNNGraph& graph) {
+  // NOTE: be carefull with name notation, you are shadowing a variable
+  const auto& [X, edge_ind] = graph.getData();
   auto res = m_model.forward({X, edge_ind}).toTensor();
   return res.index({"...", 0}) > 0.5;
 };

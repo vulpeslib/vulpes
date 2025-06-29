@@ -60,11 +60,8 @@ void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitDiameter) {
     computeCellDiameter();
   }
-  if (cell_init_options &
-      (CellInitMeasure | CellInitBarycenter | CellInitInscribedDiameter)) {
-    computeMeasure(
-        (cell_init_options & CellInitBarycenter) ||
-        (cell_init_options | CellInitInscribedDiameter));
+  if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
+    computeMeasure((cell_init_options & CellInitBarycenter));
   }
   if (cell_init_options & CellInitFaceDiameter) {
     computeFaceDiameter();
@@ -72,10 +69,7 @@ void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitFaceKb) {
     computeFaceKb();
   }
-  if (cell_init_options & CellInitFrontierMeasure) {
-    computeFrontierMeasure();
-  }
-  if(cell_init_options & CellInitInscribedDiameter){
+  if (cell_init_options & CellInitInscribedDiameter) {
     computeInscribedDiameter();
   }
 }
@@ -94,18 +88,17 @@ void Cell2D<FloatType, IndexType>::computeCellDiameter() {
 template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::computeInscribedDiameter() {
   // We assume the barycenter is the center of the inscribed circonference
-
-  auto nvtxs = m_vtxs.cols();
   FloatType min_radius = std::numeric_limits<FloatType>::max();
-
+  
+  // find minimal distance of face line from barycenter
   for (IndexType i = 0; i < nfaces(); i++) {
-    auto AB = m_vtxs.col((i + 1) % nvtxs) - m_vtxs.col(i);
-    auto AP = m_barycenter - m_vtxs.col(i);
-
-    auto dist = std::abs(AB.cross(AP)) / (AB.norm());
-    min_radius = std::min(min_radius, dist);
+    const auto n = m_normals.col(i);
+    const auto AP = m_barycenter - m_vtxs.col(i);
+    const FloatType signed_area = n.dot(AP);  // of face[i] - AP parallelogram
+    const FloatType dist2 = signed_area * signed_area / n.squaredNorm();
+    min_radius = std::min(min_radius, dist2);
   }
-  m_inscribed_diameter = 2*min_radius;
+  m_inscribed_diameter = 2 * std::sqrt(min_radius);
 }
 
 template <typename FloatType, typename IndexType>
@@ -152,20 +145,11 @@ void Cell2D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {
     m_face_measures[i] = edges_ints(0, 0, i);
     assert(m_face_measures[i] > 0);
   }
+  m_frontier_measure = m_face_measures.sum();
   if (compute_barycenter) {
     m_barycenter[0] = area_ints(1, 0) / m_measure;
     m_barycenter[1] = area_ints(0, 1) / m_measure;
   }
-}
-
-template <typename FloatType, typename IndexType>
-void Cell2D<FloatType, IndexType>::computeFrontierMeasure() {
-  FloatType partial_sum = 0.0;
-  auto nvtxs = m_vtxs.cols();
-  for (IndexType i = 0; i < nvtxs; i++) {
-    partial_sum += (m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs)).norm();
-  }
-  m_frontier_measure = partial_sum;
 }
 
 template <typename FloatType, typename IndexType>
@@ -232,7 +216,7 @@ void Cell3D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitBBox) {
     computeBbox();
   }
-  if (cell_init_options & (CellInitNormals | CellInitInscribedDiameter)) {
+  if (cell_init_options & CellInitNormals) {
     computeNormals();
   }
   if (cell_init_options & CellInitLocalMaps) {
@@ -247,20 +231,14 @@ void Cell3D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitDiameter) {
     computeCellDiameter();
   }
-  if (cell_init_options &
-      (CellInitMeasure | CellInitBarycenter | CellInitInscribedDiameter)) {
-    computeMeasure(
-        (cell_init_options & CellInitBarycenter) ||
-        (cell_init_options | CellInitInscribedDiameter));
+  if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
+    computeMeasure(cell_init_options & CellInitBarycenter);
   }
   if (cell_init_options & CellInitFaceDiameter) {
     computeFaceDiameter();
   }
   if (cell_init_options & CellInitFaceKb) {
     computeFaceKb();
-  }
-  if (cell_init_options & CellInitFrontierMeasure) {
-    computeFrontierMeasure(cell_init_options & CellInitBarycenter);
   }
   if (cell_init_options & CellInitInscribedDiameter) {
     computeInscribedDiameter();
@@ -285,18 +263,15 @@ void Cell3D<FloatType, IndexType>::computeInscribedDiameter() {
   // ATTENTION: This method works if the cell is convex
 
   FloatType min_radius = std::numeric_limits<FloatType>::max();
-
   for (IndexType fid = 0; fid < nfaces(); fid++) {
     // We need to compute the barycenter-face distance for each face
     // The facet defines a plane a*x+b*y+c*z+d=0
     const Point<FloatType, 3> abc = m_normals.col(fid).normalized();
     const FloatType d = -abc.dot(m_vtxs.col(m_faces[fid][0]));
-
     const FloatType distance = std::abs(abc.dot(m_barycenter) + d);
-
     min_radius = std::min(min_radius, distance);
   }
-  m_inscribed_diameter = 2*min_radius;
+  m_inscribed_diameter = 2 * min_radius;
 }
 
 template <typename FloatType, typename IndexType>
@@ -311,29 +286,12 @@ void Cell3D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {
     m_face_measures[i] = faces_ints(0, 0, 0, i);
     assert(m_face_measures[i] > 0);
   }
+  m_frontier_measure = m_face_measures.sum();
   if (compute_barycenter) {
     m_barycenter[0] = vol_ints(1, 0, 0) / m_measure;
     m_barycenter[1] = vol_ints(0, 1, 0) / m_measure;
     m_barycenter[2] = vol_ints(0, 0, 1) / m_measure;
   }
-}
-
-template <typename FloatType, typename IndexType>
-void Cell3D<FloatType, IndexType>::computeFrontierMeasure(
-    bool compute_barycenter) {
-  FloatType partial_sum = 0.0;
-
-  const auto [vol_ints, faces_ints] =
-      qfree::integrateMonomialsQFree3D<true, false, FloatType, IndexType>(
-          *this, IndexType(compute_barycenter));
-
-  m_face_measures.resize(nfaces());
-  for (Eigen::Index i = 0; i < nfaces(); ++i) {
-    partial_sum += faces_ints(0, 0, 0, i);
-    ;
-  }
-
-  m_frontier_measure = partial_sum;
 }
 
 template <typename FloatType, typename IndexType>

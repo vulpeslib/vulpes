@@ -13,6 +13,12 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
+// NOTE: TODO: this code is very similar to the functions
+// - mesh2d::read in mesh_2d.hpp
+// - mesh3d::readVTU in mesh_3d.hpp
+// if you need extra features, you should change these functions.
+// This code is considered duplicate, please remove it.
+
 /*
 enum class VTKDataStructureType { UnstructuredGrid };
 
@@ -134,6 +140,10 @@ MeshType VTKReader(const std::string& filename) {
 //------------------------
 // VTK visulitation
 //------------------------
+
+// NOTE: TODO: this code is very similar to the class MeshExporter
+// If you need extra features, you should change the MeshExporter class.
+// This code is considered duplicate, please remove it.
 
 template <typename MeshType, typename IndexType>
 void VTKExportLabelledMesh(

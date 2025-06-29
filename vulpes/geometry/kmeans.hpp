@@ -180,7 +180,8 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
 enum class AlgType : u_int32_t { Base, Parallel };
 
 template <typename MeshType, AlgType AlgT = AlgType::Base>
-std::pair<MeshType, std::vector<typename MeshType::index_t>> agglomerateWithKMeans(
+std::pair<MeshType, std::vector<typename MeshType::index_t>>
+agglomerateWithKMeans(
     const MeshType& mesh,
     size_t k,
     size_t max_iter = 10e6,
@@ -235,6 +236,12 @@ std::pair<MeshType, std::vector<typename MeshType::index_t>> agglomerateWithKMea
   std::transform(
       labels.begin(), labels.end(), labels_t.begin(),
       [](size_t elem) { return static_cast<index_t>(elem); });
+
+  // NOTE: TODO: the idea is good but I think this is the wrong place
+  // where to put this code. In particular, it could be very general and
+  // should be put in the agglomeration method to automatically create new
+  // partitions. As of now, it is a duplicate with the very similar code in
+  // metis agg. Please, put one unique implementation in the mesh_base.hpp
 
   // Make connected-> if there are unconnected set of nodes in a partition
   // assign them a new partition
@@ -291,7 +298,7 @@ std::pair<MeshType, std::vector<typename MeshType::index_t>> agglomerateWithKMea
 
   for (index_t i = 0; i < connected_comps.size(); i++) {
     for (index_t j = 0; j < connected_comps[i].size(); j++) {
-      final_labels[connected_comps[i][j]]=i;
+      final_labels[connected_comps[i][j]] = i;
     }
   }
 
