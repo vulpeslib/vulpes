@@ -4,40 +4,107 @@ namespace vulpes {
 namespace geometry {
 
 template <typename MeshType>
-typename MeshMetrics<MeshType>::MetricsVec
-MeshMetrics<MeshType>::getCircleRatios() const {
-  constexpr auto options = CellInitDiameter | CellInitInscribedDiameter;
-  MetricsVec circle_ratios;
+MeshMetrics<MeshType>::MeshMetrics(
+    const MeshType& mesh, MetricsInitOptions options)
+    : m_mesh(mesh), m_n_cells(mesh.numCells()), m_options(options) {
+  //-----------------------------------
+  // Compute the necessary celle metrics
+  //---------------------------------
 
-  for (index_t i = 0; i < m_n_cells; i++) {
-    // Costruct the i-th cell
-    CellType cell(m_mesh, i, options);
+  uint32_t cell_init_opt =
+      0ULL;  // Maybe its better to define operator|() or just use another data
+             // structure to keep track of inits needed
 
-    // Get the circumscribed circonference diameter
-    float_t circum_circle_diam = cell.diameter();
-
-    // Get the inscribed circonference diameter
-    float_t inscribed_circle_diam = cell.inscribedDiameter();
-    std::cout << "diam: " << circum_circle_diam << "\n inscr"
-              << inscribed_circle_diam << "\n ratio "
-              << inscribed_circle_diam / circum_circle_diam << std::endl;
-    // Push back the ratio
-    circle_ratios.push_back(inscribed_circle_diam / circum_circle_diam);
+  if (options & MetricsInitOptions::CircleRatio) {
+    cell_init_opt =
+        cell_init_opt | (CellInitOptions::CellInitDiameter |
+                         CellInitOptions::CellInitInscribedDiameter);
   }
-  return circle_ratios;
+  if (options & MetricsInitOptions::AreaPerimeterRatio) {
+    cell_init_opt = cell_init_opt | CellInitOptions::CellInitMeasure;
+  }
+  if (options & MetricsInitOptions::UniformityFactor) {
+    cell_init_opt = cell_init_opt | CellInitOptions::CellInitDiameter;
+  }
+  if (options & MetricsInitOptions::VolumeDifference) {
+    cell_init_opt = cell_init_opt | CellInitOptions::CellInitMeasure;
+  }
+
+  //-------------------
+  // Cell vector creation
+  //----------------------
+
+  auto opt = static_cast<CellInitOptions>(cell_init_opt);
+  for (index_t i = 0; i < m_n_cells; i++) {
+    m_cells.emplace_back(m_mesh, i, opt);
+  }
+
+  //----------------------
+  // Metrics computation
+  //------------------------
+
+  if (options & MetricsInitOptions::CircleRatio) {
+    computeCircleRatios();
+  }
+  if (options & MetricsInitOptions::AreaPerimeterRatio) {
+    computeAreaToPerimeterRatios();
+  }
+  if (options & MetricsInitOptions::UniformityFactor) {
+    computeUniformityFactors();
+  }
+  if (options & MetricsInitOptions::VolumeDifference) {
+    computeVolumeDifferences();
+  }
 };
 
 template <typename MeshType>
-typename MeshMetrics<MeshType>::MetricsVec
-MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
-  MetricsVec areas_to_perim_ratios;
-  constexpr auto options = CellInitMeasure;
+const typename MeshMetrics<MeshType>::MetricsVec&
+MeshMetrics<MeshType>::getCircleRatios() const {
+  assert(!m_all_metrics[0]
+              .empty());  // Should we fall back on computeCircleRatios??
+  return m_all_metrics[0];
+};
+
+template <typename MeshType>
+void MeshMetrics<MeshType>::computeCircleRatios() {
+  MetricsVec circle_ratios;
+
+  if (!(m_options & MetricsInitOptions::CircleRatio)) {
+    for (auto& cell : m_cells) {
+      cell.computeMeasure(true);
+      cell.computeCellDiameter();
+      cell.computeInscribedDiameter();
+    }
+  }
 
   for (index_t i = 0; i < m_n_cells; i++) {
-    CellType cell(m_mesh, i, options);
+    float_t circum_circle_diam = m_cells[i].diameter();
+    float_t inscribed_circle_diam = m_cells[i].inscribedDiameter();
+    circle_ratios.push_back(inscribed_circle_diam / circum_circle_diam);
+  }
+  m_all_metrics[0] = std::move(circle_ratios);
+};
 
-    float_t frontier_measure = cell.frontierMeasure();
-    float_t measure = cell.measure();
+template <typename MeshType>
+const typename MeshMetrics<MeshType>::MetricsVec&
+MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
+  assert(!m_all_metrics[1].empty());
+  return m_all_metrics[1];
+}
+
+template <typename MeshType>
+void MeshMetrics<MeshType>::computeAreaToPerimeterRatios() {
+  MetricsVec areas_to_perim_ratios;
+
+  if (!(m_options & MetricsInitOptions::AreaPerimeterRatio)) {
+    for (auto& cell : m_cells) {
+      cell.computeMeasure(false);
+    }
+  }
+
+  for (index_t i = 0; i < m_n_cells; i++) {
+    float_t frontier_measure = m_cells[i].frontierMeasure();
+    float_t measure = m_cells[i].measure();
 
     if constexpr (dim == 2) {
       areas_to_perim_ratios.push_back(
@@ -50,18 +117,28 @@ MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
     }
   }
 
-  return areas_to_perim_ratios;
+  m_all_metrics[1] = std::move(areas_to_perim_ratios);
 }
 
 template <typename MeshType>
-typename MeshMetrics<MeshType>::MetricsVec
+const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getUniformityFactors() const {
+  assert(!m_all_metrics[2].empty());
+  return m_all_metrics[2];
+}
+
+template <typename MeshType>
+void MeshMetrics<MeshType>::computeUniformityFactors() {
   MetricsVec uniformity_ratios;
-  constexpr CellInitOptions options = CellInitDiameter;
+
+  if (!(m_options & MetricsInitOptions::UniformityFactor)) {
+    for (auto& cell : m_cells) {
+      cell.computeCellDiameter();
+    }
+  }
 
   for (index_t i = 0; i < m_n_cells; i++) {
-    CellType cell(m_mesh, i, options);
-    uniformity_ratios.push_back(cell.diameter());
+    uniformity_ratios.push_back(m_cells[i].diameter());
   }
 
   float_t max_diameter =
@@ -72,18 +149,28 @@ MeshMetrics<MeshType>::getUniformityFactors() const {
       uniformity_ratios.begin(),
       [max_diameter](float_t elem) { return elem / max_diameter; });
 
-  return uniformity_ratios;
+  m_all_metrics[2] = std::move(uniformity_ratios);
 }
 
 template <typename MeshType>
-typename MeshMetrics<MeshType>::MetricsVec
+const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getVolumeDifferences() const {
+  assert(!m_all_metrics[3].empty());
+  return m_all_metrics[3];
+}
+
+template <typename MeshType>
+void MeshMetrics<MeshType>::computeVolumeDifferences() {
   MetricsVec volumes;
-  constexpr CellInitOptions options = CellInitMeasure;
+
+  if (!(m_options & MetricsInitOptions::VolumeDifference)) {
+    for (auto& cell : m_cells) {
+      cell.computeMeasure(false);
+    }
+  }
 
   for (index_t i = 0; i < m_n_cells; i++) {
-    CellType cell(m_mesh, i, options);
-    volumes.push_back(cell.measure());
+    volumes.push_back(m_cells[i].measure());
   }
 
   float_t volume_hat =
@@ -95,20 +182,16 @@ MeshMetrics<MeshType>::getVolumeDifferences() const {
         return 1 / (1 + (std::abs(elem - volume_hat) / volume_hat));
       });
 
-  return volumes;
-}
+  m_all_metrics[3] = std::move(volumes);
+};
 
 template <typename MeshType>
-std::vector<typename MeshMetrics<MeshType>::MetricsVec>
+const std::array<typename MeshMetrics<MeshType>::MetricsVec, 4>&
 MeshMetrics<MeshType>::getMetrics() const {
-  std::vector<MetricsVec> all_metrics;
-
-  all_metrics.push_back(getCircleRatios());
-  all_metrics.push_back(getAreaToPerimeterRatios());
-  all_metrics.push_back(getUniformityFactors());
-  all_metrics.push_back(getVolumeDifferences());
-
-  return all_metrics;
+  assert(
+      !m_all_metrics[0].empty() && !m_all_metrics[1].empty() &&
+      !m_all_metrics[2].empty() && !m_all_metrics[3].empty());
+  return m_all_metrics;
 }
 
 // MeshType -> Mesh2D, Mesh3D
