@@ -12,3 +12,8 @@ gdb <exec>
 run
 bt
 ```
+
+## Petsc
+```
+-info -malloc_view -malloc_debug
+```

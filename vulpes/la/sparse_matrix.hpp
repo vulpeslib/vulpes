@@ -55,6 +55,17 @@ class SparseMatrix {
     init(dof_handler, type, block_size);
   }
 
+  SparseMatrix(
+      const SparseMatrix& other, MatDuplicateOption duplicate_options) {
+    PetscCallAbortWorld(
+        MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
+  }
+
+  SparseMatrix& operator=(const SparseMatrix& other) = delete;
+  SparseMatrix(const SparseMatrix&) = delete;
+  SparseMatrix(SparseMatrix&&) = delete;
+  SparseMatrix& operator=(SparseMatrix&&) = delete;
+
   template <typename DofHandler>
   void init(
       const DofHandler& dof_handler,
@@ -120,6 +131,7 @@ class SparseMatrix {
   Eigen::MatrixXd toEigenDense() const;
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
   auto& getPetscMatrix() { return m_petsc_matrix; }
+  std::pair<PetscInt, PetscInt> getMatrixSizes() const;
 
   void vmult(const Vector& in, Vector& out) const;
   void vmultT(const Vector& in, Vector& out) const;
@@ -147,6 +159,12 @@ class SparseMatrix {
       const SparseMatrix& B,
       SparseMatrix& C,
       PetscReal fill = PETSC_DETERMINE) const;
+
+  // Add a method to perform MatAXPY
+  void addScaledMatrix(
+      const SparseMatrix& other,
+      PetscScalar scale,
+      MatStructure str = UNKNOWN_NONZERO_PATTERN);
 
   ~SparseMatrix();
 

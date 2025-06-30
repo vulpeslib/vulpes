@@ -49,6 +49,18 @@ class Vector {
     init(dof_handler, block_size);
   }
 
+  Vector(const std::pair<PetscInt, PetscInt>& sizes) {
+    createVector();                             // Create the PETSc vector
+    setVectorSizes(sizes.first, sizes.second);  // Set local and global sizes
+    setupVector();                              // Finalize setup
+  }
+
+  // Deep copy assignment operator
+  Vector& operator=(const Vector& other);
+
+  // Deep copy copy constructor
+  Vector(const Vector& other);
+
   template <typename DofHandler>
   void init(const DofHandler& dof_handler, PetscInt block_size) {
     createVector();
@@ -93,6 +105,7 @@ class Vector {
   PetscInt getBlockSize() const;
 
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
+  std::pair<PetscInt, PetscInt> getVectorSizes() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }
 
