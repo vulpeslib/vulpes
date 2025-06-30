@@ -50,12 +50,6 @@ class SparseMatrix {
     init(dof_handler, type);
   }
 
-  SparseMatrix(const std::pair<PetscInt, PetscInt>& sizes, Type type = Plain) {
-    createMatrix(type);
-    setMatrixSizes(sizes.first, sizes.second);
-    PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
-  }
-
   SparseMatrix(
       const SparseMatrix& other, MatDuplicateOption duplicate_options) {
     PetscCallAbortWorld(
