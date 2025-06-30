@@ -4,6 +4,7 @@
 #include <string>
 
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
+#include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
 #include <vulpes/geometry/distance.hpp>
 #include <vulpes/geometry/kmeans.hpp>
 #include <vulpes/geometry/mesh.hpp>
@@ -36,13 +37,26 @@ int main(int argc, char* argv[]) {
   //-----------------------------
   // KMeans
   //-----------------------------
-
+/*
   KMeansAgglomeration<Mesh2D<double, int32_t>, AlgType::Base> kmeans;
   kmeans.loadMesh(mesh);
   auto k_mesh = kmeans.agglomerate(MethodType::BisectNRef, 4);
 
   MeshExporter k_exp(k_mesh);
   k_exp.save("kmeans_agg.vtu");
+*/
+    //--------------------------
+    // GNNAgglomeration
+    //-------------------------
+
+  std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+  
+  GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base> gnn_agg(models_dir);
+  gnn_agg.loadMesh(mesh);
+  auto gnn_mesh = gnn_agg.agglomerate(MethodType::BisectNRef, 4);
+
+  MeshExporter g_exp(gnn_mesh);
+  g_exp.save("gnn_agg.vtu");
 
   return 0;
 }

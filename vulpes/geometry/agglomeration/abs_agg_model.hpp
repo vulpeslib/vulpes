@@ -42,7 +42,8 @@ class AbstractAgglomerationModel {
   virtual void loadMesh(const MeshType& mesh);
   // virtual void loadMeshDatabase(const MeshType& meshes);
 
-  virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
+  //TODO const qualifier with the const cast
+  virtual std::vector<IndVec> bisectSubGraph(IndVec& subgraph) = 0;
 
  protected:
   MeshType m_mesh;

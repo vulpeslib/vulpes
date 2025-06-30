@@ -28,7 +28,7 @@ void KMeansAgglomeration<MeshType, Alg_t>::loadMesh(const MeshType& mesh) {
 template <typename MeshType, AlgType Alg_t>
 std::vector<typename KMeansAgglomeration<MeshType, Alg_t>::IndVec>
 KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
-    const typename KMeansAgglomeration<MeshType, Alg_t>::IndVec& subset) {
+    typename KMeansAgglomeration<MeshType, Alg_t>::IndVec& subset) {
   //---------------------------
   // Extracting the sub set matrix
   //----------------------------------

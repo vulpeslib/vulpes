@@ -7,13 +7,46 @@ namespace geometry {
 
 template <typename MeshType, SAGEType SAGE_t>
 GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
-    const MeshType& mesh, const std::string& models_dir)
-    : m_mesh(mesh) {
+    const std::string& models_dir) {
+  //-----------------------
+  // Load the SAGE m_model
+  //-----------------------
+
+  std::string model_file;
+
+  if constexpr (MeshType::self_dim == 2) {
+    switch (SAGE_t) {
+      case SAGEType::Base:
+        model_file = models_dir + "SAGEbase2D.pt";
+        break;
+      case SAGEType::Heterogeneous:
+        model_file = models_dir + "SAGEhetero2D.pt";
+        break;
+    }
+  } else if constexpr (MeshType::self_dim == 3) {
+    switch (SAGE_t) {
+      case SAGEType::Base:
+        model_file = models_dir + "SAGEbase3D.pt";
+        break;
+      case SAGEType::Heterogeneous:
+        model_file = models_dir + "SAGEhetero3D.pt";
+        break;
+    }
+  }
+  m_model = torch::jit::load(model_file);
+}
+
+template <typename MeshType, SAGEType SAGE_t>
+void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
   MeshIndexType n_cells = mesh.numCells();
   constexpr index_t n_features = (SAGE_t == SAGEType::Heterogeneous)
                                      ? MeshType::outer_dim + 2
                                      : MeshType::outer_dim + 1;
 
+
+  this->m_mesh = mesh;
+  this->m_n_cells = mesh.numCells();
+  this->m_dual_map = mesh.getDualMap();
   std::vector<Cell2D<MeshFloatType, MeshIndexType>> cell_v;
   cell_v.reserve(n_cells);
   for (size_t i = 0; i < n_cells; i++) {
@@ -117,208 +150,21 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
   }
 
   m_graph = GNNGraph(m_feature_tensor, mesh.getDualMap());
-
-  //-----------------------
-  // Load the SAGE m_model
-  //-----------------------
-
-  std::string model_file;
-
-  if constexpr (MeshType::self_dim == 2) {
-    switch (SAGE_t) {
-      case SAGEType::Base:
-        model_file = models_dir + "SAGEbase2D.pt";
-        break;
-      case SAGEType::Heterogeneous:
-        model_file = models_dir + "SAGEhetero2D.pt";
-        break;
-    }
-  } else if constexpr (MeshType::self_dim == 3) {
-    switch (SAGE_t) {
-      case SAGEType::Base:
-        model_file = models_dir + "SAGEbase3D.pt";
-        break;
-      case SAGEType::Heterogeneous:
-        model_file = models_dir + "SAGEhetero3D.pt";
-        break;
-    }
-  }
-  m_model = torch::jit::load(model_file);
 }
 
 template <typename MeshType, SAGEType SAGE_t>
-MeshType GNNAgglomeration<MeshType, SAGE_t>::bisectNRef(
-    const index_t n_ref, std::vector<IndVec> subset) {
-  //------------------------------------
-  // New label computation
-  //----------------------------------
-
-  assert(n_ref > 0);
-
-  if (subset.empty()) {
-    std::vector<index_t> all_inds(m_n_nodes);
-    for (index_t i = 0; i < m_n_nodes; i++) {
-      all_inds[i] = i;
-    }
-    subset.push_back(all_inds);
-  }
-
-  std::vector<IndVec> new_classes;
-  for (auto& part : subset) {
-    auto part_new_classes = bisectNRefRecursive(n_ref, part);
-    new_classes.insert(
-        new_classes.end(), part_new_classes.begin(), part_new_classes.end());
-  }
-
-  //---------------------------
-  // Agglomeration step
-  //------------------------------
-  // If one or more subsets is specified the bisection process is applied only
-  // on those elements The remaining one from the mess will be left unchanged
-  // The final label vector will be agglomerated labels + unchaged labels
-
-  std::vector<index_t> old_to_new_cell(m_n_nodes);
-  std::set<index_t> used_indices;
-  index_t new_label = 0;
-
-  for (index_t i = 0; i < new_classes.size(); i++) {
-    for (index_t j = 0; j < new_classes[i].size(); j++) {
-      old_to_new_cell[new_classes[i][j]] = new_label;
-      used_indices.insert(new_classes[i][j]);
-    }
-    new_label++;
-  }
-  std::set<index_t> all_indices;
-  for (index_t i = 0; i < m_n_nodes; i++) {
-    all_indices.insert(i);
-  }
-
-  std::vector<index_t> unused_indices;
-  std::set_difference(
-      all_indices.begin(), all_indices.end(), used_indices.begin(),
-      used_indices.end(), std::back_inserter(unused_indices));
-
-  for (auto elem : unused_indices) {
-    old_to_new_cell[elem] = new_label;
-    new_label++;
-  }
-
-  //------------------------
-  // VTK visulitation
-  //------------------------
-
-  auto labels = old_to_new_cell;
-
-  auto n_cells = m_mesh.numCells();
-  vtkNew<vtkUnstructuredGrid> vtk_unstructured_grid;
-  vtkNew<vtkPoints> points;
-
-  for (const auto& point : m_mesh.getVertexes()) {
-    points->InsertNextPoint(point[0], point[1], 0.0);
-  }
-  vtk_unstructured_grid->SetPoints(points);
-
-  vtkNew<vtkCellArray> cells;
-  for (int cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-    const auto cell = m_mesh.getCellToVtxMap().getRow(cell_id);
-    std::vector<vtkIdType> vtk_ids(cell.size());
-    for (int i = 0; i < cell.size(); ++i) {
-      vtk_ids[i] = static_cast<vtkIdType>(cell[i]);
-    }
-
-    cells->InsertNextCell(vtk_ids.size(), vtk_ids.data());
-  }
-  vtk_unstructured_grid->SetCells(VTK_POLYGON, cells);
-
-  // Cluster IDs (cell data)
-  vtkNew<vtkIntArray> cluster_labels;
-  cluster_labels->SetName("ClusterID");
-  cluster_labels->SetNumberOfComponents(1);
-  cluster_labels->SetNumberOfTuples(n_cells);
-
-  // Explicitly cast size_t labels to int for VTK
-  for (vtkIdType i = 0; i < static_cast<vtkIdType>(n_cells); ++i) {
-    cluster_labels->SetValue(i, static_cast<int>(labels[i]));
-  }
-
-  vtk_unstructured_grid->GetCellData()->AddArray(cluster_labels);
-  vtk_unstructured_grid->GetCellData()->SetScalars(cluster_labels);
-
-  // Save mesh in .vtu file
-  vtkNew<vtkXMLUnstructuredGridWriter> writer;
-  writer->SetFileName("LabelledOriginalMesh.vtu");
-  writer->SetInputData(vtk_unstructured_grid);
-  writer->Write();
-
-  //-----------------------------------------
-
-  return m_mesh.agglomerate(old_to_new_cell);
-};
-
-// Bisect recursive
-
-template <typename MeshType, SAGEType SAGE_t>
 std::vector<typename GNNAgglomeration<MeshType, SAGE_t>::IndVec>
-GNNAgglomeration<MeshType, SAGE_t>::bisectNRefRecursive(
-    index_t n_ref, IndVec subset) {
-  //----------------------------------
-  // Recursive step
-  //---------------------------------------
-
-  if (n_ref > 0 && subset.size() > 1) {
-    std::vector<IndVec> dichotomy_classes = bisectSubgraph(subset);
-
-    auto first_half_classes =
-        bisectNRefRecursive(n_ref - 1, dichotomy_classes[0]);
-    auto second_half_classes =
-        bisectNRefRecursive(n_ref - 1, dichotomy_classes[1]);
-
-    std::vector<IndVec> result(first_half_classes);
-
-    result.insert(
-        result.end(), second_half_classes.begin(), second_half_classes.end());
-    return result;
-  }
-
-  //--------------------
-  // Base case
-  //---------------------
-
-  // GNN expects int64_t we need to convert types
-
-  if constexpr (!std::is_same_v<index_t, int64_t>) {
-    std::vector<int64_t> int64_subset(subset.size());
-    for (index_t i = 0; i < subset.size(); i++) {
-      int64_subset[i] = static_cast<int64_t>(subset[i]);
-    }
-
-    auto int64_conect_comps =
-        m_graph.getSubGraph(int64_subset).connectedComponents();
-
-    std::vector<IndVec> mesh_index_type_connected_comps;
-    mesh_index_type_connected_comps.reserve(int64_conect_comps.size());
-    for (const auto& comp : int64_conect_comps) {
-      IndVec converted;
-      converted.reserve(comp.size());
-      for (auto v : comp) {
-        converted.push_back(static_cast<index_t>(v));
-      }
-      mesh_index_type_connected_comps.push_back(std::move(converted));
-    }
-
-    return mesh_index_type_connected_comps;
-
-  } else {
-    return m_graph.getSubGraph(subset).connectedComponents();
-  }
-};
-
-template <typename MeshType, SAGEType SAGE_t>
-std::vector<typename GNNAgglomeration<MeshType, SAGE_t>::IndVec>
-GNNAgglomeration<MeshType, SAGE_t>::bisectSubgraph(IndVec subset) {
+GNNAgglomeration<MeshType, SAGE_t>::bisectSubGraph(IndVec& subset) {
   if (subset.size() <= 0) {
     return {};
   }
+
+  // Print subset values before graph creation
+  std::cout << "[bisectSubGraph] subset values: ";
+  for (const auto& val : subset) {
+    std::cout << val << " ";
+  }
+  std::cout << std::endl;
 
   GNNGraph sub_graph;
 
@@ -397,7 +243,19 @@ template <typename MeshType, SAGEType SAGE_t>
 torch::Tensor GNNAgglomeration<MeshType, SAGE_t>::bisectGraph(
     const GNNGraph& graph) {
   // NOTE: be carefull with name notation, you are shadowing a variable
-  const auto& [X, edge_ind] = graph.getData();
+  const auto& X = graph.getFeatureTensor();
+  const auto& edge_ind = graph.getEdgeIndexTensor();
+
+  std::cout << "[bisectGraph] X shape: " << X.sizes() << std::endl;
+  std::cout << "[bisectGraph] X dtype: " << X.dtype() << std::endl;
+  std::cout << "[bisectGraph] X (first row): ";
+  if (X.size(0) > 0) std::cout << X << std::endl;
+
+  std::cout << "[bisectGraph] edge_ind shape: " << edge_ind.sizes() << std::endl;
+  std::cout << "[bisectGraph] edge_ind dtype: " << edge_ind.dtype() << std::endl;
+  std::cout << "[bisectGraph] edge_ind (first column): ";
+  if (edge_ind.size(1) > 0) std::cout << edge_ind << std::endl;
+
   auto res = m_model.forward({X, edge_ind}).toTensor();
   return res.index({"...", 0}) > 0.5;
 };

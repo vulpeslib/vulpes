@@ -31,7 +31,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       size_t seed = 0)
       : m_max_iter(max_iter), m_tol(tol), m_seed(seed) {};
 
-  std::vector<IndVec> bisectSubGraph(const IndVec& subset) override;
+  std::vector<IndVec> bisectSubGraph(IndVec& subset) override;
   void loadMesh(const MeshType& mesh) override;
   // std::vector<IndVec> directKWay(size_t k) override;
 

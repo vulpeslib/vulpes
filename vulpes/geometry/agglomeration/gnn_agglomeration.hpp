@@ -23,9 +23,10 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/cell.hpp"
-#include "vulpes/geometry/gnn_graph.hpp"
+#include "vulpes/geometry/agglomeration/gnn_graph.hpp"
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/agglomeration/abs_agg_model.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -86,7 +87,7 @@ struct MeshToTorchIndex<int64_t> {
   static constexpr torch::ScalarType type = torch::kInt64;
 };
 template <typename MeshType, SAGEType SAGE_t>
-class GNNAgglomeration {
+class GNNAgglomeration: public AbstractAgglomerationModel<MeshType> {
  public:
   using Module = torch::jit::script::Module;
   using float_t = MeshType::float_t;
@@ -103,19 +104,16 @@ class GNNAgglomeration {
 
   constexpr static index_t dim = MeshType::outer_dim;
 
-  GNNAgglomeration(const MeshType& mesh, const std::string& models_dir);
+  GNNAgglomeration(const std::string& models_dir);
 
-  MeshType bisectNRef(const index_t n_ref, std::vector<IndVec> subset = {});
-  // MeshType bisectMultFact(const double mult_fact);
+  void loadMesh(const MeshType& mesh) override;
 
  private:
-  std::vector<IndVec> bisectNRefRecursive(index_t n_ref, IndVec subset);
-  std::vector<IndVec> bisectSubgraph(IndVec subset);
+  std::vector<IndVec> bisectSubGraph(IndVec& subset) override;
   torch::Tensor bisectGraph(const GNNGraph& graph);
 
  private:
-  index_t m_n_nodes;
-  const MeshType& m_mesh;
+  index_t m_n_nodes; //Duplicato
   GNNGraph m_graph;
   torch::Tensor m_feature_tensor;
   torch::Tensor m_edge_index;
