@@ -330,7 +330,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
 endfunction()
 
 # Examples
-file(GLOB EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
+file(GLOB_RECURSE EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
 foreach(EXAMPLE_SOURCE ${EXAMPLE_SOURCES})
   get_filename_component(EXAMPLE_NAME ${EXAMPLE_SOURCE} NAME_WE)
   configure_example_target(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})
