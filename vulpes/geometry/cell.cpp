@@ -51,6 +51,7 @@ void Cell2D<FloatType, IndexType>::computeNormals() {
 
 template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
+  cell_init_options = internal::normalizeCellFlags(cell_init_options);
   if (cell_init_options & CellInitBBox) {
     computeBbox();
   }
@@ -69,7 +70,7 @@ void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitFaceKb) {
     computeFaceKb();
   }
-  if ((cell_init_options & CellInitInscribedDiameter)==((1ULL << 11ULL) | (1ULL << 8ULL) | (1ULL << 0ULL))) {
+  if (cell_init_options & CellInitInscribedDiameter) {
     computeInscribedDiameter();
   }
 }
@@ -206,6 +207,7 @@ Cell3D<FloatType, IndexType>::Cell3D(
 
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
+  cell_init_options = internal::normalizeCellFlags(cell_init_options);
   if (cell_init_options & (CellInitMeasure | CellInitBarycenter)) {
     cell_init_options |= CellInitLocalMaps;
   }

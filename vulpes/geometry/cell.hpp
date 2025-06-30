@@ -88,14 +88,21 @@ enum CellInitOptions : uint32_t {
   CellInitBarycenter = (1ULL << 8ULL),
   CellInitFaceDiameter = (1ULL << 9ULL),
   CellInitFaceKb = (1ULL << 10ULL),
-  // we need normals and barycenter to compute the inscribed diameter
-  CellInitInscribedDiameter = (1ULL << 11ULL) | (1ULL << 8ULL) | (1ULL << 0ULL),
-  // NOTE: to compute frontier measure we exploit the measure of faces already
-  // available
+  CellInitInscribedDiameter = (1ULL << 11ULL),
   CellInitAll = 0xFFFFFFFFUL,
 };
 
 using CellInitOptionsType = std::underlying_type_t<CellInitOptions>;
+
+namespace internal {
+CellInitOptionsType normalizeCellFlags(CellInitOptionsType cell_init_options) {
+  if (cell_init_options & CellInitInscribedDiameter) {
+    cell_init_options |= CellInitNormals;
+    cell_init_options |= CellInitBarycenter;
+  }
+  return cell_init_options;
+}
+}  // namespace internal
 
 template <typename FloatType, typename IndexType = int32_t>
 class Cell2D {
