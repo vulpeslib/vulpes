@@ -69,7 +69,7 @@ void Cell2D<FloatType, IndexType>::init(CellInitOptionsType cell_init_options) {
   if (cell_init_options & CellInitFaceKb) {
     computeFaceKb();
   }
-  if (cell_init_options & CellInitInscribedDiameter) {
+  if ((cell_init_options & CellInitInscribedDiameter)==((1ULL << 11ULL) | (1ULL << 8ULL) | (1ULL << 0ULL))) {
     computeInscribedDiameter();
   }
 }

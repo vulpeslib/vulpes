@@ -1,0 +1,48 @@
+
+#include <fstream>
+#include <map>
+#include <string>
+
+#include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
+#include <vulpes/geometry/distance.hpp>
+#include <vulpes/geometry/kmeans.hpp>
+#include <vulpes/geometry/mesh.hpp>
+#include <vulpes/geometry/mesh_exporter.hpp>
+#include <vulpes/geometry/mesh_metrics.hpp>
+#include <vulpes/geometry/mesher.hpp>
+#include <vulpes/utils/mpi_wrappers.hpp>
+
+int main(int argc, char* argv[]) {
+  //-----------------
+  // Options
+  //-------------
+
+  constexpr int32_t n_initial_cells = 100;
+  constexpr int32_t n_target_agg_cell = 256;
+
+  using namespace vulpes::geometry;
+
+  //-------------------------------
+  // Mesh creation
+  //----------------------------
+
+  auto dist = dist2d::RectangleDistance<double>({-1.0, 0}, {1.0, 2.0});
+
+  std::vector<Point<double, 2>> fixed_points = {
+      {-1.0, 0.0}, {1.0, 0.0}, {1., 2.}, {-1., 2.}};
+  Mesh2D<double, int32_t> mesh =
+      polymesher::mesh(dist, n_initial_cells, fixed_points);
+
+  //-----------------------------
+  // KMeans
+  //-----------------------------
+
+  KMeansAgglomeration<Mesh2D<double, int32_t>, AlgType::Base> kmeans;
+  kmeans.loadMesh(mesh);
+  auto k_mesh = kmeans.agglomerate(MethodType::BisectNRef, 4);
+
+  MeshExporter k_exp(k_mesh);
+  k_exp.save("kmeans_agg.vtu");
+
+  return 0;
+}
