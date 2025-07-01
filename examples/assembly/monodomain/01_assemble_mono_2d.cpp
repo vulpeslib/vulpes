@@ -81,7 +81,7 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
     sigma_vals(0, 0) = 1.0;
     sigma_vals(0, 1) = 2.0;
     sigma_vals(1, 0) = 3.0;
-    sigma_vals(1, 0) = 5.0;
+    sigma_vals(1, 1) = 5.0;
     return Eigen::Matrix2d{sigma_vals};
   });
   auto n = fe::normal(fe_space);
@@ -101,24 +101,29 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
 
   const Eigen::Index ndof = fe_space.getBasis().size();
 
-  // fe::FeValues<dim> fe_values;
-  // for (Eigen::Index i = 0; i < ndof; ++i) {
-  //   for (Eigen::Index j = 0; j < ndof; ++j) {
-  //     std::cout << i << j << std::endl;
-  //     const auto p = wf_stiff.evaluatePoly(fe_values, i, j, 0, 0);
-  //     const auto pf =
-  //         p.unaryExpr([](const auto& p) { return p.template to<double>(); });
-  //     for (Eigen::Index ci = 0; ci < pf.rows(); ++ci) {
-  //       for (Eigen::Index cj = 0; cj < pf.cols(); ++cj) {
-  //         std::cout << pf(ci, cj) << std::endl;
-  //       }
-  //     }
-  //     std::cout << "'---'" << std::endl;
-  //   }
-  // }
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
+
+  fe::FeValues<dim> fe_values;
+  sigma.precompute(fe_values, cell_manager.getCells());
+  geometry::CartesianMapping<double, dim> map({1., 1.}, {0, 0});
+  for (Eigen::Index i = 0; i < ndof; ++i) {
+    for (Eigen::Index j = 0; j < ndof; ++j) {
+      std::cout << i << j << std::endl;
+      const auto p = wf_stiff.evaluatePoly(fe_values, i, j, 0, 0);
+      const auto c = wf_stiff.evaluatePolyCoef(map, i, j);
+      const auto pf =
+          p.unaryExpr([](const auto& p) { return p.template to<double>(); });
+      for (Eigen::Index ci = 0; ci < pf.rows(); ++ci) {
+        for (Eigen::Index cj = 0; cj < pf.cols(); ++cj) {
+          std::cout << pf(ci, cj) << std::endl;
+        }
+      }
+      std::cout << c << std::endl;
+      std::cout << "'---'" << std::endl;
+    }
+  }
 
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_F, &wf_rhs_exact),

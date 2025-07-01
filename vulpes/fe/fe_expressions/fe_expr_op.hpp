@@ -168,18 +168,19 @@ class FeExpressionInner
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
     const auto coef_u = m_u.evaluatePolyCoef(mapping, bi, bj);
-    const auto coef_v = m_u.evaluatePolyCoef(mapping, bi, bj);
+    const auto coef_v = m_v.evaluatePolyCoef(mapping, bi, bj);
     using TypeU = std::decay_t<decltype(coef_u)>;
     using TypeV = std::decay_t<decltype(coef_v)>;
-    static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
-    constexpr auto Rows = TypeU::RowsAtCompileTime;
-    constexpr auto ColsU = TypeU::ColsAtCompileTime;
-    constexpr auto ColsV = TypeV::ColsAtCompileTime;
+    constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
+    constexpr Eigen::Index RowsV = TypeV::RowsAtCompileTime;
+    static_assert(RowsU == RowsV);
+    constexpr Eigen::Index ColsU = TypeU::ColsAtCompileTime;
+    constexpr Eigen::Index ColsV = TypeV::ColsAtCompileTime;
     if constexpr ((ColsU == ColsV) && (ColsU == 1)) {
-      return Eigen::Matrix<double, 1, Rows>{
+      return Eigen::Matrix<double, 1, RowsU>{
           (coef_u.cwiseProduct(coef_v)).transpose()};
     } else {
-      return Eigen::Matrix<double, 1, Rows * ColsU * ColsV>{
+      return Eigen::Matrix<double, 1, RowsU * ColsU * ColsV>{
           internal::cartesian_hcat(coef_u, coef_v).reshaped()};
     }
   }
