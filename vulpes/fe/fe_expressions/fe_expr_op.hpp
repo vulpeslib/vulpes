@@ -220,14 +220,17 @@ class FeExpressionOuter
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       static_assert(TypeV::ColsAtCompileTime == 1);
-      return Eigen::Matrix<typename TypeV::Scalar, Dim, Dim>{
+      return Eigen::Vector<typename TypeV::Scalar, Dim * Dim>{
           m_v.evaluatePoly(fe_values, i, j, bi, bj)
               .transpose()
-              .replicate(Dim, 1)};
+              .replicate(Dim, 1)
+              .reshaped()};
     } else if constexpr (std::is_same_v<void, TypeV>) {
       static_assert(TypeU::ColsAtCompileTime == 1);
-      return Eigen::Matrix<typename TypeU::Scalar, Dim, Dim>{
-          m_u.evaluatePoly(fe_values, i, j, bi, bj).replicate(1, Dim)};
+      return Eigen::Vector<typename TypeU::Scalar, Dim * Dim>{
+          m_u.evaluatePoly(fe_values, i, j, bi, bj)
+              .replicate(1, Dim)
+              .reshaped()};
     } else {
       static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
       static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
@@ -238,7 +241,8 @@ class FeExpressionOuter
           m_u.evaluatePoly(fe_values, i, j, bi, bj),
           m_v.evaluatePoly(fe_values, i, j, bi, bj));
       using PolyLiftedType = decltype(pu)::Scalar;
-      return Eigen::Matrix<PolyLiftedType, Rows, Rows>{pu * pv.transpose()};
+      return Eigen::Vector<PolyLiftedType, Rows * Rows>{
+          (pu * pv.transpose()).reshaped()};
     }
   }
 
@@ -309,8 +313,10 @@ class FeExpressionProduct
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
+      // constant * v
       return m_v.evaluatePoly(fe_values, i, j, bi, bj);
     } else if constexpr (std::is_same_v<void, TypeV>) {
+      // u * constant
       return m_u.evaluatePoly(fe_values, i, j, bi, bj);
     } else {
       const auto [pu, pv] = internal::lift_to_same_space(

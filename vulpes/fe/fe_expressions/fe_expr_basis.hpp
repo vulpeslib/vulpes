@@ -255,13 +255,13 @@ class FeExpressionGradFunc
           static_assert(k_index_end - k_index_begin == Dim);
           Eigen::Matrix<PolynomialType, Dim, Dim> result;
           result.row(bj - IndexBegin) = feSpace().getBasis()[j].gradient();
-          return result;
+          return Eigen::Vector<PolynomialType, Dim * Dim>{result.reshaped()};
         }
       } else {
         if constexpr (k_index_end - k_index_begin == 1) {
           return Eigen::Vector<PolynomialType, Dim>{};
         } else {
-          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+          return Eigen::Vector<PolynomialType, Dim * Dim>{};
         }
       }
     } else {
@@ -272,13 +272,13 @@ class FeExpressionGradFunc
           static_assert(k_index_end - k_index_begin == Dim);
           Eigen::Matrix<PolynomialType, Dim, Dim> result;
           result.row(bi - IndexBegin) = feSpace().getBasis()[i].gradient();
-          return result;
+          return Eigen::Vector<PolynomialType, Dim * Dim>{result.reshaped()};
         }
       } else {
         if constexpr (k_index_end - k_index_begin == 1) {
           return Eigen::Vector<PolynomialType, Dim>{};
         } else {
-          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+          return Eigen::Vector<PolynomialType, Dim * Dim>{};
         }
       }
     }
@@ -397,13 +397,13 @@ class FeExpressionSymGradFunc
           const auto halfp = feSpace().getBasis()[j] * real_t(0.5);
           result.row(bj - IndexBegin) = halfp.gradient();
           result.col(bj - IndexBegin) += halfp.gradient();
-          return result;
+          return Eigen::Vector<PolynomialType, Dim * Dim>{result.reshaped()};
         }
       } else {
         if constexpr (k_index_end - k_index_begin == 1) {
           return Eigen::Vector<PolynomialType, Dim>{};
         } else {
-          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+          return Eigen::Vector<PolynomialType, Dim * Dim>{};
         }
       }
     } else {
@@ -417,13 +417,13 @@ class FeExpressionSymGradFunc
           const auto halfp = feSpace().getBasis()[i] * real_t(0.5);
           result.row(bi - IndexBegin) = halfp.gradient();
           result.col(bi - IndexBegin) += halfp.gradient();
-          return result;
+          return Eigen::Vector<PolynomialType, Dim * Dim>{result.reshaped()};
         }
       } else {
         if constexpr (k_index_end - k_index_begin == 1) {
           return Eigen::Vector<PolynomialType, Dim>{};
         } else {
-          return Eigen::Matrix<PolynomialType, Dim, Dim>{};
+          return Eigen::Vector<PolynomialType, Dim * Dim>{};
         }
       }
     }

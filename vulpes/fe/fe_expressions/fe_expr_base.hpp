@@ -69,43 +69,68 @@ static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
       (Eigen::Matrix<PolyTypeU, RowsU, ColsU + ColsV>() << u, v).finished()};
 }
 
+// Helper 1: lift a matrix of plain scalars (double) into polynomials
+template <typename FromMat, typename ToPoly>
+auto liftConstant(const FromMat& m) {
+  constexpr int Rows = FromMat::RowsAtCompileTime;
+  constexpr int Cols = FromMat::ColsAtCompileTime;
+  using Lifted = Eigen::Matrix<ToPoly, Rows, Cols>;
+
+  Lifted out;
+  // build the “1” polynomial
+  const typename ToPoly::ScalarType one_scalar(1);
+  const ToPoly one_poly(one_scalar);
+
+  for (Eigen::Index i = 0; i < m.rows(); ++i) {
+    for (Eigen::Index j = 0; j < m.cols(); ++j) {
+      assert(m(i, j) == 1.0);
+      out(i, j) = one_poly;
+    }
+  }
+  return out;
+}
+
+// Helper 2: lift a lower‐dim polynomial into a higher‐dim one
+template <typename FromMat, typename ToPoly>
+auto liftDimension(const FromMat& m) {
+  constexpr int Rows = FromMat::RowsAtCompileTime;
+  constexpr int Cols = FromMat::ColsAtCompileTime;
+  using Lifted = Eigen::Matrix<ToPoly, Rows, Cols>;
+
+  Lifted out;
+  for (Eigen::Index i = 0; i < m.rows(); ++i) {
+    for (Eigen::Index j = 0; j < m.cols(); ++j) {
+      out(i, j) = m(i, j).template liftDimension<0, 2 * FromMat::Scalar::dim>();
+    }
+  }
+  return out;
+}
+
 static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
-  using PolyTypeU = typename TypeU::Scalar;
+  using PolyU = typename TypeU::Scalar;
   using TypeV = std::decay_t<decltype(v)>;
-  using PolyTypeV = typename TypeV::Scalar;
+  using PolyV = typename TypeV::Scalar;
 
-  if constexpr (std::is_same_v<PolyTypeU, PolyTypeV>) {
+  if constexpr (std::is_same_v<PolyU, PolyV>) {
     return std::pair<TypeU, TypeV>{u, v};
+  } else if constexpr (std::is_same_v<PolyU, double>) {
+    // lift constant to polynomial, the actual coef should be
+    // handled by the evaluatePolyCoef method
+    return std::pair{liftConstant<TypeU, PolyV>(u), v};
+  } else if constexpr (std::is_same_v<PolyV, double>) {
+    // lift constant to polynomial, the actual coef should be
+    // handled by the evaluatePolyCoef method
+    return std::pair{u, liftConstant<TypeV, PolyU>(v)};
+  } else if constexpr (PolyU::dim < PolyV::dim) {
+    return std::pair{liftDimension<TypeU, PolyV>(u), v};
+  } else if constexpr (PolyU::dim > PolyV::dim) {
+    return std::pair{u, liftDimension<TypeV, PolyU>(v)};
   } else {
-    if constexpr (PolyTypeU::dim > PolyTypeV::dim) {
-      constexpr int RowsV = TypeV::RowsAtCompileTime;
-      constexpr int ColsV = TypeV::ColsAtCompileTime;
-      using LiftedTypeV = Eigen::Matrix<PolyTypeU, RowsV, ColsV>;
-      LiftedTypeV v_lift;
-      for (Eigen::Index i = 0; i < RowsV; ++i) {
-        for (Eigen::Index j = 0; j < ColsV; ++j) {
-          v_lift(i, j) =
-              v(i, j).template liftDimension<0, 2 * PolyTypeV::dim>();
-        }
-      }
-      return std::pair<TypeU, LiftedTypeV>{u, v_lift};
-    } else if constexpr (PolyTypeU::dim < PolyTypeV::dim) {
-      constexpr int RowsU = TypeU::RowsAtCompileTime;
-      constexpr int ColsU = TypeU::ColsAtCompileTime;
-      using LiftedTypeU = Eigen::Matrix<PolyTypeV, RowsU, ColsU>;
-      LiftedTypeU u_lift;
-      for (Eigen::Index i = 0; i < RowsU; ++i) {
-        for (Eigen::Index j = 0; j < ColsU; ++j) {
-          u_lift(i, j) =
-              u(i, j).template liftDimension<0, 2 * PolyTypeU::dim>();
-        }
-      }
-      return std::pair<LiftedTypeU, TypeV>{u_lift, v};
-    } else {
-      assert(false);
-    }
+    // this shouldn’t happen if dims are non‐equal & caught above
+    assert(false);
+    return std::pair<TypeU, TypeV>{};
   }
 }
 

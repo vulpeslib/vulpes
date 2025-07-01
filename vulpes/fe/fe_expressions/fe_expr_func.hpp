@@ -205,7 +205,7 @@ class FeExpressionCellConstantTensor
       delete;
 
   template <std::size_t I = 0, std::size_t J = 0>
-  const TensorType& evaluate(
+  const auto& evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
   }
@@ -219,10 +219,10 @@ class FeExpressionCellConstantTensor
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return void();
+    return Eigen::Matrix<double, Dim, Dim>::Ones().eval();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
-    return Eigen::Vector<double, 1>{m_val};
+  const auto& evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+    return m_val;
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
