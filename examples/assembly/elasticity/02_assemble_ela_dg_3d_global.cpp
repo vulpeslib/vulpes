@@ -74,7 +74,6 @@ int main(int argc, char* argv[]) {
   const double mu_par = 1.0;
   fe::FeExpressionConstant<Dim> lambda(lambda_par);
   fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
-  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
   fe::FeExpressionConstant<Dim> half(0.5);
   auto gamma = assemble::dg::createPenaltyExpression<Dim>(
       order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
