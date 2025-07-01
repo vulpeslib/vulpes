@@ -136,36 +136,52 @@ class FeExpressionInner
       return m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
     } else {
       static_assert(
-          static_cast<int>(TypeU::ColsAtCompileTime) ==
-          static_cast<int>(TypeV::ColsAtCompileTime));
-      static_assert(
           static_cast<int>(TypeU::RowsAtCompileTime) ==
           static_cast<int>(TypeV::RowsAtCompileTime));
       constexpr auto Rows = TypeU::RowsAtCompileTime;
-      constexpr auto Cols = TypeU::ColsAtCompileTime;
+      constexpr auto ColsU = TypeU::ColsAtCompileTime;
+      constexpr auto ColsV = TypeV::ColsAtCompileTime;
+      const auto [pu, pv] = internal::lift_to_same_space(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using PolyLiftedType = decltype(pu)::Scalar;
       // on different rows we have different spatial components
       // on different cols we have different sum components of the final result
       // e.g. if we have u * v + inner(grad(u), grad(v))
       // the u * v and inner(grad(u), grad(v)) have different transformation
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
-      const auto [pu, pv] = internal::lift_to_same_space(
-          m_u.evaluatePoly(fe_values, i, j, bi, bj),
-          m_v.evaluatePoly(fe_values, i, j, bi, bj));
-      using PolyLiftedType = decltype(pu)::Scalar;
-      return Eigen::Matrix<PolyLiftedType, 1, Rows * Cols>{
-          pu.cwiseProduct(pv).reshaped()};
+      if constexpr (
+          (static_cast<int>(ColsU) == static_cast<int>(ColsV)) &&
+          (ColsU == 1)) {
+        return Eigen::Matrix<PolyLiftedType, 1, Rows>{
+            pu.cwiseProduct(pv).reshaped()};
+      } else {
+        // for ex. this is the case of inner(sigma * grad(u), grad(v))
+        // where sigma is a dim x dim tensor
+        return Eigen::Matrix<PolyLiftedType, 1, Rows * ColsU * ColsV>{
+            internal::cartesian_hcat(pu, pv).reshaped()};
+      }
     }
   }
 
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
-    constexpr auto N = std::decay_t<decltype(m_u.evaluatePolyCoef(
-        mapping, bi, bj))>::RowsAtCompileTime;
-    return Eigen::Matrix<double, 1, N>{
-        (m_u.evaluatePolyCoef(mapping, bi, bj).array() *
-         m_v.evaluatePolyCoef(mapping, bi, bj).array())
-            .transpose()};
+    const auto coef_u = m_u.evaluatePolyCoef(mapping, bi, bj);
+    const auto coef_v = m_u.evaluatePolyCoef(mapping, bi, bj);
+    using TypeU = std::decay_t<decltype(coef_u)>;
+    using TypeV = std::decay_t<decltype(coef_v)>;
+    static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
+    constexpr auto Rows = TypeU::RowsAtCompileTime;
+    constexpr auto ColsU = TypeU::ColsAtCompileTime;
+    constexpr auto ColsV = TypeV::ColsAtCompileTime;
+    if constexpr ((ColsU == ColsV) && (ColsU == 1)) {
+      return Eigen::Matrix<double, 1, Rows>{
+          (coef_u.cwiseProduct(coef_v)).transpose()};
+    } else {
+      return Eigen::Matrix<double, 1, Rows * ColsU * ColsV>{
+          internal::cartesian_hcat(coef_u, coef_v).reshaped()};
+    }
   }
 };
 
@@ -322,15 +338,60 @@ class FeExpressionProduct
       const auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, i, j, bi, bj),
           m_v.evaluatePoly(fe_values, i, j, bi, bj));
-      return internal::cartesian_hcat(pu, pv);
+      using TypeU = std::decay_t<decltype(pu)>;
+      using TypeV = std::decay_t<decltype(pv)>;
+      constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
+      constexpr Eigen::Index RowsV = TypeV::RowsAtCompileTime;
+      if constexpr ((RowsU == RowsV) && (RowsU == 1)) {
+        // product between scalars
+        return internal::cartesian_hcat(pu, pv);
+      } else if constexpr ((RowsU == Dim * Dim) && (RowsV == Dim)) {
+        // matvec product
+        using PolynomialType = TypeU::Scalar;
+        constexpr Eigen::Index ColsU = TypeU::ColsAtCompileTime;
+        using ReshapedTypeU = Eigen::Matrix<PolynomialType, Dim, Dim * ColsU>;
+        Eigen::Map<const ReshapedTypeU> rpu(pu.data());
+        assert(rpu.size() == pu.size());
+        auto tmp = internal::cartesian_hcat(rpu, pv);
+        // transpose Dim x Dim blocks to simulate mat vec product
+        for (int k = 0; k < ColsU; ++k) {
+          tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        }
+        return tmp;
+      } else {
+        // TODO: implement vec mat product
+        static_assert(Dim * 0);
+      }
     }
   }
 
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
-    return internal::cartesian_hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+    const auto cu = m_u.evaluatePolyCoef(mapping, bi, bj);
+    const auto cv = m_v.evaluatePolyCoef(mapping, bi, bj);
+    using TypeU = std::decay_t<decltype(cu)>;
+    using TypeV = std::decay_t<decltype(cv)>;
+    constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
+    constexpr Eigen::Index RowsV = TypeV::RowsAtCompileTime;
+    if constexpr ((RowsU == RowsV) && (RowsU == 1)) {
+      // product between scalars
+      return internal::cartesian_hcat(cu, cv);
+    } else if constexpr ((RowsU == Dim * Dim) && (RowsV == Dim)) {
+      // matvec product
+      constexpr Eigen::Index ColsU = TypeU::ColsAtCompileTime;
+      using ReshapedTypeU = Eigen::Matrix<double, Dim, Dim * ColsU>;
+      Eigen::Map<const ReshapedTypeU> rcu(cu.data());
+      assert(rcu.size() == cu.size());
+      auto tmp = internal::cartesian_hcat(rcu, cv);
+      // transpose Dim x Dim blocks to simulate mat vec product
+      for (int k = 0; k < ColsU; ++k) {
+        tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+      }
+      return tmp;
+    } else {
+      // TODO: implement vec mat product
+      static_assert(Dim * 0);
+    }
   }
 };
 
