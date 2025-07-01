@@ -69,9 +69,9 @@ namespace timeintegration {
 //          -> genera automaticamente il butcher table dato un enum
 //        - classe figlia BdfStepper
 
-template <typename real_t>
 class ThetaMethodSolver {
  public:
+  using real_t = PetscScalar;
   ThetaMethodSolver(
       real_t dt,
       real_t theta,

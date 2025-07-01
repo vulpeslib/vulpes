@@ -30,8 +30,7 @@
 namespace vulpes {
 namespace timeintegration {
 
-template <typename real_t>
-ThetaMethodSolver<real_t>::ThetaMethodSolver(
+ThetaMethodSolver::ThetaMethodSolver(
     real_t dt,
     real_t theta,
     real_t t0,
@@ -59,8 +58,7 @@ ThetaMethodSolver<real_t>::ThetaMethodSolver(
   assembleStaticSystem();
 }
 
-template <typename real_t>
-void ThetaMethodSolver<real_t>::assembleStaticSystem() {
+void ThetaMethodSolver::assembleStaticSystem() {
   // NOTE: reminder che nel caso di dt adattivo
   //       si puo` ri-utilizzare lo sparsity pattern della matrice
   //       e salvare qualcosina in termini di costo computazionale
@@ -70,17 +68,16 @@ void ThetaMethodSolver<real_t>::assembleStaticSystem() {
   m_LHS.addScaledMatrix(m_A, m_dt * m_theta, pattern);  // Add dt * theta * A
   m_LHS.addScaledMatrix(m_M, m_dt * m_theta, pattern);  // Add dt * theta * M
 
-  m_RHS.addScaledMatrix(
-      m_A, -m_dt * (1.0 - m_theta), pattern);  // Add -dt * (1 - theta) * A
-  m_RHS.addScaledMatrix(
-      m_M, -m_dt * (1.0 - m_theta), pattern);  // Add -dt * (1 - theta) * M
+  // Add -dt * (1 - theta) * A
+  m_RHS.addScaledMatrix(m_A, -m_dt * (1.0 - m_theta), pattern);
+  // Add -dt * (1 - theta) * M
+  m_RHS.addScaledMatrix(m_M, -m_dt * (1.0 - m_theta), pattern);
 
   m_LHS.compress();
   m_RHS.compress();
 }
 
-template <typename real_t>
-void ThetaMethodSolver<real_t>::step() {
+void ThetaMethodSolver::step() {
   std::cout << " - Time: " << m_time << std::endl;
 
   // Increment time by dt
@@ -98,25 +95,19 @@ void ThetaMethodSolver<real_t>::step() {
   m_Fold = m_Fnew;
 }
 
-template <typename real_t>
-void ThetaMethodSolver<real_t>::setForcing(const la::Vector& F) {
+void ThetaMethodSolver::setForcing(const la::Vector& F) {
   m_Fnew = F;
 }
 
-template <typename real_t>
-void ThetaMethodSolver<real_t>::setSolver(
+void ThetaMethodSolver::setSolver(
     la::LinearSolver::Type solver_type, la::LinearSolver::PrecondType pc_type) {
   m_solver.setType(solver_type);
   m_solver.setPreconditioner(pc_type);
 }
 
-template <typename real_t>
-const la::Vector& ThetaMethodSolver<real_t>::getSolution() const {
+const la::Vector& ThetaMethodSolver::getSolution() const {
   return m_uh;
 }
-
-// Explicit template instantiation
-template class ThetaMethodSolver<double>;
 
 }  // namespace timeintegration
 }  // namespace vulpes
