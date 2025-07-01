@@ -6,65 +6,41 @@
 #include <stdexcept>
 #include <vector>
 
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
 namespace geometry {
 
-enum MethodType { BisectNRef };
+enum MethodType { BisectNRef, MultFactor, DirectKWay, SegregateBisection };
 
-template <typename MeshType>
 class AbstractAgglomerationModel {
  public:
-  using float_t = typename MeshType::float_t;
-  using index_t = typename MeshType::index_t;
+  using float_t = double;
+  using index_t = int64_t;
 
   using IndVec = std::vector<index_t>;
-  using MapType = typename MeshType::DualMap;
+  using MapType = datastructure::CrsMap<index_t, index_t>;
 
-  static constexpr index_t dim = MeshType::self_dim;
+  IndVec bisectNRef(
+      const index_t n_refs,
+      const MapType& dual_map,
+      std::vector<IndVec> subset = {});
 
-  MeshType& agglomerate(const MethodType& method, index_t n_ref);
-  IndVec bisectNRef(const index_t n_refs, std::vector<IndVec> subset = {});
+  std::vector<IndVec> multFactor(
+      const float_t mult_fact, const MapType& dual_map, const IndVec& subset);
 
-  /*
-    Implementare
-    - bisect
-    - bisectMultFact
-    - direct k way??
-    - agglomerate database?
-  */
+  virtual std::vector<IndVec> directKway(const index_t k) = 0;
 
  protected:
-  std::vector<IndVec> bisectNRefRecursive(index_t n_ref, IndVec subset);
-  std::vector<IndVec> connectedComponents(IndVec subset);
+  std::vector<IndVec> bisectNRefRecursive(
+      const index_t n_ref, const MapType& dual_map, const IndVec& subset);
 
-  virtual void loadMesh(const MeshType& mesh);
-  // virtual void loadMeshDatabase(const MeshType& meshes);
+  std::vector<IndVec> connectedComponents(
+      const MapType& dual_map, const IndVec& subset);
 
-  //TODO const qualifier with the const cast
-  virtual std::vector<IndVec> bisectSubGraph(IndVec& subgraph) = 0;
-
- protected:
-  MeshType m_mesh;
-  MeshType m_agg_mesh;
-
-  index_t m_n_cells;
-  MapType m_dual_map;
-  // const std::vector<MeshType>& m_mesh_database;
+  virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
 };
-
-/*
-  float_t -> float, double
-  index_t -> int32_t, int64_t
-  mesh_dim -> 2, 3
-*/
-
-// extern template class AbstractAgglomerationModel<Mesh2D<float,int32_t>>;
-// extern template class AbstractAgglomerationModel<Mesh2D<float,int64_t>>;
-
-extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
-// extern template class AbstractAgglomerationModel<Mesh2D<double,int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
