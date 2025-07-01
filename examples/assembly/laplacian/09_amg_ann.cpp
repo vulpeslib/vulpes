@@ -230,7 +230,7 @@ void assembleLinearElasticity(
           const auto lambdan = En * other;
           return 2.0 / (1. / lambda + 1. / lambdan);
         } else {
-          return lambdan;
+          return lambda;
         }
       });
 

@@ -1,0 +1,213 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+#include <chrono>
+#include <iostream>
+
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_gauss.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/linear_solver.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
+#include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/quadrature/qlibrary.hpp"
+#include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/io.hpp"
+#include "vulpes/utils/profiler.hpp"
+
+constexpr std::size_t dim = 2;
+using real_t = double;
+using index_t = int32_t;
+using namespace vulpes;
+
+struct ProbInfo {
+  double errL2;
+  double errH1;
+  double h;
+};
+
+ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
+  fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  fe::FeExpressionConstant<dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, 10.0);
+  fe::FeExpressionCellConstantNeedNeigh<dim> bc(
+      [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+      });
+  fe::FeExpressionFunctionWrapper<dim> force(
+      [](const auto& pt) {
+        return 12.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
+               std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]);
+      },
+      order);
+  fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
+      [](const auto& pt) {
+        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
+               std::sin(2 * M_PI * pt[2]);
+      },
+      order);
+
+  fe::FeExpressionCellConstantTensor<dim> sigma([](const auto&, const auto&) {
+    return Eigen::Matrix<double, dim, dim>::Ones();
+  });
+  auto n = fe::normal(fe_space);
+  auto wf_stiff = fe::inner(sigma * fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
+  auto wf_SA = gamma * u * v;
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+  auto wf_rhs_exact = u_exact_expr * v;
+
+  assemble::CellManager cell_manager(mesh, fe_space);
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_F, &wf_rhs_exact),
+      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree integrator_qfree(
+      mesh, cell_manager, std::tuple(&wf_mass), std::tuple(&wf_IA, &wf_SA));
+
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
+      SAn(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
+
+  const Eigen::Index ndof = fe_space.getBasis().size();
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator_simplexify.integrate(cell_id);
+    integrator_qfree.integrate(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    const auto& I = integrator_qfree.getIntegrals();
+    A.insertValues(&I(0, 0, 0), ii, ii, ndof);
+    dGA.insertValues(&I(0, 0, 0), ii, ii, ndof);
+    Mprj.insertValues(&I(0, 0, 1), ii, ii, ndof);
+
+    const auto& IFq = integrator_qfree.getFaceIntegrals();
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+    A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+
+    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
+    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    SA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+
+    const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
+    const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
+    rhs.insertValues(&rhsloc(0, 0), ii, ndof);
+    rhs_exact.insertValues(&rhsloc(0, 1), ii, ndof);
+    rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
+
+    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+
+      IAn.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+      IAn.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      SAn.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+    }
+  }
+  A.compress();
+  dGA.compress();
+  rhs.compress();
+  Mprj.compress();
+  rhs_exact.compress();
+
+  IA.compress();
+  SA.compress();
+  IAn.compress();
+  SAn.compress();
+
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver.setOperators(A);
+  solver.solve(rhs, x);
+
+  la::Vector residual(dof_handler);
+  A.vmult(x, residual);
+  residual.add(-1.0, rhs);
+  std::cout << "residual: " << residual.norm() << std::endl;
+
+  la::Vector u_exact(dof_handler);
+
+  // Risolve il sistema Mprj * u_exact = rhs_exact
+  la::LinearSolver solver_mass(
+      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver_mass.setOperators(Mprj);
+
+  // Solves Mprj * u_exact = rhs_exact
+  solver_mass.solve(rhs_exact, u_exact);
+
+  const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
+  const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
+
+  double h = 0;
+  for (const auto& cell_ptr : cell_manager.getCells()) {
+    h = std::max(h, cell_ptr->diameter());
+  }
+
+  geometry::MeshExporter exporter(mesh);
+  exporter.save("tetra" + std::to_string(mesh.numCells()) + "_solution.vtu");
+
+  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+}
+
+int main(int argc, char* argv[]) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  const auto mesh = geometry::mesh2d::read<real_t, index_t>("mesh.vtk");
+
+  index_t order = 1;
+  const auto info = solveAndComputeError(mesh, order);
+
+  return 0;
+}

@@ -184,6 +184,61 @@ class FeExpressionCellConstant
 //////////////////////////////////////////////////////////////////////////////
 
 template <std::size_t Dim>
+class FeExpressionCellConstantTensor
+    : public FeExpressionBase<Dim, FeExpressionCellConstantTensor<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using TensorType = Eigen::Matrix<double, Dim, Dim>;
+  using FuncType =
+      std::function<TensorType(const FeValues<Dim>&, const CellsType<Dim>&)>;
+
+  explicit constexpr FeExpressionCellConstantTensor(const FuncType& func)
+      : m_func(func) {};
+  FeExpressionCellConstantTensor(const FeExpressionCellConstantTensor&) =
+      delete;
+  FeExpressionCellConstantTensor& operator=(
+      const FeExpressionCellConstantTensor&) = delete;
+  FeExpressionCellConstantTensor(FeExpressionCellConstantTensor&&) = delete;
+  FeExpressionCellConstantTensor& operator=(FeExpressionCellConstantTensor&&) =
+      delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  const TensorType& evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
+    return m_val;
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return void();
+  }
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+    return Eigen::Vector<double, 1>{m_val};
+  }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_val = m_func(fe_values, cells);
+    return true;
+  }
+
+ protected:
+  const FuncType m_func;
+  mutable TensorType m_val =
+      TensorType::Constant(std::numeric_limits<double>::quiet_NaN());
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim>
 class FeExpressionCellConstantNeedNeigh
     : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
  public:
@@ -305,7 +360,9 @@ auto skip(
 
 template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
-    : public FeExpressionBase<Dim, FeExpressionFunctionWrapper<Dim, OutputDim>> {
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFunctionWrapper<Dim, OutputDim>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
