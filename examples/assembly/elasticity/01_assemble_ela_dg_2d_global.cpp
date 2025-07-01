@@ -126,7 +126,6 @@ int main(int argc, char* argv[]) {
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
   auto wf_Sn = -(gamma * (lambda_plus_twice_mu * fe::inner(u, fe::neigh(v))));
 
-  const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
   const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
   dofs::DofHandler dof_handler(mesh);

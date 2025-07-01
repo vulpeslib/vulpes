@@ -319,6 +319,13 @@ void assembleLinearElasticity(
         return !fe_values.hasFaceNeigh();
       });
 
+  const index_t ndofs = mesh.numCells() * fe_space.getBasis().size() * dim;
+  if (ndofs > max_dofs) {
+    std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
+              << std::endl;
+    return;
+  }
+
   const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
   dofs::DofHandler dof_handler(mesh);

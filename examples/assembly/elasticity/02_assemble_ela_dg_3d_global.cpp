@@ -135,7 +135,6 @@ int main(int argc, char* argv[]) {
   // It has no effect if you employ qfree integration
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
 
-  const Eigen::Index ndof = fe_space.getBasis().size() * Dim;
   const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
   dofs::DofHandler dof_handler(mesh);
