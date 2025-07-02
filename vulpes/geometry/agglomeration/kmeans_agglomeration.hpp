@@ -16,19 +16,6 @@
 namespace vulpes {
 namespace geometry {
 
-namespace internal {
-template <typename Dst, typename Src>
-auto cast(const datastructure::CrsMap<Src, Src>& map) {
-  if constexpr (std::is_same_v<Dst, Src>) {
-    return map;
-  } else {
-    using Vec = std::vector<Dst>;
-    return datastructure::CrsMap<Dst, Dst>(
-        Vec{map.data().begin(), map.data().end()},
-        Vec{map.indices().begin(), map.indices().end()});
-  }
-}
-}  // namespace internal
 
 
 

@@ -1,20 +1,19 @@
 #include "gnn_agglomeration.hpp"
 
-#include <iostream>
-
 namespace vulpes {
 namespace geometry {
 
-template <typename MeshType, SAGEType SAGE_t>
-GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
-    const std::string& models_dir) {
+template <typename MeshType>
+GNNAgglomeration<MeshType>::GNNAgglomeration(
+    const std::string& models_dir, SAGEType SAGE_t) {
   //-----------------------
   // Load the SAGE m_model
   //-----------------------
+  m_sage_t = SAGE_t;
 
   std::string model_file;
 
-  if constexpr (MeshType::self_dim == 2) {
+  if (MeshType::self_dim == 2) {
     switch (SAGE_t) {
       case SAGEType::Base:
         model_file = models_dir + "SAGEbase2D.pt";
@@ -23,7 +22,7 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
         model_file = models_dir + "SAGEhetero2D.pt";
         break;
     }
-  } else if constexpr (MeshType::self_dim == 3) {
+  } else if (MeshType::self_dim == 3) {
     switch (SAGE_t) {
       case SAGEType::Base:
         model_file = models_dir + "SAGEbase3D.pt";
@@ -34,19 +33,24 @@ GNNAgglomeration<MeshType, SAGE_t>::GNNAgglomeration(
     }
   }
   m_model = torch::jit::load(model_file);
-}
+};
 
-template <typename MeshType, SAGEType SAGE_t>
-void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
+template <typename MeshType>
+GNNAgglomeration<MeshType>::GNNAgglomeration(const std::string& model_file) {
+  //-----------------------
+  // Load the SAGE m_model
+  //-----------------------
+  m_model = torch::jit::load(model_file);
+};
+
+template <typename MeshType>
+MeshType GNNAgglomeration<MeshType>::agglomerate(
+    const MeshType& mesh, MethodType method_type, ParamType params) {
   MeshIndexType n_cells = mesh.numCells();
-  constexpr index_t n_features = (SAGE_t == SAGEType::Heterogeneous)
-                                     ? MeshType::outer_dim + 2
-                                     : MeshType::outer_dim + 1;
+  ClassIndexType n_features = (m_sage_t == SAGEType::Heterogeneous)
+                                  ? MeshType::outer_dim + 2
+                                  : MeshType::outer_dim + 1;
 
-
-  this->m_mesh = mesh;
-  this->m_n_cells = mesh.numCells();
-  this->m_dual_map = mesh.getDualMap();
   std::vector<Cell2D<MeshFloatType, MeshIndexType>> cell_v;
   cell_v.reserve(n_cells);
   for (size_t i = 0; i < n_cells; i++) {
@@ -61,7 +65,7 @@ void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
   Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> feature_mat(
       n_features, n_cells);
 
-  if constexpr (SAGE_t == SAGEType::Heterogeneous) {
+  if (m_sage_t == SAGEType::Heterogeneous) {
     const auto& cells_tags = mesh.getMeshTags().tags[MeshType::self_dim];
     assert(cells_tags.size() == 1);
     auto it = cells_tags.begin();
@@ -87,7 +91,7 @@ void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
     feature_mat.bottomRows(1) = material_property_mat;
     feature_mat.transposeInPlace();
   }
-  if constexpr (SAGE_t == SAGEType::Base) {
+  if (m_sage_t == SAGEType::Base) {
     Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> barycenter_mat(
         MeshType::outer_dim, n_cells);
     Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> measure_mat(
@@ -110,29 +114,29 @@ void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
   if (TorchMeshFloatType != torch::kFloat32) {
     m_feature_tensor = m_feature_tensor.to(torch::kFloat32);
   }
-  m_n_nodes = m_feature_tensor.size(0);
 
   //------------------------------
   // Construct the edge_ind coo
   //------------------------------
 
-  auto dual_graph = mesh.getDualMap();
+  auto dual_graph = internal::cast<ClassIndexType>(mesh.getDualMap());
   auto indices = dual_graph.indices();
   auto values = dual_graph.data();
-  index_t n_edges = indices[n_cells];
+  ClassIndexType n_edges = indices[n_cells];
 
-  Eigen::Matrix<index_t, 2, -1, Eigen::RowMajor> edge_ind_mat(2, n_edges);
+  Eigen::Matrix<ClassIndexType, 2, -1, Eigen::RowMajor> edge_ind_mat(
+      2, n_edges);
   // We sort the edges. Not necessary in theory
-  index_t next_edge = 0;
-  for (index_t i = 0; i < n_cells; i++) {
+  ClassIndexType next_edge = 0;
+  for (ClassIndexType i = 0; i < n_cells; i++) {
     auto size = indices[i + 1] - indices[i];
-    std::vector<index_t> sec_ind_vec;
+    std::vector<ClassIndexType> sec_ind_vec;
 
-    for (index_t j = 0; j < size; j++) {
+    for (ClassIndexType j = 0; j < size; j++) {
       sec_ind_vec.push_back(values[indices[i] + j]);
     }
     std::sort(sec_ind_vec.begin(), sec_ind_vec.end());
-    for (index_t j = 0; j < size; j++) {
+    for (ClassIndexType j = 0; j < size; j++) {
       edge_ind_mat(0, next_edge) = i;
       edge_ind_mat(1, next_edge) = sec_ind_vec[j];
       next_edge++;
@@ -148,42 +152,40 @@ void GNNAgglomeration<MeshType, SAGE_t>::loadMesh(const MeshType& mesh) {
   if (TorchMeshIndexType != torch::kInt64) {
     m_edge_index = m_edge_index.to(torch::kInt64);
   }
+  std::cout << m_feature_tensor << std::endl;
+  m_graph = GNNGraph(m_feature_tensor, dual_graph);
+  //------------------------------
+  // Compute new labels
+  //------------------------------
 
-  m_graph = GNNGraph(m_feature_tensor, mesh.getDualMap());
+  auto labels = this->invokeMethod(dual_graph, method_type, params);
+
+  std::vector<MeshIndexType> labels_correct_t(labels.size());
+  std::transform(
+      labels.begin(), labels.end(), labels_correct_t.begin(),
+      [](ClassIndexType elem) { return static_cast<MeshIndexType>(elem); });
+
+  //------------------------------
+  // agglomeration call
+  //------------------------------
+
+  return mesh.agglomerate(labels_correct_t);
 }
 
-template <typename MeshType, SAGEType SAGE_t>
-std::vector<typename GNNAgglomeration<MeshType, SAGE_t>::IndVec>
-GNNAgglomeration<MeshType, SAGE_t>::bisectSubGraph(IndVec& subset) {
+template <typename MeshType>
+std::vector<typename GNNAgglomeration<MeshType>::IndVec>
+GNNAgglomeration<MeshType>::bisectSubGraph(const IndVec& subset) {
   if (subset.size() <= 0) {
     return {};
   }
 
-  // Print subset values before graph creation
-  std::cout << "[bisectSubGraph] subset values: ";
-  for (const auto& val : subset) {
-    std::cout << val << " ";
-  }
-  std::cout << std::endl;
-
-  GNNGraph sub_graph;
-
-  if constexpr (!std::is_same_v<index_t, int64_t>) {
-    std::vector<int64_t> int64_subset(subset.size());
-    for (index_t i = 0; i < subset.size(); i++) {
-      int64_subset[i] = static_cast<int64_t>(subset[i]);
-    }
-    sub_graph = m_graph.getSubGraph(int64_subset);
-  } else {
-    sub_graph = m_graph.getSubGraph(subset);
-  }
-
+  GNNGraph sub_graph = m_graph.getSubGraph(subset);
   auto classes = bisectGraph(sub_graph);
 
-  std::vector<index_t> class_0_indices;
-  std::vector<index_t> class_1_indices;
+  std::vector<ClassIndexType> class_0_indices;
+  std::vector<ClassIndexType> class_1_indices;
 
-  for (index_t j = 0; j < subset.size(); j++) {
+  for (ClassIndexType j = 0; j < subset.size(); j++) {
     if (classes.index({j}).template item<bool>()) {
       class_0_indices.push_back(subset[j]);
     } else {
@@ -200,8 +202,8 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubGraph(IndVec& subset) {
         torch::arange(0, dim, torch::TensorOptions().dtype(torch::kInt64));
     torch::Tensor idx_rows =
         torch::from_blob(
-            subset.data(), {static_cast<long>(subset.size())},
-            TorchMeshIndexType)
+            const_cast<ClassIndexType*>(subset.data()),
+            {static_cast<long>(subset.size())}, TorchMeshIndexType)
             .clone();
 
     idx_rows = idx_rows.to(torch::kInt64);
@@ -228,7 +230,7 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubGraph(IndVec& subset) {
     kmeans.fit();
     auto labels = kmeans.getLabels();
 
-    for (index_t i = 0; i < labels.size(); i++) {
+    for (ClassIndexType i = 0; i < labels.size(); i++) {
       if (labels[i] == 0) {
         class_0_indices.push_back(subset[i]);
       } else {
@@ -239,30 +241,16 @@ GNNAgglomeration<MeshType, SAGE_t>::bisectSubGraph(IndVec& subset) {
   return {class_0_indices, class_1_indices};
 };
 
-template <typename MeshType, SAGEType SAGE_t>
-torch::Tensor GNNAgglomeration<MeshType, SAGE_t>::bisectGraph(
-    const GNNGraph& graph) {
+template <typename MeshType>
+torch::Tensor GNNAgglomeration<MeshType>::bisectGraph(const GNNGraph& graph) {
   // NOTE: be carefull with name notation, you are shadowing a variable
   const auto& X = graph.getFeatureTensor();
   const auto& edge_ind = graph.getEdgeIndexTensor();
-
-  std::cout << "[bisectGraph] X shape: " << X.sizes() << std::endl;
-  std::cout << "[bisectGraph] X dtype: " << X.dtype() << std::endl;
-  std::cout << "[bisectGraph] X (first row): ";
-  if (X.size(0) > 0) std::cout << X << std::endl;
-
-  std::cout << "[bisectGraph] edge_ind shape: " << edge_ind.sizes() << std::endl;
-  std::cout << "[bisectGraph] edge_ind dtype: " << edge_ind.dtype() << std::endl;
-  std::cout << "[bisectGraph] edge_ind (first column): ";
-  if (edge_ind.size(1) > 0) std::cout << edge_ind << std::endl;
-
   auto res = m_model.forward({X, edge_ind}).toTensor();
   return res.index({"...", 0}) > 0.5;
 };
 
-template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>;
-template class GNNAgglomeration<
-    Mesh2D<double, int32_t>,
-    SAGEType::Heterogeneous>;
+template class GNNAgglomeration<Mesh2D<double, int32_t>>;
+// template class GNNAgglomeration<Mesh2D<double, int64_t>>;
 }  // namespace geometry
 }  // namespace vulpes

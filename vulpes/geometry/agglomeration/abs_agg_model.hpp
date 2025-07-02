@@ -14,6 +14,20 @@ namespace geometry {
 
 enum MethodType { BisectNRef, MultFactor, DirectKWay, SegregateBisection };
 
+namespace internal {
+template <typename Dst, typename Src>
+auto cast(const datastructure::CrsMap<Src, Src>& map) {
+  if constexpr (std::is_same_v<Dst, Src>) {
+    return map;
+  } else {
+    using Vec = std::vector<Dst>;
+    return datastructure::CrsMap<Dst, Dst>(
+        Vec{map.data().begin(), map.data().end()},
+        Vec{map.indices().begin(), map.indices().end()});
+  }
+}
+}  // namespace internal
+
 template <typename MeshType>
 class AbstractAgglomerationModel {
  public:
@@ -31,11 +45,6 @@ class AbstractAgglomerationModel {
       const MapType& dual_map,
       std::vector<IndVec> subset = {});
 
-  IndVec invokeMethod(
-      const MapType& dual_map,
-      MethodType method_type,
-      ParamType params);
-
   std::vector<IndVec> multFactor(
       const float_t mult_fact, const MapType& dual_map, const IndVec& subset);
 
@@ -47,6 +56,9 @@ class AbstractAgglomerationModel {
       const MeshType& mesh, MethodType method_type, ParamType params) = 0;
 
  protected:
+  IndVec invokeMethod(
+      const MapType& dual_map, MethodType method_type, ParamType params);
+
   std::vector<IndVec> bisectNRefRecursive(
       const index_t n_ref, const MapType& dual_map, const IndVec& subset);
 
@@ -56,9 +68,8 @@ class AbstractAgglomerationModel {
   virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
 };
 
-
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
-//extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
+// extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
