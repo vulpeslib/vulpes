@@ -1,4 +1,4 @@
-# Compile on NEMESIS cluster without Docker
+# Native cluster compile 
 
 ## vtk
 
