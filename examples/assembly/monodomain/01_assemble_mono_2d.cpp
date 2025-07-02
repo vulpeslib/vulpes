@@ -105,26 +105,6 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  fe::FeValues<dim> fe_values;
-  sigma.precompute(fe_values, cell_manager.getCells());
-  geometry::CartesianMapping<double, dim> map({1., 1.}, {0, 0});
-  for (Eigen::Index i = 0; i < ndof; ++i) {
-    for (Eigen::Index j = 0; j < ndof; ++j) {
-      std::cout << i << j << std::endl;
-      const auto p = wf_stiff.evaluatePoly(fe_values, i, j, 0, 0);
-      const auto c = wf_stiff.evaluatePolyCoef(map, i, j);
-      const auto pf =
-          p.unaryExpr([](const auto& p) { return p.template to<double>(); });
-      for (Eigen::Index ci = 0; ci < pf.rows(); ++ci) {
-        for (Eigen::Index cj = 0; cj < pf.cols(); ++cj) {
-          std::cout << pf(ci, cj) << std::endl;
-        }
-      }
-      std::cout << c << std::endl;
-      std::cout << "'---'" << std::endl;
-    }
-  }
-
   assemble::WeakFormIntegratorSimplexify integrator_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
@@ -138,6 +118,7 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
     integrator_simplexify.integrate(cell_id);
     integrator_qfree.integrate(cell_id);
 
@@ -148,36 +129,38 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
     std::cout << Alocq << std::endl;
     std::cout << (Alocs - Alocq).cwiseAbs().maxCoeff() << std::endl;
     std::cout << "=====" << std::endl;
+
+    A.insertValues(Alocs.data(), ii, ii, ndof);
   }
-  A.compress();
-  dGA.compress();
-  rhs.compress();
-  Mprj.compress();
-  rhs_exact.compress();
+  // A.compress();
+  // dGA.compress();
+  // rhs.compress();
+  // Mprj.compress();
+  // rhs_exact.compress();
 
-  IA.compress();
-  SA.compress();
-  IAn.compress();
-  SAn.compress();
+  // IA.compress();
+  // SA.compress();
+  // IAn.compress();
+  // SAn.compress();
 
-  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver.setOperators(A);
-  solver.solve(rhs, x);
+  // la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  // solver.setOperators(A);
+  // solver.solve(rhs, x);
 
-  la::Vector residual(dof_handler);
-  A.vmult(x, residual);
-  residual.add(-1.0, rhs);
-  std::cout << "residual: " << residual.norm() << std::endl;
+  // la::Vector residual(dof_handler);
+  // A.vmult(x, residual);
+  // residual.add(-1.0, rhs);
+  // std::cout << "residual: " << residual.norm() << std::endl;
 
-  la::Vector u_exact(dof_handler);
+  // la::Vector u_exact(dof_handler);
 
-  // Risolve il sistema Mprj * u_exact = rhs_exact
-  la::LinearSolver solver_mass(
-      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver_mass.setOperators(Mprj);
+  // // Risolve il sistema Mprj * u_exact = rhs_exact
+  // la::LinearSolver solver_mass(
+  //     la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  // solver_mass.setOperators(Mprj);
 
-  // Solves Mprj * u_exact = rhs_exact
-  solver_mass.solve(rhs_exact, u_exact);
+  // // Solves Mprj * u_exact = rhs_exact
+  // solver_mass.solve(rhs_exact, u_exact);
 }
 
 int main(int argc, char* argv[]) {
@@ -186,7 +169,7 @@ int main(int argc, char* argv[]) {
   const auto mesh = geometry::mesh2d::read<real_t, index_t>(
       "/workspaces/vulpes/test/data/mesh/Mesh_P_20.vtk");
 
-  index_t order = 1;
+  index_t order = 2;
   solveAndComputeError(mesh, order);
 
   return 0;

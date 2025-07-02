@@ -336,7 +336,7 @@ class FeExpressionProduct
       // u * constant
       return m_u.evaluatePoly(fe_values, i, j, bi, bj);
     } else {
-      const auto [pu, pv] = internal::lift_to_same_space(
+      auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, i, j, bi, bj),
           m_v.evaluatePoly(fe_values, i, j, bi, bj));
       using TypeU = std::decay_t<decltype(pu)>;
@@ -351,8 +351,14 @@ class FeExpressionProduct
         using PolynomialType = TypeU::Scalar;
         constexpr Eigen::Index ColsU = TypeU::ColsAtCompileTime;
         using ReshapedTypeU = Eigen::Matrix<PolynomialType, Dim, Dim * ColsU>;
-        Eigen::Map<const ReshapedTypeU> rpu(pu.data());
+        Eigen::Map<ReshapedTypeU> rpu(pu.data());
         assert(rpu.size() == pu.size());
+        // transpose Dim x Dim blocks to simulate mat vec product
+        // indeed the cartesian hcat is a col-by-col prod
+        // while the mat vec is row-by-col prod
+        for (int k = 0; k < ColsU; ++k) {
+          rpu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        }
         auto tmp = internal::cartesian_hcat(rpu, pv);
         // transpose Dim x Dim blocks to simulate mat vec product
         for (int k = 0; k < ColsU; ++k) {
@@ -368,8 +374,8 @@ class FeExpressionProduct
 
   decltype(auto) evaluatePolyCoef(
       const auto& mapping, std::size_t bi, std::size_t bj) const {
-    const auto cu = m_u.evaluatePolyCoef(mapping, bi, bj);
-    const auto cv = m_v.evaluatePolyCoef(mapping, bi, bj);
+    auto cu = m_u.evaluatePolyCoef(mapping, bi, bj);
+    auto cv = m_v.evaluatePolyCoef(mapping, bi, bj);
     using TypeU = std::decay_t<decltype(cu)>;
     using TypeV = std::decay_t<decltype(cv)>;
     constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
@@ -381,8 +387,14 @@ class FeExpressionProduct
       // matvec product
       constexpr Eigen::Index ColsU = TypeU::ColsAtCompileTime;
       using ReshapedTypeU = Eigen::Matrix<double, Dim, Dim * ColsU>;
-      Eigen::Map<const ReshapedTypeU> rcu(cu.data());
+      Eigen::Map<ReshapedTypeU> rcu(cu.data());
       assert(rcu.size() == cu.size());
+      // transpose Dim x Dim blocks to simulate mat vec product
+      // indeed the cartesian hcat is a col-by-col prod
+      // while the mat vec is row-by-col prod
+      for (int k = 0; k < ColsU; ++k) {
+        rcu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+      }
       auto tmp = internal::cartesian_hcat(rcu, cv);
       // transpose Dim x Dim blocks to simulate mat vec product
       for (int k = 0; k < ColsU; ++k) {
