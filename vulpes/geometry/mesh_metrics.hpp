@@ -20,15 +20,18 @@ enum MetricsInitOptions : uint32_t {
   AllMetrics = 0xFFFFFFFFUL
 };
 
+
 /*
-Maybe an enum for the array indexes?
-enum class MetricId: uint32_t{
-  CircleRatio = 0ULL,
-  AreaPerimeterRatio,
-  UniformityFactor,
-  VolumeDifference,
-}
+Indixes of all metrics vectors
 */
+
+enum MetricId: uint32_t{
+  CircleRatioID = 0ULL,
+  AreaPerimeterRatioID,
+  UniformityFactorID,
+  VolumeDifferenceID,
+};
+
 //------------------------------------
 // NOTE: TODO:
 // using a class here is ok but this implementation has two issues:

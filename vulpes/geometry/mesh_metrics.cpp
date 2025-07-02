@@ -60,9 +60,9 @@ MeshMetrics<MeshType>::MeshMetrics(
 template <typename MeshType>
 const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getCircleRatios() const {
-  assert(!m_all_metrics[0]
+  assert(!m_all_metrics[MetricId::CircleRatioID]
               .empty());  // Should we fall back on computeCircleRatios??
-  return m_all_metrics[0];
+  return m_all_metrics[MetricId::CircleRatioID];
 };
 
 template <typename MeshType>
@@ -82,14 +82,14 @@ void MeshMetrics<MeshType>::computeCircleRatios() {
     float_t inscribed_circle_diam = m_cells[i].inscribedDiameter();
     circle_ratios.push_back(inscribed_circle_diam / circum_circle_diam);
   }
-  m_all_metrics[0] = std::move(circle_ratios);
+  m_all_metrics[MetricId::CircleRatioID] = std::move(circle_ratios);
 };
 
 template <typename MeshType>
 const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getAreaToPerimeterRatios() const {
-  assert(!m_all_metrics[1].empty());
-  return m_all_metrics[1];
+  assert(!m_all_metrics[MetricId::AreaPerimeterRatioID].empty());
+  return m_all_metrics[MetricId::AreaPerimeterRatioID];
 }
 
 template <typename MeshType>
@@ -117,14 +117,14 @@ void MeshMetrics<MeshType>::computeAreaToPerimeterRatios() {
     }
   }
 
-  m_all_metrics[1] = std::move(areas_to_perim_ratios);
+  m_all_metrics[MetricId::AreaPerimeterRatioID] = std::move(areas_to_perim_ratios);
 }
 
 template <typename MeshType>
 const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getUniformityFactors() const {
-  assert(!m_all_metrics[2].empty());
-  return m_all_metrics[2];
+  assert(!m_all_metrics[MetricId::UniformityFactorID].empty());
+  return m_all_metrics[MetricId::UniformityFactorID];
 }
 
 template <typename MeshType>
@@ -149,14 +149,14 @@ void MeshMetrics<MeshType>::computeUniformityFactors() {
       uniformity_ratios.begin(),
       [max_diameter](float_t elem) { return elem / max_diameter; });
 
-  m_all_metrics[2] = std::move(uniformity_ratios);
+  m_all_metrics[MetricId::UniformityFactorID] = std::move(uniformity_ratios);
 }
 
 template <typename MeshType>
 const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getVolumeDifferences() const {
-  assert(!m_all_metrics[3].empty());
-  return m_all_metrics[3];
+  assert(!m_all_metrics[MetricId::VolumeDifferenceID].empty());
+  return m_all_metrics[MetricId::VolumeDifferenceID];
 }
 
 template <typename MeshType>
@@ -182,7 +182,7 @@ void MeshMetrics<MeshType>::computeVolumeDifferences() {
         return 1 / (1 + (std::abs(elem - volume_hat) / volume_hat));
       });
 
-  m_all_metrics[3] = std::move(volumes);
+  m_all_metrics[MetricId::VolumeDifferenceID] = std::move(volumes);
 };
 
 template <typename MeshType>
