@@ -4,31 +4,57 @@ namespace vulpes {
 namespace geometry {
 
 template <typename MeshType, AlgType Alg_t>
-void KMeansAgglomeration<MeshType, Alg_t>::loadMesh(const MeshType& mesh) {
-  this->m_mesh = mesh;
-  this->m_n_cells = mesh.numCells();
-  this->m_dual_map = mesh.getDualMap();
+MeshType KMeansAgglomeration::agglomerate<MeshType, Alg_t>(
+    const MeshType& mesh, MethodType method, index_t n_ref, float_t mult_type) {
+  using MeshFloatType = typename MeshType::float_t;
+  using MeshIndexType = typename MeshType::index_t;
 
-  using CellType = Cell<
-      MeshType::self_dim, typename MeshType::float_t,
-      typename MeshType::index_t>;
+  using CellType = Cell<MeshType::self_dim, MeshFloatType, MeshIndexType>;
+
+  constexpr index_t dim = MeshType::self_dim;
+
+  const auto& dual_map = mesh.getDualMap();
 
   std::vector<CellType> cell_v;
+  MeshIndexType n_cells = mesh.numCells();
 
-  for (size_t i = 0; i < this->m_n_cells; i++) {
+  for (size_t i = 0; i < n_cells; i++) {
     cell_v.emplace_back(mesh, i, CellInitBarycenter);
   }
+  m_barycenters_mat.resize(dim, n_cells);
 
-  m_barycenters_mat.resize(dim, this->m_n_cells);
-  for (size_t i = 0; i < this->m_n_cells; i++) {
-    m_barycenters_mat.col(i) = cell_v[i].barycenter();
+  for (size_t i = 0; i < n_cells; i++) {
+    m_barycenters_mat.col(i) = cell_v[i].barycenter().cast<ClassFloatType>();
   }
+
+  std::vector<IndVec> labels;
+
+  switch(Alg_t){
+    case "BisectNRef":
+      labels = bisectNRef(mesh, dual_map);
+    break;
+
+  }
+
+
+  return mesh.agglomerate(labels);
 };
 
-template <typename MeshType, AlgType Alg_t>
-std::vector<typename KMeansAgglomeration<MeshType, Alg_t>::IndVec>
-KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
-    typename KMeansAgglomeration<MeshType, Alg_t>::IndVec& subset) {
+
+/*
+
+  Se la classe KMeans non è un template non posso utlizzare 
+  L'enum AlgType per selezione il tipo (base / parallel)
+  Non posso decidere la dimensione a compile time
+
+  Devo creare 4 oggetti KMeans per tutti i casi?
+
+*/
+
+
+//template<int32_t dim, AlgType Alg_t>
+std::vector<KMeansAgglomeration::IndVec> KMeansAgglomeration::bisectSubGraph(
+    const KMeansAgglomeration::IndVec& subset) {
   //---------------------------
   // Extracting the sub set matrix
   //----------------------------------
@@ -73,8 +99,6 @@ KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
 
   return classes;
 }
-
-template class KMeansAgglomeration<Mesh2D<double, int32_t>, AlgType::Base>;
 
 }  // namespace geometry
 }  // namespace vulpes
