@@ -55,7 +55,7 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
   //
 
-  const index_t order = std::atoi(argv[1]);
+  const index_t order = argc > 1 ? std::atoi(argv[1]) : 1;
 
   std::cout << "order: " << order << std::endl;
 

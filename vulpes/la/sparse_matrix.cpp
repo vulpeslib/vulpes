@@ -135,6 +135,12 @@ void SparseMatrix::saveAsMatlab(
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
+PetscReal SparseMatrix::norm(NormType normType) const {
+  PetscReal norm = 0.0;
+  PetscCallAbortWorld(MatNorm(m_petsc_matrix, normType, &norm));
+  return norm;
+}
+
 void SparseMatrix::insertValues(
     const PetscScalar* loc_mat,
     const PetscInt* idxs_row,

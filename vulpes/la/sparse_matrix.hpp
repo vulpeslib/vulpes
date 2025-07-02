@@ -133,6 +133,7 @@ class SparseMatrix {
   auto& getPetscMatrix() { return m_petsc_matrix; }
   std::pair<PetscInt, PetscInt> getMatrixSizes() const;
 
+  PetscReal norm(NormType normType = NORM_FROBENIUS) const;
   void vmult(const Vector& in, Vector& out) const;
   void vmultT(const Vector& in, Vector& out) const;
   void vmultAdd(const Vector& in_mult, const Vector& in_add, Vector& out) const;
