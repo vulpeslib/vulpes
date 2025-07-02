@@ -4,7 +4,7 @@
 #include <string>
 
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
-#include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
+// #include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
 #include <vulpes/geometry/distance.hpp>
 #include <vulpes/geometry/kmeans.hpp>
 #include <vulpes/geometry/mesh.hpp>
@@ -17,6 +17,8 @@ int main(int argc, char* argv[]) {
   //-----------------
   // Options
   //-------------
+
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   constexpr int32_t n_initial_cells = 100;
   constexpr int32_t n_target_agg_cell = 256;
@@ -37,26 +39,30 @@ int main(int argc, char* argv[]) {
   //-----------------------------
   // KMeans
   //-----------------------------
-/*
-  KMeansAgglomeration<Mesh2D<double, int32_t>, AlgType::Base> kmeans;
-  kmeans.loadMesh(mesh);
-  auto k_mesh = kmeans.agglomerate(MethodType::BisectNRef, 4);
+
+  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Parallel);
+  auto k_mesh = kmeans.agglomerate(mesh, MethodType::BisectNRef, 4);
 
   MeshExporter k_exp(k_mesh);
   k_exp.save("kmeans_agg.vtu");
-*/
-    //--------------------------
-    // GNNAgglomeration
-    //-------------------------
 
-  std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
-  
-  GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base> gnn_agg(models_dir);
-  gnn_agg.loadMesh(mesh);
-  auto gnn_mesh = gnn_agg.agglomerate(MethodType::BisectNRef, 4);
+  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_direct(KMeansAlgType::Parallel);
+  auto k_mesh_direct = kmeans_direct.agglomerate(mesh, MethodType::DirectKWay, 16);
 
-  MeshExporter g_exp(gnn_mesh);
-  g_exp.save("gnn_agg.vtu");
+  MeshExporter k_exp_direct(k_mesh_direct);
+  k_exp_direct.save("kmeans_direct_agg.vtu");
+  //--------------------------
+  // GNNAgglomeration
+  //-------------------------
+  /*
+    std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
 
+    GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>
+    gnn_agg(models_dir); gnn_agg.loadMesh(mesh); auto gnn_mesh =
+    gnn_agg.agglomerate(MethodType::BisectNRef, 4);
+
+    MeshExporter g_exp(gnn_mesh);
+    g_exp.save("gnn_agg.vtu");
+  */
   return 0;
 }

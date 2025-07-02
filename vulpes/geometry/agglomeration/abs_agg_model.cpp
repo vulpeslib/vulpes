@@ -3,7 +3,9 @@
 namespace vulpes {
 namespace geometry {
 
-AbstractAgglomerationModel::IndVec AbstractAgglomerationModel::bisectNRef(
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::bisectNRef(
     const index_t n_ref,
     const AbstractAgglomerationModel::MapType& dual_map,
     std::vector<AbstractAgglomerationModel::IndVec> subset) {
@@ -66,8 +68,9 @@ AbstractAgglomerationModel::IndVec AbstractAgglomerationModel::bisectNRef(
   return old_to_new_cell;
 }
 
-std::vector<AbstractAgglomerationModel::IndVec>
-AbstractAgglomerationModel::bisectNRefRecursive(
+template <typename MeshType>
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
+AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
     const index_t n_ref,
     const AbstractAgglomerationModel::MapType& dual_map,
     const IndVec& subset) {
@@ -97,8 +100,9 @@ AbstractAgglomerationModel::bisectNRefRecursive(
   return connectedComponents(dual_map, subset);
 };
 
-std::vector<AbstractAgglomerationModel::IndVec>
-AbstractAgglomerationModel::connectedComponents(
+template <typename MeshType>
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
+AbstractAgglomerationModel<MeshType>::connectedComponents(
     const AbstractAgglomerationModel::MapType& dual_map,
     const AbstractAgglomerationModel::IndVec& subset) {
   IndVec node_queue;
@@ -147,13 +151,29 @@ AbstractAgglomerationModel::connectedComponents(
   return connected_comps;
 }
 
-std::vector<AbstractAgglomerationModel::IndVec>
-AbstractAgglomerationModel::multFactor(
-    const float_t mult_fact, const MapType& dual_map, const IndVec& subset) {}
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::invokeMethod(
+    const MapType& dual_map, MethodType method_type, ParamType params) {
+  switch (method_type) {
+    case MethodType::BisectNRef:
+      return bisectNRef(std::get<index_t>(params), dual_map);
+      break;
+    case MethodType::DirectKWay:
+      return directKWay(std::get<index_t>(params));
+      break;
+  }
+}
 
-std::vector<AbstractAgglomerationModel::IndVec>
-AbstractAgglomerationModel::directKway(
-    const index_t k) {}
+template <typename MeshType>
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
+AbstractAgglomerationModel<MeshType>::multFactor(
+    const float_t mult_fact, const MapType& dual_map, const IndVec& subset) {
+  return {};
+}
+
+template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
+// template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
