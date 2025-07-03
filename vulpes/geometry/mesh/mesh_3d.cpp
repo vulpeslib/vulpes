@@ -212,12 +212,13 @@ Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
   for (IndexType cell_id = 0; cell_id < n_cells_2d; ++cell_id) {
     // build facet to cell
     // first and last slice are the only one that belong to one cell
-    mesh.m_facet_to_cell.push_back({cell_id * n_elems, UNDEF});
+    mesh.m_facet_to_cell.push_back({UNDEF, cell_id * n_elems});
     for (IndexType k = 1; k < n_elems; ++k) {
+      // the cell with smaller z is the one where the ccw is outer
       mesh.m_facet_to_cell.push_back(
           {cell_id * n_elems + k - 1, cell_id * n_elems + k});
     }
-    mesh.m_facet_to_cell.push_back({UNDEF, (cell_id + 1) * n_elems - 1});
+    mesh.m_facet_to_cell.push_back({(cell_id + 1) * n_elems - 1, UNDEF});
     // build facet to vertex, the same map of cell to vtx for mesh_2d
     const auto cell_vtxs = mesh_2d.getCellToVtxMap()[cell_id];
     const auto n_cell_vtxs = cell_vtxs.size();
@@ -239,16 +240,16 @@ Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
     // repeated for each slice and reversed order to maintain ccw
     if (facet_to_cell[0] == UNDEF) {
       for (IndexType k = 0; k < n_elems; ++k) {
-        mesh.m_facet_to_cell.push_back({facet_to_cell[1] * n_elems + k, UNDEF});
+        mesh.m_facet_to_cell.push_back({UNDEF, facet_to_cell[1] * n_elems + k});
       }
     } else if (facet_to_cell[1] == UNDEF) {
       for (IndexType k = 0; k < n_elems; ++k) {
-        mesh.m_facet_to_cell.push_back({UNDEF, facet_to_cell[0] * n_elems + k});
+        mesh.m_facet_to_cell.push_back({facet_to_cell[0] * n_elems + k, UNDEF});
       }
     } else {
       for (IndexType k = 0; k < n_elems; ++k) {
         mesh.m_facet_to_cell.push_back(
-            {facet_to_cell[1] * n_elems + k, facet_to_cell[0] * n_elems + k});
+            {facet_to_cell[0] * n_elems + k, facet_to_cell[1] * n_elems + k});
       }
     }
     // facet to vertex, each facet has 4 vtxs (side of the prism)
