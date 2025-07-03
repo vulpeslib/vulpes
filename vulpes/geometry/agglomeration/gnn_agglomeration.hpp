@@ -121,7 +121,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const MeshType& mesh, MethodType method_type, ParamType params) override;
 
 
- IndVec directKWay(const ClassIndexType k) override{
+ IndVec directKWay(const ClassIndexType k, const MapType& dual_map) override{
 throw std::runtime_error("Method does not exist");
  };
  private:

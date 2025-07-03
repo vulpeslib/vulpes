@@ -160,10 +160,7 @@ MeshType GNNAgglomeration<MeshType>::agglomerate(
 
   auto labels = this->invokeMethod(dual_graph, method_type, params);
 
-  std::vector<MeshIndexType> labels_correct_t(labels.size());
-  std::transform(
-      labels.begin(), labels.end(), labels_correct_t.begin(),
-      [](ClassIndexType elem) { return static_cast<MeshIndexType>(elem); });
+  std::vector<MeshIndexType> labels_correct_t(labels.begin(), labels.end());
 
   //------------------------------
   // agglomeration call

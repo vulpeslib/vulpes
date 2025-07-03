@@ -26,7 +26,7 @@ template <typename MeshType>
 class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
   using ClassFloatType = typename AbstractAgglomerationModel<MeshType>::float_t;
-  using ClassIndextType =
+  using ClassIndexType =
       typename AbstractAgglomerationModel<MeshType>::index_t;
   using MapType = typename AbstractAgglomerationModel<MeshType>::MapType;
 
@@ -42,7 +42,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
     using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
 
-  static constexpr ClassIndextType dim = MeshType::self_dim;
+  static constexpr ClassIndexType dim = MeshType::self_dim;
 
   KMeansAgglomeration(
       KMeansAlgType alg_t = KMeansAlgType::Parallel,
@@ -54,7 +54,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   std::vector<IndVec> bisectSubGraph(const IndVec& subset) override;
 
   MeshType agglomerate(const MeshType& mesh, MethodType method_type, ParamType params) override;
-  IndVec directKWay(const ClassIndextType k) override;
+  IndVec directKWay(const ClassIndexType k, const MapType& dual_map) override;
 
  private:
   MatType m_barycenters_mat;

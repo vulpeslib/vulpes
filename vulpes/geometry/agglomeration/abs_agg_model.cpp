@@ -160,7 +160,11 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
       return bisectNRef(std::get<index_t>(params), dual_map);
       break;
     case MethodType::DirectKWay:
-      return directKWay(std::get<index_t>(params));
+      return directKWay(std::get<index_t>(params), dual_map);
+      break;
+    default:
+      std::cerr << "No method selected" << std::endl;
+      return {};
       break;
   }
 }

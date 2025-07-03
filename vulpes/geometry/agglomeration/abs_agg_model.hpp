@@ -48,7 +48,7 @@ class AbstractAgglomerationModel {
   std::vector<IndVec> multFactor(
       const float_t mult_fact, const MapType& dual_map, const IndVec& subset);
 
-  virtual IndVec directKWay(const index_t k) = 0;
+  virtual IndVec directKWay(const index_t k, const MapType& dual_map) = 0;
 
   // Forse rendere questa funzione pure virtual ha senso per mantere la lista di
   // parametri uniforme
@@ -64,7 +64,7 @@ class AbstractAgglomerationModel {
 
   std::vector<IndVec> connectedComponents(
       const MapType& dual_map, const IndVec& subset);
-
+  //Protrei aggiungere dual map all'interfaccia di bisect
   virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
 };
 

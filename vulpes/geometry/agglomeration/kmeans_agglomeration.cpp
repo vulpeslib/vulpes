@@ -6,7 +6,7 @@ namespace geometry {
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh, MethodType method, ParamType params) {
-  const auto& dual_map = internal::cast<ClassIndextType>(mesh.getDualMap());
+  const auto& dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
   MeshIndexType n_cells = mesh.numCells();
@@ -22,12 +22,8 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
   }
 
   auto labels = this->invokeMethod(dual_map, method, params);
-  std::vector<MeshIndexType> labels_correct_t(labels.size());
-  std::transform(
-      labels.begin(), labels.end(), labels_correct_t.begin(),
-      [](ClassIndextType elem) { return static_cast<MeshIndexType>(elem); });
-
-  return mesh.agglomerate(labels_correct_t);
+  std::vector<MeshIndexType> labels_correct_t(labels.begin(), labels.end());
+    return mesh.agglomerate(labels_correct_t);
 };
 
 template <typename MeshType>
@@ -76,7 +72,7 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
   //------------------
 
   std::vector<IndVec> classes(2);
-  for (ClassIndextType i = 0; i < labels.size(); i++) {
+  for (ClassIndexType i = 0; i < labels.size(); i++) {
     if (labels[i] == 0) {
       classes[0].push_back(subset[i]);
     } else {
@@ -89,7 +85,7 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
 
 template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
-KMeansAgglomeration<MeshType>::directKWay(const ClassIndextType k) {
+KMeansAgglomeration<MeshType>::directKWay(const ClassIndexType k, const MapType& dual_map) {
   std::vector<size_t> labels;
 
   if (m_alg_t == KMeansAlgType::Parallel) {
@@ -110,11 +106,7 @@ KMeansAgglomeration<MeshType>::directKWay(const ClassIndextType k) {
 
   // Conversion of label to adequate type
 
-  std::vector<ClassIndextType> labels_t(labels.size());
-
-  std::transform(
-      labels.begin(), labels.end(), labels_t.begin(),
-      [](size_t elem) { return static_cast<ClassIndextType>(elem);});
+  std::vector<ClassIndexType> labels_t(labels.begin(), labels.end());
 
   return labels_t;
 }
