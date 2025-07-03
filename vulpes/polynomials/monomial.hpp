@@ -44,7 +44,7 @@ namespace monomial {
 
 namespace internal {
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-inline std::array<T, 2> getMonomial2D_Impl(std::size_t n) {
+inline constexpr std::array<T, 2> getMonomial2D_Impl(std::size_t n) {
   // float32 max safe int should be 16777215, ok for all reasonable polynomials
   // degrees
   using real_t = float;
@@ -67,7 +67,7 @@ inline std::array<T, 2> getMonomial2D_Impl(std::size_t n) {
 }
 
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-inline std::array<T, 3> getMonomial3D_Impl(std::size_t n) {
+inline constexpr std::array<T, 3> getMonomial3D_Impl(std::size_t n) {
   if (n == 0) {
     return {0, 0, 0};
   }
@@ -130,13 +130,13 @@ inline std::array<T, 3> getMonomial3D_Impl(std::size_t n) {
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 2> getMonomial2D(std::size_t n) {
   static constexpr std::size_t s_max_cache = 11 * 12 / 2;
-  static std::vector<std::array<T, 2>> cache;
-  if (VULPES_UNLIKELY(cache.size() < s_max_cache)) {
-    cache.resize(s_max_cache);
+  static std::array<std::array<T, 2>, s_max_cache> cache = []() {
+    std::array<std::array<T, 2>, s_max_cache> cache;
     for (std::size_t i = 0; i < s_max_cache; ++i) {
       cache[i] = internal::getMonomial2D_Impl<T>(i);
     }
-  }
+    return cache;
+  }();
   if (VULPES_LIKELY(n < s_max_cache)) {
     return cache[n];
   } else {
@@ -174,13 +174,13 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 3> getMonomial3D(std::size_t n) {
   static constexpr std::size_t s_max_cache = 11 * 12 * 13 / 6;
-  static std::vector<std::array<T, 3>> cache;
-  if (VULPES_UNLIKELY(cache.size() < s_max_cache)) {
-    cache.resize(s_max_cache);
+  static std::array<std::array<T, 3>, s_max_cache> cache = []() {
+    std::array<std::array<T, 3>, s_max_cache> cache;
     for (std::size_t i = 0; i < s_max_cache; ++i) {
       cache[i] = internal::getMonomial3D_Impl<T>(i);
     }
-  }
+    return cache;
+  }();
   if (VULPES_LIKELY(n < s_max_cache)) {
     return cache[n];
   } else {
