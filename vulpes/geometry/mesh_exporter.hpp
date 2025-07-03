@@ -260,11 +260,20 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
 
     for (index_t i = 0; i < n_faces; ++i) {
       const index_t face_id = this->m_mesh.getCellToFacetMap()[cell_id][i];
-      const index_t face_size = this->m_mesh.getFacetToVtxMap()[face_id].size();
+      const auto face_vtxs = this->m_mesh.getFacetToVtxMap()[face_id];
+      const index_t face_size = face_vtxs.size();
       faces->InsertNextId(face_size);
 
-      for (index_t j = 0; j < face_size; ++j) {
-        faces->InsertNextId(this->m_mesh.getFacetToVtxMap()[face_id][j]);
+      const auto fw_order =
+          (this->m_mesh.getFacetToCellMap()[face_id][0] == cell_id);
+      if (fw_order) {
+        for (auto vid : face_vtxs) {
+          faces->InsertNextId(vid);
+        }
+      } else {
+        for (auto it = face_vtxs.end(); it != face_vtxs.begin();) {
+          faces->InsertNextId(*(--it));
+        }
       }
     }
     vtk_unstructured_grid->InsertNextCell(
