@@ -117,9 +117,10 @@ integrateMonomialsQFree3D(
 
   // compute the unit outer normal and the signed face distance
   for (IndexType fi = 0; fi < n_faces; ++fi) {
+    const auto n_face_vtxs = elem.faces()[fi].size();
     const auto p1 = elem.vtxs().col(elem.faces()[fi][0]);
-    const auto p2 = elem.vtxs().col(elem.faces()[fi][1]);
-    const auto p3 = elem.vtxs().col(elem.faces()[fi][2]);
+    const auto p2 = elem.vtxs().col(elem.faces()[fi][n_face_vtxs / 3]);
+    const auto p3 = elem.vtxs().col(elem.faces()[fi][(2 * n_face_vtxs) / 3]);
 
     const Point<FloatType, 3> v1 = p2 - p1;
     const Point<FloatType, 3> v2 = p3 - p1;
