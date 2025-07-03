@@ -751,8 +751,8 @@ auto buildHexagonTessellation(
   std::vector<Point<FloatType, 2>> seeds;
   for (IndexType i = 0; i < n_divisions[0] + 1; ++i) {
     for (IndexType j = 0; j < ny; ++j) {
-      const FloatType x = i * dx + ((j % 2) * dx) / 2.0;
-      const FloatType y = j * sqrt3_2 * dy;
+      const FloatType x = corner_a[0] + i * dx + ((j % 2) * dx) / 2.0;
+      const FloatType y = corner_a[1] + j * sqrt3_2 * dy;
       const Point<FloatType, 2> pt{x + dx / 4, y + dy / 4};
       if (computeDistance(pt, distanceRectangle).back() <= 0.0) {
         seeds.push_back(pt);
@@ -786,18 +786,18 @@ auto buildOctahedronTessellation(
     for (IndexType j = 0; j < n_divisions[1] + 2; ++j) {
       for (IndexType k = 0; k < n_divisions[2] + 2; ++k) {
         {
-          const FloatType x = i * dx;
-          const FloatType y = j * dy;
-          const FloatType z = k * dz;
+          const FloatType x = corner_a[0] + i * dx;
+          const FloatType y = corner_a[1] + j * dy;
+          const FloatType z = corner_a[2] + k * dz;
           const Point<FloatType, 3> pt{x + dx * dt, y + dy * dt, z + dz * dt};
           if (computeDistance(pt, distanceFn).back() < 0.0) {
             seeds.push_back(pt);
           }
         }
         {
-          const FloatType x = (2 * i + 1) * dx / 2.0;
-          const FloatType y = (2 * j + 1) * dy / 2.0;
-          const FloatType z = (2 * k + 1) * dz / 2.0;
+          const FloatType x = corner_a[0] + (2 * i + 1) * dx / 2.0;
+          const FloatType y = corner_a[1] + (2 * j + 1) * dy / 2.0;
+          const FloatType z = corner_a[2] + (2 * k + 1) * dz / 2.0;
           const Point<FloatType, 3> pt{x + dx * dt, y + dy * dt, z + dz * dt};
           if (computeDistance(pt, distanceFn).back() < 0.0) {
             seeds.push_back(pt);
