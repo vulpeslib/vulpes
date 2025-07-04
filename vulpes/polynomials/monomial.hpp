@@ -129,15 +129,16 @@ inline constexpr std::array<T, 3> getMonomial3D_Impl(std::size_t n) {
  */
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 2> getMonomial2D(std::size_t n) {
-  static constexpr std::size_t s_max_cache = 11 * 12 / 2;
-  static std::array<std::array<T, 2>, s_max_cache> cache = []() {
-    std::array<std::array<T, 2>, s_max_cache> cache;
-    for (std::size_t i = 0; i < s_max_cache; ++i) {
+  static constexpr std::size_t max_deg = 10;
+  static constexpr std::size_t max_cache = (max_deg + 1) * (max_deg + 2) / 2;
+  static constexpr std::array<std::array<T, 2>, max_cache> cache = []() {
+    std::array<std::array<T, 2>, max_cache> cache;
+    for (std::size_t i = 0; i < max_cache; ++i) {
       cache[i] = internal::getMonomial2D_Impl<T>(i);
     }
     return cache;
   }();
-  if (VULPES_LIKELY(n < s_max_cache)) {
+  if (VULPES_LIKELY(n < max_cache)) {
     return cache[n];
   } else {
     return internal::getMonomial2D_Impl<T>(n);
@@ -173,15 +174,17 @@ inline std::array<T, 2> getMonomial2D(std::size_t n) {
  */
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
 inline std::array<T, 3> getMonomial3D(std::size_t n) {
-  static constexpr std::size_t s_max_cache = 11 * 12 * 13 / 6;
-  static std::array<std::array<T, 3>, s_max_cache> cache = []() {
-    std::array<std::array<T, 3>, s_max_cache> cache;
-    for (std::size_t i = 0; i < s_max_cache; ++i) {
+  static constexpr std::size_t max_deg = 10;
+  static constexpr std::size_t max_cache =
+      (max_deg + 1) * (max_deg + 2) * (max_deg + 3) / 6;
+  static constexpr std::array<std::array<T, 3>, max_cache> cache = []() {
+    std::array<std::array<T, 3>, max_cache> cache;
+    for (std::size_t i = 0; i < max_cache; ++i) {
       cache[i] = internal::getMonomial3D_Impl<T>(i);
     }
     return cache;
   }();
-  if (VULPES_LIKELY(n < s_max_cache)) {
+  if (VULPES_LIKELY(n < max_cache)) {
     return cache[n];
   } else {
     return internal::getMonomial3D_Impl<T>(n);
