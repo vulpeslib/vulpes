@@ -43,10 +43,11 @@ void Cell2D<FloatType, IndexType>::computeNormals() {
   m_normals.resize(m_vtxs.rows(), m_vtxs.cols());
   const Eigen::Index nvtxs = m_vtxs.cols();
   for (Eigen::Index i = 0; i < nvtxs; ++i) {
-    const Point<FloatType, 2> v12 = m_vtxs.col(i) - m_vtxs.col((i + 1) % nvtxs);
-    m_normals(0, i) = -v12(1);
-    m_normals(1, i) = v12(0);
+    const auto in = (i + 1) % nvtxs;
+    m_normals(0, i) = m_vtxs(1, in) - m_vtxs(1, i);
+    m_normals(1, i) = m_vtxs(0, i) - m_vtxs(0, in);
   }
+  m_normals.colwise().normalize();
 }
 
 template <typename FloatType, typename IndexType>
@@ -84,9 +85,8 @@ void Cell2D<FloatType, IndexType>::computeCellDiameter() {
 
 template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::computeFaceDiameter() {
-  if (m_normals.size()) {
-    m_face_diameter = m_normals.colwise().norm();
-    assert(m_face_diameter.size() == m_normals.cols());
+  if (m_face_measures.size()) {
+    m_face_diameter = m_face_measures;
   } else {
     m_face_diameter.resize(m_vtxs.rows());
     const Eigen::Index nvtxs = m_vtxs.cols();
@@ -255,15 +255,12 @@ void Cell3D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {
 template <typename FloatType, typename IndexType>
 void Cell3D<FloatType, IndexType>::computeNormals() {
   m_normals.resize(3, m_faces.size());
+  m_normals.setZero();
   const std::size_t nfaces = m_faces.size();
   for (std::size_t fi = 0; fi < nfaces; ++fi) {
-    const auto p1 = m_vtxs.col(m_faces[fi][0]);
-    const auto p2 = m_vtxs.col(m_faces[fi][1]);
-    const auto p3 = m_vtxs.col(m_faces[fi][2]);
-
-    const Point<FloatType, 3> v1 = p2 - p1;
-    const Point<FloatType, 3> v2 = p3 - p1;
-    m_normals.col(fi) = v1.cross(v2);
+    vmath::newellNormal(
+        m_vtxs.data(), m_faces[fi].data(), m_faces[fi].size(),
+        &m_normals(0, fi));
 
 #ifndef NDEBUG
     // compare with SVD
@@ -277,10 +274,14 @@ void Cell3D<FloatType, IndexType>::computeNormals() {
     Eigen::JacobiSVD<decltype(centered_vtxs)> svd(
         centered_vtxs, Eigen::ComputeThinU | Eigen::ComputeThinV);
     Eigen::Vector<FloatType, 3> normal_svd = svd.matrixU().col(2).normalized();
-    Eigen::Vector<FloatType, 3> normal = m_normals.col(fi).normalized();
-    assert(
-        ((normal_svd - normal).norm() < 1e-12) ||
-        ((normal_svd + normal).norm() < 1e-12));
+    Eigen::Vector<FloatType, 3> normal = m_normals.col(fi);
+
+    const double min_norm =
+        std::min((normal_svd - normal).norm(), (normal_svd + normal).norm());
+    // RMSE of least square fit
+    const auto nvtxs = m_faces[fi].size();
+    assert(svd.singularValues()(2) / std::sqrt(nvtxs) < 1e-6);
+    assert(min_norm < 1e-4);
 #endif
   }
 }
@@ -308,7 +309,7 @@ void Cell3D<FloatType, IndexType>::computeFaceKb() {
     // maximum distance between this face and any vertex
     FloatType max_dist = 0.0;
     // find the plane as equation ax + by + cz + d = 0
-    const Point<FloatType, 3> abc = m_normals.col(fi).normalized();
+    const Point<FloatType, 3> abc = m_normals.col(fi);
     const FloatType d = -abc.dot(m_vtxs.col(m_faces[fi][0]));
     for (IndexType vi = 0; vi < m_vtxs.cols(); ++vi) {
       const auto dist = std::abs(abc.dot(m_vtxs.col(vi)) + d);
@@ -379,8 +380,10 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
     return;
   }
   // edges_to_faces
-  std::vector<std::tuple<std::array<IndexType, 2>, IndexType, bool>>
-      face_edge_flat_map;
+  using EdgeType = std::array<IndexType, 2>;
+  // tuple with edge, face id, edge is ordered
+  using EdgeFaceidOrdered = std::tuple<EdgeType, IndexType, bool>;
+  std::vector<EdgeFaceidOrdered> face_edge_flat_map;
   for (IndexType fi = 0; fi < m_faces.size(); ++fi) {
     for (IndexType i = 0; i < m_faces[fi].size(); ++i) {
       size_t i1 = (i + 1) % m_faces[fi].size();
@@ -396,7 +399,7 @@ void Cell3D<FloatType, IndexType>::buildEdgeToFace() {
     }
   }
 
-  std::set<std::array<IndexType, 2>> edges_unq(m_edges.begin(), m_edges.end());
+  std::set<EdgeType> edges_unq(m_edges.begin(), m_edges.end());
   m_edges.assign(edges_unq.begin(), edges_unq.end());
 
   m_edges_to_faces.resize(m_edges.size(), {IndexType(-1), IndexType(-1)});

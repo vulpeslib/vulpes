@@ -263,9 +263,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
     // set the normal, needed to use the Nanson rule
     const auto normal = cell.normals().col(this->m_face_id);
-    this->m_fe_values.setFaceNormal(normal.normalized());
+    this->m_fe_values.setFaceNormal(normal);
     auto bnd_mapping = *(this->m_mapping);
-    bnd_mapping.setJacobianDet(normal.norm());
+    // transformation area of quadrature for sub-simplex
+    // the new area divided by the reference area i.e.
+    // the measure of orthogonal simplex in [0, 1]^(dim - 1)
+    constexpr double std_subsimp = 1. / vmath::factorial(dim - 1);
+    const double subsimplex_jdet = vmath::area(jacobian) / std_subsimp;
+    // nanson rule
+    // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
+    // N unit outer in ref. By expoiting linearity and F is diagonal we have
+    // J/||Fn||, where n is the unit normal in physical space.
+    // Recall that normals are controvariant
+    const double jac_det = this->m_mapping->jacobianDet({});
+    const auto jac = this->m_mapping->getJacobian();
+    const double nanson = jac_det / jac.cwiseProduct(normal).norm();
+    // we just rescale quadrature weights accordingly
+    bnd_mapping.setJacobianDet(nanson * subsimplex_jdet);
     this->m_fe_values.evalAndApplyMapping(
         bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
     // if we need the neigh we need the bounding box of the neigh cell

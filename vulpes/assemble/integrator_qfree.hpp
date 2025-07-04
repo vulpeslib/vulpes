@@ -544,8 +544,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     const double jac_det = this->m_mapping->jacobianDet({});
     const auto jac = this->m_mapping->getJacobian();
     const auto& cell = this->getCell(this->m_cell_id);
-    const Eigen::Vector<double, dim> ns =
-        cell.normals().col(this->m_face_id).normalized();
+    const Eigen::Vector<double, dim> ns = cell.normals().col(this->m_face_id);
     const Eigen::Vector<double, dim> Fns = jac.array() * ns.array();
     this->m_fe_values.setFaceNormal(ns);
     // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
