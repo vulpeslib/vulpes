@@ -344,7 +344,7 @@ inline V to(const U& src) {
  *
  */
 template <typename T, typename = std::enable_if_t<is_pseudoaritmetic<T>::value>>
-T factorial(T n) {
+inline constexpr T factorial(T n) {
   T result = T(1);
   while (n > 1) {
     result *= n;
@@ -439,22 +439,68 @@ inline T area(const Eigen::Matrix<T, Dim, Dim - 1, Options>& mat) {
   if constexpr (Dim == 2) {
     return mat.norm();
   } else if constexpr (Dim == 3) {
-    return mat.col(0).cross(mat.col(1)).norm();
+    return mat.col(0).cross(mat.col(1)).norm() / 2.0;
   } else {
     static_assert(Dim * 0, "Inline determinant only for Dim 2 or 3");
   }
 }
 
-template <typename T, int Dim, int Options>
-inline Eigen::Vector<T, Dim> normal(
-    const Eigen::Matrix<T, Dim, Dim - 1, Options>& mat) {
-  if constexpr (Dim == 2) {
-    return Eigen::Vector<T, Dim>{-mat(1, 0), mat(0, 0)};
-  } else if constexpr (Dim == 3) {
-    return mat.col(0).cross(mat.col(1));
-  } else {
-    static_assert(Dim * 0, "Inline determinant only for Dim 2 or 3");
+/**
+ * @brief Accumulates the unnormalized normal of a polygon using Newell's
+ * method.
+ *
+ * This function calculates the geometric normal of an ordered, nearly-planar
+ * polygon and adds it to the provided output buffer `out_normal`. It is robust
+ * for non-convex polygons and operates on raw pointer data for high
+ * performance.
+ *
+ * @note This is an accumulator function. It does **not** initialize
+ * `out_normal` to zero before computation. The caller is responsible for
+ * zeroing the output buffer if they are not accumulating results.
+ *
+ * @tparam FloatType The floating-point type for coordinates (e.g., float,
+ * double).
+ * @tparam IndexType The integer type for vertex indices (e.g., int, uint32_t,
+ * size_t).
+ *
+ * @param[in]  vertices_data      Pointer to a contiguous array of vertex
+ * coordinates, laid out as [x0, y0, z0, x1, y1, z1, ...].
+ * @param[in]  face_indices_data  Pointer to an array of vertex indices that
+ * define the polygon in counter-clockwise order.
+ * @param[in]  num_face_vertices  The number of vertices in the polygon face.
+ * @param[in, out] out_normal     Pointer to a buffer of 3 `FloatType`s. The
+ *                                calculated normal components are added to the
+ *                                existing values in this buffer.
+ */
+template <typename FloatType, typename IndexType>
+inline void newellNormal(
+    const FloatType* vertices_data,
+    const IndexType* face_indices_data,
+    IndexType num_face_vertices,
+    FloatType* out_normal) {
+  for (IndexType i = 0; i < num_face_vertices; ++i) {
+    // Get vertex indices for the current edge.
+    const IndexType idx_current = face_indices_data[i];
+    const IndexType idx_next = face_indices_data[(i + 1) % num_face_vertices];
+
+    // Create pointers to the start of each vertex's data (x, y, z).
+    const FloatType* p_current = vertices_data + idx_current * 3;
+    const FloatType* p_next = vertices_data + idx_next * 3;
+
+    // Apply Newell's formula using array indexing from the pointers.
+    out_normal[0] += (p_current[1] - p_next[1]) * (p_current[2] + p_next[2]);
+    out_normal[1] += (p_current[2] - p_next[2]) * (p_current[0] + p_next[0]);
+    out_normal[2] += (p_current[0] - p_next[0]) * (p_current[1] + p_next[1]);
   }
+
+  const FloatType norm_sq = out_normal[0] * out_normal[0] +
+                            out_normal[1] * out_normal[1] +
+                            out_normal[2] * out_normal[2];
+  assert(norm_sq > 1e3 * vmath::epsilon<FloatType>());
+  const FloatType norm = std::sqrt(norm_sq);
+  out_normal[0] /= norm;
+  out_normal[1] /= norm;
+  out_normal[2] /= norm;
 }
 
 }  // namespace vmath
