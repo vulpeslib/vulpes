@@ -11,9 +11,7 @@ MeshMetrics<MeshType>::MeshMetrics(
   // Compute the necessary celle metrics
   //---------------------------------
 
-  uint32_t cell_init_opt =
-      0ULL;  // Maybe its better to define operator|() or just use another data
-             // structure to keep track of inits needed
+  uint32_t cell_init_opt = 0ULL;
 
   if (options & MetricsInitOptions::CircleRatio) {
     cell_init_opt =
@@ -60,8 +58,8 @@ MeshMetrics<MeshType>::MeshMetrics(
 template <typename MeshType>
 const typename MeshMetrics<MeshType>::MetricsVec&
 MeshMetrics<MeshType>::getCircleRatios() const {
-  assert(!m_all_metrics[MetricId::CircleRatioID]
-              .empty());  // Should we fall back on computeCircleRatios??
+  assert(!m_all_metrics[MetricId::CircleRatioID].empty());
+  // Should we fall back on computeCircleRatios??
   return m_all_metrics[MetricId::CircleRatioID];
 };
 
@@ -117,7 +115,8 @@ void MeshMetrics<MeshType>::computeAreaToPerimeterRatios() {
     }
   }
 
-  m_all_metrics[MetricId::AreaPerimeterRatioID] = std::move(areas_to_perim_ratios);
+  m_all_metrics[MetricId::AreaPerimeterRatioID] =
+      std::move(areas_to_perim_ratios);
 }
 
 template <typename MeshType>

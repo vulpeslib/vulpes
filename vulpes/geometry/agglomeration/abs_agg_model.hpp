@@ -40,32 +40,32 @@ class AbstractAgglomerationModel {
 
   static constexpr index_t dim = MeshType::self_dim;
 
-  IndVec bisectNRef(
-      const index_t n_refs,
-      const MapType& dual_map,
-      std::vector<IndVec> subset = {});
-
-  std::vector<IndVec> multFactor(
-      const float_t mult_fact, const MapType& dual_map, const IndVec& subset);
-
-  virtual IndVec directKWay(const index_t k, const MapType& dual_map) = 0;
-
-  // Forse rendere questa funzione pure virtual ha senso per mantere la lista di
-  // parametri uniforme
   virtual MeshType agglomerate(
       const MeshType& mesh, MethodType method_type, ParamType params) = 0;
 
  protected:
   IndVec invokeMethod(
-      const MapType& dual_map, MethodType method_type, ParamType params);
+      const MeshType& mesh, MethodType method_type, ParamType params);
+
+  IndVec multFactor(const MeshType& mesh, const float_t mult_fact);
+
+  virtual IndVec directKWay(const MeshType& mesh, const index_t k) = 0;
+
+  IndVec bisectNRef(
+      const MeshType& mesh,
+      const index_t n_refs,
+      std::vector<IndVec> subset = {});
 
   std::vector<IndVec> bisectNRefRecursive(
-      const index_t n_ref, const MapType& dual_map, const IndVec& subset);
+      const MeshType& mesh, const index_t n_ref, const IndVec& subset);
 
-  std::vector<IndVec> connectedComponents(
-      const MapType& dual_map, const IndVec& subset);
-  //Protrei aggiungere dual map all'interfaccia di bisect
-  virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
+  std::vector<IndVec> connectedComponents(const IndVec& subset);
+
+  virtual std::vector<IndVec> bisectSubGraph(
+      const MeshType& mesh, const IndVec& subgraph) = 0;
+
+ protected:
+  MapType m_dual_map;
 };
 
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;

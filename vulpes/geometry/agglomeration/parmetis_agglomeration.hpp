@@ -39,9 +39,10 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const MeshType& mesh, MethodType method_type, ParamType params) override;
 
  private:
-  IndVec directKWay(const ClassIndexType k, const MapType& dual_map) override;
+  IndVec directKWay(const MeshType& mesh, const ClassIndexType k) override;
 
-  std::vector<IndVec> bisectSubGraph(const IndVec& subset) override {
+  std::vector<IndVec> bisectSubGraph(const MeshType& mesh, const IndVec& subset) override {
+    // I need to add dual map to the interface of bisect
     throw std::runtime_error("Not implemented");
   };
 };

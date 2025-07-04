@@ -10,15 +10,8 @@
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
-
-
-
 namespace vulpes {
 namespace geometry {
-
-
-
-
 
 enum class KMeansAlgType : u_int32_t { Base, Parallel };
 
@@ -26,10 +19,8 @@ template <typename MeshType>
 class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
   using ClassFloatType = typename AbstractAgglomerationModel<MeshType>::float_t;
-  using ClassIndexType =
-      typename AbstractAgglomerationModel<MeshType>::index_t;
+  using ClassIndexType = typename AbstractAgglomerationModel<MeshType>::index_t;
   using MapType = typename AbstractAgglomerationModel<MeshType>::MapType;
-
 
   using MeshFloatType = typename MeshType::float_t;
   using MeshIndexType = typename MeshType::index_t;
@@ -40,7 +31,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   using MatType =
       Eigen::Matrix<ClassFloatType, MeshType::self_dim, Eigen::Dynamic>;
 
-    using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
+  using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
 
   static constexpr ClassIndexType dim = MeshType::self_dim;
 
@@ -51,24 +42,27 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       size_t seed = 0)
       : m_alg_t(alg_t), m_max_iter(max_iter), m_tol(tol), m_seed(seed) {};
 
-  std::vector<IndVec> bisectSubGraph(const IndVec& subset) override;
+  MeshType agglomerate(
+      const MeshType& mesh, MethodType method_type, ParamType params) override;
 
-  MeshType agglomerate(const MeshType& mesh, MethodType method_type, ParamType params) override;
-  IndVec directKWay(const ClassIndexType k, const MapType& dual_map) override;
+ private:
+  std::vector<IndVec> bisectSubGraph(
+      const MeshType& mesh, const IndVec& subset) override;
+
+  IndVec directKWay(
+      const MeshType& mesh,
+      const ClassIndexType k) override;
 
  private:
   MatType m_barycenters_mat;
-  // std::variant<std::monostate, KMeansNaive<ClassFloatType, dim>,
-  // ParallelKmeansElkan<ClassFloatType, dim>> m_kmeans;
   KMeansAlgType m_alg_t;
   size_t m_max_iter;
   float_t m_tol;
   size_t m_seed;
 };
 
-
 extern template class KMeansAgglomeration<Mesh2D<double, int32_t>>;
-//extern template class KMeansAgglomeration<Mesh2D<double, int64_t>>;
+// extern template class KMeansAgglomeration<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes

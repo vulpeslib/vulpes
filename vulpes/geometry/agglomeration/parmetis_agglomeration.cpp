@@ -5,9 +5,8 @@ namespace geometry {
 
 template <typename MeshType>
 typename ParmetisAgglomeration<MeshType>::IndVec
-ParmetisAgglomeration<MeshType>::directKWay(
-    const typename ParmetisAgglomeration<MeshType>::ClassIndexType k,
-    const typename ParmetisAgglomeration<MeshType>::MapType& dual_map) {
+ParmetisAgglomeration<MeshType>::directKWay(const MeshType& mesh,
+    const typename ParmetisAgglomeration<MeshType>::ClassIndexType k) {
   const auto rank = mpi::rank();
   const auto size = mpi::size();
 
@@ -17,7 +16,6 @@ ParmetisAgglomeration<MeshType>::directKWay(
   using ClassIndexType = typename ParmetisAgglomeration<MeshType>::index_t;
   using index_t = int32_t;  // This is the type parmetis expects
 
-  auto dual = internal::cast<index_t>(dual_map);
   index_t nparts = k;
   // how many vertices on each proc
   std::vector<index_t> vtxdist(size + 1);
@@ -30,29 +28,29 @@ ParmetisAgglomeration<MeshType>::directKWay(
     vtxdist[0] = 0;
     for (int i = 0; i < size; ++i) {
       vtxdist[i + 1] =
-          vtxdist[i] + dual.size() / size + (i < (dual.size() % size));
+          vtxdist[i] + this->m_dual_map.size() / size + (i < (this->m_dual_map.size() % size));
     }
-    assert(vtxdist.back() == dual.size());
+    assert(vtxdist.back() == this->m_dual_map.size());
 
     // build local crs map for others
     for (int p = 1; p < size; ++p) {
       xadj.resize(vtxdist[p + 1] - vtxdist[p] + 1);
       const std::size_t adjncy_size =
-          dual.indices()[vtxdist[p + 1]] - dual.indices()[vtxdist[p]];
-      const auto offset = dual.indices()[vtxdist[p]];
+          this->m_dual_map.indices()[vtxdist[p + 1]] - this->m_dual_map.indices()[vtxdist[p]];
+      const auto offset = this->m_dual_map.indices()[vtxdist[p]];
       for (std::size_t j = 0; j < xadj.size(); ++j) {
-        xadj[j] = dual.indices()[j + vtxdist[p]] - offset;
+        xadj[j] = this->m_dual_map.indices()[j + vtxdist[p]] - offset;
       }
       mpi::send(xadj, p);
       mpi::send(adjncy_size, p);
-      mpi::send(&dual.data()[offset], adjncy_size, p);
+      mpi::send(&this->m_dual_map.data()[offset], adjncy_size, p);
     }
 
     // build local crs map for self
     xadj.assign(
-        dual.indices().begin(), dual.indices().begin() + vtxdist[1] + 1);
+        this->m_dual_map.indices().begin(), this->m_dual_map.indices().begin() + vtxdist[1] + 1);
     adjncy.assign(
-        dual.data().begin(), dual.data().begin() + dual.indices()[vtxdist[1]]);
+        this->m_dual_map.data().begin(), this->m_dual_map.data().begin() + this->m_dual_map.indices()[vtxdist[1]]);
   } else {
     mpi::recv(xadj, 0);
     adjncy.resize(mpi::recv<std::size_t>(0));
@@ -90,8 +88,8 @@ ParmetisAgglomeration<MeshType>::directKWay(
 template <typename MeshType>
 MeshType ParmetisAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh, MethodType method_type, ParamType params) {
-  auto dual = internal::cast<ClassIndexType>(mesh.getDualMap());
-  auto labels = this->invokeMethod(dual, method_type, params);
+  this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
+  auto labels = this->invokeMethod(mesh, method_type, params);
 
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
   return mesh.agglomerate(labels_t);

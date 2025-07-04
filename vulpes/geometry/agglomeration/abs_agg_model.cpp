@@ -5,17 +5,47 @@ namespace geometry {
 
 template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::invokeMethod(
+    const MeshType& mesh, MethodType method_type, ParamType param) {
+  // If we already constructed the dual map we can skipt it
+  if (m_dual_map.size() <= 0) {
+    m_dual_map = internal::cast<index_t>(mesh.getDualMap());
+  }
+
+  switch (method_type) {
+    case MethodType::BisectNRef:
+      assert(std::holds_alternative<index_t>(param));
+      return bisectNRef(mesh, std::get<index_t>(param));
+      break;
+
+    case MethodType::DirectKWay:
+      assert(std::holds_alternative<index_t>(param));
+      return directKWay(mesh, std::get<index_t>(param));
+      break;
+
+    case MethodType::MultFactor:
+      assert(std::holds_alternative<float_t>(param));
+      return multFactor(mesh, std::get<float_t>(param));
+
+    default:
+      std::cerr << "No method selected" << std::endl;
+      return {};
+      break;
+  }
+}
+
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::bisectNRef(
+    const MeshType& mesh,
     const index_t n_ref,
-    const AbstractAgglomerationModel::MapType& dual_map,
     std::vector<AbstractAgglomerationModel::IndVec> subset) {
   //------------------------------------
   // New label computation
   //----------------------------------
 
   assert(n_ref > 0);
-
-  index_t n_cells = dual_map.size();
+  index_t n_cells = m_dual_map.size();
 
   if (subset.empty()) {
     std::vector<index_t> all_inds(n_cells);
@@ -27,7 +57,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 
   std::vector<IndVec> new_classes;
   for (auto& part : subset) {
-    auto part_new_classes = bisectNRefRecursive(n_ref, dual_map, part);
+    auto part_new_classes = bisectNRefRecursive(mesh, n_ref, part);
     new_classes.insert(
         new_classes.end(), part_new_classes.begin(), part_new_classes.end());
   }
@@ -71,20 +101,18 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
-    const index_t n_ref,
-    const AbstractAgglomerationModel::MapType& dual_map,
-    const IndVec& subset) {
+    const MeshType& mesh, const index_t n_ref, const IndVec& subset) {
   //----------------------------------
   // Recursive step
   //---------------------------------------
 
   if (n_ref > 0 && subset.size() > 1) {
-    std::vector<IndVec> dichotomy_classes = bisectSubGraph(subset);
+    std::vector<IndVec> dichotomy_classes = bisectSubGraph(mesh, subset);
 
     auto first_half_classes =
-        bisectNRefRecursive(n_ref - 1, dual_map, dichotomy_classes[0]);
+        bisectNRefRecursive(mesh, n_ref - 1, dichotomy_classes[0]);
     auto second_half_classes =
-        bisectNRefRecursive(n_ref - 1, dual_map, dichotomy_classes[1]);
+        bisectNRefRecursive(mesh, n_ref - 1, dichotomy_classes[1]);
 
     std::vector<IndVec> result(first_half_classes);
 
@@ -97,13 +125,12 @@ AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
   // Base case
   //---------------------
 
-  return connectedComponents(dual_map, subset);
+  return connectedComponents(subset);
 };
 
 template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::connectedComponents(
-    const AbstractAgglomerationModel::MapType& dual_map,
     const AbstractAgglomerationModel::IndVec& subset) {
   IndVec node_queue;
   IndVec current_comp;
@@ -129,8 +156,8 @@ AbstractAgglomerationModel<MeshType>::connectedComponents(
         auto node = node_queue.back();
         node_queue.resize(node_queue.size() - 1);
 
-        for (index_t j = 0; j < dual_map[node].size(); j++) {
-          auto next_node = dual_map[node][j];
+        for (index_t j = 0; j < m_dual_map[node].size(); j++) {
+          auto next_node = m_dual_map[node][j];
           auto it = std::lower_bound(
               sorted_subset->begin(), sorted_subset->end(), next_node);
           if ((it != sorted_subset->end() && (*it == next_node))) {
@@ -152,27 +179,9 @@ AbstractAgglomerationModel<MeshType>::connectedComponents(
 }
 
 template <typename MeshType>
-typename AbstractAgglomerationModel<MeshType>::IndVec
-AbstractAgglomerationModel<MeshType>::invokeMethod(
-    const MapType& dual_map, MethodType method_type, ParamType params) {
-  switch (method_type) {
-    case MethodType::BisectNRef:
-      return bisectNRef(std::get<index_t>(params), dual_map);
-      break;
-    case MethodType::DirectKWay:
-      return directKWay(std::get<index_t>(params), dual_map);
-      break;
-    default:
-      std::cerr << "No method selected" << std::endl;
-      return {};
-      break;
-  }
-}
-
-template <typename MeshType>
-std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
+AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::multFactor(
-    const float_t mult_fact, const MapType& dual_map, const IndVec& subset) {
+    const MeshType& mesh, const float_t mult_fact) {
   return {};
 }
 

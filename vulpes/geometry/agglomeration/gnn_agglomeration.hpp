@@ -89,19 +89,15 @@ struct MeshToTorchIndex<int64_t> {
 template <typename MeshType>
 class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
-
   using ClassFloatType = typename AbstractAgglomerationModel<MeshType>::float_t;
-  using ClassIndexType =
-      typename AbstractAgglomerationModel<MeshType>::index_t;
+  using ClassIndexType = typename AbstractAgglomerationModel<MeshType>::index_t;
   using MapType = typename AbstractAgglomerationModel<MeshType>::MapType;
-
 
   using MeshFloatType = typename MeshType::float_t;
   using MeshIndexType = typename MeshType::index_t;
 
   using CellType = Cell<MeshType::self_dim, MeshFloatType, MeshIndexType>;
   using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
-
 
   using Module = torch::jit::script::Module;
   using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
@@ -113,23 +109,23 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   constexpr static ClassIndexType dim = MeshType::outer_dim;
 
-  GNNAgglomeration(const std::string& models_dir, SAGEType SAGE_t);
-
-  GNNAgglomeration(const std::string& model);
+  GNNAgglomeration(const std::string& name, SAGEType SAGE_t);
 
   MeshType agglomerate(
       const MeshType& mesh, MethodType method_type, ParamType params) override;
 
-
- IndVec directKWay(const ClassIndexType k, const MapType& dual_map) override{
-throw std::runtime_error("Method does not exist");
- };
  private:
-  std::vector<IndVec> bisectSubGraph(const IndVec& subset) override;
+  IndVec directKWay(const MeshType& mesh, const ClassIndexType k) override {
+    throw std::runtime_error("Method does not exist");
+  };
+
+  std::vector<IndVec> bisectSubGraph(
+      const MeshType& mesh, const IndVec& subset) override;
   torch::Tensor bisectGraph(const GNNGraph& graph);
 
  private:
-  SAGEType m_sage_t;  
+  ClassIndexType m_n_kmeans_calls;
+  SAGEType m_sage_t;
   GNNGraph m_graph;
   torch::Tensor m_feature_tensor;
   torch::Tensor m_edge_index;
@@ -137,7 +133,7 @@ throw std::runtime_error("Method does not exist");
 };
 
 extern template class GNNAgglomeration<Mesh2D<double, int32_t>>;
-//extern template class GNNAgglomeration<Mesh2D<double, int64_t>>;
+// extern template class GNNAgglomeration<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes

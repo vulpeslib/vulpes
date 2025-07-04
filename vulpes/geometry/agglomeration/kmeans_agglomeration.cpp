@@ -6,7 +6,7 @@ namespace geometry {
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh, MethodType method, ParamType params) {
-  const auto& dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
+  this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
   MeshIndexType n_cells = mesh.numCells();
@@ -21,15 +21,16 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
         cell_v[i].barycenter().template cast<ClassFloatType>();
   }
 
-  auto labels = this->invokeMethod(dual_map, method, params);
-  std::vector<MeshIndexType> labels_correct_t(labels.begin(), labels.end());
-    return mesh.agglomerate(labels_correct_t);
+  auto labels = this->invokeMethod(mesh, method, params);
+
+  std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
+  return mesh.agglomerate(labels_t);
 };
 
 template <typename MeshType>
 std::vector<typename KMeansAgglomeration<MeshType>::IndVec>
 KMeansAgglomeration<MeshType>::bisectSubGraph(
-    const KMeansAgglomeration<MeshType>::IndVec& subset) {
+    const MeshType& mesh, const KMeansAgglomeration<MeshType>::IndVec& subset) {
   //---------------------------
   // Extracting the sub set matrix
   //----------------------------------
@@ -42,14 +43,6 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
   //----------------------
   // KMeans
   //---------------------------
-
-  /*
-    To utilize a variant atribute we would need to split the kmeans constructor
-    and the data loading phase (i think)
-
-    Maybe it also convienient in order not to call the constructor every
-    bisectGraph function call
-  */
 
   std::vector<size_t> labels;
   if (m_alg_t == KMeansAlgType::Base) {
@@ -85,7 +78,8 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
 
 template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
-KMeansAgglomeration<MeshType>::directKWay(const ClassIndexType k, const MapType& dual_map) {
+KMeansAgglomeration<MeshType>::directKWay(
+    const MeshType& mesh, const ClassIndexType k) {
   std::vector<size_t> labels;
 
   if (m_alg_t == KMeansAlgType::Parallel) {
@@ -105,9 +99,7 @@ KMeansAgglomeration<MeshType>::directKWay(const ClassIndexType k, const MapType&
   }
 
   // Conversion of label to adequate type
-
   std::vector<ClassIndexType> labels_t(labels.begin(), labels.end());
-
   return labels_t;
 }
 
