@@ -3,6 +3,39 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::float_t
+maxVtxToVtxSquaredDistance(
+    std::vector<typename MeshType::SelfPoint> vertexes,
+    typename AbstractAgglomerationModel<MeshType>::IndVec subset = {}) {
+  using float_t = AbstractAgglomerationModel<MeshType>::float_t;
+  using index_t = AbstractAgglomerationModel<MeshType>::index_t;
+
+  float_t max_dist_squared = std::numeric_limits<float_t>::min();
+  index_t n_vtxs = vertexes.size();
+
+  if (subset.empty()) {
+    subset.resize(n_vtxs);
+    for (index_t i = 0; i < n_vtxs; i++) {
+      subset[i] = i;
+    }
+  }
+
+  for (auto idx_i : subset) {
+    for (auto idx_j : subset) {
+      auto dist_squared = (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
+      if (dist_squared > max_dist_squared) {
+        max_dist_squared = dist_squared;
+      }
+    }
+  }
+  return max_dist_squared;
+}
+
+}  // namespace internal
+
 template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::invokeMethod(
@@ -181,8 +214,93 @@ AbstractAgglomerationModel<MeshType>::connectedComponents(
 template <typename MeshType>
 AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::multFactor(
-    const MeshType& mesh, const float_t mult_fact) {
-  return {};
+    const MeshType& mesh,
+    const float_t mult_fact,
+    std::vector<IndVec> subsets) {
+  // Check that mult fact has a valid value
+  assert(mult_fact > 0 && mult_fact < 1);
+
+  auto n_cells = mesh.numCells();
+  auto& vertexes = mesh.getVertexes();
+
+  float_t target_h_squared =
+      internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
+      mult_fact;
+
+  std::vector<IndVec> new_sets;
+  std::vector<IndVec> output_parts;
+
+  //----------
+  // Partition initialization
+  //------------------
+
+  if (subsets.empty()) {
+    IndVec all_inds(n_cells);
+    for (index_t i = 0; i < n_cells; i++) {
+      all_inds[i] = i;
+    }
+    subsets.push_back(all_inds);
+  }
+
+  while (!subsets.empty()) {
+    new_sets.clear();
+
+    for (auto& part : subsets) {
+      if (part.size() > 1) {
+        if (internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes, part) >
+            target_h_squared) {
+          auto tmp = bisectSubGraph(mesh, part);
+          new_sets.insert(new_sets.end(), tmp.begin(), tmp.end());
+
+        } else {
+          auto connected_parts = connectedComponents(part);
+          output_parts.insert(
+              output_parts.end(), connected_parts.begin(),
+              connected_parts.end());
+        }
+      } else {
+        output_parts.push_back(part);
+      }
+    }
+
+    subsets = new_sets;
+  }
+
+  //---------------------------
+  // Agglomeration step
+  //------------------------------
+  // If one or more subsets is specified the bisection process is applied only
+  // on those elements The remaining one from the mess will be left unchanged
+  // The final label vector will be agglomerated labels + unchaged labels
+
+  std::vector<index_t> old_to_new_cell(n_cells);
+  std::set<index_t> used_indices;
+  index_t new_label = 0;
+
+  for (index_t i = 0; i < output_parts.size(); i++) {
+    for (index_t j = 0; j < output_parts[i].size(); j++) {
+      old_to_new_cell[output_parts[i][j]] = new_label;
+      used_indices.insert(output_parts[i][j]);
+    }
+    new_label++;
+  }
+  std::set<index_t> all_indices;
+  for (index_t i = 0; i < n_cells; i++) {
+    all_indices.insert(i);
+  }
+
+  IndVec unused_indices;
+  std::set_difference(
+      all_indices.begin(), all_indices.end(), used_indices.begin(),
+      used_indices.end(), std::back_inserter(unused_indices));
+
+  for (auto elem : unused_indices) {
+    old_to_new_cell[elem] = new_label;
+    new_label++;
+  }
+
+  return old_to_new_cell;
+
 }
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;

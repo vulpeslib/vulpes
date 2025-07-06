@@ -47,9 +47,12 @@ class AbstractAgglomerationModel {
   IndVec invokeMethod(
       const MeshType& mesh, MethodType method_type, ParamType params);
 
-  IndVec multFactor(const MeshType& mesh, const float_t mult_fact);
-
   virtual IndVec directKWay(const MeshType& mesh, const index_t k) = 0;
+
+  IndVec multFactor(
+      const MeshType& mesh,
+      const float_t mult_fact,
+      std::vector<IndVec> subset = {});
 
   IndVec bisectNRef(
       const MeshType& mesh,
