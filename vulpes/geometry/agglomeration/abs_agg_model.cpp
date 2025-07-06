@@ -300,8 +300,39 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   }
 
   return old_to_new_cell;
+}
+
+template <typename MeshType>
+std::vector<MeshType> AbstractAgglomerationModel<MeshType>::agglomerateDataSet(
+    const std::vector<MeshType>& meshes,
+    MethodType method_type,
+    ParamType params) {
+  std::vector<MeshType> agglomerated_meshes;
+
+  for (const auto& mesh : meshes) {
+    agglomerated_meshes.emplace_back(
+        this->agglomerate(mesh, method_type, params));
+  }
+
+  return std::move(agglomerated_meshes);
+}
+
+/*
+
+template <typename MeshType>
+MeshType AbstractAgglomerationModel<MeshType>::coarsen(
+    const std::vector<MeshType>& meshes,
+    MethodType method_type,
+    ParamType params,
+    IndVec subset) {
+
+      auto labels =
+
 
 }
+
+
+*/
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;

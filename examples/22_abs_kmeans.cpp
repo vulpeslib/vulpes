@@ -41,7 +41,7 @@ int main(int argc, char* argv[]) {
   //-----------------------------
 
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Parallel);
-  auto k_mesh = kmeans.agglomerate(mesh, MethodType::BisectNRef, 4);
+  auto k_mesh = kmeans.agglomerate(mesh, MethodType::MultFactor, 0.9);
 
   MeshExporter k_exp(k_mesh);
   k_exp.save("kmeans_agg.vtu");

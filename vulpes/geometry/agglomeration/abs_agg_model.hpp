@@ -43,6 +43,18 @@ class AbstractAgglomerationModel {
   virtual MeshType agglomerate(
       const MeshType& mesh, MethodType method_type, ParamType params) = 0;
 
+  std::vector<MeshType> agglomerateDataSet(
+      const std::vector<MeshType>& meshes,
+      MethodType method_type,
+      ParamType params);
+  /*
+    MeshType coarsen(
+        const MeshType& mesh,
+        MethodType method_type,
+        ParamType params,
+        IndVec subset);
+  */
+
  protected:
   IndVec invokeMethod(
       const MeshType& mesh, MethodType method_type, ParamType params);

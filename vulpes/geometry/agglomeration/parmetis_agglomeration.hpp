@@ -33,7 +33,7 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   static constexpr ClassIndexType dim = MeshType::self_dim;
 
-  ParmetisAgglomeration() {};
+  ParmetisAgglomeration() = default;
 
   MeshType agglomerate(
       const MeshType& mesh, MethodType method_type, ParamType params) override;
