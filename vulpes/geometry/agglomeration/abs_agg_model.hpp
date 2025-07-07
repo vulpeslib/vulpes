@@ -55,6 +55,8 @@ class AbstractAgglomerationModel {
         IndVec subset);
   */
 
+  MeshType bisectSegregated(const MeshType& mesh, float_t mult_fact);
+
  protected:
   IndVec invokeMethod(
       const MeshType& mesh, MethodType method_type, ParamType params);

@@ -334,6 +334,55 @@ MeshType AbstractAgglomerationModel<MeshType>::coarsen(
 
 */
 
+/*
+  For this method we could use also bisectNRef
+
+  Maybe we should just return the labels and not the agglomerated mesh
+
+*/
+template <typename MeshType>
+MeshType AbstractAgglomerationModel<MeshType>::bisectSegregated(
+    const MeshType& mesh, float_t mult_fact) {
+  //--------------
+  // Extract tags from mesh
+  //-----------------
+  auto cell_tags = mesh.getMeshTags().tags[dim];
+
+  assert(cell_tags.size() == 1);  // Mesh must have one physical attribute
+
+  auto it = cell_tags.begin();
+  std::vector<size_t> phys_tags = it->second;
+
+  //--------------
+  // Create parts vector with cid
+  //-------------------
+  auto n_phys_attributes =
+      *std::max_element(phys_tags.begin(), phys_tags.end());
+  std::vector<IndVec> parts(n_phys_attributes);
+
+  for (index_t cid = 0; cid < mesh.numCells(); cid++) {
+    parts[phys_tags[cid]].push_back(cid);
+  }
+
+  //------------------------
+  // Compute connected parts
+  //------------------------------
+  std::vector<IndVec> connected_parts;
+  for (const auto& part : parts) {
+    auto tmp = this->connectedComponents(part);
+    connected_parts.insert(connected_parts.end(), tmp.begin(), tmp.end());
+  }
+  //------------------
+  // Get labels
+  //--------------------
+  auto labels = this->multFactor(mesh, mult_fact, connected_parts);
+  std::vector<typename MeshType::index_t> labels_t(labels.begin(), labels.end());
+  //------------------
+  // Agglomerationo
+  //-------------------------
+  return mesh.agglomerate(labels_t);
+}
+
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
