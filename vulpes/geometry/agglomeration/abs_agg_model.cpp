@@ -60,6 +60,10 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
       assert(std::holds_alternative<float_t>(param));
       return multFactor(mesh, std::get<float_t>(param));
 
+    case MethodType::SegregateBisection:
+      assert(std::holds_alternative<float_t>(param));
+      return bisectSegregated(mesh, std::get<float_t>(param));
+
     default:
       std::cerr << "No method selected" << std::endl;
       return {};
@@ -334,14 +338,9 @@ MeshType AbstractAgglomerationModel<MeshType>::coarsen(
 
 */
 
-/*
-  For this method we could use also bisectNRef
-
-  Maybe we should just return the labels and not the agglomerated mesh
-
-*/
 template <typename MeshType>
-MeshType AbstractAgglomerationModel<MeshType>::bisectSegregated(
+typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::bisectSegregated(
     const MeshType& mesh, float_t mult_fact) {
   //--------------
   // Extract tags from mesh
@@ -375,12 +374,7 @@ MeshType AbstractAgglomerationModel<MeshType>::bisectSegregated(
   //------------------
   // Get labels
   //--------------------
-  auto labels = this->multFactor(mesh, mult_fact, connected_parts);
-  std::vector<typename MeshType::index_t> labels_t(labels.begin(), labels.end());
-  //------------------
-  // Agglomerationo
-  //-------------------------
-  return mesh.agglomerate(labels_t);
+  return this->multFactor(mesh, mult_fact, connected_parts);
 }
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
