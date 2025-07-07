@@ -37,6 +37,7 @@
 
 #include <vtkCell.h>
 #include <vtkCellArray.h>
+#include <vtkGenericDataObjectReader.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
 #include <vtkPoints.h>
@@ -249,7 +250,7 @@ namespace mesh2d {
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
-    const std::string& filename, bool check_vtxs_unique) {
+    const std::string& filename, bool check_vtxs_unique, bool add_tags) {
   vtkSmartPointer<vtkPointSet> unstructured_grid;
   bool read_pts = false;
   // read file
@@ -260,10 +261,24 @@ Mesh2D<FloatType, IndexType> read(
     reader->Update();
     unstructured_grid = reader->GetOutput();
   } else if (ext == "vtk") {
-    vtkNew<vtkPolyDataReader> reader;
+    /*
+      vtkPolyDataReader doesnt work on unstructure grid
+      We read the file with GenericDataObjectReader and then downcast
+    */
+
+    vtkNew<vtkGenericDataObjectReader> reader;
     reader->SetFileName(filename.c_str());
     reader->Update();
-    unstructured_grid = reader->GetOutput();
+    vtkDataObject* data = reader->GetOutput();
+    std::cout << data->GetClassName() << std::endl;
+
+    if (data->IsA("vtkUnstructuredGrid")) {
+      unstructured_grid =
+          vtkUnstructuredGrid::SafeDownCast(reader->GetOutput());
+    }
+    if (data->IsA("vtkPolyData")) {
+      unstructured_grid = vtkPolyData::SafeDownCast(reader->GetOutput());
+    }
     static_assert(
         std::is_same_v<
             decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
@@ -314,7 +329,33 @@ Mesh2D<FloatType, IndexType> read(
     }
   }
 
-  return Mesh2D<FloatType, IndexType>{mesh_vtxs, mesh_cells};
+  if (add_tags) {
+    // Get cell's tags
+    auto cells_data = unstructured_grid->GetCellData();
+    auto n_cells_arrays = cells_data->GetNumberOfArrays();
+
+    MeshTag<2> mesh_tag;
+
+    // Cells tags occupy the last cell of the array
+    for (int32_t i = 0; i < n_cells_arrays; i++) {
+      std::string tag_name = cells_data->GetArrayName(i);
+
+      assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
+      auto cur_array_ptr = cells_data->GetArray(i);
+      auto n_elems = cur_array_ptr->GetNumberOfTuples();
+
+      for (int32_t j = 0; j < n_elems; j++) {
+        auto ptr = cur_array_ptr->GetTuple(j);
+        mesh_tag.tags[2][tag_name].push_back(
+            static_cast<size_t>(
+                *ptr));  // We don't need to convert if the type is the same
+      }
+    }
+
+    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells, mesh_tag);
+  } else {
+    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells);
+  }
 }
 
 template <typename FloatType, typename IndexType>
@@ -362,13 +403,13 @@ Mesh2D<FloatType, IndexType> rectangle(
 }
 
 template Mesh2D<double, int32_t> read<double, int32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, uint32_t> read<double, uint32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, int64_t> read<double, int64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, uint64_t> read<double, uint64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 
 template Mesh2D<double, int32_t> rectangle<double, int32_t>(
     const Point<double, 2>&,
