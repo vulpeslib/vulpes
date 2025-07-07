@@ -36,12 +36,12 @@ int main() {
     const Mesh3D<double, int32_t> mesh = polymesher::mesh(
         distanceR, 200, fixed_pts,
         polymesher::PolyMesherParams<double>{
-            .max_iter = 1000,
-            .clipping_relax = 0.0,
+            .max_iter = 2000,
+            .clipping_relax = 0.5,
         });
 
     MeshExporter exporter(mesh);
-    exporter.save("CVT3d.vtu");
+    exporter.save("voronoi_mesh_mia_rel03_200.vtu");
   }
   // example of more complex geometry
   {

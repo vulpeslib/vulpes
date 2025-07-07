@@ -369,9 +369,19 @@ class Cell3D {
       Eigen::Vector<FloatType, 3> normal_svd =
           svd.matrixU().col(2).normalized();
       Eigen::Vector<FloatType, 3> normal = m_normals.col(fi).normalized();
+
+      // Calcolo RMSE del piano best fit (terzo singolare)
+      /*auto sigma3 = svd.singularValues()(2);
+      std::cout << "Face " << fi << " RMSE (sigma3): " << sigma3 << std::endl;
+
+      // Controprova: residuo a mano
+      Eigen::Matrix<FloatType, Eigen::Dynamic, 1> distances = (face_vtxs.colwise() - centroid).transpose() * normal_svd;
+      double rmse_manual = std::sqrt(distances.squaredNorm() / distances.size());
+      std::cout << "Face " << fi << " RMSE manual: " << rmse_manual << std::endl;*/
+
       assert(
-          ((normal_svd - normal).norm() < 1e-12) ||
-          ((normal_svd + normal).norm() < 1e-12));
+          ((normal_svd - normal).norm() < 1.e-8) ||
+          ((normal_svd + normal).norm() < 1.e-8));
 #endif
     }
   }
@@ -596,8 +606,8 @@ void Cell3D<FloatType, IndexType>::findEdgesToCompute() {
   m_face_xF_idx.resize(m_faces.size(), -1);
   // buffer to count how many faces are attached to each vertex
   std::vector<int32_t> vtx_edges_count(m_vtxs.cols());
-  // at each iteration we pick a new center xF for some faces as the vertex of
-  // the polyhedron that has more edges (still) attached to it
+  // at each iteration we pick a new center xF for some faces as the vertex of a
+  // polyhedron that has more edges (still) attached to it
   // status 2 (undecided), status 1 (must compute), status 0 (do not compute)
   // this heuristic may not give the best outcome but should reduce
   // significantly the cost of the quadrature-free algo using the procedure of

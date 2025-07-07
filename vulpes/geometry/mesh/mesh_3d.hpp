@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <fstream>
 #include <map>
+#include <random>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -511,6 +512,30 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
 }
 
 }  // namespace mesh3d
+
+template <typename FloatType, typename IndexType>
+void perturbInternalVertices(
+    vulpes::geometry::Mesh3D<FloatType, IndexType>& mesh,
+    double amplitude = 0.04) {
+  std::mt19937 gen(42); // seed fisso per riproducibilità
+  std::uniform_real_distribution<FloatType> dist(-amplitude, amplitude);
+
+  auto& vertices = mesh.getVertexes();
+  for (auto& vtx : vertices) {
+    // Controlla se il vertice è interno (tutte le coordinate non su bordo)
+    bool is_internal = true;
+    for (int d = 0; d < 3; ++d) {
+      if (vtx[d] == 0.0 || vtx[d] == 1.0) {
+        is_internal = false;
+        break;
+      }
+    }
+    if (is_internal) {
+      for (int d = 0; d < 3; ++d)
+        vtx[d] += dist(gen);
+    }
+  }
+}
 
 }  // namespace geometry
 }  // namespace vulpes
