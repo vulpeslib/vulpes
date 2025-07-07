@@ -12,12 +12,28 @@
 namespace vulpes {
 namespace geometry {
 
+/**
+ * @brief An enum that definies the indexes of various metrics in the global
+ * metrics array.
+ *
+ */
+
 enum MetricId : uint32_t {
   CircleRatioID = 0ULL,
   AreaPerimeterRatioID,
   UniformityFactorID,
   VolumeDifferenceID,
 };
+
+/**
+ * @brief An enum that can be used to specify the metrics that we desire to be
+ * computed
+ *
+ * This enum can be used with the bitwise operator to specify the metrics we
+ * want the MeshMetrics object to compute. If we want to compute all the metrics
+ * we can use the AllMetrics value
+ *
+ */
 
 enum MetricsInitOptions : uint32_t {
   CircleRatio = (1ULL << CircleRatioID),
@@ -26,6 +42,23 @@ enum MetricsInitOptions : uint32_t {
   VolumeDifference = (1ULL << VolumeDifferenceID),
   AllMetrics = 0xFFFFFFFFUL
 };
+
+/**
+ * @brief A class template that can be used to compute various mesh metrics
+ * (CircleRatio, AreaToPerimeterRatio, UniformityRatio, VolumeDifference)
+ *
+ * The MeshMetrics class template provides methods to compute and access various
+ * geometric quality metrics for each cell in a mesh, such as circle ratio,
+ * area-to-perimeter ratio, uniformity factor, and volume difference.
+ * The metrics to be computed can be selected on costruction via the
+ * MetricsInitOptions enum, allowing flexible and efficient analysis of mesh
+ * quality. Metrics are computed using the cell class and are stored
+ * internally for fast access. The class supports both 2D and 3D meshes, and is
+ * compatible with different floating-point and index types.
+ *
+ * @tparam MeshType The particular mesh type on which the metrics have to be
+ * computed on (e.g. Mesh2D<double, int32_t>, etc.)
+ */
 
 template <typename MeshType>
 class MeshMetrics {
@@ -38,20 +71,54 @@ class MeshMetrics {
 
   static constexpr index_t dim = MeshType::self_dim;
 
+  /**
+   * @brief Construct a new Mesh Metrics object
+   *
+   * @param mesh A reference to the mesh we want to compute the metrics on
+   * @param options A parameter that specifies the metrics we want initialized
+   * on costruction. If not specified it has value AllMetrics
+   */
+
   MeshMetrics(
       const MeshType& mesh,
       MetricsInitOptions options = MetricsInitOptions::AllMetrics);
-
+  /**
+   * @brief Getter for the vector of the cells' circle ratios
+   */
   const MetricsVec& getCircleRatios() const;
+  /**
+   * @brief Getter for the vector of the cells' area to perimeter ratios
+   */
   const MetricsVec& getAreaToPerimeterRatios() const;
+  /**
+   * @brief Getter for the vector of the cells' uniformity factors
+   */
   const MetricsVec& getUniformityFactors() const;
+  /**
+   * @brief Getter for the vector of the cells' volume difference
+   */
   const MetricsVec& getVolumeDifferences() const;
-
+  /**
+   * @brief Getter for the array of all the metrics
+   */
   const std::array<MetricsVec, 4>& getMetrics() const;
 
+  /**
+   * @brief method used to compute the mesh circle ratios
+   */
+
   void computeCircleRatios();
+  /**
+   * @brief method used to compute the mesh area to perimeter ratios
+   */
   void computeAreaToPerimeterRatios();
+  /**
+   * @brief method used to compute the mesh uniformity factors
+   */
   void computeUniformityFactors();
+  /**
+   * @brief method used to compute the mesh volume differences
+   */
   void computeVolumeDifferences();
 
  private:
