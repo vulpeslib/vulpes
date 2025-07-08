@@ -424,6 +424,7 @@ template <
 Derived
 MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
     const std::vector<IndexType>& old_to_new_cell, bool check_connected) const {
+  assert(old_to_new_cell.size() == static_cast<std::size_t>(numCells()));
   Derived agg_mesh;
   // invert old to new cell
   Profiler::start("invertCellAgglomeration");

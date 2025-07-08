@@ -128,13 +128,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           PROFILE(integrateSurfaceSubcell());
         }
       }
-
-      if constexpr (FeType::needBasisScaling()) {
-        const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
-        const double scaling = std::sqrt(mapping->jacobianDet({}));
-        this->m_face_rhs *= scaling;
-      }
     }
+    this->applyBasisScaling();
   }
 
  protected:
@@ -225,11 +220,6 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
               non_bilinear_fe_expression);
         }
       }
-    }
-    if constexpr (FeType::needBasisScaling()) {
-      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
-      const double scaling = std::sqrt(mapping->jacobianDet({}));
-      this->m_rhs *= scaling;
     }
   }
 

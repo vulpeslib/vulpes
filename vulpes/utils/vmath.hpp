@@ -493,11 +493,11 @@ inline void newellNormal(
     out_normal[2] += (p_current[0] - p_next[0]) * (p_current[1] + p_next[1]);
   }
 
-  const FloatType norm_sq = out_normal[0] * out_normal[0] +
-                            out_normal[1] * out_normal[1] +
-                            out_normal[2] * out_normal[2];
-  assert(norm_sq > 1e3 * vmath::epsilon<FloatType>());
-  const FloatType norm = std::sqrt(norm_sq);
+  const FloatType norm = std::sqrt(
+      out_normal[0] * out_normal[0] + out_normal[1] * out_normal[1] +
+      out_normal[2] * out_normal[2]);
+
+  assert(norm > vmath::epsilon<FloatType>());
   out_normal[0] /= norm;
   out_normal[1] /= norm;
   out_normal[2] /= norm;

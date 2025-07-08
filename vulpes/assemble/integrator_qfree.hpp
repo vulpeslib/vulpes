@@ -687,6 +687,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       precomputeMonomialCoefsForFace();
       integrateFaceCell(eints_curr_data, nanson);
     }
+
+    this->applyBasisScaling();
   }
 
  protected:

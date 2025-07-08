@@ -204,6 +204,34 @@ class WeakFormIntegratorBase {
     m_fe_values.setHasFaceNeigh(m_cell_neigh_info.have_neigh);
   }
 
+  void applyBasisScaling() {
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = m_cell_manager.getMapping(m_cell_id);
+      const double scaling2 = mapping->jacobianDet({});
+      const double scaling = std::sqrt(scaling2);
+
+      m_rhs /= scaling;
+      Eigen::Map<Eigen::Vector<double, -1>> integrals_map(
+          m_integrals.data(), m_integrals.size());
+      integrals_map /= scaling2;
+
+      m_face_rhs /= scaling;
+      Eigen::Map<Eigen::Vector<double, -1>> face_integrals_map(
+          m_face_integrals.data(), m_face_integrals.size());
+      face_integrals_map /= scaling2;
+
+      const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
+      for (index_t ni = 0; ni < n_neigh; ++ni) {
+        const auto neigh_cell_id = m_mesh.getDualMap()[m_cell_id][ni];
+        const auto& neigh_map = m_cell_manager.getMapping(neigh_cell_id);
+        const double neigh_scaling = std::sqrt(neigh_map->jacobianDet({}));
+        Eigen::Map<Eigen::Vector<double, -1>> face_integrals_neigh_map(
+            &m_face_integrals_neigh(0, 0, 0, ni), m_face_integrals.size());
+        face_integrals_neigh_map /= (scaling * neigh_scaling);
+      }
+    }
+  }
+
   Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
       const auto& expr, Eigen::Index expr_id) {
     const bool expr_need_neigh =
