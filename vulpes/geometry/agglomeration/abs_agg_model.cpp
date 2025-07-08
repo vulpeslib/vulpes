@@ -5,11 +5,13 @@ namespace geometry {
 
 namespace internal {
 
+// TODO: add an early stop, we do not need to actually compute all the distances
 template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::float_t
 maxVtxToVtxSquaredDistance(
     std::vector<typename MeshType::SelfPoint> vertexes,
-    typename AbstractAgglomerationModel<MeshType>::IndVec subset = {}) {
+    typename AbstractAgglomerationModel<MeshType>::IndVec subset = {},
+    float_t early_stop = std::numeric_limits<float_t>::infinity()) {
   using float_t = AbstractAgglomerationModel<MeshType>::float_t;
   using index_t = AbstractAgglomerationModel<MeshType>::index_t;
 
@@ -28,11 +30,25 @@ maxVtxToVtxSquaredDistance(
       auto dist_squared = (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
       if (dist_squared > max_dist_squared) {
         max_dist_squared = dist_squared;
+        if (max_dist_squared > early_stop) {
+          return max_dist_squared;
+        }
       }
     }
   }
   return max_dist_squared;
 }
+
+// std::vector<index_t> extractIndexes(
+//     const std::vector<index_t>& indicator, index_t id) {
+//   std::vector<index_t> result;
+//   for (ocid = 0; ocid < indicator.size(); ++ocid) {
+//     if (indicator[ocid] == cell_to_refine) {
+//       fine_cell_to_refine.push_back(ocid);
+//     }
+//   }
+//   return result;
+// }
 
 }  // namespace internal
 
@@ -139,6 +155,28 @@ template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
     const MeshType& mesh, const index_t n_ref, const IndVec& subset) {
+  // // NOTE: TODO: pseudo code of new bisectSubGraph
+  // std::vector<index_t> indicator(mesh.numCells(), 0);
+  // index_t max_id = 0;
+  // bisectNRefRecursive(mesh, n_ref, subset, indicator, max_id);
+
+  // // other method
+  // // bisectNRefRecursiveImpl
+
+  // if (n_ref > 0 && subset.size() > 1) {
+  //   const index_t id0 = indicator[subset[0]];
+  //   bisectSubGraph(mesh, subset, indicator, ++max_id);
+  //   const index_t id1 = max_id;
+  //   std::vector<index_t> class_0 = internal::extractIndexes(indicator, id0);
+  //   std::vector<index_t> class_1 = internal::extractIndexes(indicator, id1);
+  //   bisectNRefRecursive(mesh, n_ref - 1, class_0, indicator, max_id);
+  //   bisectNRefRecursive(mesh, n_ref - 1, class_1, indicator, max_id);
+  // } else {
+  //   connectedComponents(subset, indicator, max_id);
+  // }
+
+  //////////////////////////////////////////////////////////////////////////
+
   //----------------------------------
   // Recursive step
   //---------------------------------------
@@ -234,6 +272,20 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   std::vector<IndVec> new_sets;
   std::vector<IndVec> output_parts;
 
+  // NOTE: TODO: pseudo code with the new bisect
+  // std::vector<index_t> indicator(mesh.numCells(), 0);
+  // std::vector<index_t> to_refine = {0};
+  // index_t max_id = 0;
+  // while(!to_refine.empty()) {
+  //   for(auto cell_to_refine : to_refine) {
+  //     std::vector<index_t> fine_cell_to_refine =
+  //     internal::extractIndexes(indicator, cell_to_refine);
+  //     if(fine_cell_to_refine.size() > 1 && vtxt2vtx > threshold) {
+  //       bisectSubGraph(mesh, fine_cell_to_refine, indicator, ++max_id);
+  //     }
+  //   }
+  // }
+
   //----------
   // Partition initialization
   //------------------
@@ -251,8 +303,8 @@ AbstractAgglomerationModel<MeshType>::multFactor(
 
     for (auto& part : subsets) {
       if (part.size() > 1) {
-        if (internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes, part) >
-            target_h_squared) {
+        if (internal::maxVtxToVtxSquaredDistance<MeshType>(
+                vertexes, part, target_h_squared) > target_h_squared) {
           auto tmp = bisectSubGraph(mesh, part);
           new_sets.insert(new_sets.end(), tmp.begin(), tmp.end());
 

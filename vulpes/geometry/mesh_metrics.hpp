@@ -43,6 +43,8 @@ enum MetricsInitOptions : uint32_t {
   AllMetrics = 0xFFFFFFFFUL
 };
 
+using MetricsInitOptionsType = std::underlying_type_t<MetricsInitOptions>;
+
 /**
  * @brief A class template that can be used to compute various mesh metrics
  * (CircleRatio, AreaToPerimeterRatio, UniformityRatio, VolumeDifference)
@@ -81,7 +83,7 @@ class MeshMetrics {
 
   MeshMetrics(
       const MeshType& mesh,
-      MetricsInitOptions options = MetricsInitOptions::AllMetrics);
+      MetricsInitOptionsType options = MetricsInitOptions::AllMetrics);
   /**
    * @brief Getter for the vector of the cells' circle ratios
    */
@@ -123,7 +125,7 @@ class MeshMetrics {
 
  private:
   const MeshType& m_mesh;
-  const MetricsInitOptions m_options;
+  const MetricsInitOptionsType m_options;
 
   const index_t m_n_cells;
   std::vector<CellType> m_cells;

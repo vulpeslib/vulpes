@@ -25,6 +25,17 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+static inline CellInitOptionsType normalizeCellFlags(
+    CellInitOptionsType cell_init_options) {
+  if (cell_init_options & CellInitInscribedDiameter) {
+    cell_init_options |= CellInitNormals;
+    cell_init_options |= CellInitBarycenter;
+  }
+  return cell_init_options;
+}
+}  // namespace internal
+
 template <typename FloatType, typename IndexType>
 Cell2D<FloatType, IndexType>::Cell2D(
     const Mesh2D<FloatType, IndexType>& mesh,
@@ -90,7 +101,7 @@ template <typename FloatType, typename IndexType>
 void Cell2D<FloatType, IndexType>::computeInscribedDiameter() {
   // We assume the barycenter is the center of the inscribed circonference
   FloatType min_radius = std::numeric_limits<FloatType>::max();
-  
+
   // find minimal distance of face line from barycenter
   for (IndexType i = 0; i < nfaces(); i++) {
     const auto n = m_normals.col(i);

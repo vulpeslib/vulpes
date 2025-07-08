@@ -94,16 +94,6 @@ enum CellInitOptions : uint32_t {
 
 using CellInitOptionsType = std::underlying_type_t<CellInitOptions>;
 
-namespace internal {
-CellInitOptionsType normalizeCellFlags(CellInitOptionsType cell_init_options) {
-  if (cell_init_options & CellInitInscribedDiameter) {
-    cell_init_options |= CellInitNormals;
-    cell_init_options |= CellInitBarycenter;
-  }
-  return cell_init_options;
-}
-}  // namespace internal
-
 template <typename FloatType, typename IndexType = int32_t>
 class Cell2D {
  public:

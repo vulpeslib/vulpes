@@ -5,13 +5,13 @@ namespace geometry {
 
 template <typename MeshType>
 MeshMetrics<MeshType>::MeshMetrics(
-    const MeshType& mesh, MetricsInitOptions options)
+    const MeshType& mesh, MetricsInitOptionsType options)
     : m_mesh(mesh), m_n_cells(mesh.numCells()), m_options(options) {
   //-----------------------------------
   // Compute the necessary celle metrics
   //---------------------------------
 
-  uint32_t cell_init_opt = 0ULL;
+  CellInitOptionsType cell_init_opt = 0ULL;
 
   if (options & MetricsInitOptions::CircleRatio) {
     cell_init_opt =
@@ -32,9 +32,8 @@ MeshMetrics<MeshType>::MeshMetrics(
   // Cell vector creation
   //----------------------
 
-  auto opt = static_cast<CellInitOptions>(cell_init_opt);
   for (index_t i = 0; i < m_n_cells; i++) {
-    m_cells.emplace_back(m_mesh, i, opt);
+    m_cells.emplace_back(m_mesh, i, cell_init_opt);
   }
 
   //----------------------
