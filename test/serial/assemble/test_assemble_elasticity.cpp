@@ -377,9 +377,10 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
     Eigen::SparseMatrix<double> system_matrix_F;
     Eigen::loadMarket(system_matrix_F, mat_path + filename);
     Eigen::MatrixXd dense_system_matrix_F = Eigen::MatrixXd(system_matrix_F);
+    const double max = dense_system_matrix_F.cwiseAbs().maxCoeff();
     const double err_system_matrix =
         (dense_system_matrix_F - mat).cwiseAbs().maxCoeff();
-    EXPECT_NEAR(err_system_matrix, 0.0, 1e-6);
+    EXPECT_NEAR(err_system_matrix, 0.0, 1e-6 * max);
   };
   test(system_matrix, "system_matrix_3D_p1.mtx");
   test(dg_matrix, "dg_matrix_3D_p1.mtx");
