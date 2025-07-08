@@ -3,32 +3,34 @@
 namespace vulpes {
 namespace geometry {
 
-template <typename MeshType, AlgType Alg_t>
-void KMeansAgglomeration<MeshType, Alg_t>::loadMesh(const MeshType& mesh) {
-  this->m_mesh = mesh;
-  this->m_n_cells = mesh.numCells();
-  this->m_dual_map = mesh.getDualMap();
-
-  using CellType = Cell<
-      MeshType::self_dim, typename MeshType::float_t,
-      typename MeshType::index_t>;
+template <typename MeshType>
+MeshType KMeansAgglomeration<MeshType>::agglomerate(
+    const MeshType& mesh, MethodType method, ParamType params) {
+  this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
+  MeshIndexType n_cells = mesh.numCells();
 
-  for (size_t i = 0; i < this->m_n_cells; i++) {
+  for (size_t i = 0; i < n_cells; i++) {
     cell_v.emplace_back(mesh, i, CellInitBarycenter);
   }
+  m_barycenters_mat.resize(dim, n_cells);
 
-  m_barycenters_mat.resize(dim, this->m_n_cells);
-  for (size_t i = 0; i < this->m_n_cells; i++) {
-    m_barycenters_mat.col(i) = cell_v[i].barycenter();
+  for (size_t i = 0; i < n_cells; i++) {
+    m_barycenters_mat.col(i) =
+        cell_v[i].barycenter().template cast<ClassFloatType>();
   }
+
+  auto labels = this->invokeMethod(mesh, method, params);
+
+  std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
+  return mesh.agglomerate(labels_t);
 };
 
-template <typename MeshType, AlgType Alg_t>
-std::vector<typename KMeansAgglomeration<MeshType, Alg_t>::IndVec>
-KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
-    const typename KMeansAgglomeration<MeshType, Alg_t>::IndVec& subset) {
+template <typename MeshType>
+std::vector<typename KMeansAgglomeration<MeshType>::IndVec>
+KMeansAgglomeration<MeshType>::bisectSubGraph(
+    const MeshType& mesh, const KMeansAgglomeration<MeshType>::IndVec& subset) {
   //---------------------------
   // Extracting the sub set matrix
   //----------------------------------
@@ -43,16 +45,16 @@ KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
   //---------------------------
 
   std::vector<size_t> labels;
-  if constexpr (Alg_t == AlgType::Base) {
-    KMeansNaive<float_t, dim> kmeans_naive(
-        Eigen::Map<const Eigen::Matrix<float_t, dim, Eigen::Dynamic>>(
+  if (m_alg_t == KMeansAlgType::Base) {
+    KMeansNaive<ClassFloatType, dim> kmeans_naive(
+        Eigen::Map<const Eigen::Matrix<ClassFloatType, dim, Eigen::Dynamic>>(
             extracted.data(), extracted.rows(), extracted.cols()),
         2, m_max_iter, m_tol, m_seed);
     kmeans_naive.fit();
     labels = kmeans_naive.getLabels();
   }
-  if constexpr (Alg_t == AlgType::Parallel) {
-    ParallelKMeansElkan<float_t, dim> kmeans(
+  if (m_alg_t == KMeansAlgType::Parallel) {
+    ParallelKMeansElkan<ClassFloatType, dim> kmeans(
         extracted, 2, m_max_iter, m_tol, m_seed);
     kmeans.fit();
     labels = kmeans.getGlobalLabels();
@@ -63,7 +65,7 @@ KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
   //------------------
 
   std::vector<IndVec> classes(2);
-  for (index_t i = 0; i < labels.size(); i++) {
+  for (ClassIndexType i = 0; i < labels.size(); i++) {
     if (labels[i] == 0) {
       classes[0].push_back(subset[i]);
     } else {
@@ -74,7 +76,34 @@ KMeansAgglomeration<MeshType, Alg_t>::bisectSubGraph(
   return classes;
 }
 
-template class KMeansAgglomeration<Mesh2D<double, int32_t>, AlgType::Base>;
+template <typename MeshType>
+typename KMeansAgglomeration<MeshType>::IndVec
+KMeansAgglomeration<MeshType>::directKWay(
+    const MeshType& mesh, const ClassIndexType k) {
+  std::vector<size_t> labels;
 
+  if (m_alg_t == KMeansAlgType::Parallel) {
+    ParallelKMeansElkan<ClassFloatType, dim> kmeans(
+        m_barycenters_mat, k, m_max_iter, m_tol, m_seed);
+    kmeans.fit();
+    labels = kmeans.getGlobalLabels();
+  }
+  if (m_alg_t == KMeansAlgType::Base) {
+    KMeansNaive<ClassFloatType, dim> kmeans_naive(
+        Eigen::Map<const Eigen::Matrix<ClassFloatType, dim, Eigen::Dynamic>>(
+            m_barycenters_mat.data(), m_barycenters_mat.rows(),
+            m_barycenters_mat.cols()),
+        k, m_max_iter, m_tol, m_seed);
+    kmeans_naive.fit();
+    labels = kmeans_naive.getLabels();
+  }
+
+  // Conversion of label to adequate type
+  std::vector<ClassIndexType> labels_t(labels.begin(), labels.end());
+  return labels_t;
+}
+
+template class KMeansAgglomeration<Mesh2D<double, int32_t>>;
+// template class KMeansAgglomeration<Mesh2D<double, int64_t>>;
 }  // namespace geometry
 }  // namespace vulpes

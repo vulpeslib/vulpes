@@ -22,8 +22,9 @@
 #include <vtkXMLUnstructuredGridWriter.h>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/geometry/agglomeration/abs_agg_model.hpp"
+#include "vulpes/geometry/agglomeration/gnn_graph.hpp"
 #include "vulpes/geometry/cell.hpp"
-#include "vulpes/geometry/gnn_graph.hpp"
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
@@ -54,7 +55,7 @@ namespace geometry {
 //   constructor. this also connects to the previous comment about fixing the
 //   types used by the agglomeration model.
 // - the model path to the .pt file should be passed and not hard-coded.
-//   you then do run-time checks that the model loaded matches the type of 
+//   you then do run-time checks that the model loaded matches the type of
 //   the class
 // - in the ` VTK visulitation` step, you can use the mesh exporter class ;)
 // - keep a statistic of numbers of kmeans calls
@@ -85,47 +86,54 @@ template <>
 struct MeshToTorchIndex<int64_t> {
   static constexpr torch::ScalarType type = torch::kInt64;
 };
-template <typename MeshType, SAGEType SAGE_t>
-class GNNAgglomeration {
+template <typename MeshType>
+class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
-  using Module = torch::jit::script::Module;
-  using float_t = MeshType::float_t;
-  using index_t = MeshType::index_t;
-  using IndVec = std::vector<index_t>;
+  using ClassFloatType = typename AbstractAgglomerationModel<MeshType>::float_t;
+  using ClassIndexType = typename AbstractAgglomerationModel<MeshType>::index_t;
+  using MapType = typename AbstractAgglomerationModel<MeshType>::MapType;
 
   using MeshFloatType = typename MeshType::float_t;
   using MeshIndexType = typename MeshType::index_t;
+
+  using CellType = Cell<MeshType::self_dim, MeshFloatType, MeshIndexType>;
+  using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
+
+  using Module = torch::jit::script::Module;
+  using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
 
   static constexpr torch::ScalarType TorchMeshFloatType =
       MeshToTorchFloat<MeshFloatType>::type;
   static constexpr torch::ScalarType TorchMeshIndexType =
       MeshToTorchIndex<MeshIndexType>::type;
 
-  constexpr static index_t dim = MeshType::outer_dim;
+  constexpr static ClassIndexType dim = MeshType::outer_dim;
 
-  GNNAgglomeration(const MeshType& mesh, const std::string& models_dir);
+  GNNAgglomeration(const std::string& name, SAGEType SAGE_t);
 
-  MeshType bisectNRef(const index_t n_ref, std::vector<IndVec> subset = {});
-  // MeshType bisectMultFact(const double mult_fact);
+  MeshType agglomerate(
+      const MeshType& mesh, MethodType method_type, ParamType params) override;
 
  private:
-  std::vector<IndVec> bisectNRefRecursive(index_t n_ref, IndVec subset);
-  std::vector<IndVec> bisectSubgraph(IndVec subset);
+  IndVec directKWay(const MeshType& mesh, const ClassIndexType k) override {
+    throw std::runtime_error("Method does not exist");
+  };
+
+  std::vector<IndVec> bisectSubGraph(
+      const MeshType& mesh, const IndVec& subset) override;
   torch::Tensor bisectGraph(const GNNGraph& graph);
 
  private:
-  index_t m_n_nodes;
-  const MeshType& m_mesh;
+  ClassIndexType m_n_kmeans_calls;
+  SAGEType m_sage_t;
   GNNGraph m_graph;
   torch::Tensor m_feature_tensor;
   torch::Tensor m_edge_index;
   Module m_model;
 };
 
-extern template class GNNAgglomeration<Mesh2D<double, int32_t>, SAGEType::Base>;
-extern template class GNNAgglomeration<
-    Mesh2D<double, int32_t>,
-    SAGEType::Heterogeneous>;
+extern template class GNNAgglomeration<Mesh2D<double, int32_t>>;
+// extern template class GNNAgglomeration<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes

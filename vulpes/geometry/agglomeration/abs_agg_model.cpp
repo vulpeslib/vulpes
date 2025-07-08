@@ -3,39 +3,90 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+
 template <typename MeshType>
-MeshType& AbstractAgglomerationModel<MeshType>::agglomerate(
-    const MethodType& method, index_t n_ref) {
-  IndVec new_labels;
-  switch (method) {
+typename AbstractAgglomerationModel<MeshType>::float_t
+maxVtxToVtxSquaredDistance(
+    std::vector<typename MeshType::SelfPoint> vertexes,
+    typename AbstractAgglomerationModel<MeshType>::IndVec subset = {}) {
+  using float_t = AbstractAgglomerationModel<MeshType>::float_t;
+  using index_t = AbstractAgglomerationModel<MeshType>::index_t;
+
+  float_t max_dist_squared = std::numeric_limits<float_t>::min();
+  index_t n_vtxs = vertexes.size();
+
+  if (subset.empty()) {
+    subset.resize(n_vtxs);
+    for (index_t i = 0; i < n_vtxs; i++) {
+      subset[i] = i;
+    }
+  }
+
+  for (auto idx_i : subset) {
+    for (auto idx_j : subset) {
+      auto dist_squared = (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
+      if (dist_squared > max_dist_squared) {
+        max_dist_squared = dist_squared;
+      }
+    }
+  }
+  return max_dist_squared;
+}
+
+}  // namespace internal
+
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::invokeMethod(
+    const MeshType& mesh, MethodType method_type, ParamType param) {
+  // If we already constructed the dual map we can skipt it
+  if (m_dual_map.size() <= 0) {
+    m_dual_map = internal::cast<index_t>(mesh.getDualMap());
+  }
+
+  switch (method_type) {
     case MethodType::BisectNRef:
-      new_labels = bisectNRef(n_ref);
+      assert(std::holds_alternative<index_t>(param));
+      return bisectNRef(mesh, std::get<index_t>(param));
       break;
 
+    case MethodType::DirectKWay:
+      assert(std::holds_alternative<index_t>(param));
+      return directKWay(mesh, std::get<index_t>(param));
+      break;
+
+    case MethodType::MultFactor:
+      assert(std::holds_alternative<float_t>(param));
+      return multFactor(mesh, std::get<float_t>(param));
+
+    case MethodType::SegregateBisection:
+      assert(std::holds_alternative<float_t>(param));
+      return bisectSegregated(mesh, std::get<float_t>(param));
+
     default:
-      throw std::runtime_error("Undefined method");
+      std::cerr << "No method selected" << std::endl;
+      return {};
       break;
   }
-  // maybe we can use a unique ptr if we dont want to keep the ownership of the
-  // mesh to AbstractAgglomerationModel
-  m_agg_mesh = m_mesh.agglomerate(new_labels);
-  return m_agg_mesh;
 }
 
 template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::bisectNRef(
+    const MeshType& mesh,
     const index_t n_ref,
-    std::vector<typename AbstractAgglomerationModel::IndVec> subset) {
+    std::vector<AbstractAgglomerationModel::IndVec> subset) {
   //------------------------------------
   // New label computation
   //----------------------------------
 
   assert(n_ref > 0);
+  index_t n_cells = m_dual_map.size();
 
   if (subset.empty()) {
-    std::vector<index_t> all_inds(m_n_cells);
-    for (index_t i = 0; i < m_n_cells; i++) {
+    std::vector<index_t> all_inds(n_cells);
+    for (index_t i = 0; i < n_cells; i++) {
       all_inds[i] = i;
     }
     subset.push_back(all_inds);
@@ -43,7 +94,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 
   std::vector<IndVec> new_classes;
   for (auto& part : subset) {
-    auto part_new_classes = bisectNRefRecursive(n_ref, part);
+    auto part_new_classes = bisectNRefRecursive(mesh, n_ref, part);
     new_classes.insert(
         new_classes.end(), part_new_classes.begin(), part_new_classes.end());
   }
@@ -55,7 +106,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
   // on those elements The remaining one from the mess will be left unchanged
   // The final label vector will be agglomerated labels + unchaged labels
 
-  std::vector<index_t> old_to_new_cell(m_n_cells);
+  std::vector<index_t> old_to_new_cell(n_cells);
   std::set<index_t> used_indices;
   index_t new_label = 0;
 
@@ -67,7 +118,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
     new_label++;
   }
   std::set<index_t> all_indices;
-  for (index_t i = 0; i < m_n_cells; i++) {
+  for (index_t i = 0; i < n_cells; i++) {
     all_indices.insert(i);
   }
 
@@ -87,18 +138,18 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
-    index_t n_ref, IndVec subset) {
+    const MeshType& mesh, const index_t n_ref, const IndVec& subset) {
   //----------------------------------
   // Recursive step
   //---------------------------------------
 
   if (n_ref > 0 && subset.size() > 1) {
-    std::vector<IndVec> dichotomy_classes = bisectSubGraph(subset);
+    std::vector<IndVec> dichotomy_classes = bisectSubGraph(mesh, subset);
 
     auto first_half_classes =
-        bisectNRefRecursive(n_ref - 1, dichotomy_classes[0]);
+        bisectNRefRecursive(mesh, n_ref - 1, dichotomy_classes[0]);
     auto second_half_classes =
-        bisectNRefRecursive(n_ref - 1, dichotomy_classes[1]);
+        bisectNRefRecursive(mesh, n_ref - 1, dichotomy_classes[1]);
 
     std::vector<IndVec> result(first_half_classes);
 
@@ -117,19 +168,26 @@ AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
 template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::connectedComponents(
-    typename AbstractAgglomerationModel<MeshType>::IndVec subset) {
+    const AbstractAgglomerationModel::IndVec& subset) {
   IndVec node_queue;
   IndVec current_comp;
   std::vector<IndVec> connected_comps;
   std::vector<bool> visited(subset.size(), false);
 
-  std::sort(subset.begin(), subset.end());
+  const IndVec* sorted_subset = &subset;
 
-  for (index_t cid = 0; cid < subset.size(); cid++) {
+  IndVec tmp;
+  if (!std::is_sorted(subset.begin(), subset.end())) {
+    tmp = subset;
+    std::sort(tmp.begin(), tmp.end());
+    sorted_subset = &tmp;
+  }
+
+  for (index_t cid = 0; cid < sorted_subset->size(); cid++) {
     if (!visited[cid]) {
       visited[cid] = true;
-      node_queue.push_back(subset[cid]);
-      current_comp.push_back(subset[cid]);
+      node_queue.push_back((*sorted_subset)[cid]);
+      current_comp.push_back((*sorted_subset)[cid]);
 
       while (!node_queue.empty()) {
         auto node = node_queue.back();
@@ -137,9 +195,10 @@ AbstractAgglomerationModel<MeshType>::connectedComponents(
 
         for (index_t j = 0; j < m_dual_map[node].size(); j++) {
           auto next_node = m_dual_map[node][j];
-          auto it = std::lower_bound(subset.begin(), subset.end(), next_node);
-          if ((it != subset.end() && (*it == next_node))) {
-            auto dist = std::distance(subset.begin(), it);
+          auto it = std::lower_bound(
+              sorted_subset->begin(), sorted_subset->end(), next_node);
+          if ((it != sorted_subset->end() && (*it == next_node))) {
+            auto dist = std::distance(sorted_subset->begin(), it);
             if (!visited[dist]) {
               node_queue.push_back(next_node);
               visited[dist] = true;
@@ -157,17 +216,169 @@ AbstractAgglomerationModel<MeshType>::connectedComponents(
 }
 
 template <typename MeshType>
-void AbstractAgglomerationModel<MeshType>::loadMesh(const MeshType& mesh) {
-  m_mesh = mesh;
+AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::multFactor(
+    const MeshType& mesh,
+    const float_t mult_fact,
+    std::vector<IndVec> subsets) {
+  // Check that mult fact has a valid value
+  assert(mult_fact > 0 && mult_fact < 1);
+
+  auto n_cells = mesh.numCells();
+  auto& vertexes = mesh.getVertexes();
+
+  float_t target_h_squared =
+      internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
+      mult_fact;
+
+  std::vector<IndVec> new_sets;
+  std::vector<IndVec> output_parts;
+
+  //----------
+  // Partition initialization
+  //------------------
+
+  if (subsets.empty()) {
+    IndVec all_inds(n_cells);
+    for (index_t i = 0; i < n_cells; i++) {
+      all_inds[i] = i;
+    }
+    subsets.push_back(all_inds);
+  }
+
+  while (!subsets.empty()) {
+    new_sets.clear();
+
+    for (auto& part : subsets) {
+      if (part.size() > 1) {
+        if (internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes, part) >
+            target_h_squared) {
+          auto tmp = bisectSubGraph(mesh, part);
+          new_sets.insert(new_sets.end(), tmp.begin(), tmp.end());
+
+        } else {
+          auto connected_parts = connectedComponents(part);
+          output_parts.insert(
+              output_parts.end(), connected_parts.begin(),
+              connected_parts.end());
+        }
+      } else {
+        output_parts.push_back(part);
+      }
+    }
+
+    subsets = new_sets;
+  }
+
+  //---------------------------
+  // Agglomeration step
+  //------------------------------
+  // If one or more subsets is specified the bisection process is applied only
+  // on those elements The remaining one from the mess will be left unchanged
+  // The final label vector will be agglomerated labels + unchaged labels
+
+  std::vector<index_t> old_to_new_cell(n_cells);
+  std::set<index_t> used_indices;
+  index_t new_label = 0;
+
+  for (index_t i = 0; i < output_parts.size(); i++) {
+    for (index_t j = 0; j < output_parts[i].size(); j++) {
+      old_to_new_cell[output_parts[i][j]] = new_label;
+      used_indices.insert(output_parts[i][j]);
+    }
+    new_label++;
+  }
+  std::set<index_t> all_indices;
+  for (index_t i = 0; i < n_cells; i++) {
+    all_indices.insert(i);
+  }
+
+  IndVec unused_indices;
+  std::set_difference(
+      all_indices.begin(), all_indices.end(), used_indices.begin(),
+      used_indices.end(), std::back_inserter(unused_indices));
+
+  for (auto elem : unused_indices) {
+    old_to_new_cell[elem] = new_label;
+    new_label++;
+  }
+
+  return old_to_new_cell;
 }
 
-//template class AbstractAgglomerationModel<Mesh2D<float,int32_t>>;
-//template class AbstractAgglomerationModel<Mesh2D<float,int64_t>>;
+template <typename MeshType>
+std::vector<MeshType> AbstractAgglomerationModel<MeshType>::agglomerateDataSet(
+    const std::vector<MeshType>& meshes,
+    MethodType method_type,
+    ParamType params) {
+  std::vector<MeshType> agglomerated_meshes;
 
-template class AbstractAgglomerationModel<Mesh2D<double,int32_t>>;
-//template class AbstractAgglomerationModel<Mesh2D<double,int64_t>>;
+  for (const auto& mesh : meshes) {
+    agglomerated_meshes.emplace_back(
+        this->agglomerate(mesh, method_type, params));
+  }
+
+  return std::move(agglomerated_meshes);
+}
+
+/*
+
+template <typename MeshType>
+MeshType AbstractAgglomerationModel<MeshType>::coarsen(
+    const std::vector<MeshType>& meshes,
+    MethodType method_type,
+    ParamType params,
+    IndVec subset) {
+
+      auto labels =
 
 
+}
+
+
+*/
+
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec
+AbstractAgglomerationModel<MeshType>::bisectSegregated(
+    const MeshType& mesh, float_t mult_fact) {
+  //--------------
+  // Extract tags from mesh
+  //-----------------
+  auto cell_tags = mesh.getMeshTags().tags[dim];
+
+  assert(cell_tags.size() == 1);  // Mesh must have one physical attribute
+
+  auto it = cell_tags.begin();
+  std::vector<size_t> phys_tags = it->second;
+
+  //--------------
+  // Create parts vector with cid
+  //-------------------
+  auto n_phys_attributes =
+      *std::max_element(phys_tags.begin(), phys_tags.end());
+  std::vector<IndVec> parts(n_phys_attributes);
+
+  for (index_t cid = 0; cid < mesh.numCells(); cid++) {
+    parts[phys_tags[cid]].push_back(cid);
+  }
+
+  //------------------------
+  // Compute connected parts
+  //------------------------------
+  std::vector<IndVec> connected_parts;
+  for (const auto& part : parts) {
+    auto tmp = this->connectedComponents(part);
+    connected_parts.insert(connected_parts.end(), tmp.begin(), tmp.end());
+  }
+  //------------------
+  // Get labels
+  //--------------------
+  return this->multFactor(mesh, mult_fact, connected_parts);
+}
+
+template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
+// template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes

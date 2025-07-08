@@ -6,64 +6,89 @@
 #include <stdexcept>
 #include <vector>
 
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
 namespace geometry {
 
-enum MethodType { BisectNRef };
+enum MethodType { BisectNRef, MultFactor, DirectKWay, SegregateBisection };
+
+namespace internal {
+template <typename Dst, typename Src>
+auto cast(const datastructure::CrsMap<Src, Src>& map) {
+  if constexpr (std::is_same_v<Dst, Src>) {
+    return map;
+  } else {
+    using Vec = std::vector<Dst>;
+    return datastructure::CrsMap<Dst, Dst>(
+        Vec{map.data().begin(), map.data().end()},
+        Vec{map.indices().begin(), map.indices().end()});
+  }
+}
+}  // namespace internal
 
 template <typename MeshType>
 class AbstractAgglomerationModel {
  public:
-  using float_t = typename MeshType::float_t;
-  using index_t = typename MeshType::index_t;
+  using float_t = double;
+  using index_t = int64_t;
 
   using IndVec = std::vector<index_t>;
-  using MapType = typename MeshType::DualMap;
+  using MapType = datastructure::CrsMap<index_t, index_t>;
+  using ParamType = std::variant<index_t, float_t>;
 
   static constexpr index_t dim = MeshType::self_dim;
 
-  MeshType& agglomerate(const MethodType& method, index_t n_ref);
-  IndVec bisectNRef(const index_t n_refs, std::vector<IndVec> subset = {});
+  virtual MeshType agglomerate(
+      const MeshType& mesh, MethodType method_type, ParamType params) = 0;
 
+  std::vector<MeshType> agglomerateDataSet(
+      const std::vector<MeshType>& meshes,
+      MethodType method_type,
+      ParamType params);
   /*
-    Implementare
-    - bisect
-    - bisectMultFact
-    - direct k way??
-    - agglomerate database?
+    MeshType coarsen(
+        const MeshType& mesh,
+        MethodType method_type,
+        ParamType params,
+        IndVec subset);
   */
 
- protected:
-  std::vector<IndVec> bisectNRefRecursive(index_t n_ref, IndVec subset);
-  std::vector<IndVec> connectedComponents(IndVec subset);
 
-  virtual void loadMesh(const MeshType& mesh);
-  // virtual void loadMeshDatabase(const MeshType& meshes);
-
-  virtual std::vector<IndVec> bisectSubGraph(const IndVec& subgraph) = 0;
 
  protected:
-  MeshType m_mesh;
-  MeshType m_agg_mesh;
 
-  index_t m_n_cells;
+  IndVec bisectSegregated(const MeshType& mesh, float_t mult_fact);
+ IndVec invokeMethod(
+      const MeshType& mesh, MethodType method_type, ParamType params);
+
+  virtual IndVec directKWay(const MeshType& mesh, const index_t k) = 0;
+
+  IndVec multFactor(
+      const MeshType& mesh,
+      const float_t mult_fact,
+      std::vector<IndVec> subset = {});
+
+  IndVec bisectNRef(
+      const MeshType& mesh,
+      const index_t n_refs,
+      std::vector<IndVec> subset = {});
+
+  std::vector<IndVec> bisectNRefRecursive(
+      const MeshType& mesh, const index_t n_ref, const IndVec& subset);
+
+  std::vector<IndVec> connectedComponents(const IndVec& subset);
+
+  virtual std::vector<IndVec> bisectSubGraph(
+      const MeshType& mesh, const IndVec& subgraph) = 0;
+
+ protected:
   MapType m_dual_map;
-  // const std::vector<MeshType>& m_mesh_database;
 };
 
-/*
-  float_t -> float, double
-  index_t -> int32_t, int64_t
-  mesh_dim -> 2, 3
-*/
-
-// extern template class AbstractAgglomerationModel<Mesh2D<float,int32_t>>;
-// extern template class AbstractAgglomerationModel<Mesh2D<float,int64_t>>;
-
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
-// extern template class AbstractAgglomerationModel<Mesh2D<double,int64_t>>;
+// extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
