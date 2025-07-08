@@ -45,15 +45,16 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-int main() {
+int main(int argc, char** argv) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
   //
   const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
-      "/workspaces/vulpes/test/data/mesh_tet_6.vtu");
-  const index_t order = 1;
+      argc > 1 ? std::string(argv[1])
+               : "/workspaces/vulpes/test/data/mesh_tet_6.vtu");
+  const index_t order = argc > 2 ? std::atoi(argv[2]) : 1;
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -91,6 +92,7 @@ int main() {
 
   const Eigen::Index ndof_loc = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    std::cout << "cell_id" << cell_id << std::endl;
     PROFILE(integrator_simplexify.integrate(cell_id));
     PROFILE(integrator_qfree.integrate(cell_id));
 

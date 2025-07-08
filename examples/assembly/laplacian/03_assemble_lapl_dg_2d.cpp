@@ -57,17 +57,19 @@ using namespace vulpes;
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
-    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(
+        geometry::mesh2d::read<real_t, index_t>(
+            base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
-  for (index_t nel : {6, 48, 384, 1296}) {
-    meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
-        base_path + "mesh_tet_" + std::to_string(nel) + ".vtu"));
+  for (index_t nel : {48, 384, 1296, 3072}) {
+    meshes.push_back(
+        geometry::mesh3d::readVTU<real_t, index_t>(
+            base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
@@ -81,11 +83,13 @@ auto getCartesianMeshes(index_t n_lvls) {
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     if constexpr (Dim == 2) {
-      meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
-          {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+      meshes.push_back(
+          geometry::mesh2d::rectangle<real_t, index_t>(
+              {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
     } else if constexpr (Dim == 3) {
-      meshes.push_back(geometry::mesh3d::rect_cuboid<real_t, index_t>(
-          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
+      meshes.push_back(
+          geometry::mesh3d::rect_cuboid<real_t, index_t>(
+              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
     }
     n *= 2;
   }
@@ -113,7 +117,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return 12.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
                std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]);
       },
-      order);
+      order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [](const auto& pt) {
         return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
@@ -139,12 +143,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F, &wf_rhs_exact),
-      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
-  assemble::WeakFormIntegratorQFree integrator_qfree(
+  assemble::WeakFormIntegratorSimplexify int_smplx(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IA, &wf_SA));
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
@@ -153,43 +157,62 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
-    integrator_qfree.integrate(cell_id);
+    int_smplx.integrate(cell_id);
+    int_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
-    const auto& I = integrator_qfree.getIntegrals();
-    A.insertValues(&I(0, 0, 0), ii, ii, ndof);
-    dGA.insertValues(&I(0, 0, 0), ii, ii, ndof);
-    Mprj.insertValues(&I(0, 0, 1), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
-    const auto& IFq = integrator_qfree.getFaceIntegrals();
-    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
-    dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
-    A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, true);
+    dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    IA.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
-    SA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+    IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    IA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, true);
+    SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
-    const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
-    rhs.insertValues(&rhsloc(0, 0), ii, ndof);
-    rhs_exact.insertValues(&rhsloc(0, 1), ii, ndof);
-    rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
+    rhs_exact.insertValues(
+        int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
-    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+    const auto check = [&](auto wf, index_t nid = 0) {
+      const double err =
+          (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
+              .cwiseAbs()
+              .maxCoeff();
+      if (err > 1e-8) {
+        std::cout << "err: " << err << std::endl;
+        std::cout << "WARNING: large error" << std::endl;
+      }
+    };
+    check(&wf_stiff);
+    check(&wf_mass);
+    check(&wf_IA);
+    check(&wf_SA);
+
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
-      A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
-      dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
+      A.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof, true);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+      dGA.insertValues(
+          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
-      IAn.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      IAn.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
-      SAn.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      IAn.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
+      IAn.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof, true);
+      SAn.insertValues(
+          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+
+      check(&wf_IAn, ni);
+      check(&wf_SAn, ni);
     }
   }
   A.compress();
@@ -202,6 +225,14 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   SA.compress();
   IAn.compress();
   SAn.compress();
+
+  const std::string nc = std::to_string(mesh.numCells());
+  const std::string ps = std::to_string(order);
+  const std::string tmp = nc + "_p" + ps;
+  A.saveAsMatlab("assemble_A_tet_" + tmp + ".m", "A_cpp");
+  Mprj.saveAsMatlab("assemble_M_tet_" + tmp + ".m", "M_cpp");
+  rhs.saveAsMatlab("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
+
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
