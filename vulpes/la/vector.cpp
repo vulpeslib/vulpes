@@ -18,9 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/la/vector.hpp"
+
+#include <string>
+#include <vector>
 
 namespace vulpes {
 namespace la {
@@ -83,6 +86,15 @@ void Vector::insertValues(
       VecSetValues(m_petsc_vector, n_values, indices, values, mode));
 }
 
+void Vector::insertValuesBlocked(
+    const PetscScalar* values,
+    const PetscInt* indices,
+    PetscInt n_values,
+    InsertMode mode) {
+  PetscCallAbortWorld(
+      VecSetValuesBlocked(m_petsc_vector, n_values, indices, values, mode));
+}
+
 void Vector::setValue(PetscInt idx, PetscScalar value, InsertMode mode) {
   PetscCallAbortWorld(VecSetValue(m_petsc_vector, idx, value, mode));
 }
@@ -106,6 +118,14 @@ void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
   PetscCallAbortWorld(VecRestoreArray(m_petsc_vector, &array));
 }
 
+Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
+  PetscInt size;
+  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
+  PetscScalar* x_array;
+  PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
+  return Eigen::Map<const Eigen::VectorXd>{x_array, size};
+}
+
 std::pair<PetscInt, PetscInt> Vector::getVectorSizes() const {
   PetscInt global_size, local_size;
   PetscCallAbortWorld(
@@ -115,35 +135,29 @@ std::pair<PetscInt, PetscInt> Vector::getVectorSizes() const {
   return {local_size, global_size};                   // Return as a pair
 }
 
-Eigen::VectorXd Vector::toEigen() const {
-  PetscInt size;
-  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
+std::array<PetscInt, 2> Vector::getOwnershipRange() const {
+  std::array<PetscInt, 2> ownership_range;
+  PetscCallAbortWorld(VecGetOwnershipRange(
+      m_petsc_vector, &ownership_range[0], &ownership_range[1]));
+  return ownership_range;
+}
 
-  Eigen::VectorXd eigen_vec(size);
-  eigen_vec.setZero();
-
-  PetscInt low, high;
-  PetscCallAbortWorld(VecGetOwnershipRange(m_petsc_vector, &low, &high));
-
-  std::vector<PetscScalar> local_values(high - low);
-  std::vector<PetscInt> indices(high - low);
-
-  for (PetscInt i = low; i < high; ++i) {
-    indices[i - low] = i;
-  }
-
-  PetscCallAbortWorld(VecGetValues(
-      m_petsc_vector, high - low, indices.data(), local_values.data()));
-
-  for (PetscInt i = 0; i < high - low; ++i) {
-    eigen_vec(indices[i]) = local_values[i];
-  }
-
-  return eigen_vec;
+PetscInt Vector::getBlockSize() const {
+  PetscInt bs;
+  PetscCallAbortWorld(VecGetBlockSize(m_petsc_vector, &bs));
+  return bs;
 }
 
 void Vector::zero() {
   PetscCallAbortWorld(VecZeroEntries(m_petsc_vector));
+}
+
+void Vector::set(double value) {
+  PetscCallAbortWorld(VecSet(m_petsc_vector, value));
+}
+
+void Vector::scale(double value) {
+  PetscCallAbortWorld(VecScale(m_petsc_vector, value));
 }
 
 PetscScalar Vector::norm(NormType norm_type) const {
@@ -224,6 +238,12 @@ Vector::Vector(const Vector& other) {
 
 Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
+}
+
+double dot(const Vector& a, const Vector& b) {
+  double result;
+  PetscCallAbortWorld(VecDot(a.getPetscVector(), b.getPetscVector(), &result));
+  return result;
 }
 
 }  // namespace la

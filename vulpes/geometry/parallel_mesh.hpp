@@ -35,6 +35,7 @@
 
 #include "vulpes/dofs/numbering.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
@@ -107,11 +108,11 @@ class ParallelMesh : public Mesh {
     std::cout << "buildGhostCells" << std::endl;
     buildGhostCells(partition);
     std::cout << "buildLocalCellToEntityMaps" << std::endl;
-    buildLocalCellToEntityMaps();
+    PROFILE_INTERVAL(buildLocalCellToEntityMaps());
     std::cout << "buildLocalRenumbering" << std::endl;
-    buildLocalRenumbering();
+    PROFILE_INTERVAL(buildLocalRenumbering());
     std::cout << "buildLocalEntityToCellMaps" << std::endl;
-    buildLocalEntityToCellMaps();
+    PROFILE_INTERVAL(buildLocalEntityToCellMaps());
   }
 
   /**
@@ -156,6 +157,9 @@ class ParallelMesh : public Mesh {
  protected:
   std::vector<::idx_t> partitionWithParmetis();
   void buildGhostCells(std::vector<index_t>& part);
+  void reconstructPartitioningAndScatterDual(std::vector<index_t>& part);
+  void buildGhostCellsFromWeakDual();
+  void collectGhostCellsInRoot();
   void buildLocalCellToEntityMaps();
   void buildLocalRenumbering();
   void buildLocalEntityToCellMaps();
@@ -293,24 +297,19 @@ std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
 }
 
 template <typename Mesh>
-void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
+void ParallelMesh<Mesh>::reconstructPartitioningAndScatterDual(
+    std::vector<index_t>& part) {
   const auto size = mpi::size();
-  m_all_own_and_ghost_cell_id.resize(size);
-  m_all_own_size.resize(size);
-  m_all_ghost_size.resize(size);
-  // send partitions to root and compute ghost
   const auto& dual = m_rank0_mesh->getDualMap();
   std::vector<index_t> all_parts;
-
-  // reconstruct partitioning and send dual map owning slice
   if (mpi::root()) {
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
-    //std::cout << "rank 0 | part: " << part << std::endl;
+    // std::cout << "rank 0 | part: " << part << std::endl;
     all_parts = part;
     for (int p = 1; p < size; ++p) {
       mpi::recv(part, p);
-      //std::cout << "rank " << p << " | part: " << part << std::endl;
+      // std::cout << "rank " << p << " | part: " << part << std::endl;
       all_parts.insert(all_parts.end(), part.begin(), part.end());
     }
 
@@ -362,13 +361,11 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
     mpi::recv(m_local_numbering[self_dim], 0);
     mpi::recv(this->getDualMap(), 0);
   }
+}
 
-  // In the ghost cells we want also the weakly connected cells
-  // that is the cells that share also only a vertex
-  // Indeed, we need this information to compute the sparsity pattern
-  buildWeakDual();
-
-  // build ghost cells
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildGhostCellsFromWeakDual() {
+  const auto size = mpi::size();
   SetType ghost_cell_set(size);
   for (index_t loc_cid = 0; loc_cid < m_weak_dual.size(); ++loc_cid) {
     for (auto glob_neigh_id : m_weak_dual[loc_cid]) {
@@ -385,8 +382,11 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
   m_local_numbering[self_dim].insert(
       m_local_numbering[self_dim].end(), ghost_cell_set.begin(),
       ghost_cell_set.end());
+}
 
-  // collect ghost cells in root
+template <typename Mesh>
+void ParallelMesh<Mesh>::collectGhostCellsInRoot() {
+  const auto size = mpi::size();
   if (mpi::root()) {
     // recive ghost from procs
     m_all_own_and_ghost_cell_id[0] = m_local_numbering[self_dim];
@@ -406,6 +406,24 @@ void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
         &m_local_numbering[self_dim][m_own_enty_size[self_dim]],
         m_ghost_enty_size[self_dim], 0, MPI_COMM_WORLD);
   }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildGhostCells(std::vector<index_t>& part) {
+  const auto size = mpi::size();
+  m_all_own_and_ghost_cell_id.resize(size);
+  m_all_own_size.resize(size);
+  m_all_ghost_size.resize(size);
+  // send partitions to root and compute ghost
+  // reconstruct partitioning and send dual map owning slice
+  PROFILE_INTERVAL(reconstructPartitioningAndScatterDual(part));
+
+  // In the ghost cells we want also the weakly connected cells
+  // that is the cells that share also only a vertex
+  // Indeed, we need this information to compute the sparsity pattern
+  PROFILE_INTERVAL(buildWeakDual());
+  PROFILE_INTERVAL(buildGhostCellsFromWeakDual());
+  PROFILE_INTERVAL(collectGhostCellsInRoot());
 }
 
 template <typename Mesh>
@@ -599,6 +617,10 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
           const auto edge_to_cell_loc = m_rank0_mesh->getEdgeToCellMap().slice(
               local_numbering[self_dim - 2]);
           mpi::send(edge_to_cell_loc, p);
+
+          const auto edge_to_vtx_loc = vutils::slice(
+              m_rank0_mesh->getEdgeToVtxMap(), local_numbering[self_dim - 2]);
+          mpi::send(edge_to_vtx_loc, p);
         }
       }
     }
@@ -614,6 +636,8 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
     if constexpr (self_dim == 3) {
       this->getEdgeToCellMap() = m_rank0_mesh->getEdgeToCellMap().slice(
           m_local_numbering[self_dim - 2]);
+      this->getEdgeToVtxMap() = vutils::slice(
+          m_rank0_mesh->getEdgeToVtxMap(), m_local_numbering[self_dim - 2]);
     }
   } else {
     // send local numbering to root
@@ -627,6 +651,7 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
     mpi::recv(this->getVtxToCellMap(), 0);
     if constexpr (self_dim == 3) {
       mpi::recv(this->getEdgeToCellMap(), 0);
+      mpi::recv(this->getEdgeToVtxMap(), 0);
     }
   }
   removeNotOwnedFromLocalEntityToCellMaps();

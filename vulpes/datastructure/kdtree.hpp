@@ -453,9 +453,9 @@ class KDTree {
   int64_t m_raw_data_size = 0;
 
   // Maximum values in each dimension.
-  std::array<double, Dim> m_maxs{{-DBL_MAX}};
+  std::array<double, Dim> m_maxs{{-std::numeric_limits<double>::max()}};
   // Minimum values in each dimension.
-  std::array<double, Dim> m_mins{{DBL_MAX}};
+  std::array<double, Dim> m_mins{{std::numeric_limits<double>::max()}};
   // Bounding box size for periodic boundary conditions.
   std::array<double, 2 * Dim> m_boxsize = {0};
   // The underlying SciPy KDTree structure.

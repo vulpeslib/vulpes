@@ -77,6 +77,7 @@ class FeSpaceBase {
  public:
   inline static constexpr std::size_t dim = Dim;
   inline static constexpr std::size_t fe_space_dim = 1;
+  inline static constexpr bool needBasisScaling() { return false; }
   using real_t = FloatType;
   using FeSpaceType = FeSpace;
 

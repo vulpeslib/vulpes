@@ -37,42 +37,41 @@
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/vvutils.hpp"
 
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  vulpes::mpi::MpiHandle::init(argc, argv);
+  return RUN_ALL_TESTS();
+}
+
 namespace vulpes {
 
-TEST(Parmetis, Unconnected) {
-  std::cout << "Parmetis Test" << std::endl;
-
+TEST(Parmetis, Test) {
   int rank = mpi::rank();
   int size = mpi::size();
 
   // Simple mesh example: each process has 1000 vertices
-  idx_t nVertices = 5;
+  idx_t n_vertices = 100;
   idx_t ncon = 1;  // Number of constraints
 
   // Setup graph data
-  assert(size == 2);
-  std::vector<idx_t> vtxdist = {0, 5, 10};
-
-  // Create adjacency structure (simple 1D mesh)
-  std::vector<idx_t> xadj = (rank == 0) ? std::vector<idx_t>{0, 1, 3, 5, 7, 9}
-                                        : std::vector<idx_t>{0, 2, 4, 6, 8, 9};
-  std::vector<idx_t> adjncy =
-      (rank == 0) ? std::vector<idx_t>{2, 8, 3, 0, 4, 1, 5, 2, 6}
-                  : std::vector<idx_t>{3, 7, 4, 8, 5, 9, 6, 1, 7};
-
-  if (mpi::root()) {
-    std::vector<idx_t> adjncy_tmp;
-    std::cout << "rank 0 | adjncy: " << adjncy << std::endl;
-    for (int i = 1; i < size; ++i) {
-      mpi::recv(adjncy_tmp, i);
-      std::cout << "rank " << i << " | adjncy: " << adjncy_tmp << std::endl;
-    }
-  } else {
-    mpi::send(adjncy, 0);
+  std::vector<idx_t> vtxdist((size + 1));
+  for (int i = 0; i <= size; i++) {
+    vtxdist[i] = i * n_vertices;
   }
 
+  // Create adjacency structure (simple 1D mesh)
+  std::vector<idx_t> xadj(n_vertices + 1);
+  std::vector<idx_t> adjncy(n_vertices * 2);
+
+  for (idx_t i = 0; i < n_vertices; i++) {
+    xadj[i] = i * 2;
+    adjncy[i * 2] = vtxdist[rank] + ((i + n_vertices - 1) % n_vertices);
+    adjncy[i * 2 + 1] = vtxdist[rank] + ((i + 1) % n_vertices);
+  }
+  xadj[n_vertices] = n_vertices * 2;
+
   // Vertex weights and sizes
-  std::vector<idx_t> part(nVertices);
+  std::vector<idx_t> part(n_vertices);
 
   // ParMETIS parameters
   idx_t wgtflag = 0;
@@ -84,7 +83,7 @@ TEST(Parmetis, Unconnected) {
 
   std::vector<real_t> tpwgts(nparts);
   for (int i = 0; i < size; ++i) {
-    tpwgts[i] = 1. / nparts;
+    tpwgts[i] = 1. / static_cast<double>(nparts);
   }
 
   // Partition the graph
@@ -172,15 +171,18 @@ TEST(Parmetis, Mesh3D) {
   if (mpi::root()) {
     mesh_ptr = std::make_unique<MeshType>(
         geometry::mesh3d::rect_cuboid<double, int32_t>(
-            {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, false));
+            {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, true));
   }
   MPI_Barrier(MPI_COMM_WORLD);
   std::cout << "initFromRank0" << std::endl;
   parallel_mesh.initFromRank0(std::move(mesh_ptr));
 
   for (int order : {1, 2, 3}) {
+    std::cout << "building dof handler" << std::endl;
     dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+    std::cout << "building fe space" << std::endl;
     fe::FeSpaceLagrangeCP<3> fe_space(order);
+    std::cout << "distributing dofs" << std::endl;
     dof_handler.distributeDofs(fe_space);
     std::cout << "deallocation done" << std::endl;
 
@@ -200,6 +202,7 @@ TEST(Parmetis, Mesh3D) {
     MPI_Barrier(MPI_COMM_WORLD);
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     MPI_Barrier(MPI_COMM_WORLD);
+    std::cout << "end" << std::endl;
   }
 
   {

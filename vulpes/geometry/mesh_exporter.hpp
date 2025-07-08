@@ -20,13 +20,14 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
-#define VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+#ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
+#define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <iostream>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -82,7 +83,7 @@ class MeshExporterBase {
  public:
   using index_t = MeshDerived::index_t;
 
-  MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
+  explicit MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
 
   void save(const std::string& filename, const VtuOptions& options = {}) const;
   const auto& getMesh() const { return m_mesh; }
@@ -123,17 +124,16 @@ void MeshExporterBase<MeshDerived>::save(
   }
 }
 
+///////////////////////////////////////////////////////////////////////////////
+
 template <typename MeshDerived>
 class MeshExporter : public MeshExporterBase<MeshDerived> {
  public:
   using float_t = MeshDerived::float_t;
   using index_t = MeshDerived::index_t;
-  struct MeshDataAttachement {
-    std::unordered_map<std::string, std::vector<float_t>> vertex_data;
-    std::unordered_map<std::string, std::vector<float_t>> cell_data;
-  };
 
-  MeshExporter(const MeshDerived& mesh) : MeshExporterBase<MeshDerived>(mesh) {
+  explicit MeshExporter(const MeshDerived& mesh)
+      : MeshExporterBase<MeshDerived>(mesh) {
     if (MeshDerived::self_dim == 2) {
       buildVtkMesh2D();
     } else if (MeshDerived::self_dim == 3) {
@@ -143,7 +143,31 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     }
   };
 
-  void setData(const MeshDataAttachement& data) const;
+  void attachVertexData(
+      const std::string& label,
+      const Eigen::Map<const Eigen::Matrix<float_t, -1, -1>> data_view) const;
+  void attachVertexData(
+      const std::string& label,
+      const Eigen::Matrix<float_t, -1, -1>& data) const {
+    attachVertexData(
+        label, Eigen::Map<const Eigen::Matrix<float_t, -1, -1>>{
+                   data.data(), data.rows(), data.cols()});
+  };
+  void attachVertexData(
+      const std::string& label, const std::vector<float_t>& data) const {
+    attachVertexData(
+        label, Eigen::Map<const Eigen::Matrix<float_t, -1, -1>>{
+                   data.data(), 1, static_cast<Eigen::Index>(data.size())});
+  }
+  void attachCellData(
+      const std::string& label,
+      const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const;
+  void attachCellData(
+      const std::string& label, const std::vector<double>& data) const {
+    attachCellData(
+        label, Eigen::Map<const Eigen::Vector<float_t, -1>>{
+                   data.data(), static_cast<Eigen::Index>(data.size())});
+  }
 
  protected:
   void buildVtkMesh2D();
@@ -151,102 +175,38 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
 };
 
 template <typename MeshDerived>
-class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
- public:
-  using float_t = MeshDerived::float_t;
-  using index_t = MeshDerived::index_t;
-  struct MeshDataAttachement {
-    std::unordered_map<std::string, datastructure::CrsMap<float_t, index_t>>
-        vertex_data;
-    std::unordered_map<std::string, std::vector<float_t>> cell_data;
-  };
-  MeshExporterSubmesh(const MeshDerived& mesh, std::size_t min_n_submesh_elem)
-      : MeshExporterBase<MeshDerived>(mesh) {
-    if (MeshDerived::self_dim == 2) {
-      buildVtkMesh2D(min_n_submesh_elem);
-    } else if (MeshDerived::self_dim == 3) {
-      buildVtkMesh3D(min_n_submesh_elem);
-    } else {
-      assert(false && "NotImplemented");
-    }
-  };
-  void setData(const MeshDataAttachement& data) const;
-
- protected:
-  void buildVtkMesh2D(std::size_t min_n_submesh_elem);
-  void buildVtkMesh3D(std::size_t min_n_submesh_elem);
-};
-
-template <typename MeshDerived>
-void MeshExporter<MeshDerived>::setData(
-    const MeshExporter<MeshDerived>::MeshDataAttachement& data) const {
+void MeshExporter<MeshDerived>::attachVertexData(
+    const std::string& label,
+    const Eigen::Map<const Eigen::Matrix<float_t, -1, -1>> data_view) const {
   assert(this->m_vtk_grids.size() == 1);
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
-  // vertex data
-  for (const auto& [label, scalar_data] : data.vertex_data) {
-    assert(scalar_data.size() == this->m_mesh.getVertexes().size());
+  assert(
+      data_view.cols() ==
+      static_cast<Eigen::Index>(this->m_mesh.getVertexes().size()));
+  for (Eigen::Index c = 0; c < data_view.rows(); ++c) {
     vtkNew<vtkFloatArray> scalar;
-    scalar->SetName(label.c_str());
-    for (std::size_t i = 0; i < scalar_data.size(); ++i) {
-      scalar->InsertNextValue(scalar_data[i]);
+    const std::string curr_label = label + "_" + std::to_string(c);
+    scalar->SetName(curr_label.c_str());
+    for (Eigen::Index i = 0; i < data_view.cols(); ++i) {
+      scalar->InsertNextValue(data_view(c, i));
     }
-    vtk_unstructured_grid->GetPointData()->SetScalars(scalar);
-  }
-
-  // cell data
-  for (const auto& [label, scalar_data] : data.cell_data) {
-    assert(scalar_data.size() == (std::size_t)this->m_mesh.numCells());
-    vtkNew<vtkFloatArray> scalar;
-    scalar->SetName(label.c_str());
-    for (std::size_t i = 0; i < scalar_data.size(); ++i) {
-      scalar->InsertNextValue(scalar_data[i]);
-    }
-    vtk_unstructured_grid->GetCellData()->SetScalars(scalar);
+    vtk_unstructured_grid->GetPointData()->AddArray(scalar);
   }
 }
 
 template <typename MeshDerived>
-void MeshExporterSubmesh<MeshDerived>::setData(
-    const MeshExporterSubmesh<MeshDerived>::MeshDataAttachement& data) const {
-  auto& grids = this->m_vtk_grids;
-  // vertex data
-  for (const auto& [label, scalar_data] : data.vertex_data) {
-    assert(scalar_data.size() == static_cast<index_t>(grids.size()));
-    for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
-      auto grid = grids[grid_id];
-      auto cell_data = scalar_data[grid_id];
-      assert(cell_data.size() == grid->GetNumberOfPoints());
-      vtkNew<vtkFloatArray> scalar;
-      scalar->SetName(label.c_str());
-      for (index_t i = 0; i < cell_data.size(); ++i) {
-        scalar->InsertNextValue(cell_data[i]);
-      }
-      grid->GetPointData()->SetScalars(scalar);
-    }
+void MeshExporter<MeshDerived>::attachCellData(
+    const std::string& label,
+    const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const {
+  assert(this->m_vtk_grids.size() == 1);
+  auto vtk_unstructured_grid = this->m_vtk_grids[0];
+  assert(data_view.size() == (Eigen::Index)this->m_mesh.numCells());
+  vtkNew<vtkFloatArray> scalar;
+  scalar->SetName(label.c_str());
+  for (Eigen::Index i = 0; i < data_view.size(); ++i) {
+    scalar->InsertNextValue(data_view[i]);
   }
-  // cell ID
-  for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
-    auto grid = grids[grid_id];
-    vtkNew<vtkFloatArray> scalar;
-    scalar->SetName("CellID");
-    for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
-      scalar->InsertNextValue(grid_id);
-    }
-    grid->GetCellData()->SetScalars(scalar);
-  }
-  // cell data
-  for (const auto& [label, scalar_data] : data.cell_data) {
-    assert(scalar_data.size() == grids.size());
-    for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
-      auto grid = grids[grid_id];
-      vtkNew<vtkFloatArray> scalar;
-      scalar->SetName(label.c_str());
-      for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
-        scalar->InsertNextValue(scalar_data[grid_id]);
-      }
-      grid->GetCellData()->SetScalars(scalar);
-    }
-  }
+  vtk_unstructured_grid->GetCellData()->AddArray(scalar);
 }
 
 template <typename MeshDerived>
@@ -276,6 +236,143 @@ void MeshExporter<MeshDerived>::buildVtkMesh2D() {
 }
 
 template <typename MeshDerived>
+void MeshExporter<MeshDerived>::buildVtkMesh3D() {
+  this->m_vtk_grids.resize(1);
+  this->m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
+  auto vtk_unstructured_grid = this->m_vtk_grids[0];
+  // set points
+  vtkNew<vtkPoints> points;
+  for (const auto& vtx : this->m_mesh.getVertexes()) {
+    points->InsertNextPoint(vtx.data());
+  }
+  vtk_unstructured_grid->SetPoints(points);
+
+  // set cells
+  for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
+    const auto cell = this->m_mesh.getCellToVtxMap().getRow(cell_id);
+    std::vector<vtkIdType> vtk_vtx_ids;
+    for (index_t i = 0; i < cell.size(); ++i) {
+      vtk_vtx_ids.push_back(cell[i]);
+    }
+
+    vtkNew<vtkIdList> faces;
+    const index_t n_faces = this->m_mesh.getCellToFacetMap()[cell_id].size();
+
+    for (index_t i = 0; i < n_faces; ++i) {
+      const index_t face_id = this->m_mesh.getCellToFacetMap()[cell_id][i];
+      const auto face_vtxs = this->m_mesh.getFacetToVtxMap()[face_id];
+      const index_t face_size = face_vtxs.size();
+      faces->InsertNextId(face_size);
+
+      const auto fw_order =
+          (this->m_mesh.getFacetToCellMap()[face_id][0] == cell_id);
+      if (fw_order) {
+        for (auto vid : face_vtxs) {
+          faces->InsertNextId(vid);
+        }
+      } else {
+        for (auto it = face_vtxs.end(); it != face_vtxs.begin();) {
+          faces->InsertNextId(*(--it));
+        }
+      }
+    }
+    vtk_unstructured_grid->InsertNextCell(
+        VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
+        faces->GetPointer(0));
+  }
+}
+
+///////////////////////////////////////////////////////////////////////////////
+
+template <typename MeshDerived>
+class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
+ public:
+  using float_t = MeshDerived::float_t;
+  using index_t = MeshDerived::index_t;
+
+  MeshExporterSubmesh(const MeshDerived& mesh, std::size_t min_n_submesh_elem)
+      : MeshExporterBase<MeshDerived>(mesh) {
+    if (MeshDerived::self_dim == 2) {
+      buildVtkMesh2D(min_n_submesh_elem);
+    } else if (MeshDerived::self_dim == 3) {
+      buildVtkMesh3D(min_n_submesh_elem);
+    } else {
+      assert(false && "NotImplemented");
+    }
+
+    auto& grids = this->m_vtk_grids;
+    for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
+      auto grid = grids[grid_id];
+      vtkNew<vtkFloatArray> scalar;
+      scalar->SetName("CellID");
+      for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
+        scalar->InsertNextValue(grid_id);
+      }
+      grid->GetCellData()->SetScalars(scalar);
+    }
+  };
+
+  void attachVertexData(
+      const std::string& label,
+      const datastructure::CrsMap<float_t, index_t>& data) const;
+  void attachCellData(
+      const std::string& label,
+      const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const;
+  void attachCellData(
+      const std::string& label, const std::vector<double>& data) const {
+    attachCellData(
+        label, Eigen::Map<const Eigen::Vector<float_t, -1>>{
+                   data.data(), static_cast<Eigen::Index>(data.size())});
+  }
+
+ protected:
+  void buildVtkMesh2D(std::size_t min_n_submesh_elem);
+  void buildVtkMesh3D(std::size_t min_n_submesh_elem);
+};
+
+template <typename MeshDerived>
+void MeshExporterSubmesh<MeshDerived>::attachVertexData(
+    const std::string& label,
+    const datastructure::CrsMap<float_t, index_t>& data) const {
+  auto& grids = this->m_vtk_grids;
+
+  assert(data.size() == static_cast<index_t>(grids.size()));
+  for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
+    auto grid = grids[grid_id];
+    const auto cell_data = data[grid_id];
+    assert(cell_data.size() % grid->GetNumberOfPoints() == 0);
+    const auto block_size = cell_data.size() / grid->GetNumberOfPoints();
+
+    for (Eigen::Index b = 0; b < block_size; ++b) {
+      vtkNew<vtkFloatArray> scalar;
+      const std::string curr_label = label + "_" + std::to_string(b);
+      scalar->SetName(curr_label.c_str());
+      for (index_t i = b; i < cell_data.size(); i += block_size) {
+        scalar->InsertNextValue(cell_data[i]);
+      }
+      grid->GetPointData()->AddArray(scalar);
+    }
+  }
+}
+
+template <typename MeshDerived>
+void MeshExporterSubmesh<MeshDerived>::attachCellData(
+    const std::string& label,
+    const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const {
+  auto& grids = this->m_vtk_grids;
+  assert(data_view.size() == static_cast<Eigen::Index>(grids.size()));
+  for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
+    auto grid = grids[grid_id];
+    vtkNew<vtkFloatArray> scalar;
+    scalar->SetName(label.c_str());
+    for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
+      scalar->InsertNextValue(data_view[grid_id]);
+    }
+    grid->GetCellData()->AddArray(scalar);
+  }
+}
+
+template <typename MeshDerived>
 void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
@@ -286,7 +383,8 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
 
       Cell2D<double> cell(
           this->m_mesh, cell_id, CellInitFaces | CellInitMeasure);
-      const auto max_area = cell.measure() / double(min_n_submesh_elem);
+      const auto max_area =
+          cell.measure() / static_cast<double>(min_n_submesh_elem);
       auto options = Triangulation::s_triangle_default_options;
       options.maxarea = max_area;
       options.fixedarea = 1;
@@ -317,44 +415,6 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
 }
 
 template <typename MeshDerived>
-void MeshExporter<MeshDerived>::buildVtkMesh3D() {
-  this->m_vtk_grids.resize(1);
-  this->m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
-  auto vtk_unstructured_grid = this->m_vtk_grids[0];
-  // set points
-  vtkNew<vtkPoints> points;
-  for (const auto& vtx : this->m_mesh.getVertexes()) {
-    points->InsertNextPoint(vtx.data());
-  }
-  vtk_unstructured_grid->SetPoints(points);
-
-  // set cells
-  for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
-    const auto cell = this->m_mesh.getCellToVtxMap().getRow(cell_id);
-    std::vector<vtkIdType> vtk_vtx_ids;
-    for (index_t i = 0; i < cell.size(); ++i) {
-      vtk_vtx_ids.push_back(cell[i]);
-    }
-
-    vtkNew<vtkIdList> faces;
-    const index_t n_faces = this->m_mesh.getCellToFacetMap()[cell_id].size();
-
-    for (index_t i = 0; i < n_faces; ++i) {
-      const index_t face_id = this->m_mesh.getCellToFacetMap()[cell_id][i];
-      const index_t face_size = this->m_mesh.getFacetToVtxMap()[face_id].size();
-      faces->InsertNextId(face_size);
-
-      for (index_t j = 0; j < face_size; ++j) {
-        faces->InsertNextId(this->m_mesh.getFacetToVtxMap()[face_id][j]);
-      }
-    }
-    vtk_unstructured_grid->InsertNextCell(
-        VTK_POLYHEDRON, cell.size(), vtk_vtx_ids.data(), n_faces,
-        faces->GetPointer(0));
-  }
-}
-
-template <typename MeshDerived>
 void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
@@ -362,9 +422,10 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
-      const auto cell_options = CellInitFaces | CellInitFaces | CellInitMeasure;
+      const auto cell_options = CellInitFaces | CellInitMeasure;
       Cell3D<double, index_t> cell(this->m_mesh, cell_id, cell_options);
-      const auto max_volume = cell.measure() / double(min_n_submesh_elem);
+      const auto max_volume =
+          cell.measure() / static_cast<double>(min_n_submesh_elem);
       assert(max_volume > 0);
       auto options = Tetrahedralization::s_tetgen_default_options;
       options.maxvolume = max_volume;
@@ -397,4 +458,4 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_MESH_MESH_EXPORTER_HPP_
+#endif  // VULPES_GEOMETRY_MESH_EXPORTER_HPP_

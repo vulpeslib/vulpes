@@ -1,6 +1,6 @@
 [submodule "thirdparty/json"]
 	path = thirdparty/json
-	url = git@github.com:nlohmann/json.git
+	url = https://github.com/nlohmann/json.git
 [submodule "thirdparty/eigen"]
 	path = thirdparty/eigen
 	url = https://gitlab.com/libeigen/eigen.git
@@ -19,3 +19,9 @@
 [submodule "thirdparty/tetgen"]
 	path = thirdparty/tetgen
 	url = https://github.com/MatteoCaldana/tetgen.git
+[submodule "thirdparty/asmjit"]
+	path = thirdparty/asmjit
+	url = https://github.com/asmjit/asmjit
+[submodule "thirdparty/mathpresso"]
+	path = thirdparty/mathpresso
+	url = https://github.com/kobalicek/mathpresso.git

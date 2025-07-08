@@ -23,6 +23,7 @@
 #include "vulpes/la/linear_solver.hpp"
 
 #include <iostream>
+#include <string>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
 
@@ -120,17 +121,18 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
     case SuperLU:
       PetscCallAbortWorld(PCSetType(pc, PCLU));
 #if !defined(PETSC_HAVE_SUPERLU_DIST)
-      SETERRQ(
-          PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires SUPERLU_DIST");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+          "This solver requires SUPERLU_DIST");
 #else
-      PetscCallAbortWorld(
-          PCFactorSetMatSolverType(pc, MATSOLVERSUPERLU_DIST));
+      PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERSUPERLU_DIST));
 #endif
       break;
     case MUMPS:
       PetscCallAbortWorld(PCSetType(pc, PCLU));
 #if !defined(PETSC_HAVE_MUMPS)
-      SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP, "This solver requires MUMPS");
 #else
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif
@@ -190,23 +192,6 @@ void LinearSolver::setSORParameters(
   PetscCallAbortWorld(PCSORSetIterations(pc, iterations, rtol));
 }
 
-void LinearSolver::setHYPREAMGOptions(
-    PetscInt maxLevels,
-    PetscReal strongThreshold,
-    PetscInt maxIter,
-    PetscReal tolerance) {
-#if !defined(PETSC_HAVE_HYPRE)
-  SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This method requires HYPRE");
-#else
-  PC pc;
-  PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
-  // PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxLevels(pc, maxLevels));
-  // PetscCallAbortWorld(PCHYPREBoomerAMGSetStrongThreshold(pc,
-  // strongThreshold)); PetscCallAbortWorld(PCHYPREBoomerAMGSetMaxIter(pc,
-  // maxIter)); PetscCallAbortWorld(PCHYPREBoomerAMGSetTol(pc, tolerance));
-#endif
-}
-
 void LinearSolver::setOperators(const SparseMatrix& A) {
   PetscCallAbortWorld(
       KSPSetOperators(m_ksp, A.getPetscMatrix(), A.getPetscMatrix()));
@@ -227,6 +212,10 @@ PetscInt LinearSolver::getIterationCount() {
   PetscInt its;
   PetscCallAbortWorld(KSPGetIterationNumber(m_ksp, &its));
   return its;
+}
+
+void LinearSolver::setNormType(KSPNormType type) {
+  PetscCallAbortWorld(KSPSetNormType(m_ksp, type));
 }
 
 PetscReal LinearSolver::getResidualNorm() {
@@ -264,6 +253,165 @@ void LinearSolver::printConvergenceInfo() {
 
 LinearSolver::~LinearSolver() {
   PetscCallAbortWorld(KSPDestroy(&m_ksp));
+}
+
+namespace internal {
+/**
+ * Converts the enums for the different relaxation types to the respective
+ * strings for PETSc.
+ */
+std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
+  std::string string_type;
+  switch (relaxation_type) {
+    case DataBoomerAMG::RelaxationType::Jacobi:
+      string_type = "jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::sequentialGaussSeidel:
+      string_type = "sequential-gauss-seidel";
+      break;
+    case DataBoomerAMG::RelaxationType::seqboundaryGaussSeidel:
+      string_type = "seqboundary-gauss-seidel";
+      break;
+    case DataBoomerAMG::RelaxationType::SORJacobi:
+      string_type = "sor/jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::backwardSORJacobi:
+      string_type = "backward-sor/jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::symmetricSORJacobi:
+      string_type = "symmetric-sor/jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::l1scaledSORJacobi:
+      string_type = "l1scaled-sor/jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::GaussianElimination:
+      string_type = "gaussian-elimination";
+      break;
+    case DataBoomerAMG::RelaxationType::l1GaussSeidel:
+      string_type = "l1-gauss-seidel";
+      break;
+    case DataBoomerAMG::RelaxationType::backwardl1GaussSeidel:
+      string_type = "backward-l1-gauss-seidel";
+      break;
+    case DataBoomerAMG::RelaxationType::CG:
+      string_type = "cg";
+      break;
+    case DataBoomerAMG::RelaxationType::Chebyshev:
+      string_type = "chebyshev";
+      break;
+    case DataBoomerAMG::RelaxationType::FCFJacobi:
+      string_type = "fcf-jacobi";
+      break;
+    case DataBoomerAMG::RelaxationType::l1scaledJacobi:
+      string_type = "l1scaled-jacobi";
+      break;
+    default:
+      assert(false && "NotImplemented");
+  }
+  return string_type;
+}
+}  // namespace internal
+
+void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
+#if !defined(PETSC_HAVE_HYPRE)
+  SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This method requires HYPRE");
+#else
+  PC pc;
+  PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
+  PetscCallAbortWorld(PCSetType(pc, const_cast<char*>(PCHYPRE)));
+  PetscCallAbortWorld(PCHYPRESetType(pc, "boomeramg"));
+
+  if (additional_data.output_details) {
+    setPETScOptionValue("-pc_hypre_boomeramg_print_statistics", "1");
+  }
+
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_agg_nl",
+      std::to_string(additional_data.aggressive_coarsening_num_levels));
+
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_max_row_sum",
+      std::to_string(additional_data.max_row_sum));
+
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_strong_threshold",
+      std::to_string(additional_data.strong_threshold));
+
+  // change to symmetric SOR/Jacobi when using a symmetric operator for
+  // backward compatibility
+  if (additional_data.relaxation_type_up ==
+          DataBoomerAMG::RelaxationType::SORJacobi &&
+      additional_data.symmetric_operator) {
+    additional_data.relaxation_type_up =
+        DataBoomerAMG::RelaxationType::symmetricSORJacobi;
+  }
+
+  if (additional_data.relaxation_type_down ==
+          DataBoomerAMG::RelaxationType::SORJacobi &&
+      additional_data.symmetric_operator) {
+    additional_data.relaxation_type_down =
+        DataBoomerAMG::RelaxationType::symmetricSORJacobi;
+  }
+
+  if (additional_data.relaxation_type_coarse ==
+          DataBoomerAMG::RelaxationType::SORJacobi &&
+      additional_data.symmetric_operator) {
+    additional_data.relaxation_type_coarse =
+        DataBoomerAMG::RelaxationType::symmetricSORJacobi;
+  }
+
+  auto relaxation_type_is_symmetric =
+      [](DataBoomerAMG::RelaxationType relaxation_type) {
+        return relaxation_type == DataBoomerAMG::RelaxationType::Jacobi ||
+               relaxation_type ==
+                   DataBoomerAMG::RelaxationType::symmetricSORJacobi ||
+               relaxation_type ==
+                   DataBoomerAMG::RelaxationType::GaussianElimination ||
+               relaxation_type ==
+                   DataBoomerAMG::RelaxationType::l1scaledJacobi ||
+               relaxation_type == DataBoomerAMG::RelaxationType::CG ||
+               relaxation_type == DataBoomerAMG::RelaxationType::Chebyshev;
+      };
+
+  if (additional_data.symmetric_operator &&
+      !relaxation_type_is_symmetric(additional_data.relaxation_type_up)) {
+    assert(false && "Use a symmetric smoother for relaxation_type_up");
+  }
+
+  if (additional_data.symmetric_operator &&
+      !relaxation_type_is_symmetric(additional_data.relaxation_type_down)) {
+    assert(false && "Use a symmetric smoother for relaxation_type_down");
+  }
+
+  if (additional_data.symmetric_operator &&
+      !relaxation_type_is_symmetric(additional_data.relaxation_type_coarse)) {
+    assert(false && "Use a symmetric smoother for relaxation_type_coarse");
+  }
+
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_relax_type_up",
+      internal::to_string(additional_data.relaxation_type_up));
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_relax_type_down",
+      internal::to_string(additional_data.relaxation_type_down));
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_relax_type_coarse",
+      internal::to_string(additional_data.relaxation_type_coarse));
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_grid_sweeps_coarse",
+      std::to_string(additional_data.n_sweeps_coarse));
+
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_tol", std::to_string(additional_data.tol));
+  setPETScOptionValue(
+      "-pc_hypre_boomeramg_max_iter", std::to_string(additional_data.max_iter));
+
+  if (additional_data.w_cycle) {
+    setPETScOptionValue("-pc_hypre_boomeramg_cycle_type", "W");
+  }
+
+  PetscCallAbortWorld(PCSetFromOptions(pc));
+#endif
 }
 
 }  // namespace la

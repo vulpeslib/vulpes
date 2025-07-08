@@ -25,6 +25,7 @@
 
 #include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
@@ -105,7 +106,7 @@ inline constexpr bool is_tuple_of_fe_expr_pointers_v =
 // split a tuple in fe::Expression that are linear-bilinear
 //////////////////////////////////////////////////////////////////////////////
 
-// Helper: if the I-th element’s type has is_bilinear==true, wrap it in a tuple;
+// Helper: if the I-th element's type has is_bilinear==true, wrap it in a tuple;
 // otherwise, return an empty tuple.
 template <typename Tuple, std::size_t I>
 constexpr auto extract_true(Tuple&& t) {

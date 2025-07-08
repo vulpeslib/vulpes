@@ -21,6 +21,8 @@
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #!/bin/sh
+# exit immidiatly in case of error
+set -e
 
 SCRIPT_NAME=$(basename "$0")
 BUILD_DIR=build/

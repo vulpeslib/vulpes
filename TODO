@@ -9,6 +9,7 @@
 - remove all warnings
 
 - test parallel and serial
+- add parallel tests to workflows
 
 - unit tests
   - subtesselation
@@ -33,3 +34,5 @@
 - implement: frugal numerical integration scheme for polytopal domains
 
 - check if worth substitute std::map with boost::unordered_flat_map
+
+- check out vorocrust https://vorocrust.sandia.gov/

@@ -23,6 +23,9 @@
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 
+#include <limits>
+#include <vector>
+
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 
 namespace vulpes {
@@ -59,7 +62,7 @@ class FeExpressionFaceNormal
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return m_normal;
@@ -115,7 +118,7 @@ class FeExpressionConstant
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
@@ -162,7 +165,7 @@ class FeExpressionCellConstant
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
@@ -176,6 +179,61 @@ class FeExpressionCellConstant
  protected:
   const FuncType m_func;
   mutable double m_val = std::numeric_limits<double>::quiet_NaN();
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim>
+class FeExpressionCellConstantTensor
+    : public FeExpressionBase<Dim, FeExpressionCellConstantTensor<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using TensorType = Eigen::Matrix<double, Dim, Dim>;
+  using FuncType =
+      std::function<TensorType(const FeValues<Dim>&, const CellsType<Dim>&)>;
+
+  explicit constexpr FeExpressionCellConstantTensor(const FuncType& func)
+      : m_func(func) {};
+  FeExpressionCellConstantTensor(const FeExpressionCellConstantTensor&) =
+      delete;
+  FeExpressionCellConstantTensor& operator=(
+      const FeExpressionCellConstantTensor&) = delete;
+  FeExpressionCellConstantTensor(FeExpressionCellConstantTensor&&) = delete;
+  FeExpressionCellConstantTensor& operator=(FeExpressionCellConstantTensor&&) =
+      delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  const auto& evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
+    return m_val;
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return Eigen::Vector<double, Dim * Dim>::Ones().eval();
+  }
+  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+    return Eigen::Vector<double, Dim * Dim>{m_val.reshaped()};
+  }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_val = m_func(fe_values, cells);
+    return true;
+  }
+
+ protected:
+  const FuncType m_func;
+  mutable TensorType m_val =
+      TensorType::Constant(std::numeric_limits<double>::quiet_NaN());
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -218,7 +276,7 @@ class FeExpressionCellConstantNeedNeigh
       std::size_t,
       std::size_t,
       std::size_t) const {
-    return;
+    return void();
   }
   decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
@@ -231,7 +289,7 @@ class FeExpressionCellConstantNeedNeigh
 
  protected:
   const FuncType m_func;
-  mutable double m_val;
+  mutable double m_val = std::numeric_limits<double>::quiet_NaN();
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -300,16 +358,21 @@ auto skip(
 
 //////////////////////////////////////////////////////////////////////////////
 
-template <std::size_t Dim>
+template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
-    : public FeExpressionBase<Dim, FeExpressionFunctionWrapper<Dim>> {
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFunctionWrapper<Dim, OutputDim>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
 
+  using OutputType = std::
+      conditional_t<OutputDim == 1, double, Eigen::Vector<double, OutputDim>>;
+  using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
+
   explicit constexpr FeExpressionFunctionWrapper(
-      const std::function<double(const Eigen::Vector<double, Dim>&)>& func,
-      std::size_t order = 0)
+      const FuncT& func, std::size_t order = 0)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -330,17 +393,18 @@ class FeExpressionFunctionWrapper
   constexpr std::size_t computeOrder() const { return m_order; }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
-    const std::size_t nqpts = fe_values.weights().size();
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
     m_evals.resize(nqpts);
-    for (std::size_t q = 0; q < nqpts; ++q) {
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
       m_evals[q] = m_func(fe_values.qpts().col(q));
     }
     return true;
   }
 
  protected:
-  const std::function<double(const Eigen::Vector<double, Dim>&)> m_func;
-  mutable std::vector<double> m_evals;
+  const FuncT m_func;
+  mutable std::vector<OutputType> m_evals;
   const std::size_t m_order = 0;
 };
 

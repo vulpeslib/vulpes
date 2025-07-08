@@ -27,7 +27,9 @@
 #include <petscsys.h>
 
 #include <cstddef>
+#include <iostream>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "vulpes/la/petsc_utils.hpp"
@@ -42,29 +44,39 @@ class SparseMatrix {
   static_assert(std::is_same_v<double, PetscScalar>);
 
  public:
-  enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized };
+  enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized, Block };
 
   template <typename DofHandler>
-  SparseMatrix(const DofHandler& dof_handler, Type type = Plain) {
+  explicit SparseMatrix(
+      const DofHandler& dof_handler,
+      Type type = Plain,
+      PetscInt block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
-    init(dof_handler, type);
+    init(dof_handler, type, block_size);
   }
 
-  SparseMatrix(const std::pair<PetscInt, PetscInt>& sizes, Type type = Plain) {
-    createMatrix(type);
-    setMatrixSizes(sizes.first, sizes.second);
-    PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
+  SparseMatrix(
+      const SparseMatrix& other, MatDuplicateOption duplicate_options) {
+    PetscCallAbortWorld(
+        MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
   }
 
-  SparseMatrix(const SparseMatrix& other, bool copy_values) {
-    PetscCallAbortWorld(MatDuplicate(
-        other.m_petsc_matrix,
-        copy_values ? MAT_COPY_VALUES : MAT_DO_NOT_COPY_VALUES,
-        &m_petsc_matrix));
-  }
+  SparseMatrix& operator=(const SparseMatrix& other) = delete;
+  SparseMatrix(const SparseMatrix&) = delete;
+  SparseMatrix(SparseMatrix&&) = delete;
+  SparseMatrix& operator=(SparseMatrix&&) = delete;
 
   template <typename DofHandler>
-  void init(const DofHandler& dof_handler, Type type = Plain) {
+  void init(
+      const DofHandler& dof_handler,
+      Type type = Plain,
+      PetscInt block_size = 1) {
+    if ((block_size != 1) && (type != Block)) {
+      std::cout
+          << "ERROR: block size != 1 available only with block type matrices"
+          << std::endl;
+      std::exit(-1);
+    }
     createMatrix(type);
 
     const PetscInt n_glob = dof_handler.ndofsGlobal();
@@ -77,13 +89,16 @@ class SparseMatrix {
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
     std::cout << "nloc" << n_loc << " rank" << mpi::rank() << std::endl;
-    PetscCallAbortWorld(
-        MatSetSizes(m_petsc_matrix, n_loc, n_loc, n_glob, n_glob));
+    if (type == Block) {
+      PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
+      setMatrixSizes(PETSC_DECIDE, n_glob);
+    }
+    setMatrixSizes(n_loc * block_size, n_glob * block_size);
 
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
 
-    allocateMatrix(type, dnn, onn);
+    allocateMatrix(type, dnn, onn, block_size);
   }
 
   void compress();
@@ -91,7 +106,21 @@ class SparseMatrix {
   void saveAsMatlab(
       const std::string& filename, const std::string& matname = "") const;
 
+  std::array<PetscInt, 2> getSize() const {
+    std::array<PetscInt, 2> size;
+    PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &size[0], &size[1]));
+    return size;
+  }
+
   void insertValues(
+      const PetscScalar* loc_mat,
+      const PetscInt* idxs_row,
+      const PetscInt* idxs_col,
+      PetscInt n_loc,
+      bool row_oriented = false,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
@@ -104,6 +133,7 @@ class SparseMatrix {
   auto& getPetscMatrix() { return m_petsc_matrix; }
   std::pair<PetscInt, PetscInt> getMatrixSizes() const;
 
+  PetscReal norm(NormType normType = NORM_FROBENIUS) const;
   void vmult(const Vector& in, Vector& out) const;
   void vmultT(const Vector& in, Vector& out) const;
   void vmultAdd(const Vector& in_mult, const Vector& in_add, Vector& out) const;
@@ -190,7 +220,8 @@ class SparseMatrix {
   void allocateMatrix(
       Type type,
       const std::vector<PetscInt>& dnn,
-      const std::vector<PetscInt>& onn);
+      const std::vector<PetscInt>& onn,
+      PetscInt block_size);
 
   Mat m_petsc_matrix;
 };

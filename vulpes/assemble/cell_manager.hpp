@@ -23,6 +23,9 @@
 #ifndef VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 #define VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 
+#include <memory>
+#include <vector>
+
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -74,8 +77,8 @@ class CellManager {
         m_mesh.getCellToFacetMap().data().size());
   }
 
-  const auto &getFeSpace() const { return m_fe_space; }
-  const auto &getMesh() const { return m_mesh; }
+  const auto& getFeSpace() const { return m_fe_space; }
+  const auto& getMesh() const { return m_mesh; }
   /**
    * @brief Get and build lazily the cells
    */

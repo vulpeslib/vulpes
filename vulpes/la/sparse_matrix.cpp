@@ -22,6 +22,9 @@
 
 #include "vulpes/la/sparse_matrix.hpp"
 
+#include <string>
+#include <vector>
+
 namespace vulpes {
 namespace la {
 
@@ -41,6 +44,9 @@ void SparseMatrix::createMatrix(Type type) {
     case Vectorized:
       PetscCallAbortWorld(MatSetType(m_petsc_matrix, MATAIJPERM));
       break;
+    case Block:
+      PetscCallAbortWorld(MatSetType(m_petsc_matrix, MATBAIJ));
+      break;
     default:
       assert(false && "Unhandled enum value");
       PetscCallAbortWorld(MatSetType(m_petsc_matrix, MATAIJ));
@@ -56,11 +62,24 @@ void SparseMatrix::setMatrixSizes(const PetscInt n_loc, const PetscInt n_glob) {
 void SparseMatrix::allocateMatrix(
     Type type,
     const std::vector<PetscInt>& dnn,
-    const std::vector<PetscInt>& onn) {
+    const std::vector<PetscInt>& onn,
+    PetscInt block_size) {
   // TODO: check the preallocation is correct
   if (type == AcceleratedSIMD) {
     PetscCallAbortWorld(MatMPISELLSetPreallocation(
         m_petsc_matrix, -1, dnn.data(), -1, onn.data()));
+  } else if (type == Block) {
+    if (mpi::size() == 1) {
+      std::vector<PetscInt> nnz = dnn;
+      for (std::size_t i = 0; i < nnz.size(); ++i) {
+        nnz[i] += onn[i];
+      }
+      PetscCallAbortWorld(MatSeqBAIJSetPreallocation(
+          m_petsc_matrix, block_size, -1, nnz.data()));
+    } else {
+      PetscCallAbortWorld(MatMPIBAIJSetPreallocation(
+          m_petsc_matrix, block_size, -1, dnn.data(), -1, onn.data()));
+    }
   } else {
     if (mpi::size() == 1) {
       std::vector<PetscInt> nnz = dnn;
@@ -116,6 +135,12 @@ void SparseMatrix::saveAsMatlab(
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
+PetscReal SparseMatrix::norm(NormType normType) const {
+  PetscReal norm = 0.0;
+  PetscCallAbortWorld(MatNorm(m_petsc_matrix, normType, &norm));
+  return norm;
+}
+
 void SparseMatrix::insertValues(
     const PetscScalar* loc_mat,
     const PetscInt* idxs_row,
@@ -127,6 +152,20 @@ void SparseMatrix::insertValues(
       m_petsc_matrix, MAT_ROW_ORIENTED,
       row_oriented ? PETSC_TRUE : PETSC_FALSE));
   PetscCallAbortWorld(MatSetValues(
+      m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
+}
+
+void SparseMatrix::insertValuesBlocked(
+    const PetscScalar* loc_mat,
+    const PetscInt* idxs_row,
+    const PetscInt* idxs_col,
+    PetscInt n_loc,
+    bool row_oriented,
+    InsertMode mode) {
+  PetscCallAbortWorld(MatSetOption(
+      m_petsc_matrix, MAT_ROW_ORIENTED,
+      row_oriented ? PETSC_TRUE : PETSC_FALSE));
+  PetscCallAbortWorld(MatSetValuesBlocked(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
 }
 

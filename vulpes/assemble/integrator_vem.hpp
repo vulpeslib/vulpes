@@ -23,6 +23,8 @@
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_VEM_HPP_
 
+#include <iostream>
+#include <memory>
 #include <tuple>
 
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -124,6 +126,7 @@ class WeakFormIntegratorVem {
   const auto& getIntegrals() const {
     return m_moment_integrator->getIntegrals();
   }
+
  protected:
   CellManager<MeshType, FeType>& m_cell_manager;
   std::unique_ptr<WeakFormMonomialIntegrator> m_moment_integrator = nullptr;

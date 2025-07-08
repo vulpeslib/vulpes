@@ -170,7 +170,8 @@ class CrsMap {
   using MutableRowView = RowView<true>;  ///< View for mutable rows.
 
   explicit CrsMap(const std::vector<std::vector<DataType>>& data) {
-    m_indices = {0};
+    m_indices.reserve(data.size() + 1);
+    m_indices.push_back(0);
     for (size_t i = 0; i < data.size(); ++i) {
       m_indices.push_back(m_indices.back() + data[i].size());
       for (const auto& e : data[i]) {
@@ -423,9 +424,9 @@ class CrsMap {
     m_data.resize(curr);
   }
 
-  void pushBack(const std::vector<DataType> &row) {
+  void pushBack(const std::vector<DataType>& row) {
     m_data.reserve(m_data.size() + row.size());
-    for(const auto &e : row) {
+    for (const auto& e : row) {
       m_data.push_back(e);
     }
     m_indices.push_back(m_data.size());
@@ -787,6 +788,16 @@ class CrsMapUncompressed {
    * @return A constant iterator to one past the last `SmallVector` in the map.
    */
   constexpr auto end() const { return m_data.end(); }
+  /**
+   * @brief Returns a constant reference to the last row of the map.
+   * @return A constant reference to the last row.
+   */
+  constexpr const auto& back() const { return m_data.back(); }
+  /**
+   * @brief Returns a reference to the last row of the map.
+   * @return A reference to the last row.
+   */
+  constexpr auto& back() { return m_data.back(); }
 
   /**
    * @brief Resizes the map to contain the specified number of `SmallVector`

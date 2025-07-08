@@ -23,8 +23,12 @@
 #ifndef VULPES_FE_FE_SPACES_FE_VEM_HPP_
 #define VULPES_FE_FE_SPACES_FE_VEM_HPP_
 
-#include <unsupported/Eigen/CXX11/Tensor>
+#include <iostream>
+#include <memory>
+#include <tuple>
 #include <vector>
+
+#include <unsupported/Eigen/CXX11/Tensor>
 
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_space.hpp"
@@ -306,8 +310,7 @@ FeSpaceVEM<Dim>::computeMatrixB(
   // compute the edges contribution
   if constexpr (Dim == 2) {
     // we compute the edge integrals **without** a change of variable
-    const Eigen::Matrix<fast_float_t, -1, -1> unit_normals =
-        cell.normals().colwise().normalized();
+    const Eigen::Matrix<fast_float_t, -1, -1> unit_normals = cell.normals();
     // loop on each vtx of the cell
     // or to be more precise on each dof associated to a vertex
     // indeed, j indicates the index of the basis function that is non-zero here

@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian" header_type="UInt32" compressor="vtkZLibDataCompressor">
+  <UnstructuredGrid>
+    <Piece NumberOfPoints="27"                   NumberOfCells="48"                  >
+      <PointData>
+      </PointData>
+      <CellData>
+      </CellData>
+      <Points>
+        <DataArray type="Float32" Name="Points" NumberOfComponents="3" format="appended" RangeMin="0"                    RangeMax="1.7320508076"         offset="0"                   />
+      </Points>
+      <Cells>
+        <DataArray type="Int64" Name="connectivity" format="appended" RangeMin=""                     RangeMax=""                     offset="108"                 />
+        <DataArray type="Int64" Name="offsets" format="appended" RangeMin=""                     RangeMax=""                     offset="440"                 />
+        <DataArray type="UInt8" Name="types" format="appended" RangeMin=""                     RangeMax=""                     offset="624"                 />
+      </Cells>
+    </Piece>
+  </UnstructuredGrid>
+  <AppendedData encoding="base64">
+   _AQAAAACAAABEAQAAPwAAAA==eJxtjgEKADAIAvuZX/PpY2y0dRUIZZpFjKXXWnXO/uO3xvRcjdW5cotacIRVfzJ2Y2Z0D7XMNzD5DhbQ/hrLAQAAAACAAAAABgAA5gAAAA==eJx1kkESgjAQBAVBFDCCCAj/f6gHty9dtbls7fZUMkmmuvxXidpEfUatorbiRZy+lp7Ffteoo3gj/hS3n0Z9ka5POPNBnL6W3ufj+5Fw5r24/aDnHnPULuokfhefxelb6XlP9rtFfYl34pO4/XTqZ+my+zF33uhb6X0+vseEM3fe7Ac9/7JLt4k7X7s4/SA9eWA//K3iztcmbj/O+S7dknDmH3H6QXqfj+93wpkv4vaDnnucUfmXQ9z5OsXpi/S8J/uRn6+483WI249zfkqX3Y+580ZfpPf5+F4Tztx5sx/0P1IZCcE=AQAAAACAAACAAQAAdgAAAA==eJwtxRECwgAAAMAgCAZBEAwGgyAYDILBIAiCYBAEQRAEQRAMBkEQBEEQBMEgCIJB0NOC7uTarb+OA3fdc9+hI8ceeOjEqUfOnHvsiaeeufDcCy+98tobb73z3qUrH3z0yWdffPXNdz9c++mX32788dc/lAcSYQ==AQAAAACAAAAwAAAADAAAAA==eJzj4iINAAAuIAHh
+  </AppendedData>
+</VTKFile>

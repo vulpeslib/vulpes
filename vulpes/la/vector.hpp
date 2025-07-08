@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: [Your Name]
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -43,9 +44,9 @@ class Vector {
 
  public:
   template <typename DofHandler>
-  Vector(const DofHandler& dof_handler) {
+  explicit Vector(const DofHandler& dof_handler, PetscInt block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
-    init(dof_handler);
+    init(dof_handler, block_size);
   }
 
   Vector(const std::pair<PetscInt, PetscInt>& sizes) {
@@ -61,8 +62,11 @@ class Vector {
   Vector(const Vector& other);
 
   template <typename DofHandler>
-  void init(const DofHandler& dof_handler) {
+  void init(const DofHandler& dof_handler, PetscInt block_size) {
     createVector();
+    if (block_size > 1) {
+      PetscCallAbortWorld(VecSetBlockSize(m_petsc_vector, block_size));
+    }
     const PetscInt n_glob = dof_handler.ndofsGlobal();
     PetscInt dof_begin = 0;
     PetscInt dof_end = n_glob;
@@ -71,7 +75,7 @@ class Vector {
       dof_end = dof_handler.dofOffset()[mpi::rank() + 1];
     }
     const PetscInt n_loc = dof_end - dof_begin;
-    setVectorSizes(n_loc, n_glob);
+    setVectorSizes(n_loc * block_size, n_glob * block_size);
     setupVector();
   }
 
@@ -86,19 +90,28 @@ class Vector {
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  void insertValuesBlocked(
+      const PetscScalar* values,
+      const PetscInt* indices,
+      PetscInt n_values,
+      InsertMode mode = ADD_VALUES);
+
   void setValue(
       PetscInt idx, PetscScalar value, InsertMode mode = INSERT_VALUES);
   PetscScalar getValue(PetscInt idx) const;
 
   void getLocalValues(std::vector<PetscScalar>& values) const;
+  std::array<PetscInt, 2> getOwnershipRange() const;
+  PetscInt getBlockSize() const;
 
+  Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
   std::pair<PetscInt, PetscInt> getVectorSizes() const;
-
-  Eigen::VectorXd toEigen() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }
 
   void zero();
+  void set(double value);
+  void scale(double value);
   PetscScalar norm(NormType norm_type = NORM_2) const;
   // this += alpha x
   void add(PetscScalar alpha, const Vector& x);
@@ -130,6 +143,8 @@ class Vector {
 
   Vec m_petsc_vector;
 };
+
+double dot(const Vector& a, const Vector& b);
 
 }  // namespace la
 }  // namespace vulpes

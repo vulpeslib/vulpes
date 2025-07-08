@@ -710,26 +710,26 @@ void DofHandler<MeshType>::distributeDofs(
 
   computeNumDofs(fe_space);
   dof_to_cell.resize(m_loc_cum_ndof_per_entity[FeSpace::dim + 1]);
-  PROFILE(distributeAllSubentityDofs(fe_space, dof_to_cell));
+  PROFILE_INTERVAL(distributeAllSubentityDofs(fe_space, dof_to_cell));
 
   if (MeshType::parallel()) {
     // we sort them because it is easier for rank 0 to use them
     // when computing the global renumbering
-    PROFILE(sortSharedDofs());
+    PROFILE_INTERVAL(sortSharedDofs());
   }
 
-  PROFILE(invertDofToCellMappingAndCompress(dof_to_cell));
+  PROFILE_INTERVAL(invertDofToCellMappingAndCompress(dof_to_cell));
 
-  PROFILE(buildCellToCellDof(fe_space));
+  PROFILE_INTERVAL(buildCellToCellDof(fe_space));
 
   if constexpr (MeshType::parallel()) {
-    PROFILE(computeOwnedCellDofsAndBndDofs());
+    PROFILE_INTERVAL(computeOwnedCellDofsAndBndDofs());
   }
 
-  PROFILE(computeSparsityPattern<FeSpace>());
+  PROFILE_INTERVAL(computeSparsityPattern<FeSpace>());
 
   if constexpr (MeshType::parallel()) {
-    renumberMpiSubdomainWise();
+    PROFILE_INTERVAL(renumberMpiSubdomainWise());
   }
 }
 
