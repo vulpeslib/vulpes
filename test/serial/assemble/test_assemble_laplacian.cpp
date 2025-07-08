@@ -26,6 +26,8 @@
 #include <iostream>
 #include <string>
 
+#include <unsupported/Eigen/SparseExtra>
+
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -334,6 +336,130 @@ TEST(AssembleTest, Test2D_DG_Global) {
     const double errF = (rhs - Fglob_ref).cwiseAbs().maxCoeff();
     EXPECT_NEAR(errF, 0.0, 1e-11);
   }
+}
+
+TEST(AssembleTest, Test3D_DG_Global) {
+  using real_t = double;
+  using index_t = int32_t;
+  constexpr std::size_t Dim = 3;
+  //
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
+  std::cout << "path" << path << std::endl;
+  const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
+      path + "mesh/mesh_tet_384p.vtu");
+
+  const index_t order = 2;
+
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10.0);
+  fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
+      [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+      });
+  fe::FeExpressionFunctionWrapper<Dim> force(
+      [](const auto& pt) {
+        return 12.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
+               std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]);
+      },
+      order);
+  fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
+      [](const auto& pt) {
+        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
+               std::sin(2 * M_PI * pt[2]);
+      },
+      order);
+  auto n = fe::normal(fe_space);
+  auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  auto wf_mass = u * v;
+  auto wf_F = force * v;
+  auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
+  auto wf_SA = gamma * u * v;
+  auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_SAn = -(gamma * u * fe::neigh(v));
+  auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+  auto wf_F_dirichlet =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+
+  assemble::CellManager cell_manager(mesh, fe_space);
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  assemble::WeakFormIntegratorSimplexify int_smplx(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+
+  const auto check = [&](auto wf, index_t nid = 0) {
+    const double err =
+        (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
+            .cwiseAbs()
+            .maxCoeff();
+    EXPECT_NEAR(err, 0.0, 1e-10);
+  };
+
+  const auto total_dofs = dof_handler.ndofs();
+  const Eigen::Index ndof_loc = fe_space.getBasis().size();
+  Eigen::MatrixXd system_matrix = Eigen::MatrixXd::Zero(total_dofs, total_dofs);
+  Eigen::VectorXd force_vec = Eigen::VectorXd::Zero(total_dofs);
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_smplx.integrate(cell_id);
+    int_qfree.integrate(cell_id);
+    const auto ii = Eigen::Map<const Eigen::VectorXi>{
+        dof_handler.getCellToDof()[cell_id].data(), ndof_loc};
+
+    system_matrix(ii, ii) += int_qfree.getIntegral(&wf_stiff);
+    system_matrix(ii, ii) += int_qfree.getIntegral(&wf_IA);
+    system_matrix(ii, ii) += int_qfree.getIntegral(&wf_IA).transpose();
+    system_matrix(ii, ii) += int_qfree.getIntegral(&wf_SA);
+
+    force_vec(ii) += int_smplx.getIntegral(&wf_F);
+    force_vec(ii) += int_smplx.getIntegral(&wf_F_dirichlet);
+
+    check(&wf_stiff);
+    check(&wf_mass);
+    check(&wf_IA);
+    check(&wf_SA);
+
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = Eigen::Map<const Eigen::VectorXi>{
+          dof_handler.getCellToDof()[neigh_cell_id].data(), ndof_loc};
+
+      system_matrix(ii, iin) += int_qfree.getIntegral(&wf_IAn, ni);
+      system_matrix(iin, ii) += int_qfree.getIntegral(&wf_IAn, ni).transpose();
+      system_matrix(ii, iin) += int_qfree.getIntegral(&wf_SAn, ni);
+
+      check(&wf_IAn, ni);
+      check(&wf_SAn, ni);
+    }
+  }
+
+  const std::string mat_path = path + "/laplacian/";
+  const auto test =
+      [&mat_path](const auto& mat, const std::string& filename, double tol) {
+        Eigen::SparseMatrix<double> system_matrix_F;
+        std::cout << "Loading: " << (mat_path + filename) << std::endl;
+        Eigen::loadMarket(system_matrix_F, mat_path + filename);
+        Eigen::MatrixXd dense_system_matrix_F =
+            Eigen::MatrixXd(system_matrix_F);
+        const double max = dense_system_matrix_F.cwiseAbs().maxCoeff();
+        const double err_system_matrix =
+            (dense_system_matrix_F - mat).cwiseAbs().maxCoeff();
+        EXPECT_NEAR(err_system_matrix, 0.0, tol * max);
+      };
+  test(system_matrix, "system_matrix_3D_120_p2.mtx", 1e-8);
+  test(force_vec, "rhs_3D_120_p2.mtx", 1e-3);
 }
 
 }  // namespace vulpes
