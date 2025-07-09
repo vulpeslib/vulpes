@@ -75,7 +75,7 @@ auto getPolyMeshes3D(const std::string& base_path) {
 }
 
 template <std::size_t Dim>
-auto getCartesianMeshes(index_t n_lvls) {
+auto getCartesianMeshes(index_t n_lvls, bool tet_elem = false) {
   using MeshType = std::conditional_t<
       Dim == 2, geometry::Mesh2D<real_t, index_t>,
       std::conditional_t<Dim == 3, geometry::Mesh3D<real_t, index_t>, void>>;
@@ -89,9 +89,9 @@ auto getCartesianMeshes(index_t n_lvls) {
     } else if constexpr (Dim == 3) {
       meshes.push_back(
           geometry::mesh3d::rect_cuboid<real_t, index_t>(
-              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
+              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet_elem));
     }
-    n *= 2;
+    n = static_cast<index_t>(std::ceil(n * std::cbrt(2)));
   }
   return meshes;
 }
@@ -215,6 +215,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       check(&wf_SAn, ni);
     }
   }
+  std::cout << "Finish assembly" << std::endl;
   A.compress();
   dGA.compress();
   rhs.compress();
@@ -225,18 +226,19 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   SA.compress();
   IAn.compress();
   SAn.compress();
+  std::cout << "Finish compressing" << std::endl;
 
   const std::string nc = std::to_string(mesh.numCells());
   const std::string ps = std::to_string(order);
   const std::string tmp = nc + "_p" + ps;
-  A.saveAsMatlab("assemble_A_tet_" + tmp + ".m", "A_cpp");
-  Mprj.saveAsMatlab("assemble_M_tet_" + tmp + ".m", "M_cpp");
-  rhs.saveAsMatlab("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
-
+  // A.saveAsMatlab("assemble_A_tet_" + tmp + ".m", "A_cpp");
+  // Mprj.saveAsMatlab("assemble_M_tet_" + tmp + ".m", "M_cpp");
+  // rhs.saveAsMatlab("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
+  std::cout << "Finish first solve" << std::endl;
 
   la::Vector residual(dof_handler);
   A.vmult(x, residual);
@@ -261,8 +263,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  geometry::MeshExporter exporter(mesh);
-  exporter.save("tetra" + std::to_string(mesh.numCells()) + "_solution.vtu");
+  // geometry::MeshExporter exporter(mesh);
+  // exporter.save("tetra" + std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
@@ -274,7 +276,22 @@ int main(int argc, char* argv[]) {
   const std::string path = "/workspaces/vulpes/test/data/";
 
   // const auto meshes = getCartesianMeshes<dim>(6);
-  const auto meshes = getPolyMeshes3D(path);
+  std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
+
+  if (argc > 2) {
+    const auto mesh_type = std::string(argv[2]);
+    if (mesh_type == "poly") {
+      meshes = getPolyMeshes3D(path);
+    } else if (mesh_type == "cart") {
+      meshes = getCartesianMeshes<3>(argc > 3 ? std::atoi(argv[3]) : 8);
+    } else if (mesh_type == "tet") {
+      meshes = getCartesianMeshes<3>(argc > 3 ? std::atoi(argv[3]) : 8);
+    } else {
+      std::exit(-1);
+    }
+  } else {
+    meshes = getPolyMeshes3D(path);
+  }
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
