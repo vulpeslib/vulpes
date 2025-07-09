@@ -327,6 +327,19 @@ Mesh2D<FloatType, IndexType> read(
     for (int32_t j = 0; j < n_points; ++j) {
       mesh_cells.getRow(i).push_back(cell->GetPointId(j));
     }
+
+    if (cell->GetCellType() == VTK_TRIANGLE) {
+      const auto p1 = mesh_vtxs[mesh_cells.getRow(i)[0]];
+      const auto p2 = mesh_vtxs[mesh_cells.getRow(i)[1]];
+      const auto p3 = mesh_vtxs[mesh_cells.getRow(i)[2]];
+      const double cross =
+          (p2 - p1)[0] * (p3 - p1)[1] - (p2 - p1)[1] * (p3 - p1)[0];
+      if (cross < 0.0) {
+        const auto tmp = mesh_cells.getRow(i)[0];
+        mesh_cells.getRow(i)[0] = mesh_cells.getRow(i)[1];
+        mesh_cells.getRow(i)[1] = tmp;
+      }
+    }
   }
 
   if (add_tags) {
@@ -346,9 +359,8 @@ Mesh2D<FloatType, IndexType> read(
 
       for (int32_t j = 0; j < n_elems; j++) {
         auto ptr = cur_array_ptr->GetTuple(j);
-        mesh_tag.tags[2][tag_name].push_back(
-            static_cast<size_t>(
-                *ptr));  // We don't need to convert if the type is the same
+        // We don't need to convert if the type is the same
+        mesh_tag.tags[2][tag_name].push_back(static_cast<size_t>(*ptr));
       }
     }
 

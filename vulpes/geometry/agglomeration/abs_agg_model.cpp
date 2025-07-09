@@ -10,7 +10,7 @@ template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::float_t
 maxVtxToVtxSquaredDistance(
     std::vector<typename MeshType::SelfPoint> vertexes,
-    typename AbstractAgglomerationModel<MeshType>::IndVec subset = {},
+    const typename AbstractAgglomerationModel<MeshType>::IndVec& subset = {},
     float_t early_stop = std::numeric_limits<float_t>::infinity()) {
   using float_t = AbstractAgglomerationModel<MeshType>::float_t;
   using index_t = AbstractAgglomerationModel<MeshType>::index_t;
@@ -18,15 +18,17 @@ maxVtxToVtxSquaredDistance(
   float_t max_dist_squared = std::numeric_limits<float_t>::min();
   index_t n_vtxs = vertexes.size();
 
+  // NOTE: avoid copy of subset
+  const std::vector<index_t>* subset_ptr = &subset;
+  std::vector<index_t> buffer;
   if (subset.empty()) {
-    subset.resize(n_vtxs);
-    for (index_t i = 0; i < n_vtxs; i++) {
-      subset[i] = i;
-    }
+    buffer.resize(n_vtxs);
+    std::iota(buffer.begin(), buffer.end(), 0);
+    subset_ptr = &buffer;
   }
 
-  for (auto idx_i : subset) {
-    for (auto idx_j : subset) {
+  for (auto idx_i : *subset_ptr) {
+    for (auto idx_j : *subset_ptr) {
       auto dist_squared = (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
       if (dist_squared > max_dist_squared) {
         max_dist_squared = dist_squared;
@@ -303,6 +305,13 @@ AbstractAgglomerationModel<MeshType>::multFactor(
 
     for (auto& part : subsets) {
       if (part.size() > 1) {
+        // NOTE: TODO: part indicates cells, not vertices
+        // here you should use as vertices the barycenters of the cells
+        // (max_ij{barycenter i j + half diam i + half diam j} is a good
+        // approximation of the diameter of the agglomerate) or you extract
+        // the vertexes you are interested in using the cell to vtx map
+        // (this is expensive, since you also should remove possible duplicates,
+        // and I do not suggest this)
         if (internal::maxVtxToVtxSquaredDistance<MeshType>(
                 vertexes, part, target_h_squared) > target_h_squared) {
           auto tmp = bisectSubGraph(mesh, part);
