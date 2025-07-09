@@ -225,8 +225,8 @@ int main(int argc, char* argv[]) {
   for (std::size_t i = 0; i < meshes.size(); i++) {
     geometry::MeshExporter exporter(meshes[i]);
     exporter.save("voronoi_mesh_mia_" + std::to_string(i) + ".vtu");
-    perturbInternalVertices(
-        meshes[i], 0.01);  // 0.05 è l'ampiezza della perturbazione
+    // 0.05 è l'ampiezza della perturbazione
+    perturbInternalVertices(meshes[i], 0.01);
     const auto info = solveAndComputeError(meshes[i], order);
 
     L2_errors[i] = info.errL2;
