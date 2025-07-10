@@ -563,7 +563,7 @@ void DofHandler<MeshType>::distributeSubentityDofs(
           }
         } else {
           const auto& enty_to_cell_map =
-              m_mesh.template getEntityToCellMap<SubentityDim>();
+              m_mesh.template getEntityToCellGlobalMap<SubentityDim>();
           // loop over all the cells to which this entity belongs to
           for (const auto cell_id : enty_to_cell_map[enty_id]) {
             // facet mappings always have two elements, one of which may be -1
@@ -778,12 +778,7 @@ DofHandler<MeshType>::computeSparsityForDof(
     // e.g. if we are in DG each dof belongs to one cell but there
     // are face couplings
     if constexpr (DofInteractionDistance) {
-      for (index_t glob_neigh_cell_id : m_mesh.getDualMap()[local_cell_id]) {
-        auto loc_neigh_cell_id = glob_neigh_cell_id;
-        if constexpr (MeshType::parallel()) {
-          loc_neigh_cell_id =
-              m_mesh.globalToLocal(MeshType::self_dim).at(glob_neigh_cell_id);
-        }
+      for (index_t loc_neigh_cell_id : m_mesh.getDualMap()[local_cell_id]) {
         updateBuffer(m_cell_to_dof[loc_neigh_cell_id]);
       }
     }

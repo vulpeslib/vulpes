@@ -144,7 +144,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       owning_enty_id_local = mesh.globalToLocal(enty_dim).at(owning_enty_id);
     }
     if (enty_dim == 0) {
-      const auto& cell_vtxs = mesh.getCellToVtxMap();
+      const auto& cell_vtxs = mesh.getCellToVtxGlobalMap();
       NnzComp loc_vtx_id;
       loc_vtx_id.fill(MAX);
       loc_vtx_id[0] = 0;
@@ -169,12 +169,12 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
           typename MeshType::EdgeToVtxMap>;
       const EdgeToVtxMapType* edge_to_vtx_map;
       if constexpr (Dim == 2) {
-        edge_to_vtx_map = &mesh.getFacetToVtxMap();
+        edge_to_vtx_map = &mesh.getFacetToVtxGlobalMap();
       }
       if constexpr (Dim == 3) {
-        edge_to_vtx_map = &mesh.getEdgeToVtxMap();
+        edge_to_vtx_map = &mesh.getEdgeToVtxGlobalMap();
       }
-      const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+      const auto cell_vtxs = mesh.getCellToVtxGlobalMap()[cell_id];
       const auto edge_vtxs = (*edge_to_vtx_map)[owning_enty_id_local];
       NnzComp loc_edge_vtx_id;
       loc_edge_vtx_id.fill(MAX);
@@ -198,8 +198,8 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       if constexpr (Dim == 3) {
         NnzComp loc_face_vtx_id;
         loc_face_vtx_id = {0, 0, 0, 0, MAX, MAX, MAX, MAX};
-        const auto& face_to_vtx_map = mesh.getFacetToVtxMap();
-        const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+        const auto& face_to_vtx_map = mesh.getFacetToVtxGlobalMap();
+        const auto cell_vtxs = mesh.getCellToVtxGlobalMap()[cell_id];
         for (std::size_t i = 0; i < 8; ++i) {
           for (std::size_t j = 0; j < 4; ++j) {
             loc_face_vtx_id[j] +=
@@ -319,10 +319,10 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   // inverse permutation vector to have lexicographycally sorted cartesian dofs
   std::vector<std::size_t> m_dofs_perm;
 
-  // when building the map from global to cell dof we are not interested in 
-  // reconstructing the whole convex dof, we just need to find which are the 
+  // when building the map from global to cell dof we are not interested in
+  // reconstructing the whole convex dof, we just need to find which are the
   // vertexes that define that entity (the non-zeros in the convex combination)
-  // NnzComp lists the (sorted) vertex indexes that are non-zero padded with 
+  // NnzComp lists the (sorted) vertex indexes that are non-zero padded with
   // the MAX integer on the right
   using NnzComp = std::array<uint8_t, 1 << Dim>;
   using DofGroup = std::vector<std::size_t>;
@@ -372,7 +372,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
       owning_enty_id_local = mesh.globalToLocal(enty_dim).at(owning_enty_id);
     }
     if (enty_dim == 0) {
-      const auto& cell_vtxs = mesh.getCellToVtxMap();
+      const auto& cell_vtxs = mesh.getCellToVtxGlobalMap();
       index_t loc_vtx_id = 0;
       for (const auto& vtx_id : cell_vtxs[cell_id]) {
         if (vtx_id == owning_enty_id) {
@@ -399,12 +399,12 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
           typename MeshType::EdgeToVtxMap>;
       const EdgeToVtxMapType* edge_to_vtx_map;
       if constexpr (Dim == 2) {
-        edge_to_vtx_map = &mesh.getFacetToVtxMap();
+        edge_to_vtx_map = &mesh.getFacetToVtxGlobalMap();
       }
       if constexpr (Dim == 3) {
-        edge_to_vtx_map = &mesh.getEdgeToVtxMap();
+        edge_to_vtx_map = &mesh.getEdgeToVtxGlobalMap();
       }
-      const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+      const auto cell_vtxs = mesh.getCellToVtxGlobalMap()[cell_id];
       std::array<index_t, 2> loc_edge_vtx_id = {0};
       for (std::size_t i = 0; i < Dim + 1; ++i) {
         const auto edge_vtxs = (*edge_to_vtx_map)[owning_enty_id_local];
@@ -427,8 +427,8 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
         loc_face_vtx_id = {0, 1, 2};
       }
       if constexpr (Dim == 3) {
-        const auto& face_to_vtx_map = mesh.getFacetToVtxMap();
-        const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
+        const auto& face_to_vtx_map = mesh.getFacetToVtxGlobalMap();
+        const auto cell_vtxs = mesh.getCellToVtxGlobalMap()[cell_id];
         for (std::size_t i = 0; i < Dim + 1; ++i) {
           for (std::size_t j = 0; j < 3; ++j) {
             loc_face_vtx_id[j] +=
@@ -643,59 +643,56 @@ struct DofPolicyFeSpaceVEM
     using index_t = MeshType::index_t;
     static_assert(Dim > 1);  // if dim == 1, use standard elements
     if (enty_dim == 0) {
-      const auto& cell_vtxs = mesh.getCellToVtxMap();
+      const auto& cell_vtxs = mesh.getCellToVtxGlobalMap();
       const auto vtx_it = std::find(
           cell_vtxs[cell_id].begin(), cell_vtxs[cell_id].end(), owning_enty_id);
       assert(vtx_it != cell_vtxs[cell_id].end());
       // local vertex id
       return std::distance(cell_vtxs[cell_id].begin(), vtx_it);
     } else if (enty_dim == 1) {
-      const auto n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const auto n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
       const auto edge_mult = this->m_order - 1;
       index_t loc_edge_id = -1;
       if constexpr (Dim == 2) {
-        const auto edge_it = std::find(
-            mesh.getCellToFacetMap()[cell_id].begin(),
-            mesh.getCellToFacetMap()[cell_id].end(), owning_enty_id);
-        assert(edge_it != mesh.getCellToFacetMap()[cell_id].end());
-        loc_edge_id =
-            std::distance(mesh.getCellToFacetMap()[cell_id].begin(), edge_it);
+        const auto cell_facets = mesh.getCellToFacetGlobalMap()[cell_id];
+        const auto edge_it =
+            std::find(cell_facets.begin(), cell_facets.end(), owning_enty_id);
+        assert(edge_it != cell_facets.end());
+        loc_edge_id = std::distance(cell_facets.begin(), edge_it);
       }
       if constexpr (Dim == 3) {
-        const auto edge_it = std::find(
-            mesh.getCellToEdgeMap()[cell_id].begin(),
-            mesh.getCellToEdgeMap()[cell_id].end(), owning_enty_id);
-        assert(edge_it != mesh.getCellToEdgeMap()[cell_id].end());
-        loc_edge_id =
-            std::distance(mesh.getCellToEdgeMap()[cell_id].begin(), edge_it);
+        const auto cell_edges = mesh.getCellToEdgeGlobalMap()[cell_id];
+        const auto edge_it =
+            std::find(cell_edges.begin(), cell_edges.end(), owning_enty_id);
+        assert(edge_it != cell_edges.end());
+        loc_edge_id = std::distance(cell_edges.begin(), edge_it);
       }
       return n_verts + loc_edge_id * edge_mult + enty_multiplicity;
     } else if (enty_dim == 2) {
-      const index_t n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const index_t n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
       const index_t edge_mult = this->m_order - 1;
-      const index_t n_edges = mesh.getCellToEdgeMap()[cell_id].size();
+      const index_t n_edges = mesh.getCellToEdgeGlobalMap()[cell_id].size();
       if constexpr (Dim == 2) {
         assert(cell_id == owning_enty_id);
         return n_verts + edge_mult * n_edges + enty_multiplicity;
       }
       if constexpr (Dim == 3) {
-        const auto face_it = std::find(
-            mesh.getCellToFacetMap()[cell_id].begin(),
-            mesh.getCellToFacetMap()[cell_id].end(), owning_enty_id);
-        assert(face_it != mesh.getCellToFacetMap()[cell_id].end());
-        const index_t loc_face_id =
-            std::distance(mesh.getCellToFacetMap()[cell_id].begin(), face_it);
+        const auto cell_facets = mesh.getCellToFacetGlobalMap()[cell_id];
+        const auto face_it =
+            std::find(cell_facets.begin(), cell_facets.end(), owning_enty_id);
+        assert(face_it != cell_facets.end());
+        const index_t loc_face_id = std::distance(cell_facets.begin(), face_it);
         const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
         return n_verts + edge_mult * n_edges + enty_multiplicity +
                loc_face_id * face_mult + enty_multiplicity;
       }
     } else if (enty_dim == 3) {
       assert(cell_id == owning_enty_id);
-      const index_t n_verts = mesh.getCellToVtxMap()[cell_id].size();
+      const index_t n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
       const index_t edge_mult = this->m_order - 1;
-      const index_t n_edges = mesh.getCellToEdgeMap()[cell_id].size();
+      const index_t n_edges = mesh.getCellToEdgeGlobalMap()[cell_id].size();
       const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
-      const index_t n_faces = mesh.getCellToFacetMap()[cell_id].size();
+      const index_t n_faces = mesh.getCellToFacetGlobalMap()[cell_id].size();
       return n_verts + edge_mult * n_edges + face_mult * n_faces +
              enty_multiplicity;
     }

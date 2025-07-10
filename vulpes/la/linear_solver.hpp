@@ -59,7 +59,7 @@ class LinearSolver {
   };
 
   explicit LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
-  void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
+
   void setType(Type solver_type);
   void setPreconditioner(PrecondType pc_type);
   void setTolerances(
@@ -86,6 +86,8 @@ class LinearSolver {
   ~LinearSolver();
 
  protected:
+  void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
+
   KSP m_ksp;
 };
 
