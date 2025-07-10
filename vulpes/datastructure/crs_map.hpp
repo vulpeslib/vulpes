@@ -357,7 +357,7 @@ class CrsMap {
         }
       }
     } else {
-      slice_map.m_data.resize(m_data.size());
+      slice_map.m_data.resize(RowSize * subindices.size());
       for (std::size_t i = 0; i < subindices.size(); ++i) {
         const auto idx = subindices[i];
         for (IndexType j = 0; j < RowSize; ++j) {
