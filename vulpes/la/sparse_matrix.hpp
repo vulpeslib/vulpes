@@ -95,9 +95,12 @@ class SparseMatrix {
     }
     setMatrixSizes(n_loc * block_size, n_glob * block_size);
 
+    if (DofHandler::parallel && (!dof_handler.hasRenumbering())) {
+      // if we do not have MPI renumbering, we do not know the sparsity pattern
+      return;
+    }
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
-
     allocateMatrix(type, dnn, onn, block_size);
   }
 
@@ -202,10 +205,10 @@ class SparseMatrix {
       std::vector<PetscInt>& onn) {
     for (auto dof_id = dof_begin; dof_id < dof_end; ++dof_id) {
       // assert that the key is in the map
-      const auto loc_dof_id =
-          dof_handler.hasRenumbering()
-              ? dof_handler.getCurrToRefNumbering().at(dof_id)
-              : dof_id;
+      auto loc_dof_id = dof_id;
+      if (DofHandler::parallel) {
+        loc_dof_id = dof_handler.getCurrToRefNumbering().at(dof_id);
+      }
       const auto sp_row = dof_handler.getSparsityPattern()[loc_dof_id];
       for (const auto glob_dof_nz : sp_row) {
         if (dof_begin <= glob_dof_nz && glob_dof_nz < dof_end) {

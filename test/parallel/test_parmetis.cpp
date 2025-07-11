@@ -106,199 +106,67 @@ TEST(Parmetis, Test) {
   }
 }
 
-TEST(Parmetis, Mesh2D) {
-  using MeshType = geometry::Mesh2D<double, int32_t>;
-  geometry::ParallelMesh<MeshType> parallel_mesh([]() {
-    std::cout << "Generating mesh" << std::endl;
-    return geometry::mesh2d::rectangle<double, int32_t>(
-        {0, 0.}, {2., 3}, {10, 15}, true);
-  });
-  std::cout << "finish building parallel mesh" << std::endl;
-
-  for (int order : {1, 2, 3}) {
-    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-    fe::FeSpaceLagrangeCP<2> fe_space(order);
-    dof_handler.distributeDofs(fe_space);
-    std::cout << "deallocation done" << std::endl;
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::root()) {
-      std::cout << "serial dof handler" << std::endl;
-      dofs::DofHandler<MeshType> serial_dof_handler(
-          parallel_mesh.getRank0Mesh());
-      serial_dof_handler.distributeDofs(fe_space);
-      std::cout << "sparsity" << std::endl;
-      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+namespace internal {
+template <typename FeSpaceType>
+void runSparsityTest(
+    const std::string& test_info, const FeSpaceType& fe_space, bool simplex) {
+  constexpr auto Dim = FeSpaceType::dim;
+  using Mesh2D = geometry::Mesh2D<double, int32_t>;
+  using Mesh3D = geometry::Mesh3D<double, int32_t>;
+  using MeshType = std::conditional_t<Dim == 2, Mesh2D, Mesh3D>;
+  geometry::ParallelMesh<MeshType> parallel_mesh([simplex]() {
+    if constexpr (Dim == 2) {
+      return geometry::mesh2d::rectangle<double, int32_t>(
+          {0, 0.}, {2., 3}, {10, 15}, simplex);
     }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
+    if constexpr (Dim == 3) {
+      return geometry::mesh3d::rect_cuboid<double, int32_t>(
+          {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, simplex);
+    }
+  });
 
   dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-  fe::FeSpaceModalLegendreDQ<2> fe_space(2);
   dof_handler.distributeDofs(fe_space);
+  dof_handler.finalize();
+  const auto mpi_sp_pat = dof_handler.gatherSparsityPatternRank0();
 
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
   if (mpi::root()) {
-    std::cout << "serial dof handler" << std::endl;
     dofs::DofHandler<MeshType> serial_dof_handler(parallel_mesh.getRank0Mesh());
     serial_dof_handler.distributeDofs(fe_space);
-    std::cout << "sparsity" << std::endl;
-    std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-  } else {
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  MPI_Barrier(MPI_COMM_WORLD);
-}
+    serial_dof_handler.finalize();
 
-TEST(Parmetis, Mesh2D_CQ) {
-  using MeshType = geometry::Mesh2D<double, int32_t>;
-  geometry::ParallelMesh<MeshType> parallel_mesh([]() {
-    std::cout << "Generating mesh" << std::endl;
-    return geometry::mesh2d::rectangle<double, int32_t>(
-        {0, 0.}, {2., 3}, {10, 15}, false);
-  });
-  std::cout << "finish building parallel mesh" << std::endl;
-
-  for (int order : {1, 2, 3}) {
-    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-    fe::FeSpaceSpectralCQ<2> fe_space(order);
-    dof_handler.distributeDofs(fe_space);
-    std::cout << "deallocation done" << std::endl;
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::root()) {
-      std::cout << "serial dof handler" << std::endl;
-      dofs::DofHandler<MeshType> serial_dof_handler(
-          parallel_mesh.getRank0Mesh());
-      serial_dof_handler.distributeDofs(fe_space);
-      std::cout << "sparsity" << std::endl;
-      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
+    EXPECT_EQ(mpi_sp_pat, serial_dof_handler.getSparsityPattern())
+        << "Sparsity pattern mismatch in test: " << test_info;
   }
 }
+}  // namespace internal
 
-TEST(Parmetis, Mesh3D) {
-  using MeshType = geometry::Mesh3D<double, int32_t>;
-  geometry::ParallelMesh<MeshType> parallel_mesh;
-  std::unique_ptr<MeshType> mesh_ptr;
-  std::cout << "generating mesh on rank 0" << std::endl;
-  if (mpi::root()) {
-    mesh_ptr = std::make_unique<MeshType>(
-        geometry::mesh3d::rect_cuboid<double, int32_t>(
-            {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, true));
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::cout << "initFromRank0" << std::endl;
-  parallel_mesh.initFromRank0(std::move(mesh_ptr));
-
-  for (int order : {1, 2, 3}) {
-    std::cout << "building dof handler" << std::endl;
-    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-    std::cout << "building fe space" << std::endl;
-    fe::FeSpaceLagrangeCP<3> fe_space(order);
-    std::cout << "distributing dofs" << std::endl;
-    dof_handler.distributeDofs(fe_space);
-    std::cout << "deallocation done" << std::endl;
-
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::root()) {
-      std::cout << "serial dof handler" << std::endl;
-      dofs::DofHandler<MeshType> serial_dof_handler(
-          parallel_mesh.getRank0Mesh());
-      serial_dof_handler.distributeDofs(fe_space);
-      std::cout << "sparsity" << std::endl;
-      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::cout << "end" << std::endl;
-  }
-
-  {
-    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-    fe::FeSpaceModalLegendreDQ<3> fe_space(2);
-    dof_handler.distributeDofs(fe_space);
-
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::root()) {
-      std::cout << "serial dof handler" << std::endl;
-      dofs::DofHandler<MeshType> serial_dof_handler(
-          parallel_mesh.getRank0Mesh());
-      serial_dof_handler.distributeDofs(fe_space);
-      std::cout << "sparsity" << std::endl;
-      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
+TEST(Parmetis, MeshTria2D) {
+  internal::runSparsityTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<2>(1), true);
+  internal::runSparsityTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<2>(2), true);
+  internal::runSparsityTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<2>(3), true);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), true);
 }
 
-TEST(Parmetis, Mesh3D_CQ) {
-  using MeshType = geometry::Mesh3D<double, int32_t>;
-  geometry::ParallelMesh<MeshType> parallel_mesh;
-  std::unique_ptr<MeshType> mesh_ptr;
-  std::cout << "generating mesh on rank 0" << std::endl;
-  if (mpi::root()) {
-    mesh_ptr = std::make_unique<MeshType>(
-        geometry::mesh3d::rect_cuboid<double, int32_t>(
-            {0, 0., 0.}, {1., 2, 3}, {4, 5, 6}, false));
-  }
-  MPI_Barrier(MPI_COMM_WORLD);
-  std::cout << "initFromRank0" << std::endl;
-  parallel_mesh.initFromRank0(std::move(mesh_ptr));
+TEST(Parmetis, MeshQuad2D) {
+  internal::runSparsityTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), false);
+  internal::runSparsityTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), false);
+  internal::runSparsityTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), false);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), true);
+}
 
-  for (int order : {1, 2, 3}) {
-    std::cout << "building dof handler" << std::endl;
-    dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
-    std::cout << "building fe space" << std::endl;
-    fe::FeSpaceSpectralCQ<3> fe_space(order);
-    std::cout << "distributing dofs" << std::endl;
-    dof_handler.distributeDofs(fe_space);
-    std::cout << "deallocation done" << std::endl;
+TEST(Parmetis, MeshTet3D) {
+  internal::runSparsityTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<3>(1), true);
+  internal::runSparsityTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<3>(2), true);
+  internal::runSparsityTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<3>(3), true);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), true);
+}
 
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::root()) {
-      std::cout << "serial dof handler" << std::endl;
-      dofs::DofHandler<MeshType> serial_dof_handler(
-          parallel_mesh.getRank0Mesh());
-      serial_dof_handler.distributeDofs(fe_space);
-      std::cout << "sparsity" << std::endl;
-      std::cout << serial_dof_handler.getSparsityPattern() << std::endl;
-    } else {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    }
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-    MPI_Barrier(MPI_COMM_WORLD);
-    std::cout << "end" << std::endl;
-  }
+TEST(Parmetis, MeshHex3D) {
+  internal::runSparsityTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), false);
+  internal::runSparsityTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), false);
+  internal::runSparsityTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), false);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), true);
 }
 
 }  // namespace vulpes
