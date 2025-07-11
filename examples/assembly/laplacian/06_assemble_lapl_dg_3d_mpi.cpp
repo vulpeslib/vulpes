@@ -97,6 +97,8 @@ int main(int argc, char* argv[]) {
 
   index_t dof_distrib_type = argc > 4 ? std::atoi(argv[4]) : 0;
 
+  Profiler::start("execution");
+
   std::cout << "Init parallel mesh" << std::endl;
   using MeshType = geometry::Mesh3D<scalar_t, index_t>;
   geometry::ParallelMesh<MeshType> mesh(
@@ -165,68 +167,58 @@ int main(int argc, char* argv[]) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
+  std::cout << "Start assembly" << std::endl;
+  for (index_t cell_id = 0; cell_id < mesh.nLocEntity(dim); ++cell_id) {
+    Profiler::startInterval("integration");
+    int_qfree.integrate(cell_id);
+    int_smplx.integrate(cell_id);
+    Profiler::stopInterval("integration");
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
-  std::cout << "dof_handler.getCellToDof()" << std::endl;
-  std::cout << dof_handler.getCellToDof() << std::endl;
+    Profiler::startInterval("insertion");
+    A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
-  std::cout << "mesh.localToGlobal(dim)" << std::endl;
-  std::cout << mesh.localToGlobal(dim) << std::endl;
+    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, true);
+    dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-  // std::cout << "Start assembly" << std::endl;
-  // for (index_t cell_id = 0; cell_id < mesh.nLocEntity(dim); ++cell_id) {
-  //   int_smplx.integrate(cell_id);
-  //   int_qfree.integrate(cell_id);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
+    rhs_exact.insertValues(
+        int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
-  //   // TODO: test 3 versions of ii
-  //   std::vector<index_t> idxs(ndof);
-  //   if (dof_distrib_type == 0) {
-  //     const auto glob_cell_id = mesh.localToGlobal(dim)[cell_id];
-  //     std::iota(idxs.begin(), idxs.end(), glob_cell_id * ndof);
-  //   }
-  //   // 0. manual using the loc to glob cell entity
-  //   // 1. dof handler with no reordering
-  //   // 2. dof handler with reordering
-  //   const auto ii = (dof_distrib_type == 0)
-  //                       ? idxs.data()
-  //                       : dof_handler.getCellToDof()[cell_id].data();
-
-  //   const Eigen::MatrixXd Aloc =
-  //       Eigen::MatrixXd::Constant(ndof, ndof, cell_id * 1e2 + mpi::rank());
-  //   A.insertValues(Aloc.data(), ii, ii, ndof);
-  //   // dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-  //   // Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
-
-  //   // A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-  //   // A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, true);
-  //   // dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-  //   // A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-
-  //   // rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
-  //   // rhs_exact.insertValues(
-  //   //     int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
-  //   // rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii,
-  //   // ndof);
-
-  //   // const auto n_neighs = mesh.getDualMap()[cell_id].size();
-  //   // for (index_t ni = 0; ni < n_neighs; ++ni) {
-  //   //   const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-  //   //   const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-  //   //   A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin,
-  //   //   ndof); A.insertValues(
-  //   //       int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof, true);
-  //   //   A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin,
-  //   //   ndof); dGA.insertValues(
-  //   //       int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
-  //   // }
-  // }
-  // std::cout << "End assembly" << std::endl;
-  // A.compress();
-  // dGA.compress();
-  // rhs.compress();
-  // Mprj.compress();
-  // rhs_exact.compress();
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      const auto& IAn_loc = int_smplx.getIntegral(&wf_IAn, ni).data();
+      const auto& SAn_loc = int_smplx.getIntegral(&wf_SAn, ni).data();
+      A.insertValues(IAn_loc, ii, iin, ndof);
+      A.insertValues(IAn_loc, iin, ii, ndof, true);
+      A.insertValues(SAn_loc, ii, iin, ndof);
+      dGA.insertValues(SAn_loc, ii, iin, ndof);
+    }
+    Profiler::stopInterval("insertion");
+  }
+  std::cout << "End assembly" << std::endl;
+  Profiler::startInterval("compress");
+  A.compress();
+  dGA.compress();
+  rhs.compress();
+  Mprj.compress();
+  rhs_exact.compress();
+  Profiler::stopInterval("compress");
 
   // A.saveAsMatlab("A_mpi_test" + std::to_string(mpi::rank()) + ".m", "A");
+
+  MPI_Barrier(MPI_COMM_WORLD);
+  Profiler::stop("execution");
+  if (mpi::root()) {
+    Profiler::print();
+  }
 
   return 0;
 }
