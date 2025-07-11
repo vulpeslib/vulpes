@@ -152,7 +152,7 @@ TEST(Parmetis, MeshQuad2D) {
   internal::runSparsityTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), false);
   internal::runSparsityTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), false);
   internal::runSparsityTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), false);
-  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), true);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), false);
 }
 
 TEST(Parmetis, MeshTet3D) {
@@ -166,7 +166,7 @@ TEST(Parmetis, MeshHex3D) {
   internal::runSparsityTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), false);
   internal::runSparsityTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), false);
   internal::runSparsityTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), false);
-  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), true);
+  internal::runSparsityTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), false);
 }
 
 }  // namespace vulpes
