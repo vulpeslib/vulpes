@@ -14,6 +14,9 @@ namespace geometry {
 
 enum MethodType { BisectNRef, MultFactor, DirectKWay, SegregateBisection };
 
+template <typename MeshType>
+class AbstractAgglomerationModel;
+
 namespace internal {
 template <typename Dst, typename Src>
 inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
@@ -26,6 +29,25 @@ inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
         Vec{map.indices().begin(), map.indices().end()});
   }
 }
+
+// Temp extract indexes
+template <typename MeshType>
+typename AbstractAgglomerationModel<MeshType>::IndVec extractIndexes(
+    const typename AbstractAgglomerationModel<MeshType>::IndVec& indicator,
+    typename AbstractAgglomerationModel<MeshType>::index_t id) {
+  using index_t = typename AbstractAgglomerationModel<MeshType>::index_t;
+  using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
+
+  IndVec result;
+
+  for (index_t ocid = 0; ocid < indicator.size(); ++ocid) {
+    if (indicator[ocid] == id) {
+      result.push_back(ocid);
+    }
+  }
+  return result;
+}
+
 }  // namespace internal
 
 template <typename MeshType>
@@ -41,7 +63,10 @@ class AbstractAgglomerationModel {
   static constexpr index_t dim = MeshType::self_dim;
 
   virtual MeshType agglomerate(
-      const MeshType& mesh, MethodType method_type, ParamType params) = 0;
+      const MeshType& mesh,
+      MethodType method_type,
+      ParamType params,
+      const IndVec& subset = {}) = 0;
 
   std::vector<MeshType> agglomerateDataSet(
       const std::vector<MeshType>& meshes,
@@ -50,12 +75,15 @@ class AbstractAgglomerationModel {
 
  protected:
   IndVec bisectSegregated(const MeshType& mesh, float_t mult_fact);
+  
   IndVec invokeMethod(
-      const MeshType& mesh, MethodType method_type, ParamType params);
+      const MeshType& mesh,
+      MethodType method_type,
+      ParamType params,
+      const IndVec& subset = {});
 
-  // NOTE: TODO: directKWay must use connected components to assure
-  // everything is connected (either here or in the child class)
-  virtual IndVec directKWay(const MeshType& mesh, const index_t k) = 0;
+  virtual IndVec directKWay(
+      const MeshType& mesh, const index_t k, const IndVec& subset = {}) = 0;
 
   IndVec multFactor(
       const MeshType& mesh,
@@ -67,42 +95,21 @@ class AbstractAgglomerationModel {
       const index_t n_refs,
       std::vector<IndVec> subset = {});
 
-  std::vector<IndVec> bisectNRefRecursive(
-      const MeshType& mesh, const index_t n_ref, const IndVec& subset);
+  void bisectNRefRecursive(
+      const MeshType& mesh,
+      const index_t n_ref,
+      const IndVec& subset,
+      IndVec& indicator,
+      index_t& max_id);
 
-  // --------------------------------------------------------------------------------
-  // NOTE: this is exactly the MAGNET signature and implementation
-  // it is fine but by reading the code I think we can do better!
-  // Namely, I would like to suggest the following signature/implementation
+  virtual void bisectSubGraph(
+      const MeshType& mesh,
+      const IndVec& subgraph,
+      IndVec& indicator,
+      index_t new_id) = 0;
 
-  // virtual void bisectSubGraph(
-  //   const MeshType& mesh, const IndVec& subgraph, IndVec& indicator,
-  //   index_t new_id) = 0;
-
-  // Here `indicator` is the old_to_new cell map,
-  // it must have a size equal to the number of cells of the mesh
-  // and it is the output of the method.
-  // The idea is that is starts as a vector of zeros (one cell equal to the
-  // mesh), then at each iteration we bisect the cell. In particular,
-  // the cells indicated by `subgraph` must have all the same index each time
-  // -- we do not actually check this but it should be a pre-requisite --
-  // then these are split into two: one keep the old index, the other recive
-  // as index `new_id` (which should be max_element(indicator) + 1)
-  // we do not compute this, nor check it (since it is expensive), but it is
-  // easy to keep track of it
-
-  // Finally, for `indicator`, instead of `IndVec`
-  // try to benchmark/profile also the new class `datastructure::IndexTracker`
-  // it should be cheaper to extract elements with same index
-  // however do this just as a second step.
-  virtual std::vector<IndVec> bisectSubGraph(
-      const MeshType& mesh, const IndVec& subgraph) = 0;
-
-  // NOTE: TODO: see the above comment, this change accomdates for the one above
-  // void connectedComponents(const IndVec& subset, IndVec &indicator, index_t
-  // &new_id) `indicator` and `new_id` to write on in case components are not
-  // connected
-  std::vector<IndVec> connectedComponents(const IndVec& subset);
+  void connectedComponents(
+      const IndVec& subset, IndVec& indicator, index_t& max_id);
 
  protected:
   MapType m_dual_map;
