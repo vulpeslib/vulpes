@@ -3,6 +3,7 @@
 
 #include <variant>
 #include <vector>
+#include <iostream>
 
 #include <Eigen/Dense>
 
@@ -43,15 +44,22 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       : m_alg_t(alg_t), m_max_iter(max_iter), m_tol(tol), m_seed(seed) {};
 
   MeshType agglomerate(
-      const MeshType& mesh, MethodType method_type, ParamType params) override;
+      const MeshType& mesh,
+      MethodType method_type,
+      ParamType params,
+      const IndVec& subset = {}) override;
 
  private:
-  std::vector<IndVec> bisectSubGraph(
-      const MeshType& mesh, const IndVec& subset) override;
+  void bisectSubGraph(
+      const MeshType& mesh,
+      const IndVec& subset,
+      IndVec& indicator,
+      ClassIndexType new_id) override;
 
   IndVec directKWay(
       const MeshType& mesh,
-      const ClassIndexType k) override;
+      const ClassIndexType k,
+      const IndVec& subset = {}) override;
 
  private:
   MatType m_barycenters_mat;

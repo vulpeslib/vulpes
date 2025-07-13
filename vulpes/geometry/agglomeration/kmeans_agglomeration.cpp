@@ -5,7 +5,10 @@ namespace geometry {
 
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
-    const MeshType& mesh, MethodType method, ParamType params) {
+    const MeshType& mesh,
+    MethodType method,
+    ParamType params,
+    const IndVec& subset) {
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
@@ -21,16 +24,18 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
         cell_v[i].barycenter().template cast<ClassFloatType>();
   }
 
-  auto labels = this->invokeMethod(mesh, method, params);
+  auto labels = this->invokeMethod(mesh, method, params, subset);
 
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
   return mesh.agglomerate(labels_t);
 };
 
 template <typename MeshType>
-std::vector<typename KMeansAgglomeration<MeshType>::IndVec>
-KMeansAgglomeration<MeshType>::bisectSubGraph(
-    const MeshType& mesh, const KMeansAgglomeration<MeshType>::IndVec& subset) {
+void KMeansAgglomeration<MeshType>::bisectSubGraph(
+    const MeshType& mesh,
+    const IndVec& subset,
+    IndVec& indicator,
+    ClassIndexType new_id) {
   //---------------------------
   // Extracting the sub set matrix
   //----------------------------------
@@ -61,45 +66,71 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
   }
 
   //-----------------------
-  // Creation of the comps
+  // Updating the new cell id
   //------------------
 
-  std::vector<IndVec> classes(2);
-  for (ClassIndexType i = 0; i < labels.size(); i++) {
-    if (labels[i] == 0) {
-      classes[0].push_back(subset[i]);
-    } else {
-      classes[1].push_back(subset[i]);
+  for (size_t i = 0; i < labels.size(); i++) {
+    if (labels[i] == 1) {
+      indicator[subset[i]] = new_id;
     }
   }
-
-  return classes;
 }
 
 template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
 KMeansAgglomeration<MeshType>::directKWay(
-    const MeshType& mesh, const ClassIndexType k) {
+    const MeshType& mesh, const ClassIndexType k, const IndVec& subset) {
+  MatType* mat_ptr = &m_barycenters_mat;
+  MatType extracted;
+  if (!subset.empty()) {
+    extracted.resize(m_barycenters_mat.rows(), subset.size());
+
+    for (size_t i = 0; i < subset.size(); ++i) {
+      extracted.col(i) = m_barycenters_mat.col(subset[i]);
+    }
+    mat_ptr = &extracted;
+  }
+
   std::vector<size_t> labels;
 
   if (m_alg_t == KMeansAlgType::Parallel) {
     ParallelKMeansElkan<ClassFloatType, dim> kmeans(
-        m_barycenters_mat, k, m_max_iter, m_tol, m_seed);
+        *mat_ptr, k, m_max_iter, m_tol, m_seed);
     kmeans.fit();
     labels = kmeans.getGlobalLabels();
   }
   if (m_alg_t == KMeansAlgType::Base) {
     KMeansNaive<ClassFloatType, dim> kmeans_naive(
         Eigen::Map<const Eigen::Matrix<ClassFloatType, dim, Eigen::Dynamic>>(
-            m_barycenters_mat.data(), m_barycenters_mat.rows(),
-            m_barycenters_mat.cols()),
+            mat_ptr->data(), mat_ptr->rows(), mat_ptr->cols()),
         k, m_max_iter, m_tol, m_seed);
     kmeans_naive.fit();
     labels = kmeans_naive.getLabels();
   }
 
-  // Conversion of label to adequate type
-  std::vector<ClassIndexType> labels_t(labels.begin(), labels.end());
+  IndVec labels_t(labels.begin(), labels.end());
+
+  ClassIndexType max_id = k - 1;
+  IndVec cls;
+  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
+    cls = internal::extractIndexes<MeshType>(labels_t, new_cid);
+    this->connectedComponents(cls, labels_t, max_id);
+  }
+
+  // TODO: Fix empty new labels
+
+  for (size_t i = 0; i < k; i++) {
+    bool visited = false;
+    for (size_t j = 0; j < labels.size(); j++) {
+      if (labels_t[j] == i) {
+        visited = true;
+      }
+    }
+    if (!visited) {
+      std::cerr << "KMeans empty set" << std::endl;
+    }
+  }
+
   return labels_t;
 }
 

@@ -69,12 +69,12 @@ Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPickMap(
 
 template <typename T, size_t Dim>
 void KMeansNaive<T, Dim>::fit() {
-
   CentersType new_centers(Dim, this->m_n_clusters);
   std::vector<size_t> cluster_size(this->m_n_clusters);
-  this->m_centroids = centersRandomPointPickMap(m_data_points, this->m_n_clusters);
+  this->m_centroids =
+      centersRandomPointPickMap(m_data_points, this->m_n_clusters);
   T err = std::numeric_limits<T>::max();
-  
+
   while (err > this->m_tol && this->m_n_iter < this->m_max_iter) {
     // Compute new labels
     for (size_t j = 0; j < this->m_n_samples; j++) {
@@ -105,7 +105,17 @@ void KMeansNaive<T, Dim>::fit() {
         new_centers.col(j) /= cluster_size[j];
       } else {
         // We can also pick a random point
-        new_centers.col(j) = this->m_data_points.col(0);
+        /*
+        Leaving the seed of this function as 0 leads to the same point being
+        picked multiple times This in turn can make some of the new labels empty
+
+        TODO: should KMeans return k non empty clusters? I need to either modify
+        this code to garanty such condition or modify the KMeansAgglomeration to
+        clean the label vector of unused indexes
+        */
+
+        new_centers.col(j) = centersRandomPointPickMap(
+            m_data_points, 1, this->m_seed + j * this->m_n_iter);
       }
     }
 
@@ -432,19 +442,19 @@ ParallelKMeansElkan<T, Dim>::ParallelKMeansElkan(
   this->m_n_iter = 0;
 };
 
-//template class KMeansNaive<float, 1>;
+// template class KMeansNaive<float, 1>;
 template class KMeansNaive<float, 2>;
-//template class KMeansNaive<float, 3>;
-//template class KMeansNaive<double, 1>;
+// template class KMeansNaive<float, 3>;
+// template class KMeansNaive<double, 1>;
 template class KMeansNaive<double, 2>;
 template class KMeansNaive<double, 3>;
 
-//template class ParallelKMeansElkan<float, 1>;
-//template class ParallelKMeansElkan<float, 2>;
-//template class ParallelKMeansElkan<float, 3>;
-//template class ParallelKMeansElkan<double, 1>;
+// template class ParallelKMeansElkan<float, 1>;
+// template class ParallelKMeansElkan<float, 2>;
+// template class ParallelKMeansElkan<float, 3>;
+// template class ParallelKMeansElkan<double, 1>;
 template class ParallelKMeansElkan<double, 2>;
-//template class ParallelKMeansElkan<double, 3>;
+// template class ParallelKMeansElkan<double, 3>;
 
 }  // namespace geometry
 }  // namespace vulpes

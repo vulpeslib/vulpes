@@ -12,6 +12,7 @@
 #include <vulpes/geometry/mesh_metrics.hpp>
 #include <vulpes/geometry/mesher.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
+#include <vulpes/utils/profiler.hpp>
 
 int main(int argc, char* argv[]) {
   //-----------------
@@ -20,11 +21,11 @@ int main(int argc, char* argv[]) {
 
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
-  constexpr int32_t n_initial_cells = 100;
-  constexpr int32_t n_target_agg_cell = 256;
+  constexpr int32_t n_initial_cells = 64;
+  constexpr int32_t n_target_agg_cell = 64;
 
   using namespace vulpes::geometry;
-  std::map<std::string, Mesh2D<double, int32_t>> meshes;
+
   //-------------------------------
   // Mesh creation
   //----------------------------
@@ -40,50 +41,61 @@ int main(int argc, char* argv[]) {
   // KMeans
   //-----------------------------
 
+  /*
+      KMeans -> parallel, base
+  */
+
+  //----------------------
+  // Mult fact
+  //----------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Parallel);
-  auto k_mesh = kmeans.agglomerate(mesh, MethodType::MultFactor, 0.9);
+
+  Profiler::start("KMeans mult fact");
+  auto k_mesh = kmeans.agglomerate(
+      mesh, MethodType::MultFactor,
+      std::sqrt(4. / (std::numbers::pi * n_target_agg_cell)));
+  Profiler::stop("KMeans mult fact");
 
   MeshExporter k_exp(k_mesh);
-  k_exp.save("kmeans_agg.vtu");
+  k_exp.save("KMeansMultFact.vtu");
 
-  meshes["Kmeans"] = k_mesh;
-
+  //----------------------
+  // Direct K ways
+  //----------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_direct(
       KMeansAlgType::Parallel);
-  auto k_mesh_direct =
-      kmeans_direct.agglomerate(mesh, MethodType::DirectKWay, 16);
+
+  Profiler::start("KMeans kways");
+  auto k_mesh_direct = kmeans_direct.agglomerate(
+      mesh, MethodType::DirectKWay, n_target_agg_cell);
+  Profiler::stop("KMeans kways");
 
   MeshExporter k_exp_direct(k_mesh_direct);
-  k_exp_direct.save("kmeans_direct_agg.vtu");
-  meshes["Kmeans_direct"] = k_mesh_direct;
-  //--------------------------
-  // GNNAgglomeration
-  //-------------------------
+  k_exp_direct.save("KMeansDirectKWay.vtu");
 
-  std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+  //----------------------
+  // Bisect
+  //----------------
+  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_bisect(
+      KMeansAlgType::Parallel);
 
-  GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg(models_dir, SAGEType::Base);
-  auto gnn_mesh = gnn_agg.agglomerate(mesh, MethodType::BisectNRef, 4);
+  Profiler::start("KMeans bisect nref");
+  auto k_mesh_bisect = kmeans_bisect.agglomerate(
+      mesh, MethodType::BisectNRef,
+      static_cast<int32_t>(std::floor(std::log2(n_target_agg_cell))));
+  Profiler::stop("KMeans bisect nref");
 
-  MeshExporter g_exp(gnn_mesh);
-  g_exp.save("gnn_agg.vtu");
-  meshes["Gnn"] = gnn_mesh;
+  MeshExporter k_exp_bisect(k_mesh_bisect);
+  k_exp_bisect.save("KMeansBisect.vtu");
 
-  std::string filename = "comparison.csv";
-  std::ofstream file(filename, std::ostream::app);
-
-  file << "CircleRatio,AreaToPerimeterRatio,UniformityFactor,"
-          "VolumeDifference,Model"
-       << std::endl;
-
-  for (auto& [key, value] : meshes) {
-    MeshMetrics mesh_metrics(value);
-    auto metrics = mesh_metrics.getMetrics();
-
-    for (int32_t i = 0; i < metrics[0].size(); i++) {
-      file << metrics[0][i] << ',' << metrics[1][i] << ',' << metrics[2][i]
-           << ',' << metrics[3][i] << ',' << key << std::endl;
-    }
+  auto j = Profiler::dumpJson();
+  std::ostringstream fname;
+  fname << "agg_profiling.json";
+  std::ofstream ofs(fname.str());
+  if (!ofs) {
+    std::cerr << "failed to open " << fname.str() << "\n";
+  } else {
+    ofs << j.dump(2) << std::endl;
   }
 
   return 0;
