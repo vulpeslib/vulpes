@@ -67,10 +67,10 @@ auto getCartesianMeshes3D(const index_t& n_max) {
 // Function to get voronoi meshes from a given base path
 auto getVoroMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
-  for (index_t nel : {200}) {
+  for (index_t nel : {252,576,1200,2184}) {
     meshes.push_back(
         geometry::mesh3d::readVTU<real_t, index_t>(
-            base_path + "voronoi_mesh_mia_rel03_" + std::to_string(nel) +
+            base_path + "mesh_voro_extr_" + std::to_string(nel) +
                 ".vtu",
             false));
   }
@@ -93,9 +93,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
   fe::FeExpressionFunctionWrapper<Dim> force(
-      [](const auto& pt) { return -(pt[0] + pt[1] + pt[2]) * 0 - 4; }, order);
+      [](const auto& pt) { return 12*M_PI*M_PI*std::sin(2*M_PI*pt[0]) * std::sin(2*M_PI*pt[1]) * std::cos(2*M_PI*pt[2]); }, order);
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
-      [](const auto& pt) { return pt[0] * pt[0] + pt[1] * pt[1] + pt[2] * 0.; },
+      [](const auto& pt) { return std::sin(2*M_PI*pt[0]) * std::sin(2*M_PI*pt[1]) * std::cos(2*M_PI*pt[2]); },
       order);
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
@@ -192,11 +192,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  geometry::MeshExporterSubmesh exporter(mesh, 20);
-  exporter.attachVertexData(
-      "solution", postprocessing::projectSolutionSubmesh(
-                      exporter, dof_handler, cell_manager, x));
-  exporter.save("Mesh_P_" + std::to_string(mesh.numCells()) + "_solution.vtu");
+  geometry::MeshExporter exporter(mesh);
+  exporter.save("mesh_tet" + std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
@@ -204,10 +201,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(argc, argv);
 
-  // const std::string path = "/workspaces/vulpes/test/data/";
-  // const auto meshes = getVoroMeshes3D(path);
+  const std::string path = "/workspaces/vulpes/build/";
+  const auto meshes = getVoroMeshes3D(path);
 
-  auto meshes = getCartesianMeshes3D(10);
+  //auto meshes = getCartesianMeshes3D(10);
 
   std::vector<real_t> L2_errors(meshes.size());
   std::vector<real_t> DG_errors(meshes.size());
@@ -226,7 +223,7 @@ int main(int argc, char* argv[]) {
     geometry::MeshExporter exporter(meshes[i]);
     exporter.save("voronoi_mesh_mia_" + std::to_string(i) + ".vtu");
     // 0.05 è l'ampiezza della perturbazione
-    perturbInternalVertices(meshes[i], 0.01);
+    //perturbInternalVertices(meshes[i], 0.01);
     const auto info = solveAndComputeError(meshes[i], order);
 
     L2_errors[i] = info.errL2;
@@ -236,6 +233,8 @@ int main(int argc, char* argv[]) {
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
     std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+              << std::endl;
+    std::cout << "Mesh size h for mesh number " << i + 1 << ": " << h_vec[i]
               << std::endl;
   }
 
