@@ -39,6 +39,51 @@ maxVtxToVtxSquaredDistance(
   }
   return max_dist_squared;
 }
+
+template <typename index_t>
+datastructure::CrsMap<index_t, index_t> buildSubDual(
+    const datastructure::CrsMap<index_t, index_t>& dual_map,
+    const std::vector<index_t>& subset_idxs) {
+  using IndMap = datastructure::CrsMap<index_t, index_t>;
+  using IndVec = std::vector<index_t>;
+
+  // sort subset_idxs
+  IndVec tmp;
+  const IndVec* subset_idxs_sorted = &subset_idxs;
+  if (!std::is_sorted(subset_idxs.begin(), subset_idxs.end())) {
+    tmp = subset_idxs;
+    std::sort(tmp.begin(), tmp.end());
+    subset_idxs_sorted = &tmp;
+  }
+
+  // compute the old to new cell id map
+  index_t n_nodes = dual_map.size();
+  IndVec old_to_new(n_nodes, -1);
+  const index_t n_subset_idxs = subset_idxs.size();
+  for (index_t new_id = 0; new_id < n_subset_idxs; ++new_id) {
+    old_to_new[(*subset_idxs_sorted)[new_id]] = new_id;
+  }
+
+  // extract the dual map of the subset directly in compressed form!
+  IndMap sub_dual_map;
+  sub_dual_map.data().resize(0);
+  sub_dual_map.indices().resize(0);
+  sub_dual_map.indices().push_back(0);
+  for (index_t ncid = 0; ncid < n_subset_idxs; ++ncid) {
+    const auto ocid = (*subset_idxs_sorted)[ncid];
+    for (const auto neigh_ocid : dual_map[ocid]) {
+      const auto it = std::lower_bound(
+          (*subset_idxs_sorted).begin(), (*subset_idxs_sorted).end(),
+          neigh_ocid);
+      if (it != (*subset_idxs_sorted).end() && (*it) == neigh_ocid) {
+        sub_dual_map.data().push_back(old_to_new[neigh_ocid]);
+      }
+    }
+    sub_dual_map.indices().push_back(sub_dual_map.data().size());
+  }
+  return sub_dual_map;
+};
+
 }  // namespace internal
 
 template <typename MeshType>
@@ -315,6 +360,15 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
+
+template datastructure::CrsMap<int32_t, int32_t> internal::buildSubDual<int32_t>(
+    const datastructure::CrsMap<int32_t, int32_t>&,
+    const std::vector<int32_t>&);
+
+template datastructure::CrsMap<int64_t, int64_t> internal::buildSubDual<int64_t>(
+    const datastructure::CrsMap<int64_t, int64_t>&,
+    const std::vector<int64_t>&);
+
 
 }  // namespace geometry
 }  // namespace vulpes

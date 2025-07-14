@@ -48,6 +48,11 @@ typename AbstractAgglomerationModel<MeshType>::IndVec extractIndexes(
   return result;
 }
 
+template <typename index_t>
+datastructure::CrsMap<index_t, index_t> buildSubDual(
+    const datastructure::CrsMap<index_t, index_t>& dual_map,
+    const std::vector<index_t>& subset_idxs);
+
 }  // namespace internal
 
 template <typename MeshType>
@@ -75,7 +80,7 @@ class AbstractAgglomerationModel {
 
  protected:
   IndVec bisectSegregated(const MeshType& mesh, float_t mult_fact);
-  
+
   IndVec invokeMethod(
       const MeshType& mesh,
       MethodType method_type,
@@ -117,6 +122,14 @@ class AbstractAgglomerationModel {
 
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
+
+// A lot of writing ! Do i just put it somewhere else?
+extern template datastructure::CrsMap<int32_t, int32_t> internal::buildSubDual<int32_t>(
+    const datastructure::CrsMap<int32_t, int32_t>&,
+    const std::vector<int32_t>&);
+extern template datastructure::CrsMap<int64_t, int64_t> internal::buildSubDual<int64_t>(
+    const datastructure::CrsMap<int64_t, int64_t>&,
+    const std::vector<int64_t>&);
 
 }  // namespace geometry
 }  // namespace vulpes

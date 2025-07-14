@@ -121,7 +121,7 @@ KMeansAgglomeration<MeshType>::directKWay(
 
   for (size_t i = 0; i < k; i++) {
     bool visited = false;
-    for (size_t j = 0; j < labels.size(); j++) {
+    for (size_t j = 0; j < labels_t.size(); j++) {
       if (labels_t[j] == i) {
         visited = true;
       }
