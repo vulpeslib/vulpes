@@ -27,6 +27,7 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -112,15 +113,25 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   GNNAgglomeration(const std::string& name, SAGEType SAGE_t);
 
   MeshType agglomerate(
-      const MeshType& mesh, MethodType method_type, ParamType params) override;
+      const MeshType& mesh,
+      MethodType method_type,
+      ParamType params,
+      const IndVec& subset = {}) override;
 
  private:
-  IndVec directKWay(const MeshType& mesh, const ClassIndexType k) override {
+  IndVec directKWay(
+      const MeshType& mesh,
+      const ClassIndexType k,
+      const IndVec& subset = {}) override {
     throw std::runtime_error("Method does not exist");
   };
 
-  std::vector<IndVec> bisectSubGraph(
-      const MeshType& mesh, const IndVec& subset) override;
+  void bisectSubGraph(
+      const MeshType& mesh,
+      const IndVec& subset,
+      IndVec& indicator,
+      ClassIndexType max_id) override;
+
   torch::Tensor bisectGraph(const GNNGraph& graph);
 
  private:

@@ -40,7 +40,10 @@ GNNAgglomeration<MeshType>::GNNAgglomeration(
 
 template <typename MeshType>
 MeshType GNNAgglomeration<MeshType>::agglomerate(
-    const MeshType& mesh, MethodType method_type, ParamType params) {
+    const MeshType& mesh,
+    MethodType method_type,
+    ParamType params,
+    const IndVec& subset) {
   m_n_kmeans_calls = 0;
   MeshIndexType n_cells = mesh.numCells();
   ClassIndexType n_features = (m_sage_t == SAGEType::Heterogeneous)
@@ -154,51 +157,49 @@ MeshType GNNAgglomeration<MeshType>::agglomerate(
   // Compute new labels
   //------------------------------
 
-  auto labels = this->invokeMethod(mesh, method_type, params);
+  auto labels = this->invokeMethod(mesh, method_type, params, subset);
 
-  std::vector<MeshIndexType> labels_correct_t(labels.begin(), labels.end());
+  std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
 
   //------------------------------
   // agglomeration call
   //------------------------------
-
-  return mesh.agglomerate(labels_correct_t);
+  return mesh.agglomerate(labels_t);
 }
 
 template <typename MeshType>
-std::vector<typename GNNAgglomeration<MeshType>::IndVec>
-GNNAgglomeration<MeshType>::bisectSubGraph(
-    const MeshType& mesh, const IndVec& subset) {
-  if (subset.size() <= 0) {
-    return {};
-  }
+void GNNAgglomeration<MeshType>::bisectSubGraph(
+    const MeshType& mesh,
+    const IndVec& subset,
+    IndVec& indicator,
+    ClassIndexType new_id) {
+  assert(!subset.empty());
 
   GNNGraph sub_graph = m_graph.getSubGraph(subset);
   auto classes = bisectGraph(sub_graph);
 
-  std::vector<ClassIndexType> class_0_indices;
-  std::vector<ClassIndexType> class_1_indices;
-
-  for (ClassIndexType j = 0; j < subset.size(); j++) {
+  // Check if the agglomeration failed -> fallback on kmeans
+  int32_t subset_sz = subset.size();
+  int32_t counter = 0;  // .index({}) ammette solo int32 e int64
+  for (int32_t j = 0; j < subset_sz; j++) {
     if (classes.index({j}).template item<bool>()) {
-      class_0_indices.push_back(subset[j]);
-    } else {
-      class_1_indices.push_back(subset[j]);
+      counter++;
+    } else if (counter != 0) {
+      break;
     }
   }
 
-  // Check if the agglomeration failed -> fallback on kmeans
-  if (class_0_indices.size() == 0 || class_1_indices.size() == 0) {
+  bool unbalanced = (counter == subset_sz) || (counter == 0);
+
+  if (unbalanced) {
     m_n_kmeans_calls++;
-    class_0_indices.clear();
-    class_1_indices.clear();
 
     torch::Tensor idx_cols =
         torch::arange(0, dim, torch::TensorOptions().dtype(torch::kInt64));
     torch::Tensor idx_rows =
         torch::from_blob(
             const_cast<ClassIndexType*>(subset.data()),
-            {static_cast<long>(subset.size())}, TorchMeshIndexType)
+            {static_cast<long>(subset_sz)}, TorchMeshIndexType)
             .clone();
 
     idx_rows = idx_rows.to(torch::kInt64);
@@ -225,16 +226,18 @@ GNNAgglomeration<MeshType>::bisectSubGraph(
     kmeans.fit();
     auto labels = kmeans.getLabels();
 
-    for (ClassIndexType i = 0; i < labels.size(); i++) {
-      if (labels[i] == 0) {
-        class_0_indices.push_back(subset[i]);
-      } else {
-        class_1_indices.push_back(subset[i]);
+    for (size_t id = 0; id < labels.size(); id++) {
+      if (labels[id] == 1) {
+        indicator[subset[id]] = new_id;
       }
-    };
-  };
-
-  return {class_0_indices, class_1_indices};
+    }
+  } else {
+    for (int32_t id = 0; id < subset_sz; id++) {
+      if (classes.index({id}).template item<bool>()) {
+        indicator[subset[id]] = new_id;
+      }
+    }
+  }
 };
 
 template <typename MeshType>
