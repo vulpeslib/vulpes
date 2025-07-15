@@ -2,8 +2,10 @@
 
 * Install Docker Desktop [link](https://docs.docker.com/desktop/) and follow the instruction for your OS. To check that the installation is working try to run `sudo docker run hello-world`
 * Manage Docker as a non-root user [link](https://docs.docker.com/engine/install/linux-postinstall/)
+**NOTE:** if you are on Windows this means opening the terminal with Admin privileges (with right click)
 * Install VS Code [link](https://code.visualstudio.com/)
-* Clone the repository `git clone git@github.com:vulpeslib/vulpes.git --recursive`
+* Clone the repository `git clone git@github.com:vulpeslib/vulpes.git --recursive` 
+**NOTE:** if you are on Windows, it is much faster to clone in a folder that is owned by the WSL. That is, opening the terminal on WSL and cloning in a directory that is **NOT** under `/mnt`
 * Open the repository in VSCode
 * Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
 * Should be promped to enter the `.devcontaier` when opening the `vulpes` folder. We you agree the first time VSCode will start building the Docker container automatically. It will take a few minutes.
