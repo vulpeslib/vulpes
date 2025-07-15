@@ -143,6 +143,11 @@ class ParallelMesh : public Mesh {
   }
 
   /**
+   * @brief Number of cells owned by this proc
+   */
+  constexpr index_t nOwnedCells() const { return nLocEntity(self_dim); }
+
+  /**
    * @brief Number of ghost geometric entities of a certain dim for this proc
    */
   constexpr index_t nGhostEntity(std::size_t dim) const {

@@ -169,7 +169,7 @@ class DofHandler {
   void applyRenumbering(
       const RenumberingFunctor<index_t>& renumbering_func, bool reversed);
   /**
-   * @brief Get the total number of dofs
+   * @brief Get the total number of dofs for this MPI proc
    */
   std::size_t ndofs() const { return m_dof_to_cell.size(); }
   /**

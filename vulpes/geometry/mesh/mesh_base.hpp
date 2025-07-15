@@ -166,6 +166,10 @@ class MeshBase {
     return self().template getEntityToCellMap<dim>();
   }
 
+  constexpr IndexType nOwnedCells() const {
+    return self().nLocEntity(self_dim);
+  }
+
   constexpr static inline bool parallel() { return false; }
 
   template <class Archive>
