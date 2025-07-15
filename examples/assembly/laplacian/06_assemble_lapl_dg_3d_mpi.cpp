@@ -173,33 +173,33 @@ int main(int argc, char* argv[]) {
     int_qfree.integrate(cell_id);
     int_smplx.integrate(cell_id);
     Profiler::stopInterval("integration");
-    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    const auto ii = dof_handler.getCellToDof()[cell_id];
 
     Profiler::startInterval("insertion");
-    A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_stiff), ii);
+    dGA.insertValues(int_qfree.getIntegral(&wf_stiff), ii);
+    Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii);
 
-    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, true);
-    dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-    A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    A.insertValues(int_qfree.getIntegral(&wf_IA), ii);
+    A.insertValues(
+        int_qfree.getIntegral(&wf_IA), ii, la::RowMajor);
+    dGA.insertValues(int_qfree.getIntegral(&wf_SA), ii);
+    A.insertValues(int_qfree.getIntegral(&wf_SA), ii);
 
-    rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
-    rhs_exact.insertValues(
-        int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
-    rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F), ii);
+    rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
+    rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet), ii);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      const auto& IAn_loc = int_smplx.getIntegral(&wf_IAn, ni).data();
-      const auto& SAn_loc = int_smplx.getIntegral(&wf_SAn, ni).data();
-      A.insertValues(IAn_loc, ii, iin, ndof);
-      A.insertValues(IAn_loc, iin, ii, ndof, true);
-      A.insertValues(SAn_loc, ii, iin, ndof);
-      dGA.insertValues(SAn_loc, ii, iin, ndof);
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), ii, iin);
+      A.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni), iin, ii,
+          la::RowMajor);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), ii, iin);
+      dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), ii, iin);
     }
     Profiler::stopInterval("insertion");
   }
@@ -211,8 +211,6 @@ int main(int argc, char* argv[]) {
   Mprj.compress();
   rhs_exact.compress();
   Profiler::stopInterval("compress");
-
-  // A.saveAsMatlab("A_mpi_test" + std::to_string(mpi::rank()) + ".m", "A");
 
   MPI_Barrier(MPI_COMM_WORLD);
   Profiler::stop("execution");

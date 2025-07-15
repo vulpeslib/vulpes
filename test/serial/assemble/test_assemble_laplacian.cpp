@@ -44,7 +44,6 @@
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/io.hpp"
-#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 

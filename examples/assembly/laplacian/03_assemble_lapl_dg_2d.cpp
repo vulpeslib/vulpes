@@ -165,12 +165,16 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, true);
+    A.insertValues(
+        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof,
+        la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    IA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, true);
+    IA.insertValues(
+        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof,
+        la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
@@ -199,7 +203,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       A.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof, true);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+          la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
@@ -207,7 +212,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       IAn.insertValues(
           int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof, true);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+          la::RowMajor);
       SAn.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
@@ -229,10 +235,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   const std::string nc = std::to_string(mesh.numCells());
   const std::string ps = std::to_string(order);
   const std::string tmp = nc + "_p" + ps;
-  A.saveAsMatlab("assemble_A_tet_" + tmp + ".m", "A_cpp");
-  Mprj.saveAsMatlab("assemble_M_tet_" + tmp + ".m", "M_cpp");
-  rhs.saveAsMatlab("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
-
+  A.save("assemble_A_tet_" + tmp + ".m", "A_cpp");
+  Mprj.save("assemble_M_tet_" + tmp + ".m", "M_cpp");
+  rhs.save("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);

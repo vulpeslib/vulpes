@@ -50,8 +50,10 @@ void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
 }
 
-void Vector::saveAsMatlab(
-    const std::string& filename, const std::string& vecname) const {
+void Vector::save(
+    const std::string& filename,
+    const std::string& vecname,
+    PetscViewerFormat format) const {
   PetscViewer viewer;
 
   // Create a PETSc viewer for the specified file
@@ -60,11 +62,9 @@ void Vector::saveAsMatlab(
   PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
   PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
 
-  // Set the format to MATLAB
-  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, format));
 
   if (!vecname.empty()) {
-    // Set the variable name for the matrix in MATLAB
     PetscCallAbortWorld(
         PetscObjectSetName((PetscObject)m_petsc_vector, vecname.c_str()));
   }
@@ -93,6 +93,24 @@ void Vector::insertValuesBlocked(
     InsertMode mode) {
   PetscCallAbortWorld(
       VecSetValuesBlocked(m_petsc_vector, n_values, indices, values, mode));
+}
+
+void Vector::insertValues(
+    Eigen::Map<const Eigen::MatrixXd> loc_vec,
+    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+    InsertMode mode) {
+  assert(loc_vec.cols() == 1);
+  assert(loc_vec.size() == idxs.size());
+  insertValues(loc_vec.data(), idxs.data(), idxs.size(), mode);
+}
+
+void Vector::insertValuesBlocked(
+    Eigen::Map<const Eigen::MatrixXd> loc_vec,
+    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+    InsertMode mode) {
+  assert(loc_vec.cols() == 1);
+  assert(loc_vec.size() / getBlockSize() == idxs.size());
+  insertValuesBlocked(loc_vec.data(), idxs.data(), idxs.size(), mode);
 }
 
 void Vector::setValue(PetscInt idx, PetscScalar value, InsertMode mode) {

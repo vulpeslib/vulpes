@@ -40,6 +40,8 @@
 namespace vulpes {
 namespace la {
 
+enum DataLayout { ColumnMajor, RowMajor };
+
 class SparseMatrix {
   static_assert(std::is_same_v<double, PetscScalar>);
 
@@ -106,21 +108,34 @@ class SparseMatrix {
 
   void compress();
   void print() const;
-  void saveAsMatlab(
-      const std::string& filename, const std::string& matname = "") const;
+  void save(
+      const std::string& filename,
+      const std::string& matname = "",
+      PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
-  std::array<PetscInt, 2> getSize() const {
-    std::array<PetscInt, 2> size;
-    PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &size[0], &size[1]));
-    return size;
-  }
+  std::array<PetscInt, 2> getSize() const;
+
+  PetscInt getBlockSize() const;
 
   void insertValues(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
       PetscInt n_loc,
-      bool row_oriented = false,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      Eigen::Map<const Eigen::MatrixXd> loc_mat,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      Eigen::Map<const Eigen::MatrixXd> loc_mat,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+      DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   void insertValuesBlocked(
@@ -128,7 +143,20 @@ class SparseMatrix {
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
       PetscInt n_loc,
-      bool row_oriented = false,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      Eigen::Map<const Eigen::MatrixXd> loc_mat,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      Eigen::Map<const Eigen::MatrixXd> loc_mat,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+      DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   Eigen::MatrixXd toEigenDense() const;

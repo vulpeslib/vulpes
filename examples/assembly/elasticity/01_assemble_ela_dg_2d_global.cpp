@@ -186,7 +186,8 @@ int main(int argc, char* argv[]) {
       assert(err1 < 1e-8);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
-      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp, true);
+      system_matrix.insertValuesBlocked(
+          Aloc.data(), ii, ii, ndof_comp, la::RowMajor);
     }
 
     {
@@ -211,7 +212,8 @@ int main(int argc, char* argv[]) {
         assert(err1 < 1e-8);
 
         system_matrix.insertValuesBlocked(ITn.data(), ii, iin, ndof_comp);
-        system_matrix.insertValuesBlocked(ITn.data(), iin, ii, ndof_comp, true);
+        system_matrix.insertValuesBlocked(
+            ITn.data(), iin, ii, ndof_comp, la::RowMajor);
       }
       {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);

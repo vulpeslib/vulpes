@@ -81,8 +81,10 @@ class Vector {
 
   void compress();
   void print() const;
-  void saveAsMatlab(
-      const std::string& filename, const std::string& vecname = "") const;
+  void save(
+      const std::string& filename,
+      const std::string& vecname = "",
+      PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
   void insertValues(
       const PetscScalar* values,
@@ -94,6 +96,16 @@ class Vector {
       const PetscScalar* values,
       const PetscInt* indices,
       PetscInt n_values,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      Eigen::Map<const Eigen::MatrixXd> loc_vec,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      Eigen::Map<const Eigen::MatrixXd> loc_vec,
+      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
       InsertMode mode = ADD_VALUES);
 
   void setValue(

@@ -362,7 +362,8 @@ void assembleLinearElasticity(
     A->insertValuesBlocked(
         int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp);
     A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp, true);
+        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp,
+        la::RowMajor);
     A->insertValuesBlocked(
         int_qfree.getIntegral(&wf_S).data(), ii, ii, ndof_comp);
 
@@ -372,7 +373,8 @@ void assembleLinearElasticity(
       A->insertValuesBlocked(
           int_qfree.getIntegral(&wf_ITn, ni).data(), ii, iin, ndof_comp);
       A->insertValuesBlocked(
-          int_qfree.getIntegral(&wf_ITn, ni).data(), iin, ii, ndof_comp, true);
+          int_qfree.getIntegral(&wf_ITn, ni).data(), iin, ii, ndof_comp,
+          la::RowMajor);
       A->insertValuesBlocked(
           int_qfree.getIntegral(&wf_Sn, ni).data(), ii, iin, ndof_comp);
     }
@@ -472,7 +474,7 @@ void assembleLaplacian(
 
     const auto& IFq = integrator_qfree.getFaceIntegrals();
     A->insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    A->insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    A->insertValues(&IFq(0, 0, 0), ii, ii, ndof, la::RowMajor);
     A->insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
     const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
@@ -486,7 +488,8 @@ void assembleLaplacian(
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A->insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A->insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A->insertValues(
+          &IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
       A->insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
   }

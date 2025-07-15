@@ -251,87 +251,71 @@ void runTest(
 }  // namespace internal
 
 TEST(MpiDofHandler, MeshTria2D) {
-  const bool simplx_msh = true;
-  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<2>(1), simplx_msh);
-  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<2>(2), simplx_msh);
-  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<2>(3), simplx_msh);
-  internal::runTest("ModalDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), simplx_msh);
+  const bool smplx = true;
+  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<2>(1), smplx);
+  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<2>(2), smplx);
+  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<2>(3), smplx);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), smplx);
 }
 
 TEST(MpiDofHandler, MeshQuad2D) {
-  const bool simplx_msh = false;
-  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), simplx_msh);
-  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), simplx_msh);
-  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), simplx_msh);
-  internal::runTest("ModalDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), simplx_msh);
+  const bool smplx = false;
+  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), smplx);
+  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), smplx);
+  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), smplx);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), smplx);
 }
 
 TEST(MpiDofHandler, MeshTet3D) {
-  const bool simplx_msh = true;
-  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<3>(1), simplx_msh);
-  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<3>(2), simplx_msh);
-  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<3>(3), simplx_msh);
-  internal::runTest("ModalDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), simplx_msh);
+  const bool smplx = true;
+  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<3>(1), smplx);
+  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<3>(2), smplx);
+  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<3>(3), smplx);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), smplx);
 }
 
 TEST(MpiDofHandler, MeshHex3D) {
-  const bool simplx_msh = false;
-  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), simplx_msh);
-  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), simplx_msh);
-  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), simplx_msh);
-  internal::runTest("ModalDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), simplx_msh);
+  const bool smplx = false;
+  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), smplx);
+  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), smplx);
+  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), smplx);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), smplx);
 }
 
-TEST(MpiDofHandler_Renumber, MeshTria2D) {
-  const bool simplx_msh = true;
-  const bool renumber = true;
-  internal::runTest(
-      "LagrangeCP-1", fe::FeSpaceLagrangeCP<2>(1), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCP-2", fe::FeSpaceLagrangeCP<2>(2), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCP-3", fe::FeSpaceLagrangeCP<2>(3), simplx_msh, renumber);
-  internal::runTest(
-      "ModalDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), simplx_msh, renumber);
+TEST(MpiDofHandler_renmbr, MeshTria2D) {
+  const bool smplx = true;
+  const bool renmbr = true;
+  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<2>(1), smplx, renmbr);
+  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<2>(2), smplx, renmbr);
+  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<2>(3), smplx, renmbr);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), smplx, renmbr);
 }
 
-TEST(MpiDofHandler_Renumber, MeshQuad2D) {
-  const bool simplx_msh = false;
-  const bool renumber = true;
-  internal::runTest(
-      "LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), simplx_msh, renumber);
-  internal::runTest(
-      "ModalDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), simplx_msh, renumber);
+TEST(MpiDofHandler_renmbr, MeshQuad2D) {
+  const bool smplx = false;
+  const bool renmbr = true;
+  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<2>(1), smplx, renmbr);
+  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<2>(2), smplx, renmbr);
+  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<2>(3), smplx, renmbr);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<2>(3), smplx, renmbr);
 }
 
-TEST(MpiDofHandler_Renumber, MeshTet3D) {
-  const bool simplx_msh = true;
-  const bool renumber = true;
-  internal::runTest(
-      "LagrangeCP-1", fe::FeSpaceLagrangeCP<3>(1), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCP-2", fe::FeSpaceLagrangeCP<3>(2), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCP-3", fe::FeSpaceLagrangeCP<3>(3), simplx_msh, renumber);
-  internal::runTest(
-      "ModalDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), simplx_msh, renumber);
+TEST(MpiDofHandler_renmbr, MeshTet3D) {
+  const bool smplx = true;
+  const bool renmbr = true;
+  internal::runTest("LagrangeCP-1", fe::FeSpaceLagrangeCP<3>(1), smplx, renmbr);
+  internal::runTest("LagrangeCP-2", fe::FeSpaceLagrangeCP<3>(2), smplx, renmbr);
+  internal::runTest("LagrangeCP-3", fe::FeSpaceLagrangeCP<3>(3), smplx, renmbr);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), smplx, renmbr);
 }
 
-TEST(MpiDofHandler_Renumber, MeshHex3D) {
-  const bool simplx_msh = false;
-  const bool renumber = true;
-  internal::runTest(
-      "LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), simplx_msh, renumber);
-  internal::runTest(
-      "LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), simplx_msh, renumber);
-  internal::runTest(
-      "ModalDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), simplx_msh, renumber);
+TEST(MpiDofHandler_renmbr, MeshHex3D) {
+  const bool smplx = false;
+  const bool renmbr = true;
+  internal::runTest("LagrangeCQ-1", fe::FeSpaceLagrangeCQ<3>(1), smplx, renmbr);
+  internal::runTest("LagrangeCQ-2", fe::FeSpaceLagrangeCQ<3>(2), smplx, renmbr);
+  internal::runTest("LagrangeCQ-3", fe::FeSpaceLagrangeCQ<3>(3), smplx, renmbr);
+  internal::runTest("ModDQ-3", fe::FeSpaceModalLegendreDQ<3>(3), smplx, renmbr);
 }
 
 }  // namespace vulpes
