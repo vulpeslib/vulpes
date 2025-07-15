@@ -1,0 +1,22 @@
+<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian" header_type="UInt32" compressor="vtkZLibDataCompressor">
+  <UnstructuredGrid>
+    <Piece NumberOfPoints="289"                  NumberOfCells="256"                 >
+      <PointData>
+      </PointData>
+      <CellData>
+      </CellData>
+      <Points>
+        <DataArray type="Float32" Name="Points" NumberOfComponents="3" format="appended" RangeMin="0"                    RangeMax="1.4142135624"         offset="0"                   />
+      </Points>
+      <Cells>
+        <DataArray type="Int64" Name="connectivity" format="appended" RangeMin=""                     RangeMax=""                     offset="696"                 />
+        <DataArray type="Int64" Name="offsets" format="appended" RangeMin=""                     RangeMax=""                     offset="2440"                />
+        <DataArray type="UInt8" Name="types" format="appended" RangeMin=""                     RangeMax=""                     offset="3000"                />
+      </Cells>
+    </Piece>
+  </UnstructuredGrid>
+  <AppendedData encoding="base64">
+   _AQAAAACAAACMDQAA+AEAAA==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AQAAAACAAAAACAAAkAEAAA==eF4txRGAGgAAAMC2BUEQBEEQBEEQBEEQBEEQBEEQBEEQBEEQBEEQBA8PDw9BEARBEARBEARBEARBEARBMOhOLhj4CDnsiKOOOe6Ek0457YyzzjnvgosuueyKq6657oabbrntjrvuue+Bhx557Imn/vK3f/zrmedeeOmV19546533Pvjok8+++Oqb73746ZffDvz5FHTIYUccdcxxJ5x0ymlnnHXOeRdcdMllV1x1zXU33HTLbXfcdc99Dzz0yGNPPPWXv/3jX88898JLr7z2xlvvvPfBR5989sVX33z3w0+//Hbg76egQw474qhjjjvhpFNOO+Osc8674KJLLrviqmuuu+GmW26746577nvgoUcee+Kpv/ztH/965rkXXnrltTfeeue9Dz765LMvvvrmux9++uW3A/8+BR1y2BFHHXPcCSedctoZZ51z3gUXXXLZFVddc90NN91y2x133XPfAw898tgTT/3lb//41zPPvfDSK6+98dY7733w0SefffHVN9/98NMvvx0IfvoP9CZ/hQ==AQAAAACAAAAAAQAADAAAAA==eF5jZx/ZAACErQcB
+  </AppendedData>
+</VTKFile>

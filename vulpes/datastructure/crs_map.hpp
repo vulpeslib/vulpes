@@ -236,7 +236,8 @@ class CrsMap {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(
-          (m_indices[row_idx] < (IndexType)m_data.size()) ||
+          // Temporary. when the last rows are empty this crashed the program
+          (m_indices[row_idx] <= (IndexType)m_data.size()) ||
           (m_indices[row_idx] == 0 && m_data.size() == 0));
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
       return MutableRowView(

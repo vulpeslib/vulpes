@@ -18,7 +18,7 @@ int main() {
   // Mesh reading
   //------------
   std::string mesh_name =
-      "/workspaces/vulpes/vulpes/geometry/meshes_examples/Squares128.vtu";
+      "/workspaces/vulpes/vulpes/geometry/mesh_examples/Squares128.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
 
   //------------------

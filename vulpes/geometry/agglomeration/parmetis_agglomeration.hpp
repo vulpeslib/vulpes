@@ -11,6 +11,7 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -51,6 +52,9 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset,
       IndVec& indicator,
       ClassIndexType new_id) override;
+
+ private:
+  bool m_compute_connected = false;
 };
 
 extern template class ParmetisAgglomeration<Mesh2D<double, int32_t>>;

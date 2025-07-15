@@ -22,7 +22,7 @@ int main(int argc, char* argv[]) {
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   constexpr int32_t n_initial_cells = 64;
-  constexpr int32_t n_target_agg_cell = 64;
+  constexpr int32_t n_target_agg_cell = 16;
 
   using namespace vulpes::geometry;
 

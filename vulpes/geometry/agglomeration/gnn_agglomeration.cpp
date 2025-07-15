@@ -160,6 +160,12 @@ MeshType GNNAgglomeration<MeshType>::agglomerate(
   auto labels = this->invokeMethod(mesh, method_type, params, subset);
 
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
+ 
+  MeshExporter<MeshType> exporter(mesh);
+  typename MeshExporter<MeshType>::MeshDataAttachement data;
+  data.cell_data["label"] = std::vector<typename MeshType::float_t>(labels.begin(), labels.end());
+  exporter.setData(data);
+  exporter.save("LabelledGNN.vtu");
 
   //------------------------------
   // agglomeration call

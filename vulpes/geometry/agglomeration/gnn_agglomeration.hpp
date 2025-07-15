@@ -27,6 +27,7 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 
 namespace vulpes {
 namespace geometry {

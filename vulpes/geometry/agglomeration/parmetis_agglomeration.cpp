@@ -93,12 +93,13 @@ ParmetisAgglomeration<MeshType>::directKWay(
       part.data(), &comm);
 
   std::vector<ClassIndexType> labels_t(part.begin(), part.end());
-
-  ClassIndexType max_id = k - 1;
-  IndVec cls;
-  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-    cls = internal::extractIndexes<MeshType>(labels_t, new_cid);
-    this->connectedComponents(cls, labels_t, max_id);
+  if (m_compute_connected) {
+    ClassIndexType max_id = k - 1;
+    IndVec cls;
+    for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
+      cls = internal::extractIndexes<MeshType>(labels_t, new_cid);
+      this->connectedComponents(cls, labels_t, max_id);
+    }
   }
   for (size_t i = 0; i < k; i++) {
     bool visited = false;
@@ -140,8 +141,19 @@ MeshType ParmetisAgglomeration<MeshType>::agglomerate(
     DirectKWay can generate more than 2 new cells with the connected componenets
     call
   */
+
+  if (method_type == DirectKWay) {
+    m_compute_connected = true;
+  }
+
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
   auto labels = this->invokeMethod(mesh, method_type, params, subset);
+
+  MeshExporter<MeshType> exporter(mesh);
+  typename MeshExporter<MeshType>::MeshDataAttachement data;
+  data.cell_data["label"] = std::vector<typename MeshType::float_t>(labels.begin(), labels.end());
+  exporter.setData(data);
+  exporter.save("LabelledParmetis.vtu");
 
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
   return mesh.agglomerate(labels_t);
