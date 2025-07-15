@@ -182,8 +182,8 @@ void supportTest(
   }
   // for each dof, check that shared dofs have same support
   if (mpi::root()) {
-    std::size_t first_pt_id;
     for (std::size_t dof_id = 0; dof_id < dof_handler.ndofs(); ++dof_id) {
+      std::size_t first_pt_id = -1;
       for (int p = 0; p < mpi::size(); ++p) {
         if (all_visited_dof[p][dof_id]) {
           first_pt_id = p;
