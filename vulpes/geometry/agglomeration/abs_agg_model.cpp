@@ -240,7 +240,8 @@ AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
     const float_t mult_fact,
-    std::vector<IndVec> subsets) {
+    std::vector<IndVec> subsets,
+    const IndVec& start_indicator) {
   // Check that mult fact has a valid value
   assert(mult_fact > 0 && mult_fact < 1);
 
@@ -248,8 +249,21 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
 
-  IndVec indicator(n_cells, 0);
-  index_t max_id = 0;
+  IndVec indicator;
+  index_t max_id;
+
+  /*
+  Possiamo evitare la copia di start indicator?
+  Servirebbe rimuovere const ma senza questo perdiamo l'agomento di default
+  */
+
+  if (start_indicator.empty()) {
+    indicator.resize(n_cells, 0);
+    max_id = 0;
+  } else {
+    indicator = start_indicator;
+    max_id = *std::max_element(indicator.begin(), indicator.end());
+  }
 
   float_t target_h_squared =
       internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
@@ -343,32 +357,35 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
   // Compute connected parts
   //------------------------------
 
-  for (index_t id = 0; id < n_phys_attributes; id++) {
+  index_t max_id = n_phys_attributes;
+
+  for (index_t id = 0; id <= n_phys_attributes; id++) {
     IndVec subset = internal::extractIndexes<MeshType>(phys_tags, id);
-    this->connectedComponents(subset, phys_tags, n_phys_attributes);
+    this->connectedComponents(subset, phys_tags, max_id);
   }
-  std::vector<IndVec> connected_parts(n_phys_attributes);
-  for (index_t id = 0; id < n_phys_attributes; id++) {
+  std::vector<IndVec> connected_parts(max_id + 1);
+  for (index_t id = 0; id <= max_id; id++) {
     connected_parts[id] = internal::extractIndexes<MeshType>(phys_tags, id);
   }
 
   //------------------
   // Get labels
   //--------------------
-  return this->multFactor(mesh, mult_fact, connected_parts);
+  return this->multFactor(mesh, mult_fact, connected_parts, phys_tags);
 }
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
-template datastructure::CrsMap<int32_t, int32_t> internal::buildSubDual<int32_t>(
+template datastructure::CrsMap<int32_t, int32_t>
+internal::buildSubDual<int32_t>(
     const datastructure::CrsMap<int32_t, int32_t>&,
     const std::vector<int32_t>&);
 
-template datastructure::CrsMap<int64_t, int64_t> internal::buildSubDual<int64_t>(
+template datastructure::CrsMap<int64_t, int64_t>
+internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
-
 
 }  // namespace geometry
 }  // namespace vulpes

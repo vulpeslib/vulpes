@@ -93,7 +93,8 @@ class AbstractAgglomerationModel {
   IndVec multFactor(
       const MeshType& mesh,
       const float_t mult_fact,
-      std::vector<IndVec> subset = {});
+      std::vector<IndVec> subset = {},
+      const IndVec& start_indicator = {});
 
   IndVec bisectNRef(
       const MeshType& mesh,
@@ -124,10 +125,12 @@ extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
 // A lot of writing ! Do i just put it somewhere else?
-extern template datastructure::CrsMap<int32_t, int32_t> internal::buildSubDual<int32_t>(
+extern template datastructure::CrsMap<int32_t, int32_t>
+internal::buildSubDual<int32_t>(
     const datastructure::CrsMap<int32_t, int32_t>&,
     const std::vector<int32_t>&);
-extern template datastructure::CrsMap<int64_t, int64_t> internal::buildSubDual<int64_t>(
+extern template datastructure::CrsMap<int64_t, int64_t>
+internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
 
