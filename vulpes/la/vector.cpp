@@ -144,13 +144,11 @@ Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
   return Eigen::Map<const Eigen::VectorXd>{x_array, size};
 }
 
-std::pair<PetscInt, PetscInt> Vector::getVectorSizes() const {
+std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {
   PetscInt global_size, local_size;
-  PetscCallAbortWorld(
-      VecGetSize(m_petsc_vector, &global_size));  // Get global size
-  PetscCallAbortWorld(
-      VecGetLocalSize(m_petsc_vector, &local_size));  // Get local size
-  return {local_size, global_size};                   // Return as a pair
+  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &global_size));
+  PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
+  return {local_size, global_size};
 }
 
 std::array<PetscInt, 2> Vector::getOwnershipRange() const {
@@ -239,23 +237,27 @@ PetscScalar Vector::sum() const {
 Vector& Vector::operator=(const Vector& other) {
   if (this != &other) {
     if (m_petsc_vector) {
-      VecDestroy(&m_petsc_vector);
+      PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
       m_petsc_vector = nullptr;
     }
-    VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
-    VecCopy(other.m_petsc_vector, m_petsc_vector);
+    PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
+    PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
   }
   return *this;
 }
 
 // Deep copy copy constructor
 Vector::Vector(const Vector& other) {
-  VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
-  VecCopy(other.m_petsc_vector, m_petsc_vector);
+  PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
+  PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }
 
 Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
+}
+
+void Vector::copy(const Vector& other) {
+  PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }
 
 double dot(const Vector& a, const Vector& b) {

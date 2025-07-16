@@ -57,11 +57,8 @@ class SparseMatrix {
     init(dof_handler, type, block_size);
   }
 
-  SparseMatrix(
-      const SparseMatrix& other, MatDuplicateOption duplicate_options) {
-    PetscCallAbortWorld(
-        MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
-  }
+  SparseMatrix(const SparseMatrix& other, MatDuplicateOption duplicate_options);
+  SparseMatrix(PetscInt loc_size, PetscInt glob_size, Type type = Plain);
 
   SparseMatrix& operator=(const SparseMatrix& other) = delete;
   SparseMatrix(const SparseMatrix&) = delete;
@@ -116,6 +113,9 @@ class SparseMatrix {
   std::array<PetscInt, 2> getSize() const;
 
   PetscInt getBlockSize() const;
+
+  void insertValue(
+      PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
 
   void insertValues(
       const PetscScalar* loc_mat,

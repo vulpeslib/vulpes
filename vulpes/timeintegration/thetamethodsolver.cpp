@@ -54,7 +54,7 @@ ThetaMethodSolver::ThetaMethodSolver(
       m_LHS(Mprj, MAT_COPY_VALUES),
       m_RHS(Mprj, MAT_COPY_VALUES),
       m_solver(),
-      m_rhs(F_old.getVectorSizes()) {
+      m_rhs(F_old.getLocAndGlobSize()) {
   assembleStaticSystem();
 }
 

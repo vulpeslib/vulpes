@@ -28,6 +28,18 @@
 namespace vulpes {
 namespace la {
 
+SparseMatrix::SparseMatrix(
+    const SparseMatrix& other, MatDuplicateOption duplicate_options) {
+  PetscCallAbortWorld(
+      MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
+}
+
+SparseMatrix::SparseMatrix(PetscInt loc_size, PetscInt glob_size, Type type) {
+  createMatrix(type);
+  setMatrixSizes(loc_size, glob_size);
+  PetscCallAbortWorld(MatSetUp(m_petsc_matrix));
+}
+
 void SparseMatrix::createMatrix(Type type) {
   PetscCallAbortWorld(MatCreate(PETSC_COMM_WORLD, &m_petsc_matrix));
 
@@ -151,6 +163,11 @@ PetscInt SparseMatrix::getBlockSize() const {
   PetscInt block_size;
   PetscCallAbortWorld(MatGetBlockSize(m_petsc_matrix, &block_size));
   return block_size;
+}
+
+void SparseMatrix::insertValue(
+    PetscScalar value, PetscInt i, PetscInt j, InsertMode mode) {
+  PetscCallAbortWorld(MatSetValue(m_petsc_matrix, i, j, value, mode));
 }
 
 void SparseMatrix::insertValues(
