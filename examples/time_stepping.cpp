@@ -29,6 +29,28 @@ bool checkButcherTable(const T& t) {
   }
   return true;
 }
+
+template <typename T, std::size_t N>
+constexpr std::array<T, N + 1> padStartArray(const std::array<T, N>& input) {
+  std::array<T, N + 1> result{};
+  for (std::size_t i = 0; i < N; ++i) {
+    result[i + 1] = input[i];
+  }
+  return result;
+}
+
+template <typename T, std::size_t N>
+constexpr std::array<std::array<T, N + 1>, N + 1> padTopLeftMat(
+    const std::array<std::array<T, N>, N>& input) {
+  std::array<std::array<T, N + 1>, N + 1> result{};
+  for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t j = 0; j < N; ++j) {
+      result[i + 1][j + 1] = input[i][j];
+    }
+  }
+  return result;
+}
+
 }  // namespace internal
 
 template <std::size_t S>
@@ -55,10 +77,16 @@ struct ButcherTableIMEX {
   static inline constexpr ArrayType c = {};
 };
 
-struct ExplicitEuler : ButcherTable<1> {
+struct ForwardEuler : ButcherTable<1> {
   static inline constexpr MatrixType A = {{0}};
   static inline constexpr ArrayType b = {1};
   static inline constexpr ArrayType c = {0};
+};
+
+struct BackwardEuler : ButcherTable<1> {
+  static inline constexpr MatrixType A = {{1}};
+  static inline constexpr ArrayType b = {1};
+  static inline constexpr ArrayType c = {1};
 };
 
 struct MidPoint : ButcherTable<2> {
@@ -77,6 +105,12 @@ struct RalstonOrder2 : ButcherTable<2> {
   static inline constexpr MatrixType A = {{{0, 0}, {2. / 3., 0.}}};
   static inline constexpr ArrayType b = {0.25, 0.75};
   static inline constexpr ArrayType c = {0, 2. / 3};
+};
+
+struct CrankNicolson : ButcherTable<2> {
+  static inline constexpr MatrixType A = {{{0, 0}, {.5, .5}}};
+  static inline constexpr ArrayType b = {.5, .5};
+  static inline constexpr ArrayType c = {0, 1.};
 };
 
 struct RalstonOrder3 : ButcherTable<3> {
@@ -100,6 +134,50 @@ struct RK4 : ButcherTable<4> {
   static inline constexpr ArrayType c = {0, 0.5, 0.5, 1.0};
 };
 
+struct LobattoIIIC : ButcherTable<3> {
+  static inline constexpr MatrixType A = {
+      {{0, 0, 0}, {.25, .25, 0}, {0.0, 1.0, 0.0}}};
+  static inline constexpr ArrayType b = {1. / 6., 4. / 6., 1. / 6.};
+  static inline constexpr ArrayType c = {0, 0.5, 1.0};
+};
+
+// Diagonally Implicit Runge-Kutta Methods for Ordinary Differential Equations.
+// A Review. Christopher A. Kennedy, Mark H. Carpenter
+// https://ntrs.nasa.gov/api/citations/20160005923/downloads/20160005923.pdf
+struct CeschinoKunzmann3 : ButcherTable<3> {
+  static inline constexpr MatrixType A = {
+      {{0, 0, 0}, {.25, .25, 0}, {1. / 6., 4. / 6., 1. / 6.}}};
+  static inline constexpr ArrayType b = {1. / 6., 4. / 6., 1. / 6.};
+  static inline constexpr ArrayType c = {0, 0.5, 1.0};
+};
+
+struct CeschinoKunzmann4 : ButcherTable<4> {
+  static inline constexpr MatrixType A = {
+      {{0, 0, 0, 0},
+       {1. / 6., 1. / 6., 0, 0},
+       {1. / 12., 0.5, 1. / 12., 0},
+       {1. / 8., 3. / 8., 3. / 8., 1. / 8.}}};
+  static inline constexpr ArrayType b = {1. / 8., 3. / 8., 3. / 8., 1. / 8.};
+  static inline constexpr ArrayType c = {0, 1. / 3., 2. / 3., 1.0};
+};
+
+struct Miller3 : ButcherTable<3> {
+  static inline constexpr MatrixType A = {
+      {{1, 0, 0}, {-1. / 12., 5. / 12., 0}, {0, 0.75, 0.25}}};
+  static inline constexpr ArrayType b = {0.0, 0.75, 0.25};
+  static inline constexpr ArrayType c = {1., 1. / 3., 1.0};
+};
+
+struct LstableDIRK : ButcherTable<4> {
+  static inline constexpr MatrixType A = {
+      {{0.5, 0, 0, 0},
+       {1. / 6., 1. / 2., 0, 0},
+       {-0.5, 0.5, 0.5, 0.0},
+       {1.5, -1.5, 0.5, 0.5}}};
+  static inline constexpr ArrayType b = {1.5, -1.5, 0.5, 0.5};
+  static inline constexpr ArrayType c = {0.5, 2. / 3., 0.5, 1.};
+};
+
 template <typename PlainButcher>
 struct ExplicitButcherIMEX : ButcherTableIMEX<PlainButcher::n_stages> {
   static inline constexpr std::size_t n_stages = PlainButcher::n_stages;
@@ -108,16 +186,43 @@ struct ExplicitButcherIMEX : ButcherTableIMEX<PlainButcher::n_stages> {
   static inline constexpr bool has_explicit_part = true;
   static inline constexpr MatrixType A_ex = PlainButcher::A;
   static inline constexpr ArrayType b_ex = PlainButcher::b;
+  static inline constexpr ArrayType c = PlainButcher::c;
 };
 
-struct ExplicitEulerIMEX : ExplicitButcherIMEX<ExplicitEuler> {};
+template <typename PlainButcher>
+struct ImplicitButcherIMEX : ButcherTableIMEX<PlainButcher::n_stages + 1> {
+  static inline constexpr std::size_t n_stages = PlainButcher::n_stages + 1;
+  using ArrayType = ButcherTable<n_stages>::ArrayType;
+  using MatrixType = ButcherTable<n_stages>::MatrixType;
+  static inline constexpr bool has_implicit_part = true;
+  static inline constexpr MatrixType A_im =
+      internal::padTopLeftMat(PlainButcher::A);
+  static inline constexpr ArrayType b_im =
+      internal::padStartArray(PlainButcher::b);
+  static inline constexpr ArrayType c =
+      internal::padStartArray(PlainButcher::c);
+};
+
+struct ForwardEulerIMEX : ExplicitButcherIMEX<ForwardEuler> {};
 struct HeunIMEX : ExplicitButcherIMEX<Heun> {};
 struct SSPRK3IMEX : ExplicitButcherIMEX<SSPRK3> {};
 struct RK4IMEX : ExplicitButcherIMEX<RK4> {};
 
+struct BackwardEulerIMEX : ImplicitButcherIMEX<BackwardEuler> {};
+struct CrankNicolsonIMEX : ImplicitButcherIMEX<CrankNicolson> {};
+struct LobattoIIICIMEX : ImplicitButcherIMEX<LobattoIIIC> {};
+struct CeschinoKunzmann3IMEX : ImplicitButcherIMEX<CeschinoKunzmann3> {};
+struct CeschinoKunzmann4IMEX : ImplicitButcherIMEX<CeschinoKunzmann4> {};
+struct Miller3IMEX : ImplicitButcherIMEX<Miller3> {};
+struct LstableDIRKIMEX : ImplicitButcherIMEX<LstableDIRK> {};
+
 template <typename ButcherTableType>
 class TimestepperDIRKIMEX {
   static inline constexpr std::size_t n_stages = ButcherTableType::n_stages;
+  static constexpr bool FSAL =
+      (ButcherTableType::c.back() == 1.0) &&
+      (ButcherTableType::A_ex.back() == ButcherTableType::b_ex) &&
+      (ButcherTableType::A_im.back() == ButcherTableType::b_im);
 
  public:
   using real_t = PetscScalar;
@@ -191,8 +296,21 @@ class TimestepperDIRKIMEX {
     static constexpr auto& b_im = ButcherTableType::b_im;
     static constexpr auto& c = ButcherTableType::c;
 
+    std::size_t first_stage = 0;
+    if constexpr (FSAL) {
+      if (m_step > 0) {
+        first_stage = 1;
+        if constexpr (ButcherTableType::has_explicit_part) {
+          m_internal_stages_ex[0] = m_internal_stages_ex.back();
+        }
+        if constexpr (ButcherTableType::has_implicit_part) {
+          m_internal_stages_im[0] = m_internal_stages_im.back();
+        }
+      }
+    }
+
     // Compute the stages
-    for (std::size_t i = 0; i < n_stages; ++i) {
+    for (std::size_t i = first_stage; i < n_stages; ++i) {
       const double stage_time = m_time + c[i] * m_step_size;
       // rhs = F(t + c_i h)
       m_force_func(stage_time, m_force_eval);
@@ -215,17 +333,19 @@ class TimestepperDIRKIMEX {
       // (M + h a_ii L) U* = h a_ii F + M U_i [implicit]
       // M U* = M U_i [explicit]
       if constexpr (ButcherTableType::has_implicit_part) {
-        // tmp = M U_i
-        m_mass_matrix.vmult(m_stage_sol, m_tmp);
-        // tmp += h a_ii F
-        m_tmp.add(m_step_size * A_im[i][i], m_force_eval);
-        // stage_operator = (M + h a_ii L)
-        m_stage_operator.copy(m_mass_matrix, SAME_NONZERO_PATTERN);
-        m_stage_operator.addScaledMatrix(
-            m_linear_op, m_step_size * A_im[i][i], SAME_NONZERO_PATTERN);
-        // Solve: (M + h a_ii L) [stage_sol] = [tmp]
-        m_solver.setOperators(m_stage_operator);
-        m_solver.solve(m_tmp, m_stage_sol);
+        if (A_im[i][i] != 0.0) {
+          // tmp = M U_i
+          m_mass_matrix.vmult(m_stage_sol, m_tmp);
+          // tmp += h a_ii F
+          m_tmp.add(m_step_size * A_im[i][i], m_force_eval);
+          // stage_operator = (M + h a_ii L)
+          m_stage_operator.copy(m_mass_matrix, SAME_NONZERO_PATTERN);
+          m_stage_operator.addScaledMatrix(
+              m_linear_op, m_step_size * A_im[i][i], SAME_NONZERO_PATTERN);
+          // Solve: (M + h a_ii L) [stage_sol] = [tmp]
+          m_solver.setOperators(m_stage_operator);
+          m_solver.solve(m_tmp, m_stage_sol);
+        }
       }
 
       // rhs = N(U_i)
@@ -252,7 +372,7 @@ class TimestepperDIRKIMEX {
       // Solve: M K_i = [m_stage_rhs_im]
       if (ButcherTableType::has_implicit_part) {
         m_solver.setOperators(m_mass_matrix);
-        m_solver.solve(m_stage_rhs_ex, m_internal_stages_ex[i]);
+        m_solver.solve(m_stage_rhs_im, m_internal_stages_im[i]);
       }
     }
 
@@ -278,8 +398,15 @@ class TimestepperDIRKIMEX {
  protected:
   void initialize() {
     std::cout << "Initialize" << std::endl;
-    for (std::size_t i = 0; i < n_stages; ++i) {
-      m_internal_stages_ex.emplace_back(m_solution);
+    if constexpr (ButcherTableType::has_explicit_part) {
+      for (std::size_t i = 0; i < n_stages; ++i) {
+        m_internal_stages_ex.emplace_back(m_solution);
+      }
+    }
+    if constexpr (ButcherTableType::has_implicit_part) {
+      for (std::size_t i = 0; i < n_stages; ++i) {
+        m_internal_stages_im.emplace_back(m_solution);
+      }
     }
     m_solver.setType(la::LinearSolver::PrecondOnly);
     m_solver.setPreconditioner(la::LinearSolver::LU);
@@ -289,6 +416,8 @@ class TimestepperDIRKIMEX {
       m_stage_operator.addScaledMatrix(
           m_linear_op, 1.0, DIFFERENT_NONZERO_PATTERN);
     }
+    std::cout << "Method is FSAL: " << FSAL << std::endl;
+    std::cout << "Done" << std::endl;
   }
   // state - time
   real_t m_initial_time;
@@ -391,6 +520,7 @@ int main(int argc, char** argv) {
   la::SparseMatrix mass(1, 1);
   mass.insertValue(1.0, 0, 0);
   la::SparseMatrix linear_op(1, 1);
+  linear_op.insertValue(2.0, 0, 0);
   mass.compress();
   linear_op.compress();
 
@@ -398,9 +528,8 @@ int main(int argc, char** argv) {
   std::vector<double> errors;
   std::vector<double> dts;
   for (std::size_t lvl = 0; lvl < 10; ++lvl) {
-    TimestepperDIRKIMEX<RK4IMEX> solver(
-        initial_time, final_time, step_size, u0, mass, linear_op, non_linear,
-        force);
+    TimestepperDIRKIMEX<BackwardEulerIMEX> solver(
+        initial_time, final_time, step_size, u0, mass, linear_op, force);
 
     while (solver.getTime() < final_time) {
       solver.step();
