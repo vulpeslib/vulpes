@@ -114,6 +114,8 @@ class SparseMatrix {
 
   PetscInt getBlockSize() const;
 
+  void copy(const la::SparseMatrix &src, MatStructure str = DIFFERENT_NONZERO_PATTERN);
+
   void insertValue(
       PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
 

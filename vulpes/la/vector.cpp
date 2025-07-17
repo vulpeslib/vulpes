@@ -183,6 +183,9 @@ PetscScalar Vector::norm(NormType norm_type) const {
 }
 
 void Vector::add(PetscScalar alpha, const Vector& x) {
+  if(alpha == 0.0) {
+    return;
+  }
   PetscCallAbortWorld(VecAXPY(m_petsc_vector, alpha, x.getPetscVector()));
 }
 

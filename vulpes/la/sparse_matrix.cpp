@@ -165,6 +165,10 @@ PetscInt SparseMatrix::getBlockSize() const {
   return block_size;
 }
 
+void SparseMatrix::copy(const la::SparseMatrix& src, MatStructure str) {
+  PetscCallAbortWorld(MatCopy(src.getPetscMatrix(), m_petsc_matrix, str));
+}
+
 void SparseMatrix::insertValue(
     PetscScalar value, PetscInt i, PetscInt j, InsertMode mode) {
   PetscCallAbortWorld(MatSetValue(m_petsc_matrix, i, j, value, mode));
@@ -354,7 +358,9 @@ void SparseMatrix::transposeMatMult_(
 
 void SparseMatrix::addScaledMatrix(
     const SparseMatrix& other, PetscScalar scale, MatStructure str) {
-  // Use MatAXPY to add a scaled matrix to the current matrix
+  if (scale == 0.0) {
+    return;
+  }
   PetscCallAbortWorld(
       MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
 }
