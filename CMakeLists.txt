@@ -18,7 +18,7 @@
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-cmake_minimum_required(VERSION 3.26 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
 # load library version
 file(READ "VERSION.vulpes" PROJECT_VERSION)
@@ -127,7 +127,7 @@ add_subdirectory(thirdparty/eigen)
 
 # find VTK
 find_package(
-  VTK REQUIRED HINTS $ENV{HOME}/vtk/build
+  VTK REQUIRED HINTS $ENV{HOME}/vtk/build ${CMAKE_PREFIX_PATH}
   COMPONENTS CommonCore
              CommonDataModel
              CommonExecutionModel
@@ -141,10 +141,7 @@ find_package(
              IOParallel
              IOParallelXML
              IOXML
-             ParallelCore
-             ParallelMPI
-             mpi
-             octree)
+             ParallelCore)
 
 # Find Boost
 if(POLICY CMP0167)
@@ -174,6 +171,7 @@ add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME}
   PUBLIC ${CMAKE_SOURCE_DIR}
+         ${MPI_INCLUDE_PATH}
          ${VORO_INCLUDE_DIRS}
          ${GMP_INCLUDE_DIRS}
          ${VTK_INCLUDE_DIRS}
@@ -187,6 +185,7 @@ target_include_directories(
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
+  MPI::MPI_CXX
   Eigen3::Eigen
   ${GMP_LIBRARIES}
   ${VTK_LIBRARIES}
@@ -242,6 +241,7 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
            ${GMP_INCLUDE_DIRS}
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
+           ${MPI_INCLUDE_PATH}
            ${PETSC_INCLUDES}
            ${ParMETIS_INCLUDE_DIRS}
            ${Boost_INCLUDE_DIRS}
@@ -310,6 +310,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
     ${TARGET_NAME}
     PUBLIC ${CMAKE_SOURCE_DIR}
            ${GMP_INCLUDE_DIRS}
+           ${MPI_INCLUDE_PATH}
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
