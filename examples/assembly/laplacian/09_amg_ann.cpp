@@ -321,6 +321,11 @@ void assembleLinearElasticity(
 
   const index_t ndofs = mesh.numCells() * fe_space.getBasis().size() * dim;
   if (ndofs > max_dofs) {
+    std::cout << "mesh.numCells(): " << mesh.numCells() << std::endl;
+    std::cout << "order: " << order << std::endl;
+    std::cout << "fe_space.getBasis().size(): " << fe_space.getBasis().size()
+              << std::endl;
+    std::cout << "dim: " << dim << std::endl;
     std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
               << std::endl;
     return;
@@ -362,8 +367,7 @@ void assembleLinearElasticity(
     A->insertValuesBlocked(
         int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp);
     A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp,
-        la::RowMajor);
+        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp, la::RowMajor);
     A->insertValuesBlocked(
         int_qfree.getIntegral(&wf_S).data(), ii, ii, ndof_comp);
 
@@ -488,8 +492,7 @@ void assembleLaplacian(
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A->insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A->insertValues(
-          &IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
+      A->insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
       A->insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
   }
@@ -596,6 +599,9 @@ int main(int argc, char* argv[]) {
 
   const std::size_t problem =
       settings.contains("problem") ? settings["problem"].get<std::size_t>() : 0;
+
+
+  std::cout << "mesh:" << mesh_path << std::endl;
 
   if (dim == 2) {
     const auto mesh = getMesh2D(mesh_path);
