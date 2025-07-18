@@ -290,48 +290,27 @@ class TimestepperDIRKIMEX {
   }
 
   void step() {
-    static constexpr auto& A_ex = ButcherTableType::A_ex;
-    static constexpr auto& b_ex = ButcherTableType::b_ex;
-    static constexpr auto& A_im = ButcherTableType::A_im;
-    static constexpr auto& b_im = ButcherTableType::b_im;
-    static constexpr auto& c = ButcherTableType::c;
-
-    std::size_t first_stage = 0;
-    if constexpr (FSAL) {
-      if (m_step > 0) {
-        first_stage = 1;
-        if constexpr (ButcherTableType::has_explicit_part) {
-          m_internal_stages_ex[0] = m_internal_stages_ex.back();
-        }
-        if constexpr (ButcherTableType::has_implicit_part) {
-          m_internal_stages_im[0] = m_internal_stages_im.back();
-        }
-      }
-    }
-
-    // Compute the stages
+    const std::size_t first_stage = prepareFSAL();
     for (std::size_t i = first_stage; i < n_stages; ++i) {
       const double stage_time = m_time + c[i] * m_step_size;
-      // rhs = F(t + c_i h)
       m_force_func(stage_time, m_force_eval);
 
-      // U_i = U_{n-1} + \sum a_{ij} h K_j
+      // U_i = U_{n-1} + \sum a_{ij} h K_j + \sum \hat{a}_{ij} h \hat{K}_j
       m_stage_sol.copy(m_solution);
       if constexpr (ButcherTableType::has_explicit_part) {
         for (std::size_t j = 0; j < i; ++j) {
           m_stage_sol.add(m_step_size * A_ex[i][j], m_internal_stages_ex[j]);
         }
       }
-      // U_i = U_{n-1} + \sum a_{ij} h K_j + \sum \hat{a}_{ij} h \hat{K}_j
       if constexpr (ButcherTableType::has_implicit_part) {
         for (std::size_t j = 0; j < i; ++j) {
           m_stage_sol.add(m_step_size * A_im[i][j], m_internal_stages_im[j]);
         }
       }
 
-      // compute U* in m_stage_sol
+      // compute U* (in stage_sol; stage_sol now holds U_i)
       // (M + h a_ii L) U* = h a_ii F + M U_i [implicit]
-      // M U* = M U_i [explicit]
+      // M U* = M U_i [explicit] -> nothing to do
       if constexpr (ButcherTableType::has_implicit_part) {
         if (A_im[i][i] != 0.0) {
           // tmp = M U_i
@@ -342,13 +321,14 @@ class TimestepperDIRKIMEX {
           m_stage_operator.copy(m_mass_matrix, SAME_NONZERO_PATTERN);
           m_stage_operator.addScaledMatrix(
               m_linear_op, m_step_size * A_im[i][i], SAME_NONZERO_PATTERN);
-          // Solve: (M + h a_ii L) [stage_sol] = [tmp]
+          // Solve: (M + h a_ii L) U* = h a_ii F + M U_i
           m_solver.setOperators(m_stage_operator);
           m_solver.solve(m_tmp, m_stage_sol);
         }
       }
 
-      // rhs = N(U_i)
+      // compute the rhs
+      // rhs [explicit] = N(U_i)
       if (m_non_linear_op) {
         m_non_linear_op(m_stage_sol, stage_time, m_stage_rhs_ex);
       }
@@ -364,13 +344,12 @@ class TimestepperDIRKIMEX {
         m_stage_rhs_ex.addScaled(-1.0, m_force_eval);
       }
 
-      // Solve: M K_i = [m_stage_rhs_ex]
-      if (ButcherTableType::has_explicit_part) {
+      // Solve for new internal stages explicit/implicit
+      if constexpr (ButcherTableType::has_explicit_part) {
         m_solver.setOperators(m_mass_matrix);
         m_solver.solve(m_stage_rhs_ex, m_internal_stages_ex[i]);
       }
-      // Solve: M K_i = [m_stage_rhs_im]
-      if (ButcherTableType::has_implicit_part) {
+      if constexpr (ButcherTableType::has_implicit_part) {
         m_solver.setOperators(m_mass_matrix);
         m_solver.solve(m_stage_rhs_im, m_internal_stages_im[i]);
       }
@@ -400,12 +379,12 @@ class TimestepperDIRKIMEX {
     std::cout << "Initialize" << std::endl;
     if constexpr (ButcherTableType::has_explicit_part) {
       for (std::size_t i = 0; i < n_stages; ++i) {
-        m_internal_stages_ex.emplace_back(m_solution);
+        m_internal_stages_ex.emplace_back(m_solution.getLocAndGlobSize());
       }
     }
     if constexpr (ButcherTableType::has_implicit_part) {
       for (std::size_t i = 0; i < n_stages; ++i) {
-        m_internal_stages_im.emplace_back(m_solution);
+        m_internal_stages_im.emplace_back(m_solution.getLocAndGlobSize());
       }
     }
     m_solver.setType(la::LinearSolver::PrecondOnly);
@@ -417,7 +396,22 @@ class TimestepperDIRKIMEX {
           m_linear_op, 1.0, DIFFERENT_NONZERO_PATTERN);
     }
     std::cout << "Method is FSAL: " << FSAL << std::endl;
-    std::cout << "Done" << std::endl;
+  }
+
+  std::size_t prepareFSAL() {
+    std::size_t first_stage = 0;
+    if constexpr (FSAL) {
+      if (m_step > 0) {
+        first_stage = 1;
+        if constexpr (ButcherTableType::has_explicit_part) {
+          m_internal_stages_ex[0].copy(m_internal_stages_ex.back());
+        }
+        if constexpr (ButcherTableType::has_implicit_part) {
+          m_internal_stages_im[0].copy(m_internal_stages_im.back());
+        }
+      }
+    }
+    return first_stage;
   }
   // state - time
   real_t m_initial_time;
@@ -448,6 +442,12 @@ class TimestepperDIRKIMEX {
   la::Vector m_tmp;
   // (M + h a_ii L)
   la::SparseMatrix m_stage_operator;
+
+  static constexpr auto& A_ex = ButcherTableType::A_ex;
+  static constexpr auto& b_ex = ButcherTableType::b_ex;
+  static constexpr auto& A_im = ButcherTableType::A_im;
+  static constexpr auto& b_im = ButcherTableType::b_im;
+  static constexpr auto& c = ButcherTableType::c;
 };
 
 struct TestcaseODE1D {
@@ -528,7 +528,7 @@ int main(int argc, char** argv) {
   std::vector<double> errors;
   std::vector<double> dts;
   for (std::size_t lvl = 0; lvl < 10; ++lvl) {
-    TimestepperDIRKIMEX<BackwardEulerIMEX> solver(
+    TimestepperDIRKIMEX<LobattoIIICIMEX> solver(
         initial_time, final_time, step_size, u0, mass, linear_op, force);
 
     while (solver.getTime() < final_time) {
