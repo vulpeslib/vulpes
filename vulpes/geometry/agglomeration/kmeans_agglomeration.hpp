@@ -1,9 +1,9 @@
 #ifndef VULPES_GEOMETRY_AGGLOMERATION_KMEANS_AGGLOMERATION_HPP_
 #define VULPES_GEOMETRY_AGGLOMERATION_KMEANS_AGGLOMERATION_HPP_
 
+#include <iostream>
 #include <variant>
 #include <vector>
-#include <iostream>
 
 #include <Eigen/Dense>
 
@@ -62,6 +62,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset = {}) override;
 
  private:
+  bool m_compute_connected;
   MatType m_barycenters_mat;
   KMeansAlgType m_alg_t;
   size_t m_max_iter;

@@ -12,6 +12,8 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Set up
   //------------------------
+  m_compute_connected = (method == MethodType::DirectKWay) ? true : false;
+
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
@@ -45,34 +47,10 @@ void KMeansAgglomeration<MeshType>::bisectSubGraph(
     const IndVec& subset,
     IndVec& indicator,
     ClassIndexType new_id) {
+  //---------------
+  // Fall back on the directKWay code
   //---------------------------
-  // Extracting the sub set matrix
-  //----------------------------------
-  MatType extracted(m_barycenters_mat.rows(), subset.size());
-
-  for (size_t i = 0; i < subset.size(); ++i) {
-    extracted.col(i) = m_barycenters_mat.col(subset[i]);
-  }
-
-  //----------------------
-  // KMeans
-  //---------------------------
-
-  std::vector<size_t> labels;
-  if (m_alg_t == KMeansAlgType::Base) {
-    KMeansNaive<ClassFloatType, dim> kmeans_naive(
-        Eigen::Map<const Eigen::Matrix<ClassFloatType, dim, Eigen::Dynamic>>(
-            extracted.data(), extracted.rows(), extracted.cols()),
-        2, m_max_iter, m_tol, m_seed);
-    kmeans_naive.fit();
-    labels = kmeans_naive.getLabels();
-  }
-  if (m_alg_t == KMeansAlgType::Parallel) {
-    ParallelKMeansElkan<ClassFloatType, dim> kmeans(
-        extracted, 2, m_max_iter, m_tol, m_seed);
-    kmeans.fit();
-    labels = kmeans.getGlobalLabels();
-  }
+  auto labels = directKWay(mesh, 2, subset);
 
   //-----------------------
   // Updating the new cell id
@@ -114,14 +92,14 @@ KMeansAgglomeration<MeshType>::directKWay(
   }
   // Conversion!!
   IndVec labels_t(labels.begin(), labels.end());
-
-  ClassIndexType max_id = k - 1;
-  IndVec cls;
-  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-    cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
-    this->connectedComponents(cls, labels_t, max_id);
+  if (m_compute_connected) {
+    ClassIndexType max_id = k - 1;
+    IndVec cls;
+    for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
+      cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
+      this->connectedComponents(cls, labels_t, max_id);
+    }
   }
-
   // TODO: Fix empty new labels
 
   for (size_t i = 0; i < k; i++) {
