@@ -31,14 +31,10 @@ inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
 }
 
 // Temp extract indexes
-template <typename MeshType>
-typename AbstractAgglomerationModel<MeshType>::IndVec extractIndexes(
-    const typename AbstractAgglomerationModel<MeshType>::IndVec& indicator,
-    typename AbstractAgglomerationModel<MeshType>::index_t id) {
-  using index_t = typename AbstractAgglomerationModel<MeshType>::index_t;
-  using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
-
-  IndVec result;
+template <typename index_t>
+std::vector<index_t> extractIndexes(
+    const std::vector<index_t>& indicator, index_t id) {
+  std::vector<index_t> result;
 
   for (index_t ocid = 0; ocid < indicator.size(); ++ocid) {
     if (indicator[ocid] == id) {
@@ -52,6 +48,9 @@ template <typename index_t>
 datastructure::CrsMap<index_t, index_t> buildSubDual(
     const datastructure::CrsMap<index_t, index_t>& dual_map,
     const std::vector<index_t>& subset_idxs);
+
+template <typename index_t>
+void removeEmptySets(std::vector<index_t>& labels);
 
 }  // namespace internal
 
@@ -103,7 +102,7 @@ class AbstractAgglomerationModel {
 
   void bisectNRefRecursive(
       const MeshType& mesh,
-      const index_t n_ref,
+      const index_t n_ref, 
       const IndVec& subset,
       IndVec& indicator,
       index_t& max_id);
@@ -116,6 +115,12 @@ class AbstractAgglomerationModel {
 
   void connectedComponents(
       const IndVec& subset, IndVec& indicator, index_t& max_id);
+
+  void groupToBisection(
+      const IndVec& subset,
+      const IndVec& classes,
+      IndVec& indicator,
+      index_t new_id);
 
  protected:
   MapType m_dual_map;
@@ -134,6 +139,11 @@ internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
 
+extern template void internal::removeEmptySets<int32_t>(
+    std::vector<int32_t>& labels);
+
+extern template void internal::removeEmptySets<int64_t>(
+    std::vector<int64_t>& labels);
 }  // namespace geometry
 }  // namespace vulpes
 

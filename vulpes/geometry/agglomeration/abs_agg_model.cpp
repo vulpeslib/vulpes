@@ -84,6 +84,19 @@ datastructure::CrsMap<index_t, index_t> buildSubDual(
   return sub_dual_map;
 };
 
+template <typename index_t>
+void removeEmptySets(std::vector<index_t>& labels) {
+  std::map<index_t, index_t> old_to_new;
+  index_t new_id = 0;
+
+  for (index_t i = 0; i < labels.size(); i++) {
+    if (old_to_new.find(labels[i]) == old_to_new.end()) {
+      old_to_new[labels[i]] = new_id++;
+    }
+    labels[i] = old_to_new[labels[i]];
+  }
+}
+
 }  // namespace internal
 
 template <typename MeshType>
@@ -170,8 +183,8 @@ void AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
     bisectSubGraph(mesh, subset, indicator, ++max_id);
     const index_t id1 = max_id;
 
-    IndVec class_0 = internal::extractIndexes<MeshType>(indicator, id0);
-    IndVec class_1 = internal::extractIndexes<MeshType>(indicator, id1);
+    IndVec class_0 = internal::extractIndexes<index_t>(indicator, id0);
+    IndVec class_1 = internal::extractIndexes<index_t>(indicator, id1);
 
     bisectNRefRecursive(mesh, n_ref - 1, class_0, indicator, max_id);
     bisectNRefRecursive(mesh, n_ref - 1, class_1, indicator, max_id);
@@ -302,10 +315,8 @@ AbstractAgglomerationModel<MeshType>::multFactor(
           index_t id0 = indicator[part[0]];
           bisectSubGraph(mesh, part, indicator, ++max_id);
           index_t id1 = max_id;
-          new_sets.push_back(
-              internal::extractIndexes<MeshType>(indicator, id0));
-          new_sets.push_back(
-              internal::extractIndexes<MeshType>(indicator, id1));
+          new_sets.push_back(internal::extractIndexes<index_t>(indicator, id0));
+          new_sets.push_back(internal::extractIndexes<index_t>(indicator, id1));
 
         } else {
           connectedComponents(part, indicator, max_id);
@@ -360,18 +371,76 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
   index_t max_id = n_phys_attributes;
 
   for (index_t id = 0; id <= n_phys_attributes; id++) {
-    IndVec subset = internal::extractIndexes<MeshType>(phys_tags, id);
+    IndVec subset = internal::extractIndexes<index_t>(phys_tags, id);
     this->connectedComponents(subset, phys_tags, max_id);
   }
   std::vector<IndVec> connected_parts(max_id + 1);
   for (index_t id = 0; id <= max_id; id++) {
-    connected_parts[id] = internal::extractIndexes<MeshType>(phys_tags, id);
+    connected_parts[id] = internal::extractIndexes<index_t>(phys_tags, id);
   }
 
   //------------------
   // Get labels
   //--------------------
   return this->multFactor(mesh, mult_fact, connected_parts, phys_tags);
+}
+
+template <typename MeshType>
+void AbstractAgglomerationModel<MeshType>::groupToBisection(
+    const IndVec& subset,
+    const IndVec& classes,
+    IndVec& indicator,
+    index_t new_id) {
+  index_t id0 = indicator[subset[0]];
+
+  //---------------------
+  // Apply new labels
+  //-----------------------
+  for (index_t id = 0; id < subset.size(); id++) {
+    if (classes[id] == 1) {
+      indicator[subset[id]] = new_id;
+    }
+  }
+
+  std::array<index_t, 2> ids = {id0, new_id};
+
+  for (auto id : ids) {
+    auto id_subset = internal::extractIndexes(indicator, id);
+    auto max_id = new_id;
+
+    connectedComponents(subset, indicator, new_id);
+
+    std::vector<index_t> new_ids;
+    for (index_t i = 0; i <= new_id - max_id; i++) {
+      new_ids.push_back(max_id + i);
+    }
+
+    std::vector<std::vector<index_t>> loc_to_old(new_ids.size());
+    std::vector<index_t> sizes(new_ids.size());
+    std::vector<index_t> loc_idx(new_ids.size());
+    for (index_t i; i < new_ids.size(); i++) {
+      loc_to_old[i] = internal::extractIndexes(indicator, new_ids[i]);
+      sizes[i] = loc_to_old[i].size();
+      loc_idx[i] = i;
+    }
+
+    std::sort(loc_idx.begin(), loc_idx.end(), [&loc_idx](index_t a, index_t b) {
+      return loc_idx[a] > loc_idx[b];
+    });
+
+    std::vector<index_t> ids_to_agglomerate(new_ids.size() - 1);
+    for (index_t i; i < new_ids.size() - 1; i++) {
+      ids_to_agglomerate[id] = new_ids[loc_idx[i + 1]];
+    }
+
+    for (auto id_to_merge : ids_to_agglomerate) {
+      auto old_ids_to_merge = internal::extractIndexes(indicator, id_to_merge);
+      auto target_id = (id == id0) ? max_id : id0;
+      for (auto old_id : old_ids_to_merge) {
+        indicator[old_id] = target_id;
+      }
+    }
+  }
 }
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
@@ -386,6 +455,12 @@ template datastructure::CrsMap<int64_t, int64_t>
 internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
+
+template void internal::removeEmptySets<int32_t>(
+    std::vector<int32_t>& labels);
+
+template void internal::removeEmptySets<int64_t>(
+    std::vector<int64_t>& labels);
 
 }  // namespace geometry
 }  // namespace vulpes

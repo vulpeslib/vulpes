@@ -97,10 +97,12 @@ ParmetisAgglomeration<MeshType>::directKWay(
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-      cls = internal::extractIndexes<MeshType>(labels_t, new_cid);
+      // Attention: with another implementation can lead to mistakes
+      cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
       this->connectedComponents(cls, labels_t, max_id);
     }
   }
+
   for (size_t i = 0; i < k; i++) {
     bool visited = false;
     for (size_t j = 0; j < labels_t.size(); j++) {
@@ -122,12 +124,8 @@ void ParmetisAgglomeration<MeshType>::bisectSubGraph(
     const IndVec& subset,
     IndVec& indicator,
     ClassIndexType new_id) {
-  auto classes = directKWay(mesh, 2, subset);
-  for (ClassIndexType id = 0; id < classes.size(); id++) {
-    if (classes[id] == 1) {
-      indicator[subset[id]] = new_id;
-    }
-  }
+  auto labels = directKWay(mesh, 2, subset);
+  this->groupToBisection(subset, labels, indicator, new_id);
 }
 
 template <typename MeshType>
@@ -136,26 +134,31 @@ MeshType ParmetisAgglomeration<MeshType>::agglomerate(
     MethodType method_type,
     ParamType params,
     const IndVec& subset) {
-  /*
-    There's a problem with this:
-    DirectKWay can generate more than 2 new cells with the connected componenets
-    call
-  */
-
+  //-------------------
+  // Set up
+  //------------------------
   if (method_type == DirectKWay) {
     m_compute_connected = true;
   }
-
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
+
+  //-------------------
+  // Method call
+  //------------------------
   auto labels = this->invokeMethod(mesh, method_type, params, subset);
 
   MeshExporter<MeshType> exporter(mesh);
   typename MeshExporter<MeshType>::MeshDataAttachement data;
-  data.cell_data["label"] = std::vector<typename MeshType::float_t>(labels.begin(), labels.end());
+  data.cell_data["label"] =
+      std::vector<typename MeshType::float_t>(labels.begin(), labels.end());
   exporter.setData(data);
   exporter.save("LabelledParmetis.vtu");
 
+  //-------------------
+  // Result elaboration
+  //------------------------
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
+  internal::removeEmptySets(labels_t);
   return mesh.agglomerate(labels_t);
 }
 

@@ -9,6 +9,9 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
     MethodType method,
     ParamType params,
     const IndVec& subset) {
+  //-------------------
+  // Set up
+  //------------------------
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   std::vector<CellType> cell_v;
@@ -23,10 +26,16 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
     m_barycenters_mat.col(i) =
         cell_v[i].barycenter().template cast<ClassFloatType>();
   }
-
+  //-------------------
+  // Method call
+  //------------------------
   auto labels = this->invokeMethod(mesh, method, params, subset);
 
+  //-------------------
+  // Result elaboration
+  //------------------------
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
+  internal::removeEmptySets(labels_t);
   return mesh.agglomerate(labels_t);
 };
 
@@ -68,12 +77,8 @@ void KMeansAgglomeration<MeshType>::bisectSubGraph(
   //-----------------------
   // Updating the new cell id
   //------------------
-
-  for (size_t i = 0; i < labels.size(); i++) {
-    if (labels[i] == 1) {
-      indicator[subset[i]] = new_id;
-    }
-  }
+  IndVec labels_t(labels.begin(), labels.end());
+  this->groupToBisection(subset, labels_t, indicator, new_id);
 }
 
 template <typename MeshType>
@@ -107,13 +112,13 @@ KMeansAgglomeration<MeshType>::directKWay(
     kmeans_naive.fit();
     labels = kmeans_naive.getLabels();
   }
-
+  // Conversion!!
   IndVec labels_t(labels.begin(), labels.end());
 
   ClassIndexType max_id = k - 1;
   IndVec cls;
   for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-    cls = internal::extractIndexes<MeshType>(labels_t, new_cid);
+    cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
     this->connectedComponents(cls, labels_t, max_id);
   }
 
