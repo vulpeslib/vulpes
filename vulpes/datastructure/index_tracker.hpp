@@ -23,8 +23,10 @@
 #ifndef VULPES_DATASTRUCTURE_INDEX_TRACKER_HPP_
 #define VULPES_DATASTRUCTURE_INDEX_TRACKER_HPP_
 
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <type_traits>
 #include <vector>
 
@@ -39,12 +41,13 @@ namespace datastructure {
  * Owns a copy of a vector of integers and maintains reverse-indexed linked
  * lists to allow fast updates and queries of all positions of a given value.
  */
+template <typename IndexType>
 class IndexTracker {
  public:
   /**
    * @brief Sentinel value used to indicate 'not found'.
    */
-  static constexpr std::size_t npos = static_cast<std::size_t>(-1);
+  static constexpr IndexType npos = static_cast<IndexType>(-1);
 
   /**
    * @class Reference
@@ -53,28 +56,31 @@ class IndexTracker {
    */
   class Reference {
    public:
-    Reference(IndexTracker& tracker, std::size_t idx);
+    Reference(IndexTracker& tracker, IndexType idx);
 
-    /** @brief Implicit conversion to std::size_t for reading value. */
-    operator std::size_t() const;
+    /** @brief Implicit conversion to IndexType for reading value. */
+    operator IndexType() const;
 
     /** @brief Assignment from new value triggers internal update logic. */
-    Reference& operator=(std::size_t new_v);
+    Reference& operator=(IndexType new_v);
 
     /** @brief Assignment from another Reference. */
     Reference& operator=(const Reference& other);
 
    private:
     IndexTracker& m_tracker;
-    std::size_t m_idx;
+    IndexType m_idx;
   };
+
+  IndexTracker() = default;
 
   /**
    * @brief Constructor from any integral vector. Values are cast to
-   * std::size_t.
+   * IndexType.
    * @tparam U integral type
    * @param vec input vector
    */
+
   template <typename U>
   explicit IndexTracker(const std::vector<U>& vec) {
     static_assert(
@@ -84,15 +90,15 @@ class IndexTracker {
     m_data.reserve(m_N);
     for (U v : vec) {
       assert(v >= 0);
-      m_data.push_back(static_cast<std::size_t>(v));
+      m_data.push_back(static_cast<IndexType>(v));
     }
 
     m_head.assign(m_V, npos);
     m_next.assign(m_N, npos);
     m_prev.assign(m_N, npos);
 
-    for (std::size_t i = 0; i < m_N; ++i) {
-      std::size_t v = m_data[i];
+    for (IndexType i = 0; i < m_N; ++i) {
+      IndexType v = m_data[i];
       assert(v < m_V);
       m_next[i] = m_head[v];
       m_prev[i] = npos;
@@ -106,17 +112,17 @@ class IndexTracker {
   ~IndexTracker() = default;
 
   /** @brief Returns a proxy reference to an element at index i. */
-  Reference operator[](std::size_t i);
+  Reference operator[](IndexType i);
 
   /** @brief Const access to element at index i. */
-  std::size_t operator[](std::size_t i) const;
+  IndexType operator[](IndexType i) const;
 
   /**
    * @brief Returns a vector of all indices whose value equals v.
    * @param v the value to search for
    * @return vector of indices
    */
-  std::vector<std::size_t> indicesOf(std::size_t v) const;
+  std::vector<IndexType> indicesOf(IndexType v) const;
 
   /**
    * @brief Applies a callback to each index that maps to the given value.
@@ -125,31 +131,37 @@ class IndexTracker {
    * @param f callback accepting index
    */
   template <typename F>
-  void forEachIndex(std::size_t v, F f) const {
+  void forEachIndex(IndexType v, F f) const {
     if (v >= m_V) {
       return;
     }
-    for (std::size_t i = m_head[v]; i != npos; i = m_next[i]) {
+    for (IndexType i = m_head[v]; i != npos; i = m_next[i]) {
       f(i);
     }
   }
 
   /** @brief Returns the number of tracked elements. */
-  std::size_t size() const { return m_N; }
+  IndexType size() const { return m_N; }
+
+  const std::vector<IndexType>& getValues() const { return m_data; };
 
  private:
   friend class Reference;
 
-  void updateIndex(std::size_t i, std::size_t new_v);
+  void updateIndex(IndexType i, IndexType new_v);
 
-  std::vector<std::size_t> m_data;
-  std::size_t m_N{};
-  std::size_t m_V{};
-  std::vector<std::size_t> m_head;
-  std::vector<std::size_t> m_next;
-  std::vector<std::size_t> m_prev;
+  std::vector<IndexType> m_data;
+  IndexType m_N{};
+  IndexType m_V{};
+  std::vector<IndexType> m_head;
+  std::vector<IndexType> m_next;
+  std::vector<IndexType> m_prev;
 };
 
+extern template class IndexTracker<int32_t>;
+extern template class IndexTracker<int64_t>;
+extern template class IndexTracker<u_int32_t>;
+extern template class IndexTracker<u_int64_t>;
 }  // namespace datastructure
 }  // namespace vulpes
 

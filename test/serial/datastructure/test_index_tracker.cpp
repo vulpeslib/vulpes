@@ -36,7 +36,7 @@ void ExpectVectorsHaveSameElements(std::vector<T> vec1, std::vector<T> vec2) {
 
 TEST(IndexTrackerTest, ConstructorAndBasicAccess) {
   std::vector<int> input = {1, 2, 3, 2, 1};
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   ASSERT_EQ(tracker.size(), input.size());
   for (std::size_t i = 0; i < input.size(); ++i) {
@@ -46,7 +46,7 @@ TEST(IndexTrackerTest, ConstructorAndBasicAccess) {
 
 TEST(IndexTrackerTest, IndicesOf) {
   std::vector<int> input = {0, 1, 0, 1, 2};
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   std::vector<std::size_t> indices0 = tracker.indicesOf(0);
   EXPECT_EQ(indices0, std::vector<std::size_t>({2, 0}));
@@ -64,7 +64,7 @@ TEST(IndexTrackerTest, IndicesOf) {
 TEST(IndexTrackerTest, UpdateValue) {
   std::vector<int> input = {1, 2, 3};
   input.resize(4, 0);
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   tracker[0] = 3;
 
@@ -78,7 +78,7 @@ TEST(IndexTrackerTest, UpdateValue) {
 TEST(IndexTrackerTest, ReferenceAssignment) {
   std::vector<int> input = {5, 6, 7};
   input.resize(8, 0);
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   tracker[1] = tracker[2];
 
@@ -90,7 +90,7 @@ TEST(IndexTrackerTest, ReferenceAssignment) {
 TEST(IndexTrackerTest, ForEachIndex) {
   std::vector<int> input = {4, 5, 4, 6};
   input.resize(7, 0);
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   std::vector<std::size_t> collected;
   tracker.forEachIndex(4, [&](std::size_t i) { collected.push_back(i); });
@@ -99,7 +99,7 @@ TEST(IndexTrackerTest, ForEachIndex) {
 
 TEST(IndexTrackerTest, EdgeCases) {
   std::vector<int> input = {0};
-  IndexTracker tracker(input);
+  IndexTracker<size_t> tracker(input);
 
   EXPECT_EQ(tracker.size(), 1u);
   EXPECT_EQ(tracker[0], 0u);
@@ -115,7 +115,7 @@ TEST(IndexTrackerTest, EdgeCases) {
 
 TEST(ConstructorTest, HandlesEmptyVector) {
   std::vector<int> initial_data;
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 0);
   EXPECT_TRUE(tracker.indicesOf(0).empty());
@@ -124,7 +124,7 @@ TEST(ConstructorTest, HandlesEmptyVector) {
 
 TEST(ConstructorTest, HandlesBasicVector) {
   std::vector<std::size_t> initial_data = {0, 1, 2, 0, 1, 3};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 6);
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 3});
@@ -137,7 +137,7 @@ TEST(ConstructorTest, HandlesBasicVector) {
 
 TEST(ConstructorTest, HandlesVectorWithAllSameValues) {
   std::vector<int> initial_data = {3, 3, 3, 3};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 4);
   ExpectVectorsHaveSameElements(tracker.indicesOf(3), {0, 1, 2, 3});
@@ -148,7 +148,7 @@ TEST(ConstructorTest, HandlesVectorWithAllSameValues) {
 
 TEST(ConstructorTest, HandlesDifferentIntegralTypeConstructor) {
   std::vector<short> initial_data = {0, 1, 0};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 3);
   EXPECT_EQ(tracker[0], 0);
@@ -160,7 +160,7 @@ TEST(ConstructorTest, HandlesDifferentIntegralTypeConstructor) {
 
 TEST(AccessAndQueryTest, ConstOperatorBrackets) {
   const std::vector<std::size_t> initial_data = {5, 4, 3, 2, 1, 0};
-  const IndexTracker tracker(initial_data);
+  const IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 6);
   for (std::size_t i = 0; i < tracker.size(); ++i) {
@@ -170,18 +170,18 @@ TEST(AccessAndQueryTest, ConstOperatorBrackets) {
 
 TEST(AccessAndQueryTest, SizeIsCorrect) {
   std::vector<int> data1 = {};
-  IndexTracker tracker1(data1);
+  IndexTracker<size_t> tracker1(data1);
   EXPECT_EQ(tracker1.size(), 0);
 
   std::vector<int> data2 = {1, 2, 3};
   data2.resize(4, 0);
-  IndexTracker tracker2(data2);
+  IndexTracker<size_t> tracker2(data2);
   EXPECT_EQ(tracker2.size(), data2.size());
 }
 
 TEST(AccessAndQueryTest, IndicesOfValueOutOfRange) {
   std::vector<std::size_t> initial_data = {0, 1, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   // m_V is 3, so querying for 3 or more should yield empty vector
   EXPECT_TRUE(tracker.indicesOf(3).empty());
@@ -190,7 +190,7 @@ TEST(AccessAndQueryTest, IndicesOfValueOutOfRange) {
 
 TEST(AccessAndQueryTest, ForEachIndexCorrectness) {
   std::vector<std::size_t> initial_data = {0, 1, 0, 2, 0, 3};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   std::vector<std::size_t> found_indices;
   tracker.forEachIndex(0, [&](std::size_t i) { found_indices.push_back(i); });
@@ -200,7 +200,7 @@ TEST(AccessAndQueryTest, ForEachIndexCorrectness) {
 
 TEST(AccessAndQueryTest, ForEachIndexOnEmptyList) {
   std::vector<std::size_t> initial_data = {0, 1, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   bool callback_called = false;
   tracker.forEachIndex(3, [&](std::size_t) {  // Value 3 is not present
@@ -212,7 +212,7 @@ TEST(AccessAndQueryTest, ForEachIndexOnEmptyList) {
 
 TEST(UpdateTest, SingleUpdate) {
   std::vector<std::size_t> initial_data = {0, 1, 0, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 2});
   ExpectVectorsHaveSameElements(tracker.indicesOf(1), {1});
@@ -227,7 +227,7 @@ TEST(UpdateTest, SingleUpdate) {
 
 TEST(UpdateTest, UpdateToSameValue) {
   std::vector<std::size_t> initial_data = {0, 1, 0, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 2});
 
@@ -242,7 +242,7 @@ TEST(UpdateTest, UpdateToSameValue) {
 
 TEST(UpdateTest, MultipleUpdates) {
   std::vector<std::size_t> initial_data = {0, 0, 0, 0};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 1, 2, 3});
   EXPECT_TRUE(tracker.indicesOf(1).empty());
@@ -269,7 +269,7 @@ TEST(UpdateTest, MultipleUpdates) {
 
 TEST(UpdateTest, UpdateMakesListEmpty) {
   std::vector<std::size_t> initial_data = {0, 1, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   ExpectVectorsHaveSameElements(tracker.indicesOf(1), {1});
 
@@ -282,7 +282,7 @@ TEST(UpdateTest, UpdateMakesListEmpty) {
 
 TEST(UpdateTest, UpdateViaProxyAssignment) {
   std::vector<std::size_t> initial_data = {0, 1, 2};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker[0], 0);
   EXPECT_EQ(tracker[2], 2);
@@ -299,7 +299,7 @@ TEST(UpdateTest, UpdateViaProxyAssignment) {
 
 TEST(UpdateTest, SequentialUpdatesOnSameIndex) {
   std::vector<std::size_t> initial_data = {0, 1, 2, 3};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0});
   ExpectVectorsHaveSameElements(tracker.indicesOf(1), {1});
@@ -325,7 +325,7 @@ TEST(UpdateTest, SequentialUpdatesOnSameIndex) {
 
 TEST(CornerCaseTest, HandlesSizeOneVector) {
   std::vector<std::size_t> initial_data = {0};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 1);
   EXPECT_EQ(tracker[0], 0);
@@ -349,7 +349,7 @@ TEST(CornerCaseTest, LargeVectorTest) {
     initial_data[i] = i % 4;
   }
 
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
   EXPECT_EQ(tracker.size(), N);
 
   // Check initial state
@@ -381,7 +381,7 @@ TEST(CornerCaseTest, LargeVectorTest) {
 TEST(UpdateTest, MultipleInterleavedUpdatesOnLongerVector) {
   std::vector<std::size_t> initial_data = {0, 1, 2, 0, 1, 2,
                                            3, 4, 3, 4, 0, 1}; 
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   // Initial state check
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 3, 10});
@@ -424,7 +424,7 @@ TEST(UpdateTest, MultipleInterleavedUpdatesOnLongerVector) {
 TEST(UpdateTest, ChainReactionStyleUpdates) {
   std::vector<std::size_t> initial_data = {0, 1, 2, 3, 4,
                                            0, 1, 2, 3, 4};
-  IndexTracker tracker(initial_data);
+  IndexTracker<size_t> tracker(initial_data);
 
   // Initial state check
   ExpectVectorsHaveSameElements(tracker.indicesOf(0), {0, 5});

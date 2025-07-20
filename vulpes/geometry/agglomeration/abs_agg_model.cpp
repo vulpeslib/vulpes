@@ -129,10 +129,11 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
       return multFactor(
           mesh, std::get<float_t>(param),
           subset.empty() ? std::vector<IndVec>{} : std::vector<IndVec>{subset});
-
+        break;
     case MethodType::SegregateBisection:
       assert(std::holds_alternative<float_t>(param));
       return bisectSegregated(mesh, std::get<float_t>(param));
+      break;
 
     default:
       std::cerr << "No method selected" << std::endl;
@@ -158,14 +159,14 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
     subset.push_back(all_inds);
   }
 
-  IndVec indicator(n_cells, 0);
+  IndexTrackerType indicator(IndVec(n_cells, 0));
   index_t max_id = 0;
 
   for (auto& part : subset) {
     bisectNRefRecursive(mesh, n_ref, part, indicator, max_id);
   }
 
-  return indicator;
+  return indicator.getValues();
 }
 
 template <typename MeshType>
@@ -173,7 +174,7 @@ void AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
     const MeshType& mesh,
     const index_t n_ref,
     const IndVec& subset,
-    IndVec& indicator,
+    IndexTrackerType& indicator,
     index_t& max_id) {
   if (n_ref > 0 && subset.size() > 1) {
     //----------------------------------
@@ -183,8 +184,8 @@ void AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
     bisectSubGraph(mesh, subset, indicator, ++max_id);
     const index_t id1 = max_id;
 
-    IndVec class_0 = internal::extractIndexes<index_t>(indicator, id0);
-    IndVec class_1 = internal::extractIndexes<index_t>(indicator, id1);
+    IndVec class_0 = indicator.indicesOf(id0);
+    IndVec class_1 = indicator.indicesOf(id1);
 
     bisectNRefRecursive(mesh, n_ref - 1, class_0, indicator, max_id);
     bisectNRefRecursive(mesh, n_ref - 1, class_1, indicator, max_id);
@@ -199,7 +200,7 @@ void AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
 template <typename MeshType>
 void AbstractAgglomerationModel<MeshType>::connectedComponents(
     const AbstractAgglomerationModel<MeshType>::IndVec& subset,
-    AbstractAgglomerationModel<MeshType>::IndVec& indicator,
+    AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     AbstractAgglomerationModel<MeshType>::index_t& max_id) {
   IndVec node_queue;
   std::vector<bool> visited(subset.size(), false);
@@ -254,7 +255,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
     const float_t mult_fact,
     std::vector<IndVec> subsets,
-    const IndVec& start_indicator) {
+    IndexTrackerType* indicator) {
   // Check that mult fact has a valid value
   assert(mult_fact > 0 && mult_fact < 1);
 
@@ -262,20 +263,16 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
 
-  IndVec indicator;
+  IndexTrackerType aux;
   index_t max_id;
 
-  /*
-  Possiamo evitare la copia di start indicator?
-  Servirebbe rimuovere const ma senza questo perdiamo l'agomento di default
-  */
-
-  if (start_indicator.empty()) {
-    indicator.resize(n_cells, 0);
+  if (indicator == nullptr) {
+    aux = IndexTrackerType(IndVec(n_cells, 0));
+    indicator = &aux;
     max_id = 0;
   } else {
-    indicator = start_indicator;
-    max_id = *std::max_element(indicator.begin(), indicator.end());
+    auto tmp = indicator->getValues();
+    max_id = *std::max_element(tmp.begin(), tmp.end());
   }
 
   float_t target_h_squared =
@@ -312,21 +309,21 @@ AbstractAgglomerationModel<MeshType>::multFactor(
         }
         if (internal::maxVtxToVtxSquaredDistance<MeshType>(
                 vertexes, vtxs_ids, target_h_squared) > target_h_squared) {
-          index_t id0 = indicator[part[0]];
-          bisectSubGraph(mesh, part, indicator, ++max_id);
+          index_t id0 = (*indicator)[part[0]];
+          bisectSubGraph(mesh, part, *indicator, ++max_id);
           index_t id1 = max_id;
-          new_sets.push_back(internal::extractIndexes<index_t>(indicator, id0));
-          new_sets.push_back(internal::extractIndexes<index_t>(indicator, id1));
+          new_sets.push_back(indicator->indicesOf(id0));
+          new_sets.push_back(indicator->indicesOf(id1));
 
         } else {
-          connectedComponents(part, indicator, max_id);
+          connectedComponents(part, *indicator, max_id);
         }
       }
     }
 
     subsets = new_sets;
   }
-  return indicator;
+  return indicator->getValues();
 }
 
 template <typename MeshType>
@@ -357,6 +354,7 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
 
   auto it = cell_tags.begin();
   IndVec phys_tags(it->second.begin(), it->second.end());
+  IndexTrackerType indicator(phys_tags);
 
   //--------------
   // Compute number of physical attributes
@@ -371,25 +369,25 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
   index_t max_id = n_phys_attributes;
 
   for (index_t id = 0; id <= n_phys_attributes; id++) {
-    IndVec subset = internal::extractIndexes<index_t>(phys_tags, id);
-    this->connectedComponents(subset, phys_tags, max_id);
+    IndVec subset = indicator.indicesOf(id);
+    connectedComponents(subset, indicator, max_id);
   }
   std::vector<IndVec> connected_parts(max_id + 1);
   for (index_t id = 0; id <= max_id; id++) {
-    connected_parts[id] = internal::extractIndexes<index_t>(phys_tags, id);
+    connected_parts[id] = indicator.indicesOf(id);
   }
 
   //------------------
   // Get labels
   //--------------------
-  return this->multFactor(mesh, mult_fact, connected_parts, phys_tags);
+  return multFactor(mesh, mult_fact, std::move(connected_parts), &indicator);
 }
 
 template <typename MeshType>
 void AbstractAgglomerationModel<MeshType>::groupToBisection(
     const IndVec& subset,
     const IndVec& classes,
-    IndVec& indicator,
+    IndexTrackerType& indicator,
     index_t new_id) {
   index_t id0 = indicator[subset[0]];
 
@@ -401,11 +399,14 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
       indicator[subset[id]] = new_id;
     }
   }
+  //---------------------------
+  // We now find which are the outliers and assign them to the other label in
+  // the bisection
+  //--------------------------------------
 
   std::array<index_t, 2> ids = {id0, new_id};
-
   for (auto id : ids) {
-    auto id_subset = internal::extractIndexes(indicator, id);
+    auto id_subset = indicator.indicesOf(id);
     auto max_id = new_id;
 
     connectedComponents(subset, indicator, new_id);
@@ -419,7 +420,7 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     std::vector<index_t> sizes(new_ids.size());
     std::vector<index_t> loc_idx(new_ids.size());
     for (index_t i; i < new_ids.size(); i++) {
-      loc_to_old[i] = internal::extractIndexes(indicator, new_ids[i]);
+      loc_to_old[i] = indicator.indicesOf(new_ids[i]);
       sizes[i] = loc_to_old[i].size();
       loc_idx[i] = i;
     }
@@ -434,8 +435,10 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     }
 
     for (auto id_to_merge : ids_to_agglomerate) {
-      auto old_ids_to_merge = internal::extractIndexes(indicator, id_to_merge);
-      auto target_id = (id == id0) ? max_id : id0;
+      auto old_ids_to_merge = indicator.indicesOf(id_to_merge);
+      auto target_id = (id == id0)
+                           ? max_id
+                           : id0;  // We flip the assigned label to the outliers
       for (auto old_id : old_ids_to_merge) {
         indicator[old_id] = target_id;
       }
@@ -456,11 +459,9 @@ internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
 
-template void internal::removeEmptySets<int32_t>(
-    std::vector<int32_t>& labels);
+template void internal::removeEmptySets<int32_t>(std::vector<int32_t>& labels);
 
-template void internal::removeEmptySets<int64_t>(
-    std::vector<int64_t>& labels);
+template void internal::removeEmptySets<int64_t>(std::vector<int64_t>& labels);
 
 }  // namespace geometry
 }  // namespace vulpes

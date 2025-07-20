@@ -45,7 +45,7 @@ template <typename MeshType>
 void KMeansAgglomeration<MeshType>::bisectSubGraph(
     const MeshType& mesh,
     const IndVec& subset,
-    IndVec& indicator,
+    IndexTrackerType& indicator,
     ClassIndexType new_id) {
   //---------------
   // Fall back on the directKWay code
@@ -92,15 +92,16 @@ KMeansAgglomeration<MeshType>::directKWay(
   }
   // Conversion!!
   IndVec labels_t(labels.begin(), labels.end());
+  IndexTrackerType indicator(labels_t);
+
   if (m_compute_connected) {
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-      cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
-      this->connectedComponents(cls, labels_t, max_id);
+      cls = indicator.indicesOf(new_cid);
+      this->connectedComponents(cls, indicator, max_id);
     }
   }
-  // TODO: Fix empty new labels
 
   for (size_t i = 0; i < k; i++) {
     bool visited = false;

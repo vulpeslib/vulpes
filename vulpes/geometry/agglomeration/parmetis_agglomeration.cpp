@@ -93,13 +93,14 @@ ParmetisAgglomeration<MeshType>::directKWay(
       part.data(), &comm);
 
   std::vector<ClassIndexType> labels_t(part.begin(), part.end());
+  IndexTrackerType indicator(labels_t);
+
   if (m_compute_connected) {
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-      // Attention: with another implementation can lead to mistakes
-      cls = internal::extractIndexes<ClassIndexType>(labels_t, new_cid);
-      this->connectedComponents(cls, labels_t, max_id);
+      cls = indicator.indicesOf(new_cid);
+      this->connectedComponents(cls, indicator, max_id);
     }
   }
 
@@ -122,7 +123,7 @@ template <typename MeshType>
 void ParmetisAgglomeration<MeshType>::bisectSubGraph(
     const MeshType& mesh,
     const IndVec& subset,
-    IndVec& indicator,
+    IndexTrackerType& indicator,
     ClassIndexType new_id) {
   auto labels = directKWay(mesh, 2, subset);
   this->groupToBisection(subset, labels, indicator, new_id);

@@ -25,48 +25,64 @@
 namespace vulpes {
 namespace datastructure {
 
-IndexTracker::Reference::Reference(IndexTracker& tracker, std::size_t idx)
+template <typename IndexType>
+IndexTracker<IndexType>::Reference::Reference(
+    IndexTracker& tracker, IndexType idx)
     : m_tracker(tracker), m_idx(idx) {}
+template <typename IndexType>
 
-IndexTracker::Reference::operator std::size_t() const {
+IndexTracker<IndexType>::Reference::operator IndexType() const {
   return m_tracker.m_data[m_idx];
 }
+template <typename IndexType>
 
-IndexTracker::Reference& IndexTracker::Reference::operator=(std::size_t new_v) {
+IndexTracker<IndexType>::Reference&
+IndexTracker<IndexType>::Reference::operator=(IndexType new_v) {
   m_tracker.updateIndex(m_idx, new_v);
   return *this;
 }
+template <typename IndexType>
 
-IndexTracker::Reference& IndexTracker::Reference::operator=(
-    const Reference& other) {
-  return *this = static_cast<std::size_t>(other);
+IndexTracker<IndexType>::Reference&
+IndexTracker<IndexType>::Reference::operator=(const Reference& other) {
+  return *this = static_cast<IndexType>(other);
 }
+template <typename IndexType>
 
-IndexTracker::Reference IndexTracker::operator[](std::size_t i) {
+IndexTracker<IndexType>::Reference IndexTracker<IndexType>::operator[](
+    IndexType i) {
   assert(i < m_N);
   return Reference(*this, i);
 }
+template <typename IndexType>
 
-std::size_t IndexTracker::operator[](std::size_t i) const {
+IndexType IndexTracker<IndexType>::operator[](IndexType i) const {
   assert(i < m_N);
   return m_data[i];
 }
+template <typename IndexType>
 
-std::vector<std::size_t> IndexTracker::indicesOf(std::size_t v) const {
-  std::vector<std::size_t> result;
+std::vector<IndexType> IndexTracker<IndexType>::indicesOf(IndexType v) const {
+  std::vector<IndexType> result;
   if (v >= m_V) {
     return result;
   }
-  for (std::size_t i = m_head[v]; i != npos; i = m_next[i]) {
+  for (IndexType i = m_head[v]; i != npos; i = m_next[i]) {
     result.push_back(i);
   }
+  /*
+  Some parts of the code expect the subset to be in incresing order
+  */
+  // Temporary fix
+  std::reverse(result.begin(), result.end());
   return result;
 }
+template <typename IndexType>
 
-void IndexTracker::updateIndex(std::size_t i, std::size_t new_v) {
+void IndexTracker<IndexType>::updateIndex(IndexType i, IndexType new_v) {
   assert(i < m_N);
   assert(new_v < m_V);
-  std::size_t old_v = m_data[i];
+  IndexType old_v = m_data[i];
   if (new_v == old_v) {
     return;
   }
@@ -90,5 +106,9 @@ void IndexTracker::updateIndex(std::size_t i, std::size_t new_v) {
   m_data[i] = new_v;
 }
 
+template class IndexTracker<int32_t>;
+template class IndexTracker<int64_t>;
+template class IndexTracker<u_int32_t>;
+template class IndexTracker<u_int64_t>;
 }  // namespace datastructure
 }  // namespace vulpes

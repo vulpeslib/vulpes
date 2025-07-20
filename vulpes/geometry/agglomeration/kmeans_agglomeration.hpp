@@ -31,6 +31,8 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
   using MatType =
       Eigen::Matrix<ClassFloatType, MeshType::self_dim, Eigen::Dynamic>;
+  using IndexTrackerType =
+      typename AbstractAgglomerationModel<MeshType>::IndexTrackerType;
 
   using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
 
@@ -53,7 +55,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   void bisectSubGraph(
       const MeshType& mesh,
       const IndVec& subset,
-      IndVec& indicator,
+      IndexTrackerType& indicator,
       ClassIndexType new_id) override;
 
   IndVec directKWay(

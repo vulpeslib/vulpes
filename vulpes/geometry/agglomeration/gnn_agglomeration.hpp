@@ -99,6 +99,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   using CellType = Cell<MeshType::self_dim, MeshFloatType, MeshIndexType>;
   using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
+  using IndexTrackerType = typename AbstractAgglomerationModel<MeshType>::IndexTrackerType;
 
   using Module = torch::jit::script::Module;
   using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
@@ -129,7 +130,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   void bisectSubGraph(
       const MeshType& mesh,
       const IndVec& subset,
-      IndVec& indicator,
+      IndexTrackerType& indicator,
       ClassIndexType max_id) override;
 
   torch::Tensor bisectGraph(const GNNGraph& graph);

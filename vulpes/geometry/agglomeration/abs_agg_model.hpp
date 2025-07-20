@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
+#include "vulpes/datastructure/index_tracker.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -63,6 +64,7 @@ class AbstractAgglomerationModel {
   using IndVec = std::vector<index_t>;
   using MapType = datastructure::CrsMap<index_t, index_t>;
   using ParamType = std::variant<index_t, float_t>;
+  using IndexTrackerType = datastructure::IndexTracker<index_t>;
 
   static constexpr index_t dim = MeshType::self_dim;
 
@@ -84,7 +86,7 @@ class AbstractAgglomerationModel {
       const MeshType& mesh,
       MethodType method_type,
       ParamType params,
-      const IndVec& subset = {});
+      const IndVec& subset = {});  // Ref here
 
   virtual IndVec directKWay(
       const MeshType& mesh, const index_t k, const IndVec& subset = {}) = 0;
@@ -92,8 +94,8 @@ class AbstractAgglomerationModel {
   IndVec multFactor(
       const MeshType& mesh,
       const float_t mult_fact,
-      std::vector<IndVec> subset = {},
-      const IndVec& start_indicator = {});
+      std::vector<IndVec> subset = {},  // Ref here
+      IndexTrackerType* indicator = nullptr);
 
   IndVec bisectNRef(
       const MeshType& mesh,
@@ -102,24 +104,24 @@ class AbstractAgglomerationModel {
 
   void bisectNRefRecursive(
       const MeshType& mesh,
-      const index_t n_ref, 
+      const index_t n_ref,
       const IndVec& subset,
-      IndVec& indicator,
+      IndexTrackerType& indicator,
       index_t& max_id);
 
   virtual void bisectSubGraph(
       const MeshType& mesh,
       const IndVec& subgraph,
-      IndVec& indicator,
+      IndexTrackerType& indicator,
       index_t new_id) = 0;
 
   void connectedComponents(
-      const IndVec& subset, IndVec& indicator, index_t& max_id);
+      const IndVec& subset, IndexTrackerType& indicator, index_t& max_id);
 
   void groupToBisection(
       const IndVec& subset,
       const IndVec& classes,
-      IndVec& indicator,
+      IndexTrackerType& indicator,
       index_t new_id);
 
  protected:
