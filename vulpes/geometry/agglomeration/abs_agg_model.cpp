@@ -129,7 +129,7 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
       return multFactor(
           mesh, std::get<float_t>(param),
           subset.empty() ? std::vector<IndVec>{} : std::vector<IndVec>{subset});
-        break;
+      break;
     case MethodType::SegregateBisection:
       assert(std::holds_alternative<float_t>(param));
       return bisectSegregated(mesh, std::get<float_t>(param));

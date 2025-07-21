@@ -60,7 +60,7 @@ int main(int argc, char* argv[]) {
   GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg_het(
       model_dir, SAGEType::Heterogeneous);
   auto het_agg_mesh =
-      gnn_agg_het.agglomerate(mesh_incl, MethodType::BisectNRef, 2);
+      gnn_agg_het.agglomerate(mesh_incl, MethodType::BisectNRef, 5);
 
   MeshExporter<Mesh2D<double, int32_t>> exp_inc(het_agg_mesh);
   exp_inc.save("GNNHeteroInclusions.vtu");

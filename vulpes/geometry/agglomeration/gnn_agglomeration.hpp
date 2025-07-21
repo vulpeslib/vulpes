@@ -4,6 +4,7 @@
 #include <torch/script.h>
 #include <torch/torch.h>
 
+#include <fstream>
 #include <set>
 #include <string>
 #include <vector>
@@ -99,7 +100,8 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   using CellType = Cell<MeshType::self_dim, MeshFloatType, MeshIndexType>;
   using IndVec = typename AbstractAgglomerationModel<MeshType>::IndVec;
-  using IndexTrackerType = typename AbstractAgglomerationModel<MeshType>::IndexTrackerType;
+  using IndexTrackerType =
+      typename AbstractAgglomerationModel<MeshType>::IndexTrackerType;
 
   using Module = torch::jit::script::Module;
   using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
@@ -108,6 +110,8 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
       MeshToTorchFloat<MeshFloatType>::type;
   static constexpr torch::ScalarType TorchMeshIndexType =
       MeshToTorchIndex<MeshIndexType>::type;
+  static constexpr torch::ScalarType TorchClassIndexType =
+      MeshToTorchIndex<ClassIndexType>::type;
 
   constexpr static ClassIndexType dim = MeshType::outer_dim;
 

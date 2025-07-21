@@ -145,10 +145,10 @@ MeshType GNNAgglomeration<MeshType>::agglomerate(
   m_edge_index =
       torch::from_blob(
           edge_ind_mat.data(), {edge_ind_mat.rows(), edge_ind_mat.cols()},
-          torch::TensorOptions().dtype(TorchMeshIndexType))
+          torch::TensorOptions().dtype(TorchClassIndexType))
           .clone();
 
-  if (TorchMeshIndexType != torch::kInt64) {
+  if (TorchClassIndexType != torch::kInt64) {
     m_edge_index = m_edge_index.to(torch::kInt64);
   }
 
@@ -192,19 +192,20 @@ void GNNAgglomeration<MeshType>::bisectSubGraph(
 
   if (unbalanced) {
     m_n_kmeans_calls++;
-
+    std::cout << "Kmeans number: " << m_n_kmeans_calls << std::endl;
     torch::Tensor idx_cols =
         torch::arange(0, dim, torch::TensorOptions().dtype(torch::kInt64));
     torch::Tensor idx_rows =
         torch::from_blob(
             const_cast<ClassIndexType*>(subset.data()),
-            {static_cast<long>(subset_sz)}, TorchMeshIndexType)
+            {static_cast<long>(subset_sz)}, TorchClassIndexType)
             .clone();
 
     idx_rows = idx_rows.to(torch::kInt64);
 
     auto selected_rows =
         m_feature_tensor.index({idx_rows, at::indexing::Slice()}).clone();
+
     auto barycenters =
         selected_rows.index({at::indexing::Slice(), idx_cols}).clone();
 
