@@ -439,8 +439,8 @@ auto intersectCartCellWithFineFacet(
     if (intersections.size() == 2) {
       break;
     }
-    const auto cfid = cart_mesh.getCellToFacetMap()[ccid][lcfid];
-    const EdgeIntersection intersect_key = {fvid1, fvid2, cfid};
+    const IndexType cfid = cart_mesh.getCellToFacetMap()[ccid][lcfid];
+    const EdgeIntersection<IndexType> intersect_key = {fvid1, fvid2, cfid};
     auto [edge_intersection_it, inserted] =
         edges_intersections.emplace(intersect_key, UNDEF);
 

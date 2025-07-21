@@ -94,8 +94,8 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       break;
     case BoomerAMG:
 #if !defined(PETSC_HAVE_HYPRE)
-      SETERRQ(
-          PETSC_COMM_WORLD, PETSC_ERR_SUP,
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
           "This preconditioner requires HYPRE");
 #else
       PetscCallAbortWorld(PCSetType(pc, PCHYPRE));
@@ -104,8 +104,8 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       break;
     case EuclidILU:
 #if !defined(PETSC_HAVE_HYPRE)
-      SETERRQ(
-          PETSC_COMM_WORLD, PETSC_ERR_SUP,
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
           "This preconditioner requires HYPRE");
 #else
       PetscCallAbortWorld(PCSetType(pc, PCHYPRE));
@@ -314,7 +314,8 @@ std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
 
 void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
 #if !defined(PETSC_HAVE_HYPRE)
-  SETERRQ(PETSC_COMM_WORLD, PETSC_ERR_SUP, "This method requires HYPRE");
+  PetscCheckAbort(
+      false, PETSC_COMM_WORLD, PETSC_ERR_SUP, "This method requires HYPRE");
 #else
   PC pc;
   PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));

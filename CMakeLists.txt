@@ -142,12 +142,17 @@ find_package(
              IOParallelXML
              IOXML
              ParallelCore)
+message(STATUS "VTK Include Dirs: ${VTK_INCLUDE_DIRS}")
+message(STATUS "VTK Libraries: ${VTK_LIBRARIES}")
 
 # Find Boost
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost)
+find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost ${CMAKE_PREFIX_PATH}
+             COMPONENTS serialization)
+message(STATUS "Boost include dirs: ${Boost_INCLUDE_DIRS}")
+message(STATUS "Boost libraries directory: ${Boost_LIBRARIES}")
 
 # Find torch
 download_and_find_libtorch()
@@ -257,7 +262,7 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
             MPI::MPI_CXX
             ${ParMETIS_LIBRARIES}
             ${PETSC_LIBRARIES}
-            -lboost_serialization)
+            Boost::serialization)
 endfunction()
 
 # Serial tests
@@ -327,7 +332,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
             ${ParMETIS_LIBRARIES}
             ${PETSC_LIBRARIES}
             ${TORCH_LIBRARIES}
-            -lboost_serialization)
+            Boost::serialization)
 endfunction()
 
 # Examples
