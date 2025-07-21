@@ -168,6 +168,17 @@ struct Miller3 : ButcherTable<3> {
   static inline constexpr ArrayType c = {1., 1. / 3., 1.0};
 };
 
+// Analysis and implementation of TR-BDF2
+// M.E. Hosea a, L.F. Shampine
+struct TRBDF2 : ButcherTable<3> {
+  static inline constexpr double gamma = 0.58578643762690495124;
+  static inline constexpr double d = 0.29289321881345247562;
+  static inline constexpr double w = 0.3535533905932737622;
+  static inline constexpr MatrixType A = {{{0, 0, 0}, {d, d, 0}, {w, w, d}}};
+  static inline constexpr ArrayType b = {w, w, d};
+  static inline constexpr ArrayType c = {0.0, gamma, 1.0};
+};
+
 struct LstableDIRK : ButcherTable<4> {
   static inline constexpr MatrixType A = {
       {{0.5, 0, 0, 0},
@@ -215,6 +226,7 @@ struct CeschinoKunzmann3IMEX : ImplicitButcherIMEX<CeschinoKunzmann3> {};
 struct CeschinoKunzmann4IMEX : ImplicitButcherIMEX<CeschinoKunzmann4> {};
 struct Miller3IMEX : ImplicitButcherIMEX<Miller3> {};
 struct LstableDIRKIMEX : ImplicitButcherIMEX<LstableDIRK> {};
+struct TRBDF2IMEX : ImplicitButcherIMEX<TRBDF2> {};
 
 template <typename ButcherTableType>
 class TimestepperDIRKIMEX {
@@ -528,7 +540,7 @@ int main(int argc, char** argv) {
   std::vector<double> errors;
   std::vector<double> dts;
   for (std::size_t lvl = 0; lvl < 10; ++lvl) {
-    TimestepperDIRKIMEX<LobattoIIICIMEX> solver(
+    TimestepperDIRKIMEX<TRBDF2IMEX> solver(
         initial_time, final_time, step_size, u0, mass, linear_op, force);
 
     while (solver.getTime() < final_time) {
