@@ -409,29 +409,36 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     auto id_subset = indicator.indicesOf(id);
     auto max_id = new_id;
 
-    connectedComponents(subset, indicator, new_id);
+    connectedComponents(id_subset, indicator, new_id);
 
-    std::vector<index_t> new_ids;
-    for (index_t i = 0; i <= new_id - max_id; i++) {
+    std::vector<index_t> new_ids{id};
+    for (index_t i = 1; i <= new_id - max_id; i++) {
       new_ids.push_back(max_id + i);
     }
 
     std::vector<std::vector<index_t>> loc_to_old(new_ids.size());
     std::vector<index_t> sizes(new_ids.size());
     std::vector<index_t> loc_idx(new_ids.size());
-    for (index_t i; i < new_ids.size(); i++) {
+
+    for (index_t i = 0; i < new_ids.size(); i++) {
       loc_to_old[i] = indicator.indicesOf(new_ids[i]);
       sizes[i] = loc_to_old[i].size();
       loc_idx[i] = i;
     }
 
-    std::sort(loc_idx.begin(), loc_idx.end(), [&loc_idx](index_t a, index_t b) {
-      return loc_idx[a] > loc_idx[b];
+    std::sort(loc_idx.begin(), loc_idx.end(), [&sizes](index_t a, index_t b) {
+      return sizes[a] > sizes[b];
     });
-
-    std::vector<index_t> ids_to_agglomerate(new_ids.size() - 1);
-    for (index_t i; i < new_ids.size() - 1; i++) {
-      ids_to_agglomerate[id] = new_ids[loc_idx[i + 1]];
+    index_t n_ids_to_agg = new_ids.size() > 0 ? new_ids.size() - 1 : 0;
+    std::vector<index_t> ids_to_agglomerate(n_ids_to_agg);
+    for (index_t i = 0; i < n_ids_to_agg; i++) {
+      ids_to_agglomerate[i] = new_ids[loc_idx[i + 1]];
+    }
+    // We need to fix the label of the one that survived
+    auto id_biggest = new_ids[loc_idx[0]];
+    auto id_big_subset = indicator.indicesOf(id_biggest);
+    for (auto elem : id_big_subset) {
+      indicator[elem] = id;
     }
 
     for (auto id_to_merge : ids_to_agglomerate) {

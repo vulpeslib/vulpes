@@ -116,7 +116,7 @@ ParmetisAgglomeration<MeshType>::directKWay(
     }
   }
 
-  return labels_t;
+  return indicator.getValues();
 }
 
 template <typename MeshType>

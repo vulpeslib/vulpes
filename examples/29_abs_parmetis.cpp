@@ -41,7 +41,7 @@ int main(int argc, char* argv[]) {
   exp_p.save("ParmetisDirect.vtu");
 
   auto parmetis_bisect =
-      parmetis_agg.agglomerate(mesh_p, MethodType::BisectNRef, 2);
+      parmetis_agg.agglomerate(mesh_p, MethodType::BisectNRef, 1);
 
   MeshExporter<Mesh2D<double, int32_t>> exp_b(parmetis_bisect);
   exp_b.save("ParmetisBisect.vtu");
