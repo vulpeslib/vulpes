@@ -115,9 +115,12 @@ void SparseMatrix::compress() {
 }
 
 void SparseMatrix::print() const {
-  PetscCallAbortWorld(PetscViewerPushFormat(
-      PETSC_VIEWER_STDOUT_WORLD, PETSC_VIEWER_ASCII_MATLAB));
-  PetscCallAbortWorld(MatView(m_petsc_matrix, PETSC_VIEWER_STDOUT_WORLD));
+  PetscViewer viewer;
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERASCII));
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_COMMON));
+  PetscCallAbortWorld(MatView(m_petsc_matrix, viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
 void SparseMatrix::save(
