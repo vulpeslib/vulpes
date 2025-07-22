@@ -86,11 +86,13 @@ datastructure::CrsMap<index_t, index_t> buildSubDual(
 
 template <typename index_t>
 void removeEmptySets(std::vector<index_t>& labels) {
-  std::map<index_t, index_t> old_to_new;
+  auto npos = static_cast<index_t>(-1);
+
+  std::vector<index_t> old_to_new(labels.size(), npos);
   index_t new_id = 0;
 
   for (index_t i = 0; i < labels.size(); i++) {
-    if (old_to_new.find(labels[i]) == old_to_new.end()) {
+    if (old_to_new[labels[i]] == npos) {
       old_to_new[labels[i]] = new_id++;
     }
     labels[i] = old_to_new[labels[i]];
