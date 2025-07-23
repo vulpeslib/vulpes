@@ -3,26 +3,9 @@
 namespace vulpes {
 namespace geometry {
 
-namespace internal {
-template <typename VecType>
-void checkEmptySets(const VecType& labels, size_t k) {
-  bool empty_exists = false;
-  for (size_t i = 0; i < k; i++) {
-    bool visited = false;
-    for (size_t j = 0; j < labels.size(); j++) {
-      if (labels[j] == i) {
-        visited = true;
-      }
-    }
-    if (!visited) {
-      empty_exists = true;
-    }
-  }
-  if (empty_exists) {
-    std::cerr << "WARNING: There are some empty labels" << std::endl;
-  }
-}
-}  // namespace internal
+
+
+
 
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
@@ -112,7 +95,7 @@ KMeansAgglomeration<MeshType>::directKWay(
   }
 
   if (m_compute_connected) {
-    IndexTrackerType indicator = IndexTrackerType(labels);
+    IndexTrackerType indicator(labels);
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {

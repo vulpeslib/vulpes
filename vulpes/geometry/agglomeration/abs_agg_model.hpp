@@ -45,6 +45,25 @@ std::vector<index_t> extractIndexes(
   return result;
 }
 
+template <typename VecType>
+void checkEmptySets(const VecType& labels, size_t k) {
+  bool empty_exists = false;
+  for (size_t i = 0; i < k; i++) {
+    bool visited = false;
+    for (size_t j = 0; j < labels.size(); j++) {
+      if (labels[j] == i) {
+        visited = true;
+      }
+    }
+    if (!visited) {
+      empty_exists = true;
+    }
+  }
+  if (empty_exists) {
+    std::cerr << "WARNING: There are some empty labels" << std::endl;
+  }
+}
+
 template <typename index_t>
 datastructure::CrsMap<index_t, index_t> buildSubDual(
     const datastructure::CrsMap<index_t, index_t>& dual_map,

@@ -92,31 +92,20 @@ ParmetisAgglomeration<MeshType>::directKWay(
       &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
       part.data(), &comm);
 
-  std::vector<ClassIndexType> labels_t(part.begin(), part.end());
-  IndexTrackerType indicator(labels_t);
-
   if (m_compute_connected) {
+    IndexTrackerType indicator(IndVec(part.begin(), part.end()));
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
       cls = indicator.indicesOf(new_cid);
       this->connectedComponents(cls, indicator, max_id);
     }
+    internal::checkEmptySets(indicator.getValues(), k);
+    return indicator.getValues();
+  } else {
+    internal::checkEmptySets(part, k);
+    return IndVec(part.begin(), part.end());
   }
-
-  for (size_t i = 0; i < k; i++) {
-    bool visited = false;
-    for (size_t j = 0; j < labels_t.size(); j++) {
-      if (labels_t[j] == i) {
-        visited = true;
-      }
-    }
-    if (!visited) {
-      std::cerr << "Parmetis empty set" << std::endl;
-    }
-  }
-
-  return indicator.getValues();
 }
 
 template <typename MeshType>
@@ -140,20 +129,16 @@ MeshType ParmetisAgglomeration<MeshType>::agglomerate(
   //------------------------
   if (method_type == DirectKWay) {
     m_compute_connected = true;
+  } else {
+    m_compute_connected = false;
   }
+
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   //-------------------
   // Method call
   //------------------------
   auto labels = this->invokeMethod(mesh, method_type, params, subset);
-
-  MeshExporter<MeshType> exporter(mesh);
-  typename MeshExporter<MeshType>::MeshDataAttachement data;
-  data.cell_data["label"] =
-      std::vector<typename MeshType::float_t>(labels.begin(), labels.end());
-  exporter.setData(data);
-  exporter.save("LabelledParmetis.vtu");
 
   //-------------------
   // Result elaboration
