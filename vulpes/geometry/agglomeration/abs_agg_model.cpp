@@ -298,7 +298,6 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   //----------
   // New labels computation
   //------------------
-
   while (!subsets.empty()) {
     new_sets.clear();
     for (auto& part : subsets) {
@@ -436,12 +435,6 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     for (index_t i = 0; i < n_ids_to_agg; i++) {
       ids_to_agglomerate[i] = new_ids[loc_idx[i + 1]];
     }
-    // We need to fix the label of the one that survived
-    auto id_biggest = new_ids[loc_idx[0]];
-    auto id_big_subset = indicator.indicesOf(id_biggest);
-    for (auto elem : id_big_subset) {
-      indicator[elem] = id;
-    }
 
     for (auto id_to_merge : ids_to_agglomerate) {
       auto old_ids_to_merge = indicator.indicesOf(id_to_merge);
@@ -451,6 +444,13 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
       for (auto old_id : old_ids_to_merge) {
         indicator[old_id] = target_id;
       }
+    }
+    
+    // We need to fix the label of the one that survived
+    auto id_biggest = new_ids[loc_idx[0]];
+    auto id_big_subset = indicator.indicesOf(id_biggest);
+    for (auto elem : id_big_subset) {
+      indicator[elem] = id;
     }
   }
 }

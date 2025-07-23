@@ -11,13 +11,13 @@
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesh_metrics.hpp>
 
-int main() {
+int main(int argc, char* argv[]) {
   //-----------------
   // Options
   //-------------
   using namespace vulpes::geometry;
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
-
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
   // This is the values chosen in the paper
   double mult_fact = 0.2;
   int32_t n_direct_k_way = 50;
