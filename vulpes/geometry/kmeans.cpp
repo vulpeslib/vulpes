@@ -25,26 +25,24 @@
 namespace vulpes {
 namespace geometry {
 
-//----------------------------------------------------------------------------
-// NOTE: TODO: I think something in this function is wrong.
-//       You use it by passing `m_half_cc_distances`, which is a square matrix
-//       with fully dynamic size (# clusters, # clustes), instead the argument
-//       here has a static number of rows equal to Dim
-
 template <typename T, size_t Dim>
 Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPick(
     const Eigen::Matrix<T, Dim, Eigen::Dynamic>& X,
     size_t K,
-    //------------------------------------
-    // NOTE: the seed should be an integer
     int32_t seed = 0) {
   Eigen::Matrix<T, Dim, Eigen::Dynamic> initialized_centers(Dim, K);
 
   std::mt19937 gen(seed);
   std::uniform_int_distribution<size_t> dist(0, X.cols() - 1);
+  std::set<size_t> sampled_indices;
 
   for (size_t j = 0; j < K; j++) {
-    initialized_centers.col(j) = X.col(dist(gen));
+    auto idx = dist(gen);
+    while (sampled_indices.find(idx) != sampled_indices.end()) {
+      idx = dist(gen);
+    }
+    sampled_indices.insert(idx);
+    initialized_centers.col(j) = X.col(idx);
   }
 
   return initialized_centers;
@@ -59,9 +57,15 @@ Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPickMap(
 
   std::mt19937 gen(seed);
   std::uniform_int_distribution<size_t> dist(0, X.cols() - 1);
+  std::set<size_t> sampled_indices;
 
   for (size_t j = 0; j < K; j++) {
-    initialized_centers.col(j) = X.col(dist(gen));
+    auto idx = dist(gen);
+    while (sampled_indices.find(idx) != sampled_indices.end()) {
+      idx = dist(gen);
+    }
+    sampled_indices.insert(idx);
+    initialized_centers.col(j) = X.col(idx);
   }
 
   return initialized_centers;
@@ -104,16 +108,6 @@ void KMeansNaive<T, Dim>::fit() {
       if (cluster_size[j] > 0) {
         new_centers.col(j) /= cluster_size[j];
       } else {
-        // We can also pick a random point
-        /*
-        Leaving the seed of this function as 0 leads to the same point being
-        picked multiple times This in turn can make some of the new labels empty
-
-        TODO: should KMeans return k non empty clusters? I need to either modify
-        this code to garanty such condition or modify the KMeansAgglomeration to
-        clean the label vector of unused indexes
-        */
-
         new_centers.col(j) = centersRandomPointPickMap(
             m_data_points, 1, this->m_seed + j * this->m_n_iter);
       }

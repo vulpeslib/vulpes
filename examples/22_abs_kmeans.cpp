@@ -19,10 +19,10 @@ int main(int argc, char* argv[]) {
   // Options
   //-------------
 
-  vulpes::mpi::MpiHandle::init(&argc, &argv);
+  // vulpes::mpi::MpiHandle::init(&argc, &argv);
 
-  constexpr int32_t n_initial_cells = 64;
-  constexpr int32_t n_target_agg_cell = 16;
+  constexpr int32_t n_initial_cells = 1024;
+  constexpr int32_t n_target_agg_cell = 256;
 
   using namespace vulpes::geometry;
 
@@ -48,7 +48,7 @@ int main(int argc, char* argv[]) {
   //----------------------
   // Mult fact
   //----------------
-  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Parallel);
+  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
 
   Profiler::start("KMeans mult fact");
   auto k_mesh = kmeans.agglomerate(
@@ -63,7 +63,7 @@ int main(int argc, char* argv[]) {
   // Direct K ways
   //----------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_direct(
-      KMeansAlgType::Parallel);
+      KMeansAlgType::Base);
 
   Profiler::start("KMeans kways");
   auto k_mesh_direct = kmeans_direct.agglomerate(
@@ -77,7 +77,7 @@ int main(int argc, char* argv[]) {
   // Bisect
   //----------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_bisect(
-      KMeansAlgType::Parallel);
+      KMeansAlgType::Base);
 
   Profiler::start("KMeans bisect nref");
   auto k_mesh_bisect = kmeans_bisect.agglomerate(

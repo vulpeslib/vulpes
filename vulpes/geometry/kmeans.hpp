@@ -113,6 +113,7 @@ class KMeansNaive : public KMeansBase<T, Dim> {
       T tol = 10e-5,
       std::size_t seed = 0)
       : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
+    assert(x.cols() >= k);
     this->m_n_samples = x.cols();
     this->m_centroids.resize(Dim, k);
     this->m_labels.resize(this->m_n_samples);
@@ -176,8 +177,6 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   std::vector<int32_t> m_label_displacement;
   std::vector<int32_t> m_label_send_count;
 };
-
-
 
 // extern template class KMeansNaive<float, 1>;
 extern template class KMeansNaive<float, 2>;
