@@ -3,6 +3,27 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+template <typename VecType>
+void checkEmptySets(const VecType& labels, size_t k) {
+  bool empty_exists = false;
+  for (size_t i = 0; i < k; i++) {
+    bool visited = false;
+    for (size_t j = 0; j < labels.size(); j++) {
+      if (labels[j] == i) {
+        visited = true;
+      }
+    }
+    if (!visited) {
+      empty_exists = true;
+    }
+  }
+  if (empty_exists) {
+    std::cerr << "WARNING: There are some empty labels" << std::endl;
+  }
+}
+}  // namespace internal
+
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh,
@@ -75,7 +96,6 @@ KMeansAgglomeration<MeshType>::directKWay(
   }
 
   std::vector<size_t> labels;
-
   if (m_alg_t == KMeansAlgType::Parallel) {
     ParallelKMeansElkan<ClassFloatType, dim> kmeans(
         *mat_ptr, k, m_max_iter, m_tol, m_seed);
@@ -90,32 +110,21 @@ KMeansAgglomeration<MeshType>::directKWay(
     kmeans_naive.fit();
     labels = kmeans_naive.getLabels();
   }
-  // Conversion!!
-  IndVec labels_t(labels.begin(), labels.end());
-  IndexTrackerType indicator(labels_t);
 
   if (m_compute_connected) {
+    IndexTrackerType indicator = IndexTrackerType(labels);
     ClassIndexType max_id = k - 1;
     IndVec cls;
     for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
       cls = indicator.indicesOf(new_cid);
       this->connectedComponents(cls, indicator, max_id);
     }
+    internal::checkEmptySets(indicator.getValues(), k);
+    return indicator.getValues();
+  } else {
+    internal::checkEmptySets(labels, k);
+    return IndVec(labels.begin(), labels.end());
   }
-
-  for (size_t i = 0; i < k; i++) {
-    bool visited = false;
-    for (size_t j = 0; j < labels_t.size(); j++) {
-      if (labels_t[j] == i) {
-        visited = true;
-      }
-    }
-    if (!visited) {
-      std::cerr << "KMeans empty set" << std::endl;
-    }
-  }
-
-  return labels_t;
 }
 
 template class KMeansAgglomeration<Mesh2D<double, int32_t>>;
