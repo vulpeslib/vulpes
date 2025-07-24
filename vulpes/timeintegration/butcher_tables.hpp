@@ -60,12 +60,33 @@ constexpr std::array<T, N + 1> padStartArray(const std::array<T, N>& input) {
 }
 
 template <typename T, std::size_t N>
+constexpr std::array<T, N + 1> padEndArray(const std::array<T, N>& input) {
+  std::array<T, N + 1> result{};
+  for (std::size_t i = 0; i < N; ++i) {
+    result[i] = input[i];
+  }
+  return result;
+}
+
+template <typename T, std::size_t N>
 constexpr std::array<std::array<T, N + 1>, N + 1> padTopLeftMat(
     const std::array<std::array<T, N>, N>& input) {
   std::array<std::array<T, N + 1>, N + 1> result{};
   for (std::size_t i = 0; i < N; ++i) {
     for (std::size_t j = 0; j < N; ++j) {
       result[i + 1][j + 1] = input[i][j];
+    }
+  }
+  return result;
+}
+
+template <typename T, std::size_t N>
+constexpr std::array<std::array<T, N + 1>, N + 1> padTopRightMat(
+    const std::array<std::array<T, N>, N>& input) {
+  std::array<std::array<T, N + 1>, N + 1> result{};
+  for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t j = 0; j < N; ++j) {
+      result[i + 1][j] = input[i][j];
     }
   }
   return result;
@@ -253,6 +274,60 @@ struct CeschinoKunzmann4IMEX : ImplicitButcherIMEX<CeschinoKunzmann4> {};
 struct Miller3IMEX : ImplicitButcherIMEX<Miller3> {};
 struct LstableDIRKIMEX : ImplicitButcherIMEX<LstableDIRK> {};
 struct TRBDF2IMEX : ImplicitButcherIMEX<TRBDF2> {};
+
+struct ForwardBackwardEulerIMEX : ButcherTableIMEX<2> {
+  static inline constexpr std::size_t n_stages = 2;
+  using ArrayType = ButcherTable<n_stages>::ArrayType;
+  using MatrixType = ButcherTable<n_stages>::MatrixType;
+  static inline constexpr bool has_implicit_part = true;
+  static inline constexpr bool has_explicit_part = true;
+  static inline constexpr MatrixType A_ex =
+      internal::padTopRightMat(ForwardEuler::A);
+  static inline constexpr ArrayType b_ex =
+      internal::padEndArray(ForwardEuler::b);
+  static inline constexpr MatrixType A_im =
+      internal::padTopLeftMat(BackwardEuler::A);
+  static inline constexpr ArrayType b_im =
+      internal::padStartArray(BackwardEuler::b);
+  static inline constexpr ArrayType c =
+      internal::padStartArray(ForwardEuler::c);
+};
+
+struct ImplicitExplicitMidpointIMEX : ButcherTableIMEX<2> {
+  static inline constexpr std::size_t n_stages = 2;
+  using ArrayType = ButcherTable<n_stages>::ArrayType;
+  using MatrixType = ButcherTable<n_stages>::MatrixType;
+  static inline constexpr bool has_implicit_part = true;
+  static inline constexpr bool has_explicit_part = true;
+  static inline constexpr MatrixType A_ex = {{{0, 0}, {0.5, 0.}}};
+  static inline constexpr ArrayType b_ex = {0, 1.};
+  static inline constexpr MatrixType A_im = {{{0, 0}, {0., 0.5}}};
+  static inline constexpr ArrayType b_im = {0, 1.};
+  static inline constexpr ArrayType c = {0.0, 0.5};
+};
+
+struct AscherRuuthSpiteriLstable4IMEX : ButcherTableIMEX<5> {
+  static inline constexpr std::size_t n_stages = 5;
+  using ArrayType = ButcherTable<n_stages>::ArrayType;
+  using MatrixType = ButcherTable<n_stages>::MatrixType;
+  static inline constexpr bool has_implicit_part = true;
+  static inline constexpr bool has_explicit_part = true;
+  static inline constexpr MatrixType A_ex = {
+      {{0, 0, 0, 0, 0},
+       {0.5, 0, 0, 0, 0},
+       {11. / 18, 1. / 18., 0, 0, 0},
+       {5. / 6., -5. / 6., 0.5, 0, 0},
+       {0.25, 7. / 4., 3. / 4., -7. / 4., 0}}};
+  static inline constexpr ArrayType b_ex = {
+      0.25, 7. / 4., 3. / 4., -7. / 4., 0};
+  static inline constexpr MatrixType A_im = internal::padTopLeftMat(
+      ButcherTable<n_stages-1>::MatrixType{{{0.5, 0, 0, 0},
+        {1. / 6., 0.5, 0, 0},
+        {-0.5, 0.5, 0.5, 0},
+        {1.5, -1.5, 0.5, 0.5}}});
+  static inline constexpr ArrayType b_im = {0.0, 1.5, -1.5, 0.5, 0.5};
+  static inline constexpr ArrayType c = {0, 0.5, 2. / 3., 0.5, 1.};
+};
 
 }  // namespace timeintegration
 }  // namespace vulpes
