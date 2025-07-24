@@ -39,18 +39,19 @@
 namespace vulpes {
 namespace geometry {
 
-//------------------------------------------------------------------------------
-// NOTE: TODO: if the template class has template arguments that are easily
-//       known (like this case, Dim = 1, 2, 3, T = double, float). Prefer to
-//       separate the code in hpp/cpp see for e.g. the cell.hpp or mesh_*d.hpp
-//       classes. In these cases you use explicit instantiation at the end of
-//       the cpp file and indicate its presence with the `extern` keywork at the
-//       end of the hpp file.
-
-// NOTE: for convention Dim we use size_t
-// NOTE: functions have camelCase (first letter in lower)
-//-------------------------------------------------------------------------------------
-// NOTE: TODO: try to always use integers with fixed bit sizes e.g., int32_t
+/**
+ * @brief Base class template for KMeans clustering algorithms.
+ *
+ * This class defines the shared interface and common attributes for all
+ * KMeans-based clustering algorithms, such as @c ParallelKMeansElkan and @c
+ * KMeansNaive. It provides type definitions, constructors, and accessors for
+ * cluster labels, centroids, and algorithm parameters. Derived classes should
+ * implement the clustering logic by overriding the pure virtual @c fit()
+ * method.
+ *
+ * @tparam T   Floating point type for the input data (e.g., float, double).
+ * @tparam Dim Dimensionality of the input data
+ */
 
 template <typename T, size_t Dim>
 class KMeansBase {
@@ -71,19 +72,22 @@ class KMeansBase {
 
   KMeansBase() {};
 
+  /**
+   * @brief Runs the KMeans clustering algorithm on the input data.
+   *
+   * This method must be implemented by derived classes. It performs clustering
+   * and updates the centroids and labels accordingly.
+   */
+
   virtual void fit() = 0;
 
   int getIterNum() const { return m_n_iter; };
   T getInertia() const { return m_inertias; };
-  //-------------------------------------------------------
-  // NOTE: return const reference to avoid copy
   const LabelType& getLabels() const { return m_labels; };
   const CentersType& getCentroids() const { return m_centroids; };
 
  protected:
   bool m_fitted;
-  //-------------------------------------------------
-  // NOTE: use names that are more explicative than `m_x`
   size_t m_n_clusters;
   size_t m_max_iter;
   T m_tol;
@@ -95,13 +99,23 @@ class KMeansBase {
   LabelType m_labels;
 };
 
+/**
+ * @brief Implementation of the Lloyd algorithm (also known as the naive KMeans)
+ * for clustering.
+ *
+ * This class provides a straightforward implementation of the classic Lloyd's
+ * algorithm to solve the KMeans clustering problem. It iteratively assigns each
+ * data point to the nearest centroid and updates centroids as the mean of their
+ * assigned points, converging to a local minimum of the KMeans objective. The
+ * class inherits from @c KMeansBase and uses its interface and types.
+ *
+ * @tparam T   Floating point type for the input data (e.g., float, double).
+ * @tparam Dim Dimensionality of the input data
+ */
+
 template <typename T, size_t Dim>
 class KMeansNaive : public KMeansBase<T, Dim> {
  public:
-  //-------------------------------------------------------
-  // NOTE: define types using the base class
-  //       in this way you can only change them in the base class
-  //       and they propagate
   using LabelType = KMeansBase<T, Dim>::LabelType;
   using DataType = KMeansBase<T, Dim>::DataType;
   using CentersType = KMeansBase<T, Dim>::CentersType;
@@ -124,6 +138,29 @@ class KMeansNaive : public KMeansBase<T, Dim> {
  private:
   DataType m_data_points;
 };
+
+/**
+ * @brief Parallel implementation of the Elkan-accelerated KMeans algorithm.
+ *
+ * This class template implements the Elkan optimization for Lloyd's KMeans
+ * algorithm in a parallel (MPI-based) fashion. The Elkan algorithm accelerates
+ * KMeans by using the triangle inequality to avoid unnecessary distance
+ * computations, significantly improving performance for large datasets and high
+ * cluster counts.
+ *
+ * Parallelization is achieved using MPI: the dataset is distributed across
+ * processes, and each process works on a local subset of the data.
+ * Communication and synchronization of centroids and labels are handled
+ * internally. Before constructing an instance of this class, the user must call
+ * @c mpi::init() to initialize the MPI environment.
+ *
+ * The class inherits from @c KMeansBase and provides the same interface,
+ * including the @c fit() method for clustering. Additional methods and members
+ * are provided for managing bounds, centroid distances, and distributed data.
+ *
+ * @tparam T   Floating point type for the input data (e.g., float, double).
+ * @tparam Dim Dimensionality of the input data
+ */
 
 template <typename T, size_t Dim>
 class ParallelKMeansElkan : public KMeansBase<T, Dim> {
@@ -155,10 +192,6 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   void iterate_chunck();
 
  private:
-  //----------------------------------------------------------
-  // NOTE: TODO: we already have `m_centroids` in the base class
-  //       are these really needed?
-
   LocalDataType m_local_data_points;
 
   CentersType m_new_centroids;
