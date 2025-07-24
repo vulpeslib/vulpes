@@ -70,7 +70,7 @@ class TimeIntegratorDIRKIMEX {
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
         m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
-        m_stage_operator(mass_matrix, MAT_DO_NOT_COPY_VALUES) {
+        m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     static_assert(ButcherTableType::has_explicit_part);
     initialize();
   }
@@ -99,7 +99,7 @@ class TimeIntegratorDIRKIMEX {
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
         m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
-        m_stage_operator(mass_matrix, MAT_DO_NOT_COPY_VALUES) {
+        m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     initialize();
   }
 
@@ -134,9 +134,24 @@ class TimeIntegratorDIRKIMEX {
           // stage_operator = (M + h a_ii L)
           m_stage_operator.copy(m_mass_matrix, SUBSET_NONZERO_PATTERN);
           m_stage_operator.addScaledMatrix(
-              m_linear_op, m_step_size * A_im[i][i], DIFFERENT_NONZERO_PATTERN);
+              m_linear_op, m_step_size * A_im[i][i], SUBSET_NONZERO_PATTERN);
           // Solve: (M + h a_ii L) U* = h a_ii F + M U_i
-          // TODO: understand this mindboggling funcking trickery
+          // TODO: this is actually a PETSc bug
+          // diff --git a/src/mat/impls/aij/seq/inode.c
+          // b/src/mat/impls/aij/seq/inode.c index 34eb9f1b7f7..0081e76c64b
+          // 100644
+          // --- a/src/mat/impls/aij/seq/inode.c
+          // +++ b/src/mat/impls/aij/seq/inode.c
+          // @@ -1385,7 +1385,7 @@ PetscErrorCode
+          // MatLUFactorNumeric_SeqAIJ_Inode(Mat B, Mat A, const MatFactorInfo
+          //          nz    = ai[r[i] + 1] - ai[r[i]];
+          //          ajtmp = aj + ai[r[i]];
+          //          v1    = aa + ai[r[i]];
+          // -        v2    = aa + ai[r[i] + 1];
+          // +        v2    = aa + ai[r[i + 1]];
+          //          for (j = 0; j < nz; j++) {
+          //            col        = ics[ajtmp[j]];
+          //            rtmp1[col] = v1[j];
           la::SparseMatrix stage_op(m_stage_operator, MAT_COPY_VALUES);
           m_solver.setOperators(stage_op);
           m_solver.solve(m_tmp, m_stage_sol);
@@ -151,10 +166,12 @@ class TimeIntegratorDIRKIMEX {
         m_stage_rhs_ex.zero();
       }
       if constexpr (ButcherTableType::has_implicit_part) {
-        // rhs = L U_i
+        // rhs [implicit] = L U_i
         m_linear_op.vmult(m_stage_sol, m_stage_rhs_im);
-        // rhs = F - L U_i
+        // rhs [implicit] = F - L U_i
         m_stage_rhs_im.addScaled(-1.0, m_force_eval);
+        // rhs [explicit] = -N(U_i)
+        m_stage_rhs_ex.scale(-1.0);
       } else {
         // rhs = N(U_i) + L U_i
         m_linear_op.vmultAdd(m_stage_sol, m_stage_rhs_ex, m_stage_rhs_ex);
@@ -209,9 +226,9 @@ class TimeIntegratorDIRKIMEX {
 
     if (ButcherTableType::has_implicit_part) {
       // prepare the non-zero sparsity pattern
-      // m_stage_operator.addScaledMatrix(
-      //     m_linear_op, std::numeric_limits<double>::infinity(),
-      //     DIFFERENT_NONZERO_PATTERN);
+      m_stage_operator.addScaledMatrix(
+          m_linear_op, std::numeric_limits<double>::infinity(),
+          DIFFERENT_NONZERO_PATTERN);
     }
   }
 
