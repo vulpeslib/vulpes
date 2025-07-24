@@ -81,7 +81,7 @@ endif()
 message("-- Found ParMETIS: ${ParMETIS_INCLUDE_DIRS}:${ParMETIS_LIBRARIES}.")
 
 # Find PETSc
-find_package(PETSc)
+find_package(PETSc REQUIRED)
 if(NOT ${PETSC_FOUND})
   message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
 endif()
@@ -151,13 +151,13 @@ if(POLICY CMP0167)
 endif()
 find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost ${CMAKE_PREFIX_PATH}
              COMPONENTS serialization)
-message(STATUS "Boost include dirs: ${Boost_INCLUDE_DIRS}")
-message(STATUS "Boost libraries directory: ${Boost_LIBRARIES}")
+message(STATUS "Boost Include Dirs: ${Boost_INCLUDE_DIRS}")
+message(STATUS "Boost Libraries: ${Boost_LIBRARIES}")
 
 # Find torch
 download_and_find_libtorch()
-message(STATUS "Torch include dirs: ${TORCH_INCLUDE_DIRS}")
-message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
+message(STATUS "Torch Include Dirs: ${TORCH_INCLUDE_DIRS}")
+message(STATUS "Torch Libraries: ${TORCH_LIBRARIES}")
 
 # Find nlohmann json
 set(NLOHMANN_JSON_INCLUDE_DIRS

@@ -16,6 +16,33 @@ export PETSC_DIR=/u/archive/numer/caldana/petsc-3.23.4
 export PETSC_ARCH=arch-linux-c-debug
 ```
 
+#### Install a Debug version of Petsc
+
+```
+./configure \
+  --with-debugging=1 \
+  --with-mpi=1 --with-cc=gcc --with-cxx=g++ --with-fc=0 \
+  --COPTFLAGS="-O0 -g" --CXXOPTFLAGS="-O0 -g" --FOPTFLAGS="-O0 -g" \
+  --with-mpi-dir=/usr/lib/x86_64-linux-gnu/openmpi \
+  COPTFLAGS="-O0 -g" CXXOPTFLAGS="-O0 -g"  FOPTFLAGS="-O0 -g"
+make PETSC_DIR=/workspaces/petsc-3.23.4 PETSC_ARCH=arch-linux-c-debug all
+```
+
+**NOTE:** NOT NEED INSTALL IF NO PREFIX
+
+See, also for other useful stuff:
+https://precice.discourse.group/t/cmake-isnt-picking-up-on-the-correct-petsc-version/1921/4
+
+CMake uses pkg config to find PETSc, we must update it and check it sees it.
+```
+export PETSC_DIR=/workspaces/petsc-3.23.4 
+export PETSC_ARCH=arch-linux-c-debug
+export PKG_CONFIG_PATH=$PETSC_DIR/$PETSC_ARCH/lib/pkgconfig:$PKG_CONFIG_PATH
+pkg-config --modversion PETSc
+PKG_CONFIG_SYSTEM_INCLUDE_PATH=1 pkg-config --cflags PETSc
+PKG_CONFIG_SYSTEM_LIBRARY_PATH=1 pkg-config --libs PETSc
+```
+
 ### vtk
 
 ```
