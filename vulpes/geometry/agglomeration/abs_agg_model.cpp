@@ -406,6 +406,7 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
   //--------------------------------------
 
   std::array<index_t, 2> ids = {id0, new_id};
+
   for (auto id : ids) {
     auto id_subset = indicator.indicesOf(id);
     auto max_id = new_id;
@@ -445,12 +446,14 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
         indicator[old_id] = target_id;
       }
     }
-    
+
     // We need to fix the label of the one that survived
     auto id_biggest = new_ids[loc_idx[0]];
-    auto id_big_subset = indicator.indicesOf(id_biggest);
-    for (auto elem : id_big_subset) {
-      indicator[elem] = id;
+    if (id_biggest != id) {
+      auto id_big_subset = indicator.indicesOf(id_biggest);
+      for (auto elem : id_big_subset) {
+        indicator[elem] = id;
+      }
     }
   }
 }
