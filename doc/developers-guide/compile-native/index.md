@@ -95,6 +95,26 @@ make install
 
 ## Using Spack
 
+To list available compilers in Spack, you can use the following command in your terminal:
+```
+spack compilers
+```
+
+To check what’s installed:
+```
+spack find
+```
+
+To list packages explicitly loaded via Spack (in the current session):
+
+```
+spack find --loaded
+```
+
+### Our usecase
+
+Load the modules we need
+
 ```
 source /opt/mox/spack/share/spack/setup-env.sh 
 spack load gcc@12.1.0
