@@ -101,13 +101,13 @@ class Vector {
       InsertMode mode = ADD_VALUES);
 
   void insertValues(
-      Eigen::Map<const Eigen::MatrixXd> loc_vec,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
   void insertValuesBlocked(
-      Eigen::Map<const Eigen::MatrixXd> loc_vec,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
   void setValue(
@@ -119,6 +119,7 @@ class Vector {
   PetscInt getBlockSize() const;
 
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
+
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }

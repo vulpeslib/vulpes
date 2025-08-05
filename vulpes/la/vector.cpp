@@ -96,8 +96,8 @@ void Vector::insertValuesBlocked(
 }
 
 void Vector::insertValues(
-    Eigen::Map<const Eigen::MatrixXd> loc_vec,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
   assert(loc_vec.size() == idxs.size());
@@ -105,8 +105,8 @@ void Vector::insertValues(
 }
 
 void Vector::insertValuesBlocked(
-    Eigen::Map<const Eigen::MatrixXd> loc_vec,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
   assert(loc_vec.size() / getBlockSize() == idxs.size());
@@ -183,7 +183,7 @@ PetscScalar Vector::norm(NormType norm_type) const {
 }
 
 void Vector::add(PetscScalar alpha, const Vector& x) {
-  if(alpha == 0.0) {
+  if (alpha == 0.0) {
     return;
   }
   PetscCallAbortWorld(VecAXPY(m_petsc_vector, alpha, x.getPetscVector()));

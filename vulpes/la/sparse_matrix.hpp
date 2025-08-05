@@ -114,7 +114,9 @@ class SparseMatrix {
 
   PetscInt getBlockSize() const;
 
-  void copy(const la::SparseMatrix &src, MatStructure str = DIFFERENT_NONZERO_PATTERN);
+  void copy(
+      const la::SparseMatrix& src,
+      MatStructure str = DIFFERENT_NONZERO_PATTERN);
 
   void insertValue(
       PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
@@ -128,15 +130,16 @@ class SparseMatrix {
       InsertMode mode = ADD_VALUES);
 
   void insertValues(
-      Eigen::Map<const Eigen::MatrixXd> loc_mat,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+          idxs_row_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   void insertValues(
-      Eigen::Map<const Eigen::MatrixXd> loc_mat,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
@@ -149,15 +152,16 @@ class SparseMatrix {
       InsertMode mode = ADD_VALUES);
 
   void insertValuesBlocked(
-      Eigen::Map<const Eigen::MatrixXd> loc_mat,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+          idxs_row_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   void insertValuesBlocked(
-      Eigen::Map<const Eigen::MatrixXd> loc_mat,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
-      datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 

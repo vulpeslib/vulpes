@@ -178,8 +178,9 @@ void SparseMatrix::insertValue(
 }
 
 void SparseMatrix::insertValues(
-    Eigen::Map<const Eigen::MatrixXd> loc_mat,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+        idxs_row_col,
     DataLayout orientation,
     InsertMode mode) {
   assert(loc_mat.rows() == idxs_row_col.size());
@@ -190,9 +191,9 @@ void SparseMatrix::insertValues(
 }
 
 void SparseMatrix::insertValues(
-    Eigen::Map<const Eigen::MatrixXd> loc_mat,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,
     InsertMode mode) {
   assert(loc_mat.rows() == idxs_row.size());
@@ -204,8 +205,9 @@ void SparseMatrix::insertValues(
 }
 
 void SparseMatrix::insertValuesBlocked(
-    Eigen::Map<const Eigen::MatrixXd> loc_mat,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row_col,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+        idxs_row_col,
     DataLayout orientation,
     InsertMode mode) {
   assert(loc_mat.rows() / getBlockSize() == idxs_row_col.size());
@@ -216,9 +218,9 @@ void SparseMatrix::insertValuesBlocked(
 }
 
 void SparseMatrix::insertValuesBlocked(
-    Eigen::Map<const Eigen::MatrixXd> loc_mat,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_row,
-    datastructure::CrsMap<PetscInt, PetscInt>::RowView<false> idxs_col,
+    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,
     InsertMode mode) {
   assert(loc_mat.rows() / getBlockSize() == idxs_row.size());
