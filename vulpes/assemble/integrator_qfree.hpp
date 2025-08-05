@@ -512,22 +512,24 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
           const auto& table = m_poly_table_flat_ijs_table[expr_id];
 
-          using CoefType =
-              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
+          using CoefType = decltype(expr->evaluatePolyCoef(
+              *(this->m_mapping), this->m_fe_values, 0, 0));
           constexpr auto K = CoefType::ColsAtCompileTime;
           static_assert(K > 0);
           using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
           Eigen::TensorFixedSize<double, TensorSizes> coefs;
 
+          Profiler::start("evaluatePolyCoef+cacheVolume");
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              const auto coef = expr->evaluatePolyCoef(
+                  *(this->m_mapping), this->m_fe_values, bi, bj);
               for (Eigen::Index k = 0; k < K; ++k) {
                 coefs(k, bi, bj) = coef[k];
               }
             }
           }
+          Profiler::stop("evaluatePolyCoef+cacheVolume");
 
           for (index_t pid = 0; pid < table.size(); ++pid) {
             const auto integral = jac_det * buffer[pid];
@@ -626,22 +628,24 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             return;
           }
 
-          using CoefType =
-              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
+          using CoefType = decltype(expr->evaluatePolyCoef(
+              *(this->m_mapping), this->m_fe_values, 0, 0));
           constexpr auto K = CoefType::ColsAtCompileTime;
           static_assert(K > 0);
           using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
           Eigen::TensorFixedSize<double, TensorSizes> coefs;
 
+          Profiler::start("evaluatePolyCoef+cacheFace");
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              const auto coef = expr->evaluatePolyCoef(
+                  *(this->m_mapping), this->m_fe_values, bi, bj);
               for (Eigen::Index k = 0; k < K; ++k) {
                 coefs(k, bi, bj) = coef[k];
               }
             }
           }
+          Profiler::stop("evaluatePolyCoef+cacheFace");
 
           using TableType = std::decay_t<std::conditional_t<
               expr_poly_dim == dim,

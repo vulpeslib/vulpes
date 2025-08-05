@@ -232,13 +232,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   IAn.compress();
   SAn.compress();
 
-  const std::string nc = std::to_string(mesh.numCells());
-  const std::string ps = std::to_string(order);
-  const std::string tmp = nc + "_p" + ps;
-  A.save("assemble_A_tet_" + tmp + ".m", "A_cpp");
-  Mprj.save("assemble_M_tet_" + tmp + ".m", "M_cpp");
-  rhs.save("assemble_rhs_tet_" + tmp + ".m", "rhs_cpp");
-
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
@@ -265,9 +258,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   for (const auto& cell_ptr : cell_manager.getCells()) {
     h = std::max(h, cell_ptr->diameter());
   }
-
-  geometry::MeshExporter exporter(mesh);
-  exporter.save("tetra" + std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }

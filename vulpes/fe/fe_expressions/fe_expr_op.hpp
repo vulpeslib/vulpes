@@ -166,9 +166,12 @@ class FeExpressionInner
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    const auto coef_u = m_u.evaluatePolyCoef(mapping, bi, bj);
-    const auto coef_v = m_v.evaluatePolyCoef(mapping, bi, bj);
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    const auto coef_u = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    const auto coef_v = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
     using TypeU = std::decay_t<decltype(coef_u)>;
     using TypeV = std::decay_t<decltype(coef_v)>;
     constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
@@ -264,18 +267,23 @@ class FeExpressionOuter
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    using TypeU = std::decay_t<decltype(m_u.evaluatePolyCoef(mapping, bi, bj))>;
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    using TypeU = std::decay_t<decltype(m_u.evaluatePolyCoef(
+        mapping, fe_values, bi, bj))>;
     constexpr auto NU = TypeU::RowsAtCompileTime;
-    using TypeV = std::decay_t<decltype(m_v.evaluatePolyCoef(mapping, bi, bj))>;
+    using TypeV = std::decay_t<decltype(m_v.evaluatePolyCoef(
+        mapping, fe_values, bi, bj))>;
     constexpr auto NV = TypeV::RowsAtCompileTime;
     static_assert(TypeU::RowsAtCompileTime == Dim);
     static_assert(TypeV::RowsAtCompileTime == Dim);
     static_assert(TypeU::ColsAtCompileTime == 1);
     static_assert(TypeV::ColsAtCompileTime == 1);
     return Eigen::Vector<double, NU * NV>{
-        (m_u.evaluatePolyCoef(mapping, bi, bj) *
-         m_v.evaluatePolyCoef(mapping, bi, bj).transpose())
+        (m_u.evaluatePolyCoef(mapping, fe_values, bi, bj) *
+         m_v.evaluatePolyCoef(mapping, fe_values, bi, bj).transpose())
             .reshaped()};
   }
 };
@@ -356,12 +364,12 @@ class FeExpressionProduct
         // transpose Dim x Dim blocks to simulate mat vec product
         // indeed the cartesian hcat is a col-by-col prod
         // while the mat vec is row-by-col prod
-        for (int k = 0; k < ColsU; ++k) {
+        for (Eigen::Index k = 0; k < ColsU; ++k) {
           rpu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
         }
         auto tmp = internal::cartesian_hcat(rpu, pv);
         // transpose Dim x Dim blocks to simulate mat vec product
-        for (int k = 0; k < ColsU; ++k) {
+        for (Eigen::Index k = 0; k < ColsU; ++k) {
           tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
         }
         return tmp;
@@ -373,9 +381,12 @@ class FeExpressionProduct
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    auto cu = m_u.evaluatePolyCoef(mapping, bi, bj);
-    auto cv = m_v.evaluatePolyCoef(mapping, bi, bj);
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
     using TypeU = std::decay_t<decltype(cu)>;
     using TypeV = std::decay_t<decltype(cv)>;
     constexpr Eigen::Index RowsU = TypeU::RowsAtCompileTime;
@@ -392,12 +403,12 @@ class FeExpressionProduct
       // transpose Dim x Dim blocks to simulate mat vec product
       // indeed the cartesian hcat is a col-by-col prod
       // while the mat vec is row-by-col prod
-      for (int k = 0; k < ColsU; ++k) {
+      for (Eigen::Index k = 0; k < ColsU; ++k) {
         rcu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
       }
       auto tmp = internal::cartesian_hcat(rcu, cv);
       // transpose Dim x Dim blocks to simulate mat vec product
-      for (int k = 0; k < ColsU; ++k) {
+      for (Eigen::Index k = 0; k < ColsU; ++k) {
         tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
       }
       return tmp;
@@ -463,10 +474,13 @@ class FeExpressionSum
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+        m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
+        m_v.evaluatePolyCoef(mapping, fe_values, bi, bj));
   }
 };
 
@@ -525,10 +539,13 @@ class FeExpressionDifference
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+        m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
+        m_v.evaluatePolyCoef(mapping, fe_values, bi, bj));
   }
 };
 

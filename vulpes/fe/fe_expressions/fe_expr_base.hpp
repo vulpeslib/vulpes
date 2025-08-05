@@ -193,8 +193,12 @@ class FeExpressionBase {
       std::size_t bj) const {
     return self().evaluatePoly(fe_values, i, j, bi, bj);
   }
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return self().evaluatePolyCoef(mapping);
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return self().evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
   constexpr UpdateFlagsType computeUpdateFlags() const {
     return self().computeUpdateFlags();
