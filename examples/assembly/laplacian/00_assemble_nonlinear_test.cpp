@@ -79,7 +79,7 @@ int main(int argc, char* argv[]) {
   dof_handler.distributeDofs(fe_space);
 
   la::Vector U(dof_handler);
-  for(int i = 0; i < dof_handler.ndofs(); ++i) {
+  for (int i = 0; i < dof_handler.ndofs(); ++i) {
     U.setValue(i, i / 10.0);
   }
   U.compress();
@@ -87,8 +87,7 @@ int main(int argc, char* argv[]) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
 
-  fe::FeExpressionFeProjection<
-      dim, 1, decltype(fe_space), decltype(dof_handler)>
+  fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)>
       wf_U(U, fe_space, dof_handler);
 
   auto wf_mass = u * v;

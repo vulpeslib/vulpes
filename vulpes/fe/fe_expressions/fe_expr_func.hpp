@@ -421,18 +421,13 @@ class FeExpressionFunctionWrapper
 
 template <
     std::size_t Dim,
-    std::size_t Order,
     typename FeSpace,
     typename DofHandler,
     std::size_t OutputDim = 1>
-class FeExpressionFeProjection : public FeExpressionBase<
-                                     Dim,
-                                     FeExpressionFeProjection<
-                                         Dim,
-                                         Order,
-                                         FeSpace,
-                                         DofHandler,
-                                         OutputDim>> {
+class FeExpressionFeProjection
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFeProjection<Dim, FeSpace, DofHandler, OutputDim>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
@@ -446,9 +441,7 @@ class FeExpressionFeProjection : public FeExpressionBase<
       const DofHandler& dof_handler)
       : m_projection(projection),
         m_fe_space(fe_space),
-        m_dof_handler(dof_handler) {
-    assert(Order == fe_space.order());
-  };
+        m_dof_handler(dof_handler) {};
   FeExpressionFeProjection(const FeExpressionFeProjection&) = delete;
   FeExpressionFeProjection& operator=(const FeExpressionFeProjection&) = delete;
   FeExpressionFeProjection(FeExpressionFeProjection&&) = delete;
@@ -468,9 +461,9 @@ class FeExpressionFeProjection : public FeExpressionBase<
       std::size_t) const {
     const auto& basis = m_fe_space.getBasis();
     using PolynomialType = std::decay_t<decltype(basis[0])>;
-    constexpr Eigen::Index n_comps = vmath::binomial(Order + Dim, Dim);
-    assert(n_comps == basis.size());
-    Eigen::Matrix<PolynomialType, 1, n_comps> polys;
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
+    assert(static_cast<std::size_t>(n_comps) == basis.size());
+    Eigen::Matrix<PolynomialType, 1, -1> polys(1, n_comps);
     for (Eigen::Index i = 0; i < n_comps; ++i) {
       polys(0, i) = basis[i];
     }
@@ -480,10 +473,10 @@ class FeExpressionFeProjection : public FeExpressionBase<
   decltype(auto) evaluatePolyCoef(
       const auto&, const auto& fe_values, std::size_t, std::size_t) const {
     using ScalarType = typename FeValues<Dim>::real_t;
-    constexpr Eigen::Index n_comps = vmath::binomial(Order + Dim, Dim);
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
-    Eigen::Matrix<ScalarType, 1, n_comps> coefs;
+    Eigen::Matrix<ScalarType, 1, -1> coefs(1, n_comps);
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index i = 0; i < n_comps; ++i) {
@@ -494,7 +487,7 @@ class FeExpressionFeProjection : public FeExpressionBase<
 
   constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
 
-  constexpr std::size_t computeOrder() const { return Order; }
+  constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
@@ -524,8 +517,6 @@ class FeExpressionFeProjection : public FeExpressionBase<
   const DofHandler& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
 };
-
-
 
 }  // namespace fe
 }  // namespace vulpes
