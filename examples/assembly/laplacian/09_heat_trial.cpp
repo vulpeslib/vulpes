@@ -42,29 +42,29 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-constexpr std::size_t Dim = 2;
+constexpr std::size_t Dim = 3;
 using real_t = double;
 using index_t = int32_t;
 using namespace vulpes;
 
-// Function to get polygonal meshes from a given base path
-auto getPolyMeshes2D(const std::string& base_path) {
-  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t nel : {128, 256, 512, 1024, 2048}) {
+auto getCartesianMeshes3D(const index_t& n_max) {
+  std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
+  for (index_t i = 12; i <= n_max; i += 2) {
     meshes.push_back(
-        geometry::mesh2d::read<real_t, index_t>(
-            base_path + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+        geometry::mesh3d::rect_cuboid<real_t, index_t>(
+            {0., 0., 0.}, {1., 1., 1.}, {i, i, i}, true));
   }
   return meshes;
 }
 
-// Function to get cartesian meshes with a given number of sides
-auto getCartesianMeshes2D(const std::vector<index_t>& n) {
-  std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
-  for (index_t n_side : n) {
+// Function to get voronoi meshes from a given base path
+auto getVoroMeshes3D(const std::string& base_path) {
+  std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
+  for (index_t nel : {2184, 3780}) {
     meshes.push_back(
-        geometry::mesh2d::rectangle<real_t, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {n_side, n_side}, false));
+        geometry::mesh3d::readVTU<real_t, index_t>(
+            base_path + "mesh_voro_extr_" + std::to_string(nel) + ".vtu",
+            false));
   }
   return meshes;
 }
@@ -83,11 +83,15 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   real_t dt = 1e-6;
   real_t theta = 0.5;
 
+  // Reaction parameter
+  real_t sigma = .5;
+
   // FE setup
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
+  fe::FeExpressionConstant<Dim> sigma_expr(sigma);
   auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
@@ -96,13 +100,14 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   // Force and exact solution expressions
   fe::FeExpressionFunctionWrapper<Dim> force_expr(
       [&t](const auto& pt) {
-        return 8 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
-               std::sin(2 * M_PI * pt[1]) * std::exp(-t);
+        return (16 * M_PI * M_PI - 1.5) * std::exp(pt[0]) *
+                   std::sin(4 * M_PI * pt[1]) * pt[2] * std::exp(-t) -
+               std::exp(-t);
       },
       order);
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
       [&t](const auto& pt) {
-        return (std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) + 2) *
+        return (std::exp(pt[0]) * std::sin(4 * M_PI * pt[1]) * pt[2] + 2) *
                std::exp(-t);
       },
       order);
@@ -111,6 +116,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
+  auto wf_reaction = sigma_expr * u * v;
   auto wf_F = force_expr * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
@@ -133,10 +139,11 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       mesh, cell_manager, std::tuple(&wf_F, &wf_proj),
       std::tuple(&wf_IAn, &wf_SAn, &wf_F_0_dirichlet));
   assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_reaction),
       std::tuple(&wf_IA, &wf_SA));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler),
+      M(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -147,6 +154,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     A.insertValues(&I(0, 0, 0), ii, ii, ndof);
     dGA.insertValues(&I(0, 0, 0), ii, ii, ndof);
     Mprj.insertValues(&I(0, 0, 1), ii, ii, ndof);
+    M.insertValues(&I(0, 0, 2), ii, ii, ndof);
 
     const auto& IFq = integrator_qfree.getFaceIntegrals();
     A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
@@ -168,6 +176,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   A.compress();
   dGA.compress();
   Mprj.compress();
+  M.compress();
 
   // Project initial condition and assemble initial forcing term
   la::Vector u0(dof_handler), F_old(dof_handler);
@@ -191,8 +200,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   }
 
   // --- Initialize the ThetaMethodSolver ---
-  timeintegration::ThetaMethodSolver<double> stepper(
-      dt, theta, t0, T, Mprj, A, Mprj, u0, F_old, F_old);
+  timeintegration::ThetaMethodSolver stepper(
+      dt, theta, t0, T, M, A, Mprj, u0, F_old, F_old);
 
   stepper.setSolver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
 
@@ -252,12 +261,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  geometry::MeshExporterSubmesh exporter(mesh, 20);
-  typename decltype(exporter)::MeshDataAttachement data;
-  data.vertex_data["solution"] = postprocessing::projectSolutionSubmesh(
-      exporter, dof_handler, cell_manager, u_h);
-  exporter.setData(data);
-  exporter.save("Mesh_P_" + std::to_string(mesh.numCells()) + "_solution.vtu");
+  geometry::MeshExporter exporter(mesh);
+  exporter.save(
+      "Mesh_vor_heat_react3_P_" + std::to_string(order) + "_" +
+      std::to_string(mesh.numCells()) + "_solution.vtu");
 
   return ProbInfo{.errL2 = errL2, .errDG = errDG, .h = h};
 }
@@ -266,11 +273,10 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   // Uncomment the following lines to use polygonal meshes
-  // const std::string path = "/workspaces/vulpes/test/data/";
-  // const auto meshes = getPolyMeshes2D(path);
+  const std::string path = "/workspaces/vulpes/build/";
+  const auto meshes = getVoroMeshes3D(path);
 
-  std::vector<index_t> n = {11, 16, 22, 32, 45};
-  const auto meshes = getCartesianMeshes2D(n);
+  //const auto meshes = getCartesianMeshes3D(14);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
@@ -295,6 +301,8 @@ int main(int argc, char* argv[]) {
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
     std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+              << std::endl;
+    std::cout << "Mesh size h for mesh number " << i + 1 << ": " << h_vec[i]
               << std::endl;
   }
 
