@@ -129,6 +129,13 @@ class MeshBase {
   VtxToCellMap& getVtxToCellMap() { return m_vtx_to_cell; }
   const VtxToCellMap& getVtxToCellMap() const { return m_vtx_to_cell; }
 
+  const auto& getDualGlobalMap() const { return m_dual_graph; }
+  const auto& getCellToFacetGlobalMap() const { return m_cell_to_facet; }
+  const auto& getCellToVtxGlobalMap() const { return m_cell_to_vtx; }
+  const auto& getFacetToCellGlobalMap() const { return m_facet_to_cell; }
+  const auto& getFacetToVtxGlobalMap() const { return m_facet_to_vtx; }
+  const auto& getVtxToCellGlobalMap() const { return m_vtx_to_cell; }
+
   IndexType numCells() const {
     assert(m_cell_to_facet.size() == m_dual_graph.size());
     assert(m_cell_to_facet.size() == m_cell_to_vtx.size());
@@ -152,6 +159,15 @@ class MeshBase {
   template <std::size_t dim>
   constexpr auto& getEntityToCellMap() const {
     return self().template getEntityToCellMap<dim>();
+  }
+
+  template <std::size_t dim>
+  constexpr auto& getEntityToCellGlobalMap() const {
+    return self().template getEntityToCellMap<dim>();
+  }
+
+  constexpr IndexType nOwnedCells() const {
+    return self().nLocEntity(self_dim);
   }
 
   constexpr static inline bool parallel() { return false; }

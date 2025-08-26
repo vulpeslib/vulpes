@@ -50,8 +50,10 @@ void Vector::print() const {
   PetscCallAbortWorld(VecView(m_petsc_vector, PETSC_VIEWER_STDOUT_WORLD));
 }
 
-void Vector::saveAsMatlab(
-    const std::string& filename, const std::string& vecname) const {
+void Vector::save(
+    const std::string& filename,
+    const std::string& vecname,
+    PetscViewerFormat format) const {
   PetscViewer viewer;
 
   // Create a PETSc viewer for the specified file
@@ -60,11 +62,9 @@ void Vector::saveAsMatlab(
   PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
   PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
 
-  // Set the format to MATLAB
-  PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_ASCII_MATLAB));
+  PetscCallAbortWorld(PetscViewerPushFormat(viewer, format));
 
   if (!vecname.empty()) {
-    // Set the variable name for the matrix in MATLAB
     PetscCallAbortWorld(
         PetscObjectSetName((PetscObject)m_petsc_vector, vecname.c_str()));
   }
@@ -93,6 +93,24 @@ void Vector::insertValuesBlocked(
     InsertMode mode) {
   PetscCallAbortWorld(
       VecSetValuesBlocked(m_petsc_vector, n_values, indices, values, mode));
+}
+
+void Vector::insertValues(
+    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+    InsertMode mode) {
+  assert(loc_vec.cols() == 1);
+  assert(loc_vec.size() == idxs.size());
+  insertValues(loc_vec.data(), idxs.data(), idxs.size(), mode);
+}
+
+void Vector::insertValuesBlocked(
+    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+    InsertMode mode) {
+  assert(loc_vec.cols() == 1);
+  assert(loc_vec.size() / getBlockSize() == idxs.size());
+  insertValuesBlocked(loc_vec.data(), idxs.data(), idxs.size(), mode);
 }
 
 void Vector::setValue(PetscInt idx, PetscScalar value, InsertMode mode) {
@@ -126,13 +144,11 @@ Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
   return Eigen::Map<const Eigen::VectorXd>{x_array, size};
 }
 
-std::pair<PetscInt, PetscInt> Vector::getVectorSizes() const {
+std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {
   PetscInt global_size, local_size;
-  PetscCallAbortWorld(
-      VecGetSize(m_petsc_vector, &global_size));  // Get global size
-  PetscCallAbortWorld(
-      VecGetLocalSize(m_petsc_vector, &local_size));  // Get local size
-  return {local_size, global_size};                   // Return as a pair
+  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &global_size));
+  PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
+  return {local_size, global_size};
 }
 
 std::array<PetscInt, 2> Vector::getOwnershipRange() const {
@@ -167,6 +183,9 @@ PetscScalar Vector::norm(NormType norm_type) const {
 }
 
 void Vector::add(PetscScalar alpha, const Vector& x) {
+  if (alpha == 0.0) {
+    return;
+  }
   PetscCallAbortWorld(VecAXPY(m_petsc_vector, alpha, x.getPetscVector()));
 }
 
@@ -221,23 +240,27 @@ PetscScalar Vector::sum() const {
 Vector& Vector::operator=(const Vector& other) {
   if (this != &other) {
     if (m_petsc_vector) {
-      VecDestroy(&m_petsc_vector);
+      PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
       m_petsc_vector = nullptr;
     }
-    VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
-    VecCopy(other.m_petsc_vector, m_petsc_vector);
+    PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
+    PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
   }
   return *this;
 }
 
 // Deep copy copy constructor
 Vector::Vector(const Vector& other) {
-  VecDuplicate(other.m_petsc_vector, &m_petsc_vector);
-  VecCopy(other.m_petsc_vector, m_petsc_vector);
+  PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
+  PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }
 
 Vector::~Vector() {
   PetscCallAbortWorld(VecDestroy(&m_petsc_vector));
+}
+
+void Vector::copy(const Vector& other) {
+  PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }
 
 double dot(const Vector& a, const Vector& b) {

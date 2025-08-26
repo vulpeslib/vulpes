@@ -100,50 +100,61 @@ void solve(
     la::Vector& x,
     la::Vector& residual,
     const std::string& out_filename,
-    const std::vector<double>& thetas) {
-  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
-  solver.setNormType(KSP_NORM_PRECONDITIONED);
-  solver.setOperators(A);
-  solver.setMaxIterations(1000);
-  const auto ndof = A.getSize()[0];
+    const std::vector<double>& thetas,
+    std::size_t ncells,
+    std::size_t order) {
+  if (true) {
+    la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BoomerAMG);
+    solver.setNormType(KSP_NORM_PRECONDITIONED);
+    solver.setOperators(A);
+    solver.setMaxIterations(1000);
+    const auto ndof = A.getSize()[0];
 
-  std::ofstream fout(out_filename);
-  fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt,ndof" << std::endl;
-  for (uint nagg : {0}) {
-    for (int smooth : {6, 12, 13}) {
-      for (const auto& theta : thetas) {
-        for (double max_row_sum : {0.9}) {
-          for (uint max_iter : {1}) {
-            x.zero();
-            solver.setOptionsBoomerAMG(
-                la::DataBoomerAMG{
-                    .strong_threshold = theta,
-                    .max_row_sum = max_row_sum,
-                    .aggressive_coarsening_num_levels = nagg,
-                    .relaxation_type_up =
-                        la::DataBoomerAMG::RelaxationType(smooth),
-                    .relaxation_type_down =
-                        la::DataBoomerAMG::RelaxationType(smooth),
-                    .max_iter = max_iter});
-            const auto t0 = std::chrono::high_resolution_clock::now();
-            solver.solve(rhs, x);
-            const auto t1 = std::chrono::high_resolution_clock::now();
-            const auto dt =
-                std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
-                    .count();
+    std::ofstream fout(out_filename);
+    fout << "theta,mrs,agg,smooth,subit,rn,prn,it,dt,ncells,order,ndof"
+         << std::endl;
+    for (uint nagg : {0}) {
+      for (int smooth : {6, 12, 13}) {
+        for (const auto& theta : thetas) {
+          for (double max_row_sum : {0.9}) {
+            for (uint max_iter : {1}) {
+              x.zero();
+              solver.setOptionsBoomerAMG(
+                  la::DataBoomerAMG{
+                      .strong_threshold = theta,
+                      .max_row_sum = max_row_sum,
+                      .aggressive_coarsening_num_levels = nagg,
+                      .relaxation_type_up =
+                          la::DataBoomerAMG::RelaxationType(smooth),
+                      .relaxation_type_down =
+                          la::DataBoomerAMG::RelaxationType(smooth),
+                      .max_iter = max_iter});
+              const auto t0 = std::chrono::high_resolution_clock::now();
+              solver.solve(rhs, x);
+              const auto t1 = std::chrono::high_resolution_clock::now();
+              const auto dt =
+                  std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0)
+                      .count();
 
-            A.vmult(x, residual);
-            residual.add(-1.0, rhs);
-            const double rn = residual.norm();
-            const auto nit = solver.getIterationCount();
-            const double prn = solver.getResidualNorm();
-            fout << theta << "," << max_row_sum << "," << nagg << "," << smooth
-                 << "," << max_iter << "," << rn << "," << prn << "," << nit
-                 << "," << dt / 1.e6 << "," << ndof << std::flush << std::endl;
+              A.vmult(x, residual);
+              residual.add(-1.0, rhs);
+              const double rn = residual.norm();
+              const auto nit = solver.getIterationCount();
+              const double prn = solver.getResidualNorm();
+              fout << theta << "," << max_row_sum << "," << nagg << ","
+                   << smooth << "," << max_iter << "," << rn << "," << prn
+                   << "," << nit << "," << dt / 1.e6 << "," << ncells << ","
+                   << order << "," << ndof << std::flush << std::endl;
+            }
           }
         }
       }
     }
+  } else {
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver.setOperators(A);
+    solver.solve(rhs, x);
   }
 }
 
@@ -203,301 +214,9 @@ void pooling(
 }
 
 template <std::size_t dim>
-void assembleLinearElasticity(
-    index_t max_dofs,
-    const auto& mesh,
-    std::size_t order,
-    double penalty,
-    const std::vector<double>& young_values,
-    std::shared_ptr<la::SparseMatrix> A,
-    std::shared_ptr<la::Vector> x,
-    std::shared_ptr<la::Vector> rhs,
-    std::shared_ptr<la::Vector> residual) {
-  using FeSpace = fe::FeSpaceModalLegendreDQ<dim>;
-  FeSpace fe_space(order);
-  fe::TrialFunction<FeSpace, 0, dim> u(fe_space);
-  fe::TestFunction<FeSpace, 0, dim> v(fe_space);
-  constexpr double poisson_ratio = 0.29;
-
-  fe::FeExpressionCellConstantNeedNeigh<dim> lambda_avg(
-      [&young_values](const auto& fe_values, const auto&) {
-        const auto E = young_values[fe_values.getCellId()];
-        const auto other =
-            poisson_ratio / (1 - 2.0 * poisson_ratio) / (1 + poisson_ratio);
-        const auto lambda = E * other;
-        if (fe_values.hasFaceNeigh()) {
-          const auto En = young_values[fe_values.neighValues().getCellId()];
-          const auto lambdan = En * other;
-          return 2.0 / (1. / lambda + 1. / lambdan);
-        } else {
-          return lambda;
-        }
-      });
-
-  fe::FeExpressionCellConstantNeedNeigh<dim> twice_mu_avg(
-      [&young_values](const auto& fe_values, const auto&) {
-        const auto E = young_values[fe_values.getCellId()];
-        const auto other = 1 / 2.0 / (1 + poisson_ratio);
-        const auto mu = E * other;
-        if (fe_values.hasFaceNeigh()) {
-          const auto En = young_values[fe_values.neighValues().getCellId()];
-          const auto mu_n = En * other;
-          return 2.0 / (1. / mu + 1. / mu_n);
-        } else {
-          return mu;
-        }
-      });
-
-  fe::FeExpressionCellConstantNeedNeigh<dim> lambda_plus_twice_mu_avg(
-      [&young_values](const auto& fe_values, const auto&) {
-        const auto E = young_values[fe_values.getCellId()];
-        const auto other_mu = 1 / 2.0 / (1 + poisson_ratio);
-        const auto other_lambda =
-            poisson_ratio / (1 - 2.0 * poisson_ratio) / (1 + poisson_ratio);
-        const auto mu = E * other_mu;
-        const auto lambda = E * other_lambda;
-        if (fe_values.hasFaceNeigh()) {
-          const auto En = young_values[fe_values.neighValues().getCellId()];
-          const auto mu_n = En * other_mu;
-          const auto lambda_n = En * other_lambda;
-          const auto mu_avg = 2.0 / (1. / mu + 1. / mu_n);
-          const auto lamdba_avg = 2.0 / (1. / lambda + 1. / lambda_n);
-          return lamdba_avg + 2.0 * mu_avg;
-        } else {
-          return lambda + 2.0 * mu;
-        }
-      });
-
-  fe::FeExpressionConstant<dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, penalty);
-  fe::FeExpressionCellConstant<dim> bc([](const auto& fe_values, const auto&) {
-    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-  });
-
-  fe::FeExpressionFunctionWrapper<dim, dim> force(
-      [&](const auto& p) {
-        constexpr double pi = M_PI;
-        if constexpr (dim == 3) {
-          return Eigen::Vector3d{
-              sin(2. * pi * p[0]) * sin(2. * pi * p[1]) * sin(2. * pi * p[2]),
-              sin(2. * pi * p[0]) * sin(2. * pi * p[1]) * sin(2. * pi * p[2]),
-              sin(2. * pi * p[0]) * sin(2. * pi * p[1]) * sin(2. * pi * p[2])};
-        } else {
-          return Eigen::Vector2d{
-              sin(2. * pi * p[0]) * sin(2. * pi * p[1]),
-              sin(2. * pi * p[0]) * sin(2. * pi * p[1])};
-        }
-      },
-      order);
-
-  fe::FeExpressionFunctionWrapper<dim, dim> u_ex(
-      [&](const auto&) { return Eigen::Vector<real_t, dim>::Zero(); }, order);
-
-  auto n = fe::normal(fe_space);
-
-  const auto S = [&](auto&& w, auto&& t) {
-    return gamma * (lambda_plus_twice_mu_avg *
-                    (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n)));
-  };
-  const auto IT = [&](auto&& w, auto&& t) {
-    return twice_mu_avg * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
-           lambda_avg * (fe::trsymgrad(w) * fe::inner(t, n));
-  };
-
-  auto wf_stiff = twice_mu_avg * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
-                  lambda_avg * (fe::trsymgrad(u) * fe::trsymgrad(v));
-
-  auto wf_IT = bc * IT(u, v);
-  auto wf_S = S(u, v);
-  auto wf_Sn = -S(u, fe::neigh(v));
-  auto wf_ITn = half * IT(u, fe::neigh(v));
-
-  auto wf_F = fe::inner(force, v);
-  auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
-  auto wf_F_dir =
-      fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-        return !fe_values.hasFaceNeigh();
-      });
-
-  const index_t ndofs = mesh.numCells() * fe_space.getBasis().size() * dim;
-  if (ndofs > max_dofs) {
-    std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
-              << std::endl;
-    return;
-  }
-
-  const Eigen::Index ndof_comp = fe_space.getBasis().size();
-
-  dofs::DofHandler dof_handler(mesh);
-  dof_handler.distributeDofs(fe_space);
-  assemble::CellManager cell_manager(mesh, fe_space);
-
-  A = std::make_shared<la::SparseMatrix>(
-      dof_handler, la::SparseMatrix::Block, dim);
-  rhs = std::make_shared<la::Vector>(dof_handler, dim);
-  x = std::make_shared<la::Vector>(dof_handler, dim);
-  residual = std::make_shared<la::Vector>(dof_handler, dim);
-
-  assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F), std::tuple(&wf_F_dir));
-  assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff),
-      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-
-  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    PROFILE(int_simplexify.integrate(cell_id));
-    PROFILE(int_qfree.integrate(cell_id));
-
-    const auto cell_id_str = std::to_string(cell_id);
-    const auto ii = dof_handler.getCellToDof()[cell_id].data();
-
-    A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof_comp);
-
-    const auto Floc = int_simplexify.getIntegral(&wf_F);
-    const auto Floc_bnd = int_simplexify.getIntegral(&wf_F_dir);
-    rhs->insertValuesBlocked(Floc.data(), ii, ndof_comp);
-    rhs->insertValuesBlocked(Floc_bnd.data(), ii, ndof_comp);
-
-    A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp);
-    A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp, true);
-    A->insertValuesBlocked(
-        int_qfree.getIntegral(&wf_S).data(), ii, ii, ndof_comp);
-
-    for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
-      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A->insertValuesBlocked(
-          int_qfree.getIntegral(&wf_ITn, ni).data(), ii, iin, ndof_comp);
-      A->insertValuesBlocked(
-          int_qfree.getIntegral(&wf_ITn, ni).data(), iin, ii, ndof_comp, true);
-      A->insertValuesBlocked(
-          int_qfree.getIntegral(&wf_Sn, ni).data(), ii, iin, ndof_comp);
-    }
-  }
-
-  A->compress();
-  rhs->compress();
-}
-
-template <std::size_t dim>
-void assembleLaplacian(
-    index_t max_dofs,
-    const auto& mesh,
-    std::size_t order,
-    double penalty,
-    const std::vector<double>& mu_values,
-    std::shared_ptr<la::SparseMatrix> A,
-    std::shared_ptr<la::Vector> x,
-    std::shared_ptr<la::Vector> rhs,
-    std::shared_ptr<la::Vector> residual) {
-  fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
-  fe::TrialFunction u(fe_space);
-  fe::TestFunction v(fe_space);
-  fe::FeExpressionConstant<dim> half(0.5);
-  fe::FeExpressionCellConstant<dim> mu(
-      [&mu_values](const auto& fe_values, const auto&) {
-        return mu_values[fe_values.getCellId()];
-      });
-  auto gamma = assemble::dg::createPenaltyExpression<dim>(order, penalty);
-  fe::FeExpressionCellConstantNeedNeigh<dim> bc(
-      [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-      });
-  fe::FeExpressionCellConstantNeedNeigh<dim> mu_avg(
-      [&mu_values](const auto& fe_values, const auto&) {
-        const auto mu = mu_values[fe_values.getCellId()];
-        if (fe_values.hasFaceNeigh()) {
-          const auto mu_n = mu_values[fe_values.neighValues().getCellId()];
-          return 2.0 / (1. / mu + 1. / mu_n);
-        } else {
-          return mu;
-        }
-      });
-  fe::FeExpressionFunctionWrapper<dim> force(
-      [](const auto& pt) {
-        return 8.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
-               std::sin(2 * M_PI * pt[1]);
-      },
-      order);
-  fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
-      [](const auto& pt) {
-        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
-      },
-      order);
-  auto n = fe::normal(fe_space);
-  auto wf_stiff = mu * fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_F = force * v;
-  auto wf_IA = bc * (mu_avg * fe::inner(n, fe::grad(u)) * v);
-  auto wf_SA = gamma * (mu_avg * u * v);
-  auto wf_IAn = half * (mu_avg * fe::inner(n, fe::grad(u)) * fe::neigh(v));
-  auto wf_SAn = -(gamma * (mu_avg * u * fe::neigh(v)));
-  auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-  auto wf_F_dirichlet =
-      fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-        return !fe_values.hasFaceNeigh();
-      });
-
-  const index_t ndofs = mesh.numCells() * fe_space.getBasis().size();
-  if (ndofs > max_dofs) {
-    std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
-              << std::endl;
-    return;
-  }
-
-  assemble::CellManager cell_manager(mesh, fe_space);
-  dofs::DofHandler dof_handler(mesh);
-  dof_handler.distributeDofs(fe_space);
-
-  assemble::WeakFormIntegratorSimplexify integrator_simplexify(
-      mesh, cell_manager, std::tuple(&wf_F),
-      std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
-  assemble::WeakFormIntegratorQFree integrator_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_IA, &wf_SA));
-
-  A = std::make_shared<la::SparseMatrix>(dof_handler);
-  rhs = std::make_shared<la::Vector>(dof_handler);
-  x = std::make_shared<la::Vector>(dof_handler);
-  residual = std::make_shared<la::Vector>(dof_handler);
-
-  const Eigen::Index ndof = fe_space.getBasis().size();
-  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    integrator_simplexify.integrate(cell_id);
-    integrator_qfree.integrate(cell_id);
-    const auto ii = dof_handler.getCellToDof()[cell_id].data();
-    const auto& I = integrator_qfree.getIntegrals();
-    A->insertValues(&I(0, 0, 0), ii, ii, ndof);
-
-    const auto& IFq = integrator_qfree.getFaceIntegrals();
-    A->insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    A->insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
-    A->insertValues(&IFq(0, 0, 1), ii, ii, ndof);
-
-    const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
-    const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
-    rhs->insertValues(&rhsloc(0, 0), ii, ndof);
-    rhs->insertValues(&rhsloc_bnd(0, 0), ii, ndof);
-
-    const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
-    const auto n_neighs = mesh.getDualMap()[cell_id].size();
-    for (index_t ni = 0; ni < n_neighs; ++ni) {
-      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A->insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A->insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
-      A->insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
-    }
-  }
-  A->compress();
-  rhs->compress();
-}
-
-template <std::size_t dim>
 void assembleAndSolve(
     const std::string& out_filename,
-    std::size_t problem,
+    std::size_t problem_id,
     index_t max_dofs,
     const auto& mesh,
     std::size_t order,
@@ -505,30 +224,317 @@ void assembleAndSolve(
     const DiffusionInfo& diff_info,
     const std::vector<double>& thetas,
     index_t pooling_size) {
-  std::mt19937 generator(diff_info.seed);
-  std::uniform_real_distribution<double> dist(diff_info.lower, diff_info.upper);
-  std::vector<double> param_values;
-  for (index_t i = 0; i < mesh.numCells(); ++i) {
-    param_values.push_back(std::pow(10.0, dist(generator)));
-  }
+  if (problem_id == 0) {
+    std::mt19937 generator(diff_info.seed);
+    std::uniform_real_distribution<double> dist(
+        diff_info.lower, diff_info.upper);
+    std::vector<double> mu_values;
+    for (index_t i = 0; i < mesh.numCells(); ++i) {
+      mu_values.push_back(std::pow(10.0, dist(generator)));
+    }
 
-  std::shared_ptr<la::SparseMatrix> A;
-  std::shared_ptr<la::Vector> rhs, x, residual;
+    fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
+    fe::TrialFunction u(fe_space);
+    fe::TestFunction v(fe_space);
+    fe::FeExpressionConstant<dim> half(0.5);
+    fe::FeExpressionCellConstant<dim> mu(
+        [&mu_values](const auto& fe_values, const auto&) {
+          return mu_values[fe_values.getCellId()];
+        });
+    auto gamma = assemble::dg::createPenaltyExpression<dim>(order, penalty);
+    fe::FeExpressionCellConstantNeedNeigh<dim> bc(
+        [](const auto& fe_values, const auto&) {
+          return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+        });
+    fe::FeExpressionCellConstantNeedNeigh<dim> mu_avg(
+        [&mu_values](const auto& fe_values, const auto&) {
+          const auto mu = mu_values[fe_values.getCellId()];
+          if (fe_values.hasFaceNeigh()) {
+            const auto mu_n = mu_values[fe_values.neighValues().getCellId()];
+            return 2.0 / (1. / mu + 1. / mu_n);
+          } else {
+            return mu;
+          }
+        });
+    fe::FeExpressionFunctionWrapper<dim> force(
+        [](const auto& pt) {
+          return 8.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
+                 std::sin(2 * M_PI * pt[1]);
+        },
+        order);
+    fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
+        [](const auto& pt) {
+          return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
+        },
+        order);
+    auto n = fe::normal(fe_space);
+    auto wf_stiff = mu * fe::inner(fe::grad(u), fe::grad(v));
+    auto wf_F = force * v;
+    auto wf_IA = bc * (mu_avg * fe::inner(n, fe::grad(u)) * v);
+    auto wf_SA = gamma * (mu_avg * u * v);
+    auto wf_IAn = half * (mu_avg * fe::inner(n, fe::grad(u)) * fe::neigh(v));
+    auto wf_SAn = -(gamma * (mu_avg * u * fe::neigh(v)));
+    auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+    auto wf_F_dirichlet =
+        fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+          return !fe_values.hasFaceNeigh();
+        });
 
-  if (problem == 0) {
-    assembleLaplacian<dim>(
-        max_dofs, mesh, order, penalty, param_values, A, x, rhs, residual);
-  } else if (problem == 1) {
-    assembleLinearElasticity<dim>(
-        max_dofs, mesh, order, penalty, param_values, A, x, rhs, residual);
+    const index_t ndofs = mesh.numCells() * fe_space.getBasis().size();
+    if (ndofs > max_dofs) {
+      std::cout << "mesh.numCells(): " << mesh.numCells() << std::endl;
+      std::cout << "order: " << order << std::endl;
+      std::cout << "fe_space.getBasis().size(): " << fe_space.getBasis().size()
+                << std::endl;
+      std::cout << "dim: " << dim << std::endl;
+      std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
+                << std::endl;
+      return;
+    }
+
+    assemble::CellManager cell_manager(mesh, fe_space);
+    dofs::DofHandler dof_handler(mesh);
+    dof_handler.distributeDofs(fe_space);
+
+    assemble::WeakFormIntegratorSimplexify integrator_simplexify(
+        mesh, cell_manager, std::tuple(&wf_F),
+        std::tuple(&wf_IAn, &wf_SAn, &wf_F_dirichlet));
+    assemble::WeakFormIntegratorQFree integrator_qfree(
+        mesh, cell_manager, std::tuple(&wf_stiff), std::tuple(&wf_IA, &wf_SA));
+
+    la::SparseMatrix A(dof_handler), Mprj(dof_handler);
+    la::Vector rhs(dof_handler), x(dof_handler), residual(dof_handler);
+
+    const Eigen::Index ndof = fe_space.getBasis().size();
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_simplexify.integrate(cell_id);
+      integrator_qfree.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+      const auto& I = integrator_qfree.getIntegrals();
+      A.insertValues(&I(0, 0, 0), ii, ii, ndof);
+
+      const auto& IFq = integrator_qfree.getFaceIntegrals();
+      A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
+      A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, la::RowMajor);
+      A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
+
+      const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
+      const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
+      rhs.insertValues(&rhsloc(0, 0), ii, ndof);
+      rhs.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
+
+      const auto& IFn = integrator_simplexify.getFaceIntegralsNeigh();
+      const auto n_neighs = mesh.getDualMap()[cell_id].size();
+      for (index_t ni = 0; ni < n_neighs; ++ni) {
+        const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+        const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+        A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
+        A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
+        A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
+      }
+    }
+    A.compress();
+    rhs.compress();
+    if (pooling_size > 0) {
+      pooling(A, pooling_size, out_filename);
+    } else {
+      solve(A, rhs, x, residual, out_filename, thetas, mesh.numCells(), order);
+    }
+  } else if (problem_id == 1) {
+    std::mt19937 generator(diff_info.seed);
+    std::uniform_real_distribution<double> dist(
+        diff_info.lower, diff_info.upper);
+    std::vector<double> young_values;
+    for (index_t i = 0; i < mesh.numCells(); ++i) {
+      young_values.push_back(std::pow(10.0, dist(generator)));
+    }
+
+    using FeSpace = fe::FeSpaceModalLegendreDQ<dim>;
+    FeSpace fe_space(order);
+    fe::TrialFunction<FeSpace, 0, dim> u(fe_space);
+    fe::TestFunction<FeSpace, 0, dim> v(fe_space);
+    constexpr double poisson_ratio = 0.29;
+
+    fe::FeExpressionCellConstantNeedNeigh<dim> lambda_avg(
+        [&young_values](const auto& fe_values, const auto&) {
+          const auto E = young_values[fe_values.getCellId()];
+          const auto other =
+              poisson_ratio / (1 - 2.0 * poisson_ratio) / (1 + poisson_ratio);
+          const auto lambda = E * other;
+          if (fe_values.hasFaceNeigh()) {
+            const auto En = young_values[fe_values.neighValues().getCellId()];
+            const auto lambdan = En * other;
+            return 2.0 / (1. / lambda + 1. / lambdan);
+          } else {
+            return lambda;
+          }
+        });
+
+    fe::FeExpressionCellConstantNeedNeigh<dim> twice_mu_avg(
+        [&young_values](const auto& fe_values, const auto&) {
+          const auto E = young_values[fe_values.getCellId()];
+          const auto other = 1 / 2.0 / (1 + poisson_ratio);
+          const auto mu = E * other;
+          if (fe_values.hasFaceNeigh()) {
+            const auto En = young_values[fe_values.neighValues().getCellId()];
+            const auto mu_n = En * other;
+            return 2.0 / (1. / mu + 1. / mu_n);
+          } else {
+            return mu;
+          }
+        });
+
+    fe::FeExpressionCellConstantNeedNeigh<dim> lambda_plus_twice_mu_avg(
+        [&young_values](const auto& fe_values, const auto&) {
+          const auto E = young_values[fe_values.getCellId()];
+          const auto other_mu = 1 / 2.0 / (1 + poisson_ratio);
+          const auto other_lambda =
+              poisson_ratio / (1 - 2.0 * poisson_ratio) / (1 + poisson_ratio);
+          const auto mu = E * other_mu;
+          const auto lambda = E * other_lambda;
+          if (fe_values.hasFaceNeigh()) {
+            const auto En = young_values[fe_values.neighValues().getCellId()];
+            const auto mu_n = En * other_mu;
+            const auto lambda_n = En * other_lambda;
+            const auto mu_avg = 2.0 / (1. / mu + 1. / mu_n);
+            const auto lamdba_avg = 2.0 / (1. / lambda + 1. / lambda_n);
+            return lamdba_avg + 2.0 * mu_avg;
+          } else {
+            return lambda + 2.0 * mu;
+          }
+        });
+
+    fe::FeExpressionConstant<dim> half(0.5);
+    auto gamma = assemble::dg::createPenaltyExpression<dim>(order, penalty);
+    fe::FeExpressionCellConstant<dim> bc(
+        [](const auto& fe_values, const auto&) {
+          return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+        });
+
+    fe::FeExpressionFunctionWrapper<dim, dim> force(
+        [&](const auto& p) {
+          constexpr double pi = M_PI;
+          if constexpr (dim == 3) {
+            return Eigen::Vector3d{
+                sin(2. * pi * p[0]) * sin(2. * pi * p[1]) * sin(2. * pi * p[2]),
+                sin(2. * pi * p[0]) * sin(2. * pi * p[1]) * sin(2. * pi * p[2]),
+                sin(2. * pi * p[0]) * sin(2. * pi * p[1]) *
+                    sin(2. * pi * p[2])};
+          } else {
+            return Eigen::Vector2d{
+                sin(2. * pi * p[0]) * sin(2. * pi * p[1]),
+                sin(2. * pi * p[0]) * sin(2. * pi * p[1])};
+          }
+        },
+        order);
+
+    fe::FeExpressionFunctionWrapper<dim, dim> u_ex(
+        [&](const auto&) { return Eigen::Vector<real_t, dim>::Zero(); }, order);
+
+    auto n = fe::normal(fe_space);
+
+    const auto S = [&](auto&& w, auto&& t) {
+      return gamma * (lambda_plus_twice_mu_avg *
+                      (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n)));
+    };
+    const auto IT = [&](auto&& w, auto&& t) {
+      return twice_mu_avg * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
+             lambda_avg * (fe::trsymgrad(w) * fe::inner(t, n));
+    };
+
+    auto wf_stiff = twice_mu_avg * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                    lambda_avg * (fe::trsymgrad(u) * fe::trsymgrad(v));
+
+    auto wf_IT = bc * IT(u, v);
+    auto wf_S = S(u, v);
+    auto wf_Sn = -S(u, fe::neigh(v));
+    auto wf_ITn = half * IT(u, fe::neigh(v));
+
+    auto wf_F = fe::inner(force, v);
+    auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
+    auto wf_F_dir =
+        fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+          return !fe_values.hasFaceNeigh();
+        });
+
+    const index_t ndofs = mesh.numCells() * fe_space.getBasis().size() * dim;
+    if (ndofs > max_dofs) {
+      std::cout << "mesh.numCells(): " << mesh.numCells() << std::endl;
+      std::cout << "order: " << order << std::endl;
+      std::cout << "fe_space.getBasis().size(): " << fe_space.getBasis().size()
+                << std::endl;
+      std::cout << "dim: " << dim << std::endl;
+      std::cout << "WARNING: exceeding max dofs " << ndofs << " / " << max_dofs
+                << std::endl;
+      return;
+    }
+
+    const Eigen::Index ndof_comp = fe_space.getBasis().size();
+
+    dofs::DofHandler dof_handler(mesh);
+    dof_handler.distributeDofs(fe_space);
+    assemble::CellManager cell_manager(mesh, fe_space);
+
+    la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, dim);
+    la::Vector rhs(dof_handler, dim);
+    la::Vector x(dof_handler, dim);
+    la::Vector residual(dof_handler, dim);
+
+    std::cout << "ndofs:" << x.getSize() << std::endl;
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf_F), std::tuple(&wf_F_dir));
+    assemble::WeakFormIntegratorQFree int_qfree(
+        mesh, cell_manager, std::tuple(&wf_stiff),
+        std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      PROFILE(int_simplexify.integrate(cell_id));
+      PROFILE(int_qfree.integrate(cell_id));
+
+      const auto cell_id_str = std::to_string(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id].data();
+
+      A.insertValuesBlocked(
+          int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof_comp);
+
+      const auto Floc = int_simplexify.getIntegral(&wf_F);
+      const auto Floc_bnd = int_simplexify.getIntegral(&wf_F_dir);
+      rhs.insertValuesBlocked(Floc.data(), ii, ndof_comp);
+      rhs.insertValuesBlocked(Floc_bnd.data(), ii, ndof_comp);
+
+      A.insertValuesBlocked(
+          int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp);
+      A.insertValuesBlocked(
+          int_qfree.getIntegral(&wf_IT).data(), ii, ii, ndof_comp,
+          la::RowMajor);
+      A.insertValuesBlocked(
+          int_qfree.getIntegral(&wf_S).data(), ii, ii, ndof_comp);
+
+      for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
+        const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+        const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+        A.insertValuesBlocked(
+            int_qfree.getIntegral(&wf_ITn, ni).data(), ii, iin, ndof_comp);
+        A.insertValuesBlocked(
+            int_qfree.getIntegral(&wf_ITn, ni).data(), iin, ii, ndof_comp,
+            la::RowMajor);
+        A.insertValuesBlocked(
+            int_qfree.getIntegral(&wf_Sn, ni).data(), ii, iin, ndof_comp);
+      }
+    }
+
+    A.compress();
+    rhs.compress();
+
+    if (pooling_size > 0) {
+      pooling(A, pooling_size, out_filename);
+    } else {
+      solve(A, rhs, x, residual, out_filename, thetas, mesh.numCells(), order);
+    }
   } else {
-    std::cout << "ERROR: unknown problem type " << problem << std::endl;
+    std::cout << "ERROR: unknown problem id" << problem_id << std::endl;
     std::exit(-1);
-  }
-  if (pooling_size > 0) {
-    pooling(*A, pooling_size, out_filename);
-  } else {
-    solve(*A, *rhs, *x, *residual, out_filename, thetas);
   }
 }
 
@@ -593,6 +599,8 @@ int main(int argc, char* argv[]) {
 
   const std::size_t problem =
       settings.contains("problem") ? settings["problem"].get<std::size_t>() : 0;
+
+  std::cout << "mesh:" << mesh_path << std::endl;
 
   if (dim == 2) {
     const auto mesh = getMesh2D(mesh_path);

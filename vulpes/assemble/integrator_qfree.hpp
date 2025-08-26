@@ -156,6 +156,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                           .unaryExpr([](const auto& p) {
                             return p.template to<double>();
                           });
+                  m_npoly_comps_volume[idx] = poly_comps.size();
                   for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
                     auto& row = poly_table_tmp.getRow(poly_idx);
                     for (const auto& monomial : poly_comps[k].data()) {
@@ -195,6 +196,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
                           .unaryExpr([](const auto& p) {
                             return p.template to<double>();
                           });
+                  m_npoly_comps_face[idx] = poly_comps.size();
                   for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
                     auto& row = poly_table_tmp.getRow(poly_idx);
                     for (const auto& monomial : poly_comps[k].data()) {
@@ -512,22 +514,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
           const auto& table = m_poly_table_flat_ijs_table[expr_id];
 
-          using CoefType =
-              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
-          constexpr auto K = CoefType::ColsAtCompileTime;
-          static_assert(K > 0);
-          using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
-          Eigen::TensorFixedSize<double, TensorSizes> coefs;
-
+          Profiler::start("evaluatePolyCoef+cacheVolume");
+          const auto K = m_npoly_comps_volume[expr_id];
+          Eigen::Tensor<double, 3> coefs(K, s_n_blocks, s_n_blocks);
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              const auto coef = expr->evaluatePolyCoef(
+                  *(this->m_mapping), this->m_fe_values, bi, bj);
+              assert(coef.size() == K);
+              assert(coef.rows() == 1);
               for (Eigen::Index k = 0; k < K; ++k) {
-                coefs(k, bi, bj) = coef[k];
+                coefs(k, bi, bj) = coef(0, k);
               }
             }
           }
+          Profiler::stop("evaluatePolyCoef+cacheVolume");
 
           for (index_t pid = 0; pid < table.size(); ++pid) {
             const auto integral = jac_det * buffer[pid];
@@ -626,22 +627,21 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
             return;
           }
 
-          using CoefType =
-              decltype(expr->evaluatePolyCoef(*(this->m_mapping), 0, 0));
-          constexpr auto K = CoefType::ColsAtCompileTime;
-          static_assert(K > 0);
-          using TensorSizes = Eigen::Sizes<K, s_n_blocks, s_n_blocks>;
-          Eigen::TensorFixedSize<double, TensorSizes> coefs;
-
+          Profiler::start("evaluatePolyCoef+cacheFace");
+          const auto K = m_npoly_comps_face[expr_id];
+          Eigen::Tensor<double, 3> coefs(K, s_n_blocks, s_n_blocks);
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-              const auto coef =
-                  expr->evaluatePolyCoef(*(this->m_mapping), bi, bj);
+              const auto coef = expr->evaluatePolyCoef(
+                  *(this->m_mapping), this->m_fe_values, bi, bj);
+              assert(coef.size() == K);
+              assert(coef.rows() == 1);
               for (Eigen::Index k = 0; k < K; ++k) {
-                coefs(k, bi, bj) = coef[k];
+                coefs(k, bi, bj) = coef(0, k);
               }
             }
           }
+          Profiler::stop("evaluatePolyCoef+cacheFace");
 
           using TableType = std::decay_t<std::conditional_t<
               expr_poly_dim == dim,
@@ -722,6 +722,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   std::vector<double> m_gather_coef;
   std::vector<double> m_eval_table_ext;
+
+  std::array<Eigen::Index, s_n_expr> m_npoly_comps_volume;
+  std::array<Eigen::Index, s_n_face_expr> m_npoly_comps_face;
+
 };
 
 }  // namespace assemble

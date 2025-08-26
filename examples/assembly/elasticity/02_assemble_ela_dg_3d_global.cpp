@@ -195,7 +195,8 @@ int main(int argc, char* argv[]) {
       assert(err1 < 1e-10);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
-      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp, true);
+      system_matrix.insertValuesBlocked(
+          Aloc.data(), ii, ii, ndof_comp, la::RowMajor);
     }
 
     {
@@ -220,7 +221,8 @@ int main(int argc, char* argv[]) {
         assert(err1 < 1e-10);
 
         system_matrix.insertValuesBlocked(ITn.data(), ii, iin, ndof_comp);
-        system_matrix.insertValuesBlocked(ITn.data(), iin, ii, ndof_comp, true);
+        system_matrix.insertValuesBlocked(
+            ITn.data(), iin, ii, ndof_comp, la::RowMajor);
       }
       {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
@@ -238,14 +240,14 @@ int main(int argc, char* argv[]) {
   system_matrix_M.compress();
   system_matrix_DG.compress();
 
-  system_matrix.saveAsMatlab("export_stiff_matrix_C.m", "stiff_matrix_C");
-  system_matrix_M.saveAsMatlab("export_mass_matrix_C.m", "mass_matrix_C");
-  system_matrix_DG.saveAsMatlab("export_dg_matrix_C.m", "dg_matrix_C");
+  system_matrix.save("export_stiff_matrix_C.m", "stiff_matrix_C");
+  system_matrix_M.save("export_mass_matrix_C.m", "mass_matrix_C");
+  system_matrix_DG.save("export_dg_matrix_C.m", "dg_matrix_C");
 
   force_vec.compress();
   u_ex_vec.compress();
 
-  force_vec.saveAsMatlab("export_rhs_C.m", "rhs_C");
+  force_vec.save("export_rhs_C.m", "rhs_C");
 
   la::Vector solution(dof_handler, Dim);
   la::Vector u_ex_modal(dof_handler, Dim);

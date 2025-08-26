@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
+#include "vulpes/la/vector.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -64,7 +65,8 @@ class FeExpressionFaceNormal
       std::size_t) const {
     return void();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     return m_normal;
   }
   constexpr bool precompute(
@@ -120,7 +122,8 @@ class FeExpressionConstant
       std::size_t) const {
     return void();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
@@ -167,7 +170,8 @@ class FeExpressionCellConstant
       std::size_t) const {
     return void();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(
@@ -221,7 +225,8 @@ class FeExpressionCellConstantTensor
       std::size_t) const {
     return Eigen::Vector<double, Dim * Dim>::Ones().eval();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, Dim * Dim>{m_val.reshaped()};
   }
   constexpr bool precompute(
@@ -278,7 +283,8 @@ class FeExpressionCellConstantNeedNeigh
       std::size_t) const {
     return void();
   }
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     return Eigen::Vector<double, 1>{m_val};
   }
   constexpr bool precompute(
@@ -334,8 +340,11 @@ class FeExpressionSkipper
     return m_expr.evaluatePoly(fe_values, i, j);
   }
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t, std::size_t) const {
-    return m_expr.evaluatePolyCoef(mapping);
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_expr.evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
@@ -406,6 +415,107 @@ class FeExpressionFunctionWrapper
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
   const std::size_t m_order = 0;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <
+    std::size_t Dim,
+    typename FeSpace,
+    typename DofHandler,
+    std::size_t OutputDim = 1>
+class FeExpressionFeProjection
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFeProjection<Dim, FeSpace, DofHandler, OutputDim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using OutputType = std::
+      conditional_t<OutputDim == 1, double, Eigen::Vector<double, OutputDim>>;
+
+  explicit constexpr FeExpressionFeProjection(
+      const la::Vector& projection,
+      const FeSpace& fe_space,
+      const DofHandler& dof_handler)
+      : m_projection(projection),
+        m_fe_space(fe_space),
+        m_dof_handler(dof_handler) {};
+  FeExpressionFeProjection(const FeExpressionFeProjection&) = delete;
+  FeExpressionFeProjection& operator=(const FeExpressionFeProjection&) = delete;
+  FeExpressionFeProjection(FeExpressionFeProjection&&) = delete;
+  FeExpressionFeProjection& operator=(FeExpressionFeProjection&&) = delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_evals[q];
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    const auto& basis = m_fe_space.getBasis();
+    using PolynomialType = std::decay_t<decltype(basis[0])>;
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
+    assert(static_cast<std::size_t>(n_comps) == basis.size());
+    Eigen::Matrix<PolynomialType, 1, -1> polys(1, n_comps);
+    for (Eigen::Index i = 0; i < n_comps; ++i) {
+      polys(0, i) = basis[i];
+    }
+    return polys;
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto& fe_values, std::size_t, std::size_t) const {
+    using ScalarType = typename FeValues<Dim>::real_t;
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
+    const auto cell_id = fe_values.getCellId();
+    const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
+    Eigen::Matrix<ScalarType, 1, -1> coefs(1, n_comps);
+    const auto range = m_projection.getOwnershipRange();
+    const auto data = m_projection.toEigenMap();
+    for (Eigen::Index i = 0; i < n_comps; ++i) {
+      coefs(0, i) = data[dof_ids[i] - range[0]];
+    }
+    return coefs;
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+
+  constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
+    m_evals.resize(nqpts);
+    std::fill(m_evals.begin(), m_evals.end(), 0.0);
+    const auto cell_id = fe_values.getCellId();
+    const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
+    const auto& basis = m_fe_space.getBasisFast();
+    const auto range = m_projection.getOwnershipRange();
+    const auto data = m_projection.toEigenMap();
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
+      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+        const double fn_eval = basis[fn_id].evaluate(ref_pt);
+        const auto local_id = dof_ids[fn_id] - range[0];
+        m_evals[q] += data[local_id] * fn_eval;
+      }
+    }
+    return true;
+  }
+
+ protected:
+  const la::Vector& m_projection;
+  const FeSpace& m_fe_space;
+  const DofHandler& m_dof_handler;
+  mutable std::vector<OutputType> m_evals;
 };
 
 }  // namespace fe

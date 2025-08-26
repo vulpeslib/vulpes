@@ -79,10 +79,14 @@ class Vector {
     setupVector();
   }
 
+  void copy(const Vector& other);
+
   void compress();
   void print() const;
-  void saveAsMatlab(
-      const std::string& filename, const std::string& vecname = "") const;
+  void save(
+      const std::string& filename,
+      const std::string& vecname = "",
+      PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
   void insertValues(
       const PetscScalar* values,
@@ -96,6 +100,16 @@ class Vector {
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  void insertValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+      InsertMode mode = ADD_VALUES);
+
   void setValue(
       PetscInt idx, PetscScalar value, InsertMode mode = INSERT_VALUES);
   PetscScalar getValue(PetscInt idx) const;
@@ -105,7 +119,8 @@ class Vector {
   PetscInt getBlockSize() const;
 
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
-  std::pair<PetscInt, PetscInt> getVectorSizes() const;
+
+  std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }
 
@@ -113,6 +128,8 @@ class Vector {
   void set(double value);
   void scale(double value);
   PetscScalar norm(NormType norm_type = NORM_2) const;
+  // this += x
+  void add(const Vector& x) { addScaled(1.0, x); }
   // this += alpha x
   void add(PetscScalar alpha, const Vector& x);
   // this = x + alpha this

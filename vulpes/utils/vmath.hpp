@@ -382,7 +382,7 @@ inline constexpr int64_t pow1(T exp) {
 }
 
 template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
-inline T binomial(T n, T k) {
+constexpr inline T binomial(T n, T k) {
   if (k > n - k) {  // Use symmetry property (minimize number of loops)
     k = n - k;
   }

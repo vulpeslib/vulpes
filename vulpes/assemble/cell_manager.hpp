@@ -126,7 +126,7 @@ class CellManager {
     if (neigh_info.built) {
       return neigh_info;
     }
-    // find global face id
+    // global means not of the cell, it is not global in MPI sense
     const auto glob_face_id = m_mesh.getCellToFacetMap()[cell_id][loc_face_id];
     // find the two cells to which this face belongs to
     const auto cell_ids = m_mesh.getFacetToCellMap()[glob_face_id];

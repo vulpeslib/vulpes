@@ -357,7 +357,7 @@ class CrsMap {
         }
       }
     } else {
-      slice_map.m_data.resize(m_data.size());
+      slice_map.m_data.resize(RowSize * subindices.size());
       for (std::size_t i = 0; i < subindices.size(); ++i) {
         const auto idx = subindices[i];
         for (IndexType j = 0; j < RowSize; ++j) {
@@ -380,13 +380,13 @@ class CrsMap {
       const std::vector<IndexType>& perm,
       const std::vector<IndexType>& perm_inv) const {
     assert(perm.size() == perm_inv.size());
-    assert(perm.size() == size());
+    assert(perm.size() == static_cast<std::size_t>(size()));
     std::decay_t<decltype(*this)> slice_map({}, {});
     if constexpr (RowSize == IndexType(-1)) {
       slice_map.m_indices.push_back(0);
       for (std::size_t i = 0; i < perm_inv.size(); ++i) {
         const auto idx = perm_inv[i];
-        assert(idx + 1 < m_indices.size());
+        assert(static_cast<std::size_t>(idx + 1) < m_indices.size());
         const IndexType row_size = m_indices[idx + 1] - m_indices[idx];
         slice_map.m_indices.push_back(row_size + slice_map.m_indices.back());
         for (IndexType j = 0; j < row_size; ++j) {

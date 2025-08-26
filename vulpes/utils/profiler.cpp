@@ -95,7 +95,7 @@ void Profiler::print() {
 
   // Sort entries by total time
   std::vector<std::pair<std::string, std::pair<std::size_t, std::size_t>>>
-      sorted_entries(time_map.begin(), time_map.end());
+      sorted_entries(all_times_map.begin(), all_times_map.end());
 
   std::sort(
       sorted_entries.begin(), sorted_entries.end(),

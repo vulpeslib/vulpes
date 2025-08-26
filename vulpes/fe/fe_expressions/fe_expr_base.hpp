@@ -50,30 +50,25 @@ enum IntegrationForm : uint8_t {
 };
 
 namespace internal {
+
+// horizontally concatenate two matrices (that have the same number of rows)
 static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
   using PolyTypeU = typename TypeU::Scalar;
-  constexpr int RowsU = TypeU::RowsAtCompileTime;
-  constexpr int ColsU = TypeU::ColsAtCompileTime;
-  static_assert(RowsU > 0);
-  static_assert(ColsU > 0);
   using TypeV = std::decay_t<decltype(v)>;
   using PolyTypeV = typename TypeV::Scalar;
-  constexpr int RowsV = TypeV::RowsAtCompileTime;
-  constexpr int ColsV = TypeV::ColsAtCompileTime;
-  static_assert(RowsV > 0);
-  static_assert(ColsV > 0);
   static_assert(std::is_same_v<PolyTypeU, PolyTypeV>);
-  static_assert(RowsU == RowsV);
-  return Eigen::Matrix<PolyTypeU, RowsU, ColsU + ColsV>{
-      (Eigen::Matrix<PolyTypeU, RowsU, ColsU + ColsV>() << u, v).finished()};
+  assert(u.rows() == v.rows());
+  return Eigen::Matrix<PolyTypeU, -1, -1>{
+      (Eigen::Matrix<PolyTypeU, -1, -1>(u.rows(), u.cols() + v.cols()) << u, v)
+          .finished()};
 }
 
-// Helper 1: lift a matrix of plain scalars (double) into polynomials
+// lift a matrix of plain scalars (double) into polynomials
 template <typename FromMat, typename ToPoly>
 auto liftConstant(const FromMat& m) {
-  constexpr int Rows = FromMat::RowsAtCompileTime;
-  constexpr int Cols = FromMat::ColsAtCompileTime;
+  constexpr Eigen::Index Rows = FromMat::RowsAtCompileTime;
+  constexpr Eigen::Index Cols = FromMat::ColsAtCompileTime;
   using Lifted = Eigen::Matrix<ToPoly, Rows, Cols>;
 
   Lifted out;
@@ -90,11 +85,11 @@ auto liftConstant(const FromMat& m) {
   return out;
 }
 
-// Helper 2: lift a lower‐dim polynomial into a higher‐dim one
+// lift a lower‐dim polynomial into a higher‐dim one
 template <typename FromMat, typename ToPoly>
 auto liftDimension(const FromMat& m) {
-  constexpr int Rows = FromMat::RowsAtCompileTime;
-  constexpr int Cols = FromMat::ColsAtCompileTime;
+  constexpr Eigen::Index Rows = FromMat::RowsAtCompileTime;
+  constexpr Eigen::Index Cols = FromMat::ColsAtCompileTime;
   using Lifted = Eigen::Matrix<ToPoly, Rows, Cols>;
 
   Lifted out;
@@ -106,6 +101,7 @@ auto liftDimension(const FromMat& m) {
   return out;
 }
 
+// lift the polynomial of lower dimension (between u and v) to the larger one
 static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
@@ -134,36 +130,29 @@ static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
   }
 }
 
+// horizontally concatenate the columns obtained as the cartesian product of the
+// set of columns of u and the set of columns of v (that have the same number of
+// rows)
 static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
   using PolyTypeU = typename TypeU::Scalar;
-  constexpr int RowsU = TypeU::RowsAtCompileTime;
-  constexpr int ColsU = TypeU::ColsAtCompileTime;
-  static_assert(RowsU > 0);
-  static_assert(ColsU > 0);
-
   using TypeV = std::decay_t<decltype(v)>;
   using PolyTypeV = typename TypeV::Scalar;
-  constexpr int RowsV = TypeV::RowsAtCompileTime;
-  constexpr int ColsV = TypeV::ColsAtCompileTime;
-  static_assert(RowsV > 0);
-  static_assert(ColsV > 0);
-  static_assert(RowsU == RowsV);
-
   // assume that polynomials are already lifted to the correct space
   static_assert(std::is_same_v<PolyTypeU, PolyTypeV>);
-  Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV> result;
+  assert(u.rows() == v.rows());
+  Eigen::Matrix<PolyTypeU, -1, -1> result(u.rows(), u.cols() * v.cols());
   Eigen::Index idx = 0;
-  for (Eigen::Index i = 0; i < ColsU; ++i) {
-    for (Eigen::Index j = 0; j < ColsV; ++j) {
-      for (Eigen::Index k = 0; k < RowsU; ++k) {
+  for (Eigen::Index i = 0; i < u.cols(); ++i) {
+    for (Eigen::Index j = 0; j < v.cols(); ++j) {
+      for (Eigen::Index k = 0; k < u.rows(); ++k) {
         result(k, idx) = u(k, i) * v(k, j);
       }
       idx++;
     }
   }
-  return Eigen::Matrix<PolyTypeU, RowsU, ColsU * ColsV>{result};
+  return result;
 }
 }  // namespace internal
 
@@ -193,8 +182,12 @@ class FeExpressionBase {
       std::size_t bj) const {
     return self().evaluatePoly(fe_values, i, j, bi, bj);
   }
-  decltype(auto) evaluatePolyCoef(const auto& mapping) const {
-    return self().evaluatePolyCoef(mapping);
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return self().evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
   constexpr UpdateFlagsType computeUpdateFlags() const {
     return self().computeUpdateFlags();

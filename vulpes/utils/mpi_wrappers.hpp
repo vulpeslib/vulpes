@@ -220,7 +220,7 @@ void recv(
     int count,
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   Profiler::startInterval("MPI-recv");
   MPI_Recv(
       data, count, getMpiType<T>(), source, s_default_tag, communicator,
@@ -232,7 +232,7 @@ template <typename T>
 T recv(
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   T data;
   recv(&data, 1, source, communicator, status);
   return data;
@@ -243,7 +243,7 @@ void recv(
     std::vector<T>& data,
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   std::size_t count;
   Profiler::startInterval("MPI-recv");
   MPI_Recv(
@@ -261,7 +261,7 @@ void recv(
     std::vector<std::array<T, N>>& data,
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   std::size_t count;
   Profiler::startInterval("MPI-recv");
   MPI_Recv(
@@ -281,7 +281,7 @@ void recv(
     std::vector<Eigen::Matrix<T, N, M, Options>>& data,
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   static_assert(N > 0 && M > 0);
   std::size_t count;
   Profiler::startInterval("MPI-recv");
@@ -305,7 +305,7 @@ void recv(
     datastructure::CrsMap<DataType, IndexType, RowSize>& map,
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
-    MPI_Status* status = nullptr) {
+    MPI_Status* status = MPI_STATUS_IGNORE) {
   recv(map.data(), source, communicator, status);
   recv(map.indices(), source, communicator, status);
 }

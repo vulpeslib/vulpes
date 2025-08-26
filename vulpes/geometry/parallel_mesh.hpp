@@ -47,6 +47,12 @@ namespace geometry {
  * There are the following ways to build a parallel mesh:
  * - parellize an already build mesh by proc 0 by taking its ownership
  *
+ * - the map inherited from the base class are local to local
+ *
+ * - there is a copy with already the local to global map
+ *
+ * - the entity mappings are available as both local to global and the inverse
+ *
  */
 template <typename Mesh>
 class ParallelMesh : public Mesh {
@@ -57,7 +63,15 @@ class ParallelMesh : public Mesh {
 
   inline static constexpr auto self_dim = Mesh::self_dim;
 
-  ParallelMesh() : Mesh() {}
+  using MeshGenerator = std::function<Mesh()>;
+  ParallelMesh() = default;
+  ParallelMesh(const MeshGenerator& generator) : Mesh() {
+    std::unique_ptr<Mesh> mesh_ptr;
+    if (mpi::root()) {
+      mesh_ptr = std::make_unique<Mesh>(generator());
+    }
+    initFromRank0(std::move(mesh_ptr));
+  }
 
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {
@@ -95,6 +109,10 @@ class ParallelMesh : public Mesh {
    * The partition is done using parmetis
    */
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
+    if (mpi::root()) {
+      assert(mpi::size() < rank0_mesh->numCells());
+    }
+    std::cout << "Initializing parallel mesh" << std::endl;
     m_rank0_mesh = std::move(rank0_mesh);
     buildGlobalEntitySize();
     std::cout << "partitionWithParmetis" << std::endl;
@@ -113,6 +131,8 @@ class ParallelMesh : public Mesh {
     PROFILE_INTERVAL(buildLocalRenumbering());
     std::cout << "buildLocalEntityToCellMaps" << std::endl;
     PROFILE_INTERVAL(buildLocalEntityToCellMaps());
+    std::cout << "buildLocalToLocalMaps" << std::endl;
+    PROFILE_INTERVAL(buildLocalToLocalMaps());
   }
 
   /**
@@ -121,6 +141,11 @@ class ParallelMesh : public Mesh {
   constexpr index_t nLocEntity(std::size_t dim) const {
     return m_own_enty_size[dim];
   }
+
+  /**
+   * @brief Number of cells owned by this proc
+   */
+  constexpr index_t nOwnedCells() const { return nLocEntity(self_dim); }
 
   /**
    * @brief Number of ghost geometric entities of a certain dim for this proc
@@ -154,6 +179,48 @@ class ParallelMesh : public Mesh {
 
   const auto& getRank0Mesh() const { return *m_rank0_mesh; }
 
+  const auto& getDualGlobalMap() const { return m_dual_graph_glob; }
+  const auto& getCellToFacetGlobalMap() const { return m_cell_to_facet_glob; }
+  const auto& getCellToVtxGlobalMap() const { return m_cell_to_vtx_glob; }
+  const auto& getFacetToCellGlobalMap() const { return m_facet_to_cell_glob; }
+  const auto& getFacetToVtxGlobalMap() const { return m_facet_to_vtx_glob; }
+  const auto& getVtxToCellGlobalMap() const { return m_vtx_to_cell_glob; }
+  const auto& getEdgeToVtxGlobalMap() const { return m_edge_to_vtx_glob; }
+  const auto& getCellToEdgeGlobalMap() const { return m_cell_to_edge_glob; }
+  const auto& getEdgeToCellGlobalMap() const { return m_edge_to_cell_glob; }
+
+  template <std::size_t req_dim>
+  constexpr auto& getEntityToCellGlobalMap() const {
+    if constexpr (req_dim == 0) {
+      return this->getVtxToCellGlobalMap();
+    }
+    if constexpr (self_dim == 2) {
+      if constexpr (req_dim == 1) {
+        return this->getFacetToCellGlobalMap();
+      } else {
+        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+                  << self_dim << std::endl;
+
+        // static_assert(self_dim * 0);
+      }
+    } else if (self_dim == 3) {
+      if constexpr (req_dim == 1) {
+        return this->getEdgeToCellGlobalMap();
+      } else if constexpr (req_dim == 2) {
+        return this->getFacetToCellGlobalMap();
+      } else {
+        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+                  << self_dim << std::endl;
+        // static_assert(self_dim * 0);
+      }
+    } else {
+      std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+                << self_dim << std::endl;
+
+      // static_assert(self_dim * 0);
+    }
+  }
+
  protected:
   std::vector<::idx_t> partitionWithParmetis();
   void buildGhostCells(std::vector<index_t>& part);
@@ -165,6 +232,7 @@ class ParallelMesh : public Mesh {
   void buildLocalEntityToCellMaps();
   void buildGlobalEntitySize();
   void buildWeakDual();
+  void buildLocalToLocalMaps();
   void removeNotOwnedFromLocalEntityToCellMaps();
   std::unique_ptr<Mesh> m_rank0_mesh;
 
@@ -221,6 +289,16 @@ class ParallelMesh : public Mesh {
    * @brief number of ghost cells for each proc, only rank 0 knows it
    */
   std::vector<index_t> m_all_ghost_size;
+
+  typename Mesh::DualMap m_dual_graph_glob;
+  typename Mesh::CellToFacetMap m_cell_to_facet_glob;
+  typename Mesh::CellToVtxMap m_cell_to_vtx_glob;
+  typename Mesh::FacetToCellMap m_facet_to_cell_glob;
+  typename Mesh::FacetToVtxMap m_facet_to_vtx_glob;
+  typename Mesh::VtxToCellMap m_vtx_to_cell_glob;
+  typename Mesh::EdgeToVtxMap m_edge_to_vtx_glob;
+  typename Mesh::CellToEdgeMap m_cell_to_edge_glob;
+  typename Mesh::EdgeToCellMap m_edge_to_cell_glob;
 };
 
 template <typename Mesh>
@@ -718,6 +796,57 @@ void ParallelMesh<Mesh>::buildGlobalEntitySize() {
     }
   }
   mpi::bcast(m_global_entity_size.data(), m_global_entity_size.size(), 0);
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::buildLocalToLocalMaps() {
+  m_dual_graph_glob = this->m_dual_graph;
+  m_cell_to_facet_glob = this->m_cell_to_facet;
+  m_cell_to_vtx_glob = this->m_cell_to_vtx;
+  m_facet_to_cell_glob = this->m_facet_to_cell;
+  m_facet_to_vtx_glob = this->m_facet_to_vtx;
+  m_vtx_to_cell_glob = this->m_vtx_to_cell;
+
+  for (auto& cid : this->m_dual_graph.data()) {
+    cid = m_global_numbering[self_dim].at(cid);
+  }
+  for (auto& fid : this->m_cell_to_facet.data()) {
+    fid = m_global_numbering[self_dim - 1].at(fid);
+  }
+  for (auto& vid : this->m_cell_to_vtx.data()) {
+    vid = m_global_numbering[0].at(vid);
+  }
+  for (auto& cid0cid1 : this->m_facet_to_cell) {
+    if (cid0cid1[0] != static_cast<index_t>(-1)) {
+      cid0cid1[0] = m_global_numbering[self_dim].at(cid0cid1[0]);
+    }
+    if (cid0cid1[1] != static_cast<index_t>(-1)) {
+      cid0cid1[1] = m_global_numbering[self_dim].at(cid0cid1[1]);
+    }
+  }
+  for (auto& vid : this->m_facet_to_vtx.data()) {
+    vid = m_global_numbering[0].at(vid);
+  }
+  for (auto& cid : this->m_vtx_to_cell.data()) {
+    cid = m_global_numbering[self_dim].at(cid);
+  }
+
+  if constexpr (self_dim == 3) {
+    m_edge_to_vtx_glob = this->m_edge_to_vtx;
+    m_cell_to_edge_glob = this->m_cell_to_edge;
+    m_edge_to_cell_glob = this->m_edge_to_cell;
+
+    for (auto& v1v2 : this->m_edge_to_vtx) {
+      v1v2[0] = m_global_numbering[0].at(v1v2[0]);
+      v1v2[1] = m_global_numbering[0].at(v1v2[1]);
+    }
+    for (auto& eid : this->m_cell_to_edge.data()) {
+      eid = m_global_numbering[1].at(eid);
+    }
+    for (auto& cid : this->m_edge_to_cell.data()) {
+      cid = m_global_numbering[self_dim].at(cid);
+    }
+  }
 }
 
 }  // namespace geometry

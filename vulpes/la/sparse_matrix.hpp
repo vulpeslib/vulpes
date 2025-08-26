@@ -40,6 +40,8 @@
 namespace vulpes {
 namespace la {
 
+enum DataLayout { ColumnMajor, RowMajor };
+
 class SparseMatrix {
   static_assert(std::is_same_v<double, PetscScalar>);
 
@@ -55,11 +57,8 @@ class SparseMatrix {
     init(dof_handler, type, block_size);
   }
 
-  SparseMatrix(
-      const SparseMatrix& other, MatDuplicateOption duplicate_options) {
-    PetscCallAbortWorld(
-        MatDuplicate(other.m_petsc_matrix, duplicate_options, &m_petsc_matrix));
-  }
+  SparseMatrix(const SparseMatrix& other, MatDuplicateOption duplicate_options);
+  SparseMatrix(PetscInt loc_size, PetscInt glob_size, Type type = Plain);
 
   SparseMatrix& operator=(const SparseMatrix& other) = delete;
   SparseMatrix(const SparseMatrix&) = delete;
@@ -95,29 +94,53 @@ class SparseMatrix {
     }
     setMatrixSizes(n_loc * block_size, n_glob * block_size);
 
+    if (DofHandler::parallel && (!dof_handler.hasRenumbering())) {
+      // if we do not have MPI renumbering, we do not know the sparsity pattern
+      return;
+    }
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
     computePreallocationData(dof_handler, dof_begin, dof_end, dnn, onn);
-
     allocateMatrix(type, dnn, onn, block_size);
   }
 
   void compress();
   void print() const;
-  void saveAsMatlab(
-      const std::string& filename, const std::string& matname = "") const;
+  void save(
+      const std::string& filename,
+      const std::string& matname = "",
+      PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
-  std::array<PetscInt, 2> getSize() const {
-    std::array<PetscInt, 2> size;
-    PetscCallAbortWorld(MatGetSize(m_petsc_matrix, &size[0], &size[1]));
-    return size;
-  }
+  std::array<PetscInt, 2> getSize() const;
+
+  PetscInt getBlockSize() const;
+
+  void copy(
+      const la::SparseMatrix& src,
+      MatStructure str = DIFFERENT_NONZERO_PATTERN);
+
+  void insertValue(
+      PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
 
   void insertValues(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
       PetscInt n_loc,
-      bool row_oriented = false,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+          idxs_row_col,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
+      DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   void insertValuesBlocked(
@@ -125,7 +148,21 @@ class SparseMatrix {
       const PetscInt* idxs_row,
       const PetscInt* idxs_col,
       PetscInt n_loc,
-      bool row_oriented = false,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
+          idxs_row_col,
+      DataLayout orientation = ColumnMajor,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
+      DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
   Eigen::MatrixXd toEigenDense() const;
@@ -202,10 +239,10 @@ class SparseMatrix {
       std::vector<PetscInt>& onn) {
     for (auto dof_id = dof_begin; dof_id < dof_end; ++dof_id) {
       // assert that the key is in the map
-      const auto loc_dof_id =
-          dof_handler.hasRenumbering()
-              ? dof_handler.getCurrToRefNumbering().at(dof_id)
-              : dof_id;
+      auto loc_dof_id = dof_id;
+      if (DofHandler::parallel) {
+        loc_dof_id = dof_handler.getCurrToRefNumbering().at(dof_id);
+      }
       const auto sp_row = dof_handler.getSparsityPattern()[loc_dof_id];
       for (const auto glob_dof_nz : sp_row) {
         if (dof_begin <= glob_dof_nz && glob_dof_nz < dof_end) {

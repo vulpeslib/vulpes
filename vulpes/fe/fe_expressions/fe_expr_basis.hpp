@@ -140,7 +140,8 @@ class FeExpressionFunc
     }
   }
 
-  decltype(auto) evaluatePolyCoef(const auto&, std::size_t, std::size_t) const {
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
     using ScalarType = typename FeValues<Dim>::real_t;
     if constexpr (k_index_end - k_index_begin == 1) {
       return Eigen::Vector<ScalarType, 1>{1.0};
@@ -285,7 +286,7 @@ class FeExpressionGradFunc
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t, std::size_t) const {
+      const auto& mapping, const auto&, std::size_t, std::size_t) const {
     using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
     static_assert(CoefType::RowsAtCompileTime > 0);
     static_assert(CoefType::ColsAtCompileTime == 1);
@@ -430,7 +431,7 @@ class FeExpressionSymGradFunc
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping, const auto&, std::size_t bi, std::size_t bj) const {
     static_assert(
         k_index_end - k_index_begin == Dim &&
         "The SymGrad is defined only for vector spaces.");
@@ -552,7 +553,7 @@ class FeExpressionTraceSymGradFunc : public FeExpressionBase<
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping, const auto&, std::size_t bi, std::size_t bj) const {
     using CoefType = std::decay_t<decltype(mapping.jacobianInv({}))>;
     using ScalarType = typename FeValues<Dim>::real_t;
     static_assert(CoefType::RowsAtCompileTime > 0);
@@ -654,8 +655,11 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    return m_w.evaluatePolyCoef(mapping, bi, bj);
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_w.evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
 
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {

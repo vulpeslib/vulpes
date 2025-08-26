@@ -143,7 +143,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
     const auto& IFq = integrator_qfree.getFaceIntegrals();
     A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
@@ -159,7 +159,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
       A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
       dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }

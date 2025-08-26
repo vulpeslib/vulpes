@@ -125,6 +125,10 @@ class Mesh3D : public MeshBase<
   EdgeToCellMap& getEdgeToCellMap() { return m_edge_to_cell; }
   const EdgeToCellMap& getEdgeToCellMap() const { return m_edge_to_cell; }
 
+  const auto& getEdgeToVtxGlobalMap() const { return m_edge_to_vtx; }
+  const auto& getCellToEdgeGlobalMap() const { return m_cell_to_edge; }
+  const auto& getEdgeToCellGlobalMap() const { return m_edge_to_cell; }
+
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();

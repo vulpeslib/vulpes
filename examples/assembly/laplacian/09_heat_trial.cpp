@@ -38,7 +38,8 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/timeintegration/thetamethodsolver.hpp"
+#include "vulpes/timeintegration/butcher_tables.hpp"
+#include "vulpes/timeintegration/dae/imex.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -81,7 +82,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   real_t t = t0;
   real_t T = 1e-4;
   real_t dt = 1e-6;
-  real_t theta = 0.5;
 
   // Reaction parameter
   real_t sigma = .5;
@@ -158,7 +158,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
     const auto& IFq = integrator_qfree.getFaceIntegrals();
     A.insertValues(&IFq(0, 0, 0), ii, ii, ndof);
-    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, true);
+    A.insertValues(&IFq(0, 0, 0), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
     A.insertValues(&IFq(0, 0, 1), ii, ii, ndof);
 
@@ -168,7 +168,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(&IFn(0, 0, 0, ni), ii, iin, ndof);
-      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, true);
+      A.insertValues(&IFn(0, 0, 0, ni), iin, ii, ndof, la::RowMajor);
       A.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
       dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
     }
@@ -199,36 +199,30 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     solver_mass.solve(rhs_proj, u0);
   }
 
-  // --- Initialize the ThetaMethodSolver ---
-  timeintegration::ThetaMethodSolver stepper(
-      dt, theta, t0, T, M, A, Mprj, u0, F_old, F_old);
+  using ButcherTableType = timeintegration::CrankNicolsonIMEX;
+  using TimeStepper = timeintegration::TimeIntegratorDIRKIMEX<ButcherTableType>;
+  // WARNING: if you use `integrator_simplexify` you at each time step
+  // are re-integrating all the weak forms!!!
+  assemble::WeakFormIntegratorSimplexify integrator_force(
+      mesh, cell_manager, std::tuple(&wf_F), std::tuple(&wf_F_0_dirichlet));
+  const TimeStepper::ForceFunc force_func = [&](real_t, la::Vector& force_vec) {
+    force_vec.zero();
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_force.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id];
+      force_vec.insertValues(integrator_force.getIntegral(&wf_F), ii);
+      force_vec.insertValues(
+          integrator_force.getIntegral(&wf_F_0_dirichlet), ii);
+    }
+  };
+  TimeStepper stepper(t0, T, dt, u0, M, A, force_func);
 
-  stepper.setSolver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-
-  la::Vector F_new(dof_handler);
+  stepper.getSolver().setType(la::LinearSolver::PrecondOnly);
+  stepper.getSolver().setPreconditioner(la::LinearSolver::LU);
 
   // --- Time-stepping loop ---
-  int nsteps = static_cast<int>((T - t0) / dt);
-  for (int step = 0; step < nsteps; ++step) {
-    t += dt;
-
-    F_new.zero();  // Reset the new forcing term
-
-    // Assemble the new forcing term
-    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      integrator_simplexify.integrate(cell_id);
-      const auto ii = dof_handler.getCellToDof()[cell_id].data();
-      const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
-      const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
-      F_new.insertValues(&rhsloc(0, 0), ii, ndof);
-      F_new.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
-    }
-    F_new.compress();
-    stepper.setForcing(F_new);
-    stepper.step();  // Perform the time step
-
-    // Update the forcing term for the next step
-    F_old = F_new;
+  while (stepper.getTime() < T) {
+    stepper.step();
   }
 
   // --- Get the solution at final time ---
@@ -276,7 +270,7 @@ int main(int argc, char* argv[]) {
   const std::string path = "/workspaces/vulpes/build/";
   const auto meshes = getVoroMeshes3D(path);
 
-  //const auto meshes = getCartesianMeshes3D(14);
+  // const auto meshes = getCartesianMeshes3D(14);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
