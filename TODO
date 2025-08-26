@@ -22,3 +22,4 @@
 - voronoi in parallelo
 - salvare mesh parallela in formato file binario
 - check if worth substitute std::map with boost::unordered_flat_map
+- check if worth substitute lower_bound with boost::unordered_flat_set
