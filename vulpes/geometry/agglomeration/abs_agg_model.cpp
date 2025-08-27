@@ -113,12 +113,22 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
     m_dual_map = internal::cast<index_t>(mesh.getDualMap());
   }
 
+  std::vector<IndVec> parts;
+  
+  if (subset.empty() &&
+      method_type == (MethodType::BisectNRef || MethodType::MultFactor)) {
+    index_t n_cells = m_dual_map.size();
+    IndVec all_inds(n_cells);
+    for (index_t i = 0; i < n_cells; i++) {
+      all_inds[i] = i;
+    }
+    parts.push_back(all_inds);
+  }
+
   switch (method_type) {
     case MethodType::BisectNRef:
       assert(std::holds_alternative<index_t>(param));
-      return bisectNRef(
-          mesh, std::get<index_t>(param),
-          subset.empty() ? std::vector<IndVec>{} : std::vector<IndVec>{subset});
+      return bisectNRef(mesh, std::get<index_t>(param), parts);
       break;
 
     case MethodType::DirectKWay:
@@ -128,9 +138,7 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
 
     case MethodType::MultFactor:
       assert(std::holds_alternative<float_t>(param));
-      return multFactor(
-          mesh, std::get<float_t>(param),
-          subset.empty() ? std::vector<IndVec>{} : std::vector<IndVec>{subset});
+      return multFactor(mesh, std::get<float_t>(param), parts);
       break;
     case MethodType::SegregateBisection:
       assert(std::holds_alternative<float_t>(param));
@@ -149,22 +157,14 @@ typename AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::bisectNRef(
     const MeshType& mesh,
     const index_t n_ref,
-    std::vector<AbstractAgglomerationModel::IndVec> subset) {
+    const std::vector<AbstractAgglomerationModel::IndVec>& parts) {
   assert(n_ref > 0);
   index_t n_cells = m_dual_map.size();
-
-  if (subset.empty()) {
-    std::vector<index_t> all_inds(n_cells);
-    for (index_t i = 0; i < n_cells; i++) {
-      all_inds[i] = i;
-    }
-    subset.push_back(all_inds);
-  }
 
   IndexTrackerType indicator(IndVec(n_cells, 0));
   index_t max_id = 0;
 
-  for (auto& part : subset) {
+  for (const auto& part : parts) {
     bisectNRefRecursive(mesh, n_ref, part, indicator, max_id);
   }
 
@@ -256,7 +256,7 @@ AbstractAgglomerationModel<MeshType>::IndVec
 AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
     const float_t mult_fact,
-    std::vector<IndVec> subsets,
+    std::vector<IndVec>& parts,
     IndexTrackerType* indicator) {
   // Check that mult fact has a valid value
   assert(mult_fact > 0 && mult_fact < 1);
@@ -284,23 +284,11 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   std::vector<IndVec> new_sets;
 
   //----------
-  // Partition initialization
-  //------------------
-
-  if (subsets.empty()) {
-    IndVec all_inds(n_cells);
-    for (index_t i = 0; i < n_cells; i++) {
-      all_inds[i] = i;
-    }
-    subsets.push_back(all_inds);
-  }
-
-  //----------
   // New labels computation
   //------------------
-  while (!subsets.empty()) {
+  while (!parts.empty()) {
     new_sets.clear();
-    for (auto& part : subsets) {
+    for (auto& part : parts) {
       if (part.size() > 1) {
         IndVec vtxs_ids;
         for (auto cid : part) {
@@ -322,7 +310,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
       }
     }
 
-    subsets = new_sets;
+    parts = new_sets;
   }
   return indicator->getValues();
 }
@@ -381,7 +369,7 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
   //------------------
   // Get labels
   //--------------------
-  return multFactor(mesh, mult_fact, std::move(connected_parts), &indicator);
+  return multFactor(mesh, mult_fact, connected_parts, &indicator);
 }
 
 template <typename MeshType>

@@ -113,13 +113,13 @@ class AbstractAgglomerationModel {
   IndVec multFactor(
       const MeshType& mesh,
       const float_t mult_fact,
-      std::vector<IndVec> subset = {},  // Ref here
+      std::vector<IndVec>& parts,  // Ref here
       IndexTrackerType* indicator = nullptr);
 
   IndVec bisectNRef(
       const MeshType& mesh,
       const index_t n_refs,
-      std::vector<IndVec> subset = {});
+      const std::vector<IndVec>& parts);
 
   void bisectNRefRecursive(
       const MeshType& mesh,
