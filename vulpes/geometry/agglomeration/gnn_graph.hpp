@@ -12,6 +12,14 @@
 namespace vulpes {
 namespace geometry {
 
+/**
+ * @brief Graph wrapper with Torch tensors for features and edges.
+ *
+ * @details
+ * Assumes SAGEConv-compatible dtypes (float32 features, int64 indices).
+ * The topology is stored as a compressed sparse row map (CRS), and a
+ * 2×nnz @c edge_index tensor is built for Torch models.
+ */
 class GNNGraph {
  public:
   // SAGEconv models assume the following datatypes
@@ -21,18 +29,24 @@ class GNNGraph {
   static inline constexpr auto tensor_float_t = torch::kFloat32;
 
   using IndVec = std::vector<index_t>;
-  //------------------------------------------------
-  // NOTE: the map should be stored in compressed format
   using IndMap = datastructure::CrsMap<index_t, index_t>;
-  //-----------------------------------------------
-  // NOTE: use `default` for the default constructor
+
   GNNGraph() = default;
 
-  // NOTE: this is pratically a copy constructor, I think it is redundant
-  //       it is better to create this class from a dual graph
-  // GNNGraph(const torch::Tensor& feat_tens, const torch::Tensor& edge_ind)
-
-  // Do i have to bring this template alsso in cpp?
+/**
+   * @brief Construct from feature tensor and (typed) dual graph.
+   *
+   * Copies/casts the input CRS map to @c index_t and verifies basic
+   * consistency, then builds the Torch @c edge_index tensor.
+   *
+   * @tparam IndexType  Integral type of the input map (e.g., int32_t/int64_t).
+   * @param feature_tensor  Node features with shape [num_nodes, num_features]
+   *                        and dtype @c tensor_float_t.
+   * @param dual_map        Dual graph in CRS form (any integral IndexType).
+   *
+   * @pre feature_tensor.dtype() == tensor_float_t.
+   * @pre feature_tensor.size(0) == dual_map.size() (nodes count).
+   */
   template <typename IndexType>
   GNNGraph(
       const torch::Tensor& feature_tensor,
@@ -45,6 +59,18 @@ class GNNGraph {
     buildEdgeTensor();
   }
 
+  /**
+   * @brief Induced subgraph on a set of node indices.
+   *
+   * Builds a new @c GNNGraph containing only nodes in @p subset_idxs,
+   * with features row-selected, edges filtered to pairs fully inside
+   * the subset, and node ids reindexed densely from 0..m-1 (preserving
+   * the order of @p subset_idxs).
+   *
+   * @param subset_idxs Node ids to keep (global indices).
+   * @return A new @c GNNGraph restricted to the subset.
+   */
+
   GNNGraph getSubGraph(const IndVec& subset_idxs);
 
   const auto& getFeatureTensor() const { return m_feature_tensor; }
@@ -52,13 +78,22 @@ class GNNGraph {
   const auto& getDualMap() const { return m_dual_map; }
 
  private:
+
+  /**
+   * @brief Build the Torch COO edge tensor from the CRS map.
+   *
+   * Produces a 2×nnz @c int64 tensor listing directed edges (u,v).
+   * Implementations typically expand the CSR rows and, if needed,
+   * symmetrize the adjacency to match the GNN’s expectations.
+   */
+
   void buildEdgeTensor();
 
-  IndMap m_dual_map;
-  torch::Tensor m_feature_tensor;
-  index_t m_n_nodes;
-  index_t m_n_features;
-  torch::Tensor m_edge_index;
+  IndMap m_dual_map;  ///< Dual-graph adjacency (CRS).
+  torch::Tensor m_feature_tensor; ///< Node features [N, F].
+  index_t m_n_nodes; ///< Number of nodes.
+  index_t m_n_features; ///< Number of features per node.
+  torch::Tensor m_edge_index; ///< Edge list [2, nnz] (COO, int64).
 
   std::vector<IndVec> m_connected_components;
 };

@@ -32,37 +32,18 @@
 
 namespace vulpes {
 namespace geometry {
-
-// NOTE: TODO:
-// I am very happy with the fact that this class works, putting together c++ and
-// python is not easy. However, the code lacks clarity and re-usability in few
-// aspects and a refactor is needed.
-// My main concern regards the class hierarcy.
-// In particular, I would like to see something more similar to MAGNET.
-// A base abstract class with some common methods implementations that
-// could be used also by Metis and KMeans, and then specializations.
-// If a derived class is not able to implement an abstract method,
-// you can just do something like
-// void method() override {
-//   throw std::runtime_error("Not implemented");
-// }
-// Concerning the class of the GNN agglomeration itself I have the following
-// main comments
-// - try to minimize the casting, in particular, I think an approach like the
-//   one of GNNGraph is more suitable. Fix the type with which the class works
-//   (float/int64) and then cast just once at the start and once at the end when
-//   you actually agglomerate.
-// - do not save a const reference to the mesh. an agglomeration model can work
-//   on many different meshes. you do not actually need to know it in the
-//   constructor. this also connects to the previous comment about fixing the
-//   types used by the agglomeration model.
-// - the model path to the .pt file should be passed and not hard-coded.
-//   you then do run-time checks that the model loaded matches the type of
-//   the class
-// - in the ` VTK visulitation` step, you can use the mesh exporter class ;)
-// - keep a statistic of numbers of kmeans calls
-
+/**
+ * @brief Variants of pretrained GraphSAGE models supported by this backend.
+ *
+ * - Base: homogeneous feature set;
+ * - Heterogeneous: feature set with material/region heterogeneity.
+ */
 enum class SAGEType { Base = 0, Heterogeneous };
+
+/**
+ * @brief Map mesh floating-point type to the corresponding Torch scalar type.
+ * @tparam MeshFloatType Mesh floating-point type (float or double).
+ */
 template <typename MeshFloatType>
 struct MeshToTorchFloat;
 
@@ -75,7 +56,10 @@ template <>
 struct MeshToTorchFloat<double> {
   static constexpr torch::ScalarType type = torch::kFloat64;
 };
-
+/**
+ * @brief Map mesh index type to the corresponding Torch integer scalar type.
+ * @tparam MeshIndexType Mesh index type (int32_t or int64_t).
+ */
 template <typename MeshIndexType>
 struct MeshToTorchIndex;
 
@@ -88,6 +72,24 @@ template <>
 struct MeshToTorchIndex<int64_t> {
   static constexpr torch::ScalarType type = torch::kInt64;
 };
+
+/**
+ * @brief GNN-based agglomeration model (GraphSAGE via TorchScript).
+ *
+ * Uses a pretrained TorchScript SAGE module to perform 2-way bisections on a
+ * subgraph extracted from the input mesh’s dual graph. This class implements
+ * the @ref bisectSubGraph() primitive and inherits the high-level strategies
+ * (e.g., BisectNRef, MultFactor, SegregateBisection) from
+ * @ref AbstractAgglomerationModel.
+ *
+ * @tparam MeshType Concrete mesh type providing:
+ *         - typedefs @c float_t, @c index_t, and static @c outer_dim;
+ *         - geometry access (barycenters, measures, tags);
+ *         - dual-graph access required by @ref GNNGraph.
+ *
+ * @note The TorchScript module must be compatible with the feature tensor and
+ *       edge-index built by @ref GNNGraph. See @ref bisectGraph().
+ */
 template <typename MeshType>
 class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
@@ -115,7 +117,31 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   constexpr static ClassIndexType dim = MeshType::outer_dim;
 
+  /**
+   * @brief Construct a GNN agglomerator.
+   * @param name   Identifier or filesystem path to the TorchScript (.pt)
+   * module.
+   * @param SAGE_t Variant of SAGE model to load (see @ref SAGEType).
+   *
+   * @throw std::runtime_error if the model cannot be loaded.
+   */
+
   GNNAgglomeration(const std::string& name, SAGEType SAGE_t);
+
+  /**
+   * @brief Agglomerate a mesh using a selected high-level strategy.
+   *
+   * Dispatches to the inherited strategies (e.g., BisectNRef, MultFactor)
+   * while using the GNN as the bisection primitive.
+   *
+   * @param mesh        Input mesh.
+   * @param method_type Strategy to apply (see @ref MethodType).
+   * @param params      Strategy parameter (k, n_refs, or mult_fact).
+   * @param subset      Optional subset of cell ids to operate on.
+   * @return Agglomerated mesh.
+   *
+   * @see AbstractAgglomerationModel::agglomerate()
+   */
 
   MeshType agglomerate(
       const MeshType& mesh,
@@ -124,6 +150,11 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset = {}) override;
 
  private:
+  /**
+   * @brief Direct k-way partition is not supported by the GNN backend.
+   * @throw std::runtime_error Always.
+   */
+
   IndVec directKWay(
       const MeshType& mesh,
       const ClassIndexType k,
@@ -131,11 +162,37 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
     throw std::runtime_error("Method does not exist");
   };
 
+  /**
+   * @brief Split a subgraph into two classes using the GNN model.
+   *
+   * Builds a @ref GNNGraph restricted to @p subset, runs the TorchScript
+   * module to obtain a binary assignment, optionally post-processes it to
+   * ensure contiguity, and updates @p indicator by assigning one side to
+   * @p new_id and the other to the existing id.
+   *
+   * @param mesh      Input mesh.
+   * @param subset    Cell ids forming the subgraph to bisect.
+   * @param indicator Index tracker to write labels into.
+   * @param max_id    Fresh id to use for one of the two classes (new_id).
+   *
+   * @see bisectGraph()
+   */
+
   void bisectSubGraph(
       const MeshType& mesh,
       const IndVec& subset,
       IndexTrackerType& indicator,
       ClassIndexType max_id) override;
+
+  /**
+   * @brief Run the TorchScript SAGE model on a graph to obtain a 2-class split.
+   *
+   * Expects the graph’s feature tensor and edge index to match the module’s
+   * input signature. Returns a 1D tensor of size |V| with values in {0,1}.
+   *
+   * @param graph Subgraph to classify.
+   * @return torch::Tensor Binary labels per graph node.
+   */
 
   torch::Tensor bisectGraph(const GNNGraph& graph);
 

@@ -15,7 +15,24 @@
 
 namespace vulpes {
 namespace geometry {
-
+/**
+ * @brief Agglomeration model that delegates partitioning to ParMETIS.
+ *
+ * Builds/uses the dual graph of the input mesh and calls ParMETIS to obtain
+ * a partition. Implements the low-level split primitive @ref bisectSubGraph()
+ * via 2-way graph partitioning and the direct @ref directKWay() routine via
+ * k-way partitioning. High-level strategies (BisectNRef, MultFactor, etc.)
+ * are inherited from @ref AbstractAgglomerationModel.
+ *
+ * @tparam MeshType Concrete mesh type exposing:
+ *         - static constexpr int self_dim;
+ *         - typedefs @c float_t, @c index_t;
+ *         - access to cell adjacency (dual graph).
+ *
+ * @note Requires an MPI environment and a working ParMETIS installation.
+ * @warning Partition quality and balance depend on ParMETIS parameters; this
+ *          class currently uses backend defaults unless overridden internally.
+ */
 template <typename MeshType>
 class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
@@ -36,7 +53,19 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
   static constexpr ClassIndexType dim = MeshType::self_dim;
 
   ParmetisAgglomeration() = default;
-
+/**
+ * @brief Agglomerate using a selected strategy with ParMETIS as backend.
+ *
+ * Sets backend policy (connectivity post-process for DirectKWay), prepares the
+ * dual graph, computes labels via the base dispatcher, removes empty sets, and
+ * returns the agglomerated mesh.
+ *
+ * @param mesh        Input mesh.
+ * @param method_type Strategy to apply.
+ * @param params      Strategy parameter (k, n_refs, or mult_fact).
+ * @param subset      Optional subset of cells to operate on.
+ * @return Agglomerated mesh.
+ */
   MeshType agglomerate(
       const MeshType& mesh,
       MethodType method_type,
@@ -44,10 +73,40 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset = {}) override;
 
  private:
+/**
+ * @brief Direct k-way partition via ParMETIS on the (sub)dual graph.
+ *
+ * Splits the mesh dual graph into @p k parts using ParMETIS_V3_PartKway.
+ * If @p subset is non-empty, builds and partitions the induced subgraph;
+ * otherwise partitions the whole dual graph stored in @c m_dual_map.
+ *
+ * @param mesh   Input mesh (used for dual-map ownership and sizing).
+ * @param k      Number of parts (k ≥ 2).
+ * @param subset Optional set of cell ids to restrict the partitioning.
+ * @return Local label vector for this MPI rank (size = vtxdist[rank+1]-vtxdist[rank]).
+ *
+ * @pre MPI is initialized; ParMETIS is available.
+ * @note For ParMETIS, indices are cast to 32-bit (as required by its API).
+ * @note When @c m_compute_connected is true, connected-components are enforced
+ *       inside each part after ParMETIS, possibly increasing the number of labels.
+ */
   IndVec directKWay(
       const MeshType& mesh,
       const ClassIndexType k,
       const IndVec& subset = {}) override;
+
+/**
+ * @brief 2-way split of @p subset using ParMETIS, then enforce bisection labels.
+ *
+ * Calls @ref directKWay() with k=2 on @p subset and converts the binary labels
+ * into a proper bisection by assigning one side to @p new_id and the other side
+ * to the existing id via @ref groupToBisection().
+ *
+ * @param mesh      Input mesh.
+ * @param subset    Cells to split (global ids).
+ * @param indicator Label tracker to update.
+ * @param new_id    Fresh id for one of the two classes.
+ */
 
   void bisectSubGraph(
       const MeshType& mesh,
