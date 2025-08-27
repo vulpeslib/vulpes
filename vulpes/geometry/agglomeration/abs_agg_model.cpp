@@ -114,7 +114,7 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
   }
 
   std::vector<IndVec> parts;
-  
+
   if (subset.empty() &&
       method_type == (MethodType::BisectNRef || MethodType::MultFactor)) {
     index_t n_cells = m_dual_map.size();
@@ -257,7 +257,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
     const float_t mult_fact,
     std::vector<IndVec>& parts,
-    IndexTrackerType* indicator) {
+    std::unique_ptr<IndexTrackerType> indicator) {
   // Check that mult fact has a valid value
   assert(mult_fact > 0 && mult_fact < 1);
 
@@ -265,12 +265,10 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
 
-  IndexTrackerType aux;
   index_t max_id;
 
   if (indicator == nullptr) {
-    aux = IndexTrackerType(IndVec(n_cells, 0));
-    indicator = &aux;
+    indicator = std::make_unique<IndexTrackerType>(IndVec(n_cells, 0));
     max_id = 0;
   } else {
     auto tmp = indicator->getValues();
@@ -343,7 +341,7 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
 
   auto it = cell_tags.begin();
   IndVec phys_tags(it->second.begin(), it->second.end());
-  IndexTrackerType indicator(phys_tags);
+  std::unique_ptr<IndexTrackerType> indicator = std::make_unique<IndexTrackerType>(phys_tags);
 
   //--------------
   // Compute number of physical attributes
@@ -358,18 +356,18 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
   index_t max_id = n_phys_attributes;
 
   for (index_t id = 0; id <= n_phys_attributes; id++) {
-    IndVec subset = indicator.indicesOf(id);
-    connectedComponents(subset, indicator, max_id);
+    IndVec subset = indicator->indicesOf(id);
+    connectedComponents(subset, *indicator, max_id);
   }
   std::vector<IndVec> connected_parts(max_id + 1);
   for (index_t id = 0; id <= max_id; id++) {
-    connected_parts[id] = indicator.indicesOf(id);
+    connected_parts[id] = indicator->indicesOf(id);
   }
 
   //------------------
   // Get labels
   //--------------------
-  return multFactor(mesh, mult_fact, connected_parts, &indicator);
+  return multFactor(mesh, mult_fact, connected_parts, std::move(indicator));
 }
 
 template <typename MeshType>

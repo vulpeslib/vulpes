@@ -5,6 +5,7 @@
 #include <set>
 #include <stdexcept>
 #include <vector>
+#include <memory>
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/index_tracker.hpp"
@@ -114,7 +115,7 @@ class AbstractAgglomerationModel {
       const MeshType& mesh,
       const float_t mult_fact,
       std::vector<IndVec>& parts,  // Ref here
-      IndexTrackerType* indicator = nullptr);
+      std::unique_ptr<IndexTrackerType> indicator = nullptr);
 
   IndVec bisectNRef(
       const MeshType& mesh,
