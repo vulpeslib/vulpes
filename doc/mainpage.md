@@ -15,7 +15,7 @@ The development of Vulpes is part of the activities of the [ERC Synergy Grant NE
 - Franco Dassi <franco.dassi@unimib.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
 
-The principal investigators are:
+The principal investigators of the Italian node of the project are:
 - [Paola F. Antonietti](https://mox.polimi.it/people/people-details/?id_staff=261&nome_staff=Paola%20Francesca%20Antonietti)
 - [Lourenço Beirão da Veiga](https://www.unimib.it/lourenco-beirao-veiga)
 
