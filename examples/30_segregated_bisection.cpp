@@ -4,6 +4,7 @@
 #include <string>
 
 #include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
+#include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
 #include <vulpes/geometry/distance.hpp>
 #include <vulpes/geometry/kmeans.hpp>
 #include <vulpes/geometry/mesh.hpp>
@@ -12,7 +13,6 @@
 #include <vulpes/geometry/mesher.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
-
 int main(int argc, char* argv[]) {
   vulpes::mpi::MpiHandle::init(&argc, &argv);
   std::string model_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
@@ -29,12 +29,11 @@ int main(int argc, char* argv[]) {
   //-----------------------
   // Test segregated bisection
   //----------------------------
-  GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg_het(
-      model_dir, SAGEType::Base);
-  auto het_agg_mesh =
-      gnn_agg_het.agglomerate(mesh_incl, MethodType::SegregateBisection, 0.35);
+  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_agg(KMeansAlgType::Base);
+  auto seg_agg_mesh =
+      kmeans_agg.agglomerate(mesh_incl, MethodType::SegregateBisection, 0.25);
 
-  MeshExporter<Mesh2D<double, int32_t>> exp_inc(het_agg_mesh);
+  MeshExporter<Mesh2D<double, int32_t>> exp_inc(seg_agg_mesh);
   exp_inc.save("GNNSegregatedBisection.vtu");
 
   return 0;

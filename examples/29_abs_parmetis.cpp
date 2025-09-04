@@ -13,40 +13,55 @@
 int main(int argc, char* argv[]) {
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
-  constexpr int32_t n_initial_cells = 256;
-  constexpr int32_t n_target_agg_cell = 64;
+  const int32_t n_initial_cells = std::stoi(argv[1]);
+  const int32_t n_target_agg_cell = std::stoi(argv[2]);
 
   using namespace vulpes::geometry;
 
   //-------------------------------
-  // Mesh creation/loading
+  // Mesh creation
   //----------------------------
-
-  auto dist = dist2d::RectangleDistance<double>({-1.0, 0}, {1.0, 2.0});
+  auto dist = dist2d::RectangleDistance<double>({-1.0, -1.0}, {1.0, 1.0});
 
   std::vector<Point<double, 2>> fixed_points = {
-      {-1.0, 0.0}, {1.0, 0.0}, {1., 2.}, {-1., 2.}};
-  Mesh2D<double, int32_t> mesh_p =
+      {-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}};
+  Mesh2D<double, int32_t> mesh =
       polymesher::mesh(dist, n_initial_cells, fixed_points);
-
+  
+  MeshExporter exp(mesh);
+  exp.save("ParmetisOriginal.vtu");
   //---------------
-  // Test Parmetis on mesh from polymeshed
+  // DirectKWay
   //--------------------------
-
   ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
 
-
-  auto parm_direct_k = parmetis_agg.agglomerate(
-      mesh_p, MethodType::DirectKWay, n_target_agg_cell);
+  auto parm_direct_k =
+      parmetis_agg.agglomerate(mesh, MethodType::DirectKWay, n_target_agg_cell);
 
   MeshExporter<Mesh2D<double, int32_t>> exp_p(parm_direct_k);
-  exp_p.save("ParmetisDirect.vtu");
+  exp_p.save("ParmetisDirectKWay.vtu");
 
-  auto parmetis_bisect =
-      parmetis_agg.agglomerate(mesh_p, MethodType::BisectNRef, 2);
+  //---------------
+  // BisectNRef
+  //--------------------------
+  auto parmetis_bisect = parmetis_agg.agglomerate(
+      mesh, MethodType::BisectNRef,
+      static_cast<int32_t>(std::floor(std::log2(n_target_agg_cell))));
 
   MeshExporter<Mesh2D<double, int32_t>> exp_b(parmetis_bisect);
-  exp_b.save("ParmetisBisect.vtu");
+  exp_b.save("ParmetisBisectNRef.vtu");
 
+  //---------------
+  // MultFact
+  //--------------------------
+  /*
+  ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agglomeration;
+  auto parmetis_mult_fact = parmetis_agglomeration.agglomerate(
+      mesh, MethodType::MultFactor,
+      std::sqrt(4. / (std::numbers::pi * n_target_agg_cell)));
+
+  MeshExporter<Mesh2D<double, int32_t>> exp_m(parmetis_mult_fact);
+  exp_m.save("ParmetisMultFact.vtu");
+ */
   return 0;
 }

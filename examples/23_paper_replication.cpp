@@ -79,9 +79,12 @@ int main(int argc, char* argv[]) {
     MeshMetrics mesh_metrics(value);
     auto metrics = mesh_metrics.getMetrics();
 
-    for (int32_t i = 0; i < metrics[0].size(); i++) {
-      file << metrics[0][i] << ',' << metrics[1][i] << ',' << metrics[2][i]
-           << ',' << metrics[3][i] << ',' << key << std::endl;
+    for (size_t i = 0; i < metrics[0].size(); i++) {
+      file << metrics[MetricId::CircleRatioID][i] << ','
+           << metrics[MetricId::AreaPerimeterRatioID][i] << ','
+           << metrics[MetricId::UniformityFactorID][i] << ','
+           << metrics[MetricId::VolumeDifferenceID][i] << ',' << key
+           << std::endl;
     }
   }
 
