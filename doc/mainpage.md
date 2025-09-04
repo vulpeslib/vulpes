@@ -14,3 +14,12 @@ The development of Vulpes is part of the activities of the [ERC Synergy Grant NE
 - Matteo Caldana <matteo.caldana@polimi.it>
 - Franco Dassi <franco.dassi@unimib.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
+
+The principal investigators are:
+- [Paola F. Antonietti](https://mox.polimi.it/people/people-details/?id_staff=261&nome_staff=Paola%20Francesca%20Antonietti)
+- [Lourenço Beirão da Veiga](https://www.unimib.it/lourenco-beirao-veiga)
+
+<img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" width="250">
+
+
+<sup><sub>*Views and opinions expressed are however those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
