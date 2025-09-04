@@ -60,7 +60,7 @@ class KMeansBase {
   using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
   using DataType = Eigen::Map<const CentersType>;
 
-  KMeansBase(size_t k, size_t max_iter, T tol = 10e-5, size_t seed = 0)
+  KMeansBase(size_t k, size_t max_iter = 1e6, T tol = 1e-6, size_t seed = 0)
       : m_fitted(false),
         m_n_clusters(k),
         m_max_iter(max_iter),
@@ -123,8 +123,8 @@ class KMeansNaive : public KMeansBase<T, Dim> {
   KMeansNaive(
       DataType x,
       size_t k,
-      size_t max_iter,
-      T tol = 10e-5,
+      size_t max_iter = 1e6,
+      T tol = 1e-6,
       std::size_t seed = 0)
       : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
     assert(x.cols() >= k);
@@ -178,9 +178,9 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   ParallelKMeansElkan(
       const Eigen::Matrix<T, Dim, Eigen::Dynamic>& X,
       size_t K,
-      size_t max_iter,
-      T tol,
-      int32_t seed);
+      size_t max_iter = 1e6,
+      T tol = 1e-6,
+      int32_t seed = 0);
 
   void fit() override;
   LabelType getGlobalLabels() { return m_global_labels; }

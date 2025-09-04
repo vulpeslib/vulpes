@@ -13,9 +13,23 @@
 
 namespace vulpes {
 namespace geometry {
-
+/**
+ * @brief K-Means algorithm types.
+ *
+ * - Base: single-threaded baseline;
+ * - Parallel: multi-rank Elkan-style parallelization.
+ */
 enum class KMeansAlgType : u_int32_t { Base, Parallel };
-
+/**
+ * @brief Agglomeration model that clusters cell barycenters with K-Means.
+ *
+ * Implements the low-level split primitive @ref bisectSubGraph() via 2-means
+ * and a direct @ref directKWay() partition via k-means on the selected cells.
+ * High-level strategies (e.g., BisectNRef, MultFactor) are inherited from
+ * @ref AbstractAgglomerationModel.
+ *
+ * @see AbstractAgglomerationModel, MethodType, KMeansAlgType, vulpes::geometry::kmeans
+ */
 template <typename MeshType>
 class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
  public:
@@ -38,13 +52,32 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   static constexpr ClassIndexType dim = MeshType::self_dim;
 
+
+    /**
+   * @brief Construct a K-Means agglomerator.
+   * @param alg_t    Algorithm variant (Base or Parallel). Default: Parallel.
+   * @param max_iter Maximum k-means iterations (≈ 1e7 by default).
+   * @param tol      Convergence tolerance on centroid updates.
+   * @param seed     RNG seed for centroid initialization.
+   */
   KMeansAgglomeration(
-      KMeansAlgType alg_t = KMeansAlgType::Parallel,
+      KMeansAlgType alg_t = KMeansAlgType::Base,
       size_t max_iter = 10e6,
       ClassFloatType tol = 10e-6,
       size_t seed = 0)
       : m_alg_t(alg_t), m_max_iter(max_iter), m_tol(tol), m_seed(seed) {};
-
+  /**
+   * @brief Agglomerate a mesh using a selected high-level strategy.
+   *
+   * Delegates to the base-class dispatcher and uses K-Means for the underlying
+   * splits/partitions.
+   *
+   * @param mesh        Input mesh.
+   * @param method_type Strategy to apply (see @ref MethodType).
+   * @param params      Parameter (k, n_refs, or mult_fact).
+   * @param subset      Optional subset of cell ids (empty = whole mesh).
+   * @return Agglomerated mesh.
+   */
   MeshType agglomerate(
       const MeshType& mesh,
       MethodType method_type,
@@ -52,11 +85,39 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset = {}) override;
 
  private:
+
+ /**
+   * @brief Bisect a subgraph by clustering barycenters with 2-means.
+   *
+   * Computes the barycenter matrix for @p subset and runs k-means with k=2.
+   * One class is assigned to @p new_id, the other retains the previous id
+   * in @p indicator.
+   *
+   * @param mesh      Input mesh.
+   * @param subset    Cells to split (global indices).
+   * @param indicator Label tracker to update in-place.
+   * @param new_id    Fresh id for one of the two classes.
+   *
+   * @pre subset.size() >= 2.
+   * @see IndexTrackerType
+   */
   void bisectSubGraph(
       const MeshType& mesh,
       const IndVec& subset,
       IndexTrackerType& indicator,
       ClassIndexType new_id) override;
+
+  /**
+   * @brief Direct k-way partition via K-Means on barycenters.
+   *
+   * Runs k-means with k=@p k on the barycenters of @p subset (or all cells)
+   * and returns a dense label vector.
+   *
+   * @param mesh   Input mesh.
+   * @param k      Number of clusters (k ≥ 2).
+   * @param subset Optional subset to partition.
+   * @return Label vector over #cells.
+   */
 
   IndVec directKWay(
       const MeshType& mesh,
@@ -65,10 +126,15 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
  private:
   bool m_compute_connected;
+   /// Cached barycenter matrix used in the current call.
   MatType m_barycenters_mat;
+  /// Selected K-Means algorithm family.
   KMeansAlgType m_alg_t;
+  /// Maximum number of Lloyd/Elkan iterations.
   size_t m_max_iter;
+  /// Convergence tolerance on centroids.
   float_t m_tol;
+  /// Random seed for initialization.
   size_t m_seed;
 };
 

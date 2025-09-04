@@ -115,8 +115,8 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
 
   std::vector<IndVec> parts;
 
-  if (subset.empty() &&
-      method_type == (MethodType::BisectNRef || MethodType::MultFactor)) {
+  if (subset.empty() && ((method_type == MethodType::BisectNRef) ||
+                         (method_type == MethodType::MultFactor))) {
     index_t n_cells = m_dual_map.size();
     IndVec all_inds(n_cells);
     for (index_t i = 0; i < n_cells; i++) {
@@ -341,7 +341,8 @@ AbstractAgglomerationModel<MeshType>::bisectSegregated(
 
   auto it = cell_tags.begin();
   IndVec phys_tags(it->second.begin(), it->second.end());
-  std::unique_ptr<IndexTrackerType> indicator = std::make_unique<IndexTrackerType>(phys_tags);
+  std::unique_ptr<IndexTrackerType> indicator =
+      std::make_unique<IndexTrackerType>(phys_tags);
 
   //--------------
   // Compute number of physical attributes
