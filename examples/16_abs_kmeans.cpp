@@ -14,7 +14,7 @@
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
 
-int main() {
+int main(int argc, char* argv[]) {
   //-----------------
   // Options
   //-------------
