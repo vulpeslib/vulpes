@@ -33,6 +33,8 @@
 namespace vulpes {
 namespace datastructure {
 
+#ifndef INDEX_TRACKER_AS_VECTOR
+
 /**
  * @class IndexTracker
  * @brief A high-performance index tracker with efficient lookup and update of
@@ -71,8 +73,6 @@ class IndexTracker {
     IndexTracker& m_tracker;
     IndexType m_idx;
   };
-
-  IndexTracker() = default;
 
   /**
    * @brief Constructor from any integral vector. Values are cast to
@@ -119,10 +119,12 @@ class IndexTracker {
 
   /**
    * @brief Returns a vector of all indices whose value equals v.
+   *
    * @param v the value to search for
+   * @param sorted whether to sort the values in the output array.
    * @return vector of indices
    */
-  std::vector<IndexType> indicesOf(IndexType v) const;
+  std::vector<IndexType> indicesOf(IndexType v, bool sorted = true) const;
 
   /**
    * @brief Applies a callback to each index that maps to the given value.
@@ -160,8 +162,49 @@ class IndexTracker {
 
 extern template class IndexTracker<int32_t>;
 extern template class IndexTracker<int64_t>;
-extern template class IndexTracker<u_int32_t>;
-extern template class IndexTracker<u_int64_t>;
+extern template class IndexTracker<uint32_t>;
+extern template class IndexTracker<uint64_t>;
+
+#else
+
+template <typename IndexType>
+class IndexTracker {
+ public:
+  template <typename U>
+  IndexTracker(const std::vector<U>& data) {
+    if constexpr (std::is_same_v<U, IndexType>) {
+      m_data = data;
+    } else {
+      m_data.reserve(data.size());
+      for (U u : data) {
+        m_data.push_back(static_cast<IndexType>(u));
+      }
+    }
+  }
+
+  const auto& operator[](IndexType i) const { return m_data[i]; };
+  auto& operator[](IndexType i) { return m_data[i]; };
+
+  const auto& getValues() const { return m_data; }
+
+  std::vector<IndexType> indicesOf(IndexType v) const {
+    std::vector<IndexType> result;
+    for (IndexType ocid = 0; ocid < m_data.size(); ++ocid) {
+      if (m_data[ocid] == v) {
+        result.push_back(ocid);
+      }
+    }
+    return result;
+  }
+
+  const auto size() const { return m_data.size(); }
+
+ protected:
+  std::vector<IndexType> m_data;
+};
+
+#endif
+
 }  // namespace datastructure
 }  // namespace vulpes
 

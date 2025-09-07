@@ -85,155 +85,178 @@ datastructure::CrsMap<index_t, index_t> buildSubDual(
 };
 
 template <typename index_t>
-void removeEmptySets(std::vector<index_t>& labels) {
-  auto npos = static_cast<index_t>(-1);
-
-  std::vector<index_t> old_to_new(labels.size(), npos);
+index_t removeEmptySets(std::vector<index_t>& labels) {
+  constexpr auto npos = static_cast<index_t>(-1);
+  // NOTE: we need much less memory than labels.size()
+  // we assume that few labels are missing
+  const index_t max_label_id = *std::max_element(labels.begin(), labels.end());
+  std::vector<index_t> old_to_new(max_label_id + 1, npos);
   index_t new_id = 0;
-
   for (index_t i = 0; i < labels.size(); i++) {
     if (old_to_new[labels[i]] == npos) {
       old_to_new[labels[i]] = new_id++;
     }
     labels[i] = old_to_new[labels[i]];
   }
+  return new_id;
 }
 
 }  // namespace internal
 
 template <typename MeshType>
-typename AbstractAgglomerationModel<MeshType>::IndVec
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::invokeMethod(
     const MeshType& mesh,
     MethodType method_type,
-    ParamType param,
-    const IndVec& subset) {
+    ParamType params,
+    const std::string& segregation_tag,
+    const IndVec& subset,
+    bool return_hierarchy) {
   // If we already constructed the dual map we can skipt it
   if (m_dual_map.size() <= 0) {
     m_dual_map = internal::cast<index_t>(mesh.getDualMap());
   }
 
-  std::vector<IndVec> parts;
-
-  if (subset.empty() && ((method_type == MethodType::BisectNRef) ||
-                         (method_type == MethodType::MultFactor))) {
-    index_t n_cells = m_dual_map.size();
-    IndVec all_inds(n_cells);
-    for (index_t i = 0; i < n_cells; i++) {
-      all_inds[i] = i;
+  // intialize indicator and subsets to agglomerate
+  std::unique_ptr<IndexTrackerType> indicator;
+  std::vector<bool> agglomerate(1, true);
+  {
+    IndVec tmp_indicator(m_dual_map.size(), 0);
+    if (!subset.empty()) {
+      for (const auto id : subset) {
+        tmp_indicator[id] = 1;
+      }
+      agglomerate.resize(2, true);
     }
-    parts.push_back(all_inds);
+    // force segregation on all the cells in subset
+    if (!segregation_tag.empty()) {
+      auto segregation_id =
+          mesh.getMeshTags()[MeshType::CellEnty][segregation_tag];
+      const auto n_class = internal::removeEmptySets(segregation_id);
+      agglomerate.resize(n_class, true);
+      assert(segregation_id.size() == tmp_indicator.size());
+      for (std::size_t i = 0; i < segregation_id.size(); ++i) {
+        tmp_indicator[i] *= segregation_id[i];
+      }
+    }
+    agglomerate[0] = false;
+    indicator = std::make_unique<IndexTrackerType>(tmp_indicator);
   }
 
+  // check indicator is of connected cells
+  index_t max_id = agglomerate.size();
+  for (std::size_t agg_id = 0; agg_id < agglomerate.size(); ++agg_id) {
+    if (!agglomerate[agg_id]) {
+      continue;
+    }
+    connectedComponents(indicator.indicesOf(agg_id), indicator, max_id);
+  }
+  agglomerate.resize(max_id, true);
+
+  // call method
   switch (method_type) {
     case MethodType::BisectNRef:
       assert(std::holds_alternative<index_t>(param));
-      return bisectNRef(mesh, std::get<index_t>(param), parts);
-      break;
-
+      return bisectNRef(
+          mesh, std::get<index_t>(param), *indicator, agglomerate);
     case MethodType::DirectKWay:
       assert(std::holds_alternative<index_t>(param));
-      return directKWay(mesh, std::get<index_t>(param), subset);
-      break;
-
+      directKWay(mesh, std::get<index_t>(param), subset);
+      return std::vector<IndVec>{indicator->getValues()};
     case MethodType::MultFactor:
       assert(std::holds_alternative<float_t>(param));
-      return multFactor(mesh, std::get<float_t>(param), parts);
-      break;
+      return multFactor(
+          mesh, std::get<float_t>(param), *indicator, agglomerate);
     case MethodType::SegregateBisection:
       assert(std::holds_alternative<float_t>(param));
-      return bisectSegregated(mesh, std::get<float_t>(param));
+      bisectSegregated(mesh, std::get<float_t>(param));
       break;
-
     default:
-      std::cerr << "No method selected" << std::endl;
-      return {};
-      break;
+      std::cerr << "ERROR: No agglomeration method matches the requested!"
+                << std::endl;
+      return;
   }
 }
 
 template <typename MeshType>
-typename AbstractAgglomerationModel<MeshType>::IndVec
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::bisectNRef(
     const MeshType& mesh,
     const index_t n_ref,
-    const std::vector<AbstractAgglomerationModel::IndVec>& parts) {
+    AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
+    const std::vector<bool>& agglomerate) {
   assert(n_ref > 0);
-  index_t n_cells = m_dual_map.size();
 
-  IndexTrackerType indicator(IndVec(n_cells, 0));
-  index_t max_id = 0;
+  const index_t max_id = *std::max_element(
+      indicator.getValues().begin(), indicator.getValues().end());
+  index_t new_id = max_id + 1;
+  assert(max_id == agglomerate.size());
 
-  for (const auto& part : parts) {
-    bisectNRefRecursive(mesh, n_ref, part, indicator, max_id);
+  std::vector<IndVec> hierarchy = {indicator.getValues()};
+
+  // initialize recursion stack
+  using StackLevel = std::pair<IndVec, index_t>;
+  using RecursionStack = std::vector<StackLevel>;
+  RecursionStack stack;
+  index_t curr_lvl = n_ref;
+  for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
+    if (!agglomerate[cls_id]) {
+      continue;
+    }
+    stack.emplace_back(indicator.indicesOf(cls_id), n_ref);
   }
 
-  return indicator.getValues();
+  // recursive bisection
+  while (!stack.empty()) {
+    const auto& [subset, lvl] = stack.back();
+    // save level
+    if (lvl < curr_lvl) {
+      hierarchy.push_back(indicator.getValues());
+      curr_lvl--;
+    }
+    // if single cell, nothing to do
+    if (subset.size() > 1) {
+      if (lvl >= 1) {
+        const index_t id0 = indicator[subset[0]];
+        const index_t id1 = new_id;
+        const auto labels = bisectSubGraph(mesh, subset);
+        groupToBisection(subset, labels, indicator, new_id++);
+        stack.emplace_back(indicator.indicesOf(id0), lvl - 1);
+        stack.emplace_back(indicator.indicesOf(id1), lvl - 1);
+      } else {
+        connectedComponents(subset, indicator, new_id);
+      }
+    }
+    stack.pop_back();
+  }
+  return hierarchy;
 }
 
 template <typename MeshType>
-void AbstractAgglomerationModel<MeshType>::bisectNRefRecursive(
-    const MeshType& mesh,
-    const index_t n_ref,
-    const IndVec& subset,
-    IndexTrackerType& indicator,
-    index_t& max_id) {
-  if (n_ref > 0 && subset.size() > 1) {
-    //----------------------------------
-    // Recursive step
-    //---------------------------------------
-    const index_t id0 = indicator[subset[0]];
-    bisectSubGraph(mesh, subset, indicator, ++max_id);
-    const index_t id1 = max_id;
-
-    IndVec class_0 = indicator.indicesOf(id0);
-    IndVec class_1 = indicator.indicesOf(id1);
-
-    bisectNRefRecursive(mesh, n_ref - 1, class_0, indicator, max_id);
-    bisectNRefRecursive(mesh, n_ref - 1, class_1, indicator, max_id);
-  } else {
-    //--------------------
-    // Base case
-    //---------------------
-    connectedComponents(subset, indicator, max_id);
-  }
-};
-
-template <typename MeshType>
 void AbstractAgglomerationModel<MeshType>::connectedComponents(
-    const AbstractAgglomerationModel<MeshType>::IndVec& subset,
+    const AbstractAgglomerationModel<MeshType>::IndVec& sorted_subset,
     AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     AbstractAgglomerationModel<MeshType>::index_t& max_id) {
   IndVec node_queue;
-  std::vector<bool> visited(subset.size(), false);
-
-  const IndVec* sorted_subset = &subset;
   bool first_walk = true;
-
-  IndVec tmp;
-  if (!std::is_sorted(subset.begin(), subset.end())) {
-    tmp = subset;
-    std::sort(tmp.begin(), tmp.end());
-    sorted_subset = &tmp;
-  }
-
-  for (index_t cid = 0; cid < sorted_subset->size(); cid++) {
+  std::vector<bool> visited(sorted_subset.size(), false);
+  for (index_t cid = 0; cid < sorted_subset.size(); cid++) {
     if (!visited[cid]) {
       visited[cid] = true;
-      node_queue.push_back((*sorted_subset)[cid]);
+      node_queue.push_back(sorted_subset[cid]);
       if (!first_walk) {
-        indicator[subset[cid]] = ++max_id;
+        indicator[sorted_subset[cid]] = ++max_id;
       }
       while (!node_queue.empty()) {
-        auto node = node_queue.back();
+        const auto node = node_queue.back();
         node_queue.resize(node_queue.size() - 1);
 
         for (index_t j = 0; j < m_dual_map[node].size(); j++) {
-          auto next_node = m_dual_map[node][j];
-          auto it = std::lower_bound(
-              sorted_subset->begin(), sorted_subset->end(), next_node);
-          if ((it != sorted_subset->end() && (*it == next_node))) {
-            auto dist = std::distance(sorted_subset->begin(), it);
+          const auto next_node = m_dual_map[node][j];
+          const auto it = std::lower_bound(
+              sorted_subset.begin(), sorted_subset.end(), next_node);
+          if ((it != sorted_subset.end() && (*it == next_node))) {
+            const auto dist = std::distance(sorted_subset.begin(), it);
             if (!visited[dist]) {
               node_queue.push_back(next_node);
               visited[dist] = true;
@@ -252,123 +275,73 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
 }
 
 template <typename MeshType>
-AbstractAgglomerationModel<MeshType>::IndVec
+std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
     const float_t mult_fact,
-    std::vector<IndVec>& parts,
-    std::unique_ptr<IndexTrackerType> indicator) {
+    AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
+    const std::vector<bool>& agglomerate) {
   // Check that mult fact has a valid value
   assert(mult_fact > 0 && mult_fact < 1);
 
-  auto n_cells = mesh.numCells();
-  auto& vertexes = mesh.getVertexes();
+  const auto n_cells = mesh.numCells();
+  const auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
 
-  index_t max_id;
+  index_t max_id = *std::max_element(
+      indicator.getValues().begin(), indicator.getValues().end());
+  max_id++;
 
-  if (indicator == nullptr) {
-    indicator = std::make_unique<IndexTrackerType>(IndVec(n_cells, 0));
-    max_id = 0;
-  } else {
-    auto tmp = indicator->getValues();
-    max_id = *std::max_element(tmp.begin(), tmp.end());
-  }
-
-  float_t target_h_squared =
+  const float_t target_h_squared =
       internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
       mult_fact;
+  
+  // cache the diameter of each agglomerated cell
+  std::vector<float_t> cls_h_squared;
+  for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
+    cls_h_squared.push_back(std::numeric_limits<float_t>::max());
+    if (!agglomerate[cls_id]) {
+      cls_h_squared[cls_id] = 0;
+    }
+  }
 
-  std::vector<IndVec> new_sets;
-
-  //----------
-  // New labels computation
-  //------------------
-  while (!parts.empty()) {
-    new_sets.clear();
-    for (auto& part : parts) {
-      if (part.size() > 1) {
-        IndVec vtxs_ids;
-        for (auto cid : part) {
-          for (auto vtx_id : cell_to_vtx.getRow(cid)) {
-            vtxs_ids.push_back(vtx_id);
-          }
-        }
-        if (internal::maxVtxToVtxSquaredDistance<MeshType>(
-                vertexes, vtxs_ids, target_h_squared) > target_h_squared) {
-          index_t id0 = (*indicator)[part[0]];
-          bisectSubGraph(mesh, part, *indicator, ++max_id);
-          index_t id1 = max_id;
-          new_sets.push_back(indicator->indicesOf(id0));
-          new_sets.push_back(indicator->indicesOf(id1));
-
-        } else {
-          connectedComponents(part, *indicator, max_id);
+  // bisection loop
+  std::vector<IndVec> hierarchy = {indicator.getValues()};
+  float_t max_class_diam_squared = std::numeric_limits<float_t>::max();
+  while (max_class_diam_squared > target_h_squared) {
+    for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
+      if (cls_h_squared[cls_id] < target_h_squared) {
+        continue;
+      }
+      // compute cell idxs
+      const auto indxs = indicator.indicesOf(cls_id);
+      if (indxs.size() == 1) {
+        cls_h_squared[cls_id] = 0;
+        continue;
+      }
+      // compute diameter
+      IndVec vtxs_ids;
+      for (auto cid : indxs) {
+        for (auto vtx_id : cell_to_vtx[cid]) {
+          vtxs_ids.push_back(vtx_id);
         }
       }
+      cls_h_squared[cls_id] = internal::maxVtxToVtxSquaredDistance<MeshType>(
+          vertexes, vtxs_ids, target_h_squared);
+      // bisect if needed
+      if (cls_h_squared[cls_id] < target_h_squared) {
+        connectedComponents(indxs, indicator, max_id);
+      } else {
+        const auto labels = bisectSubGraph(mesh, indxs);
+        groupToBisection(indxs, labels, indicator, max_id++);
+        cls_h_squared.push_back(std::numeric_limits<float_t>::max());
+      }
     }
-
-    parts = new_sets;
+    hierarchy.push_back(indicator.getValues());
+    max_class_diam_squared =
+        *std::max_element(cls_h_squared.begin(), cls_h_squared.end());
   }
-  return indicator->getValues();
-}
-
-template <typename MeshType>
-std::vector<MeshType> AbstractAgglomerationModel<MeshType>::agglomerateDataSet(
-    const std::vector<MeshType>& meshes,
-    MethodType method_type,
-    ParamType params) {
-  std::vector<MeshType> agglomerated_meshes;
-
-  for (const auto& mesh : meshes) {
-    agglomerated_meshes.emplace_back(
-        this->agglomerate(mesh, method_type, params));
-  }
-
-  return std::move(agglomerated_meshes);
-}
-
-template <typename MeshType>
-typename AbstractAgglomerationModel<MeshType>::IndVec
-AbstractAgglomerationModel<MeshType>::bisectSegregated(
-    const MeshType& mesh, float_t mult_fact) {
-  //--------------
-  // Extract tags from mesh
-  //-----------------
-  auto cell_tags = mesh.getMeshTags().tags[dim];
-
-  assert(cell_tags.size() == 1);  // Mesh must have one physical attribute
-
-  auto it = cell_tags.begin();
-  IndVec phys_tags(it->second.begin(), it->second.end());
-  std::unique_ptr<IndexTrackerType> indicator =
-      std::make_unique<IndexTrackerType>(phys_tags);
-
-  //--------------
-  // Compute number of physical attributes
-  //-------------------
-  index_t n_phys_attributes =
-      *std::max_element(phys_tags.begin(), phys_tags.end());
-
-  //------------------------
-  // Compute connected parts
-  //------------------------------
-
-  index_t max_id = n_phys_attributes;
-
-  for (index_t id = 0; id <= n_phys_attributes; id++) {
-    IndVec subset = indicator->indicesOf(id);
-    connectedComponents(subset, *indicator, max_id);
-  }
-  std::vector<IndVec> connected_parts(max_id + 1);
-  for (index_t id = 0; id <= max_id; id++) {
-    connected_parts[id] = indicator->indicesOf(id);
-  }
-
-  //------------------
-  // Get labels
-  //--------------------
-  return multFactor(mesh, mult_fact, connected_parts, std::move(indicator));
+  return hierarchy;
 }
 
 template <typename MeshType>
@@ -377,72 +350,110 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     const IndVec& classes,
     IndexTrackerType& indicator,
     index_t new_id) {
-  index_t id0 = indicator[subset[0]];
-
-  //---------------------
+  // make the class enumeration zero based and contiguous
+  assert(subset.size() == classes.size());
+  auto clean_classes = classes;
+  const auto n_clean_classes = internal::removeEmptySets(clean_classes);
+  const auto initial_new_id = new_id;
   // Apply new labels
-  //-----------------------
-  for (index_t id = 0; id < subset.size(); id++) {
-    if (classes[id] == 1) {
-      indicator[subset[id]] = new_id;
+  // we assume that all indicator[subset[i]] are equal
+  // that is, the subset we have to split is one cell
+  const index_t id0 = indicator[subset[0]];
+  for (std::size_t lcid = 0; lcid < subset.size(); ++lcid) {
+    assert(indicator[subset[lcid]] == id0);
+    if (clean_classes[lcid] > 0) {
+      indicator[subset[lcid]] = new_id + clean_classes[lcid] - 1;
     }
   }
-  //---------------------------
-  // We now find which are the outliers and assign them to the other label in
-  // the bisection
-  //--------------------------------------
+  // we have added `n_clean_classes - 1` new classes
+  new_id += n_clean_classes - 1;
+  // make sure the new classes are connected
+  connectedComponents(indicator.indicesOf(id0), indicator, new_id);
+  for (index_t i = 0; i < n_clean_classes; ++i) {
+    connectedComponents(
+        indicator.indicesOf(initial_new_id + i), indicator, new_id);
+  }
 
-  std::array<index_t, 2> ids = {id0, new_id};
+  // if everything went well, that is
+  // - n_clean_classes == 2
+  // - connectedComponents found no new component
+  // we are done
+  if (initial_new_id + 1 == new_id) {
+    return;
+  }
 
-  for (auto id : ids) {
-    auto id_subset = indicator.indicesOf(id);
-    auto max_id = new_id;
+  // list the classes that make this bisection step
+  std::unordered_set<index_t> new_classes;
+  new_classes.insert(id0);
+  for (index_t i = initial_new_id; i < new_id; ++i) {
+    new_classes.insert(i);
+  }
 
-    connectedComponents(id_subset, indicator, new_id);
-
-    std::vector<index_t> new_ids{id};
-    for (index_t i = 1; i <= new_id - max_id; i++) {
-      new_ids.push_back(max_id + i);
-    }
-
-    std::vector<std::vector<index_t>> loc_to_old(new_ids.size());
-    std::vector<index_t> sizes(new_ids.size());
-    std::vector<index_t> loc_idx(new_ids.size());
-
-    for (index_t i = 0; i < new_ids.size(); i++) {
-      loc_to_old[i] = indicator.indicesOf(new_ids[i]);
-      sizes[i] = loc_to_old[i].size();
-      loc_idx[i] = i;
-    }
-
-    std::sort(loc_idx.begin(), loc_idx.end(), [&sizes](index_t a, index_t b) {
-      return sizes[a] > sizes[b];
-    });
-    index_t n_ids_to_agg = new_ids.size() > 0 ? new_ids.size() - 1 : 0;
-    std::vector<index_t> ids_to_agglomerate(n_ids_to_agg);
-    for (index_t i = 0; i < n_ids_to_agg; i++) {
-      ids_to_agglomerate[i] = new_ids[loc_idx[i + 1]];
-    }
-
-    for (auto id_to_merge : ids_to_agglomerate) {
-      auto old_ids_to_merge = indicator.indicesOf(id_to_merge);
-      auto target_id = (id == id0)
-                           ? max_id
-                           : id0;  // We flip the assigned label to the outliers
-      for (auto old_id : old_ids_to_merge) {
-        indicator[old_id] = target_id;
+  // we need to agglomerate the classes until we have two classes
+  while (initial_new_id + 1 != new_id) {
+    std::vector<std::pair<size_t, std::unordered_set<index_t>>>
+        size_and_connections(new_classes.size());
+    // compute the size and the connections (wrt other classes) of each class
+    for (index_t class_id : new_classes) {
+      const auto indxs = indicator.indicesOf(class_id);
+      size_and_connections[class_id].first = indxs.size();
+      for (auto cid : indxs) {
+        for (auto ncid : m_dual_map[cid]) {
+          size_and_connections[class_id].second.insert(indicator[ncid]);
+        }
       }
     }
 
-    // We need to fix the label of the one that survived
-    auto id_biggest = new_ids[loc_idx[0]];
-    if (id_biggest != id) {
-      auto id_big_subset = indicator.indicesOf(id_biggest);
-      for (auto elem : id_big_subset) {
-        indicator[elem] = id;
+    // find the best pair to agglomerate (the two connected classes that have
+    // smallest size)
+    std::array<index_t, 2> best_pair_to_agglomerate = {};
+    std::size_t min_agg_size = std::numeric_limits<std::size_t>::max();
+    for (auto cls1 : new_classes) {
+      for (auto cls2 : new_classes) {
+        if ((cls1 != cls2) &&
+            size_and_connections[cls1].second.contains(cls2)) {
+          assert(size_and_connections[cls2].second.contains(cls1));
+          const auto agg_size = size_and_connections[cls1].first +
+                                size_and_connections[cls2].first;
+          if (agg_size < min_agg_size) {
+            min_agg_size = agg_size;
+            best_pair_to_agglomerate = {
+                std::min(cls1, cls2), std::max(cls1, cls2)};
+          }
+        }
       }
     }
+
+    // apply the agglomeration
+    const auto idxs = indicator.indicesOf(best_pair_to_agglomerate[1]);
+    for (const auto idx : idxs) {
+      indicator[idx] = best_pair_to_agglomerate[0];
+    }
+    new_classes.erase(best_pair_to_agglomerate[1]);
+    new_id--;
   }
+
+  // remove possible empty spaces in the enumeration (created during
+  // agglomeration)
+  assert(new_classes.size() == 2);
+  bool first = true;
+  for (auto cls : new_classes) {
+    const auto idxs = indicator.indicesOf(cls);
+    for (const auto idx : idxs) {
+      indicator[idx] = first ? id0 : initial_new_id;
+    }
+    first = false;
+  }
+
+#ifndef NDEBUG
+  // sanity check: connected components does nothing and we have two classes
+  connectedComponents(indicator.indicesOf(id0), indicator, new_id);
+  connectedComponents(indicator.indicesOf(initial_new_id), indicator, new_id);
+  const auto max_id = *std::max_element(
+      indicator.getValues().begin(), indicator.getValues().end());
+  assert(max_id == initial_new_id);
+  assert(new_id - 1 == initial_new_id);
+#endif
 }
 
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
@@ -458,9 +469,11 @@ internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
 
-template void internal::removeEmptySets<int32_t>(std::vector<int32_t>& labels);
+template int32_t internal::removeEmptySets<int32_t>(
+    std::vector<int32_t>& labels);
 
-template void internal::removeEmptySets<int64_t>(std::vector<int64_t>& labels);
+template int64_t internal::removeEmptySets<int64_t>(
+    std::vector<int64_t>& labels);
 
 }  // namespace geometry
 }  // namespace vulpes

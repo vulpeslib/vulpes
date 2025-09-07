@@ -92,20 +92,19 @@ ParmetisAgglomeration<MeshType>::directKWay(
       &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
       part.data(), &comm);
 
-  if (m_compute_connected) {
-    IndexTrackerType indicator(IndVec(part.begin(), part.end()));
-    ClassIndexType max_id = k - 1;
-    IndVec cls;
-    for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-      cls = indicator.indicesOf(new_cid);
-      this->connectedComponents(cls, indicator, max_id);
-    }
-    internal::checkEmptySets(indicator.getValues(), k);
-    return indicator.getValues();
-  } else {
-    internal::checkEmptySets(part, k);
-    return IndVec(part.begin(), part.end());
+  IndexTrackerType indicator(IndVec(part.begin(), part.end()));
+#ifndef NDEBUG
+  ClassIndexType max_id = k - 1;
+  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
+    const auto cls = indicator.indicesOf(new_cid);
+    this->connectedComponents(cls, indicator, max_id);
   }
+  internal::checkEmptySets(indicator.getValues());
+  if(max_id > k - 1) {
+    std::cout << "WARNING: parmetis created non connected compoenents ?!" << std::endl;
+  }
+#endif
+  return indicator.getValues();
 }
 
 template <typename MeshType>
@@ -114,8 +113,7 @@ void ParmetisAgglomeration<MeshType>::bisectSubGraph(
     const IndVec& subset,
     IndexTrackerType& indicator,
     ClassIndexType new_id) {
-  auto labels = directKWay(mesh, 2, subset);
-  this->groupToBisection(subset, labels, indicator, new_id);
+  const auto labels = directKWay(mesh, 2, subset);
 }
 
 template <typename MeshType>
@@ -127,12 +125,6 @@ MeshType ParmetisAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Set up
   //------------------------
-  if (method_type == DirectKWay) {
-    m_compute_connected = true;
-  } else {
-    m_compute_connected = false;
-  }
-
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
   //-------------------

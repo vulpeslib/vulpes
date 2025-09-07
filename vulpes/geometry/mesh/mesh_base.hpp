@@ -117,6 +117,12 @@ class MeshBase {
   using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
   using EdgeToCellMap = datastructure::CrsMap<IndexType, IndexType>;
 
+  enum Entity {
+    VtxEnty = 0,
+    FacetEnty = SelfDim - 1,
+    CellEnty = SelfDim,
+  };
+
   std::vector<SelfPoint>& getVertexes() { return m_vertexes; }
   const std::vector<SelfPoint>& getVertexes() const { return m_vertexes; }
 
@@ -212,7 +218,8 @@ class MeshBase {
       const std::vector<index_t>& old_to_new_cell,
       bool check_connected = true) const;
   void agglomerateCheckConnected(
-      const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell) const;
+      const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell,
+      const std::vector<IndexType>& old_to_new_cell) const;
 
   // necessitates m_cell_to_vtx
   void buildVtxToCell();
@@ -411,46 +418,63 @@ template <
     typename Derived>
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     agglomerateCheckConnected(
-        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
-        const {
+        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell,
+        const std::vector<IndexType>& old_to_new_cell) const {
   // safety check: check each new cell is made by connected components
-  std::vector<IndexType> glob_to_loc(numCells());
+  std::vector<IndexType> glob_to_loc(numCells(), UNDEF);
+  IndexType prev_new_cid = UNDEF;
   for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
-    std::vector<IndexType> old_cids(
-        new_to_old_cell[new_cid].begin(), new_to_old_cell[new_cid].end());
-    if (old_cids.size() <= 1) {
+    if (new_to_old_cell[new_cid].size() <= 1) {
       continue;
     }
-    std::sort(old_cids.begin(), old_cids.end());
-    // dfs to check it's connected
-    std::vector<bool> visited(old_cids.size(), false);
-    std::vector<IndexType> to_visit = {old_cids[0]};
+    std::vector<IndexType> old_cids(
+        new_to_old_cell[new_cid].begin(), new_to_old_cell[new_cid].end());
+    // overwrite old map entries, TODO: add unlikely
+    if (prev_new_cid != UNDEF) {
+      for (auto id : new_to_old_cell[prev_new_cid]) {
+        glob_to_loc[id] = UNDEF;
+      }
+    }
+    prev_new_cid = new_cid;
+    // update map
     for (std::size_t i = 0; i < old_cids.size(); ++i) {
       glob_to_loc[old_cids[i]] = i;
     }
+    // dfs to check it's connected
+    std::vector<bool> visited(old_cids.size(), false);
+    std::vector<IndexType> to_visit = {old_cids[0]};
     while (!to_visit.empty()) {
       const auto curr = to_visit.back();
       visited[glob_to_loc[curr]] = true;
       to_visit.pop_back();
       for (const auto neigh : m_dual_graph[curr]) {
+        if (glob_to_loc[neigh] == UNDEF) {
+          continue;
+        }
         if (!visited[glob_to_loc[neigh]]) {
-          const auto it =
-              std::lower_bound(old_cids.begin(), old_cids.end(), neigh);
-          if ((it != old_cids.end()) && (*it == neigh)) {
-            to_visit.push_back(neigh);
-          }
+          to_visit.push_back(neigh);
         }
       }
     }
     // check all are visited
     for (std::size_t i = 0; i < visited.size(); ++i) {
-      assert(visited[i]);
       if (!visited[i]) {
         std::cout << "ERROR: in new cell " + std::to_string(new_cid) +
-                         " the old cell " + std::to_string(old_cids[0]) +
-                         " is not connected to the old cell " +
+                         ", starting from old cell " +
+                         std::to_string(old_cids[0]) +
+                         " is not possible to reach the old cell " +
                          std::to_string(old_cids[i])
                   << std::endl;
+
+        for (auto cid : {old_cids[0], old_cids[i]}) {
+          SelfPoint avg = SelfPoint::Zero();
+          for (const auto id : m_cell_to_vtx[cid]) {
+            avg += m_vertexes[id];
+          }
+          avg /= m_cell_to_vtx[cid].size();
+          std::cout << "Old cell " << cid << " avg: " << avg.transpose()
+                    << std::endl;
+        }
         std::exit(-1);
       }
     }
@@ -475,7 +499,7 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
 
   if (check_connected) {
     Profiler::start("agglomerateCheckConnected");
-    agglomerateCheckConnected(new_to_old_cell);
+    agglomerateCheckConnected(new_to_old_cell, old_to_new_cell);
     Profiler::stop("agglomerateCheckConnected");
   }
   // cell to faces and facet to facet (old/new)

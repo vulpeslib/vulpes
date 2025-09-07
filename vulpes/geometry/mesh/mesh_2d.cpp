@@ -251,6 +251,7 @@ namespace mesh2d {
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
     const std::string& filename, bool check_vtxs_unique, bool add_tags) {
+  using MeshType = Mesh2D<FloatType, IndexType>;
   vtkSmartPointer<vtkPointSet> unstructured_grid;
   bool read_pts = false;
   // read file
@@ -261,17 +262,12 @@ Mesh2D<FloatType, IndexType> read(
     reader->Update();
     unstructured_grid = reader->GetOutput();
   } else if (ext == "vtk") {
-    /*
-      vtkPolyDataReader doesnt work on unstructure grid
-      We read the file with GenericDataObjectReader and then downcast
-    */
-
+    // vtkPolyDataReader doesnt work on unstructure grid
+    // We read the file with GenericDataObjectReader and then downcast
     vtkNew<vtkGenericDataObjectReader> reader;
     reader->SetFileName(filename.c_str());
     reader->Update();
     vtkDataObject* data = reader->GetOutput();
-    std::cout << data->GetClassName() << std::endl;
-
     if (data->IsA("vtkUnstructuredGrid")) {
       unstructured_grid =
           vtkUnstructuredGrid::SafeDownCast(reader->GetOutput());
@@ -320,12 +316,14 @@ Mesh2D<FloatType, IndexType> read(
 
   // get cells
   datastructure::CrsMapUncompressed<IndexType> mesh_cells;
-  const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
-  for (vtkIdType i = 0; i < n_cells; ++i) {
+  const IndexType n_cells =
+      static_cast<IndexType>(unstructured_grid->GetNumberOfCells());
+  mesh_cells.resize(n_cells);
+  for (IndexType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
-    const int32_t n_points = static_cast<int32_t>(cell->GetNumberOfPoints());
-    for (int32_t j = 0; j < n_points; ++j) {
-      mesh_cells.getRow(i).push_back(cell->GetPointId(j));
+    const vtkIdType n_points = cell->GetNumberOfPoints();
+    for (vtkIdType j = 0; j < n_points; ++j) {
+      mesh_cells[i].push_back(cell->GetPointId(j));
     }
 
     if (cell->GetCellType() == VTK_TRIANGLE) {
@@ -344,23 +342,21 @@ Mesh2D<FloatType, IndexType> read(
 
   if (add_tags) {
     // Get cell's tags
-    auto cells_data = unstructured_grid->GetCellData();
-    auto n_cells_arrays = cells_data->GetNumberOfArrays();
+    const auto cells_data = unstructured_grid->GetCellData();
+    const IndexType n_cells_arrays =
+        static_cast<IndexType>(cells_data->GetNumberOfArrays());
 
     MeshTag<2> mesh_tag;
-
     // Cells tags occupy the last cell of the array
-    for (int32_t i = 0; i < n_cells_arrays; i++) {
-      std::string tag_name = cells_data->GetArrayName(i);
-
+    for (IndexType i = 0; i < n_cells_arrays; i++) {
+      const std::string tag_name = cells_data->GetArrayName(i);
       assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
-      auto cur_array_ptr = cells_data->GetArray(i);
-      auto n_elems = cur_array_ptr->GetNumberOfTuples();
-
-      for (int32_t j = 0; j < n_elems; j++) {
-        auto ptr = cur_array_ptr->GetTuple(j);
-        // We don't need to convert if the type is the same
-        mesh_tag.tags[2][tag_name].push_back(static_cast<size_t>(*ptr));
+      const auto cur_array_ptr = cells_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
       }
     }
 

@@ -88,23 +88,21 @@ std::vector<index_t> extractIndexes(
  * @complexity O(k · N).
  * @note No side effects other than a diagnostic message.
  */
-
 template <typename VecType>
-void checkEmptySets(const VecType& labels, size_t k) {
-  bool empty_exists = false;
-  for (size_t i = 0; i < k; i++) {
-    bool visited = false;
-    for (size_t j = 0; j < labels.size(); j++) {
-      if (labels[j] == i) {
-        visited = true;
-      }
+void checkEmptySets(const VecType& labels) {
+  // NOTE: this way the complexity goes from O(kn) to O(n)
+  std::vector<bool> class_found;
+  for (size_t i = 0; i < labels.size(); i++) {
+    if (class_found.size() <= labels[i]) {
+      class_found.resize(labels[i] + 1, false);
     }
-    if (!visited) {
-      empty_exists = true;
-    }
+    class_found[labels[i]] = true;
   }
-  if (empty_exists) {
-    std::cerr << "WARNING: There are some empty labels" << std::endl;
+  for (size_t i = 0; i < class_found.size(); i++) {
+    if (!class_found[i]) {
+      std::cerr << "WARNING: The class " << i << " of " << class_found.size()
+                << " is empty!" << std::endl;
+    }
   }
 }
 
@@ -114,7 +112,7 @@ datastructure::CrsMap<index_t, index_t> buildSubDual(
     const std::vector<index_t>& subset_idxs);
 
 template <typename index_t>
-void removeEmptySets(std::vector<index_t>& labels);
+index_t removeEmptySets(std::vector<index_t>& labels);
 
 }  // namespace internal
 
@@ -189,71 +187,13 @@ class AbstractAgglomerationModel {
    * @see invokeMethod(), directKWay(), multFactor(), bisectNRef(),
    * bisectSegregated()
    */
-
-  virtual MeshType agglomerate(
+  virtual std::vector<MeshType> agglomerate(
       const MeshType& mesh,
       MethodType method_type,
       ParamType params,
+      bool return_hierarchy = true,
+      const std::string& segregated_tag = "",
       const IndVec& subset = {}) = 0;
-
-  /**
-   * @brief Batch agglomeration over a dataset of meshes.
-   *
-   * Applies @ref agglomerate() with identical @p method_type and @p params
-   * to each mesh in @p meshes and returns the list of agglomerated meshes.
-   *
-   * @param meshes      Vector of input meshes.
-   * @param method_type Strategy to apply.
-   * @param params      Strategy parameter (see @ref agglomerate()).
-   * @return Vector of agglomerated meshes, one per input.
-   */
-
-  std::vector<MeshType> agglomerateDataSet(
-      const std::vector<MeshType>& meshes,
-      MethodType method_type,
-      ParamType params);
-
- protected:
-  /**
-   * @brief Partition by physical tags, enforce connectivity, then refine by
-   * diameter.
-   *
-   * Uses the (single) cell-level physical attribute at dimension @c dim to seed
-   * labels, splits each tag into connected components on the dual graph, then
-   * calls
-   * @ref multFactor() with @p mult_fact to further bisect oversized parts.
-   * Returns the final label vector.
-   *
-   * @param mesh      Input mesh.
-   * @param mult_fact Diameter fraction in (0,1) for refinement.
-   * @return Label vector (size = #cells) with contiguous ids.
-   * @pre Exactly one cell-level physical attribute at @c dim; 0 < @p mult_fact
-   * < 1.
-   * @see connectedComponents(), multFactor(), IndexTrackerType
-   */
-  IndVec bisectSegregated(const MeshType& mesh, float_t mult_fact);
-
-  /**
-   * @brief Strategy dispatcher: compute labels according to @p method_type and
-   * @p params.
-   *
-   * Wrapper used by @ref agglomerate(). Restricts the computation to @p subset
-   * if non-empty.
-   *
-   * @param mesh        Input mesh.
-   * @param method_type Strategy to apply.
-   * @param params      Strategy parameter (see @ref agglomerate()).
-   * @param subset      Optional subset of cell ids to operate on (const ref).
-   * @return Label vector (size = #cells). Cells not in @p subset keep label -1
-   * or are mapped pass-through, depending on the implementation contract of the
-   * derived class.
-   */
-
-  IndVec invokeMethod(
-      const MeshType& mesh,
-      MethodType method_type,
-      ParamType params,
-      const IndVec& subset = {});  // Ref here
 
   /**
    * @brief Direct k-way partition on the (sub)mesh.
@@ -270,9 +210,11 @@ class AbstractAgglomerationModel {
    *
    * @see bisectSubGraph()
    */
-
-  virtual IndVec directKWay(
-      const MeshType& mesh, const index_t k, const IndVec& subset = {}) = 0;
+  virtual void directKWay(
+      const MeshType& mesh,
+      std::size_t n_groups,
+      IndexTrackerType& indicator,
+      const std::vector<bool>& agglomerate) = 0;
 
   /**
    * @brief Multiplicative-factor partitioning.
@@ -296,12 +238,11 @@ class AbstractAgglomerationModel {
    * @pre 0 < mult_fact < 1.
    * @see connectedComponents(), bisectSubGraph()
    */
-
-  IndVec multFactor(
+  std::vector<IndVec> multFactor(
       const MeshType& mesh,
       const float_t mult_fact,
-      std::vector<IndVec>& parts,  // Ref here
-      std::unique_ptr<IndexTrackerType> indicator = nullptr);
+      IndexTrackerType& indicator,
+      const std::vector<bool>& agglomerate);
 
   /**
    * @brief Recursive bisection applied N_ref times starting from @p parts.
@@ -318,35 +259,35 @@ class AbstractAgglomerationModel {
    * @see bisectNRefRecursive(), bisectSubGraph(), connectedComponents()
    */
 
-  IndVec bisectNRef(
+  std::vector<IndVec> bisectNRef(
       const MeshType& mesh,
       const index_t n_refs,
-      const std::vector<IndVec>& parts);
-
-  /**
-   * @brief Internal function for @ref bisectNRef(): split a @p subset or
-   * finalize it.
-   *
-   * If @p n_ref > 0 and @p subset has size > 1, this calls @ref
-   * bisectSubGraph() to split the subset into two new ids, collects the indices
-   * belonging to each id by querying @p indicator, and recurses on both halves.
-   * Otherwise, the subset is finalized via @ref connectedComponents().
-   *
-   * @param mesh      Input mesh.
-   * @param n_ref     Remaining recursion depth.
-   * @param subset    Current subset of cell ids to split/finalize.
-   * @param indicator Index tracker holding current labels (old→new and
-   * new→old).
-   * @param max_id    Last used label id; incremented in-place whenever a new id
-   * is created.
-   */
-
-  void bisectNRefRecursive(
-      const MeshType& mesh,
-      const index_t n_ref,
-      const IndVec& subset,
       IndexTrackerType& indicator,
-      index_t& max_id);
+      const std::vector<bool>& agglomerate);
+
+ protected:
+  /**
+   * @brief Strategy dispatcher: compute labels according to @p method_type and
+   * @p params.
+   *
+   * Wrapper used by @ref agglomerate(). Restricts the computation to @p subset
+   * if non-empty.
+   *
+   * @param mesh        Input mesh.
+   * @param method_type Strategy to apply.
+   * @param params      Strategy parameter (see @ref agglomerate()).
+   * @param subset      Optional subset of cell ids to operate on (const ref).
+   * @return Label vector (size = #cells). Cells not in @p subset keep label -1
+   * or are mapped pass-through, depending on the implementation contract of the
+   * derived class.
+   */
+  std::vector<IndVec> invokeMethod(
+      const MeshType& mesh,
+      MethodType method_type,
+      ParamType params,
+      const std::string& segregation_tag,
+      const IndVec& subset,
+      bool return_hierarchy);
 
   /**
    * @brief Primitive “bisect this subgraph” operation implemented by the
@@ -423,7 +364,6 @@ class AbstractAgglomerationModel {
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
-// A lot of writing ! Do i just put it somewhere else?
 extern template datastructure::CrsMap<int32_t, int32_t>
 internal::buildSubDual<int32_t>(
     const datastructure::CrsMap<int32_t, int32_t>&,
@@ -433,10 +373,10 @@ internal::buildSubDual<int64_t>(
     const datastructure::CrsMap<int64_t, int64_t>&,
     const std::vector<int64_t>&);
 
-extern template void internal::removeEmptySets<int32_t>(
+extern template int32_t internal::removeEmptySets<int32_t>(
     std::vector<int32_t>& labels);
 
-extern template void internal::removeEmptySets<int64_t>(
+extern template int64_t internal::removeEmptySets<int64_t>(
     std::vector<int64_t>& labels);
 }  // namespace geometry
 }  // namespace vulpes

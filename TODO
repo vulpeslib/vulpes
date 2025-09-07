@@ -36,3 +36,13 @@
 - check if worth substitute std::map with boost::unordered_flat_map
 
 - check out vorocrust https://vorocrust.sandia.gov/
+
+
+
+
+### checklist
+
+header guard
+author
+copyright
+update the docs

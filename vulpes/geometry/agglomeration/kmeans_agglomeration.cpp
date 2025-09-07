@@ -1,11 +1,12 @@
+
+
 #include "kmeans_agglomeration.hpp"
+
+#include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
-
-
-
-
 
 template <typename MeshType>
 MeshType KMeansAgglomeration<MeshType>::agglomerate(
@@ -16,7 +17,6 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Set up
   //------------------------
-  m_compute_connected = (method == MethodType::DirectKWay) ? true : false;
 
   this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
 
@@ -35,13 +35,25 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Method call
   //------------------------
-  auto labels = this->invokeMethod(mesh, method, params, subset);
+  const auto labels = this->invokeMethod(mesh, method, params, subset);
 
   //-------------------
   // Result elaboration
   //------------------------
   std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
   internal::removeEmptySets(labels_t);
+
+  // TODO: remove
+  MeshExporter exporter(mesh);
+  typename decltype(exporter)::MeshDataAttachement data;
+  for (int i = 0; i < mesh.numCells(); ++i) {
+    data.cell_data["agg"].push_back(labels_t[i]);
+  }
+  exporter.setData(data);
+  exporter.save("agglomerate.tmp.vtu");
+
+  std::exit(-1);
+
   return mesh.agglomerate(labels_t);
 };
 
@@ -51,16 +63,7 @@ void KMeansAgglomeration<MeshType>::bisectSubGraph(
     const IndVec& subset,
     IndexTrackerType& indicator,
     ClassIndexType new_id) {
-  //---------------
-  // Fall back on the directKWay code
-  //---------------------------
-  auto labels = directKWay(mesh, 2, subset);
-
-  //-----------------------
-  // Updating the new cell id
-  //------------------
-  IndVec labels_t(labels.begin(), labels.end());
-  this->groupToBisection(subset, labels_t, indicator, new_id);
+  const auto labels = directKWay(mesh, 2, subset);
 }
 
 template <typename MeshType>
@@ -94,20 +97,15 @@ KMeansAgglomeration<MeshType>::directKWay(
     labels = kmeans_naive.getLabels();
   }
 
-  if (m_compute_connected) {
-    IndexTrackerType indicator(labels);
-    ClassIndexType max_id = k - 1;
-    IndVec cls;
-    for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-      cls = indicator.indicesOf(new_cid);
-      this->connectedComponents(cls, indicator, max_id);
-    }
-    internal::checkEmptySets(indicator.getValues(), k);
-    return indicator.getValues();
-  } else {
-    internal::checkEmptySets(labels, k);
-    return IndVec(labels.begin(), labels.end());
+  std::cout << labels << std::endl;
+  IndexTrackerType indicator(labels);
+  ClassIndexType max_id = k - 1;
+  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
+    const auto cls = indicator.indicesOf(new_cid);
+    this->connectedComponents(cls, indicator, max_id);
   }
+  internal::checkEmptySets(indicator.getValues());
+  return indicator.getValues();
 }
 
 template class KMeansAgglomeration<Mesh2D<double, int32_t>>;

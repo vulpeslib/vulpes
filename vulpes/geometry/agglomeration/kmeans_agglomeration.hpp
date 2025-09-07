@@ -125,7 +125,6 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
       const IndVec& subset = {}) override;
 
  private:
-  bool m_compute_connected;
    /// Cached barycenter matrix used in the current call.
   MatType m_barycenters_mat;
   /// Selected K-Means algorithm family.

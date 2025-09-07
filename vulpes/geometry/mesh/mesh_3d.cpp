@@ -278,6 +278,7 @@ namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
     const std::string& filename, bool, bool add_tags) {
+  using MeshType = Mesh3D<FloatType, IndexType>;
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -355,24 +356,20 @@ Mesh3D<FloatType, IndexType> readVTU(
   }
   if (add_tags) {
     // Get cell's tags
-    auto cells_data = unstructured_grid->GetCellData();
-    auto n_cells_arrays = cells_data->GetNumberOfArrays();
+    const auto cells_data = unstructured_grid->GetCellData();
+    const IndexType n_cells_arrays =
+        static_cast<IndexType>(cells_data->GetNumberOfArrays());
 
     MeshTag<3> mesh_tag;
-
-    // Cells tags occupy the last cell of the array
-    for (int32_t i = 0; i < n_cells_arrays; i++) {
-      std::string tag_name = cells_data->GetArrayName(i);
-
+    for (IndexType i = 0; i < n_cells_arrays; i++) {
+      const std::string tag_name = cells_data->GetArrayName(i);
       assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
-      auto cur_array_ptr = cells_data->GetArray(i);
-      auto n_elems = cur_array_ptr->GetNumberOfTuples();
-
-      for (int32_t j = 0; j < n_elems; j++) {
-        auto ptr = cur_array_ptr->GetTuple(j);
-        mesh_tag.tags[3][tag_name].push_back(
-            static_cast<size_t>(
-                *ptr));  // We don't need to convert if the type is the same
+      const auto cur_array_ptr = cells_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
       }
     }
 

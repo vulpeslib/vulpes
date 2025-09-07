@@ -189,7 +189,6 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
   void computeHalfCCDistances(const auto& ctrs);
   void initializeBounds();
   void iterate();
-  void iterate_chunck();
 
  private:
   LocalDataType m_local_data_points;

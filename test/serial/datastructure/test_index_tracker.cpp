@@ -49,10 +49,10 @@ TEST(IndexTrackerTest, IndicesOf) {
   IndexTracker<size_t> tracker(input);
 
   std::vector<std::size_t> indices0 = tracker.indicesOf(0);
-  EXPECT_EQ(indices0, std::vector<std::size_t>({2, 0}));
+  EXPECT_EQ(indices0, std::vector<std::size_t>({0, 2}));
 
   std::vector<std::size_t> indices1 = tracker.indicesOf(1);
-  EXPECT_EQ(indices1, std::vector<std::size_t>({3, 1}));
+  EXPECT_EQ(indices1, std::vector<std::size_t>({1, 3}));
 
   std::vector<std::size_t> indices2 = tracker.indicesOf(2);
   EXPECT_EQ(indices2, std::vector<std::size_t>({4}));
@@ -353,16 +353,27 @@ TEST(CornerCaseTest, LargeVectorTest) {
   EXPECT_EQ(tracker.size(), N);
 
   // Check initial state
-  auto indices_of_2 = tracker.indicesOf(2);
-  EXPECT_EQ(indices_of_2.size(), N / 4);
-  EXPECT_EQ(indices_of_2[0], N - 2);  // The lists are built in reverse order
-  EXPECT_EQ(indices_of_2.back(), 2);
+#ifndef INDEX_TRACKER_AS_VECTOR
+  {
+    auto indices_of_2 = tracker.indicesOf(2, false);
+    EXPECT_EQ(indices_of_2.size(), N / 4);
+    EXPECT_EQ(indices_of_2[0], N - 2);
+    EXPECT_EQ(indices_of_2.back(), 2);
+  }
+#endif
+
+  {
+    auto indices_of_2 = tracker.indicesOf(2);
+    EXPECT_EQ(indices_of_2.size(), N / 4);
+    EXPECT_EQ(indices_of_2[0], 2);
+    EXPECT_EQ(indices_of_2.back(), N - 2);
+  }
 
   // Update one value
   tracker[2] = 3;  // Was 2, now 3
 
   // Re-check
-  indices_of_2 = tracker.indicesOf(2);
+  auto indices_of_2 = tracker.indicesOf(2);
   auto indices_of_3 = tracker.indicesOf(3);
 
   EXPECT_EQ(indices_of_2.size(), (N / 4) - 1);
@@ -379,8 +390,7 @@ TEST(CornerCaseTest, LargeVectorTest) {
 }
 
 TEST(UpdateTest, MultipleInterleavedUpdatesOnLongerVector) {
-  std::vector<std::size_t> initial_data = {0, 1, 2, 0, 1, 2,
-                                           3, 4, 3, 4, 0, 1}; 
+  std::vector<std::size_t> initial_data = {0, 1, 2, 0, 1, 2, 3, 4, 3, 4, 0, 1};
   IndexTracker<size_t> tracker(initial_data);
 
   // Initial state check
@@ -422,8 +432,7 @@ TEST(UpdateTest, MultipleInterleavedUpdatesOnLongerVector) {
 }
 
 TEST(UpdateTest, ChainReactionStyleUpdates) {
-  std::vector<std::size_t> initial_data = {0, 1, 2, 3, 4,
-                                           0, 1, 2, 3, 4};
+  std::vector<std::size_t> initial_data = {0, 1, 2, 3, 4, 0, 1, 2, 3, 4};
   IndexTracker<size_t> tracker(initial_data);
 
   // Initial state check

@@ -22,6 +22,8 @@
 
 #include "vulpes/datastructure/index_tracker.hpp"
 
+#ifndef INDEX_TRACKER_AS_VECTOR
+
 namespace vulpes {
 namespace datastructure {
 
@@ -62,7 +64,8 @@ IndexType IndexTracker<IndexType>::operator[](IndexType i) const {
 }
 template <typename IndexType>
 
-std::vector<IndexType> IndexTracker<IndexType>::indicesOf(IndexType v) const {
+std::vector<IndexType> IndexTracker<IndexType>::indicesOf(
+    IndexType v, bool sorted) const {
   std::vector<IndexType> result;
   if (v >= m_V) {
     return result;
@@ -70,11 +73,13 @@ std::vector<IndexType> IndexTracker<IndexType>::indicesOf(IndexType v) const {
   for (IndexType i = m_head[v]; i != npos; i = m_next[i]) {
     result.push_back(i);
   }
-  /*
-  Some parts of the code expect the subset to be in incresing order
-  */
-  // Temporary fix
-  std::reverse(result.begin(), result.end());
+  if (sorted) {
+    // we expect the values often to be in reverse order
+    std::reverse(result.begin(), result.end());
+    if (!std::is_sorted(result.begin(), result.end())) {
+      std::sort(result.begin(), result.end());
+    }
+  }
   return result;
 }
 template <typename IndexType>
@@ -108,7 +113,10 @@ void IndexTracker<IndexType>::updateIndex(IndexType i, IndexType new_v) {
 
 template class IndexTracker<int32_t>;
 template class IndexTracker<int64_t>;
-template class IndexTracker<u_int32_t>;
-template class IndexTracker<u_int64_t>;
+template class IndexTracker<uint32_t>;
+template class IndexTracker<uint64_t>;
+
 }  // namespace datastructure
 }  // namespace vulpes
+
+#endif
