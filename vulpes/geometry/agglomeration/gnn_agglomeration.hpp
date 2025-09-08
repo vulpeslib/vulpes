@@ -143,10 +143,12 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @see AbstractAgglomerationModel::agglomerate()
    */
 
-  MeshType agglomerate(
+  std::vector<MeshType> agglomerate(
       const MeshType& mesh,
       MethodType method_type,
       ParamType params,
+      bool return_hierarchy = true,
+      const std::string& segregated_tag = "",
       const IndVec& subset = {}) override;
 
  private:
@@ -154,12 +156,13 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @brief Direct k-way partition is not supported by the GNN backend.
    * @throw std::runtime_error Always.
    */
-
-  IndVec directKWay(
+  void directKWay(
       const MeshType& mesh,
-      const ClassIndexType k,
-      const IndVec& subset = {}) override {
-    throw std::runtime_error("Method does not exist");
+      std::size_t n_groups,
+      IndexTrackerType& indicator,
+      const std::vector<bool>& agglomerate) override {
+    throw std::runtime_error(
+        "Method 'directKWay' does not exist for GNNAgglomeration");
   };
 
   /**
@@ -178,11 +181,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @see bisectGraph()
    */
 
-  void bisectSubGraph(
-      const MeshType& mesh,
-      const IndVec& subset,
-      IndexTrackerType& indicator,
-      ClassIndexType max_id) override;
+  IndVec bisectSubGraph(const MeshType& mesh, const IndVec& subgraph) override;
 
   /**
    * @brief Run the TorchScript SAGE model on a graph to obtain a 2-class split.
@@ -201,8 +200,9 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   SAGEType m_sage_t;
   GNNGraph m_graph;
   torch::Tensor m_feature_tensor;
-  torch::Tensor m_edge_index;
   Module m_model;
+
+  Eigen::Matrix<MeshFloatType, -1, -1, Eigen::RowMajor> m_feature_mat;
 };
 
 extern template class GNNAgglomeration<Mesh2D<double, int32_t>>;

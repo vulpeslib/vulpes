@@ -28,7 +28,8 @@ enum class KMeansAlgType : u_int32_t { Base, Parallel };
  * High-level strategies (e.g., BisectNRef, MultFactor) are inherited from
  * @ref AbstractAgglomerationModel.
  *
- * @see AbstractAgglomerationModel, MethodType, KMeansAlgType, vulpes::geometry::kmeans
+ * @see AbstractAgglomerationModel, MethodType, KMeansAlgType,
+ * vulpes::geometry::kmeans
  */
 template <typename MeshType>
 class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
@@ -52,8 +53,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
 
   static constexpr ClassIndexType dim = MeshType::self_dim;
 
-
-    /**
+  /**
    * @brief Construct a K-Means agglomerator.
    * @param alg_t    Algorithm variant (Base or Parallel). Default: Parallel.
    * @param max_iter Maximum k-means iterations (≈ 1e7 by default).
@@ -78,15 +78,33 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @param subset      Optional subset of cell ids (empty = whole mesh).
    * @return Agglomerated mesh.
    */
-  MeshType agglomerate(
+  std::vector<MeshType> agglomerate(
       const MeshType& mesh,
       MethodType method_type,
       ParamType params,
+      bool return_hierarchy = true,
+      const std::string& segregated_tag = "",
       const IndVec& subset = {}) override;
 
- private:
+  /**
+   * @brief Direct k-way partition via K-Means on barycenters.
+   *
+   * Runs k-means with k=@p k on the barycenters of @p subset (or all cells)
+   * and returns a dense label vector.
+   *
+   * @param mesh   Input mesh.
+   * @param k      Number of clusters (k ≥ 2).
+   * @param subset Optional subset to partition.
+   * @return Label vector over #cells.
+   */
+  void directKWay(
+      const MeshType& mesh,
+      std::size_t n_groups,
+      IndexTrackerType& indicator,
+      const std::vector<bool>& agglomerate) override;
 
- /**
+ private:
+  /**
    * @brief Bisect a subgraph by clustering barycenters with 2-means.
    *
    * Computes the barycenter matrix for @p subset and runs k-means with k=2.
@@ -101,31 +119,12 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @pre subset.size() >= 2.
    * @see IndexTrackerType
    */
-  void bisectSubGraph(
-      const MeshType& mesh,
-      const IndVec& subset,
-      IndexTrackerType& indicator,
-      ClassIndexType new_id) override;
+  IndVec bisectSubGraph(const MeshType& mesh, const IndVec& subgraph) override;
 
-  /**
-   * @brief Direct k-way partition via K-Means on barycenters.
-   *
-   * Runs k-means with k=@p k on the barycenters of @p subset (or all cells)
-   * and returns a dense label vector.
-   *
-   * @param mesh   Input mesh.
-   * @param k      Number of clusters (k ≥ 2).
-   * @param subset Optional subset to partition.
-   * @return Label vector over #cells.
-   */
+  IndVec splitSubsetKWay(
+      const MeshType& mesh, std::size_t n_groups, const IndVec& subgraph);
 
-  IndVec directKWay(
-      const MeshType& mesh,
-      const ClassIndexType k,
-      const IndVec& subset = {}) override;
-
- private:
-   /// Cached barycenter matrix used in the current call.
+  /// Cached barycenter matrix used in the current call.
   MatType m_barycenters_mat;
   /// Selected K-Means algorithm family.
   KMeansAlgType m_alg_t;

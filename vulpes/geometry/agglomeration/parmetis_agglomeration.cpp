@@ -5,24 +5,14 @@ namespace geometry {
 
 template <typename MeshType>
 typename ParmetisAgglomeration<MeshType>::IndVec
-ParmetisAgglomeration<MeshType>::directKWay(
-    const MeshType& mesh, const ClassIndexType k, const IndVec& subset) {
+ParmetisAgglomeration<MeshType>::splitSubsetKWay(
+    const MeshType& mesh, std::size_t k, const IndVec& subset) {
   const auto rank = mpi::rank();
   const auto size = mpi::size();
 
-  /*
-  I dont understand why i have to redeclare the alias of these types
-  */
-  using ClassIndexType = typename ParmetisAgglomeration<MeshType>::index_t;
   using index_t = int32_t;  // This is the type parmetis expects
 
-  MapType* dual_map = &this->m_dual_map;
-  MapType sub_dual_map;
-  if (!subset.empty()) {
-    sub_dual_map = vulpes::geometry::internal::buildSubDual<ClassIndexType>(
-        this->m_dual_map, subset);
-    dual_map = &sub_dual_map;
-  }
+  const MapType dual_map = internal::buildSubDual(this->m_dual_map, subset);
 
   index_t nparts = k;
   // how many vertices on each proc
@@ -35,32 +25,32 @@ ParmetisAgglomeration<MeshType>::directKWay(
     // how many vertices on each proc
     vtxdist[0] = 0;
     for (int i = 0; i < size; ++i) {
-      vtxdist[i + 1] = vtxdist[i] + dual_map->size() / size +
-                       (i < (dual_map->size() % size));
+      vtxdist[i + 1] =
+          vtxdist[i] + dual_map.size() / size + (i < (dual_map.size() % size));
     }
-    assert(vtxdist.back() == dual_map->size());
+    assert(vtxdist.back() == dual_map.size());
 
     // build local crs map for others
     for (int p = 1; p < size; ++p) {
       xadj.resize(vtxdist[p + 1] - vtxdist[p] + 1);
       const std::size_t adjncy_size =
-          dual_map->indices()[vtxdist[p + 1]] - dual_map->indices()[vtxdist[p]];
-      const auto offset = dual_map->indices()[vtxdist[p]];
+          dual_map.indices()[vtxdist[p + 1]] - dual_map.indices()[vtxdist[p]];
+      const auto offset = dual_map.indices()[vtxdist[p]];
       for (std::size_t j = 0; j < xadj.size(); ++j) {
-        xadj[j] = dual_map->indices()[j + vtxdist[p]] - offset;
+        xadj[j] = dual_map.indices()[j + vtxdist[p]] - offset;
       }
       mpi::send(xadj, p);
       mpi::send(adjncy_size, p);
-      mpi::send(&dual_map->data()[offset], adjncy_size, p);
+      mpi::send(&dual_map.data()[offset], adjncy_size, p);
     }
 
     // build local crs map for self
     xadj.assign(
-        dual_map->indices().begin(),
-        dual_map->indices().begin() + vtxdist[1] + 1);
+        dual_map.indices().begin(),
+        dual_map.indices().begin() + vtxdist[1] + 1);
     adjncy.assign(
-        dual_map->data().begin(),
-        dual_map->data().begin() + dual_map->indices()[vtxdist[1]]);
+        dual_map.data().begin(),
+        dual_map.data().begin() + dual_map.indices()[vtxdist[1]]);
   } else {
     mpi::recv(xadj, 0);
     adjncy.resize(mpi::recv<std::size_t>(0));
@@ -92,35 +82,25 @@ ParmetisAgglomeration<MeshType>::directKWay(
       &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
       part.data(), &comm);
 
-  IndexTrackerType indicator(IndVec(part.begin(), part.end()));
-#ifndef NDEBUG
-  ClassIndexType max_id = k - 1;
-  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-    const auto cls = indicator.indicesOf(new_cid);
-    this->connectedComponents(cls, indicator, max_id);
-  }
-  internal::checkEmptySets(indicator.getValues());
-  if(max_id > k - 1) {
-    std::cout << "WARNING: parmetis created non connected compoenents ?!" << std::endl;
-  }
-#endif
-  return indicator.getValues();
+  // TODO: gather part in root
+
+  return {part.begin(), part.end()};
 }
 
 template <typename MeshType>
-void ParmetisAgglomeration<MeshType>::bisectSubGraph(
-    const MeshType& mesh,
-    const IndVec& subset,
-    IndexTrackerType& indicator,
-    ClassIndexType new_id) {
-  const auto labels = directKWay(mesh, 2, subset);
+typename ParmetisAgglomeration<MeshType>::IndVec
+ParmetisAgglomeration<MeshType>::bisectSubGraph(
+    const MeshType& mesh, const IndVec& subgraph) {
+  return splitSubsetKWay(mesh, 2, subgraph);
 }
 
 template <typename MeshType>
-MeshType ParmetisAgglomeration<MeshType>::agglomerate(
+std::vector<MeshType> ParmetisAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh,
     MethodType method_type,
     ParamType params,
+    bool return_hierarchy,
+    const std::string& segregated_tag,
     const IndVec& subset) {
   //-------------------
   // Set up
@@ -130,14 +110,59 @@ MeshType ParmetisAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Method call
   //------------------------
-  auto labels = this->invokeMethod(mesh, method_type, params, subset);
+  const auto labels_hierarchy =
+      this->invokeMethod(mesh, method_type, params, segregated_tag, subset);
 
-  //-------------------
-  // Result elaboration
-  //------------------------
-  std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
-  internal::removeEmptySets(labels_t);
-  return mesh.agglomerate(labels_t);
+  std::vector<MeshType> meshes;
+  const auto start_label = return_hierarchy ? 0 : labels_hierarchy.size() - 1;
+  for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {
+    const std::vector<MeshIndexType> labels_t(
+        labels_hierarchy[i].begin(), labels_hierarchy[i].end());
+    meshes.push_back(mesh.agglomerate(labels_t));
+  }
+  return meshes;
+}
+
+template <typename MeshType>
+void ParmetisAgglomeration<MeshType>::directKWay(
+    const MeshType& mesh,
+    std::size_t n_groups,
+    IndexTrackerType& indicator,
+    const std::vector<bool>& agglomerate) {
+  assert(
+      *std::max_element(
+          indicator.getValues().begin(), indicator.getValues().end()) ==
+      agglomerate.size());
+
+  const ClassIndexType n_starting_cls = agglomerate.size();
+  ClassIndexType max_id = agglomerate.size();
+  // apply k way to each initial class present in indicator
+  for (ClassIndexType cl_id = 0; cl_id < n_starting_cls; ++cl_id) {
+    const auto subset_ids = indicator.indicesOf(cl_id);
+    auto labels = splitSubsetKWay(mesh, n_groups, subset_ids);
+    const auto n_groups_real = internal::removeEmptySets(labels);
+    // update indicator, map local id to global id
+    std::vector<ClassIndexType> sub_classes = {cl_id};
+    for (ClassIndexType i = 1; i < n_groups_real; ++i) {
+      sub_classes.push_back(max_id++);
+    }
+    for (size_t i = 0; i < labels.size(); ++i) {
+      indicator[subset_ids[i]] = sub_classes[labels[i]];
+    }
+
+#ifndef NDEBUG
+    // check created agglomeration class is connected
+    for (auto sub_cl : sub_classes) {
+      const auto cl = indicator.indicesOf(sub_cl);
+      const auto max_id_old = max_id;
+      this->connectedComponents(cl, indicator, max_id);
+      if (max_id > max_id_old) {
+        std::cout << "WARNING: parmetis created non connected compoenents?!"
+                  << std::endl;
+      }
+    }
+#endif
+  }
 }
 
 template class ParmetisAgglomeration<Mesh2D<double, int32_t>>;

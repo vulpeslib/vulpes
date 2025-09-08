@@ -286,8 +286,7 @@ class AbstractAgglomerationModel {
       MethodType method_type,
       ParamType params,
       const std::string& segregation_tag,
-      const IndVec& subset,
-      bool return_hierarchy);
+      const IndVec& subset);
 
   /**
    * @brief Primitive “bisect this subgraph” operation implemented by the
@@ -310,11 +309,8 @@ class AbstractAgglomerationModel {
    * @post The indicator maps each i∈subgraph to either {old_id, new_id}.
    */
 
-  virtual void bisectSubGraph(
-      const MeshType& mesh,
-      const IndVec& subgraph,
-      IndexTrackerType& indicator,
-      index_t new_id) = 0;
+  virtual IndVec bisectSubGraph(
+      const MeshType& mesh, const IndVec& subgraph) = 0;
 
   /**
    * @brief Ensure contiguity: split a (sub)set into connected components.

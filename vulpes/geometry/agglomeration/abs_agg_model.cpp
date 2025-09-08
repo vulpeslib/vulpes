@@ -1,5 +1,7 @@
 #include "abs_agg_model.hpp"
 
+#include <boost/unordered/unordered_flat_set.hpp>
+
 namespace vulpes {
 namespace geometry {
 
@@ -108,10 +110,9 @@ std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::invokeMethod(
     const MeshType& mesh,
     MethodType method_type,
-    ParamType params,
+    ParamType param,
     const std::string& segregation_tag,
-    const IndVec& subset,
-    bool return_hierarchy) {
+    const IndVec& subset) {
   // If we already constructed the dual map we can skipt it
   if (m_dual_map.size() <= 0) {
     m_dual_map = internal::cast<index_t>(mesh.getDualMap());
@@ -130,13 +131,13 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
     }
     // force segregation on all the cells in subset
     if (!segregation_tag.empty()) {
-      auto segregation_id =
-          mesh.getMeshTags()[MeshType::CellEnty][segregation_tag];
-      const auto n_class = internal::removeEmptySets(segregation_id);
+      auto segregation_ids =
+          mesh.getMeshTags().tags[MeshType::CellEnty].at(segregation_tag);
+      const auto n_class = internal::removeEmptySets(segregation_ids);
       agglomerate.resize(n_class, true);
-      assert(segregation_id.size() == tmp_indicator.size());
-      for (std::size_t i = 0; i < segregation_id.size(); ++i) {
-        tmp_indicator[i] *= segregation_id[i];
+      assert(segregation_ids.size() == tmp_indicator.size());
+      for (std::size_t i = 0; i < segregation_ids.size(); ++i) {
+        tmp_indicator[i] *= segregation_ids[i];
       }
     }
     agglomerate[0] = false;
@@ -149,7 +150,7 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
     if (!agglomerate[agg_id]) {
       continue;
     }
-    connectedComponents(indicator.indicesOf(agg_id), indicator, max_id);
+    connectedComponents(indicator->indicesOf(agg_id), *indicator, max_id);
   }
   agglomerate.resize(max_id, true);
 
@@ -161,20 +162,16 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
           mesh, std::get<index_t>(param), *indicator, agglomerate);
     case MethodType::DirectKWay:
       assert(std::holds_alternative<index_t>(param));
-      directKWay(mesh, std::get<index_t>(param), subset);
+      directKWay(mesh, std::get<index_t>(param), *indicator, agglomerate);
       return std::vector<IndVec>{indicator->getValues()};
     case MethodType::MultFactor:
       assert(std::holds_alternative<float_t>(param));
       return multFactor(
           mesh, std::get<float_t>(param), *indicator, agglomerate);
-    case MethodType::SegregateBisection:
-      assert(std::holds_alternative<float_t>(param));
-      bisectSegregated(mesh, std::get<float_t>(param));
-      break;
     default:
       std::cerr << "ERROR: No agglomeration method matches the requested!"
                 << std::endl;
-      return;
+      return {};
   }
 }
 
@@ -220,6 +217,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
         const index_t id0 = indicator[subset[0]];
         const index_t id1 = new_id;
         const auto labels = bisectSubGraph(mesh, subset);
+        assert(labels.size() == subset.size());
         groupToBisection(subset, labels, indicator, new_id++);
         stack.emplace_back(indicator.indicesOf(id0), lvl - 1);
         stack.emplace_back(indicator.indicesOf(id1), lvl - 1);
@@ -295,7 +293,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   const float_t target_h_squared =
       internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
       mult_fact;
-  
+
   // cache the diameter of each agglomerated cell
   std::vector<float_t> cls_h_squared;
   for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
@@ -333,6 +331,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
         connectedComponents(indxs, indicator, max_id);
       } else {
         const auto labels = bisectSubGraph(mesh, indxs);
+        assert(labels.size() == indxs.size());
         groupToBisection(indxs, labels, indicator, max_id++);
         cls_h_squared.push_back(std::numeric_limits<float_t>::max());
       }
@@ -365,6 +364,12 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
       indicator[subset[lcid]] = new_id + clean_classes[lcid] - 1;
     }
   }
+
+  if (n_clean_classes == 1) {
+    std::cout << "WARNING: bisection produced only one class" << std::endl;
+    return;
+  }
+
   // we have added `n_clean_classes - 1` new classes
   new_id += n_clean_classes - 1;
   // make sure the new classes are connected
@@ -383,7 +388,8 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
   }
 
   // list the classes that make this bisection step
-  std::unordered_set<index_t> new_classes;
+  using ConnectionsType = boost::unordered_flat_set<index_t>;
+  ConnectionsType new_classes;
   new_classes.insert(id0);
   for (index_t i = initial_new_id; i < new_id; ++i) {
     new_classes.insert(i);
@@ -391,8 +397,8 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
 
   // we need to agglomerate the classes until we have two classes
   while (initial_new_id + 1 != new_id) {
-    std::vector<std::pair<size_t, std::unordered_set<index_t>>>
-        size_and_connections(new_classes.size());
+    using SizeAndConnections = std::pair<size_t, ConnectionsType>;
+    std::vector<SizeAndConnections> size_and_connections(new_classes.size());
     // compute the size and the connections (wrt other classes) of each class
     for (index_t class_id : new_classes) {
       const auto indxs = indicator.indicesOf(class_id);

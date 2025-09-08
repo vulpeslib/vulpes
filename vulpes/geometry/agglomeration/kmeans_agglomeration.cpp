@@ -4,15 +4,18 @@
 
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/utils/vvutils.hpp"
+#include "vulpes/utils/eigen.hpp"
 
 namespace vulpes {
 namespace geometry {
 
 template <typename MeshType>
-MeshType KMeansAgglomeration<MeshType>::agglomerate(
+std::vector<MeshType> KMeansAgglomeration<MeshType>::agglomerate(
     const MeshType& mesh,
-    MethodType method,
+    MethodType method_type,
     ParamType params,
+    bool return_hierarchy,
+    const std::string& segregated_tag,
     const IndVec& subset) {
   //-------------------
   // Set up
@@ -35,77 +38,82 @@ MeshType KMeansAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Method call
   //------------------------
-  const auto labels = this->invokeMethod(mesh, method, params, subset);
+  const auto labels_hierarchy =
+      this->invokeMethod(mesh, method_type, params, segregated_tag, subset);
 
-  //-------------------
-  // Result elaboration
-  //------------------------
-  std::vector<MeshIndexType> labels_t(labels.begin(), labels.end());
-  internal::removeEmptySets(labels_t);
-
-  // TODO: remove
-  MeshExporter exporter(mesh);
-  typename decltype(exporter)::MeshDataAttachement data;
-  for (int i = 0; i < mesh.numCells(); ++i) {
-    data.cell_data["agg"].push_back(labels_t[i]);
+  std::vector<MeshType> meshes;
+  const auto start_label = return_hierarchy ? 0 : labels_hierarchy.size() - 1;
+  for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {
+    const std::vector<MeshIndexType> labels_t(
+        labels_hierarchy[i].begin(), labels_hierarchy[i].end());
+    meshes.push_back(mesh.agglomerate(labels_t));
   }
-  exporter.setData(data);
-  exporter.save("agglomerate.tmp.vtu");
-
-  std::exit(-1);
-
-  return mesh.agglomerate(labels_t);
+  return meshes;
 };
 
 template <typename MeshType>
-void KMeansAgglomeration<MeshType>::bisectSubGraph(
-    const MeshType& mesh,
-    const IndVec& subset,
-    IndexTrackerType& indicator,
-    ClassIndexType new_id) {
-  const auto labels = directKWay(mesh, 2, subset);
+typename KMeansAgglomeration<MeshType>::IndVec
+KMeansAgglomeration<MeshType>::bisectSubGraph(
+    const MeshType& mesh, const IndVec& subgraph) {
+  return splitSubsetKWay(mesh, 2, subgraph);
 }
 
 template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
-KMeansAgglomeration<MeshType>::directKWay(
-    const MeshType& mesh, const ClassIndexType k, const IndVec& subset) {
-  MatType* mat_ptr = &m_barycenters_mat;
-  MatType extracted;
-  if (!subset.empty()) {
-    extracted.resize(m_barycenters_mat.rows(), subset.size());
-
-    for (size_t i = 0; i < subset.size(); ++i) {
-      extracted.col(i) = m_barycenters_mat.col(subset[i]);
-    }
-    mat_ptr = &extracted;
-  }
+KMeansAgglomeration<MeshType>::splitSubsetKWay(
+    const MeshType& mesh, std::size_t k, const IndVec& subset) {
+  const MatType barycenters = m_barycenters_mat(Eigen::placeholders::all, subset);
 
   std::vector<size_t> labels;
   if (m_alg_t == KMeansAlgType::Parallel) {
     ParallelKMeansElkan<ClassFloatType, dim> kmeans(
-        *mat_ptr, k, m_max_iter, m_tol, m_seed);
+        barycenters, k, m_max_iter, m_tol, m_seed);
     kmeans.fit();
     labels = kmeans.getGlobalLabels();
-  }
-  if (m_alg_t == KMeansAlgType::Base) {
+  } else if (m_alg_t == KMeansAlgType::Base) {
     KMeansNaive<ClassFloatType, dim> kmeans_naive(
-        Eigen::Map<const Eigen::Matrix<ClassFloatType, dim, Eigen::Dynamic>>(
-            mat_ptr->data(), mat_ptr->rows(), mat_ptr->cols()),
-        k, m_max_iter, m_tol, m_seed);
+        EigenVulpes::toConstMap(barycenters), k, m_max_iter, m_tol, m_seed);
     kmeans_naive.fit();
     labels = kmeans_naive.getLabels();
+  } else {
+    std::cout << "ERROR: unknown KMeaks type" << std::endl;
   }
 
-  std::cout << labels << std::endl;
-  IndexTrackerType indicator(labels);
-  ClassIndexType max_id = k - 1;
-  for (ClassIndexType new_cid = 0; new_cid < k; new_cid++) {
-    const auto cls = indicator.indicesOf(new_cid);
-    this->connectedComponents(cls, indicator, max_id);
+  return {labels.begin(), labels.end()};
+}
+
+template <typename MeshType>
+void KMeansAgglomeration<MeshType>::directKWay(
+    const MeshType& mesh,
+    std::size_t n_groups,
+    IndexTrackerType& indicator,
+    const std::vector<bool>& agglomerate) {
+  assert(
+      *std::max_element(
+          indicator.getValues().begin(), indicator.getValues().end()) ==
+      agglomerate.size());
+  
+  const ClassIndexType n_starting_cls = agglomerate.size();
+  ClassIndexType max_id = agglomerate.size();
+  // apply k way to each initial class present in indicator
+  for (ClassIndexType cl_id = 0; cl_id < n_starting_cls; ++cl_id) {
+    const auto subset_ids = indicator.indicesOf(cl_id);
+    auto labels = splitSubsetKWay(mesh, n_groups, subset_ids);
+    const auto n_groups_real = internal::removeEmptySets(labels);
+    // update indicator, map local id to global id
+    std::vector<ClassIndexType> sub_classes = {cl_id};
+    for(ClassIndexType i = 1; i < n_groups_real; ++i) {
+      sub_classes.push_back(max_id++);
+    }
+    for(size_t i = 0; i < labels.size(); ++i) {
+      indicator[subset_ids[i]] = sub_classes[labels[i]];
+    }
+    // check created agglomeration class is connected
+    for (auto sub_cl : sub_classes) {
+      const auto cl = indicator.indicesOf(sub_cl);
+      this->connectedComponents(cl, indicator, max_id);
+    }
   }
-  internal::checkEmptySets(indicator.getValues());
-  return indicator.getValues();
 }
 
 template class KMeansAgglomeration<Mesh2D<double, int32_t>>;
