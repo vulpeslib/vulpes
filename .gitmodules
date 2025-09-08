@@ -19,3 +19,6 @@
 [submodule "thirdparty/tetgen"]
 	path = thirdparty/tetgen
 	url = https://github.com/MatteoCaldana/tetgen.git
+[submodule "thirdparty/qhull"]
+	path = thirdparty/qhull
+	url = https://github.com/qhull/qhull.git

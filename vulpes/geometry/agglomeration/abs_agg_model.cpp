@@ -1,6 +1,7 @@
 #include "abs_agg_model.hpp"
 
 #include <boost/unordered/unordered_flat_set.hpp>
+#include <deque>
 
 namespace vulpes {
 namespace geometry {
@@ -191,21 +192,21 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 
   std::vector<IndVec> hierarchy = {indicator.getValues()};
 
-  // initialize recursion stack
-  using StackLevel = std::pair<IndVec, index_t>;
-  using RecursionStack = std::vector<StackLevel>;
-  RecursionStack stack;
+  // initialize recursion queue (BFS)
+  using QueueLevel = std::pair<IndVec, index_t>;
+  using RecursionQueue = std::deque<QueueLevel>;
+  RecursionQueue queue;
   index_t curr_lvl = n_ref;
   for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
     if (!agglomerate[cls_id]) {
       continue;
     }
-    stack.emplace_back(indicator.indicesOf(cls_id), n_ref);
+    queue.emplace_back(indicator.indicesOf(cls_id), n_ref);
   }
 
   // recursive bisection
-  while (!stack.empty()) {
-    const auto& [subset, lvl] = stack.back();
+  while (!queue.empty()) {
+    const auto& [subset, lvl] = queue.front();
     // save level
     if (lvl < curr_lvl) {
       hierarchy.push_back(indicator.getValues());
@@ -219,13 +220,13 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
         const auto labels = bisectSubGraph(mesh, subset);
         assert(labels.size() == subset.size());
         groupToBisection(subset, labels, indicator, new_id++);
-        stack.emplace_back(indicator.indicesOf(id0), lvl - 1);
-        stack.emplace_back(indicator.indicesOf(id1), lvl - 1);
+        queue.emplace_back(indicator.indicesOf(id0), lvl - 1);
+        queue.emplace_back(indicator.indicesOf(id1), lvl - 1);
       } else {
         connectedComponents(subset, indicator, new_id);
       }
     }
-    stack.pop_back();
+    queue.pop_front();
   }
   return hierarchy;
 }

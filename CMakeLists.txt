@@ -108,6 +108,42 @@ list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
 set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
                       "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
 
+# Add qhull
+set(libqhullr_HEADERS
+    thirdparty/qhull/src/libqhull_r/libqhull_r.h
+    thirdparty/qhull/src/libqhull_r/geom_r.h
+    thirdparty/qhull/src/libqhull_r/io_r.h
+    thirdparty/qhull/src/libqhull_r/mem_r.h
+    thirdparty/qhull/src/libqhull_r/merge_r.h
+    thirdparty/qhull/src/libqhull_r/poly_r.h
+    thirdparty/qhull/src/libqhull_r/qhull_ra.h
+    thirdparty/qhull/src/libqhull_r/qset_r.h
+    thirdparty/qhull/src/libqhull_r/random_r.h
+    thirdparty/qhull/src/libqhull_r/stat_r.h
+    thirdparty/qhull/src/libqhull_r/user_r.h)
+set(libqhullr_SOURCES
+    thirdparty/qhull/src/libqhull_r/global_r.c
+    thirdparty/qhull/src/libqhull_r/stat_r.c
+    thirdparty/qhull/src/libqhull_r/geom2_r.c
+    thirdparty/qhull/src/libqhull_r/poly2_r.c
+    thirdparty/qhull/src/libqhull_r/merge_r.c
+    thirdparty/qhull/src/libqhull_r/libqhull_r.c
+    thirdparty/qhull/src/libqhull_r/geom_r.c
+    thirdparty/qhull/src/libqhull_r/poly_r.c
+    thirdparty/qhull/src/libqhull_r/qset_r.c
+    thirdparty/qhull/src/libqhull_r/mem_r.c
+    thirdparty/qhull/src/libqhull_r/random_r.c
+    thirdparty/qhull/src/libqhull_r/usermem_r.c
+    thirdparty/qhull/src/libqhull_r/userprintf_r.c
+    thirdparty/qhull/src/libqhull_r/io_r.c
+    thirdparty/qhull/src/libqhull_r/user_r.c
+    thirdparty/qhull/src/libqhull_r/accessors_r.c
+    thirdparty/qhull/src/libqhull_r/rboxlib_r.c
+    thirdparty/qhull/src/libqhull_r/userprintf_rbox_r.c
+    ${libqhullr_HEADERS})
+list(APPEND VULPES_SOURCES ${libqhullr_SOURCES})
+list(APPEND VULPES_HEADERS ${libqhullr_HEADERS})
+
 # Add triangle as source
 list(APPEND VULPES_SOURCES
      "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp")
@@ -178,9 +214,14 @@ target_include_directories(
          ${TORCH_INCLUDE_DIRS})
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
-                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES}
-                      ${TORCH_LIBRARIES}) 
+target_link_libraries(
+  ${CMAKE_PROJECT_NAME}
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  ${PETSC_LIBRARIES}
+  ${ParMETIS_LIBRARIES}
+  ${TORCH_LIBRARIES})
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)

@@ -151,6 +151,10 @@ void Cell2D<FloatType, IndexType>::computeMeasure(bool compute_barycenter) {
       qfree::integrateMonomialsQFree2D<true, FloatType, IndexType>(
           *this, IndexType(compute_barycenter));
   m_measure = area_ints(0, 0);
+  if(!(m_measure > 0)) {
+    std::cout << std::scientific << std::setprecision(17);
+    std::cout << "m_vtxs\n" << m_vtxs << std::endl;
+  }
   assert(m_measure > 0);
   m_face_measures.resize(m_vtxs.cols());
   for (IndexType i = 0; i < m_vtxs.cols(); ++i) {

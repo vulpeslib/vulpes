@@ -26,46 +26,44 @@ int main(int argc, char* argv[]) {
   //-------------------------------
   // Mesh creation
   //----------------------------
-  auto dist = dist2d::RectangleDistance<double>({-1.0, -1.0}, {1.0, 1.0});
-
-  std::vector<Point<double, 2>> fixed_points = {
-      {-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}};
-  Mesh2D<double, int32_t> mesh =
-      polymesher::mesh(dist, n_initial_cells, fixed_points);
+  const int n = std::sqrt(n_initial_cells);
+  Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
+      {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
 
   MeshExporter exp(mesh);
   exp.save("KMeansOriginal.vtu");
 
-  //----------------------
-  // Mult fact
-  //----------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
-
-  auto k_mesh_mult = kmeans.agglomerate(
-      mesh, MethodType::MultFactor,
-      std::sqrt(4. / (std::numbers::pi * n_target_agg_cell)));
-
-  MeshExporter k_exp_mult(k_mesh_mult);
-  k_exp_mult.save("KMeansMultFact.vtu");
 
   //----------------------
   // Direct K ways
   //----------------
-  auto k_mesh_direct =
-      kmeans.agglomerate(mesh, MethodType::DirectKWay, n_target_agg_cell);
+  const auto k_mesh_direct =
+      kmeans.agglomerate(mesh, MethodType::DirectKWay, n_target_agg_cell)[0];
+  exportMesh(k_mesh_direct, "KMeansDirectKWay.vtu");
 
-  MeshExporter k_exp_direct(k_mesh_direct);
-  k_exp_direct.save("KMeansDirectKWay.vtu");
+  //----------------------
+  // Mult fact
+  //----------------
+  const auto target_h = std::sqrt(4. / n_target_agg_cell);
+  std::cout << "target h:" << target_h << std::endl;
+  const auto k_mesh_mult =
+      kmeans.agglomerate(mesh, MethodType::MultFactor, target_h);
+  for (int i = 0; i < k_mesh_mult.size(); ++i) {
+    exportMesh(k_mesh_mult[i], "KMeansMultFact_" + std::to_string(i) + ".vtu");
+  }
 
   //----------------------
   // Bisect
   //----------------
-  auto k_mesh_bisect = kmeans.agglomerate(
-      mesh, MethodType::BisectNRef,
-      static_cast<int32_t>(std::floor(std::log2(n_target_agg_cell))));
-
-  MeshExporter k_exp_bisect(k_mesh_bisect);
-  k_exp_bisect.save("KMeansBisect.vtu");
+  const int32_t target_lvl = std::floor(std::log2(n_target_agg_cell));
+  std::cout << "target lvl:" << target_lvl << std::endl;
+  auto k_mesh_bisect =
+      kmeans.agglomerate(mesh, MethodType::BisectNRef, target_lvl);
+  for (int i = 0; i < k_mesh_bisect.size(); ++i) {
+    exportMesh(
+        k_mesh_bisect[i], "KMeansMultFact_" + std::to_string(i) + ".vtu");
+  }
 
   return 0;
 }

@@ -91,7 +91,7 @@ void KMeansAgglomeration<MeshType>::directKWay(
   assert(
       *std::max_element(
           indicator.getValues().begin(), indicator.getValues().end()) ==
-      agglomerate.size());
+      agglomerate.size() - 1);
   
   const ClassIndexType n_starting_cls = agglomerate.size();
   ClassIndexType max_id = agglomerate.size();
