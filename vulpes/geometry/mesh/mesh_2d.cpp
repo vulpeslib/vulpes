@@ -307,10 +307,13 @@ Mesh2D<FloatType, IndexType> read(
     // TODO: normalize distance by point magnitude
     // TODO: put 1e-14 as constant outside
     // TODO: add for 3D
-    const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(&mesh_vtxs[0][0], 1, 2);
-    if (dists(1, 0) < 1e-14) {
-      std::cout << "ERROR: Vertex collision" << std::endl;
-      std::exit(-1);
+    for (std::size_t vid = 0; vid < mesh_vtxs.size(); ++vid) {
+      const auto [dists, indxs] =
+          tree_vtx.queryKnn<2.0>(&mesh_vtxs[vid][0], 1, 2);
+      if (dists(1, 0) < 1e-6) {
+        std::cout << "ERROR: Vertex collision" << std::endl;
+        std::exit(-1);
+      }
     }
   }
 

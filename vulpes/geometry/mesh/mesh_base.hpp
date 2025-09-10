@@ -522,6 +522,22 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   Profiler::start("buildDualGraph");
   agg_mesh.buildDualGraph();
   Profiler::stop("buildDualGraph");
+
+  // transport tag
+  if (!m_mesh_tags.tags[CellEnty].empty()) {
+    for (const auto& [tag_name, tag] : m_mesh_tags.tags[CellEnty]) {
+      agg_mesh.m_mesh_tags.tags[CellEnty][tag_name].resize(new_to_old_cell.size());
+      for (index_t ncid = 0; ncid < new_to_old_cell.size(); ++ncid) {
+        const auto row = new_to_old_cell[ncid];
+        agg_mesh.m_mesh_tags.tags[CellEnty][tag_name][ncid] = tag[row[0]];
+#ifndef NDEBUG
+        for (const auto old_cid : row) {
+          assert(tag[old_cid] == tag[row[0]]);
+        }
+#endif
+      }
+    }
+  }
   return agg_mesh;
 }
 
@@ -588,8 +604,8 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   }
   m_dual_graph = dual_graph.template compress<IndexType>();
 
-  if(m_cell_to_facet.size() == 1) {
-    if(m_dual_graph.size() == 0) {
+  if (m_cell_to_facet.size() == 1) {
+    if (m_dual_graph.size() == 0) {
       m_dual_graph.indices().resize(2, 0);
     }
   }
