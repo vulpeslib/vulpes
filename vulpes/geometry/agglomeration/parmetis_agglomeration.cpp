@@ -1,5 +1,7 @@
 #include "vulpes/geometry/agglomeration/parmetis_agglomeration.hpp"
 
+#include "vulpes/utils/vvutils.hpp"
+
 namespace vulpes {
 namespace geometry {
 
@@ -10,7 +12,7 @@ ParmetisAgglomeration<MeshType>::splitSubsetKWay(
   const auto rank = mpi::rank();
   const auto size = mpi::size();
 
-  using index_t = int32_t;  // This is the type parmetis expects
+  using index_t = ::idx_t;  // This is the type parmetis expects
 
   const MapType dual_map = internal::buildSubDual(this->m_dual_map, subset);
 
@@ -67,7 +69,7 @@ ParmetisAgglomeration<MeshType>::splitSubsetKWay(
   index_t options[3] = {1, 0, random_seed};
   assert(ncon == 1);
   std::vector<real_t> tpwgts(ncon * k);
-  for (int i = 0; i < k; ++i) {
+  for (std::size_t i = 0; i < tpwgts.size(); ++i) {
     tpwgts[i] = 1. / static_cast<double>(k);
   }
 
@@ -83,7 +85,6 @@ ParmetisAgglomeration<MeshType>::splitSubsetKWay(
       part.data(), &comm);
 
   // TODO: gather part in root
-
   return {part.begin(), part.end()};
 }
 
@@ -132,7 +133,7 @@ void ParmetisAgglomeration<MeshType>::directKWay(
   assert(
       *std::max_element(
           indicator.getValues().begin(), indicator.getValues().end()) ==
-      agglomerate.size());
+      agglomerate.size() - 1);
 
   const ClassIndexType n_starting_cls = agglomerate.size();
   ClassIndexType max_id = agglomerate.size();
@@ -150,18 +151,19 @@ void ParmetisAgglomeration<MeshType>::directKWay(
       indicator[subset_ids[i]] = sub_classes[labels[i]];
     }
 
-#ifndef NDEBUG
     // check created agglomeration class is connected
     for (auto sub_cl : sub_classes) {
       const auto cl = indicator.indicesOf(sub_cl);
       const auto max_id_old = max_id;
       this->connectedComponents(cl, indicator, max_id);
       if (max_id > max_id_old) {
-        std::cout << "WARNING: parmetis created non connected compoenents?!"
+        std::cout << "WARNING: parmetis created non connected components. "
+                     "Probably the number of classes you asked for is too "
+                     "large. As a rule of thumb the number of agglomerates "
+                     "should be lower than 1/10 of the total cells."
                   << std::endl;
       }
     }
-#endif
   }
 }
 

@@ -15,26 +15,19 @@ template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::float_t
 maxVtxToVtxSquaredDistance(
     std::vector<typename MeshType::SelfPoint> vertexes,
-    const typename AbstractAgglomerationModel<MeshType>::IndVec& subset = {},
+    const typename AbstractAgglomerationModel<MeshType>::IndVec& subset,
     float_t early_stop = std::numeric_limits<float_t>::infinity()) {
   using float_t = AbstractAgglomerationModel<MeshType>::float_t;
   using index_t = AbstractAgglomerationModel<MeshType>::index_t;
 
   float_t max_dist_squared = std::numeric_limits<float_t>::min();
-  index_t n_vtxs = vertexes.size();
 
-  // NOTE: avoid copy of subset
-  const std::vector<index_t>* subset_ptr = &subset;
-  std::vector<index_t> buffer;
-  if (subset.empty()) {
-    buffer.resize(n_vtxs);
-    std::iota(buffer.begin(), buffer.end(), 0);
-    subset_ptr = &buffer;
-  }
-
-  for (auto idx_i : *subset_ptr) {
-    for (auto idx_j : *subset_ptr) {
-      auto dist_squared = (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
+  for (size_t i = 0; i < subset.size(); ++i) {
+    const auto idx_i = subset[i];
+    for (size_t j = 0; j < i; ++j) {
+      const auto idx_j = subset[j];
+      const auto dist_squared =
+          (vertexes[idx_i] - vertexes[idx_j]).squaredNorm();
       if (dist_squared > max_dist_squared) {
         max_dist_squared = dist_squared;
         if (max_dist_squared > early_stop) {
@@ -291,11 +284,11 @@ template <typename MeshType>
 std::vector<typename AbstractAgglomerationModel<MeshType>::IndVec>
 AbstractAgglomerationModel<MeshType>::multFactor(
     const MeshType& mesh,
-    const float_t mult_fact,
+    const float_t target_h,
     AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     const std::vector<bool>& agglomerate) {
   // Check that mult fact has a valid value
-  assert(mult_fact > 0 && mult_fact < 1);
+  std::cout << "HIIIIIIIIIIIIIIIIIIIIIIIII" << std::endl;
 
   const auto n_cells = mesh.numCells();
   const auto& vertexes = mesh.getVertexes();
@@ -305,9 +298,7 @@ AbstractAgglomerationModel<MeshType>::multFactor(
       indicator.getValues().begin(), indicator.getValues().end());
   max_id++;
 
-  const float_t target_h_squared =
-      internal::maxVtxToVtxSquaredDistance<MeshType>(vertexes) * mult_fact *
-      mult_fact;
+  const float_t target_h_squared = target_h * target_h;
 
   // cache the diameter of each agglomerated cell
   std::vector<float_t> cls_h_squared;

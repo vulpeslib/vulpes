@@ -240,7 +240,7 @@ class AbstractAgglomerationModel {
    */
   std::vector<IndVec> multFactor(
       const MeshType& mesh,
-      const float_t mult_fact,
+      const float_t target_h,
       IndexTrackerType& indicator,
       const std::vector<bool>& agglomerate);
 

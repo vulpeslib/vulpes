@@ -46,7 +46,6 @@ std::vector<MeshType> KMeansAgglomeration<MeshType>::agglomerate(
   for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {
     const std::vector<MeshIndexType> labels_t(
         labels_hierarchy[i].begin(), labels_hierarchy[i].end());
-    std::cout << labels_t << std::endl;
     meshes.push_back(mesh.agglomerate(labels_t));
   }
   return meshes;
