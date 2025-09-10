@@ -1,7 +1,10 @@
 #include "abs_agg_model.hpp"
 
-#include <boost/unordered/unordered_flat_set.hpp>
 #include <deque>
+
+#include <boost/unordered/unordered_flat_set.hpp>
+
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -135,13 +138,21 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
       auto segregation_ids =
           mesh.getMeshTags().tags[MeshType::CellEnty].at(segregation_tag);
       const auto n_class = internal::removeEmptySets(segregation_ids);
-      agglomerate.resize(n_class, true);
       assert(segregation_ids.size() == tmp_indicator.size());
-      for (std::size_t i = 0; i < segregation_ids.size(); ++i) {
-        tmp_indicator[i] *= segregation_ids[i];
+      if (agglomerate.size() > 1) {
+        for (std::size_t i = 0; i < segregation_ids.size(); ++i) {
+          tmp_indicator[i] *= segregation_ids[i] + 1;
+        }
+      } else {
+        for (std::size_t i = 0; i < segregation_ids.size(); ++i) {
+          tmp_indicator[i] = segregation_ids[i];
+        }
       }
+      agglomerate.resize(n_class + agglomerate.size() - 1, true);
     }
-    agglomerate[0] = false;
+    if (agglomerate.size() > 1) {
+      agglomerate[0] = false;
+    }
     indicator = std::make_unique<IndexTrackerType>(tmp_indicator);
   }
 
@@ -187,8 +198,8 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 
   const index_t max_id = *std::max_element(
       indicator.getValues().begin(), indicator.getValues().end());
+  assert(max_id + 1 == agglomerate.size());
   index_t new_id = max_id + 1;
-  assert(max_id == agglomerate.size());
 
   std::vector<IndVec> hierarchy = {indicator.getValues()};
 
@@ -197,7 +208,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
   using RecursionQueue = std::deque<QueueLevel>;
   RecursionQueue queue;
   index_t curr_lvl = n_ref;
-  for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
+  for (index_t cls_id = 0; cls_id < new_id; ++cls_id) {
     if (!agglomerate[cls_id]) {
       continue;
     }
@@ -236,6 +247,10 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
     const AbstractAgglomerationModel<MeshType>::IndVec& sorted_subset,
     AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     AbstractAgglomerationModel<MeshType>::index_t& max_id) {
+  assert(
+      *std::max_element(
+          indicator.getValues().begin(), indicator.getValues().end()) ==
+      max_id - 1);
   IndVec node_queue;
   bool first_walk = true;
   std::vector<bool> visited(sorted_subset.size(), false);
@@ -244,7 +259,7 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
       visited[cid] = true;
       node_queue.push_back(sorted_subset[cid]);
       if (!first_walk) {
-        indicator[sorted_subset[cid]] = ++max_id;
+        indicator[sorted_subset[cid]] = max_id;
       }
       while (!node_queue.empty()) {
         const auto node = node_queue.back();
@@ -266,9 +281,8 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
           }
         }
       }
-      if (first_walk) {
-        first_walk = false;
-      }
+      max_id += !first_walk;
+      first_walk = false;
     }
   }
 }
@@ -308,7 +322,8 @@ AbstractAgglomerationModel<MeshType>::multFactor(
   std::vector<IndVec> hierarchy = {indicator.getValues()};
   float_t max_class_diam_squared = std::numeric_limits<float_t>::max();
   while (max_class_diam_squared > target_h_squared) {
-    for (index_t cls_id = 0; cls_id < max_id; ++cls_id) {
+    const auto n_cls_curr_lvl = max_id;
+    for (index_t cls_id = 0; cls_id < n_cls_curr_lvl; ++cls_id) {
       if (cls_h_squared[cls_id] < target_h_squared) {
         continue;
       }

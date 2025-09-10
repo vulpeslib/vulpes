@@ -22,6 +22,8 @@
 
 #include "kmeans.hpp"
 
+#include "vulpes/utils/vvutils.hpp"
+
 namespace vulpes {
 namespace geometry {
 
@@ -72,6 +74,83 @@ Eigen::Matrix<T, Dim, Eigen::Dynamic> centersRandomPointPickMap(
 };
 
 template <typename T, int Dim>
+Eigen::Matrix<T, Dim, Eigen::Dynamic> centersKMeansPP(
+    Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>> X,
+    size_t K,
+    int32_t seed = 0) {
+  Eigen::Matrix<T, Dim, Eigen::Dynamic> initialized_centers(Dim, K);
+
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<size_t> dist(0, X.cols() - 1);
+
+  // Pick first centroid randomly
+  size_t first_idx = dist(gen);
+  initialized_centers.col(0) = X.col(first_idx);
+
+  // Store distances of all points to nearest chosen center
+  Eigen::VectorXd min_dist_sq(X.cols());
+  for (int i = 0; i < X.cols(); i++) {
+    min_dist_sq(i) = (X.col(i) - initialized_centers.col(0)).squaredNorm();
+  }
+
+  for (size_t j = 1; j < K; j++) {
+    // Weighted probability proportional to squared distance
+    std::discrete_distribution<> weighted_dist(
+        min_dist_sq.data(), min_dist_sq.data() + min_dist_sq.size());
+    size_t next_idx = weighted_dist(gen);
+    initialized_centers.col(j) = X.col(next_idx);
+
+    // Update min distances
+    for (int i = 0; i < X.cols(); i++) {
+      double d = (X.col(i) - initialized_centers.col(j)).squaredNorm();
+      if (d < min_dist_sq(i)) {
+        min_dist_sq(i) = d;
+      }
+    }
+  }
+
+  return initialized_centers;
+}
+
+template <typename T, int Dim>
+Eigen::Matrix<T, Dim, Eigen::Dynamic> centersMaximin(
+    Eigen::Map<const Eigen::Matrix<T, Dim, Eigen::Dynamic>> X,
+    size_t K,
+    int32_t seed = 0) {
+  Eigen::Matrix<T, Dim, Eigen::Dynamic> initialized_centers(Dim, K);
+
+  std::mt19937 gen(seed);
+  std::uniform_int_distribution<size_t> dist(0, X.cols() - 1);
+
+  // Pick first centroid randomly
+  size_t first_idx = dist(gen);
+  initialized_centers.col(0) = X.col(first_idx);
+
+  // Distances of points to nearest chosen center
+  Eigen::VectorXd min_dist_sq(X.cols());
+  for (int i = 0; i < X.cols(); i++) {
+    min_dist_sq(i) = (X.col(i) - initialized_centers.col(0)).squaredNorm();
+  }
+
+  for (size_t j = 1; j < K; j++) {
+    // Pick farthest point from any existing center
+    Eigen::Index farthest_idx;
+    min_dist_sq.maxCoeff(&farthest_idx);
+    initialized_centers.col(j) = X.col(farthest_idx);
+
+    // Update min distances
+    for (int i = 0; i < X.cols(); i++) {
+      double d = (X.col(i) - initialized_centers.col(j)).squaredNorm();
+      if (d < min_dist_sq(i)) {
+        min_dist_sq(i) = d;
+      }
+    }
+  }
+
+  return initialized_centers;
+}
+
+template <typename T, int Dim>
 std::vector<T> computeClosestCtrToCtrDist(
     const Eigen::Matrix<T, Eigen::Dynamic, Eigen::Dynamic>& mat) {
   const auto n_cols = mat.cols();
@@ -114,8 +193,7 @@ template <typename T, size_t Dim>
 void KMeansNaive<T, Dim>::fit() {
   CentersType new_centers(Dim, this->m_n_clusters);
   std::vector<size_t> cluster_size(this->m_n_clusters);
-  this->m_centroids =
-      centersRandomPointPickMap(m_data_points, this->m_n_clusters);
+  this->m_centroids = centersKMeansPP(m_data_points, this->m_n_clusters);
   T err = std::numeric_limits<T>::max();
 
   while (err > this->m_tol && this->m_n_iter < this->m_max_iter) {
@@ -153,6 +231,8 @@ void KMeansNaive<T, Dim>::fit() {
     err = (this->m_centroids - new_centers).norm();
     std::swap(this->m_centroids, new_centers);
     this->m_n_iter++;
+    std::cout << "KMeans it: " << this->m_n_iter << " err: " << err
+              << std::endl;
   }
 };
 

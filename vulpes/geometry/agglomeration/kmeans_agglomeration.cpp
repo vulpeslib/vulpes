@@ -3,8 +3,8 @@
 #include "kmeans_agglomeration.hpp"
 
 #include "vulpes/geometry/mesh_exporter.hpp"
-#include "vulpes/utils/vvutils.hpp"
 #include "vulpes/utils/eigen.hpp"
+#include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -46,6 +46,7 @@ std::vector<MeshType> KMeansAgglomeration<MeshType>::agglomerate(
   for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {
     const std::vector<MeshIndexType> labels_t(
         labels_hierarchy[i].begin(), labels_hierarchy[i].end());
+    std::cout << labels_t << std::endl;
     meshes.push_back(mesh.agglomerate(labels_t));
   }
   return meshes;
@@ -62,7 +63,8 @@ template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
 KMeansAgglomeration<MeshType>::splitSubsetKWay(
     const MeshType& mesh, std::size_t k, const IndVec& subset) {
-  const MatType barycenters = m_barycenters_mat(Eigen::placeholders::all, subset);
+  const MatType barycenters =
+      m_barycenters_mat(Eigen::placeholders::all, subset);
 
   std::vector<size_t> labels;
   if (m_alg_t == KMeansAlgType::Parallel) {
@@ -92,7 +94,7 @@ void KMeansAgglomeration<MeshType>::directKWay(
       *std::max_element(
           indicator.getValues().begin(), indicator.getValues().end()) ==
       agglomerate.size() - 1);
-  
+
   const ClassIndexType n_starting_cls = agglomerate.size();
   ClassIndexType max_id = agglomerate.size();
   // apply k way to each initial class present in indicator
@@ -101,11 +103,11 @@ void KMeansAgglomeration<MeshType>::directKWay(
     auto labels = splitSubsetKWay(mesh, n_groups, subset_ids);
     const auto n_groups_real = internal::removeEmptySets(labels);
     // update indicator, map local id to global id
-    std::vector<ClassIndexType> sub_classes = {cl_id};
-    for(ClassIndexType i = 1; i < n_groups_real; ++i) {
+    std::vector<ClassIndexType> sub_classes = {indicator[subset_ids[0]]};
+    for (ClassIndexType i = 1; i < n_groups_real; ++i) {
       sub_classes.push_back(max_id++);
     }
-    for(size_t i = 0; i < labels.size(); ++i) {
+    for (size_t i = 0; i < labels.size(); ++i) {
       indicator[subset_ids[i]] = sub_classes[labels[i]];
     }
     // check created agglomeration class is connected

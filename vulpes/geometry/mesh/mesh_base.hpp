@@ -587,6 +587,12 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     }
   }
   m_dual_graph = dual_graph.template compress<IndexType>();
+
+  if(m_cell_to_facet.size() == 1) {
+    if(m_dual_graph.size() == 0) {
+      m_dual_graph.indices().resize(2, 0);
+    }
+  }
 }
 
 }  // namespace geometry

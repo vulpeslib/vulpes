@@ -62,7 +62,7 @@ int main(int argc, char* argv[]) {
       kmeans.agglomerate(mesh, MethodType::BisectNRef, target_lvl);
   for (int i = 0; i < k_mesh_bisect.size(); ++i) {
     exportMesh(
-        k_mesh_bisect[i], "KMeansMultFact_" + std::to_string(i) + ".vtu");
+        k_mesh_bisect[i], "KMeansBisectNRef_" + std::to_string(i) + ".vtu");
   }
 
   return 0;
