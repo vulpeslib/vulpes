@@ -61,7 +61,7 @@ namespace internal {
  *
  * @warning This operation may result in narrowing if values or indices in the
  * source map do not fit within the range of the `Dst` type.
- * @complexity Linear in the number of elements: $O(|map.data()| +
+ * @note Complexity is Linear in the number of elements: $O(|map.data()| +
  * |map.indices()|)$.
  */
 template <typename Dst, typename Src>
@@ -89,7 +89,7 @@ inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
  * @param labels   A container of partition labels. Values are expected to be
  * non-negative.
  *
- * @complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
+ * @note complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
  * maximum label value.
  * @note This function has no side effects other than potentially printing
  * diagnostic messages to standard error.
@@ -215,7 +215,7 @@ class AbstractAgglomerationModel {
    * includes all intermediate meshes; otherwise, it contains only the final
    * result.
    *
-   * @pre For `DirectKWay`, `k` must be $\ge 1$ and $\le$ the number of cells
+   * @pre For `DirectKWay`, `k` must be \f$\ge 1\f$ and \f$\le\f$ the number of cells
    * being processed.
    * @note The typical implementation flow is: (1) compute a label vector via
    * `invokeMethod()`, then (2) build the new mesh via a call to a mesh
@@ -287,7 +287,7 @@ class AbstractAgglomerationModel {
    *
    * @param mesh        The input mesh.
    * @param n_refs      The number of recursive bisection levels to apply
-   * ($n_{refs} \ge 0$).
+   * (\f$n_{refs} \ge 0\f$).
    * @param[in,out] indicator The label tracker, which is updated with the
    * results.
    * @param agglomerate A boolean vector indicating which initial classes in
@@ -385,6 +385,7 @@ class AbstractAgglomerationModel {
   MapType m_dual_map;
 };
 
+/// \cond DO_NOT_DOCUMENT
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
@@ -402,6 +403,8 @@ extern template int32_t internal::removeEmptySets<int32_t>(
 
 extern template int64_t internal::removeEmptySets<int64_t>(
     std::vector<int64_t>& labels);
+/// \endcond
+
 }  // namespace geometry
 }  // namespace vulpes
 

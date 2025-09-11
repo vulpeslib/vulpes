@@ -121,9 +121,9 @@ class Profiler {
    * Structure:
    * {
    *   "label": {
-   *     "total_ns": <uint64>,
-   *     "interval_starts_ns": [<uint64>, ...],
-   *     "interval_ends_ns":   [<uint64>, ...]
+   *     "total_ns": uint64,
+   *     "interval_starts_ns": [uint64, ...],
+   *     "interval_ends_ns":   [uint64, ...]
    *   },
    *   ...
    * }

@@ -159,12 +159,16 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @param mesh        Input mesh.
    * @param method_type Strategy to apply (see @ref MethodType).
    * @param params      Strategy parameter (k, n_refs, or mult_fact).
-   * @param subset      Optional subset of cell ids to operate on.
+   * @param return_hierarchy If true, returns all intermediate meshes from
+   * recursive strategies. If false, returns only the final agglomerated mesh.
+   * @param segregated_tag   If non-empty, specifies the mesh tag for segregated
+   * agglomeration, where each tagged region is processed independently.
+   * @param subset           Optional list of cell IDs to agglomerate. If empty,
+   * the entire mesh is processed.
    * @return Agglomerated mesh.
    *
    * @see AbstractAgglomerationModel::agglomerate()
    */
-
   std::vector<MeshType> agglomerate(
       const MeshType& mesh,
       MethodType method_type,
@@ -188,21 +192,16 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   };
 
   /**
-   * @brief Split a subgraph into two classes using the GNN model.
+   * @brief Backend implementation of a single bisection operation.
    *
-   * Builds a @ref GNNGraph restricted to @p subset, runs the TorchScript
-   * module to obtain a binary assignment, optionally post-processes it to
-   * ensure contiguity, and updates @p indicator by assigning one side to
-   * @p new_id and the other to the existing id.
+   * Given a set of cell IDs forming a subgraph, this function uses the GNN to
+   * bisect the cells by checking if the probability is < 0.5
    *
-   * @param mesh      Input mesh.
-   * @param subset    Cell ids forming the subgraph to bisect.
-   * @param indicator Index tracker to write labels into.
-   * @param max_id    Fresh id to use for one of the two classes (new_id).
-   *
-   * @see bisectGraph()
+   * @param mesh      The input mesh.
+   * @param subgraph  A vector of cell IDs to be split.
+   * @return A vector of binary labels (e.g., 0s and 1s) of the same size as
+   * `subgraph`, assigning each cell to one of the two new partitions.
    */
-
   IndVec bisectSubGraph(const MeshType& mesh, const IndVec& subgraph) override;
 
   /**

@@ -494,6 +494,7 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
 #endif
 }
 
+/// \cond DO_NOT_DOCUMENT
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 
@@ -512,6 +513,7 @@ template int32_t internal::removeEmptySets<int32_t>(
 
 template int64_t internal::removeEmptySets<int64_t>(
     std::vector<int64_t>& labels);
+/// \endcond
 
 }  // namespace geometry
 }  // namespace vulpes

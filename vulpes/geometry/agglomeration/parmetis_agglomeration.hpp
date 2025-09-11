@@ -83,10 +83,17 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * sets, and returns the agglomerated mesh.
    *
    * @param mesh        Input mesh.
-   * @param method_type Strategy to apply.
+   * @param method_type Strategy to apply (see @ref MethodType).
    * @param params      Strategy parameter (k, n_refs, or mult_fact).
-   * @param subset      Optional subset of cells to operate on.
+   * @param return_hierarchy If true, returns all intermediate meshes from
+   * recursive strategies. If false, returns only the final agglomerated mesh.
+   * @param segregated_tag   If non-empty, specifies the mesh tag for segregated
+   * agglomeration, where each tagged region is processed independently.
+   * @param subset           Optional list of cell IDs to agglomerate. If empty,
+   * the entire mesh is processed.
    * @return Agglomerated mesh.
+   *
+   * @see AbstractAgglomerationModel::agglomerate()
    */
   std::vector<MeshType> agglomerate(
       const MeshType& mesh,
@@ -104,11 +111,12 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * If @p subset is non-empty, builds and partitions the induced subgraph;
    * otherwise partitions the whole dual graph stored in @c m_dual_map.
    *
-   * @param mesh   Input mesh (used for dual-map ownership and sizing).
-   * @param k      Number of parts (k >= 2).
-   * @param subset Optional set of cell ids to restrict the partitioning.
-   * @return Local label vector for this MPI rank (size =
-   * vtxdist[rank+1]-vtxdist[rank]).
+   * @param mesh        The input mesh.
+   * @param n_groups    The target number of partitions.
+   * @param[in,out] indicator The label tracker. It can be pre-filled to provide
+   * a warm start. It will be updated with the final labels.
+   * @param agglomerate A boolean vector where the i-th element indicates if the
+   * i-th class in the initial `indicator` should be re-partitioned.
    *
    * @pre MPI is initialized; ParMETIS is available.
    * @note For ParMETIS, indices are cast to 32-bit (as required by its API).
@@ -130,10 +138,12 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * labels into a proper bisection by assigning one side to @p new_id and the
    * other side to the existing id via @ref groupToBisection().
    *
-   * @param mesh      Input mesh.
-   * @param subset    Cells to split (global ids).
-   * @param indicator Label tracker to update.
-   * @param new_id    Fresh id for one of the two classes.
+   * @param mesh      The input mesh.
+   * @param subgraph  A vector of cell IDs to be split.
+   * @return A vector of binary labels (e.g., 0s and 1s) of the same size as
+   * `subgraph`, assigning each cell to one of the two new partitions.
+   *
+   * @pre subgraph.size() >= 2.
    */
   IndVec bisectSubGraph(const MeshType& mesh, const IndVec& subgraph) override;
 

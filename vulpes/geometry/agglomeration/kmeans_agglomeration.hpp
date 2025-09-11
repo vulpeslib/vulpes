@@ -96,9 +96,16 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    *
    * @param mesh        Input mesh.
    * @param method_type Strategy to apply (see @ref MethodType).
-   * @param params      Parameter (k, n_refs, or mult_fact).
-   * @param subset      Optional subset of cell ids (empty = whole mesh).
+   * @param params      Strategy parameter (k, n_refs, or mult_fact).
+   * @param return_hierarchy If true, returns all intermediate meshes from
+   * recursive strategies. If false, returns only the final agglomerated mesh.
+   * @param segregated_tag   If non-empty, specifies the mesh tag for segregated
+   * agglomeration, where each tagged region is processed independently.
+   * @param subset           Optional list of cell IDs to agglomerate. If empty,
+   * the entire mesh is processed.
    * @return Agglomerated mesh.
+   *
+   * @see AbstractAgglomerationModel::agglomerate()
    */
   std::vector<MeshType> agglomerate(
       const MeshType& mesh,
@@ -114,10 +121,12 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * Runs k-means with k=@p k on the barycenters of @p subset (or all cells)
    * and returns a dense label vector.
    *
-   * @param mesh   Input mesh.
-   * @param k      Number of clusters (k >= 2).
-   * @param subset Optional subset to partition.
-   * @return Label vector over #cells.
+   * @param mesh        The input mesh.
+   * @param n_groups    The target number of partitions.
+   * @param[in,out] indicator The label tracker. It can be pre-filled to provide
+   * a warm start. It will be updated with the final labels.
+   * @param agglomerate A boolean vector where the i-th element indicates if the
+   * i-th class in the initial `indicator` should be re-partitioned.
    */
   void directKWay(
       const MeshType& mesh,
@@ -133,13 +142,12 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * One class is assigned to @p new_id, the other retains the previous id
    * in @p indicator.
    *
-   * @param mesh      Input mesh.
-   * @param subset    Cells to split (global indices).
-   * @param indicator Label tracker to update in-place.
-   * @param new_id    Fresh id for one of the two classes.
+   * @param mesh      The input mesh.
+   * @param subgraph  A vector of cell IDs to be split.
+   * @return A vector of binary labels (e.g., 0s and 1s) of the same size as
+   * `subgraph`, assigning each cell to one of the two new partitions.
    *
-   * @pre subset.size() >= 2.
-   * @see IndexTrackerType
+   * @pre subgraph.size() >= 2.
    */
   IndVec bisectSubGraph(const MeshType& mesh, const IndVec& subgraph) override;
 
