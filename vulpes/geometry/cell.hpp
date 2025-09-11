@@ -88,6 +88,7 @@ enum CellInitOptions : uint32_t {
   CellInitBarycenter = (1ULL << 8ULL),
   CellInitFaceDiameter = (1ULL << 9ULL),
   CellInitFaceKb = (1ULL << 10ULL),
+  CellInitInscribedDiameter = (1ULL << 11ULL),
   CellInitAll = 0xFFFFFFFFUL,
 };
 
@@ -110,6 +111,7 @@ class Cell2D {
   void computeNormals();
   void computeCellDiameter();
   void computeFaceDiameter();
+  void computeInscribedDiameter();
   void computeFaceKb();
 
   void computeMeasure(bool compute_barycenter);
@@ -122,7 +124,9 @@ class Cell2D {
   Eigen::Index nedges() const { return m_vtxs.cols(); }
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
+  auto inscribedDiameter() const { return m_inscribed_diameter; }
   auto measure() const { return m_measure; }
+  auto frontierMeasure() const { return m_frontier_measure; }
   const auto& faceDiam() const { return m_face_diameter; }
   const auto& faceKb() const { return m_face_kb; }
 
@@ -132,7 +136,9 @@ class Cell2D {
   Eigen::Matrix<FloatType, 2, -1, Eigen::ColMajor> m_normals;
   Eigen::Matrix<FloatType, 2, 2> m_bbox;
   FloatType m_diameter = 0.0;
+  FloatType m_inscribed_diameter = 0.0;
   FloatType m_measure = 0.0;
+  FloatType m_frontier_measure = 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
   Eigen::Vector<FloatType, 2> m_barycenter;
 
@@ -167,6 +173,7 @@ class Cell3D {
   void computeMeasure(bool compute_barycenter);
   void computeNormals();
 
+  void computeInscribedDiameter();
   void computeFaceDiameter();
   void computeFaceKb();
 
@@ -203,6 +210,7 @@ class Cell3D {
   const auto& barycenter() const { return m_barycenter; }
   auto diameter() const { return m_diameter; }
   auto measure() const { return m_measure; }
+  auto frontierMeasure() const { return m_frontier_measure; }
   const auto& faceDiam() const { return m_face_diameter; }
   const auto& faceKb() const { return m_face_kb; }
 
@@ -239,7 +247,9 @@ class Cell3D {
   datastructure::CrsMap<IndexType, IndexType> m_face_to_edge;
 
   FloatType m_diameter = 0.0;
+  FloatType m_inscribed_diameter = 0.0;
   FloatType m_measure = 0.0;
+  FloatType m_frontier_measure = 0.0;
   Eigen::Vector<FloatType, -1> m_face_measures;
   Eigen::Vector<FloatType, 3> m_barycenter;
 

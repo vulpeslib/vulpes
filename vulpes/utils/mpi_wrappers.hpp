@@ -306,8 +306,10 @@ void recv(
     int source,
     MPI_Comm communicator = MPI_COMM_WORLD,
     MPI_Status* status = MPI_STATUS_IGNORE) {
+  Profiler::startInterval("MPI-recv");
   recv(map.data(), source, communicator, status);
   recv(map.indices(), source, communicator, status);
+  Profiler::stopInterval("MPI-recv");
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -406,6 +408,31 @@ void gather(
       recv_count, getMpiType<T>(), root, communicator);
   Profiler::stopInterval("MPI-gather");
 }
+
+template <typename T>
+void gatherv(
+    const T* send_data,
+    int send_count,
+    T* recv_data,
+    int* recv_count,
+    int* displs,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  Profiler::startInterval("MPI-gatherv");
+  MPI_Gatherv(
+      send_data,        // Pointer to local send buffer
+      send_count,       // Number of elements sent from this rank
+      getMpiType<T>(),  // Datatype of send buffer elements
+      recv_data,        // Pointer to receive buffer (valid only on root)
+      recv_count,       // Array: number of elements each rank sends
+      displs,           // Array: displacements at which to place each segment
+      getMpiType<T>(),  // Datatype of receive buffer elements
+      root,             // Root process rank
+      communicator      // Communicator
+  );
+  Profiler::stopInterval("MPI-gatherv");
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // scatter
 ///////////////////////////////////////////////////////////////////////////////
@@ -438,6 +465,26 @@ void scatter(
       send_data.data(), send_count, getMpiType<T>(), recv_data.data(),
       recv_count, getMpiType<T>(), root, communicator);
   Profiler::stopInterval("MPI-scatter");
+}
+
+// We can add an optional<> for the recvtype if we want to be more generic
+
+template <typename T>
+void scatterv(
+    const T* send_data,
+    int* send_counts,
+    int* displacements,
+    T* recv_data,
+    int recv_count,
+    int root,
+    MPI_Comm mpi_comm = MPI_COMM_WORLD,
+    MPI_Datatype send_t = getMpiType<T>(),
+    MPI_Datatype recv_t = getMpiType<T>()) {
+  Profiler::startInterval("MPI-scatterv");
+  MPI_Scatterv(
+      send_data, send_counts, displacements, send_t, recv_data, recv_count,
+      recv_t, root, mpi_comm);
+  Profiler::stopInterval("MPI-scatterv");
 }
 
 // all 2 all, v

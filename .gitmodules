@@ -25,3 +25,6 @@
 [submodule "thirdparty/mathpresso"]
 	path = thirdparty/mathpresso
 	url = https://github.com/kobalicek/mathpresso.git
+[submodule "thirdparty/qhull"]
+	path = thirdparty/qhull
+	url = https://github.com/qhull/qhull.git

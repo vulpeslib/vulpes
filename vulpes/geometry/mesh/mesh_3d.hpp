@@ -38,8 +38,11 @@
 
 #include <vtkCell.h>
 #include <vtkCellArray.h>
+#include <vtkCellData.h>
+#include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
+#include <vtkPointData.h>
 #include <vtkPoints.h>
 #include <vtkPolyData.h>
 #include <vtkPolyDataReader.h>
@@ -97,6 +100,14 @@ class Mesh3D : public MeshBase<
     buildFacetToCellAndFacetToVertex(cells_face_vtxs);
     this->buildInternalMaps();
     buildEdgeMaps();
+  }
+  explicit Mesh3D(
+      const std::vector<SelfPoint>& vertexes,
+      const CellToVtxMapUncompressed& cell_vertices,
+      const CellsFaceVtxsUncompressed& cells_face_vtxs,
+      const MeshTag<3>& mesh_tags)
+      : Mesh3D(vertexes, cell_vertices, cells_face_vtxs) {
+    this->m_mesh_tags = mesh_tags;
   }
 
   template <class Archive>
@@ -184,7 +195,9 @@ extern template class Mesh3D<double, uint64_t>;
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
-    const std::string& filename, bool /*check_vtxs_unique*/ = false);
+    const std::string& filename,
+    bool /*check_vtxs_unique*/ = false,
+    bool add_tags = true);
 
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> rect_cuboid(
@@ -194,13 +207,13 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
     bool tetra_elements = false);
 
 extern template Mesh3D<double, int32_t> readVTU<double, int32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh3D<double, uint32_t> readVTU<double, uint32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh3D<double, int64_t> readVTU<double, int64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh3D<double, uint64_t> readVTU<double, uint64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 
 extern template Mesh3D<double, int32_t> rect_cuboid<double, int32_t>(
     const Point<double, 3>&,

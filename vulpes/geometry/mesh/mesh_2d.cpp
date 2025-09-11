@@ -38,6 +38,7 @@
 
 #include <vtkCell.h>
 #include <vtkCellArray.h>
+#include <vtkGenericDataObjectReader.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
 #include <vtkPoints.h>
@@ -63,32 +64,6 @@ namespace geometry {
 
 template <typename FloatType, typename IndexType>
 void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
-#ifdef AGG_BOOST_TABLE
-  for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
-    boost::unordered_flat_map<IndexType, std::array<IndexType, IndexType>>
-        edges_as_vtx_pairs;
-    for (const auto fid : this->m_cell_to_facet[cid]) {
-      // check the edge orientation
-      if (this->m_facet_to_cell[fid][0] == cid) {
-        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][0]] = {
-            this->m_facet_to_vtx[fid][1], fid};
-      } else {
-        edges_as_vtx_pairs[this->m_facet_to_vtx[fid][1]] = {
-            this->m_facet_to_vtx[fid][0], fid};
-      }
-    }
-
-    auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
-    auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
-    curr_cell_vtxs[0] = edges_as_vtx_pairs.begin()->first;
-    curr_cell_facets[0] = edges_as_vtx_pairs.begin()->second[1];
-    for (IndexType i = 1; i < edges_as_vtx_pairs.size(); ++i) {
-      const auto next = edges_as_vtx_pairs[curr_cell_vtxs[i - 1]];
-      curr_cell_vtxs[i] = next[0];
-      curr_cell_facets[i] = next[1];
-    }
-  }
-#else
   for (IndexType cid = 0; cid < this->m_cell_to_facet.size(); ++cid) {
     std::vector<std::array<IndexType, 3>> edges_as_vtx_pairs;
     for (const auto fid : this->m_cell_to_facet[cid]) {
@@ -105,7 +80,6 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
     auto curr_cell_vtxs = &this->m_cell_to_vtx[cid][0];
     auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
     curr_cell_vtxs[0] = edges_as_vtx_pairs[0][0];
-    curr_cell_facets[0] = edges_as_vtx_pairs[0][2];
     for (std::size_t i = 1; i < edges_as_vtx_pairs.size(); ++i) {
       std::array<IndexType, 3> next;
       for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
@@ -115,10 +89,24 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
         }
       }
       curr_cell_vtxs[i] = next[1];
-      curr_cell_facets[i] = next[2];
+      curr_cell_facets[i - 1] = next[2];
+    }
+    // fill last edge
+    const auto iback = edges_as_vtx_pairs.size() - 1;
+    for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
+      if (edges_as_vtx_pairs[j][0] == curr_cell_vtxs[iback]) {
+        curr_cell_facets[iback] = edges_as_vtx_pairs[j][2];
+        break;
+      }
     }
   }
-#endif
+  // fix the convention that `this->m_facet_to_vtx[fid]` is sorted
+  for (IndexType fid = 0; fid < this->m_facet_to_vtx.size(); ++fid) {
+    if (this->m_facet_to_vtx[fid][0] > this->m_facet_to_vtx[fid][1]) {
+      std::swap(this->m_facet_to_vtx[fid][0], this->m_facet_to_vtx[fid][1]);
+      std::swap(this->m_facet_to_cell[fid][0], this->m_facet_to_cell[fid][1]);
+    }
+  }
 }
 
 template <typename FloatType, typename IndexType>
@@ -907,7 +895,8 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
-    const std::string& filename, bool check_vtxs_unique) {
+    const std::string& filename, bool check_vtxs_unique, bool add_tags) {
+  using MeshType = Mesh2D<FloatType, IndexType>;
   vtkSmartPointer<vtkPointSet> unstructured_grid;
   bool read_pts = false;
   // read file
@@ -918,10 +907,19 @@ Mesh2D<FloatType, IndexType> read(
     reader->Update();
     unstructured_grid = reader->GetOutput();
   } else if (ext == "vtk") {
-    vtkNew<vtkPolyDataReader> reader;
+    // vtkPolyDataReader doesnt work on unstructure grid
+    // We read the file with GenericDataObjectReader and then downcast
+    vtkNew<vtkGenericDataObjectReader> reader;
     reader->SetFileName(filename.c_str());
     reader->Update();
-    unstructured_grid = reader->GetOutput();
+    vtkDataObject* data = reader->GetOutput();
+    if (data->IsA("vtkUnstructuredGrid")) {
+      unstructured_grid =
+          vtkUnstructuredGrid::SafeDownCast(reader->GetOutput());
+    }
+    if (data->IsA("vtkPolyData")) {
+      unstructured_grid = vtkPolyData::SafeDownCast(reader->GetOutput());
+    }
     static_assert(
         std::is_same_v<
             decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
@@ -967,12 +965,27 @@ Mesh2D<FloatType, IndexType> read(
 
   // get cells
   datastructure::CrsMapUncompressed<IndexType> mesh_cells;
-  const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
-  for (vtkIdType i = 0; i < n_cells; ++i) {
+  const IndexType n_cells =
+      static_cast<IndexType>(unstructured_grid->GetNumberOfCells());
+  mesh_cells.resize(n_cells);
+  for (IndexType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
-    const int32_t n_points = static_cast<int32_t>(cell->GetNumberOfPoints());
-    for (int32_t j = 0; j < n_points; ++j) {
-      mesh_cells.getRow(i).push_back(cell->GetPointId(j));
+    const vtkIdType n_points = cell->GetNumberOfPoints();
+    for (vtkIdType j = 0; j < n_points; ++j) {
+      mesh_cells[i].push_back(cell->GetPointId(j));
+    }
+
+    if (cell->GetCellType() == VTK_TRIANGLE) {
+      const auto p1 = mesh_vtxs[mesh_cells.getRow(i)[0]];
+      const auto p2 = mesh_vtxs[mesh_cells.getRow(i)[1]];
+      const auto p3 = mesh_vtxs[mesh_cells.getRow(i)[2]];
+      const double cross =
+          (p2 - p1)[0] * (p3 - p1)[1] - (p2 - p1)[1] * (p3 - p1)[0];
+      if (cross < 0.0) {
+        const auto tmp = mesh_cells.getRow(i)[0];
+        mesh_cells.getRow(i)[0] = mesh_cells.getRow(i)[1];
+        mesh_cells.getRow(i)[1] = tmp;
+      }
     }
 
     if (cell->GetCellType() == VTK_TRIANGLE) {
@@ -989,7 +1002,30 @@ Mesh2D<FloatType, IndexType> read(
     }
   }
 
-  return Mesh2D<FloatType, IndexType>{mesh_vtxs, mesh_cells};
+  if (add_tags) {
+    // Get cell's tags
+    const auto cells_data = unstructured_grid->GetCellData();
+    const IndexType n_cells_arrays =
+        static_cast<IndexType>(cells_data->GetNumberOfArrays());
+
+    MeshTag<2> mesh_tag;
+    // Cells tags occupy the last cell of the array
+    for (IndexType i = 0; i < n_cells_arrays; i++) {
+      const std::string tag_name = cells_data->GetArrayName(i);
+      assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
+      const auto cur_array_ptr = cells_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
+      }
+    }
+
+    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells, mesh_tag);
+  } else {
+    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells);
+  }
 }
 
 template <typename FloatType, typename IndexType>
@@ -1040,13 +1076,13 @@ template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
     const Mesh2D<double, int32_t>&, int32_t, double);
 
 template Mesh2D<double, int32_t> read<double, int32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, uint32_t> read<double, uint32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, int64_t> read<double, int64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh2D<double, uint64_t> read<double, uint64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 
 template Mesh2D<double, int32_t> rectangle<double, int32_t>(
     const Point<double, 2>&,

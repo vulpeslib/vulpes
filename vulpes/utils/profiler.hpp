@@ -130,6 +130,11 @@ class Profiler {
    */
   static nlohmann::json dumpJson();
 
+  /**
+   * @brief Get the time elapsed for a certain label.
+   */
+  static size_t getDuration(const std::string& label);
+
 #else
   // If DISABLE_PROFILER is defined, these functions do nothing
   static void start(const std::string&) {}
@@ -139,6 +144,8 @@ class Profiler {
   static void print() {}
   static void clear() {}
   static nlohmann::json dumpJson() { return {}; }
+  static size_t getDuration(const std::string& label) {};
+
 #endif
 
   using time_point = std::chrono::high_resolution_clock::time_point;

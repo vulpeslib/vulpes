@@ -100,6 +100,21 @@ class Mesh2D : public MeshBase<
     buildMesh();
   }
 
+  explicit Mesh2D(
+      const std::vector<SelfPoint>& vertexes,
+      const CellToVtxMap& cell_vertices,
+      const MeshTag<2>& tags)
+      : Mesh2D(vertexes, cell_vertices) {
+    this->m_mesh_tags = tags;
+  };
+  explicit Mesh2D(
+      const std::vector<SelfPoint>& vertexes,
+      const CellToVtxMapUncompressed& cell_vertices,
+      const MeshTag<2>& tags)
+      : Mesh2D(vertexes, cell_vertices) {
+    this->m_mesh_tags = tags;
+  };
+
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {
     ar& static_cast<BaseType&>(*this);
@@ -167,7 +182,9 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
-    const std::string& filename, bool check_vtxs_unique = true);
+    const std::string& filename,
+    bool check_vtxs_unique = true,
+    bool add_tags = true);
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> rectangle(
@@ -180,13 +197,13 @@ extern template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
     const Mesh2D<double, int32_t>&, int32_t, double);
 
 extern template Mesh2D<double, int32_t> read<double, int32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh2D<double, uint32_t> read<double, uint32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh2D<double, int64_t> read<double, int64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 extern template Mesh2D<double, uint64_t> read<double, uint64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 
 extern template Mesh2D<double, int32_t> rectangle<double, int32_t>(
     const Point<double, 2>&,

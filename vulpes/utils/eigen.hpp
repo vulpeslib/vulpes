@@ -293,4 +293,24 @@ class OneComponentVector
 };
 }  // namespace EigenVulpes
 
+///////////////////////////////////////////////////////////////////////////////
+
+namespace EigenVulpes {
+template <typename Derived>
+auto toMap(Eigen::MatrixBase<Derived>& mat) {
+  return Eigen::Map<Eigen::Matrix<
+      typename Derived::Scalar, Derived::RowsAtCompileTime,
+      Derived::ColsAtCompileTime>>(
+      mat.derived().data(), mat.rows(), mat.cols());
+}
+
+template <typename Derived>
+auto toConstMap(const Eigen::MatrixBase<Derived>& mat) {
+  return Eigen::Map<const Eigen::Matrix<
+      typename Derived::Scalar, Derived::RowsAtCompileTime,
+      Derived::ColsAtCompileTime>>(
+      mat.derived().data(), mat.rows(), mat.cols());
+}
+}  // namespace EigenVulpes
+
 #endif  // VULPES_UTILS_EIGEN_HPP_

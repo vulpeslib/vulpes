@@ -166,4 +166,9 @@ nlohmann::json Profiler::dumpJson() {
   return j;
 }
 
+size_t Profiler::getDuration(const std::string& label) {
+  auto time = Profiler::time_map.at(label);
+  return time.first;
+}
+
 #endif

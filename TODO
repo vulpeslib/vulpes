@@ -23,3 +23,9 @@
 - salvare mesh parallela in formato file binario
 - check if worth substitute std::map with boost::unordered_flat_map
 - check if worth substitute lower_bound with boost::unordered_flat_set
+
+
+
+- add param for k means initialization technique
+- test parallel k means and update init technique
+- substitute voro++ with qhull (?)

@@ -277,7 +277,9 @@ template class Mesh3D<double, uint64_t>;
 
 namespace mesh3d {
 template <typename FloatType, typename IndexType>
-Mesh3D<FloatType, IndexType> readVTU(const std::string& filename, bool) {
+Mesh3D<FloatType, IndexType> readVTU(
+    const std::string& filename, bool, bool add_tags) {
+  using MeshType = Mesh3D<FloatType, IndexType>;
   // read file
   vtkNew<vtkXMLUnstructuredGridReader> reader;
   reader->SetFileName(filename.c_str());
@@ -353,7 +355,30 @@ Mesh3D<FloatType, IndexType> readVTU(const std::string& filename, bool) {
       std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
     }
   }
-  return Mesh3D<FloatType, IndexType>{mesh_vtxs, cell_vtxs, cells_face_idxs};
+  if (add_tags) {
+    // Get cell's tags
+    const auto cells_data = unstructured_grid->GetCellData();
+    const IndexType n_cells_arrays =
+        static_cast<IndexType>(cells_data->GetNumberOfArrays());
+
+    MeshTag<3> mesh_tag;
+    for (IndexType i = 0; i < n_cells_arrays; i++) {
+      const std::string tag_name = cells_data->GetArrayName(i);
+      assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
+      const auto cur_array_ptr = cells_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
+      }
+    }
+
+    return Mesh3D<FloatType, IndexType>{
+        mesh_vtxs, cell_vtxs, cells_face_idxs, mesh_tag};
+  } else {
+    return Mesh3D<FloatType, IndexType>{mesh_vtxs, cell_vtxs, cells_face_idxs};
+  }
 }
 
 template <typename FloatType, typename IndexType>
@@ -453,13 +478,13 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
 }
 
 template Mesh3D<double, int32_t> readVTU<double, int32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh3D<double, uint32_t> readVTU<double, uint32_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh3D<double, int64_t> readVTU<double, int64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 template Mesh3D<double, uint64_t> readVTU<double, uint64_t>(
-    const std::string&, bool);
+    const std::string&, bool, bool);
 
 template Mesh3D<double, int32_t> rect_cuboid<double, int32_t>(
     const Point<double, 3>&,
