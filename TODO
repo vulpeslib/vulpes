@@ -37,18 +37,6 @@
 
 
 
-### checklist
-
-header guard
-author
-copyright
-update the docs
-
-- benchmark index tracker
-- benchmark agglomeration data structures
 - add param for k means initialization technique
 - test parallel k means and update init technique
-
-===
-
 - qhull
