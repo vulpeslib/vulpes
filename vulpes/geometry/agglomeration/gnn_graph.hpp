@@ -40,7 +40,7 @@ namespace geometry {
  * @details
  * Assumes SAGEConv-compatible dtypes (float32 features, int64 indices).
  * The topology is stored as a compressed sparse row map (CRS), and a
- * 2×nnz @c edge_index tensor is built for Torch models.
+ * 2 x nnz @c edge_index tensor is built for Torch models.
  */
 class GNNGraph {
  public:
@@ -55,7 +55,7 @@ class GNNGraph {
 
   GNNGraph() = default;
 
-/**
+  /**
    * @brief Construct from feature tensor and (typed) dual graph.
    *
    * Copies/casts the input CRS map to @c index_t and verifies basic
@@ -100,22 +100,21 @@ class GNNGraph {
   const auto& getDualMap() const { return m_dual_map; }
 
  private:
-
   /**
    * @brief Build the Torch COO edge tensor from the CRS map.
    *
-   * Produces a 2×nnz @c int64 tensor listing directed edges (u,v).
+   * Produces a 2 x nnz @c int64 tensor listing directed edges (u,v).
    * Implementations typically expand the CSR rows and, if needed,
-   * symmetrize the adjacency to match the GNN’s expectations.
+   * symmetrize the adjacency to match the GNN's expectations.
    */
 
   void buildEdgeTensor();
 
-  IndMap m_dual_map;  ///< Dual-graph adjacency (CRS).
-  torch::Tensor m_feature_tensor; ///< Node features [N, F].
-  index_t m_n_nodes; ///< Number of nodes.
-  index_t m_n_features; ///< Number of features per node.
-  torch::Tensor m_edge_index; ///< Edge list [2, nnz] (COO, int64).
+  IndMap m_dual_map;               ///< Dual-graph adjacency (CRS).
+  torch::Tensor m_feature_tensor;  ///< Node features [N, F].
+  index_t m_n_nodes;               ///< Number of nodes.
+  index_t m_n_features;            ///< Number of features per node.
+  torch::Tensor m_edge_index;      ///< Edge list [2, nnz] (COO, int64).
 
   std::vector<IndVec> m_connected_components;
 };

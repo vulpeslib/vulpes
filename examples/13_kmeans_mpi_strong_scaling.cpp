@@ -1,3 +1,25 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
 #include <iostream>
 #include <vector>
 
@@ -18,7 +40,6 @@
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
 
-
 constexpr int NUM_CELLS = 100000;
 
 int main(int argc, char* argv[]) {
@@ -31,7 +52,6 @@ int main(int argc, char* argv[]) {
   Eigen::Matrix<double, 2, Eigen::Dynamic> centroid_mat;
   Mesh2D<double, int32_t> mesh;
   size_t n_cells;
-
 
   // First rank loads data
   if (my_rank == 0) {
@@ -67,26 +87,25 @@ int main(int argc, char* argv[]) {
   int seed = 0;
 
   MPI_Barrier(MPI_COMM_WORLD);
-  
+
   Profiler::start("ParallelKMeans initialization");
-  ParallelKMeansElkan<double,2> kmeans(centroid_mat, K, max_iter, tol, seed);
+  ParallelKMeansElkan<double, 2> kmeans(centroid_mat, K, max_iter, tol, seed);
   Profiler::stop("ParallelKMeans initialization");
-  
+
   Profiler::start("ParallelKMeans fit");
   kmeans.fit();
   Profiler::stop("ParallelKMeans fit");
-  
-  if(my_rank==0){
-  Profiler::print();
+
+  if (my_rank == 0) {
+    Profiler::print();
     auto init_time = Profiler::getDuration("ParallelKMeans initialization");
     auto fit_time = Profiler::getDuration("ParallelKMeans fit");
     std::cout << init_time << "  " << fit_time << std::endl;
-  std::ofstream ofs("./build/StrongScaling.log", std::ios::app);
-  if(!ofs){
-    std::cerr << "Impossibile aprire il file" << std::endl;
-  }{
-    ofs << comm_sz << ' ' << init_time << ' ' << fit_time << std::endl;
-  }
+    std::ofstream ofs("./build/StrongScaling.log", std::ios::app);
+    if (!ofs) {
+      std::cerr << "Impossibile aprire il file" << std::endl;
+    }
+    { ofs << comm_sz << ' ' << init_time << ' ' << fit_time << std::endl; }
   }
 
   return 0;

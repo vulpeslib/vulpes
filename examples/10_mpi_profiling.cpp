@@ -66,7 +66,6 @@ int main(int argc, char** argv) {
   fe::FeSpaceModalLegendreDQ<3> fe_space(4);
   dof_handler.distributeDofs(fe_space);
 
-
   ////////////////////////////////////////////////////////////////////////////
 
   const auto rank = mpi::rank();

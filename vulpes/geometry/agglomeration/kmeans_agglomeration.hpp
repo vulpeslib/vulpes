@@ -78,14 +78,14 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   /**
    * @brief Construct a K-Means agglomerator.
    * @param alg_t    Algorithm variant (Base or Parallel). Default: Parallel.
-   * @param max_iter Maximum k-means iterations (≈ 1e7 by default).
+   * @param max_iter Maximum k-means iterations (1e6 by default).
    * @param tol      Convergence tolerance on centroid updates.
    * @param seed     RNG seed for centroid initialization.
    */
   KMeansAgglomeration(
       KMeansAlgType alg_t = KMeansAlgType::Base,
-      size_t max_iter = 10e6,
-      ClassFloatType tol = 10e-6,
+      size_t max_iter = 1e6,
+      ClassFloatType tol = 1e-6,
       size_t seed = 0)
       : m_alg_t(alg_t), m_max_iter(max_iter), m_tol(tol), m_seed(seed) {};
   /**
@@ -115,7 +115,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * and returns a dense label vector.
    *
    * @param mesh   Input mesh.
-   * @param k      Number of clusters (k ≥ 2).
+   * @param k      Number of clusters (k >= 2).
    * @param subset Optional subset to partition.
    * @return Label vector over #cells.
    */

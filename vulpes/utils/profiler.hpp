@@ -130,8 +130,7 @@ class Profiler {
    */
   static nlohmann::json dumpJson();
 
-
-  //TO DO documuntation
+  // TO DO documuntation
 
   static size_t getDuration(const std::string& label);
 
@@ -144,8 +143,8 @@ class Profiler {
   static void print() {}
   static void clear() {}
   static nlohmann::json dumpJson() { return {}; }
-  static size_t getDuration(const std::string& label){};
-  
+  static size_t getDuration(const std::string& label) {};
+
 #endif
 
   using time_point = std::chrono::high_resolution_clock::time_point;

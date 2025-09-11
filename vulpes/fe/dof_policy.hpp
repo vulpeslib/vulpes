@@ -319,10 +319,10 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   // inverse permutation vector to have lexicographycally sorted cartesian dofs
   std::vector<std::size_t> m_dofs_perm;
 
-  // when building the map from global to cell dof we are not interested in 
-  // reconstructing the whole convex dof, we just need to find which are the 
+  // when building the map from global to cell dof we are not interested in
+  // reconstructing the whole convex dof, we just need to find which are the
   // vertexes that define that entity (the non-zeros in the convex combination)
-  // NnzComp lists the (sorted) vertex indexes that are non-zero padded with 
+  // NnzComp lists the (sorted) vertex indexes that are non-zero padded with
   // the MAX integer on the right
   using NnzComp = std::array<uint8_t, 1 << Dim>;
   using DofGroup = std::vector<std::size_t>;

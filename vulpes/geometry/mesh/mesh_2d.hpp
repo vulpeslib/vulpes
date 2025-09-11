@@ -176,7 +176,9 @@ namespace mesh2d {
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
-    const std::string& filename, bool check_vtxs_unique = true, bool add_tags = true);
+    const std::string& filename,
+    bool check_vtxs_unique = true,
+    bool add_tags = true);
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> rectangle(

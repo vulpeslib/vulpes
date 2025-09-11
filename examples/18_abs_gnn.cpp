@@ -1,3 +1,25 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+
 #include <fstream>
 #include <map>
 #include <string>
@@ -40,7 +62,8 @@ int main(int argc, char* argv[]) {
       gnn_agg.agglomerate(mesh, MethodType::BisectNRef, target_lvl, true);
 
   // for (int i = 0; i < gnn_bisect.size(); ++i) {
-  //   exportMesh(gnn_bisect[i], "SageBisectNRef_" + std::to_string(i) + ".vtu");
+  //   exportMesh(gnn_bisect[i], "SageBisectNRef_" + std::to_string(i) +
+  //   ".vtu");
   // }
 
   //---------------
@@ -52,7 +75,8 @@ int main(int argc, char* argv[]) {
       gnn_agg.agglomerate(mesh, MethodType::MultFactor, target_h, true);
 
   // for (int i = 0; i < gnn_mult_fact.size(); ++i) {
-  //   exportMesh(gnn_mult_fact[i], "SageMultFact_" + std::to_string(i) + ".vtu");
+  //   exportMesh(gnn_mult_fact[i], "SageMultFact_" + std::to_string(i) +
+  //   ".vtu");
   // }
   Profiler::stop("agg");
   Profiler::print();

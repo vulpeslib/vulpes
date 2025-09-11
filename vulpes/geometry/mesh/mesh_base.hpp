@@ -269,7 +269,7 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   std::vector<IndexType> old_to_new_facet(m_facet_to_cell.size(), -1);
   datastructure::CrsMapUncompressed<IndexType, 64> new_cell_to_facets_uncpr;
   new_cell_to_facets_uncpr.resize(new_to_old_cell.size());
-  // NOTE: a flat vector of booleans here performed much worse when tested 
+  // NOTE: a flat vector of booleans here performed much worse when tested
   boost::unordered_flat_map<IndexType, IndexType> facet_table;
   for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
     for (const auto old_cid : new_to_old_cell[new_cid]) {
@@ -505,7 +505,8 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   // transport tag
   if (!m_mesh_tags.tags[CellEnty].empty()) {
     for (const auto& [tag_name, tag] : m_mesh_tags.tags[CellEnty]) {
-      agg_mesh.m_mesh_tags.tags[CellEnty][tag_name].resize(new_to_old_cell.size());
+      agg_mesh.m_mesh_tags.tags[CellEnty][tag_name].resize(
+          new_to_old_cell.size());
       for (index_t ncid = 0; ncid < new_to_old_cell.size(); ++ncid) {
         const auto row = new_to_old_cell[ncid];
         agg_mesh.m_mesh_tags.tags[CellEnty][tag_name][ncid] = tag[row[0]];

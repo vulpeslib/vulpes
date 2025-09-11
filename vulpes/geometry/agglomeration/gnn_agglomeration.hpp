@@ -99,7 +99,7 @@ struct MeshToTorchIndex<int64_t> {
  * @brief GNN-based agglomeration model (GraphSAGE via TorchScript).
  *
  * Uses a pretrained TorchScript SAGE module to perform 2-way bisections on a
- * subgraph extracted from the input mesh’s dual graph. This class implements
+ * subgraph extracted from the input mesh's dual graph. This class implements
  * the @ref bisectSubGraph() primitive and inherits the high-level strategies
  * (e.g., BisectNRef, MultFactor, SegregateBisection) from
  * @ref AbstractAgglomerationModel.
@@ -208,7 +208,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   /**
    * @brief Run the TorchScript SAGE model on a graph to obtain a 2-class split.
    *
-   * Expects the graph’s feature tensor and edge index to match the module’s
+   * Expects the graph's feature tensor and edge index to match the module's
    * input signature. Returns a 1D tensor of size |V| with values in {0,1}.
    *
    * @param graph Subgraph to classify.

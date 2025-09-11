@@ -105,7 +105,7 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * otherwise partitions the whole dual graph stored in @c m_dual_map.
    *
    * @param mesh   Input mesh (used for dual-map ownership and sizing).
-   * @param k      Number of parts (k ≥ 2).
+   * @param k      Number of parts (k >= 2).
    * @param subset Optional set of cell ids to restrict the partitioning.
    * @return Local label vector for this MPI rank (size =
    * vtxdist[rank+1]-vtxdist[rank]).
