@@ -62,6 +62,7 @@
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/serialize.hpp"
 #include "vulpes/utils/vvutils.hpp"
+#include "vulpes/utils/macros.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -424,8 +425,8 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     }
     std::vector<IndexType> old_cids(
         new_to_old_cell[new_cid].begin(), new_to_old_cell[new_cid].end());
-    // overwrite old map entries, TODO: add unlikely
-    if (prev_new_cid != UNDEF) {
+    // overwrite old map entries
+    if (VULPES_UNLIKELY(prev_new_cid != UNDEF)) {
       for (auto id : new_to_old_cell[prev_new_cid]) {
         glob_to_loc[id] = UNDEF;
       }
@@ -588,16 +589,17 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   datastructure::CrsMapUncompressed<IndexType> dual_graph;
   dual_graph.resize(m_cell_to_facet.size());
   for (IndexType cell_id = 0; cell_id < m_cell_to_facet.size(); ++cell_id) {
-    boost::unordered_flat_set<IndexType> unique_neighbors;
+    auto& cell_neighs = dual_graph[cell_id];
     for (const auto facet_id : m_cell_to_facet.getRow(cell_id)) {
       for (const auto cell_neigh : m_facet_to_cell[facet_id]) {
-        if (cell_neigh != UNDEF && cell_neigh != cell_id) {
-          unique_neighbors.insert(cell_neigh);
+        if ((cell_neigh != UNDEF) && (cell_neigh != cell_id)) {
+          const auto begin = cell_neighs.begin();
+          const auto end = cell_neighs.end();
+          if (std::find(begin, end, cell_neigh) == end) {
+            cell_neighs.push_back(cell_neigh);
+          }
         }
       }
-    }
-    for (auto neigh_cell_id : unique_neighbors) {
-      dual_graph.getRow(cell_id).push_back(neigh_cell_id);
     }
     assert(
         ((m_cell_to_facet.size() == 1) ||
