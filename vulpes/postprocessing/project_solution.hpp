@@ -71,8 +71,7 @@ Eigen::MatrixXd projectSolution(
   if (fe_space.getNumDofsForSubdimEntity(0) == 0) {
     for (std::size_t vtx_id = 0; vtx_id < vtxs.size(); ++vtx_id) {
       for (PetscInt b = 0; b < bs; ++b) {
-        solution_on_vtxs(b, vtx_id) /=
-            mesh.getVtxToCellMap()[vtx_id].size();
+        solution_on_vtxs(b, vtx_id) /= mesh.getVtxToCellMap()[vtx_id].size();
       }
     }
   }

@@ -72,7 +72,7 @@ auto liftConstant(const FromMat& m) {
   using Lifted = Eigen::Matrix<ToPoly, Rows, Cols>;
 
   Lifted out;
-  // build the “1” polynomial
+  // build the "1" polynomial
   const typename ToPoly::ScalarType one_scalar(1);
   const ToPoly one_poly(one_scalar);
 
@@ -85,7 +85,7 @@ auto liftConstant(const FromMat& m) {
   return out;
 }
 
-// lift a lower‐dim polynomial into a higher‐dim one
+// lift a lower-dim polynomial into a higher-dim one
 template <typename FromMat, typename ToPoly>
 auto liftDimension(const FromMat& m) {
   constexpr Eigen::Index Rows = FromMat::RowsAtCompileTime;
@@ -124,7 +124,7 @@ static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
   } else if constexpr (PolyU::dim > PolyV::dim) {
     return std::pair{u, liftDimension<TypeV, PolyU>(v)};
   } else {
-    // this shouldn’t happen if dims are non‐equal & caught above
+    // this shouldn't happen if dims are non-equal & caught above
     assert(false);
     return std::pair<TypeU, TypeV>{};
   }

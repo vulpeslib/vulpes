@@ -338,11 +338,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
           if (mono_id == std::size_t(-1)) {
             // if the common term is not present, we add a new term
-            gathered_poly.push_back(
-                GatheredMonomial<dim>{
-                    .integr_id = int_id,
-                    .evalut_id = {0},
-                    .gather = {{mono.coef(), eva_ids}}});
+            gathered_poly.push_back(GatheredMonomial<dim>{
+                .integr_id = int_id,
+                .evalut_id = {0},
+                .gather = {{mono.coef(), eva_ids}}});
           } else {
             // the term is already presend, we append the non-common part
             gathered_poly[mono_id].gather.push_back({mono.coef(), eva_ids});
@@ -725,7 +724,6 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
   std::array<Eigen::Index, s_n_expr> m_npoly_comps_volume;
   std::array<Eigen::Index, s_n_face_expr> m_npoly_comps_face;
-
 };
 
 }  // namespace assemble

@@ -320,11 +320,12 @@ struct AscherRuuthSpiteriLstable4IMEX : ButcherTableIMEX<5> {
        {0.25, 7. / 4., 3. / 4., -7. / 4., 0}}};
   static inline constexpr ArrayType b_ex = {
       0.25, 7. / 4., 3. / 4., -7. / 4., 0};
-  static inline constexpr MatrixType A_im = internal::padTopLeftMat(
-      ButcherTable<n_stages-1>::MatrixType{{{0.5, 0, 0, 0},
-        {1. / 6., 0.5, 0, 0},
-        {-0.5, 0.5, 0.5, 0},
-        {1.5, -1.5, 0.5, 0.5}}});
+  static inline constexpr MatrixType A_im =
+      internal::padTopLeftMat(ButcherTable<n_stages - 1>::MatrixType{
+          {{0.5, 0, 0, 0},
+           {1. / 6., 0.5, 0, 0},
+           {-0.5, 0.5, 0.5, 0},
+           {1.5, -1.5, 0.5, 0.5}}});
   static inline constexpr ArrayType b_im = {0.0, 1.5, -1.5, 0.5, 0.5};
   static inline constexpr ArrayType c = {0, 0.5, 2. / 3., 0.5, 1.};
 };

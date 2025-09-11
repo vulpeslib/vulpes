@@ -215,8 +215,8 @@ class AbstractAgglomerationModel {
    * includes all intermediate meshes; otherwise, it contains only the final
    * result.
    *
-   * @pre For `DirectKWay`, `k` must be \f$\ge 1\f$ and \f$\le\f$ the number of cells
-   * being processed.
+   * @pre For `DirectKWay`, `k` must be \f$\ge 1\f$ and \f$\le\f$ the number of
+   * cells being processed.
    * @note The typical implementation flow is: (1) compute a label vector via
    * `invokeMethod()`, then (2) build the new mesh via a call to a mesh
    * construction method like `mesh.agglomerateBase()`.

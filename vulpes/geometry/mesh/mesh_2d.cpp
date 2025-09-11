@@ -770,18 +770,18 @@ auto mergeLastCell(
     const auto first_new_angle = calculateAngle(superimposed_cell[i]);
     if (ins_end_angle > first_new_angle) {
       for (; i < superimposed_cell.size(); ++i) {
-        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+        if (ins_end_angle < calculateAngle(superimposed_cell[i])) {
           break;
         }
       }
     } else if (ins_end_angle < 0 && first_new_angle > 0) {
       for (; i < superimposed_cell.size(); ++i) {
-        if(calculateAngle(superimposed_cell[i]) < 0) {
+        if (calculateAngle(superimposed_cell[i]) < 0) {
           break;
         }
       }
       for (; i < superimposed_cell.size(); ++i) {
-        if(ins_end_angle < calculateAngle(superimposed_cell[i])) {
+        if (ins_end_angle < calculateAngle(superimposed_cell[i])) {
           break;
         }
       }

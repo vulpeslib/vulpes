@@ -59,10 +59,10 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
 #include "vulpes/geometry/traits.hpp"
+#include "vulpes/utils/macros.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/serialize.hpp"
 #include "vulpes/utils/vvutils.hpp"
-#include "vulpes/utils/macros.hpp"
 
 namespace vulpes {
 namespace geometry {
