@@ -60,7 +60,7 @@ std::vector<MeshType> GNNAgglomeration<MeshType>::agglomerate(
   // Construct the feature tensor
   //---------------------------------
   // First we stack all the centroids vectors and measures in separate tensors
-  m_feature_mat.resize(n_features, n_cells);
+  m_feature_mat.resize(n_cells, n_features);
 
   if (m_sage_t == SAGEType::Heterogeneous) {
     const auto& cells_tags = mesh.getMeshTags().tags[MeshType::self_dim];
@@ -87,12 +87,15 @@ std::vector<MeshType> GNNAgglomeration<MeshType>::agglomerate(
 
   //------------------------------
   // build the graph (edge tensor)
+  this->m_dual_map = internal::cast<ClassIndexType>(mesh.getDualMap());
   m_graph = GNNGraph(m_feature_tensor, this->m_dual_map);
 
   //------------------------------
   // agglomerate
+  Profiler::start("agg::invokeMethod");
   const auto labels_hierarchy =
       this->invokeMethod(mesh, method_type, params, segregated_tag, subset);
+  Profiler::stop("agg::invokeMethod");
   std::vector<MeshType> meshes;
   const auto start_label = return_hierarchy ? 0 : labels_hierarchy.size() - 1;
   for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {

@@ -22,10 +22,10 @@
 
 #include "vulpes/datastructure/index_tracker.hpp"
 
-#ifndef INDEX_TRACKER_AS_VECTOR
-
 namespace vulpes {
 namespace datastructure {
+
+#ifndef INDEX_TRACKER_AS_VECTOR
 
 template <typename IndexType>
 IndexTracker<IndexType>::Reference::Reference(
@@ -111,6 +111,8 @@ void IndexTracker<IndexType>::updateIndex(IndexType i, IndexType new_v) {
   m_data[i] = new_v;
 }
 
+#endif
+
 template class IndexTracker<int32_t>;
 template class IndexTracker<int64_t>;
 template class IndexTracker<uint32_t>;
@@ -118,5 +120,3 @@ template class IndexTracker<uint64_t>;
 
 }  // namespace datastructure
 }  // namespace vulpes
-
-#endif

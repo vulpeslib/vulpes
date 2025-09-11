@@ -22,21 +22,26 @@ class AbstractAgglomerationModel;
 namespace internal {
 
 /**
- * @brief Re-type a CRS map to a different integral index/value type.
+ * @brief Re-types a CRS map to use a different integral type for indices and
+ * values.
  *
- * If @p Dst == @p Src, returns @p map unchanged (by value). Otherwise,
- * constructs a new CRS map by element-wise casting of both the data and
- * index arrays.
+ * This function converts a `CrsMap` from a source integral type `Src` to a
+ * destination integral type `Dst`. If `Dst` and `Src` are the same, the input
+ * map is returned unchanged. Otherwise, it constructs a new `CrsMap` by
+ * performing an element-wise cast on both the data and index arrays.
  *
- * @tparam Dst Destination integral type.
- * @tparam Src Source integral type.
- * @param map  Input CRS map with data and indices of type @p Src.
- * @return Either the input map (when Dst==Src) or a retyped copy.
+ * @tparam Dst The destination integral type for the new map's indices and
+ * values.
+ * @tparam Src The source integral type for the input map's indices and values.
+ * @param map  The input `CrsMap` with data and indices of type `Src`.
+ * @return The original `map` if `Dst` is the same as `Src`, otherwise a new
+ * `CrsMap<Dst, Dst>` with casted elements.
  *
- * @warning Potential narrowing if values do not fit in @p Dst.
- * @complexity O(nnz + nidx) to copy/cast underlying arrays.
+ * @warning This operation may result in narrowing if values or indices in the
+ * source map do not fit within the range of the `Dst` type.
+ * @complexity Linear in the number of elements: $O(|map.data()| +
+ * |map.indices()|)$.
  */
-
 template <typename Dst, typename Src>
 inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
   if constexpr (std::is_same_v<Dst, Src>) {
@@ -50,47 +55,25 @@ inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
 }
 
 /**
- * @brief Collect positions whose label equals @p id.
+ * @brief Checks for and warns about empty classes in a label vector.
  *
- * Scans @p indicator and returns all indices @c i such that
- * @c indicator[i] == @p id, preserving the original order.
+ * This function inspects a vector of labels and determines the number of
+ * classes as `max(labels) + 1`. It then checks if every class ID in the range
+ * `[0, max(labels)]` is present at least once. A warning message is printed to
+ * `std::cerr` for each class that has no members.
  *
- * @tparam index_t Integral index/label type.
- * @param indicator Vector mapping positions → label ids.
- * @param id        Label to match.
- * @return Vector of matching positions.
- * @complexity O(N).
- */
-
-// Temp extract indexes
-template <typename index_t>
-std::vector<index_t> extractIndexes(
-    const std::vector<index_t>& indicator, index_t id) {
-  std::vector<index_t> result;
-
-  for (index_t ocid = 0; ocid < indicator.size(); ++ocid) {
-    if (indicator[ocid] == id) {
-      result.push_back(ocid);
-    }
-  }
-  return result;
-}
-
-/**
- * @brief Emit a warning if any label in [0, k) is empty.
+ * @tparam VecType A random-access container type that supports `size()` and
+ * `operator[]`, such as `std::vector`.
+ * @param labels   A container of partition labels. Values are expected to be
+ * non-negative.
  *
- * Checks whether each class id in [0, @p k) appears at least once in
- * @p labels. Prints a single warning to @c std::cerr if an empty set exists.
- *
- * @tparam VecType Random-access container with @c size() and @c operator[].
- * @param labels   Partition labels (values expected in [0, k)).
- * @param k        Number of expected classes.
- * @complexity O(k · N).
- * @note No side effects other than a diagnostic message.
+ * @complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
+ * maximum label value.
+ * @note This function has no side effects other than potentially printing
+ * diagnostic messages to standard error.
  */
 template <typename VecType>
 void checkEmptySets(const VecType& labels) {
-  // NOTE: this way the complexity goes from O(kn) to O(n)
   std::vector<bool> class_found;
   for (size_t i = 0; i < labels.size(); i++) {
     if (class_found.size() <= labels[i]) {
@@ -106,86 +89,116 @@ void checkEmptySets(const VecType& labels) {
   }
 }
 
+/**
+ * @brief Extracts the dual subgraph corresponding to a subset of vertices.
+ *
+ * Given a dual graph for an entire mesh and a list of vertex indices, this
+ * function constructs and returns the induced subgraph containing only the
+ * specified vertices and the edges between them. The vertices in the resulting
+ * subgraph are re-indexed to form a contiguous range `[0, N-1]`, where `N` is
+ * the number of vertices in the subset.
+ *
+ * @tparam index_t The integral type used for graph indices.
+ * @param dual_map The dual graph of the entire mesh, represented as a `CrsMap`.
+ * @param subset_idxs A vector of vertex indices defining the subgraph to
+ * extract.
+ * @return A new `CrsMap` representing the extracted subgraph.
+ */
 template <typename index_t>
 datastructure::CrsMap<index_t, index_t> buildSubDual(
     const datastructure::CrsMap<index_t, index_t>& dual_map,
     const std::vector<index_t>& subset_idxs);
 
+/**
+ * @brief Compresses labels to a contiguous range `[0, N-1]`.
+ *
+ * This function modifies a vector of labels in-place, remapping them so that
+ * the set of unique labels becomes a dense range `[0, N-1]`, where `N` is the
+ * total number of unique labels originally present. The relative ordering of
+ * labels is preserved.
+ *
+ * For example, an input of `{3, 0, 3, 5, 0}` would be modified to `{1, 0, 1, 2,
+ * 0}`, and the function would return `3`.
+ *
+ * @tparam index_t The integral type of the labels.
+ * @param[in,out] labels The vector of labels to be modified.
+ * @return The number of unique labels, `N`.
+ */
 template <typename index_t>
 index_t removeEmptySets(std::vector<index_t>& labels);
 
 }  // namespace internal
 
 /**
- * @brief Abstract interface for mesh agglomeration / partition strategies.
+ * @brief Defines an abstract interface for mesh agglomeration strategies.
  *
- * This class factors common logic used by multiple agglomeration backends
- * (e.g., K-Means, ParMETIS, GNN-based), and exposes a uniform entry point
- * to compute a labeling of cells and build the corresponding agglomerated mesh.
+ * This class provides a common framework for various mesh partitioning and
+ * agglomeration algorithms (e.g., K-Means, ParMETIS, GNN-based). It exposes a
+ * uniform entry point to compute a labeling of mesh cells and then build the
+ * corresponding agglomerated (coarsened) mesh.
  *
- * The high-level strategies supported by @c MethodType are:
- * - BisectNRef: recursive bisection applied N_ref times, producing up to
- * 2^{N_ref} parts;
- * - MultFactor: recursively split any group whose geometric spread exceeds a
- * fraction (mult_fact) of the global mesh diameter, then finalize by
- * connectivity;
- * - DirectKWay: single-shot k-way partition (not supported by every backend);
- * - SegregateBisection: start from physical/material tags (class-per-tag),
- * refine by connected components, then apply the multiplicative-factor rule per
- * class.
+ * The primary strategies, identified by `MethodType`, are:
+ * - `BisectNRef`: Applies recursive bisection for `N_ref` levels, producing up
+ * to $2^{N_{ref}}$ partitions.
+ * - `MultFactor`: Recursively splits any partition whose vertex-vertex diameter
+ * exceeds a certain threshold, then finalizes partitions by connectivity.
+ * - `DirectKWay`: Performs a single-shot k-way partition (note: not all
+ * backends may support this).
  *
- * Derived classes must implement at least one of the following:
- * the low-level bisection primitive @ref bisectSubGraph() or the direct k-way
- * routine @ref directKWay() (optionally both).
+ * All methods support a segregated mode, where disjoint subdomains of the mesh
+ * (identified by a `MeshTag`) are agglomerated independently.
  *
- * @tparam MeshType  Concrete mesh type (e.g., Mesh2D, Mesh3D).
+ * Derived classes must implement the low-level bisection primitive
+ * `bisectSubGraph()` and/or the direct k-way routine `directKWay()`.
  *
- * @see agglomerate(), invokeMethod(), bisectNRef(), multFactor(),
- * bisectSegregated()
+ * @tparam MeshType The concrete mesh type being agglomerated (e.g., `Mesh2D`,
+ * `Mesh3D`).
+ *
+ * @see agglomerate(), invokeMethod(), bisectNRef(), multFactor()
  */
 template <typename MeshType>
 class AbstractAgglomerationModel {
  public:
   using float_t = double;
   using index_t = int64_t;
-
   using IndVec = std::vector<index_t>;
   using MapType = datastructure::CrsMap<index_t, index_t>;
   using ParamType = std::variant<index_t, float_t>;
   using IndexTrackerType = datastructure::IndexTracker<index_t>;
-
   static constexpr index_t dim = MeshType::self_dim;
 
   /**
-   * @brief Agglomerate a mesh according to the selected strategy.
+   * @brief Agglomerates a mesh according to a selected strategy.
    *
-   * Dispatches to the chosen @c method_type using @c params, optionally
-   * restricted to a @p subset of cell ids. Builds and returns the new
-   * (coarsened/partitioned) mesh.
+   * This is the main entry point for agglomeration. It dispatches to the chosen
+   * `method_type` using the provided `params`. The operation can be restricted
+   * to a `subset` of cell IDs and can operate in a segregated fashion if a
+   * `segregated_tag` is provided.
    *
-   * @param mesh        Input mesh to agglomerate.
-   * @param method_type Selection among {BisectNRef, MultFactor, DirectKWay,
-   * SegregateBisection}.
-   * @param params      Strategy parameter:
-   *                    - BisectNRef:     index_t n_refs  (how many bisection
-   * levels);
-   *                    - MultFactor:     float_t mult_fact in (0,1);
-   *                    - DirectKWay:     index_t k (number of parts);
-   *                    - SegregateBisection: float_t mult_fact (used in the
-   * refinement stage).
-   * @param subset      Optional list of cell ids to agglomerate; if empty, the
-   * whole mesh is used.
+   * @param mesh             The input mesh to agglomerate.
+   * @param method_type      The strategy to use, e.g., `BisectNRef`,
+   * `MultFactor`, `DirectKWay`.
+   * @param params           Parameters for the chosen strategy:
+   * - `BisectNRef`: `index_t n_refs` (number of bisection levels).
+   * - `MultFactor`: `float_t target_h` (target diameter).
+   * - `DirectKWay`: `index_t k` (number of partitions).
+   * @param return_hierarchy If true, returns all intermediate meshes from
+   * recursive strategies. If false, returns only the final agglomerated mesh.
+   * @param segregated_tag   If non-empty, specifies the mesh tag for segregated
+   * agglomeration, where each tagged region is processed independently.
+   * @param subset           Optional list of cell IDs to agglomerate. If empty,
+   * the entire mesh is processed.
    *
-   * @return The agglomerated mesh.
+   * @return A vector of `MeshType`. If `return_hierarchy` is true, this
+   * includes all intermediate meshes; otherwise, it contains only the final
+   * result.
    *
-   * @pre For MultFactor/SegregateBisection, 0 < mult_fact < 1.
-   * @pre For DirectKWay, k >= 1 and k ≤ #cells in @p subset (or in the whole
-   * mesh if @p subset is empty).
-   * @note Implementations typically:
-   *       (1) compute a label vector via @ref invokeMethod(); (2) call @c
-   * mesh.agglomerateBase(old_to_new, ...).
-   * @see invokeMethod(), directKWay(), multFactor(), bisectNRef(),
-   * bisectSegregated()
+   * @pre For `DirectKWay`, `k` must be $\ge 1$ and $\le$ the number of cells
+   * being processed.
+   * @note The typical implementation flow is: (1) compute a label vector via
+   * `invokeMethod()`, then (2) build the new mesh via a call to a mesh
+   * construction method like `mesh.agglomerateBase()`.
+   * @see invokeMethod(), directKWay(), multFactor(), bisectNRef()
    */
   virtual std::vector<MeshType> agglomerate(
       const MeshType& mesh,
@@ -196,19 +209,18 @@ class AbstractAgglomerationModel {
       const IndVec& subset = {}) = 0;
 
   /**
-   * @brief Direct k-way partition on the (sub)mesh.
+   * @brief Performs a direct k-way partition on the (sub)mesh.
    *
-   * Must be implemented by backends that support single-shot k-way partitioning
-   * (e.g., K-Means, ParMETIS). Backends that only support bisection should
-   * throw or signal unsupported.
+   * This method must be implemented by backends that support single-shot k-way
+   * partitioning (e.g., K-Means, ParMETIS). It partitions the active cells into
+   * `n_groups` sets, updating the `indicator` with the new labels.
    *
-   * @param mesh   Input mesh.
-   * @param k      Number of parts (k >= 2).
-   * @param subset Optional subset to partition (empty = all cells).
-   * @return Label vector over #cells (or over @p subset domain, depending on
-   * backend contract).
-   *
-   * @see bisectSubGraph()
+   * @param mesh        The input mesh.
+   * @param n_groups    The target number of partitions.
+   * @param[in,out] indicator The label tracker. It can be pre-filled to provide
+   * a warm start. It will be updated with the final labels.
+   * @param agglomerate A boolean vector where the i-th element indicates if the
+   * i-th class in the initial `indicator` should be re-partitioned.
    */
   virtual void directKWay(
       const MeshType& mesh,
@@ -217,25 +229,24 @@ class AbstractAgglomerationModel {
       const std::vector<bool>& agglomerate) = 0;
 
   /**
-   * @brief Multiplicative-factor partitioning.
+   * @brief Partitions the mesh based on a multiplicative factor strategy.
    *
-   * Iteratively bisects any group whose vertex–vertex diameter exceeds
-   * @c mult_fact × (global mesh diameter), then finalizes each group by
-   * connected components. Uses @ref bisectSubGraph() as the splitting
-   * primitive.
+   * This method recursively bisects any group whose vertex-vertex diameter
+   * exceeds the `target_h`. After geometric splitting, each resulting group is
+   * finalized by splitting it into its connected components. It uses
+   * `bisectSubGraph()` as the core splitting primitive.
    *
-   * @param mesh        Input mesh.
-   * @param mult_fact   Target diameter fraction in (0,1).
-   * @param parts       In/out work-queue of subsets:
-   *                    - Input: seed subsets to check (use {{0..#cells-1}} for
-   * whole mesh).
-   *                    - Output: used internally as a queue; content is not
-   * preserved.
-   * @param indicator   Optional ownership of an @ref IndexTrackerType used to
-   * track labels; if null, an internal tracker is created.
-   * @return Final label vector over #cells.
+   * @param mesh        The input mesh.
+   * @param target_h    The target characteristic length. Any group with a
+   * diameter larger than this will be split.
+   * @param[in,out] indicator The label tracker, which is updated with the
+   * results.
+   * @param agglomerate A boolean vector indicating which initial classes in
+   * `indicator` are eligible for splitting.
+   * @return A hierarchy of label vectors, where each vector represents the
+   * partitioning at a successive level of refinement.
    *
-   * @pre 0 < mult_fact < 1.
+   * @pre `target_h` must be a positive value.
    * @see connectedComponents(), bisectSubGraph()
    */
   std::vector<IndVec> multFactor(
@@ -245,20 +256,25 @@ class AbstractAgglomerationModel {
       const std::vector<bool>& agglomerate);
 
   /**
-   * @brief Recursive bisection applied N_ref times starting from @p parts.
+   * @brief Applies recursive bisection `n_refs` times.
    *
-   * Applies @ref bisectSubGraph() on each input subset for @p n_refs
-   * levels, splitting it into two at each level; base cases are finalized via
-   * @ref connectedComponents(). Returns a global label vector.
+   * This method takes an initial partitioning and refines it by applying the
+   * `bisectSubGraph()` primitive recursively for `n_refs` levels. Each step
+   * splits a partition into two. The base cases are finalized by ensuring
+   * connectivity via `connectedComponents()`.
    *
-   * @param mesh   Input mesh.
-   * @param n_refs Number of recursive bisection levels (n_refs >= 0).
-   * @param parts  Initial disjoint subsets to be refined (const ref).
-   * @return Label vector over #cells (up to 2^{n_refs} non-empty labels).
+   * @param mesh        The input mesh.
+   * @param n_refs      The number of recursive bisection levels to apply
+   * ($n_{refs} \ge 0$).
+   * @param[in,out] indicator The label tracker, which is updated with the
+   * results.
+   * @param agglomerate A boolean vector indicating which initial classes in
+   * `indicator` are eligible for bisection.
+   * @return A hierarchy of label vectors, capturing the state of partitioning
+   * at each level of bisection.
    *
-   * @see bisectNRefRecursive(), bisectSubGraph(), connectedComponents()
+   * @see bisectSubGraph(), connectedComponents()
    */
-
   std::vector<IndVec> bisectNRef(
       const MeshType& mesh,
       const index_t n_refs,
@@ -267,19 +283,21 @@ class AbstractAgglomerationModel {
 
  protected:
   /**
-   * @brief Strategy dispatcher: compute labels according to @p method_type and
-   * @p params.
+   * @brief Dispatches to the correct agglomeration method to compute cell
+   * labels.
    *
-   * Wrapper used by @ref agglomerate(). Restricts the computation to @p subset
-   * if non-empty.
+   * This is a wrapper function typically used by `agglomerate()`. It selects
+   * the appropriate backend method based on `method_type` and restricts the
+   * computation to `subset` if it is non-empty.
    *
-   * @param mesh        Input mesh.
-   * @param method_type Strategy to apply.
-   * @param params      Strategy parameter (see @ref agglomerate()).
-   * @param subset      Optional subset of cell ids to operate on (const ref).
-   * @return Label vector (size = #cells). Cells not in @p subset keep label -1
-   * or are mapped pass-through, depending on the implementation contract of the
-   * derived class.
+   * @param mesh             The input mesh.
+   * @param method_type      The strategy to apply.
+   * @param params           The parameters for the chosen strategy.
+   * @param segregation_tag  If non-empty, the mesh tag to use for segregated
+   * processing.
+   * @param subset           An optional subset of cell IDs to operate on.
+   * @return A hierarchy of label vectors. For cells not in `subset`, the label
+   * is typically unchanged or set to a sentinel value (e.g., -1).
    */
   std::vector<IndVec> invokeMethod(
       const MeshType& mesh,
@@ -289,64 +307,51 @@ class AbstractAgglomerationModel {
       const IndVec& subset);
 
   /**
-   * @brief Primitive “bisect this subgraph” operation implemented by the
-   * backend.
+   * @brief Backend implementation of a single bisection operation.
    *
-   * Given a set of cell ids @p subgraph, assign them to exactly two new labels
-   * in
-   * @p indicator by marking one side with @p new_id and keeping the other side
-   * in the original id of @p subgraph[0]
+   * Given a set of cell IDs forming a subgraph, this pure virtual function must
+   * be implemented by derived classes to split the subgraph into two parts.
    *
-   * Typical implementations run a 2-way clustering/partitioner on the
-   * barycenters or on the dual graph restricted to @p subgraph (or both).
-   *
-   * @param mesh      Input mesh.
-   * @param subgraph  Cell ids to split into two classes.
-   * @param indicator Index tracker to update with the two classes.
-   * @param new_id    Fresh id to use for one of the two classes (the other
-   * class keeps its prior id).
-   *
-   * @post The indicator maps each i∈subgraph to either {old_id, new_id}.
+   * @param mesh      The input mesh.
+   * @param subgraph  A vector of cell IDs to be split.
+   * @return A vector of binary labels (e.g., 0s and 1s) of the same size as
+   * `subgraph`, assigning each cell to one of the two new partitions.
    */
-
   virtual IndVec bisectSubGraph(
       const MeshType& mesh, const IndVec& subgraph) = 0;
 
   /**
-   * @brief Ensure contiguity: split a (sub)set into connected components.
+   * @brief Splits a set of cells into its connected components.
    *
-   * Scans the dual graph restricted to @p subset and, for each disconnected
-   * piece, assigns a fresh label id via @p indicator, updating @p max_id
-   * accordingly. Used as the base case of recursive strategies and at the end
-   * of geometric rules.
+   * This function examines the dual graph restricted to the cells in `subset`.
+   * If the subgraph is disconnected, each connected component is assigned a
+   * new, unique label. This is often used as a finalization step in recursive
+   * strategies.
    *
-   * @param subset    Subset to be split by connectivity in the dual graph.
-   * @param indicator Index tracker to update.
-   * @param max_id    Last used id; incremented for each new component.
+   * @param subset    The set of cell IDs to process.
+   * @param[in,out] indicator The global label tracker, which will be updated.
+   * @param[in,out] max_id    The last used label ID; it is incremented for each
+   * new component found.
    */
-
   void connectedComponents(
       const IndVec& subset, IndexTrackerType& indicator, index_t& max_id);
 
   /**
-   * @brief Turn an arbitrary 2-class labeling into a proper bisection (two
-   * connected parts).
+   * @brief Post-processes a binary labeling to ensure two connected partitions.
    *
-   * Given a @p subset and a provisional class assignment @p classes (e.g., the
-   * output of a clustering step), detect “outliers” (cells surrounded by the
-   * opposite class) and relabel them so that the final partition consists of
-   * two connected groups. One of the groups is assigned the provided @p new_id.
+   * Given a provisional two-class labeling for a `subset` of cells, this method
+   * refines the labels to ensure that the resulting two partitions are each
+   * internally connected. It can relabel "islands" of cells to join the
+   * surrounding partition.
    *
-   * @param subset    Cells under consideration.
-   * @param classes   Provisional binary labels per cell in @p subset (same
-   * order).
-   * @param indicator Index tracker to update in-place.
-   * @param new_id    Fresh id for the second group.
-   *
-   * @note This is a local post-processing step to enforce bisection
-   * connectivity.
+   * @param subset    The set of cell IDs under consideration.
+   * @param classes   A vector of provisional binary labels for the cells in
+   * `subset`.
+   * @param[in,out] indicator The global label tracker to update with the final
+   * bisection.
+   * @param new_id    The fresh label ID to be assigned to one of the two final
+   * partitions.
    */
-
   void groupToBisection(
       const IndVec& subset,
       const IndVec& classes,
@@ -354,6 +359,7 @@ class AbstractAgglomerationModel {
       index_t new_id);
 
  protected:
+  //! The dual graph of the mesh, cached for performance.
   MapType m_dual_map;
 };
 

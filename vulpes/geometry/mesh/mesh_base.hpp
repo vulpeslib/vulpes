@@ -62,13 +62,6 @@
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/serialize.hpp"
 
-// TODO: go in relase mode and using the Profiler
-//       check if using different data-structures
-//       there are significant differences concerning
-//       the performance of agglomeration
-//       You can change them by commenting/uncommenting:
-// #define AGG_BOOST_TABLE
-
 namespace vulpes {
 namespace geometry {
 
@@ -276,30 +269,21 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   std::vector<IndexType> old_to_new_facet(m_facet_to_cell.size(), -1);
   datastructure::CrsMapUncompressed<IndexType, 64> new_cell_to_facets_uncpr;
   new_cell_to_facets_uncpr.resize(new_to_old_cell.size());
-#ifdef AGG_BOOST_TABLE
+  // NOTE: a flat vector of booleans here performed much worse when tested 
   boost::unordered_flat_map<IndexType, IndexType> facet_table;
-#else
-  std::vector<bool> facet_table(m_facet_to_cell.size(), false);
-#endif
-
   for (IndexType new_cid = 0; new_cid < new_to_old_cell.size(); ++new_cid) {
     for (const auto old_cid : new_to_old_cell[new_cid]) {
       for (const auto old_fid : m_cell_to_facet[old_cid]) {
         // we only care if the count is only exactly 1
         // it can be only 0 [face does not belong to cell]
         //                1 [face is on boundary]
-        //                2 [face is internal]
+        //                2 [face is internal] -> not(not(0)) == 0
         facet_table[old_fid] = !facet_table[old_fid];
       }
     }
     for (auto it = facet_table.begin(); it != facet_table.end(); ++it) {
-#ifdef AGG_BOOST_TABLE
       const auto count = it->second;
       const auto old_fid = it->first;
-#else
-      const auto count = *it;
-      const auto old_fid = std::distance(facet_table.begin(), it);
-#endif
       if (count) {
         IndexType new_fid = old_to_new_facet[old_fid];
         if (new_fid == UNDEF) {
@@ -310,12 +294,7 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
         new_cell_to_facets_uncpr[new_cid].push_back(new_fid);
       }
     }
-
-#ifdef AGG_BOOST_TABLE
     facet_table.clear();
-#else
-    std::fill(facet_table.begin(), facet_table.end(), false);
-#endif
   }
   agg_mesh.m_cell_to_facet =
       new_cell_to_facets_uncpr.template compress<IndexType>();

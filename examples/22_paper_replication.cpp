@@ -34,7 +34,7 @@ int main(int argc, char* argv[]) {
   // KMeans
   //-----------------------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
-  auto k_mesh = kmeans.agglomerate(mesh, MethodType::MultFactor, mult_fact);
+  auto k_mesh = kmeans.agglomerate(mesh, MethodType::MultFactor, mult_fact).back();
 
   MeshExporter k_exp(k_mesh);
   k_exp.save("BrainNoHolesKMeansMultFact.vtu");
@@ -46,7 +46,7 @@ int main(int argc, char* argv[]) {
   std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
 
   GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg(models_dir, SAGEType::Base);
-  auto gnn_mesh = gnn_agg.agglomerate(mesh, MethodType::MultFactor, mult_fact);
+  auto gnn_mesh = gnn_agg.agglomerate(mesh, MethodType::MultFactor, mult_fact).back();
 
   MeshExporter g_exp(gnn_mesh);
   g_exp.save("BrainNoHolesGNNMultFact.vtu");
@@ -58,7 +58,7 @@ int main(int argc, char* argv[]) {
   //------------------------------
   ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
   auto parm_mesh =
-      parmetis_agg.agglomerate(mesh, MethodType::DirectKWay, n_direct_k_way);
+      parmetis_agg.agglomerate(mesh, MethodType::DirectKWay, n_direct_k_way).back();
 
   MeshExporter p_exp(parm_mesh);
   p_exp.save("BrainNoHolesParmetisMultFact.vtu");

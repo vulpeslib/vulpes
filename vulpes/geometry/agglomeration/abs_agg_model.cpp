@@ -288,8 +288,6 @@ AbstractAgglomerationModel<MeshType>::multFactor(
     AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     const std::vector<bool>& agglomerate) {
   // Check that mult fact has a valid value
-  std::cout << "HIIIIIIIIIIIIIIIIIIIIIIIII" << std::endl;
-
   const auto n_cells = mesh.numCells();
   const auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
@@ -395,43 +393,48 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
   }
 
   // list the classes that make this bisection step
-  using ConnectionsType = boost::unordered_flat_set<index_t>;
-  ConnectionsType new_classes;
-  new_classes.insert(id0);
+  std::vector<index_t> new_classes;
+  new_classes.push_back(id0);
   for (index_t i = initial_new_id; i < new_id; ++i) {
-    new_classes.insert(i);
+    new_classes.push_back(i);
   }
 
   // we need to agglomerate the classes until we have two classes
   while (initial_new_id + 1 != new_id) {
-    using SizeAndConnections = std::pair<size_t, ConnectionsType>;
+    using SizeAndConnections =
+        std::pair<size_t, boost::unordered_flat_set<index_t>>;
     std::vector<SizeAndConnections> size_and_connections(new_classes.size());
     // compute the size and the connections (wrt other classes) of each class
-    for (index_t class_id : new_classes) {
+    for (std::size_t loc_class_id = 0; loc_class_id < new_classes.size();
+         ++loc_class_id) {
+      const auto class_id = new_classes[loc_class_id];
       const auto indxs = indicator.indicesOf(class_id);
-      size_and_connections[class_id].first = indxs.size();
+      size_and_connections[loc_class_id].first = indxs.size();
       for (auto cid : indxs) {
         for (auto ncid : m_dual_map[cid]) {
-          size_and_connections[class_id].second.insert(indicator[ncid]);
+          size_and_connections[loc_class_id].second.insert(indicator[ncid]);
         }
       }
     }
 
-    // find the best pair to agglomerate (the two connected classes that have
-    // smallest size)
+    // find the best pair to agglomerate
+    // that is the two connected classes that have smallest combined size
+    // and that are connected
     std::array<index_t, 2> best_pair_to_agglomerate = {};
     std::size_t min_agg_size = std::numeric_limits<std::size_t>::max();
-    for (auto cls1 : new_classes) {
-      for (auto cls2 : new_classes) {
-        if ((cls1 != cls2) &&
-            size_and_connections[cls1].second.contains(cls2)) {
-          assert(size_and_connections[cls2].second.contains(cls1));
-          const auto agg_size = size_and_connections[cls1].first +
-                                size_and_connections[cls2].first;
+    std::size_t best_to_agglomerate_cls1_idx = -1;
+    for (std::size_t lclsid1 = 0; lclsid1 < new_classes.size(); ++lclsid1) {
+      const auto cls1 = new_classes[lclsid1];
+      for (std::size_t lclsid2 = 0; lclsid2 < lclsid1; ++lclsid2) {
+        const auto cls2 = new_classes[lclsid2];
+        if (size_and_connections[lclsid1].second.contains(cls2)) {
+          assert(size_and_connections[lclsid2].second.contains(cls1));
+          const auto agg_size = size_and_connections[lclsid1].first +
+                                size_and_connections[lclsid2].first;
           if (agg_size < min_agg_size) {
             min_agg_size = agg_size;
-            best_pair_to_agglomerate = {
-                std::min(cls1, cls2), std::max(cls1, cls2)};
+            best_pair_to_agglomerate = {cls2, cls1};
+            best_to_agglomerate_cls1_idx = lclsid1;
           }
         }
       }
@@ -442,7 +445,7 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
     for (const auto idx : idxs) {
       indicator[idx] = best_pair_to_agglomerate[0];
     }
-    new_classes.erase(best_pair_to_agglomerate[1]);
+    new_classes.erase(new_classes.begin() + best_to_agglomerate_cls1_idx);
     new_id--;
   }
 

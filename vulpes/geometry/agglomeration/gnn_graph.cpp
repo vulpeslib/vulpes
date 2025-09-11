@@ -4,35 +4,7 @@
 namespace vulpes {
 namespace geometry {
 
-// TODO: split into hpp and cpp
-
-// NOTE:
-// the basic idea of this class to encapsulate the graph as needed by a GNN is
-// very good. Overall I am happy, however, it has some shortcomings: some from a
-// software engineering point of view, some from implementation details. I took
-// the liberty to change it a little bit to show what I mean. The
-// implementations mistakes are the following (you will see also comments below)
-// - do not use std::queue, for the depth-first search we need, it suffices an
-//   std::vector, which is much faster
-// - cache computations: some methods made the same computations twice, without
-//   caching the results if the user is not carefull
-// - avoid copies returned by getters. this is also connected with the point
-//   above, but in general be careful in not returning copies (see the std pair
-//   below)
-// The mistakes for a software engineering point of view are the following:
-// - the constructor GNNGraph(const torch::Tensor& feat_tens, const
-//   torch::Tensor& edge_ind) is basically a copy constructor, the edge indexes
-//   should be computed by this class from the dual map
-// - the dual map in crs format is a very usefull object, which is also rather
-//   lightweight, always have an up to date copy available. it is also fast to
-//   compute the subgraph in compressed format, avoid using the uncompressed
-//   format if possible.
-// - it seems to me that the two versions of connectedComponents() are a bit
-//   redundat. the latter is just a call to the former once the subgraph is
-//   extracted
-
 GNNGraph GNNGraph::getSubGraph(const IndVec& subset_idxs) {
-  // NOTE: avoid memory copy
   const index_t n_subset_idxs = subset_idxs.size();
   const auto subset_idxs_tensor = torch::from_blob(
       const_cast<index_t*>(subset_idxs.data()), {n_subset_idxs},

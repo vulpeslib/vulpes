@@ -24,15 +24,16 @@ int main(int argc, char* argv[]) {
   const int n = std::sqrt(n_initial_cells);
   Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
       {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
-  exportMesh(mesh, "ParmetisOriginal.vtu");
+  // exportMesh(mesh, "ParmetisOriginal.vtu");
 
   //---------------
   // DirectKWay
   //--------------------------
+  Profiler::start("agg");
   ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
   auto parm_direct_k = parmetis_agg.agglomerate(
       mesh, MethodType::DirectKWay, n_target_agg_cell)[0];
-  exportMesh(parm_direct_k, "ParmetisDirectKWay.vtu");
+  // exportMesh(parm_direct_k, "ParmetisDirectKWay.vtu");
 
   //---------------
   // BisectNRef
@@ -41,10 +42,11 @@ int main(int argc, char* argv[]) {
   std::cout << "target lvl:" << target_lvl << std::endl;
   auto parmetis_bisect =
       parmetis_agg.agglomerate(mesh, MethodType::BisectNRef, target_lvl);
-  for (int i = 0; i < parmetis_bisect.size(); ++i) {
-    exportMesh(
-        parmetis_bisect[i], "ParmetisBisectNRef_" + std::to_string(i) + ".vtu");
-  }
+  // for (int i = 0; i < parmetis_bisect.size(); ++i) {
+  //   exportMesh(
+  //       parmetis_bisect[i], "ParmetisBisectNRef_" + std::to_string(i) +
+  //       ".vtu");
+  // }
 
   //---------------
   // MultFact
@@ -53,8 +55,11 @@ int main(int argc, char* argv[]) {
   std::cout << "target h:" << target_h << std::endl;
   const auto parmetis_mult =
       parmetis_agg.agglomerate(mesh, MethodType::MultFactor, target_h);
-  for (int i = 0; i < parmetis_mult.size(); ++i) {
-    exportMesh(parmetis_mult[i], "ParmetisFact_" + std::to_string(i) + ".vtu");
-  }
+  // for (int i = 0; i < parmetis_mult.size(); ++i) {
+  //   exportMesh(parmetis_mult[i], "ParmetisFact_" + std::to_string(i) +
+  //   ".vtu");
+  // }
+  Profiler::stop("agg");
+  Profiler::print();
   return 0;
 }

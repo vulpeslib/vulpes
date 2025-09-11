@@ -35,9 +35,6 @@
 
 - check if worth substitute std::map with boost::unordered_flat_map
 
-- check out vorocrust https://vorocrust.sandia.gov/
-
-
 
 
 ### checklist
@@ -50,3 +47,8 @@ update the docs
 - benchmark index tracker
 - benchmark agglomeration data structures
 - add param for k means initialization technique
+- test parallel k means and update init technique
+
+===
+
+- qhull

@@ -31,7 +31,8 @@ int main(int argc, char* argv[]) {
   //----------------------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans_agg(KMeansAlgType::Base);
   auto seg_agg_mesh =
-      kmeans_agg.agglomerate(mesh_incl, MethodType::SegregateBisection, 0.25);
+      kmeans_agg.agglomerate(mesh_incl, MethodType::SegregateBisection, 0.25)
+          .back();
 
   MeshExporter<Mesh2D<double, int32_t>> exp_inc(seg_agg_mesh);
   exp_inc.save("GNNSegregatedBisection.vtu");

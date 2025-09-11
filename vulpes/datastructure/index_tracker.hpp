@@ -33,15 +33,15 @@
 namespace vulpes {
 namespace datastructure {
 
+// linked list approach shows a reduction of computational cost of ~20% when
+// using agglomeration methods based on recursive bisection
 #ifndef INDEX_TRACKER_AS_VECTOR
 
 /**
  * @class IndexTracker
- * @brief A high-performance index tracker with efficient lookup and update of
- * indices by value.
- *
- * Owns a copy of a vector of integers and maintains reverse-indexed linked
- * lists to allow fast updates and queries of all positions of a given value.
+ * @brief A class that uses a linked list to keep track of all the indices of a
+ * vector that are equal to a certain value. The class assumes that the maximum
+ * value contained in an array of size N is N - 1.
  */
 template <typename IndexType>
 class IndexTracker {
@@ -160,11 +160,6 @@ class IndexTracker {
   std::vector<IndexType> m_prev;
 };
 
-extern template class IndexTracker<int32_t>;
-extern template class IndexTracker<int64_t>;
-extern template class IndexTracker<uint32_t>;
-extern template class IndexTracker<uint64_t>;
-
 #else
 
 template <typename IndexType>
@@ -204,6 +199,11 @@ class IndexTracker {
 };
 
 #endif
+
+extern template class IndexTracker<int32_t>;
+extern template class IndexTracker<int64_t>;
+extern template class IndexTracker<uint32_t>;
+extern template class IndexTracker<uint64_t>;
 
 }  // namespace datastructure
 }  // namespace vulpes

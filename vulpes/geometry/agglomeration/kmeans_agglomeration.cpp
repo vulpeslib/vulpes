@@ -38,9 +38,10 @@ std::vector<MeshType> KMeansAgglomeration<MeshType>::agglomerate(
   //-------------------
   // Method call
   //------------------------
+  Profiler::start("agg::invokeMethod");
   const auto labels_hierarchy =
       this->invokeMethod(mesh, method_type, params, segregated_tag, subset);
-
+  Profiler::stop("agg::invokeMethod");
   std::vector<MeshType> meshes;
   const auto start_label = return_hierarchy ? 0 : labels_hierarchy.size() - 1;
   for (std::size_t i = start_label; i < labels_hierarchy.size(); ++i) {

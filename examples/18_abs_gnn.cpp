@@ -24,36 +24,37 @@ int main(int argc, char* argv[]) {
   //-------------------------------
   // Mesh creation
   //----------------------------
-  auto dist = dist2d::RectangleDistance<double>({-1.0, -1.0}, {1.0, 1.0});
-
-  std::vector<Point<double, 2>> fixed_points = {
-      {-1.0, -1.0}, {1.0, -1.0}, {1.0, 1.0}, {-1.0, 1.0}};
-  Mesh2D<double, int32_t> mesh =
-      polymesher::mesh(dist, n_initial_cells, fixed_points);
-
-  MeshExporter g_exp(mesh);
-  g_exp.save("GNNOriginal.vtu");
+  const int n = std::sqrt(n_initial_cells);
+  Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
+      {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
+  exportMesh(mesh, "GNNOriginal.vtu");
 
   //---------------
   // BisectNRef
   //--------------------------
+  Profiler::start("agg");
+  const int32_t target_lvl = std::floor(std::log2(n_target_agg_cell));
+  std::cout << "target lvl:" << target_lvl << std::endl;
   GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg(model_dir, SAGEType::Base);
-  auto gnn_bisect = gnn_agg.agglomerate(
-      mesh, MethodType::BisectNRef,
-      static_cast<int32_t>(std::floor(std::log2(n_target_agg_cell))));
+  auto gnn_bisect =
+      gnn_agg.agglomerate(mesh, MethodType::BisectNRef, target_lvl, true);
 
-  MeshExporter<Mesh2D<double, int32_t>> exp_b(gnn_bisect);
-  exp_b.save("GNNBisectNRef.vtu");
+  // for (int i = 0; i < gnn_bisect.size(); ++i) {
+  //   exportMesh(gnn_bisect[i], "SageBisectNRef_" + std::to_string(i) + ".vtu");
+  // }
 
   //---------------
   // MultFact
   //--------------------------
-  auto gnn_mult_fact = gnn_agg.agglomerate(
-      mesh, MethodType::MultFactor,
-      std::sqrt(4. / (std::numbers::pi * n_target_agg_cell)));
+  const auto target_h = std::sqrt(4. / n_target_agg_cell);
+  std::cout << "target h:" << target_h << std::endl;
+  auto gnn_mult_fact =
+      gnn_agg.agglomerate(mesh, MethodType::MultFactor, target_h, true);
 
-  MeshExporter<Mesh2D<double, int32_t>> exp_m(gnn_mult_fact);
-  exp_m.save("GNNMultFact.vtu");
-
+  // for (int i = 0; i < gnn_mult_fact.size(); ++i) {
+  //   exportMesh(gnn_mult_fact[i], "SageMultFact_" + std::to_string(i) + ".vtu");
+  // }
+  Profiler::stop("agg");
+  Profiler::print();
   return 0;
 }
