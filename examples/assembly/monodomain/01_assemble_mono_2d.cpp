@@ -143,9 +143,8 @@ void solveAndComputeError(const auto& mesh, std::size_t order) {
   // IAn.compress();
   // SAn.compress();
 
-  // la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  // solver.setOperators(A);
-  // solver.solve(rhs, x);
+  // la::LinearSolver solver(la::LinearSolver::PrecondOnly,
+  // la::LinearSolver::LU); solver.setOperators(A); solver.solve(rhs, x);
 
   // la::Vector residual(dof_handler);
   // A.vmult(x, residual);

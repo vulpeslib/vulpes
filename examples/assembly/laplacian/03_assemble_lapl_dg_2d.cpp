@@ -57,9 +57,8 @@ using namespace vulpes;
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<real_t, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
-    meshes.push_back(
-        geometry::mesh2d::read<real_t, index_t>(
-            base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
@@ -67,9 +66,8 @@ auto getPolyMeshes2D(const std::string& base_path) {
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<real_t, index_t>> meshes;
   for (index_t nel : {48, 384, 1296, 3072}) {
-    meshes.push_back(
-        geometry::mesh3d::readVTU<real_t, index_t>(
-            base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
+    meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
+        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
@@ -83,13 +81,11 @@ auto getCartesianMeshes(index_t n_lvls) {
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     if constexpr (Dim == 2) {
-      meshes.push_back(
-          geometry::mesh2d::rectangle<real_t, index_t>(
-              {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
+      meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
+          {0.0, 0.0}, {1.0, 1.0}, {n, n}, false));
     } else if constexpr (Dim == 3) {
-      meshes.push_back(
-          geometry::mesh3d::rect_cuboid<real_t, index_t>(
-              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
+      meshes.push_back(geometry::mesh3d::rect_cuboid<real_t, index_t>(
+          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
     }
     n *= 2;
   }
@@ -166,15 +162,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(
-        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof,
-        la::RowMajor);
+        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(
-        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof,
-        la::RowMajor);
+        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);

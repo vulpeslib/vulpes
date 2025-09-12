@@ -119,16 +119,15 @@ void solve(
           for (double max_row_sum : {0.9}) {
             for (uint max_iter : {1}) {
               x.zero();
-              solver.setOptionsBoomerAMG(
-                  la::DataBoomerAMG{
-                      .strong_threshold = theta,
-                      .max_row_sum = max_row_sum,
-                      .aggressive_coarsening_num_levels = nagg,
-                      .relaxation_type_up =
-                          la::DataBoomerAMG::RelaxationType(smooth),
-                      .relaxation_type_down =
-                          la::DataBoomerAMG::RelaxationType(smooth),
-                      .max_iter = max_iter});
+              solver.setOptionsBoomerAMG(la::DataBoomerAMG{
+                  .strong_threshold = theta,
+                  .max_row_sum = max_row_sum,
+                  .aggressive_coarsening_num_levels = nagg,
+                  .relaxation_type_up =
+                      la::DataBoomerAMG::RelaxationType(smooth),
+                  .relaxation_type_down =
+                      la::DataBoomerAMG::RelaxationType(smooth),
+                  .max_iter = max_iter});
               const auto t0 = std::chrono::high_resolution_clock::now();
               solver.solve(rhs, x);
               const auto t1 = std::chrono::high_resolution_clock::now();
