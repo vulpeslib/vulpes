@@ -22,6 +22,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -41,6 +42,7 @@ using std::pow;
 using std::sin;
 using std::sqrt;
 // clang-format off
+// NOLINTBEGIN
 double f01(double x, double y, double , double ) { return (-1.0 / 2.0) * (-2 * sqrt(25.0 + 4 * PI*PI) + 10.0) * exp(x * (-2 * sqrt(25.0 + 4 * PI*PI) + 10.0)) - 0.4 * PI*PI * exp(x * (-sqrt(25.0 + 4 * PI*PI) + 5.0)) * cos(2 * y * PI) + 0.1 * pow(-sqrt(25.0 + 4 * PI*PI) + 5.0, 2) * exp(x * (-sqrt(25.0 + 4 * PI*PI) + 5.0)) * cos(2 * y * PI);} 
 double f02(double x, double y, double , double ) { return 0.2 * PI * (-sqrt(25.0 + 4 * PI*PI) + 5.0) * exp(x * (-sqrt(25.0 + 4 * PI*PI) + 5.0)) * sin(2 * y * PI) - 0.05 * pow(-sqrt(25.0 + 4 * PI*PI) + 5.0, 3) * exp(x * (-sqrt(25.0 + 4 * PI*PI) + 5.0)) * sin(2 * y * PI) / PI; }
 double f03(double x, double , double , double ) { return (-1.0 / 2.0) * exp(x * (-2 * sqrt(25.0 + 4 * PI*PI) + 10.0)) - 2.0 * (-6538034.74494422 + 0.0134758939981709 * exp(4 * sqrt(25.0 + 4 * PI*PI))) / (-80.0 * exp(3 * sqrt(25.0 + 4 * PI*PI)) + 16.0 * sqrt(25.0 + 4 * PI*PI) * exp(3 * sqrt(25.0 + 4 * PI*PI))) - 1634508.68623606 * exp(-3.0 * sqrt(25.0 + 4 * PI*PI)) / (-10.0 + 2.0 * sqrt(25.0 + 4 * PI*PI)) + (-0.00673794699908547 * exp(sqrt(25.0 + 4 * PI*PI)) + 3269017.37247211 * exp(-3 * sqrt(25.0 + 4 * PI*PI))) / (-8 * sqrt(25.0 + 4 * PI*PI) + 40.0) + 0.00336897349954273 * exp(1.0 * sqrt(25.0 + 4 * PI*PI)) / (-10.0 + 2.0 * sqrt(25.0 + 4 * PI*PI));}
@@ -114,6 +116,7 @@ static constexpr const char s33[] = "0.5*(-0.25*pow(sin(t), 2)*sin(PI*x)*pow(cos
 static constexpr const char s34[] = "-0.5*(-0.5*pow(sin(t), 2)*sin(PI*y)*pow(cos(PI*x), 3)*cos(PI*z) + 0.5*sin(t)*sin(PI*z)*cos(t)*cos(PI*x)*cos(PI*y)*pow(cos(PI*z), 2) + 1.5*PI*sin(PI*y)*sin(PI*z)*cos(t)*cos(PI*x))*sin(t)*sin(PI*z)*cos(PI*x)*cos(PI*y) + 0.5*(0.5*pow(sin(t), 2)*pow(sin(PI*y), 3)*cos(PI*x)*cos(PI*z) - 0.5*sin(t)*sin(PI*x)*cos(t)*cos(PI*y)*pow(cos(PI*z), 3) - 1.5*PI*sin(PI*x)*sin(PI*y)*cos(t)*cos(PI*z))*sin(t)*sin(PI*x)*cos(PI*y)*cos(PI*z) - 0.5*(-1.5*PI*sin(t)*sin(PI*x)*sin(PI*y)*cos(PI*z) - 0.5*sin(t)*pow(sin(PI*y), 3)*cos(t)*cos(PI*x)*cos(PI*z) + 0.5*sin(PI*x)*pow(cos(t), 2)*cos(PI*y)*pow(cos(PI*z), 3))*sin(PI*x)*cos(t)*cos(PI*y)*cos(PI*z) + 0.5*(1.5*PI*sin(t)*sin(PI*y)*sin(PI*z)*cos(PI*x) + 0.5*sin(t)*sin(PI*y)*cos(t)*pow(cos(PI*x), 3)*cos(PI*z) - 0.5*sin(PI*z)*pow(cos(t), 2)*cos(PI*x)*cos(PI*y)*pow(cos(PI*z), 2))*sin(PI*z)*cos(t)*cos(PI*x)*cos(PI*y)";
 static constexpr const char s35[] = "-0.5*(-0.25*pow(sin(t), 2)*sin(PI*x)*pow(cos(PI*x), 2)*cos(PI*y)*cos(PI*z) + 0.25*pow(sin(t), 2)*pow(sin(PI*y), 2)*sin(PI*z)*cos(PI*x)*cos(PI*y))*sin(t)*sin(PI*x)*cos(PI*y)*cos(PI*z) + 0.5*(0.25*sin(t)*sin(PI*x)*cos(t)*pow(cos(PI*x), 2)*cos(PI*y)*cos(PI*z) - 0.25*sin(t)*pow(sin(PI*y), 2)*sin(PI*z)*cos(t)*cos(PI*x)*cos(PI*y))*sin(PI*x)*cos(t)*cos(PI*y)*cos(PI*z) - (-0.5*pow(sin(t), 2)*sin(PI*y)*pow(cos(PI*x), 3)*cos(PI*z) + 0.5*sin(t)*sin(PI*z)*cos(t)*cos(PI*x)*cos(PI*y)*pow(cos(PI*z), 2) + 1.5*PI*sin(PI*y)*sin(PI*z)*cos(t)*cos(PI*x))*sin(t)*sin(PI*y)*cos(PI*x)*cos(PI*z) + (1.5*PI*sin(t)*sin(PI*y)*sin(PI*z)*cos(PI*x) + 0.5*sin(t)*sin(PI*y)*cos(t)*pow(cos(PI*x), 3)*cos(PI*z) - 0.5*sin(PI*z)*pow(cos(t), 2)*cos(PI*x)*cos(PI*y)*pow(cos(PI*z), 2))*sin(PI*y)*cos(t)*cos(PI*x)*cos(PI*z)";
 static constexpr const char *ss[] = {s01, s02, s03, s04, s05, s06, s07, s08, s09, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, s28, s29, s30, s31, s32, s33, s34, s35};
+// NOLINTEND
 // clang-format on
 }  // namespace internal
 

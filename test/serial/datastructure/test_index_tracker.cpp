@@ -24,6 +24,9 @@
 
 #include "vulpes/datastructure/index_tracker.hpp"
 
+#include <algorithm>
+#include <vector>
+
 namespace vulpes {
 namespace datastructure {
 
@@ -147,7 +150,7 @@ TEST(ConstructorTest, HandlesVectorWithAllSameValues) {
 }
 
 TEST(ConstructorTest, HandlesDifferentIntegralTypeConstructor) {
-  std::vector<short> initial_data = {0, 1, 0};
+  std::vector<uint8_t> initial_data = {0, 1, 0};
   IndexTracker<size_t> tracker(initial_data);
 
   EXPECT_EQ(tracker.size(), 3);

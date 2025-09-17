@@ -145,7 +145,9 @@ class IndexTracker {
   /** @brief Returns the number of tracked elements. */
   IndexType size() const { return m_N; }
 
-  const std::vector<IndexType>& getValues() const { return m_data; };
+  const std::vector<IndexType>& getValues() const {
+    return m_data;  //
+  };
 
  private:
   friend class Reference;
@@ -166,7 +168,7 @@ template <typename IndexType>
 class IndexTracker {
  public:
   template <typename U>
-  IndexTracker(const std::vector<U>& data) {
+  explicit IndexTracker(const std::vector<U>& data) {
     if constexpr (std::is_same_v<U, IndexType>) {
       m_data = data;
     } else {

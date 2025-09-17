@@ -166,7 +166,6 @@ int main(int argc, char* argv[]) {
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
-  const Eigen::Index ndof = fe_space.getBasis().size();
   std::cout << "Start assembly" << std::endl;
   for (index_t cell_id = 0; cell_id < mesh.nLocEntity(dim); ++cell_id) {
     Profiler::startInterval("integration");

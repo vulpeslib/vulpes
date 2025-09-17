@@ -26,6 +26,7 @@
 #include <iostream>
 #include <map>
 #include <vector>
+#include <set>
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/dofs/numbering.hpp"

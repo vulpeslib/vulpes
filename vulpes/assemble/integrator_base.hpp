@@ -25,6 +25,8 @@
 
 #include <algorithm>
 #include <tuple>
+#include <iostream>
+#include <unordered_map>
 
 #include <unsupported/Eigen/CXX11/Tensor>
 

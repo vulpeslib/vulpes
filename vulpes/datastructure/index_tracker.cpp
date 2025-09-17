@@ -22,6 +22,9 @@
 
 #include "vulpes/datastructure/index_tracker.hpp"
 
+#include <algorithm>
+#include <vector>
+
 namespace vulpes {
 namespace datastructure {
 
