@@ -24,6 +24,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -79,11 +80,11 @@ Eigen::MatrixXd readEigenDense(const std::string& filename) {
 
   // 1) Scan header
   while (std::getline(in, line)) {
-    if (line.rfind("%Mat Object", 0) == 0) {
+    if (line.find("%Mat Object") != std::string::npos) {
       is_matrix = true;
     }
-    if (line.rfind("% Size =", 0) == 0) {
-      std::istringstream iss(line.substr(9));
+    if (const auto idx = line.find("% Size = "); idx != std::string::npos) {
+      std::istringstream iss(line.substr(idx + 8));
       iss >> rows >> cols;
     }
     if (line.find('[') != std::string::npos) {
@@ -96,7 +97,7 @@ Eigen::MatrixXd readEigenDense(const std::string& filename) {
     if (line.find(']') != std::string::npos) {
       break;
     }
-    if (line.empty() || line[0] == '%') {
+    if (line.empty() || (line.find('%') != std::string::npos)) {
       continue;
     }
     std::istringstream iss(line);
@@ -114,6 +115,7 @@ Eigen::MatrixXd readEigenDense(const std::string& filename) {
 
   // 3) Build output
   if (is_matrix) {
+    std::cout << "Build output" << rows << " " << cols << std::endl;
     Eigen::MatrixXd M = Eigen::MatrixXd::Zero(rows, cols);
     for (auto& [i, j, v] : coords) {
       M(i, j) += v;
@@ -262,18 +264,29 @@ void assemble() {
 }  // namespace internal
 
 TEST(MpiAssembleTest, LaplacianDG3D_SameAsSerial) {
-  internal::assemble<false>();
+  // generate reference data with one mpi proc by decommenting
+  // internal::assemble<false>();
+  std::cout << "Parallel" << std::endl;
   internal::assemble<true>();
 
   if (mpi::root()) {
     const auto base_str = std::string(internal::filename_base);
+    std::filesystem::path parent_path =
+        std::filesystem::path(__FILE__).parent_path();
+    const std::string data_folder = parent_path.string() + "/../data/";
+    std::cout << "path" << data_folder << std::endl;
 
     const auto sys_par = internal::readEigenDense(base_str + "_par_sys.m");
-    const auto sys_ser = internal::readEigenDense(base_str + "_ser_sys.m");
+    std::cout << "done reading parallel" << std::endl;
+    const auto sys_ser =
+        internal::readEigenDense(data_folder + base_str + "_ser_sys.m");
+    std::cout << "done reading serial" << std::endl;
+
     EXPECT_LT((sys_par - sys_ser).cwiseAbs().maxCoeff(), 1e-11);
 
     const auto rhs_par = internal::readEigenDense(base_str + "_par_rhs.m");
-    const auto rhs_ser = internal::readEigenDense(base_str + "_ser_rhs.m");
+    const auto rhs_ser =
+        internal::readEigenDense(data_folder + base_str + "_ser_rhs.m");
     const Eigen::VectorXd rhs_ser_slice = rhs_ser.topRows(rhs_par.size());
     EXPECT_LT((rhs_par - rhs_ser_slice).cwiseAbs().maxCoeff(), 1e-11);
   }
