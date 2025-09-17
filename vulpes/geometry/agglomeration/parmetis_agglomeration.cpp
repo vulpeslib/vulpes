@@ -22,6 +22,10 @@
 
 #include "vulpes/geometry/agglomeration/parmetis_agglomeration.hpp"
 
+#include <iostream>
+#include <string>
+#include <vector>
+
 #include "vulpes/utils/vvutils.hpp"
 
 namespace vulpes {

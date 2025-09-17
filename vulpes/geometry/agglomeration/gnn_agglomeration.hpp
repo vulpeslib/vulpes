@@ -20,8 +20,8 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_GNN_AGGLOMERATION_HPP_
-#define VULPES_GEOMETRY_GNN_AGGLOMERATION_HPP_
+#ifndef VULPES_GEOMETRY_AGGLOMERATION_GNN_AGGLOMERATION_HPP_
+#define VULPES_GEOMETRY_AGGLOMERATION_GNN_AGGLOMERATION_HPP_
 
 #include <torch/script.h>
 #include <torch/torch.h>
@@ -231,4 +231,4 @@ extern template class GNNAgglomeration<Mesh2D<double, int32_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
-#endif  // VULPES_GEOMETRY_GNN_AGGLOMERATION_HPP_
+#endif  // VULPES_GEOMETRY_AGGLOMERATION_GNN_AGGLOMERATION_HPP_

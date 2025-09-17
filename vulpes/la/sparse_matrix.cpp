@@ -23,6 +23,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace vulpes {

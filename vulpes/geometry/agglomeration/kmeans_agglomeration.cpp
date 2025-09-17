@@ -20,7 +20,11 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "kmeans_agglomeration.hpp"
+#include "vulpes/geometry/agglomeration/kmeans_agglomeration.hpp"
+
+#include <iostream>
+#include <string>
+#include <vector>
 
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/utils/eigen.hpp"

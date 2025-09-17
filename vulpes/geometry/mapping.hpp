@@ -107,7 +107,8 @@ class CartesianMapping
       Eigen::Matrix<FloatType, Dim, -1>& pts_out) const {
     for (Eigen::Index i = 0; i < pts_in.cols(); ++i) {
       for (std::size_t d = 0; d < Dim; ++d) {
-        pts_out(d, i) = m_jacobian_diag[d] * pts_in(d, i) + m_translations[d];
+        pts_out.coeffRef(d, i) =
+            m_jacobian_diag[d] * pts_in(d, i) + m_translations[d];
       }
     }
   }
@@ -116,7 +117,7 @@ class CartesianMapping
       Eigen::Matrix<FloatType, Dim, -1>& pts_out) const {
     for (Eigen::Index i = 0; i < pts_in.cols(); ++i) {
       for (std::size_t d = 0; d < Dim; ++d) {
-        pts_out(d, i) =
+        pts_out.coeffRef(d, i) =
             m_jacobian_inv_diag[d] * pts_in(d, i) + m_translations_inv[d];
       }
     }

@@ -24,8 +24,8 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
 #include <algorithm>
-#include <tuple>
 #include <iostream>
+#include <tuple>
 #include <unordered_map>
 
 #include <unsupported/Eigen/CXX11/Tensor>

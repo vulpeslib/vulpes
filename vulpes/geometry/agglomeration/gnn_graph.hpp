@@ -20,8 +20,8 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_GNN_GRAPH_HPP_
-#define VULPES_GEOMETRY_GNN_GRAPH_HPP_
+#ifndef VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_
+#define VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_
 
 #include <torch/torch.h>
 
@@ -112,8 +112,8 @@ class GNNGraph {
 
   IndMap m_dual_map;               ///< Dual-graph adjacency (CRS).
   torch::Tensor m_feature_tensor;  ///< Node features [N, F].
-  index_t m_n_nodes;               ///< Number of nodes.
-  index_t m_n_features;            ///< Number of features per node.
+  index_t m_n_nodes = -1;          ///< Number of nodes.
+  index_t m_n_features = -1;       ///< Number of features per node.
   torch::Tensor m_edge_index;      ///< Edge list [2, nnz] (COO, int64).
 
   std::vector<IndVec> m_connected_components;
@@ -122,4 +122,4 @@ class GNNGraph {
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_GNN_GRAPH_HPP_
+#endif  // VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_

@@ -28,8 +28,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
-#include <vector>
 #include <utility>
+#include <vector>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"

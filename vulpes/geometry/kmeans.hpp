@@ -60,7 +60,8 @@ class KMeansBase {
   using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
   using DataType = Eigen::Map<const CentersType>;
 
-  KMeansBase(size_t k, size_t max_iter = 1e6, T tol = 1e-6, size_t seed = 0)
+  explicit KMeansBase(
+      size_t k, size_t max_iter = 1e6, T tol = 1e-6, size_t seed = 0)
       : m_fitted(false),
         m_n_clusters(k),
         m_max_iter(max_iter),
@@ -81,10 +82,15 @@ class KMeansBase {
 
   virtual void fit() = 0;
 
-  int getIterNum() const { return m_n_iter; };
-  T getInertia() const { return m_inertias; };
-  const LabelType& getLabels() const { return m_labels; };
-  const CentersType& getCentroids() const { return m_centroids; };
+  auto getIterNum() const {
+    return m_n_iter;  //
+  };
+  const LabelType& getLabels() const {
+    return m_labels;  //
+  };
+  const CentersType& getCentroids() const {
+    return m_centroids;  //
+  };
 
  protected:
   bool m_fitted;
@@ -94,7 +100,6 @@ class KMeansBase {
   size_t m_seed;
   size_t m_n_samples;
   size_t m_n_iter;
-  T m_inertias;
   CentersType m_centroids;
   LabelType m_labels;
 };
@@ -183,7 +188,7 @@ class ParallelKMeansElkan : public KMeansBase<T, Dim> {
       int32_t seed = 0);
 
   void fit() override;
-  LabelType getGlobalLabels() { return m_global_labels; }
+  const LabelType& getGlobalLabels() { return m_global_labels; }
 
  private:
   void computeHalfCCDistances(const auto& ctrs);

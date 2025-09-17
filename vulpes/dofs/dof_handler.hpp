@@ -1246,7 +1246,6 @@ auto DofHandler<MeshType>::gatherSparsityPatternRank0() const {
   // for each proc; for each row; if empty -> add; else -> check eq;
   datastructure::CrsMapUncompressed<index_t, 128> global_sp_pattern;
   if (mpi::root()) {
-    std::vector<index_t> tmp;
     for (int p = 0; p < mpi::size(); ++p) {
       for (index_t loc_dof_id = 0; loc_dof_id < sp_patterns[p].size();
            ++loc_dof_id) {

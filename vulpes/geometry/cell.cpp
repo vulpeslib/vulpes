@@ -22,6 +22,13 @@
 
 #include "vulpes/geometry/cell.hpp"
 
+#include <algorithm>
+#include <limits>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
 namespace vulpes {
 namespace geometry {
 

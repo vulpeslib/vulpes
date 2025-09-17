@@ -22,10 +22,15 @@
 
 #include "vulpes/utils/profiler.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <iomanip>
+#include <iostream>
 #include <string>
 #include <unordered_map>
+#include <utility>
+#include <vector>
 
 std::unordered_map<std::string, std::pair<std::size_t, std::size_t>>
     Profiler::time_map = {};

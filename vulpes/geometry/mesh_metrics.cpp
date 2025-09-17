@@ -22,6 +22,8 @@
 
 #include "vulpes/geometry/mesh_metrics.hpp"
 
+#include <utility>
+
 namespace vulpes {
 namespace geometry {
 
@@ -36,9 +38,8 @@ MeshMetrics<MeshType>::MeshMetrics(
   CellInitOptionsType cell_init_opt = 0ULL;
 
   if (options & MetricsInitOptions::CircleRatio) {
-    cell_init_opt =
-        cell_init_opt | (CellInitOptions::CellInitDiameter |
-                         CellInitOptions::CellInitInscribedDiameter);
+    cell_init_opt |= CellInitOptions::CellInitDiameter |
+                     CellInitOptions::CellInitInscribedDiameter;
   }
   if (options & MetricsInitOptions::AreaPerimeterRatio) {
     cell_init_opt = cell_init_opt | CellInitOptions::CellInitMeasure;

@@ -23,10 +23,10 @@
 #include <gtest/gtest.h>
 
 #include <cstddef>
-#include <string>
-#include <memory>
-#include <vector>
 #include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
 
 #include <Eigen/Dense>
 

@@ -30,6 +30,7 @@
 #include <iostream>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -144,7 +145,7 @@ class Profiler {
   static void print() {}
   static void clear() {}
   static nlohmann::json dumpJson() { return {}; }
-  static size_t getDuration(const std::string& label) {};
+  static size_t getDuration(const std::string& label) { return -1; };
 
 #endif
 

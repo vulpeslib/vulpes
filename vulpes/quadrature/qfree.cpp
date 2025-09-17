@@ -24,6 +24,7 @@
 
 #include <cassert>
 #include <utility>
+#include <vector>
 
 namespace vulpes {
 namespace qfree {

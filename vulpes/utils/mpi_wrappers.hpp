@@ -420,16 +420,8 @@ void gatherv(
     MPI_Comm communicator = MPI_COMM_WORLD) {
   Profiler::startInterval("MPI-gatherv");
   MPI_Gatherv(
-      send_data,        // Pointer to local send buffer
-      send_count,       // Number of elements sent from this rank
-      getMpiType<T>(),  // Datatype of send buffer elements
-      recv_data,        // Pointer to receive buffer (valid only on root)
-      recv_count,       // Array: number of elements each rank sends
-      displs,           // Array: displacements at which to place each segment
-      getMpiType<T>(),  // Datatype of receive buffer elements
-      root,             // Root process rank
-      communicator      // Communicator
-  );
+      send_data, send_count, getMpiType<T>(), recv_data, recv_count, displs,
+      getMpiType<T>(), root, communicator);
   Profiler::stopInterval("MPI-gatherv");
 }
 

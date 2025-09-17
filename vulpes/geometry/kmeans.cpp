@@ -20,7 +20,18 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "kmeans.hpp"
+#include "vulpes/geometry/kmeans.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <iostream>
+#include <limits>
+#include <queue>
+#include <random>
+#include <set>
+#include <utility>
+#include <vector>
 
 #include "vulpes/utils/vvutils.hpp"
 
@@ -387,9 +398,9 @@ void ParallelKMeansElkan<T, Dim>::iterate() {
   for (size_t loc_i = 0; loc_i < m_n_local_samples; loc_i++) {
     auto& upper_bound = m_upper_bounds[loc_i];
     auto& label = this->m_labels[loc_i];
-    bool is_bound_tight = false;
 
     if (upper_bound > m_dist_closest_ctr_to_ctr_dist[label]) {
+      bool is_bound_tight = false;
       for (size_t j = 0; j < this->m_n_clusters; j++) {
         if (j != label && upper_bound > m_lower_bounds(loc_i, j) &&
             upper_bound > m_half_cc_distances(label, j)) {

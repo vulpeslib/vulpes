@@ -28,8 +28,8 @@
 #include <numbers>
 #include <vector>
 
-#include "cell.hpp"
-#include "mesh.hpp"
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -102,8 +102,7 @@ class MeshMetrics {
    * @param options A parameter that specifies the metrics we want initialized
    * on costruction. If not specified it has value AllMetrics
    */
-
-  MeshMetrics(
+  explicit MeshMetrics(
       const MeshType& mesh,
       MetricsInitOptionsType options = MetricsInitOptions::AllMetrics);
   /**

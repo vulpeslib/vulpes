@@ -24,6 +24,7 @@
 #define VULPES_TIMEINTEGRATION_BUTCHER_TABLES_HPP_
 
 #include <array>
+#include <iostream>
 #include <numeric>
 
 namespace vulpes {

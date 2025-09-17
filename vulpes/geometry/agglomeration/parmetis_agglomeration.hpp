@@ -26,6 +26,7 @@
 #include <parmetis.h>
 
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"

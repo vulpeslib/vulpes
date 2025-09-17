@@ -27,6 +27,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -957,7 +958,8 @@ Mesh2D<FloatType, IndexType> mergeMeshes(
   // find duplicate vertices
   // search the nearest point using a kdtree
   datastructure::KDTree<2> tree(
-      mesh_large->getVertexes()[0].data(), mesh_large->getVertexes().size() * 2);
+      mesh_large->getVertexes()[0].data(),
+      mesh_large->getVertexes().size() * 2);
   tree.build(16, true, true);
   std::size_t collisions = 0;
   for (std::size_t i = 0; i < old_to_new.size(); ++i) {

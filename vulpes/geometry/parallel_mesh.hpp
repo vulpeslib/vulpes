@@ -65,7 +65,7 @@ class ParallelMesh : public Mesh {
 
   using MeshGenerator = std::function<Mesh()>;
   ParallelMesh() = default;
-  ParallelMesh(const MeshGenerator& generator) : Mesh() {
+  explicit ParallelMesh(const MeshGenerator& generator) : Mesh() {
     std::unique_ptr<Mesh> mesh_ptr;
     if (mpi::root()) {
       mesh_ptr = std::make_unique<Mesh>(generator());
@@ -200,8 +200,7 @@ class ParallelMesh : public Mesh {
       } else {
         std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                   << self_dim << std::endl;
-
-        // static_assert(self_dim * 0);
+        std::exit(-1);
       }
     } else if (self_dim == 3) {
       if constexpr (req_dim == 1) {
@@ -211,13 +210,12 @@ class ParallelMesh : public Mesh {
       } else {
         std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                   << self_dim << std::endl;
-        // static_assert(self_dim * 0);
+        std::exit(-1);
       }
     } else {
       std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                 << self_dim << std::endl;
-
-      // static_assert(self_dim * 0);
+      std::exit(-1);
     }
   }
 

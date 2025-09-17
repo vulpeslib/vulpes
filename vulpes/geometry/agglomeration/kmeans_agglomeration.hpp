@@ -24,12 +24,13 @@
 #define VULPES_GEOMETRY_AGGLOMERATION_KMEANS_AGGLOMERATION_HPP_
 
 #include <iostream>
+#include <string>
 #include <variant>
 #include <vector>
 
 #include <Eigen/Dense>
 
-#include "abs_agg_model.hpp"
+#include "vulpes/geometry/agglomeration/abs_agg_model.hpp"
 #include "vulpes/geometry/kmeans.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
@@ -82,7 +83,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @param tol      Convergence tolerance on centroid updates.
    * @param seed     RNG seed for centroid initialization.
    */
-  KMeansAgglomeration(
+  explicit KMeansAgglomeration(
       KMeansAlgType alg_t = KMeansAlgType::Base,
       size_t max_iter = 1e6,
       ClassFloatType tol = 1e-6,

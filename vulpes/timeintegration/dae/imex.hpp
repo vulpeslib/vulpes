@@ -23,6 +23,9 @@
 #ifndef VULPES_TIMEINTEGRATION_DAE_IMEX_HPP_
 #define VULPES_TIMEINTEGRATION_DAE_IMEX_HPP_
 
+#include <limits>
+#include <vector>
+
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -116,16 +119,16 @@ class TimeIntegratorDIRKIMEX {
           m_stage_sol.add(m_step_size * A_ex[i][j], m_internal_stages_ex[j]);
         }
       }
-      if constexpr (ButcherTableType::has_implicit_part) {
-        for (std::size_t j = 0; j < i; ++j) {
-          m_stage_sol.add(m_step_size * A_im[i][j], m_internal_stages_im[j]);
-        }
-      }
 
       // compute U* (in stage_sol; stage_sol now holds U_i)
       // (M + h a_ii L) U* = h a_ii F + M U_i [implicit]
       // M U* = M U_i [explicit] -> nothing to do
       if constexpr (ButcherTableType::has_implicit_part) {
+        // U_i = U_{n-1} + \sum a_{ij} h K_j + \sum \hat{a}_{ij} h \hat{K}_j
+        for (std::size_t j = 0; j < i; ++j) {
+          m_stage_sol.add(m_step_size * A_im[i][j], m_internal_stages_im[j]);
+        }
+
         if (A_im[i][i] != 0.0) {
           // tmp = M U_i
           m_mass_matrix.vmult(m_stage_sol, m_tmp);
@@ -205,9 +208,15 @@ class TimeIntegratorDIRKIMEX {
     m_time = m_initial_time + m_step_size * m_step;
   }
   auto& getSolver() { return m_solver; }
-  const auto& getSolver() const { return m_solver; }
-  const la::Vector& getSolution() const { return m_solution; };
-  real_t getTime() const { return m_time; };
+  const auto& getSolver() const {
+    return m_solver;  //
+  }
+  const la::Vector& getSolution() const {
+    return m_solution;  //
+  };
+  real_t getTime() const {
+    return m_time;  //
+  };
 
  protected:
   void initialize() {

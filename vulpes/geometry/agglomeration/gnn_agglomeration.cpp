@@ -20,7 +20,11 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "gnn_agglomeration.hpp"
+#include "vulpes/geometry/agglomeration/gnn_agglomeration.hpp"
+
+#include <iostream>
+#include <string>
+#include <vector>
 
 #include "vulpes/utils/eigen.hpp"
 

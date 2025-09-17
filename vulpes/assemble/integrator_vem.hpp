@@ -78,14 +78,14 @@ class WeakFormIntegratorVem {
       const MeshType& mesh,
       CellManager<MeshType, FeType>& cell_manager,
       const FeExpressionTuple& fe_expression,
-      const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{})
+      const FeExpressionFaceTuple& fe_expression_face = FeExpressionFaceTuple{},
+      Backend backend = IntegratorSimplexifyBackend)
       : m_cell_manager(cell_manager),
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face) {
     const auto& fe_space = std::get<0>(fe_expression)->feSpace();
     const auto extra_expr = fe_space.getExtraExpression();
     // TODO: lift this variable to be choosen by user
-    Backend backend = IntegratorSimplexifyBackend;
     if (backend == IntegratorSimplexifyBackend) {
       using WeakFormMonomialIntegratorConcrete = WeakFormIntegratorSimplexify<
           MeshType, FeExpressionTupleExtended, FeExpressionFaceTuple>;

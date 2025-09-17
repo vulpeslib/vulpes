@@ -25,6 +25,9 @@
 
 #include <mathpresso/mathpresso.h>
 
+#include <string>
+#include <utility>
+
 namespace vulpes {
 namespace vutils {
 
@@ -32,7 +35,7 @@ template <size_t N>
 class ExpressionParser {
  public:
   template <typename... Args>
-  ExpressionParser(const char* expression, Args&&... args) {
+  explicit ExpressionParser(const char* expression, Args&&... args) {
     static_assert(
         sizeof...(Args) == N, "Incorrect number of variable names provided");
     m_context.addBuiltIns();

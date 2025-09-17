@@ -229,8 +229,8 @@ class FeExpressionOuter
       assert(pv.rows() == Dim);
       using PolyType = typename TypeV::Scalar;
       Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pv.cols());
-      for (Eigen::Index j = 0; j < pv.cols(); ++j) {
-        result.col(j) = pv.col(j).transpose().replicate(Dim, 1).reshaped();
+      for (Eigen::Index k = 0; k < pv.cols(); ++k) {
+        result.col(k) = pv.col(k).transpose().replicate(Dim, 1).reshaped();
       }
       return result;
     } else if constexpr (std::is_same_v<void, TypeV>) {
@@ -238,8 +238,8 @@ class FeExpressionOuter
       assert(pu.rows() == Dim);
       using PolyType = typename TypeU::Scalar;
       Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pu.cols());
-      for (Eigen::Index j = 0; j < pu.cols(); ++j) {
-        result.col(j) = pu.col(j).replicate(1, Dim).reshaped();
+      for (Eigen::Index k = 0; k < pu.cols(); ++k) {
+        result.col(k) = pu.col(k).replicate(1, Dim).reshaped();
       }
       return result;
     } else {
@@ -252,9 +252,9 @@ class FeExpressionOuter
       using PolyLiftType = decltype(pu)::Scalar;
       Eigen::Matrix<PolyLiftType, Dim2, -1> result(Dim2, pu.cols() * pv.cols());
       Eigen::Index idx = 0;
-      for (Eigen::Index i = 0; i < pu.cols(); ++i) {
-        for (Eigen::Index j = 0; j < pv.cols(); ++j) {
-          result.col(idx++) = (pu.col(i) * pv.col(j).transpose()).reshaped();
+      for (Eigen::Index ki = 0; ki < pu.cols(); ++ki) {
+        for (Eigen::Index kj = 0; kj < pv.cols(); ++kj) {
+          result.col(idx++) = (pu.col(ki) * pv.col(kj).transpose()).reshaped();
         }
       }
       return result;

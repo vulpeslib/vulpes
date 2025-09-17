@@ -43,7 +43,7 @@ namespace internal {
 template <typename MeshType>
 typename AbstractAgglomerationModel<MeshType>::float_t
 maxVtxToVtxSquaredDistance(
-    std::vector<typename MeshType::SelfPoint> vertexes,
+    const std::vector<typename MeshType::SelfPoint>& vertexes,
     const typename AbstractAgglomerationModel<MeshType>::IndVec& subset,
     float_t early_stop = std::numeric_limits<float_t>::infinity()) {
   using float_t = AbstractAgglomerationModel<MeshType>::float_t;

@@ -22,10 +22,10 @@
 
 #include <gtest/gtest.h>
 
-#include "vulpes/datastructure/index_tracker.hpp"
-
 #include <algorithm>
 #include <vector>
+
+#include "vulpes/datastructure/index_tracker.hpp"
 
 namespace vulpes {
 namespace datastructure {

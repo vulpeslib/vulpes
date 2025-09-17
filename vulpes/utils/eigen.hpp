@@ -251,7 +251,7 @@ struct evaluator<EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>>
     Flags = Eigen::ColMajor
   };
 
-  evaluator(const XprType& xpr) : m_value(xpr.value()) {}
+  explicit evaluator(const XprType& xpr) : m_value(xpr.value()) {}
 
   EIGEN_STRONG_INLINE Scalar_ coeff(Index row, Index col = 0) const {
     EIGEN_UNUSED_VARIABLE(col);

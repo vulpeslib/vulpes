@@ -26,9 +26,11 @@
 #include <petscsys.h>
 #include <petscvec.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -49,7 +51,7 @@ class Vector {
     init(dof_handler, block_size);
   }
 
-  Vector(const std::pair<PetscInt, PetscInt>& sizes) {
+  explicit Vector(const std::pair<PetscInt, PetscInt>& sizes) {
     createVector();                             // Create the PETSc vector
     setVectorSizes(sizes.first, sizes.second);  // Set local and global sizes
     setupVector();                              // Finalize setup
