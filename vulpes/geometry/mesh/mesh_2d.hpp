@@ -81,6 +81,7 @@ class Mesh2D : public MeshBase<
       MeshBase<FloatType, IndexType, 2, 2, Mesh2D<FloatType, IndexType>>;
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
+  static inline constexpr IndexType UNDEF = static_cast<IndexType>(-1);
 
   Mesh2D() = default;
 
@@ -156,6 +157,8 @@ class Mesh2D : public MeshBase<
     return agg_mesh;
   }
 
+  Mesh2D subMesh(const std::vector<IndexType>& cell_ids);
+
  protected:
   void buildMesh() {
     buildFacetToCellAndCellToFacetAndFacetToVertex();
@@ -174,11 +177,65 @@ extern template class Mesh2D<double, uint64_t>;
 
 namespace mesh2d {
 
+namespace internal {
+template <typename FloatType, typename IndexType>
+std::array<std::vector<FloatType>, 2> buildCartesianBbox(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch) {
+  constexpr auto MAX = std::numeric_limits<FloatType>::max();
+  Point<FloatType, 2> min_corner = Point<FloatType, 2>::Ones() * MAX;
+  Point<FloatType, 2> max_corner = -Point<FloatType, 2>::Ones() * MAX;
+  for (const auto& point : mesh.getVertexes()) {
+    min_corner = min_corner.cwiseMin(point);
+    max_corner = max_corner.cwiseMax(point);
+  }
+  // avoid exact match of cartesian grid with mesh by adding little extra space
+  const Point<FloatType, 2> bbox_size = max_corner - min_corner;
+  constexpr auto DELTA = 1e-2;
+  min_corner -= bbox_size * DELTA;
+  max_corner(0) += bbox_size(0) * DELTA;
+  using Vectord = Eigen::Vector<FloatType, -1>;
+  const Vectord x_grid =
+      Vectord::LinSpaced(n_cells_x + 1, min_corner(0), max_corner(0));
+  std::array<FloatType, 2> h = {(max_corner(0) - min_corner(0)) / n_cells_x, 0};
+  h[1] = h[0] * stretch;
+  std::array<std::vector<FloatType>, 2> grids = {
+      std::vector<FloatType>{min_corner[0]},
+      std::vector<FloatType>{min_corner[1]}};
+  for (std::size_t d = 0; d < 2; ++d) {
+    std::size_t i = 1;
+    do {
+      grids[d].push_back(grids[d][0] + i * h[d]);
+      i++;
+    } while (grids[d].back() < max_corner(d));
+  }
+  return grids;
+}
+}  // namespace internal
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> intersectCartesianGrid(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    FloatType agglomeration_threshold = 0.25);
+
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> intersectCartesianGrid(
     const Mesh2D<FloatType, IndexType>& mesh,
     IndexType n_cells_x,
-    FloatType stretch = 1);
+    FloatType stretch = 1,
+    FloatType agglomeration_threshold = 0.25) {
+  const auto grids = internal::buildCartesianBbox(mesh, n_cells_x, stretch);
+  return intersectCartesianGrid(mesh, grids, agglomeration_threshold);
+};
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> mergeMeshes(
+    const Mesh2D<FloatType, IndexType>& mesh_a,
+    const Mesh2D<FloatType, IndexType>& mesh_b,
+    FloatType atol = 0.0,
+    FloatType rtol = 1e-4);
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
@@ -194,7 +251,15 @@ Mesh2D<FloatType, IndexType> rectangle(
     bool tria_elements = false);
 
 extern template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
-    const Mesh2D<double, int32_t>&, int32_t, double);
+    const Mesh2D<double, int32_t>&,
+    const std::array<std::vector<double>, 2>&,
+    double);
+
+extern template Mesh2D<double, int32_t> mergeMeshes<double, int32_t>(
+    const Mesh2D<double, int32_t>&,
+    const Mesh2D<double, int32_t>&,
+    double,
+    double);
 
 extern template Mesh2D<double, int32_t> read<double, int32_t>(
     const std::string&, bool, bool);

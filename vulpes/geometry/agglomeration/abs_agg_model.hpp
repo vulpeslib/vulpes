@@ -20,13 +20,15 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_ABS_AGG_MODEL_HPP_
-#define VULPES_GEOMETRY_ABS_AGG_MODEL_HPP_
+#ifndef VULPES_GEOMETRY_AGGLOMERATION_ABS_AGG_MODEL_HPP_
+#define VULPES_GEOMETRY_AGGLOMERATION_ABS_AGG_MODEL_HPP_
 
 #include <algorithm>
+#include <iostream>
 #include <memory>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include "vulpes/datastructure/crs_map.hpp"
@@ -37,119 +39,6 @@ namespace vulpes {
 namespace geometry {
 
 enum MethodType { BisectNRef, MultFactor, DirectKWay, SegregateBisection };
-
-template <typename MeshType>
-class AbstractAgglomerationModel;
-
-namespace internal {
-
-/**
- * @brief Re-types a CRS map to use a different integral type for indices and
- * values.
- *
- * This function converts a `CrsMap` from a source integral type `Src` to a
- * destination integral type `Dst`. If `Dst` and `Src` are the same, the input
- * map is returned unchanged. Otherwise, it constructs a new `CrsMap` by
- * performing an element-wise cast on both the data and index arrays.
- *
- * @tparam Dst The destination integral type for the new map's indices and
- * values.
- * @tparam Src The source integral type for the input map's indices and values.
- * @param map  The input `CrsMap` with data and indices of type `Src`.
- * @return The original `map` if `Dst` is the same as `Src`, otherwise a new
- * `CrsMap<Dst, Dst>` with casted elements.
- *
- * @warning This operation may result in narrowing if values or indices in the
- * source map do not fit within the range of the `Dst` type.
- * @note Complexity is Linear in the number of elements: $O(|map.data()| +
- * |map.indices()|)$.
- */
-template <typename Dst, typename Src>
-inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
-  if constexpr (std::is_same_v<Dst, Src>) {
-    return map;
-  } else {
-    using Vec = std::vector<Dst>;
-    return datastructure::CrsMap<Dst, Dst>(
-        Vec{map.data().begin(), map.data().end()},
-        Vec{map.indices().begin(), map.indices().end()});
-  }
-}
-
-/**
- * @brief Checks for and warns about empty classes in a label vector.
- *
- * This function inspects a vector of labels and determines the number of
- * classes as `max(labels) + 1`. It then checks if every class ID in the range
- * `[0, max(labels)]` is present at least once. A warning message is printed to
- * `std::cerr` for each class that has no members.
- *
- * @tparam VecType A random-access container type that supports `size()` and
- * `operator[]`, such as `std::vector`.
- * @param labels   A container of partition labels. Values are expected to be
- * non-negative.
- *
- * @note complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
- * maximum label value.
- * @note This function has no side effects other than potentially printing
- * diagnostic messages to standard error.
- */
-template <typename VecType>
-void checkEmptySets(const VecType& labels) {
-  std::vector<bool> class_found;
-  for (size_t i = 0; i < labels.size(); i++) {
-    if (class_found.size() <= labels[i]) {
-      class_found.resize(labels[i] + 1, false);
-    }
-    class_found[labels[i]] = true;
-  }
-  for (size_t i = 0; i < class_found.size(); i++) {
-    if (!class_found[i]) {
-      std::cerr << "WARNING: The class " << i << " of " << class_found.size()
-                << " is empty!" << std::endl;
-    }
-  }
-}
-
-/**
- * @brief Extracts the dual subgraph corresponding to a subset of vertices.
- *
- * Given a dual graph for an entire mesh and a list of vertex indices, this
- * function constructs and returns the induced subgraph containing only the
- * specified vertices and the edges between them. The vertices in the resulting
- * subgraph are re-indexed to form a contiguous range `[0, N-1]`, where `N` is
- * the number of vertices in the subset.
- *
- * @tparam index_t The integral type used for graph indices.
- * @param dual_map The dual graph of the entire mesh, represented as a `CrsMap`.
- * @param subset_idxs A vector of vertex indices defining the subgraph to
- * extract.
- * @return A new `CrsMap` representing the extracted subgraph.
- */
-template <typename index_t>
-datastructure::CrsMap<index_t, index_t> buildSubDual(
-    const datastructure::CrsMap<index_t, index_t>& dual_map,
-    const std::vector<index_t>& subset_idxs);
-
-/**
- * @brief Compresses labels to a contiguous range `[0, N-1]`.
- *
- * This function modifies a vector of labels in-place, remapping them so that
- * the set of unique labels becomes a dense range `[0, N-1]`, where `N` is the
- * total number of unique labels originally present. The relative ordering of
- * labels is preserved.
- *
- * For example, an input of `{3, 0, 3, 5, 0}` would be modified to `{1, 0, 1, 2,
- * 0}`, and the function would return `3`.
- *
- * @tparam index_t The integral type of the labels.
- * @param[in,out] labels The vector of labels to be modified.
- * @return The number of unique labels, `N`.
- */
-template <typename index_t>
-index_t removeEmptySets(std::vector<index_t>& labels);
-
-}  // namespace internal
 
 /**
  * @brief Defines an abstract interface for mesh agglomeration strategies.
@@ -388,24 +277,9 @@ class AbstractAgglomerationModel {
 /// \cond DO_NOT_DOCUMENT
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
-
-extern template datastructure::CrsMap<int32_t, int32_t>
-internal::buildSubDual<int32_t>(
-    const datastructure::CrsMap<int32_t, int32_t>&,
-    const std::vector<int32_t>&);
-extern template datastructure::CrsMap<int64_t, int64_t>
-internal::buildSubDual<int64_t>(
-    const datastructure::CrsMap<int64_t, int64_t>&,
-    const std::vector<int64_t>&);
-
-extern template int32_t internal::removeEmptySets<int32_t>(
-    std::vector<int32_t>& labels);
-
-extern template int64_t internal::removeEmptySets<int64_t>(
-    std::vector<int64_t>& labels);
 /// \endcond
 
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_ABS_AGG_MODEL_HPP_
+#endif  // VULPES_GEOMETRY_AGGLOMERATION_ABS_AGG_MODEL_HPP_

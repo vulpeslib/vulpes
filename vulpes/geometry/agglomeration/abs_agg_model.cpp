@@ -20,9 +20,16 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include "abs_agg_model.hpp"
+#include "vulpes/geometry/agglomeration/abs_agg_model.hpp"
 
+#include <algorithm>
 #include <deque>
+#include <iostream>
+#include <limits>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <boost/unordered/unordered_flat_set.hpp>
 
@@ -61,67 +68,6 @@ maxVtxToVtxSquaredDistance(
   return max_dist_squared;
 }
 
-template <typename index_t>
-datastructure::CrsMap<index_t, index_t> buildSubDual(
-    const datastructure::CrsMap<index_t, index_t>& dual_map,
-    const std::vector<index_t>& subset_idxs) {
-  using IndMap = datastructure::CrsMap<index_t, index_t>;
-  using IndVec = std::vector<index_t>;
-
-  // sort subset_idxs
-  IndVec tmp;
-  const IndVec* subset_idxs_sorted = &subset_idxs;
-  if (!std::is_sorted(subset_idxs.begin(), subset_idxs.end())) {
-    tmp = subset_idxs;
-    std::sort(tmp.begin(), tmp.end());
-    subset_idxs_sorted = &tmp;
-  }
-
-  // compute the old to new cell id map
-  index_t n_nodes = dual_map.size();
-  IndVec old_to_new(n_nodes, -1);
-  const index_t n_subset_idxs = subset_idxs.size();
-  for (index_t new_id = 0; new_id < n_subset_idxs; ++new_id) {
-    old_to_new[(*subset_idxs_sorted)[new_id]] = new_id;
-  }
-
-  // extract the dual map of the subset directly in compressed form!
-  IndMap sub_dual_map;
-  sub_dual_map.data().resize(0);
-  sub_dual_map.indices().resize(0);
-  sub_dual_map.indices().push_back(0);
-  for (index_t ncid = 0; ncid < n_subset_idxs; ++ncid) {
-    const auto ocid = (*subset_idxs_sorted)[ncid];
-    for (const auto neigh_ocid : dual_map[ocid]) {
-      const auto it = std::lower_bound(
-          (*subset_idxs_sorted).begin(), (*subset_idxs_sorted).end(),
-          neigh_ocid);
-      if (it != (*subset_idxs_sorted).end() && (*it) == neigh_ocid) {
-        sub_dual_map.data().push_back(old_to_new[neigh_ocid]);
-      }
-    }
-    sub_dual_map.indices().push_back(sub_dual_map.data().size());
-  }
-  return sub_dual_map;
-};
-
-template <typename index_t>
-index_t removeEmptySets(std::vector<index_t>& labels) {
-  constexpr auto npos = static_cast<index_t>(-1);
-  // NOTE: we need much less memory than labels.size()
-  // we assume that few labels are missing
-  const index_t max_label_id = *std::max_element(labels.begin(), labels.end());
-  std::vector<index_t> old_to_new(max_label_id + 1, npos);
-  index_t new_id = 0;
-  for (index_t i = 0; i < labels.size(); i++) {
-    if (old_to_new[labels[i]] == npos) {
-      old_to_new[labels[i]] = new_id++;
-    }
-    labels[i] = old_to_new[labels[i]];
-  }
-  return new_id;
-}
-
 }  // namespace internal
 
 template <typename MeshType>
@@ -147,6 +93,7 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
         tmp_indicator[id] = 1;
       }
       agglomerate.resize(2, true);
+      agglomerate[0] = false;
     }
     // force segregation on all the cells in subset
     if (!segregation_tag.empty()) {
@@ -164,9 +111,6 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
         }
       }
       agglomerate.resize(n_class + agglomerate.size() - 1, true);
-    }
-    if (agglomerate.size() > 1) {
-      agglomerate[0] = false;
     }
     indicator = std::make_unique<IndexTrackerType>(tmp_indicator);
   }
@@ -497,22 +441,6 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
 /// \cond DO_NOT_DOCUMENT
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
-
-template datastructure::CrsMap<int32_t, int32_t>
-internal::buildSubDual<int32_t>(
-    const datastructure::CrsMap<int32_t, int32_t>&,
-    const std::vector<int32_t>&);
-
-template datastructure::CrsMap<int64_t, int64_t>
-internal::buildSubDual<int64_t>(
-    const datastructure::CrsMap<int64_t, int64_t>&,
-    const std::vector<int64_t>&);
-
-template int32_t internal::removeEmptySets<int32_t>(
-    std::vector<int32_t>& labels);
-
-template int64_t internal::removeEmptySets<int64_t>(
-    std::vector<int64_t>& labels);
 /// \endcond
 
 }  // namespace geometry

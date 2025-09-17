@@ -20,8 +20,8 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#ifndef VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_HPP_
-#define VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_HPP_
+#ifndef VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_AGGLOMERATION_HPP_
+#define VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_AGGLOMERATION_HPP_
 
 #include <parmetis.h>
 
@@ -157,4 +157,4 @@ extern template class ParmetisAgglomeration<Mesh2D<double, int32_t>>;
 }  // namespace geometry
 }  // namespace vulpes
 
-#endif  // VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_HPP_
+#endif  // VULPES_GEOMETRY_AGGLOMERATION_PARMETIS_AGGLOMERATION_HPP_

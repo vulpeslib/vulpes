@@ -165,6 +165,23 @@ void Mesh2D<FloatType, IndexType>::
   this->m_cell_to_facet = cell_to_facet.template compress<IndexType>();
 }
 
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> Mesh2D<FloatType, IndexType>::subMesh(
+    const std::vector<IndexType>& cell_ids) {
+  auto cell_to_vtx = this->m_cell_to_vtx.slice(cell_ids);
+  std::vector<IndexType> vtx_old_to_new(this->m_vertexes.size(), UNDEF);
+  std::vector<IndexType> new_vtxs_ids;
+  for (std::size_t i = 0; i < cell_to_vtx.data().size(); ++i) {
+    const auto old_vtx_id = cell_to_vtx.data()[i];
+    if (vtx_old_to_new[old_vtx_id] == UNDEF) {
+      vtx_old_to_new[old_vtx_id] = new_vtxs_ids.size();
+      new_vtxs_ids.push_back(old_vtx_id);
+    }
+    cell_to_vtx.data()[i] = vtx_old_to_new[old_vtx_id];
+  }
+  return Mesh2D{vutils::slice(this->m_vertexes, new_vtxs_ids), cell_to_vtx};
+}
+
 template class Mesh2D<double, int32_t>;
 template class Mesh2D<double, uint32_t>;
 template class Mesh2D<double, int64_t>;
@@ -221,41 +238,6 @@ inline std::vector<std::array<double, 3>> readpts(const std::string& filename) {
 
   file.close();
   return points;
-}
-
-template <typename FloatType, typename IndexType>
-std::array<std::vector<FloatType>, 2> buildCartesianBbox(
-    const Mesh2D<FloatType, IndexType>& mesh,
-    IndexType n_cells_x,
-    FloatType stretch) {
-  constexpr auto MAX = std::numeric_limits<FloatType>::max();
-  Point<FloatType, 2> min_corner = Point<FloatType, 2>::Ones() * MAX;
-  Point<FloatType, 2> max_corner = -Point<FloatType, 2>::Ones() * MAX;
-  for (const auto& point : mesh.getVertexes()) {
-    min_corner = min_corner.cwiseMin(point);
-    max_corner = max_corner.cwiseMax(point);
-  }
-  // avoid exact match of cartesian grid with mesh by adding little extra space
-  const Point<FloatType, 2> bbox_size = max_corner - min_corner;
-  constexpr auto DELTA = 1e-2;
-  min_corner -= bbox_size * DELTA;
-  max_corner(0) += bbox_size(0) * DELTA;
-  using Vectord = Eigen::Vector<FloatType, -1>;
-  const Vectord x_grid =
-      Vectord::LinSpaced(n_cells_x + 1, min_corner(0), max_corner(0));
-  std::array<FloatType, 2> h = {(max_corner(0) - min_corner(0)) / n_cells_x, 0};
-  h[1] = h[0] * stretch;
-  std::array<std::vector<FloatType>, 2> grids = {
-      std::vector<FloatType>{min_corner[0]},
-      std::vector<FloatType>{min_corner[1]}};
-  for (std::size_t d = 0; d < 2; ++d) {
-    std::size_t i = 1;
-    do {
-      grids[d].push_back(grids[d][0] + i * h[d]);
-      i++;
-    } while (grids[d].back() < max_corner(d));
-  }
-  return grids;
 }
 
 using CellIntersectStatusType = int8_t;
@@ -456,7 +438,13 @@ auto intersectCartCellWithFineFacet(
 
     // segments are (almost) parallel
     if (std::abs(rxs) < EPS) {
-      std::cout << "WARNING: parallel segments" << std::endl;
+      std::cout << "WARNING: parallel segments in clipping, skipping. "
+                   "Cartesian cell id:"
+                << ccid << ". Cartesian edge with vertices:\n ["
+                << cvtx1.transpose() << "], [" << cvtx2.transpose()
+                << "]\n and fine mesh edge with vertices:\n["
+                << fvtx1.transpose() << "], [" << fvtx2.transpose() << "]"
+                << std::endl;
       continue;
     }
 
@@ -845,16 +833,52 @@ auto clipBoundaryCells(
   }
 }
 
+template <typename FloatType, typename IndexType>
+std::vector<IndexType> computeAgglomerationIndicator(
+    const Mesh2D<FloatType, IndexType>& new_mesh,
+    FloatType standard_measure,
+    FloatType agglomeration_threshold) {
+  // compute the area of each cell
+  std::vector<FloatType> measure(new_mesh.numCells(), 0.0);
+  for (IndexType cid = 0; cid < new_mesh.numCells(); ++cid) {
+    const auto cell_vtx_ids = new_mesh.getCellToVtxMap()[cid];
+    const IndexType nvid = cell_vtx_ids.size();
+    for (IndexType lvid = 0; lvid < nvid; ++lvid) {
+      const auto& p1 = new_mesh.getVertexes()[cell_vtx_ids[lvid]];
+      const auto& p2 = new_mesh.getVertexes()[cell_vtx_ids[(lvid + 1) % nvid]];
+      measure[cid] += p1[0] * p2[1] - p2[0] * p1[1];
+    }
+    measure[cid] = std::abs(measure[cid]) * 0.5;
+  }
+
+  // merge cells with small area to the neighbor with largest area
+  std::vector<IndexType> indicator(new_mesh.numCells());
+  std::iota(indicator.begin(), indicator.end(), 0);
+  for (IndexType cid = 0; cid < new_mesh.numCells(); ++cid) {
+    if (measure[cid] >= agglomeration_threshold * standard_measure) {
+      continue;
+    }
+    IndexType largest_measure_neigh_id = new_mesh.getDualMap()[cid][0];
+    FloatType largest_measure_neigh = measure[largest_measure_neigh_id];
+    for (const auto ncid : new_mesh.getDualMap()[cid]) {
+      if (measure[ncid] > largest_measure_neigh) {
+        largest_measure_neigh_id = ncid;
+        largest_measure_neigh = measure[ncid];
+      }
+    }
+    indicator[cid] = largest_measure_neigh_id;
+  }
+  vulpes::geometry::internal::removeEmptySets(indicator);
+  return indicator;
+}
+
 }  // namespace internal
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> intersectCartesianGrid(
     const Mesh2D<FloatType, IndexType>& mesh,
-    IndexType n_cells_x,
-    FloatType stretch) {
-  // create grid object
-  std::cout << "buildCartesianBbox" << std::endl;
-  const auto grids = internal::buildCartesianBbox(mesh, n_cells_x, stretch);
+    const std::array<std::vector<FloatType>, 2>& grids,
+    FloatType agglomeration_threshold) {
   // find which cells of the cartesian grid intersect the mesh
   std::cout << "findBoundaryCartCells" << std::endl;
   auto [cart_cell_intersect, cart_cell_to_fine_facet] =
@@ -868,8 +892,8 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
       {grids[0][0], grids[1][0]}, {grids[0].back(), grids[1].back()},
       {grids[0].size() - 1, grids[1].size() - 1});
 
-  // TMP
-  {
+  // TMP for debugging
+  if (false) {
     MeshExporter exporter(cart_mesh);
     Eigen::MatrixXd tmp =
         cart_cell_intersect.transpose().template cast<double>();
@@ -887,10 +911,84 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
   internal::clipBoundaryCells(
       mesh, cart_mesh, grids, cart_cell_to_fine_facet, cart_cell_intersect,
       old_to_new_cart_vid, new_vtxs, new_cell_to_vtxs);
+
   auto new_mesh = Mesh2D<FloatType, IndexType>(new_vtxs, new_cell_to_vtxs);
-  // merge cells with small area
-  // TODO
+  const auto standard_measure =
+      (grids[0][1] - grids[0][0]) * (grids[1][1] - grids[1][0]);
+  const auto indicator = internal::computeAgglomerationIndicator(
+      new_mesh, standard_measure, agglomeration_threshold);
+  new_mesh.getMeshTags().tags[2]["AggId"] =
+      std::vector<size_t>{indicator.begin(), indicator.end()};
   return new_mesh;
+}
+
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> mergeMeshes(
+    const Mesh2D<FloatType, IndexType>& mesh_a,
+    const Mesh2D<FloatType, IndexType>& mesh_b,
+    FloatType atol,
+    FloatType rtol) {
+  const Mesh2D<FloatType, IndexType>* mesh_small = &mesh_a;
+  const Mesh2D<FloatType, IndexType>* mesh_large = &mesh_b;
+  if (mesh_a.getVertexes().size() < mesh_b.getVertexes().size()) {
+    std::swap(mesh_small, mesh_large);
+  }
+
+  const auto smalles_edge_mesh = [](const auto& mesh) {
+    FloatType smallest_edge = std::numeric_limits<FloatType>::max();
+    for (IndexType eid = 0; eid < mesh.getFacetToVtxMap().size(); ++eid) {
+      const auto vtx1 = mesh.getVertexes()[mesh.getFacetToVtxMap()[eid][0]];
+      const auto vtx2 = mesh.getVertexes()[mesh.getFacetToVtxMap()[eid][1]];
+      smallest_edge = std::min(smallest_edge, (vtx1 - vtx2).squaredNorm());
+    }
+    return smallest_edge;
+  };
+  FloatType smallest_edge =
+      std::sqrt(std::min(smalles_edge_mesh(mesh_a), smalles_edge_mesh(mesh_b)));
+  std::cout << "mergeMeshes, smallest edge: " << smallest_edge << std::endl;
+
+  // start by copying the large mesh
+  auto vtxs = mesh_large->getVertexes();
+  auto cell_to_vtx = mesh_large->getCellToVtxMap();
+
+  // map for the vertices of the small mesh
+  std::vector<IndexType> old_to_new(mesh_small->getVertexes().size());
+
+  // find duplicate vertices
+  // search the nearest point using a kdtree
+  datastructure::KDTree<2> tree(
+      mesh_large->getVertexes()[0].data(), mesh_large->getVertexes().size() * 2);
+  tree.build(16, true, true);
+  std::size_t collisions = 0;
+  for (std::size_t i = 0; i < old_to_new.size(); ++i) {
+    const auto& pt = mesh_small->getVertexes()[i];
+    const auto [dists, indxs] = tree.queryKnn<2.0>(pt.data(), 1, 1);
+    const auto distance = dists(0, 0);
+    if ((distance <= atol) || (distance < rtol * smallest_edge)) {
+      collisions++;
+      old_to_new[i] = indxs(0, 0);
+    } else {
+      vtxs.push_back(pt);
+      old_to_new[i] = vtxs.size() - 1;
+    }
+  }
+  std::cout << "merged vtxs: " << collisions << std::endl;
+
+  // add the cells of the small mesh
+  for (IndexType cid = 0; cid < mesh_small->getCellToVtxMap().size(); ++cid) {
+    for (auto vtx : mesh_small->getCellToVtxMap()[cid]) {
+      cell_to_vtx.data().push_back(old_to_new[vtx]);
+    }
+    cell_to_vtx.indices().push_back(cell_to_vtx.data().size());
+  }
+
+  MeshTag<2> tags;
+  tags.tags[2]["MergeID"].resize(cell_to_vtx.size(), 0);
+  std::fill(
+      tags.tags[2]["MergeID"].begin() + mesh_large->numCells(),
+      tags.tags[2]["MergeID"].end(), 1);
+  // build the mesh
+  return Mesh2D{vtxs, cell_to_vtx, tags};
 }
 
 template <typename FloatType, typename IndexType>
@@ -1073,7 +1171,15 @@ Mesh2D<FloatType, IndexType> rectangle(
 }
 
 template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
-    const Mesh2D<double, int32_t>&, int32_t, double);
+    const Mesh2D<double, int32_t>&,
+    const std::array<std::vector<double>, 2>&,
+    double);
+
+template Mesh2D<double, int32_t> mergeMeshes<double, int32_t>(
+    const Mesh2D<double, int32_t>&,
+    const Mesh2D<double, int32_t>&,
+    double,
+    double);
 
 template Mesh2D<double, int32_t> read<double, int32_t>(
     const std::string&, bool, bool);
