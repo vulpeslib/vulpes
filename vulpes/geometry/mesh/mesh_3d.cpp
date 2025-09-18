@@ -362,7 +362,7 @@ Mesh3D<FloatType, IndexType> readVTU(
     const IndexType n_cells_arrays =
         static_cast<IndexType>(cells_data->GetNumberOfArrays());
 
-    MeshTag<3> mesh_tag;
+    MeshTag<3, IndexType> mesh_tag;
     for (IndexType i = 0; i < n_cells_arrays; i++) {
       const std::string tag_name = cells_data->GetArrayName(i);
       assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);

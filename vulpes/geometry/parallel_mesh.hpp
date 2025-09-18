@@ -54,17 +54,66 @@ namespace geometry {
  * - the entity mappings are available as both local to global and the inverse
  *
  */
+
+/**
+ * @brief This class wraps a serial mesh class and adds attributes and methods
+ * for parallelization.
+ *
+ * It enables a mesh, initially created and owned by a single process (rank 0),
+ * to be distributed among multiple processes for parallel computation. The
+ * parallelization process involves partitioning the mesh and creating local
+ * copies for each process, including "ghost" cells that are adjacent to the
+ * owned cells but belong to other processes.
+ *
+ * Key features:
+ * - A mesh can be built entirely on a single process (rank 0) and then
+ * parallelized.
+ * - The mesh partitions the entity and keeps a local-to-global and
+ * global-to-local maps for each entity
+ * - The mesh's entity maps (e.g., cell-to-vertex, facet-to-cell) are stored as
+ * local-to-local maps. This are the "default" maps.
+ * - Entity mappings are also available as local-to-global. These are stored as
+ * copies, do not require to pass by the entity mappings. Are available with
+ * methods called "Global".
+ */
 template <typename Mesh>
 class ParallelMesh : public Mesh {
  public:
+  /**
+   * @brief Alias for the index type of the base mesh class.
+   */
   using index_t = typename Mesh::index_t;
+  /**
+   * @brief Alias for an unordered set of indices, optimized for performance.
+   */
   using SetType = boost::unordered_flat_set<index_t>;
+  /**
+   * @brief Alias for an unordered map from global indices to local indices.
+   */
   using GlobalToLocalMap = boost::unordered_flat_map<index_t, index_t>;
 
+  /**
+   * @brief The dimension of the mesh (e.g., 2 for a 2D mesh, 3 for a 3D mesh).
+   */
   inline static constexpr auto self_dim = Mesh::self_dim;
 
+  /**
+   * @brief A function object that generates a serial mesh.
+   */
   using MeshGenerator = std::function<Mesh()>;
+
+  /**
+   * @brief Default constructor.
+   */
   ParallelMesh() = default;
+
+  /**
+   * @brief Constructor that generates a mesh on rank 0 and then parallelizes
+   * it.
+   *
+   * @param generator A function that returns a Mesh object. This function is
+   * called only on rank 0.
+   */
   explicit ParallelMesh(const MeshGenerator& generator) : Mesh() {
     std::unique_ptr<Mesh> mesh_ptr;
     if (mpi::root()) {
@@ -73,6 +122,17 @@ class ParallelMesh : public Mesh {
     initFromRank0(std::move(mesh_ptr));
   }
 
+  /**
+   * @brief Serializes the parallel mesh data.
+   *
+   * This method serializes the base mesh data and all the additional data
+   * structures required for parallelization, such as the weak dual graph and
+   * the various numbering maps.
+   *
+   * @tparam Archive The archive type (e.g., from Boost.Serialization).
+   * @param ar The archive to serialize to or from.
+   * @param unsigned int The version number of the archive.
+   */
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {
     ar& static_cast<Mesh&>(*this);
@@ -88,6 +148,14 @@ class ParallelMesh : public Mesh {
     ar & m_all_ghost_size;
   }
 
+  /**
+   * @brief Compares two ParallelMesh objects for equality.
+   *
+   * @param lhs The left-hand side parallel mesh.
+   * @param rhs The right-hand side parallel mesh.
+   * @return True if the meshes and all their parallel data structures are
+   * identical, false otherwise.
+   */
   friend bool operator==(const ParallelMesh& lhs, const ParallelMesh& rhs) {
     return (static_cast<const Mesh&>(lhs) == static_cast<const Mesh&>(rhs)) &&
            (lhs.m_weak_dual == rhs.m_weak_dual) &&
@@ -104,9 +172,17 @@ class ParallelMesh : public Mesh {
   }
 
   /**
-   * @brief Parellize an already build mesh by proc 0 by taking its ownership.
+   * @brief Parallelizes a mesh that has already been built on rank 0.
    *
-   * The partition is done using parmetis
+   * This is the core method for distributing the mesh. It takes a unique
+   * pointer to a `Mesh` object (which is only valid on rank 0) and partitions
+   * it using ParMETIS. It then distributes the partitioned data to all
+   * processes, builds the ghost cells (which are neighbors of the owned cells
+   * but belong to other processes), and constructs the local-to-global and
+   * global-to-local maps for all entities (vertices, edges, faces, and cells).
+   *
+   * @param rank0_mesh A unique pointer to the mesh owned by rank 0. The
+   * ownership is moved to this class.
    */
   void initFromRank0(std::unique_ptr<Mesh> rank0_mesh) {
     if (mpi::root()) {
@@ -136,7 +212,8 @@ class ParallelMesh : public Mesh {
   }
 
   /**
-   * @brief Number of geometric entities of a certain dim owned by this proc
+   * @brief Number of geometric entities of a certain dim (see `enum Entity`)
+   * owned by this proc
    */
   constexpr index_t nLocEntity(std::size_t dim) const {
     return m_own_enty_size[dim];
@@ -148,20 +225,25 @@ class ParallelMesh : public Mesh {
   constexpr index_t nOwnedCells() const { return nLocEntity(self_dim); }
 
   /**
-   * @brief Number of ghost geometric entities of a certain dim for this proc
+   * @brief Number of ghost geometric entities of a certain dim (see `enum
+   * Entity`) for this proc
    */
   constexpr index_t nGhostEntity(std::size_t dim) const {
     return m_ghost_enty_size[dim];
   }
 
   /**
-   * @brief Global number of geometric entities of a certain dim
+   * @brief Global number of geometric entities of a certain dim (see `enum
+   * Entity`)
    */
   constexpr index_t nEntity(std::size_t dim) const {
     assert(dim < m_global_entity_size.size());
     return m_global_entity_size[dim];
   }
 
+  /**
+   * @brief Returns true if the mesh is parallel, which it is.
+   */
   constexpr static inline bool parallel() { return true; }
 
   /**
@@ -177,6 +259,12 @@ class ParallelMesh : public Mesh {
     return m_global_numbering[d];
   }
 
+  /**
+   * @brief Returns a constant reference to the original mesh on rank 0, valid
+   * only for root.
+   *
+   * @return A constant reference to the `m_rank0_mesh`.
+   */
   const auto& getRank0Mesh() const { return *m_rank0_mesh; }
 
   const auto& getDualGlobalMap() const { return m_dual_graph_glob; }
@@ -189,6 +277,14 @@ class ParallelMesh : public Mesh {
   const auto& getCellToEdgeGlobalMap() const { return m_cell_to_edge_glob; }
   const auto& getEdgeToCellGlobalMap() const { return m_edge_to_cell_glob; }
 
+  /**
+   * @brief A template function that returns the global entity-to-cell map for a
+   * given dimension.
+   *
+   * @tparam req_dim The requested dimension (0 for vertex, 1 for edge, 2 for
+   * face).
+   * @return A constant reference to the corresponding global map.
+   */
   template <std::size_t req_dim>
   constexpr auto& getEntityToCellGlobalMap() const {
     if constexpr (req_dim == 0) {
@@ -220,18 +316,124 @@ class ParallelMesh : public Mesh {
   }
 
  protected:
+  /**
+   * @brief Partitions the mesh's dual graph using ParMETIS.
+   *
+   * This method uses the **ParMETIS** library to partition the **dual graph**
+   * of the mesh, where each node represents a cell. It distributes the dual
+   * graph data to all processes and calls `ParMETIS_V3_PartKway` to perform the
+   * partitioning. Each process receives its portion of the partitioning result,
+   * which indicates which cells it should own.
+   *
+   * @return A vector of `idx_t` (ParMETIS's index type) containing the
+   * partition assignments for the local cells.
+   */
   std::vector<::idx_t> partitionWithParmetis();
+  /**
+   * @brief Builds the ghost cells for the mesh.
+   *
+   * It builds a "weak dual graph" (which includes cells that are connected by
+   * at least one vertex, not just a face) to correctly identify all ghost cells
+   * that might be needed for computations by each proc. It collects this
+   * information on the root process.
+   *
+   * @param part A vector representing the cell partition for the current
+   * process.
+   */
   void buildGhostCells(std::vector<index_t>& part);
+  /**
+   * @brief Reconstructs the full mesh partitioning on rank 0 and scatters the
+   * (strong) dual graph.
+   *
+   * Rank 0 collects the partition results from all other processes,
+   * reconstructs the global partitioning, and reorders it to minimize
+   * communication overhead. It then slices the global dual graph based on the
+   * new partitioning and scatters the relevant parts to each process.
+   *
+   * @param part A vector of partition assignments for the local cells.
+   */
   void reconstructPartitioningAndScatterDual(std::vector<index_t>& part);
+  /**
+   * @brief Determines ghost cells based on the weak dual graph.
+   *
+   * One of the steps of `buildGhostCells`. It iterates through the weak dual
+   * graph to find neighboring cells that are not owned by the current process.
+   * These non-owned neighbors are added to the list of ghost cells.
+   */
   void buildGhostCellsFromWeakDual();
+  /**
+   * @brief Gathers ghost cell information on the root process.
+   *
+   * Each process sends its list of ghost cells to rank 0, which collects and
+   * stores this global information.
+   */
   void collectGhostCellsInRoot();
+  /**
+   * @brief Builds and distributes local cell-to-entity maps.
+   *
+   * This method creates local copies of the various cell-to-entity maps
+   * (`CellToVtxMap`, `CellToFacetMap`, etc.). Rank 0 slices the global maps
+   * based on the owned and ghost cells for each process and then sends these
+   * local maps to the appropriate processes.
+   */
   void buildLocalCellToEntityMaps();
+  /**
+   * @brief Establishes local-to-global and global-to-local numbering for all
+   * entities.
+   *
+   * It assigns a **unique local index** to each vertex, edge, face, and cell
+   * on the current process and maps it to its **global index**. This allows for
+   * efficient lookups between local and global numbering schemes.
+   */
   void buildLocalRenumbering();
+  /**
+   * @brief Builds and distributes local entity-to-cell maps.
+   *
+   * This method does the inverse of `buildLocalCellToEntityMaps`. It creates
+   * and distributes local versions of maps like `VtxToCellMap`,
+   * `FacetToCellMap`, etc.
+   */
   void buildLocalEntityToCellMaps();
+  /**
+   * @brief Gathers and broadcasts the total number of global entities.
+   *
+   * This method has rank 0 determine the total number of vertices, edges,
+   * faces, and cells in the global mesh and broadcasts this information to all
+   * other processes.
+   */
   void buildGlobalEntitySize();
+  /**
+   * @brief Builds the weak dual graph of the local mesh partition.
+   *
+   * A **weak dual graph** connects cells that share at least one vertex (unlike
+   * a standard dual graph which connects cells that share a face). This is
+   * needed to identify all potential ghost cells that might be required by a
+   * process, even if they aren't directly adjacent along a face.
+   */
   void buildWeakDual();
+  /**
+   * @brief Converts global entity numbering in the maps to local numbering.
+   *
+   * This method uses the `m_global_numbering` map to convert all global indices
+   * within the local mesh's connectivity maps (e.g., `m_cell_to_vtx`) to their
+   * corresponding local indices. This makes the maps consistent with the local
+   * numbering scheme.
+   */
   void buildLocalToLocalMaps();
+  /**
+   * @brief Removes references to non-owned cells from the local entity-to-cell
+   * maps.
+   *
+   * This method "cleans up" the local entity-to-cell maps by removing any
+   * references to cells that are not part of the process's owned or ghost cell
+   * set.
+   */
   void removeNotOwnedFromLocalEntityToCellMaps();
+  /**
+   * @brief A unique pointer to the original mesh.
+   *
+   * This is only valid on rank 0 after the parallelization process has begun.
+   */
   std::unique_ptr<Mesh> m_rank0_mesh;
 
   /**

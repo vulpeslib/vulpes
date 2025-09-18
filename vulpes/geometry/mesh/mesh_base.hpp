@@ -68,14 +68,47 @@
 namespace vulpes {
 namespace geometry {
 
-template <std::size_t Dim>
+/**
+ * @brief A structure to store tags for different parts of a mesh.
+ * @details Tags are like labels that you can attach to mesh entities (like
+ * vertices, facets, or cells). This is useful for identifying specific regions,
+ * like boundaries or different materials.
+ *
+ * @tparam Dim The dimension of the mesh entities being tagged.
+ * @tparam IndexType The type used for tagging.
+ */
+template <std::size_t Dim, typename IndexType>
 struct MeshTag {
+  //!< The name of the tag (e.g., "inlet_boundary").
   using TagLabel = std::string;
-  using TagType = std::size_t;
+  //!< The value of the tag (e.g., an integer ID).
+  using TagType = IndexType;
+  //!< A table to store, for each tag name, a list of tag values.
   using TagTable = std::unordered_map<TagLabel, std::vector<TagType>>;
+  //!< An array of tag tables, one for each dimension from 0 (vertices) to Dim
+  //!< (cells).
   std::array<TagTable, Dim + 1> tags;
 };
 
+/**
+ * @brief A base class for creating and managing mesh data structures.
+ * @details This class provides the fundamental storage and connectivity
+ * information for a mesh, such as vertices, cells, and faces. It uses a common
+ * programming pattern called CRTP (Curiously Recurring Template Pattern), which
+ * allows it to be extended by a `Derived` class with more specific features.
+ *
+ * It defines the relationships between different mesh parts (e.g., which
+ * vertices form a cell, which cells are neighbors).
+ *
+ * @tparam FloatType The data type for floating-point numbers (e.g., `float` or
+ * `double`).
+ * @tparam IndexType The data type for indices (e.g., `int` or `std::size_t`).
+ * @tparam OuterDim The dimension of the space the mesh lives in (e.g., 3 for a
+ * surface in 3D space).
+ * @tparam SelfDim The dimension of the mesh itself (e.g., 2 for a 2D mesh, 3
+ * for a 3D mesh).
+ * @tparam Derived The actual mesh class that inherits from this base (CRTP).
+ */
 template <
     typename FloatType,
     typename IndexType,
@@ -87,106 +120,215 @@ class MeshBase {
   static_assert(OuterDim > 0 && OuterDim <= 3);
 
  public:
+  /// The dimension of the embedding space.
   static constexpr IndexType outer_dim = OuterDim;
+  /// The dimension of the mesh itself.
   static constexpr IndexType self_dim = SelfDim;
+  //!< The number of vertices per face. Set to -1 for 3D meshes where faces can
+  //!< have variable vertices.
   static constexpr IndexType vtx_per_face = self_dim <= 2 ? self_dim : -1;
+  //!< True if the mesh is a surface in a higher-dimensional space (e.g., a 2D
+  //!< surface in 3D space).
   static constexpr bool is_manifold = !(outer_dim == self_dim);
+  //!< A special value used to represent an undefined or invalid index.
   static inline constexpr IndexType UNDEF = static_cast<IndexType>(-1);
+
+  //
+  // Type Aliases for clarity
+  //
   using index_t = IndexType;
   using float_t = FloatType;
   using SelfPoint = Point<FloatType, SelfDim>;
+  //!< Map for cell-to-cell connectivity (the dual graph).
   using DualMap = datastructure::CrsMap<IndexType, IndexType>;
+  //!< Map from cells to the facets that form their boundary.
   using CellToFacetMap = datastructure::CrsMap<IndexType, IndexType>;
+  //!< Map from cells to the vertices that define them.
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
+  //!< An uncompressed (temporary) version of the CellToVtxMap.
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
+  //!< Map from facets to the cells they separate. If this is not a manyfold a
+  //!< facet separates exactly two cells (unless on the boundary of the mesh).
+  //!< If it is a manifold there is no limit (e.g. a graph junction of many
+  //!< edges)
   using FacetToCellMap = std::conditional_t<
       is_manifold,
       datastructure::CrsMap<IndexType, IndexType>,
       std::vector<std::array<IndexType, 2>>>;
-
+  //!< Map from facets to the vertices that define them.
   using FacetToVtxMap =
       datastructure::CrsMap<IndexType, IndexType, vtx_per_face>;
+  //!< Map from vertices to the cells they belong to.
   using VtxToCellMap = datastructure::CrsMap<IndexType, IndexType>;
-
+  //!< Represents an edge as a pair of vertex indices.
   using EdgeVtxs = std::array<IndexType, 2>;
+  //!< Map from an edge to its two vertices.
   using EdgeToVtxMap = std::vector<EdgeVtxs>;
+  //!< Map from cells to their edges.
   using CellToEdgeMap = datastructure::CrsMap<IndexType, IndexType>;
+  //!< Map from edges to adjacent cells.
   using EdgeToCellMap = datastructure::CrsMap<IndexType, IndexType>;
 
+  /**
+   * @brief Enumerates the different types of mesh entities based on their
+   * dimension.
+   */
   enum Entity {
+    //!< A vertex (dimension 0).
     VtxEnty = 0,
+    //!< A facet (e.g., an edge in 2D, a face in 3D).
     FacetEnty = SelfDim - 1,
+    //!< A cell (e.g., a triangle/quad in 2D, a tet/hex in 3D).
     CellEnty = SelfDim,
   };
 
+  //
+  // Getters for accessing mesh data
+  //
+
+  /** @brief Gets a modifiable reference to the vector of vertices. */
   std::vector<SelfPoint>& getVertexes() { return m_vertexes; }
+  /** @brief Gets a constant reference to the vector of vertices. */
   const std::vector<SelfPoint>& getVertexes() const { return m_vertexes; }
 
+  /** @brief Gets a modifiable reference to the dual graph (cell-to-cell
+   * connections). */
   DualMap& getDualMap() { return m_dual_graph; }
+  /** @brief Gets a constant reference to the dual graph (cell-to-cell
+   * connections). */
   const DualMap& getDualMap() const { return m_dual_graph; }
 
+  /** @brief Gets a modifiable reference to the cell-to-facet map. */
   CellToFacetMap& getCellToFacetMap() { return m_cell_to_facet; }
+  /** @brief Gets a constant reference to the cell-to-facet map. */
   const CellToFacetMap& getCellToFacetMap() const { return m_cell_to_facet; }
 
+  /** @brief Gets a modifiable reference to the cell-to-vertex map. */
   CellToVtxMap& getCellToVtxMap() { return m_cell_to_vtx; }
+  /** @brief Gets a constant reference to the cell-to-vertex map. */
   const CellToVtxMap& getCellToVtxMap() const { return m_cell_to_vtx; }
 
+  /** @brief Gets a modifiable reference to the facet-to-cell map. */
   FacetToCellMap& getFacetToCellMap() { return m_facet_to_cell; }
+  /** @brief Gets a constant reference to the facet-to-cell map. */
   const FacetToCellMap& getFacetToCellMap() const { return m_facet_to_cell; }
 
+  /** @brief Gets a modifiable reference to the facet-to-vertex map. */
   FacetToVtxMap& getFacetToVtxMap() { return m_facet_to_vtx; }
+  /** @brief Gets a constant reference to the facet-to-vertex map. */
   const FacetToVtxMap& getFacetToVtxMap() const { return m_facet_to_vtx; }
 
+  /** @brief Gets a modifiable reference to the vertex-to-cell map. */
   VtxToCellMap& getVtxToCellMap() { return m_vtx_to_cell; }
+  /** @brief Gets a constant reference to the vertex-to-cell map. */
   const VtxToCellMap& getVtxToCellMap() const { return m_vtx_to_cell; }
 
+  // These are aliases for the regular getters, used in parallel (distributed
+  // memory) context
   const auto& getDualGlobalMap() const { return m_dual_graph; }
   const auto& getCellToFacetGlobalMap() const { return m_cell_to_facet; }
   const auto& getCellToVtxGlobalMap() const { return m_cell_to_vtx; }
   const auto& getFacetToCellGlobalMap() const { return m_facet_to_cell; }
   const auto& getFacetToVtxGlobalMap() const { return m_facet_to_vtx; }
   const auto& getVtxToCellGlobalMap() const { return m_vtx_to_cell; }
-  MeshTag<self_dim>& getMeshTags() { return m_mesh_tags; }
-  const MeshTag<self_dim>& getMeshTags() const { return m_mesh_tags; }
 
+  /** @brief Gets a modifiable reference to the mesh tags. */
+  auto& getMeshTags() { return m_mesh_tags; }
+  /** @brief Gets a constant reference to the mesh tags. */
+  const auto& getMeshTags() const { return m_mesh_tags; }
+
+  /**
+   * @brief Returns the total number of cells in the mesh.
+   * @details It also includes assertions to ensure the mesh data is consistent.
+   * @return The number of cells.
+   */
   IndexType numCells() const {
     assert(m_cell_to_facet.size() == m_dual_graph.size());
     assert(m_cell_to_facet.size() == m_cell_to_vtx.size());
     return m_cell_to_facet.size();
   }
 
+  /**
+   * @brief Builds all the secondary connectivity maps from the primary ones.
+   * @details This is a convenience function that calls the individual `build`
+   * methods for creating maps like `VtxToCell`, `CellToFacet`, and the
+   * `DualGraph`.
+   */
   void buildInternalMaps() {
     buildVtxToCell();
     buildCellToFacet();
     buildDualGraph();
   }
 
+  /**
+   * @brief Returns the total number of entities of a given dimension.
+   * @details This call is forwarded to the `Derived` class.
+   * @param dim The dimension of the entity (e.g., 0 for vertices, `self_dim`
+   * for cells).
+   * @return The number of entities.
+   */
   constexpr IndexType nEntity(std::size_t dim) const {
     return self().nEntity(dim);
   }
 
+  /**
+   * @brief Returns the number of locally owned entities of a given dimension.
+   * @details This is mainly for parallel computing. This call is forwarded to
+   * the `Derived` class.
+   * @param dim The dimension of the entity.
+   * @return The number of local entities.
+   */
   constexpr IndexType nLocEntity(std::size_t dim) const {
     return self().nEntity(dim);
   }
 
+  /**
+   * @brief Gets the map from a given entity dimension to cells.
+   * @details For example, `getEntityToCellMap<0>()` would return the
+   * vertex-to-cell map. This call is forwarded to the `Derived` class.
+   * @tparam dim The dimension of the entity.
+   * @return A reference to the corresponding map.
+   */
   template <std::size_t dim>
   constexpr auto& getEntityToCellMap() const {
     return self().template getEntityToCellMap<dim>();
   }
 
+  /**
+   * @brief Gets the global map from a given entity dimension to cells.
+   * @details Similar to `getEntityToCellMap`, but for the entire (global) mesh.
+   * This call is forwarded to the `Derived` class.
+   * @tparam dim The dimension of the entity.
+   * @return A reference to the corresponding map.
+   */
   template <std::size_t dim>
   constexpr auto& getEntityToCellGlobalMap() const {
     return self().template getEntityToCellMap<dim>();
   }
 
+  /**
+   * @brief Returns the number of locally owned cells.
+   * @return The number of cells owned by the current process.
+   */
   constexpr IndexType nOwnedCells() const {
     return self().nLocEntity(self_dim);
   }
 
+  /**
+   * @brief Indicates if the mesh is configured for parallel computation.
+   * @return Always returns `false` in this base implementation.
+   */
   constexpr static inline bool parallel() { return false; }
 
+  /**
+   * @brief Serializes the mesh data.
+   * @details This function is used to save or send the mesh's state. It's
+   * designed to work with a serialization library like Boost.Serialization.
+   * @param ar The archive object to write to or read from.
+   * @param version The version number of the serialization format.
+   */
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int) {
+  void serialize(Archive& ar, const unsigned int /*version*/) {
     ar & m_vertexes;
     ar & m_dual_graph;
     ar & m_cell_to_facet;
@@ -196,6 +338,13 @@ class MeshBase {
     ar & m_vtx_to_cell;
   }
 
+  /**
+   * @brief Checks if two meshes are identical.
+   * @param lhs The left-hand side mesh.
+   * @param rhs The right-hand side mesh.
+   * @return `true` if all data members of the two meshes are equal, `false`
+   * otherwise.
+   */
   friend bool operator==(const MeshBase& lhs, const MeshBase& rhs) {
     return (lhs.m_vertexes == rhs.m_vertexes) &&
            (lhs.m_dual_graph == rhs.m_dual_graph) &&
@@ -207,51 +356,134 @@ class MeshBase {
   }
 
  protected:
+  /** @brief Helper to get a constant reference to the `Derived` class instance.
+   */
   const auto& self() const { return static_cast<const Derived&>(*this); }
+  /** @brief Helper to get a modifiable reference to the `Derived` class
+   * instance. */
   auto& self() { return static_cast<Derived&>(*this); }
 
+  /**
+   * @brief Creates a map from new (agglomerated) cell IDs to old (fine) cell
+   * IDs.
+   * @param old_to_new_cell A vector where the index is the old cell ID and the
+   * value is the new cell ID.
+   * @return A compressed map (`CrsMap`) from new cell IDs to a list of the old
+   * cell IDs they contain.
+   */
   datastructure::CrsMap<index_t, index_t> invertCellAgglomeration(
       const std::vector<index_t>& old_to_new_cell) const;
 
+  /**
+   * @brief Builds the facet mapping and cell-to-facet map for an agglomerated
+   * mesh.
+   * @details This function identifies the boundary facets of the new, larger
+   * cells.
+   * @param new_to_old_cell A map from new cell IDs to the old cell IDs they
+   * contain.
+   * @param[in,out] agg_mesh The new, agglomerated mesh being built.
+   * @return A vector mapping new facet IDs to their original old facet IDs.
+   */
   std::vector<index_t> buildNewToOldFacetAgglomerationAndCellToFacet(
       const auto& new_to_old_cell, Derived& agg_mesh) const;
 
+  /**
+   * @brief Builds the facet-to-cell and facet-to-vertex maps for an
+   * agglomerated mesh.
+   * @param new_to_old_facet A map from new facet IDs to old facet IDs.
+   * @param old_to_new_cell A map from old cell IDs to new cell IDs.
+   * @param[in,out] agg_mesh The new, agglomerated mesh being built.
+   * @return A map from old vertex IDs to new vertex IDs.
+   */
   auto buildFacetToCellAndFacetToVtxAgglomeration(
       const std::vector<index_t>& new_to_old_facet,
       const std::vector<index_t>& old_to_new_cell,
       Derived& agg_mesh) const;
 
+  /**
+   * @brief Builds the cell-to-vertex map for an agglomerated mesh.
+   * @param new_to_old_cell A map from new cell IDs to the old cell IDs they
+   * contain.
+   * @param old_to_new_vtx A map from old vertex IDs to new vertex IDs.
+   * @param[in,out] agg_mesh The new, agglomerated mesh being built.
+   */
   void buildCellToVtxAgglomeration(
       const auto& new_to_old_cell,
       const auto& old_to_new_vtx,
       Derived& agg_mesh) const;
+
+  /**
+   * @brief Creates a new, coarser mesh by grouping cells together.
+   * @details This process, called agglomeration, is used to create a simplified
+   * version of the mesh, for example in multigrid solvers.
+   * @param old_to_new_cell A vector mapping each old cell to a new, larger cell
+   * ID.
+   * @param check_connected If `true`, verifies that each new cell is formed by
+   * a connected group of old cells.
+   * @return A new `Derived` mesh object representing the agglomerated mesh.
+   */
   Derived agglomerateBase(
       const std::vector<index_t>& old_to_new_cell,
       bool check_connected = true) const;
+
+  /**
+   * @brief Checks if each new agglomerated cell consists of connected old
+   * cells.
+   * @details It performs a search (DFS) within each group of old cells to
+   * ensure they form a single, contiguous block. It will exit with an error if
+   * a disconnected group is found.
+   * @param new_to_old_cell A map from new cell IDs to the old cell IDs they
+   * contain.
+   */
   void agglomerateCheckConnected(
       const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell) const;
 
-  // necessitates m_cell_to_vtx
+  /**
+   * @brief Builds the vertex-to-cell connectivity map.
+   * @note Requires the `m_cell_to_vtx` map to be already built.
+   */
   void buildVtxToCell();
 
-  // necessitates m_facet_to_cell
+  /**
+   * @brief Builds the cell-to-facet connectivity map.
+   * @note Requires the `m_facet_to_cell` map to be already built.
+   */
   void buildCellToFacet();
 
-  // necessitates m_cell_to_facet and m_facet_to_cell
+  /**
+   * @brief Builds the dual graph (cell-to-cell adjacency).
+   * @details Two cells are considered neighbors if they share a common facet.
+   * @note Requires the `m_cell_to_facet` and `m_facet_to_cell` maps to be
+   * already built.
+   */
   void buildDualGraph();
 
+  //
+  // Core Data Members
+  //
+  //!< A list of all vertex coordinates.
   std::vector<SelfPoint> m_vertexes;
-  // strong dual graph (a facet must be in common)
-  // the graph is stored as the list of neighbors for each vertex
+  //!< The dual graph, storing neighbors for each cell. Two cells are neighbors
+  //!< if they share a facet.
   DualMap m_dual_graph;
+  //!< Maps each cell to the list of its boundary facets.
   CellToFacetMap m_cell_to_facet;
+  //!< Maps each cell to the list of its vertices.
   CellToVtxMap m_cell_to_vtx;
+  //!< Maps each facet to its borders.
+  //!< If this is not a manifold the cells are always two if the facet is
+  //!< internal and one if on the boundary, in this case one of the two entries
+  //!< is UNDEF. The cell in the first position in the one where the vertices of
+  //!< the facet in m_facet_to_vtx follow the "correct" orientation (CCW in
+  //!< 2D/outer pointing following the right-hand rule in 3D), the second one
+  //!< instead must be the contary.
   FacetToCellMap m_facet_to_cell;
-  // in 1D facets are isomophic to vertices
+  //!< Maps each facet to its vertices. In 1D, facets are the same as vertices.
   FacetToVtxMap m_facet_to_vtx;
+  //!< Maps each vertex to the list of cells it belongs to.
   VtxToCellMap m_vtx_to_cell;
-
-  MeshTag<SelfDim> m_mesh_tags;
+  //!< Stores all tags associated with the mesh.
+  MeshTag<SelfDim, IndexType> m_mesh_tags;
 };
 
 template <
@@ -417,8 +649,9 @@ template <
     IndexType SelfDim,
     typename Derived>
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
-    agglomerateCheckConnected(const datastructure::CrsMap<IndexType, IndexType>&
-                                  new_to_old_cell) const {
+    agglomerateCheckConnected(
+        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
+        const {
   // safety check: check each new cell is made by connected components
   std::vector<IndexType> glob_to_loc(numCells(), UNDEF);
   IndexType prev_new_cid = UNDEF;

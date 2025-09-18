@@ -916,10 +916,9 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
   auto new_mesh = Mesh2D<FloatType, IndexType>(new_vtxs, new_cell_to_vtxs);
   const auto standard_measure =
       (grids[0][1] - grids[0][0]) * (grids[1][1] - grids[1][0]);
-  const auto indicator = internal::computeAgglomerationIndicator(
-      new_mesh, standard_measure, agglomeration_threshold);
   new_mesh.getMeshTags().tags[2]["AggId"] =
-      std::vector<size_t>{indicator.begin(), indicator.end()};
+      internal::computeAgglomerationIndicator(
+          new_mesh, standard_measure, agglomeration_threshold);
   return new_mesh;
 }
 
@@ -984,7 +983,7 @@ Mesh2D<FloatType, IndexType> mergeMeshes(
     cell_to_vtx.indices().push_back(cell_to_vtx.data().size());
   }
 
-  MeshTag<2> tags;
+  MeshTag<2, IndexType> tags;
   tags.tags[2]["MergeID"].resize(cell_to_vtx.size(), 0);
   std::fill(
       tags.tags[2]["MergeID"].begin() + mesh_large->numCells(),
@@ -1108,7 +1107,7 @@ Mesh2D<FloatType, IndexType> read(
     const IndexType n_cells_arrays =
         static_cast<IndexType>(cells_data->GetNumberOfArrays());
 
-    MeshTag<2> mesh_tag;
+    MeshTag<2, IndexType> mesh_tag;
     // Cells tags occupy the last cell of the array
     for (IndexType i = 0; i < n_cells_arrays; i++) {
       const std::string tag_name = cells_data->GetArrayName(i);
