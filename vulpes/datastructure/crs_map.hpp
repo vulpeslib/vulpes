@@ -34,13 +34,12 @@
 namespace vulpes {
 namespace datastructure {
 
-/**
- * @namespace anonymous
- * This namespace defines a template structure `StaticSelector` which handles
- * whether certain data should be stored as a static constant or as a regular
- * member, depending on the template parameter.
- */
 namespace internal {
+/**
+ * This template structure `StaticSelector` handles whether certain data should
+ * be stored as a static constant or as a regular member, depending on the
+ * template parameter.
+ */
 template <class T, bool Static, T Default = T{}>
 struct StaticSelector {
   explicit StaticSelector(T value_) : value(value_) {}
