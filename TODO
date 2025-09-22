@@ -13,19 +13,21 @@
 - run test for MPI in CI. sort out the Asan issue.
 
 # code
-- gestione di tag su mesh
-- fare mesh di domini eterogenei o multifisica -> mettere flag sugli elementi e bordo
 - output vtk with data coming from parallel simulation
 - deep review di polymesher 3D (ha qualche piccolo bug, vedi convergenza CVT)
-- gestione dell'agglomerazione
-- valutazione metriche per mesh quality
-- voronoi in parallelo
-- salvare mesh parallela in formato file binario
+-> - substitute voro++ with qhull (?)
+-> - voronoi in parallelo (?)
+- test salvataggio mesh parallela in formato file binario (boost serialize pronto)
 - check if worth substitute std::map with boost::unordered_flat_map
 - check if worth substitute lower_bound with boost::unordered_flat_set
 
+- add param for k-means initialization technique
+- test parallel k-means and update init technique
 
 
-- add param for k means initialization technique
-- test parallel k means and update init technique
-- substitute voro++ with qhull (?)
+# examples
+- extrude
+- hexagons / hexa 3D
+- polymesher with finer subdomains
+- agglomeration (multi-physics)
+- cartesian sub-meshing (mesh merging)

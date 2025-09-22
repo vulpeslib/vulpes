@@ -167,7 +167,6 @@ class Mesh2D : public MeshBase<
   /**
    * @brief Serializes the mesh data by calling the base class's serialization.
    * @param ar The archive object to write to or read from.
-   * @param version The version number of the serialization format.
    */
   template <class Archive>
   void serialize(Archive& ar, const unsigned int /*version*/) {

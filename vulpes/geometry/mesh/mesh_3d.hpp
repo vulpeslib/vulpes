@@ -170,7 +170,6 @@ class Mesh3D : public MeshBase<
    *
    * @tparam Archive The archive type (e.g., from Boost.Serialization).
    * @param ar The archive to serialize to or from.
-   * @param unsigned int The version number of the archive.
    */
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {
@@ -370,7 +369,7 @@ namespace mesh3d {
 template <typename FloatType, typename IndexType>
 Mesh3D<FloatType, IndexType> readVTU(
     const std::string& filename,
-    bool /*check_vtxs_unique*/ = false,
+    bool check_vtxs_unique = false,
     bool add_tags = true);
 
 /**

@@ -131,7 +131,6 @@ class ParallelMesh : public Mesh {
    *
    * @tparam Archive The archive type (e.g., from Boost.Serialization).
    * @param ar The archive to serialize to or from.
-   * @param unsigned int The version number of the archive.
    */
   template <class Archive>
   void serialize(Archive& ar, const unsigned int) {

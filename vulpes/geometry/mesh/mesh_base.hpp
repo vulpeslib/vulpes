@@ -325,7 +325,6 @@ class MeshBase {
    * @details This function is used to save or send the mesh's state. It's
    * designed to work with a serialization library like Boost.Serialization.
    * @param ar The archive object to write to or read from.
-   * @param version The version number of the serialization format.
    */
   template <class Archive>
   void serialize(Archive& ar, const unsigned int /*version*/) {
@@ -359,8 +358,8 @@ class MeshBase {
   /** @brief Helper to get a constant reference to the `Derived` class instance.
    */
   const auto& self() const { return static_cast<const Derived&>(*this); }
-  /** @brief Helper to get a modifiable reference to the `Derived` class
-   * instance. */
+  /** @brief Helper to get a reference to the `Derived` class instance.
+   */
   auto& self() { return static_cast<Derived&>(*this); }
 
   /**
