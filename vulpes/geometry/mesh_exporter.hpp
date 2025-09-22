@@ -141,6 +141,10 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     } else {
       assert(false && "NotImplemented");
     }
+    for (const auto& [tag_name, tag] :
+         mesh.getMeshTags().tags[MeshDerived::self_dim]) {
+      attachCellData(tag_name, tag);
+    }
   };
 
   void attachVertexData(
@@ -159,13 +163,15 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
         label, Eigen::Map<const Eigen::Matrix<float_t, -1, -1>>{
                    data.data(), 1, static_cast<Eigen::Index>(data.size())});
   }
+  template <typename DataType>
   void attachCellData(
       const std::string& label,
-      const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const;
+      const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const;
+  template <typename DataType>
   void attachCellData(
-      const std::string& label, const std::vector<double>& data) const {
+      const std::string& label, const std::vector<DataType>& data) const {
     attachCellData(
-        label, Eigen::Map<const Eigen::Vector<float_t, -1>>{
+        label, Eigen::Map<const Eigen::Vector<DataType, -1>>{
                    data.data(), static_cast<Eigen::Index>(data.size())});
   }
 
@@ -195,9 +201,10 @@ void MeshExporter<MeshDerived>::attachVertexData(
 }
 
 template <typename MeshDerived>
+template <typename DataType>
 void MeshExporter<MeshDerived>::attachCellData(
     const std::string& label,
-    const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const {
+    const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const {
   assert(this->m_vtk_grids.size() == 1);
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
   assert(data_view.size() == (Eigen::Index)this->m_mesh.numCells());
@@ -300,28 +307,27 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
       assert(false && "NotImplemented");
     }
 
-    auto& grids = this->m_vtk_grids;
-    for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
-      auto grid = grids[grid_id];
-      vtkNew<vtkFloatArray> scalar;
-      scalar->SetName("CellID");
-      for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
-        scalar->InsertNextValue(grid_id);
-      }
-      grid->GetCellData()->SetScalars(scalar);
+    std::vector<std::size_t> cell_id(this->m_vtk_grids.size());
+    std::iota(cell_id.begin(), cell_id.end(), 0);
+    attachCellData("CellID", cell_id);
+    for (const auto& [tag_name, tag] :
+         mesh.getMeshTags().tags[MeshDerived::self_dim]) {
+      attachCellData(tag_name, tag);
     }
   };
 
   void attachVertexData(
       const std::string& label,
       const datastructure::CrsMap<float_t, index_t>& data) const;
+  template <typename DataType>
   void attachCellData(
       const std::string& label,
-      const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const;
+      const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const;
+  template <typename DataType>
   void attachCellData(
-      const std::string& label, const std::vector<double>& data) const {
+      const std::string& label, const std::vector<DataType>& data) const {
     attachCellData(
-        label, Eigen::Map<const Eigen::Vector<float_t, -1>>{
+        label, Eigen::Map<const Eigen::Vector<DataType, -1>>{
                    data.data(), static_cast<Eigen::Index>(data.size())});
   }
 
@@ -356,9 +362,10 @@ void MeshExporterSubmesh<MeshDerived>::attachVertexData(
 }
 
 template <typename MeshDerived>
+template <typename DataType>
 void MeshExporterSubmesh<MeshDerived>::attachCellData(
     const std::string& label,
-    const Eigen::Map<const Eigen::Vector<float_t, -1>> data_view) const {
+    const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const {
   auto& grids = this->m_vtk_grids;
   assert(data_view.size() == static_cast<Eigen::Index>(grids.size()));
   for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {

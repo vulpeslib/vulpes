@@ -62,38 +62,29 @@ namespace geometry {
  */
 enum class SAGEType { Base = 0, Heterogeneous };
 
+namespace internal {
 /**
- * @brief Map mesh floating-point type to the corresponding Torch scalar type.
- * @tparam MeshFloatType Mesh floating-point type (float or double).
+ * @brief Map C++ mesh types (float, double, int32_t, int64_t)
+ *        to the corresponding Torch scalar type.
+ * @tparam T C++ mesh type
  */
-template <typename MeshFloatType>
-struct MeshToTorchFloat;
-
-template <>
-struct MeshToTorchFloat<float> {
-  static constexpr torch::ScalarType type = torch::kFloat32;
-};
-
-template <>
-struct MeshToTorchFloat<double> {
-  static constexpr torch::ScalarType type = torch::kFloat64;
-};
-/**
- * @brief Map mesh index type to the corresponding Torch integer scalar type.
- * @tparam MeshIndexType Mesh index type (int32_t or int64_t).
- */
-template <typename MeshIndexType>
-struct MeshToTorchIndex;
-
-template <>
-struct MeshToTorchIndex<int32_t> {
-  static constexpr torch::ScalarType type = torch::kInt32;
-};
-
-template <>
-struct MeshToTorchIndex<int64_t> {
-  static constexpr torch::ScalarType type = torch::kInt64;
-};
+template <typename T>
+constexpr torch::ScalarType toTorchType() {
+  if constexpr (std::is_same_v<T, float>) {
+    return torch::kFloat32;
+  } else if constexpr (std::is_same_v<T, double>) {
+    return torch::kFloat64;
+  } else if constexpr (std::is_same_v<T, int32_t>) {
+    return torch::kInt32;
+  } else if constexpr (std::is_same_v<T, int64_t>) {
+    return torch::kInt64;
+  } else {
+    static_assert(
+        std::is_same_v<T, void>,
+        "Unsupported type: must be float, double, int32_t, or int64_t");
+  }
+}
+}  // namespace internal
 
 /**
  * @brief GNN-based agglomeration model (GraphSAGE via TorchScript).
@@ -130,12 +121,12 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
   using Module = torch::jit::script::Module;
   using ParamType = typename AbstractAgglomerationModel<MeshType>::ParamType;
 
-  static constexpr torch::ScalarType TorchMeshFloatType =
-      MeshToTorchFloat<MeshFloatType>::type;
-  static constexpr torch::ScalarType TorchMeshIndexType =
-      MeshToTorchIndex<MeshIndexType>::type;
-  static constexpr torch::ScalarType TorchClassIndexType =
-      MeshToTorchIndex<ClassIndexType>::type;
+  static constexpr auto s_torch_mesh_float_type =
+      internal::toTorchType<MeshFloatType>();
+  static constexpr auto s_torch_mesh_index_type =
+      internal::toTorchType<MeshIndexType>();
+  static constexpr auto s_torch_class_index_type =
+      internal::toTorchType<ClassIndexType>();
 
   constexpr static ClassIndexType dim = MeshType::outer_dim;
 

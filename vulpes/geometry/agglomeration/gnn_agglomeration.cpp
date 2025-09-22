@@ -104,10 +104,10 @@ std::vector<MeshType> GNNAgglomeration<MeshType>::agglomerate(
   m_feature_tensor =
       torch::from_blob(
           m_feature_mat.data(), {m_feature_mat.rows(), m_feature_mat.cols()},
-          torch::TensorOptions().dtype(TorchMeshFloatType))
+          torch::TensorOptions().dtype(s_torch_mesh_float_type))
           .clone();
 
-  if (TorchMeshFloatType != torch::kFloat32) {
+  if constexpr (s_torch_mesh_float_type != torch::kFloat32) {
     m_feature_tensor = m_feature_tensor.to(torch::kFloat32);
   }
 
