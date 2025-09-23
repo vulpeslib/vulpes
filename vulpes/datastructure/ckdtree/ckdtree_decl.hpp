@@ -51,6 +51,7 @@
 #include <string>
 #include <typeinfo>
 #include <vector>
+#include <limits>
 
 #define tree_buffer_root(buf) (&(buf)[0][0])
 #define CKDTREE_LIKELY(x) __builtin_expect(!!(x), 1)
@@ -263,7 +264,7 @@ static ckdtree_intp_t build_ckdtree(
       // All children are equal in this dimension, try again with new bounds
       assert(!_compact);
       self->tree_buffer->pop_back();
-      std::vector<double> tmp_bounds(2 * m);
+      std::array<double, 2 * m> tmp_bounds = {0};
       double* tmp_mins = &tmp_bounds[0];
       std::copy_n(mins, m, tmp_mins);
       double* tmp_maxes = &tmp_bounds[m];
@@ -1279,8 +1280,6 @@ static void query_single_point(
     const ckdtree_intp_t kmax,
     const double eps,
     double distance_upper_bound) {
-  static double inf = strtod("INF", NULL);
-
   /* memory pool to allocate and automatically reclaim nodeinfo structs */
   nodeinfo_pool<Dim> nipool;
 
@@ -1524,7 +1523,7 @@ static void query_single_point(
   for (i = 0; i < nk; ++i) {
     if (CKDTREE_UNLIKELY(k[i] - 1 >= nnb)) {
       result_indices[i] = self->n;
-      result_distances[i] = inf;
+      result_distances[i] = std::numeric_limits<double>::infinity();
     } else {
       neighbor = sorted_neighbors[k[i] - 1];
       result_indices[i] = neighbor.contents.intdata;
