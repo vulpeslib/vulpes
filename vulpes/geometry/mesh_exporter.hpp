@@ -66,27 +66,98 @@
 namespace vulpes {
 namespace geometry {
 
+/**
+ * @brief Specifies the data mode for writing XML files.
+ *
+ * This enum defines different methods for storing data within a VTK XML file,
+ * which affects how the data is encoded and compressed.
+ */
 enum DataMode : std::uint8_t {
+  /**
+   * @brief Data is written as plain text (ASCII).
+   */
   Ascii = vtkXMLWriterBase::Ascii,
+  /**
+   * @brief Data is written as raw binary.
+   */
   Binary = vtkXMLWriterBase::Binary,
+  /**
+   * @brief Data is appended in a Base64-encoded format.
+   *
+   * This is generally the recommended mode for efficiency.
+   */
   Base64 = vtkXMLWriterBase::Appended
 };
 
+/**
+ * @brief Configuration options for VTU file export.
+ *
+ * This struct holds settings that control how a VTK Unstructured Grid (.vtu)
+ * file is written, including compression and data encoding.
+ */
 struct VtuOptions {
+  /**
+   * @brief The compression type to use for the output file.
+   *
+   * Defaults to ZLIB for efficient compression.
+   */
   vtkXMLWriterBase::CompressorType compressor_type =
       vtkXMLWriterBase::CompressorType::ZLIB;
+  /**
+   * @brief The data encoding mode.
+   *
+   * Defaults to Base64, which is the recommended format for performance.
+   */
   DataMode data_mode = DataMode::Base64;
 };
 
+/**
+ * @brief Base class for exporting a mesh to VTK file formats.
+ *
+ * This template class provides the core functionality for converting a mesh
+ * data structure into one or more VTK unstructured grids and saving them to
+ * a file. It handles the common tasks of writing VTU or VTK files.
+ *
+ * @tparam MeshDerived The derived mesh class, which must be derived from
+ * MeshBase
+ */
 template <typename MeshDerived>
 class MeshExporterBase {
  public:
+  /**
+   * @brief The index type used by the mesh.
+   */
   using index_t = MeshDerived::index_t;
 
+  /**
+   * @brief Constructs a `MeshExporterBase` for a given mesh.
+   * @param mesh The mesh to be exported.
+   */
   explicit MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
 
+  /**
+   * @brief Saves the mesh data to a file.
+   *
+   * This method writes the internal VTK grid data to the specified filename.
+   * It supports `.vtu` (VTK Unstructured Grid XML) and `.vtk` (legacy VTK)
+   * file formats.
+   *
+   * @param filename The name of the output file.
+   * @param options The options for writing the VTU file. Defaults to an empty
+   * struct which uses default compression and data mode.
+   */
   void save(const std::string& filename, const VtuOptions& options = {}) const;
+
+  /**
+   * @brief Gets a constant reference to the mesh.
+   * @return A constant reference to the stored mesh.
+   */
   const auto& getMesh() const { return m_mesh; }
+
+  /**
+   * @brief Gets a constant reference to the generated VTK grids.
+   * @return A constant reference to the vector of VTK unstructured grids.
+   */
   const auto& getVtkGrids() const { return m_vtk_grids; }
 
  protected:
@@ -126,12 +197,36 @@ void MeshExporterBase<MeshDerived>::save(
 
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Exports a single mesh as a single VTK grid.
+ *
+ * This class extends `MeshExporterBase` to handle a single mesh and convert it
+ * into a single VTK unstructured grid. It provides methods to attach both
+ * vertex and cell data to this grid. The constructor automatically builds the
+ * grid based on the mesh's dimensionality.
+ *
+ * @tparam MeshDerived The derived mesh class.
+ */
 template <typename MeshDerived>
 class MeshExporter : public MeshExporterBase<MeshDerived> {
  public:
+  /**
+   * @brief The float type used by the mesh.
+   */
   using float_t = MeshDerived::float_t;
+  /**
+   * @brief The index type used by the mesh.
+   */
   using index_t = MeshDerived::index_t;
 
+  /**
+   * @brief Constructs a `MeshExporter` for a given mesh.
+   *
+   * This constructor builds the VTK mesh and attaches any tags found in the
+   * mesh's metadata.
+   *
+   * @param mesh The mesh to be exported.
+   */
   explicit MeshExporter(const MeshDerived& mesh)
       : MeshExporterBase<MeshDerived>(mesh) {
     if (MeshDerived::self_dim == 2) {
@@ -147,9 +242,31 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     }
   };
 
+  /**
+   * @brief Attaches a list of vertex data to the VTK grid.
+   *
+   * The data is attached to the points (vertices) of the grid, with each row
+   * of the matrix being a separate data array (in column major format). That
+   * is, data is contiguous across the same vertex list.
+   *
+   * @param label The base name for the data arrays. An index will be appended
+   * for each row.
+   * @param data_view A view of the matrix containing the vertex data.
+   */
   void attachVertexData(
       const std::string& label,
       const Eigen::Map<const Eigen::Matrix<float_t, -1, -1>> data_view) const;
+  /**
+   * @brief Attaches a list of vertex data to the VTK grid.
+   *
+   * The data is attached to the points (vertices) of the grid, with each row
+   * of the matrix being a separate data array (in column major format). That
+   * is, data is contiguous across the same vertex list.
+   *
+   * @param label The base name for the data arrays. An index will be appended
+   * for each row.
+   * @param data The matrix containing the vertex data.
+   */
   void attachVertexData(
       const std::string& label,
       const Eigen::Matrix<float_t, -1, -1>& data) const {
@@ -157,16 +274,43 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
         label, Eigen::Map<const Eigen::Matrix<float_t, -1, -1>>{
                    data.data(), data.rows(), data.cols()});
   };
+  /**
+   * @brief Attaches an instance of vertex data to the VTK grid.
+   *
+   * The data is attached to the points (vertices) of the grid, with each row
+   * of the matrix being a separate data array (in column major format). That
+   * is, data is contiguous across the same vertex list.
+   *
+   * @param label The base name for the data arrays. An index will be appended
+   * for each row.
+   * @param data The vector containing the vertex data.
+   */
   void attachVertexData(
       const std::string& label, const std::vector<float_t>& data) const {
     attachVertexData(
         label, Eigen::Map<const Eigen::Matrix<float_t, -1, -1>>{
                    data.data(), 1, static_cast<Eigen::Index>(data.size())});
   }
+
+  /**
+   * @brief Attaches a vector of cell data to the VTK grid.
+   *
+   * @tparam DataType The type of the data (e.g., `double`, `int`).
+   * @param label The name for the data array.
+   * @param data_view A view of the vector containing the cell data.
+   */
   template <typename DataType>
   void attachCellData(
       const std::string& label,
       const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const;
+
+  /**
+   * @brief Attaches a vector of cell data to the VTK grid.
+   *
+   * @tparam DataType The type of the data (e.g., `double`, `int`).
+   * @param label The name for the data array.
+   * @param data The vector containing the cell data.
+   */
   template <typename DataType>
   void attachCellData(
       const std::string& label, const std::vector<DataType>& data) const {
@@ -176,7 +320,20 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
   }
 
  protected:
+  /**
+   * @brief Builds a 2D VTK mesh from the internal mesh data.
+   *
+   * This method creates a single `vtkUnstructuredGrid` representing the
+   * 2D mesh, using `vtkPolygon` cells.
+   */
   void buildVtkMesh2D();
+
+  /**
+   * @brief Builds a 3D VTK mesh from the internal mesh data.
+   *
+   * This method creates a single `vtkUnstructuredGrid` representing the
+   * 3D mesh, using `vtkPolyhedron` cells.
+   */
   void buildVtkMesh3D();
 };
 
@@ -291,12 +448,39 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
 
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Exports a mesh as multiple VTK grids, one for each cell.
+ *
+ * This class extends `MeshExporterBase` to create a separate
+ * `vtkUnstructuredGrid` for each cell (or element) of the original mesh. This
+ * is useful for visualizing results that are defined on a per-cell basis,
+ * especially when solving problems with discontinous methods.
+ *
+ * @tparam MeshDerived The derived mesh class.
+ */
 template <typename MeshDerived>
 class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
  public:
+  /**
+   * @brief The float type used by the mesh.
+   */
   using float_t = MeshDerived::float_t;
+  /**
+   * @brief The index type used by the mesh.
+   */
   using index_t = MeshDerived::index_t;
 
+  /**
+   * @brief Constructs a `MeshExporterSubmesh` for a given mesh.
+   *
+   * This constructor builds a separate sub-mesh (triangulation or
+   * tetrahedralization) for each cell of the input mesh, ensuring that
+   * each sub-mesh has at least a specified number of elements.
+   *
+   * @param mesh The mesh to be exported.
+   * @param min_n_submesh_elem The minimum number of elements (triangles or
+   * tetrahedra) to create for each sub-mesh.
+   */
   MeshExporterSubmesh(const MeshDerived& mesh, std::size_t min_n_submesh_elem)
       : MeshExporterBase<MeshDerived>(mesh) {
     if (MeshDerived::self_dim == 2) {
@@ -316,13 +500,42 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
     }
   };
 
+  /**
+   * @brief Attaches vertex data to the sub-meshes.
+   *
+   * This method handles vertex data that is structured per sub-mesh. The
+   * data is added to each individual `vtkUnstructuredGrid` in the exporter.
+   *
+   * @param label The base name for the data arrays.
+   * @param data The `CrsMap` containing the vertex data for each sub-mesh.
+   */
   void attachVertexData(
       const std::string& label,
       const datastructure::CrsMap<float_t, index_t>& data) const;
+
+  /**
+   * @brief Attaches cell data to the sub-meshes.
+   *
+   * This method adds a single value to the cell data of each sub-mesh, based
+   * on the `data_view` index. The value from the `data_view` at index `i` is
+   * assigned to all cells of the `i`-th VTK grid.
+   *
+   * @tparam DataType The type of the data (e.g., `double`, `int`).
+   * @param label The name for the data array.
+   * @param data_view A view of the vector containing the cell data.
+   */
   template <typename DataType>
   void attachCellData(
       const std::string& label,
       const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const;
+
+  /**
+   * @brief Attaches cell data to the sub-meshes.
+   *
+   * @tparam DataType The type of the data (e.g., `double`, `int`).
+   * @param label The name for the data array.
+   * @param data The vector containing the cell data.
+   */
   template <typename DataType>
   void attachCellData(
       const std::string& label, const std::vector<DataType>& data) const {
@@ -332,7 +545,26 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
   }
 
  protected:
+  /**
+   * @brief Builds 2D sub-meshes from each cell.
+   *
+   * Each cell of the original mesh is triangulated into a separate VTK grid,
+   * ensuring a minimum number of elements.
+   *
+   * @param min_n_submesh_elem The minimum number of triangles for each
+   * sub-mesh.
+   */
   void buildVtkMesh2D(std::size_t min_n_submesh_elem);
+
+  /**
+   * @brief Builds 3D sub-meshes from each cell.
+   *
+   * Each cell of the original mesh is tetrahedralized into a separate VTK
+   * grid, ensuring a minimum number of elements.
+   *
+   * @param min_n_submesh_elem The minimum number of tetrahedra for each
+   * sub-mesh.
+   */
   void buildVtkMesh3D(std::size_t min_n_submesh_elem);
 };
 

@@ -1,29 +1,23 @@
 # pre-commit checklist
-- trovare tutto il codice senza documentazione
-- instanziare tutte le classe template con argomenti sensati (se i tipi sono pochi)
-
 - remove all warnings
 - run serial tests
 - run parallel tests
 - static analysis (clang, cppling, cppcheck)
 - code formatting
 
-# infrastruttura
+# infrastructure
 - re-activate static analysis (clang)
 - run test for MPI in CI. sort out the Asan issue.
 
 # code
-- output vtk with data coming from parallel simulation
-- deep review di polymesher 3D (ha qualche piccolo bug, vedi convergenza CVT)
--> - substitute voro++ with qhull (?)
--> - voronoi in parallelo (?)
-- test salvataggio mesh parallela in formato file binario (boost serialize pronto)
-- check if worth substitute std::map with boost::unordered_flat_map
-- check if worth substitute lower_bound with boost::unordered_flat_set
-
+- make MeshExporter output vtk with data coming from parallel simulation
+- deep review di polymesher 2D/3D (voro++ is probably slightly bugged)
+  - substitute voro++ with qhull (?)
+  - voronoi in parallel (voro++ supports this) (?)
+- test saving ParallelMesh in binary format with Boost.serialize
 - add param for k-means initialization technique
-- test parallel k-means and update init technique
-
+- test parallel k-means (Elkan) and update init technique
+- imex solver is bugged, and runs only in serial
 
 # examples
 - extrude
