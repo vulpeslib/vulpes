@@ -20,8 +20,7 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-#include <vector>
-
+#include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
@@ -32,51 +31,32 @@ int main() {
       dist2d::RectangleDistance<double>({-1., -1.}, {0, 1.});
 
   auto [mesh, centroid] = polymesher::mesh(
-      distanceRectangle, 25000, {},
+      distanceRectangle, 250, {},
       polymesher::PolyMesherParams<double>{.max_iter = 1000});
 
+  // clip to zero vertices on the axis we are reflecting
+  // it is important that they are exactly zero
   for (auto& pt : mesh.getVertexes()) {
-    if (std::abs(pt[0] - 0.0) < 0.0001) {
+    if (std::abs(pt[0] - 0.0) < 1e-4) {
       pt[0] = 0.0;
     }
   }
 
-  using Point = decltype(mesh)::SelfPoint;
-  std::vector<Point> vtxs;
-
-  for (const auto& pt : mesh.getVertexes()) {
-    vtxs.push_back(pt);
+  // reflect the mesh points
+  auto mesh_reflected = mesh;
+  for (auto& pt : mesh_reflected.getVertexes()) {
+    pt[0] = -pt[0];
   }
-  std::vector<int> old_to_new(mesh.getVertexes().size());
-  for (std::size_t i = 0; i < mesh.getVertexes().size(); ++i) {
-    auto& pt = mesh.getVertexes()[i];
-    if (pt[0] != 0.0) {
-      vtxs.push_back(Point{-pt[0], pt[1]});
-      old_to_new[i] = vtxs.size() - 1;
-    } else {
-      old_to_new[i] = i;
-    }
+  // the CCW ordering is lost, we reverse it
+  // also the facet order is wrong but it will be fixed during the merge
+  for (int32_t cid = 0; cid < mesh_reflected.getCellToVtxMap().size(); ++cid) {
+    auto row = mesh_reflected.getCellToVtxMap()[cid];
+    std::reverse(row.begin(), row.end());
   }
 
-  auto cell_to_vtx = mesh.getCellToVtxMap();
-  for (int cid = 0; cid < mesh.getCellToVtxMap().size(); ++cid) {
-    for (auto vtx : mesh.getCellToVtxMap()[cid]) {
-      cell_to_vtx.data().push_back(old_to_new[vtx]);
-    }
-    cell_to_vtx.indices().push_back(cell_to_vtx.data().size());
-  }
-
-  Mesh2D<double, int> mesh50000(vtxs, cell_to_vtx);
-
-  {
-    MeshExporter exporter(mesh50000);
-    std::vector<double> cell_mat(mesh50000.numCells(), 0);
-    for (int i = 0; i < mesh50000.numCells() / 2; ++i) {
-      cell_mat[i] = 1;
-    }
-    exporter.attachCellData("cell_mat", cell_mat);
-    exporter.save("square50000.vtu");
-  }
+  const Mesh2D<double, int> final_mesh =
+      mesh2d::mergeMeshes(mesh, mesh_reflected);
+  exportMesh(final_mesh, "square500.vtu");
 
   return 0;
 }

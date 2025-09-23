@@ -29,22 +29,10 @@
 int main() {
   using namespace vulpes::geometry;
   const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/BrainCoronalNoHoles_fixed.vtu");
-  MeshExporter exporter(mesh);
-  std::vector<double> cellids(mesh.numCells());
-  std::iota(cellids.begin(), cellids.end(), 0);
-  exporter.attachCellData("CellID", cellids);
-  exporter.save("BrainCoronalHoles_IO.vtu");
+      "/workspaces/vulpes/examples/data/BrainCoronalNoHoles.vtu", true);
 
   const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 16);
-  std::cout << "Exporting mesh" << std::endl;
-  {
-    MeshExporter exporter(new_mesh);
-    std::vector<double> id(new_mesh.numCells());
-    std::iota(id.begin(), id.end(), 0.0);
-    exporter.attachCellData("ID", id);
-    exporter.save("cartesian_new.vtk");
-  }
+  exportMesh(new_mesh, "CartesianIntersectionBrainCoronalHoles.vtu");
 
   std::cout << "Starting mesh: " << mesh.numCells() << " " << mesh.nEntity(1)
             << std::endl;
