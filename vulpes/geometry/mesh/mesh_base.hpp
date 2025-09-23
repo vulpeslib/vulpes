@@ -1002,7 +1002,7 @@ index_t removeEmptySets(std::vector<index_t>& labels) {
   const index_t max_label_id = *std::max_element(labels.begin(), labels.end());
   std::vector<index_t> old_to_new(max_label_id + 1, npos);
   index_t new_id = 0;
-  for (index_t i = 0; i < labels.size(); i++) {
+  for (std::size_t i = 0; i < labels.size(); i++) {
     if (old_to_new[labels[i]] == npos) {
       old_to_new[labels[i]] = new_id++;
     }

@@ -919,7 +919,7 @@ Mesh2D<FloatType, IndexType> intersectCartesianGrid(
   new_mesh.getMeshTags().tags[2]["AggId"] =
       internal::computeAgglomerationIndicator(
           new_mesh, standard_measure, agglomeration_threshold);
-  return new_mesh;
+  return new_mesh.agglomerate(new_mesh.getMeshTags().tags[2]["AggId"]);
 }
 
 template <typename FloatType, typename IndexType>
