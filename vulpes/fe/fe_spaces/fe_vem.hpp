@@ -98,9 +98,7 @@ class FeSpaceVEM : public FeSpaceBase<
     }
   }
 
-  inline static constexpr FeType elemType() {  //
-    return FeType::Poly;
-  };
+  inline static constexpr FeType elemType() { return FeType::Poly; };
 
   const auto& getExtraExpression() const { return m_extra_expr; }
 

@@ -81,15 +81,9 @@ class KMeansBase {
 
   virtual void fit() = 0;
 
-  auto getIterNum() const {
-    return m_n_iter;  //
-  };
-  const LabelType& getLabels() const {
-    return m_labels;  //
-  };
-  const CentersType& getCentroids() const {
-    return m_centroids;  //
-  };
+  auto getIterNum() const { return m_n_iter; };
+  const LabelType& getLabels() const { return m_labels; };
+  const CentersType& getCentroids() const { return m_centroids; };
 
  protected:
   bool m_fitted;

@@ -102,9 +102,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     }
     return ndofs;
   }
-  inline static constexpr bool dofsInteractionDistance() {  //
-    return false;
-  };
+  inline static constexpr bool dofsInteractionDistance() { return false; };
 
   auto getLocalDof(const auto& convex_id) const {
     const auto it = std::lower_bound(m_dofs.begin(), m_dofs.end(), convex_id);
@@ -392,9 +390,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     }
     return ndofs;
   }
-  inline static constexpr bool dofsInteractionDistance() {  //
-    return false;
-  };
+  inline static constexpr bool dofsInteractionDistance() { return false; };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -558,9 +554,7 @@ struct DofPolicyFeSpaceDQ : public DofPolicyBase<Dim, DofPolicyFeSpaceDQ<Dim>> {
     ndofs[Dim] = vmath::pow(order + 1, Dim);
     return ndofs;
   }
-  inline static constexpr bool dofsInteractionDistance() {  //
-    return true;
-  };
+  inline static constexpr bool dofsInteractionDistance() { return true; };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -602,9 +596,7 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
     ndofs[Dim] = vmath::binomial(order + Dim, Dim);
     return ndofs;
   }
-  inline static constexpr bool dofsInteractionDistance() {  //
-    return true;
-  };
+  inline static constexpr bool dofsInteractionDistance() { return true; };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
@@ -665,9 +657,7 @@ struct DofPolicyFeSpaceVEM
     }
     return ndofs;
   }
-  inline static constexpr bool dofsInteractionDistance() {  //
-    return false;
-  };
+  inline static constexpr bool dofsInteractionDistance() { return false; };
 
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(

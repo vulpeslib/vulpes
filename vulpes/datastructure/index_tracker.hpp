@@ -145,9 +145,7 @@ class IndexTracker {
   /** @brief Returns the number of tracked elements. */
   IndexType size() const { return m_N; }
 
-  const std::vector<IndexType>& getValues() const {
-    return m_data;  //
-  };
+  const std::vector<IndexType>& getValues() const { return m_data; };
 
  private:
   friend class Reference;

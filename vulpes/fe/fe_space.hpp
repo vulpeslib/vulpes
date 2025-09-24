@@ -105,9 +105,7 @@ class FeSpaceBase {
   /**
    * @brief constraint on cell shape (simplex, tensor, general)
    */
-  inline static constexpr FeType elemType() {  //
-    return FeSpace::elemType();
-  };
+  inline static constexpr FeType elemType() { return FeSpace::elemType(); };
 
   /**
    * @brief is defined on something that has [0, 1]^n bbox?

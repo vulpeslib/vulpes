@@ -401,17 +401,17 @@ T reduce(
 
 // assume everyone knows count
 inline auto computeChuncks(int32_t count, int32_t stride = 1) {
-  const int32_t size = mpi::size();
-  std::vector<int32_t> displacements(size), counts(size);
+  const int32_t comm_size = mpi::size();
+  std::vector<int32_t> displacements(comm_size), counts(comm_size);
 
-  const int32_t chunck_sz = count / size;
+  const int32_t chunck_sz = count / comm_size;
 
-  for (int32_t i = 0; i < size; i++) {
-    counts[i] = stride * (chunck_sz + (i < (count % size)));
+  for (int32_t i = 0; i < comm_size; i++) {
+    counts[i] = stride * (chunck_sz + (i < (count % comm_size)));
   }
 
   displacements[0] = 0;
-  for (int32_t i = 1; i < size; i++) {
+  for (int32_t i = 1; i < comm_size; i++) {
     displacements[i] = displacements[i - 1] + counts[i - 1];
   }
 

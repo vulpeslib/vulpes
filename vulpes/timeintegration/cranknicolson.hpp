@@ -18,12 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
-// Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 
-#ifndef VULPES_HEAT_THETAMETHOD_HPP_
-#define VULPES_HEAT_THETAMETHOD_HPP_
+#ifndef VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_
+#define VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_
 
 #include <memory>
 
@@ -88,4 +88,4 @@ class CrankNicolsonSolver {
 }  // namespace timeintegration
 }  // namespace vulpes
 
-#endif  // VULPES_HEAT_THETAMETHOD_HPP_
+#endif  // VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_

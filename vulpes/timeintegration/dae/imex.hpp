@@ -208,15 +208,9 @@ class TimeIntegratorDIRKIMEX {
     m_time = m_initial_time + m_step_size * m_step;
   }
   auto& getSolver() { return m_solver; }
-  const auto& getSolver() const {
-    return m_solver;  //
-  }
-  const la::Vector& getSolution() const {
-    return m_solution;  //
-  };
-  real_t getTime() const {
-    return m_time;  //
-  };
+  const auto& getSolver() const { return m_solver; }
+  const la::Vector& getSolution() const { return m_solution; };
+  real_t getTime() const { return m_time; };
 
  protected:
   void initialize() {
