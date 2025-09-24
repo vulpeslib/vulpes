@@ -91,19 +91,10 @@ KMeansAgglomeration<MeshType>::splitSubsetKWay(
       m_barycenters_mat(Eigen::placeholders::all, subset);
 
   std::vector<size_t> labels;
-  if (m_alg_t == KMeansAlgType::Parallel) {
-    ParallelKMeansElkan<ClassFloatType, dim> kmeans(
-        barycenters, k, m_max_iter, m_tol, m_seed);
-    kmeans.fit();
-    labels = kmeans.getGlobalLabels();
-  } else if (m_alg_t == KMeansAlgType::Base) {
-    KMeansNaive<ClassFloatType, dim> kmeans_naive(
-        EigenVulpes::toConstMap(barycenters), k, m_max_iter, m_tol, m_seed);
-    kmeans_naive.fit();
-    labels = kmeans_naive.getLabels();
-  } else {
-    std::cout << "ERROR: unknown KMeaks type" << std::endl;
-  }
+  KMeansNaive<ClassFloatType, dim> kmeans_naive(
+      EigenVulpes::toConstMap(barycenters), k, m_max_iter, m_tol, m_seed);
+  kmeans_naive.fit();
+  labels = kmeans_naive.getLabels();
 
   return {labels.begin(), labels.end()};
 }

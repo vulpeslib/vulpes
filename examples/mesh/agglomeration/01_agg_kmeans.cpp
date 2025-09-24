@@ -36,6 +36,7 @@
 #include <vulpes/utils/profiler.hpp>
 
 int main(int argc, char* argv[]) {
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
   //-----------------
   // Options
   //-------------
@@ -55,9 +56,7 @@ int main(int argc, char* argv[]) {
   const int n = std::sqrt(n_initial_cells);
   Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
       {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
-
-  MeshExporter exp(mesh);
-  exp.save("KMeansOriginal.vtu");
+  exportMesh(mesh, "KMeansOriginal.vtu");
 
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
 

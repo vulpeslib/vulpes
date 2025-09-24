@@ -343,6 +343,26 @@ void bcast(
   Profiler::stopInterval("MPI-bcast");
 }
 
+template <typename T, int N, int M, int Options>
+void bcast(
+    Eigen::Matrix<T, N, M, Options>& data,
+    int root,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  std::size_t nrows = 0, ncols = 0;
+  if (mpi::rank() == root) {
+    nrows = data.rows();
+    ncols = data.cols();
+  }
+  Profiler::startInterval("MPI-bcast");
+  MPI_Bcast(&nrows, 1, getMpiType<std::size_t>(), root, communicator);
+  MPI_Bcast(&ncols, 1, getMpiType<std::size_t>(), root, communicator);
+  if (!(mpi::rank() == root)) {
+    data.resize(nrows, ncols);
+  }
+  MPI_Bcast(data.data(), nrows * ncols, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-bcast");
+}
+
 ///////////////////////////////////////////////////////////////////////////////
 // reduce
 ///////////////////////////////////////////////////////////////////////////////
@@ -373,6 +393,29 @@ T reduce(
       &send_data, &recv_data, 1, getMpiType<T>(), op, root, communicator);
   Profiler::stopInterval("MPI-reduce");
   return recv_data;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// utils
+///////////////////////////////////////////////////////////////////////////////
+
+// assume everyone knows count
+inline auto computeChuncks(int32_t count, int32_t stride = 1) {
+  const int32_t size = mpi::size();
+  std::vector<int32_t> displacements(size), counts(size);
+
+  const int32_t chunck_sz = count / size;
+
+  for (int32_t i = 0; i < size; i++) {
+    counts[i] = stride * (chunck_sz + (i < (count % size)));
+  }
+
+  displacements[0] = 0;
+  for (int32_t i = 1; i < size; i++) {
+    displacements[i] = displacements[i - 1] + counts[i - 1];
+  }
+
+  return std::pair{displacements, counts};
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -458,8 +501,6 @@ void scatter(
       recv_count, getMpiType<T>(), root, communicator);
   Profiler::stopInterval("MPI-scatter");
 }
-
-// We can add an optional<> for the recvtype if we want to be more generic
 
 template <typename T>
 void scatterv(

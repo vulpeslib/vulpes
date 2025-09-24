@@ -244,7 +244,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    std::cout << "ERRROR: you must pass order, #lvls, mesh kind" << std::endl;
+    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 

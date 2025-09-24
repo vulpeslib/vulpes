@@ -16,7 +16,6 @@
   - voronoi in parallel (voro++ supports this) (?)
 - test saving ParallelMesh in binary format with Boost.serialize
 - add param for k-means initialization technique
--** test parallel k-means (Elkan) and update init technique
 -** imex solver is bugged, and runs only in serial
 
 # examples

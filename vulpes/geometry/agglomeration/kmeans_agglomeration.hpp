@@ -40,9 +40,8 @@ namespace geometry {
  * @brief K-Means algorithm types.
  *
  * - Base: single-threaded baseline;
- * - Parallel: multi-rank Elkan-style parallelization.
  */
-enum class KMeansAlgType : u_int32_t { Base, Parallel };
+enum class KMeansAlgType : u_int32_t { Base };
 /**
  * @brief Agglomeration model that clusters cell barycenters with K-Means.
  *
@@ -159,7 +158,7 @@ class KMeansAgglomeration : public AbstractAgglomerationModel<MeshType> {
   MatType m_barycenters_mat;
   /// Selected K-Means algorithm family.
   KMeansAlgType m_alg_t;
-  /// Maximum number of Lloyd/Elkan iterations.
+  /// Maximum number of iterations.
   size_t m_max_iter;
   /// Convergence tolerance on centroids.
   float_t m_tol;
