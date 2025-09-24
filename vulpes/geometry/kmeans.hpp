@@ -26,90 +26,123 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <queue>
 #include <random>
 #include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
 
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
+
 namespace vulpes {
 namespace geometry {
 
 /**
- * @brief Performs K-means clustering on the given dataset.
+ * @brief Base class template for KMeans clustering algorithms.
  *
- * @tparam T The data type (e.g., float, double) used for computations.
- * @tparam Size The fixed dimensionality of the data points.
- * @param data The input dataset as an Eigen::Map to a matrix of size (Size x
- * dynamic columns).
- * @param k The number of clusters to partition the data into.
- * @param toll The convergence tolerance for centroid updates (default is 10 *
- * machine epsilon for T).
- * @param max_iters The maximum number of iterations to perform (default is
- * 100).
- * @param seed The seed for random centroid initialization (default is 0).
- * @return A pair consisting of:
- *         - A vector of size_t representing the cluster assignment for each
- * data point.
- *         - An Eigen::Matrix of size (Size x k) containing the final cluster
- * centroids.
+ * This class defines the shared interface and common attributes for all
+ * KMeans-based clustering algorithms, such as @c KMeansNaive. It provides type
+ * definitions, constructors, and accessors for cluster labels, centroids, and
+ * algorithm parameters. Derived classes should implement the clustering logic
+ * by overriding the pure virtual @c fit() method.
+ *
+ * @tparam T   Floating point type for the input data (e.g., float, double).
+ * @tparam Dim Dimensionality of the input data
  */
-template <typename T, int Size>
-std::pair<std::vector<size_t>, Eigen::Matrix<T, Size, -1>> kmeans(
-    Eigen::Map<const Eigen::Matrix<T, Size, Eigen::Dynamic>> data,
-    size_t k,
-    T toll = 10 * std::numeric_limits<T>::epsilon(),
-    size_t max_iters = 100,
-    size_t seed = 0) {
-  size_t num_points = data.cols();
-  std::mt19937 gen(seed);
-  std::uniform_int_distribution<size_t> dist(0, num_points - 1);
 
-  Eigen::Matrix<T, Size, -1> centroids(k);
-  Eigen::Matrix<T, Size, -1> new_centroids(k);
-  std::vector<size_t> cluster_sizes(k, 0);
-  std::vector<size_t> cluster_assignment(num_points);
-  for (size_t i = 0; i < k; ++i) {
-    centroids.col(i) = data.col(dist(gen));
-  }
+template <typename T, size_t Dim>
+class KMeansBase {
+ public:
+  using LabelType = std::vector<size_t>;
+  using CentersType = Eigen::Matrix<T, Dim, Eigen::Dynamic>;
+  using DataType = Eigen::Map<const CentersType>;
 
-  T err = std::numeric_limits<T>::max();
-  size_t iter = 0;
-  while ((err > toll) && (iter < max_iters)) {
-    for (size_t i = 0; i < num_points; ++i) {
-      T best_distance = std::numeric_limits<T>::max();
-      for (size_t j = 0; j < k; ++j) {
-        const T distance = (data.col(i) - centroids.col(j)).squaredNorm();
-        if (distance < best_distance) {
-          best_distance = distance;
-          cluster_assignment[i] = j;
-        }
-      }
-    }
+  explicit KMeansBase(
+      size_t k, size_t max_iter = 1e6, T tol = 1e-6, size_t seed = 0)
+      : m_fitted(false),
+        m_n_clusters(k),
+        m_max_iter(max_iter),
+        m_tol(tol),
+        m_seed(seed),
+        m_n_iter(0) {
+    m_n_samples = 0;
+  };
 
-    std::fill(cluster_sizes.begin(), cluster_sizes.end(), 0);
-    new_centroids.setZero();
-    for (size_t i = 0; i < num_points; ++i) {
-      size_t cluster = cluster_assignment[i];
-      new_centroids.col(cluster) += data.col(i);
-      ++cluster_sizes[cluster];
-    }
+  KMeansBase() {};
 
-    for (size_t j = 0; j < k; ++j) {
-      if (cluster_sizes[j] > 0) {
-        new_centroids.col(j) /= cluster_sizes[j];
-      } else {
-        new_centroids.col(j) = data.col(dist(gen));
-      }
-    }
+  /**
+   * @brief Runs the KMeans clustering algorithm on the input data.
+   *
+   * This method must be implemented by derived classes. It performs clustering
+   * and updates the centroids and labels accordingly.
+   */
 
-    err = (centroids - new_centroids).norm();
-    std::swap(centroids, new_centroids);
-    ++iter;
-  }
+  virtual void fit() = 0;
 
-  return {cluster_assignment, centroids};
-}
+  auto getIterNum() const { return m_n_iter; };
+  const LabelType& getLabels() const { return m_labels; };
+  const CentersType& getCentroids() const { return m_centroids; };
+
+ protected:
+  bool m_fitted;
+  size_t m_n_clusters;
+  size_t m_max_iter;
+  T m_tol;
+  size_t m_seed;
+  size_t m_n_samples;
+  size_t m_n_iter;
+  CentersType m_centroids;
+  LabelType m_labels;
+};
+
+/**
+ * @brief Implementation of the Lloyd algorithm (also known as the naive KMeans)
+ * for clustering.
+ *
+ * This class provides a straightforward implementation of the classic Lloyd's
+ * algorithm to solve the KMeans clustering problem. It iteratively assigns each
+ * data point to the nearest centroid and updates centroids as the mean of their
+ * assigned points, converging to a local minimum of the KMeans objective. The
+ * class inherits from @c KMeansBase and uses its interface and types.
+ *
+ * @tparam T   Floating point type for the input data (e.g., float, double).
+ * @tparam Dim Dimensionality of the input data
+ */
+
+template <typename T, size_t Dim>
+class KMeansNaive : public KMeansBase<T, Dim> {
+ public:
+  using LabelType = KMeansBase<T, Dim>::LabelType;
+  using DataType = KMeansBase<T, Dim>::DataType;
+  using CentersType = KMeansBase<T, Dim>::CentersType;
+
+  KMeansNaive(
+      DataType x,
+      size_t k,
+      size_t max_iter = 1e6,
+      T tol = 1e-6,
+      std::size_t seed = 0)
+      : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
+    assert(x.cols() >= k);
+    this->m_n_samples = x.cols();
+    this->m_centroids.resize(Dim, k);
+    this->m_labels.resize(this->m_n_samples);
+  };
+
+  void fit() override;
+
+ private:
+  DataType m_data_points;
+};
+
+// extern template class KMeansNaive<float, 1>;
+extern template class KMeansNaive<float, 2>;
+// extern template class KMeansNaive<float, 3>;
+// extern template class KMeansNaive<double, 1>;
+extern template class KMeansNaive<double, 2>;
+extern template class KMeansNaive<double, 3>;
 
 }  // namespace geometry
 }  // namespace vulpes

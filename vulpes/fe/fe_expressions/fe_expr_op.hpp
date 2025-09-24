@@ -30,49 +30,62 @@
 namespace vulpes {
 namespace fe {
 
+namespace internal {
+// Helper struct for when FeSpaceType is not void
+template <typename T, typename = void>
+struct PolynomialTypeHelper {
+  using type = std::decay_t<decltype(T{0}.getBasis()[0])>;
+};
+
+// Specialization for when FeSpaceType is void
+template <typename T>
+struct PolynomialTypeHelper<T, std::enable_if_t<std::is_same_v<T, void>>> {
+  using type = void;
+};
+}  // namespace internal
+
 // While I would like to avoid macros as much as possible this is a lot of
 // boilerplate to copy and paste on each binary expression.
 // Inheritance is out of the possibilities because it is needed to inherit
 // directly from the base class to solve at compile time the `decltype(auto)`
 // with the CRTP
-#define FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)                                 \
- public:                                                                       \
-  static constexpr bool is_leaf = false;                                       \
-  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear;    \
-  static_assert(                                                               \
-      std::is_same_v<typename E1::FeSpaceType, void> ||                        \
-      std::is_same_v<typename E2::FeSpaceType, void> ||                        \
-      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);     \
-  using FeSpaceType = std::conditional_t<                                      \
-      std::is_same_v<typename E1::FeSpaceType, void>,                          \
-      typename E2::FeSpaceType, typename E1::FeSpaceType>;                     \
-  static_assert(!std::is_same_v<FeSpaceType, void>);                           \
-  constexpr const auto& feSpace() const {                                      \
-    if constexpr (std::is_same_v<FeSpaceType, void>) {                         \
-      /* this is always false, see static assert */                            \
-      return nullptr;                                                          \
-    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {     \
-      return m_v.feSpace();                                                    \
-    } else {                                                                   \
-      return m_u.feSpace();                                                    \
-    }                                                                          \
-  }                                                                            \
-  using PolynomialType = std::decay_t<decltype(FeSpaceType{0}.getBasis()[0])>; \
-  static constexpr std::size_t k_index_begin =                                 \
-      std::min(E1::k_index_begin, E2::k_index_begin);                          \
-  static constexpr std::size_t k_index_end =                                   \
-      std::max(E1::k_index_end, E2::k_index_end);                              \
-  constexpr UpdateFlagsType computeUpdateFlags() const {                       \
-    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();                \
-  }                                                                            \
-  constexpr bool precompute(                                                   \
-      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {     \
-    return m_u.precompute(fe_values, cells) &&                                 \
-           m_v.precompute(fe_values, cells);                                   \
-  }                                                                            \
-                                                                               \
- protected:                                                                    \
-  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;           \
+#define FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)                              \
+ public:                                                                    \
+  static constexpr bool is_leaf = false;                                    \
+  static constexpr uint8_t is_bilinear = E1::is_bilinear | E2::is_bilinear; \
+  static_assert(                                                            \
+      std::is_same_v<typename E1::FeSpaceType, void> ||                     \
+      std::is_same_v<typename E2::FeSpaceType, void> ||                     \
+      std::is_same_v<typename E1::FeSpaceType, typename E2::FeSpaceType>);  \
+  using FeSpaceType = std::conditional_t<                                   \
+      std::is_same_v<typename E1::FeSpaceType, void>,                       \
+      typename E2::FeSpaceType, typename E1::FeSpaceType>;                  \
+  constexpr const auto& feSpace() const {                                   \
+    if constexpr (std::is_same_v<FeSpaceType, void>) {                      \
+      /* this is always false, see static assert */                         \
+      return nullptr;                                                       \
+    } else if constexpr (std::is_same_v<typename E1::FeSpaceType, void>) {  \
+      return m_v.feSpace();                                                 \
+    } else {                                                                \
+      return m_u.feSpace();                                                 \
+    }                                                                       \
+  }                                                                         \
+  using PolynomialType = internal::PolynomialTypeHelper<FeSpaceType>::type; \
+  static constexpr std::size_t k_index_begin =                              \
+      std::min(E1::k_index_begin, E2::k_index_begin);                       \
+  static constexpr std::size_t k_index_end =                                \
+      std::max(E1::k_index_end, E2::k_index_end);                           \
+  constexpr UpdateFlagsType computeUpdateFlags() const {                    \
+    return m_u.computeUpdateFlags() | m_v.computeUpdateFlags();             \
+  }                                                                         \
+  constexpr bool precompute(                                                \
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {  \
+    return m_u.precompute(fe_values, cells) &&                              \
+           m_v.precompute(fe_values, cells);                                \
+  }                                                                         \
+                                                                            \
+ protected:                                                                 \
+  typename std::conditional_t<E1::is_leaf, const E1&, const E1> m_u;        \
   typename std::conditional_t<E2::is_leaf, const E2&, const E2> m_v;
 
 //////////////////////////////////////////////////////////////////////////////
@@ -118,38 +131,47 @@ class FeExpressionInner
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+      return m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      return Eigen::Matrix<PolynomialType, 1, Dim>{
-          m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose()};
+      return m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
     } else {
-      static_assert(TypeU::ColsAtCompileTime == TypeV::ColsAtCompileTime);
-      static_assert(TypeU::RowsAtCompileTime == TypeV::RowsAtCompileTime);
-      constexpr auto Rows = TypeU::RowsAtCompileTime;
-      constexpr auto Cols = TypeU::ColsAtCompileTime;
+      const auto [pu, pv] = internal::lift_to_same_space(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using PolyLiftedType = decltype(pu)::Scalar;
       // on different rows we have different spatial components
       // on different cols we have different sum components of the final result
       // e.g. if we have u * v + inner(grad(u), grad(v))
       // the u * v and inner(grad(u), grad(v)) have different transformation
       // when mapping the integral from the reference element to the physical
       // space, thus, we keep each different addend of the sum on different cols
-      Eigen::Matrix<PolynomialType, Rows, Cols> tmp =
-          m_u.evaluatePoly(fe_values, i, j, bi, bj)
-              .cwiseProduct(m_v.evaluatePoly(fe_values, i, j, bi, bj));
-      using ResultType = Eigen::Matrix<PolynomialType, 1, Rows * Cols>;
-      return ResultType{Eigen::Map<ResultType>(tmp.data())};
+      assert(pu.rows() == pv.rows());
+      if ((pu.cols() == pv.cols()) && (pu.cols() == 1)) {
+        return Eigen::Matrix<PolyLiftedType, 1, -1>{
+            pu.cwiseProduct(pv).reshaped()};
+      } else {
+        // for ex. this is the case of inner(sigma * grad(u), grad(v))
+        // where sigma is a dim x dim tensor
+        return Eigen::Matrix<PolyLiftedType, 1, -1>{
+            internal::cartesian_hcat(pu, pv).reshaped()};
+      }
     }
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    constexpr auto N = std::decay_t<decltype(m_u.evaluatePolyCoef(
-        mapping, bi, bj))>::RowsAtCompileTime;
-    return Eigen::Matrix<double, 1, N>{
-        (m_u.evaluatePolyCoef(mapping, bi, bj).array() *
-         m_v.evaluatePolyCoef(mapping, bi, bj).array())
-            .transpose()};
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    const auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    const auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    assert(cu.rows() == cv.rows());
+    if ((cu.cols() == cv.cols()) && (cu.cols() == 1)) {
+      return Eigen::Matrix<double, 1, -1>{(cu.cwiseProduct(cv)).transpose()};
+    } else {
+      return Eigen::Matrix<double, 1, -1>{
+          internal::cartesian_hcat(cu, cv).reshaped()};
+    }
   }
 };
 
@@ -158,6 +180,113 @@ FeExpressionInner<Dim, FeExpressionU, FeExpressionV> inner(
     const FeExpressionBase<Dim, FeExpressionU>& u,
     const FeExpressionBase<Dim, FeExpressionV>& v) {
   return FeExpressionInner<Dim, FeExpressionU, FeExpressionV>(
+      *static_cast<const FeExpressionU*>(&u),
+      *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+template <std::size_t Dim, typename E1, typename E2>
+class FeExpressionOuter
+    : public FeExpressionBase<Dim, FeExpressionOuter<Dim, E1, E2>> {
+  FE_EXPRESSION_BINARY_IMPL(Dim, E1, E2)
+ public:
+  FeExpressionOuter(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    if constexpr (
+        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+      return void();
+    } else {
+      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
+             m_v.template evaluate<I, J>(fe_values, i, j, q).transpose();
+    }
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_v.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    using TypeU =
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+    using TypeV =
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+    if constexpr (std::is_same_v<void, TypeU>) {
+      const auto pv = m_v.evaluatePoly(fe_values, i, j, bi, bj);
+      assert(pv.rows() == Dim);
+      using PolyType = typename TypeV::Scalar;
+      Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pv.cols());
+      for (Eigen::Index k = 0; k < pv.cols(); ++k) {
+        result.col(k) = pv.col(k).transpose().replicate(Dim, 1).reshaped();
+      }
+      return result;
+    } else if constexpr (std::is_same_v<void, TypeV>) {
+      const auto pu = m_u.evaluatePoly(fe_values, i, j, bi, bj);
+      assert(pu.rows() == Dim);
+      using PolyType = typename TypeU::Scalar;
+      Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pu.cols());
+      for (Eigen::Index k = 0; k < pu.cols(); ++k) {
+        result.col(k) = pu.col(k).replicate(1, Dim).reshaped();
+      }
+      return result;
+    } else {
+      const auto [pu, pv] = internal::lift_to_same_space(
+          m_u.evaluatePoly(fe_values, i, j, bi, bj),
+          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      assert(pu.rows() == pv.rows());
+      assert(pu.rows() == Dim);
+      constexpr auto Dim2 = Dim * Dim;
+      using PolyLiftType = decltype(pu)::Scalar;
+      Eigen::Matrix<PolyLiftType, Dim2, -1> result(Dim2, pu.cols() * pv.cols());
+      Eigen::Index idx = 0;
+      for (Eigen::Index ki = 0; ki < pu.cols(); ++ki) {
+        for (Eigen::Index kj = 0; kj < pv.cols(); ++kj) {
+          result.col(idx++) = (pu.col(ki) * pv.col(kj).transpose()).reshaped();
+        }
+      }
+      return result;
+    }
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    const auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    const auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    assert(cu.rows() == Dim);
+    assert(cv.rows() == Dim);
+    constexpr auto Dim2 = Dim * Dim;
+    Eigen::Matrix<double, Dim2, -1> result(Dim2, cu.cols() * cv.cols());
+    Eigen::Index idx = 0;
+    for (Eigen::Index i = 0; i < cu.cols(); ++i) {
+      for (Eigen::Index j = 0; j < cv.cols(); ++j) {
+        result.col(idx++) = (cu.col(i) * cv.col(j).transpose()).reshaped();
+      }
+    }
+    return result;
+  }
+};
+
+template <std::size_t Dim, typename FeExpressionU, typename FeExpressionV>
+FeExpressionOuter<Dim, FeExpressionU, FeExpressionV> outer(
+    const FeExpressionBase<Dim, FeExpressionU>& u,
+    const FeExpressionBase<Dim, FeExpressionV>& v) {
+  return FeExpressionOuter<Dim, FeExpressionU, FeExpressionV>(
       *static_cast<const FeExpressionU*>(&u),
       *static_cast<const FeExpressionV*>(&v));
 }
@@ -203,21 +332,80 @@ class FeExpressionProduct
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
+      // constant * v
       return m_v.evaluatePoly(fe_values, i, j, bi, bj);
     } else if constexpr (std::is_same_v<void, TypeV>) {
+      // u * constant
       return m_u.evaluatePoly(fe_values, i, j, bi, bj);
     } else {
-      return internal::cartesian_hcat(
+      auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, i, j, bi, bj),
           m_v.evaluatePoly(fe_values, i, j, bi, bj));
+      using LiftedPolyType = decltype(pu)::Scalar;
+      using ResultType = Eigen::Matrix<LiftedPolyType, -1, -1>;
+      if ((pu.rows() == pv.rows()) && (pu.rows() == 1)) {
+        // product between scalars
+        return ResultType{internal::cartesian_hcat(pu, pv)};
+      } else if ((pu.rows() == Dim * Dim) && (pv.rows() == Dim)) {
+        // matvec product
+        Eigen::Map<ResultType> rpu(pu.data(), Dim, Dim * pu.cols());
+        assert(rpu.size() == pu.size());
+        // transpose Dim x Dim blocks to simulate mat vec product
+        // indeed the cartesian hcat is a col-by-col prod
+        // while the mat vec is row-by-col prod
+        for (Eigen::Index k = 0; k < pu.cols(); ++k) {
+          rpu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        }
+        auto tmp = internal::cartesian_hcat(rpu, pv);
+        // transpose Dim x Dim blocks to simulate mat vec product
+        for (Eigen::Index k = 0; k < pu.cols(); ++k) {
+          tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        }
+        return ResultType{tmp};
+      } else {
+        // TODO: implement
+        // - mat mat product
+        // - vec (row) mat product
+        assert(false);
+        return ResultType{};
+      }
     }
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
-    return internal::cartesian_hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
+    if ((cu.rows() == cv.rows()) && (cu.rows() == 1)) {
+      // product between scalars
+      return Eigen::MatrixXd{internal::cartesian_hcat(cu, cv)};
+    } else if ((cu.rows() == Dim * Dim) && (cv.rows() == Dim)) {
+      // matvec product
+      using ReshapedTypeU = Eigen::Matrix<double, Dim, -1>;
+      Eigen::Map<ReshapedTypeU> rcu(cu.data(), Dim, Dim * cu.cols());
+      assert(rcu.size() == cu.size());
+      // transpose Dim x Dim blocks to simulate mat vec product
+      // indeed the cartesian hcat is a col-by-col prod
+      // while the mat vec is row-by-col prod
+      for (Eigen::Index k = 0; k < cu.cols(); ++k) {
+        rcu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+      }
+      auto tmp = internal::cartesian_hcat(rcu, cv);
+      // transpose Dim x Dim blocks to simulate mat vec product
+      for (Eigen::Index k = 0; k < cu.cols(); ++k) {
+        tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+      }
+      return Eigen::MatrixXd{tmp};
+    } else {
+      // TODO: implement
+      // - mat mat product
+      // - vec (row) mat product
+      assert(false);
+      return Eigen::MatrixXd{};
+    }
   }
 };
 
@@ -276,10 +464,13 @@ class FeExpressionSum
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+        m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
+        m_v.evaluatePolyCoef(mapping, fe_values, bi, bj));
   }
 };
 
@@ -338,10 +529,13 @@ class FeExpressionDifference
   }
 
   decltype(auto) evaluatePolyCoef(
-      const auto& mapping, std::size_t bi, std::size_t bj) const {
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePolyCoef(mapping, bi, bj),
-        m_v.evaluatePolyCoef(mapping, bi, bj));
+        m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
+        m_v.evaluatePolyCoef(mapping, fe_values, bi, bj));
   }
 };
 

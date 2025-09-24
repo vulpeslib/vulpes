@@ -25,4 +25,7 @@
 
 #define VULPES_ALWAYS_INLINE __attribute__((always_inline))
 
+#define VULPES_LIKELY(x) (__builtin_expect(!!(x), 1))
+#define VULPES_UNLIKELY(x) (__builtin_expect(!!(x), 0))
+
 #endif  // VULPES_UTILS_MACROS_HPP_

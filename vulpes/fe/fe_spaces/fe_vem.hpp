@@ -98,9 +98,7 @@ class FeSpaceVEM : public FeSpaceBase<
     }
   }
 
-  inline static constexpr FeType elemType() {  //
-    return FeType::Poly;
-  };
+  inline static constexpr FeType elemType() { return FeType::Poly; };
 
   const auto& getExtraExpression() const { return m_extra_expr; }
 
@@ -310,8 +308,7 @@ FeSpaceVEM<Dim>::computeMatrixB(
   // compute the edges contribution
   if constexpr (Dim == 2) {
     // we compute the edge integrals **without** a change of variable
-    const Eigen::Matrix<fast_float_t, -1, -1> unit_normals =
-        cell.normals().colwise().normalized();
+    const Eigen::Matrix<fast_float_t, -1, -1> unit_normals = cell.normals();
     // loop on each vtx of the cell
     // or to be more precise on each dof associated to a vertex
     // indeed, j indicates the index of the basis function that is non-zero here

@@ -85,5 +85,71 @@ TEST(VMathTest, CastTest) {
   const double double_x = to<double, mpf_class>(mpf_class(1.0));
   EXPECT_EQ(double_x, 1.0);
 }
+
+TEST(VMathTest, NewellNormalTriangle) {
+  // A right-angle triangle on the XY plane with vertices (1,0,0), (0,1,0),
+  // (0,0,0). The area is 0.5. The expected unnormalized normal's magnitude is 2
+  // * Area = 1.0. The cross product of edges ((0,1,0)-(1,0,0)) x
+  // ((0,0,0)-(1,0,0)) yields (0,0,1).
+  const double vertices[] = {
+      1.0, 0.0, 0.0,  // v0
+      0.0, 1.0, 0.0,  // v1
+      0.0, 0.0, 0.0,  // v2
+  };
+  const int indices[] = {0, 1, 2};  // Counter-clockwise order
+  double normal_buffer[3] = {0.0, 0.0, 0.0};
+
+  newellNormal<double, int>(vertices, indices, 3, normal_buffer);
+
+  EXPECT_DOUBLE_EQ(normal_buffer[0], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[1], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[2], 1.0);
+}
+
+TEST(VMathTest, NewellNormalNonConvexArrowhead) {
+  // A non-convex "arrowhead" shape on the XY plane.
+  // The total area is 8.0 (sum of two triangles).
+  // The expected unnormalized normal's magnitude is 2 * Area = 16.0.
+  const double vertices[] = {
+      0.0,  0.0, 0.0,  // v0: Origin
+      2.0,  2.0, 0.0,  // v1: Top-right point
+      0.0,  4.0, 0.0,  // v2: Top point
+      -2.0, 2.0, 0.0,  // v3: Top-left point
+  };
+  const int indices[] = {0, 1, 2, 3};  // Counter-clockwise order
+  double normal_buffer[3] = {0.0, 0.0, 0.0};
+
+  newellNormal<double, int>(vertices, indices, 4, normal_buffer);
+
+  EXPECT_DOUBLE_EQ(normal_buffer[0], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[1], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[2], 1.0);
+}
+
+TEST(VMathTest, NewellNormalNonConvexCShape) {
+  // A non-convex 'C' shape.
+  // This can be seen as a 3x3 square with a 2x1 rectangle removed.
+  // Area = 3*3 - 2*1 = 7.0.
+  // The expected unnormalized normal's magnitude is 2 * Area = 14.0.
+  const double vertices[] = {
+      0.0, 0.0, 0.0,  // v0
+      3.0, 0.0, 0.0,  // v1
+      3.0, 1.0, 0.0,  // v2
+      1.0, 1.0, 0.0,  // v3 (indent)
+      1.0, 2.0, 0.0,  // v4 (indent)
+      3.0, 2.0, 0.0,  // v5
+      3.0, 3.0, 0.0,  // v6
+      0.0, 3.0, 0.0   // v7
+  };
+  const int indices[] = {0, 1, 2, 3, 4, 5, 6, 7};  // Counter-clockwise order
+  double normal_buffer[3] = {0.0, 0.0, 0.0};
+
+  newellNormal<double, int>(vertices, indices, 8, normal_buffer);
+
+  EXPECT_DOUBLE_EQ(normal_buffer[0], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[1], 0.0);
+  EXPECT_DOUBLE_EQ(normal_buffer[2], 1.0);
+}
+
 }  // namespace vmath
 }  // namespace vulpes

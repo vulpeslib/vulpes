@@ -30,7 +30,10 @@
 #include <iostream>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 // NOLINTBEGIN
 #define PROFILE(func)       \
@@ -39,88 +42,122 @@
     func;                   \
     Profiler::stop(#func);  \
   } while (0)
+
+#define PROFILE_INTERVAL(func)      \
+  do {                              \
+    Profiler::startInterval(#func); \
+    func;                           \
+    Profiler::stopInterval(#func);  \
+  } while (0)
 // NOLINTEND
 
+/**
+ * @class Profiler
+ * @brief Collects high-resolution timing data for labeled code sections.
+ *
+ * When NPROFILE is not defined, start/stop calls record durations in
+ * nanoseconds under a given label. Intervals support multiple start/stop
+ * pairs to measure repeated events. Accumulated times can be printed or
+ * cleared. A JSON dump method provides machine-readable output.
+ */
 class Profiler {
  public:
 #ifndef NPROFILE
-  // Static method to start profiling a block of code
-  static void start(const std::string& label) {
-    Profiler::start_times[label] = std::chrono::high_resolution_clock::now();
-  }
+  /**
+   * @brief Begin timing a single interval for the specified label.
+   * @param label Unique identifier for the timed block.
+   *
+   * Records the current high-resolution clock time as the start point.
+   * Subsequent stop(label) call will add the elapsed time (in ns)
+   * to the cumulative total for this label.
+   */
+  static void start(const std::string& label);
 
-  // Static method to stop profiling and record the elapsed time
-  static void stop(const std::string& label) {
-    const auto end_time = std::chrono::high_resolution_clock::now();
-    const auto start_time = Profiler::start_times[label];
-    const std::size_t duration =
-        std::chrono::duration_cast<std::chrono::nanoseconds>(
-            end_time - start_time)
-            .count();
-    Profiler::time_map[label] +=
-        duration;  // Accumulate the duration for the label
-  }
+  /**
+   * @brief Mark the start of one interval among multiple for a label.
+   * @param label Identifier grouping related intervals.
+   *
+   * Pushes the current high-resolution clock time onto a stack
+   * associated with the label. Each push should correspond to a
+   * matching stopInterval(label) to compute individual durations.
+   */
+  static void startInterval(const std::string& label);
 
-  // Static method to print the accumulated times for all labels
-  static void print() {
-    std::cout << "Profiler results (in milliseconds):\n";
+  /**
+   * @brief End timing a single interval for the specified label.
+   * @param label Label previously used with start(label).
+   *
+   * Calculates the time difference between now and the last start(label)
+   * call, then adds the duration (in ns) to the cumulative total.
+   */
+  static void stop(const std::string& label);
 
-    // Find the longest label for proper alignment
-    size_t maxLabelLength = 0;
-    for (const auto& entry : Profiler::time_map) {
-      maxLabelLength = std::max(maxLabelLength, entry.first.length());
-    }
+  /**
+   * @brief End one interval among multiple for the specified label.
+   * @param label Identifier matching a previous startInterval(label).
+   *
+   * Pushes the current time as the interval's end counterpart.
+   */
+  static void stopInterval(const std::string& label);
 
-    // Create a vector of entries for sorting
-    std::vector<std::pair<std::string, std::size_t>> sorted_entries(
-        Profiler::time_map.begin(), Profiler::time_map.end());
+  /**
+   * @brief Print accumulated timings for all labels in milliseconds.
+   *
+   * Outputs a table sorted by descending total time. Labels are left-
+   * aligned, and times are right-aligned with three decimal places.
+   */
+  static void print();
 
-    // Sort by time in decreasing order
-    std::sort(
-        sorted_entries.begin(), sorted_entries.end(),
-        [](const auto& a, const auto& b) { return a.second > b.second; });
+  /**
+   * @brief Remove all recorded timing data.
+   */
+  static void clear();
 
-    // Find the maximum width needed for time values with fixed precision
-    size_t maxTimeWidth = 0;
-    std::ostringstream oss;
-    for (const auto& entry : sorted_entries) {
-      oss.str("");
-      oss << std::fixed << std::setprecision(3)
-          << (static_cast<double>(entry.second) / 1e6);
-      maxTimeWidth = std::max(maxTimeWidth, oss.str().length());
-    }
+  /**
+   * @brief Export collected profile data as a JSON object including interval
+   * timestamps.
+   * @return nlohmann::json JSON object mapping each label to its
+   *         total duration and arrays of interval start/end timestamps.
+   *
+   * Structure:
+   * {
+   *   "label": {
+   *     "total_ns": uint64,
+   *     "interval_starts_ns": [uint64, ...],
+   *     "interval_ends_ns":   [uint64, ...]
+   *   },
+   *   ...
+   * }
+   */
+  static nlohmann::json dumpJson();
 
-    // Print table header with proper alignment
-    std::cout << std::left << std::setw(maxLabelLength + 2) << "Label"
-              << "| Time (ms)" << std::endl;
-
-    // Print separator line
-    std::cout << std::string(maxLabelLength + 2, '-') << "+"
-              << std::string(maxTimeWidth + 2, '-') << std::endl;
-
-    // Print each entry with aligned times
-    for (const auto& entry : sorted_entries) {
-      double time_ms = static_cast<double>(entry.second) / 1e6;
-
-      std::cout << std::left << std::setw(maxLabelLength + 2) << entry.first
-                << "| " << std::right << std::setw(maxTimeWidth) << std::fixed
-                << std::setprecision(3) << time_ms << std::endl;
-    }
-  }
-
-  static void clear() { Profiler::time_map.clear(); }
+  /**
+   * @brief Get the time elapsed for a certain label.
+   */
+  static size_t getDuration(const std::string& label);
 
 #else
   // If DISABLE_PROFILER is defined, these functions do nothing
   static void start(const std::string&) {}
   static void stop(const std::string&) {}
+  static void startInterval(const std::string&) {}
+  static void stopInterval(const std::string&) {}
   static void print() {}
   static void clear() {}
+  static nlohmann::json dumpJson() { return {}; }
+  static size_t getDuration(const std::string& label) { return -1; };
+
 #endif
 
   using time_point = std::chrono::high_resolution_clock::time_point;
-  static std::unordered_map<std::string, std::size_t> time_map;
+  using TimeCounter = std::pair<std::size_t, std::size_t>;
+  static std::unordered_map<std::string, TimeCounter> time_map;
   static std::unordered_map<std::string, time_point> start_times;
+
+  static std::unordered_map<std::string, std::vector<time_point>>
+      stop_time_intervals;
+  static std::unordered_map<std::string, std::vector<time_point>>
+      start_time_intervals;
 };
 
 #endif  // VULPES_UTILS_PROFILER_HPP_

@@ -18,10 +18,10 @@
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 
-cmake_minimum_required(VERSION 3.26 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
 # load library version
-file(READ "VERSION" PROJECT_VERSION)
+file(READ "VERSION.vulpes" PROJECT_VERSION)
 string(REGEX MATCH "([0-9]+\\.[0-9]+\\.[0-9]+)" VERSION_MATCH
              ${PROJECT_VERSION})
 
@@ -81,7 +81,7 @@ endif()
 message("-- Found ParMETIS: ${ParMETIS_INCLUDE_DIRS}:${ParMETIS_LIBRARIES}.")
 
 # Find PETSc
-find_package(PETSc)
+find_package(PETSc REQUIRED)
 if(NOT ${PETSC_FOUND})
   message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
 endif()
@@ -108,6 +108,42 @@ list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
 set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
                       "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
 
+# Add qhull
+set(libqhullr_HEADERS
+    thirdparty/qhull/src/libqhull_r/libqhull_r.h
+    thirdparty/qhull/src/libqhull_r/geom_r.h
+    thirdparty/qhull/src/libqhull_r/io_r.h
+    thirdparty/qhull/src/libqhull_r/mem_r.h
+    thirdparty/qhull/src/libqhull_r/merge_r.h
+    thirdparty/qhull/src/libqhull_r/poly_r.h
+    thirdparty/qhull/src/libqhull_r/qhull_ra.h
+    thirdparty/qhull/src/libqhull_r/qset_r.h
+    thirdparty/qhull/src/libqhull_r/random_r.h
+    thirdparty/qhull/src/libqhull_r/stat_r.h
+    thirdparty/qhull/src/libqhull_r/user_r.h)
+set(libqhullr_SOURCES
+    thirdparty/qhull/src/libqhull_r/global_r.c
+    thirdparty/qhull/src/libqhull_r/stat_r.c
+    thirdparty/qhull/src/libqhull_r/geom2_r.c
+    thirdparty/qhull/src/libqhull_r/poly2_r.c
+    thirdparty/qhull/src/libqhull_r/merge_r.c
+    thirdparty/qhull/src/libqhull_r/libqhull_r.c
+    thirdparty/qhull/src/libqhull_r/geom_r.c
+    thirdparty/qhull/src/libqhull_r/poly_r.c
+    thirdparty/qhull/src/libqhull_r/qset_r.c
+    thirdparty/qhull/src/libqhull_r/mem_r.c
+    thirdparty/qhull/src/libqhull_r/random_r.c
+    thirdparty/qhull/src/libqhull_r/usermem_r.c
+    thirdparty/qhull/src/libqhull_r/userprintf_r.c
+    thirdparty/qhull/src/libqhull_r/io_r.c
+    thirdparty/qhull/src/libqhull_r/user_r.c
+    thirdparty/qhull/src/libqhull_r/accessors_r.c
+    thirdparty/qhull/src/libqhull_r/rboxlib_r.c
+    thirdparty/qhull/src/libqhull_r/userprintf_rbox_r.c
+    ${libqhullr_HEADERS})
+list(APPEND VULPES_SOURCES ${libqhullr_SOURCES})
+list(APPEND VULPES_HEADERS ${libqhullr_HEADERS})
+
 # Add triangle as source
 list(APPEND VULPES_SOURCES
      "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp")
@@ -127,7 +163,7 @@ add_subdirectory(thirdparty/eigen)
 
 # find VTK
 find_package(
-  VTK REQUIRED HINTS $ENV{HOME}/vtk/build
+  VTK REQUIRED HINTS $ENV{HOME}/vtk/build ${CMAKE_PREFIX_PATH}
   COMPONENTS CommonCore
              CommonDataModel
              CommonExecutionModel
@@ -141,31 +177,42 @@ find_package(
              IOParallel
              IOParallelXML
              IOXML
-             ParallelCore
-             ParallelMPI
-             mpi
-             octree)
+             ParallelCore)
+message(STATUS "VTK Include Dirs: ${VTK_INCLUDE_DIRS}")
+message(STATUS "VTK Libraries: ${VTK_LIBRARIES}")
 
 # Find Boost
 if(POLICY CMP0167)
   cmake_policy(SET CMP0167 NEW)
 endif()
-find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost)
+find_package(Boost 1.83.0 HINTS $ENV{HOME}/boost ${CMAKE_PREFIX_PATH}
+             COMPONENTS serialization)
+message(STATUS "Boost Include Dirs: ${Boost_INCLUDE_DIRS}")
+message(STATUS "Boost Libraries: ${Boost_LIBRARIES}")
 
 # Find torch
 download_and_find_libtorch()
-message(STATUS "Torch include dirs: ${TORCH_INCLUDE_DIRS}")
-message(STATUS "Torch libraries: ${TORCH_LIBRARIES}")
+message(STATUS "Torch Include Dirs: ${TORCH_INCLUDE_DIRS}")
+message(STATUS "Torch Libraries: ${TORCH_LIBRARIES}")
 
 # Find nlohmann json
 set(NLOHMANN_JSON_INCLUDE_DIRS
     ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/json/single_include)
+
+# Add mathpresso library
+set(ASMJIT_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/asmjit)
+set(MATHPRESSO_STATIC TRUE)
+set(MATHPRESSO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mathpresso)
+add_subdirectory(${MATHPRESSO_DIR})
+set(MATHPRESSO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mathpresso)
+set(MATHPRESSO_INCLUDE_DIRS ${MATHPRESSO_DIR}/src)
 
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
   ${CMAKE_PROJECT_NAME}
   PUBLIC ${CMAKE_SOURCE_DIR}
+         ${MPI_INCLUDE_PATH}
          ${VORO_INCLUDE_DIRS}
          ${GMP_INCLUDE_DIRS}
          ${VTK_INCLUDE_DIRS}
@@ -174,10 +221,21 @@ target_include_directories(
          ${PETSC_INCLUDES}
          ${ParMETIS_INCLUDE_DIRS}
          ${Boost_INCLUDE_DIRS}
-         ${NLOHMANN_JSON_INCLUDE_DIRS})
+         ${NLOHMANN_JSON_INCLUDE_DIRS}
+         ${MATHPRESSO_INCLUDE_DIRS}
+         ${TORCH_INCLUDE_DIRS})
+
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
-target_link_libraries(${CMAKE_PROJECT_NAME} Eigen3::Eigen ${GMP_LIBRARIES}
-                      ${VTK_LIBRARIES} ${PETSC_LIBRARIES} ${ParMETIS_LIBRARIES})
+target_link_libraries(
+  ${CMAKE_PROJECT_NAME}
+  MPI::MPI_CXX
+  Eigen3::Eigen
+  ${GMP_LIBRARIES}
+  ${VTK_LIBRARIES}
+  ${PETSC_LIBRARIES}
+  ${ParMETIS_LIBRARIES}
+  mathpresso
+  ${TORCH_LIBRARIES})
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
@@ -227,6 +285,7 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
            ${GMP_INCLUDE_DIRS}
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
+           ${MPI_INCLUDE_PATH}
            ${PETSC_INCLUDES}
            ${ParMETIS_INCLUDE_DIRS}
            ${Boost_INCLUDE_DIRS}
@@ -242,7 +301,7 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
             MPI::MPI_CXX
             ${ParMETIS_LIBRARIES}
             ${PETSC_LIBRARIES}
-            -lboost_serialization)
+            Boost::serialization)
 endfunction()
 
 # Serial tests
@@ -295,6 +354,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
     ${TARGET_NAME}
     PUBLIC ${CMAKE_SOURCE_DIR}
            ${GMP_INCLUDE_DIRS}
+           ${MPI_INCLUDE_PATH}
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
@@ -311,11 +371,11 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
             ${ParMETIS_LIBRARIES}
             ${PETSC_LIBRARIES}
             ${TORCH_LIBRARIES}
-            -lboost_serialization)
+            Boost::serialization)
 endfunction()
 
 # Examples
-file(GLOB EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
+file(GLOB_RECURSE EXAMPLE_SOURCES "${CMAKE_SOURCE_DIR}/examples/*.cpp")
 foreach(EXAMPLE_SOURCE ${EXAMPLE_SOURCES})
   get_filename_component(EXAMPLE_NAME ${EXAMPLE_SOURCE} NAME_WE)
   configure_example_target(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})

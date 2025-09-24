@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ios>
+#include <limits>
 #include <new>
 #include <numeric>
 #include <sstream>
@@ -75,6 +76,7 @@
 #define ckdtree_fmin(x, y) std::min(x, y)
 #define ckdtree_fabs(x) std::abs(x)
 
+namespace vulpes {
 namespace scipy {
 using ckdtree_intp_t = intptr_t;
 
@@ -143,7 +145,7 @@ static ckdtree_intp_t build_ckdtree(
     double* mins,
     const int _median,
     const int _compact) {
-  const ckdtree_intp_t m = self->m;
+  constexpr ckdtree_intp_t m = self->m;
   const double* data = self->raw_data;
   ckdtree_intp_t* indices = reinterpret_cast<intptr_t*>(self->raw_indices);
 
@@ -262,7 +264,7 @@ static ckdtree_intp_t build_ckdtree(
       // All children are equal in this dimension, try again with new bounds
       assert(!_compact);
       self->tree_buffer->pop_back();
-      std::vector<double> tmp_bounds(2 * m);
+      std::array<double, 2 * m> tmp_bounds = {0};
       double* tmp_mins = &tmp_bounds[0];
       std::copy_n(mins, m, tmp_mins);
       double* tmp_maxes = &tmp_bounds[m];
@@ -280,7 +282,7 @@ static ckdtree_intp_t build_ckdtree(
       less = build_ckdtree(self, start_idx, p, maxes, mins, _median, _compact);
       greater = build_ckdtree(self, p, end_idx, maxes, mins, _median, _compact);
     } else {
-      std::vector<double> tmp(m);
+      std::array<double, m> tmp = {0};
       double* mids = &tmp[0];
 
       for (i = 0; i < m; ++i) {
@@ -315,17 +317,15 @@ static ckdtree_intp_t build_ckdtree(
  * ===================
  */
 
+template <ckdtree_intp_t m>
 struct Rectangle {
-  const ckdtree_intp_t m;
-
   /* the last const is to allow const Rectangle to use these functions;
    * also notice we had to mark buf mutable to avoid writing non const version
    * of the same accessors. */
   double* maxes() const { return &buf[0]; }
   double* mins() const { return &buf[0] + m; }
 
-  Rectangle(const ckdtree_intp_t _m, const double* _mins, const double* _maxes)
-      : m(_m), buf(2 * m) {
+  Rectangle(const double* _mins, const double* _maxes) {
     /* copy array data */
     /* FIXME: use std::vector ? */
     std::memcpy(
@@ -336,10 +336,8 @@ struct Rectangle {
         m * sizeof(double));
   };
 
-  Rectangle(const Rectangle& rect) : m(rect.m), buf(rect.buf) {};
-
  private:
-  mutable std::vector<double> buf;
+  mutable std::array<double, 2 * m> buf;
 };
 
 /*
@@ -390,8 +388,8 @@ const ckdtree_intp_t GREATER = 2;
 template <typename MinMaxDist, ckdtree_intp_t Dim>
 struct RectRectDistanceTracker {
   const ckdtree<Dim>* tree;
-  Rectangle rect1;
-  Rectangle rect2;
+  Rectangle<Dim> rect1;
+  Rectangle<Dim> rect2;
   double p;
   double epsfac;
   double upper_bound;
@@ -415,17 +413,12 @@ struct RectRectDistanceTracker {
 
   RectRectDistanceTracker(
       const ckdtree<Dim>* _tree,
-      const Rectangle& _rect1,
-      const Rectangle& _rect2,
+      const Rectangle<Dim>& _rect1,
+      const Rectangle<Dim>& _rect2,
       const double _p,
       const double eps,
       const double _upper_bound)
       : tree(_tree), rect1(_rect1), rect2(_rect2), stack_arr(8) {
-    if (rect1.m != rect2.m) {
-      const char* msg = "rect1 and rect2 have different dimensions";
-      throw std::invalid_argument(msg);  // raises ValueError
-    }
-
     p = _p;
 
     /* internally we represent all distances as distance ** p */
@@ -479,7 +472,7 @@ struct RectRectDistanceTracker {
      * */
     int subnomial = 0;
 
-    Rectangle* rect;
+    Rectangle<Dim>* rect;
     if (which == 1) {
       rect = &rect1;
     } else {
@@ -577,8 +570,8 @@ struct BaseMinkowskiDistPp {
 
   static inline void interval_interval_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       const double p,
       double* min,
@@ -593,14 +586,14 @@ struct BaseMinkowskiDistPp {
 
   static inline void rect_rect_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const double p,
       double* min,
       double* max) {
     *min = 0.;
     *max = 0.;
-    for (ckdtree_intp_t i = 0; i < rect1.m; ++i) {
+    for (ckdtree_intp_t i = 0; i < Dim; ++i) {
       double min_, max_;
 
       Dist1D::interval_interval(tree, rect1, rect2, i, &min_, &max_);
@@ -647,8 +640,8 @@ template <typename Dist1D, ckdtree_intp_t Dim>
 struct BaseMinkowskiDistP1 : public BaseMinkowskiDistPp<Dist1D, Dim> {
   static inline void interval_interval_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       const double p,
       double* min,
@@ -661,14 +654,14 @@ struct BaseMinkowskiDistP1 : public BaseMinkowskiDistPp<Dist1D, Dim> {
 
   static inline void rect_rect_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const double p,
       double* min,
       double* max) {
     *min = 0.;
     *max = 0.;
-    for (ckdtree_intp_t i = 0; i < rect1.m; ++i) {
+    for (ckdtree_intp_t i = 0; i < Dim; ++i) {
       double min_, max_;
 
       Dist1D::interval_interval(tree, rect1, rect2, i, &min_, &max_);
@@ -704,8 +697,8 @@ template <typename Dist1D, ckdtree_intp_t Dim>
 struct BaseMinkowskiDistPinf : public BaseMinkowskiDistPp<Dist1D, Dim> {
   static inline void interval_interval_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       double p,
       double* min,
@@ -715,14 +708,14 @@ struct BaseMinkowskiDistPinf : public BaseMinkowskiDistPp<Dist1D, Dim> {
 
   static inline void rect_rect_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const double p,
       double* min,
       double* max) {
     *min = 0.;
     *max = 0.;
-    for (ckdtree_intp_t i = 0; i < rect1.m; ++i) {
+    for (ckdtree_intp_t i = 0; i < Dim; ++i) {
       double min_, max_;
 
       Dist1D::interval_interval(tree, rect1, rect2, i, &min_, &max_);
@@ -757,8 +750,8 @@ template <typename Dist1D, ckdtree_intp_t Dim>
 struct BaseMinkowskiDistP2 : public BaseMinkowskiDistPp<Dist1D, Dim> {
   static inline void interval_interval_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       const double,
       double* min,
@@ -773,14 +766,14 @@ struct BaseMinkowskiDistP2 : public BaseMinkowskiDistPp<Dist1D, Dim> {
 
   static inline void rect_rect_p(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const double,
       double* min,
       double* max) {
     *min = 0.;
     *max = 0.;
-    for (ckdtree_intp_t i = 0; i < rect1.m; ++i) {
+    for (ckdtree_intp_t i = 0; i < Dim; ++i) {
       double min_, max_;
 
       Dist1D::interval_interval(tree, rect1, rect2, i, &min_, &max_);
@@ -840,8 +833,8 @@ struct PlainDist1D {
   }
   static inline void interval_interval(
       const ckdtree<Dim>*,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       double* min,
       double* max) {
@@ -1003,8 +996,8 @@ struct BoxDist1D {
   }
   static inline void interval_interval(
       const ckdtree<Dim>* tree,
-      const Rectangle& rect1,
-      const Rectangle& rect2,
+      const Rectangle<Dim>& rect1,
+      const Rectangle<Dim>& rect2,
       const ckdtree_intp_t k,
       double* min,
       double* max) {
@@ -1013,8 +1006,7 @@ struct BoxDist1D {
      */
     _interval_interval_1d(
         rect1.mins()[k] - rect2.maxes()[k], rect1.maxes()[k] - rect2.mins()[k],
-        min, max, tree->raw_boxsize_data[k],
-        tree->raw_boxsize_data[k + rect1.m]);
+        min, max, tree->raw_boxsize_data[k], tree->raw_boxsize_data[k + Dim]);
   }
 
   static inline double point_point(
@@ -1209,9 +1201,9 @@ struct heap {
  * ========
  */
 
+template <ckdtree_intp_t m>
 struct nodeinfo {
   const ckdtreenode* node;
-  ckdtree_intp_t m;
   double min_distance; /* full min distance */
   double buf[1];       // the good old struct hack
   /* accessors to 'packed' attributes */
@@ -1251,43 +1243,23 @@ struct nodeinfo {
  * ================================
  */
 
+template <ckdtree_intp_t m>
 struct nodeinfo_pool {
-  std::vector<char*> pool;
+  static constexpr ckdtree_intp_t alloc_size =
+      64 * ((sizeof(nodeinfo<m>) + (3 * m - 1) * sizeof(double)) / 64) + 64;
+  static constexpr ckdtree_intp_t arena_size =
+      4096 * ((64 * alloc_size) / 4096) + 4096;
+  std::vector<char> arena;
+  size_t current_offset = 0;
 
-  ckdtree_intp_t alloc_size;
-  ckdtree_intp_t arena_size;
-  ckdtree_intp_t m;
-  char* arena;
-  char* arena_ptr;
+  explicit nodeinfo_pool() { arena.resize(arena_size); }
 
-  explicit nodeinfo_pool(ckdtree_intp_t m) {
-    alloc_size = sizeof(nodeinfo) + (3 * m - 1) * sizeof(double);
-    alloc_size = 64 * (alloc_size / 64) + 64;
-    arena_size = 4096 * ((64 * alloc_size) / 4096) + 4096;
-    arena = new char[arena_size];
-    arena_ptr = arena;
-    pool.push_back(arena);
-    this->m = m;
-  }
-
-  ~nodeinfo_pool() {
-    for (ckdtree_intp_t i = pool.size() - 1; i >= 0; --i) {
-      delete[] pool[i];
+  inline nodeinfo<m>* allocate() {
+    if (current_offset + alloc_size > arena.size()) {
+      arena.resize(arena.size() + arena_size);
     }
-  }
-
-  inline nodeinfo* allocate() {
-    nodeinfo* ni1;
-    ckdtree_intp_t m1 = (ckdtree_intp_t)arena_ptr;
-    ckdtree_intp_t m0 = (ckdtree_intp_t)arena;
-    if ((arena_size - (ckdtree_intp_t)(m1 - m0)) < alloc_size) {
-      arena = new char[arena_size];
-      arena_ptr = arena;
-      pool.push_back(arena);
-    }
-    ni1 = reinterpret_cast<nodeinfo*>(arena_ptr);
-    ni1->m = m;
-    arena_ptr += alloc_size;
+    nodeinfo<m>* ni1 = reinterpret_cast<nodeinfo<m>*>(&arena[current_offset]);
+    current_offset += alloc_size;
     return ni1;
   }
 };
@@ -1308,10 +1280,8 @@ static void query_single_point(
     const ckdtree_intp_t kmax,
     const double eps,
     double distance_upper_bound) {
-  static double inf = strtod("INF", NULL);
-
   /* memory pool to allocate and automatically reclaim nodeinfo structs */
-  nodeinfo_pool nipool(self->m);
+  nodeinfo_pool<Dim> nipool;
 
   /*
    * priority queue for chasing nodes
@@ -1332,9 +1302,9 @@ static void query_single_point(
   heap neighbors(kmax);
 
   ckdtree_intp_t i;
-  const ckdtree_intp_t m = self->m;
-  nodeinfo* ni1;
-  nodeinfo* ni2;
+  constexpr ckdtree_intp_t m = self->m;
+  nodeinfo<Dim>* ni1;
+  nodeinfo<Dim>* ni2;
   double d;
   double epsfac;
   heapitem it, it2, neighbor;
@@ -1431,7 +1401,7 @@ static void query_single_point(
         break;
       } else {
         it = q.pop();
-        ni1 = reinterpret_cast<nodeinfo*>(it.contents.ptrdata);
+        ni1 = reinterpret_cast<nodeinfo<Dim>*>(it.contents.ptrdata);
       }
 
     } else {
@@ -1516,7 +1486,7 @@ static void query_single_point(
       /* Ensure ni1 is closer than ni2 */
       if (ni1->min_distance > ni2->min_distance) {
         {
-          nodeinfo* tmp;
+          nodeinfo<Dim>* tmp;
           tmp = ni1;
           ni1 = ni2;
           ni2 = tmp;
@@ -1553,7 +1523,7 @@ static void query_single_point(
   for (i = 0; i < nk; ++i) {
     if (CKDTREE_UNLIKELY(k[i] - 1 >= nnb)) {
       result_indices[i] = self->n;
-      result_distances[i] = inf;
+      result_distances[i] = std::numeric_limits<double>::infinity();
     } else {
       neighbor = sorted_neighbors[k[i] - 1];
       result_indices[i] = neighbor.contents.intdata;
@@ -1588,7 +1558,7 @@ int query_knn(
         self, dd_row, ii_row, xx_row, k, nk, kmax, eps, distance_upper_bound); \
   } else
 
-  ckdtree_intp_t m = self->m;
+  constexpr ckdtree_intp_t m = self->m;
   ckdtree_intp_t i;
 
   using MinkowskiDistP2 = BaseMinkowskiDistP2<PlainDist1D<Dim>, Dim>;
@@ -1612,7 +1582,7 @@ int query_knn(
       HANDLE_KNN(1, MinkowskiDistPp) {}
     }
   } else {
-    std::vector<double> row(m);
+    std::array<double, m> row = {0};
     double* xx_row = &row[0];
     int j;
     for (i = 0; i < n; ++i) {
@@ -1686,7 +1656,7 @@ static void traverse_checking_query_ball_point(
     const double* tpt = tracker->rect1.mins();
     const double* data = self->raw_data;
     const ckdtree_intp_t* indices = self->raw_indices;
-    const ckdtree_intp_t m = self->m;
+    constexpr ckdtree_intp_t m = self->m;
     const ckdtree_intp_t start = lnode->start_idx;
     const ckdtree_intp_t end = lnode->end_idx;
 
@@ -1755,16 +1725,16 @@ int query_ball_point(
   using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
 
   for (ckdtree_intp_t i = 0; i < n_queries; ++i) {
-    const ckdtree_intp_t m = self->m;
-    Rectangle rect(m, self->raw_mins, self->raw_maxes);
+    constexpr ckdtree_intp_t m = self->m;
+    Rectangle<Dim> rect(self->raw_mins, self->raw_maxes);
     if constexpr (!Periodic) {
-      Rectangle point(m, x + i * m, x + i * m);
+      Rectangle<Dim> point(x + i * m, x + i * m);
       HANDLE_QBP(p == 2.0, MinkowskiDistP2)
       HANDLE_QBP(p == 1.0, MinkowskiDistP1)
       HANDLE_QBP(std::isinf(p), MinkowskiDistPinf)
       HANDLE_QBP(1, MinkowskiDistPp) {}
     } else {
-      Rectangle point(m, x + i * m, x + i * m);
+      Rectangle<Dim> point(x + i * m, x + i * m);
       int j;
       for (j = 0; j < m; ++j) {
         point.maxes()[j] = point.mins()[j] = BoxDist1D<Dim>::wrap_position(
@@ -1871,7 +1841,7 @@ static void traverse_checking_query_pairs(
       const double* data = self->raw_data;
       const double epsfac = tracker->epsfac;
       const ckdtree_intp_t* indices = self->raw_indices;
-      const ckdtree_intp_t m = self->m;
+      constexpr ckdtree_intp_t m = self->m;
       const ckdtree_intp_t start1 = lnode1->start_idx;
       const ckdtree_intp_t start2 = lnode2->start_idx;
       const ckdtree_intp_t end1 = lnode1->end_idx;
@@ -1992,8 +1962,8 @@ int query_pairs(
   using BoxMinkowskiDistPinf = BaseMinkowskiDistPinf<BoxDist1D<Dim>, Dim>;
   using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
 
-  Rectangle r1(self->m, self->raw_mins, self->raw_maxes);
-  Rectangle r2(self->m, self->raw_mins, self->raw_maxes);
+  Rectangle<Dim> r1(self->raw_mins, self->raw_maxes);
+  Rectangle<Dim> r2(self->raw_mins, self->raw_maxes);
 
   if constexpr (!Periodic) {
     HANDLE_PAIRS(p == 2.0, MinkowskiDistP2)
@@ -2087,7 +2057,7 @@ static void traverse_checking_query_ball_tree(
       const ckdtree_intp_t* sindices = self->raw_indices;
       const double* odata = other->raw_data;
       const ckdtree_intp_t* oindices = other->raw_indices;
-      const ckdtree_intp_t m = self->m;
+      constexpr ckdtree_intp_t m = self->m;
       const ckdtree_intp_t start1 = lnode1->start_idx;
       const ckdtree_intp_t start2 = lnode2->start_idx;
       const ckdtree_intp_t end1 = lnode1->end_idx;
@@ -2200,8 +2170,8 @@ int query_ball_tree(
   using BoxMinkowskiDistPinf = BaseMinkowskiDistPinf<BoxDist1D<Dim>, Dim>;
   using BoxMinkowskiDistPp = BaseMinkowskiDistPp<BoxDist1D<Dim>, Dim>;
 
-  Rectangle r1(self->m, self->raw_mins, self->raw_maxes);
-  Rectangle r2(other->m, other->raw_mins, other->raw_maxes);
+  Rectangle<Dim> r1(self->raw_mins, self->raw_maxes);
+  Rectangle<Dim> r2(other->raw_mins, other->raw_maxes);
 
   if constexpr (!Periodic) {
     HANDLE_TREE(p == 2.0, MinkowskiDistP2)
@@ -2223,5 +2193,6 @@ int query_ball_tree(
 }
 
 }  // namespace scipy
+}  // namespace vulpes
 // NOLINTEND
 #endif  // VULPES_DATASTRUCTURE_CKDTREE_CKDTREE_DECL_HPP_

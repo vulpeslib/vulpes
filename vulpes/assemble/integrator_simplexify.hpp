@@ -129,6 +129,7 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         }
       }
     }
+    this->applyBasisScaling();
   }
 
  protected:
@@ -183,8 +184,8 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                      [this, expr_id, i, j, q, Jdx, expr,
                       n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
                        ((this->m_integrals(
-                             i + n_dof_loc * (d % s_n_blocks),
-                             j + n_dof_loc * (d / s_n_blocks), expr_id) +=
+                             i * s_n_blocks + d % s_n_blocks,
+                             j * s_n_blocks + d / s_n_blocks, expr_id) +=
                          expr->template evaluate<
                              d % s_n_blocks, d / s_n_blocks>(
                              this->m_fe_values, i, j, q) *
@@ -199,22 +200,26 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
           }
         }
         if constexpr (s_n_expr_linear) {
+          constexpr auto UNDEF = static_cast<std::size_t>(-1);
           uint32_t expr_id = 0;
           std::apply(
-              [this, &expr_id, i, q](auto&&... exprs) {
-                ((this->m_rhs(i, expr_id++) +=
-                  exprs->evaluate(this->m_fe_values, -1, i, q) *
-                  this->m_fe_values.weights()[q]),
+              [this, &expr_id, i, q, n_dof_loc](auto&&... exprs) {
+                (([this, &expr_id, i, q, n_dof_loc](auto&& expr) {
+                   [this, expr_id, i, q, expr,
+                    n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
+                     ((this->m_rhs(i * s_n_blocks + d, expr_id) +=
+                       expr->template evaluate<UNDEF, d>(
+                           this->m_fe_values, -1, i, q) *
+                       this->m_fe_values.weights()[q]),
+                      ...);
+                   }(std::make_index_sequence<s_n_blocks>{});
+                   expr_id++;
+                 }(exprs)),
                  ...);
               },
               non_bilinear_fe_expression);
         }
       }
-    }
-    if constexpr (FeType::needBasisScaling()) {
-      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
-      const double scaling = std::sqrt(mapping->jacobianDet({}));
-      this->m_rhs *= scaling;
     }
   }
 
@@ -248,9 +253,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
     // set the normal, needed to use the Nanson rule
     const auto normal = cell.normals().col(this->m_face_id);
-    this->m_fe_values.setFaceNormal(normal.normalized());
+    this->m_fe_values.setFaceNormal(normal);
     auto bnd_mapping = *(this->m_mapping);
-    bnd_mapping.setJacobianDet(normal.norm());
+    // transformation area of quadrature for sub-simplex
+    // the new area divided by the reference area i.e.
+    // the measure of orthogonal simplex in [0, 1]^(dim - 1)
+    constexpr double std_subsimp = 1. / vmath::factorial(dim - 1);
+    const double subsimplex_jdet = vmath::area(jacobian) / std_subsimp;
+    // nanson rule
+    // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
+    // N unit outer in ref. By expoiting linearity and F is diagonal we have
+    // J/||Fn||, where n is the unit normal in physical space.
+    // Recall that normals are controvariant
+    const double jac_det = this->m_mapping->jacobianDet({});
+    const auto jac = this->m_mapping->getJacobian();
+    const double nanson = jac_det / jac.cwiseProduct(normal).norm();
+    // we just rescale quadrature weights accordingly
+    bnd_mapping.setJacobianDet(nanson * subsimplex_jdet);
     this->m_fe_values.evalAndApplyMapping(
         bnd_mapping, this->m_update_flags_face | fe::UpdateWeights);
     // if we need the neigh we need the bounding box of the neigh cell
@@ -307,18 +326,31 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
             if (!curr_integral.size()) {
               return;
             }
-            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-              const double dx = this->m_fe_values.weights()[q];
-              for (uint32_t i = 0; i < n_dof_loc; ++i) {
-                for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                  curr_integral(i, j) +=
-                      expr->evaluate(this->m_fe_values, i, j, q) * dx;
-                }
-              }
-            }
+
+            [&]<std::size_t... d>(std::index_sequence<d...>) {
+              (
+                  [&]() {
+                    for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                      const double dx = this->m_fe_values.weights()[q];
+                      for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                        for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                          constexpr auto bi = d % s_n_blocks;
+                          constexpr auto bj = d / s_n_blocks;
+                          curr_integral(
+                              i * s_n_blocks + bi, j * s_n_blocks + bj) +=
+                              expr->template evaluate<bi, bj>(
+                                  this->m_fe_values, i, j, q) *
+                              dx;
+                        }
+                      }
+                    }
+                  }(),
+                  ...);
+            }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
           });
     }
     if constexpr (s_n_face_expr_linear) {
+      constexpr auto UNDEF = static_cast<std::size_t>(-1);
       vutils::for_each_idxed(
           non_bilinear_fe_expression,
           [this, n_q_nodes_subsimplex, n_dof_loc](
@@ -329,20 +361,23 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
                     this->m_fe_values, this->m_cell_manager.getCells())) {
               return;
             }
-            for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-              const double dx = this->m_fe_values.weights()[q];
-              for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                this->m_face_rhs(j, expr_id) +=
-                    expr->evaluate(this->m_fe_values, -1, j, q) * dx;
-              }
-            }
-          });
-    }
 
-    if constexpr (FeType::needBasisScaling()) {
-      const auto& mapping = this->m_cell_manager.getMapping(this->m_cell_id);
-      const double scaling = std::sqrt(mapping->jacobianDet({}));
-      this->m_face_rhs *= scaling;
+            [&]<std::size_t... d>(std::index_sequence<d...>) {
+              (
+                  [&]() {
+                    for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                      const double dx = this->m_fe_values.weights()[q];
+                      for (uint32_t j = 0; j < n_dof_loc; ++j) {
+                        this->m_face_rhs(j * s_n_blocks + d, expr_id) +=
+                            expr->template evaluate<UNDEF, d>(
+                                this->m_fe_values, -1, j, q) *
+                            dx;
+                      }
+                    }
+                  }(),
+                  ...);
+            }(std::make_index_sequence<s_n_blocks>{});
+          });
     }
   }
 

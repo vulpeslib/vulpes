@@ -25,6 +25,7 @@
 #include <cstdint>
 #include <iostream>
 #include <map>
+#include <set>
 #include <vector>
 
 #include "vulpes/dofs/dof_handler.hpp"
@@ -139,7 +140,7 @@ TYPED_TEST(DofHandler2DCPTypesTest, DofSupportCheck) {
   using index_t = int64_t;
   using real_t = double;
 
-  const index_t n_el = 4;
+  const index_t n_el = 5;
   const std::size_t order = 4;
   const bool use_tetra_elems = true;
 
@@ -172,7 +173,12 @@ TYPED_TEST(DofHandler2DCPTypesTest, DofSupportCheck) {
     // calculated in another cell (if exists, otherwise is added)
     const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
     const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
-    ASSERT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    EXPECT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    std::set<index_t> sorted_lcdofs(loc_cell_dofs.begin(), loc_cell_dofs.end());
+    for (auto it = sorted_lcdofs.begin(); it != sorted_lcdofs.end(); ++it) {
+      EXPECT_EQ(*it, std::distance(sorted_lcdofs.begin(), it));
+    }
+
     for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
       const index_t loc_cell_dof = loc_cell_dofs[i];
       const index_t glob_cell_dof = glob_cell_dofs[i];
@@ -203,7 +209,7 @@ TYPED_TEST(DofHandler3DCPTypesTest, DofSupportCheck) {
   using index_t = int64_t;
   using real_t = double;
 
-  const index_t n_el = 2;
+  const index_t n_el = 3;
   const std::size_t order = 4;
   const bool use_tetra_elems = true;
 
@@ -232,13 +238,125 @@ TYPED_TEST(DofHandler3DCPTypesTest, DofSupportCheck) {
     }
     const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
     const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
-    ASSERT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    EXPECT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    std::set<index_t> sorted_lcdofs(loc_cell_dofs.begin(), loc_cell_dofs.end());
+    for (auto it = sorted_lcdofs.begin(); it != sorted_lcdofs.end(); ++it) {
+      EXPECT_EQ(*it, std::distance(sorted_lcdofs.begin(), it));
+    }
+
     for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
       const index_t loc_cell_dof = loc_cell_dofs[i];
       const index_t glob_cell_dof = glob_cell_dofs[i];
       const auto pt = real_support[loc_cell_dof];
       if (glob_dof_to_pt.contains(glob_cell_dof)) {
         EXPECT_NEAR((pt - glob_dof_to_pt[glob_cell_dof]).norm(), 0.0, 1e-12);
+      } else {
+        glob_dof_to_pt[glob_cell_dof] = pt;
+      }
+    }
+  }
+}
+
+TEST(DofHandler2DCQTest, DofSupportCheck) {
+  constexpr std::size_t dim = 2;
+  using FeSpaceType = fe::FeSpaceLagrangeCQ<dim>;
+  using index_t = int32_t;
+  using real_t = double;
+
+  const index_t n_el = 3;
+  const std::size_t order = 5;
+  const bool use_tetra_elems = false;
+
+  FeSpaceType fe_space(order);
+  std::vector<geometry::Point<real_t, dim>> ref_nodes;
+  for (const auto& pt : fe_space.getNodes()) {
+    ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));
+  }
+  auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0., 0.}, {1., 1.}, {n_el, n_el}, use_tetra_elems);
+
+  DofHandler<geometry::Mesh2D<real_t, index_t>> dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::map<index_t, geometry::Point<real_t, dim>> glob_dof_to_pt;
+  const auto& vtxs = mesh.getVertexes();
+  const auto& cell_to_vtxs = mesh.getCellToVtxMap();
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto tr = vtxs[cell_to_vtxs[cell_id][0]];
+    const auto st = vtxs[cell_to_vtxs[cell_id][2]] - tr;
+    const auto mapping = geometry::CartesianMapping<real_t, dim>(st, tr);
+    auto real_support = ref_nodes;
+    for (auto& pt : real_support) {
+      pt = mapping.transform(pt);
+    }
+    const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
+    const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
+    EXPECT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    std::set<index_t> sorted_lcdofs(loc_cell_dofs.begin(), loc_cell_dofs.end());
+    for (auto it = sorted_lcdofs.begin(); it != sorted_lcdofs.end(); ++it) {
+      EXPECT_EQ(*it, std::distance(sorted_lcdofs.begin(), it));
+    }
+
+    for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
+      const index_t loc_cell_dof = loc_cell_dofs[i];
+      const index_t glob_cell_dof = glob_cell_dofs[i];
+      const auto pt = real_support[loc_cell_dof];
+      if (glob_dof_to_pt.contains(glob_cell_dof)) {
+        EXPECT_NEAR((pt - glob_dof_to_pt[glob_cell_dof]).norm(), 0.0, 1e-12);
+      } else {
+        glob_dof_to_pt[glob_cell_dof] = pt;
+      }
+    }
+  }
+}
+
+TEST(DofHandler3DCQTest, DofSupportCheck) {
+  constexpr std::size_t dim = 3;
+  using FeSpaceType = fe::FeSpaceLagrangeCQ<dim>;
+  using index_t = int32_t;
+  using real_t = double;
+
+  const index_t n_el = 3;
+  const std::size_t order = 5;
+  const bool use_tetra_elems = false;
+
+  FeSpaceType fe_space(order);
+  std::vector<geometry::Point<real_t, dim>> ref_nodes;
+  for (const auto& pt : fe_space.getNodes()) {
+    ref_nodes.push_back(pt.unaryExpr([](const auto& x) { return x.get_d(); }));
+  }
+  auto mesh = geometry::mesh3d::rect_cuboid<real_t, index_t>(
+      {0., 0., 0.}, {3., 3., 3.}, {n_el, n_el, n_el}, use_tetra_elems);
+
+  DofHandler<geometry::Mesh3D<real_t, index_t>> dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::map<index_t, geometry::Point<real_t, dim>> glob_dof_to_pt;
+  const auto& vtxs = mesh.getVertexes();
+  const auto& cell_to_vtxs = mesh.getCellToVtxMap();
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto tr = vtxs[cell_to_vtxs[cell_id][0]];
+    const auto st = vtxs[cell_to_vtxs[cell_id][6]] - tr;
+    const auto mapping = geometry::CartesianMapping<real_t, dim>(st, tr);
+    auto real_support = ref_nodes;
+    for (auto& pt : real_support) {
+      pt = mapping.transform(pt);
+    }
+    const auto glob_cell_dofs = dof_handler.getCellToDof()[cell_id];
+    const auto loc_cell_dofs = dof_handler.getCellToCellDof()[cell_id];
+    EXPECT_EQ(loc_cell_dofs.size(), glob_cell_dofs.size());
+    std::set<index_t> sorted_lcdofs(loc_cell_dofs.begin(), loc_cell_dofs.end());
+    for (auto it = sorted_lcdofs.begin(); it != sorted_lcdofs.end(); ++it) {
+      EXPECT_EQ(*it, std::distance(sorted_lcdofs.begin(), it));
+    }
+
+    for (index_t i = 0; i < loc_cell_dofs.size(); ++i) {
+      const index_t loc_cell_dof = loc_cell_dofs[i];
+      const index_t glob_cell_dof = glob_cell_dofs[i];
+      const auto pt = real_support[loc_cell_dof];
+      if (glob_dof_to_pt.contains(glob_cell_dof)) {
+        const double dist = (pt - glob_dof_to_pt[glob_cell_dof]).norm();
+        EXPECT_LT(dist, 1e-12);
       } else {
         glob_dof_to_pt[glob_cell_dof] = pt;
       }

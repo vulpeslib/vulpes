@@ -26,9 +26,11 @@
 #include <petscsys.h>
 #include <petscvec.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -44,14 +46,27 @@ class Vector {
 
  public:
   template <typename DofHandler>
-  explicit Vector(const DofHandler& dof_handler) {
+  explicit Vector(const DofHandler& dof_handler, PetscInt block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
-    init(dof_handler);
+    init(dof_handler, block_size);
   }
 
+  explicit Vector(const std::pair<PetscInt, PetscInt>& sizes) {
+    createVector();                             // Create the PETSc vector
+    setVectorSizes(sizes.first, sizes.second);  // Set local and global sizes
+    setupVector();                              // Finalize setup
+  }
+
+  Vector& operator=(const Vector& other) = delete;
+
+  Vector(const Vector& other);
+
   template <typename DofHandler>
-  void init(const DofHandler& dof_handler) {
+  void init(const DofHandler& dof_handler, PetscInt block_size) {
     createVector();
+    if (block_size > 1) {
+      PetscCallAbortWorld(VecSetBlockSize(m_petsc_vector, block_size));
+    }
     const PetscInt n_glob = dof_handler.ndofsGlobal();
     PetscInt dof_begin = 0;
     PetscInt dof_end = n_glob;
@@ -60,14 +75,18 @@ class Vector {
       dof_end = dof_handler.dofOffset()[mpi::rank() + 1];
     }
     const PetscInt n_loc = dof_end - dof_begin;
-    setVectorSizes(n_loc, n_glob);
+    setVectorSizes(n_loc * block_size, n_glob * block_size);
     setupVector();
   }
 
+  void copy(const Vector& other);
+
   void compress();
   void print() const;
-  void saveAsMatlab(
-      const std::string& filename, const std::string& vecname = "") const;
+  void save(
+      const std::string& filename,
+      const std::string& vecname = "",
+      PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
   void insertValues(
       const PetscScalar* values,
@@ -75,13 +94,33 @@ class Vector {
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  void insertValuesBlocked(
+      const PetscScalar* values,
+      const PetscInt* indices,
+      PetscInt n_values,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValues(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+      InsertMode mode = ADD_VALUES);
+
+  void insertValuesBlocked(
+      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
+      InsertMode mode = ADD_VALUES);
+
   void setValue(
       PetscInt idx, PetscScalar value, InsertMode mode = INSERT_VALUES);
   PetscScalar getValue(PetscInt idx) const;
 
   void getLocalValues(std::vector<PetscScalar>& values) const;
+  std::array<PetscInt, 2> getOwnershipRange() const;
+  PetscInt getBlockSize() const;
 
-  Eigen::VectorXd toEigen() const;
+  Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
+
+  std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   const Vec& getPetscVector() const { return m_petsc_vector; }
   Vec& getPetscVector() { return m_petsc_vector; }
 
@@ -89,6 +128,8 @@ class Vector {
   void set(double value);
   void scale(double value);
   PetscScalar norm(NormType norm_type = NORM_2) const;
+  // this += x
+  void add(const Vector& x) { addScaled(1.0, x); }
   // this += alpha x
   void add(PetscScalar alpha, const Vector& x);
   // this = x + alpha this

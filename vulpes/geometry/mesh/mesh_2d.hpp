@@ -28,6 +28,7 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <string>
 #include <unordered_map>
@@ -54,10 +55,33 @@
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
 #include "vulpes/geometry/mesh/mesh_base.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 namespace vulpes {
 namespace geometry {
 
+/**
+ * @brief A class for a 2D mesh, inheriting from MeshBase.
+ * @details This class provides a specific implementation for a two-dimensional
+ * mesh composed of polygonal cells. It defines strict ordering rules to ensure
+ * consistency, which is important for many numerical algorithms.
+ *
+ * ## Mesh Properties and Ordering Rules:
+ * - **Cell to Vertex**: Vertices defining a cell are always ordered
+ * counter-clockwise (CCW).
+ * - **Cell to Facet**: Facets (edges) of a cell are ordered to follow the CCW
+ * sequence of vertices.
+ * - **Facet to Vertex**: The two vertices of a facet are always ordered by
+ * their index, from smallest to largest.
+ * - **Facet to Cell**: For an interior facet separating two cells, the
+ * **first** cell in the map is the one whose CCW orientation is consistent with
+ * the facet's direction. The **second** cell is the neighbor. For a boundary
+ * facet, one of the cell indices will be `UNDEF`.
+ *
+ * @tparam FloatType The data type for floating-point numbers (e.g., `float` or
+ * `double`).
+ * @tparam IndexType The data type for indices (e.g., `int` or `std::size_t`).
+ */
 template <typename FloatType, typename IndexType>
 class Mesh2D : public MeshBase<
                    FloatType,
@@ -66,14 +90,29 @@ class Mesh2D : public MeshBase<
                    2,
                    Mesh2D<FloatType, IndexType>> {
  public:
-  using SelfPoint = Point<FloatType, 2>;
+  using SelfPoint = Point<FloatType, 2>;  //!< Alias for a 2D point.
+  //!< Alias for the base class type.
   using BaseType =
       MeshBase<FloatType, IndexType, 2, 2, Mesh2D<FloatType, IndexType>>;
+  //!< Alias for the map from cells to vertices.
   using CellToVtxMap = datastructure::CrsMap<IndexType, IndexType>;
+  //!< Alias for the uncompressed version of the cell-to-vertex map.
   using CellToVtxMapUncompressed = datastructure::CrsMapUncompressed<IndexType>;
+  //!< A special value used to represent an undefined or invalid index.
+  static inline constexpr IndexType UNDEF = static_cast<IndexType>(-1);
 
+  /**
+   * @brief Default constructor. Creates an empty mesh.
+   */
   Mesh2D() = default;
 
+  /**
+   * @brief Constructs a mesh from vertices and an uncompressed cell-to-vertex
+   * map.
+   * @param vertexes A vector of 2D points representing the mesh vertices.
+   * @param cell_vertices An uncompressed map where each row contains the vertex
+   * indices for a cell.
+   */
   explicit Mesh2D(
       const std::vector<SelfPoint>& vertexes,
       const CellToVtxMapUncompressed& cell_vertices) {
@@ -82,6 +121,12 @@ class Mesh2D : public MeshBase<
     buildMesh();
   }
 
+  /**
+   * @brief Constructs a mesh from vertices and a compressed cell-to-vertex map.
+   * @param vertexes A vector of 2D points representing the mesh vertices.
+   * @param cell_vertices A compressed map where each row contains the vertex
+   * indices for a cell.
+   */
   explicit Mesh2D(
       const std::vector<SelfPoint>& vertexes,
       const CellToVtxMap& cell_vertices) {
@@ -90,16 +135,62 @@ class Mesh2D : public MeshBase<
     buildMesh();
   }
 
+  /**
+   * @brief Constructs a mesh from vertices, a cell-to-vertex map, and tags.
+   * @param vertexes A vector of 2D points representing the mesh vertices.
+   * @param cell_vertices A compressed map of cell vertices.
+   * @param tags A MeshTag object containing labels for mesh entities.
+   */
+  explicit Mesh2D(
+      const std::vector<SelfPoint>& vertexes,
+      const CellToVtxMap& cell_vertices,
+      const MeshTag<2, IndexType>& tags)
+      : Mesh2D(vertexes, cell_vertices) {
+    this->m_mesh_tags = tags;
+  };
+
+  /**
+   * @brief Constructs a mesh from vertices, an uncompressed cell-to-vertex map,
+   * and tags.
+   * @param vertexes A vector of 2D points representing the mesh vertices.
+   * @param cell_vertices An uncompressed map of cell vertices.
+   * @param tags A MeshTag object containing labels for mesh entities.
+   */
+  explicit Mesh2D(
+      const std::vector<SelfPoint>& vertexes,
+      const CellToVtxMapUncompressed& cell_vertices,
+      const MeshTag<2, IndexType>& tags)
+      : Mesh2D(vertexes, cell_vertices) {
+    this->m_mesh_tags = tags;
+  };
+
+  /**
+   * @brief Serializes the mesh data by calling the base class's serialization.
+   * @param ar The archive object to write to or read from.
+   */
   template <class Archive>
-  void serialize(Archive& ar, const unsigned int) {
+  void serialize(Archive& ar, const unsigned int /*version*/) {
     ar& static_cast<BaseType&>(*this);
   }
 
+  /**
+   * @brief Checks if two 2D meshes are identical by comparing their base class
+   * data.
+   * @param lhs The left-hand side mesh.
+   * @param rhs The right-hand side mesh.
+   * @return `true` if the meshes are equal, `false` otherwise.
+   */
   friend bool operator==(const Mesh2D& lhs, const Mesh2D& rhs) {
     return static_cast<const BaseType&>(lhs) ==
            static_cast<const BaseType&>(rhs);
   }
 
+  /**
+   * @brief Returns the total number of entities of a given dimension.
+   * @param dim The dimension of the entity: 0 for vertices, 1 for facets
+   * (edges), 2 for cells.
+   * @return The number of entities of the specified dimension.
+   */
   constexpr IndexType nEntity(std::size_t dim) const {
     if (dim == 0) {
       return this->getVertexes().size();
@@ -114,6 +205,11 @@ class Mesh2D : public MeshBase<
     }
   }
 
+  /**
+   * @brief Gets the connectivity map from a given entity dimension to cells.
+   * @tparam dim The dimension of the entity (0 for vertices, 1 for facets).
+   * @return A constant reference to the requested map (e.g., vertex-to-cell).
+   */
   template <std::size_t dim>
   constexpr auto& getEntityToCellMap() const {
     if constexpr (dim == 0) {
@@ -121,241 +217,261 @@ class Mesh2D : public MeshBase<
     } else if constexpr (dim == 1) {
       return this->getFacetToCellMap();
     } else {
-      static_assert(dim * 0);
+      static_assert(
+          dim < 2, "Dimension for getEntityToCellMap must be 0 or 1.");
     }
   }
 
+  /**
+   * @brief Creates a new, coarser mesh by grouping cells together.
+   * @details This method extends the base agglomeration by performing an
+   * extra step to fix the ordering of vertices and facets to ensure the new
+   * mesh follows the required CCW ordering conventions.
+   * @param old_to_new_cell A vector mapping each old cell to a new, larger cell
+   * ID.
+   * @return A new `Mesh2D` object representing the agglomerated mesh.
+   */
+  Mesh2D agglomerate(const std::vector<IndexType>& old_to_new_cell) const {
+    auto agg_mesh = this->agglomerateBase(old_to_new_cell);
+    agg_mesh.fixVertexAndFacetsOrders();
+    return agg_mesh;
+  }
+
+  /**
+   * @brief Creates a new mesh from a subset of cells of the current mesh.
+   * @param cell_ids A vector of cell indices to include in the new mesh.
+   * @return A new `Mesh2D` object containing only the specified cells.
+   */
+  Mesh2D subMesh(const std::vector<IndexType>& cell_ids);
+
  protected:
+  /**
+   * @brief Builds all the necessary connectivity maps for the mesh.
+   * @details This is a helper function called by the constructors to build the
+   * full mesh structure from the initial vertex and cell-to-vertex data.
+   */
   void buildMesh() {
     buildFacetToCellAndCellToFacetAndFacetToVertex();
     this->buildVtxToCell();
     this->buildDualGraph();
   }
-  // necessitates m_cell_to_vtx
+
+  /**
+   * @brief Builds the core connectivity maps relating facets (edges) to cells
+   * and vertices.
+   * @details This setup function constructs the mesh's  topology from  the list
+   * of vertices that form each cell (`m_cell_to_vtx`). It simultaneously
+   * populates three data structures: `m_facet_to_cell`, `m_cell_to_facet`, and
+   * `m_facet_to_vtx`.
+   *
+   * @note This function is called internally by the mesh constructors. It
+   * requires the `m_cell_to_vtx` map to be correctly populated beforehand.
+   */
   void buildFacetToCellAndCellToFacetAndFacetToVertex();
+
+  /**
+   * @brief Enforces the CCW ordering conventions for the mesh.
+   * @details After operations like agglomeration, the ordering of vertices
+   * within cells and facets might be incorrect. This function iterates through
+   * the mesh and reorders them to match the class's specified properties.
+   */
+  void fixVertexAndFacetsOrders();
 };
 
-template <typename FloatType, typename IndexType>
-void Mesh2D<FloatType, IndexType>::
-    buildFacetToCellAndCellToFacetAndFacetToVertex() {
-  // the two vertices id the identify an edge
-  using EdgeToCellKey = std::array<IndexType, 2>;
-  // the two cell ids to which the cell belongs
-  // -1 if the edge belongs to one cell only (is on boundary)
-  // first cell is the one where the edge is passed with increasing vertex id
-  // last element is the edge id
-  using EdgeToCellVal = std::array<IndexType, 3>;
-  datastructure::CrsMapUncompressed<IndexType> cell_to_facet;
-  std::map<EdgeToCellKey, EdgeToCellVal> edge_to_cell_map;
-  cell_to_facet.resize(this->m_cell_to_vtx.size());
-  // compute the edge to cell map, each edge belong to two elements if
-  // internal one if on the boundary
-  for (IndexType cell_id = 0; cell_id < this->m_cell_to_vtx.size(); ++cell_id) {
-    const auto cell = this->m_cell_to_vtx.getRow(cell_id);
-    for (IndexType v_id = 0; v_id < cell.size(); ++v_id) {
-      // vertex id of the points in the edge
-      const IndexType edge_left = cell[v_id];
-      const IndexType edge_right = cell[(v_id + 1) % cell.size()];
-      // the vertex id in the edge must be increasing
-      // moreover, the one with the "correct" orientation is in the first
-      // place
-      EdgeToCellVal edge_to_cell_val = {
-          static_cast<IndexType>(-1), static_cast<IndexType>(-1),
-          static_cast<IndexType>(-1)};
-      std::size_t wrong_orientation = !(edge_left < edge_right);
-      EdgeToCellKey edge_to_cell_key =
-          wrong_orientation ? EdgeToCellKey{edge_right, edge_left}
-                            : EdgeToCellKey{edge_left, edge_right};
-      edge_to_cell_val[wrong_orientation] = cell_id;
-      auto [it, inserted] =
-          edge_to_cell_map.emplace(edge_to_cell_key, edge_to_cell_val);
-      if (!inserted) {
-        it->second[wrong_orientation] = cell_id;
-      } else {
-        it->second[2] = edge_to_cell_map.size() - 1;
-      }
-      cell_to_facet[cell_id].push_back(it->second[2]);
-    }
-  }
-  // fill the data structures
-  std::vector<IndexType> edge_vtx_data(edge_to_cell_map.size() * 2);
-  this->m_facet_to_cell.resize(edge_to_cell_map.size());
-  for (const auto& [edge_vtxs, cells] : edge_to_cell_map) {
-    edge_vtx_data[2 * cells[2]] = edge_vtxs[0];
-    edge_vtx_data[2 * cells[2] + 1] = edge_vtxs[1];
-    this->m_facet_to_cell[cells[2]] = {cells[0], cells[1]};
-  }
-  using FacetToVtxMap = decltype(this->m_facet_to_vtx);
-  this->m_facet_to_vtx = FacetToVtxMap(std::move(edge_vtx_data), {});
-  this->m_cell_to_facet = cell_to_facet.template compress<IndexType>();
-}
-
-namespace internal {
-inline std::string getFileExtension(const std::string& filename) {
-  std::size_t dotPos = filename.find_last_of('.');
-
-  if (dotPos == std::string::npos || dotPos == 0 ||
-      dotPos == filename.length() - 1) {
-    return "";
-  }
-
-  return filename.substr(dotPos + 1);
-}
-
-inline std::vector<std::array<double, 3>> readpts(const std::string& filename) {
-  std::ifstream file(filename);
-  if (!file.is_open()) {
-    std::cerr << "Error: Could not open file " << filename << std::endl;
-    return {};
-  }
-
-  std::vector<std::array<double, 3>> points;
-  std::string line;
-  bool readingPoints = false;
-  int num_points = 0;
-
-  while (std::getline(file, line)) {
-    std::istringstream iss(line);
-    if (line.find("POINTS") != std::string::npos) {
-      std::string keyword;
-      iss >> keyword;
-      iss >> num_points;
-      readingPoints = true;
-      continue;
-    }
-
-    if (readingPoints) {
-      std::array<double, 3> point = {};
-      while (iss >> point[0] >> point[1] >> point[2]) {
-        points.push_back(point);
-      }
-    }
-
-    if (readingPoints && points.size() >= static_cast<size_t>(num_points)) {
-      break;
-    }
-  }
-
-  file.close();
-  return points;
-}
-}  // namespace internal
+extern template class Mesh2D<double, int32_t>;
+extern template class Mesh2D<double, uint32_t>;
+extern template class Mesh2D<double, int64_t>;
+extern template class Mesh2D<double, uint64_t>;
 
 namespace mesh2d {
 
+namespace internal {
+
+/**
+ * @brief Builds a 2D Cartesian grid that encloses a given mesh.
+ * @details To avoid numerical rounding the bounding box is enlarged by a small
+ * factor
+ * @param mesh The input mesh used to determine the boundaries.
+ * @param n_cells_x The number of grid cells along the x-axis.
+ * @param stretch A factor to stretch the grid cells in the y-direction relative
+ * to the x-direction.
+ * @return An array of two vectors, representing the grid line coordinates for
+ * the x and y axes.
+ */
+template <typename FloatType, typename IndexType>
+std::array<std::vector<FloatType>, 2> buildCartesianBbox(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch) {
+  constexpr auto MAX = std::numeric_limits<FloatType>::max();
+  Point<FloatType, 2> min_corner = Point<FloatType, 2>::Ones() * MAX;
+  Point<FloatType, 2> max_corner = -Point<FloatType, 2>::Ones() * MAX;
+  for (const auto& point : mesh.getVertexes()) {
+    min_corner = min_corner.cwiseMin(point);
+    max_corner = max_corner.cwiseMax(point);
+  }
+  // avoid exact match of cartesian grid with mesh by adding little extra space
+  const Point<FloatType, 2> bbox_size = max_corner - min_corner;
+  constexpr auto DELTA = 1e-2;
+  min_corner -= bbox_size * DELTA;
+  max_corner(0) += bbox_size(0) * DELTA;
+  using Vectord = Eigen::Vector<FloatType, -1>;
+  const Vectord x_grid =
+      Vectord::LinSpaced(n_cells_x + 1, min_corner(0), max_corner(0));
+  std::array<FloatType, 2> h = {(max_corner(0) - min_corner(0)) / n_cells_x, 0};
+  h[1] = h[0] * stretch;
+  std::array<std::vector<FloatType>, 2> grids = {
+      std::vector<FloatType>{min_corner[0]},
+      std::vector<FloatType>{min_corner[1]}};
+  for (std::size_t d = 0; d < 2; ++d) {
+    std::size_t i = 1;
+    do {
+      grids[d].push_back(grids[d][0] + i * h[d]);
+      i++;
+    } while (grids[d].back() < max_corner(d));
+  }
+  return grids;
+}
+}  // namespace internal
+
+/**
+ * @brief Creates a new mesh by intersecting an existing mesh with a Cartesian
+ * grid.
+ * @details This function "cuts" the boundary of the input mesh with the grid
+ * lines, resulting in a new, less complex mesh. Small fragments created during
+ * intersection with the boundary can be merged into larger cells based on a
+ * threshold.
+ * @param mesh The original mesh to intersect.
+ * @param grids The Cartesian grid lines (x and y coordinates).
+ * @param agglomeration_threshold A threshold (relative to cell area) below
+ * which small cells are merged.
+ * @return A new `Mesh2D` object representing the intersected mesh.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> intersectCartesianGrid(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    const std::array<std::vector<FloatType>, 2>& grids,
+    FloatType agglomeration_threshold = 0.25);
+
+/**
+ * @brief Creates a new mesh by intersecting an existing mesh with a Cartesian
+ * grid.
+ * @details This function "cuts" the boundary of the input mesh with the grid
+ * lines, resulting in a new, less complex mesh. Small fragments created during
+ * intersection with the boundary can be merged into larger cells based on a
+ * threshold.
+ * @param mesh The original mesh to intersect.
+ * @param n_cells_x The number of grid cells to create along the x-axis.
+ * @param stretch A factor to stretch the grid cells in the y-direction.
+ * @param agglomeration_threshold A threshold (relative to cell area) below
+ * which small cells are merged.
+ * @return A new `Mesh2D` object representing the intersected mesh.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> intersectCartesianGrid(
+    const Mesh2D<FloatType, IndexType>& mesh,
+    IndexType n_cells_x,
+    FloatType stretch = 1,
+    FloatType agglomeration_threshold = 0.25) {
+  const auto grids = internal::buildCartesianBbox(mesh, n_cells_x, stretch);
+  return intersectCartesianGrid(mesh, grids, agglomeration_threshold);
+};
+
+/**
+ * @brief Merges two separate meshes into a single mesh.
+ * @details This function combines the vertices and cells from two meshes. It
+ * can identify and merge vertices that are very close to each other, based on
+ * the specified tolerances.
+ * @warning If the boundaries are not completely matching the merging will
+ * fails. This does not mean that the tolerances must be zero but the
+ * discretization of the matching boundary must be the same (e.g., you can merge
+ * two edges (0, 0)-(1, 0) and (eps, eps)-(1-eps, -eps) but you cannot merge
+ * (0,0)-(0.5,0)-(1,0) with (0,0)-(1,0))
+ * @param mesh_a The first mesh.
+ * @param mesh_b The second mesh.
+ * @param atol Absolute tolerance for merging vertices.
+ * @param rtol Relative tolerance for merging vertices.
+ * @return A new `Mesh2D` object containing both input meshes.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> mergeMeshes(
+    const Mesh2D<FloatType, IndexType>& mesh_a,
+    const Mesh2D<FloatType, IndexType>& mesh_b,
+    FloatType atol = 0.0,
+    FloatType rtol = 1e-4);
+
+/**
+ * @brief Reads a mesh from a .vtk or .vtu file and creates a Mesh2D object.
+ * @param filename The path to the mesh file.
+ * @param check_vtxs_unique If true, checks for duplicate vertices and raises
+ * warnings.
+ * @param add_tags If true, reads and attaches any tags found in the file.
+ * @return A new `Mesh2D` object loaded from the file.
+ */
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> read(
-    const std::string& filename, bool check_vtxs_unique = true) {
-  vtkSmartPointer<vtkPointSet> unstructured_grid;
-  bool read_pts = false;
-  // read file
-  const auto ext = internal::getFileExtension(filename);
-  if (ext == "vtu") {
-    vtkNew<vtkXMLUnstructuredGridReader> reader;
-    reader->SetFileName(filename.c_str());
-    reader->Update();
-    unstructured_grid = reader->GetOutput();
-  } else if (ext == "vtk") {
-    vtkNew<vtkPolyDataReader> reader;
-    reader->SetFileName(filename.c_str());
-    reader->Update();
-    unstructured_grid = reader->GetOutput();
-    static_assert(
-        std::is_same_v<
-            decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
-    read_pts = true;
-  } else {
-    assert(false && "File with not supported extension");
-  }
+    const std::string& filename,
+    bool check_vtxs_unique = true,
+    bool add_tags = true);
 
-  std::vector<std::array<double, 3>> precise_pts;
-  if (read_pts) {
-    precise_pts = internal::readpts(filename);
-  }
-  // get points
-  std::vector<Point<FloatType, 2>> mesh_vtxs;
-  vtkPoints* points = unstructured_grid->GetPoints();
-  mesh_vtxs.resize(points->GetNumberOfPoints());
-  for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
-    const double* point = read_pts ? &precise_pts[i][0] : points->GetPoint(i);
-    mesh_vtxs[i][0] = point[0];
-    mesh_vtxs[i][1] = point[1];
-    assert(point[2] == 0);
-  }
-
-  // TODO: should this become a method of mesh to check consistency?
-  // TODO: implement query radius instead of looking for the 2 nearest
-  if (check_vtxs_unique) {
-    datastructure::KDTree<2> tree_vtx(&mesh_vtxs[0][0], mesh_vtxs.size() * 2);
-    tree_vtx.build(16, true, true);
-    // TODO: loop over each point
-    // TODO: normalize distance by point magnitude
-    // TODO: put 1e-14 as constant outside
-    // TODO: add for 3D
-    const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(&mesh_vtxs[0][0], 1, 2);
-    if (dists(1, 0) < 1e-14) {
-      std::cout << "ERROR: Vertex collision" << std::endl;
-      std::exit(-1);
-    }
-  }
-
-  // get cells
-  datastructure::CrsMapUncompressed<IndexType> mesh_cells;
-  const vtkIdType n_cells = unstructured_grid->GetNumberOfCells();
-  for (vtkIdType i = 0; i < n_cells; ++i) {
-    vtkCell* cell = unstructured_grid->GetCell(i);
-    const int32_t n_points = static_cast<int32_t>(cell->GetNumberOfPoints());
-    for (int32_t j = 0; j < n_points; ++j) {
-      mesh_cells.getRow(i).push_back(cell->GetPointId(j));
-    }
-  }
-
-  return Mesh2D<FloatType, IndexType>{mesh_vtxs, mesh_cells};
-}
-
+/**
+ * @brief Creates a simple rectangular mesh.
+ * @param corner_a The coordinates of one corner of the rectangle.
+ * @param corner_b The coordinates of the opposite corner of the rectangle.
+ * @param n_divisions The number of cell divisions along the x and y axes.
+ * @param tria_elements If true, divides each rectangular cell into two
+ * triangles.
+ * @return A new `Mesh2D` object representing the rectangle.
+ */
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> rectangle(
     const Point<FloatType, 2>& corner_a,
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
-    bool tria_elements = false) {
-  datastructure::CrsMapUncompressed<IndexType> cell_indices;
-  std::vector<Point<FloatType, 2>> vertices;
-  // Calculate the step size in x and y direction
-  const FloatType x_step = (corner_b[0] - corner_a[0]) / n_divisions[0];
-  const FloatType y_step = (corner_b[1] - corner_a[1]) / n_divisions[1];
+    bool tria_elements = false);
 
-  // Generate the vertices
-  for (IndexType i = 0; i <= n_divisions[0]; ++i) {
-    for (IndexType j = 0; j <= n_divisions[1]; ++j) {
-      // Compute the x and y coordinates of the vertex
-      const FloatType x = corner_a[0] + i * x_step;
-      const FloatType y = corner_a[1] + j * y_step;
-      vertices.push_back({x, y});
-    }
-  }
+///////////////////////////////////////////////////////////////////////////////
 
-  // Generate the cell indices
-  for (IndexType i = 0; i < n_divisions[0]; ++i) {
-    for (IndexType j = 0; j < n_divisions[1]; ++j) {
-      // Index of the bottom-left vertex of the cell
-      const IndexType bottom_left = i * (n_divisions[1] + 1) + j;
-      const IndexType bottom_right = (i + 1) * (n_divisions[1] + 1) + j;
-      const IndexType top_left = i * (n_divisions[1] + 1) + (j + 1);
-      const IndexType top_right = (i + 1) * (n_divisions[1] + 1) + (j + 1);
-      // Store the cell as four vertex indices
-      if (tria_elements) {
-        cell_indices.push_back({bottom_left, bottom_right, top_left});
-        cell_indices.push_back({bottom_right, top_right, top_left});
-      } else {
-        cell_indices.push_back(
-            {bottom_left, bottom_right, top_right, top_left});
-      }
-    }
-  }
+extern template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
+    const Mesh2D<double, int32_t>&,
+    const std::array<std::vector<double>, 2>&,
+    double);
 
-  return Mesh2D<FloatType, IndexType>{vertices, cell_indices};
-}
+extern template Mesh2D<double, int32_t> mergeMeshes<double, int32_t>(
+    const Mesh2D<double, int32_t>&,
+    const Mesh2D<double, int32_t>&,
+    double,
+    double);
+
+extern template Mesh2D<double, int32_t> read<double, int32_t>(
+    const std::string&, bool, bool);
+extern template Mesh2D<double, uint32_t> read<double, uint32_t>(
+    const std::string&, bool, bool);
+extern template Mesh2D<double, int64_t> read<double, int64_t>(
+    const std::string&, bool, bool);
+extern template Mesh2D<double, uint64_t> read<double, uint64_t>(
+    const std::string&, bool, bool);
+
+extern template Mesh2D<double, int32_t> rectangle<double, int32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int32_t, 2>&,
+    bool);
+extern template Mesh2D<double, uint32_t> rectangle<double, uint32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint32_t, 2>&,
+    bool);
+extern template Mesh2D<double, int64_t> rectangle<double, int64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int64_t, 2>&,
+    bool);
+extern template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint64_t, 2>&,
+    bool);
 
 }  // namespace mesh2d
 

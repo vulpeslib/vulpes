@@ -24,7 +24,9 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
 #include <algorithm>
+#include <iostream>
 #include <tuple>
+#include <unordered_map>
 
 #include <unsupported/Eigen/CXX11/Tensor>
 
@@ -107,11 +109,20 @@ class WeakFormIntegratorBase {
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_integrals.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
-    m_rhs.resize(n_dof_loc, s_n_expr_linear);
-    m_face_integrals.resize(n_dof_loc, n_dof_loc, s_n_face_expr_bilinear);
-    m_face_rhs.resize(n_dof_loc, s_n_face_expr_linear);
+    m_rhs.resize(n_dof_loc * nblocks, s_n_expr_linear);
+    m_face_integrals.resize(
+        n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_face_expr_bilinear);
+    m_face_rhs.resize(n_dof_loc * nblocks, s_n_face_expr_linear);
+    using index_t = typename MeshType::index_t;
+    index_t n_max_neigh = 0;
+    for (index_t cid = 0; cid < mesh.getDualMap().size(); ++cid) {
+      n_max_neigh = std::max(n_max_neigh, mesh.getDualMap()[cid].size());
+    }
+    m_face_integrals_neigh.resize(
+        n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_face_expr, n_max_neigh);
     computeMaxOrder();
     computeUpdateFlags();
+    buildWeakFormPointerTable();
   }
   virtual ~WeakFormIntegratorBase() = default;
 
@@ -164,7 +175,6 @@ class WeakFormIntegratorBase {
   void preallocate(index_t cell_id) {
     m_integrals.setZero();
     m_rhs.setZero();
-    const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_need_neigh_cell = (m_update_flags_face & fe::UpdateNeighborCell) ||
                         (m_update_flags_face & fe::UpdateNeighborValues);
     m_need_neigh_values = m_update_flags_face & fe::UpdateNeighborValues;
@@ -176,11 +186,6 @@ class WeakFormIntegratorBase {
     if constexpr (s_n_face_expr) {
       m_face_integrals.setZero();
       m_face_rhs.setZero();
-    }
-    const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
-    if (m_face_integrals_neigh.dimension(3) < n_neigh) {
-      m_face_integrals_neigh.resize(
-          n_dof_loc, n_dof_loc, s_n_face_expr, n_neigh);
     }
     m_face_integrals_neigh.setZero();
   }
@@ -201,6 +206,34 @@ class WeakFormIntegratorBase {
     m_fe_values.setHasFaceNeigh(m_cell_neigh_info.have_neigh);
   }
 
+  void applyBasisScaling() {
+    if constexpr (FeType::needBasisScaling()) {
+      const auto& mapping = m_cell_manager.getMapping(m_cell_id);
+      const double scaling2 = mapping->jacobianDet({});
+      const double scaling = std::sqrt(scaling2);
+
+      m_rhs /= scaling;
+      Eigen::Map<Eigen::Vector<double, -1>> integrals_map(
+          m_integrals.data(), m_integrals.size());
+      integrals_map /= scaling2;
+
+      m_face_rhs /= scaling;
+      Eigen::Map<Eigen::Vector<double, -1>> face_integrals_map(
+          m_face_integrals.data(), m_face_integrals.size());
+      face_integrals_map /= scaling2;
+
+      const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
+      for (index_t ni = 0; ni < n_neigh; ++ni) {
+        const auto neigh_cell_id = m_mesh.getDualMap()[m_cell_id][ni];
+        const auto& neigh_map = m_cell_manager.getMapping(neigh_cell_id);
+        const double neigh_scaling = std::sqrt(neigh_map->jacobianDet({}));
+        Eigen::Map<Eigen::Vector<double, -1>> face_integrals_neigh_map(
+            &m_face_integrals_neigh(0, 0, 0, ni), m_face_integrals.size());
+        face_integrals_neigh_map /= (scaling * neigh_scaling);
+      }
+    }
+  }
+
   Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
       const auto& expr, Eigen::Index expr_id) {
     const bool expr_need_neigh =
@@ -219,7 +252,56 @@ class WeakFormIntegratorBase {
                   0, 0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
             : &m_face_integrals(0, 0, expr_id);
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
-    return Eigen::Map<Eigen::MatrixXd>{data_ptr, n_dof_loc, n_dof_loc};
+    return Eigen::Map<Eigen::MatrixXd>{
+        data_ptr, n_dof_loc * nblocks, n_dof_loc * nblocks};
+  }
+
+  void buildWeakFormPointerTable() {
+    const auto check = [](auto it_inserted) {
+      const auto [it, inserted] = it_inserted;
+      if (!inserted) {
+        std::cout << "ERROR: you are using the same weak form twice!"
+                  << std::endl;
+        std::exit(-1);
+      }
+    };
+    auto [bilinear_fe_expression, non_bilinear_fe_expression] =
+        internal::split_expression_tuple(m_fe_expression);
+    vutils::for_each_idxed(
+        bilinear_fe_expression,
+        [this, &check](auto expr_ptr, Eigen::Index expr_id) {
+          check(m_wf_ptr_table.emplace(
+              static_cast<void*>(expr_ptr), &m_integrals(0, 0, expr_id)));
+        });
+    vutils::for_each_idxed(
+        non_bilinear_fe_expression,
+        [this, &check](auto expr_ptr, Eigen::Index expr_id) {
+          check(m_wf_ptr_table.emplace(
+              static_cast<void*>(expr_ptr), &m_rhs(0, expr_id)));
+        });
+    auto [bilinear_fe_expression_face, non_bilinear_fe_expression_face] =
+        internal::split_expression_tuple(m_fe_expression_face);
+    vutils::for_each_idxed(
+        bilinear_fe_expression_face,
+        [this, &check](auto expr_ptr, Eigen::Index expr_id) {
+          const bool expr_need_neigh =
+              expr_ptr->computeUpdateFlags() & fe::UpdateNeighborValues;
+          if (expr_need_neigh) {
+            check(m_wf_ptr_table.emplace(
+                static_cast<void*>(expr_ptr),
+                &m_face_integrals_neigh(0, 0, expr_id, 0)));
+          } else {
+            check(m_wf_ptr_table.emplace(
+                static_cast<void*>(expr_ptr),
+                &m_face_integrals(0, 0, expr_id)));
+          }
+        });
+    vutils::for_each_idxed(
+        non_bilinear_fe_expression_face,
+        [this, &check](auto expr_ptr, Eigen::Index expr_id) {
+          check(m_wf_ptr_table.emplace(
+              static_cast<void*>(expr_ptr), &m_face_rhs(0, expr_id)));
+        });
   }
 
   const auto& getIntegrals() const { return m_integrals; }
@@ -227,6 +309,21 @@ class WeakFormIntegratorBase {
   const auto& getFaceIntegrals() const { return m_face_integrals; }
   const auto& getRhsFaceIntegrals() const { return m_face_rhs; }
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
+
+  const auto getIntegral(auto wf_ptr, index_t loc_neigh_id = 0) const {
+    assert(
+        (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
+        (loc_neigh_id == 0));
+    constexpr bool is_bilinear =
+        std::remove_pointer_t<decltype(wf_ptr)>::is_bilinear == fe::IsBilinear;
+    const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
+    const auto nrows = n_dof_loc * nblocks;
+    const auto ncols = is_bilinear ? nrows : 1;
+    const auto slice_neigh_size = nrows * ncols * s_n_face_expr;
+    const double* data = m_wf_ptr_table.at(wf_ptr);
+    return Eigen::Map<const Eigen::MatrixXd>{
+        data + loc_neigh_id * slice_neigh_size, nrows, ncols};
+  }
 
  protected:
   const MeshType& m_mesh;
@@ -236,6 +333,7 @@ class WeakFormIntegratorBase {
   const FeType& m_fe_space;
   std::size_t m_order = -1;
   std::size_t m_order_face = -1;
+  std::unordered_map<void*, double*> m_wf_ptr_table;
 
   fe::UpdateFlagsType m_update_flags = 0;
   fe::UpdateFlagsType m_update_flags_face = 0;
