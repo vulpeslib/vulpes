@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ios>
+#include <limits>
 #include <new>
 #include <numeric>
 #include <sstream>
@@ -51,7 +52,6 @@
 #include <string>
 #include <typeinfo>
 #include <vector>
-#include <limits>
 
 #define tree_buffer_root(buf) (&(buf)[0][0])
 #define CKDTREE_LIKELY(x) __builtin_expect(!!(x), 1)

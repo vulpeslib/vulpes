@@ -76,8 +76,7 @@ int main(int argc, char* argv[]) {
   Profiler::stop("agg");
   for (size_t i = 0; i < parmetis_bisect.size(); ++i) {
     exportMesh(
-        parmetis_bisect[i], "ParmetisBisectNRef_" + std::to_string(i) +
-        ".vtu");
+        parmetis_bisect[i], "ParmetisBisectNRef_" + std::to_string(i) + ".vtu");
   }
 
   //---------------
@@ -90,10 +89,9 @@ int main(int argc, char* argv[]) {
       parmetis_agg.agglomerate(mesh, MethodType::MultFactor, target_h);
   Profiler::stop("agg");
   for (size_t i = 0; i < parmetis_mult.size(); ++i) {
-    exportMesh(parmetis_mult[i], "ParmetisFact_" + std::to_string(i) +
-    ".vtu");
+    exportMesh(parmetis_mult[i], "ParmetisFact_" + std::to_string(i) + ".vtu");
   }
-  
+
   Profiler::print();
   return 0;
 }

@@ -54,9 +54,8 @@ constexpr std::size_t dim = 3;
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<double, index_t>> meshes;
   for (index_t nel : {48, 384, 1296, 3072}) {
-    meshes.push_back(
-        geometry::mesh3d::readVTU<double, index_t>(
-            base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
+    meshes.push_back(geometry::mesh3d::readVTU<double, index_t>(
+        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
@@ -66,9 +65,8 @@ auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
   std::vector<MeshType> meshes;
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(
-        geometry::mesh3d::rect_cuboid<double, index_t>(
-            {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet));
+    meshes.push_back(geometry::mesh3d::rect_cuboid<double, index_t>(
+        {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet));
     n = std::round(double(n) * std::pow(2.0, 1.0 / 3.0));
   }
   return meshes;

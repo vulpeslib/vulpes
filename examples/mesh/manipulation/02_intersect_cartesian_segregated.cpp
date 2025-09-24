@@ -48,7 +48,7 @@ int main() {
   const auto mesh1 = mesh.subMesh(indicator.indicesOf(1));
   exportMesh(mesh0, "BrainVentricleField0.vtu");
   exportMesh(mesh1, "BrainVentricleField1.vtu");
-  
+
   // intersect the cartesian grids
   const auto grids = mesh2d::internal::buildCartesianBbox(mesh, 128, 1.0);
   const auto cart0 = mesh2d::intersectCartesianGrid(mesh0, grids, 0.25);

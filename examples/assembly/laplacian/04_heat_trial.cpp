@@ -55,9 +55,8 @@ constexpr std::size_t dim = 2;
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-    meshes.push_back(
-        geometry::mesh2d::read<double, index_t>(
-            base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
@@ -67,9 +66,8 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   std::vector<MeshType> meshes;
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(
-        geometry::mesh2d::rectangle<double, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria));
+    meshes.push_back(geometry::mesh2d::rectangle<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria));
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
   return meshes;
@@ -100,7 +98,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         const auto x = pt[0];
         const auto y = pt[1];
         return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
-               2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) * std::exp(-time);
+               2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
+                   std::exp(-time);
       },
       order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
