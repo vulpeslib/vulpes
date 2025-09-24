@@ -136,6 +136,9 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
     return gnn_agg.agglomerate(
         tmp, geometry::MethodType::BisectNRef, n_lvls, true);
   }
+
+  std::cout << "ERROR: unknown 'agg_type'" << std::endl;
+  std::exit(-1);
 }
 
 struct ProbInfo {

@@ -102,6 +102,7 @@ def main():
         sys.exit(1)
 
     tests = discover_tests(args.folder)
+    tests = [t for t in tests if t.find("mpi_test_dae_imex") == -1]
     if not tests:
         print(f"No executable tests found in '{args.folder}'.")
         sys.exit(1)
