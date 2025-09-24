@@ -129,8 +129,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-      SAn(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
@@ -147,11 +145,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-
-    IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    IA.insertValues(
-        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
-    SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
     rhs_exact.insertValues(
@@ -185,14 +178,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
-      IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
-      IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-          la::RowMajor);
-      SAn.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
-
       check(&wf_IAn, ni);
       check(&wf_SAn, ni);
     }
@@ -203,11 +188,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-
-  IA.compress();
-  SA.compress();
-  IAn.compress();
-  SAn.compress();
   std::cout << "Finish compressing" << std::endl;
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);

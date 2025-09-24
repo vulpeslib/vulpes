@@ -50,27 +50,27 @@
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
-constexpr std::size_t dim = 3;
+constexpr std::size_t dim = 2;
 
-auto getPolyMeshes3D(const std::string& base_path) {
-  std::vector<geometry::Mesh3D<double, index_t>> meshes;
-  for (index_t nel : {48, 384, 1296, 3072}) {
+auto getPolyMeshes2D(const std::string& base_path) {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
     meshes.push_back(
-        geometry::mesh3d::readVTU<double, index_t>(
-            base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
+        geometry::mesh2d::read<double, index_t>(
+            base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
 
-auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
-  using MeshType = geometry::Mesh3D<double, index_t>;
+auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
+  using MeshType = geometry::Mesh2D<double, index_t>;
   std::vector<MeshType> meshes;
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(
-        geometry::mesh3d::rect_cuboid<double, index_t>(
-            {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet));
-    n = std::round(double(n) * std::pow(2.0, 1.0 / 3.0));
+        geometry::mesh2d::rectangle<double, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria));
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
   return meshes;
 }
@@ -83,7 +83,7 @@ struct ProbInfo {
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   const double time_step = 1e-6;
-  const double final_time = 1e-5;
+  const double final_time = 1e-4;
   double time = 0.0;
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -96,15 +96,17 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       });
   fe::FeExpressionFunctionWrapper<dim> force_expr(
       [&time](const auto& pt) {
-        return 12.0 * M_PI * M_PI * std::sin(2 * M_PI * pt[0]) *
-               std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]) *
-               std::exp(-time);
+        constexpr auto pi = M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
+               2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) * std::exp(-time);
       },
       order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [&time](const auto& pt) {
-        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
-               std::sin(2 * M_PI * pt[2]) * time;
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
+               std::exp(-time);
       },
       order);
   auto n = fe::normal(fe_space);
@@ -134,8 +136,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-      SAn(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -151,10 +151,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     dGA.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
     A.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
 
-    IA.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii);
-    IA.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
-    SA.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
-
     rhs.insertValues(int_smplx.getIntegral(&wf_F), ii);
     rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet), ii);
@@ -167,11 +163,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       A.insertValues(int_qfree.getIntegral(&wf_IAn, ni), iin, ii, la::RowMajor);
       A.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
       dGA.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
-
-      IAn.insertValues(int_qfree.getIntegral(&wf_IAn, ni), ii, iin);
-      IAn.insertValues(
-          int_qfree.getIntegral(&wf_IAn, ni), iin, ii, la::RowMajor);
-      SAn.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
     }
   }
   std::cout << "Finish assembly" << std::endl;
@@ -180,11 +171,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-
-  IA.compress();
-  SA.compress();
-  IAn.compress();
-  SAn.compress();
   std::cout << "Finish compressing" << std::endl;
 
   la::Vector u0(dof_handler);
@@ -213,6 +199,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
   }
+  std::cout << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -226,16 +213,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
     }
     rhs_exact.compress();
+
+    la::LinearSolver solver_mass(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver_mass.setOperators(Mprj);
+    solver_mass.solve(rhs_exact, u_exact);
   }
-  std::cout << "Final time: " << time_stepper.time() << std::endl;
-
-  // Risolve il sistema Mprj * u_exact = rhs_exact
-  la::LinearSolver solver_mass(
-      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-  solver_mass.setOperators(Mprj);
-
-  // Solves Mprj * u_exact = rhs_exact
-  solver_mass.solve(rhs_exact, u_exact);
 
   const auto errL2 = assemble::dg::computeError(dof_handler, uh, u_exact, Mprj);
   const auto errH1 = assemble::dg::computeError(dof_handler, uh, u_exact, dGA);
@@ -249,6 +232,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 }
 
 int main(int argc, char** argv) {
+  // launch for example with ./04_heat_trial 3 8 quad
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
     std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
@@ -264,12 +248,12 @@ int main(int argc, char** argv) {
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
-    if (mesh_kind == "tet") {
-      return getCartesianMeshes3D(nlvls, true);
-    } else if (mesh_kind == "hexa") {
-      return getCartesianMeshes3D(nlvls, false);
+    if (mesh_kind == "tria") {
+      return getCartesianMeshes2D(nlvls, true);
+    } else if (mesh_kind == "quad") {
+      return getCartesianMeshes2D(nlvls, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes2D("/workspaces/vulpes/test/data/mesh/");
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
