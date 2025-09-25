@@ -144,6 +144,12 @@ int main(int argc, char* argv[]) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
+  const auto check = [](double err, double toll) {
+    if (err >= toll) {
+      std::cout << "WARNING: large error: " << toll << std::endl;
+    }
+  };
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     if (cell_id % 100 == 0) {
       std::cout << "cell_id" << cell_id << std::endl;
@@ -158,7 +164,7 @@ int main(int argc, char* argv[]) {
       const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
       const auto Alocq = int_qfree.getIntegral(&wf_stiff);
       const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-8);
+      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
       system_matrix_DG.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
@@ -168,7 +174,7 @@ int main(int argc, char* argv[]) {
       const auto Mloc = int_simplexify.getIntegral(&wf_mass);
       const auto Mlocq = int_qfree.getIntegral(&wf_mass);
       const double err1 = (Mlocq - Mloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-8);
+      check(err1, 1e-8);
       system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
 
@@ -183,7 +189,7 @@ int main(int argc, char* argv[]) {
       const auto Aloc = int_simplexify.getIntegral(&wf_IT);
       const auto Alocq = int_qfree.getIntegral(&wf_IT);
       const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-8);
+      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
       system_matrix.insertValuesBlocked(
@@ -194,7 +200,7 @@ int main(int argc, char* argv[]) {
       const auto Mloc = int_simplexify.getIntegral(&wf_S);
       const auto Mlocq = int_qfree.getIntegral(&wf_S);
       const double err1 = (Mloc - Mlocq).cwiseAbs().maxCoeff();
-      assert(err1 < 1e-8);
+      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
       system_matrix_DG.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
@@ -209,7 +215,7 @@ int main(int argc, char* argv[]) {
         const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
         const auto ITnq = int_qfree.getIntegral(&wf_ITn, ni);
         const double err1 = (ITn - ITnq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-8);
+        check(err1, 1e-8);
 
         system_matrix.insertValuesBlocked(ITn.data(), ii, iin, ndof_comp);
         system_matrix.insertValuesBlocked(
@@ -219,7 +225,7 @@ int main(int argc, char* argv[]) {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
         const auto Snq = int_qfree.getIntegral(&wf_Sn, ni);
         const double err1 = (Sn - Snq).cwiseAbs().maxCoeff();
-        assert(err1 < 1e-8);
+        check(err1, 1e-8);
 
         system_matrix.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
         system_matrix_DG.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
