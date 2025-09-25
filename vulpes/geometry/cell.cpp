@@ -194,13 +194,17 @@ Cell3D<FloatType, IndexType>::Cell3D(
   std::size_t nvtxs = 0;
   m_vtxs.resize(3, mesh.getCellToVtxMap()[cell_id].size());
   for (const auto vtx_id : mesh.getCellToVtxMap()[cell_id]) {
-    if (cell_init_options & CellInitFaces) {
-      vtx_global_to_local[vtx_id] = nvtxs;
-    }
+    vtx_global_to_local[vtx_id] = nvtxs;
     m_vtxs.col(nvtxs) = mesh.getVertexes()[vtx_id];
     nvtxs++;
   }
   // copy faces
+  if (cell_init_options &
+      (CellInitInscribedDiameter | CellInitBarycenter | CellInitMeasure |
+       CellInitNormals | CellInitFaceDiameter | CellInitFaceKb |
+       CellInitEdgeToCompute | CellInitInverseMaps | CellInitLocalMaps)) {
+    cell_init_options |= CellInitFaces;
+  }
   if (cell_init_options & CellInitFaces) {
     datastructure::CrsMapUncompressed<IndexType> uncompressed_faces;
     for (const auto face_id : mesh.getCellToFacetMap()[cell_id]) {

@@ -134,6 +134,7 @@ void KMeansAgglomeration<MeshType>::directKWay(
 }
 
 template class KMeansAgglomeration<Mesh2D<double, int32_t>>;
-// template class KMeansAgglomeration<Mesh2D<double, int64_t>>;
+template class KMeansAgglomeration<Mesh3D<double, int32_t>>;
+
 }  // namespace geometry
 }  // namespace vulpes

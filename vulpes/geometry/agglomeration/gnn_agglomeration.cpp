@@ -179,6 +179,7 @@ torch::Tensor GNNAgglomeration<MeshType>::bisectGraph(const GNNGraph& graph) {
 };
 
 template class GNNAgglomeration<Mesh2D<double, int32_t>>;
-// template class GNNAgglomeration<Mesh2D<double, int64_t>>;
+template class GNNAgglomeration<Mesh3D<double, int32_t>>;
+
 }  // namespace geometry
 }  // namespace vulpes

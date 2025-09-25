@@ -440,6 +440,7 @@ void AbstractAgglomerationModel<MeshType>::groupToBisection(
 
 /// \cond DO_NOT_DOCUMENT
 template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
+template class AbstractAgglomerationModel<Mesh3D<double, int32_t>>;
 // template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 /// \endcond
 

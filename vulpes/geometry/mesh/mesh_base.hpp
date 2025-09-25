@@ -648,8 +648,9 @@ template <
     IndexType SelfDim,
     typename Derived>
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
-    agglomerateCheckConnected(const datastructure::CrsMap<IndexType, IndexType>&
-                                  new_to_old_cell) const {
+    agglomerateCheckConnected(
+        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
+        const {
   // safety check: check each new cell is made by connected components
   std::vector<IndexType> glob_to_loc(numCells(), UNDEF);
   IndexType prev_new_cid = UNDEF;
@@ -750,9 +751,13 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   buildCellToVtxAgglomeration(new_to_old_cell, old_to_new_vtx, agg_mesh);
   Profiler::stop("buildCellToVtxAgglomeration");
 
-  Profiler::start("buildDualGraph");
+  Profiler::start("AGG::buildDualGraph");
   agg_mesh.buildDualGraph();
-  Profiler::stop("buildDualGraph");
+  Profiler::stop("AGG::buildDualGraph");
+
+  Profiler::start("AGG::buildVtxToCell");
+  agg_mesh.buildVtxToCell();
+  Profiler::stop("AGG::buildVtxToCell");
 
   // transport tag
   if (!m_mesh_tags.tags[CellEnty].empty()) {
@@ -783,9 +788,8 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     buildVtxToCell() {
   datastructure::CrsMapUncompressed<IndexType> vtx_to_cell;
   for (IndexType cell_id = 0; cell_id < m_cell_to_vtx.size(); ++cell_id) {
-    const IndexType n_vtxs = m_cell_to_vtx.getRow(cell_id).size();
-    for (IndexType vtx_id = 0; vtx_id < n_vtxs; ++vtx_id) {
-      vtx_to_cell.getRow(m_cell_to_vtx(cell_id, vtx_id)).push_back(cell_id);
+    for (const auto vid : m_cell_to_vtx[cell_id]) {
+      vtx_to_cell.getRow(vid).push_back(cell_id);
     }
   }
   m_vtx_to_cell = vtx_to_cell.template compress<IndexType>();

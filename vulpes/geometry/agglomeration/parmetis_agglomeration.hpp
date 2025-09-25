@@ -153,7 +153,7 @@ class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {
 };
 
 extern template class ParmetisAgglomeration<Mesh2D<double, int32_t>>;
-// extern template class ParmetisAgglomeration<Mesh2D<double, int64_t>>;
+extern template class ParmetisAgglomeration<Mesh3D<double, int32_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
