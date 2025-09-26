@@ -648,9 +648,8 @@ template <
     IndexType SelfDim,
     typename Derived>
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
-    agglomerateCheckConnected(
-        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
-        const {
+    agglomerateCheckConnected(const datastructure::CrsMap<IndexType, IndexType>&
+                                  new_to_old_cell) const {
   // safety check: check each new cell is made by connected components
   std::vector<IndexType> glob_to_loc(numCells(), UNDEF);
   IndexType prev_new_cid = UNDEF;
