@@ -698,11 +698,6 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
 template <typename MeshType>
 void exportMesh(const MeshType& mesh, const std::string& filename) {
   MeshExporter<MeshType> exporter(mesh);
-  for (const auto& [tag_name, tag] :
-       mesh.getMeshTags().tags[MeshType::self_dim]) {
-    exporter.attachCellData(
-        tag_name, std::vector<double>{tag.begin(), tag.end()});
-  }
   exporter.save(filename);
 }
 

@@ -276,6 +276,7 @@ class AbstractAgglomerationModel {
 
 /// \cond DO_NOT_DOCUMENT
 extern template class AbstractAgglomerationModel<Mesh2D<double, int32_t>>;
+extern template class AbstractAgglomerationModel<Mesh3D<double, int32_t>>;
 // extern template class AbstractAgglomerationModel<Mesh2D<double, int64_t>>;
 /// \endcond
 

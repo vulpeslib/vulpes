@@ -195,6 +195,7 @@ void ParmetisAgglomeration<MeshType>::directKWay(
 }
 
 template class ParmetisAgglomeration<Mesh2D<double, int32_t>>;
-// template class ParmetisAgglomeration<Mesh2D<double, int64_t>>;
+template class ParmetisAgglomeration<Mesh3D<double, int32_t>>;
+
 }  // namespace geometry
 }  // namespace vulpes

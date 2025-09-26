@@ -167,9 +167,8 @@ void Mesh3D<FloatType, IndexType>::buildEdgeMaps() {
   // invert cell to edge
   datastructure::CrsMapUncompressed<IndexType> edge_to_cell;
   for (IndexType cell_id = 0; cell_id < m_cell_to_edge.size(); ++cell_id) {
-    const IndexType n_edges = m_cell_to_edge.getRow(cell_id).size();
-    for (IndexType edge_id = 0; edge_id < n_edges; ++edge_id) {
-      edge_to_cell.getRow(m_cell_to_edge(cell_id, edge_id)).push_back(cell_id);
+    for (const auto eid : m_cell_to_edge[cell_id]) {
+      edge_to_cell.getRow(eid).push_back(cell_id);
     }
   }
   m_edge_to_cell = edge_to_cell.template compress<IndexType>();

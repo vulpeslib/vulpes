@@ -218,7 +218,7 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
 };
 
 extern template class GNNAgglomeration<Mesh2D<double, int32_t>>;
-// extern template class GNNAgglomeration<Mesh2D<double, int64_t>>;
+extern template class GNNAgglomeration<Mesh3D<double, int32_t>>;
 
 }  // namespace geometry
 }  // namespace vulpes
