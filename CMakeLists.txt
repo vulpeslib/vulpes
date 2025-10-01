@@ -56,29 +56,42 @@ find_package(MPI REQUIRED)
 # Find ParMETIS giving higher priority to installation in local path because on
 # cluster we prefer the manual installation
 find_path(
-  ParMETIS_INCLUDE_DIRS parmetis.h
+  SCOTCHPARMETIS_INCLUDE_DIR
+  NAMES parmetis.h
   HINTS $ENV{HOME}/local /usr/include /usr/local/include ${CMAKE_PREFIX_PATH}
-  PATH_SUFFIXES include parmetis
+  PATH_SUFFIXES include scotch parmetis
   NO_DEFAULT_PATH)
-
 find_library(
-  ParMETIS_LIBRARIES parmetis
-  HINTS $ENV{HOME}/local /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}
-  PATH_SUFFIXES lib
-  NO_DEFAULT_PATH)
+  SCOTCHPARMETIS_LIBRARY
+  NAMES ptscotchparmetisv3
+  HINTS $ENV{HOME}/local/lib /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}/lib)
+find_library(
+  PTSCOTCH_LIBRARY
+  NAMES ptscotch
+  HINTS $ENV{HOME}/local/lib /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}/lib)
+find_library(
+  SCOTCH_LIBRARY
+  NAMES scotch
+  HINTS $ENV{HOME}/local/lib /usr/lib /usr/local/lib ${CMAKE_PREFIX_PATH}/lib)
 
-if(NOT ParMETIS_INCLUDE_DIRS)
-  message(
-    FATAL_ERROR
-      "ParMETIS include directory not found. Please set ParMETIS_INCLUDE_DIRS.")
+if(NOT SCOTCHPARMETIS_INCLUDE_DIR)
+  message(FATAL_ERROR "Scotch/ParMETIS include directory not found.")
+endif()
+if(NOT SCOTCHPARMETIS_LIBRARY)
+  message(FATAL_ERROR "Scotch/ParMETIS library (ptscotchparmetisv3) not found.")
+endif()
+if(NOT PTSCOTCH_LIBRARY)
+  message(FATAL_ERROR "PT-Scotch library not found.")
+endif()
+if(NOT SCOTCH_LIBRARY)
+  message(FATAL_ERROR "Scotch library not found. ")
 endif()
 
-if(NOT ParMETIS_LIBRARIES)
-  message(
-    FATAL_ERROR "ParMETIS library not found. Please set ParMETIS_LIBRARIES.")
-endif()
-
-message("-- Found ParMETIS: ${ParMETIS_INCLUDE_DIRS}:${ParMETIS_LIBRARIES}.")
+message("-- Found Scotch/ParMETIS:")
+message("--  Includes: ${SCOTCHPARMETIS_INCLUDE_DIR}")
+message(
+  "--  Libraries: ${SCOTCHPARMETIS_LIBRARY} ${PTSCOTCH_LIBRARY} ${SCOTCH_LIBRARY}"
+)
 
 # Find PETSc
 find_package(PETSc REQUIRED)
@@ -219,7 +232,7 @@ target_include_directories(
          ${TRIANGLE_INCLUDE_DIRS}
          ${TETGEN_INCLUDE_DIRS}
          ${PETSC_INCLUDES}
-         ${ParMETIS_INCLUDE_DIRS}
+         ${SCOTCHPARMETIS_INCLUDE_DIR}
          ${Boost_INCLUDE_DIRS}
          ${NLOHMANN_JSON_INCLUDE_DIRS}
          ${MATHPRESSO_INCLUDE_DIRS}
@@ -233,7 +246,9 @@ target_link_libraries(
   ${GMP_LIBRARIES}
   ${VTK_LIBRARIES}
   ${PETSC_LIBRARIES}
-  ${ParMETIS_LIBRARIES}
+  ${SCOTCHPARMETIS_LIBRARY}
+  ${PTSCOTCH_LIBRARY}
+  ${SCOTCH_LIBRARY}
   mathpresso
   ${TORCH_LIBRARIES})
 
@@ -287,7 +302,7 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
            ${GTEST_INCLUDE_DIRS}
            ${MPI_INCLUDE_PATH}
            ${PETSC_INCLUDES}
-           ${ParMETIS_INCLUDE_DIRS}
+           ${SCOTCHPARMETIS_INCLUDE_DIR}
            ${Boost_INCLUDE_DIRS}
            ${NLOHMANN_JSON_INCLUDE_DIRS})
   target_link_libraries(
@@ -299,7 +314,9 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
             ${GMP_LIBRARIES}
             ${VTK_LIBRARIES}
             MPI::MPI_CXX
-            ${ParMETIS_LIBRARIES}
+            ${SCOTCHPARMETIS_LIBRARY}
+            ${PTSCOTCH_LIBRARY}
+            ${SCOTCH_LIBRARY}
             ${PETSC_LIBRARIES}
             Boost::serialization)
 endfunction()
@@ -358,7 +375,7 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
            ${VTK_INCLUDE_DIRS}
            ${GTEST_INCLUDE_DIRS}
            ${PETSC_INCLUDES}
-           ${ParMETIS_INCLUDE_DIRS}
+           ${SCOTCHPARMETIS_INCLUDE_DIR}
            ${Boost_INCLUDE_DIRS}
            ${NLOHMANN_JSON_INCLUDE_DIRS})
   target_link_libraries(
@@ -368,7 +385,9 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
             ${GMP_LIBRARIES}
             ${VTK_LIBRARIES}
             MPI::MPI_CXX
-            ${ParMETIS_LIBRARIES}
+            ${SCOTCHPARMETIS_LIBRARY}
+            ${PTSCOTCH_LIBRARY}
+            ${SCOTCH_LIBRARY}
             ${PETSC_LIBRARIES}
             ${TORCH_LIBRARIES}
             Boost::serialization)

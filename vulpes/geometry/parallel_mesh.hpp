@@ -191,9 +191,9 @@ class ParallelMesh : public Mesh {
     m_rank0_mesh = std::move(rank0_mesh);
     buildGlobalEntitySize();
     std::cout << "partitionWithParmetis" << std::endl;
-    std::vector<::idx_t> partition_parmetis = partitionWithParmetis();
+    std::vector<SCOTCH_Num> partition_parmetis = partitionWithParmetis();
     std::vector<index_t> partition;
-    if constexpr (std::is_same_v<index_t, ::idx_t>) {
+    if constexpr (std::is_same_v<index_t, SCOTCH_Num>) {
       partition = std::move(partition_parmetis);
     } else {
       partition.assign(partition_parmetis.begin(), partition_parmetis.end());
@@ -324,10 +324,10 @@ class ParallelMesh : public Mesh {
    * partitioning. Each process receives its portion of the partitioning result,
    * which indicates which cells it should own.
    *
-   * @return A vector of `idx_t` (ParMETIS's index type) containing the
+   * @return A vector of `SCOTCH_Num` (ParMETIS's index type) containing the
    * partition assignments for the local cells.
    */
-  std::vector<::idx_t> partitionWithParmetis();
+  std::vector<SCOTCH_Num> partitionWithParmetis();
   /**
    * @brief Builds the ghost cells for the mesh.
    *
@@ -471,7 +471,7 @@ class ParallelMesh : public Mesh {
   /**
    * @brief number of edge cuts ParMetis makes
    */
-  ::idx_t m_edgecut = -1;
+  SCOTCH_Num m_edgecut = -1;
 
   /**
    * @brief global mesh patitioning, only rank 0 knows it
@@ -501,14 +501,15 @@ class ParallelMesh : public Mesh {
 };
 
 template <typename Mesh>
-std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
+std::vector<SCOTCH_Num> ParallelMesh<Mesh>::partitionWithParmetis() {
+  using real_t = float;
   const auto rank = mpi::rank();
   const auto size = mpi::size();
   // how many vertices on each proc
-  std::vector<::idx_t> vtxdist(size + 1);
+  std::vector<SCOTCH_Num> vtxdist(size + 1);
   // crs map in Metis format
-  std::vector<::idx_t> xadj;
-  std::vector<::idx_t> adjncy;
+  std::vector<SCOTCH_Num> xadj;
+  std::vector<SCOTCH_Num> adjncy;
 
   if (rank == 0) {
     const auto& dual = m_rank0_mesh->getDualMap();
@@ -548,20 +549,20 @@ std::vector<::idx_t> ParallelMesh<Mesh>::partitionWithParmetis() {
   mpi::bcast(vtxdist, 0);
 
   // ParMETIS parameters
-  idx_t ncon = 1;
-  idx_t wgtflag = 0;
-  idx_t numflag = 0;
-  idx_t nparts = size;
+  SCOTCH_Num ncon = 1;
+  SCOTCH_Num wgtflag = 0;
+  SCOTCH_Num numflag = 0;
+  SCOTCH_Num nparts = size;
   real_t ubvec = 1.05;
-  const idx_t random_seed = 0;
-  idx_t options[3] = {1, 0, random_seed};
+  const SCOTCH_Num random_seed = 0;
+  SCOTCH_Num options[3] = {1, 0, random_seed};
   std::vector<real_t> tpwgts(nparts);
   for (int i = 0; i < size; ++i) {
     tpwgts[i] = 1. / static_cast<double>(nparts);
   }
 
   // result buffer
-  std::vector<idx_t> part(vtxdist[rank + 1] - vtxdist[rank]);
+  std::vector<SCOTCH_Num> part(vtxdist[rank + 1] - vtxdist[rank]);
 
   std::cout << "Partition the graph;" << std::endl;
   // Partition the graph

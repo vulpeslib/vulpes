@@ -38,7 +38,8 @@ ParmetisAgglomeration<MeshType>::splitSubsetKWay(
   const auto rank = mpi::rank();
   const auto size = mpi::size();
 
-  using index_t = ::idx_t;  // This is the type parmetis expects
+  using index_t = SCOTCH_Num;
+  using real_t = float;
 
   const MapType dual_map = internal::buildSubDual(this->m_dual_map, subset);
 
