@@ -242,7 +242,7 @@ class Mesh2D : public MeshBase<
    * @param cell_ids A vector of cell indices to include in the new mesh.
    * @return A new `Mesh2D` object containing only the specified cells.
    */
-  Mesh2D subMesh(const std::vector<IndexType>& cell_ids);
+  Mesh2D subMesh(const std::vector<IndexType>& cell_ids) const;
 
  protected:
   /**
@@ -430,6 +430,16 @@ Mesh2D<FloatType, IndexType> rectangle(
     const Point<IndexType, 2>& n_divisions,
     bool tria_elements = false);
 
+/**
+ * @brief Remove edges smaller than a given tolerance.
+ * @param mesh The mesh.
+ * @param edge_collapse_tol Minimal edge lenght to preserve.
+ * @return A new `Mesh2D` without the small edges.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> collapseEdges(
+    const Mesh2D<FloatType, IndexType>& mesh, FloatType edge_collapse_tol);
+
 ///////////////////////////////////////////////////////////////////////////////
 
 extern template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
@@ -442,6 +452,9 @@ extern template Mesh2D<double, int32_t> mergeMeshes<double, int32_t>(
     const Mesh2D<double, int32_t>&,
     double,
     double);
+
+extern template Mesh2D<double, int32_t> collapseEdges(
+    const Mesh2D<double, int32_t>&, double);
 
 extern template Mesh2D<double, int32_t> read<double, int32_t>(
     const std::string&, bool, bool);

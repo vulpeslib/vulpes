@@ -26,6 +26,7 @@
 
 #include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
+#include <vulpes/geometry/agglomeration/parmetis_agglomeration.hpp>
 #include <vulpes/geometry/distance.hpp>
 #include <vulpes/geometry/kmeans.hpp>
 #include <vulpes/geometry/mesh.hpp>
@@ -36,19 +37,23 @@
 #include <vulpes/utils/profiler.hpp>
 #include <vulpes/utils/vvutils.hpp>
 
-int main() {
+int main(int argc, char* argv[]) {
   using namespace vulpes::geometry;
+
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   const auto mesh = mesh2d::read<double, int32_t>(
       "/workspaces/vulpes/examples/data/BrainVentricle.vtu", true, true);
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
+  ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
+
+  const auto par_mesh_direct = parmetis_agg.agglomerate(
+      mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
+  exportMesh(par_mesh_direct, "BrainVentricleParmetisDirectKWay.vtu");
 
   const auto k_mesh_direct =
       kmeans.agglomerate(mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
   exportMesh(k_mesh_direct, "BrainVentricleKMeansDirectKWay.vtu");
-
-  MeshExporter exporter(k_mesh_direct);
-  exporter.save("BrainVentricleKMeansDirectKWay.vtu");
 
   return 0;
 }

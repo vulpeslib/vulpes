@@ -168,7 +168,7 @@ void Mesh2D<FloatType, IndexType>::
 
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> Mesh2D<FloatType, IndexType>::subMesh(
-    const std::vector<IndexType>& cell_ids) {
+    const std::vector<IndexType>& cell_ids) const {
   auto cell_to_vtx = this->m_cell_to_vtx.slice(cell_ids);
   std::vector<IndexType> vtx_old_to_new(this->m_vertexes.size(), UNDEF);
   std::vector<IndexType> new_vtxs_ids;
@@ -427,6 +427,17 @@ auto intersectCartCellWithFineFacet(
     const auto& c_facet_to_vtx = cart_mesh.getFacetToVtxMap();
     const auto cvtx1 = cvtxs[c_facet_to_vtx[cfid][0]];
     const auto cvtx2 = cvtxs[c_facet_to_vtx[cfid][1]];
+
+    const Point<FloatType, 2> cmin = cvtx1.cwiseMin(cvtx2);
+    const Point<FloatType, 2> cmax = cvtx1.cwiseMax(cvtx2);
+    const Point<FloatType, 2> fmin = fvtx1.cwiseMin(fvtx2);
+    const Point<FloatType, 2> fmax = fvtx1.cwiseMax(fvtx2);
+
+    // bounding box do not intersect
+    if (!((cmin.array() <= fmax.array()).all() &&
+          (fmin.array() <= cmax.array()).all())) {
+      continue;
+    }
 
     // compute the segment intersection
     const Point<FloatType, 2> p = fvtx1;
@@ -943,9 +954,11 @@ Mesh2D<FloatType, IndexType> mergeMeshes(
     }
     return smallest_edge;
   };
-  FloatType smallest_edge =
-      std::sqrt(std::min(smalles_edge_mesh(mesh_a), smalles_edge_mesh(mesh_b)));
-  std::cout << "mergeMeshes, smallest edge: " << smallest_edge << std::endl;
+  const auto smallest_edge_a = std::sqrt(smalles_edge_mesh(mesh_a));
+  const auto smallest_edge_b = std::sqrt(smalles_edge_mesh(mesh_b));
+  const auto smallest_edge = std::min(smallest_edge_a, smallest_edge_b);
+  std::cout << "mergeMeshes, smallest edge: " << smallest_edge << " "
+            << smallest_edge_a << " " << smallest_edge_b << std::endl;
 
   // start by copying the large mesh
   auto vtxs = mesh_large->getVertexes();
@@ -1049,9 +1062,11 @@ Mesh2D<FloatType, IndexType> read(
     tree_vtx.build(16, true, true);
     // TODO: put 1e-14 as constant outside
     // TODO: add for 3D
+    double min_dist = INFINITY;
     for (std::size_t vid = 0; vid < mesh_vtxs.size(); ++vid) {
       const auto& vtx = mesh_vtxs[vid];
       const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(vtx.data(), 1, 2);
+      min_dist = std::min(min_dist, dists(1, 0));
       if (dists(1, 0) < 1e-8) {
         std::cout << "ERROR: Vertex collision between vertex " << vid
                   << " and vertex " << indxs(1, 0) << " with coordinates "
@@ -1060,6 +1075,7 @@ Mesh2D<FloatType, IndexType> read(
         std::exit(-1);
       }
     }
+    std::cout << "Min vtx2vtx dist: " << min_dist << std::endl;
   }
 
   // get cells
@@ -1171,6 +1187,112 @@ Mesh2D<FloatType, IndexType> rectangle(
   return Mesh2D<FloatType, IndexType>{vertices, cell_indices};
 }
 
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> collapseEdges(
+    const Mesh2D<FloatType, IndexType>& mesh, FloatType edge_collapse_tol) {
+  const auto& vtxs = mesh.getVertexes();
+  std::vector<IndexType> small_edges;
+  const IndexType n_edges = mesh.getFacetToCellMap().size();
+  for (IndexType i = 0; i < n_edges; ++i) {
+    const auto edge = mesh.getFacetToVtxMap().getRow(i);
+    const auto& cells = mesh.getFacetToCellMap()[i];
+    // if the edge does not belong to any triangle
+    const auto& map = mesh.getCellToVtxMap();
+    if ((cells[0] == -1 || map.getRow(cells[0]).size() > 3) &&
+        (cells[1] == -1 || map.getRow(cells[1]).size() > 3)) {
+      //
+      const FloatType edge_dist = (vtxs[edge[0]] - vtxs[edge[1]]).norm();
+      // if the edge is too small for one of the two cells
+      if (edge_dist < edge_collapse_tol) {
+        small_edges.push_back(i);
+      }
+    }
+  }
+  std::cout << "Small edges not belonging to triangles: " << small_edges.size()
+            << std::endl;
+
+  // remove an edge only if both its vertexes are not effected by others
+  std::vector<bool> vtxs_to_remove_table(mesh.nEntity(1), 0);
+  std::vector<std::array<IndexType, 2>> vtxs_to_remove;
+  auto new_cell_to_vtx = mesh.getCellToVtxMap();
+  for (size_t i = 0; i < small_edges.size(); ++i) {
+    const auto edge_id = small_edges[i];
+    const auto edge_vtx = mesh.getFacetToVtxMap().getRow(edge_id);
+    if ((vtxs_to_remove_table[edge_vtx[0]]) ||
+        (vtxs_to_remove_table[edge_vtx[1]])) {
+      continue;
+    }
+    vtxs_to_remove_table[edge_vtx[0]] = true;
+    vtxs_to_remove_table[edge_vtx[1]] = true;
+    vtxs_to_remove.push_back({edge_vtx[0], edge_vtx[1]});
+    // remove the edge for the affected cells
+    for (const auto& cell : mesh.getFacetToCellMap()[edge_id]) {
+      if (cell != -1) {
+        for (IndexType& vtx_id : new_cell_to_vtx.getRow(cell)) {
+          if (vtx_id == vtxs_to_remove.back()[0]) {
+            vtx_id = -1;
+          }
+        }
+      }
+    }
+  }
+
+  std::cout << "Trying to remove " << vtxs_to_remove.size() << " edges."
+            << std::endl;
+
+  // most important bit (sign bit for signed integer, largest 2 power for
+  // unsigned)
+  constexpr IndexType mask = IndexType(1)
+                             << IndexType(sizeof(IndexType) * 8 - 1);
+  // remove points
+  std::sort(
+      vtxs_to_remove.begin(), vtxs_to_remove.end(),
+      [](const auto& lhs, const auto& rhs) { return lhs[0] < rhs[0]; });
+  // dummy to avoid `j` problem in the merge
+  vtxs_to_remove.push_back({-1, -1});
+  std::vector<Point<FloatType, 2>> new_vxts;
+  std::vector<IndexType> vtx_old_new_table;
+  IndexType j = 0;  // vtx to remove idx
+  const IndexType n_vtxs = mesh.getVertexes().size();
+  for (IndexType i = 0; i < n_vtxs; ++i) {
+    if (vtxs_to_remove[j][0] == i) {
+      // We need to substitute this vertex with its correspoinding in the edge.
+      // The mapping is incomplete, so we signal with a mask that it must be
+      // recomputed
+      vtx_old_new_table.push_back(vtxs_to_remove[j][1] | mask);
+      j++;
+      continue;
+    }
+    vtx_old_new_table.push_back(new_vxts.size());
+    new_vxts.push_back(mesh.getVertexes()[i]);
+  }
+  assert(
+      new_vxts.size() == mesh.getVertexes().size() - vtxs_to_remove.size() + 1);
+
+  // recompute cell to vtx map removing -1 from `new_cell_to_vtx`
+  std::vector<IndexType> crs_indexes = {0};
+  std::vector<IndexType> crs_data;
+  for (IndexType i = 0; i < new_cell_to_vtx.size(); ++i) {
+    const auto row = new_cell_to_vtx.getRow(i);
+    for (const auto elem : row) {
+      if (elem != -1) {
+        const auto new_elem = vtx_old_new_table[elem];
+        // requires recomputations since the vertex was removed
+        if (mask & new_elem) {
+          crs_data.push_back(vtx_old_new_table[new_elem & (~mask)]);
+        } else {
+          crs_data.push_back(new_elem);
+        }
+      }
+    }
+    crs_indexes.push_back(crs_data.size());
+  }
+
+  return Mesh2D(
+      new_vxts,
+      datastructure::CrsMap<IndexType, IndexType>(crs_data, crs_indexes));
+}
+
 template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(
     const Mesh2D<double, int32_t>&,
     const std::array<std::vector<double>, 2>&,
@@ -1181,6 +1303,9 @@ template Mesh2D<double, int32_t> mergeMeshes<double, int32_t>(
     const Mesh2D<double, int32_t>&,
     double,
     double);
+
+template Mesh2D<double, int32_t> collapseEdges(
+    const Mesh2D<double, int32_t>&, double);
 
 template Mesh2D<double, int32_t> read<double, int32_t>(
     const std::string&, bool, bool);

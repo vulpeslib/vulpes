@@ -31,17 +31,31 @@
 #include <vulpes/geometry/mesher.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
+#include <vulpes/utils/vvutils.hpp>
+
+double smallestEdge(const auto& mesh) {
+  double smallest_edge = std::numeric_limits<double>::max();
+  for (int eid = 0; eid < mesh.getFacetToVtxMap().size(); ++eid) {
+    const auto vtx1 = mesh.getVertexes()[mesh.getFacetToVtxMap()[eid][0]];
+    const auto vtx2 = mesh.getVertexes()[mesh.getFacetToVtxMap()[eid][1]];
+    smallest_edge = std::min(smallest_edge, (vtx1 - vtx2).squaredNorm());
+  }
+  return smallest_edge;
+}
 
 int main() {
   using namespace vulpes;
   using namespace vulpes::geometry;
 
-  auto mesh = mesh2d::read<double, int32_t>(
+  const auto mesh = mesh2d::read<double, int32_t>(
       "/workspaces/vulpes/examples/data/BrainVentricle.vtu", true, true);
-  internal::removeEmptySets(mesh.getMeshTags().tags[2]["CellID"]);
 
-  datastructure::IndexTracker<int32_t> indicator(
-      mesh.getMeshTags().tags[2]["CellID"]);
+  const auto smallest_edge = smallestEdge(mesh);
+  std::cout << "Smallest edge: " << smallest_edge << std::endl;
+
+  auto cell_tag = mesh.getMeshTags().tags[2].at("CellID");
+  internal::removeEmptySets(cell_tag);
+  datastructure::IndexTracker<int32_t> indicator(cell_tag);
 
   // extract the subdomains
   const auto mesh0 = mesh.subMesh(indicator.indicesOf(0));
@@ -57,7 +71,8 @@ int main() {
   exportMesh(cart1, "CartIntersectBrainVentricleField1.vtu");
 
   // merge the meshes
-  const auto new_mesh = mesh2d::mergeMeshes(cart0, cart1);
+  auto new_mesh = mesh2d::mergeMeshes(cart0, cart1);
+  new_mesh = mesh2d::collapseEdges(new_mesh, 0.1 * smallest_edge);
   exportMesh(new_mesh, "CartIntersectBrainVentricle.vtu");
 
   return 0;
