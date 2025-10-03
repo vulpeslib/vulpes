@@ -95,7 +95,7 @@ cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError=ON $
 # run tests with specified options
 rm -rf /workspace/vulpes/build/test_coverage
 if [ "$COVERAGE" = true ]; then
-    lcov --directory ${RUN_DIR} --zerocounters
+    lcov --directory ${RUN_DIR} --zerocounters --ignore-errors inconsistent,mismatch
 fi
 
 cd ${RUN_DIR} && ctest
@@ -106,9 +106,9 @@ python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_result
 # post process results
 if [ "$COVERAGE" = true ]; then
     echo "Generate coverage report"
-    lcov $(for dir in "${RUN_DIR}"/CMakeFiles/test*/; do echo -n "-d ${dir} "; done) --capture --output "${RUN_DIR}/test_coverage.info" --ignore-errors inconsistent
+    lcov $(for dir in "${RUN_DIR}"/CMakeFiles/test*/; do echo -n "-d ${dir} "; done) --capture --output "${RUN_DIR}/test_coverage.info" --ignore-errors inconsistent,mismatch
     echo "Generate website"
-    genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty
+    genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty --ignore-errors corrupt,inconsistent
 
     echo "Transform gtest results to html"
     xsltproc ${VULPES_BASE}/doc/gtest2html.xslt ${RUN_DIR}/gtest_results.xml >${RUN_DIR}/gtest_results.html
