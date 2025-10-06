@@ -107,13 +107,16 @@ void KMeansAgglomeration<MeshType>::directKWay(
     const std::vector<bool>& agglomerate) {
   assert(
       *std::max_element(
-          indicator.getValues().begin(), indicator.getValues().end()) ==
-      agglomerate.size() - 1);
+          indicator.getValues().begin(), indicator.getValues().end()) <
+      agglomerate.size());
 
   const ClassIndexType n_starting_cls = agglomerate.size();
   ClassIndexType max_id = agglomerate.size();
   // apply k way to each initial class present in indicator
   for (ClassIndexType cl_id = 0; cl_id < n_starting_cls; ++cl_id) {
+    if (!agglomerate[cl_id]) {
+      continue;
+    }
     const auto subset_ids = indicator.indicesOf(cl_id);
     auto labels = splitSubsetKWay(mesh, n_groups, subset_ids);
     const auto n_groups_real = internal::removeEmptySets(labels);

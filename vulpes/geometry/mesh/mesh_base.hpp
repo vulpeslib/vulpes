@@ -68,6 +68,171 @@
 namespace vulpes {
 namespace geometry {
 
+namespace internal {
+
+/**
+ * @brief Re-types a CRS map to use a different integral type for indices and
+ * values.
+ *
+ * This function converts a `CrsMap` from a source integral type `Src` to a
+ * destination integral type `Dst`. If `Dst` and `Src` are the same, the input
+ * map is returned unchanged. Otherwise, it constructs a new `CrsMap` by
+ * performing an element-wise cast on both the data and index arrays.
+ *
+ * @tparam Dst The destination integral type for the new map's indices and
+ * values.
+ * @tparam Src The source integral type for the input map's indices and values.
+ * @param map  The input `CrsMap` with data and indices of type `Src`.
+ * @return The original `map` if `Dst` is the same as `Src`, otherwise a new
+ * `CrsMap<Dst, Dst>` with casted elements.
+ *
+ * @warning This operation may result in narrowing if values or indices in the
+ * source map do not fit within the range of the `Dst` type.
+ * @note Complexity is Linear in the number of elements: $O(|map.data()| +
+ * |map.indices()|)$.
+ */
+template <typename Dst, typename Src>
+inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
+  if constexpr (std::is_same_v<Dst, Src>) {
+    return map;
+  } else {
+    using Vec = std::vector<Dst>;
+    return datastructure::CrsMap<Dst, Dst>(
+        Vec{map.data().begin(), map.data().end()},
+        Vec{map.indices().begin(), map.indices().end()});
+  }
+}
+
+/**
+ * @brief Checks for and warns about empty classes in a label vector.
+ *
+ * This function inspects a vector of labels and determines the number of
+ * classes as `max(labels) + 1`. It then checks if every class ID in the range
+ * `[0, max(labels)]` is present at least once. A warning message is printed to
+ * `std::cerr` for each class that has no members.
+ *
+ * @tparam VecType A random-access container type that supports `size()` and
+ * `operator[]`, such as `std::vector`.
+ * @param labels   A container of partition labels. Values are expected to be
+ * non-negative.
+ *
+ * @note complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
+ * maximum label value.
+ * @note This function has no side effects other than potentially printing
+ * diagnostic messages to standard error.
+ */
+template <typename VecType>
+void checkEmptySets(const VecType& labels) {
+  std::vector<bool> class_found;
+  for (size_t i = 0; i < labels.size(); i++) {
+    if (class_found.size() <= labels[i]) {
+      class_found.resize(labels[i] + 1, false);
+    }
+    class_found[labels[i]] = true;
+  }
+  for (size_t i = 0; i < class_found.size(); i++) {
+    if (!class_found[i]) {
+      std::cerr << "WARNING: The class " << i << " of " << class_found.size()
+                << " is empty!" << std::endl;
+    }
+  }
+}
+
+/**
+ * @brief Extracts the dual subgraph corresponding to a subset of vertices.
+ *
+ * Given a dual graph for an entire mesh and a list of vertex indices, this
+ * function constructs and returns the induced subgraph containing only the
+ * specified vertices and the edges between them. The vertices in the resulting
+ * subgraph are re-indexed to form a contiguous range `[0, N-1]`, where `N` is
+ * the number of vertices in the subset.
+ *
+ * @tparam index_t The integral type used for graph indices.
+ * @param dual_map The dual graph of the entire mesh, represented as a `CrsMap`.
+ * @param subset_idxs A vector of vertex indices defining the subgraph to
+ * extract.
+ * @return A new `CrsMap` representing the extracted subgraph.
+ */
+template <typename index_t>
+datastructure::CrsMap<index_t, index_t> buildSubDual(
+    const datastructure::CrsMap<index_t, index_t>& dual_map,
+    const std::vector<index_t>& subset_idxs) {
+  using IndMap = datastructure::CrsMap<index_t, index_t>;
+  using IndVec = std::vector<index_t>;
+
+  // sort subset_idxs
+  IndVec tmp;
+  const IndVec* subset_idxs_sorted = &subset_idxs;
+  if (!std::is_sorted(subset_idxs.begin(), subset_idxs.end())) {
+    tmp = subset_idxs;
+    std::sort(tmp.begin(), tmp.end());
+    subset_idxs_sorted = &tmp;
+  }
+
+  // compute the old to new cell id map
+  index_t n_nodes = dual_map.size();
+  IndVec old_to_new(n_nodes, -1);
+  const index_t n_subset_idxs = subset_idxs.size();
+  for (index_t new_id = 0; new_id < n_subset_idxs; ++new_id) {
+    old_to_new[(*subset_idxs_sorted)[new_id]] = new_id;
+  }
+
+  // extract the dual map of the subset directly in compressed form!
+  IndMap sub_dual_map;
+  sub_dual_map.data().resize(0);
+  sub_dual_map.indices().resize(0);
+  sub_dual_map.indices().push_back(0);
+  for (index_t ncid = 0; ncid < n_subset_idxs; ++ncid) {
+    const auto ocid = (*subset_idxs_sorted)[ncid];
+    for (const auto neigh_ocid : dual_map[ocid]) {
+      const auto it = std::lower_bound(
+          (*subset_idxs_sorted).begin(), (*subset_idxs_sorted).end(),
+          neigh_ocid);
+      if (it != (*subset_idxs_sorted).end() && (*it) == neigh_ocid) {
+        sub_dual_map.data().push_back(old_to_new[neigh_ocid]);
+      }
+    }
+    sub_dual_map.indices().push_back(sub_dual_map.data().size());
+  }
+  return sub_dual_map;
+};
+
+/**
+ * @brief Compresses labels to a contiguous range `[0, N-1]`.
+ *
+ * This function modifies a vector of labels in-place, remapping them so that
+ * the set of unique labels becomes a dense range `[0, N-1]`, where `N` is the
+ * total number of unique labels originally present. The relative ordering of
+ * labels is preserved.
+ *
+ * For example, an input of `{3, 0, 3, 5, 0}` would be modified to `{1, 0, 1, 2,
+ * 0}`, and the function would return `3`.
+ *
+ * @tparam index_t The integral type of the labels.
+ * @param[in,out] labels The vector of labels to be modified.
+ * @return The number of unique labels, `N`.
+ */
+template <typename index_t>
+index_t removeEmptySets(std::vector<index_t>& labels) {
+  constexpr auto npos = static_cast<index_t>(-1);
+  if (labels.empty()) {
+    return 0;
+  }
+  // NOTE: we need much less memory than labels.size()
+  // we assume that few labels are missing
+  const index_t max_label_id = *std::max_element(labels.begin(), labels.end());
+  std::vector<index_t> old_to_new(max_label_id + 1, npos);
+  index_t new_id = 0;
+  for (std::size_t i = 0; i < labels.size(); i++) {
+    if (old_to_new[labels[i]] == npos) {
+      old_to_new[labels[i]] = new_id++;
+    }
+    labels[i] = old_to_new[labels[i]];
+  }
+  return new_id;
+}
+}  // namespace internal
+
 /**
  * @brief A structure to store tags for different parts of a mesh.
  * @details Tags are like labels that you can attach to mesh entities (like
@@ -719,7 +884,10 @@ template <
     typename Derived>
 Derived
 MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
-    const std::vector<IndexType>& old_to_new_cell, bool check_connected) const {
+    const std::vector<IndexType>& old_to_new_cell_input,
+    bool check_connected) const {
+  auto old_to_new_cell = old_to_new_cell_input;
+  internal::removeEmptySets(old_to_new_cell);
   assert(old_to_new_cell.size() == static_cast<std::size_t>(numCells()));
   Derived agg_mesh;
 
@@ -851,168 +1019,6 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
     }
   }
 }
-
-namespace internal {
-
-/**
- * @brief Re-types a CRS map to use a different integral type for indices and
- * values.
- *
- * This function converts a `CrsMap` from a source integral type `Src` to a
- * destination integral type `Dst`. If `Dst` and `Src` are the same, the input
- * map is returned unchanged. Otherwise, it constructs a new `CrsMap` by
- * performing an element-wise cast on both the data and index arrays.
- *
- * @tparam Dst The destination integral type for the new map's indices and
- * values.
- * @tparam Src The source integral type for the input map's indices and values.
- * @param map  The input `CrsMap` with data and indices of type `Src`.
- * @return The original `map` if `Dst` is the same as `Src`, otherwise a new
- * `CrsMap<Dst, Dst>` with casted elements.
- *
- * @warning This operation may result in narrowing if values or indices in the
- * source map do not fit within the range of the `Dst` type.
- * @note Complexity is Linear in the number of elements: $O(|map.data()| +
- * |map.indices()|)$.
- */
-template <typename Dst, typename Src>
-inline constexpr auto cast(const datastructure::CrsMap<Src, Src>& map) {
-  if constexpr (std::is_same_v<Dst, Src>) {
-    return map;
-  } else {
-    using Vec = std::vector<Dst>;
-    return datastructure::CrsMap<Dst, Dst>(
-        Vec{map.data().begin(), map.data().end()},
-        Vec{map.indices().begin(), map.indices().end()});
-  }
-}
-
-/**
- * @brief Checks for and warns about empty classes in a label vector.
- *
- * This function inspects a vector of labels and determines the number of
- * classes as `max(labels) + 1`. It then checks if every class ID in the range
- * `[0, max(labels)]` is present at least once. A warning message is printed to
- * `std::cerr` for each class that has no members.
- *
- * @tparam VecType A random-access container type that supports `size()` and
- * `operator[]`, such as `std::vector`.
- * @param labels   A container of partition labels. Values are expected to be
- * non-negative.
- *
- * @note complexity $O(N + M)$, where $N$ is the number of labels and $M$ is the
- * maximum label value.
- * @note This function has no side effects other than potentially printing
- * diagnostic messages to standard error.
- */
-template <typename VecType>
-void checkEmptySets(const VecType& labels) {
-  std::vector<bool> class_found;
-  for (size_t i = 0; i < labels.size(); i++) {
-    if (class_found.size() <= labels[i]) {
-      class_found.resize(labels[i] + 1, false);
-    }
-    class_found[labels[i]] = true;
-  }
-  for (size_t i = 0; i < class_found.size(); i++) {
-    if (!class_found[i]) {
-      std::cerr << "WARNING: The class " << i << " of " << class_found.size()
-                << " is empty!" << std::endl;
-    }
-  }
-}
-
-/**
- * @brief Extracts the dual subgraph corresponding to a subset of vertices.
- *
- * Given a dual graph for an entire mesh and a list of vertex indices, this
- * function constructs and returns the induced subgraph containing only the
- * specified vertices and the edges between them. The vertices in the resulting
- * subgraph are re-indexed to form a contiguous range `[0, N-1]`, where `N` is
- * the number of vertices in the subset.
- *
- * @tparam index_t The integral type used for graph indices.
- * @param dual_map The dual graph of the entire mesh, represented as a `CrsMap`.
- * @param subset_idxs A vector of vertex indices defining the subgraph to
- * extract.
- * @return A new `CrsMap` representing the extracted subgraph.
- */
-template <typename index_t>
-datastructure::CrsMap<index_t, index_t> buildSubDual(
-    const datastructure::CrsMap<index_t, index_t>& dual_map,
-    const std::vector<index_t>& subset_idxs) {
-  using IndMap = datastructure::CrsMap<index_t, index_t>;
-  using IndVec = std::vector<index_t>;
-
-  // sort subset_idxs
-  IndVec tmp;
-  const IndVec* subset_idxs_sorted = &subset_idxs;
-  if (!std::is_sorted(subset_idxs.begin(), subset_idxs.end())) {
-    tmp = subset_idxs;
-    std::sort(tmp.begin(), tmp.end());
-    subset_idxs_sorted = &tmp;
-  }
-
-  // compute the old to new cell id map
-  index_t n_nodes = dual_map.size();
-  IndVec old_to_new(n_nodes, -1);
-  const index_t n_subset_idxs = subset_idxs.size();
-  for (index_t new_id = 0; new_id < n_subset_idxs; ++new_id) {
-    old_to_new[(*subset_idxs_sorted)[new_id]] = new_id;
-  }
-
-  // extract the dual map of the subset directly in compressed form!
-  IndMap sub_dual_map;
-  sub_dual_map.data().resize(0);
-  sub_dual_map.indices().resize(0);
-  sub_dual_map.indices().push_back(0);
-  for (index_t ncid = 0; ncid < n_subset_idxs; ++ncid) {
-    const auto ocid = (*subset_idxs_sorted)[ncid];
-    for (const auto neigh_ocid : dual_map[ocid]) {
-      const auto it = std::lower_bound(
-          (*subset_idxs_sorted).begin(), (*subset_idxs_sorted).end(),
-          neigh_ocid);
-      if (it != (*subset_idxs_sorted).end() && (*it) == neigh_ocid) {
-        sub_dual_map.data().push_back(old_to_new[neigh_ocid]);
-      }
-    }
-    sub_dual_map.indices().push_back(sub_dual_map.data().size());
-  }
-  return sub_dual_map;
-};
-
-/**
- * @brief Compresses labels to a contiguous range `[0, N-1]`.
- *
- * This function modifies a vector of labels in-place, remapping them so that
- * the set of unique labels becomes a dense range `[0, N-1]`, where `N` is the
- * total number of unique labels originally present. The relative ordering of
- * labels is preserved.
- *
- * For example, an input of `{3, 0, 3, 5, 0}` would be modified to `{1, 0, 1, 2,
- * 0}`, and the function would return `3`.
- *
- * @tparam index_t The integral type of the labels.
- * @param[in,out] labels The vector of labels to be modified.
- * @return The number of unique labels, `N`.
- */
-template <typename index_t>
-index_t removeEmptySets(std::vector<index_t>& labels) {
-  constexpr auto npos = static_cast<index_t>(-1);
-  // NOTE: we need much less memory than labels.size()
-  // we assume that few labels are missing
-  const index_t max_label_id = *std::max_element(labels.begin(), labels.end());
-  std::vector<index_t> old_to_new(max_label_id + 1, npos);
-  index_t new_id = 0;
-  for (std::size_t i = 0; i < labels.size(); i++) {
-    if (old_to_new[labels[i]] == npos) {
-      old_to_new[labels[i]] = new_id++;
-    }
-    labels[i] = old_to_new[labels[i]];
-  }
-  return new_id;
-}
-}  // namespace internal
 
 }  // namespace geometry
 }  // namespace vulpes

@@ -39,21 +39,53 @@
 
 int main(int argc, char* argv[]) {
   using namespace vulpes::geometry;
+  using namespace vulpes::datastructure;
 
   vulpes::mpi::MpiHandle::init(&argc, &argv);
 
-  const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/examples/data/BrainVentricle.vtu", true, true);
-  KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
-  ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
+  // uniform white-gray agglomeration
+  {
+    const auto mesh = mesh2d::read<double, int32_t>(
+        "/workspaces/vulpes/examples/data/BrainPatch.vtu", true, true);
+    KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
+    ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
 
-  const auto par_mesh_direct = parmetis_agg.agglomerate(
-      mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
-  exportMesh(par_mesh_direct, "BrainVentricleParmetisDirectKWay.vtu");
+    const auto par_mesh_direct = parmetis_agg.agglomerate(
+        mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
+    exportMesh(par_mesh_direct, "BrainPatchParmetisDirectKWay.vtu");
 
-  const auto k_mesh_direct =
-      kmeans.agglomerate(mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
-  exportMesh(k_mesh_direct, "BrainVentricleKMeansDirectKWay.vtu");
+    const auto k_mesh_direct = kmeans.agglomerate(
+        mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
+    exportMesh(k_mesh_direct, "BrainPatchKMeansDirectKWay.vtu");
+  }
+
+  // custom white-gray agglomeration
+  {
+    auto mesh = mesh2d::read<double, int32_t>(
+        "/workspaces/vulpes/examples/data/BrainPatchHole.vtu", true, true);
+    const auto ntags = vulpes::geometry::internal::removeEmptySets(
+        mesh.getMeshTags().tags[2]["CellID"]);
+    exportMesh(mesh, "BrainPatchHoleParmetis.0.vtu");
+
+    ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
+    std::vector<int32_t> agg_sizes = {1000, 500};
+    for (int32_t agg_id = 0; agg_id < ntags; ++agg_id) {
+      auto mesh_tmp = mesh2d::read<double, int32_t>(
+          "BrainPatchHoleParmetis." + std::to_string(agg_id) + ".vtu", true,
+          true);
+
+      IndexTracker<int64_t> tracker(
+          mesh_tmp.getMeshTags().tags[2].at("CellID"));
+      const auto agg_ids = tracker.indicesOf(agg_id);
+      const auto par_mesh_direct = parmetis_agg.agglomerate(
+          mesh_tmp, MethodType::DirectKWay, agg_sizes[agg_id], true, "CellID",
+          tracker.indicesOf(agg_id))[0];
+
+      exportMesh(
+          par_mesh_direct,
+          "BrainPatchHoleParmetis." + std::to_string(agg_id + 1) + ".vtu");
+    }
+  }
 
   return 0;
 }

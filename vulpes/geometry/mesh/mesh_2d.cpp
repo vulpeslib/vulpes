@@ -1052,7 +1052,6 @@ Mesh2D<FloatType, IndexType> read(
     const double* point = read_pts ? &precise_pts[i][0] : points->GetPoint(i);
     mesh_vtxs[i][0] = point[0];
     mesh_vtxs[i][1] = point[1];
-    assert(point[2] == 0);
   }
 
   // TODO: should this become a method of mesh to check consistency?

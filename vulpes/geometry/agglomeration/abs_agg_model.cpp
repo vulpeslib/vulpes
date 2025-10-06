@@ -118,12 +118,23 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
   // check indicator is of connected cells
   index_t max_id = agglomerate.size();
   for (std::size_t agg_id = 0; agg_id < agglomerate.size(); ++agg_id) {
-    if (!agglomerate[agg_id]) {
+    connectedComponents(indicator->indicesOf(agg_id), *indicator, max_id);
+    agglomerate.resize(max_id, agglomerate[agg_id]);
+  }
+
+  // the classes not to agglomerate need all different id (stay fine)
+  for (std::size_t agg_id = 0; agg_id < agglomerate.size(); ++agg_id) {
+    if (agglomerate[agg_id]) {
       continue;
     }
-    connectedComponents(indicator->indicesOf(agg_id), *indicator, max_id);
+    const auto ids = indicator->indicesOf(agg_id);
+    for (std::size_t i = 1; i < ids.size(); ++i) {
+      const auto fine_id = ids[i];
+      (*indicator)[fine_id] = max_id;
+      max_id++;
+    }
+    agglomerate.resize(max_id, false);
   }
-  agglomerate.resize(max_id, true);
 
   // call method
   switch (method_type) {
@@ -208,8 +219,7 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
     AbstractAgglomerationModel<MeshType>::index_t& max_id) {
   assert(
       *std::max_element(
-          indicator.getValues().begin(), indicator.getValues().end()) ==
-      max_id - 1);
+          indicator.getValues().begin(), indicator.getValues().end()) < max_id);
   IndVec node_queue;
   bool first_walk = true;
   std::vector<bool> visited(sorted_subset.size(), false);
