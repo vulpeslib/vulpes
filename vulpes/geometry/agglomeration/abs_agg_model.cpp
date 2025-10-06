@@ -124,11 +124,11 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
 
   // the classes not to agglomerate need all different id (stay fine)
   for (std::size_t agg_id = 0; agg_id < agglomerate.size(); ++agg_id) {
-    if(agglomerate[agg_id]) {
+    if (agglomerate[agg_id]) {
       continue;
     }
     const auto ids = indicator->indicesOf(agg_id);
-    for(std::size_t i = 1; i < ids.size(); ++i) {
+    for (std::size_t i = 1; i < ids.size(); ++i) {
       const auto fine_id = ids[i];
       (*indicator)[fine_id] = max_id;
       max_id++;
