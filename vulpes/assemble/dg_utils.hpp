@@ -38,6 +38,15 @@ namespace vulpes {
 namespace assemble {
 namespace dg {
 
+/**
+ * @brief Create a penalty expression for DG methods
+ * @tparam Dim Dimension of the problem
+ * @param order Order of the polynomial basis
+ * @param gamma Penalty parameter
+ * @return Finite element expression containing the penalty value
+ * @note The penalty is computed as gamma * order^2 / h, where h is the cell
+ * diameter
+ */
 template <std::size_t Dim>
 auto createPenaltyExpression(std::size_t order, double gamma) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
@@ -58,6 +67,16 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
       });
 }
 
+/**
+ * @brief Create a penalty expression for DG methods using the face's Kb
+ * @tparam Dim Dimension of the problem
+ * @param order Order of the polynomial basis
+ * @param gamma Penalty parameter
+ * @return Finite element expression containing the penalty value
+ * @note The penalty is computed as gamma * order^2 * Cinv * (h_f / |K|),
+ * where Cinv = |K| / Kb, h_f is the face diameter, |K| is the cell measure and
+ * Kb is the K flat introduced in Cangiani, Dong, H. Georgoulis, Houston (2017).
+ */
 template <std::size_t Dim>
 auto createPenaltyExpressionKb(std::size_t order, double gamma) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
@@ -85,6 +104,18 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
       });
 }
 
+/**
+ * @brief Create a penalty expression for DG methods using the harmonic mean
+ * between the two cells
+ * @tparam Dim Dimension of the problem
+ * @param order Order of the polynomial basis
+ * @param gamma Penalty parameter
+ * @return Finite element expression containing the penalty value
+ * @note The penalty is computed as gamma * order^2 * Cinv * (h_f / |K|),
+ * where Cinv = |K| / Kb, h_f is the face diameter, |K| is the cell measure and
+ * Kb is the K flat introduced in Cangiani, Dong, H. Georgoulis, Houston (2017).
+ * The final penalty is the harmonic mean between the two cells sharing the face.
+ */
 template <std::size_t Dim>
 auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
@@ -113,6 +144,17 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
       });
 }
 
+/**
+ * @brief Compute the error between a discrete solution and an exact one
+ * @tparam MeshType Type of the mesh
+ * @param dof_handler The dof handler associated to the discrete solution
+ * @param u_h The discrete solution vector
+ * @param u_exact The exact solution vector
+ * @param matrix The matrix used to compute the error norm, if the provided
+ * matrix is the mass matrix the computed error is the L2 error, if it is the
+ * stiffness matrix the computed error is the H1 error
+ * @return The error norm
+ */
 template <typename MeshType>
 double computeError(
     const dofs::DofHandler<MeshType>& dof_handler,

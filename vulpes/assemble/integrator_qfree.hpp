@@ -338,10 +338,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
           }
           if (mono_id == std::size_t(-1)) {
             // if the common term is not present, we add a new term
-            gathered_poly.push_back(GatheredMonomial<dim>{
-                .integr_id = int_id,
-                .evalut_id = {0},
-                .gather = {{mono.coef(), eva_ids}}});
+            gathered_poly.push_back(
+                GatheredMonomial<dim>{
+                    .integr_id = int_id,
+                    .evalut_id = {0},
+                    .gather = {{mono.coef(), eva_ids}}});
           } else {
             // the term is already presend, we append the non-common part
             gathered_poly[mono_id].gather.push_back({mono.coef(), eva_ids});
@@ -556,7 +557,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   }
 
   void precomputeMonomialCoefsForFace() {
-    Profiler::start("integrate-bnd-qfree-precomp");
+    Profiler::start("integrate::precomputeMonomialCoefsForFace::pt1");
     const Eigen::Matrix<double, dim, 2> neigh_map = computeRefToNeighRefMap();
     Eigen::Matrix<double, dim * 2, -1> eval_table(dim * 2, 32);
     eval_table.col(0) = Eigen::VectorXd::Ones(dim * 2);
@@ -573,9 +574,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         m_eval_table_ext[i] *= eval_table(d, m_eva_idx_table[i][d]);
       }
     }
-    Profiler::stop("integrate-bnd-qfree-precomp");
+    Profiler::stop("integrate::precomputeMonomialCoefsForFace::pt1");
 
-    Profiler::start("integrate-bnd-qfree-precomp-v2");
+    Profiler::start("integrate::precomputeMonomialCoefsForFace::pt2");
     m_gather_coef.resize(m_gathered_monos.size());
     std::fill(m_gather_coef.begin(), m_gather_coef.end(), 0.0);
     for (std::size_t i = 0; i < m_gather_coef.size(); ++i) {
@@ -583,11 +584,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
         m_gather_coef[i] += coef * m_eval_table_ext[id];
       }
     }
-    Profiler::stop("integrate-bnd-qfree-precomp-v2");
+    Profiler::stop("integrate::precomputeMonomialCoefsForFace::pt2");
   }
 
   void integrateFaceCell(const double* eints_data, double nanson) {
-    Profiler::start("integrate-bnd-qfree");
     std::vector<double> buffer;
     vutils::for_each_idxed(
         this->m_fe_expression_face,
@@ -597,6 +597,13 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               this->m_fe_values, 0, 0, 0, 0))>;
           constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
 
+          auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
+          if (!curr_integral.size()) {
+            return;
+          }
+
+          // pre-compute integrals of monomials
+          Profiler::start("integrate::integrateFaceCell::init");
           if constexpr (expr_poly_dim == dim) {
             const auto& table = m_poly_table_face_flat_nodupes[expr_id];
             buffer.resize(table.size());
@@ -621,12 +628,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               buffer[i] = integral;
             }
           }
-          auto curr_integral = this->getCurrFaceIntegral(expr, expr_id);
-          if (!curr_integral.size()) {
-            return;
-          }
+          Profiler::stop("integrate::integrateFaceCell::init");
 
-          Profiler::start("evaluatePolyCoef+cacheFace");
+          // prepare buffer of coefficients with suitable duplicates
+          // (the look-up is more expensive than putting everything in cache)
+          Profiler::start("integrate::integrateFaceCell::cache");
           const auto K = m_npoly_comps_face[expr_id];
           Eigen::Tensor<double, 3> coefs(K, s_n_blocks, s_n_blocks);
           for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
@@ -640,8 +646,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               }
             }
           }
-          Profiler::stop("evaluatePolyCoef+cacheFace");
+          Profiler::stop("integrate::integrateFaceCell::cache");
 
+          // actually compute the integrals by combining integrals of the
+          // monomials and their coefficient
+          Profiler::start("integrate::integrateFaceCell::eval");
           using TableType = std::decay_t<std::conditional_t<
               expr_poly_dim == dim,
               decltype(m_poly_table_face_flat_ijs_table[0]),
@@ -658,8 +667,8 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
               curr_integral(ijk[0], ijk[1]) += coefs.data()[ijk[2]] * integral;
             }
           }
+          Profiler::stop("integrate::integrateFaceCell::eval");
         });
-    Profiler::stop("integrate-bnd-qfree");
   }
 
   void integrate(index_t cell_id) {
@@ -668,11 +677,11 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
 
     // TODO: change integration P/Q depending of polynomial type
     const auto order = std::max(this->m_order, this->m_order_face);
-    Profiler::start("integrateMonomialsQFree");
+    Profiler::start("integrate::integrateMonomialsQFree");
     const auto integrateMonomials =
         qfree::integrateMonomialsQFree<true, false, dim, double, index_t>;
     const auto [aints, eints] = integrateMonomials(cell, order);
-    Profiler::stop("integrateMonomialsQFree");
+    Profiler::stop("integrate::integrateMonomialsQFree");
 
     integrateVolumeCell(aints.begin());
 
@@ -683,8 +692,12 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
       this->findCellNeigh();
       const double* eints_curr_data = eints_data + this->m_face_id * slice_dim;
       const double nanson = updateFaceNormalAndGetNanson();
+      Profiler::start("integrate::precomputeMonomialCoefsForFace");
       precomputeMonomialCoefsForFace();
+      Profiler::stop("integrate::precomputeMonomialCoefsForFace");
+      Profiler::start("integrate::integrateFaceCell");
       integrateFaceCell(eints_curr_data, nanson);
+      Profiler::stop("integrate::integrateFaceCell");
     }
 
     this->applyBasisScaling();

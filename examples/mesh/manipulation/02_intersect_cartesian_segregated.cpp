@@ -48,7 +48,7 @@ int main() {
   using namespace vulpes::geometry;
 
   const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/examples/data/BrainVentricle.vtu", true, true);
+      "/workspaces/vulpes/examples/data/BrainPatch.vtu", true, true);
 
   const auto smallest_edge = smallestEdge(mesh);
   std::cout << "Smallest edge: " << smallest_edge << std::endl;
@@ -60,20 +60,20 @@ int main() {
   // extract the subdomains
   const auto mesh0 = mesh.subMesh(indicator.indicesOf(0));
   const auto mesh1 = mesh.subMesh(indicator.indicesOf(1));
-  exportMesh(mesh0, "BrainVentricleField0.vtu");
-  exportMesh(mesh1, "BrainVentricleField1.vtu");
+  exportMesh(mesh0, "BrainPatchField0.vtu");
+  exportMesh(mesh1, "BrainPatchField1.vtu");
 
   // intersect the cartesian grids
   const auto grids = mesh2d::internal::buildCartesianBbox(mesh, 128, 1.0);
   const auto cart0 = mesh2d::intersectCartesianGrid(mesh0, grids, 0.25);
-  exportMesh(cart0, "CartIntersectBrainVentricleField0.vtu");
+  exportMesh(cart0, "CartIntersectBrainPatchField0.vtu");
   const auto cart1 = mesh2d::intersectCartesianGrid(mesh1, grids, 0.25);
-  exportMesh(cart1, "CartIntersectBrainVentricleField1.vtu");
+  exportMesh(cart1, "CartIntersectBrainPatchField1.vtu");
 
   // merge the meshes
   auto new_mesh = mesh2d::mergeMeshes(cart0, cart1);
   new_mesh = mesh2d::collapseEdges(new_mesh, 0.1 * smallest_edge);
-  exportMesh(new_mesh, "CartIntersectBrainVentricle.vtu");
+  exportMesh(new_mesh, "CartIntersectBrainPatch.vtu");
 
   return 0;
 }

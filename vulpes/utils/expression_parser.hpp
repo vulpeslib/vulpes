@@ -36,6 +36,20 @@ class ExpressionParser {
  public:
   template <typename... Args>
   explicit ExpressionParser(const char* expression, Args&&... args) {
+    init(expression, args...);
+  }
+  template <typename... Args>
+  explicit ExpressionParser(const std::string& expression, Args&&... args) {
+    init(expression.c_str(), args...);
+  }
+
+  double evaluate(const double* data) const {
+    return m_expr.evaluate(const_cast<double*>(data));
+  }
+
+ private:
+  template <typename... Args>
+  void init(const char* expression, Args&&... args) {
     static_assert(
         sizeof...(Args) == N, "Incorrect number of variable names provided");
     m_context.addBuiltIns();
@@ -53,9 +67,6 @@ class ExpressionParser {
     }
   }
 
-  double evaluate(double* data) const { return m_expr.evaluate(data); }
-
- private:
   mathpresso::Context m_context;
   mathpresso::Expression m_expr;
 };

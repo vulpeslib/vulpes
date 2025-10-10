@@ -40,6 +40,18 @@
 namespace vulpes {
 namespace assemble {
 
+/**
+ * @brief Base class for weak form integrators
+ * @tparam MeshType Type of the mesh
+ * @tparam FeExpressionTuple Tuple of finite element expressions
+ * @tparam FeExpressionFaceTuple Tuple of finite element expressions on the
+ * faces
+ *
+ * The weak form integrator base class provides the common functionality for
+ * weak form integrators, such as managing the finite element expressions,
+ * computing update flags, and handling the integration process. It also
+ * manages the storage of integrals and right-hand side contributions.
+ */
 template <
     typename MeshType,
     typename FeExpressionTuple,
@@ -90,12 +102,23 @@ class WeakFormIntegratorBase {
   using CellType = geometry::Cell<dim, double, index_t>;
   using MappingType = std::decay_t<decltype(FeType::getMapping(CellType{}))>;
 
+  /// @brief Number of vector blocks in the system, e.g. for a scalar problem is
+  /// 1, for an elasticity problem is dim (2 or 3)
   static inline constexpr uint32_t nblocks =
       std::remove_pointer_t<
           std::tuple_element_t<0, FeExpressionTuple>>::k_index_end -
       std::remove_pointer_t<
           std::tuple_element_t<0, FeExpressionTuple>>::k_index_begin;
 
+  /**
+   * @brief Construct a new Weak Form Integrator Base object
+   * @param mesh The mesh to integrate over
+   * @param cell_manager The cell manager to use
+   * @param fe_expression Tuple of finite element expressions to compute the
+   * volume integrals
+   * @param fe_expression_face Tuple of finite element expressions to compute
+   * the face integrals
+   */
   WeakFormIntegratorBase(
       const MeshType& mesh,
       CellManager<MeshType, FeType>& cell_manager,
@@ -126,8 +149,17 @@ class WeakFormIntegratorBase {
   }
   virtual ~WeakFormIntegratorBase() = default;
 
+  /**
+   * @brief Integrate the weak form over a cell
+   * @param cell_id Cell id of the considered cell in mesh (local MPI)
+   * enumeration
+   */
   virtual void integrate(index_t cell_id) = 0;
 
+  /**
+   * @brief Compute the update flags indicating the values to be updated for
+   * each cell in the FEValues
+   */
   void computeUpdateFlags() {
     if constexpr (s_n_expr) {
       m_update_flags |= std::apply(
@@ -145,6 +177,13 @@ class WeakFormIntegratorBase {
     }
   }
 
+  /**
+   * @brief Compute the maximum polynomial order among all finite element
+   * expressions.
+   *
+   * @note This is needed to choose the right quadrature rule or the order of
+   * monomial up to which we need to use the quadrature free algorithm.
+   */
   void computeMaxOrder() {
     m_order = 1;
     m_order_face = 1;
@@ -164,6 +203,14 @@ class WeakFormIntegratorBase {
     }
   }
 
+  /**
+   * @brief Get the cell object for a given cell id
+   * @param cell_id Cell id of the considered cell in mesh (local MPI)
+   * enumeration
+   * @param update_mapping If true, update the internal mapping pointer to the
+   * mapping of the current cell
+   * @return The cell object corresponding to the given cell id
+   */
   const CellType& getCell(index_t cell_id, bool update_mapping = false) {
     const auto& cell = m_cell_manager.getCell(cell_id);
     if (update_mapping) {
@@ -172,6 +219,12 @@ class WeakFormIntegratorBase {
     return cell;
   }
 
+  /**
+   * @brief Resize the internal storage of local integrals (matrices) to fit the
+   * number of finite element expressions taking into account which expressions
+   * are computed on the faces and which in the volume, and which expressions
+   * are bilinear or linear.
+   */
   void preallocate(index_t cell_id) {
     m_integrals.setZero();
     m_rhs.setZero();
@@ -190,8 +243,14 @@ class WeakFormIntegratorBase {
     m_face_integrals_neigh.setZero();
   }
 
+  /**
+   * @brief Find the neighboring cell across the current (local) face
+   * (m_face_id) and set up the ids for the neighbor `FEValues` if needed.
+   */
   void findCellNeigh() {
     m_fe_values.setFaceId(m_face_id);
+    // `findCellNeigh` builds the neighbor if we ask for it
+    // so we call it only if we need it
     if (m_need_neigh_cell) {
       m_cell_neigh_info = m_cell_manager.findCellNeigh(m_cell_id, m_face_id);
       if (m_cell_neigh_info.have_neigh) {
@@ -206,6 +265,15 @@ class WeakFormIntegratorBase {
     m_fe_values.setHasFaceNeigh(m_cell_neigh_info.have_neigh);
   }
 
+  /**
+   * @brief Apply the basis scaling to the integrals and right-hand side
+   * contributions if needed.
+   *
+   * This method checks if the finite element type requires basis scaling.
+   * If so, it computes the scaling factors based on the Jacobian determinant
+   * of the mapping and applies them to the stored integrals and right-hand
+   * side contributions.
+   */
   void applyBasisScaling() {
     if constexpr (FeType::needBasisScaling()) {
       const auto& mapping = m_cell_manager.getMapping(m_cell_id);
@@ -234,6 +302,24 @@ class WeakFormIntegratorBase {
     }
   }
 
+  /**
+   * @brief Get a map to the data corresponding to the face integral for the
+   * current cell and face being integrated. The data is a raw buffer that
+   * points to the correct location in the internal storage.
+   *
+   * This method returns an Eigen::Map to the face integral matrix for the
+   * current cell and face being integrated. It takes into account whether the
+   * finite element expression requires neighbor values and whether a neighbor
+   * cell exists.
+   *
+   * @param expr Pointer to the finite element expression for which to get the
+   * face integral.
+   * @param expr_id Index of the finite element expression in the tuple.
+   * @return Eigen::Map<Eigen::MatrixXd> Map to the face integral matrix. If
+   * there is no neighbor cell when needed, returns a null map.
+   *
+   * @warning The integral is not yet computed
+   */
   Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
       const auto& expr, Eigen::Index expr_id) {
     const bool expr_need_neigh =
@@ -256,6 +342,17 @@ class WeakFormIntegratorBase {
         data_ptr, n_dof_loc * nblocks, n_dof_loc * nblocks};
   }
 
+  /**
+   * @brief Build a lookup table that maps finite element expression pointers
+   * to their corresponding data storage locations for integrals and right-hand
+   * side contributions.
+   *
+   * This method populates an unordered map that associates each finite
+   * element expression pointer with a pointer to its corresponding data
+   * storage location in the internal tensors and matrices. It ensures that
+   * each expression is uniquely mapped and checks for duplicates, reporting an
+   * error if the same expression is used more than once.
+   */
   void buildWeakFormPointerTable() {
     const auto check = [](auto it_inserted) {
       const auto [it, inserted] = it_inserted;
@@ -304,12 +401,30 @@ class WeakFormIntegratorBase {
         });
   }
 
+  /// @brief Get a const reference to the (bilinear) volume integrals buffer
   const auto& getIntegrals() const { return m_integrals; }
+  /// @brief Get a const reference to the (linear) volume right-hand side buffer
   const auto& getRhsIntegrals() const { return m_rhs; }
+  /// @brief Get a const reference to the (bilinear) face integrals buffer where
+  /// both basis functions belong to this cell
   const auto& getFaceIntegrals() const { return m_face_integrals; }
+  /// @brief Get a const reference to the (linear) face right-hand side buffer
   const auto& getRhsFaceIntegrals() const { return m_face_rhs; }
+  /// @brief Get a const reference to the (bilinear) face integrals buffer where
+  /// one basis function belongs to the neighboring cell
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
 
+  /**
+   * @brief Get the integral (matrix or vector) for the current cell
+   *
+   * @param wf_ptr Pointer to the finite element expression for which to get the
+   * integral.
+   * @param loc_neigh_id Local id of the neighbor cell across the face being
+   * integrated. Default is 0, only needed if the expression requires neighbor
+   * values.
+   * @return const auto The integral as an Eigen::Map<const Eigen::MatrixXd>. If
+   * the weak form is linear the map has one column.
+   */
   const auto getIntegral(auto wf_ptr, index_t loc_neigh_id = 0) const {
     assert(
         (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
@@ -326,33 +441,65 @@ class WeakFormIntegratorBase {
   }
 
  protected:
+  /// @brief A reference to the underlying mesh
   const MeshType& m_mesh;
+  /// @brief The cell manager
   CellManager<MeshType, FeType>& m_cell_manager;
+  /// @brief A tuple of pointers to the finite element expressions to compute
+  /// the volume integrals
   FeExpressionTuple m_fe_expression;
+  /// @brief A tuple of pointers to the finite element expressions to compute
+  /// the face integrals
   FeExpressionFaceTuple m_fe_expression_face;
+  /// @brief A reference to the finite element space
   const FeType& m_fe_space;
+  /// @brief The maximum polynomial order of the finite element expressions
+  /// integrated in the volume
   std::size_t m_order = -1;
+  /// @brief The maximum polynomial order of the finite element expressions
+  /// integrated on the faces
   std::size_t m_order_face = -1;
+  /// @brief A map from finite element expression pointers to their
+  /// corresponding data storage locations
   std::unordered_map<void*, double*> m_wf_ptr_table;
-
+  /// @brief Update flags indicating which values to update in FEValues for the
+  /// volume integrals
   fe::UpdateFlagsType m_update_flags = 0;
+  /// @brief Update flags indicating which values to update in FEValues for the
+  /// face integrals
   fe::UpdateFlagsType m_update_flags_face = 0;
+  /// @brief Tensor to store the bilinear volume integrals
   Eigen::Tensor<double, 3> m_integrals;
+  /// @brief Matrix to store the linear volume right-hand side contributions
   Eigen::MatrixXd m_rhs;
+  /// @brief Tensor to store the bilinear face integrals where both basis
+  /// functions belong to this cell
   Eigen::Tensor<double, 3> m_face_integrals;
+  /// @brief Matrix to store the linear face right-hand side contributions
   Eigen::MatrixXd m_face_rhs;
+  /// @brief Tensor to store the bilinear face integrals where one basis
+  /// function belongs to the neighboring cell
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
 
+  /// @brief The FEValues object to cache ids, normals and the evaluation of
+  /// shape functions and their derivatives
   fe::FeValues<dim> m_fe_values;
 
+  /// @brief Flags indicating whether neighboring cell information is needed
   bool m_need_neigh_cell = -1;
-  // subset of the above, if this true, than the above is true
+  /// @brief Flags indicating whether neighboring cell values are needed, a
+  /// subset of the above, if this true, than the above is true
   bool m_need_neigh_values = -1;
 
   using CellNeighInfo = CellManager<MeshType, FeType>::NeighInfo;
+  /// @brief Current cell id being integrated, in mesh MPI local enumeration
   index_t m_cell_id = -1;
+  /// @brief Current face id being integrated, local to the cell
   index_t m_face_id = -1;
+  /// @brief Information about the neighboring cell across the current face
+  /// it might be empty if the neighbor is not needed or does not exist
   CellNeighInfo m_cell_neigh_info;
+  /// @brief Pointer to the mapping of the current cell being integrated
   const MappingType* m_mapping = nullptr;
 };
 

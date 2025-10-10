@@ -33,6 +33,13 @@
 namespace vulpes {
 namespace assemble {
 
+/**
+ * @brief Class to perform numerical integration of weak form integrals using
+ * Gaussian quadrature rules, thus is only for cells with standard shapes (e.g.
+ * simplices, tensors).
+ *
+ * @warning This class is completely WORK IN PROGRESS and should not be used.
+ */
 template <
     typename MeshType,
     typename FeExpressionTuple,

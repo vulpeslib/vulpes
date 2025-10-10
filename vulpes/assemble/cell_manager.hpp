@@ -41,10 +41,17 @@ namespace assemble {
  * represented implicitly). This requires a lot of extra memory, but the having
  * contiguous information (e.g., for vertices) significantly improves the speed
  * of the code. The cells are initialized builinding all the extra informations
- * required by the finite element space. The cells are then mapped to the
- * reference element and the mapping is stored.
- * This class also offers the possibility to query the neighbour of the cell in
- * local cell enumeration, which is more costly to do in global mesh enumeration
+ * required by the finite element space, namely the `cellInitOptions()` static
+ * method that all finite elements type must implement. The cells are then
+ * mapped to the reference element and the mapping is stored. This class also
+ * offers the possibility to query the neighbour of the cell in local cell
+ * enumeration, which is more costly to do in global mesh enumeration.
+ *
+ * @note we have two kind of enumerations: the cell enumeration and the mesh (or
+ * MPI) enumerations. The first ranges from 0 to the number of neighbours of the
+ * cell, the second one is common to all the mesh, in particular we consider the
+ * MPI local mesh enumeration, so that the i-th cell id is the one of the i-th
+ * local (MPI) cell
  */
 template <typename MeshType, typename FeSpaceType>
 class CellManager {
@@ -59,13 +66,27 @@ class CellManager {
    * @brief Information about the neighbouring cell for a certain face
    */
   struct NeighInfo {
+    /// @brief cell id of the neighbor in global cell enumeration, local MPI
+    /// enumeration
     index_t neigh_cell_id = -1;
+    /// @brief cell id of the neighbor in local cell enumeration, ranges [0, num
+    /// of cell neighs)
     index_t loc_neigh_cell_id = -1;
+    /// @brief face id of the cell currently considered in local cell
+    /// enumeration
     index_t loc_neigh_face_id = -1;
+    /// @brief the currently considered face of the cell has a neigh (i.e. not
+    /// boundary)
     bool have_neigh = false;
+    /// @brief this class instance has been built
     bool built = false;
   };
 
+  /**
+   * @brief Construct a new Cell Manager object
+   * @param mesh The mesh to manage
+   * @param fe_space The finite element space associated to this cell manager
+   */
   CellManager(const MeshType& mesh, const FeSpaceType& fe_space)
       : m_mesh(mesh), m_fe_space(fe_space) {
     m_cells.resize(mesh.numCells());
@@ -77,10 +98,17 @@ class CellManager {
         m_mesh.getCellToFacetMap().data().size());
   }
 
+  /// @brief Get the finite element space associated to this cell manager
   const auto& getFeSpace() const { return m_fe_space; }
+
+  /// @brief Get the underlying mesh
   const auto& getMesh() const { return m_mesh; }
+
   /**
-   * @brief Get and build lazily the cells
+   * @brief Get and build lazily the cells of the mesh
+   * @param cell_id Cell id of the considered cell in mesh (local MPI)
+   * enumeration
+   * @return Cell<Dim, FloatType, IndexType>& class
    */
   const CellType& getCell(index_t cell_id) {
     Profiler::start("getCell");
@@ -111,6 +139,11 @@ class CellManager {
     return cell;
   }
 
+  /// @brief Get the geometrical mapping of the reference element to physical
+  /// element
+  /// @param cell_id Cell id of the considered cell in mesh (local MPI)
+  /// enumeration
+  /// @return Class deriving from `MappingBase`
   const auto& getMapping(index_t cell_id) const {
     assert(m_mappings[cell_id]);
     return m_mappings[cell_id];
@@ -119,8 +152,14 @@ class CellManager {
   /// @brief Access the underlying memory buffer for cells (some might be empty)
   const auto& getCells() const { return m_cells; }
 
-  /// @brief Find the neighbour of a cell with respect to a face in local cell
+  /// @brief Find the cell id of the neighbour of a cell given the face id in
+  /// local cell enumeration
+  /// @param cell_id Cell id of the considered cell, in mesh (local MPI)
   /// enumeration
+  /// @param face_id Face id in local cell enumeration (of the cell pointed by
+  /// cell_id)
+  /// @return NeighInfo structure containing the cell id of the neigh in local
+  /// cell enumeration
   NeighInfo findCellNeigh(index_t cell_id, index_t loc_face_id) {
     auto& neigh_info = m_cell_to_facet_neigh[cell_id][loc_face_id];
     if (neigh_info.built) {

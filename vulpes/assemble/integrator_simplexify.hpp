@@ -93,9 +93,9 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
     // TODO: in 2D if we integrate only on boundary we do not need
     // simplexification since the edges are already 1D simplexes
     const bool need_bnd = s_n_face_expr || this->m_need_neigh_values;
-    Profiler::start("simplexification");
+    Profiler::start("integrate::simplexification");
     geometry::Simplexify<dim> simplexification(cell, need_bnd);
-    Profiler::stop("simplexification");
+    Profiler::stop("integrate::simplexification");
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
     // compute volume integrals
@@ -123,8 +123,10 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
         const auto simplexification_pts = simplexification.getPointList();
         // iterate face sub-simplifixation: triangles in 3D, a single line in 2D
         for (index_t k = 0; k < nsubsimplexes; ++k) {
-          PROFILE(updateQptsAndMappingForThisAndNeigh(
-              face_subsimplexes, simplexification_pts, k));
+          Profiler::start("integrate::updateQptsAndMappingForThisAndNeigh");
+          updateQptsAndMappingForThisAndNeigh(
+              face_subsimplexes, simplexification_pts, k);
+          Profiler::stop("integrate::updateQptsAndMappingForThisAndNeigh");
           PROFILE(integrateSurfaceSubcell());
         }
       }
