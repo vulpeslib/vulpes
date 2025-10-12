@@ -996,11 +996,24 @@ Mesh2D<FloatType, IndexType> mergeMeshes(
     cell_to_vtx.indices().push_back(cell_to_vtx.data().size());
   }
 
+  // add a merge ID
   MeshTag<2, IndexType> tags;
   tags.tags[2]["MergeID"].resize(cell_to_vtx.size(), 0);
   std::fill(
       tags.tags[2]["MergeID"].begin() + mesh_large->numCells(),
       tags.tags[2]["MergeID"].end(), 1);
+  // if both meshes have the same tag, we keep it
+  for (const auto& [tag_name, tag] : mesh_large->getMeshTags().tags[2]) {
+    if (mesh_small->getMeshTags().tags[2].contains(tag_name)) {
+      tags.tags[2][tag_name] = tag;
+      const auto& mesh_small_tag =
+          mesh_small->getMeshTags().tags[2].at(tag_name);
+      tags.tags[2][tag_name].insert(
+          tags.tags[2][tag_name].end(), mesh_small_tag.begin(),
+          mesh_small_tag.end());
+    }
+  }
+  // TODO: transfer boundary tags
   // build the mesh
   return Mesh2D{vtxs, cell_to_vtx, tags};
 }
@@ -1287,9 +1300,13 @@ Mesh2D<FloatType, IndexType> collapseEdges(
     crs_indexes.push_back(crs_data.size());
   }
 
+  // since we do not remove cells, the cell tags should remain the same
+  // TODO: transfer the other tags (edge, vtxs that change)
+  MeshTag<2, IndexType> tags;
+  tags.tags[2] = mesh.getMeshTags().tags[2];
   return Mesh2D(
       new_vxts,
-      datastructure::CrsMap<IndexType, IndexType>(crs_data, crs_indexes));
+      datastructure::CrsMap<IndexType, IndexType>(crs_data, crs_indexes), tags);
 }
 
 template Mesh2D<double, int32_t> intersectCartesianGrid<double, int32_t>(

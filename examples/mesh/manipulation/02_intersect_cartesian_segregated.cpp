@@ -65,9 +65,11 @@ int main() {
 
   // intersect the cartesian grids
   const auto grids = mesh2d::internal::buildCartesianBbox(mesh, 128, 1.0);
-  const auto cart0 = mesh2d::intersectCartesianGrid(mesh0, grids, 0.25);
+  auto cart0 = mesh2d::intersectCartesianGrid(mesh0, grids, 0.25);
+  cart0.getMeshTags().tags[2]["CellID"].resize(cart0.numCells(), 0);
   exportMesh(cart0, "CartIntersectBrainPatchField0.vtu");
-  const auto cart1 = mesh2d::intersectCartesianGrid(mesh1, grids, 0.25);
+  auto cart1 = mesh2d::intersectCartesianGrid(mesh1, grids, 0.25);
+  cart1.getMeshTags().tags[2]["CellID"].resize(cart1.numCells(), 1);
   exportMesh(cart1, "CartIntersectBrainPatchField1.vtu");
 
   // merge the meshes
