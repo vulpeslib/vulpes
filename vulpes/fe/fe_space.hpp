@@ -54,9 +54,11 @@ enum FeType : uint8_t { Simplex, Tensor, Poly };
  * - a basis of polynomial in arbitrary float precision
  * - a basis of polynomial in 32bit or 64bit float precision
  * - define on which types of elements `FeType` it can work with
- * - define how many dofs are on any geometrical entity (vertex, edge, ...)
+ * - define how many dofs are on any geometrical entity (vertex, edge, ...) via
+ * the DofPolicy
  * - define the dof interaction distance (at which cell distance, in the dual
- * map, two dofs may have non-zero integrals)
+ * map, two dofs may have non-zero integrals). For all continous elements is 0,
+ * for DG is 1 since we have the face-face coupling.
  * - polynomial order
  *
  * There are 11 avaiable FE spaces:
@@ -108,13 +110,6 @@ class FeSpaceBase {
   inline static constexpr FeType elemType() { return FeSpace::elemType(); };
 
   /**
-   * @brief is defined on something that has [0, 1]^n bbox?
-   */
-  static constexpr bool needTrasformation() {
-    return FeSpace::needTrasformation();
-  };
-
-  /**
    * @brief Get the geometrical mapping that maps a cell to the reference
    * element (on which are defined the basis functions)
    */
@@ -123,6 +118,10 @@ class FeSpaceBase {
     return FeSpace::getMapping(cell);
   };
 
+  /**
+   * @brief Statically define which geometrical features of a cell are needed
+   * during integration.
+   */
   inline static constexpr geometry::CellInitOptionsType cellInitOptions() {
     return FeSpace::cellInitOptions();
   };

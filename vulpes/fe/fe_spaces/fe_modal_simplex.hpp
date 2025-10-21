@@ -37,6 +37,10 @@ namespace fe {
 
 namespace internal {
 
+/**
+ * @brief Evaluate the Jacobi Polynomial of degree N and parameters
+ * (alpha,beta) at point x
+ */
 template <typename T>
 inline T jacobiP(
     const T& x, std::size_t alpha, std::size_t beta, std::size_t N) {
@@ -88,6 +92,10 @@ inline T jacobiP(
   return jacobi;
 }
 
+/**
+ * @brief Evaluate the 2D modal basis functions on simplex elements in
+ * barycentric coordinates
+ */
 template <typename T>
 T simplex2DP(
     const Eigen::Vector<T, 2>& ab, const std::array<std::size_t, 2>& ij) {
@@ -96,6 +104,10 @@ T simplex2DP(
   return vmath::sqrt(T(2.0)) * h1 * h2 * T(vmath::pow(T(1 - ab[1]), ij[0]));
 }
 
+/**
+ * @brief Evaluate the 3D modal basis functions on simplex elements in
+ * barycentric coordinates
+ */
 template <typename T>
 T simplex3DP(
     const Eigen::Vector<T, 3>& abc, const std::array<std::size_t, 3>& ijk) {
@@ -107,6 +119,9 @@ T simplex3DP(
          vmath::pow(T(1 - abc[2]), ijk[0] + ijk[1]);
 }
 
+/**
+ * @brief Map from (r,s) to (a,b) coordinates for 2D simplex
+ */
 template <typename T>
 inline Eigen::Vector<T, 2> rs2ab(const Eigen::Vector<T, 2>& rs) {
   if (rs[1] == T(1)) {
@@ -115,6 +130,9 @@ inline Eigen::Vector<T, 2> rs2ab(const Eigen::Vector<T, 2>& rs) {
   return {2 * (1 + rs[0]) / (T(1) - rs[1]) - 1, rs[1]};
 }
 
+/**
+ * @brief Map from (r,s,t) to (a,b,c) coordinates for 3D simplex
+ */
 template <typename T>
 inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3>& rst) {
   const T a = (rst[1] + rst[2] != T(0))
@@ -124,6 +142,10 @@ inline Eigen::Vector<T, 3> rst2abc(const Eigen::Vector<T, 3>& rst) {
   return {a, b, rst[2]};
 }
 
+/**
+ * @brief Evaluate the modal basis function of index n at point x in the
+ * Dim-simplex
+ */
 template <typename T, std::size_t Dim>
 T evalSimplex(const Eigen::Vector<T, Dim>& x, std::size_t n) {
   if constexpr (Dim == 1) {
@@ -137,6 +159,10 @@ T evalSimplex(const Eigen::Vector<T, Dim>& x, std::size_t n) {
   }
 }
 
+/**
+ * @brief Interpolate a function f at given nodes in the Dim-simplex
+ * and return the coefficients of the interpolating polynomial
+ */
 template <typename T, std::size_t Dim>
 Eigen::Vector<T, -1> interpolateFunctionAtNodes(
     const std::vector<Eigen::Vector<T, Dim>>& nodes,
@@ -171,6 +197,9 @@ Eigen::Vector<T, -1> interpolateFunctionAtNodes(
 
 }  // namespace internal
 
+/**
+ * @brief Modal FE Space on simplex elements
+ */
 template <std::size_t Dim, typename DofPolicy>
 class FeSpaceModalP : public FeSpaceBase<
                           Dim,
@@ -228,6 +257,7 @@ class FeSpaceModalP : public FeSpaceBase<
 
   template <typename CellType>
   inline static constexpr auto getMapping(const CellType& cell) {
+    // TODO: compute simplex mapping
     return 0;
   };
 
@@ -235,6 +265,10 @@ class FeSpaceModalP : public FeSpaceBase<
   std::vector<Polynomial> m_polys;
 };
 
+/**
+ * @brief Modal DiscontinuousLegendre FE Space on simplex elements with optimal
+ * conditioning for simplex elements
+ */
 template <std::size_t Dim>
 using FeSpaceModalLegendreDP = FeSpaceModalP<Dim, DofPolicyFeSpaceDP<Dim>>;
 

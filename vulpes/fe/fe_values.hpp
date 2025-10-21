@@ -62,12 +62,13 @@ using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
  * @brief This class works as a cache table for computing efficiently the value
  * of the basis function and its derivatives for each cell.
  *
- * The values of the basis function and its derivatives saved for the reference
- * element and the values updated for each cell. Computing the values on the
- * reference cell is usually expensive since the polynomial of the basis
- * function is saved in arbitrary precision. The update is usually fast and
- * involves computing some properties of the mapping function. We minimize the
- * computations by indicating what needs an update using `UpdateFlags`.
+ * The values of the basis function and its derivatives are saved for the
+ * reference element (when calling `evalOnReferenceFrame`) and the then they are
+ * updated for each cell (when calling `evalAndApplyMapping`). Computing the
+ * values on the reference cell is usually expensive since the polynomial of the
+ * basis function is saved in arbitrary precision. The update is usually fast
+ * and involves computing some properties of the mapping function. We minimize
+ * the computations by indicating what needs an update using `UpdateFlags`.
  *
  * In DG elements it happens that a cell needs the values of the neighbour. To
  * accomodate this necessity the class *owns* a pointer to the `FeValues` of the
@@ -107,6 +108,11 @@ class FeValues {
   index_t getFaceId() const { return m_face_id; }
   void setFaceId(index_t face_id) { m_face_id = face_id; }
 
+  /**
+   * @brief Compute and cache the evaluation of the basis on the quadrature
+   * points passed as argument. This is usually called just once with quadrature
+   * points mapped on the reference cell.
+   */
   template <typename FloatType, typename Polynomial>
   void evalOnReferenceFrame(
       const std::vector<Polynomial>& basis,
@@ -148,7 +154,11 @@ class FeValues {
     }
   }
 
-  // TODO: index type should be template parameter
+  /**
+   * @brief Update the local cache values on the physical element by passing the
+   * mapping and a flag signaling which values to update (e.g., gradients,
+   * quadrature points, ...)
+   */
   template <typename MappingType>
   void evalAndApplyMapping(const MappingType& mapping, UpdateFlagsType flags) {
     if (flags & UpdateWeights) {
@@ -183,6 +193,7 @@ class FeValues {
   const auto& neighValues() const { return *m_fe_values_neigh; }
 
  protected:
+  // storage of values on physical cell
   FeValuesScalar m_scalar_shapes;
   FeValuesGrad m_grads_shapes;
   PhysicalQPts m_physical_qpts;
@@ -191,12 +202,12 @@ class FeValues {
   bool m_face_has_neigh;
   index_t m_cell_id;
   index_t m_face_id;
-  //
+  // storage of values on reference cell
   FeValuesScalar m_scalar_shapes_ref;
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
-  //
+  // neighbor fe values
   std::unique_ptr<FeValues<Dim>> m_fe_values_neigh;
 };
 }  // namespace fe

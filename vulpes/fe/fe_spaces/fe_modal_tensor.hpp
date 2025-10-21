@@ -33,6 +33,11 @@
 namespace vulpes {
 namespace fe {
 
+/**
+ * @brief Modal FE Space on polytopal elements (tensor product of Legendre
+ * polynomials on the bounding box). The total degree is limited to the given
+ * order in the sum of the exponents.
+ */
 template <std::size_t Dim, typename DofPolicy>
 class FeSpaceModalQ : public FeSpaceBase<
                           Dim,
@@ -121,6 +126,9 @@ class FeSpaceModalQ : public FeSpaceBase<
   std::vector<PolynomialFast> m_polys_fast;
 };
 
+/**
+ * @brief Modal Discontinuous Legendre FE Space on bounding box elements
+ */
 template <std::size_t Dim>
 using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>>;
 

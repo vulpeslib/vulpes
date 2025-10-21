@@ -33,6 +33,10 @@
 namespace vulpes {
 namespace postprocessing {
 
+/**
+ *  @brief Evaluate solution (that is, la::Vector with coefficients of the
+ * basis, can be either nodal or modal) on vtxs of a mesh.
+ */
 template <typename MeshType, typename FeSpaceType>
 Eigen::MatrixXd projectSolution(
     const dofs::DofHandler<MeshType>& dof_handler,
@@ -78,6 +82,11 @@ Eigen::MatrixXd projectSolution(
   return solution_on_vtxs;
 }
 
+/**
+ *  @brief Evaluate solution (that is, la::Vector with coefficients of the
+ * basis, can be either nodal or modal) on vtxs of sub-triangulation of a mesh
+ * (for visualization purposes only).
+ */
 template <typename MeshType, typename FeSpaceType>
 datastructure::CrsMap<double, typename MeshType::index_t>
 projectSolutionSubmesh(

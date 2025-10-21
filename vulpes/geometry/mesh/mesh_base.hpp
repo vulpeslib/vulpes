@@ -813,8 +813,9 @@ template <
     IndexType SelfDim,
     typename Derived>
 void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
-    agglomerateCheckConnected(const datastructure::CrsMap<IndexType, IndexType>&
-                                  new_to_old_cell) const {
+    agglomerateCheckConnected(
+        const datastructure::CrsMap<IndexType, IndexType>& new_to_old_cell)
+        const {
   // safety check: check each new cell is made by connected components
   std::vector<IndexType> glob_to_loc(numCells(), UNDEF);
   IndexType prev_new_cid = UNDEF;
@@ -936,6 +937,9 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
         agg_mesh.m_mesh_tags.tags[CellEnty][tag_name][ncid] = tag[row[0]];
 #ifndef NDEBUG
         for (const auto old_cid : row) {
+          std::cout << "old_cid" << old_cid << " tag " << tag[old_cid]
+                    << " new_cid " << ncid << " tag " << tag[row[0]]
+                    << std::endl;
           assert(tag[old_cid] == tag[row[0]]);
         }
 #endif

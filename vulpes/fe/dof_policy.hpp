@@ -56,10 +56,17 @@ template <std::size_t Dim, typename DofPolicy>
 struct DofPolicyBase {
   explicit DofPolicyBase(std::size_t order) : m_order(order) {}
 
+  /**
+   * @brief Returns the number of dofs associated to each sub-dimensional
+   * entity.
+   */
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     return DofPolicy::buildDofSubdimEntity(order);
   }
+  /**
+   * @brief Returns the distance of interaction of dofs in different cells.
+   */
   static constexpr bool dofsInteractionDistance() {
     return DofPolicy::dofsInteractionDistance();
   };
@@ -79,11 +86,12 @@ struct DofPolicyBase {
  protected:
   const auto& self() const { return static_cast<const DofPolicy&>(*this); }
   auto& self() { return static_cast<DofPolicy&>(*this); }
+  /// @brief Polynomial order of the finite element space
   std::size_t m_order;
 };
 
 /**
- * DoF policy for continuous elements on Q polynomial space
+ * DoF policy for continuous elements on Q (tensor) polynomial space
  * @see `DofPolicyBase`
  */
 template <std::size_t Dim>
@@ -93,6 +101,10 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     buildDofTable();
   }
 
+  /**
+   * @brief Returns the number of dofs associated to each sub-dimensional
+   * entity.
+   */
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs;
@@ -102,9 +114,17 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     }
     return ndofs;
   }
+  /**
+   * @brief Returns the distance of interaction of dofs in different cells.
+   */
   inline static constexpr bool dofsInteractionDistance() { return false; };
 
-  auto getLocalDof(const auto& convex_id) const {
+  /**
+   * @brief Given the convex combination of vertices of the hyper-cube
+   * representing the local dof, return its local index.
+   */
+  size_t getLocalDof(const ConvexCartIndex& convex_id) const {
+    // TODO: an unordered_map could be faster here?
     const auto it = std::lower_bound(m_dofs.begin(), m_dofs.end(), convex_id);
     assert((it != m_dofs.end()) && (*it == convex_id));
     const auto d = std::distance(m_dofs.begin(), it);
@@ -112,13 +132,39 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   }
 
   /**
+   * @brief Returns the index of the dof in cell enumeration given geometrical
+   * information.
    *
-   *  v0, v1, v5, v4, // Front
-   *  v3, v2, v6, v7, // Back
-   *  v0, v3, v7, v4, // Left
-   *  v1, v2, v6, v5, // Right
-   *  v0, v1, v2, v3, // Bottom
-   *  v4, v5, v6, v7  // Top
+   * @param mesh Reference to the mesh
+   * @param cell_id Global id of the cell
+   * @param owning_enty_id Global id of the entity (vtx, face, ...) owning the
+   * dof
+   * @param enty_dim Dimension of the entity (0 for vtx, 1 for edge, ...)
+   * @param enty_multiplicity Multiplicity of the dof on the entity (e.g. the
+   * second dof on an edge has multiplicity 1)
+   *
+   * @return The index of the dof in cell enumeration
+   *
+   * @details We write each degree of freedom as a convex combination of the
+   * vertices of the hyper-cube that define the cell. Then, recover the local id
+   * of the dof by searching in a precomputed table.
+   * E.g., for the faces, we recover the global vertexes that define the face
+   * and write it as a convex combination of them. In this way we have a unique
+   * representation of the dof that does not depend on the frame of
+   * reference. The global vtx id of the face are
+   * `face_to_vtx_map[owning_enty_id_local]`. Their coefficient are
+   * `m_face_dofs[enty_multiplicity]` (up to a rescaling factor, since the
+   * rescaling is order^Dim and m_face_dofs are computed in 2D).
+   * Then, we can write this convex combination with respect to the local
+   * dofs of the cells since it has all the four vertices needed.
+   * Thus we find which are the position of these four global vertices
+   * in local enumeration (of the 8 vertices that define the cell),
+   * so we can write the dof as a ConvexCartIndex
+   *
+   * @warning The convention for vertex numbering of the hexahedron in a cell
+   * is: v0, v1, v5, v4, // Front v3, v2, v6, v7, // Back v0, v3, v7, v4, //
+   * Left v1, v2, v6, v5, // Right v0, v1, v2, v3, // Bottom v4, v5, v6, v7  //
+   * Top
    *
    *  y
    *  ^         z
@@ -262,7 +308,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
       // apply the permuation to go from the `covx_id` enumeration
       // to our enumeration.
       if constexpr (Dim == 2) {
-        // covx_id    covx_id binary      our convention
+        // covx_id    covx_id binary      our convention (the CCW)
         // 2-3        10-11               3-2
         // | |     =  |   |          =>   | |
         // 0-1        00-01               0-1
@@ -381,6 +427,10 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     buildDofTable();
   }
 
+  /**
+   * @brief Returns the number of dofs associated to each sub-dimensional
+   * entity.
+   */
   static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
       std::size_t order) {
     std::array<std::size_t, Dim + 1> ndofs;
@@ -390,8 +440,31 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     }
     return ndofs;
   }
+
+  /**
+   * @brief Returns the distance of interaction of dofs in different cells.
+   */
   inline static constexpr bool dofsInteractionDistance() { return false; };
 
+  /**
+   * @brief Returns the index of the dof in cell enumeration given geometrical
+   * information.
+   *
+   * @param mesh Reference to the mesh
+   * @param cell_id Global id of the cell
+   * @param owning_enty_id Global id of the entity (vtx, face, ...) owning the
+   * dof
+   * @param enty_dim Dimension of the entity (0 for vtx, 1 for edge, ...)
+   * @param enty_multiplicity Multiplicity of the dof on the entity (e.g. the
+   * second dof on an edge has multiplicity 1)
+   *
+   * @return The index of the dof in cell enumeration
+   *
+   * @details We recover the (dim + 1) global vertexes that define the element
+   * and write it as a convex combination of them. In this way we have a unique
+   * representation of the dof that does not depend on the frame of
+   * reference.
+   */
   template <typename MeshType>
   constexpr MeshType::index_t dofToCellDof(
       const MeshType& mesh,
@@ -502,6 +575,9 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
     return -1;
   }
 
+  /**
+   * @brief Build the table of dofs in cartesian enumeration
+   */
   void buildDofTable() {
     const auto n_pts = this->m_order + 1;
     for (std::size_t j = 0; j < vmath::pow(n_pts, Dim); ++j) {

@@ -80,7 +80,6 @@ class IndexTracker {
    * @tparam U integral type
    * @param vec input vector
    */
-
   template <typename U>
   explicit IndexTracker(const std::vector<U>& vec) {
     static_assert(
@@ -108,8 +107,6 @@ class IndexTracker {
       m_head[v] = i;
     }
   }
-
-  ~IndexTracker() = default;
 
   /** @brief Returns a proxy reference to an element at index i. */
   Reference operator[](IndexType i);
@@ -145,6 +142,7 @@ class IndexTracker {
   /** @brief Returns the number of tracked elements. */
   IndexType size() const { return m_N; }
 
+  /** @brief Returns a const reference to the underlying data. */
   const std::vector<IndexType>& getValues() const { return m_data; };
 
  private:

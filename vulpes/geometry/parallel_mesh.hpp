@@ -41,20 +41,6 @@
 namespace vulpes {
 namespace geometry {
 
-/** @brief This class wraps any serial mesh class and adds suitable attribute
- * needed to distributes it in parallel.
- *
- * There are the following ways to build a parallel mesh:
- * - parellize an already build mesh by proc 0 by taking its ownership
- *
- * - the map inherited from the base class are local to local
- *
- * - there is a copy with already the local to global map
- *
- * - the entity mappings are available as both local to global and the inverse
- *
- */
-
 /**
  * @brief This class wraps a serial mesh class and adds attributes and methods
  * for parallelization.

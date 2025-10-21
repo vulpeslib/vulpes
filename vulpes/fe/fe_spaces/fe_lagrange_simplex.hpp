@@ -37,13 +37,11 @@
 namespace vulpes {
 namespace fe {
 
-// Defined the nodes policy
-// - Equispaced for lagrangian
-// - Warp&Blend for spectral:
-//     See: Warburton, Tim. "An explicit construction of interpolation nodes on
-//     the simplex." Journal of engineering mathematics 56 (2006): 247-262.
 namespace internal {
 
+/**
+ * @brief Compute the equi-spaced nodes on a simplex in Dim dimensions
+ */
 template <std::size_t Dim>
 struct LagrangianNodesPolicy {
   using real_t = mpq_class;
@@ -86,6 +84,14 @@ Eigen::MatrixXd equinNodes3D(Eigen::Index N);
 Eigen::Matrix3Xd nodes3D(Eigen::Index p);
 Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz);
 
+/**
+ * @brief Compute the warp&blend nodes on a simplex in Dim dimensions
+ * See: Warburton, Tim. "An explicit construction of interpolation nodes on
+ * the simplex." Journal of engineering mathematics 56 (2006): 247-262.
+ * 
+ * The nodes enjoy better interpolation properties than the equi-spaced ones,
+ * in particular a much smaller Lebesque constant.
+ */
 template <std::size_t Dim>
 struct WarpAndBlendNodesPolicy {
   using real_t = mpf_class;
@@ -141,6 +147,16 @@ struct WarpAndBlendNodesPolicy {
 };
 }  // namespace internal
 
+/**
+ * @brief General finite element space on a simplex with (nodal) Lagrangian
+ * basis function, can be either continous or discontinuos.
+ *
+ * The basis function can be either the classic Lagrangian interpolan on
+ * equi-spaced nodes or the spectral warp-and-blend basis by Warburton and
+ * Hestaven that is proven to have a much better conditioning.
+ *
+ * The continuos/discontinous variant are enforced by the `DofPolicy`
+ */
 template <std::size_t Dim, typename DofPolicy, typename NodePolicy>
 class FeSpaceLagrangeP : public FeSpaceBase<
                              Dim,
@@ -183,12 +199,11 @@ class FeSpaceLagrangeP : public FeSpaceBase<
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
-  inline static constexpr FeType elemType() {  //
-    return FeType::Simplex;
-  };
+  inline static constexpr FeType elemType() { return FeType::Simplex; };
 
   template <typename CellType>
   inline static constexpr auto getMapping(const CellType& cell) {
+    // TODO: compute simplex mapping
     return 0;
   };
 
@@ -197,24 +212,36 @@ class FeSpaceLagrangeP : public FeSpaceBase<
   std::vector<Point<internal::real_t, Dim>> m_nodes;
 };
 
+/**
+ * @brief Continuous lagrangian finite element space with equi-spaced nodes
+ */
 template <std::size_t Dim>
 using FeSpaceLagrangeCP = FeSpaceLagrangeP<
     Dim,
     DofPolicyFeSpaceCP<Dim>,
     internal::LagrangianNodesPolicy<Dim>>;
 
+/**
+ * @brief Discontinuous lagrangian finite element space with equi-spaced nodes
+ */
 template <std::size_t Dim>
 using FeSpaceLagrangeDP = FeSpaceLagrangeP<
     Dim,
     DofPolicyFeSpaceDP<Dim>,
     internal::LagrangianNodesPolicy<Dim>>;
 
+/**
+ * @brief Continuous spectral finite element space with optimal conditioning
+ */
 template <std::size_t Dim>
 using FeSpaceSpectralCP = FeSpaceLagrangeP<
     Dim,
     DofPolicyFeSpaceCP<Dim>,
     internal::WarpAndBlendNodesPolicy<Dim>>;
 
+/**
+ * @brief Discontinous spectral finite element space with optimal conditioning
+ */
 template <std::size_t Dim>
 using FeSpaceSpectralDP = FeSpaceLagrangeP<
     Dim,

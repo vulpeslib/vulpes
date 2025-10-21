@@ -290,10 +290,9 @@ void WeakFormIntegratorSimplexify<
   this->preallocate(cell_id);
   auto& cell = this->getCell(this->m_cell_id, true);
 
-  // TODO: in 2D if we integrate only on boundary we do not need
-  // simplexification since the edges are already 1D simplexes
   const bool need_bnd = s_n_face_expr || this->m_need_neigh_values;
   Profiler::start("integrate::simplexification");
+  // TODO: consider caching the simplexification for each cell
   geometry::Simplexify<dim> simplexification(cell, need_bnd);
   Profiler::stop("integrate::simplexification");
   const auto& simplexes = simplexification.getSimplexesList();
@@ -568,7 +567,7 @@ void WeakFormIntegratorSimplexify<
             (
                 [&]() {
                   for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-                    const double dx = this->m_fe_values.weights()[q];
+                    const double Jdx = this->m_fe_values.weights()[q];
                     for (uint32_t i = 0; i < n_dof_loc; ++i) {
                       for (uint32_t j = 0; j < n_dof_loc; ++j) {
                         constexpr auto bi = d % s_n_blocks;
@@ -577,7 +576,7 @@ void WeakFormIntegratorSimplexify<
                             i * s_n_blocks + bi, j * s_n_blocks + bj) +=
                             expr->template evaluate<bi, bj>(
                                 this->m_fe_values, i, j, q) *
-                            dx;
+                            Jdx;
                       }
                     }
                   }

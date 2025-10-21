@@ -52,7 +52,14 @@ enum IntegrationForm : uint8_t {
 
 namespace internal {
 
-// horizontally concatenate two matrices (that have the same number of rows)
+/**
+ * @brief Horizontally concatenate two matrices that have the same number of
+ * rows
+ *
+ * @param u First matrix
+ * @param v Second matrix
+ * @return Concatenated matrix
+ */
 static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
   using PolyTypeU = typename TypeU::Scalar;
@@ -65,7 +72,15 @@ static inline VULPES_ALWAYS_INLINE auto hcat(const auto& u, const auto& v) {
           .finished()};
 }
 
-// lift a matrix of plain scalars (double) into polynomials
+/**
+ * @brief Convert a matrix of scalars into a matrix of polynomials (constant
+ * polynomials)
+ *
+ * @tparam FromMat Input matrix type
+ * @tparam ToPoly Output polynomial type
+ * @param m Input matrix of scalars
+ * @return Matrix of polynomials
+ */
 template <typename FromMat, typename ToPoly>
 auto liftConstant(const FromMat& m) {
   constexpr Eigen::Index Rows = FromMat::RowsAtCompileTime;
@@ -86,7 +101,15 @@ auto liftConstant(const FromMat& m) {
   return out;
 }
 
-// lift a lower-dim polynomial into a higher-dim one
+/**
+ * @brief Convert a matrix of polynomials of lower dimension into a matrix of
+ * polynomials of higher dimension (by lifting them)
+ *
+ * @tparam FromMat Input matrix type
+ * @tparam ToPoly Output polynomial type
+ * @param m Input matrix of polynomials
+ * @return Matrix of lifted polynomials
+ */
 template <typename FromMat, typename ToPoly>
 auto liftDimension(const FromMat& m) {
   constexpr Eigen::Index Rows = FromMat::RowsAtCompileTime;
@@ -102,7 +125,14 @@ auto liftDimension(const FromMat& m) {
   return out;
 }
 
-// lift the polynomial of lower dimension (between u and v) to the larger one
+/**
+ * @brief Given two matrices of polynomials u and v, lift the one with lower
+ * dimension to the higher dimension, so that both have the same polynomial type
+ *
+ * @param u First matrix
+ * @param v Second matrix
+ * @return Pair of matrices with lifted polynomials
+ */
 static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
@@ -131,9 +161,19 @@ static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
   }
 }
 
-// horizontally concatenate the columns obtained as the cartesian product of the
-// set of columns of u and the set of columns of v (that have the same number of
-// rows)
+/**
+ * @brief Horizontal concatenation of the cartesian product of the columns of
+ * two matrices
+ *
+ * @details Given two matrices u and v with the same number of rows, create a
+ * new matrix where each column is formed by multiplying a column from u with a
+ * column from v (element-wise). The resulting matrix contains all possible
+ * combinations of columns
+ *
+ * @param u First matrix
+ * @param v Second matrix
+ * @return Concatenated matrix
+ */
 static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
     const auto& u, const auto& v) {
   using TypeU = std::decay_t<decltype(u)>;
@@ -157,6 +197,12 @@ static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
 }
 }  // namespace internal
 
+/**
+ * @brief Base class for Finite Element Expressions
+ *
+ * @tparam Dim Spatial dimension
+ * @tparam FeExpression Derived FE Expression type
+ */
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:

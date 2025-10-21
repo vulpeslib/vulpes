@@ -31,6 +31,10 @@
 namespace vulpes {
 namespace fe {
 
+/**
+ * @brief General finite element space on a tensor product cell with (nodal)
+ * Lagrangian basis function, can be either continous or discontinuos.
+ */
 template <std::size_t Dim, typename DofPolicy, typename Poly1DPolicy>
 class FeSpaceLagrangeQ : public FeSpaceBase<
                              Dim,
@@ -84,7 +88,7 @@ class FeSpaceLagrangeQ : public FeSpaceBase<
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
-  inline static constexpr FeType elemType() {  //
+  inline static constexpr FeType elemType() {
     return FeType::Tensor;
   };
 
@@ -93,24 +97,36 @@ class FeSpaceLagrangeQ : public FeSpaceBase<
   std::vector<Point<internal::real_t, Dim>> m_nodes;
 };
 
+/**
+ * @brief Continuous lagrangian finite element space with equi-spaced nodes
+ */
 template <std::size_t Dim>
 using FeSpaceLagrangeCQ = FeSpaceLagrangeQ<
     Dim,
     DofPolicyFeSpaceCQ<Dim>,
     internal::LagrangianNodesPolicy<1>>;
 
+/**
+ * @brief Discontinuous lagrangian finite element space with equi-spaced nodes
+ */
 template <std::size_t Dim>
 using FeSpaceLagrangeDQ = FeSpaceLagrangeQ<
     Dim,
     DofPolicyFeSpaceDQ<Dim>,
     internal::LagrangianNodesPolicy<1>>;
 
+/**
+ * @brief Continuous spectral finite element space 
+ */
 template <std::size_t Dim>
 using FeSpaceSpectralCQ = FeSpaceLagrangeQ<
     Dim,
     DofPolicyFeSpaceCQ<Dim>,
     internal::WarpAndBlendNodesPolicy<1>>;
 
+/** 
+ * @brief Discontinous spectral finite element space 
+ */
 template <std::size_t Dim>
 using FeSpaceSpectralDQ = FeSpaceLagrangeQ<
     Dim,
