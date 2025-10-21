@@ -55,6 +55,7 @@ namespace geometry {
  * @note Requires an MPI environment and a working ParMETIS installation.
  * @warning Partition quality and balance depend on ParMETIS parameters; this
  *          class currently uses backend defaults unless overridden internally.
+ * @warning The class works only in serial mode for now (one MPI rank).
  */
 template <typename MeshType>
 class ParmetisAgglomeration : public AbstractAgglomerationModel<MeshType> {

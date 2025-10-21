@@ -154,8 +154,9 @@ using LowerIntegral3D =
  *
  * @tparam Pruning A boolean template parameter to indicate if the edge
  * pruning is applied. In order to apply it, it is necessary to assess
- * the topology of the cell and do suitable pre-computations.
- * TODO: which pre-computations?
+ * the topology of the cell and do suitable pre-computations. The optimal choice
+ * of pre-computations is an open problem. For more details on the algorithm see
+ * Radley, Houston & Hubbard (2023). For an example euristic see the Cell class.
  *
  * @tparam FloatType The floating-point type used for computations (e.g.,
  * `float`, `double`).

@@ -137,7 +137,7 @@ class Profiler {
   static size_t getDuration(const std::string& label);
 
 #else
-  // If DISABLE_PROFILER is defined, these functions do nothing
+  // If NPROFILE is defined, these functions do nothing
   static void start(const std::string&) {}
   static void stop(const std::string&) {}
   static void startInterval(const std::string&) {}

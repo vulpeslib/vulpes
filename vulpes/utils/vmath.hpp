@@ -141,8 +141,6 @@ inline constexpr U ipow(U base, V exp, U result = U(1)) {
     base = result / base;
   }
   static_assert(sizeof(V) <= sizeof(std::size_t));
-  // TODO: one extra copy of `base`, can compiler optimize it?
-  // if `sizeof(U)` is less than a word of memory should not matter
   return upow(base, static_cast<std::size_t>(exp));
 }
 

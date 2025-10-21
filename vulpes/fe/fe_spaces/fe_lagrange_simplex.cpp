@@ -49,7 +49,8 @@ Eigen::VectorXd gaussLobattoRoots(Eigen::Index N) {
 
 Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, Eigen::Index n) {
   // WARNING: static variable with non-static storage
-  // TODO: evaluate if keep static
+  // TODO: evaluate if keep static, should avoid static variable with non-static
+  // storage
   static std::vector<polynomial::Polynomial<mpf_class>> legendre_polys;
   if (n >= legendre_polys.size()) {
     const auto legendre_polys_mpq =

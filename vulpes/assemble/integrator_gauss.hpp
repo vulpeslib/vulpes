@@ -69,47 +69,16 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
       : WeakFormIntegratorBaseType(mesh, fe_expression, fe_expression_face) {
     // cache quadrature rule depending on element type
     constexpr auto elem_type = FeType::elemType();
-    // static_assert(
-    //     (elem_type == fe::FeType::Simplex) ||
-    //     (elem_type == fe::FeType::Tensor));
-    // switch (elem_type) {
-    //   case fe::FeType::Simplex: {
-    //     const auto order = std::max(fe_expression.computeOrder(), 1UL);
-    //     m_qrule_mpf = *qrule::QuadratureLibrary<dim, mpf_class>::getRule(
-    //         qrule::QuadratureElemType::Simplex, order);
-    //     break;
-    //   }
-    //   case fe::FeType::Tensor: {
-    //     const auto order =
-    //         std::max((fe_expression.computeOrder() + 1) / 2, 1UL);
-    //     m_qrule_mpf = *qrule::QuadratureLibrary<dim, mpf_class>::getRule(
-    //         qrule::QuadratureElemType::TensorLegendre, order);
-    //     break;
-    //   }
-    // }
-    // some fe spaces are not defined on the qrule reference element,
-    // i.e. [0, 1]^n. E.g., modal tensor legendre are defined in [-1, 1]^n
-    // TODO: implement the fespace methods
-    // if constexpr
-    // (fe_expression.feSpace().referenceElementNeedTrasformation()) {
-    //   const auto mapping = fe_expression.feSpace().getQruleMapping();
-    //   for (auto& pt : m_qrule_mpf.nodes) {
-    //     pt.weight *= mapping.jacobianDet({});
-    //     mapping.transform_(
-    //         Eigen::Map<geometry::Point<mpf_class, dim>>(pt.point.data()));
-    //   }
-    // }
+    
     m_qrule_d = qrule::castRule<double>(m_qrule_mpf);
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
     m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);
   }
 
   void integrate(MeshType::index_t cell_id) {
-    // TODO: assert cell is compatible with fe space
     const Eigen::Index n_q_nodes = m_qrule_d.nodes.size();
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
     const Eigen::Index n_dof_loc = fe_space.getBasis().size();
-    // TODO: cache cell
     constexpr auto cell_options = FeType::cellInitOptions();
     this->m_cells[cell_id] =
         std::make_unique<geometry::Cell<dim, double, index_t>>(
@@ -121,13 +90,8 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
     this->m_integrals.setZero();
     for (Eigen::Index q = 0; q < n_q_nodes; ++q) {
       for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-        // TODO: it is worth it to make further local copies
-        // of data used in the expression to increase cache locality
-        // this should have ~10% speed-up
         for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
           uint32_t expr_id = 0;
-          // TODO: evaluate if the std::apply is better as the most inner
-          // loop (like now) or in the most outer loop
           std::apply(
               [this, &expr_id, i, j, q](auto&&... exprs) {
                 ((this->m_integrals(i, j, expr_id++) +=

@@ -355,6 +355,9 @@ Mesh3D<FloatType, IndexType> readVTU(
       std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
     }
   }
+
+  // TODO: add check for unique vertexes
+
   if (add_tags) {
     // Get cell's tags
     const auto cells_data = unstructured_grid->GetCellData();

@@ -274,14 +274,15 @@ FeSpaceVEM<Dim>::computeMatrixD(
         matrix_D(i, j) = m_monos[j].evaluate(dof_pt);
       }
     }
-    // fill face dof
-    // TODO
+
+    // TODO: fill face dof (3D)
+
     // fill volume dof, use the mass integral injected in the integrator
-    const auto meausure = cell.measure();
+    const auto measure = cell.measure();
     for (Eigen::Index i = n_cum_dofs[Dim - 1]; i < n_cum_dofs[Dim]; ++i) {
       for (Eigen::Index j = 0; j < n_basis; ++j) {
         const auto iloc = i - n_cum_dofs[Dim - 1];
-        matrix_D(i, j) = integrals(iloc, j, 0) / meausure;
+        matrix_D(i, j) = integrals(iloc, j, 0) / measure;
       }
     }
   }

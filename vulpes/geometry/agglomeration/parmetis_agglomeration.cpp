@@ -111,7 +111,6 @@ ParmetisAgglomeration<MeshType>::splitSubsetKWay(
       &numflag, &ncon, &nparts, tpwgts.data(), &ubvec, options, &edgecut,
       part.data(), &comm);
 
-  // TODO: gather part in root
   return {part.begin(), part.end()};
 }
 

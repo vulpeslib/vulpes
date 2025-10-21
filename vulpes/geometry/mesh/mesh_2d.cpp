@@ -1067,13 +1067,10 @@ Mesh2D<FloatType, IndexType> read(
     mesh_vtxs[i][1] = point[1];
   }
 
-  // TODO: should this become a method of mesh to check consistency?
-  // TODO: implement query radius instead of looking for the 2 nearest
   if (check_vtxs_unique) {
     datastructure::KDTree<2> tree_vtx(&mesh_vtxs[0][0], mesh_vtxs.size() * 2);
     tree_vtx.build(16, true, true);
-    // TODO: put 1e-14 as constant outside
-    // TODO: add for 3D
+    // TODO: put the tolerance as a parameter or as a function of the mesh size
     double min_dist = INFINITY;
     for (std::size_t vid = 0; vid < mesh_vtxs.size(); ++vid) {
       const auto& vtx = mesh_vtxs[vid];

@@ -35,14 +35,18 @@
 namespace vulpes {
 namespace fe {
 
+// forward declaration
 template <std::size_t Dim>
 using CellType = geometry::Cell<Dim, double, int32_t>;
+
 template <std::size_t Dim>
 using CellsType = std::vector<std::unique_ptr<CellType<Dim>>>;
 
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionUnaryMinus;
 
+/// @brief Enumeration for the type of integration form (presence of test/trial
+/// functions)
 enum IntegrationForm : uint8_t {
   IsNothing = 0,
   IsLinearTest = 1,
@@ -206,14 +210,34 @@ static inline VULPES_ALWAYS_INLINE auto cartesian_hcat(
 template <std::size_t Dim, typename FeExpression>
 class FeExpressionBase {
  public:
+  /// @brief Indicates if the expression is a leaf node in the expression tree
   inline static constexpr bool is_leaf = false;
+  /// @brief Indicates the appearance of trial/test functions in the expression
   inline static constexpr uint8_t is_bilinear = IsNothing;
+  /// @brief Index the block of the expression starts from (for vectorial
+  /// problems)
   inline static constexpr std::size_t k_index_begin = -1;
+  /// @brief Index the block of the expression ends to (for vectorial problems)
   inline static constexpr std::size_t k_index_end = 0;
 
+  /// @brief Type of the associated Finite Element Space
   using FeSpaceType = void;
+  /// @brief Get the associated Finite Element Space
   constexpr const auto& feSpace() const { return self().feSpace(); }
 
+  /**
+   * @brief Evaluate the finite element expression evaluated at function basis i
+   * and j and at quadrature point q
+   *
+   * @tparam I Block index of the trial function
+   * @tparam J Block index of the test function
+   * @param fe_values Finite element values at quadrature points
+   * @param i Index of the trial function basis
+   * @param j Index of the test function basis
+   * @param q Index of the quadrature point
+   * @return Evaluation result (double or Eigen type)
+   */
+  template <std::size_t I = 0, std::size_t J = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t i,
@@ -221,6 +245,24 @@ class FeExpressionBase {
       std::size_t q) const {
     return self().evaluate(fe_values, i, j, q);
   }
+
+  /**
+   * @brief Compute the polynomial associated to the expression for basis i and
+   * j and block bi and bj
+   *
+   * @param fe_values Finite element values at quadrature points
+   * @param i Index of the trial function basis
+   * @param j Index of the test function basis
+   * @param bi Block index of the trial function
+   * @param bj Block index of the test function
+   * @return Matrix of polynomials associated to the expression
+   *
+   * @details We use the convention that in the result, each row corresponds to
+   * a spatial direction (this extends also to tensors, by unrolling them),
+   * while each column corresponds to a addendum of the expression requiring a
+   * particular pullback/pushforward transformation. These coefficients are
+   * computed by the `evaluatePolyCoef` method.
+   */
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
       std::size_t i,
@@ -229,6 +271,23 @@ class FeExpressionBase {
       std::size_t bj) const {
     return self().evaluatePoly(fe_values, i, j, bi, bj);
   }
+
+  /**
+   * @brief Compute the coefficients of the polynomial associated to the
+   * expression for basis i and j and block bi and bj
+   *
+   * @param mapping The mapping used for the FE
+   * @param fe_values Finite element values at quadrature points
+   * @param bi Block index of the trial function
+   * @param bj Block index of the test function
+   * @return Matrix of coefficients associated to the polynomial expression
+   *
+   * @details The coefficients are the pullback/pushforward needed by each of
+   * the polynomial returned by `evaluatePoly`. Each column corresponds to an
+   * addendum of the expression requiring a particular pullback/pushforward
+   * transformation. Each row corresponds to a spatial direction (this extends
+   * also to tensors, by unrolling them).
+   */
   decltype(auto) evaluatePolyCoef(
       const auto& mapping,
       const auto& fe_values,
@@ -236,16 +295,43 @@ class FeExpressionBase {
       std::size_t bj) const {
     return self().evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
+
+  /**
+   * @brief Compute the update flags required by the expression for the update
+   * in the FeValues
+   *
+   * @return Update flags
+   */
   constexpr UpdateFlagsType computeUpdateFlags() const {
     return self().computeUpdateFlags();
   }
+
+  /**
+   * @brief Compute the polynomial order required by the expression
+   *
+   * @return Polynomial order
+   */
   constexpr std::size_t computeOrder() const { return self().computeOrder(); }
+
+  /**
+   * @brief Precompute any necessary data for the expression based on the FE
+   * values and the cells
+   *
+   * @param fe_values Finite element values at quadrature points
+   * @param cells Cells associated to the FE values
+   * @return true if precomputation was successful, false otherwise
+   */
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return self().precompute(fe_values, cells);
   }
 
-  FeExpressionUnaryMinus<Dim, FeExpression> operator-() const {
+  /**
+   * @brief Unary minus operator for the FE expression
+   *
+   * @return New FE expression representing the negation of the current one
+   */
+  constexpr FeExpressionUnaryMinus<Dim, FeExpression> operator-() const {
     return FeExpressionUnaryMinus<Dim, FeExpression>(self());
   }
 

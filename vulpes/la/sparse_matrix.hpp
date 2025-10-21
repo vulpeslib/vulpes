@@ -215,21 +215,6 @@ class SparseMatrix {
   // Matrix creation and setup methods
   void createMatrix(Type type);
 
-  template <typename DofHandler>
-  void setupParallelSizes(
-      const DofHandler& dof_handler,
-      const PetscInt n_glob,
-      PetscInt& dof_begin,
-      PetscInt& dof_end) {
-    if constexpr (DofHandler::parallel) {
-      dof_begin = dof_handler.dofOffset()[mpi::rank()];
-      dof_end = dof_handler.dofOffset()[mpi::rank() + 1];
-    }
-    // TODO: check not too imbalanced
-    std::cout << "nloc" << (dof_end - dof_begin) << " rank" << mpi::rank()
-              << std::endl;
-  }
-
   void setMatrixSizes(const PetscInt n_loc, const PetscInt n_glob);
 
   template <typename DofHandler>

@@ -96,6 +96,9 @@ struct DofPolicyBase {
  */
 template <std::size_t Dim>
 struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
+  using ConvexCartIndexValue = uint16_t;
+  using ConvexCartIndex = std::array<ConvexCartIndexValue, 1 << Dim>;
+
   explicit DofPolicyFeSpaceCQ(std::size_t order)
       : DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>>(order) {
     buildDofTable();
@@ -162,9 +165,13 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
    * so we can write the dof as a ConvexCartIndex
    *
    * @warning The convention for vertex numbering of the hexahedron in a cell
-   * is: v0, v1, v5, v4, // Front v3, v2, v6, v7, // Back v0, v3, v7, v4, //
-   * Left v1, v2, v6, v5, // Right v0, v1, v2, v3, // Bottom v4, v5, v6, v7  //
-   * Top
+   * is:
+   * (v0, v1, v5, v4)  Front
+   * (v3, v2, v6, v7)  Back
+   * (v0, v3, v7, v4)  Left
+   * (v1, v2, v6, v5)  Right
+   * (v0, v1, v2, v3)  Bottom
+   * (v4, v5, v6, v7)  Top
    *
    *  y
    *  ^         z
@@ -389,8 +396,6 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
     }
   }
 
-  using ConvexCartIndexValue = uint16_t;
-  using ConvexCartIndex = std::array<ConvexCartIndexValue, 1 << Dim>;
   ConvexCartIndexValue m_max_rescaling_dim;
   ConvexCartIndexValue m_max_rescaling_dim_1;
   // List of dofs in local cartesian enumeration, that is,

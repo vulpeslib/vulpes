@@ -32,6 +32,9 @@
 
 namespace boost {
 namespace serialization {
+/**
+ * @brief Serialize with boost an Eigen Vector of static size.
+ */
 template <class Archive, typename Scalar, int Size>
 void serialize(
     Archive& ar, Eigen::Matrix<Scalar, Size, 1>& vec, const unsigned int) {
@@ -40,6 +43,9 @@ void serialize(
   }
 }
 
+/**
+ * @brief Serialize with boost a boost::unordered_flat_map.
+ */
 template <class Archive, typename Key, typename Value>
 void serialize(
     Archive& ar,

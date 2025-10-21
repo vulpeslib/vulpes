@@ -33,8 +33,6 @@
 namespace vulpes {
 namespace polynomial {
 
-// TODO: test scaled version
-
 TEST(SparsePolynomial, CartesianConstructor) {
   constexpr std::size_t Dim = 2;
   using SparsePoly = SparsePolynomial<Dim, std::size_t, double, false>;
