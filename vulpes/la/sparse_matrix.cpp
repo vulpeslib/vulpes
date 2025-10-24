@@ -317,45 +317,21 @@ void SparseMatrix::vmultTAdd(
       out.getPetscVector()));
 }
 
-SparseMatrix SparseMatrix::matMult(
-    const SparseMatrix& B, PetscReal fill) const {
-  Mat C;
-  PetscCallAbortWorld(MatMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
-  return SparseMatrix(C);
-}
-
-void SparseMatrix::matMult_(
+void SparseMatrix::matMult(
     const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
   PetscCallAbortWorld(MatMatMult(
       m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
       &C.getPetscMatrix()));
 }
 
-SparseMatrix SparseMatrix::matMultTranspose(
-    const SparseMatrix& B, PetscReal fill) const {
-  Mat C;
-  PetscCallAbortWorld(MatMatTransposeMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
-  return SparseMatrix(C);
-}
-
-void SparseMatrix::matMultTranspose_(
+void SparseMatrix::matMultTranspose(
     const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
   PetscCallAbortWorld(MatMatTransposeMult(
       m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
       &C.getPetscMatrix()));
 }
 
-SparseMatrix SparseMatrix::transposeMatMult(
-    const SparseMatrix& B, PetscReal fill) const {
-  Mat C;
-  PetscCallAbortWorld(MatTransposeMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_INITIAL_MATRIX, fill, &C));
-  return SparseMatrix(C);
-}
-
-void SparseMatrix::transposeMatMult_(
+void SparseMatrix::transposeMatMult(
     const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
   PetscCallAbortWorld(MatTransposeMatMult(
       m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,

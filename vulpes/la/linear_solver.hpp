@@ -34,8 +34,17 @@
 namespace vulpes {
 namespace la {
 
+/**
+ * @brief A linear solver class wrapping PETSc KSP solvers
+ *
+ * This class provides an interface to set up and solve linear systems
+ * using various Krylov subspace methods and preconditioners available in PETSc.
+ */
 class LinearSolver {
  public:
+  /**
+   * @brief Enumeration of available solver types
+   */
   enum Type {
     CG,          // Conjugate Gradient
     GMRES,       // Generalized Minimal Residual
@@ -44,6 +53,9 @@ class LinearSolver {
     PrecondOnly  // Apply only preconditioner
   };
 
+  /**
+   * @brief Enumeration of available preconditioner types
+   */
   enum PrecondType {
     NoPrecond,
     Jacobi,
@@ -58,29 +70,66 @@ class LinearSolver {
     MUMPS       // MUMPS direct solver
   };
 
+  /**
+   * @brief Construct a LinearSolver with specified solver and preconditioner
+   * types
+   *
+   * @param solver_type The type of the linear solver
+   * @param pc_type The type of the preconditioner
+   */
   explicit LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
 
+  /**
+   * @brief Set the type of the linear solver
+   * @param solver_type The type of the linear solver
+   */
   void setType(Type solver_type);
+  /// @brief Set the type of the preconditioner
   void setPreconditioner(PrecondType pc_type);
+  /// @brief Set the solver tolerances
+  /// @param rtol Relative tolerance
+  /// @param abstol Absolute tolerance
+  /// @param dtol Divergence tolerance
+  /// @param maxits Maximum iterations
   void setTolerances(
       PetscReal rtol, PetscReal abstol, PetscReal dtol, PetscInt maxits);
+  /// @brief Set the relative tolerance
   void setRelativeTolerance(PetscReal rtol);
+  /// @brief Set the absolute tolerance
   void setAbsoluteTolerance(PetscReal abstol);
+  /// @brief Set the maximum iterations
   void setMaxIterations(PetscInt maxits);
+  /// @brief Set the initial guess to nonzero
   void setInitialGuessNonzero(bool nonzero);
+  /// @brief Set the GMRES restart parameter
   void setGMRESRestart(PetscInt restart);
+  /// @brief Set the SOR parameters
   void setSORParameters(
       PetscReal omega, PetscInt iterations = 1, PetscReal rtol = 0.0);
+  /// @brief Set options for the BoomerAMG preconditioner
   void setOptionsBoomerAMG(DataBoomerAMG data);
+  /// @brief Set the system matrix
   void setOperators(const SparseMatrix& A);
+  /// @brief Set the system matrix and preconditioner matrix
   void setOperators(const SparseMatrix& A, const SparseMatrix& P);
+  /// @brief Solve the linear system Ax = b
+  /// @param b The right-hand side vector
+  /// @param x The solution vector
   void solve(const Vector& b, Vector& x);
+  /// @brief Get the number of iterations taken by the solver
   PetscInt getIterationCount();
+  /// @brief Set the norm type for convergence testing
   void setNormType(KSPNormType type);
+  /// @brief Get the residual norm after the solve
   PetscReal getResidualNorm();
+
+  /// @brief Get the convergence reason
   KSPConvergedReason getConvergenceReason();
+  /// @brief Get the preconditioner
   PC getPC();
+  /// @brief Get the KSP object
   const auto& getKSP() const { return m_ksp; }
+  /// @brief Print convergence information
   void printConvergenceInfo();
 
   ~LinearSolver();

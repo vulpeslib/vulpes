@@ -41,16 +41,22 @@
 namespace vulpes {
 namespace la {
 
+/**
+ * @class Vector
+ * @brief A wrapper around PETSc Vec for distributed vectors.
+ */
 class Vector {
   static_assert(std::is_same_v<double, PetscScalar>);
 
  public:
+  /// @brief Construct a Vector from a DofHandler
   template <typename DofHandler>
   explicit Vector(const DofHandler& dof_handler, PetscInt block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
     init(dof_handler, block_size);
   }
 
+  /// @brief Construct a Vector given local and global sizes
   explicit Vector(const std::pair<PetscInt, PetscInt>& sizes) {
     createVector();                             // Create the PETSc vector
     setVectorSizes(sizes.first, sizes.second);  // Set local and global sizes
@@ -59,8 +65,10 @@ class Vector {
 
   Vector& operator=(const Vector& other) = delete;
 
+  /// @brief Copy constructor
   Vector(const Vector& other);
 
+  /// @brief Initialize the vector based on a DofHandler
   template <typename DofHandler>
   void init(const DofHandler& dof_handler, PetscInt block_size) {
     createVector();
@@ -79,76 +87,125 @@ class Vector {
     setupVector();
   }
 
+  /// @brief Copy the contents of another vector
   void copy(const Vector& other);
 
+  /// @brief Compress the vector (do intracommunication)
   void compress();
+  /// @brief Print the vector to standard output
   void print() const;
+  /// @brief Save the vector to a file
   void save(
       const std::string& filename,
       const std::string& vecname = "",
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
+  /**
+   * @brief Insert values into the vector at specified indices
+   * @param values Pointer to the array of values to insert
+   * @param indices Pointer to the array of indices where values should be
+   * inserted
+   * @param n_values Number of values to insert
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValues(
       const PetscScalar* values,
       const PetscInt* indices,
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert blocked values into the vector at specified indices
+   * @param values Pointer to the array of blocked values to insert (of size
+   * block_size * n_values)
+   * @param indices Pointer to the array of indices where blocked values should
+   * be inserted
+   * @param n_values Number of blocked values to insert
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValuesBlocked(
       const PetscScalar* values,
       const PetscInt* indices,
       PetscInt n_values,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert values from an Eigen map into the vector at specified indices
+   * @param loc_vec Eigen map of the local vector values
+   * @param idxs Indices where the values should be inserted
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValues(
       const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert blocked values from an Eigen map into the vector at specified
+   * indices
+   * @param loc_vec Eigen map of the local blocked vector values (should be of
+   * size block_size times the size of idxs)
+   * @param idxs Indices where the blocked values should be inserted
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValuesBlocked(
       const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
+  /// @brief Set a single value in the vector
   void setValue(
       PetscInt idx, PetscScalar value, InsertMode mode = INSERT_VALUES);
+  /// @brief Get a single value from the vector
   PetscScalar getValue(PetscInt idx) const;
 
+  /// @brief Get all local values of the vector
   void getLocalValues(std::vector<PetscScalar>& values) const;
+  /// @brief Get the ownership range of the vector
   std::array<PetscInt, 2> getOwnershipRange() const;
+  /// @brief Get the block size of the vector
   PetscInt getBlockSize() const;
-
+  /// @brief Convert the vector to an Eigen map
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
-
+  /// @brief Get local and global sizes of the vector
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
+  /// @brief Get the underlying PETSc vector (const version)
   const Vec& getPetscVector() const { return m_petsc_vector; }
+  /// @brief Get the underlying PETSc vector (non-const version)
   Vec& getPetscVector() { return m_petsc_vector; }
 
+  /// @brief Zero out the vector
   void zero();
+  /// @brief Set all values in the vector to a constant
   void set(double value);
+  /// @brief Scale the vector by a constant
   void scale(double value);
+  /// @brief Compute the norm of the vector
   PetscScalar norm(NormType norm_type = NORM_2) const;
-  // this += x
+  /// @brief Add a vector in place (this += x)
   void add(const Vector& x) { addScaled(1.0, x); }
-  // this += alpha x
+  /// @brief Add a vector in place (this += alpha x)
   void add(PetscScalar alpha, const Vector& x);
-  // this = x + alpha this
+  /// @brief Add a vector in place (this = x + alpha this)
   void addScaled(PetscScalar alpha, const Vector& x);
-  // this = alpha x + beta this
+  /// @brief Add a vector in place (this = alpha x + beta this)
   void addGeneric(PetscScalar alpha, PetscScalar beta, const Vector& x);
-  // this = alpha x + y
+  /// @brief Add a vector in place (this = alpha x + y)
   void addCouple(PetscScalar alpha, const Vector& x, const Vector& y);
-  // this = alpha x + beta y + gamma this
+  /// @brief Add a vector in place (this = alpha x + beta y + gamma this)
   void addTriplet(
       PetscScalar alpha,
       PetscScalar beta,
       PetscScalar gamma,
       const Vector& x,
       const Vector& y);
-  // Replaces each component of a vector by its p-th power
+  /// @brief Replaces each component of a vector by its p-th power
   void pow(PetscScalar power);
+  /// @brief Get the size of the vector
   PetscInt getSize() const;
+  /// @brief Get the local size of the vector
   PetscInt getLocalSize() const;
+  /// @brief Compute the sum of all elements in the vector
   PetscScalar sum() const;
 
   ~Vector();

@@ -49,6 +49,13 @@ class SparseMatrix {
  public:
   enum Type { Plain, IntelMKL, AcceleratedSIMD, Vectorized, Block };
 
+  /**
+   * @brief Construct a SparseMatrix based on a DofHandler's sparsity pattern
+   *
+   * @param dof_handler The DofHandler providing the sparsity pattern
+   * @param type The type of the matrix (Plain, Block, etc.)
+   * @param block_size The block size for Block type matrices
+   */
   template <typename DofHandler>
   explicit SparseMatrix(
       const DofHandler& dof_handler,
@@ -58,7 +65,14 @@ class SparseMatrix {
     init(dof_handler, type, block_size);
   }
 
+  /// @brief Construct a SparseMatrix by duplicating another SparseMatrix
+  /// @param other The SparseMatrix to duplicate
+  /// @param duplicate_options Copy options (sparsity pattern, values, etc.)
   SparseMatrix(const SparseMatrix& other, MatDuplicateOption duplicate_options);
+  /// @brief Construct a SparseMatrix with given local and global sizes
+  /// @param loc_size The local number of rows
+  /// @param glob_size The global number of rows
+  /// @param type The type of the matrix (Plain, Block, etc.)
   SparseMatrix(PetscInt loc_size, PetscInt glob_size, Type type = Plain);
 
   SparseMatrix& operator=(const SparseMatrix& other) = delete;
@@ -66,6 +80,13 @@ class SparseMatrix {
   SparseMatrix(SparseMatrix&&) = delete;
   SparseMatrix& operator=(SparseMatrix&&) = delete;
 
+  /**
+   * @brief Initialize the SparseMatrix based on a DofHandler's sparsity pattern
+   *
+   * @param dof_handler The DofHandler providing the sparsity pattern
+   * @param type The type of the matrix (Plain, Block, etc.)
+   * @param block_size The block size for Block type matrices
+   */
   template <typename DofHandler>
   void init(
       const DofHandler& dof_handler,
@@ -105,24 +126,47 @@ class SparseMatrix {
     allocateMatrix(type, dnn, onn, block_size);
   }
 
+  /// @brief Finalize the assembly of the matrix by doing intracommunication
   void compress();
+
+  /// @brief Print the matrix to standard output
   void print() const;
+
+  /// @brief Save the matrix to a file
+  /// @param filename The name of the file
+  /// @param matname The name of the matrix inside the file
+  /// @param format The format to use for saving
   void save(
       const std::string& filename,
       const std::string& matname = "",
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
+  /// @brief Get the size of the matrix as an array [rows, cols]
   std::array<PetscInt, 2> getSize() const;
 
+  /// @brief Get the block size of the matrix
   PetscInt getBlockSize() const;
 
+  /// @brief Copy the contents of another SparseMatrix into this one
   void copy(
       const la::SparseMatrix& src,
       MatStructure str = DIFFERENT_NONZERO_PATTERN);
 
+  /// @brief Insert a single value into the matrix
   void insertValue(
       PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a sub matrix into the matrix
+   *
+   * @param loc_mat Pointer to the local matrix values
+   * @param idxs_row Pointer to the row indices
+   * @param idxs_col Pointer to the column indices
+   * @param n_loc Number of local rows/columns
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValues(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
@@ -131,6 +175,15 @@ class SparseMatrix {
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a sub matrix into the matrix
+   *
+   * @param loc_mat Eigen map of the local matrix values
+   * @param idxs_row_col Row and column indices (same for both)
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValues(
       const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
@@ -138,6 +191,16 @@ class SparseMatrix {
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a sub matrix into the matrix
+   *
+   * @param loc_mat Eigen map of the local matrix values
+   * @param idxs_row Row indices
+   * @param idxs_col Column indices
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValues(
       const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
@@ -145,6 +208,18 @@ class SparseMatrix {
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a blocked sub matrix into the matrix
+   *
+   * @param loc_mat Pointer to the local matrix values (it must have size
+   * [block_size * n_loc, block_size * n_loc])
+   * @param idxs_row Pointer to the row indices
+   * @param idxs_col Pointer to the column indices
+   * @param n_loc Number of local rows/columns (in blocks)
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValuesBlocked(
       const PetscScalar* loc_mat,
       const PetscInt* idxs_row,
@@ -153,6 +228,16 @@ class SparseMatrix {
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a blocked sub matrix into the matrix
+   *
+   * @param loc_mat Eigen map of the local matrix values (it must have size
+   * [block_size * n_loc, block_size * n_loc])
+   * @param idxs_row_col Row and column indices (same for both)
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValuesBlocked(
       const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
@@ -160,42 +245,51 @@ class SparseMatrix {
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
 
+  /**
+   * @brief Insert a blocked sub matrix into the matrix
+   *
+   * @param loc_mat Eigen map of the local matrix values (it must have size
+   * [block_size * n_loc, block_size * n_loc])
+   * @param idxs_row Row indices
+   * @param idxs_col Column indices
+   * @param orientation Data layout of the local matrix (ColumnMajor or
+   * RowMajor)
+   * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
+   */
   void insertValuesBlocked(
       const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
-
+  
+  /// Convert the sparse matrix to a dense Eigen matrix
   Eigen::MatrixXd toEigenDense() const;
+  /// Get the underlying PETSc matrix
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
+  /// Get the underlying PETSc matrix (non-const)
   auto& getPetscMatrix() { return m_petsc_matrix; }
+  /// Get the local and global sizes of the matrix
   std::pair<PetscInt, PetscInt> getMatrixSizes() const;
 
+  /// Get the norm of the matrix
   PetscReal norm(NormType normType = NORM_FROBENIUS) const;
   void vmult(const Vector& in, Vector& out) const;
   void vmultT(const Vector& in, Vector& out) const;
   void vmultAdd(const Vector& in_mult, const Vector& in_add, Vector& out) const;
   void vmultTAdd(
       const Vector& in_mult, const Vector& in_add, Vector& out) const;
-  // Matrix multiplication operations that create a new matrix
-  SparseMatrix matMult(
-      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
-  SparseMatrix matMultTranspose(
-      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
-  SparseMatrix transposeMatMult(
-      const SparseMatrix& B, PetscReal fill = PETSC_DETERMINE) const;
 
   // In-place matrix multiplication operations
-  void matMult_(
+  void matMult(
       const SparseMatrix& B,
       SparseMatrix& C,
       PetscReal fill = PETSC_DETERMINE) const;
-  void matMultTranspose_(
+  void matMultTranspose(
       const SparseMatrix& B,
       SparseMatrix& C,
       PetscReal fill = PETSC_DETERMINE) const;
-  void transposeMatMult_(
+  void transposeMatMult(
       const SparseMatrix& B,
       SparseMatrix& C,
       PetscReal fill = PETSC_DETERMINE) const;
