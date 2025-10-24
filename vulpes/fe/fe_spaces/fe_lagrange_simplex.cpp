@@ -285,7 +285,7 @@ Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
   static const Eigen::Vector3d v3(0, 2 / std::sqrt(3), -1 / std::sqrt(6));
   static const Eigen::Vector3d v4(0, 0, 3 / std::sqrt(6));
   static const Eigen::Vector3d v0 = 0.5 * (v2 + v3 + v4 - v1).array();
-  static Eigen::Matrix3d s_inv_transform =
+  static const Eigen::Matrix3d s_inv_transform =
       (Eigen::Matrix3d() << 1.00000000000000000e+00, -5.77350269189625765e-01,
        -4.08248290463863016e-01, 0.00000000000000000e+00,
        1.15470053837925153e+00, -4.08248290463863016e-01,

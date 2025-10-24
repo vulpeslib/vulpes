@@ -919,13 +919,13 @@ MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::agglomerateBase(
   buildCellToVtxAgglomeration(new_to_old_cell, old_to_new_vtx, agg_mesh);
   Profiler::stop("buildCellToVtxAgglomeration");
 
-  Profiler::start("AGG::buildDualGraph");
+  Profiler::start("agglomeration::buildDualGraph");
   agg_mesh.buildDualGraph();
-  Profiler::stop("AGG::buildDualGraph");
+  Profiler::stop("agglomeration::buildDualGraph");
 
-  Profiler::start("AGG::buildVtxToCell");
+  Profiler::start("agglomeration::buildVtxToCell");
   agg_mesh.buildVtxToCell();
-  Profiler::stop("AGG::buildVtxToCell");
+  Profiler::stop("agglomeration::buildVtxToCell");
 
   // transport tag
   if (!m_mesh_tags.tags[CellEnty].empty()) {

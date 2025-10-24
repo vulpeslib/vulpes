@@ -12,17 +12,9 @@ It is heavily inspired by [Google Coding style for C++ code](https://google.gith
 - Use only spaces, and indent 2 spaces at a time.
 
 ## Static analysis
-- Use `cpplint.py` to detect style errors. It is not perfect, and has both false positives and false negatives.
-- Use `clang-tidy` to statically analyze the code:
-```bash
-cmake <options...> -DCMAKE_EXPORT_COMPILE_COMMANDS=ON <path>
-run-clang-tidy -checks='google*,readability*,performance*,mpi*,cppcoreguidelines*,bugprone*,modernize-use-using,modernize-use-emplace,modernize-make-shared,modernize-make-unique' -use-color
-```
-- Use [Cppcheck](https://github.com/danmar/cppcheck) to statically analyze the code:
-```bash
-cmake <options...> -DCMAKE_EXPORT_COMPILE_COMMANDS=ON <path> 
-cppcheck --project=compile_commands.json --check-level=exhaustive --inconclusive --enable=all
-```
+- Use `cpplint.py` to detect style errors. It is not perfect, and has both false positives and false negatives. See `ci/static_analysis/run_cpplint.sh`.
+- Use `clang-tidy` to statically analyze the code. See `ci/static_analysis/run_clang_tidy.sh`.
+- Use [Cppcheck](https://github.com/danmar/cppcheck) to statically analyze the code. See `ci/static_analysis/run_cppcheck.sh`.
 
 
 ## File structure
@@ -235,7 +227,7 @@ using real_t = float;
 ### Variable prefixes
 - Private class attributes should have a prefix `m_`
 - Static class attributes should have a prefix `s_`
-- `constexpr` and `const` integral variables should have a prefix `k_`
+- `constexpr` variables should have a prefix `k_`
 
 ## Control structures
 Always brace controlled statements, even a single-line consequent of `if` or `for`.

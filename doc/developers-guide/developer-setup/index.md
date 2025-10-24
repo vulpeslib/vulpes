@@ -5,7 +5,7 @@
 **NOTE:** if you are on Windows this means opening the terminal with Admin privileges (with right click)
 * Install VS Code [link](https://code.visualstudio.com/)
 * Clone the repository `git clone git@github.com:vulpeslib/vulpes.git --recursive` 
-**NOTE:** if you are on Windows, it is much faster to clone in a folder that is owned by the WSL. That is, opening the terminal on WSL and cloning in a directory that is **NOT** under `/mnt`
+**NOTE:** if you are on Windows, **it is much faster to clone in a folder that is owned by the WSL**. That is, opening the terminal on WSL and cloning in a directory that is **NOT** under `/mnt`
 * Open the repository in VSCode
 * Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
 * Should be promped to enter the `.devcontaier` when opening the `vulpes` folder. We you agree the first time VSCode will start building the Docker container automatically. It will take a few minutes.
@@ -21,4 +21,21 @@ In settings (File > Preferences > Settings) search "Clang_format_style" and set 
 
 ## Use the Docker from VSCode
 - To create a new terminal from VS Code use `Ctrl+Shift+P` and select `Terminal: Create New Terminal`
-- To enter the docker from a generic terminal, find the name of the container using `docker ps -a`, then use `docker exec -it <docker container name> /bin/bash` to open the container in interactive mode
+- To enter the docker from a generic terminal, find the name of the container using `docker ps -a` (the image name should be something similar to `vsc-vulpes-<hash>`), then use `docker exec -it <docker container name> /bin/bash` to open the container in interactive mode
+
+## Simple firsts steps
+
+If you want to jump directly into the code your first step can be something like
+
+```bash
+mkdir build
+cmake .. -DCMAKE_BUILD_TYPE=Release
+make -j<n_jobs>
+```
+
+To test the code
+```bash
+ctest -j<n_jobs>
+```
+
+To check the failure of a test, you can run the single executable in the `tests` folder.
