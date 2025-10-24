@@ -262,7 +262,7 @@ class SparseMatrix {
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
       InsertMode mode = ADD_VALUES);
-  
+
   /// Convert the sparse matrix to a dense Eigen matrix
   Eigen::MatrixXd toEigenDense() const;
   /// Get the underlying PETSc matrix

@@ -114,7 +114,8 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
  * @note The penalty is computed as gamma * order^2 * Cinv * (h_f / |K|),
  * where Cinv = |K| / Kb, h_f is the face diameter, |K| is the cell measure and
  * Kb is the K flat introduced in Cangiani, Dong, H. Georgoulis, Houston (2017).
- * The final penalty is the harmonic mean between the two cells sharing the face.
+ * The final penalty is the harmonic mean between the two cells sharing the
+ * face.
  */
 template <std::size_t Dim>
 auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {

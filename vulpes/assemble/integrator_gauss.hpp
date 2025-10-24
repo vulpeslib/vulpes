@@ -69,7 +69,7 @@ class WeakFormIntegratorGauss : public WeakFormIntegratorBase<
       : WeakFormIntegratorBaseType(mesh, fe_expression, fe_expression_face) {
     // cache quadrature rule depending on element type
     constexpr auto elem_type = FeType::elemType();
-    
+
     m_qrule_d = qrule::castRule<double>(m_qrule_mpf);
     const auto& fe_space = std::get<0>(this->m_fe_expression)->feSpace();
     m_fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), m_qrule_d);

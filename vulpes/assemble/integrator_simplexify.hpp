@@ -54,8 +54,8 @@ namespace assemble {
  * triangles in 3D).
  *
  * The integrator therefore:
- * 1. computes the affine map \(A_\ell,b_\ell\) for each simplex,
- * 2. rescales quadrature weights by \(|\det(A_\ell)|\),
+ * 1. computes the affine map \f$A_\ell,b_\ell\f$ for each simplex,
+ * 2. rescales quadrature weights by \f$|\det(A_\ell)|\f$,
  * 3. evaluates FE basis and expressions at mapped quadrature points,
  * 4. accumulates contributions into bilinear forms (matrices) and linear
  *    functionals (rhs) using provided block structure (s_n_blocks).

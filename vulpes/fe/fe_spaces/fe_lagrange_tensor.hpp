@@ -88,9 +88,7 @@ class FeSpaceLagrangeQ : public FeSpaceBase<
 
   const auto& getNodes() const { return m_nodes; }
   const auto& getBasis() const { return m_polys; }
-  inline static constexpr FeType elemType() {
-    return FeType::Tensor;
-  };
+  inline static constexpr FeType elemType() { return FeType::Tensor; };
 
  protected:
   std::vector<Polynomial> m_polys;
@@ -116,7 +114,7 @@ using FeSpaceLagrangeDQ = FeSpaceLagrangeQ<
     internal::LagrangianNodesPolicy<1>>;
 
 /**
- * @brief Continuous spectral finite element space 
+ * @brief Continuous spectral finite element space
  */
 template <std::size_t Dim>
 using FeSpaceSpectralCQ = FeSpaceLagrangeQ<
@@ -124,8 +122,8 @@ using FeSpaceSpectralCQ = FeSpaceLagrangeQ<
     DofPolicyFeSpaceCQ<Dim>,
     internal::WarpAndBlendNodesPolicy<1>>;
 
-/** 
- * @brief Discontinous spectral finite element space 
+/**
+ * @brief Discontinous spectral finite element space
  */
 template <std::size_t Dim>
 using FeSpaceSpectralDQ = FeSpaceLagrangeQ<

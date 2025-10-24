@@ -52,16 +52,17 @@ namespace assemble {
  * coordinate, J is the diagonal of the Jacobian and T the translation.
  * Then, P must be integrated in the X variable and evaluated in the J and T
  * variables. We write P as
- *  P = X^\Alpha * J^\Beta * T^\Gamma * (\sum c_k * J^\Delta_Jk * T^\Delta_Tk)
- * where \Alpha, \Beta, \Gamma, \Delta_Jk, \Delta_Tk are multi-indices
+ *  \f$ P = X^\Alpha * J^\Beta * T^\Gamma * (\sum c_k * J^\Delta_Jk *
+ * T^\Delta_Tk) \f$ where \f$\Alpha, \Beta, \Gamma, \Delta_Jk, \Delta_Tk\f$ are
+ * multi-indices
  */
 template <std::size_t Dim>
 struct GatheredMonomial {
   /** @brief A unique ID representing the part of the monomial to be integrated
-   * (e.g., $x^\alpha y^\beta$). */
+   * (e.g., \f$x^\alpha y^\beta\f$). */
   uint16_t integr_id;
   /** @brief A unique ID for the common evaluation part of the monomial (e.g.,
-   * the term $J^2 T^1$ in $J^2 T^1 (c_1 J + c_2 T)$). */
+   * the term \f$J^2 T^1\f$ in \f$J^2 T^1 (c_1 J + c_2 T)\f$). */
   std::array<uint8_t, Dim * 2> evalut_id;
   /** @brief A collection of remaining terms. Each pair contains a coefficient
    * and the exponents of the non-common evaluation part. */
@@ -78,7 +79,7 @@ struct CompressedMonomial {
   /** @brief The coefficient of the monomial. */
   double coef;
   /** @brief A unique ID representing the monomial's exponents, obtained via
-   * linearization (e.g., mapping $(\alpha, \beta)$ to a single integer). */
+   * linearization (e.g., mapping \f$(\alpha, \beta)\f$ to a single integer). */
   std::size_t integr_id;
 
   /**
@@ -101,8 +102,8 @@ struct CompressedMonomial {
  * the meaning of the terms, see `GatheredMonomial`
  */
 struct CompressedGatheredMonomial {
-  /** @brief ID for the integrable part of the monomial (lookup for $\int
-   * \mathbf{x}^\alpha$). */
+  /** @brief ID for the integrable part of the monomial (lookup for \f$\int
+   * \mathbf{x}^\alpha\f$). */
   uint16_t integr_id;
   /** @brief ID for the common evaluation part (lookup for mapping-related
    * coefficients). */
@@ -146,46 +147,46 @@ struct CompressedGatheredMonomial {
  *
  * 1.  **Polynomial Representation**: The first step, handled by the
  * `FeExpression` objects, is to express each term of the weak form (e.g.,
- * $c(\mathbf{x}) \nabla \phi_i \cdot \nabla \phi_j$) as a polynomial in the
- * coordinates of the reference element $\hat{\mathbf{x}}$. A polynomial
- * $P(\hat{\mathbf{x}})$ is a sum of monomials:
- * $$
+ * \f$c(\mathbf{x}) \nabla \phi_i \cdot \nabla \phi_j\f$) as a polynomial in the
+ * coordinates of the reference element \f$\hat{\mathbf{x}}\f$. A polynomial
+ * \f$P(\hat{\mathbf{x}})\f$ is a sum of monomials:
+ * \f[
  * P(\hat{\mathbf{x}}) = \sum_{k} c_k \hat{\mathbf{x}}^{\alpha_k}
- * $$
- * where $\hat{\mathbf{x}}^{\alpha_k}$ is a monomial (e.g., in 2D,
- * $\hat{x}^{\alpha_{k,1}} \hat{y}^{\alpha_{k,2}}$).
+ * \f]
+ * where \f$\hat{\mathbf{x}}^{\alpha_k}\f$ is a monomial (e.g., in 2D,
+ * \f$\hat{x}^{\alpha_{k,1}} \hat{y}^{\alpha_{k,2}}\f$).
  *
  * 2.  **Analytical Integration**: The integral of this polynomial over a
- * physical cell $K$ is transformed to an integral over the reference cell
- * $\hat{K}$ (**NOTE**, this is done because the basis function is defined on
- * the reference element and we want to avoid to integrate the composition of
+ * physical cell \f$K\f$ is transformed to an integral over the reference cell
+ * \f$\hat{K}\f$ (**NOTE**, this is done because the basis function is defined
+ * on the reference element and we want to avoid to integrate the composition of
  * the physical mapping with the basis function):
- * $$
+ * \f[
  * \int_K P(\mathbf{x}) \,d\mathbf{x} = \int_{\hat{K}}
  * P(\mathbf{F}(\hat{\mathbf{x}})) G(F) |\det(J)| \,d\hat{\mathbf{x}}
- * $$
- * Here, $G(F)$ represents the pullback. Indeed, the polynomial can be either a
- * vector field or a covector field (e.g. gradient) that needs further
+ * \f]
+ * Here, \f$G(F)\f$ represents the pullback. Indeed, the polynomial can be
+ * either a vector field or a covector field (e.g. gradient) that needs further
  * transformation. This terms (like the derminant of the the Jacobian), changes
  * on a cell by cell basis and depending of the part of the weak form considered
  * (e.g. in a reaction-diffusion equation we have both a vector and a covector).
  * For this reason, the `FeExpression` of a weak form does not return one
  * polynomial, but a list of polynomials that summed represent the weak form. To
- * each polynomial of the list is associated a coefficient $G(F)$ that needs to
- * be multiplied in order to have the correct tranformation when applying the
+ * each polynomial of the list is associated a coefficient \f$G(F)\f$ that needs
+ * to be multiplied in order to have the correct tranformation when applying the
  * physical mapping of the cell. E.g., the inner(grad(u), grad(v)) weak form is
  * made by two polynomials, one that represents de_x(u)de_x(v) and one
  * de_y(u)de_y(v), which require as coefficient the inverse of the jacobian in
  * the x and y components, respectively. The integral is further simplified to
  * become a weighted sum of precomputed monomial integrals. The values
- * $\int_{\hat{K}} \hat{\mathbf{x}}^{\alpha_k} \,d\hat{\mathbf{x}}$ are computed
- * beforehand for all necessary monomial powers $\alpha_k$ via the quadrature
- * free algorithm.
+ * \f$\int_{\hat{K}} \hat{\mathbf{x}}^{\alpha_k} \,d\hat{\mathbf{x}}\f$ are
+ * computed beforehand for all necessary monomial powers \f$\alpha_k\f$ via the
+ * quadrature free algorithm.
  *
  * 3.  **Optimization via Compression**: To manage the potentially vast number
  * of polynomials and monomials, the class employs several compression
  * techniques:
- * -   **Monomial Compression**: Each monomial exponent array $\alpha_k$ is
+ * -   **Monomial Compression**: Each monomial exponent array \f$\alpha_k\f$ is
  * mapped to a unique integer ID (`integr_id`). This allows for fast lookups in
  * the precomputed integral table.
  * -   **Polynomial Deduplication**: Many entries in the local matrix result in
@@ -196,22 +197,23 @@ struct CompressedGatheredMonomial {
  * 4.  **Handling Face Integrals and Neighbors (Lifting & Gathering)**:
  * Face integrals involving terms from a neighboring cell (e.g., in
  * Discontinuous Galerkin methods) are more complex. The coordinates on the
- * neighbor's reference cell, $\hat{\mathbf{x}}'$, are related to the current
- * cell's coordinates, $\hat{\mathbf{x}}$, by an affine map: $\hat{\mathbf{x}}'
- * = \mathbf{A} \hat{\mathbf{x}} + \mathbf{b}$.
+ * neighbor's reference cell, \f$\hat{\mathbf{x}}'\f$, are related to the
+ * current cell's coordinates, \f$\hat{\mathbf{x}}\f$, by an affine map:
+ * \f$\hat{\mathbf{x}}' = \mathbf{A} \hat{\mathbf{x}} + \mathbf{b}\f$.
  *
- * -   **Lifting**: A monomial on the neighbor, like $(\hat{x}')^\beta$, becomes
- * a polynomial in $\hat{\mathbf{x}}$, $\mathbf{A}$, and $\mathbf{b}$. This
- * effectively "lifts" the polynomial into a higher-dimensional space with
- * variables $(\hat{\mathbf{x}}, \mathbf{A}, \mathbf{b})$. For instance, a 1D
- * monomial $(\hat{x}')^2$ becomes $(A\hat{x} + b)^2 = A^2\hat{x}^2 + 2Ab\hat{x}
- * + b^2$.
+ * -   **Lifting**: A monomial on the neighbor, like \f$(\hat{x}')^\beta\f$,
+ * becomes a polynomial in \f$\hat{\mathbf{x}}\f$, \f$\mathbf{A}\f$, and
+ * \f$\mathbf{b}\f$. This effectively "lifts" the polynomial into a
+ * higher-dimensional space with variables \f$(\hat{\mathbf{x}}, \mathbf{A},
+ * \mathbf{b})\f$. For instance, a 1D monomial \f$(\hat{x}')^2\f$ becomes
+ * \f$(A\hat{x} + b)^2 = A^2\hat{x}^2 + 2Ab\hat{x}
+ * + b^2\f$.
  *
  * -   **Gathering**: To evaluate the integral efficiently, terms are factorized
- * and "gathered". The integral is only with respect to $\hat{\mathbf{x}}$. The
- * parts dependent on the map $(\mathbf{A}, \mathbf{b})$ are evaluated
+ * and "gathered". The integral is only with respect to \f$\hat{\mathbf{x}}\f$.
+ * The parts dependent on the map \f$(\mathbf{A}, \mathbf{b})\f$ are evaluated
  * separately. In particular, each polynomial is written as
- * $$P(x, a, b) = M_p(x) M_q(a, b) P_r(a, b)$$
+ * \f$ P(x, a, b) = M_p(x) M_q(a, b) P_r(a, b) \f$
  * where M_p and M_q are monomials and P_r is a polynomial. All the possible
  * M_p, M_q and P_r are precomputed once (during the construction of the
  * integrator) and evaluated for each cell. M_p is evaluated via the quadrature
@@ -449,9 +451,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   /**
    * @brief Updates the face normal vector in `m_fe_values` and computes the
    * Nanson's formula factor.
-   * @return The Nanson factor ($|\det(J)| \|J^{-T}
-   * \mathbf{n}_{\hat{F}}\|^{-1}$), which scales the reference face integral to
-   * the physical face integral.
+   * @return The Nanson factor (\f$|\det(J)| \|J^{-T}
+   * \mathbf{n}_{\hat{F}}\|^{-1}\f$), which scales the reference face integral
+   * to the physical face integral.
    */
   double updateFaceNormalAndGetNanson();
 
@@ -460,9 +462,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    * monomials for the current face.
    *
    * This function takes the current cell-to-neighbor mapping and evaluates all
-   * unique monomial terms (e.g., $J^{\beta} T^{\gamma}$) that were identified
-   * during the gathering process. The results are stored in `m_eval_table_ext`
-   * and `m_gather_coef` for fast lookup during integration.
+   * unique monomial terms (e.g., \f$J^{\beta} T^{\gamma}\f$) that were
+   * identified during the gathering process. The results are stored in
+   * `m_eval_table_ext` and `m_gather_coef` for fast lookup during integration.
    */
   void precomputeMonomialCoefsForFace();
 
@@ -519,8 +521,9 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   /**
    * @brief Stores the unique "gathered" parts of monomials.
    * Each row corresponds to a `gather_id` and contains a list of `(coefficient,
-   * eval_id)` pairs, representing a sum like $\sum_i c_i M_i$, where $M_i$ is
-   * an evaluation monomial and eval_id points to a row of m_eva_idx_table.
+   * eval_id)` pairs, representing a sum like \f$\sum_i c_i M_i\f$, where
+   * \f$M_i\f$ is an evaluation monomial and eval_id points to a row of
+   * m_eva_idx_table.
    */
   datastructure::CrsMap<std::pair<double, uint16_t>, index_t> m_gathered_monos;
 
@@ -548,11 +551,10 @@ WeakFormIntegratorQFree<
     FeExpressionTuple,
     FeExpressionFaceTuple>::FlatPolyType
 WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
-    compress(
-        const datastructure::CrsMapUncompressed<WeakFormIntegratorQFree<
-            MeshType,
-            FeExpressionTuple,
-            FeExpressionFaceTuple>::MonoType>& uncompressed_table) {
+    compress(const datastructure::CrsMapUncompressed<WeakFormIntegratorQFree<
+                 MeshType,
+                 FeExpressionTuple,
+                 FeExpressionFaceTuple>::MonoType>& uncompressed_table) {
   // compress the table
   const auto compr_table_uncompr_monos =
       uncompressed_table.template compress<index_t>();
@@ -800,11 +802,10 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
         }
         if (mono_id == std::size_t(-1)) {
           // if the common term is not present, we add a new term
-          gathered_poly.push_back(
-              GatheredMonomial<dim>{
-                  .integr_id = int_id,
-                  .evalut_id = {0},
-                  .gather = {{mono.coef(), eva_ids}}});
+          gathered_poly.push_back(GatheredMonomial<dim>{
+              .integr_id = int_id,
+              .evalut_id = {0},
+              .gather = {{mono.coef(), eva_ids}}});
         } else {
           // the term is already presend, we append the non-common part
           gathered_poly[mono_id].gather.push_back({mono.coef(), eva_ids});

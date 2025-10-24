@@ -152,14 +152,16 @@ class CellManager {
   /// @brief Access the underlying memory buffer for cells (some might be empty)
   const auto& getCells() const { return m_cells; }
 
-  /// @brief Find the cell id of the neighbour of a cell given the face id in
-  /// local cell enumeration
-  /// @param cell_id Cell id of the considered cell, in mesh (local MPI)
-  /// enumeration
-  /// @param face_id Face id in local cell enumeration (of the cell pointed by
-  /// cell_id)
-  /// @return NeighInfo structure containing the cell id of the neigh in local
-  /// cell enumeration
+  /**
+   * @brief Find the cell id of the neighbour of a cell given the face id in
+   * local cell enumeration
+   * @param cell_id Cell id of the considered cell, in mesh (local MPI)
+   * enumeration
+   * @param loc_face_id Face id in local cell enumeration (of the cell pointed
+   * by cell_id)
+   * @return NeighInfo structure containing the cell id of the neigh in local
+   * cell enumeration
+   */
   NeighInfo findCellNeigh(index_t cell_id, index_t loc_face_id) {
     auto& neigh_info = m_cell_to_facet_neigh[cell_id][loc_face_id];
     if (neigh_info.built) {
