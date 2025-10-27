@@ -1,0 +1,185 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+// UNDER CONSTRUCTION FOR PERIODIC MESHES!!!!
+
+#include <fstream>
+#include <map>
+#include <string>
+
+#include <vulpes/geometry/kmeans.hpp>
+#include <vulpes/geometry/mesh.hpp>
+#include <vulpes/geometry/mesh_exporter.hpp>
+#include <vulpes/geometry/mesh_metrics.hpp>
+#include <vulpes/utils/vmath.hpp>
+
+int main(int argc, char* argv[]) {
+  //-----------------
+  // Options
+  //-------------
+  using namespace vulpes::geometry;
+  std::map<std::string, Mesh2D<double, int32_t>> meshes;
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
+
+  const int32_t n_lvls = 5;
+  const int32_t n_direct_k_way = vulpes::vmath::pow(2, n_lvls);
+
+  //-------------------------------
+  // Mesh loading
+  //----------------------------
+  const std::string mesh_name =
+      "/workspaces/vulpes/examples/data/periodic_mesh_voronoi.vtu";
+  Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
+
+  //-------------------------------
+  // Print mesh information
+  //----------------------------
+  std::cout << "========================================\n";
+  std::cout << "Mesh Information from: " << mesh_name << "\n";
+  std::cout << "========================================\n\n";
+
+  // Get mesh data
+  const auto& vertices = mesh.getVertexes();
+  const auto& cell_to_vtx = mesh.getCellToVtxMap();
+  const auto& facet_to_vtx = mesh.getFacetToVtxMap();
+  const auto& facet_to_cell = mesh.getFacetToCellMap();
+
+  // Basic counts
+  std::cout << "--- Basic Mesh Statistics ---\n";
+  std::cout << "Number of vertices: " << vertices.size() << "\n";
+  std::cout << "Number of cells (elements): " << cell_to_vtx.size() << "\n";
+  std::cout << "Number of facets (edges): " << facet_to_vtx.size() << "\n";
+  
+  // Count boundary facets
+  int32_t n_boundary_facets = 0;
+  for (int32_t i = 0; i < facet_to_cell.size(); ++i) {
+    const auto& cells = facet_to_cell[i];
+    if (cells.size() == 1) {
+      ++n_boundary_facets;
+    }
+  }
+  std::cout << "Number of boundary facets: " << n_boundary_facets << "\n\n";
+
+  // Vertex coordinates
+  std::cout << "--- Vertex Coordinates ---\n";
+  for (size_t i = 0; i < vertices.size(); ++i) {
+    std::cout << "Vertex " << i << ": (" 
+              << vertices[i][0] << ", " 
+              << vertices[i][1] << ")\n";
+  }
+  std::cout << "\n";
+
+  // Cell connectivity
+  std::cout << "--- Cell Connectivity (Cell -> Vertices) ---\n";
+  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+    const auto& vtx_ids = cell_to_vtx[i];
+    std::cout << "Cell " << i << ": vertices = [";
+    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+      std::cout << vtx_ids[j];
+      if (j < vtx_ids.size() - 1) std::cout << ", ";
+    }
+    std::cout << "]\n";
+  }
+  std::cout << "\n";
+
+  // Facet information
+  std::cout << "--- Facet Information (Facet -> Vertices, Cells) ---\n";
+  for (int32_t i = 0; i < facet_to_vtx.size(); ++i) {
+    const auto& vtx_ids = facet_to_vtx[i];
+    const auto& cell_ids = facet_to_cell[i];
+    
+    std::cout << "Facet " << i << ": vertices = [" 
+              << vtx_ids[0] << ", " << vtx_ids[1] << "]";
+    
+    std::cout << ", cells = [";
+    for (size_t j = 0; j < cell_ids.size(); ++j) {
+      std::cout << cell_ids[j];
+      if (j < cell_ids.size() - 1) std::cout << ", ";
+    }
+    std::cout << "]";
+    
+    if (cell_ids.size() == 1) {
+      std::cout << " (boundary)";
+    }
+    std::cout << "\n";
+  }
+  std::cout << "\n";
+
+  // Cell centroids and metrics
+  std::cout << "--- Cell Centroids and Metrics ---\n";
+  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+    const auto& vtx_ids = cell_to_vtx[i];
+    
+    // Calculate centroid
+    Point<double, 2> centroid(0.0, 0.0);
+    for (const auto& vtx_idx : vtx_ids) {
+      centroid += vertices[vtx_idx];
+    }
+    centroid /= static_cast<double>(vtx_ids.size());
+    
+    // Calculate area (for polygon using shoelace formula)
+    double area = 0.0;
+    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+      const auto& v1 = vertices[vtx_ids[j]];
+      const auto& v2 = vertices[vtx_ids[(j + 1) % vtx_ids.size()]];
+      area += v1[0] * v2[1] - v2[0] * v1[1];
+    }
+    area = std::abs(area) / 2.0;
+    
+    std::cout << "Cell " << i 
+              << ": centroid = (" << centroid[0] << ", " << centroid[1] << ")"
+              << ", area = " << area 
+              << ", n_vertices = " << vtx_ids.size() << "\n";
+  }
+  std::cout << "\n";
+
+  // Mesh quality metrics
+  std::cout << "--- Mesh Quality Metrics ---\n";
+  double min_area = std::numeric_limits<double>::max();
+  double max_area = 0.0;
+  double total_area = 0.0;
+  
+  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+    const auto& vtx_ids = cell_to_vtx[i];
+    double area = 0.0;
+    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+      const auto& v1 = vertices[vtx_ids[j]];
+      const auto& v2 = vertices[vtx_ids[(j + 1) % vtx_ids.size()]];
+      area += v1[0] * v2[1] - v2[0] * v1[1];
+    }
+    area = std::abs(area) / 2.0;
+    
+    min_area = std::min(min_area, area);
+    max_area = std::max(max_area, area);
+    total_area += area;
+  }
+  
+  std::cout << "Minimum cell area: " << min_area << "\n";
+  std::cout << "Maximum cell area: " << max_area << "\n";
+  std::cout << "Average cell area: " << total_area / cell_to_vtx.size() << "\n";
+  std::cout << "Total mesh area: " << total_area << "\n";
+  std::cout << "Area ratio (max/min): " << max_area / min_area << "\n\n";
+
+  std::cout << "========================================\n";
+
+  return 0;
+}
