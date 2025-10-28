@@ -1513,7 +1513,7 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, Index
   
   std::cout << "--- Vertex Coordinates ---\n";
   for (size_t i =  n_vertices; i < vertices_with_ghosts.size(); ++i) {
-    IndexType original_index = -vertex_indices_ghosts2original[i]-1;
+    IndexType original_index = -vertex_indices_ghosts2original[i];
     std::cout << "Ghost " << i << ": (" 
               << vertices_with_ghosts[i][0] << ", " 
               << vertices_with_ghosts[i][1] << ")"
