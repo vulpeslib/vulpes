@@ -32,16 +32,14 @@
 #include <vulpes/geometry/mesh_metrics.hpp>
 #include <vulpes/utils/vmath.hpp>
 
-int main(int argc, char* argv[]) {
+//int main(int argc, char* argv[]) {
+int main() {
   //-----------------
   // Options
   //-------------
   using namespace vulpes::geometry;
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
-  vulpes::mpi::MpiHandle::init(&argc, &argv);
-
-  const int32_t n_lvls = 5;
-  const int32_t n_direct_k_way = vulpes::vmath::pow(2, n_lvls);
+  //vulpes::mpi::MpiHandle::init(&argc, &argv);
 
   //-------------------------------
   // Mesh loading
@@ -90,7 +88,6 @@ int main(int argc, char* argv[]) {
   //-------------------------------
   // Print mesh information
   //----------------------------
-  const auto& mesh_tags = mesh.getMeshTags();
   std::cout << "========================================\n";
   std::cout << "Mesh Information from: " << mesh_name << "\n";
   std::cout << "========================================\n\n";
@@ -108,8 +105,8 @@ int main(int argc, char* argv[]) {
   std::cout << "Number of facets (edges): " << facet_to_vtx.size() << "\n";
   
   // Count boundary facets
-  int32_t n_boundary_facets = 0;
-  for (int32_t i = 0; i < facet_to_cell.size(); ++i) {
+  size_t n_boundary_facets = 0;
+  for (size_t i = 0; i < facet_to_cell.size(); ++i) {
     const auto& cells = facet_to_cell[i];
     if (cells.size() == 1) {
       ++n_boundary_facets;
@@ -128,12 +125,12 @@ int main(int argc, char* argv[]) {
 
   // Cell connectivity
   std::cout << "--- Cell Connectivity (Cell -> Vertices) ---\n";
-  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+  for (int32_t i = 0; i < static_cast<int32_t>(cell_to_vtx.size()); ++i) {
     const auto& vtx_ids = cell_to_vtx[i];
     std::cout << "Cell " << i << ": vertices = [";
-    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+    for (int32_t j = 0; j < static_cast<int32_t>(vtx_ids.size()); ++j) {
       std::cout << vtx_ids[j];
-      if (j < vtx_ids.size() - 1) std::cout << ", ";
+      if (j < static_cast<int32_t>(vtx_ids.size()) - 1) std::cout << ", ";
     }
     std::cout << "]\n";
   }
@@ -141,7 +138,7 @@ int main(int argc, char* argv[]) {
 
   // Facet information
   std::cout << "--- Facet Information (Facet -> Vertices, Cells) ---\n";
-  for (int32_t i = 0; i < facet_to_vtx.size(); ++i) {
+  for (int32_t i = 0; i < static_cast<int32_t>(facet_to_vtx.size()); ++i) {
     const auto& vtx_ids = facet_to_vtx[i];
     const auto& cell_ids = facet_to_cell[i];
     
@@ -164,7 +161,7 @@ int main(int argc, char* argv[]) {
 
   // Cell centroids and metrics
   std::cout << "--- Cell Centroids and Metrics ---\n";
-  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+  for (int32_t i = 0; i < static_cast<int32_t>(cell_to_vtx.size()); ++i) {
     const auto& vtx_ids = cell_to_vtx[i];
     
     // Calculate centroid
@@ -176,7 +173,7 @@ int main(int argc, char* argv[]) {
     
     // Calculate area (for polygon using shoelace formula)
     double area = 0.0;
-    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+    for (int32_t j = 0; j < static_cast<int32_t>(vtx_ids.size()); ++j) {
       const auto& v1 = vertices[vtx_ids[j]];
       const auto& v2 = vertices[vtx_ids[(j + 1) % vtx_ids.size()]];
       area += v1[0] * v2[1] - v2[0] * v1[1];
@@ -196,10 +193,10 @@ int main(int argc, char* argv[]) {
   double max_area = 0.0;
   double total_area = 0.0;
   
-  for (int32_t i = 0; i < cell_to_vtx.size(); ++i) {
+  for (int32_t i = 0; i < static_cast<int32_t>(cell_to_vtx.size()); ++i) {
     const auto& vtx_ids = cell_to_vtx[i];
     double area = 0.0;
-    for (size_t j = 0; j < vtx_ids.size(); ++j) {
+    for (int32_t j = 0; j < static_cast<int32_t>(vtx_ids.size()); ++j) {
       const auto& v1 = vertices[vtx_ids[j]];
       const auto& v2 = vertices[vtx_ids[(j + 1) % vtx_ids.size()]];
       area += v1[0] * v2[1] - v2[0] * v1[1];
@@ -219,5 +216,6 @@ int main(int argc, char* argv[]) {
 
   std::cout << "========================================\n";
 
+  //vulpes::mpi::MpiHandle::finalize();
   return 0;
 }
