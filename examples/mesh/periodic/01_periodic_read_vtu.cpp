@@ -85,6 +85,28 @@ int main() {
   
   std::cout << "========================================\n\n";
 
+  //---------------------------
+  // Print tags read from the mesh
+  //-------------------------------
+  const auto& mesh_tags = mesh.getMeshTags();
+  std::cout << "========================================\n";
+  std::cout << "Mesh Tags:\n";
+  for (size_t entity_dim = 0; entity_dim < mesh_tags.tags.size(); ++entity_dim) {
+    const auto& tags_for_dim = mesh_tags.tags[entity_dim];
+    if (!tags_for_dim.empty()) {
+      std::cout << "Entity Dimension " << entity_dim << ":\n";
+      for (const auto& [tag_name, tag_values] : tags_for_dim) {
+        std::cout << "  \"" << tag_name << "\": [";
+        for (size_t i = 0; i < tag_values.size(); ++i) {
+          std::cout << tag_values[i];
+          if (i < tag_values.size() - 1) std::cout << ", ";
+        }
+        std::cout << "]\n";
+      }
+    }
+  }
+  std::cout << "========================================\n";
+
   //-------------------------------
   // Print mesh information
   //----------------------------
@@ -104,6 +126,11 @@ int main() {
   std::cout << "Number of cells (elements): " << cell_to_vtx.size() << "\n";
   std::cout << "Number of facets (edges): " << facet_to_vtx.size() << "\n";
   
+  // Check if it is periodic
+  std::cout << "Is the mesh periodic? ";
+  bool is_periodic = mesh2d::isPeriodic(mesh);
+  std::cout << (is_periodic ? "Yes" : "No") << "\n";
+
   // Count boundary facets
   size_t n_boundary_facets = 0;
   for (size_t i = 0; i < facet_to_cell.size(); ++i) {
@@ -215,6 +242,8 @@ int main() {
   std::cout << "Area ratio (max/min): " << max_area / min_area << "\n\n";
 
   std::cout << "========================================\n";
+
+  mesh = mesh2d::closePeriodicTopology(mesh);
 
   //vulpes::mpi::MpiHandle::finalize();
   return 0;

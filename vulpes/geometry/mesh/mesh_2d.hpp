@@ -486,6 +486,26 @@ extern template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
     const Point<uint64_t, 2>&,
     bool);
 
+// Bi-Periodic Grid Utilities
+// ----------
+/**
+ * Check if the mesh is periodic in X and Y directions and print the result.
+ */
+template <typename FloatType, typename IndexType>
+bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template bool isPeriodic<double, int32_t>(
+  const Mesh2D<double, int32_t>&);
+
+/**
+ * Remove ghost points and close the periodic topology of the mesh.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
+  const Mesh2D<double, int32_t>&);
+
 }  // namespace mesh2d
 
 }  // namespace geometry

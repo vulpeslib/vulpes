@@ -1190,8 +1190,25 @@ Mesh2D<FloatType, IndexType> read(
       const IndexType n_elems =
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
-        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        const IndexType first_elem = static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
         mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
+      }
+    }
+
+    // Get point data and put in tags
+    const auto points_data = unstructured_grid->GetPointData();
+
+    const IndexType n_points_arrays =
+        static_cast<IndexType>(points_data->GetNumberOfArrays());
+    for (IndexType i = 0; i < n_points_arrays; i++) {
+      const std::string tag_name = points_data->GetArrayName(i);  
+      assert(points_data->GetArray(i)->GetNumberOfComponents() == 1);
+      const auto cur_array_ptr = points_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const IndexType first_elem = static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
+        mesh_tag.tags[MeshType::VtxEnty][tag_name].push_back(first_elem);
       }
     }
 
@@ -1410,6 +1427,108 @@ template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
     bool);
+
+// Bi-periodic Grid Utilities
+// ----------
+
+// check if the mesh is periodic in both directions
+// metadata contains keys "XPeriod" and "YPeriod".
+template <typename FloatType, typename IndexType>
+bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh) {
+  const auto& md = mesh.getMetadata();
+  const bool x = (md.doubles.find("XPeriod") != md.doubles.end()) ||
+                 (md.ints.find("XPeriod") != md.ints.end());
+  const bool y = (md.doubles.find("YPeriod") != md.doubles.end()) ||
+                 (md.ints.find("YPeriod") != md.ints.end());
+  return x && y;
+}
+
+// Explicit instantiation for isPeriodic (match collapseEdges pattern)
+template bool isPeriodic<double, int32_t>(
+  const Mesh2D<double, int32_t>&);
+
+// Adjust mesh topology for periodicity in both directions
+// Remove ghost vertices and update cell connectivity accordingly
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, IndexType>& mesh) {
+
+  // Check if the mesh is periodic
+  if (!isPeriodic(mesh)) {
+    // Add warning that the mesh is not periodic
+    std::cerr << "Warning: Mesh is not periodic in both directions. No changes made to topology." << std::endl; 
+    return mesh; // No changes needed for non-periodic meshes
+  }
+
+  const auto& md = mesh.getMetadata();
+
+  // Local copies of relevant metadata 
+  auto get_int = [&](const std::string& key, IndexType def) -> IndexType {
+    if (auto it = md.ints.find(key); it != md.ints.end() && !it->second.empty()) {
+      return it->second.front();
+    }
+    if (auto jt = md.doubles.find(key); jt != md.doubles.end() && !jt->second.empty()) {
+      return static_cast<IndexType>(jt->second.front());
+    }
+    return def;
+  };
+  auto get_float = [&](const std::string& key, FloatType def) -> FloatType {
+    if (auto it = md.doubles.find(key); it != md.doubles.end() && !it->second.empty()) {
+      return it->second.front();
+    }
+    if (auto jt = md.ints.find(key); jt != md.ints.end() && !jt->second.empty()) {
+      return static_cast<FloatType>(jt->second.front());
+    }
+    return def;
+  };
+
+  // True mesh sizes and metadata
+  const IndexType n_cells = get_int("NumCells", static_cast<IndexType>(mesh.getCellToVtxMap().size()));
+  const IndexType n_vertices = get_int("NumVertices", static_cast<IndexType>(mesh.getVertexes().size()));
+  const IndexType n_edges = get_int("NumEdges", static_cast<IndexType>(mesh.getFacetToVtxMap().size()));
+  const IndexType n_periodic_ghosts = get_int("NumPeriodicGhosts", static_cast<IndexType>(0));
+  const FloatType x_period = get_float("XPeriod", static_cast<FloatType>(0));
+  const FloatType y_period = get_float("YPeriod", static_cast<FloatType>(0));
+  (void)n_cells; (void)n_vertices; (void)n_edges; (void)n_periodic_ghosts; (void)x_period; (void)y_period;
+
+  // Mesh sizes with ghosts
+  const auto& vertices_with_ghosts = mesh.getVertexes();
+  const auto& cell_to_vtx_with_ghosts = mesh.getCellToVtxMap();
+  const auto& facet_to_vtx_with_ghosts = mesh.getFacetToVtxMap();
+  const auto& facet_to_cell_with_ghosts = mesh.getFacetToCellMap();
+
+  // Get the point data Index tag if it exists
+  using MeshType = Mesh2D<FloatType, IndexType>;
+  const auto& point_data_tags = mesh.getMeshTags().tags[MeshType::VtxEnty];
+  std::vector<IndexType> vertex_indices_ghosts2original;
+  
+  if (auto it = point_data_tags.find("Index"); it != point_data_tags.end()) {
+    vertex_indices_ghosts2original = it->second;
+    std::cout << "Found vertex Index tag with " << vertex_indices_ghosts2original.size() << " entries\n";
+  } else {
+    std::cerr << "Warning: Point data tag 'Index' not found. Periodic topology closure may be incomplete." << std::endl;
+  } 
+  
+  // Vertex coordinates and ghost mapping
+  std::vector<Point<FloatType, 2>> vertices;
+  
+  std::cout << "--- Vertex Coordinates ---\n";
+  for (size_t i =  n_vertices; i < vertices_with_ghosts.size(); ++i) {
+    IndexType original_index = -vertex_indices_ghosts2original[i];
+    std::cout << "Ghost " << i << ": (" 
+              << vertices_with_ghosts[i][0] << ", " 
+              << vertices_with_ghosts[i][1] << ")"
+              << " - Original " << original_index << ": ( "
+              << vertices_with_ghosts[original_index][0] << ", " 
+              << vertices_with_ghosts[original_index][1] << ")"
+              << std::endl;
+  }
+  std::cout << "\n";
+
+  return mesh; // Placeholder: actual implementation to be added
+}
+
+template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
+  const Mesh2D<double, int32_t>&);  
 
 }  // namespace mesh2d
 
