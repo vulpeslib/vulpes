@@ -1126,6 +1126,55 @@ Mesh2D<FloatType, IndexType> read(
     }
   }
 
+  // Read and store global metadata from VTK FieldData
+  // Collect locally and assign to the mesh before returning
+  Metadata<FloatType, IndexType> metadata;
+  const auto field_data = unstructured_grid->GetFieldData();
+  if (field_data && field_data->GetNumberOfArrays() > 0) {
+    for (vtkIdType i = 0; i < field_data->GetNumberOfArrays(); ++i) {
+      vtkAbstractArray* array = field_data->GetAbstractArray(i);
+      const char* raw_name = array->GetName();
+      if (!raw_name || !*raw_name) {
+        std::cerr << "WARNING: Skipping unnamed field data array at index " << i << "\n";
+        continue;
+      }
+      const std::string field_name = raw_name;
+      const vtkIdType n_tuples = array->GetNumberOfTuples();
+      const int n_components = array->GetNumberOfComponents();
+      
+      // Only read metadata (single tuple, single component)
+      // TODO: extend to multiple components if needed
+      if (n_tuples != 1 || n_components != 1) {
+        std::cerr << "WARNING: Not reading field data \"" << field_name
+                  << "\" (not metadata: " << n_tuples << " tuples, "
+                  << n_components << " components)" << std::endl;
+        continue;
+      }
+      
+      // Store the data based on type (only numeric types)
+      if (vtkDataArray* data_array = vtkDataArray::SafeDownCast(array)) {
+        const int data_type = data_array->GetDataType();
+        const double value = data_array->GetComponent(0, 0);
+        
+        // Route to appropriate container based on VTK data type
+        if (data_type == VTK_INT || data_type == VTK_UNSIGNED_INT ||
+            data_type == VTK_LONG || data_type == VTK_UNSIGNED_LONG ||
+            data_type == 16 || data_type == 17) {  // VTK_LONG_LONG and VTK_UNSIGNED_LONG_LONG
+          // Store as integer
+          metadata.ints[field_name] = {static_cast<IndexType>(value)};
+        } else if (data_type == VTK_FLOAT || data_type == VTK_DOUBLE) {
+          // Store as double
+          metadata.doubles[field_name] = {static_cast<FloatType>(value)};
+        } else {
+          // Warn about unsupported types
+          std::cout << "Warning: Field metadata '" << field_name 
+                    << "' has unsupported type (VTK type code: " << data_type 
+                    << "). Skipping.\n";
+        }
+      }
+    }
+  }
+
   if (add_tags) {
     // Get cell's tags
     const auto cells_data = unstructured_grid->GetCellData();
@@ -1146,10 +1195,22 @@ Mesh2D<FloatType, IndexType> read(
       }
     }
 
-    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells, mesh_tag);
+    Mesh2D<FloatType, IndexType> mesh(mesh_vtxs, mesh_cells, mesh_tag);
+    // attach collected metadata only if present
+    if (!metadata.doubles.empty() || !metadata.ints.empty()) {
+      mesh.getMetadata() = std::move(metadata);
+    }
+    return mesh;
+
   } else {
-    return Mesh2D<FloatType, IndexType>(mesh_vtxs, mesh_cells);
+    Mesh2D<FloatType, IndexType> mesh(mesh_vtxs, mesh_cells);
+    // attach collected metadata only if present
+    if (!metadata.doubles.empty() || !metadata.ints.empty()) {
+      mesh.getMetadata() = std::move(metadata);
+    }
+    return mesh;
   }
+  
 }
 
 template <typename FloatType, typename IndexType>

@@ -51,8 +51,46 @@ int main(int argc, char* argv[]) {
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
 
   //-------------------------------
+  // Access and print field data (metadata)
+  //----------------------------
+  const auto& metadata = mesh.getMetadata();
+  
+  std::cout << "\n========================================\n";
+  std::cout << "Accessing Stored Metadata from Field Data in Mesh:\n";
+  std::cout << "========================================\n";
+  
+  // Access double metadata
+  if (!metadata.doubles.empty()) {
+    std::cout << "\nDouble Metadata:\n";
+    for (const auto& [name, values] : metadata.doubles) {
+      std::cout << "  \"" << name << "\": [";
+      for (size_t i = 0; i < values.size(); ++i) {
+        std::cout << values[i];
+        if (i < values.size() - 1) std::cout << ", ";
+      }
+      std::cout << "]\n";
+    }
+  }
+  
+  // Access integer metadata
+  if (!metadata.ints.empty()) {
+    std::cout << "\nInteger Metadata:\n";
+    for (const auto& [name, values] : metadata.ints) {
+      std::cout << "  \"" << name << "\": [";
+      for (size_t i = 0; i < values.size(); ++i) {
+        std::cout << values[i];
+        if (i < values.size() - 1) std::cout << ", ";
+      }
+      std::cout << "]\n";
+    }
+  }
+  
+  std::cout << "========================================\n\n";
+
+  //-------------------------------
   // Print mesh information
   //----------------------------
+  const auto& mesh_tags = mesh.getMeshTags();
   std::cout << "========================================\n";
   std::cout << "Mesh Information from: " << mesh_name << "\n";
   std::cout << "========================================\n\n";
