@@ -38,6 +38,14 @@ help() {
     exit 2
 }
 
+# require a positional VULPES_BASE argument
+if [ -z "$VULPES_BASE" ]; then
+    # call help (the function prints usage and exits)
+    help
+fi
+
+
+
 ## parse command line inputs
 SHORT=m,b:,c,h
 LONG=buildtype:,coverage,help
