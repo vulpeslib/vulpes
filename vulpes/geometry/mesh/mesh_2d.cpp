@@ -1135,13 +1135,14 @@ Mesh2D<FloatType, IndexType> read(
       vtkAbstractArray* array = field_data->GetAbstractArray(i);
       const char* raw_name = array->GetName();
       if (!raw_name || !*raw_name) {
-        std::cerr << "WARNING: Skipping unnamed field data array at index " << i << "\n";
+        std::cerr << "WARNING: Skipping unnamed field data array at index " << i
+                  << "\n";
         continue;
       }
       const std::string field_name = raw_name;
       const vtkIdType n_tuples = array->GetNumberOfTuples();
       const int n_components = array->GetNumberOfComponents();
-      
+
       // Only read metadata (single tuple, single component)
       // TODO: extend to multiple components if needed
       if (n_tuples != 1 || n_components != 1) {
@@ -1150,16 +1151,17 @@ Mesh2D<FloatType, IndexType> read(
                   << n_components << " components)" << std::endl;
         continue;
       }
-      
+
       // Store the data based on type (only numeric types)
       if (vtkDataArray* data_array = vtkDataArray::SafeDownCast(array)) {
         const int data_type = data_array->GetDataType();
         const double value = data_array->GetComponent(0, 0);
-        
+
         // Route to appropriate container based on VTK data type
         if (data_type == VTK_INT || data_type == VTK_UNSIGNED_INT ||
             data_type == VTK_LONG || data_type == VTK_UNSIGNED_LONG ||
-            data_type == 16 || data_type == 17) {  // VTK_LONG_LONG and VTK_UNSIGNED_LONG_LONG
+            data_type == 16 ||
+            data_type == 17) {  // VTK_LONG_LONG and VTK_UNSIGNED_LONG_LONG
           // Store as integer
           metadata.ints[field_name] = {static_cast<IndexType>(value)};
         } else if (data_type == VTK_FLOAT || data_type == VTK_DOUBLE) {
@@ -1167,8 +1169,8 @@ Mesh2D<FloatType, IndexType> read(
           metadata.doubles[field_name] = {static_cast<FloatType>(value)};
         } else {
           // Warn about unsupported types
-          std::cout << "Warning: Field metadata '" << field_name 
-                    << "' has unsupported type (VTK type code: " << data_type 
+          std::cout << "Warning: Field metadata '" << field_name
+                    << "' has unsupported type (VTK type code: " << data_type
                     << "). Skipping.\n";
         }
       }
@@ -1190,7 +1192,8 @@ Mesh2D<FloatType, IndexType> read(
       const IndexType n_elems =
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
-        const IndexType first_elem = static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
+        const IndexType first_elem =
+            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
         mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
       }
     }
@@ -1201,13 +1204,14 @@ Mesh2D<FloatType, IndexType> read(
     const IndexType n_points_arrays =
         static_cast<IndexType>(points_data->GetNumberOfArrays());
     for (IndexType i = 0; i < n_points_arrays; i++) {
-      const std::string tag_name = points_data->GetArrayName(i);  
+      const std::string tag_name = points_data->GetArrayName(i);
       assert(points_data->GetArray(i)->GetNumberOfComponents() == 1);
       const auto cur_array_ptr = points_data->GetArray(i);
       const IndexType n_elems =
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
-        const IndexType first_elem = static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
+        const IndexType first_elem =
+            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
         mesh_tag.tags[MeshType::VtxEnty][tag_name].push_back(first_elem);
       }
     }
@@ -1227,7 +1231,6 @@ Mesh2D<FloatType, IndexType> read(
     }
     return mesh;
   }
-  
 }
 
 template <typename FloatType, typename IndexType>
@@ -1428,8 +1431,9 @@ template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
     const Point<uint64_t, 2>&,
     bool);
 
+// --------------------------------------------
 // Bi-periodic Grid Utilities
-// ----------
+// --------------------------------------------
 
 // check if the mesh is periodic in both directions
 // metadata contains keys "XPeriod" and "YPeriod".
@@ -1444,53 +1448,62 @@ bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh) {
 }
 
 // Explicit instantiation for isPeriodic (match collapseEdges pattern)
-template bool isPeriodic<double, int32_t>(
-  const Mesh2D<double, int32_t>&);
+template bool isPeriodic<double, int32_t>(const Mesh2D<double, int32_t>&);
 
 // Adjust mesh topology for periodicity in both directions
 // Remove ghost vertices and update cell connectivity accordingly
 template <typename FloatType, typename IndexType>
-Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, IndexType>& mesh) {
-
+Mesh2D<FloatType, IndexType> closePeriodicTopology(
+    const Mesh2D<FloatType, IndexType>& mesh) {
   // Check if the mesh is periodic
   if (!isPeriodic(mesh)) {
     // Add warning that the mesh is not periodic
-    std::cerr << "Warning: Mesh is not periodic in both directions. No changes made to topology." << std::endl; 
-    return mesh; // No changes needed for non-periodic meshes
+    std::cerr << "Warning: Mesh is not periodic in both directions. No changes "
+                 "made to topology."
+              << std::endl;
+    return mesh;  // No changes needed for non-periodic meshes
   }
 
+  // Get metadata values
   const auto& md = mesh.getMetadata();
+  // make a mutable copy we will populate with ghost info later
+  auto metadata_new = mesh.getMetadata();
+  assert(md.ints.contains("NumCells") && !md.ints.at("NumCells").empty());
+  const IndexType n_cells = md.ints.at("NumCells").front();
+  assert(md.ints.contains("NumVertices") && !md.ints.at("NumVertices").empty());
+  const IndexType n_vertices = md.ints.at("NumVertices").front();
+  assert(md.ints.contains("NumEdges") && !md.ints.at("NumEdges").empty());
+  const IndexType n_edges = md.ints.at("NumEdges").front();
+  assert(
+      md.ints.contains("NumPeriodicGhosts") &&
+      !md.ints.at("NumPeriodicGhosts").empty());
+  const IndexType n_periodic_ghosts = md.ints.at("NumPeriodicGhosts").front();
+  assert(md.doubles.contains("XPeriod") && !md.doubles.at("XPeriod").empty());
+  assert(md.doubles.contains("YPeriod") && !md.doubles.at("YPeriod").empty());
+  const FloatType x_period =
+      static_cast<FloatType>(md.doubles.at("XPeriod").front());
+  const FloatType y_period =
+      static_cast<FloatType>(md.doubles.at("YPeriod").front());
+  //(void)n_cells; (void)n_vertices; (void)n_edges; (void)n_periodic_ghosts;
+  //(void)x_period; (void)y_period;
 
-  // Local copies of relevant metadata 
-  auto get_int = [&](const std::string& key, IndexType def) -> IndexType {
-    if (auto it = md.ints.find(key); it != md.ints.end() && !it->second.empty()) {
-      return it->second.front();
+  // Check if mesh has a metadata with positions of ghostcells
+  if (md.ints.contains("MeshPeriodicTopologyClosed"))
+  // check value of MeshPeriodicTopologyClosed
+  {
+    const auto val = md.ints.at("MeshPeriodicTopologyClosed").front();
+    if (val == 1) {
+      std::cout << "Mesh periodic topology already closed. No changes made."
+                << std::endl;
+      return mesh;
     }
-    if (auto jt = md.doubles.find(key); jt != md.doubles.end() && !jt->second.empty()) {
-      return static_cast<IndexType>(jt->second.front());
-    }
-    return def;
-  };
-  auto get_float = [&](const std::string& key, FloatType def) -> FloatType {
-    if (auto it = md.doubles.find(key); it != md.doubles.end() && !it->second.empty()) {
-      return it->second.front();
-    }
-    if (auto jt = md.ints.find(key); jt != md.ints.end() && !jt->second.empty()) {
-      return static_cast<FloatType>(jt->second.front());
-    }
-    return def;
-  };
+  } else {  // Create a metadata key MeshPeriodicTopologyClosed and set to 0, as
+            // we have not closed it yet
+    std::cout << "Closing periodic topology of the mesh." << std::endl;
+    metadata_new.ints["MeshPeriodicTopologyClosed"] = {0};
+  }
 
-  // True mesh sizes and metadata
-  const IndexType n_cells = get_int("NumCells", static_cast<IndexType>(mesh.getCellToVtxMap().size()));
-  const IndexType n_vertices = get_int("NumVertices", static_cast<IndexType>(mesh.getVertexes().size()));
-  const IndexType n_edges = get_int("NumEdges", static_cast<IndexType>(mesh.getFacetToVtxMap().size()));
-  const IndexType n_periodic_ghosts = get_int("NumPeriodicGhosts", static_cast<IndexType>(0));
-  const FloatType x_period = get_float("XPeriod", static_cast<FloatType>(0));
-  const FloatType y_period = get_float("YPeriod", static_cast<FloatType>(0));
-  (void)n_cells; (void)n_vertices; (void)n_edges; (void)n_periodic_ghosts; (void)x_period; (void)y_period;
-
-  // Mesh sizes with ghosts
+  // Mesh data with ghosts (read from VTU)
   const auto& vertices_with_ghosts = mesh.getVertexes();
   const auto& cell_to_vtx_with_ghosts = mesh.getCellToVtxMap();
   const auto& facet_to_vtx_with_ghosts = mesh.getFacetToVtxMap();
@@ -1500,35 +1513,240 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, Index
   using MeshType = Mesh2D<FloatType, IndexType>;
   const auto& point_data_tags = mesh.getMeshTags().tags[MeshType::VtxEnty];
   std::vector<IndexType> vertex_indices_ghosts2original;
-  
+
+  auto n_ghosts = vertices_with_ghosts.size() - n_vertices;
+  // std::cout << "Periodic grid: Adjusting " << n_ghosts << " ghost entries\n";
+
   if (auto it = point_data_tags.find("Index"); it != point_data_tags.end()) {
     vertex_indices_ghosts2original = it->second;
-    std::cout << "Found vertex Index tag with " << vertex_indices_ghosts2original.size() << " entries\n";
   } else {
-    std::cerr << "Warning: Point data tag 'Index' not found. Periodic topology closure may be incomplete." << std::endl;
-  } 
-  
-  // Vertex coordinates and ghost mapping
-  std::vector<Point<FloatType, 2>> vertices;
-  
-  std::cout << "--- Vertex Coordinates ---\n";
-  for (size_t i =  n_vertices; i < vertices_with_ghosts.size(); ++i) {
-    IndexType original_index = -vertex_indices_ghosts2original[i];
-    std::cout << "Ghost " << i << ": (" 
-              << vertices_with_ghosts[i][0] << ", " 
-              << vertices_with_ghosts[i][1] << ")"
-              << " - Original " << original_index << ": ( "
-              << vertices_with_ghosts[original_index][0] << ", " 
-              << vertices_with_ghosts[original_index][1] << ")"
+    std::cerr << "Warning: Point data tag 'Index' not found in VTU file. "
+                 "Periodic topology closure cannot be done."
               << std::endl;
   }
-  std::cout << "\n";
 
-  return mesh; // Placeholder: actual implementation to be added
+  // Build new vertex list without ghosts (keep only the first n_vertices)
+  std::vector<Point<FloatType, 2>> new_vertices(
+      vertices_with_ghosts.begin(), vertices_with_ghosts.begin() + n_vertices);
+
+  // Rebuild cell-to-vertex connectivity mapping, remapping ghost indices
+  // to their original vertex index using vertex_indices_ghosts2original
+  // Important: the number of cells doesn't change, only the connectivity vertex
+  // indices
+  typename MeshType::CellToVtxMapUncompressed new_cell_to_vtx_uncompressed;
+  const IndexType n_cells_map =
+      static_cast<IndexType>(cell_to_vtx_with_ghosts.size());
+  for (IndexType cid = 0; cid < n_cells_map; ++cid) {
+    const auto row = cell_to_vtx_with_ghosts.getRow(cid);
+    auto& out_row = new_cell_to_vtx_uncompressed.getRow(cid);
+    // Build a temporary vector with remapped vertex indices, then assign
+    std::vector<IndexType> remapped_vtx;
+    remapped_vtx.reserve(row.size());
+    for (const auto& vid : row) {
+      // compute final vertex id without reassigning the input
+      const IndexType original_vid =
+          (vid >= n_vertices) ? vertex_indices_ghosts2original[vid] : vid;
+      remapped_vtx.push_back(original_vid);
+    }
+    out_row.assign(remapped_vtx.begin(), remapped_vtx.end());
+  }
+
+  // Transfer tags: keep cell tags, but also preserve the original
+  // (with ghosts) compressed cell->vertex map inside the cell-dimension
+  // tags so downstream code can recover the ghost connectivity if needed.
+  MeshTag<2, IndexType> tags;
+  // copy existing cell tags
+  tags.tags[MeshType::CellEnty] = mesh.getMeshTags().tags[MeshType::CellEnty];
+  // store compressed map (data + indices) as two integer arrays
+  {
+    const auto& cdata = cell_to_vtx_with_ghosts.data();
+    const auto& cindices = cell_to_vtx_with_ghosts.indices();
+    tags.tags[MeshType::CellEnty]["CellToVtxMap_with_ghosts_data"] =
+        std::vector<IndexType>(cdata.begin(), cdata.end());
+    tags.tags[MeshType::CellEnty]["CellToVtxMap_with_ghosts_indices"] =
+        std::vector<IndexType>(cindices.begin(), cindices.end());
+  }
+
+  // Also preserve ghost vertex positions in the mesh metadata as two float
+  // arrays: one for X coordinates and one for Y coordinates. This keeps
+  // floating-point data explicit and easy to consume.
+  std::vector<FloatType> ghost_x;
+  std::vector<FloatType> ghost_y;
+  ghost_x.reserve(vertices_with_ghosts.size() - n_vertices);
+  ghost_y.reserve(vertices_with_ghosts.size() - n_vertices);
+  for (size_t vi = n_vertices; vi < vertices_with_ghosts.size(); ++vi) {
+    ghost_x.push_back(static_cast<FloatType>(vertices_with_ghosts[vi][0]));
+    ghost_y.push_back(static_cast<FloatType>(vertices_with_ghosts[vi][1]));
+  }
+  metadata_new.doubles["GhostVertices_x"] = std::move(ghost_x);
+  metadata_new.doubles["GhostVertices_y"] = std::move(ghost_y);
+
+  // Also store explicit mapping of ghost vertex indices -> original indices
+  std::vector<IndexType> ghost_orig_indices;
+  ghost_orig_indices.reserve(vertices_with_ghosts.size() - n_vertices);
+  for (size_t vi = n_vertices; vi < vertices_with_ghosts.size(); ++vi) {
+    ghost_orig_indices.push_back(vertex_indices_ghosts2original[vi]);
+  }
+  metadata_new.ints["GhostVertexOriginalIndices"] =
+      std::move(ghost_orig_indices);
+
+  // MMesh has been closed with respect to periodicity, so update metadata
+  metadata_new.ints["MeshPeriodicTopologyClosed"] = {1};
+
+  // In summary, the new mesh has:
+  // - vertices without ghosts
+  // - cell-to-vertex connectivity with ghost indices remapped to periodic
+  // originals
+  // - cell tags storing the original compressed cell->vertex map with ghosts
+  // - cell tags storing the original number of vertices, edges, cells, ghosts
+  // - metadata storing ghost vertex coordinates and periodic original indices
+  // map
+  Mesh2D<FloatType, IndexType> out_mesh(
+      new_vertices, new_cell_to_vtx_uncompressed, tags);
+  out_mesh.getMetadata() = std::move(metadata_new);
+
+  return out_mesh;
+}
+template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
+    const Mesh2D<double, int32_t>&);
+
+// ------------------------------------------------------
+
+// Adjust mesh topology for periodicity in both directions (reopen mesh)
+// Recover ghost vertices and update cell connectivity accordingly
+// This requires the mesh to have been closed with closePeriodicTopology()
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> openPeriodicTopology(
+    const Mesh2D<FloatType, IndexType>& mesh) {
+  // If the mesh is not periodic, nothing to do
+  if (!isPeriodic(mesh)) {
+    std::cerr << "Warning: Mesh is not periodic in both directions. Nothing to "
+                 "do."
+              << std::endl;
+    return mesh;
+  }
+
+  // Check if mesh is closed with respect to periodicity
+  const auto& md = mesh.getMetadata();
+  if (md.ints.contains("MeshPeriodicTopologyClosed")) {
+    const auto val = md.ints.at("MeshPeriodicTopologyClosed").front();
+    if (val == 0) {
+      std::cout << "Mesh periodic topology already opened. No changes made."
+                << std::endl;
+      return mesh;
+    }
+  } else {
+    std::cerr << "Warning: Mesh metadata missing \"MeshPeriodicTopologyClosed\""
+              << "  No changes made" << std::endl;
+    return mesh;
+  }
+
+  using MeshType = Mesh2D<FloatType, IndexType>;
+  // Determine number of base (non-ghost) vertices from metadata if present
+  IndexType base_num_vertices = 0;
+  if (md.ints.contains("NumVertices") && !md.ints.at("NumVertices").empty()) {
+    base_num_vertices = md.ints.at("NumVertices").front();
+  } else {
+    base_num_vertices = static_cast<IndexType>(mesh.getVertexes().size());
+  }
+
+  // Read metadata where closePeriodicTopology stored ghost mapping.
+  // For reopening we always require explicit ghost coordinates to be
+  // present (GhostVertices_x and GhostVertices_y).
+  const auto it_gidx = md.ints.find("GhostVertexOriginalIndices");
+  const auto it_gx = md.doubles.find("GhostVertices_x");
+  const auto it_gy = md.doubles.find("GhostVertices_y");
+  if (it_gidx == md.ints.end() || it_gx == md.doubles.end() ||
+      it_gy == md.doubles.end()) {
+    std::cerr << "Warning: Required ghost metadata (GhostVertexOriginalIndices "
+                 "or GhostVertices_x/y) not found. Cannot reopen periodic "
+                 "topology."
+              << std::endl;
+    return mesh;
+  }
+
+  const auto& ghost_orig_idx = it_gidx->second;
+  const auto& ghost_x = it_gx->second;
+  const auto& ghost_y = it_gy->second;
+
+  if (ghost_x.size() != ghost_y.size() ||
+      ghost_x.size() != ghost_orig_idx.size()) {
+    std::cerr << "Warning: Inconsistent ghost metadata sizes. Aborting open."
+              << std::endl;
+    return mesh;
+  }
+
+  // Rebuild vertex list: base vertices + ghost vertices appended (use
+  // explicitly stored ghost coordinates)
+  std::vector<Point<FloatType, 2>> verts_with_ghosts = mesh.getVertexes();
+  verts_with_ghosts.reserve(verts_with_ghosts.size() + ghost_x.size());
+  for (size_t i = 0; i < ghost_x.size(); ++i) {
+    verts_with_ghosts.emplace_back(
+        static_cast<FloatType>(ghost_x[i]), static_cast<FloatType>(ghost_y[i]));
+  }
+
+  // Rebuild cell->vertex compressed map from stored cell tags
+  const auto& cell_tags = mesh.getMeshTags().tags[MeshType::CellEnty];
+  const auto it_data = cell_tags.find("CellToVtxMap_with_ghosts_data");
+  const auto it_idx = cell_tags.find("CellToVtxMap_with_ghosts_indices");
+
+  if (it_data == cell_tags.end() || it_idx == cell_tags.end()) {
+    std::cerr << "Warning: Original compressed cell->vertex map tags not "
+                 "found. Cannot reconstruct original connectivity."
+              << std::endl;
+    return mesh;
+  }
+
+  const std::vector<IndexType> cdata = it_data->second;
+  const std::vector<IndexType> cindices = it_idx->second;
+
+  // Build compressed CrsMap using the preserved arrays
+  datastructure::CrsMap<IndexType, IndexType> original_crs(cdata, cindices);
+
+  // Prepare tags for the reopened mesh: copy existing tags but remove the
+  // special preservation entries so the reopened mesh resembles the original
+  MeshTag<2, IndexType> tags = mesh.getMeshTags();
+  // erase the preservation arrays from cell-dimension tags if present
+  auto& cell_tag_table = tags.tags[MeshType::CellEnty];
+  cell_tag_table.erase("CellToVtxMap_with_ghosts_data");
+  cell_tag_table.erase("CellToVtxMap_with_ghosts_indices");
+
+  // Build vertex Index tag: base vertices [0..base_num_vertices-1], then
+  // append GhostVertexOriginalIndices for the ghost vertices
+  std::vector<IndexType> vtx_index_tag;
+  vtx_index_tag.reserve(verts_with_ghosts.size());
+  for (IndexType i = 0; i < base_num_vertices; ++i) {
+    vtx_index_tag.push_back(i);
+  }
+  for (size_t i = 0; i < ghost_orig_idx.size(); ++i) {
+    vtx_index_tag.push_back(ghost_orig_idx[i]);
+  }
+  tags.tags[MeshType::VtxEnty]["Index"] = std::move(vtx_index_tag);
+
+  // Update metadata: 
+  auto metadata_new = mesh.getMetadata();
+  // No more need to store ghost coordintates, as they are saved in vertices list
+  metadata_new.doubles.erase("GhostVertices_x");
+  metadata_new.doubles.erase("GhostVertices_y");
+  metadata_new.ints.erase("GhostVertexOriginalIndices");
+  metadata_new.ints["NumVertices"] = {base_num_vertices};
+  // Number of periodic ghost vertices is the size of the original-index map
+  metadata_new.ints["NumPeriodicGhosts"] = {
+      static_cast<IndexType>(ghost_orig_idx.size())};
+
+  // Construct the reopened mesh using the original compressed map and the
+  // vertices including ghosts
+  Mesh2D<FloatType, IndexType> out_mesh(
+      verts_with_ghosts,
+      original_crs,  // compressed map contains original ghost indices
+      tags);
+
+  out_mesh.getMetadata() = std::move(metadata_new);
+  return out_mesh;
 }
 
-template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
-  const Mesh2D<double, int32_t>&);  
+template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
+    const Mesh2D<double, int32_t>&);
 
 }  // namespace mesh2d
 

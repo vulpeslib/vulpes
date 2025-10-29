@@ -506,6 +506,18 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, Index
 extern template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
   const Mesh2D<double, int32_t>&);
 
+/**
+ * Reopen periodic topology by restoring ghost vertices and original
+ * compressed connectivity from mesh tags/metadata produced by
+ * closePeriodicTopology.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> openPeriodicTopology(
+  const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
+  const Mesh2D<double, int32_t>&);
+
 }  // namespace mesh2d
 
 }  // namespace geometry
