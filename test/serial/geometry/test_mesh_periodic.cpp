@@ -26,7 +26,8 @@
 // ----------------------------------------------------------------------
 
 #include <gtest/gtest.h>
-
+#include <filesystem>
+#include <iostream>
 #include <string>
 
 #include "vulpes/geometry/mesh.hpp"
@@ -36,8 +37,12 @@ namespace geometry {
 
 TEST(MeshPeriodic, ReadCloseOpenRoundtrip) {
   // use test fixture data under the repository test data folder
-  const std::string path =
-      "/workspaces/vulpes/test/data/mesh/periodic_mesh_voronoi.vtu";
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string basepath = parent_path.string() + "/../../data/";
+  std::cout << "Basepath: " << basepath << std::endl;
+
+  const std::string path = basepath + "mesh/periodic_mesh_voronoi.vtu";
 
   // Read mesh (should contain ghosts)
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(path);
@@ -95,7 +100,7 @@ TEST(MeshPeriodic, ReadCloseOpenRoundtrip) {
   EXPECT_TRUE(identical);
 }
 
-} // namespace geometry
+}  // namespace geometry
 }  // namespace vulpes
 
 // Register test with gtest main if library uses it; otherwise test runner will
