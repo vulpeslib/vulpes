@@ -19,12 +19,21 @@
 ## ---------------------------------------------------------------------
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 # usage: ./run_cppcheck.sh <vulpes home dir> <vulpes build dir>
 # NOTE: you need to build the project with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`
 
 basedir="$1"
 build_dir="$2"
+if [ -z "$basedir" ] || [ -z "$build_dir" ]; then
+    cat <<'USAGE' >&2
+Usage: ./run_cppcheck.sh <vulpes home dir> <vulpes build dir>
+Note: you need to build the project with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+USAGE
+    exit 1
+fi
+
 # since we mirror the scipy implementation, we do not handle static analysis
 exclude_file="ckdtree_decl.hpp"
 

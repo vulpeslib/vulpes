@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_MESH_2D_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_2D_HPP_
@@ -485,6 +486,39 @@ extern template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
     bool);
+
+// Bi-Periodic Grid Utilities
+// ----------
+/**
+ * Check if the mesh is periodic in X and Y directions and print the result.
+ */
+template <typename FloatType, typename IndexType>
+bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template bool isPeriodic<double, int32_t>(
+    const Mesh2D<double, int32_t>&);
+
+/**
+ * Remove ghost points and close the periodic topology of the mesh.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> closePeriodicTopology(
+    const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
+    const Mesh2D<double, int32_t>&);
+
+/**
+ * Reopen periodic topology by restoring ghost vertices and original
+ * compressed connectivity from mesh tags/metadata produced by
+ * closePeriodicTopology.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> openPeriodicTopology(
+    const Mesh2D<FloatType, IndexType>& mesh);
+
+extern template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
+    const Mesh2D<double, int32_t>&);
 
 }  // namespace mesh2d
 

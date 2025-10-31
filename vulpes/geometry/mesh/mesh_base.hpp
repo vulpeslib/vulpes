@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
@@ -234,6 +235,25 @@ index_t removeEmptySets(std::vector<index_t>& labels) {
 }  // namespace internal
 
 /**
+ * @brief A structure to store global metadata.
+ * @details Metadata represents global mesh properties that are not tied to
+ * specific mesh entities. For example: mesh dimensions, physical parameters,
+ * periodicity information, etc.
+ *
+ * @tparam FloatType The type used for floating-point metadata values.
+ * @tparam IndexType The type used for integer metadata values.
+ */
+template <typename FloatType, typename IndexType>
+struct Metadata {
+  //!< The name of the metadata field (e.g., "XPeriod", "NumCells").
+  using MetadataLabel = std::string;
+  //!< Maps metadata name to vector of floating-point values.
+  std::unordered_map<MetadataLabel, std::vector<FloatType>> doubles;
+  //!< Maps metadata name to vector of integer values.
+  std::unordered_map<MetadataLabel, std::vector<IndexType>> ints;
+};
+
+/**
  * @brief A structure to store tags for different parts of a mesh.
  * @details Tags are like labels that you can attach to mesh entities (like
  * vertices, facets, or cells). This is useful for identifying specific regions,
@@ -402,6 +422,11 @@ class MeshBase {
   /** @brief Gets a constant reference to the mesh tags. */
   const auto& getMeshTags() const { return m_mesh_tags; }
 
+  /** @brief Gets a modifiable reference to the mesh metadata. */
+  auto& getMetadata() { return m_metadata; }
+  /** @brief Gets a constant reference to the mesh metadata. */
+  const auto& getMetadata() const { return m_metadata; }
+
   /**
    * @brief Returns the total number of cells in the mesh.
    * @details It also includes assertions to ensure the mesh data is consistent.
@@ -500,6 +525,9 @@ class MeshBase {
     ar & m_facet_to_cell;
     ar & m_facet_to_vtx;
     ar & m_vtx_to_cell;
+    // TODO serialize tags and metadata
+    // ar & m_mesh_tags;
+    // ar & m_metadata;
   }
 
   /**
@@ -517,6 +545,10 @@ class MeshBase {
            (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
            (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
            (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
+    // TODO: add comparison with repect to tags and metadata
+    // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
+    // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
+    // (lhs.m_metadata.ints == rhs.m_metadata.ints);
   }
 
  protected:
@@ -648,6 +680,8 @@ class MeshBase {
   VtxToCellMap m_vtx_to_cell;
   //!< Stores all tags associated with the mesh.
   MeshTag<SelfDim, IndexType> m_mesh_tags;
+  //!< Stores global metadata for the mesh.
+  Metadata<FloatType, IndexType> m_metadata;
 };
 
 template <

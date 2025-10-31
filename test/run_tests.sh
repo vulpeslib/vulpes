@@ -19,6 +19,7 @@
 ## ----------------------------------------------------------------------
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #!/bin/sh
 # exit immidiatly in case of error
@@ -37,6 +38,12 @@ help() {
        -h --help             shows this message"
     exit 2
 }
+
+# require a positional VULPES_BASE argument
+if [ -z "$VULPES_BASE" ]; then
+    # call help (the function prints usage and exits)
+    help
+fi
 
 ## parse command line inputs
 SHORT=m,b:,c,h
