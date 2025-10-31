@@ -1485,13 +1485,16 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
       static_cast<FloatType>(md.doubles.at("XPeriod").front());
   const FloatType y_period =
       static_cast<FloatType>(md.doubles.at("YPeriod").front());
-  (void)n_cells; (void)n_vertices; (void)n_edges; (void)n_periodic_ghosts;
-  (void)x_period; (void)y_period;
+  (void)n_cells;
+  (void)n_vertices;
+  (void)n_edges;
+  (void)n_periodic_ghosts;
+  (void)x_period;
+  (void)y_period;
 
   // Check if mesh has a metadata with positions of ghostcells
-  if (md.ints.contains("MeshPeriodicTopologyClosed"))
-  // check value of MeshPeriodicTopologyClosed
-  {
+  if (md.ints.contains("MeshPeriodicTopologyClosed")) {
+    // check value of MeshPeriodicTopologyClosed
     const auto val = md.ints.at("MeshPeriodicTopologyClosed").front();
     if (val == 1) {
       std::cout << "Mesh periodic topology already closed. No changes made."
