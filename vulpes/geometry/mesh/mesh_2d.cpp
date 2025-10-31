@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/mesh/mesh_2d.hpp"
 
@@ -1723,9 +1724,10 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
   }
   tags.tags[MeshType::VtxEnty]["Index"] = std::move(vtx_index_tag);
 
-  // Update metadata: 
+  // Update metadata:
   auto metadata_new = mesh.getMetadata();
-  // No more need to store ghost coordintates, as they are saved in vertices list
+  // No more need to store ghost coordintates, as they are saved in vertices
+  // list
   metadata_new.doubles.erase("GhostVertices_x");
   metadata_new.doubles.erase("GhostVertices_y");
   metadata_new.ints.erase("GhostVertexOriginalIndices");

@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_BASE_HPP_
@@ -235,7 +236,7 @@ index_t removeEmptySets(std::vector<index_t>& labels) {
 
 /**
  * @brief A structure to store global metadata.
- * @details Metadata represents global mesh properties that are not tied to 
+ * @details Metadata represents global mesh properties that are not tied to
  * specific mesh entities. For example: mesh dimensions, physical parameters,
  * periodicity information, etc.
  *
@@ -543,11 +544,11 @@ class MeshBase {
            (lhs.m_cell_to_vtx == rhs.m_cell_to_vtx) &&
            (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
            (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
-           (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell); 
-           // TODO: add comparison with repect to tags and metadata
-           // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
-           // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
-           // (lhs.m_metadata.ints == rhs.m_metadata.ints);
+           (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
+    // TODO: add comparison with repect to tags and metadata
+    // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
+    // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
+    // (lhs.m_metadata.ints == rhs.m_metadata.ints);
   }
 
  protected:

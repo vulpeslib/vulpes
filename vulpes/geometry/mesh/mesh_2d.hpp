@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_MESH_2D_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_2D_HPP_
@@ -495,16 +496,17 @@ template <typename FloatType, typename IndexType>
 bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh);
 
 extern template bool isPeriodic<double, int32_t>(
-  const Mesh2D<double, int32_t>&);
+    const Mesh2D<double, int32_t>&);
 
 /**
  * Remove ghost points and close the periodic topology of the mesh.
  */
 template <typename FloatType, typename IndexType>
-Mesh2D<FloatType, IndexType> closePeriodicTopology(const Mesh2D<FloatType, IndexType>& mesh);
+Mesh2D<FloatType, IndexType> closePeriodicTopology(
+    const Mesh2D<FloatType, IndexType>& mesh);
 
 extern template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
-  const Mesh2D<double, int32_t>&);
+    const Mesh2D<double, int32_t>&);
 
 /**
  * Reopen periodic topology by restoring ghost vertices and original
@@ -513,10 +515,10 @@ extern template Mesh2D<double, int32_t> closePeriodicTopology<double, int32_t>(
  */
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> openPeriodicTopology(
-  const Mesh2D<FloatType, IndexType>& mesh);
+    const Mesh2D<FloatType, IndexType>& mesh);
 
 extern template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
-  const Mesh2D<double, int32_t>&);
+    const Mesh2D<double, int32_t>&);
 
 }  // namespace mesh2d
 

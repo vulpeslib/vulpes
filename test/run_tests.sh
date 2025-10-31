@@ -19,6 +19,7 @@
 ## ----------------------------------------------------------------------
 
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #!/bin/sh
 # exit immidiatly in case of error
@@ -43,8 +44,6 @@ if [ -z "$VULPES_BASE" ]; then
     # call help (the function prints usage and exits)
     help
 fi
-
-
 
 ## parse command line inputs
 SHORT=m,b:,c,h

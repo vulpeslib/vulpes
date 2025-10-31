@@ -61,18 +61,20 @@ int main() {
   printMeshInfo(mesh_closed, "MESH CLOSED");
 
   // Re-open closed mesh - bringing the ghosts back
-  Mesh2D<double, int32_t> mesh_reopened = mesh2d::openPeriodicTopology(mesh_closed);
+  Mesh2D<double, int32_t> mesh_reopened =
+      mesh2d::openPeriodicTopology(mesh_closed);
 
   printMeshInfo(mesh_reopened, "MESH REOPENED");
-  
+
   // Check if re-opened mesh is identical to the original one
-  bool identical = (mesh.getVertexes() == mesh_reopened.getVertexes()) &&
-                   (mesh.getCellToVtxMap() == mesh_reopened.getCellToVtxMap()) &&
-                   (mesh.getMeshTags().tags == mesh_reopened.getMeshTags().tags);
+  bool identical =
+      (mesh.getVertexes() == mesh_reopened.getVertexes()) &&
+      (mesh.getCellToVtxMap() == mesh_reopened.getCellToVtxMap()) &&
+      (mesh.getMeshTags().tags == mesh_reopened.getMeshTags().tags);
   if (identical) {
-      std::cout << "Re-opened mesh is identical to the original mesh.\n";
+    std::cout << "Re-opened mesh is identical to the original mesh.\n";
   } else {
-      std::cout << "Re-opened mesh differs from the original mesh.\n";
+    std::cout << "Re-opened mesh differs from the original mesh.\n";
   }
 
   return 0;
