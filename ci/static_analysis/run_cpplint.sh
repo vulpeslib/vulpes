@@ -24,6 +24,13 @@
 
 basedir="$1"
 builddir="$2"
+if [ -z "$basedir" ] || [ -z "$builddir" ]; then
+    cat <<'USAGE' >&2
+Usage: ./run_cpplint.sh <vulpes home dir> <vulpes build dir>
+Note: you need to build the project with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+USAGE
+    exit 1
+fi
 
 python3 $basedir/thirdparty/cpplint/cpplint.py \
     --verbose=0 \
