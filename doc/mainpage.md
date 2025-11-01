@@ -1,4 +1,5 @@
 ![Vulpes Logo](./logo/vulpes_logo_1280.png)
+![ECR Logo](./logo/LOGO_ERC-FLAG_FP.png)
 
 **Vulpes** (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
 
