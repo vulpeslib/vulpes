@@ -6,7 +6,7 @@
 ## The research group
 
 <img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" width="250">
-![ECR Logo](./logo/LOGO_ERC-FLAG_FP.png)
+<img src="./logo/LOGO_ERC-FLAG_FP.png" width="250">
 
 Vulpes is developed at [MOX - Laboratory for Modeling and Scientific Computing](https://mox.polimi.it), Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu).
 
