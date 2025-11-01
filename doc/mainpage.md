@@ -4,10 +4,15 @@
 **Vulpes** (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
 
 ## The research group
-
-<img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" width="250">
-<img src="./logo/LOGO_ERC-FLAG_FP.png" width="250">
-
+img {
+  display: inline-block;
+  margin: 25px 10px;
+}
+<div id="logo">
+<img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" style="display:inline-block;" width="350"> 
+<img src="./logo/LOGO_ERC-FLAG_FP.png" style="display:inline-block;" width="350">
+</div>
+  
 Vulpes is developed at [MOX - Laboratory for Modeling and Scientific Computing](https://mox.polimi.it), Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu).
 
 VULPES principal developers are:
