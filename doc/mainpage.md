@@ -1,6 +1,7 @@
 # Introduction
 
-**Vulpes** (VirtUaL and Discontinuous Polytopal ElementS method) is an open-source library.
+**Vulpes** (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
+
 
 ## Contribute
 
@@ -8,18 +9,20 @@ The Vulpes team welcomes contributions at all levels: bugfixes, code improvement
 
 ## The research group
 
-Vulpes is developed at Politecnico di Milano and at Università degli Studi di Milano-Bicocca.
-The development of Vulpes is part of the activities of the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). The principal developers are:
-
-- Matteo Caldana <matteo.caldana@polimi.it>
-- Franco Dassi <franco.dassi@unimib.it>
-- Ilario Mazzieri <ilario.mazzieri@polimi.it>
-
-The principal investigators of the Italian node of the project are:
-- [Paola F. Antonietti](https://mox.polimi.it/people/people-details/?id_staff=261&nome_staff=Paola%20Francesca%20Antonietti)
-- [Lourenço Beirão da Veiga](https://www.unimib.it/lourenco-beirao-veiga)
 
 <img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" width="250">
 
+Vulpes is developed at MOX - Laboratory for Modeling and Scientific Computing, Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu).
 
-<sup><sub>*Views and opinions expressed are however those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
+VULPES principal developers are:
+
+Matteo Caldana <matteo.caldana@polimi.it>
+Ilario Mazzieri <ilario.mazzieri@polimi.it>
+
+The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it))
+
+We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it> (PI of the University of Milano-Bicocca NEMESIS node) and Franco Dassi <franco.dassi@unimib.it>.
+
+
+<sup><sub>*This work received funding from the European Union (ERC SyG, NEMESIS, project number 101115663). Views and opinions expressed are, however, those of the authors only and do not
+necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
