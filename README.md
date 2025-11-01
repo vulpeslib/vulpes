@@ -24,16 +24,16 @@ The Vulpes team welcomes contributions at all levels: bugfixes, code improvement
 
 <img src="./doc/logo/nemesis_logo.png" width="300">
 
-Vulpes is developed at Politecnico di Milano and at Università degli Studi di Milano-Bicocca.
-The development of Vulpes is part of the activities of the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). The principal developers are:
+Vulpes is developed at MOX - Laboratory for Modeling and Scientific Computing, Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). 
+The University of Milano-Bicocca node of the NEMESIS project also contributes to the development of Vulpes.
+
+VULPES principal developers are:
 
 - Matteo Caldana <matteo.caldana@polimi.it>
-- Franco Dassi <franco.dassi@unimib.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
 
-The principal investigators are:
-- [Paola F. Antonietti](https://mox.polimi.it/people/people-details/?id_staff=261&nome_staff=Paola%20Francesca%20Antonietti)
-- [Lourenço Beirão da Veiga](https://www.unimib.it/lourenco-beirao-veiga)
-
+The principal investigator of the node of the Politecnico di Milano NEMESIS node project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
+  
+We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenco Beirao Da Veiga <lourenco.beirao@unimib.it> (PI of the University of Milano-Bicocca NEMESIS node) and Franco Dassi <franco.dassi@unimib.it>. 
 
 <sup><sub>*Views and opinions expressed are however those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
