@@ -32,8 +32,8 @@ VULPES principal developers are:
 - Matteo Caldana <matteo.caldana@polimi.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
 
-The principal investigator of the node of the Politecnico di Milano NEMESIS node project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
+The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
   
-We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenco Beirao Da Veiga <lourenco.beirao@unimib.it> (PI of the University of Milano-Bicocca NEMESIS node) and Franco Dassi <franco.dassi@unimib.it>. 
+We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it> (PI of the University of Milano-Bicocca NEMESIS node) and Franco Dassi <franco.dassi@unimib.it>.
 
 <sup><sub>*Views and opinions expressed are however those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
