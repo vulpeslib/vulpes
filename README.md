@@ -9,7 +9,7 @@
 ![Test Debug workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-debug.yml/badge.svg)
 ![Test Release workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-release.yml/badge.svg)
 
-**Vulpes** (**V**irt**U**a**L** and Discontinuous **P**olytopal **E**lement**S** method) is an open-source library.
+**Vulpes** (Discontinuous and **V**irt**U**a**L** **P**olytopal **E**lement**S** method) is an open-source library.
 
 ## Get started
 
