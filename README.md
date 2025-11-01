@@ -25,7 +25,6 @@ The Vulpes team welcomes contributions at all levels: bugfixes, code improvement
 <img src="./doc/logo/nemesis_logo.png" width="300">
 
 Vulpes is developed at MOX - Laboratory for Modeling and Scientific Computing, Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu). 
-The University of Milano-Bicocca node of the NEMESIS project also contributes to the development of Vulpes.
 
 VULPES principal developers are:
 
