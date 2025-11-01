@@ -9,7 +9,7 @@
 ![Test Debug workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-debug.yml/badge.svg)
 ![Test Release workflow](https://github.com/vulpeslib/vulpes/actions/workflows/run-tests-release.yml/badge.svg)
 
-**Vulpes** (Discontinuous and **V**irt**U**a**L** **P**olytopal **E**lement**S** method) is an open-source library.
+**Vulpes** (Discontinuous and **V**irt**U**a**L** **P**olytopal **E**lement**S** method) is an open-source, general-pourpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
 
 ## Get started
 
