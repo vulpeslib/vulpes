@@ -1,0 +1,22 @@
+{ 
+  "Mesh information":
+  {
+    "meshfromfile": false,
+    "N_elements": 5,
+    "mesh_path": "/workspaces/vulpes/test/data/mesh/Mesh_P_512.vtk",
+    "output_path": "output_vtk"
+  },
+  "Space-time discretization":
+  {
+    "order": 2,
+    "Simulation time": 0.00001,
+    "Dt": 0.000001,
+    "Initial time": 0.0,
+    "theta": 0.5
+  },
+  "Problem parameters":
+  {
+    "alpha": 0.1,
+    "d_ext": 1.0
+  }
+}

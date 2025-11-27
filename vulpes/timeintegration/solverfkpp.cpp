@@ -19,7 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
-
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include "vulpes/timeintegration/solverfkpp.hpp"
 
@@ -76,7 +76,7 @@ void SolverFKPP::assembleStaticSystem() {
   m_RHS.compress();
 }
 
-void SolverFKPP::step(const la::SparseMatrix& Mnl) {
+void SolverFKPP::step(const la::SparseMatrix& Mnl, const la::Vector& nl_reaction) {
   std::cout << " - Time: " << m_time << std::endl;
   constexpr MatStructure pattern = DIFFERENT_NONZERO_PATTERN;
 

@@ -23,6 +23,8 @@
 #include <chrono>
 #include <iostream>
 
+#include <nlohmann/json.hpp>
+
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -41,30 +43,64 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-constexpr std::size_t Dim = 3;
+using json = nlohmann::json;
+
 using real_t = double;
 using index_t = int32_t;
 using namespace vulpes;
 
+// Problem Dimension
+constexpr std::size_t Dim = 3;
+
+// Convergence
+constexpr bool compute_convergence = false;
+
+constexpr bool print_solution = true;
+
+// Parser for settings file
+json parseCmdOptions(int argc, char* argv[]) {
+  std::string filename = "./settings.json";
+  if (argc > 1) {
+    filename = std::string(argv[1]);
+  }
+
+  std::cout << "Using as settings file: " << filename << std::endl;
+
+  std::ifstream f(filename);
+  if (!f) {
+    std::cout << "ERROR: cannot open file " << filename << std::endl;
+    std::exit(-1);
+  }
+  json settings = json::parse(f);
+  return settings;
+}
+
 // Function to generate Cartesian meshes in 2D or 3D
 template <std::size_t Dim>
-auto getCartesianMeshes(index_t n_lvls, bool tet_elem = false) {
+auto getCartesianMeshes(index_t n_lvls, index_t n_el, bool tet_elem = false) {
   using MeshType = std::conditional_t<
       Dim == 2, geometry::Mesh2D<real_t, index_t>,
       std::conditional_t<Dim == 3, geometry::Mesh3D<real_t, index_t>, void>>;
   std::vector<MeshType> meshes;
   index_t n = 2;
-  for (index_t lvl = 0; lvl < n_lvls; lvl = lvl + 2) {
-    if constexpr (Dim == 2) {
-      meshes.push_back(
-          geometry::mesh2d::rectangle<real_t, index_t>(
-              {0.0, 0.0}, {1.0, 1.0}, {n, n}, tet_elem));
-    } else if constexpr (Dim == 3) {
-      meshes.push_back(
-          geometry::mesh3d::rect_cuboid<real_t, index_t>(
-              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet_elem));
+  if constexpr (compute_convergence) {
+    for (index_t lvl = 0; lvl < n_lvls; lvl = lvl + 2) {
+      if constexpr (Dim == 2) {
+        meshes.push_back(
+            geometry::mesh2d::rectangle<real_t, index_t>(
+                {0.0, 0.0}, {1.0, 1.0}, {n, n}, tet_elem));
+      } else if constexpr (Dim == 3) {
+        meshes.push_back(
+            geometry::mesh3d::rect_cuboid<real_t, index_t>(
+                {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet_elem));
+      }
+      n = static_cast<index_t>(std::ceil(n * std::cbrt(2)));
     }
-    n = static_cast<index_t>(std::ceil(n * std::cbrt(2)));
+  } else {
+    n = 5;
+    meshes.push_back(
+        geometry::mesh3d::rect_cuboid<real_t, index_t>(
+            {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n_el, n_el, n_el}, tet_elem));
   }
   return meshes;
 }
@@ -75,26 +111,37 @@ struct ProbInfo {
   double h;
 };
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
+ProbInfo solveAndComputeError(
+    const auto& settings, const auto& mesh, std::size_t order) {
   // Time parameters
-  real_t t0 = 0.0;
-  real_t T = 1e-3;
-  real_t dt = 1e-5;
+  const real_t t0 = settings["Space-time discretization"]["Initial time"];
+  const real_t T = settings["Space-time discretization"]["Simulation time"];
+  const real_t dt = settings["Space-time discretization"]["Dt"];
+  const real_t theta = settings["Space-time discretization"]["theta"];
+
   real_t t = t0;
-  real_t theta = 0.5;
 
   // Reaction parameter
-  real_t sigma = 0.1;
+  const real_t alpha = settings["Problem parameters"]["alpha"];
+  // Isotropic diffusion parameter
+  const real_t d_ext = settings["Problem parameters"]["d_ext"];
 
-  // isotropic diffusion parameter
-  real_t d_ext = 1.0;
+  std::cout << "Time integrator settings:" << std::endl;
+  std::cout << "  - t0 = " << t0 << std::endl
+            << "  - T = " << T << std::endl
+            << "  - dt = " << dt << std::endl
+            << "  - theta = " << theta << std::endl;
+
+  std::cout << "Problem setup:" << std::endl
+            << "  - alpha = " << alpha << std::endl
+            << "  - d_ext = " << d_ext << std::endl;
 
   // FE setup
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
-  fe::FeExpressionConstant<Dim> sigma_expr(sigma);
+  fe::FeExpressionConstant<Dim> alpha_expr(alpha);
   fe::FeExpressionConstant<Dim> d_ext_expr(d_ext);
   auto gamma = assemble::dg::createPenaltyExpression<Dim>(order, 10);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
@@ -127,8 +174,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   // Weak forms
   auto n = fe::normal(fe_space);
   auto wf_stiff = d_ext_expr * fe::inner(fe::grad(u), fe::grad(v));
-  auto wf_mass = u * v;
-  auto wf_reaction = sigma_expr * u * v;
+  auto wf_mass = u * v;  // linear reaction term
+  auto wf_reaction = alpha_expr * u * v;
   auto wf_F = force_expr * v;
   auto wf_IA = d_ext_expr * bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
@@ -188,7 +235,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         dGA.insertValues(&IFn(0, 0, 1, ni), ii, iin, ndof);
       }
 
-      // Proiezione iniziale e forzante
+      // Projection of initial condition
       const auto& rhsloc = integrator_simplexify.getRhsIntegrals();
       const auto& rhsloc_bnd = integrator_simplexify.getRhsFaceIntegrals();
       F_old.insertValues(&rhsloc(0, 0), ii, ndof);
@@ -231,32 +278,55 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dt, theta, t0, T, M, A, Mprj, u_oold, u_old, F_old, F_old);
 
   stepper.setSolver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+
+  // Initialize quadrature for forcing and non linear term assembly
   assemble::WeakFormIntegratorSimplexify integrator_force(
       mesh, cell_manager, std::tuple(&wf_F), std::tuple(&wf_F_0_dirichlet));
 
+  // Initialize forcing at t=0
   la::Vector F_new(dof_handler);
+  // Non linear reaction term initialization: alpha |u| v
+  la::Vector nl_reaction(dof_handler);
 
   // --- Time-stepping loop ---
   int nsteps = static_cast<int>((T - t0) / dt);
   for (int step = 0; step < nsteps; ++step) {
     t += dt;
 
-    F_new.zero();  // Reset the new forcing term
+    F_new.zero();        // Reset the new forcing term
+    nl_reaction.zero();  // Reset the nonlinear reaction term
+
+    // Compute u* = 1.5 u_old - 0.5 u_oold
+    la::Vector u_star = stepper.getustar();
+    fe::FeExpressionFeProjection<Dim, decltype(fe_space), decltype(dof_handler)>
+        wf_ustar(u_star, fe_space, dof_handler);
+    auto wf_nl_reaction = alpha_expr * wf_ustar * v;
+
+    assemble::WeakFormIntegratorSimplexify integrator_nl_reaction(
+        mesh, cell_manager, std::tuple(&wf_nl_reaction));
 
     // Assemble the new forcing term
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      // Compute forcing term
       integrator_force.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id].data();
       const auto& rhsloc = integrator_force.getRhsIntegrals();
       const auto& rhsloc_bnd = integrator_force.getRhsFaceIntegrals();
       F_new.insertValues(&rhsloc(0, 0), ii, ndof);
       F_new.insertValues(&rhsloc_bnd(0, 0), ii, ndof);
+      // Compute nonlinear reaction term
+      integrator_nl_reaction.integrate(cell_id);
+      const auto ii_nl = dof_handler.getCellToDof()[cell_id].data();
+      const auto& I_nl = integrator_nl_reaction.getRhsIntegrals();
+      nl_reaction.insertValues(&I_nl(0, 0), ii_nl, ndof);
     }
+    // Prepare matrices and vectors for the time step
+    nl_reaction.compress();
     F_new.compress();
+
     stepper.setForcing(F_new);
-    la::Vector u_star = stepper.getustar();
-    fe::FeExpressionFeProjection<Dim, decltype(fe_space), decltype(dof_handler)>
-        wf_ustar(u_star, fe_space, dof_handler);
+
+    // Assemble the nonlinear matrix
     auto wf_nonlinear = wf_ustar * wf_reaction;
     assemble::WeakFormIntegratorQFree int_qf(
         mesh, cell_manager, std::tuple(&wf_nonlinear));
@@ -268,9 +338,21 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       Mnl.insertValues(&I(0, 0, 0), ii, ii, ndof);
     }
     Mnl.compress();
-    stepper.step(Mnl);  // Perform the time step
 
-    // Update the forcing term for the next step
+    stepper.step(Mnl, nl_reaction);  // Perform the time step
+
+    // Export solution
+    const std::string output_path = settings["Mesh information"]["output_path"];
+    if constexpr (print_solution) {
+      const la::Vector& u_h = stepper.getSolution();
+      geometry::MeshExporter exporter(mesh);
+      exporter.attachVertexData(
+          "u_h",
+          postprocessing::projectSolution(dof_handler, cell_manager, u_h));
+      exporter.save(
+          output_path + "/CubiceFisherKolmogorov3D_step_" +
+          std::to_string(step) + ".vtu");
+    }
   }
 
   // --- Get the solution at final time ---
@@ -303,44 +385,49 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  geometry::MeshExporter exporter(mesh);
-  exporter.save(
-      "Cube_" + std::to_string(order) + "_" +
-      std::to_string(mesh.numCells()) + "_solution.vtu");
-
   return ProbInfo{.errL2 = errL2, .errDG = errDG, .h = h};
 }
 
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
+  std::cout << "██╗   ██╗██╗   ██╗██╗     ██████╗ ███████╗███████╗\n"
+               "██║   ██║██║   ██║██║     ██╔══██╗██╔════╝██╔════╝\n"
+               "██║   ██║██║   ██║██║     ██████╔╝█████╗  ███████╗\n"
+               "╚██╗ ██╔╝██║   ██║██║     ██╔═══╝ ██╔══╝  ╚════██║\n"
+               " ╚████╔╝ ╚██████╔╝███████╗██║     ███████╗███████║\n"
+               "  ╚═══╝   ╚═════╝ ╚══════╝╚═╝     ╚══════╝╚══════╝\n\n";
+
+  std::cout << "Modified Fisher-Kolmogorov Equation Solver" << std::endl;
+  std::cout << "Dimension: " << Dim << "D" << std::endl;
+
+  const auto settings = parseCmdOptions(argc, argv);
+  const index_t order = settings["Space-time discretization"]["order"];
+  const index_t N_el = settings["Mesh information"]["N_elements"];
 
   // Generate meshes
-  const auto meshes = getCartesianMeshes<Dim>(6, false);
+  const auto meshes = getCartesianMeshes<Dim>(1, N_el, false);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  index_t order = 1;
-  if (argc > 1) {
-    order = std::atoi(argv[1]);
-    if (order < 1 || order > 16) {
-      order = 1;
-    }
-  }
-  std::cout << "Solving with P" << order << std::endl;
+  std::cout << "Solving with p=" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-
-    std::cout << "------------------------------------------------------" << std::endl;
+    std::cout << "------------------------------------------------------"
+              << std::endl;
     std::cout << "Solving on mesh number " << i + 1 << " with "
               << meshes[i].numCells() << " cells." << std::endl;
-    std::cout << "------------------------------------------------------" << std::endl;
-    const auto info = solveAndComputeError(meshes[i], order);
+    std::cout << "------------------------------------------------------"
+              << std::endl;
+    const auto info = solveAndComputeError(settings, meshes[i], order);
 
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errDG;
     h_vec[i] = info.h;
+
+    std::cout << "------------------------------------------------------"
+              << std::endl;
 
     std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
@@ -350,10 +437,11 @@ int main(int argc, char* argv[]) {
               << std::endl;
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
-
+  if constexpr (compute_convergence) {
+    const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+    const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
+    std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+    std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  }
   return 0;
 }

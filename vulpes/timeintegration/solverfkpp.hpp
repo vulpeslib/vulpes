@@ -19,7 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
-
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #ifndef VULPES_SOLVERFKPP_HPP
 #define VULPES_SOLVERFKPP_HPP
@@ -65,7 +65,7 @@ class SolverFKPP {
       const la::Vector& F_new);
 
   void initialize();                // Forcing at t=0
-  void step(const la::SparseMatrix& Mnl);  // Advance one time step
+  void step(const la::SparseMatrix& Mnl, const la::Vector& nl_reaction);  // Advance one time step
   void setForcing(const la::Vector& F);
   auto& getSolver() { return m_solver; }
   void setSolver(
