@@ -85,14 +85,17 @@ void SolverFKPP::step(const la::SparseMatrix& Mnl, const la::Vector& nl_reaction
 
   la::SparseMatrix LHS(m_LHS, MAT_COPY_VALUES);
   la::SparseMatrix RHS(m_RHS, MAT_COPY_VALUES);
-  LHS.addScaledMatrix(m_M, -m_theta * m_dt ,pattern);
+  //LHS.addScaledMatrix(m_M, -m_theta * m_dt ,pattern);
   LHS.addScaledMatrix(Mnl, +m_theta * m_dt ,pattern);
-  RHS.addScaledMatrix(m_M, m_dt * (1.0 - m_theta) ,pattern);
+  //RHS.addScaledMatrix(m_M, m_dt * (1.0 - m_theta) ,pattern);
   RHS.addScaledMatrix(Mnl, -(1.0-m_theta) * m_dt ,pattern);
 
   RHS.vmult(m_uold, m_rhs);
   m_rhs.add(m_dt * m_theta, m_Fnew);
   m_rhs.add(m_dt * (1.0 - m_theta), m_Fold);
+
+  // Add nonlinear reaction term
+  m_rhs.add(m_dt, nl_reaction);
 
   // Solve the linear system
   m_solver.setOperators(LHS);

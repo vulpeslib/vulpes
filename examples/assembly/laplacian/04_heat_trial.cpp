@@ -46,6 +46,7 @@
 #include "vulpes/timeintegration/cranknicolson.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -53,13 +54,14 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 
 auto getPolyMeshes2D(const std::string& base_path) {
-  std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
-  }
+    std::vector<geometry::Mesh2D<double, index_t>> meshes;
+      for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+          meshes.push_back(geometry::mesh2d::read<double, index_t>(
+                  base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+                    }
   return meshes;
 }
+
 
 auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   using MeshType = geometry::Mesh2D<double, index_t>;
@@ -227,6 +229,19 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
+  // Export Solution 
+  { 
+    std::cout << "Exporting solution..." << std::endl;
+    geometry::MeshExporter exporter(mesh);
+    exporter.attachVertexData(
+        "u_h",
+        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+    exporter.attachVertexData(
+        "u_exact",
+        postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
+    exporter.save("output_vtk/Heat2D.vtu");
+  }
+
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
@@ -286,6 +301,18 @@ int main(int argc, char** argv) {
   std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
   std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
+  // Save results to csv file
+  {
+    const std::string output_path =
+        "output_vtk";
+    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
+    file << "h,L2_error,DG_error\n";
+    for (std::size_t i = 0; i < h_vec.size(); ++i) {
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+            << "\n";
+    }
+    file.close();
+  }
   Profiler::print();
 
   return 0;

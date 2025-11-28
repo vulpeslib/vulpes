@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -53,9 +54,9 @@ using namespace vulpes;
 constexpr std::size_t Dim = 3;
 
 // Convergence
-constexpr bool compute_convergence = false;
+constexpr bool compute_convergence = true;
 
-constexpr bool print_solution = true;
+constexpr bool print_solution = false;
 
 // Parser for settings file
 json parseCmdOptions(int argc, char* argv[]) {
@@ -77,13 +78,14 @@ json parseCmdOptions(int argc, char* argv[]) {
 
 // Function to generate Cartesian meshes in 2D or 3D
 template <std::size_t Dim>
-auto getCartesianMeshes(index_t n_lvls, index_t n_el, bool tet_elem = false) {
+auto getCartesianMeshes(const auto& settings, bool tet_elem = false) {
   using MeshType = std::conditional_t<
       Dim == 2, geometry::Mesh2D<real_t, index_t>,
       std::conditional_t<Dim == 3, geometry::Mesh3D<real_t, index_t>, void>>;
   std::vector<MeshType> meshes;
   index_t n = 2;
   if constexpr (compute_convergence) {
+    const index_t n_lvls = settings["Mesh information"]["convergence_levels"];
     for (index_t lvl = 0; lvl < n_lvls; lvl = lvl + 2) {
       if constexpr (Dim == 2) {
         meshes.push_back(
@@ -97,10 +99,19 @@ auto getCartesianMeshes(index_t n_lvls, index_t n_el, bool tet_elem = false) {
       n = static_cast<index_t>(std::ceil(n * std::cbrt(2)));
     }
   } else {
-    n = 5;
+    const index_t n_el = settings["Mesh information"]["N_elements"];
     meshes.push_back(
         geometry::mesh3d::rect_cuboid<real_t, index_t>(
             {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n_el, n_el, n_el}, tet_elem));
+  }
+  return meshes;
+}
+
+auto getPolyMeshes2D(const std::string& base_path) {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
   return meshes;
 }
@@ -150,7 +161,7 @@ ProbInfo solveAndComputeError(
 
   // Force and exact solution expressions
   fe::FeExpressionFunctionWrapper<Dim> force_expr(
-      [&t](const auto& pt) {
+      [&t, &alpha](const auto& pt) {
         return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
                 std::cos(M_PI * pt[2])) *
                    std::exp(-t) * (3.0 * M_PI * M_PI - 1.0 - 0.1) +
@@ -164,7 +175,7 @@ ProbInfo solveAndComputeError(
       },
       order);
   fe::FeExpressionFunctionWrapper<Dim> u_exact_expr(
-      [&t](const auto& pt) {
+      [&t, &alpha](const auto& pt) {
         return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
                 std::cos(M_PI * pt[2])) *
                std::exp(-t);
@@ -248,6 +259,7 @@ ProbInfo solveAndComputeError(
     Mprj.compress();
     M.compress();
     F_old.compress();
+
     la::LinearSolver solver_proj(
         la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver_proj.setOperators(Mprj);
@@ -296,8 +308,11 @@ ProbInfo solveAndComputeError(
     F_new.zero();        // Reset the new forcing term
     nl_reaction.zero();  // Reset the nonlinear reaction term
 
-    // Compute u* = 1.5 u_old - 0.5 u_oold
+    // Compute u* = |1.5 u_old - 0.5 u_oold|
     la::Vector u_star = stepper.getustar();
+    // Compute |u|
+    u_star.abs();
+
     fe::FeExpressionFeProjection<Dim, decltype(fe_space), decltype(dof_handler)>
         wf_ustar(u_star, fe_space, dof_handler);
     auto wf_nl_reaction = alpha_expr * wf_ustar * v;
@@ -405,7 +420,7 @@ int main(int argc, char* argv[]) {
   const index_t N_el = settings["Mesh information"]["N_elements"];
 
   // Generate meshes
-  const auto meshes = getCartesianMeshes<Dim>(1, N_el, false);
+  const auto meshes = getCartesianMeshes<Dim>(settings, false);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
@@ -442,6 +457,19 @@ int main(int argc, char* argv[]) {
     const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
     std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
     std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+
+    // Save results to csv file
+    {
+      const std::string output_path =
+          settings["Mesh information"]["output_path"];
+      std::ofstream file(output_path + "/MFK_convergence_results.csv");
+      file << "h,L2_error,DG_error\n";
+      for (std::size_t i = 0; i < h_vec.size(); ++i) {
+        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+             << "\n";
+      }
+      file.close();
+    }
   }
   return 0;
 }

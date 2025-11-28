@@ -4,13 +4,14 @@
     "meshfromfile": false,
     "N_elements": 5,
     "mesh_path": "/workspaces/vulpes/test/data/mesh/Mesh_P_512.vtk",
-    "output_path": "output_vtk"
+    "output_path": "output_vtk",
+    "convergence_levels": 8
   },
   "Space-time discretization":
   {
-    "order": 2,
-    "Simulation time": 0.00001,
-    "Dt": 0.000001,
+    "order": 3,
+    "Simulation time": 0.000001,
+    "Dt": 0.0000001,
     "Initial time": 0.0,
     "theta": 0.5
   },

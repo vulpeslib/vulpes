@@ -201,6 +201,8 @@ class Vector {
       const Vector& y);
   /// @brief Replaces each component of a vector by its p-th power
   void pow(PetscScalar power);
+  /// @brief Replaces each component of a vector by its absolute value
+  void abs();
   /// @brief Get the size of the vector
   PetscInt getSize() const;
   /// @brief Get the local size of the vector
