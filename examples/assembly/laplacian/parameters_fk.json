@@ -2,16 +2,16 @@
   "Mesh information":
   {
     "meshfromfile": false,
-    "N_elements": 5,
+    "N_elements": 10,
     "mesh_path": "/workspaces/vulpes/test/data/mesh/Mesh_P_512.vtk",
     "output_path": "output_vtk",
-    "convergence_levels": 8
+    "convergence_levels": 25
   },
   "Space-time discretization":
   {
-    "order": 3,
-    "Simulation time": 0.000001,
-    "Dt": 0.0000001,
+    "order": 2,
+    "Simulation time": 0.00001,
+    "Dt": 0.000001,
     "Initial time": 0.0,
     "theta": 0.5
   },
