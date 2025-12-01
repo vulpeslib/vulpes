@@ -18,9 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #ifndef VULPES_SOLVERMFK_HPP_
 #define VULPES_SOLVERMFK_HPP_
@@ -48,7 +46,7 @@ class CrankNicolsonMFK {
       const la::Vector& u0,
       const ForceFunc& force_func);
 
-  void step(const la::Vector& /*nl_reaction*/);
+  void step(const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic);
   auto& getSolver() { return m_solver; }
   const la::Vector& getUstar() const { return m_u_star; };
   const la::Vector& getSolution() const { return m_u; };

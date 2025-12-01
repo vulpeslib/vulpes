@@ -18,9 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include "vulpes/timeintegration/solvermfk.hpp"
 
@@ -63,13 +61,8 @@ void CrankNicolsonMFK::assembleStaticSystem() {
   m_LHS.addScaledMatrix(m_lin_op, m_time_step * 0.5, pattern);
   m_RHS.addScaledMatrix(m_lin_op, -m_time_step * 0.5, pattern);
 
-  m_LHS.compress();
-  m_RHS.compress();
-
-  // default solver settings
-  m_solver.setType(la::LinearSolver::PrecondOnly);
-  m_solver.setPreconditioner(la::LinearSolver::LU);
-  m_solver.setOperators(m_LHS);
+  // m_LHS.compress();
+  // m_RHS.compress();
 
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
@@ -77,13 +70,28 @@ void CrankNicolsonMFK::assembleStaticSystem() {
   m_force_func(m_intial_time, *m_f_old);
 }
 
-void CrankNicolsonMFK::step(const la::Vector& nl_reaction) {
+void CrankNicolsonMFK::step(const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic) {
   std::cout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
   m_iter++;
   const auto next_time = m_intial_time + m_iter * m_time_step;
 
+  // Assemble Non linear quadratic reaction
+  la::SparseMatrix LHS(m_LHS, MAT_COPY_VALUES);
+  la::SparseMatrix RHS(m_RHS, MAT_COPY_VALUES);
+
+  RHS.addScaledMatrix(nl_quadratic, -m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
+  LHS.addScaledMatrix(nl_quadratic, m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
+
+  LHS.compress();
+  RHS.compress();
+
+  // default solver settings
+  m_solver.setType(la::LinearSolver::PrecondOnly);
+  m_solver.setPreconditioner(la::LinearSolver::LU);
+  m_solver.setOperators(LHS);
+
   // compute rhs
-  m_RHS.vmult(m_u_old, m_rhs);
+  RHS.vmult(m_u_old, m_rhs);
   m_force_func(next_time, *m_f_new);
   m_rhs.add(m_time_step * 0.5, *m_f_new);
   m_rhs.add(m_time_step * 0.5, *m_f_old);
