@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -116,7 +116,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
                std::exp(-time);
       },
-      order);
+      order + 2);
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
@@ -144,8 +144,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_reaction),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler), M(dof_handler);
-  la::Vector rhs(dof_handler), rhs_exact(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::Vector rhs(dof_handler), rhs_exact(dof_handler), nl_reaction(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
@@ -154,7 +154,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     A.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
     Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
-    M.insertValues(int_qfree.getIntegral(&wf_reaction), ii, ii);
 
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii);
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii, la::RowMajor);
@@ -180,7 +179,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dGA.compress();
   rhs.compress();
   Mprj.compress();
-  M.compress();
   rhs_exact.compress();
   std::cout << "Finish compressing" << std::endl;
 
@@ -205,11 +203,32 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   };
 
   timeintegration::CrankNicolsonMFK time_stepper(
-      time_step, 0.0, final_time, A, Mprj, M, u0, force_eval);
+      time_step, 0.0, final_time, A, Mprj, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
-    time_stepper.step();
+
+    // Assemble non linear reaction term alpah |u| v
+    nl_reaction.zero();
+    la::Vector u_h = time_stepper.getUstar();
+    u_h.abs();
+    
+    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)> u_expr(
+        u_h, fe_space, dof_handler);
+
+    auto wf_nl_reaction = alpha_expr * u_expr * v;
+    
+    assemble::WeakFormIntegratorSimplexify integrator_nl_reaction(
+        mesh, cell_manager, std::tuple(&wf_nl_reaction));
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_nl_reaction.integrate(cell_id);
+      const auto ii = dof_handler.getCellToDof()[cell_id];
+      nl_reaction.insertValues(integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
+    }
+    nl_reaction.compress();
+    time_stepper.step(nl_reaction);
   }
+
   std::cout << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
@@ -313,15 +332,17 @@ int main(int argc, char** argv) {
 
   // Save results to csv file
   {
-    const std::string output_path =
-        "output_vtk";
-    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-    file << "h,L2_error,DG_error\n";
-    for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-            << "\n";
+    if (mpi::rank() == 0) {
+      const std::string output_path ="output_vtk";
+      std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
+      file << "h,L2_error,DG_error\n";
+      for (std::size_t i = 0; i < h_vec.size(); ++i) {
+        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+              << "\n";
+      }
+      file.close();
     }
-    file.close();
+
   }
   // Profiler::print();
 

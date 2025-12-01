@@ -36,7 +36,6 @@ CrankNicolsonMFK::CrankNicolsonMFK(
     real_t T,
     const la::SparseMatrix& lin_op,
     const la::SparseMatrix& mass,
-    const la::SparseMatrix& lin_reaction,
     const la::Vector& u0,
     const ForceFunc& force_func)
     : m_time_step(dt),
@@ -45,9 +44,10 @@ CrankNicolsonMFK::CrankNicolsonMFK(
       m_final_time(T),
       m_mass(mass),
       m_lin_op(lin_op),
-      m_lin_reaction(lin_reaction),
       m_u(u0),
       m_u_old(u0),
+      m_u_oold(u0),
+      m_u_star(u0),
       m_LHS(mass, MAT_COPY_VALUES),
       m_RHS(mass, MAT_COPY_VALUES),
       m_f_1(u0.getLocAndGlobSize()),
@@ -60,13 +60,8 @@ CrankNicolsonMFK::CrankNicolsonMFK(
 void CrankNicolsonMFK::assembleStaticSystem() {
   constexpr MatStructure pattern = DIFFERENT_NONZERO_PATTERN;
 
-  // we assemble
-  // (M + h L / 2) u_{n+1} = (M - h L / 2) u_{n} + (h / 2) (F_{n} + F_{n+1})
-  // LHS u = RHS u_old + forcing
   m_LHS.addScaledMatrix(m_lin_op, m_time_step * 0.5, pattern);
-  m_LHS.addScaledMatrix(m_lin_reaction, -m_time_step * 0.5, pattern);
   m_RHS.addScaledMatrix(m_lin_op, -m_time_step * 0.5, pattern);
-  m_RHS.addScaledMatrix(m_lin_reaction, +m_time_step * 0.5, pattern);
 
   m_LHS.compress();
   m_RHS.compress();
@@ -82,7 +77,7 @@ void CrankNicolsonMFK::assembleStaticSystem() {
   m_force_func(m_intial_time, *m_f_old);
 }
 
-void CrankNicolsonMFK::step() {
+void CrankNicolsonMFK::step(const la::Vector& nl_reaction) {
   std::cout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
   m_iter++;
   const auto next_time = m_intial_time + m_iter * m_time_step;
@@ -92,10 +87,17 @@ void CrankNicolsonMFK::step() {
   m_force_func(next_time, *m_f_new);
   m_rhs.add(m_time_step * 0.5, *m_f_new);
   m_rhs.add(m_time_step * 0.5, *m_f_old);
+  m_rhs.add(m_time_step, nl_reaction);
 
   m_solver.solve(m_rhs, m_u);
 
+  m_u_oold.copy(m_u_old);
   m_u_old.copy(m_u);
+  // Compute ustar for Adams-Bashforth
+  m_u_star.copy(m_u_old);
+  m_u_star.scale(1.5);
+  m_u_star.add(-0.5, m_u_oold);
+  
   std::swap(m_f_new, m_f_old);
   m_time = next_time;
 }

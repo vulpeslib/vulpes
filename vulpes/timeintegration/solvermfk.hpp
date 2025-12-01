@@ -45,12 +45,12 @@ class CrankNicolsonMFK {
       real_t final_time,
       const la::SparseMatrix& lin_op,
       const la::SparseMatrix& mass,
-      const la::SparseMatrix& lin_reaction,
       const la::Vector& u0,
       const ForceFunc& force_func);
 
-  void step();
+  void step(const la::Vector& /*nl_reaction*/);
   auto& getSolver() { return m_solver; }
+  const la::Vector& getUstar() const { return m_u_star; };
   const la::Vector& getSolution() const { return m_u; };
   real_t time() const { return m_time; }
   real_t finalTime() const { return m_final_time; }
@@ -66,11 +66,12 @@ class CrankNicolsonMFK {
 
   const la::SparseMatrix& m_mass;
   const la::SparseMatrix& m_lin_op;
-  const la::SparseMatrix& m_lin_reaction;
 
   la::SparseMatrix m_LHS;
   la::SparseMatrix m_RHS;
   la::Vector m_u_old;
+  la::Vector m_u_oold;
+  la::Vector m_u_star;
   la::Vector m_u;
   la::Vector* m_f_old = nullptr;
   la::Vector* m_f_new = nullptr;
