@@ -23,78 +23,64 @@
 
 #ifndef VULPES_SOLVERFKPP_HPP
 #define VULPES_SOLVERFKPP_HPP
-
 #include <memory>
 
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 
-
 namespace vulpes {
 namespace timeintegration {
 
-// NOTE:
-//    - non c'e` documentazione (ma per ora va bene cosi` si mette piu` avanti)
-// 4. il time-stepper implementato cosi` ha due grossi problemi
-//    4.2 poca generalizzazione. l'idea del time-stepper e` generica ed e` un
-//    ottimo
-//        punto dove usare il polymorphismo (dinamico o statico, in questo caso
-//        forse meglio dinamico). Invece, questa classe non si presta a
-//        cambiamenti e generalizzazioni. Un'idea puo` essere
-//        - una classe base astratta TimeStepper
-//          che risolve il problema Mu' + Au = F
-//        - classe figlia RungeKuttaStepper (comprende il theta method)
-//          -> genera automaticamente il butcher table dato un enum
-//        - classe figlia BdfStepper
-
-class SolverFKPP {
+class CrankNicolsonSolverFK {
  public:
   using real_t = PetscScalar;
-  SolverFKPP(
-      real_t dt,
-      real_t theta,
-      real_t t0,
-      real_t T,
-      const la::SparseMatrix& M,
-      const la::SparseMatrix& A,
-      const la::SparseMatrix& Mprj,
-      const la::Vector& u_oold,
-      const la::Vector& u_old,
-      const la::Vector& F_old,
-      const la::Vector& F_new);
+  using ForceFunc = std::function<void(real_t, la::Vector&)>;
 
-  void initialize();                // Forcing at t=0
-  void step(const la::SparseMatrix& Mnl, const la::Vector& nl_reaction);  // Advance one time step
-  void setForcing(const la::Vector& F);
+  CrankNicolsonSolverFK(
+      real_t time_step,
+      real_t initial_time,
+      real_t final_time,
+      const la::SparseMatrix& lin_op,
+      const la::SparseMatrix& mass,
+      const la::SparseMatrix& reaction,
+      const la::Vector& u0,
+      const ForceFunc& force_func);
+
+  void step(const la::SparseMatrix& nl_quadratic);
   auto& getSolver() { return m_solver; }
-  void setSolver(
-      la::LinearSolver::Type solver_type,
-      la::LinearSolver::PrecondType pc_type);
-  const la::Vector& getSolution() const;
-  la::Vector getustar();
+  const la::Vector& getSolution() const { return m_u; };
+  const la::Vector& getUstar() const { return m_u_star; };
+  real_t time() const { return m_time; }
+  real_t finalTime() const { return m_final_time; }
 
  private:
-  real_t m_t0;
-  real_t m_dt;
-  real_t m_theta;
-  real_t m_T;
-  real_t m_time;  // Current time
+  void assembleStaticSystem();
 
-  const la::SparseMatrix& m_M;
-  const la::SparseMatrix& m_A;
+  real_t m_intial_time;
+  real_t m_time_step;
+  real_t m_final_time;
+  real_t m_time;
+  PetscInt m_iter = 0;
+
+  const la::SparseMatrix& m_mass;
+  const la::SparseMatrix& m_lin_op;
+  const la::SparseMatrix& m_reaction;
 
   la::SparseMatrix m_LHS;
   la::SparseMatrix m_RHS;
-  la::Vector m_uold;
-  la::Vector m_uoold;
-  la::Vector m_uh;
-  la::Vector m_Fold;
-  la::Vector m_Fnew;
+  la::Vector m_u_oold;
+  la::Vector m_u_old;
+  la::Vector m_u_star;
+  la::Vector m_u;
+  la::Vector* m_f_old = nullptr;
+  la::Vector* m_f_new = nullptr;
+  la::Vector m_f_1;
+  la::Vector m_f_2;
   la::Vector m_rhs;
   la::LinearSolver m_solver;
 
-  void assembleStaticSystem();
+  const ForceFunc m_force_func;
 };
 
 }  // namespace timeintegration
