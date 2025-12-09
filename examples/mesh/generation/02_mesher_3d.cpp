@@ -28,48 +28,51 @@
 int main() {
   using namespace vulpes::geometry;
   // example of CVT on a cube
+  for (int numelems : {64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384})
   {
+    std::cout << "Generating mesh with " << numelems << " elements."
+              << std::endl;
     const auto distanceR =
         dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
 
     const std::vector<Point<double, 3>> fixed_pts = {};
     const auto [mesh, centroids] = polymesher::mesh(
-        distanceR, 200, fixed_pts,
+        distanceR, numelems, fixed_pts,
         polymesher::PolyMesherParams<double>{
             .max_iter = 1000,
             .clipping_relax = 0.0,
         });
 
     MeshExporter exporter(mesh);
-    exporter.save("CVT3d.vtu");
+    exporter.save("Mesh_cube_poly_" + std::to_string(numelems) + ".vtu");
   }
   // example of more complex geometry
-  {
-    const auto distanceR =
-        dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
-    const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
-    const auto distanceFunction = distanceR - distanceC;
+  // {
+  //   const auto distanceR =
+  //       dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
+  //   const auto distanceC = dist3d::SphereDistance<double>({2., 2., 2.}, 0.8);
+  //   const auto distanceFunction = distanceR - distanceC;
 
-    const std::vector<Point<double, 3>> fixed_pts = {};
-    const auto [mesh, centroids] = polymesher::mesh(
-        distanceFunction, 200, fixed_pts,
-        polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
-    exportMesh(mesh, "CubeWithoutCorner.vtu");
-  }
-  // example of octahedron space-filling tessellation
-  {
-    const auto mesh = polymesher::buildOctahedronTessellation<double, int32_t>(
-        {0., 0., 0.}, {1., 1., 1.}, {10, 10, 10});
-    MeshExporter exporter(mesh);
-    exporter.save("octa3d.vtu");
-  }
-  // example of extrusion of heagonal 2d-space-filling tessellation
-  {
-    const auto mesh_2d = polymesher::buildHexagonTessellation<double, int32_t>(
-        {0., 0.}, {1., 1.}, {10, 10});
-    const auto mesh = Mesh3D<double, int32_t>::extrude(mesh_2d, {0, 1.}, 3);
-    MeshExporter exporter(mesh);
-    exporter.save("hexa3d.vtu");
-  }
+  //   const std::vector<Point<double, 3>> fixed_pts = {};
+  //   const auto [mesh, centroids] = polymesher::mesh(
+  //       distanceFunction, 200, fixed_pts,
+  //       polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
+  //   exportMesh(mesh, "CubeWithoutCorner.vtu");
+  // }
+  // // example of octahedron space-filling tessellation
+  // {
+  //   const auto mesh = polymesher::buildOctahedronTessellation<double, int32_t>(
+  //       {0., 0., 0.}, {1., 1., 1.}, {10, 10, 10});
+  //   MeshExporter exporter(mesh);
+  //   exporter.save("octa3d.vtu");
+  // }
+  // // example of extrusion of heagonal 2d-space-filling tessellation
+  // {
+  //   const auto mesh_2d = polymesher::buildHexagonTessellation<double, int32_t>(
+  //       {0., 0.}, {1., 1.}, {10, 10});
+  //   const auto mesh = Mesh3D<double, int32_t>::extrude(mesh_2d, {0, 1.}, 3);
+  //   MeshExporter exporter(mesh);
+  //   exporter.save("hexa3d.vtu");
+  // }
   return 0;
 }
