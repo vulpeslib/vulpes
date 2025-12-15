@@ -29,7 +29,9 @@ Vulpes is developed at MOX - Laboratory for Modeling and Scientific Computing, D
 VULPES principal developers are:
 
 - Matteo Caldana <matteo.caldana@polimi.it>
+- Nicola De March <nicola.demarch@polimi.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
+  
 
 The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
   
