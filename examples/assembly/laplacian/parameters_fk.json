@@ -1,9 +1,10 @@
 { 
   "Mesh information":
   {
-    "meshfromfile": false,
+    "meshfromfile": true,
+    "type": "vtk",
     "N_elements": 10,
-    "mesh_path": "/workspaces/vulpes/test/data/mesh/Mesh_P_512.vtk",
+    "mesh_path": "/workspaces/vulpes/build/",
     "output_path": "output_vtk",
     "convergence_levels": 25
   },

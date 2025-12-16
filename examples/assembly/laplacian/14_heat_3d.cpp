@@ -48,6 +48,25 @@
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 
+using json = nlohmann::json;
+
+json parseCmdOptions(int argc, char* argv[]) {
+  std::string filename = "./settings.json";
+  if (argc > 1) {
+    filename = std::string(argv[1]);
+  }
+
+  std::cout << "Using as settings file: " << filename << std::endl;
+
+  std::ifstream f(filename);
+  if (!f) {
+    std::cout << "ERROR: cannot open file " << filename << std::endl;
+    std::exit(-1);
+  }
+  json settings = json::parse(f);
+  return settings;
+}
+
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
@@ -55,9 +74,9 @@ constexpr std::size_t dim = 3;
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<double, index_t>> meshes;
-  for (index_t nel : {48, 384, 1296, 3072}) {
+  for (index_t nel : {64, 128, 256}) {
     meshes.push_back(geometry::mesh3d::readVTU<double, index_t>(
-        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
+        base_path + "Mesh_cube_poly_" + std::to_string(nel) + ".vtu"));
   }
   return meshes;
 }
@@ -80,9 +99,9 @@ struct ProbInfo {
   double h;
 };
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
-  const double time_step = 1e-6;
-  const double final_time = 1e-5;
+ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_t order) {
+  const double time_step = settings["Space-time discretization"]["Dt"];
+  const double final_time = settings["Space-time discretization"]["Simulation time"];
   double time = 0.0;
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -248,33 +267,33 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   // launch for example with ./04_heat_trial 3 8 quad
   mpi::MpiHandle::init(&argc, &argv);
-  if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
-    return -1;
-  }
+  const auto settings = parseCmdOptions(argc, argv);
 
-  const index_t order = std::atoi(argv[1]);
-  const index_t nlvls = std::atoi(argv[2]);
-  const std::string mesh_kind(argv[3]);
+  const index_t order = settings["Space-time discretization"]["order"];
 
   std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
+
+  // Get path from settings
+  std::string mesh_kind = settings["Mesh information"]["type"];
+  std::string mesh_directory = settings["Mesh information"]["mesh_path"];
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tet") {
-      return getCartesianMeshes3D(nlvls, true);
+      return getCartesianMeshes3D(10, true);
     } else if (mesh_kind == "hexa") {
-      return getCartesianMeshes3D(nlvls, false);
+      return getCartesianMeshes3D(10, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes3D(mesh_directory);
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
     }
   };
 
+  std::cout << "Preparing meshes..." << std::endl;
   const auto meshes = get_meshes();
+  std::cout << "Meshes prepared." << std::endl;
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
@@ -283,7 +302,7 @@ int main(int argc, char** argv) {
   std::cout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order);
+    const auto info = solveAndComputeError(settings, meshes[i], order);
 
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errH1;
@@ -304,7 +323,7 @@ int main(int argc, char** argv) {
   // Save results to csv file
   {
     const std::string output_path =
-        "output_vtk";
+        settings["Mesh information"]["output_path"];
     std::ofstream file(output_path + "/Heat3D_convergence_results.csv");
     file << "h,L2_error,DG_error\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
