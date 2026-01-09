@@ -164,7 +164,7 @@ ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_
     const auto ii = dof_handler.getCellToDof()[cell_id];
     A.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
-    Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
+      Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
 
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii);
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii, la::RowMajor);
@@ -280,7 +280,8 @@ int main(int argc, char** argv) {
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tet") {
-      return getCartesianMeshes3D(10, true);
+      const index_t nvls = settings["Mesh information"]["convergence_levels"];
+      return getCartesianMeshes3D(nvls, true);
     } else if (mesh_kind == "hexa") {
       return getCartesianMeshes3D(10, false);
     } else if (mesh_kind == "poly") {

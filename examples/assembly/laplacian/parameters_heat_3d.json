@@ -1,12 +1,12 @@
 { 
   "Mesh information":
   {
-    "meshfromfile": true,
-    "type": "poly",
+    "meshfromfile": false,
+    "type": "tet",
     "N_elements": 10,
-    "mesh_path": "/workspaces/vulpes/build/",
-    "output_path": "/workspaces/vulpes/build/output_vtk",
-    "convergence_levels": 25
+    "mesh_path": "/u/demarch/vulpes/build/",
+    "output_path": "/u/demarch/vulpes/build/output_vtk",
+    "convergence_levels": 15
   },
   "Space-time discretization":
   {
