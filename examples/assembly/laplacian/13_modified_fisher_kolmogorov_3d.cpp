@@ -47,6 +47,8 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/utils/pcout.hpp"
+
 
 using namespace vulpes;
 using real_t = double;
@@ -180,13 +182,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dGA.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
     }
   }
-  std::cout << "Finish assembly" << std::endl;
+  pcout << "Finish assembly" << std::endl;
   A.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-  std::cout << "Finish compressing" << std::endl;
+  pcout << "Finish compressing" << std::endl;
 
   la::Vector u0(dof_handler);
   {
@@ -292,7 +294,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
+    pcout.level(LogLevel::ERROR) << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 
@@ -300,9 +302,9 @@ int main(int argc, char** argv) {
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  pcout << "order: " << order << std::endl;
+  pcout << "nlvls: " << nlvls << std::endl;
+  pcout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
@@ -323,7 +325,7 @@ int main(int argc, char** argv) {
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  std::cout << "Solving with P" << order << std::endl;
+  pcout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
     const auto info = solveAndComputeError(meshes[i], order);
@@ -332,17 +334,17 @@ int main(int argc, char** argv) {
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
-    std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
+    pcout << "Mesh diameter: " << h_vec[i] << std::endl;
+    pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
-    std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+    pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  pcout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
   {

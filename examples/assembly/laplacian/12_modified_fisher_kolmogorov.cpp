@@ -45,6 +45,7 @@
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/solvermfk.hpp"
 #include "vulpes/utils/io.hpp"
+#include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 
@@ -189,13 +190,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dGA.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
     }
   }
-  std::cout << "Finish assembly" << std::endl;
+  pcout.level(LogLevel::INFO) << "Finish assembly" << std::endl;
   A.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-  std::cout << "Finish compressing" << std::endl;
+  pcout.level(LogLevel::INFO) << "Finish compressing" << std::endl;
 
   la::Vector u0(dof_handler);
   {
@@ -253,7 +254,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     time_stepper.step(nl_reaction, nl_quadratic);
   }
 
-  std::cout << "Final time: " << time_stepper.time() << std::endl;
+  pcout.level(LogLevel::INFO) << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -301,7 +302,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
+    pcout.level(LogLevel::ERROR) << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 
@@ -309,9 +310,9 @@ int main(int argc, char** argv) {
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  pcout.level(LogLevel::INFO) << "order: " << order << std::endl;
+  pcout.level(LogLevel::INFO) << "nlvls: " << nlvls << std::endl;
+  pcout.level(LogLevel::INFO) << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
@@ -321,7 +322,7 @@ int main(int argc, char** argv) {
     } else if (mesh_kind == "poly") {
       return getPolyMeshes2D("/workspaces/vulpes/test/data/mesh/");
     } else {
-      std::cout << "ERROR: unknown mesh kind" << std::endl;
+      pcout.level(LogLevel::ERROR) << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
     }
   };
@@ -332,7 +333,7 @@ int main(int argc, char** argv) {
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  std::cout << "Solving with P" << order << std::endl;
+  pcout.level(LogLevel::INFO) << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
     const auto info = solveAndComputeError(meshes[i], order);
@@ -341,31 +342,41 @@ int main(int argc, char** argv) {
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
-    std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
+    pcout.level(LogLevel::INFO) << "Mesh diameter: " << h_vec[i] << std::endl;
+    pcout.level(LogLevel::INFO) << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
-    std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+    pcout.level(LogLevel::INFO) << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  pcout.level(LogLevel::INFO) << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout.level(LogLevel::INFO) << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
   {
-    if (mpi::rank() == 0) {
-      const std::string output_path ="output_vtk";
-      std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-      file << "h,L2_error,DG_error\n";
-      for (std::size_t i = 0; i < h_vec.size(); ++i) {
-        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-              << "\n";
-      }
-      file.close();
-    }
+    const std::string output_path ="output_vtk";
+    std::ofstream logfile(output_path + "/Heat2D_convergence_results.csv");
+    if (!logfile.is_open()) {
+        vulpes::utils::pcout.level(vulpes::utils::LogLevel::ERROR)
+            << "Cannot open file: " << output_path << "/Heat2D_convergence_results.csv" << std::endl;
+    } else {
+        // Wrap the file with pcout_t
+        vulpes::utils::pcout_t err_file(logfile);
 
+        // Write header
+        err_file << "h,L2_error,DG_error\n";
+
+        // Write data
+        for (std::size_t i = 0; i < h_vec.size(); ++i) {
+            err_file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
+        }
+
+        // Flush and close
+        err_file.flush();
+        logfile.close();
+    }
   }
   // Profiler::print();
 
