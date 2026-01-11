@@ -49,6 +49,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "")
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
+
 # Find the GMP library
 find_package(GMP REQUIRED)
 # Find the MPI library
@@ -237,6 +238,13 @@ target_include_directories(
          ${NLOHMANN_JSON_INCLUDE_DIRS}
          ${MATHPRESSO_INCLUDE_DIRS}
          ${TORCH_INCLUDE_DIRS})
+
+# Define debug macro: variable VULPES_DEBUG is defined only in Debug mode -> usefull for
+# assertions and extra checks that can slow down the code in Release mode
+target_compile_definitions(${CMAKE_PROJECT_NAME}
+  PUBLIC
+    $<$<CONFIG:Debug>:VULPES_DEBUG>
+)
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(

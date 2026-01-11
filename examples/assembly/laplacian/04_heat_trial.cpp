@@ -43,7 +43,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
-#include "vulpes/timeintegration/generalized_cn.hpp"
+#include "vulpes/timeintegration/cranknicolson.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
@@ -195,8 +195,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     force.compress();
   };
 
-  timeintegration::GeneralizedCNSolver time_stepper(
-      time_step, 0.0, final_time, A, Mprj, u0, force_eval);
+  timeintegration::CrankNicolsonSolver time_stepper(
+        time_step, 0.0, final_time, A, Mprj, u0, force_eval);
+
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
@@ -254,6 +255,14 @@ int main(int argc, char** argv) {
     return -1;
   }
 
+  pcout << "VULPES_DEBUG = "
+  #ifdef VULPES_DEBUG
+        << "ON"
+  #else
+        << "OFF"
+  #endif
+        << std::endl;
+        
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
