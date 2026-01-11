@@ -262,6 +262,14 @@ int main(int argc, char** argv) {
         << "OFF"
   #endif
         << std::endl;
+
+  // Test pcout
+  pcout.level(LogLevel::DEBUG) << "This is a debug message" << std::endl;
+  pcout.level(LogLevel::INFO) << "This is an info message" << std::endl;
+  pcout.level(LogLevel::ERROR) << "This is an error message" << std::endl;
+
+  pcout << "----------------------------------------" << std::endl;
+
         
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);

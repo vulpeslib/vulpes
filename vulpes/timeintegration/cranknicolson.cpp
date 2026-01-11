@@ -79,7 +79,7 @@ void CrankNicolsonSolver::assembleStaticSystem() {
 }
 
 void CrankNicolsonSolver::step() {
-  std::cout << " - [CrankNicolsonSolver] Time: " << m_time << std::endl;
+  pcout << " - [CrankNicolsonSolver] Time: " << m_time << std::endl;
   m_iter++;
   const auto next_time = m_intial_time + m_iter * m_time_step;
 
