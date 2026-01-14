@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -70,7 +70,8 @@ void CrankNicolsonMFK::assembleStaticSystem() {
   m_force_func(m_intial_time, *m_f_old);
 }
 
-void CrankNicolsonMFK::step(const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic) {
+void CrankNicolsonMFK::step(
+    const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic) {
   std::cout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
   m_iter++;
   const auto next_time = m_intial_time + m_iter * m_time_step;
@@ -79,8 +80,10 @@ void CrankNicolsonMFK::step(const la::Vector& nl_reaction, const la::SparseMatri
   la::SparseMatrix LHS(m_LHS, MAT_COPY_VALUES);
   la::SparseMatrix RHS(m_RHS, MAT_COPY_VALUES);
 
-  RHS.addScaledMatrix(nl_quadratic, -m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
-  LHS.addScaledMatrix(nl_quadratic, m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
+  RHS.addScaledMatrix(
+      nl_quadratic, -m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
+  LHS.addScaledMatrix(
+      nl_quadratic, m_time_step * 0.5, DIFFERENT_NONZERO_PATTERN);
 
   LHS.compress();
   RHS.compress();
@@ -105,7 +108,7 @@ void CrankNicolsonMFK::step(const la::Vector& nl_reaction, const la::SparseMatri
   m_u_star.copy(m_u_old);
   m_u_star.scale(1.5);
   m_u_star.add(-0.5, m_u_oold);
-  
+
   std::swap(m_f_new, m_f_old);
   m_time = next_time;
 }

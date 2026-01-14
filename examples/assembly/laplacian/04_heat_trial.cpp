@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -39,15 +40,15 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/cranknicolson.hpp"
 #include "vulpes/utils/io.hpp"
-#include "vulpes/utils/profiler.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/utils/pcout.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -56,14 +57,13 @@ constexpr std::size_t dim = 2;
 constexpr bool print_solution = false;
 
 auto getPolyMeshes2D(const std::string& base_path) {
-    std::vector<geometry::Mesh2D<double, index_t>> meshes;
-      for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-          meshes.push_back(geometry::mesh2d::read<double, index_t>(
-                  base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
-                    }
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+  }
   return meshes;
 }
-
 
 auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   using MeshType = geometry::Mesh2D<double, index_t>;
@@ -197,8 +197,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   };
 
   timeintegration::CrankNicolsonSolver time_stepper(
-        time_step, 0.0, final_time, A, Mprj, u0, force_eval);
-
+      time_step, 0.0, final_time, A, Mprj, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
@@ -232,15 +231,16 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  if (!print_solution) return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
-  
-  // Export Solution 
-  { 
+  if (!print_solution) {
+    return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  }
+
+  // Export Solution
+  {
     std::cout << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
@@ -264,7 +264,6 @@ int main(int argc, char** argv) {
 
   pcout << "----------------------------------------" << std::endl;
 
-        
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
@@ -317,13 +316,11 @@ int main(int argc, char** argv) {
 
   // Save results to csv file
   {
-    const std::string output_path =
-        "output_vtk";
+    const std::string output_path = "output_vtk";
     std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
     file << "h,L2_error,DG_error\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-            << "\n";
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
     }
     file.close();
   }

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <vector>
 
@@ -33,8 +34,7 @@ int main() {
   using namespace vulpes::geometry;
   // ---------------------------------------------------------------------------
   // example of Polygonal Mesh generation
-  for (int numelems : {16384, 32768, 65536, 131072, 262144})
-  {
+  for (int numelems : {16384, 32768, 65536, 131072, 262144}) {
     std::cout << "Generating mesh with " << numelems << " elements."
               << std::endl;
     const auto distanceR =
@@ -67,14 +67,16 @@ int main() {
   // }
   // // example of octahedron space-filling tessellation
   // {
-  //   const auto mesh = polymesher::buildOctahedronTessellation<double, int32_t>(
+  //   const auto mesh = polymesher::buildOctahedronTessellation<double,
+  //   int32_t>(
   //       {0., 0., 0.}, {1., 1., 1.}, {10, 10, 10});
   //   MeshExporter exporter(mesh);
   //   exporter.save("octa3d.vtu");
   // }
   // // example of extrusion of heagonal 2d-space-filling tessellation
   // {
-  //   const auto mesh_2d = polymesher::buildHexagonTessellation<double, int32_t>(
+  //   const auto mesh_2d = polymesher::buildHexagonTessellation<double,
+  //   int32_t>(
   //       {0., 0.}, {1., 1.}, {10, 10});
   //   const auto mesh = Mesh3D<double, int32_t>::extrude(mesh_2d, {0, 1.}, 3);
   //   MeshExporter exporter(mesh);

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -39,15 +40,15 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/solverfkpp.hpp"
 #include "vulpes/utils/io.hpp"
-#include "vulpes/utils/profiler.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/utils/pcout.hpp"
+#include "vulpes/utils/profiler.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -55,14 +56,13 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 
 auto getPolyMeshes2D(const std::string& base_path) {
-    std::vector<geometry::Mesh2D<double, index_t>> meshes;
-      for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-          meshes.push_back(geometry::mesh2d::read<double, index_t>(
-                  base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
-                    }
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+  }
   return meshes;
 }
-
 
 auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   using MeshType = geometry::Mesh2D<double, index_t>;
@@ -108,8 +108,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
                2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
                    std::exp(-time) -
-                alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
-                alpha * std::pow((std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time), 2);
+               alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) *
+                   std::exp(-time) +
+               alpha * std::pow(
+                           (std::cos(pi * x) * std::cos(pi * y) + 2) *
+                               std::exp(-time),
+                           2);
       },
       order + 2);
 
@@ -146,7 +150,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_reaction),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler), M(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler),
+      M(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -210,12 +215,11 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       time_step, 0.0, final_time, A, Mprj, M, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
-
     la::SparseMatrix nl_quadratic(dof_handler);
     la::Vector u_h = time_stepper.getUstar();
 
-    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)> u_expr(
-        u_h, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)>
+        u_expr(u_h, fe_space, dof_handler);
     // Assemble Non linear quadratic reaction
     auto wf_nl_quadratic = alpha_expr * u_expr * u * v;
 
@@ -224,7 +228,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator_nl_quadratic.integrate(cell_id);
       const auto ii = dof_handler.getCellToDof()[cell_id];
-      nl_quadratic.insertValues(integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
+      nl_quadratic.insertValues(
+          integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
     }
     nl_quadratic.compress();
     time_stepper.step(nl_quadratic);
@@ -258,13 +263,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  // Export Solution 
-  { 
+  // Export Solution
+  {
     pcout << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
@@ -320,9 +324,9 @@ int main(int argc, char** argv) {
 
     pcout << "Mesh diameter: " << h_vec[i] << std::endl;
     pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
+          << std::endl;
     pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-              << std::endl;
+          << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
@@ -332,13 +336,11 @@ int main(int argc, char** argv) {
 
   // Save results to csv file
   {
-    const std::string output_path =
-        "output_vtk";
+    const std::string output_path = "output_vtk";
     std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
     file << "h,L2_error,DG_error\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-            << "\n";
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
     }
     file.close();
   }

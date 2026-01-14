@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 
 #include <chrono>
 #include <iostream>
@@ -39,6 +40,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -46,7 +48,6 @@
 #include "vulpes/timeintegration/cranknicolson.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
 
 using json = nlohmann::json;
 
@@ -99,9 +100,11 @@ struct ProbInfo {
   double h;
 };
 
-ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_t order) {
+ProbInfo solveAndComputeError(
+    const auto& settings, const auto& mesh, std::size_t order) {
   const double time_step = settings["Space-time discretization"]["Dt"];
-  const double final_time = settings["Space-time discretization"]["Simulation time"];
+  const double final_time =
+      settings["Space-time discretization"]["Simulation time"];
   double time = 0.0;
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -118,14 +121,16 @@ ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_
         const auto x = pt[0];
         const auto y = pt[1];
         const auto z = pt[2];
-        return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) * std::exp(-time) +
-               3 * pi * pi * std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) *
-                   std::exp(-time);
+        return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) *
+                   std::exp(-time) +
+               3 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
+                   std::cos(pi * z) * std::exp(-time);
       },
       order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [&time](const auto& pt) {
-        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1])*std::cos(M_PI * pt[2])) *
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
+                std::cos(M_PI * pt[2])) *
                std::exp(-time);
       },
       order);
@@ -157,14 +162,14 @@ ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
-  
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id];
     A.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
-      Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
+    Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
 
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii);
     A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii, la::RowMajor);
@@ -248,13 +253,12 @@ ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_
     h = std::max(h, cell_ptr->diameter());
   }
 
-  // Export Solution 
-  { 
+  // Export Solution
+  {
     std::cout << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
@@ -323,13 +327,11 @@ int main(int argc, char** argv) {
 
   // Save results to csv file
   {
-    const std::string output_path =
-        settings["Mesh information"]["output_path"];
+    const std::string output_path = settings["Mesh information"]["output_path"];
     std::ofstream file(output_path + "/Heat3D_convergence_results.csv");
     file << "h,L2_error,DG_error\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-            << "\n";
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
     }
     file.close();
   }

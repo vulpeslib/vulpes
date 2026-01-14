@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #
-# Copyright (C) 2024 - 2025 by the vulpes authors. This file is part of Vulpes.
+# Copyright (C) 2024 - 2026 by the vulpes authors. This file is part of Vulpes.
 #
 # Vulpes is free software; you can redistribute it and/or modify it under the
 # terms of the GNU General Public License as published by the Free Software
@@ -17,6 +17,7 @@
 # ----------------------------------------------------------------------
 
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
+# Author: Nicola De March <nicola.demarch@polimi.it>
 
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
@@ -48,7 +49,6 @@ if(CMAKE_BUILD_TYPE STREQUAL "")
   set(CMAKE_BUILD_TYPE "Debug")
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
-
 
 # Find the GMP library
 find_package(GMP REQUIRED)
@@ -239,12 +239,11 @@ target_include_directories(
          ${MATHPRESSO_INCLUDE_DIRS}
          ${TORCH_INCLUDE_DIRS})
 
-# Define debug macro: variable VULPES_DEBUG is defined only in Debug mode -> usefull for
-# assertions and extra checks that can slow down the code in Release mode
+# Define debug macro: variable VULPES_DEBUG is defined only in Debug mode ->
+# usefull for assertions and extra checks that can slow down the code in Release
+# mode
 target_compile_definitions(${CMAKE_PROJECT_NAME}
-  PUBLIC
-    $<$<CONFIG:Debug>:VULPES_DEBUG>
-)
+                           PUBLIC $<$<CONFIG:Debug>:VULPES_DEBUG>)
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(

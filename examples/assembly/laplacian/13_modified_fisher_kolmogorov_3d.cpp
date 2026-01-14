@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -39,16 +39,15 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/solvermfk.hpp"
 #include "vulpes/utils/io.hpp"
-#include "vulpes/utils/profiler.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/utils/pcout.hpp"
-
+#include "vulpes/utils/profiler.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -63,7 +62,6 @@ auto getPolyMeshes3D(const std::string& base_path) {
   }
   return meshes;
 }
-
 
 auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
   using MeshType = geometry::Mesh3D<double, index_t>;
@@ -89,7 +87,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   double time = 0.0;
 
   const double alpha = 1.0;
-  
+
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -103,7 +101,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
 
-  // Force for f = dc/dt - Laplace c + alpha c - alpha c^2 
+  // Force for f = dc/dt - Laplace c + alpha c - alpha c^2
   fe::FeExpressionFunctionWrapper<dim> force_expr(
       [&time, &alpha](const auto& pt) {
         constexpr auto pi = M_PI;
@@ -111,16 +109,29 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         const auto y = pt[1];
         const auto z = pt[2];
 
-        return  -(std::cos(pi *x)*std::cos(pi*y)*std::cos(pi*z) + 2) * std::exp(-time) +
-                3 * pi * pi * (std::cos(pi *x)*std::cos(pi*y)*std::cos(pi*z)) * std::exp(-time) -
-                alpha * (std::cos(pi*x)*std::cos(pi*y)*std::cos(pi*z) + 2) * std::exp(-time) +
-                alpha * std::pow((std::cos(pi *x)*std::cos(pi*y)*std::cos(pi*z) + 2) * std::exp(-time), 2);
+        return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) + 2) *
+                   std::exp(-time) +
+               3 * pi * pi *
+                   (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) *
+                   std::exp(-time) -
+               alpha *
+                   (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) +
+                    2) *
+                   std::exp(-time) +
+               alpha *
+                   std::pow(
+                       (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) +
+                        2) *
+                           std::exp(-time),
+                       2);
       },
       order + 2);
-      
+
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [&time](const auto& pt) {
-        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1])*std::cos(M_PI * pt[2]) + 2) *
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
+                    std::cos(M_PI * pt[2]) +
+                2) *
                std::exp(-time);
       },
       order);
@@ -153,8 +164,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
-  
-  
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
@@ -214,15 +224,14 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       time_step, 0.0, final_time, A, Mprj, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
-
     la::Vector nl_reaction(dof_handler);
     la::SparseMatrix nl_quadratic(dof_handler);
 
     la::Vector u_h = time_stepper.getUstar();
     u_h.abs();
-    
-    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)> u_expr(
-        u_h, fe_space, dof_handler);
+
+    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)>
+        u_expr(u_h, fe_space, dof_handler);
 
     auto wf_nl_reaction = alpha_expr * u_expr * v;
     auto wf_nl_quadratic = alpha_expr * u_expr * u * v;
@@ -237,8 +246,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       integrator_nl_quadratic.integrate(cell_id);
 
       const auto ii = dof_handler.getCellToDof()[cell_id];
-      nl_reaction.insertValues(integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
-      nl_quadratic.insertValues(integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
+      nl_reaction.insertValues(
+          integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
+      nl_quadratic.insertValues(
+          integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
     }
     nl_reaction.compress();
     nl_quadratic.compress();
@@ -246,7 +257,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     time_stepper.step(nl_reaction, nl_quadratic);
   }
 
-  pcout.level(LogLevel::INFO) << "Final time: " << time_stepper.time() << std::endl;
+  pcout.level(LogLevel::INFO)
+      << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -275,13 +287,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  // Export Solution 
-  { 
+  // Export Solution
+  {
     pcout.level(LogLevel::INFO) << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
@@ -294,7 +305,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    pcout.level(LogLevel::ERROR) << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
+    pcout.level(LogLevel::ERROR)
+        << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 
@@ -336,9 +348,9 @@ int main(int argc, char** argv) {
 
     pcout << "Mesh diameter: " << h_vec[i] << std::endl;
     pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
+          << std::endl;
     pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-              << std::endl;
+          << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
@@ -349,16 +361,15 @@ int main(int argc, char** argv) {
   // Save results to csv file
   {
     if (mpi::rank() == 0) {
-      const std::string output_path ="output_vtk";
-      std::ofstream file(output_path + "/Modified_FK_3D_convergence_results.csv");
+      const std::string output_path = "output_vtk";
+      std::ofstream file(
+          output_path + "/Modified_FK_3D_convergence_results.csv");
       file << "h,L2_error,DG_error\n";
       for (std::size_t i = 0; i < h_vec.size(); ++i) {
-        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-              << "\n";
+        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
       }
       file.close();
     }
-
   }
   // Profiler::print();
 

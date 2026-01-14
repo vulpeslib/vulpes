@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,8 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_SOLVERFKPP_HPP
 #define VULPES_SOLVERFKPP_HPP

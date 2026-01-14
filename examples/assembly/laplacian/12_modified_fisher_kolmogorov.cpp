@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -39,6 +39,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
@@ -47,7 +48,6 @@
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -55,14 +55,13 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 
 auto getPolyMeshes2D(const std::string& base_path) {
-    std::vector<geometry::Mesh2D<double, index_t>> meshes;
-      for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-          meshes.push_back(geometry::mesh2d::read<double, index_t>(
-                  base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
-                    }
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+  }
   return meshes;
 }
-
 
 auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   using MeshType = geometry::Mesh2D<double, index_t>;
@@ -88,7 +87,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   double time = 0.0;
 
   const double alpha = 1.0;
-  
+
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -111,11 +110,15 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
         return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
                2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
                    std::exp(-time) -
-                alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
-                alpha * std::pow((std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time), 2);
+               alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) *
+                   std::exp(-time) +
+               alpha * std::pow(
+                           (std::cos(pi * x) * std::cos(pi * y) + 2) *
+                               std::exp(-time),
+                           2);
       },
       order + 2);
-  
+
   // Force for dc/dt = Laplace c + alpha |c|
   // fe::FeExpressionFunctionWrapper<dim> force_expr(
   //   [&time, &alpha](const auto& pt) {
@@ -125,7 +128,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   //     return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
   //             2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
   //                 std::exp(-time) -
-  //             alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) ;
+  //             alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) *
+  //             std::exp(-time) ;
   //   },
   //   order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
@@ -222,15 +226,14 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       time_step, 0.0, final_time, A, Mprj, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
-
     la::Vector nl_reaction(dof_handler);
     la::SparseMatrix nl_quadratic(dof_handler);
 
     la::Vector u_h = time_stepper.getUstar();
     u_h.abs();
-    
-    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)> u_expr(
-        u_h, fe_space, dof_handler);
+
+    fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)>
+        u_expr(u_h, fe_space, dof_handler);
 
     auto wf_nl_reaction = alpha_expr * u_expr * v;
     auto wf_nl_quadratic = alpha_expr * u_expr * u * v;
@@ -245,8 +248,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       integrator_nl_quadratic.integrate(cell_id);
 
       const auto ii = dof_handler.getCellToDof()[cell_id];
-      nl_reaction.insertValues(integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
-      nl_quadratic.insertValues(integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
+      nl_reaction.insertValues(
+          integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
+      nl_quadratic.insertValues(
+          integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
     }
     nl_reaction.compress();
     nl_quadratic.compress();
@@ -254,7 +259,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     time_stepper.step(nl_reaction, nl_quadratic);
   }
 
-  pcout.level(LogLevel::INFO) << "Final time: " << time_stepper.time() << std::endl;
+  pcout.level(LogLevel::INFO)
+      << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -283,13 +289,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
-  // Export Solution 
-  { 
+  // Export Solution
+  {
     pcout.level(LogLevel::INFO) << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
@@ -302,7 +307,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    pcout.level(LogLevel::ERROR) << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
+    pcout.level(LogLevel::ERROR)
+        << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 
@@ -343,39 +349,43 @@ int main(int argc, char** argv) {
     h_vec[i] = info.h;
 
     pcout.level(LogLevel::INFO) << "Mesh diameter: " << h_vec[i] << std::endl;
-    pcout.level(LogLevel::INFO) << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
-    pcout.level(LogLevel::INFO) << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-              << std::endl;
+    pcout.level(LogLevel::INFO) << "L2 Error for mesh number " << i + 1 << ": "
+                                << L2_errors[i] << std::endl;
+    pcout.level(LogLevel::INFO) << "DG Error for mesh number " << i + 1 << ": "
+                                << DG_errors[i] << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  pcout.level(LogLevel::INFO) << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  pcout.level(LogLevel::INFO) << "DG convergence orders: " << DG_conv_orders << std::endl;
+  pcout.level(LogLevel::INFO)
+      << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout.level(LogLevel::INFO)
+      << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
   {
-    const std::string output_path ="output_vtk";
+    const std::string output_path = "output_vtk";
     std::ofstream logfile(output_path + "/Heat2D_convergence_results.csv");
     if (!logfile.is_open()) {
-        vulpes::utils::pcout.level(vulpes::utils::LogLevel::ERROR)
-            << "Cannot open file: " << output_path << "/Heat2D_convergence_results.csv" << std::endl;
+      vulpes::utils::pcout.level(vulpes::utils::LogLevel::ERROR)
+          << "Cannot open file: " << output_path
+          << "/Heat2D_convergence_results.csv" << std::endl;
     } else {
-        // Wrap the file with pcout_t
-        vulpes::utils::pcout_t err_file(logfile);
+      // Wrap the file with pcout_t
+      vulpes::utils::pcout_t err_file(logfile);
 
-        // Write header
-        err_file << "h,L2_error,DG_error\n";
+      // Write header
+      err_file << "h,L2_error,DG_error\n";
 
-        // Write data
-        for (std::size_t i = 0; i < h_vec.size(); ++i) {
-            err_file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
-        }
+      // Write data
+      for (std::size_t i = 0; i < h_vec.size(); ++i) {
+        err_file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+                 << "\n";
+      }
 
-        // Flush and close
-        err_file.flush();
-        logfile.close();
+      // Flush and close
+      err_file.flush();
+      logfile.close();
     }
   }
   // Profiler::print();

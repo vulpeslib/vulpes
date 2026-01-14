@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -46,7 +46,8 @@ class CrankNicolsonMFK {
       const la::Vector& u0,
       const ForceFunc& force_func);
 
-  void step(const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic);
+  void step(
+      const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic);
   auto& getSolver() { return m_solver; }
   const la::Vector& getUstar() const { return m_u_star; };
   const la::Vector& getSolution() const { return m_u; };
