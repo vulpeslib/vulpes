@@ -74,6 +74,9 @@ this_author="$comment_char Author: $VULPESDEVELOPERNAME <$VULPESDEVELOPEREMAIL>"
 
 if [ -z "$authors" ]; then
     echo "    WARNING: author not found!"
+    echo "AUTHOR ${this_author}"
+    echo "FILENAME ${filenamein}"
+    cat ${filenamein}
     {
         head -n "$line_num" $filenamein
         printf "\n$this_author\n\n"
