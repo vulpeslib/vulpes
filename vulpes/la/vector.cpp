@@ -219,6 +219,10 @@ void Vector::pow(PetscScalar power) {
   PetscCallAbortWorld(VecPow(m_petsc_vector, power));
 }
 
+void Vector::abs() {
+  PetscCallAbortWorld(VecAbs(m_petsc_vector));
+}
+
 PetscInt Vector::getSize() const {
   PetscInt size;
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));

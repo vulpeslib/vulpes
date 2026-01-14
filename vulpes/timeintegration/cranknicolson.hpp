@@ -35,6 +35,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace timeintegration {

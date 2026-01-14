@@ -1,0 +1,24 @@
+{ 
+  "Mesh information":
+  {
+    "meshfromfile": true,
+    "type": "vtk",
+    "N_elements": 10,
+    "mesh_path": "/workspaces/vulpes/build/",
+    "output_path": "output_vtk",
+    "convergence_levels": 25
+  },
+  "Space-time discretization":
+  {
+    "order": 2,
+    "Simulation time": 0.00001,
+    "Dt": 0.000001,
+    "Initial time": 0.0,
+    "theta": 0.5
+  },
+  "Problem parameters":
+  {
+    "alpha": 0.1,
+    "d_ext": 1.0
+  }
+}

@@ -46,20 +46,24 @@
 #include "vulpes/timeintegration/cranknicolson.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
+constexpr bool print_solution = false;
 
 auto getPolyMeshes2D(const std::string& base_path) {
-  std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
-  }
+    std::vector<geometry::Mesh2D<double, index_t>> meshes;
+      for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+          meshes.push_back(geometry::mesh2d::read<double, index_t>(
+                  base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+                    }
   return meshes;
 }
+
 
 auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   using MeshType = geometry::Mesh2D<double, index_t>;
@@ -164,13 +168,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       dGA.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
     }
   }
-  std::cout << "Finish assembly" << std::endl;
+  pcout << "Finish assembly" << std::endl;
   A.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-  std::cout << "Finish compressing" << std::endl;
+  pcout << "Finish compressing" << std::endl;
 
   la::Vector u0(dof_handler);
   {
@@ -193,12 +197,13 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   };
 
   timeintegration::CrankNicolsonSolver time_stepper(
-      time_step, 0.0, final_time, A, Mprj, u0, force_eval);
+        time_step, 0.0, final_time, A, Mprj, u0, force_eval);
+
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
   }
-  std::cout << "Final time: " << time_stepper.time() << std::endl;
+  pcout << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -227,6 +232,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
+  if (!print_solution) return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  
+  // Export Solution 
+  { 
+    std::cout << "Exporting solution..." << std::endl;
+    geometry::MeshExporter exporter(mesh);
+    exporter.attachVertexData(
+        "u_h",
+        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+    exporter.attachVertexData(
+        "u_exact",
+        postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
+    exporter.save("output_vtk/Heat2D.vtu");
+  }
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
@@ -238,13 +257,23 @@ int main(int argc, char** argv) {
     return -1;
   }
 
+  // Test pcout
+  pcout.level(LogLevel::DEBUG) << "This is a debug message" << std::endl;
+  pcout.level(LogLevel::INFO) << "This is an info message" << std::endl;
+  pcout.level(LogLevel::ERROR) << "This is an error message" << std::endl;
+
+  pcout << "----------------------------------------" << std::endl;
+
+        
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  pcout << "Running Heat equation trial with parameters:" << std::endl;
+  pcout << "----------------------------------------" << std::endl;
+  pcout << "order: " << order << std::endl;
+  pcout << "nlvls: " << nlvls << std::endl;
+  pcout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
@@ -265,7 +294,7 @@ int main(int argc, char** argv) {
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  std::cout << "Solving with P" << order << std::endl;
+  pcout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
     const auto info = solveAndComputeError(meshes[i], order);
@@ -274,18 +303,30 @@ int main(int argc, char** argv) {
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
-    std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
-    std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-              << std::endl;
+    pcout << "Mesh diameter: " << h_vec[i] << std::endl;
+    pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
+          << std::endl;
+    pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
+          << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  pcout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
+  // Save results to csv file
+  {
+    const std::string output_path =
+        "output_vtk";
+    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
+    file << "h,L2_error,DG_error\n";
+    for (std::size_t i = 0; i < h_vec.size(); ++i) {
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+            << "\n";
+    }
+    file.close();
+  }
   Profiler::print();
 
   return 0;

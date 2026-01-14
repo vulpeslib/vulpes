@@ -1,0 +1,146 @@
+#ifndef VULPES_UTILS_PCOUT_HPP_
+#define VULPES_UTILS_PCOUT_HPP_
+
+#include <iostream>
+#include <ios>
+
+#include "vulpes/utils/mpi_wrappers.hpp"
+
+namespace vulpes {
+namespace utils {
+
+/**
+ * @brief Logging levels supported by pcout.
+ */
+enum class LogLevel {
+  ERROR = 0,
+  INFO  = 1,
+  DEBUG = 2
+};
+
+/**
+ * @brief Parallel-aware output stream.
+ *
+ * pcout behaves like std::cout, but:
+ *  - prints only on the MPI root rank (if MPI is initialized)
+ *  - supports log levels (ERROR, INFO, DEBUG)
+ *  - enables DEBUG output automatically in Debug builds
+ */
+class pcout_t {
+ public:
+  /**
+   * @brief Construct a pcout object.
+   *
+   * @param os Output stream to wrap (std::cout by default).
+   */
+  explicit pcout_t(std::ostream& os = std::cout)
+      : os_(&os),
+        current_level_(defaultLogLevel()),
+        msg_level_(LogLevel::INFO) {}
+
+  /**
+   * @brief Set the log level for the next message only.
+   *
+   * After the message is printed, the level is automatically reset to INFO.
+   */
+  pcout_t& level(LogLevel lvl) {
+    msg_level_ = lvl;
+    return *this;
+  }
+
+  /**
+   * @brief Generic stream output operator.
+   */
+  template <typename T>
+  pcout_t& operator<<(const T& value) {
+    if (shouldPrint()) {
+      (*os_) << value;
+    }
+    resetMessageLevel();
+    return *this;
+  }
+
+  /**
+   * @brief Stream manipulators (e.g. std::endl, std::fixed).
+   */
+  pcout_t& operator<<(std::ostream& (*pf)(std::ostream&)) {
+    if (shouldPrint()) {
+      (*os_) << pf;
+    }
+    resetMessageLevel();
+    return *this;
+  }
+
+  pcout_t& operator<<(std::ios& (*pf)(std::ios&)) {
+    if (shouldPrint()) {
+      (*os_) << pf;
+    }
+    resetMessageLevel();
+    return *this;
+  }
+
+  pcout_t& operator<<(std::ios_base& (*pf)(std::ios_base&)) {
+    if (shouldPrint()) {
+      (*os_) << pf;
+    }
+    resetMessageLevel();
+    return *this;
+  }
+
+  /**
+   * @brief Explicitly flush the underlying stream.
+   */
+  void flush() {
+    if (shouldPrint()) {
+      os_->flush();
+    }
+  }
+
+ private:
+  /**
+   * @brief Default log level depending on build type.
+   *
+   * DEBUG builds enable DEBUG logging, Release builds default to INFO.
+   */
+  static constexpr LogLevel defaultLogLevel() {
+#ifdef VULPES_DEBUG
+    return LogLevel::DEBUG;
+#else
+    return LogLevel::INFO;
+#endif
+  }
+
+  /**
+   * @brief Check whether the current message should be printed.
+   */
+  bool shouldPrint() const {
+    const bool mpi_ok =
+        !vulpes::mpi::isInitialized() || vulpes::mpi::root();
+
+    return mpi_ok && msg_level_ <= current_level_;
+  }
+
+  /**
+   * @brief Reset the message log level to INFO.
+   *
+   * Ensures that `pcout << ...` uses INFO by default.
+   */
+  void resetMessageLevel() {
+    msg_level_ = LogLevel::INFO;
+  }
+
+  std::ostream* os_;
+  LogLevel current_level_;
+  LogLevel msg_level_;
+};
+
+// Global instance: vulpes::utils::pcout
+inline pcout_t pcout;
+
+}  // namespace utils
+}  // namespace vulpes
+
+// Global alias for convenience
+inline vulpes::utils::pcout_t& pcout = vulpes::utils::pcout;
+using vulpes::utils::LogLevel;
+#endif  // VULPES_UTILS_PCOUT_HPP_
