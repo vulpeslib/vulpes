@@ -25,9 +25,14 @@
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
 
+/*
+Uncomment the code that you need based on your preferred element type.
+*/
+
 int main() {
   using namespace vulpes::geometry;
-  // example of CVT on a cube
+  // ---------------------------------------------------------------------------
+  // example of Polygonal Mesh generation
   for (int numelems : {16384, 32768, 65536, 131072, 262144})
   {
     std::cout << "Generating mesh with " << numelems << " elements."
@@ -46,6 +51,7 @@ int main() {
     MeshExporter exporter(mesh);
     exporter.save("Mesh_cube_poly_" + std::to_string(numelems) + ".vtu");
   }
+  // ---------------------------------------------------------------------------
   // example of more complex geometry
   // {
   //   const auto distanceR =
