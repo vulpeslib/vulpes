@@ -10,10 +10,12 @@ The commit and merge policy is designed to maintain a stable, high-quality codeb
 
 We adopt a **feature branch strategy** for all new developments and bug fixes. Here’s how it works:
 
+- **Fork Creation:** From the main Github page of Vulpes, click on *"Fork"* to create your own **PRIVATE** fork <your-github-name>/vulpes (default options are fine).
 - **Branch Creation:** Every new feature or bug fix should start in its own branch, created from the main branch (e.g., `main` or `master`).  
 - **Naming Convention:** Use descriptive names such as:
   - `feature/<feature-name>` (e.g., `feature/user-authentication`)
   - `bugfix/<issue-number>-<short-description>` (e.g., `bugfix/123-fix-memory-leak`)
+  - `<project-type>/<project-topic>-<author-surnames-separated-by-dash>` (e.g., `napde/fisherprotein-Bianchi-Rossi-Smith`, `apsc/hadaptivity-Bianchi-Rossi-Smith`, `thesis/laplacian-Bianchi`)
 - **Isolation:** Working in feature branches keeps changes isolated until they are ready to be merged back, minimizing disruptions to the stable codebase.
 
 ## Commit Guidelines
