@@ -246,7 +246,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     time_stepper.step(nl_reaction, nl_quadratic);
   }
 
-  std::cout << "Final time: " << time_stepper.time() << std::endl;
+  pcout.level(LogLevel::INFO) << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -277,7 +277,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   // Export Solution 
   { 
-    std::cout << "Exporting solution..." << std::endl;
+    pcout.level(LogLevel::INFO) << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
         "u_h",
@@ -285,7 +285,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Heat2D.vtu");
+    exporter.save("output_vtk/Modified_FK_3D.vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -314,7 +314,7 @@ int main(int argc, char** argv) {
     } else if (mesh_kind == "poly") {
       return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
     } else {
-      std::cout << "ERROR: unknown mesh kind" << std::endl;
+      pcout.level(LogLevel::ERROR) << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
     }
   };
@@ -350,7 +350,7 @@ int main(int argc, char** argv) {
   {
     if (mpi::rank() == 0) {
       const std::string output_path ="output_vtk";
-      std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
+      std::ofstream file(output_path + "/Modified_FK_3D_convergence_results.csv");
       file << "h,L2_error,DG_error\n";
       for (std::size_t i = 0; i < h_vec.size(); ++i) {
         file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]

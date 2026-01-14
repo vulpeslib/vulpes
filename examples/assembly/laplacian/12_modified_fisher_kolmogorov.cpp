@@ -285,7 +285,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   // Export Solution 
   { 
-    std::cout << "Exporting solution..." << std::endl;
+    pcout.level(LogLevel::INFO) << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
         "u_h",

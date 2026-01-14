@@ -53,6 +53,7 @@ using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
+constexpr bool print_solution = false;
 
 auto getPolyMeshes2D(const std::string& base_path) {
     std::vector<geometry::Mesh2D<double, index_t>> meshes;
@@ -231,19 +232,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
+  if (!print_solution) return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  
   // Export Solution 
-  // { 
-  //   std::cout << "Exporting solution..." << std::endl;
-  //   geometry::MeshExporter exporter(mesh);
-  //   exporter.attachVertexData(
-  //       "u_h",
-  //       postprocessing::projectSolution(dof_handler, cell_manager, uh));
-  //   exporter.attachVertexData(
-  //       "u_exact",
-  //       postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-  //   exporter.save("output_vtk/Heat2D.vtu");
-  // }
-
+  { 
+    std::cout << "Exporting solution..." << std::endl;
+    geometry::MeshExporter exporter(mesh);
+    exporter.attachVertexData(
+        "u_h",
+        postprocessing::projectSolution(dof_handler, cell_manager, uh));
+    exporter.attachVertexData(
+        "u_exact",
+        postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
+    exporter.save("output_vtk/Heat2D.vtu");
+  }
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
@@ -254,14 +256,6 @@ int main(int argc, char** argv) {
     std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
-
-  pcout << "VULPES_DEBUG = "
-  #ifdef VULPES_DEBUG
-        << "ON"
-  #else
-        << "OFF"
-  #endif
-        << std::endl;
 
   // Test pcout
   pcout.level(LogLevel::DEBUG) << "This is a debug message" << std::endl;
@@ -322,17 +316,17 @@ int main(int argc, char** argv) {
   pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
-  // {
-  //   const std::string output_path =
-  //       "output_vtk";
-  //   std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-  //   file << "h,L2_error,DG_error\n";
-  //   for (std::size_t i = 0; i < h_vec.size(); ++i) {
-  //     file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-  //           << "\n";
-  //   }
-  //   file.close();
-  // }
+  {
+    const std::string output_path =
+        "output_vtk";
+    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
+    file << "h,L2_error,DG_error\n";
+    for (std::size_t i = 0; i < h_vec.size(); ++i) {
+      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
+            << "\n";
+    }
+    file.close();
+  }
   Profiler::print();
 
   return 0;
