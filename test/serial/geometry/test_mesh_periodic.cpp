@@ -77,6 +77,13 @@ TEST(MeshPeriodic, ReadCloseOpenRoundtrip) {
   EXPECT_TRUE(
       cell_tags.find("CellToVtxMap_with_ghosts_indices") != cell_tags.end());
 
+  // Check that all cells in the closed mesh have positive measures
+  for (int32_t cid = 0; cid < mesh_closed.numCells(); ++cid) {
+    Cell2D<double, int32_t> cell(mesh_closed, cid, CellInitMeasure);
+    const double area = cell.measure();
+    EXPECT_GT(area, 0.0) << "Cell " << cid << " has non-positive area: " << area;
+  }
+
   // Re-open the periodic topology
   Mesh2D<double, int32_t> mesh_reopened =
       mesh2d::openPeriodicTopology(mesh_closed);
