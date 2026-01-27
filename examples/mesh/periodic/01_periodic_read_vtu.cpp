@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -23,6 +23,7 @@
 // Routine to test the periodic mesh reading and processing
 
 #include <fstream>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -31,6 +32,12 @@
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesh_metrics.hpp>
 #include <vulpes/utils/vmath.hpp>
+
+// Forward declarations
+template <typename FloatType, typename IndexType>
+void testCellGeometry(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
+    const std::string& label);
 
 template <typename FloatType, typename IndexType>
 void printMeshInfo(
@@ -54,17 +61,20 @@ int main() {
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
 
   printMeshInfo(mesh, "MESH READ FROM VTU");
+  testCellGeometry(mesh, "OPEN MESH (with ghosts)");
 
   // Closed mesh - eliminate ghosts and close the topology
   Mesh2D<double, int32_t> mesh_closed = mesh2d::closePeriodicTopology(mesh);
 
   printMeshInfo(mesh_closed, "MESH CLOSED");
+  testCellGeometry(mesh_closed, "CLOSED MESH (no ghosts)");
 
   // Re-open closed mesh - bringing the ghosts back
   Mesh2D<double, int32_t> mesh_reopened =
       mesh2d::openPeriodicTopology(mesh_closed);
 
   printMeshInfo(mesh_reopened, "MESH REOPENED");
+  testCellGeometry(mesh_reopened, "REOPENED MESH (ghosts restored)");
 
   // Check if re-opened mesh is identical to the original one
   bool identical =
@@ -80,6 +90,120 @@ int main() {
   return 0;
 }
 
+// Test function to verify Cell2D construction with periodic ghost vertices
+template <typename FloatType, typename IndexType>
+void testCellGeometry(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
+    const std::string& label) {
+  using namespace vulpes::geometry;
+
+  std::cout << "\n========================================\n";
+  std::cout << "Cell Geometry Test: " << label << "\n";
+  std::cout << "========================================\n";
+
+  const IndexType num_cells = mesh.getCellToVtxMap().size();
+  std::cout << "Number of cells: " << num_cells << "\n\n";
+
+  // Test first few cells and print detailed info
+  const IndexType num_to_print = std::min(static_cast<IndexType>(5), num_cells);
+
+  for (IndexType cell_id = 0; cell_id < num_to_print; ++cell_id) {
+    std::cout << "Cell " << cell_id << ":\n";
+
+    // Create Cell2D object with all geometric properties
+    Cell2D<FloatType, IndexType> cell(
+        mesh, cell_id,
+        CellInitMeasure | CellInitBarycenter | CellInitDiameter |
+            CellInitNormals | CellInitBBox | CellInitFaces |
+            CellInitFaceDiameter | CellInitInscribedDiameter);
+
+    // Print vertices
+    std::cout << "  Vertices (" << cell.vtxs().cols() << "):\n";
+    for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
+      std::cout << "    v" << i << ": (" << cell.vtxs()(0, i) << ", "
+                << cell.vtxs()(1, i) << ")\n";
+    }
+
+    // Print measure (area)
+    std::cout << "  Measure (Area): " << cell.measure() << "\n";
+
+    // Print barycenter
+    std::cout << "  Barycenter: (" << cell.barycenter()[0] << ", "
+              << cell.barycenter()[1] << ")\n";
+
+    // Print diameter
+    std::cout << "  Diameter: " << cell.diameter() << "\n";
+
+    // Print BBox
+    const auto& bbox = cell.bbox();
+    std::cout << "  BBox: [(" << bbox(0, 0) << ", " << bbox(1, 0) << "), ("
+              << bbox(0, 1) << ", " << bbox(1, 1) << ")]\n";
+
+    // Print normals
+    std::cout << "  Normals (" << cell.normals().cols() << " faces):\n";
+    for (Eigen::Index i = 0; i < cell.normals().cols(); ++i) {
+      std::cout << "    n" << i << ": (" << cell.normals()(0, i) << ", "
+                << cell.normals()(1, i) << ")\n";
+    }
+
+    // Print inscribed diameter
+    std::cout << "  Inscribed Diameter: " << cell.inscribedDiameter() << "\n";
+
+    // Print face diameters
+    const auto& face_diameters = cell.faceDiam();
+    std::cout << "  Face Diameters (" << face_diameters.size() << " faces):\n";
+    for (Eigen::Index i = 0;
+         i < static_cast<Eigen::Index>(face_diameters.size()); ++i) {
+      std::cout << "    face " << i << ": " << face_diameters[i] << "\n";
+    }
+
+    std::cout << "\n";
+  }
+
+  // Compute statistics over all cells
+  FloatType min_area = std::numeric_limits<FloatType>::max();
+  FloatType max_area = std::numeric_limits<FloatType>::min();
+  FloatType total_area = 0.0;
+  FloatType min_diameter = std::numeric_limits<FloatType>::max();
+  FloatType max_diameter = std::numeric_limits<FloatType>::min();
+
+  FloatType min_inscribed_diameter = std::numeric_limits<FloatType>::max();
+  FloatType max_inscribed_diameter = std::numeric_limits<FloatType>::min();
+  FloatType total_inscribed_diameter = 0.0;
+
+  for (IndexType cell_id = 0; cell_id < num_cells; ++cell_id) {
+    Cell2D<FloatType, IndexType> cell(
+        mesh, cell_id,
+        CellInitMeasure | CellInitDiameter | CellInitInscribedDiameter);
+
+    FloatType area = cell.measure();
+    FloatType diam = cell.diameter();
+    FloatType inscribed_diam = cell.inscribedDiameter();
+
+    min_area = std::min(min_area, area);
+    max_area = std::max(max_area, area);
+    total_area += area;
+    min_diameter = std::min(min_diameter, diam);
+    max_diameter = std::max(max_diameter, diam);
+    min_inscribed_diameter = std::min(min_inscribed_diameter, inscribed_diam);
+    max_inscribed_diameter = std::max(max_inscribed_diameter, inscribed_diam);
+    total_inscribed_diameter += inscribed_diam;
+  }
+
+  std::cout << "Statistics over all cells:\n";
+  std::cout << "  Total area: " << total_area << "\n";
+  std::cout << "  Min area: " << min_area << "\n";
+  std::cout << "  Max area: " << max_area << "\n";
+  std::cout << "  Average area: " << (total_area / num_cells) << "\n";
+  std::cout << "  Min diameter: " << min_diameter << "\n";
+  std::cout << "  Max diameter: " << max_diameter << "\n";
+  std::cout << "  Min inscribed diameter: " << min_inscribed_diameter << "\n";
+  std::cout << "  Max inscribed diameter: " << max_inscribed_diameter << "\n";
+  std::cout << "  Average inscribed diameter: "
+            << (total_inscribed_diameter / num_cells) << "\n";
+  std::cout << "========================================\n\n";
+}
+
 template <typename FloatType, typename IndexType>
 void printMeshInfo(
     const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
@@ -87,9 +211,7 @@ void printMeshInfo(
   using namespace vulpes::geometry;
   const auto& metadata = mesh.getMetadata();
 
-  //-------------------------------
   // Print mesh information
-  //----------------------------
   std::cout << "========================================\n";
   std::cout << "Mesh Information from: " << mesh_name << "\n";
   std::cout << "========================================\n\n";
@@ -97,7 +219,7 @@ void printMeshInfo(
   // Access double metadata
   if (!metadata.doubles.empty()) {
     std::cout << "\n========================================\n";
-    std::cout << " Metadata from Field Data in Mesh:\n";
+    std::cout << "Metadata from Field Data in Mesh:\n";
 
     std::cout << "\nDouble Metadata:\n";
     for (const auto& [name, values] : metadata.doubles) {
@@ -127,9 +249,7 @@ void printMeshInfo(
     }
   }
 
-  //---------------------------
   // Print tags read from the mesh
-  //-------------------------------
   const auto& mesh_tags = mesh.getMeshTags();
   std::cout << "========================================\n";
   std::cout << "Mesh Tags:\n";

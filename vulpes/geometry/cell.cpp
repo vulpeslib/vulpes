@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/cell.hpp"
 
@@ -48,10 +49,20 @@ Cell2D<FloatType, IndexType>::Cell2D(
     const Mesh2D<FloatType, IndexType>& mesh,
     IndexType cell_id,
     CellInitOptionsType cell_init_options) {
-  const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
-  m_vtxs.resize(2, cell_to_vtxs.size());
-  for (Eigen::Index loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
-    m_vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
+  // Handle periodic meshes with ghost vertices
+  if (mesh2d::isPeriodic(mesh)) {
+    const auto vertices = mesh2d::getCellVertexesPeriodic(mesh, cell_id);
+    m_vtxs.resize(2, vertices.size());
+    for (Eigen::Index loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
+      m_vtxs.col(loc_id) = vertices[loc_id];
+    }
+  } else {
+    // Standard mesh without periodic topology
+    const auto cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
+    m_vtxs.resize(2, cell_to_vtxs.size());
+    for (Eigen::Index loc_id = 0; loc_id < m_vtxs.cols(); ++loc_id) {
+      m_vtxs.col(loc_id) = mesh.getVertexes()[cell_to_vtxs[loc_id]];
+    }
   }
   init(cell_init_options);
 }

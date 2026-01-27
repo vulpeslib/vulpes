@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -1600,7 +1600,7 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
   // In summary, the new mesh has:
   // - vertices without ghosts
   // - cell-to-vertex connectivity with ghost indices remapped to periodic
-  // originals
+  // originals and reoriented to ensure CCW ordering
   // - cell tags storing the original compressed cell->vertex map with ghosts
   // - cell tags storing the original number of vertices, edges, cells, ghosts
   // - metadata storing ghost vertex coordinates and periodic original indices
@@ -1624,9 +1624,9 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
     const Mesh2D<FloatType, IndexType>& mesh) {
   // If the mesh is not periodic, nothing to do
   if (!isPeriodic(mesh)) {
-    std::cerr << "Warning: Mesh is not periodic in both directions. Nothing to "
-                 "do."
-              << std::endl;
+    std::cerr
+        << "Warning: Mesh is not periodic in both directions. Nothing to do."
+        << std::endl;
     return mesh;
   }
 
@@ -1752,6 +1752,87 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
 
 template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
     const Mesh2D<double, int32_t>&);
+
+// Helper function to get cell vertices including ghost vertices for periodic
+// meshes
+template <typename FloatType, typename IndexType>
+std::vector<Point<FloatType, 2>> getCellVertexesPeriodic(
+    const Mesh2D<FloatType, IndexType>& mesh, IndexType cell_id) {
+  using MeshT = Mesh2D<FloatType, IndexType>;
+  const auto& md = mesh.getMetadata();
+  const auto& cell_tags = mesh.getMeshTags().tags[MeshT::CellEnty];
+
+  // Check if we have periodic mesh with ghost metadata
+  bool has_md_connectivity =
+      md.ints.contains("CellToVtxMap_with_ghosts_data") &&
+      md.ints.contains("CellToVtxMap_with_ghosts_indices");
+  bool has_tag_connectivity =
+      cell_tags.contains("CellToVtxMap_with_ghosts_data") &&
+      cell_tags.contains("CellToVtxMap_with_ghosts_indices");
+
+  if ((has_md_connectivity || has_tag_connectivity) &&
+      md.doubles.contains("GhostVertices_x") &&
+      md.doubles.contains("GhostVertices_y") &&
+      md.ints.contains("NumVertices")) {
+    // Get CRS arrays, preferring metadata; fallback to cell tags
+    const auto& cdata = has_md_connectivity
+                            ? md.ints.at("CellToVtxMap_with_ghosts_data")
+                            : cell_tags.at("CellToVtxMap_with_ghosts_data");
+    const auto& cindices =
+        has_md_connectivity ? md.ints.at("CellToVtxMap_with_ghosts_indices")
+                            : cell_tags.at("CellToVtxMap_with_ghosts_indices");
+
+    // Extract vertex IDs for this cell
+    const IndexType start_idx = cindices[cell_id];
+    const IndexType end_idx = cindices[cell_id + 1];
+    const IndexType nvtxs_cell = end_idx - start_idx;
+
+    // Get base vertex count
+    const IndexType base_n = md.ints.at("NumVertices").front();
+
+    // Get vertex sources
+    const auto& base_verts = mesh.getVertexes();
+    const auto& ghost_x = md.doubles.at("GhostVertices_x");
+    const auto& ghost_y = md.doubles.at("GhostVertices_y");
+
+    // Build result vector
+    std::vector<Point<FloatType, 2>> vertices;
+    vertices.reserve(nvtxs_cell);
+
+    for (IndexType loc_id = 0; loc_id < nvtxs_cell; ++loc_id) {
+      const IndexType vtx_id = cdata[start_idx + loc_id];
+      if (vtx_id < base_n) {
+        // Base vertex
+        vertices.push_back(base_verts[vtx_id]);
+      } else {
+        // Ghost vertex
+        const IndexType ghost_idx = vtx_id - base_n;
+        Point<FloatType, 2> ghost_pt;
+        ghost_pt[0] = static_cast<FloatType>(ghost_x[ghost_idx]);
+        ghost_pt[1] = static_cast<FloatType>(ghost_y[ghost_idx]);
+        vertices.push_back(ghost_pt);
+      }
+    }
+
+    return vertices;
+  } else {
+    // Fallback for non-periodic meshes or missing ghost metadata
+    const auto& cell_to_vtxs = mesh.getCellToVtxMap()[cell_id];
+    const auto& base_verts = mesh.getVertexes();
+
+    std::vector<Point<FloatType, 2>> vertices;
+    vertices.reserve(cell_to_vtxs.size());
+
+    for (const auto vtx_id : cell_to_vtxs) {
+      vertices.push_back(base_verts[vtx_id]);
+    }
+
+    return vertices;
+  }
+}
+
+template std::vector<Point<double, 2>> getCellVertexesPeriodic<double, int32_t>(
+    const Mesh2D<double, int32_t>&, int32_t);
 
 }  // namespace mesh2d
 
