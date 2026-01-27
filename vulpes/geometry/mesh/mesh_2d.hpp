@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -519,6 +519,16 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
 
 extern template Mesh2D<double, int32_t> openPeriodicTopology<double, int32_t>(
     const Mesh2D<double, int32_t>&);
+
+// Get vertices for a cell, including ghost vertices if the mesh is periodic.
+// Handles both periodic meshes with ghost metadata and standard meshes.
+template <typename FloatType, typename IndexType>
+std::vector<Point<FloatType, 2>> getCellVertexesPeriodic(
+    const Mesh2D<FloatType, IndexType>& mesh, IndexType cell_id);
+
+extern template std::vector<Point<double, 2>>
+getCellVertexesPeriodic<double, int32_t>(
+    const Mesh2D<double, int32_t>&, int32_t);
 
 }  // namespace mesh2d
 
