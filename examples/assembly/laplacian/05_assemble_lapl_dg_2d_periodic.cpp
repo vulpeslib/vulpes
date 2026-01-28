@@ -229,6 +229,27 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
+  const PetscInt total_dofs = dof_handler.ndofsGlobal();
+  const PetscInt num_cells = mesh.numCells();
+  
+  // Print DOF information
+  std::cout << "\n========== DOF Information ==========\n";
+  std::cout << "Number of cells: " << num_cells << "\n";
+  std::cout << "DOFs per cell (ndof): " << ndof << "\n";
+  std::cout << "Expected total DOFs (cells × ndof): " << num_cells << " × " << ndof << " = " << num_cells * ndof << "\n";
+  std::cout << "Actual total DOFs: " << total_dofs << "\n";
+  std::cout << "\nCell-to-DOF mapping (first 5 cells):\n";
+  for (index_t cell_id = 0; cell_id < std::min(5, static_cast<int>(num_cells)); ++cell_id) {
+    const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
+    std::cout << "  Cell " << cell_id << ": DOFs [";
+    for (std::size_t i = 0; i < cell_dofs.size(); ++i) {
+      std::cout << cell_dofs[i];
+      if (i < cell_dofs.size() - 1) std::cout << ", ";
+    }
+    std::cout << "]\n";
+  }
+  std::cout << "====================================\n\n";
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
@@ -302,6 +323,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   SA.compress();
   IAn.compress();
   SAn.compress();
+
+  // Print assembled system information - matrix and RHS
+  std::cout << "\n========== Assembled System ==========\n";
+  std::cout << "RHS Vector (all terms):\n";
+  PetscInt rhs_size = rhs.getSize();
+  for (PetscInt i = 0; i < rhs_size; ++i) {
+    std::cout << "  rhs[" << i << "] = " << rhs.getValue(i) << "\n";
+  }
+  
+  std::cout << "\nMatrix A (top-left 10x10 block):\n";
+  auto A_dense = A.toEigenDense();
+  PetscInt block_size = std::min(10, static_cast<int>(A_dense.rows()));
+  std::cout << A_dense.block(0, 0, block_size, block_size) << "\n";
+  std::cout << "======================================\n\n";
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
