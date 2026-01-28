@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -82,14 +82,15 @@ TEST(MeshPeriodic, ReadCloseOpenRoundtrip) {
   for (int32_t cid = 0; cid < mesh_closed.numCells(); ++cid) {
     Cell2D<double, int32_t> cell(mesh_closed, cid, CellInitMeasure);
     const double area = cell.measure();
-    EXPECT_GT(area, 0.0) << "Cell " << cid << " has non-positive area: " << area;
+    EXPECT_GT(area, 0.0) << "Cell " << cid
+                         << " has non-positive area: " << area;
   }
 
   // Re-open the periodic topology
   Mesh2D<double, int32_t> mesh_reopened =
       mesh2d::openPeriodicTopology(mesh_closed);
 
-  // Reopened mesh should have vertex Index tag with size equal to vertex count
+  // Reopened mesh should have vertex Index tag with size equal to vertex n
   const auto& vtx_tags_re =
       mesh_reopened.getMeshTags().tags[Mesh2D<double, int32_t>::VtxEnty];
   EXPECT_TRUE(vtx_tags_re.find("Index") != vtx_tags_re.end());
