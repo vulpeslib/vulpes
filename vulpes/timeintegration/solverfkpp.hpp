@@ -21,8 +21,8 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
-#ifndef VULPES_SOLVERFKPP_HPP
-#define VULPES_SOLVERFKPP_HPP
+#ifndef VULPES_TIMEINTEGRATION_SOLVERFKPP_HPP_
+#define VULPES_TIMEINTEGRATION_SOLVERFKPP_HPP_
 #include <memory>
 
 #include "vulpes/la/linear_solver.hpp"
@@ -86,4 +86,4 @@ class CrankNicolsonSolverFK {
 }  // namespace timeintegration
 }  // namespace vulpes
 
-#endif  // VULPES_SOLVERFKPP_HPP
+#endif  // VULPES_TIMEINTEGRATION_SOLVERFKPP_HPP_

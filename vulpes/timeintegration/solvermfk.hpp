@@ -20,8 +20,8 @@
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
 
-#ifndef VULPES_SOLVERMFK_HPP_
-#define VULPES_SOLVERMFK_HPP_
+#ifndef VULPES_TIMEINTEGRATION_SOLVERMFK_HPP_
+#define VULPES_TIMEINTEGRATION_SOLVERMFK_HPP_
 
 #include <memory>
 
@@ -85,4 +85,4 @@ class CrankNicolsonMFK {
 }  // namespace timeintegration
 }  // namespace vulpes
 
-#endif  // VULPES_SOLVERMFK_HPP_
+#endif  // VULPES_TIMEINTEGRATION_SOLVERMFK_HPP_
