@@ -1222,6 +1222,10 @@ Mesh2D<FloatType, IndexType> read(
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
     }
+    if (isPeriodic(mesh)) {
+      std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
+      mesh = closePeriodicTopology(mesh);
+    }
     return mesh;
 
   } else {
@@ -1229,6 +1233,10 @@ Mesh2D<FloatType, IndexType> read(
     // attach collected metadata only if present
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
+    }
+    if (isPeriodic(mesh)) {
+      std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
+      mesh = closePeriodicTopology(mesh);
     }
     return mesh;
   }
@@ -1503,7 +1511,6 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
     }
   } else {  // Create a metadata key MeshPeriodicTopologyClosed and set to 0, as
             // we have not closed it yet
-    std::cout << "Closing periodic topology of the mesh." << std::endl;
     metadata_new.ints["MeshPeriodicTopologyClosed"] = {0};
   }
 

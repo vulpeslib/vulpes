@@ -24,6 +24,7 @@
 // re-reading (loading)
 
 #include <fstream>
+#include <iomanip>
 #include <limits>
 #include <map>
 #include <string>
@@ -38,12 +39,21 @@
 template <typename FloatType, typename IndexType>
 void testCellGeometry(
     const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
-    const std::string& label);
+    const std::string& label,
+    size_t max_cells_to_print = 5);
 
 template <typename FloatType, typename IndexType>
 void printMeshInfo(
     const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
-    const std::string& mesh_name);
+    const std::string& mesh_name,
+    size_t max_debug_items = 10);
+
+template <typename FloatType, typename IndexType>
+bool compareMeshes(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh1,
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh2,
+    bool check_vertices = true,
+    const std::string& header = "");
 
 int main() {
   //-----------------
@@ -55,75 +65,62 @@ int main() {
   // Data directory path
   const std::string data_dir = "/workspaces/vulpes/examples/data/";
 
+  // Maximum number of items to print in debug output (vertices, cells, facets)
+  const size_t max_debug_items = 10;
+
   //-------------------------------
   // Mesh loading
   //----------------------------
+  std::cout << "\n========================================\n";
+  std::cout << "Loading periodic mesh \n";
+  std::cout << "========================================\n";
 
   // This mesh should be "open" (i.e., have periodic ghosts)
   // Periodic meshes can be generated using:
   // https://github.com/favba/VoronoiMeshes.jl
   const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
-
-  printMeshInfo(mesh, "MESH READ FROM VTU");
-  testCellGeometry(mesh, "OPEN MESH (with ghosts)");
-
+  // Alert: when reading the mesh, Vulpes will automatically close the topology!!
   // Closed mesh - eliminate ghosts and close the topology
-  Mesh2D<double, int32_t> mesh_closed = mesh2d::closePeriodicTopology(mesh);
+  //Mesh2D<double, int32_t> mesh_closed = mesh2d::closePeriodicTopology(mesh);
 
-  printMeshInfo(mesh_closed, "MESH CLOSED");
-  testCellGeometry(mesh_closed, "CLOSED MESH (no ghosts)");
+  printMeshInfo(mesh, "MESH READ FROM VTU (AUTOCLOSED)", max_debug_items);
+  testCellGeometry(mesh, "MESH READ FROM VTU (AUTOCLOSED)");
 
   // Re-open closed mesh - bringing the ghosts back
   Mesh2D<double, int32_t> mesh_reopened =
-      mesh2d::openPeriodicTopology(mesh_closed);
+      mesh2d::openPeriodicTopology(mesh);
+  
+  printMeshInfo(mesh_reopened, "MESH REOPENED  (ghosts restored)", max_debug_items);
+  testCellGeometry(mesh_reopened, "MESH REOPENED (ghosts restored)",
+                   max_debug_items / 2);
 
-  printMeshInfo(mesh_reopened, "MESH REOPENED");
-  testCellGeometry(mesh_reopened, "REOPENED MESH (ghosts restored)");
-
-  // Check if re-opened mesh is identical to the original one
-  bool identical =
-      (mesh.getVertexes() == mesh_reopened.getVertexes()) &&
-      (mesh.getCellToVtxMap() == mesh_reopened.getCellToVtxMap()) &&
-      (mesh.getMeshTags().tags == mesh_reopened.getMeshTags().tags);
-  if (identical) {
-    std::cout << "Re-opened mesh is identical to the original mesh.\n";
-  } else {
-    std::cout << "Re-opened mesh differs from the original mesh.\n";
-  }
 
   // Test the mesh exporter -----------------------------
   std::cout << "\n========================================\n";
   std::cout << "Exporting meshes for comparison\n";
   std::cout << "========================================\n";
 
-  // Export original mesh
-  std::string original_mesh_file =
+  // Export original mesh loaded
+  // Since it was automatically closed, it will re-open for to export
+  std::string exported_original_mesh_file =
       data_dir + "periodic_mesh_original_export.vtu";
   vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
-      exporter_original(mesh);
-  exporter_original.save(original_mesh_file);
-  std::cout << "Exported original mesh to: " << original_mesh_file << "\n";
+      mesh_exported(mesh);
+  mesh_exported.save(exported_original_mesh_file);
+  std::cout << "Exported original mesh to: " << exported_original_mesh_file << "\n";
 
   // Export reopened mesh with double precision - test precision option
-  std::string reopened_mesh_double_file =
-      data_dir + "periodic_mesh_reopened_double.vtu";
+  std::string exported_reopened_mesh_double_file =
+      data_dir + "periodic_mesh_reopened_double_export.vtu";
   vulpes::geometry::VtuOptions options_double;
   options_double.coordinate_precision =
       vulpes::geometry::CoordinatePrecision::Float64;
   vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
-      exporter_reopened_double(mesh_reopened, options_double);
-  exporter_reopened_double.save(reopened_mesh_double_file);
+      mesh_exported_reopened(mesh_reopened, options_double);
+  mesh_exported_reopened.save(exported_reopened_mesh_double_file);
   std::cout << "Exported reopened mesh (double precision) to: "
-            << reopened_mesh_double_file << "\n";
-
-  // Try to export closed mesh for reference
-  std::string closed_mesh_file = data_dir + "periodic_mesh_closed_export.vtu";
-  vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
-      exporter_closed(mesh_closed);
-  exporter_closed.save(closed_mesh_file);
-  std::cout << "Exported attempt of closed mesh to: " << closed_mesh_file
-            << "\n";
+            << exported_reopened_mesh_double_file << "\n";
 
   std::cout << "========================================\n\n";
 
@@ -132,40 +129,37 @@ int main() {
   //----------------------------
 
   // Read an exported "open" mesh (i.e., have periodic ghosts)
-  const std::string export_mesh_name =
-      data_dir + "periodic_mesh_reopened_double.vtu";
+  // Vulpes will automatically close the topology upon reading
+  
   Mesh2D<double, int32_t> mesh_loaded_from_export =
-      mesh2d::read<double, int32_t>(export_mesh_name);
-
-  printMeshInfo(mesh_loaded_from_export, "MESH READ FROM EXPORTED VTU");
-  testCellGeometry(mesh_loaded_from_export, "OPEN MESH (with ghosts)");
-
+      mesh2d::read<double, int32_t>(exported_original_mesh_file);
   // Closed mesh - eliminate ghosts and close the topology
-  Mesh2D<double, int32_t> mesh_closed_from_export =
-      mesh2d::closePeriodicTopology(mesh_loaded_from_export);
+  //Mesh2D<double, int32_t> mesh_closed_from_export =
+  //    mesh2d::closePeriodicTopology(mesh_loaded_from_export);
 
-  printMeshInfo(mesh_closed_from_export, "MESH CLOSED");
-  testCellGeometry(mesh_closed_from_export, "CLOSED MESH (no ghosts)");
+  printMeshInfo(mesh_loaded_from_export, 
+    "MESH READ FROM EXPORTED VTU (AUTOCLOSED)" );
+  testCellGeometry(mesh_loaded_from_export, 
+    "MESH READ FROM EXPORTED VTU (AUTOCLOSED)" );
 
   // Re-open closed mesh - bringing the ghosts back
   Mesh2D<double, int32_t> mesh_reopened_from_export =
-      mesh2d::openPeriodicTopology(mesh_closed_from_export);
+      mesh2d::openPeriodicTopology(mesh_loaded_from_export);
 
-  printMeshInfo(mesh_reopened_from_export, "MESH REOPENED");
-  testCellGeometry(
-      mesh_reopened_from_export, "REOPENED MESH (ghosts restored)");
+  printMeshInfo(mesh_reopened_from_export, 
+    "REOPENED MESH FOR EXPORT (ghosts restored)");
+  testCellGeometry(mesh_reopened_from_export, 
+    "REOPENED MESH FOR EXPORT (ghosts restored)" );
 
-  // Check if re-opened mesh is identical to the original one
-  bool identical_from_export =
-      (mesh.getVertexes() == mesh_reopened_from_export.getVertexes()) &&
-      (mesh.getCellToVtxMap() == mesh_reopened_from_export.getCellToVtxMap()) &&
-      (mesh.getMeshTags().tags == mesh_reopened_from_export.getMeshTags().tags);
-  if (identical_from_export) {
-    std::cout << "Re-opened exported mesh is identical to the original mesh.\n";
-  } else {
-    std::cout << "Re-opened exported mesh differs from the original mesh.\n";
-  }
-
+  // Check if meshes match as they should
+  compareMeshes(
+      mesh, mesh_loaded_from_export, true,
+      "Comparing auto-closed exported mesh with original auto-closed mesh");
+  
+  compareMeshes(
+      mesh_reopened, mesh_reopened_from_export, true,
+      "Comparing manually opened mesh with manually opened exported and loaded mesh");
+  
   return 0;
 }
 
@@ -173,7 +167,8 @@ int main() {
 template <typename FloatType, typename IndexType>
 void testCellGeometry(
     const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
-    const std::string& label) {
+    const std::string& label,
+    size_t max_cells_to_print) {
   using namespace vulpes::geometry;
 
   std::cout << "\n========================================\n";
@@ -184,7 +179,8 @@ void testCellGeometry(
   std::cout << "Number of cells: " << num_cells << "\n\n";
 
   // Test first few cells and print detailed info
-  const IndexType num_to_print = std::min(static_cast<IndexType>(5), num_cells);
+  const IndexType num_to_print =
+      std::min(static_cast<IndexType>(max_cells_to_print), num_cells);
 
   for (IndexType cell_id = 0; cell_id < num_to_print; ++cell_id) {
     std::cout << "Cell " << cell_id << ":\n";
@@ -286,7 +282,8 @@ void testCellGeometry(
 template <typename FloatType, typename IndexType>
 void printMeshInfo(
     const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh,
-    const std::string& mesh_name) {
+    const std::string& mesh_name,
+    size_t max_debug_items) {
   using namespace vulpes::geometry;
   const auto& metadata = mesh.getMetadata();
 
@@ -378,32 +375,49 @@ void printMeshInfo(
   }
   std::cout << "Number of boundary facets: " << n_boundary_facets << "\n\n";
 
-  // Vertex coordinates
-  std::cout << "--- Vertex Coordinates ---\n";
-  for (size_t i = 0; i < vertices.size(); ++i) {
+  // Vertex coordinates (limited)
+  std::cout << "--- Vertex Coordinates (max " << max_debug_items << ") ---\n";
+  const size_t n_vtx_print =
+      std::min(max_debug_items, static_cast<size_t>(vertices.size()));
+  for (size_t i = 0; i < n_vtx_print; ++i) {
     std::cout << "Vertex " << i << ": (" << vertices[i][0] << ", "
               << vertices[i][1] << ")\n";
   }
+  if (vertices.size() > max_debug_items) {
+    std::cout << "... and " << (vertices.size() - max_debug_items)
+              << " more vertices\n";
+  }
   std::cout << "\n";
 
-  // Cell connectivity
-  std::cout << "--- Cell Connectivity (Cell -> Vertices) ---\n";
-  for (int32_t i = 0; i < static_cast<int32_t>(cell_to_vtx.size()); ++i) {
+  // Cell connectivity (limited)
+  std::cout << "--- Cell Connectivity (max " << max_debug_items
+            << " cells) ---\n";
+  const size_t n_cells_print =
+      std::min(max_debug_items, static_cast<size_t>(cell_to_vtx.size()));
+  for (size_t i = 0; i < n_cells_print; ++i) {
     const auto& vtx_ids = cell_to_vtx[i];
     std::cout << "Cell " << i << ": vertices = [";
-    for (int32_t j = 0; j < static_cast<int32_t>(vtx_ids.size()); ++j) {
+    for (size_t j = 0; j < static_cast<size_t>(vtx_ids.size()); ++j) {
       std::cout << vtx_ids[j];
-      if (j < static_cast<int32_t>(vtx_ids.size()) - 1) {
+      if (j < static_cast<size_t>(vtx_ids.size()) - 1) {
         std::cout << ", ";
       }
     }
     std::cout << "]\n";
   }
+  if (static_cast<size_t>(cell_to_vtx.size()) > max_debug_items) {
+    std::cout << "... and "
+              << (static_cast<size_t>(cell_to_vtx.size()) - max_debug_items)
+              << " more cells\n";
+  }
   std::cout << "\n";
 
-  // Facet information
-  std::cout << "--- Facet Information (Facet -> Vertices, Cells) ---\n";
-  for (int32_t i = 0; i < static_cast<int32_t>(facet_to_vtx.size()); ++i) {
+  // Facet information (limited)
+  std::cout << "--- Facet Information (max " << max_debug_items
+            << " facets) ---\n";
+  const size_t n_facets_print =
+      std::min(max_debug_items, static_cast<size_t>(facet_to_vtx.size()));
+  for (size_t i = 0; i < n_facets_print; ++i) {
     const auto& vtx_ids = facet_to_vtx[i];
     const auto& cell_ids = facet_to_cell[i];
 
@@ -424,7 +438,99 @@ void printMeshInfo(
     }
     std::cout << "\n";
   }
+  if (static_cast<size_t>(facet_to_vtx.size()) > max_debug_items) {
+    std::cout << "... and "
+              << (static_cast<size_t>(facet_to_vtx.size()) - max_debug_items)
+              << " more facets\n";
+  }
   std::cout << "\n";
 
   std::cout << "========================================\n\n";
+}
+
+template <typename FloatType, typename IndexType>
+bool compareMeshes(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh1,
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh2,
+    bool check_vertices,
+    const std::string& header) {
+  // Print header if provided
+  if (!header.empty()) {
+    std::cout << "\n========================================\n";
+    std::cout << header << "\n";
+    std::cout << "========================================\n";
+  }
+
+  // Check vertices if requested
+  if (check_vertices) {
+    const auto& vtx1 = mesh1.getVertexes();
+    const auto& vtx2 = mesh2.getVertexes();
+    
+    bool vertices_differ = false;
+    if (vtx1.size() != vtx2.size()) {
+      vertices_differ = true;
+    } else {
+      // Use epsilon for floating point comparison (ignore differences < 1e-5)
+      const FloatType epsilon = 1e-5;
+      for (size_t i = 0; i < vtx1.size(); ++i) {
+        if (std::abs(vtx1[i][0] - vtx2[i][0]) > epsilon ||
+            std::abs(vtx1[i][1] - vtx2[i][1]) > epsilon) {
+          vertices_differ = true;
+          break;
+        }
+      }
+    }
+    
+    if (vertices_differ) {
+      std::cout << "  [DIFFERENCE] Vertices differ\n";
+      const FloatType epsilon = 1e-5;
+      std::cout << "\n  Vertex Comparison (Mesh1 vs Mesh2):\n";
+      std::cout << "  Index       Mesh1 (x, y)              Mesh2 (x, y)               Delta\n";
+      std::cout << "  " << std::string(90, '-') << "\n";
+      size_t max_vtx = std::max(vtx1.size(), vtx2.size());
+      for (size_t i = 0; i < max_vtx; ++i) {
+        std::cout << "  " << std::setw(5) << i << "    ";
+        bool differs = false;
+        if (i < vtx1.size()) {
+          std::cout << "(" << std::setw(12) << std::fixed << std::setprecision(6) 
+                    << vtx1[i][0] << ", " << std::setw(12) << vtx1[i][1] << ")  ";
+        } else {
+          std::cout << std::string(30, ' ');
+        }
+        if (i < vtx2.size()) {
+          std::cout << "(" << std::setw(12) << std::fixed << std::setprecision(6) 
+                    << vtx2[i][0] << ", " << std::setw(12) << vtx2[i][1] << ")";
+          if (i < vtx1.size()) {
+            FloatType dx = std::abs(vtx1[i][0] - vtx2[i][0]);
+            FloatType dy = std::abs(vtx1[i][1] - vtx2[i][1]);
+            if (dx > epsilon || dy > epsilon) {
+              differs = true;
+              std::cout << "  *(" << std::scientific << std::setprecision(2) << dx << ", " << dy << ")";
+            }
+          }
+        }
+        if (differs) {
+          std::cout << " <-- DIFFERS";
+        }
+        std::cout << "\n";
+      }
+      std::cout << "\n";
+      return false;
+    }
+  }
+
+  // Check cell-to-vertex map
+  if (mesh1.getCellToVtxMap() != mesh2.getCellToVtxMap()) {
+    std::cout << "  [DIFFERENCE] Cell-to-vertex maps differ\n";
+    return false;
+  }
+
+  // Check mesh tags
+  if (mesh1.getMeshTags().tags != mesh2.getMeshTags().tags) {
+    std::cout << "  [DIFFERENCE] Mesh tags differ\n";
+    return false;
+  }
+
+  std::cout << "  [SUCCESS] Meshes are identical (except for coordinate precision)\n";
+  return true;
 }

@@ -927,10 +927,15 @@ bool shouldModifyPeriodicMesh(const MeshDerived& mesh) {
  */
 template <typename MeshDerived>
 MeshDerived reopenPeriodicMeshForExport(const MeshDerived& mesh) {
+  // Ensure mesh is closed before reopening
+  const auto& md = mesh.getMetadata();
+  assert(md.ints.contains("MeshPeriodicTopologyClosed"));
+  assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);
+
   MeshDerived reopened_mesh = mesh;  // Copy the mesh
 
   // Call openPeriodicTopology to restore ghost cells
-  std::cout << "Reopening periodic mesh topology for export..." << std::endl;
+  std::cout << "[INFO] Reopening periodic mesh topology for export." << std::endl;
   reopened_mesh = vulpes::geometry::mesh2d::openPeriodicTopology(reopened_mesh);
   return reopened_mesh;
 }
