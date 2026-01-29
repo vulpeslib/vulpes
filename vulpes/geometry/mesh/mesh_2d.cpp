@@ -1738,6 +1738,8 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
   // Number of periodic ghost vertices is the size of the original-index map
   metadata_new.ints["NumPeriodicGhosts"] = {
       static_cast<IndexType>(ghost_orig_idx.size())};
+  // Mark the mesh as reopened (not closed)
+  metadata_new.ints["MeshPeriodicTopologyClosed"] = {0};
 
   // Construct the reopened mesh using the original compressed map and the
   // vertices including ghosts
