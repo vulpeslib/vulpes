@@ -8,8 +8,11 @@ Run from the `build` folder:
 ```bash
 make clean
 cmake .. -DCMAKE_BUILD_TYPE=Debug
-ctest -j<N_JOBS>
+make -j4
+ctest -j4
 ```
+
+Test also with -DCMAKE_BUILD_TYPE=Release mode.
 
 ## Static analysis
 Run the cpplint wrapper from the repository root (`vulpes`):
@@ -28,6 +31,6 @@ Also run cppcheck if used by CI:
 Run the formatter checks from the repository root (`vulpes`):
 
 ```bash
-ci/format_checks/fix_all_files.sh
+./ci/format_checks/fix_all_files.sh
 ```
 
