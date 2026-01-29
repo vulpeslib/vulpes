@@ -33,6 +33,7 @@
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -108,6 +109,36 @@ TEST(MeshPeriodic, ReadCloseOpenRoundtrip) {
       (mesh.getCellToVtxMap() == mesh_reopened.getCellToVtxMap()) &&
       (mesh.getMeshTags().tags == mesh_reopened.getMeshTags().tags);
   EXPECT_TRUE(identical);
+}
+
+TEST(MeshPeriodic, ExportAndReload) {
+  // use test fixture data under the repository test data folder
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string basepath = parent_path.string() + "/../../data/";
+  const std::string path = basepath + "mesh/periodic_mesh_voronoi.vtu";
+
+  // Read original mesh
+  Mesh2D<double, int32_t> mesh_original = mesh2d::read<double, int32_t>(path);
+
+  // Export mesh to temporary file
+  const std::string export_path = "test_mesh_export.vtu";
+  {
+    MeshExporter<Mesh2D<double, int32_t>> exporter(mesh_original);
+    exporter.save(export_path);
+  }
+
+  // Reload exported mesh
+  Mesh2D<double, int32_t> mesh_reloaded =
+      mesh2d::read<double, int32_t>(export_path);
+
+  // Simple sanity checks
+  EXPECT_EQ(
+      mesh_original.getVertexes().size(), mesh_reloaded.getVertexes().size());
+  EXPECT_EQ(mesh_original.numCells(), mesh_reloaded.numCells());
+
+  // Clean up temporary file
+  std::filesystem::remove(export_path);
 }
 
 }  // namespace geometry
