@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -231,20 +231,24 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   const Eigen::Index ndof = fe_space.getBasis().size();
   const PetscInt total_dofs = dof_handler.ndofsGlobal();
   const PetscInt num_cells = mesh.numCells();
-  
+
   // Print DOF information
   std::cout << "\n========== DOF Information ==========\n";
   std::cout << "Number of cells: " << num_cells << "\n";
   std::cout << "DOFs per cell (ndof): " << ndof << "\n";
-  std::cout << "Expected total DOFs (cells × ndof): " << num_cells << " × " << ndof << " = " << num_cells * ndof << "\n";
+  std::cout << "Expected total DOFs (cells x ndof): " << num_cells << " x "
+            << ndof << " = " << num_cells * ndof << "\n";
   std::cout << "Actual total DOFs: " << total_dofs << "\n";
   std::cout << "\nCell-to-DOF mapping (first 5 cells):\n";
-  for (index_t cell_id = 0; cell_id < std::min(5, static_cast<int>(num_cells)); ++cell_id) {
+  for (index_t cell_id = 0; cell_id < std::min(5, static_cast<int>(num_cells));
+       ++cell_id) {
     const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
     std::cout << "  Cell " << cell_id << ": DOFs [";
-    for (std::size_t i = 0; i < cell_dofs.size(); ++i) {
-      std::cout << cell_dofs[i];
-      if (i < cell_dofs.size() - 1) std::cout << ", ";
+    for (int j = 0; j < static_cast<int>(cell_dofs.size()); ++j) {
+      std::cout << cell_dofs[j];
+      if (j < static_cast<int>(cell_dofs.size()) - 1) {
+        std::cout << ", ";
+      }
     }
     std::cout << "]\n";
   }
@@ -331,7 +335,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   for (PetscInt i = 0; i < rhs_size; ++i) {
     std::cout << "  rhs[" << i << "] = " << rhs.getValue(i) << "\n";
   }
-  
+
   std::cout << "\nMatrix A (top-left 10x10 block):\n";
   auto A_dense = A.toEigenDense();
   PetscInt block_size = std::min(10, static_cast<int>(A_dense.rows()));
