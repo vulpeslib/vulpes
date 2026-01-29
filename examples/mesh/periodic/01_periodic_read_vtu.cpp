@@ -20,7 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// Routine to test the periodic mesh reading and processing
+// Routine to test the periodic mesh reading, processing, exporting, and
+// re-reading (loading)
 
 #include <fstream>
 #include <limits>
@@ -51,13 +52,17 @@ int main() {
   using namespace vulpes::geometry;
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
 
+  // Data directory path
+  const std::string data_dir = "/workspaces/vulpes/examples/data/";
+
   //-------------------------------
   // Mesh loading
   //----------------------------
 
   // This mesh should be "open" (i.e., have periodic ghosts)
-  const std::string mesh_name =
-      "/workspaces/vulpes/examples/data/periodic_mesh_voronoi.vtu";
+  // Periodic meshes can be generated using:
+  // https://github.com/favba/VoronoiMeshes.jl
+  const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
 
   printMeshInfo(mesh, "MESH READ FROM VTU");
@@ -85,6 +90,80 @@ int main() {
     std::cout << "Re-opened mesh is identical to the original mesh.\n";
   } else {
     std::cout << "Re-opened mesh differs from the original mesh.\n";
+  }
+
+  // Test the mesh exporter -----------------------------
+  std::cout << "\n========================================\n";
+  std::cout << "Exporting meshes for comparison\n";
+  std::cout << "========================================\n";
+
+  // Export original mesh
+  std::string original_mesh_file =
+      data_dir + "periodic_mesh_original_export.vtu";
+  vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
+      exporter_original(mesh);
+  exporter_original.save(original_mesh_file);
+  std::cout << "Exported original mesh to: " << original_mesh_file << "\n";
+
+  // Export reopened mesh with double precision - test precision option
+  std::string reopened_mesh_double_file =
+      data_dir + "periodic_mesh_reopened_double.vtu";
+  vulpes::geometry::VtuOptions options_double;
+  options_double.coordinate_precision =
+      vulpes::geometry::CoordinatePrecision::Float64;
+  vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
+      exporter_reopened_double(mesh_reopened, options_double);
+  exporter_reopened_double.save(reopened_mesh_double_file);
+  std::cout << "Exported reopened mesh (double precision) to: "
+            << reopened_mesh_double_file << "\n";
+
+  // Try to export closed mesh for reference
+  std::string closed_mesh_file = data_dir + "periodic_mesh_closed_export.vtu";
+  vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
+      exporter_closed(mesh_closed);
+  exporter_closed.save(closed_mesh_file);
+  std::cout << "Exported attempt of closed mesh to: " << closed_mesh_file
+            << "\n";
+
+  std::cout << "========================================\n\n";
+
+  //-------------------------------
+  // Mesh loading from export - re-testing everything
+  //----------------------------
+
+  // Read an exported "open" mesh (i.e., have periodic ghosts)
+  const std::string export_mesh_name =
+      data_dir + "periodic_mesh_reopened_double.vtu";
+  Mesh2D<double, int32_t> mesh_loaded_from_export =
+      mesh2d::read<double, int32_t>(export_mesh_name);
+
+  printMeshInfo(mesh_loaded_from_export, "MESH READ FROM EXPORTED VTU");
+  testCellGeometry(mesh_loaded_from_export, "OPEN MESH (with ghosts)");
+
+  // Closed mesh - eliminate ghosts and close the topology
+  Mesh2D<double, int32_t> mesh_closed_from_export =
+      mesh2d::closePeriodicTopology(mesh_loaded_from_export);
+
+  printMeshInfo(mesh_closed_from_export, "MESH CLOSED");
+  testCellGeometry(mesh_closed_from_export, "CLOSED MESH (no ghosts)");
+
+  // Re-open closed mesh - bringing the ghosts back
+  Mesh2D<double, int32_t> mesh_reopened_from_export =
+      mesh2d::openPeriodicTopology(mesh_closed_from_export);
+
+  printMeshInfo(mesh_reopened_from_export, "MESH REOPENED");
+  testCellGeometry(
+      mesh_reopened_from_export, "REOPENED MESH (ghosts restored)");
+
+  // Check if re-opened mesh is identical to the original one
+  bool identical_from_export =
+      (mesh.getVertexes() == mesh_reopened_from_export.getVertexes()) &&
+      (mesh.getCellToVtxMap() == mesh_reopened_from_export.getCellToVtxMap()) &&
+      (mesh.getMeshTags().tags == mesh_reopened_from_export.getMeshTags().tags);
+  if (identical_from_export) {
+    std::cout << "Re-opened exported mesh is identical to the original mesh.\n";
+  } else {
+    std::cout << "Re-opened exported mesh differs from the original mesh.\n";
   }
 
   return 0;
