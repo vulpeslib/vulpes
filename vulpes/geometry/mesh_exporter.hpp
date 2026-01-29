@@ -935,7 +935,8 @@ MeshDerived reopenPeriodicMeshForExport(const MeshDerived& mesh) {
   MeshDerived reopened_mesh = mesh;  // Copy the mesh
 
   // Call openPeriodicTopology to restore ghost cells
-  std::cout << "[INFO] Reopening periodic mesh topology for export." << std::endl;
+  std::cout << "[INFO] Reopening periodic mesh topology for export."
+            << std::endl;
   reopened_mesh = vulpes::geometry::mesh2d::openPeriodicTopology(reopened_mesh);
   return reopened_mesh;
 }

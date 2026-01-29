@@ -80,8 +80,7 @@ TEST(MeshPeriodic, ReadCloseReopen) {
   }
 
   // Re-open the periodic topology
-  Mesh2D<double, int32_t> mesh_reopened =
-      mesh2d::openPeriodicTopology(mesh);
+  Mesh2D<double, int32_t> mesh_reopened = mesh2d::openPeriodicTopology(mesh);
 
   // Reopened mesh should have vertex Index tag with size equal to vertex n
   const auto& vtx_tags_re =
@@ -119,10 +118,10 @@ TEST(MeshPeriodic, ExportAndReload) {
       mesh2d::read<double, int32_t>(export_path);
 
   // Simple sanity checks
-  std::cout << "Vertex count (original): "
-            << mesh_original.getVertexes().size() << std::endl;
-  std::cout << "Vertex count (reloaded): "
-            << mesh_reloaded.getVertexes().size() << std::endl;
+  std::cout << "Vertex count (original): " << mesh_original.getVertexes().size()
+            << std::endl;
+  std::cout << "Vertex count (reloaded): " << mesh_reloaded.getVertexes().size()
+            << std::endl;
   EXPECT_EQ(
       mesh_original.getVertexes().size(), mesh_reloaded.getVertexes().size());
   std::cout << "Cell count (original): " << mesh_original.numCells()
