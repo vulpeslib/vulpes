@@ -55,6 +55,10 @@ bool compareMeshes(
     bool check_vertices = true,
     const std::string& header = "");
 
+template <typename FloatType, typename IndexType>
+std::vector<FloatType> calculateBarycenterNorms(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh);
+
 int main() {
   //-----------------
   // Options
@@ -160,6 +164,30 @@ int main() {
       mesh_reopened, mesh_reopened_from_export, true,
       "Comparing manually opened mesh with manually opened exported and loaded "
       "mesh");
+
+  // Test submesh export with barycenter norms
+  std::cout << "\n========================================\n";
+  std::cout << "Exporting submesh with barycenter norms\n";
+  std::cout << "========================================\n";
+
+  // Calculate barycenter norms for each cell
+  auto barycenter_norms = calculateBarycenterNorms(mesh);
+
+  // Create submesh exporter with minimum 10 triangles per cell
+  std::string submesh_export_file =
+      data_dir + "periodic_mesh_submesh_barycenter_export.vtu";
+  vulpes::geometry::MeshExporterSubmesh<
+      vulpes::geometry::Mesh2D<double, int32_t>>
+      submesh_exporter(mesh, 10);
+
+  // Attach barycenter norms as cell data
+  submesh_exporter.attachCellData("barycenter_norm", barycenter_norms);
+
+  // Save
+  submesh_exporter.save(submesh_export_file);
+  std::cout << "Exported submesh with barycenter norms to: "
+            << submesh_export_file << "\n";
+  std::cout << "========================================\n\n";
 
   return 0;
 }
@@ -539,4 +567,22 @@ bool compareMeshes(
   std::cout
       << "  [SUCCESS] Meshes are identical (except for coordinate precision)\n";
   return true;
+}
+
+// Helper function to calculate barycenter norms for each cell
+template <typename FloatType, typename IndexType>
+std::vector<FloatType> calculateBarycenterNorms(
+    const vulpes::geometry::Mesh2D<FloatType, IndexType>& mesh) {
+  using namespace vulpes::geometry;
+  const IndexType num_cells = mesh.numCells();
+  std::vector<FloatType> barycenter_norms(num_cells);
+
+  for (IndexType cell_id = 0; cell_id < num_cells; ++cell_id) {
+    Cell2D<FloatType, IndexType> cell(mesh, cell_id, CellInitBarycenter);
+    const auto& barycenter = cell.barycenter();
+    barycenter_norms[cell_id] =
+        std::sqrt(barycenter[0] * barycenter[0] +
+                  barycenter[1] * barycenter[1]);
+  }
+  return barycenter_norms;
 }
