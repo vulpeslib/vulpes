@@ -1223,7 +1223,7 @@ Mesh2D<FloatType, IndexType> read(
       mesh.getMetadata() = std::move(metadata);
     }
     if (isPeriodic(mesh)) {
-      std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
+      // std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
       mesh = closePeriodicTopology(mesh);
     }
     return mesh;
@@ -1235,7 +1235,7 @@ Mesh2D<FloatType, IndexType> read(
       mesh.getMetadata() = std::move(metadata);
     }
     if (isPeriodic(mesh)) {
-      std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
+      // std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
       mesh = closePeriodicTopology(mesh);
     }
     return mesh;
