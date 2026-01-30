@@ -41,10 +41,12 @@
 #include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
+#include <vtkDoubleArray.h>
 #include <vtkFieldData.h>
 #include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkIntArray.h>
+#include <vtkLongLongArray.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
@@ -183,8 +185,9 @@ class MeshExporterBase {
    * Note: coordinate_precision cannot be changed here as it affects point
    * data already built in the VTK grids.
    */
-  void save(const std::string& filename,
-            const std::optional<VtuOptions>& options = std::nullopt) const;
+  void save(
+      const std::string& filename,
+      const std::optional<VtuOptions>& options = std::nullopt) const;
 
   /**
    * @brief Gets a constant reference to the mesh.
@@ -530,7 +533,7 @@ void MeshExporter<MeshDerived>::attachMetadata(const MeshDerived& mesh) const {
     array->SetNumberOfComponents(1);
     array->SetNumberOfTuples(values.size());
     for (std::size_t i = 0; i < values.size(); ++i) {
-      array->SetValue(i, static_cast<long long>(values[i]));
+      array->SetValue(i, static_cast<int64_t>(values[i]));
     }
     vtk_unstructured_grid->GetFieldData()->AddArray(array);
   }
@@ -587,7 +590,7 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
     }
 
     vtkNew<vtkIdList> faces;
-    const auto facet_map = this->getMeshRef().getCellToFacetMap();
+    const auto& facet_map = this->getMeshRef().getCellToFacetMap();
     const index_t n_faces = facet_map[cell_id].size();
 
     for (index_t i = 0; i < n_faces; ++i) {
@@ -928,22 +931,22 @@ bool shouldModifyPeriodicMesh(const MeshDerived& mesh) {
  * topology by restoring ghost cells. Only called for 2D periodic meshes
  * that are in the closed state.
  *
- * @tparam MeshDerived The derived mesh class (must be 2D periodic).
- * @param mesh The closed periodic mesh to reopen.
+ * @tparam ScalarType The scalar type of the mesh (typically double).
+ * @tparam IndexType The index type of the mesh.
+ * @param mesh The closed periodic 2D mesh to reopen.
  * @return A reopened copy of the input mesh with periodic ghost cells restored.
  */
-template <typename MeshDerived>
-MeshDerived reopenPeriodicMeshForExport(const MeshDerived& mesh) {
+template <typename ScalarType, typename IndexType>
+Mesh2D<ScalarType, IndexType> reopenPeriodicMeshForExport(
+    const Mesh2D<ScalarType, IndexType>& mesh) {
   // Ensure mesh is closed before reopening
   const auto& md = mesh.getMetadata();
   assert(md.ints.contains("MeshPeriodicTopologyClosed"));
   assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);
 
-  MeshDerived reopened_mesh = mesh;  // Copy the mesh
+  Mesh2D<ScalarType, IndexType> reopened_mesh = mesh;  // Copy the mesh
 
   // Call openPeriodicTopology to restore ghost cells
-  std::cout << "[INFO] Reopening periodic mesh topology for export."
-            << std::endl;
   reopened_mesh = vulpes::geometry::mesh2d::openPeriodicTopology(reopened_mesh);
   return reopened_mesh;
 }

@@ -106,8 +106,18 @@ TEST(MeshPeriodic, ExportAndReload) {
   // Read original mesh
   Mesh2D<double, int32_t> mesh_original = mesh2d::read<double, int32_t>(path);
 
+  // Create a temporary file in the system temp directory
+  auto export_path =
+      (std::filesystem::temp_directory_path() / "test_mesh_export.vtu")
+          .string();
+
+  // RAII guard to ensure cleanup even if assertions fail
+  struct FileCleanup {
+    std::string path;
+    ~FileCleanup() { std::filesystem::remove(path); }
+  } cleanup_guard{export_path};
+
   // Export mesh to temporary file
-  const std::string export_path = "test_mesh_export.vtu";
   {
     MeshExporter<Mesh2D<double, int32_t>> exporter(mesh_original);
     exporter.save(export_path);
@@ -129,9 +139,6 @@ TEST(MeshPeriodic, ExportAndReload) {
   std::cout << "Cell count (reloaded): " << mesh_reloaded.numCells()
             << std::endl;
   EXPECT_EQ(mesh_original.numCells(), mesh_reloaded.numCells());
-
-  // Clean up temporary file
-  std::filesystem::remove(export_path);
 
   std::cout << "[TEST] MeshPeriodic.ExportAndReload done" << std::endl;
 }
