@@ -178,10 +178,13 @@ class MeshExporterBase {
    * file formats.
    *
    * @param filename The name of the output file.
-   * @param options The options for writing the VTU file. Defaults to an empty
-   * struct which uses default compression and data mode.
+   * @param options Optional override for writer options (compressor_type and
+   * data_mode). If not provided, uses the options passed to the constructor.
+   * Note: coordinate_precision cannot be changed here as it affects point
+   * data already built in the VTK grids.
    */
-  void save(const std::string& filename, const VtuOptions& options = {}) const;
+  void save(const std::string& filename,
+            const std::optional<VtuOptions>& options = std::nullopt) const;
 
   /**
    * @brief Gets a constant reference to the mesh.
@@ -234,7 +237,11 @@ class MeshExporterBase {
 
 template <typename MeshDerived>
 void MeshExporterBase<MeshDerived>::save(
-    const std::string& filename, const VtuOptions& options) const {
+    const std::string& filename,
+    const std::optional<VtuOptions>& options) const {
+  // Use stored export options, or override with provided options
+  const VtuOptions& write_options = options.value_or(m_export_options);
+
   vtkNew<vtkAppendFilter> merged_grids;
   for (const auto& grid : m_vtk_grids) {
     merged_grids->AddInputData(grid);
@@ -246,8 +253,8 @@ void MeshExporterBase<MeshDerived>::save(
     vtkNew<vtkXMLUnstructuredGridWriter> writer;
     writer->SetFileName(filename.c_str());
     writer->SetInputConnection(merged_grids->GetOutputPort());
-    writer->SetCompressorType(options.compressor_type);
-    writer->SetDataMode(options.data_mode);
+    writer->SetCompressorType(write_options.compressor_type);
+    writer->SetDataMode(write_options.data_mode);
     writer->Write();
   } else if (filename.ends_with(".vtk")) {
     vtkNew<vtkUnstructuredGridWriter> writer;
@@ -506,7 +513,7 @@ void MeshExporter<MeshDerived>::attachMetadata(const MeshDerived& mesh) const {
 
   // Attach double metadata
   for (const auto& [name, values] : metadata.doubles) {
-    vtkNew<vtkFloatArray> array;
+    vtkNew<vtkDoubleArray> array;
     array->SetName(name.c_str());
     array->SetNumberOfComponents(1);
     array->SetNumberOfTuples(values.size());
@@ -518,12 +525,12 @@ void MeshExporter<MeshDerived>::attachMetadata(const MeshDerived& mesh) const {
 
   // Attach integer metadata
   for (const auto& [name, values] : metadata.ints) {
-    vtkNew<vtkIntArray> array;
+    vtkNew<vtkLongLongArray> array;
     array->SetName(name.c_str());
     array->SetNumberOfComponents(1);
     array->SetNumberOfTuples(values.size());
     for (std::size_t i = 0; i < values.size(); ++i) {
-      array->SetValue(i, values[i]);
+      array->SetValue(i, static_cast<long long>(values[i]));
     }
     vtk_unstructured_grid->GetFieldData()->AddArray(array);
   }
