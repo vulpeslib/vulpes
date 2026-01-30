@@ -580,9 +580,8 @@ std::vector<FloatType> calculateBarycenterNorms(
   for (IndexType cell_id = 0; cell_id < num_cells; ++cell_id) {
     Cell2D<FloatType, IndexType> cell(mesh, cell_id, CellInitBarycenter);
     const auto& barycenter = cell.barycenter();
-    barycenter_norms[cell_id] =
-        std::sqrt(barycenter[0] * barycenter[0] +
-                  barycenter[1] * barycenter[1]);
+    barycenter_norms[cell_id] = std::sqrt(
+        barycenter[0] * barycenter[0] + barycenter[1] * barycenter[1]);
   }
   return barycenter_norms;
 }
