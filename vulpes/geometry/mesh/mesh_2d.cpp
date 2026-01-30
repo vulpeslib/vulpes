@@ -1222,6 +1222,7 @@ Mesh2D<FloatType, IndexType> read(
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
     }
+    // Only auto-close periodic topology when tags are loaded (Index tag needed)
     if (isPeriodic(mesh)) {
       // std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
       mesh = closePeriodicTopology(mesh);
@@ -1234,10 +1235,9 @@ Mesh2D<FloatType, IndexType> read(
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
     }
-    if (isPeriodic(mesh)) {
-      // std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
-      mesh = closePeriodicTopology(mesh);
-    }
+    // Note: When add_tags=false, we skip auto-closing periodic topology
+    // because closePeriodicTopology() requires the Index tag to remap ghosts.
+    // User must manually call closePeriodicTopology() after loading with tags.
     return mesh;
   }
 }
@@ -1532,8 +1532,10 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
     vertex_indices_ghosts2original = it->second;
   } else {
     std::cerr << "Warning: Point data tag 'Index' not found in VTU file. "
-                 "Periodic topology closure cannot be done."
+                 "Periodic topology closure cannot be done. "
+                 "Returning mesh unchanged."
               << std::endl;
+    return mesh;  // Bail out safely without modifying the mesh
   }
 
   // Build new vertex list without ghosts (keep only the first n_vertices)
