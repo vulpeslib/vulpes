@@ -179,7 +179,9 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
+ProbInfo solveAndComputeError(const auto& mesh, std::size_t order,
+                              const std::string& mesh_kind,
+                              std::size_t mesh_index = 0) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -232,30 +234,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
-  const PetscInt total_dofs = dof_handler.ndofsGlobal();
-  const PetscInt num_cells = mesh.numCells();
-
-  // Print DOF information
-  std::cout << "\n========== DOF Information ==========\n";
-  std::cout << "Number of cells: " << num_cells << "\n";
-  std::cout << "DOFs per cell (ndof): " << ndof << "\n";
-  std::cout << "Expected total DOFs (cells x ndof): " << num_cells << " x "
-            << ndof << " = " << num_cells * ndof << "\n";
-  std::cout << "Actual total DOFs: " << total_dofs << "\n";
-  std::cout << "\nCell-to-DOF mapping (first 5 cells):\n";
-  for (index_t cell_id = 0; cell_id < std::min(5, static_cast<int>(num_cells));
-       ++cell_id) {
-    const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
-    std::cout << "  Cell " << cell_id << ": DOFs [";
-    for (int j = 0; j < static_cast<int>(cell_dofs.size()); ++j) {
-      std::cout << cell_dofs[j];
-      if (j < static_cast<int>(cell_dofs.size()) - 1) {
-        std::cout << ", ";
-      }
-    }
-    std::cout << "]\n";
-  }
-  std::cout << "====================================\n\n";
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
@@ -380,23 +358,18 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   // Export Solution
   {
-    const auto& md = mesh.getMetadata();
-    const bool is_periodic_closed =
-        md.ints.contains("MeshPeriodicTopologyClosed") &&
-        md.ints.at("MeshPeriodicTopologyClosed").front() == 1;
-
     std::cout << "Exporting solution..." << std::endl;
     std::filesystem::create_directories("output_vtk");
-    
+
     geometry::MeshExporterSubmesh exporter(mesh, 10);
     exporter.attachVertexData(
-          "u_h", postprocessing::projectSolutionSubmesh(
-                     exporter, dof_handler, cell_manager, x));
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   exporter, dof_handler, cell_manager, x));
     exporter.attachVertexData(
-          "u_exact", postprocessing::projectSolutionSubmesh(
-                         exporter, dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Laplacian_DG_2D_Periodic_Submesh.vtu");
-    
+        "u_exact", postprocessing::projectSolutionSubmesh(
+                       exporter, dof_handler, cell_manager, u_exact));
+    exporter.save("output_vtk/Laplacian_DG_2D_" + mesh_kind + "_" +
+                  std::to_string(mesh_index) + ".vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -500,7 +473,7 @@ int main(int argc, char* argv[]) {
   std::cout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order);
+    const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
 
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errH1;
