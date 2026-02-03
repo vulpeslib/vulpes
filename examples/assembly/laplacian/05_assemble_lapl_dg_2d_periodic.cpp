@@ -22,6 +22,7 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
+#include <filesystem>
 #include <iostream>
 #include <string>
 
@@ -157,111 +158,7 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
   std::exit(-1);
 }
 
-// ======== DIAGNOSTIC FUNCTIONS ========
 
-struct MatrixDiagnostics {
-  int estimated_rank;
-  int null_space_dim;
-  double condition_number;
-  Eigen::JacobiSVD<Eigen::MatrixXd> svd;
-};
-
-MatrixDiagnostics analyzeMatrixRank(const Eigen::MatrixXd& A_full) {
-  std::cout << "\n========== MATRIX DIAGNOSTICS ==========\n";
-  
-  // Compute SVD for rank and null space analysis
-  Eigen::JacobiSVD<Eigen::MatrixXd> svd(A_full, Eigen::ComputeFullU | Eigen::ComputeFullV);
-  const auto& singular_values = svd.singularValues();
-  
-  std::cout << "Matrix size: " << A_full.rows() << " x " << A_full.cols() << "\n";
-  std::cout << "Singular values (all):\n";
-  for (int i = 0; i < singular_values.size(); ++i) {
-    std::cout << "  sigma[" << i << "] = " << singular_values(i) << "\n";
-  }
-  
-  // Estimate rank based on tolerance
-  const double tol = 1e-10 * singular_values(0);
-  int estimated_rank = 0;
-  for (int i = 0; i < singular_values.size(); ++i) {
-    if (singular_values(i) > tol) {
-      estimated_rank++;
-    } else {
-      break;
-    }
-  }
-  
-  double condition_number = singular_values(0) / singular_values(singular_values.size()-1);
-  int null_space_dim = A_full.rows() - estimated_rank;
-  
-  std::cout << "\nRank estimation:\n";
-  std::cout << "  Condition number: " << condition_number << "\n";
-  std::cout << "  Estimated rank (tol=" << tol << "): " << estimated_rank << "\n";
-  std::cout << "  Expected rank: " << A_full.rows() << "\n";
-  std::cout << "  Null space dimension: " << null_space_dim << "\n";
-  
-  return {estimated_rank, null_space_dim, condition_number, std::move(svd)};
-}
-
-void analyzeNullSpace(const MatrixDiagnostics& diag) {
-  if (diag.null_space_dim <= 0) {
-    std::cout << "\nNo null space detected.\n";
-    return;
-  }
-  
-  const auto& singular_values = diag.svd.singularValues();
-  const auto& V = diag.svd.matrixV();
-  
-  std::cout << "\nNull space vectors (first " << diag.null_space_dim 
-            << " right singular vectors):\n";
-  for (int ns = 0; ns < diag.null_space_dim; ++ns) {
-    int sv_idx = V.rows() - 1 - ns;
-    std::cout << "  Null space basis " << ns << " (from SV[" << sv_idx << "] = " 
-              << singular_values(sv_idx) << "):\n";
-    
-    const auto& null_vec = V.col(sv_idx);
-    
-    // Check if it's approximately constant
-    double mean = null_vec.mean();
-    double max_dev = (null_vec.array() - mean).abs().maxCoeff();
-    double variance = ((null_vec.array() - mean).pow(2)).mean();
-    
-    std::cout << "    Mean: " << mean << ", Max deviation from mean: " << max_dev 
-              << ", Variance: " << variance << "\n";
-    std::cout << "    First 10 components: ";
-    for (int i = 0; i < std::min(10, (int)null_vec.size()); ++i) {
-      std::cout << null_vec(i) << " ";
-    }
-    std::cout << "\n";
-    
-    // Check if constant within tolerance
-    if (max_dev < 1e-8) {
-      std::cout << "    --> CONSTANT VECTOR DETECTED (ill-posedness indicator)\n";
-    }
-  }
-}
-
-void checkRhsOrthogonality(const MatrixDiagnostics& diag, const la::Vector& rhs) {
-  if (diag.null_space_dim <= 0) {
-    std::cout << "\nNo null space, RHS orthogonality check not needed.\n";
-    return;
-  }
-  
-  std::cout << "\nRHS orthogonality to null space:\n";
-  auto rhs_vec = rhs.toEigenMap();
-  const auto& V = diag.svd.matrixV();
-  
-  for (int ns = 0; ns < diag.null_space_dim; ++ns) {
-    int sv_idx = V.rows() - 1 - ns;
-    const auto& null_vec = V.col(sv_idx);
-    double dot_product = rhs_vec.dot(null_vec);
-    std::cout << "  Null space basis " << ns << ": rhs^T * null_vec = " << dot_product << "\n";
-    if (std::abs(dot_product) > 1e-6) {
-      std::cout << "    --> INCONSISTENT: Problem has no solution!\n";
-    }
-  }
-}
-
-// ========================================
 
 struct ProbInfo {
   double errL2;
@@ -423,7 +320,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       check(&wf_SAn, ni);
     }
   }
-  
+
   // Compress all matrices after assembly
   A.compress();
   dGA.compress();
@@ -435,42 +332,24 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   SA.compress();
   IAn.compress();
   SAn.compress();
-  
+
   // ====== PIN ONE DOF TO REMOVE NULL SPACE (PERIODIC ONLY) ======
-  // For periodic problems, pin the constant mode of cell 0 to enforce 
+  // For periodic problems, pin the constant mode of cell 0 to enforce
   // zero mean constraint and remove the null space
-  // This MUST be done AFTER compression because MatZeroRows requires assembled matrix
+  // This MUST be done AFTER compression because MatZeroRows requires assembled
+  // matrix
   if (geometry::mesh2d::isPeriodic(mesh)) {
-    const PetscInt dof_to_pin = static_cast<PetscInt>(
-        dof_handler.getCellToDof()[0][0]);
-    std::cout << "Mesh is periodic - pinning DOF " << dof_to_pin 
+    const PetscInt dof_to_pin =
+        static_cast<PetscInt>(dof_handler.getCellToDof()[0][0]);
+    std::cout << "Mesh is periodic - pinning DOF " << dof_to_pin
               << " (constant mode of cell 0)\n";
-    
-    A.pinDof(dof_to_pin, 1.0);  // Set diagonal to 1.0, zero row and column
+
+    A.pinDof(dof_to_pin, 1.0);      // Set diagonal to 1.0, zero row and column
     rhs.setValue(dof_to_pin, 0.0);  // Set RHS entry to 0.0
     std::cout << "System modified (DOF pinned for periodicity)\n\n";
   }
 
-  // Print assembled system information - matrix and RHS
-  std::cout << "\n========== Assembled System ==========\n";
-  std::cout << "RHS Vector (all terms):\n";
-  PetscInt rhs_size = rhs.getSize();
-  for (PetscInt i = 0; i < rhs_size; ++i) {
-    std::cout << "  rhs[" << i << "] = " << rhs.getValue(i) << "\n";
-  }
 
-  std::cout << "\nMatrix A (top-left 10x10 block):\n";
-  auto A_dense = A.toEigenDense();
-  PetscInt block_size = std::min(10, static_cast<int>(A_dense.rows()));
-  std::cout << A_dense.block(0, 0, block_size, block_size) << "\n";
-  std::cout << "======================================\n\n";
-
-  // ====== CALL MATRIX ILL-POSEDNESS DIAGNOSTICS ======
-  Eigen::MatrixXd A_full = A_dense;
-  MatrixDiagnostics diag = analyzeMatrixRank(A_full);
-  analyzeNullSpace(diag);
-  checkRhsOrthogonality(diag, rhs);
-  std::cout << "=======================================\n\n";
 
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
@@ -499,6 +378,27 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     h = std::max(h, cell_ptr->diameter());
   }
 
+  // Export Solution
+  {
+    const auto& md = mesh.getMetadata();
+    const bool is_periodic_closed =
+        md.ints.contains("MeshPeriodicTopologyClosed") &&
+        md.ints.at("MeshPeriodicTopologyClosed").front() == 1;
+
+    std::cout << "Exporting solution..." << std::endl;
+    std::filesystem::create_directories("output_vtk");
+    
+    geometry::MeshExporterSubmesh exporter(mesh, 10);
+    exporter.attachVertexData(
+          "u_h", postprocessing::projectSolutionSubmesh(
+                     exporter, dof_handler, cell_manager, x));
+    exporter.attachVertexData(
+          "u_exact", postprocessing::projectSolutionSubmesh(
+                         exporter, dof_handler, cell_manager, u_exact));
+    exporter.save("output_vtk/Laplacian_DG_2D_Periodic_Submesh.vtu");
+    
+  }
+
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
@@ -514,7 +414,7 @@ int main(int argc, char* argv[]) {
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
-
+  std::cout << "Selected parameters "  << std::endl;
   std::cout << "order: " << order << std::endl;
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
@@ -613,10 +513,12 @@ int main(int argc, char* argv[]) {
               << std::endl;
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  if (meshes.size() > 1) {
+    const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+    const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
+    std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+    std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  }
 
   return 0;
 }
