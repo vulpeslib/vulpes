@@ -71,15 +71,20 @@ auto getPolyMeshes2D(
 }
 
 auto getPeriodicMeshes2D(
+    index_t n_lvls,
     const std::string& base_path = "/workspaces/vulpes/test/data/") {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  // read periodic mesh (with ghosts), then close topology to remove ghosts
-  const geometry::Mesh2D<double, index_t> mesh =
-      geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/periodic_mesh_voronoi.vtu");
-  geometry::Mesh2D<double, index_t> mesh_closed =
-      geometry::mesh2d::closePeriodicTopology(mesh);
-  meshes.push_back(mesh_closed);
+  // Cap n_lvls at 8 to avoid requesting non-existent mesh files
+  if (n_lvls > 8) {
+    n_lvls = 8;
+  }
+  // read periodic meshes
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+        "_voronoi.vtu"));
+  }
+
   return meshes;
 }
 
@@ -158,8 +163,6 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
   std::exit(-1);
 }
 
-
-
 struct ProbInfo {
   double errL2;
   double errH1;
@@ -179,9 +182,11 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order,
-                              const std::string& mesh_kind,
-                              std::size_t mesh_index = 0) {
+ProbInfo solveAndComputeError(
+    const auto& mesh,
+    std::size_t order,
+    const std::string& mesh_kind,
+    std::size_t mesh_index = 0) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -327,8 +332,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order,
     std::cout << "System modified (DOF pinned for periodicity)\n\n";
   }
 
-
-
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
@@ -368,8 +371,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order,
     exporter.attachVertexData(
         "u_exact", postprocessing::projectSolutionSubmesh(
                        exporter, dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Laplacian_DG_2D_" + mesh_kind + "_" +
-                  std::to_string(mesh_index) + ".vtu");
+    exporter.save(
+        "output_vtk/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
+        mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -387,58 +391,43 @@ int main(int argc, char* argv[]) {
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
-  std::cout << "Selected parameters "  << std::endl;
+  std::cout << "Selected parameters " << std::endl;
   std::cout << "order: " << order << std::endl;
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
-  // Print the weak form structure
-  std::cout << "\n========== WEAK FORM FORMULATION ==========" << std::endl;
-  std::cout << "Problem: DG Method for Laplacian problem with Exact Solution"
-            << std::endl;
-  std::cout
-      << "Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions"
-      << std::endl;
-  std::cout << "Mesh: Polygonal cells (Voronoi or agglomerated)" << std::endl;
-  std::cout << "FE Space: Discontinuous Galerkin with modal tensor-product "
-               "Legendre basis on bounding box, order = "
-            << order << std::endl;
-  std::cout << "\nExact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)"
-            << std::endl;
-  std::cout << "Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)"
-            << std::endl;
-  std::cout << "\nBilinear Forms (A = A_cell + A_interior + A_symmetric):"
-            << std::endl;
-  std::cout << "  A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx"
-            << std::endl;
-  std::cout
-      << "  A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds "
-         "(interior average)"
-      << std::endl;
-  std::cout << "  A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds "
-               "(penalty term)"
-            << std::endl;
-  std::cout << "    where gamma = 10*order (penalty parameter)" << std::endl;
-  std::cout << "    and bc = -1 on boundary (no neighbor), -0.5 on interior "
-               "(has neighbor)"
-            << std::endl;
-  std::cout << "\nNeighbor Coupling Terms:" << std::endl;
-  std::cout
-      << "  a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_"
-         "neigh ds"
-      << std::endl;
-  std::cout << "  a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds"
-            << std::endl;
-  std::cout << "    where e is the internal face" << std::endl;
-  std::cout << "\nLinear Forms (L = L_volume + L_boundary):" << std::endl;
-  std::cout << "  L_volume: l(v) = int_{K} f*v dx" << std::endl;
-  std::cout << "  L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v)"
-               " dot n_hat) ds (Dirichlet BC enforcement)"
-            << std::endl;
-  std::cout << "\nFinal Discrete Problem:" << std::endl;
-  std::cout << "  Find u_h in V_h such that:" << std::endl;
-  std::cout << "  A(u_h, v_h) = L(v_h)  for all v_h in V_h" << std::endl;
-  std::cout << "========================================\n" << std::endl;
+  // ========== WEAK FORM FORMULATION ==========
+  // Problem: DG Method for Laplacian problem with Exact Solution
+  // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
+  // Mesh: Polygonal cells (Voronoi or agglomerated)
+  // FE Space: Discontinuous Galerkin with modal tensor-product Legendre basis
+  // on bounding box
+  //
+  // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
+  // Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
+  //
+  // Bilinear Forms (A = A_cell + A_interior + A_symmetric):
+  //   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
+  //   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
+  //   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
+  //   (penalty term)
+  //     where gamma = 10*order (penalty parameter)
+  //     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
+  //
+  // Neighbor Coupling Terms:
+  //   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
+  //   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
+  //     where e is the internal face
+  //
+  // Linear Forms (L = L_volume + L_boundary):
+  //   L_volume: l(v) = int_{K} f*v dx
+  //   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
+  //   ds (Dirichlet BC enforcement)
+  //
+  // Final Discrete Problem:
+  //   Find u_h in V_h such that:
+  //   A(u_h, v_h) = L(v_h)  for all v_h in V_h
+  // ========================================
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
@@ -456,7 +445,7 @@ int main(int argc, char* argv[]) {
     } else if (mesh_kind == "bisect_gnn") {
       return getBisectMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "periodic_meshes") {
-      return getPeriodicMeshes2D();
+      return getPeriodicMeshes2D(nlvls);
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;
       printMeshKindOptions();
