@@ -347,6 +347,14 @@ void SparseMatrix::addScaledMatrix(
       MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
 }
 
+void SparseMatrix::pinDof(PetscInt dof_idx, PetscScalar value) {
+  // Use PETSc's MatZeroRowsColumns to zero both the row and column,
+  // preserving symmetry. This sets the diagonal to the given value and
+  // zeros all off-diagonal entries in the row and column.
+  PetscCallAbortWorld(MatZeroRowsColumns(
+      m_petsc_matrix, 1, &dof_idx, value, nullptr, nullptr));
+}
+
 SparseMatrix::~SparseMatrix() {
   PetscCallAbortWorld(MatDestroy(&m_petsc_matrix));
 }

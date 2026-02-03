@@ -300,6 +300,17 @@ class SparseMatrix {
       PetscScalar scale,
       MatStructure str = UNKNOWN_NONZERO_PATTERN);
 
+  /// @brief Pin a degree of freedom to enforce a constraint
+  /// This performs symmetric elimination: sets row and column of the specified
+  /// DOF to zero, except the diagonal which is set to 1.0. This removes a DOF
+  /// from the system and is useful for enforcing Dirichlet BCs or removing null
+  /// space (e.g., constant modes in periodic problems).
+  /// The corresponding RHS entry should be set to the desired value.
+  /// @param dof_idx The global index of the DOF to pin
+  /// @param value The diagonal value to set (default 1.0)
+  /// @note The matrix must be assembled but not yet compressed
+  void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
+
   ~SparseMatrix();
 
  protected:
