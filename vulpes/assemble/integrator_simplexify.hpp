@@ -506,18 +506,26 @@ void WeakFormIntegratorSimplexify<
   // 1. (sub)simplex-to-reference-subsimplex
   // 2. bbox-transformation of the neigh
   // 3. inverse-bbox-tranformation of this cell
+  // For periodic boundaries, a shift in physical coordinates is added
+  // before applying the neighbor's inverse transformation (step 3)
   if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
     // map reference quadrature nodes to the one in the bounding
     // box inverse bbox -> neigh bbox
     const auto& neigh_mapping =
         *this->m_cell_manager.getMapping(this->m_cell_neigh_info.neigh_cell_id);
+    
     const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
         neigh_mapping.getJacobianInv().array() *
         this->m_mapping->getJacobian().array();
-    const Eigen::Array<double, dim, 1> compose_translation_bbox =
+    
+    // Composed translation: current->physical->neighbor with periodic shift
+    const Eigen::Array<double, dim, 1> compose_translation_bbox = 
         neigh_mapping.getJacobianInv().array() *
-            this->m_mapping->getTranslation().array() +
+            (this->m_mapping->getTranslation().array() +
+             this->m_cell_manager.getPeriodicShift(
+                 this->m_cell_neigh_info.neigh_cell_id, this->m_cell_id)) +
         neigh_mapping.getTranslationInv().array();
+    
     // map the q nodes to the simplex
     jacobian.array().colwise() *= compose_jacobian_bbox;
     traslation =
@@ -535,6 +543,21 @@ void WeakFormIntegratorSimplexify<
         this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
     this->m_fe_values.neighValues().evalAndApplyMapping(
         neigh_mapping, this->m_update_flags_face);
+    
+    // DEBUG: Print quadrature coordinates
+    std::cout << "FACE_QPTS_DEBUG: cell=" << this->m_cell_id 
+              << " face=" << this->m_face_id
+              << " neigh=" << this->m_cell_neigh_info.neigh_cell_id << "\n";
+    std::cout << "  Cell qpts (in cell ref frame):\n";
+    for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+      const auto& pt = this->m_fe_values.qptsRef().col(q);
+      std::cout << "    q" << q << ": (" << pt[0] << ", " << pt[1] << ")\n";
+    }
+    std::cout << "  Neigh qpts (in neigh ref frame):\n";
+    for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+      const auto& pt = this->m_fe_values.neighValues().qptsRef().col(q);
+      std::cout << "    q" << q << ": (" << pt[0] << ", " << pt[1] << ")\n";
+    }
   }
 }
 

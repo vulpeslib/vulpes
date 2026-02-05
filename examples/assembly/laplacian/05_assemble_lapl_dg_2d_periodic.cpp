@@ -23,6 +23,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
 #include <string>
 
@@ -79,12 +80,18 @@ auto getPeriodicMeshes2D(
     n_lvls = 8;
   }
   // read periodic meshes
+  if (1) {
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
         base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
         "_voronoi.vtu"));
   }
-
+  }
+  else
+  {
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+      "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
+  }
   return meshes;
 }
 
@@ -208,24 +215,42 @@ ProbInfo solveAndComputeError(
       },
       order);
   auto n = fe::normal(fe_space);
+
+  // Weak forms (assembled later by the integrators):
+  // a_K(u,v)   = int_K grad(u) dot grad(v) dx
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+  // m_K(u,v)   = int_K u v dx
   auto wf_mass = u * v;
+  // l_K(v)     = int_K f v dx
   auto wf_F = force * v;
+  // a_IA(u,v)  = int_dK bc (grad(u) dot n) v ds
+  // IA  = interior (average) term on the same cell block (a_IA)
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
+  // a_SA(u,v)  = int_dK gamma u v ds
+  // SA  = symmetric/penalty term on the same cell block (a_SA)
   auto wf_SA = gamma * u * v;
+  // a_IAn(u,v) = int_e 0.5 (grad(u) dot n) v_neigh ds
+  // IAn = interior (average) term coupling to neighbor (a_IAn)
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  // a_SAn(u,v) = - int_e gamma u v_neigh ds
+  // SAn = symmetric/penalty term coupling to neighbor (a_SAn)
   auto wf_SAn = -(gamma * u * fe::neigh(v));
+  // l_bnd(v)   = int_dK u_exact (gamma v - grad(v) dot n) ds
   auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
+  // l_ex(v)    = int_K u_exact v dx
   auto wf_rhs_exact = u_exact_expr * v;
 
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
+  // STEP 1: Set up integrators for volume and face contributions.
+  // - int_smplx: simplexified integration for volume + boundary terms.
+  // - int_qfree: quadrature-free integration for volume + interior face terms.
   assemble::WeakFormIntegratorSimplexify int_smplx(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
@@ -233,35 +258,43 @@ ProbInfo solveAndComputeError(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-      SAn(dof_handler);
+      la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+      la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
+        SAn(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
 
-  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    // STEP 2: Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
+
+    // STEP 3: Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
+
+    // STEP 4: Assemble volume stiffness and mass terms (cell-local block).
     A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
+    // STEP 5: Assemble interior face terms that stay on the cell block.
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(
-        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+      int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
+    // STEP 6: Store split matrices for diagnostics/post-processing.
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(
-        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
+      int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
+    // STEP 7: Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
     rhs_exact.insertValues(
-        int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
+      int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
     const auto check = [&](auto wf, index_t nid = 0) {
@@ -281,23 +314,174 @@ ProbInfo solveAndComputeError(
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
+      // STEP 8: Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      {
+        if (cell_id == 0 && (ni == 2 || ni == 3) && neigh_cell_id == 2) {
+          const auto& mat_IAn = int_smplx.getIntegral(&wf_IAn, ni);
+          
+          // Get cell geometries
+          const auto& cell0 = *cell_manager.getCells()[cell_id];
+          const auto& cell2 = *cell_manager.getCells()[neigh_cell_id];
+          const auto& bbox0 = cell0.bbox();
+          const auto& bbox2 = cell2.bbox();
+          const auto& normals0 = cell0.normals();
+          const auto& normals2 = cell2.normals();
+          const auto& vtxs0 = cell0.vtxs();
+          
+          // Get neighbor face info
+          const auto neigh_info = cell_manager.findCellNeigh(cell_id, ni);
+          
+          std::cout << "\n========== PERIODIC FACE DEBUG: Cell 0 Face " << ni
+                    << " -> Cell 2 ==========\n";
+          std::cout << std::setprecision(12);
+          
+          std::cout << "\n--- FACE INTEGRATION INDICES ---\n";
+          std::cout << "  Cell 0 local face index: " << ni << "\n";
+          std::cout << "  Cell 2 local face index: " << neigh_info.loc_neigh_face_id << "\n";
+          std::cout << "  Global facet ID: " << mesh.getCellToFacetMap()[cell_id][ni] << "\n";
+          std::cout << "  Integration uses cell 0 face geometry and normal\n";
+          std::cout << "  Cell 0 face normal: (" << normals0(0, ni) << ", " 
+                    << normals0(1, ni) << ")\n";
+          std::cout << "  Cell 2 face normal: (" << normals2(0, neigh_info.loc_neigh_face_id) 
+                    << ", " << normals2(1, neigh_info.loc_neigh_face_id) << ")\n";
+          
+          std::cout << "\n--- CELL 0 GEOMETRY ---\n";
+          std::cout << "  Bounding box: [" << bbox0(0,0) << ", " << bbox0(0,1) 
+                    << "] x [" << bbox0(1,0) << ", " << bbox0(1,1) << "]\n";
+          std::cout << "  Center: (" << 0.5*(bbox0(0,0)+bbox0(0,1)) << ", " 
+                    << 0.5*(bbox0(1,0)+bbox0(1,1)) << ")\n";
+          std::cout << "  h_x = " << (bbox0(0,1)-bbox0(0,0)) << ", h_y = " << (bbox0(1,1)-bbox0(1,0)) << "\n";
+          std::cout << "  Number of vertices/faces: " << cell0.nfaces() << "\n";
+          
+          std::cout << "\n--- CELL 2 GEOMETRY ---\n";
+          std::cout << "  Bounding box: [" << bbox2(0,0) << ", " << bbox2(0,1) 
+                    << "] x [" << bbox2(1,0) << ", " << bbox2(1,1) << "]\n";
+          std::cout << "  Center: (" << 0.5*(bbox2(0,0)+bbox2(0,1)) << ", " 
+                    << 0.5*(bbox2(1,0)+bbox2(1,1)) << ")\n";
+          std::cout << "  h_x = " << (bbox2(0,1)-bbox2(0,0)) << ", h_y = " << (bbox2(1,1)-bbox2(1,0)) << "\n";
+          
+          std::cout << "\n--- FACE 3 PROPERTIES ---\n";
+          std::cout << "  Face index (ni): " << ni << "\n";
+          std::cout << "  Normal vector: (" << normals0(0, ni) << ", " 
+                    << normals0(1, ni) << ")\n";
+          
+          std::cout << "\n--- MESH VERTICES (ACTUAL PHYSICAL COORDINATES) ---\n";
+          const auto& cell0_vtx_map = mesh.getCellToVtxMap()[cell_id];
+          const auto& mesh_vertices = mesh.getVertexes();
+          std::cout << "  Cell 0 vertex indices from mesh: ";
+          for (std::size_t i = 0; i < cell0_vtx_map.size(); ++i) {
+            std::cout << cell0_vtx_map[i] << " ";
+          }
+          std::cout << "\n  Cell 0 vertices (actual mesh coordinates):\n";
+          for (std::size_t i = 0; i < cell0_vtx_map.size(); ++i) {
+            const auto& vtx = mesh_vertices[cell0_vtx_map[i]];
+            std::cout << "    Mesh vertex " << cell0_vtx_map[i] << ": (" 
+                      << vtx[0] << ", " << vtx[1] << ")\n";
+          }
+          
+          const auto& cell2_vtx_map = mesh.getCellToVtxMap()[neigh_cell_id];
+          std::cout << "\n  Cell 2 vertex indices from mesh: ";
+          for (std::size_t i = 0; i < cell2_vtx_map.size(); ++i) {
+            std::cout << cell2_vtx_map[i] << " ";
+          }
+          std::cout << "\n  Cell 2 vertices (actual mesh coordinates):\n";
+          for (std::size_t i = 0; i < cell2_vtx_map.size(); ++i) {
+            const auto& vtx = mesh_vertices[cell2_vtx_map[i]];
+            std::cout << "    Mesh vertex " << cell2_vtx_map[i] << ": (" 
+                      << vtx[0] << ", " << vtx[1] << ")\n";
+          }
+          
+          std::cout << "\n--- CELL OBJECT VERTICES (MAY BE IN REFERENCE COORDINATES) ---\n";
+          std::cout << "  Cell 0 vertices from Cell2D object:\n";
+          for (int vi = 0; vi < cell0.nfaces(); ++vi) {
+            std::cout << "    Vertex " << vi << ": (" << vtxs0(0, vi) << ", " << vtxs0(1, vi) << ")\n";
+          }
+          std::cout << "  NOTE: These appear to be in reference/normalized domain [-1,1]^2\n";
+          std::cout << "        for the modal basis evaluation on the bounding box.\n";
+          
+          const auto& vtxs2 = cell2.vtxs();
+          std::cout << "\n  Cell 2 vertices from Cell2D object:\n";
+          for (int vi = 0; vi < cell2.nfaces(); ++vi) {
+            std::cout << "    Vertex " << vi << ": (" << vtxs2(0, vi) << ", " << vtxs2(1, vi) << ")\n";
+          }
+          
+          // Print all faces for cell 0 and cell 2 (mesh coordinates)
+          std::cout << "\n--- CELL 0 FACES (MESH COORDINATES) ---\n";
+          const auto& cell0_facet_map = mesh.getCellToFacetMap()[cell_id];
+          for (std::size_t f = 0; f < cell0_vtx_map.size(); ++f) {
+            const std::size_t f_next = (f + 1) % cell0_vtx_map.size();
+            const auto a_id = cell0_vtx_map[f];
+            const auto b_id = cell0_vtx_map[f_next];
+            const auto& a = mesh_vertices[a_id];
+            const auto& b = mesh_vertices[b_id];
+            const auto global_facet_id = cell0_facet_map[f];
+            std::cout << "  Face " << f << " (global edge " << global_facet_id
+                      << "): " << a_id << " -> " << b_id
+                      << " | (" << a[0] << ", " << a[1] << ") -> ("
+                      << b[0] << ", " << b[1] << ")\n";
+          }
+
+          std::cout << "\n--- CELL 2 FACES (MESH COORDINATES) ---\n";
+          const auto& cell2_facet_map = mesh.getCellToFacetMap()[neigh_cell_id];
+          for (std::size_t f = 0; f < cell2_vtx_map.size(); ++f) {
+            const std::size_t f_next = (f + 1) % cell2_vtx_map.size();
+            const auto a_id = cell2_vtx_map[f];
+            const auto b_id = cell2_vtx_map[f_next];
+            const auto& a = mesh_vertices[a_id];
+            const auto& b = mesh_vertices[b_id];
+            const auto global_facet_id = cell2_facet_map[f];
+            std::cout << "  Face " << f << " (global edge " << global_facet_id
+                      << "): " << a_id << " -> " << b_id
+                      << " | (" << a[0] << ", " << a[1] << ") -> ("
+                      << b[0] << ", " << b[1] << ")\n";
+          }
+          
+          std::cout << "\n--- MODAL BASIS GRADIENTS (P1) ---\n";
+          const double hx0 = bbox0(0,1) - bbox0(0,0);
+          const double hy0 = bbox0(1,1) - bbox0(1,0);
+          const double hx2 = bbox2(0,1) - bbox2(0,0);
+          const double hy2 = bbox2(1,1) - bbox2(1,0);
+          const double grad_phi10_x_cell0 = std::sqrt(3.0) / hx0;
+          const double grad_phi10_x_cell2 = std::sqrt(3.0) / hx2;
+          std::cout << "  Cell 0: ∇φ₁₀ = (" << grad_phi10_x_cell0 << ", 0) [√3/h_x, h_x=" << hx0 << "]\n";
+          std::cout << "  Cell 2: ∇φ₁₀ = (" << grad_phi10_x_cell2 << ", 0) [√3/h_x, h_x=" << hx2 << "]\n";
+          std::cout << "  Cell 0: ∇φ₁₀ · n = " << grad_phi10_x_cell0 * normals0(0, ni) << "\n";
+          
+          std::cout << "\n--- PROBLEMATIC MATRIX ENTRY (1,7) ---\n";
+          std::cout << "  This is: (φ₁₀ cell 0, φ₁₀ cell 2) coupling\n";
+          std::cout << "  Formula: (1/2) ∫_face (∇φ₁₀^K · n) φ₁₀^{K'} ds\n";
+          std::cout << "  Numerical value: " << mat_IAn(1, 1) << "\n";
+          std::cout << "  (corresponds to global indices (" << ii[1] << ", " << iin[1] << "))\n";
+          
+          std::cout << "\n--- ALL wf_IAn ENTRIES ---\n";
+          for (Eigen::Index i = 0; i < ndof; ++i) {
+            for (Eigen::Index j = 0; j < ndof; ++j) {
+              std::cout << "  (" << ii[i] << ", " << iin[j] << ") = " << mat_IAn(i, j);
+              if (i == 1 && j == 1) std::cout << "  <-- PROBLEMATIC ENTRY";
+              std::cout << "\n";
+            }
+          }
+          std::cout << "==================================================================\n\n";
+        }
+      }
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       A.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-          la::RowMajor);
+        int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+        la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
       dGA.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+        int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
+      // STEP 9: Store split neighbor contributions for diagnostics.
       IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
+        int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-          la::RowMajor);
+        int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+        la::RowMajor);
       SAn.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+        int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
       check(&wf_IAn, ni);
       check(&wf_SAn, ni);

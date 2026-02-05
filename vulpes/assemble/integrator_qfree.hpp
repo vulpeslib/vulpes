@@ -431,11 +431,17 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
     if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
       const auto& neigh_map = *this->m_cell_manager.getMapping(
           this->m_cell_neigh_info.neigh_cell_id);
+      
+      // Get periodic shift in physical coordinates (if mesh is periodic)
+      const auto periodic_shift = this->m_cell_manager.getPeriodicShift(
+          this->m_cell_neigh_info.neigh_cell_id, this->m_cell_id);
+      
+      // Composed transformation: current->physical->neighbor with periodic shift
       neigh_flat_mapping.col(0) = neigh_map.getJacobianInv().array() *
                                   this->m_mapping->getJacobian().array();
       neigh_flat_mapping.col(1) =
           neigh_map.getJacobianInv().array() *
-              this->m_mapping->getTranslation().array() +
+              (this->m_mapping->getTranslation().array() + periodic_shift.array()) +
           neigh_map.getTranslationInv().array();
     }
     return neigh_flat_mapping;
