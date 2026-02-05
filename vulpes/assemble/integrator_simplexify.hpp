@@ -543,21 +543,6 @@ void WeakFormIntegratorSimplexify<
         this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
     this->m_fe_values.neighValues().evalAndApplyMapping(
         neigh_mapping, this->m_update_flags_face);
-    
-    // DEBUG: Print quadrature coordinates
-    std::cout << "FACE_QPTS_DEBUG: cell=" << this->m_cell_id 
-              << " face=" << this->m_face_id
-              << " neigh=" << this->m_cell_neigh_info.neigh_cell_id << "\n";
-    std::cout << "  Cell qpts (in cell ref frame):\n";
-    for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-      const auto& pt = this->m_fe_values.qptsRef().col(q);
-      std::cout << "    q" << q << ": (" << pt[0] << ", " << pt[1] << ")\n";
-    }
-    std::cout << "  Neigh qpts (in neigh ref frame):\n";
-    for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-      const auto& pt = this->m_fe_values.neighValues().qptsRef().col(q);
-      std::cout << "    q" << q << ": (" << pt[0] << ", " << pt[1] << ")\n";
-    }
   }
 }
 
