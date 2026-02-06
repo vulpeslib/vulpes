@@ -431,6 +431,10 @@ ProbInfo solveAndComputeError(
     std::cout << "Exporting solution..." << std::endl;
     std::filesystem::create_directories("output_vtk");
 
+    // Compute pointwise error
+    la::Vector u_error(x);
+    u_error.add(-1.0, u_exact);
+
     geometry::MeshExporterSubmesh exporter(mesh, 10);
     exporter.attachVertexData(
         "u_h", postprocessing::projectSolutionSubmesh(
@@ -438,6 +442,9 @@ ProbInfo solveAndComputeError(
     exporter.attachVertexData(
         "u_exact", postprocessing::projectSolutionSubmesh(
                        exporter, dof_handler, cell_manager, u_exact));
+    exporter.attachVertexData(
+        "u_error", postprocessing::projectSolutionSubmesh(
+                       exporter, dof_handler, cell_manager, u_error));
     exporter.save(
         "output_vtk/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
         mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
@@ -463,38 +470,82 @@ int main(int argc, char* argv[]) {
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
-  // ========== WEAK FORM FORMULATION ==========
-  // Problem: DG Method for Laplacian problem with Exact Solution
-  // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
-  // Mesh: Polygonal cells (Voronoi or agglomerated)
-  // FE Space: Discontinuous Galerkin with modal tensor-product Legendre basis
-  // on bounding box
+  // ========================================================================
+  // MATHEMATICAL PROBLEM FORMULATION
+  // ========================================================================
   //
-  // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
-  // Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
+  // STRONG FORM: Poisson Equation with Manufactured Solution
+  // ---------------------------------------------------------
+  // Find u : Omega -> R such that:
   //
-  // Bilinear Forms (A = A_cell + A_interior + A_symmetric):
-  //   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
-  //   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
-  //   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
-  //   (penalty term)
-  //     where gamma = 10*order (penalty parameter)
-  //     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
+  //   -Delta u = f           in Omega = [0,1] x [0,1]
+  //       u = g_D            on Gamma_D (Dirichlet boundary)
+  //       u(x+L) = u(x)      (Periodic boundary conditions)
   //
-  // Neighbor Coupling Terms:
-  //   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
-  //   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
-  //     where e is the internal face
+  // where Delta = d^2/dx^2 + d^2/dy^2 is the Laplacian operator.
   //
-  // Linear Forms (L = L_volume + L_boundary):
-  //   L_volume: l(v) = int_{K} f*v dx
-  //   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
-  //   ds (Dirichlet BC enforcement)
+  // MANUFACTURED SOLUTION (Method of Manufactured Solutions):
+  // ----------------------------------------------------------
+  // Exact solution:  u(x,y) = sin(2*pi*x) * sin(2*pi*y)
+  // Forcing term:    f(x,y) = 8*pi^2 * sin(2*pi*x) * sin(2*pi*y)
   //
-  // Final Discrete Problem:
-  //   Find u_h in V_h such that:
-  //   A(u_h, v_h) = L(v_h)  for all v_h in V_h
-  // ========================================
+  // Verification: -Delta u = -(-4*pi^2 * sin(2*pi*x) * sin(2*pi*y)
+  //                           -4*pi^2 * sin(2*pi*x) * sin(2*pi*y))
+  //                        = 8*pi^2 * sin(2*pi*x) * sin(2*pi*y) = f(x,y)
+  //
+  // DISCONTINUOUS GALERKIN DISCRETIZATION
+  // --------------------------------------
+  // Finite Element Space: V_h = {v in L^2(Omega) : v|_K in P^p(K) for all K}
+  //   - Discontinuous across element interfaces
+  //   - Modal Legendre basis on element bounding boxes
+  //   - Polynomial order p (user-defined)
+  //
+  // SYMMETRIC INTERIOR PENALTY (SIP-DG) WEAK FORMULATION:
+  // ------------------------------------------------------
+  // Find u_h in V_h such that for all v_h in V_h:
+  //
+  //   A(u_h, v_h) = L(v_h)
+  //
+  // where the bilinear form A(.,.) consists of:
+  //
+  // 1. Volume integral (cell contribution):
+  //    a_K(u,v) = sum_K int_K grad(u) . grad(v) dx
+  //
+  // 2. Interior face terms (coupling between elements):
+  //    - Average term:  -int_e {{grad(u).n}} [v] ds
+  //                     -int_e {{grad(v).n}} [u] ds
+  //    - Penalty term:  +int_e (sigma/h_e) [u] [v] ds
+  //
+  //    where {{.}} = average, [.] = jump across interface e
+  //          sigma = 10*p^2 (penalty parameter)
+  //          h_e = face diameter
+  //
+  // 3. Boundary terms (Dirichlet BC enforcement):
+  //    - Consistency:  -int_{Gamma_D} (grad(u).n) v ds
+  //    - Symmetry:     -int_{Gamma_D} (grad(v).n) (u - g_D) ds
+  //    - Penalty:      +int_{Gamma_D} (sigma/h) (u - g_D) v ds
+  //
+  // Linear form L(v):
+  //    L(v) = int_Omega f * v dx
+  //           + boundary terms with g_D
+  //
+  // PERIODIC BOUNDARY CONDITIONS:
+  // ------------------------------
+  // For periodic problems, the constant mode is in the null space:
+  //   - Pin one DOF (constant mode of first cell) to remove null space
+  //   - After solving, enforce that avg(u_h) = avg(u_exact)
+  //
+  // ERROR MEASURES:
+  // ---------------
+  // L^2 error:  ||u - u_h||_{L^2} = sqrt(int_Omega (u - u_h)^2 dx)
+  // H^1 error:  ||u - u_h||_{H^1} = sqrt(int_Omega |grad(u - u_h)|^2 dx)
+  //
+  // IMPLEMENTATION NOTES:
+  // ---------------------
+  // - Integrators: Simplexify (boundary) + QFree (volume)
+  // - Mesh types: Cartesian, Voronoi, agglomerated
+  // - Solver: Direct LU factorization via PETSc
+  // ========================================================================
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
