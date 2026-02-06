@@ -61,6 +61,7 @@ constexpr std::size_t dim = 2;
 using index_t = int32_t;
 using namespace vulpes;
 
+// Pre-saved hierarchical polygonal meshes
 auto getPolyMeshes2D(
     const std::string& base_path = "/workspaces/vulpes/test/data/") {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
@@ -71,6 +72,7 @@ auto getPolyMeshes2D(
   return meshes;
 }
 
+// Pre-saved hierarchical polygonal meshes with periodic BCs
 auto getPeriodicMeshes2D(
     index_t n_lvls,
     const std::string& base_path = "/workspaces/vulpes/test/data/") {
@@ -88,13 +90,14 @@ auto getPeriodicMeshes2D(
   }
   }
   else
-  { // A debuging almsost squared mesh
+  { // A debugging almost squared mesh
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
       "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
 
+// Cartesian meshes generated with polymesher
 template <std::size_t Dim>
 auto getCartesianMeshes(index_t n_lvls) {
   using MeshType = std::conditional_t<
@@ -244,6 +247,12 @@ ProbInfo solveAndComputeError(
   // l_ex(v)    = int_K u_exact v dx
   auto wf_rhs_exact = u_exact_expr * v;
 
+  // l_const(v) = int_K 1 * v dx
+  // Used to compute spatial averages and project constant functions.
+  // Required when there is a non-trivial kernel (e.g., periodic BCs, Neumann)
+  fe::FeExpressionConstant<dim> const_one(1.0);
+  auto wf_rhs_const = const_one * v;
+
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
@@ -252,7 +261,7 @@ ProbInfo solveAndComputeError(
   // - int_smplx: simplexified integration for volume + boundary terms.
   // - int_qfree: quadrature-free integration for volume + interior face terms.
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
@@ -261,7 +270,7 @@ ProbInfo solveAndComputeError(
       la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
       la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
         SAn(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler), rhs_const(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
 
@@ -293,8 +302,14 @@ ProbInfo solveAndComputeError(
 
     // STEP 7: Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
+
+    // Reference solution and constant projection RHSs
     rhs_exact.insertValues(
-      int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
+        int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
+    rhs_const.insertValues(
+        int_smplx.getIntegral(&wf_rhs_const).data(), ii, ndof);
+
+    // Boundary contribution
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
     const auto check = [&](auto wf, index_t nid = 0) {
@@ -345,6 +360,7 @@ ProbInfo solveAndComputeError(
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
+  rhs_const.compress();
 
   IA.compress();
   SA.compress();
@@ -367,24 +383,40 @@ ProbInfo solveAndComputeError(
     std::cout << "System modified (DOF pinned for periodicity)\n\n";
   }
 
+  // Solve the linear system with PETSC
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
 
+  // Residual check
   la::Vector residual(dof_handler);
   A.vmult(x, residual);
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
+  // Compute exact solution vector
   la::Vector u_exact(dof_handler);
 
-  // Risolve il sistema Mprj * u_exact = rhs_exact
+  // Solve the system Mprj * u_exact = rhs_exact
   la::LinearSolver solver_mass(
       la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver_mass.setOperators(Mprj);
 
   // Solves Mprj * u_exact = rhs_exact
   solver_mass.solve(rhs_exact, u_exact);
+
+  // ====== ENFORCE SAME AVERAGE IN PHYSICAL SPACE (PERIODIC ONLY) ======
+  // For periodic problems, the solution is defined up to an arbitrary constant.
+  // Here we enforce that the numerical solution has the same average as the
+  // exact solution to remove this arbitrary constant.
+  if (geometry::mesh2d::isPeriodic(mesh)) {
+    double domain_measure = 0.0;
+    for (const auto& cell_ptr : cell_manager.getCells()) {
+      domain_measure += cell_ptr->measure();
+    }
+    assemble::dg::forceIgualMean(dof_handler, x, u_exact, Mprj, rhs_const,
+                                  domain_measure);
+  }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);

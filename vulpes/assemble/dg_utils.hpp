@@ -31,6 +31,7 @@
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_values.hpp"
+#include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 
@@ -172,6 +173,92 @@ double computeError(
   la::Vector temp(dof_handler, u_h.getBlockSize());
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
   return std::sqrt(la::dot(error_u, temp));
+}
+
+// ============================================================================
+// Utilities for Handling Null Space in Periodic/Neumann Problems
+// ============================================================================
+
+/**
+ * @brief Compute the spatial average of a function in modal/DG space
+ * @param u The solution vector in modal coefficients
+ * @param rhs_const The RHS vector from assembling constant*v dx
+ * @param domain_measure The measure (volume/area) of the domain
+ * @return The spatial average: (1/|Domain|) * integral of u over domain
+ * @note This requires rhs_const assembled from integrating the constant
+ *       function 1.0 with test functions: rhs_const_i = int_K 1 * v_i dx
+ */
+inline double computeAverage(
+    const la::Vector& u,
+    const la::Vector& rhs_const,
+    double domain_measure) {
+  double numerator = la::dot(u, rhs_const);
+  return numerator / domain_measure;
+}
+
+/**
+ * @brief Project a constant value onto modal DG space using L2 projection
+ * @tparam MeshType Type of the mesh
+ * @param dof_handler The DOF handler
+ * @param constant_value The constant value to project
+ * @param mass_matrix The L2 mass matrix
+ * @param rhs_const The RHS from assembling constant*v dx
+ * @return Modal coefficients representing the projected constant
+ * @note Solves the linear system: M * c_proj = constant_value * rhs_const.
+ *       This properly projects a constant function into finite element space.
+ */
+template <typename MeshType>
+la::Vector projectConstantOntoModalSpace(
+    const dofs::DofHandler<MeshType>& dof_handler,
+    double constant_value,
+    const la::SparseMatrix& mass_matrix,
+    const la::Vector& rhs_const) {
+  la::Vector scaled_rhs(rhs_const);
+  scaled_rhs.scale(constant_value);
+
+  la::Vector c_proj(dof_handler);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly,
+                          la::LinearSolver::LU);
+  solver.setOperators(mass_matrix);
+  solver.solve(scaled_rhs, c_proj);
+
+  return c_proj;
+}
+
+/**
+ * @brief Adjust a solution to match the average of a reference solution
+ * @tparam MeshType Type of the mesh
+ * @param dof_handler The DOF handler
+ * @param u The solution vector to modify (modified in place)
+ * @param u_reference The reference solution
+ * @param mass_matrix The L2 mass matrix
+ * @param rhs_const The RHS from assembling constant*v dx
+ * @param domain_measure The measure (volume/area) of the domain
+ * @return The shift value applied in physical space
+ * @note Use this to remove arbitrary constants from periodic/Neumann problems
+ *       by forcing numerical solution to match reference solution's average.
+ */
+template <typename MeshType>
+double forceIgualMean(
+    const dofs::DofHandler<MeshType>& dof_handler,
+    la::Vector& u,
+    const la::Vector& u_reference,
+    const la::SparseMatrix& mass_matrix,
+    const la::Vector& rhs_const,
+    double domain_measure) {
+  double avg_u = computeAverage(u, rhs_const, domain_measure);
+  double avg_reference =
+      computeAverage(u_reference, rhs_const, domain_measure);
+
+  double shift_physical = avg_reference - avg_u;
+
+  la::Vector c_proj = projectConstantOntoModalSpace(
+      dof_handler, shift_physical, mass_matrix, rhs_const);
+
+  u.add(1.0, c_proj);
+  u.compress();
+
+  return shift_physical;
 }
 
 }  // namespace dg
