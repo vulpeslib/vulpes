@@ -83,16 +83,14 @@ auto getPeriodicMeshes2D(
   }
   // read periodic meshes
   if (n_lvls > 0) {
-  for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      meshes.push_back(geometry::mesh2d::read<double, index_t>(
+          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
+    }
+  } else {  // A debugging almost squared mesh
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-        "_voronoi.vtu"));
-  }
-  }
-  else
-  { // A debugging almost squared mesh
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-      "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
+        "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -261,20 +259,22 @@ ProbInfo solveAndComputeError(
   // - int_smplx: simplexified integration for volume + boundary terms.
   // - int_qfree: quadrature-free integration for volume + interior face terms.
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
+      mesh, cell_manager,
+      std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-      la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-      la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-        SAn(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler), rhs_const(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
+  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
+      SAn(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
+      rhs_const(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
 
-    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     // STEP 2: Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
@@ -290,14 +290,14 @@ ProbInfo solveAndComputeError(
     // STEP 5: Assemble interior face terms that stay on the cell block.
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(
-      int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // STEP 6: Store split matrices for diagnostics/post-processing.
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(
-      int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
+        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // STEP 7: Assemble RHS volume load and Dirichlet boundary contribution.
@@ -334,20 +334,20 @@ ProbInfo solveAndComputeError(
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       A.insertValues(
-        int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-        la::RowMajor);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+          la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
       dGA.insertValues(
-        int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
       // STEP 9: Store split neighbor contributions for diagnostics.
       IAn.insertValues(
-        int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       IAn.insertValues(
-        int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-        la::RowMajor);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+          la::RowMajor);
       SAn.insertValues(
-        int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
       check(&wf_IAn, ni);
       check(&wf_SAn, ni);
@@ -414,8 +414,8 @@ ProbInfo solveAndComputeError(
     for (const auto& cell_ptr : cell_manager.getCells()) {
       domain_measure += cell_ptr->measure();
     }
-    assemble::dg::forceIgualMean(dof_handler, x, u_exact, Mprj, rhs_const,
-                                  domain_measure);
+    assemble::dg::forceIgualMean(
+        dof_handler, x, u_exact, Mprj, rhs_const, domain_measure);
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
@@ -470,82 +470,38 @@ int main(int argc, char* argv[]) {
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
-  // ========================================================================
-  // MATHEMATICAL PROBLEM FORMULATION
-  // ========================================================================
+  // ========== WEAK FORM FORMULATION ==========
+  // Problem: DG Method for Laplacian problem with Exact Solution
+  // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
+  // Mesh: Polygonal cells (Voronoi or agglomerated)
+  // FE Space: Discontinuous Galerkin with modal tensor-product Legendre basis
+  // on bounding box
   //
-  // STRONG FORM: Poisson Equation with Manufactured Solution
-  // ---------------------------------------------------------
-  // Find u : Omega -> R such that:
+  // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
+  // Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
   //
-  //   -Delta u = f           in Omega = [0,1] x [0,1]
-  //       u = g_D            on Gamma_D (Dirichlet boundary)
-  //       u(x+L) = u(x)      (Periodic boundary conditions)
+  // Bilinear Forms (A = A_cell + A_interior + A_symmetric):
+  //   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
+  //   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
+  //   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
+  //   (penalty term)
+  //     where gamma = 10*order (penalty parameter)
+  //     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
   //
-  // where Delta = d^2/dx^2 + d^2/dy^2 is the Laplacian operator.
+  // Neighbor Coupling Terms:
+  //   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
+  //   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
+  //     where e is the internal face
   //
-  // MANUFACTURED SOLUTION (Method of Manufactured Solutions):
-  // ----------------------------------------------------------
-  // Exact solution:  u(x,y) = sin(2*pi*x) * sin(2*pi*y)
-  // Forcing term:    f(x,y) = 8*pi^2 * sin(2*pi*x) * sin(2*pi*y)
+  // Linear Forms (L = L_volume + L_boundary):
+  //   L_volume: l(v) = int_{K} f*v dx
+  //   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
+  //   ds (Dirichlet BC enforcement)
   //
-  // Verification: -Delta u = -(-4*pi^2 * sin(2*pi*x) * sin(2*pi*y)
-  //                           -4*pi^2 * sin(2*pi*x) * sin(2*pi*y))
-  //                        = 8*pi^2 * sin(2*pi*x) * sin(2*pi*y) = f(x,y)
-  //
-  // DISCONTINUOUS GALERKIN DISCRETIZATION
-  // --------------------------------------
-  // Finite Element Space: V_h = {v in L^2(Omega) : v|_K in P^p(K) for all K}
-  //   - Discontinuous across element interfaces
-  //   - Modal Legendre basis on element bounding boxes
-  //   - Polynomial order p (user-defined)
-  //
-  // SYMMETRIC INTERIOR PENALTY (SIP-DG) WEAK FORMULATION:
-  // ------------------------------------------------------
-  // Find u_h in V_h such that for all v_h in V_h:
-  //
-  //   A(u_h, v_h) = L(v_h)
-  //
-  // where the bilinear form A(.,.) consists of:
-  //
-  // 1. Volume integral (cell contribution):
-  //    a_K(u,v) = sum_K int_K grad(u) . grad(v) dx
-  //
-  // 2. Interior face terms (coupling between elements):
-  //    - Average term:  -int_e {{grad(u).n}} [v] ds
-  //                     -int_e {{grad(v).n}} [u] ds
-  //    - Penalty term:  +int_e (sigma/h_e) [u] [v] ds
-  //
-  //    where {{.}} = average, [.] = jump across interface e
-  //          sigma = 10*p^2 (penalty parameter)
-  //          h_e = face diameter
-  //
-  // 3. Boundary terms (Dirichlet BC enforcement):
-  //    - Consistency:  -int_{Gamma_D} (grad(u).n) v ds
-  //    - Symmetry:     -int_{Gamma_D} (grad(v).n) (u - g_D) ds
-  //    - Penalty:      +int_{Gamma_D} (sigma/h) (u - g_D) v ds
-  //
-  // Linear form L(v):
-  //    L(v) = int_Omega f * v dx
-  //           + boundary terms with g_D
-  //
-  // PERIODIC BOUNDARY CONDITIONS:
-  // ------------------------------
-  // For periodic problems, the constant mode is in the null space:
-  //   - Pin one DOF (constant mode of first cell) to remove null space
-  //   - After solving, enforce that avg(u_h) = avg(u_exact)
-  //
-  // ERROR MEASURES:
-  // ---------------
-  // L^2 error:  ||u - u_h||_{L^2} = sqrt(int_Omega (u - u_h)^2 dx)
-  // H^1 error:  ||u - u_h||_{H^1} = sqrt(int_Omega |grad(u - u_h)|^2 dx)
-  //
-  // IMPLEMENTATION NOTES:
-  // ---------------------
-  // - Integrators: Simplexify (boundary) + QFree (volume)
-  // - Mesh types: Cartesian, Voronoi, agglomerated
-  // - Solver: Direct LU factorization via PETSc
-  // ========================================================================
+  // Final Discrete Problem:
+  //   Find u_h in V_h such that:
+  //   A(u_h, v_h) = L(v_h)  for all v_h in V_h
+  // ========================================
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {

@@ -88,7 +88,7 @@ int main() {
   // Periodic meshes can be generated using:
   // https://github.com/favba/VoronoiMeshes.jl
   const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
-  //const std::string mesh_name = data_dir + "mesh_periodic_p3_voronoi.vtu";
+  // const std::string mesh_name = data_dir + "mesh_periodic_p3_voronoi.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
   // Alert: when reading the mesh, Vulpes will automatically close the
   // topology!! Closed mesh - eliminate ghosts and close the topology
@@ -112,7 +112,7 @@ int main() {
 
   // Export original mesh loaded
   // Since it was automatically closed, it will re-open for to export
-    std::string exported_original_mesh_file =
+  std::string exported_original_mesh_file =
       output_dir + "periodic_mesh_original_export.vtu";
   vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
       mesh_exported(mesh);
@@ -121,7 +121,7 @@ int main() {
             << "\n";
 
   // Export reopened mesh with double precision - test precision option
-    std::string exported_reopened_mesh_double_file =
+  std::string exported_reopened_mesh_double_file =
       output_dir + "periodic_mesh_reopened_double_export.vtu";
   vulpes::geometry::VtuOptions options_double;
   options_double.coordinate_precision =
@@ -180,7 +180,7 @@ int main() {
   auto barycenter_norms = calculateBarycenterNorms(mesh);
 
   // Create submesh exporter with minimum 10 triangles per cell
-    std::string submesh_export_file =
+  std::string submesh_export_file =
       output_dir + "periodic_mesh_submesh_barycenter_export.vtu";
   vulpes::geometry::MeshExporterSubmesh<
       vulpes::geometry::Mesh2D<double, int32_t>>

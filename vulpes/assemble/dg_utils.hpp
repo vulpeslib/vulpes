@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_ASSEMBLE_DG_UTILS_HPP_
@@ -189,9 +190,7 @@ double computeError(
  *       function 1.0 with test functions: rhs_const_i = int_K 1 * v_i dx
  */
 inline double computeAverage(
-    const la::Vector& u,
-    const la::Vector& rhs_const,
-    double domain_measure) {
+    const la::Vector& u, const la::Vector& rhs_const, double domain_measure) {
   double numerator = la::dot(u, rhs_const);
   return numerator / domain_measure;
 }
@@ -217,8 +216,7 @@ la::Vector projectConstantOntoModalSpace(
   scaled_rhs.scale(constant_value);
 
   la::Vector c_proj(dof_handler);
-  la::LinearSolver solver(la::LinearSolver::PrecondOnly,
-                          la::LinearSolver::LU);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(mass_matrix);
   solver.solve(scaled_rhs, c_proj);
 
@@ -247,8 +245,7 @@ double forceIgualMean(
     const la::Vector& rhs_const,
     double domain_measure) {
   double avg_u = computeAverage(u, rhs_const, domain_measure);
-  double avg_reference =
-      computeAverage(u_reference, rhs_const, domain_measure);
+  double avg_reference = computeAverage(u_reference, rhs_const, domain_measure);
 
   double shift_physical = avg_reference - avg_u;
 
