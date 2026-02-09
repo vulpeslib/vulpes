@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <numeric>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -40,8 +42,12 @@
 #include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
+#include <vtkDoubleArray.h>
+#include <vtkFieldData.h>
 #include <vtkFloatArray.h>
 #include <vtkIdList.h>
+#include <vtkIntArray.h>
+#include <vtkLongLongArray.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
 #include <vtkPoints.h>
@@ -59,6 +65,7 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/datastructure/kdtree.hpp"
+#include "vulpes/geometry/mesh/mesh_2d.hpp"
 #include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/geometry/traits.hpp"
 #include "vulpes/utils/serialize.hpp"
@@ -90,6 +97,27 @@ enum DataMode : std::uint8_t {
 };
 
 /**
+ * @brief Specifies the precision for point coordinates in VTU files.
+ *
+ * This enum defines different precision levels for storing point coordinates,
+ * which affects file size and geometric accuracy.
+ */
+enum CoordinatePrecision : std::uint8_t {
+  /**
+   * @brief 32-bit floating-point precision (float).
+   *
+   * Smaller file size, suitable for most applications.
+   */
+  Float32 = VTK_FLOAT,
+  /**
+   * @brief 64-bit floating-point precision (double).
+   *
+   * Larger file size, required for high-precision geometric applications.
+   */
+  Float64 = VTK_DOUBLE
+};
+
+/**
  * @brief Configuration options for VTU file export.
  *
  * This struct holds settings that control how a VTK Unstructured Grid (.vtu)
@@ -109,6 +137,13 @@ struct VtuOptions {
    * Defaults to Base64, which is the recommended format for performance.
    */
   DataMode data_mode = DataMode::Base64;
+  /**
+   * @brief The precision for point coordinates.
+   *
+   * Defaults to Float32 for smaller file sizes. Set to Float64 for
+   * high-precision geometric applications.
+   */
+  CoordinatePrecision coordinate_precision = CoordinatePrecision::Float32;
 };
 
 /**
@@ -132,8 +167,11 @@ class MeshExporterBase {
   /**
    * @brief Constructs a `MeshExporterBase` for a given mesh.
    * @param mesh The mesh to be exported.
+   * @param options Export options including precision settings.
    */
-  explicit MeshExporterBase(const MeshDerived& mesh) : m_mesh(mesh) {};
+  explicit MeshExporterBase(
+      const MeshDerived& mesh, const VtuOptions& options = {})
+      : m_mesh(mesh), m_export_options(options) {};
 
   /**
    * @brief Saves the mesh data to a file.
@@ -143,10 +181,14 @@ class MeshExporterBase {
    * file formats.
    *
    * @param filename The name of the output file.
-   * @param options The options for writing the VTU file. Defaults to an empty
-   * struct which uses default compression and data mode.
+   * @param options Optional override for writer options (compressor_type and
+   * data_mode). If not provided, uses the options passed to the constructor.
+   * Note: coordinate_precision cannot be changed here as it affects point
+   * data already built in the VTK grids.
    */
-  void save(const std::string& filename, const VtuOptions& options = {}) const;
+  void save(
+      const std::string& filename,
+      const std::optional<VtuOptions>& options = std::nullopt) const;
 
   /**
    * @brief Gets a constant reference to the mesh.
@@ -162,13 +204,48 @@ class MeshExporterBase {
 
  protected:
   const MeshDerived& m_mesh;
+  VtuOptions m_export_options;
 
   std::vector<vtkSmartPointer<vtkUnstructuredGrid>> m_vtk_grids;
+  // Stores modified mesh if needed
+  mutable std::optional<MeshDerived> m_modified_mesh;
+
+  /**
+   * @brief Initializes the mesh for export, modifying if necessary.
+   *
+   * If the mesh requires modification (e.g., closed periodic 2D mesh),
+   * this creates a modified copy stored in m_modified_mesh for
+   * use during export.
+   */
+  void initializeMeshForExport() const {
+    if constexpr (MeshDerived::self_dim == 2) {
+      if (shouldModifyPeriodicMesh(this->m_mesh)) {
+        m_modified_mesh = reopenPeriodicMeshForExport(this->m_mesh);
+      }
+    }
+  }
+
+  /**
+   * @brief Gets a reference to the mesh for export (original/modified).
+   *
+   * @return A const reference to either the original mesh or
+   * the modified copy.
+   */
+  const MeshDerived& getMeshRef() const {
+    if (m_modified_mesh.has_value()) {
+      return *m_modified_mesh;
+    }
+    return this->m_mesh;
+  }
 };
 
 template <typename MeshDerived>
 void MeshExporterBase<MeshDerived>::save(
-    const std::string& filename, const VtuOptions& options) const {
+    const std::string& filename,
+    const std::optional<VtuOptions>& options) const {
+  // Use stored export options, or override with provided options
+  const VtuOptions& write_options = options.value_or(m_export_options);
+
   vtkNew<vtkAppendFilter> merged_grids;
   for (const auto& grid : m_vtk_grids) {
     merged_grids->AddInputData(grid);
@@ -180,8 +257,8 @@ void MeshExporterBase<MeshDerived>::save(
     vtkNew<vtkXMLUnstructuredGridWriter> writer;
     writer->SetFileName(filename.c_str());
     writer->SetInputConnection(merged_grids->GetOutputPort());
-    writer->SetCompressorType(options.compressor_type);
-    writer->SetDataMode(options.data_mode);
+    writer->SetCompressorType(write_options.compressor_type);
+    writer->SetDataMode(write_options.data_mode);
     writer->Write();
   } else if (filename.ends_with(".vtk")) {
     vtkNew<vtkUnstructuredGridWriter> writer;
@@ -226,9 +303,15 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
    * mesh's metadata.
    *
    * @param mesh The mesh to be exported.
+   * @param options Export options including precision settings.
    */
-  explicit MeshExporter(const MeshDerived& mesh)
-      : MeshExporterBase<MeshDerived>(mesh) {
+  explicit MeshExporter(const MeshDerived& mesh, const VtuOptions& options = {})
+      : MeshExporterBase<MeshDerived>(mesh, options) {
+    // Initialize mesh for export (may create modified copy for
+    // 2D periodic meshes)
+    this->initializeMeshForExport();
+
+    // Build VTK mesh based on dimension
     if (MeshDerived::self_dim == 2) {
       buildVtkMesh2D();
     } else if (MeshDerived::self_dim == 3) {
@@ -236,10 +319,24 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     } else {
       assert(false && "NotImplemented");
     }
+    // Attach vertex tags (dimension 0)
     for (const auto& [tag_name, tag] :
-         mesh.getMeshTags().tags[MeshDerived::self_dim]) {
-      attachCellData(tag_name, tag);
+         this->getMeshRef().getMeshTags().tags[0]) {
+      const auto& vtxs = this->getMeshRef().getVertexes();
+      if (tag.size() == static_cast<std::size_t>(vtxs.size())) {
+        attachVertexData(tag_name, tag);
+      }
     }
+    // Attach cell tags (dimension self_dim)
+    const auto& cell_tags =
+        this->getMeshRef().getMeshTags().tags[MeshDerived::self_dim];
+    for (const auto& [tag_name, tag] : cell_tags) {
+      const auto num_cells = this->getMeshRef().numCells();
+      if (tag.size() == static_cast<std::size_t>(num_cells)) {
+        attachCellData(tag_name, tag);
+      }
+    }
+    attachMetadata(this->getMeshRef());
   };
 
   /**
@@ -293,6 +390,17 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
   }
 
   /**
+   * @brief Attaches an instance of integer vertex data to the VTK grid.
+   *
+   * This is used for vertex tags which are typically stored as integers.
+   *
+   * @param label The name for the data array.
+   * @param data The vector containing the integer vertex data.
+   */
+  void attachVertexData(
+      const std::string& label, const std::vector<index_t>& data) const;
+
+  /**
    * @brief Attaches a vector of cell data to the VTK grid.
    *
    * @tparam DataType The type of the data (e.g., `double`, `int`).
@@ -319,12 +427,22 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
                    data.data(), static_cast<Eigen::Index>(data.size())});
   }
 
+  /**
+   * @brief Attaches metadata (field data) to the VTK grid.
+   *
+   * This method writes both double and integer metadata from the mesh
+   * to the VTK grid's field data, preserving information like periodic
+   * dimensions and other mesh-level attributes.
+   */
+  void attachMetadata(const MeshDerived& mesh) const;
+
  protected:
   /**
    * @brief Builds a 2D VTK mesh from the internal mesh data.
    *
    * This method creates a single `vtkUnstructuredGrid` representing the
-   * 2D mesh, using `vtkPolygon` cells.
+   * 2D mesh, using `vtkPolygon` cells. Uses getMeshRef() to access the
+   * appropriate mesh (original or modified).
    */
   void buildVtkMesh2D();
 
@@ -332,11 +450,14 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
    * @brief Builds a 3D VTK mesh from the internal mesh data.
    *
    * This method creates a single `vtkUnstructuredGrid` representing the
-   * 3D mesh, using `vtkPolyhedron` cells.
+   * 3D mesh, using `vtkPolyhedron` cells. Uses getMeshRef() to access the
+   * appropriate mesh (original or modified).
    */
   void buildVtkMesh3D();
 };
 
+// Handles multi-component floating-point vertex data
+// (e.g., coordinates, vectors).
 template <typename MeshDerived>
 void MeshExporter<MeshDerived>::attachVertexData(
     const std::string& label,
@@ -345,7 +466,7 @@ void MeshExporter<MeshDerived>::attachVertexData(
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
   assert(
       data_view.cols() ==
-      static_cast<Eigen::Index>(this->m_mesh.getVertexes().size()));
+      static_cast<Eigen::Index>(this->getMeshRef().getVertexes().size()));
   for (Eigen::Index c = 0; c < data_view.rows(); ++c) {
     vtkNew<vtkFloatArray> scalar;
     const std::string curr_label = label + "_" + std::to_string(c);
@@ -357,6 +478,21 @@ void MeshExporter<MeshDerived>::attachVertexData(
   }
 }
 
+// Handles integer vertex data (e.g., vertex indices, tags).
+template <typename MeshDerived>
+void MeshExporter<MeshDerived>::attachVertexData(
+    const std::string& label, const std::vector<index_t>& data) const {
+  assert(this->m_vtk_grids.size() == 1);
+  auto vtk_unstructured_grid = this->m_vtk_grids[0];
+  assert(data.size() == this->getMeshRef().getVertexes().size());
+  vtkNew<vtkIntArray> scalar;
+  scalar->SetName(label.c_str());
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    scalar->InsertNextValue(data[i]);
+  }
+  vtk_unstructured_grid->GetPointData()->AddArray(scalar);
+}
+
 template <typename MeshDerived>
 template <typename DataType>
 void MeshExporter<MeshDerived>::attachCellData(
@@ -364,7 +500,7 @@ void MeshExporter<MeshDerived>::attachCellData(
     const Eigen::Map<const Eigen::Vector<DataType, -1>> data_view) const {
   assert(this->m_vtk_grids.size() == 1);
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
-  assert(data_view.size() == (Eigen::Index)this->m_mesh.numCells());
+  assert(data_view.size() == (Eigen::Index)this->getMeshRef().numCells());
   vtkNew<vtkFloatArray> scalar;
   scalar->SetName(label.c_str());
   for (Eigen::Index i = 0; i < data_view.size(); ++i) {
@@ -374,21 +510,54 @@ void MeshExporter<MeshDerived>::attachCellData(
 }
 
 template <typename MeshDerived>
+void MeshExporter<MeshDerived>::attachMetadata(const MeshDerived& mesh) const {
+  assert(this->m_vtk_grids.size() == 1);
+  auto vtk_unstructured_grid = this->m_vtk_grids[0];
+  const auto& metadata = mesh.getMetadata();
+
+  // Attach double metadata
+  for (const auto& [name, values] : metadata.doubles) {
+    vtkNew<vtkDoubleArray> array;
+    array->SetName(name.c_str());
+    array->SetNumberOfComponents(1);
+    array->SetNumberOfTuples(values.size());
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      array->SetValue(i, values[i]);
+    }
+    vtk_unstructured_grid->GetFieldData()->AddArray(array);
+  }
+
+  // Attach integer metadata
+  for (const auto& [name, values] : metadata.ints) {
+    vtkNew<vtkLongLongArray> array;
+    array->SetName(name.c_str());
+    array->SetNumberOfComponents(1);
+    array->SetNumberOfTuples(values.size());
+    for (std::size_t i = 0; i < values.size(); ++i) {
+      array->SetValue(i, static_cast<int64_t>(values[i]));
+    }
+    vtk_unstructured_grid->GetFieldData()->AddArray(array);
+  }
+}
+
+template <typename MeshDerived>
 void MeshExporter<MeshDerived>::buildVtkMesh2D() {
   this->m_vtk_grids.resize(1);
   this->m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
   // set vertices
   vtkNew<vtkPoints> points;
-  for (const auto& point : this->m_mesh.getVertexes()) {
+  points->SetDataType(this->m_export_options.coordinate_precision);
+  for (const auto& point : this->getMeshRef().getVertexes()) {
     points->InsertNextPoint(point[0], point[1], 0.0);
   }
   vtk_unstructured_grid->SetPoints(points);
 
   // set cells
   vtkNew<vtkCellArray> cells;
-  for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
-    const auto cell = this->m_mesh.getCellToVtxMap().getRow(cell_id);
+  const index_t num_cells = this->getMeshRef().numCells();
+  for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
+    const auto cell = this->getMeshRef().getCellToVtxMap().getRow(cell_id);
     vtkNew<vtkPolygon> vtk_cell;
     vtk_cell->GetPointIds()->SetNumberOfIds(cell.size());
     for (index_t i = 0; i < cell.size(); ++i) {
@@ -406,30 +575,33 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
   // set points
   vtkNew<vtkPoints> points;
-  for (const auto& vtx : this->m_mesh.getVertexes()) {
+  points->SetDataType(this->m_export_options.coordinate_precision);
+  for (const auto& vtx : this->getMeshRef().getVertexes()) {
     points->InsertNextPoint(vtx.data());
   }
   vtk_unstructured_grid->SetPoints(points);
 
   // set cells
-  for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
-    const auto cell = this->m_mesh.getCellToVtxMap().getRow(cell_id);
+  const index_t num_cells = this->getMeshRef().numCells();
+  for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
+    const auto cell = this->getMeshRef().getCellToVtxMap().getRow(cell_id);
     std::vector<vtkIdType> vtk_vtx_ids;
     for (index_t i = 0; i < cell.size(); ++i) {
       vtk_vtx_ids.push_back(cell[i]);
     }
 
     vtkNew<vtkIdList> faces;
-    const index_t n_faces = this->m_mesh.getCellToFacetMap()[cell_id].size();
+    const auto& facet_map = this->getMeshRef().getCellToFacetMap();
+    const index_t n_faces = facet_map[cell_id].size();
 
     for (index_t i = 0; i < n_faces; ++i) {
-      const index_t face_id = this->m_mesh.getCellToFacetMap()[cell_id][i];
-      const auto face_vtxs = this->m_mesh.getFacetToVtxMap()[face_id];
+      const index_t face_id = facet_map[cell_id][i];
+      const auto face_vtxs = this->getMeshRef().getFacetToVtxMap()[face_id];
       const index_t face_size = face_vtxs.size();
       faces->InsertNextId(face_size);
 
       const auto fw_order =
-          (this->m_mesh.getFacetToCellMap()[face_id][0] == cell_id);
+          (this->getMeshRef().getFacetToCellMap()[face_id][0] == cell_id);
       if (fw_order) {
         for (auto vid : face_vtxs) {
           faces->InsertNextId(vid);
@@ -478,11 +650,19 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
    * each sub-mesh has at least a specified number of elements.
    *
    * @param mesh The mesh to be exported.
-   * @param min_n_submesh_elem The minimum number of elements (triangles or
-   * tetrahedra) to create for each sub-mesh.
+   * @param min_n_submesh_elem The minimum number of elements
+   * (triangles or tetrahedra) to create for each sub-mesh.
+   * @param options Export options including precision settings.
    */
-  MeshExporterSubmesh(const MeshDerived& mesh, std::size_t min_n_submesh_elem)
-      : MeshExporterBase<MeshDerived>(mesh) {
+  MeshExporterSubmesh(
+      const MeshDerived& mesh,
+      std::size_t min_n_submesh_elem,
+      const VtuOptions& options = {})
+      : MeshExporterBase<MeshDerived>(mesh, options) {
+    // Initialize mesh for export (may create modified copy for
+    // 2D periodic meshes)
+    this->initializeMeshForExport();
+
     if (MeshDerived::self_dim == 2) {
       buildVtkMesh2D(min_n_submesh_elem);
     } else if (MeshDerived::self_dim == 3) {
@@ -495,7 +675,7 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
     std::iota(cell_id.begin(), cell_id.end(), 0);
     attachCellData("CellID", cell_id);
     for (const auto& [tag_name, tag] :
-         mesh.getMeshTags().tags[MeshDerived::self_dim]) {
+         this->getMeshRef().getMeshTags().tags[MeshDerived::self_dim]) {
       attachCellData(tag_name, tag);
     }
   };
@@ -616,12 +796,13 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
   if constexpr (dim == 2) {
-    for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
+    const index_t num_cells = this->getMeshRef().numCells();
+    for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
 
       Cell2D<double> cell(
-          this->m_mesh, cell_id, CellInitFaces | CellInitMeasure);
+          this->getMeshRef(), cell_id, CellInitFaces | CellInitMeasure);
       const auto max_area =
           cell.measure() / static_cast<double>(min_n_submesh_elem);
       auto options = Triangulation::s_triangle_default_options;
@@ -634,6 +815,10 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
 
       // set vertices
       vtkNew<vtkPoints> points;
+      if (this->m_export_options.coordinate_precision ==
+          CoordinatePrecision::Float64) {
+        points->SetDataType(VTK_DOUBLE);
+      }
       for (Eigen::Index i = 0; i < pts.cols(); ++i) {
         points->InsertNextPoint(pts(0, i), pts(1, i), 0.0);
       }
@@ -658,11 +843,12 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
   if constexpr (dim == 3) {
-    for (index_t cell_id = 0; cell_id < this->m_mesh.numCells(); ++cell_id) {
+    const index_t num_cells = this->getMeshRef().numCells();
+    for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
       const auto cell_options = CellInitFaces | CellInitMeasure;
-      Cell3D<double, index_t> cell(this->m_mesh, cell_id, cell_options);
+      Cell3D<double, index_t> cell(this->getMeshRef(), cell_id, cell_options);
       const auto max_volume =
           cell.measure() / static_cast<double>(min_n_submesh_elem);
       assert(max_volume > 0);
@@ -677,6 +863,10 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
 
       // set points
       vtkNew<vtkPoints> points;
+      if (this->m_export_options.coordinate_precision ==
+          CoordinatePrecision::Float64) {
+        points->SetDataType(VTK_DOUBLE);
+      }
       for (Eigen::Index i = 0; i < pts.cols(); ++i) {
         points->InsertNextPoint(pts(0, i), pts(1, i), pts(2, i));
       }
@@ -699,6 +889,67 @@ template <typename MeshType>
 void exportMesh(const MeshType& mesh, const std::string& filename) {
   MeshExporter<MeshType> exporter(mesh);
   exporter.save(filename);
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// PERIODIC MESH RELATED TOOLS
+///////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @brief Determines if a periodic mesh should be modified for export.
+ *
+ * A 2D mesh should be modified if it is a closed periodic mesh that would
+ * benefit from reopening for better visualization. Checks if the mesh is
+ * periodic and in the closed state (has MeshPeriodicTopologyClosed = 1).
+ *
+ * @tparam MeshDerived The derived mesh class.
+ * @param mesh The mesh to check.
+ * @return true if the mesh should be modified, false otherwise.
+ */
+template <typename MeshDerived>
+bool shouldModifyPeriodicMesh(const MeshDerived& mesh) {
+  // Only modify 2D periodic meshes
+  if (MeshDerived::self_dim != 2) {
+    return false;
+  }
+
+  const auto& md = mesh.getMetadata();
+
+  // Check if mesh has periodic metadata indicating it's closed
+  if (!md.ints.contains("MeshPeriodicTopologyClosed")) {
+    return false;  // Not a periodic mesh
+  }
+
+  const auto closed_status = md.ints.at("MeshPeriodicTopologyClosed").front();
+  // true if closed, false if already open
+  return closed_status == 1;
+}
+
+/**
+ * @brief Reopens a closed 2D periodic mesh for export.
+ *
+ * This function creates a copy of the input mesh and reopens its periodic
+ * topology by restoring ghost cells. Only called for 2D periodic meshes
+ * that are in the closed state.
+ *
+ * @tparam ScalarType The scalar type of the mesh (typically double).
+ * @tparam IndexType The index type of the mesh.
+ * @param mesh The closed periodic 2D mesh to reopen.
+ * @return A reopened copy of the input mesh with periodic ghost cells restored.
+ */
+template <typename ScalarType, typename IndexType>
+Mesh2D<ScalarType, IndexType> reopenPeriodicMeshForExport(
+    const Mesh2D<ScalarType, IndexType>& mesh) {
+  // Ensure mesh is closed before reopening
+  const auto& md = mesh.getMetadata();
+  assert(md.ints.contains("MeshPeriodicTopologyClosed"));
+  assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);
+
+  Mesh2D<ScalarType, IndexType> reopened_mesh = mesh;  // Copy the mesh
+
+  // Call openPeriodicTopology to restore ghost cells
+  reopened_mesh = vulpes::geometry::mesh2d::openPeriodicTopology(reopened_mesh);
+  return reopened_mesh;
 }
 
 }  // namespace geometry

@@ -9,6 +9,12 @@ on:
       - 'test/**'
       - 'ci/**'
       - 'CMakeLists.txt'
+  pull_request:
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+      - 'ci/**'
+      - 'CMakeLists.txt'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

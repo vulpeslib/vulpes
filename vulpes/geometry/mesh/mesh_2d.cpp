@@ -1222,6 +1222,11 @@ Mesh2D<FloatType, IndexType> read(
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
     }
+    // Only auto-close periodic topology when tags are loaded (Index tag needed)
+    if (isPeriodic(mesh)) {
+      // std::cout << "INFO: Closing periodic topology of loaded mesh.\n";
+      mesh = closePeriodicTopology(mesh);
+    }
     return mesh;
 
   } else {
@@ -1230,6 +1235,9 @@ Mesh2D<FloatType, IndexType> read(
     if (!metadata.doubles.empty() || !metadata.ints.empty()) {
       mesh.getMetadata() = std::move(metadata);
     }
+    // Note: When add_tags=false, we skip auto-closing periodic topology
+    // because closePeriodicTopology() requires the Index tag to remap ghosts.
+    // User must manually call closePeriodicTopology() after loading with tags.
     return mesh;
   }
 }
@@ -1503,7 +1511,6 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
     }
   } else {  // Create a metadata key MeshPeriodicTopologyClosed and set to 0, as
             // we have not closed it yet
-    std::cout << "Closing periodic topology of the mesh." << std::endl;
     metadata_new.ints["MeshPeriodicTopologyClosed"] = {0};
   }
 
@@ -1525,8 +1532,10 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
     vertex_indices_ghosts2original = it->second;
   } else {
     std::cerr << "Warning: Point data tag 'Index' not found in VTU file. "
-                 "Periodic topology closure cannot be done."
+                 "Periodic topology closure cannot be done. "
+                 "Returning mesh unchanged."
               << std::endl;
+    return mesh;  // Bail out safely without modifying the mesh
   }
 
   // Build new vertex list without ghosts (keep only the first n_vertices)
@@ -1738,6 +1747,8 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
   // Number of periodic ghost vertices is the size of the original-index map
   metadata_new.ints["NumPeriodicGhosts"] = {
       static_cast<IndexType>(ghost_orig_idx.size())};
+  // Mark the mesh as reopened (not closed)
+  metadata_new.ints["MeshPeriodicTopologyClosed"] = {0};
 
   // Construct the reopened mesh using the original compressed map and the
   // vertices including ghosts
