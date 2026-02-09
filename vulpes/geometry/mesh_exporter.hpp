@@ -944,6 +944,7 @@ Mesh2D<ScalarType, IndexType> reopenPeriodicMeshForExport(
   const auto& md = mesh.getMetadata();
   assert(md.ints.contains("MeshPeriodicTopologyClosed"));
   assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);
+  (void)md;  // Avoid unused variable warning when asserts are disabled
 
   Mesh2D<ScalarType, IndexType> reopened_mesh = mesh;  // Copy the mesh
 
