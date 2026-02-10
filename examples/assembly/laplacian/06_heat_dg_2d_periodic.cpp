@@ -23,7 +23,10 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
+#include <iomanip>
+#include <sstream>
 
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -55,7 +58,7 @@ using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
-constexpr bool print_solution = false;
+constexpr bool print_solution = true;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
@@ -128,20 +131,41 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order, const std::st
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
+  
+  // Check if mesh is periodic to decide which expressions to use
+  const bool is_periodic = geometry::mesh2d::isPeriodic(mesh);
+  
   fe::FeExpressionFunctionWrapper<dim> force_expr(
-      [&time](const auto& pt) {
+      [&time, is_periodic](const auto& pt) {
         constexpr auto pi = M_PI;
         const auto x = pt[0];
         const auto y = pt[1];
-        return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
-               2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
-                   std::exp(-time);
+        
+        if (is_periodic) {
+          // Biperiodic case: u(x,y,t) = sin(2*pi*x)*sin(2*pi*y)*exp(-t)
+          // f(x,y,t) = -u_t + 8*pi^2*u = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)*exp(-t) - sin(2*pi*x)*sin(2*pi*y)*exp(-t)
+          return (8.0 * pi * pi - 1.0) * std::sin(2 * pi * x) * std::sin(2 * pi * y) * std::exp(-time);
+        } else {
+          // Non-periodic case: u(x,y,t) = (cos(pi*x)*cos(pi*y) + 2)*exp(-t)
+          return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
+                 2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) * std::exp(-time);
+        }
       },
       order + 2);
+  
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
-      [&time](const auto& pt) {
-        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
-               std::exp(-time);
+      [&time, is_periodic](const auto& pt) {
+        constexpr auto pi = M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        
+        if (is_periodic) {
+          // Biperiodic case: u(x,y,t) = sin(2*pi*x)*sin(2*pi*y)*exp(-t)
+          return std::sin(2 * pi * x) * std::sin(2 * pi * y) * std::exp(-time);
+        } else {
+          // Non-periodic case: u(x,y,t) = (cos(pi*x)*cos(pi*y) + 2)*exp(-t)
+          return (std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time);
+        }
       },
       order);
   auto n = fe::normal(fe_space);
@@ -216,6 +240,25 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order, const std::st
     solver_mass.solve(rhs_exact, u0);
   }
 
+  // Export initial solution if requested
+  if (print_solution) {
+    std::cout << "Exporting initial solution..." << std::endl;
+    std::filesystem::create_directories("output_vtk");
+    
+    std::ostringstream oss_dt;
+    oss_dt << std::scientific << std::setprecision(0) << time_step;
+    std::string dt_str = oss_dt.str();
+
+    geometry::MeshExporterSubmesh exporter(mesh, 10);
+    exporter.attachVertexData(
+        "u_h",
+        postprocessing::projectSolutionSubmesh(
+            exporter, dof_handler, cell_manager, u0));
+    exporter.save("output_vtk/Heat2D_P" + std::to_string(order) + "_" +
+                  mesh_kind + "_" + std::to_string(mesh_index) + 
+                  "_dt" + dt_str + "_step0.vtu");
+  }
+
   const auto force_eval = [&](double t, la::Vector& force) {
     time = t;
     force.zero();
@@ -267,19 +310,41 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order, const std::st
     return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
   }
 
-  // Export Solution
+  // Export Solution - Final time
   {
-    std::cout << "Exporting solution..." << std::endl;
+    std::cout << "Exporting solution at final time..." << std::endl;
     std::filesystem::create_directories("output_vtk");
-    geometry::MeshExporter exporter(mesh);
+
+    // Compute pointwise error
+    la::Vector u_error(uh);
+    u_error.add(-1.0, u_exact);
+
+    // Calculate step number
+    index_t step_number = std::round(time_stepper.time() / time_step);
+    
+    // Format dt for filename
+    std::ostringstream oss_dt;
+    oss_dt << std::scientific << std::setprecision(0) << time_step;
+    std::string dt_str = oss_dt.str();
+
+    geometry::MeshExporterSubmesh exporter(mesh, 10);
     exporter.attachVertexData(
-        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_h",
+        postprocessing::projectSolutionSubmesh(
+            exporter, dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
-        postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
+        postprocessing::projectSolutionSubmesh(
+            exporter, dof_handler, cell_manager, u_exact));
+    exporter.attachVertexData(
+        "u_error",
+        postprocessing::projectSolutionSubmesh(
+            exporter, dof_handler, cell_manager, u_error));
     exporter.save("output_vtk/Heat2D_P" + std::to_string(order) + "_" +
-                  mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
+                  mesh_kind + "_" + std::to_string(mesh_index) + 
+                  "_dt" + dt_str + "_step" + std::to_string(step_number) + ".vtu");
   }
+  
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
