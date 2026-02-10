@@ -474,7 +474,7 @@ int main(int argc, char* argv[]) {
   // Problem: DG Method for Laplacian problem with Exact Solution
   // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
   // Mesh: Polygonal cells (Voronoi or agglomerated)
-  // FE Space: Discontinuous Galerkin with modal tensor-product Legendre basis
+  // FE Space: Discontinuous Galerkin with modal Legendre basis
   // on bounding box
   //
   // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
