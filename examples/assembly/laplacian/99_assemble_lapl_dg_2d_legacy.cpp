@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,13 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
-#include <filesystem>
-#include <iomanip>
 #include <iostream>
-#include <string>
 
 #include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
@@ -61,9 +57,7 @@ constexpr std::size_t dim = 2;
 using index_t = int32_t;
 using namespace vulpes;
 
-// Pre-saved hierarchical polygonal meshes
-auto getPolyMeshes2D(
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
@@ -72,30 +66,6 @@ auto getPolyMeshes2D(
   return meshes;
 }
 
-// Pre-saved hierarchical polygonal meshes with periodic BCs
-auto getPeriodicMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
-  std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  // Cap n_lvls at 8 to avoid requesting non-existent mesh files
-  if (n_lvls > 8) {
-    n_lvls = 8;
-  }
-  // read periodic meshes
-  if (n_lvls > 0) {
-    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-          "_voronoi.vtu"));
-    }
-  } else {  // A debugging almost squared mesh
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
-  }
-  return meshes;
-}
-
-// Cartesian meshes generated with polymesher
 template <std::size_t Dim>
 auto getCartesianMeshes(index_t n_lvls) {
   using MeshType = std::conditional_t<
@@ -177,24 +147,7 @@ struct ProbInfo {
   double h;
 };
 
-void printMeshKindOptions() {
-  std::cout << "Available mesh kinds:\n"
-            << "  tria             : structured cartesian meshes \n"
-            << "  poly_meshes      : polygonal meshes from mesh/Mesh_P_*.vtk\n"
-            << "  kway_kmeans      : agglomerated via k-means (direct k-way)\n"
-            << "  kway_metis       : agglomerated via ParMETIS (direct k-way)\n"
-            << "  bisect_metis     : ParMETIS bisect refinement sequence\n"
-            << "  bisect_kmeans    : k-means bisect refinement sequence\n"
-            << "  bisect_gnn       : GNN-based bisect refinement sequence\n"
-            << "  periodic_meshes  : periodic Voronoi mesh in mesh/periodic/\n"
-            << std::endl;
-}
-
-ProbInfo solveAndComputeError(
-    const auto& mesh,
-    std::size_t order,
-    const std::string& mesh_kind,
-    std::size_t mesh_index = 0) {
+ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -216,51 +169,26 @@ ProbInfo solveAndComputeError(
       },
       order);
   auto n = fe::normal(fe_space);
-
-  // Weak forms (assembled later by the integrators):
-  // a_K(u,v)   = int_K grad(u) dot grad(v) dx
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
-  // m_K(u,v)   = int_K u v dx
   auto wf_mass = u * v;
-  // l_K(v)     = int_K f v dx
   auto wf_F = force * v;
-  // a_IA(u,v)  = int_dK bc (grad(u) dot n) v ds
-  // IA  = interior (average) term on the same cell block (a_IA)
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
-  // a_SA(u,v)  = int_dK gamma u v ds
-  // SA  = symmetric/penalty term on the same cell block (a_SA)
   auto wf_SA = gamma * u * v;
-  // a_IAn(u,v) = int_e 0.5 (grad(u) dot n) v_neigh ds
-  // IAn = interior (average) term coupling to neighbor (a_IAn)
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
-  // a_SAn(u,v) = - int_e gamma u v_neigh ds
-  // SAn = symmetric/penalty term coupling to neighbor (a_SAn)
   auto wf_SAn = -(gamma * u * fe::neigh(v));
-  // l_bnd(v)   = int_dK u_exact (gamma v - grad(v) dot n) ds
   auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
   auto wf_F_dirichlet =
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
-  // l_ex(v)    = int_K u_exact v dx
   auto wf_rhs_exact = u_exact_expr * v;
-
-  // l_const(v) = int_K 1 * v dx
-  // Used to compute spatial averages and project constant functions.
-  // Required when there is a non-trivial kernel (e.g., periodic BCs, Neumann)
-  fe::FeExpressionConstant<dim> const_one(1.0);
-  auto wf_rhs_const = const_one * v;
 
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  // STEP 1: Set up integrators for volume and face contributions.
-  // - int_smplx: simplexified integration for volume + boundary terms.
-  // - int_qfree: quadrature-free integration for volume + interior face terms.
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager,
-      std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
@@ -269,47 +197,31 @@ ProbInfo solveAndComputeError(
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
       SAn(dof_handler);
-  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
-      rhs_const(dof_handler);
+  la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
-
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    // STEP 2: Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
-
-    // STEP 3: Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
-
-    // STEP 4: Assemble volume stiffness and mass terms (cell-local block).
     A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
-    // STEP 5: Assemble interior face terms that stay on the cell block.
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(
         int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    // STEP 6: Store split matrices for diagnostics/post-processing.
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(
         int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    // STEP 7: Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
-
-    // Reference solution and constant projection RHSs
     rhs_exact.insertValues(
         int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
-    rhs_const.insertValues(
-        int_smplx.getIntegral(&wf_rhs_const).data(), ii, ndof);
-
-    // Boundary contribution
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
     const auto check = [&](auto wf, index_t nid = 0) {
@@ -329,7 +241,6 @@ ProbInfo solveAndComputeError(
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
-      // STEP 8: Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
@@ -340,7 +251,6 @@ ProbInfo solveAndComputeError(
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
-      // STEP 9: Store split neighbor contributions for diagnostics.
       IAn.insertValues(
           int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       IAn.insertValues(
@@ -353,51 +263,29 @@ ProbInfo solveAndComputeError(
       check(&wf_SAn, ni);
     }
   }
-
-  // Compress all matrices after assembly
   A.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
-  rhs_const.compress();
 
   IA.compress();
   SA.compress();
   IAn.compress();
   SAn.compress();
 
-  // ====== PIN ONE DOF TO REMOVE NULL SPACE (PERIODIC ONLY) ======
-  // For periodic problems, pin the constant mode of cell 0 to enforce
-  // zero mean constraint and remove the null space
-  // This MUST be done AFTER compression because MatZeroRows requires assembled
-  // matrix
-  if (geometry::mesh2d::isPeriodic(mesh)) {
-    const PetscInt dof_to_pin =
-        static_cast<PetscInt>(dof_handler.getCellToDof()[0][0]);
-    std::cout << "Mesh is periodic - pinning DOF " << dof_to_pin
-              << " (constant mode of cell 0)\n";
-
-    A.pinDof(dof_to_pin, 1.0);      // Set diagonal to 1.0, zero row and column
-    rhs.setValue(dof_to_pin, 0.0);  // Set RHS entry to 0.0
-    std::cout << "System modified (DOF pinned for periodicity)\n\n";
-  }
-
-  // Solve the linear system with PETSC
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
 
-  // Residual check
   la::Vector residual(dof_handler);
   A.vmult(x, residual);
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
-  // Compute exact solution vector
   la::Vector u_exact(dof_handler);
 
-  // Solve the system Mprj * u_exact = rhs_exact
+  // Risolve il sistema Mprj * u_exact = rhs_exact
   la::LinearSolver solver_mass(
       la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver_mass.setOperators(Mprj);
@@ -405,49 +293,12 @@ ProbInfo solveAndComputeError(
   // Solves Mprj * u_exact = rhs_exact
   solver_mass.solve(rhs_exact, u_exact);
 
-  // ====== ENFORCE SAME AVERAGE IN PHYSICAL SPACE (PERIODIC ONLY) ======
-  // For periodic problems, the solution is defined up to an arbitrary constant.
-  // Here we enforce that the numerical solution has the same average as the
-  // exact solution to remove this arbitrary constant.
-  if (geometry::mesh2d::isPeriodic(mesh)) {
-    double domain_measure = 0.0;
-    for (const auto& cell_ptr : cell_manager.getCells()) {
-      domain_measure += cell_ptr->measure();
-    }
-    assemble::dg::forceIgualMean(
-        dof_handler, x, u_exact, Mprj, rhs_const, domain_measure);
-  }
-
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
 
   double h = 0;
   for (const auto& cell_ptr : cell_manager.getCells()) {
     h = std::max(h, cell_ptr->diameter());
-  }
-
-  // Export Solution
-  {
-    std::cout << "Exporting solution..." << std::endl;
-    std::filesystem::create_directories("output_vtk");
-
-    // Compute pointwise error
-    la::Vector u_error(x);
-    u_error.add(-1.0, u_exact);
-
-    geometry::MeshExporterSubmesh exporter(mesh, 10);
-    exporter.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   exporter, dof_handler, cell_manager, x));
-    exporter.attachVertexData(
-        "u_exact", postprocessing::projectSolutionSubmesh(
-                       exporter, dof_handler, cell_manager, u_exact));
-    exporter.attachVertexData(
-        "u_error", postprocessing::projectSolutionSubmesh(
-                       exporter, dof_handler, cell_manager, u_error));
-    exporter.save(
-        "output_vtk/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
-        mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -458,56 +309,20 @@ int main(int argc, char* argv[]) {
 
   if (argc < 4) {
     std::cout << "ERRROR: you must pass order, #lvls, mesh kind" << std::endl;
-    printMeshKindOptions();
     return -1;
   }
 
   const index_t order = std::atoi(argv[1]);
   const index_t nlvls = std::atoi(argv[2]);
   const std::string mesh_kind(argv[3]);
-  std::cout << "Selected parameters " << std::endl;
+
   std::cout << "order: " << order << std::endl;
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
-  // ========== WEAK FORM FORMULATION ==========
-  // Problem: DG Method for Laplacian problem with Exact Solution
-  // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
-  // Mesh: Polygonal cells (Voronoi or agglomerated)
-  // FE Space: Discontinuous Galerkin with modal Legendre basis
-  // on bounding box
-  //
-  // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
-  // Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
-  //
-  // Bilinear Forms (A = A_cell + A_interior + A_symmetric):
-  //   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
-  //   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
-  //   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
-  //   (penalty term)
-  //     where gamma = 10*order (penalty parameter)
-  //     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
-  //
-  // Neighbor Coupling Terms:
-  //   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
-  //   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
-  //     where e is the internal face
-  //
-  // Linear Forms (L = L_volume + L_boundary):
-  //   L_volume: l(v) = int_{K} f*v dx
-  //   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
-  //   ds (Dirichlet BC enforcement)
-  //
-  // Final Discrete Problem:
-  //   Find u_h in V_h such that:
-  //   A(u_h, v_h) = L(v_h)  for all v_h in V_h
-  // ========================================
-
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
       return getCartesianMeshes<dim>(nlvls);
-    } else if (mesh_kind == "poly_meshes") {
-      return getPolyMeshes2D();
     } else if (mesh_kind == "kway_kmeans") {
       return getKWayMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "kway_metis") {
@@ -518,11 +333,8 @@ int main(int argc, char* argv[]) {
       return getBisectMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "bisect_gnn") {
       return getBisectMeshes(nlvls, mesh_kind);
-    } else if (mesh_kind == "periodic_meshes") {
-      return getPeriodicMeshes2D(nlvls);
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;
-      printMeshKindOptions();
       std::exit(-1);
     }
   };
@@ -536,7 +348,7 @@ int main(int argc, char* argv[]) {
   std::cout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
+    const auto info = solveAndComputeError(meshes[i], order);
 
     L2_errors[i] = info.errL2;
     DG_errors[i] = info.errH1;
@@ -549,12 +361,10 @@ int main(int argc, char* argv[]) {
               << std::endl;
   }
 
-  if (meshes.size() > 1) {
-    const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-    const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-    std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
-  }
+  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
+  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   return 0;
 }
