@@ -61,11 +61,15 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 constexpr bool print_solution = true;
 
-auto getPolyMeshes2D(const std::string& base_path) {
+auto getPolyMeshes2D(
+    index_t n_lvls,
+    const std::string& base_path = "/workspaces/vulpes/test/data/") {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
+  index_t nel = 8;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    nel *= 2;
   }
   return meshes;
 }
@@ -253,6 +257,12 @@ ProbInfo solveAndComputeError(
     std::cout << "Exporting initial solution..." << std::endl;
     std::filesystem::create_directories("output_vtk");
 
+    // Export mesh only (for post-processing)
+    geometry::MeshExporter mesh_exporter(mesh);
+    mesh_exporter.save(
+        "output_vtk/Heat2D_Mesh_" + mesh_kind + "_" +
+        std::to_string(mesh_index) + ".vtu");
+
     std::ostringstream oss_dt;
     oss_dt << std::scientific << std::setprecision(0) << time_step;
     std::string dt_str = oss_dt.str();
@@ -322,6 +332,12 @@ ProbInfo solveAndComputeError(
     std::cout << "Exporting solution at final time..." << std::endl;
     std::filesystem::create_directories("output_vtk");
 
+    // Export mesh only (for post-processing)
+    geometry::MeshExporter mesh_exporter(mesh);
+    mesh_exporter.save(
+        "output_vtk/Heat2D_Mesh_" + mesh_kind + "_" +
+        std::to_string(mesh_index) + ".vtu");
+
     // Compute pointwise error
     la::Vector u_error(uh);
     u_error.add(-1.0, u_exact);
@@ -385,7 +401,7 @@ int main(int argc, char** argv) {
     } else if (mesh_kind == "quad") {
       return getCartesianMeshes2D(nlvls, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes2D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes2D(nlvls);
     } else if (mesh_kind == "periodic") {
       return getPeriodicMeshes2D(nlvls);
     } else {
