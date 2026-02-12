@@ -308,7 +308,6 @@ class SparseMatrix {
   /// The corresponding RHS entry should be set to the desired value.
   /// @param dof_idx The global index of the DOF to pin
   /// @param value The diagonal value to set (default 1.0)
-  /// @note The matrix must be assembled but not yet compressed
   void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
 
   ~SparseMatrix();

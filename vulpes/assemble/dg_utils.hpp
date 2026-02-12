@@ -237,7 +237,7 @@ la::Vector projectConstantOntoModalSpace(
  *       by forcing numerical solution to match reference solution's average.
  */
 template <typename MeshType>
-double forceIgualMean(
+double forceEqualMean(
     const dofs::DofHandler<MeshType>& dof_handler,
     la::Vector& u,
     const la::Vector& u_reference,

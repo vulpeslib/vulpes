@@ -394,6 +394,7 @@ ProbInfo solveAndComputeError(
 
     A.pinDof(dof_to_pin, 1.0);      // Set diagonal to 1.0, zero row and column
     rhs.setValue(dof_to_pin, 0.0);  // Set RHS entry to 0.0
+    rhs.compress();                 // Re-assemble RHS after modification
     std::cout << "System modified (DOF pinned for periodicity)\n\n";
   }
 
@@ -428,7 +429,7 @@ ProbInfo solveAndComputeError(
     for (const auto& cell_ptr : cell_manager.getCells()) {
       domain_measure += cell_ptr->measure();
     }
-    assemble::dg::forceIgualMean(
+    assemble::dg::forceEqualMean(
         dof_handler, x, u_exact, Mprj, rhs_const, domain_measure);
   }
 
