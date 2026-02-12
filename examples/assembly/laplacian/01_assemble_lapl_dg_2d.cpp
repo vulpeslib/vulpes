@@ -63,11 +63,14 @@ using namespace vulpes;
 
 // Pre-saved hierarchical polygonal meshes
 auto getPolyMeshes2D(
+    index_t n_lvls,
     const std::string& base_path = "/workspaces/vulpes/test/data/") {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  for (index_t nel : {8, 32, 128}) {
+  index_t nel = 8;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
         base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    nel *= 2;
   }
   return meshes;
 }
@@ -95,7 +98,8 @@ auto getPeriodicMeshes2D(
   return meshes;
 }
 
-// Cartesian meshes generated with polymesher
+// Cartesian meshes (square/rectangular in 2D or 3D) with
+// uniform refinement levels
 template <std::size_t Dim>
 auto getCartesianMeshes(index_t n_lvls) {
   using MeshType = std::conditional_t<
@@ -116,6 +120,7 @@ auto getCartesianMeshes(index_t n_lvls) {
   return meshes;
 }
 
+// Agglomerated meshes via direct k-way partitioning (non-hierarchical)
 auto getKWayMeshes(index_t n_lvls, const std::string& agg_type) {
   using MeshType = geometry::Mesh2D<double, index_t>;
   std::vector<MeshType> meshes;
@@ -242,7 +247,7 @@ ProbInfo solveAndComputeError(
       fe::skip<dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
         return !fe_values.hasFaceNeigh();
       });
-  // l_ex(v)    = int_K u_exact v dx
+  // l_ex(v)    = int_K u_exact v dx (used to calculate errors)
   auto wf_rhs_exact = u_exact_expr * v;
 
   // l_const(v) = int_K 1 * v dx
@@ -251,11 +256,13 @@ ProbInfo solveAndComputeError(
   fe::FeExpressionConstant<dim> const_one(1.0);
   auto wf_rhs_const = const_one * v;
 
+  // These are the main managing tools to handle the assembly of
+  //  volume and face integrals on the polygonal mesh.
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
 
-  // STEP 1: Set up integrators for volume and face contributions.
+  // Set up integrators for volume and face contributions.
   // - int_smplx: simplexified integration for volume + boundary terms.
   // - int_qfree: quadrature-free integration for volume + interior face terms.
   assemble::WeakFormIntegratorSimplexify int_smplx(
@@ -275,35 +282,39 @@ ProbInfo solveAndComputeError(
   const Eigen::Index ndof = fe_space.getBasis().size();
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    // STEP 2: Integrate all weak-form terms on the current cell.
+    // Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
 
-    // STEP 3: Map local DOFs (cell-based DG) to global indices.
+    // Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
-    // STEP 4: Assemble volume stiffness and mass terms (cell-local block).
+    // Assemble volume stiffness and mass terms (cell-local block).
     A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
-    // STEP 5: Assemble interior face terms that stay on the cell block.
+    // Assemble interior face terms that stay on the cell block.
     A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(
         int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
     dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    // STEP 6: Store split matrices for diagnostics/post-processing.
+    // Store interior average and penalty terms in separate
+    // matrices for diagnostics.
+    // IA matrix: interior average coupling (grad*n term)
+    // SA matrix: symmetric penalty term (grad stabilization)
     IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(
         int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
     SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
-    // STEP 7: Assemble RHS volume load and Dirichlet boundary contribution.
+    // Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
 
     // Reference solution and constant projection RHSs
+    //  (for error computation and non trivial kernel purposes)
     rhs_exact.insertValues(
         int_smplx.getIntegral(&wf_rhs_exact).data(), ii, ndof);
     rhs_const.insertValues(
@@ -312,6 +323,10 @@ ProbInfo solveAndComputeError(
     // Boundary contribution
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
+    // Validation: compare simplexified vs quadrature-free integrals.
+    // Both methods should produce similar results for the
+    // same integral. If difference exceeds 1e-8 threshold,
+    // warns of potential integration issues.
     const auto check = [&](auto wf, index_t nid = 0) {
       const double err =
           (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
@@ -319,7 +334,8 @@ ProbInfo solveAndComputeError(
               .maxCoeff();
       if (err > 1e-8) {
         std::cout << "err: " << err << std::endl;
-        std::cout << "WARNING: large error" << std::endl;
+        std::cout << "WARNING: large integration error in "
+                  << "assembly!!" << std::endl;
       }
     };
     check(&wf_stiff);
@@ -329,7 +345,7 @@ ProbInfo solveAndComputeError(
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
-      // STEP 8: Assemble neighbor coupling blocks across each face.
+      // Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
@@ -340,7 +356,7 @@ ProbInfo solveAndComputeError(
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
 
-      // STEP 9: Store split neighbor contributions for diagnostics.
+      // Store split neighbor contributions
       IAn.insertValues(
           int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
       IAn.insertValues(
@@ -370,8 +386,6 @@ ProbInfo solveAndComputeError(
   // ====== PIN ONE DOF TO REMOVE NULL SPACE (PERIODIC ONLY) ======
   // For periodic problems, pin the constant mode of cell 0 to enforce
   // zero mean constraint and remove the null space
-  // This MUST be done AFTER compression because MatZeroRows requires assembled
-  // matrix
   if (geometry::mesh2d::isPeriodic(mesh)) {
     const PetscInt dof_to_pin =
         static_cast<PetscInt>(dof_handler.getCellToDof()[0][0]);
@@ -394,7 +408,7 @@ ProbInfo solveAndComputeError(
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
-  // Compute exact solution vector
+  // Exact solution vector
   la::Vector u_exact(dof_handler);
 
   // Solve the system Mprj * u_exact = rhs_exact
@@ -426,10 +440,16 @@ ProbInfo solveAndComputeError(
     h = std::max(h, cell_ptr->diameter());
   }
 
-  // Export Solution
+  // Export Solution to VTK files
   {
     std::cout << "Exporting solution..." << std::endl;
     std::filesystem::create_directories("output_vtk");
+
+    // Export mesh only (for post-processing)
+    geometry::MeshExporter mesh_exporter(mesh);
+    mesh_exporter.save(
+        "output_vtk/Laplacian_DG_2D_Mesh_" + mesh_kind + "_" +
+        std::to_string(mesh_index) + ".vtu");
 
     // Compute pointwise error
     la::Vector u_error(x);
@@ -457,7 +477,7 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   if (argc < 4) {
-    std::cout << "ERRROR: you must pass order, #lvls, mesh kind" << std::endl;
+    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     printMeshKindOptions();
     return -1;
   }
@@ -507,7 +527,7 @@ int main(int argc, char* argv[]) {
     if (mesh_kind == "tria") {
       return getCartesianMeshes<dim>(nlvls);
     } else if (mesh_kind == "poly_meshes") {
-      return getPolyMeshes2D();
+      return getPolyMeshes2D(nlvls);
     } else if (mesh_kind == "kway_kmeans") {
       return getKWayMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "kway_metis") {
@@ -534,6 +554,7 @@ int main(int argc, char* argv[]) {
   std::vector<double> h_vec(meshes.size());
 
   std::cout << "Solving with P" << order << std::endl;
+  std::cout << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
     const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
