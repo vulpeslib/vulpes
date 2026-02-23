@@ -39,7 +39,7 @@ namespace vulpes {
 namespace polynomial {
 
 /**
- * @brief Template class to represent and operate on polynomials in nD.
+ * @brief Template class to represent and operate on polynomials in N-Dimensions.
  *
  * The class is able to handle also polynomials that are sum/difference
  * of scaled monomials, this comes particularly handy in VEM.
