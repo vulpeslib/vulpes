@@ -36,5 +36,5 @@ jobs:
 
       - name: 'Publish coverage report'
         run: |
-          git clone https://${{ secrets.PAT_MATTEO_CALDANA_READWRITE_REPORTS }}@github.com/vulpeslib/reports
+          git clone https://${{ secrets.READWRITE_REPORTS }}@github.com/vulpeslib/reports
           cd reports && git rm -r * && cp -r ../build/test_coverage/* . && git add . && git commit -m "Update reports" && git push
