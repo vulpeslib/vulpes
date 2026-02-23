@@ -25,8 +25,8 @@
 #define VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 
 #include <memory>
-#include <vector>
 #include <stdexcept>
+#include <vector>
 
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mapping.hpp"
@@ -234,7 +234,7 @@ class CellManager {
     }
     if constexpr (dim > 2) {
       if (md.doubles.find("ZPeriod") != md.doubles.end()) {
-        throw std::logic_error("3D periodic conditions not yet implemented.");        
+        throw std::logic_error("3D periodic conditions not yet implemented.");
         period[2] = md.doubles.at("ZPeriod")[0];
       }
     }

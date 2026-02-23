@@ -21,39 +21,39 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
- // ========== WEAK FORM FORMULATION ==========
-  // Problem: DG Method for Laplacian problem with Exact Solution
-  // Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
-  // Mesh: Polygonal cells (Voronoi or agglomerated)
-  // FE Space: Discontinuous Galerkin with modal Legendre basis
-  // on bounding box
-  //
-  // Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
-  // Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
-  //
-  // Bilinear Forms (A = A_cell + A_interior + A_symmetric):
-  //   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
-  //   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
-  //   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
-  //   (penalty term)
-  //     where gamma = 10*order (penalty parameter)
-  //     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
-  //
-  // Neighbor Coupling Terms:
-  //   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
-  //   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
-  //     where e is the internal face
-  //
-  // Linear Forms (L = L_volume + L_boundary):
-  //   L_volume: l(v) = int_{K} f*v dx
-  //   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
-  //   ds (Dirichlet BC enforcement)
-  //
-  // Final Discrete Problem:
-  //   Find u_h in V_h such that:
-  //   A(u_h, v_h) = L(v_h)  for all v_h in V_h
-  // ========================================
-  
+// ========== WEAK FORM FORMULATION ==========
+// Problem: DG Method for Laplacian problem with Exact Solution
+// Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions
+// Mesh: Polygonal cells (Voronoi or agglomerated)
+// FE Space: Discontinuous Galerkin with modal Legendre basis
+// on bounding box
+//
+// Exact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)
+// Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)
+//
+// Bilinear Forms (A = A_cell + A_interior + A_symmetric):
+//   A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx
+//   A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds
+//   (interior average) A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds
+//   (penalty term)
+//     where gamma = 10*order (penalty parameter)
+//     and bc = -1 on boundary (no neighbor), -0.5 on interior (has neighbor)
+//
+// Neighbor Coupling Terms:
+//   a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_neigh
+//   ds a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds
+//     where e is the internal face
+//
+// Linear Forms (L = L_volume + L_boundary):
+//   L_volume: l(v) = int_{K} f*v dx
+//   L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v) dot n_hat)
+//   ds (Dirichlet BC enforcement)
+//
+// Final Discrete Problem:
+//   Find u_h in V_h such that:
+//   A(u_h, v_h) = L(v_h)  for all v_h in V_h
+// ========================================
+
 #include <chrono>
 #include <filesystem>
 #include <iomanip>
@@ -523,7 +523,6 @@ int main(int argc, char* argv[]) {
   std::cout << "order: " << order << std::endl;
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
-
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
