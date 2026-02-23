@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_POLYNOMIALS_SPARSE_POLYNOMIAL_HPP_
@@ -39,7 +40,7 @@ namespace vulpes {
 namespace polynomial {
 
 /**
- * @brief Template class to represent and operate on polynomials in N-Dimensions.
+ * @brief Template class to represent and operate on polynomials in nD.
  *
  * The class is able to handle also polynomials that are sum/difference
  * of scaled monomials, this comes particularly handy in VEM.
