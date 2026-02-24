@@ -306,6 +306,7 @@ class SparseMatrix {
   /// from the system and is useful for enforcing Dirichlet BCs or removing null
   /// space (e.g., constant modes in periodic problems).
   /// The corresponding RHS entry should be set to the desired value.
+  /// @note Before calling this method, the matrix object must be in compressed state, e.g. by means of SparseMatrix::compress().
   /// @param dof_idx The global index of the DOF to pin
   /// @param value The diagonal value to set (default 1.0)
   void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
