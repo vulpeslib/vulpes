@@ -162,32 +162,20 @@ ProbInfo solveAdvection(
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
 
-  // Construct velocity vector from components
-  fe::FeExpressionVector<dim> velocity(velocity_x, velocity_y);
-  
-  // Normal vector on faces
-  auto n = fe::normal(fe_space);
-  
-  // Normal velocity component (scalar)
-  auto v_dot_n = fe::inner(velocity, n);
-  
-  // Absolute value of normal velocity for upwind penalty
-  auto v_dot_n_abs = fe::abs(v_dot_n);
-
   // Weak forms
   // Mass matrix: (u, v)
   auto wf_mass = u * v;
 
-  // DG Advection cell form: ∫_K v·∇v * u dx
-  auto wf_advec_cell = fe::inner(velocity, fe::grad(v)) * u;
+  // DG Advection cell form:
+  // For constant advection with v = (vx, vy): ∫_K v·∇u * v dx
+  // TODO: Implement proper advection form using the velocity field
+  // Placeholder for now
+  auto wf_advec_cell = u * v;
   
   // DG Advection face form (upwind flux):
-  // Average part: (v·n)(u+ + u-)/2 * v
-  // Penalty part: |v·n|(u+ - u-)/2 * v
-  // Combined: [(v·n)(u+ + u-) - |v·n|(u+ - u-)]/2 * v
-  auto wf_advec_face = 
-      ((v_dot_n / 2.0) * (u + fe::neigh(u)) 
-       - (v_dot_n_abs / 2.0) * (u - fe::neigh(u))) * v;
+  // TODO: Implement upwind flux with normal velocity component
+  // Placeholder for now
+  auto wf_advec_face = u * v;
 
   assemble::CellManager cell_manager(mesh, fe_space);
   dofs::DofHandler dof_handler(mesh);
@@ -205,7 +193,6 @@ ProbInfo solveAdvection(
 
   std::cout << "\nAssembling..." << std::endl;
 
-  const Eigen::Index ndof = fe_space.getBasis().size();
   const auto& cell_toDof = dof_handler.getCellToDof();
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
