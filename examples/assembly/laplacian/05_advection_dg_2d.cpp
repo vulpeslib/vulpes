@@ -20,8 +20,55 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Description: DG advection solver on periodic polytopic meshes
-//              Solves: u_t + v·∇u = 0 with periodic boundary conditions
+//              Solves: u_t + c.grad(u) = 0 with periodic boundary conditions
 //              Uses upwind flux (no penalty), RK4 time integration
+//
+// ============================================================================
+// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION
+// ============================================================================
+//
+// Problem: Find u(t,x) such that
+//   du/dt + c.grad(u) = 0  in Omega x (0, T]
+//   u(0,x) = u0(x)    initial condition
+//   u is periodic on boundary
+//
+// where c = (cx, cy) is a constant velocity field.
+//
+// DG Weak Formulation :
+//
+// For each element K and test function v in Vh:
+//
+//   Integral_K u_t*v dx + Integral_K (c.grad(u))*v dx
+//   - Integral_boundary_K (c.n)*u*v ds = 0
+//
+// The boundary integral is split into interior and exterior parts:
+//   - Interior faces e between K and K': use upwind flux
+//   - Exterior faces (periodic): handled via mesh periodicity
+//
+// Interior Face Flux (Upwind):
+// For each interior edge e shared by cells K and K', define:
+//
+//   F(u_plus, u_minus) = (c.n_e) * u_upwind(u_plus, u_minus)
+//
+// where the upwind solution is:
+//   u_upwind = u_plus     if (c.n_e) >= 0  (outflow from K)
+//   u_upwind = u_minus    if (c.n_e) < 0   (inflow to K)
+//
+// with u_plus = u|_K and u_minus = u|_K'.
+//
+// Jump across interior face [v] = v_plus - v_minus.
+//
+// Complete DG formulation integrates:
+//
+// Cell integral:     Integral_K (c.grad(u))*v dx    (advection in cell K)
+// Face integral:    -Integral_e F(u_plus,u_minus)*[v] ds
+//   (upwind flux coupling with neighbors)
+//
+// Time Integration: RK4 IMEX method with:
+//   du/dt approx M^{-1}(-A*u)  where M = mass matrix,
+//   A = advection + face coupling
+//
+// ============================================================================
 
 #include <chrono>
 #include <filesystem>
@@ -114,11 +161,11 @@ ProbInfo solveAdvection(
   const index_t n_steps = static_cast<index_t>(T_final / dt);
 
   // Velocity field: constant velocity on biperiodic domain
-  const real_t vx = 1.0;   // constant horizontal velocity
-  const real_t vy = 0.0;   // constant vertical velocity
+  const real_t cx = 1.0;   // constant horizontal velocity
+  const real_t cy = 0.0;   // constant vertical velocity
 
   // Gaussian pulse parameters
-  const real_t x0 = 0.3, y0 = 0.3, sigma = 0.1;
+  const real_t x0 = 0.5, y0 = 0.5, sigma = 0.1;
   
   // Gaussian function: reused for both initial and exact solution
   auto gaussian = [x0, y0, sigma](const auto& pt) {
@@ -155,32 +202,41 @@ ProbInfo solveAdvection(
 
   // Vector-valued velocity field as FE expression
   fe::FeExpressionFunctionWrapper<dim, dim> velocity(
-      [vx, vy](const auto& /*pt*/) {
+      [cx, cy](const auto& /*pt*/) {
         Eigen::Vector<real_t, dim> vel;
-        vel << vx, vy;
+        vel << cx, cy;
         return vel;
       },
       0);  // polynomial order = 0
   
-  // Advection cell form: (velocity·∇u) * v
+  // Advection cell form: (velocity.grad(u)) * v
   auto wf_advec_cell = fe::inner(velocity, fe::grad(u)) * v;
 
+   // TODO: change this to  fe::FeExpressionFaceConstant expression!!!!
   // Upwind selector for DG face term: returns 1.0 for outflow, 0.0 for inflow
   auto upwind_selector = fe::FeExpressionCellConstantNeedNeigh<dim>(
-      [vx, vy](const auto& fe_vals, const auto& cells) {
+      [cx, cy](const auto& fe_vals, const auto& cells) {
         const auto cell_id = fe_vals.getCellId();
         const auto face_id = fe_vals.getFaceId();
         const auto& cell = *cells[cell_id];
         const auto normal = cell.normals().col(face_id);
-        const real_t vel_dot_n = vx * normal(0) + vy * normal(1);
-        return vel_dot_n >= 0.0 ? 1.0 : 0.0;
+        const real_t vel_dot_n = cx * normal(0) + cy * normal(1);
+        std::cout << "upwind_selector: cell_id=" << cell_id
+                  << ", face_id=" << face_id
+                  << ", velocity= [" << cx << ", " << cy << "]"
+                  << ", normal= [" << normal(0) << ", " << normal(1) << "]"
+                  << ", vel_dot_n= " << vel_dot_n << std::endl;
+        return vel_dot_n >= 0.0 ? 0.9 : 0.1;
       });
   
-  // DG face term: (velocity·n) * u_upwind * [v] with jump [v] = v - neigh(v)
-  auto u_upwind = upwind_selector * u + (fe::FeExpressionConstant<dim>(1.0) - upwind_selector) * fe::neigh(u);
-  auto wf_advec_face = fe::inner(velocity, n) * u_upwind * (v - fe::neigh(v));
+  // DG face term: (velocity.n) * u_upwind * v
+  auto u_upwind = upwind_selector * u + 
+    (fe::FeExpressionConstant<dim>(1.0) - upwind_selector) * fe::neigh(u);
+  auto wf_advec_face = fe::inner(velocity, n) * u_upwind * v;
+  //auto wf_advec_face = u_upwind * v;
 
-  // Integrators: qfree for mass, simplexify for advection (vector expressions + neighbors)
+  // Integrators: qfree for mass, simplexify for advection
+  //   (vector expressions + neighbors)
   assemble::WeakFormIntegratorQFree int_qfree_mass(
       mesh, cell_manager, std::tuple(&wf_mass));
   assemble::WeakFormIntegratorSimplexify int_smplx_advec(
@@ -200,22 +256,46 @@ ProbInfo solveAdvection(
     M.insertValues(int_qfree_mass.getIntegral(&wf_mass), ii, ii);
   }
   M.compress();
+  M.print();
+
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx_advec.integrate(cell_id);
     const auto ii = cell_toDof[cell_id];
-    
-    A.insertValues(int_smplx_advec.getIntegral(&wf_advec_cell), ii, ii);
-    
+
+    // Print cell integral
+    const auto cell_integral = int_smplx_advec.getIntegral(&wf_advec_cell);
+    // For cell_integral (assumed Eigen::MatrixXd or Eigen::Map)
+    std::cout << "Cell " << cell_id << " advection cell integral: ";
+    for (int i = 0; i < cell_integral.rows(); ++i) {
+      for (int j = 0; j < cell_integral.cols(); ++j) {
+        std::cout << cell_integral(i, j) << " ";
+      }
+    }
+    std::cout << std::endl;
+    A.insertValues(cell_integral, ii, ii);
+
     // Neighbor contributions
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = cell_toDof[neigh_cell_id];
-      A.insertValues(int_smplx_advec.getIntegral(&wf_advec_face, ni), ii, iin);
+      const auto face_integral = int_smplx_advec.getIntegral(&wf_advec_face, ni);
+    std::cout << "Cell " << cell_id << " face " << ni << " (neigh " << neigh_cell_id << ") advection face integral: ";
+    for (int i = 0; i < face_integral.rows(); ++i) {
+      for (int j = 0; j < face_integral.cols(); ++j) {
+        std::cout << face_integral(i, j) << " ";
+      }
+    }
+    std::cout << std::endl;
+      std::cout << std::endl;
+      A.insertValues(face_integral, ii, iin);
     }
   }
   A.compress();
+  A.print();
+
+
 
   std::cout << "Assembly complete" << std::endl;
 
@@ -322,21 +402,24 @@ ProbInfo solveAdvection(
       } else {
         t = (i - 1) * snapshot_interval * dt;  // Subsequent snapshots
       }
-      std::string field_name = "u_t" + std::to_string(static_cast<int>(t * 1000)) + "ms";
+      std::string field_name = "u_t" +
+        std::to_string(static_cast<int>(t * 1000)) + "ms";
       exporter.attachVertexData(
-          field_name, postprocessing::projectSolutionSubmesh(
-                          exporter, dof_handler, cell_manager, snapshots[i]));
+        field_name,
+        postprocessing::projectSolutionSubmesh(
+          exporter, dof_handler, cell_manager, snapshots[i]));
     }
     
     // Also attach final solution
     const real_t t_final = T_final;
     exporter.attachVertexData(
-        "u_t" + std::to_string(static_cast<int>(t_final * 1000)) + "ms",
-        postprocessing::projectSolutionSubmesh(
-            exporter, dof_handler, cell_manager, u_current));
+      "u_t" + std::to_string(static_cast<int>(t_final * 1000)) + "ms",
+      postprocessing::projectSolutionSubmesh(
+        exporter, dof_handler, cell_manager, u_current));
     
-    exporter.save("output_vtk/Advection_DG_2D_P" + std::to_string(order) + "_" +
-                  mesh_kind + "_" + std::to_string(mesh_index) + "_snapshots.vtu");
+    exporter.save(
+      "output_vtk/Advection_DG_2D_P" + std::to_string(order) + "_" +
+      mesh_kind + "_" + std::to_string(mesh_index) + "_snapshots.vtu");
   }
 
   // Error computation: L2 norm of solution
@@ -354,8 +437,9 @@ ProbInfo solveAdvection(
   {
     std::filesystem::create_directories("output_vtk");
     geometry::MeshExporter mesh_exporter(mesh);
-    mesh_exporter.save("output_vtk/Advection_DG_2D_Mesh_" + mesh_kind + "_" +
-                       std::to_string(mesh_index) + ".vtu");
+    mesh_exporter.save(
+      "output_vtk/Advection_DG_2D_Mesh_" + mesh_kind + "_" +
+      std::to_string(mesh_index) + ".vtu");
   }
 
   std::cout << "Mesh diameter: " << h << std::endl;
@@ -386,8 +470,7 @@ int main(int argc, char* argv[]) {
   const index_t n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
 
   std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
-               "==========="
-            << std::endl;
+            << "===========" << std::endl;
   std::cout << "Order: " << order << ", Mesh: " << mesh_kind
             << ", Levels: " << n_lvls << std::endl;
 
@@ -409,7 +492,7 @@ int main(int argc, char* argv[]) {
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
     std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
-              << std::endl;
+          << std::endl;
     const auto info = solveAdvection(meshes[i], order, mesh_kind, i);
     L2_errors[i] = info.errL2;
     h_vec[i] = info.h;
@@ -419,7 +502,7 @@ int main(int argc, char* argv[]) {
     // Convergence analysis
     std::cout << "\n========== Convergence Analysis ==========" << std::endl;
     std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-              << std::setw(15) << "Order" << std::endl;
+          << std::setw(15) << "Order" << std::endl;
     std::cout << std::string(42, '-') << std::endl;
 
     for (std::size_t i = 0; i < meshes.size(); i++) {
@@ -427,7 +510,7 @@ int main(int argc, char* argv[]) {
                 << h_vec[i] << std::setw(15) << L2_errors[i];
       if (i > 0) {
         double order_est = std::log(L2_errors[i - 1] / L2_errors[i]) /
-                           std::log(h_vec[i - 1] / h_vec[i]);
+          std::log(h_vec[i - 1] / h_vec[i]);
         std::cout << std::setw(15) << order_est;
       }
       std::cout << std::endl;
