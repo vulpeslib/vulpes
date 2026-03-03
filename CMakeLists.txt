@@ -51,6 +51,20 @@ if(CMAKE_BUILD_TYPE STREQUAL "")
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
+# Developer mode: enable ccache for faster incremental rebuilds
+option(Developer "Enable developer mode: use ccache if available for faster incremental rebuilds" OFF)
+if(Developer)
+  message(STATUS "Developer mode enabled")
+  find_program(CCACHE_PROGRAM ccache)
+  if(CCACHE_PROGRAM)
+    set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+    set(CMAKE_C_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
+    message(STATUS "Using ccache: ${CCACHE_PROGRAM}")
+  else()
+    message(STATUS "ccache not found; install it for faster incremental recompilation")
+  endif()
+endif()
+
 # Find the GMP library
 find_package(GMP REQUIRED)
 # Find the MPI library
@@ -115,8 +129,6 @@ file(GLOB_RECURSE VORO2D_SOURCES
 file(GLOB_RECURSE VORO2D_HEADERS
      "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/*.hh")
 
-list(APPEND VULPES_SOURCES ${VORO3D_SOURCES})
-list(APPEND VULPES_SOURCES ${VORO2D_SOURCES})
 list(APPEND VULPES_HEADERS ${VORO3D_HEADERS})
 list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
 
@@ -156,19 +168,14 @@ set(libqhullr_SOURCES
     thirdparty/qhull/src/libqhull_r/rboxlib_r.c
     thirdparty/qhull/src/libqhull_r/userprintf_rbox_r.c
     ${libqhullr_HEADERS})
-list(APPEND VULPES_SOURCES ${libqhullr_SOURCES})
 list(APPEND VULPES_HEADERS ${libqhullr_HEADERS})
 
 # Add triangle as source
-list(APPEND VULPES_SOURCES
-     "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp")
 list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.h")
 set(TRIANGLE_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/triangle/")
 add_compile_options(-DTRILIBRARY -DANSI_DECLARATORS)
 
 # Add TetGen as source
-list(APPEND VULPES_SOURCES "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
-     "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx")
 list(APPEND VULPES_HEADERS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.h")
 set(TETGEN_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/")
 add_compile_options(-DTETLIBRARY)
@@ -222,6 +229,21 @@ add_subdirectory(${MATHPRESSO_DIR})
 set(MATHPRESSO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/mathpresso)
 set(MATHPRESSO_INCLUDE_DIRS ${MATHPRESSO_DIR}/src)
 
+# Bundle stable thirdparty sources into a separate static library so they are
+# only recompiled when their own files change, not when Vulpes sources change.
+add_library(
+  vulpes_thirdparty STATIC
+  ${libqhullr_SOURCES}
+  ${VORO3D_SOURCES}
+  ${VORO2D_SOURCES}
+  "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx")
+target_include_directories(
+  vulpes_thirdparty
+  PRIVATE ${VORO_INCLUDE_DIRS} ${TRIANGLE_INCLUDE_DIRS} ${TETGEN_INCLUDE_DIRS})
+set_target_properties(vulpes_thirdparty PROPERTIES LINKER_LANGUAGE CXX)
+
 # Set the Vulpes library sources
 add_library(${CMAKE_PROJECT_NAME} SHARED ${VULPES_HEADERS} ${VULPES_SOURCES})
 target_include_directories(
@@ -249,6 +271,7 @@ target_compile_definitions(${CMAKE_PROJECT_NAME}
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(
   ${CMAKE_PROJECT_NAME}
+  vulpes_thirdparty
   MPI::MPI_CXX
   Eigen3::Eigen
   ${GMP_LIBRARIES}
