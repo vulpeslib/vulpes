@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -35,10 +36,77 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
 
 namespace vulpes {
 namespace assemble {
 namespace dg {
+
+/**
+ * @brief Integrate a scalar finite element expression over the entire domain
+ * @tparam Dim Dimension of the problem
+ * @tparam MeshType Type of the mesh
+ * @tparam FeSpaceType Type of the finite element space
+ * @tparam ExprType Type of the FE expression to integrate
+ * @param mesh The computational mesh
+ * @param cell_manager The cell manager containing mesh and FE space information
+ * @param expression The scalar FE expression to integrate (e.g., (u_h - u_exact)^2)
+ * @return The integral of the expression over the domain
+ * @note Uses ScalarExpressionIntegrator which mirrors WeakFormIntegratorSimplexify's
+ *       simplification and quadrature infrastructure but evaluates expressions
+ *       directly as scalars. Works for all polynomial orders (P0+).
+ */
+template <std::size_t Dim, typename MeshType, typename FeSpaceType, typename ExprType>
+double integrateFeExpression(
+    const MeshType& mesh,
+    assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
+    const ExprType& expression) {
+  // Create and use the scalar expression integrator
+  // Quadrature order 5 is sufficient for squared expressions of typical orders
+  assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType> integrator(
+      mesh, cell_manager, expression, 5);
+  return integrator.integrate();
+}
+
+/**
+ * @brief Compute the L2 error integral between a numerical solution and an exact expression
+ * @tparam Dim Dimension of the problem
+ * @tparam MeshType Type of the mesh
+ * @tparam FeSpaceType Type of the finite element space
+ * @tparam DofHandlerType Type of the DOF handler
+ * @tparam ExprType Type of the FE expression (exact solution)
+ * @param mesh The computational mesh
+ * @param cell_manager The cell manager
+ * @param dof_handler The DOF handler for the numerical solution
+ * @param u_h The numerical solution vector (DOF coefficients)
+ * @param u_exact_expr The exact solution as an FE expression
+ * @return The L2 error: sqrt(integral_Omega (u_h - u_exact)^2 dx)
+ * @note This integrates the squared difference between the numerical solution
+ *       and the exact expression, then returns the square root to get the L2 norm.
+ */
+template <std::size_t Dim, typename MeshType, typename FeSpaceType, typename DofHandlerType, typename ExprType>
+double computeL2Error(
+    const MeshType& mesh,
+    assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
+    const DofHandlerType& dof_handler,
+    const la::Vector& u_h,
+    const ExprType& u_exact_expr) {
+  // Create the numerical solution as an FE expression
+  fe::FeExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
+      u_h, cell_manager.getFeSpace(), dof_handler);
+  
+  // Form the difference expression: (u_h - u_exact)
+  auto diff_expr = u_h_expr - u_exact_expr;
+  
+  // Form the squared difference: (u_h - u_exact)^2
+  auto diff_squared = diff_expr * diff_expr;
+  
+  // Integrate the squared difference over the domain
+  double l2_error_squared = integrateFeExpression<Dim>(mesh, cell_manager, diff_squared);
+  
+  // Return the L2 error (square root of the integral)
+  return std::sqrt(std::max(0.0, l2_error_squared));
+}
 
 /**
  * @brief Create a penalty expression for DG methods

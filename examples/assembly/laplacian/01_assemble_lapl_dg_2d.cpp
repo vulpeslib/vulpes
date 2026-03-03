@@ -211,6 +211,7 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
 
 struct ProbInfo {
   double errL2;
+  double errL2int;
   double errH1;
   double h;
 };
@@ -442,6 +443,30 @@ ProbInfo solveAndComputeError(
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
+  // TEST: Integrate the exact solution expression over the domain
+  // For verification: sin(2*pi*x)*sin(2*pi*y) integrates to 0 on [0,1]^2
+  double integral_u_exact = assemble::dg::integrateFeExpression<dim>(
+      mesh, cell_manager, u_exact_expr);
+  std::cout << "[Test] u_exact integral: " << integral_u_exact << " (expected: 0.0)\n";
+
+  // TEST: Integrate the square of exact solution
+  // For verification: int int sin^2(2*pi*x)*sin^2(2*pi*y) on [0,1]^2 = 1/4
+  auto u_exact_squared = u_exact_expr * u_exact_expr;
+  double integral_u_exact_squared = assemble::dg::integrateFeExpression<dim>(
+      mesh, cell_manager, u_exact_squared);
+  std::cout << "[Test] u_exact^2 integral: " << integral_u_exact_squared << " (expected: 0.25)\n";
+
+  // TEST: Integrate a constant function - should equal domain area
+  fe::FeExpressionConstant<dim> const_test(1.0);
+  double integral_const = assemble::dg::integrateFeExpression<dim>(
+      mesh, cell_manager, const_test);
+  double domain_area = 0.0;
+  for (const auto& cell_ptr : cell_manager.getCells()) {
+    domain_area += cell_ptr->measure();
+  }
+  std::cout << "[Test] constant integral: " << integral_const << " (expected: " << domain_area << ")\n";
+  std::cout << "[Test] Integration verified: " << (std::abs(integral_const - domain_area) < 1e-10 ? "YES" : "NO") << "\n";
+
   // Exact solution vector
   la::Vector u_exact(dof_handler);
 
@@ -467,7 +492,13 @@ ProbInfo solveAndComputeError(
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
+  const auto errL2int = assemble::dg::computeL2Error<dim>(
+      mesh, cell_manager, dof_handler, x, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
+
+  std::cout << "\nL2 Error (matrix-based): " << errL2 << "\n";
+  std::cout << "L2 Error (integration-based): " << errL2int << "\n";
+  std::cout << "Relative difference: " << std::abs(errL2 - errL2int) / (errL2 + 1e-14) * 100.0 << "%\n\n";
 
   double h = 0;
   for (const auto& cell_ptr : cell_manager.getCells()) {
@@ -504,7 +535,7 @@ ProbInfo solveAndComputeError(
         mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 
-  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  return ProbInfo{.errL2 = errL2, .errL2int = errL2int, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char* argv[]) {
@@ -551,6 +582,7 @@ int main(int argc, char* argv[]) {
   const auto meshes = get_meshes();
 
   std::vector<double> L2_errors(meshes.size());
+  std::vector<double> L2_errors_int(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
@@ -561,11 +593,14 @@ int main(int argc, char* argv[]) {
     const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
 
     L2_errors[i] = info.errL2;
+    L2_errors_int[i] = info.errL2int;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
     std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
+    std::cout << "L2 Error (matrix) for mesh number " << i + 1 << ": " << L2_errors[i]
+              << std::endl;
+    std::cout << "L2 Error (integration) for mesh number " << i + 1 << ": " << L2_errors_int[i]
               << std::endl;
     std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
@@ -573,8 +608,10 @@ int main(int argc, char* argv[]) {
 
   if (meshes.size() > 1) {
     const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+    const auto L2_conv_orders_int = postprocessing::computeOrder(L2_errors_int, h_vec);
     const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+    std::cout << "L2 convergence orders (matrix): " << L2_conv_orders << std::endl;
+    std::cout << "L2 convergence orders (integration): " << L2_conv_orders_int << std::endl;
     std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
   }
 
