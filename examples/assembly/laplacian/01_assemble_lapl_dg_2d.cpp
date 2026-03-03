@@ -443,29 +443,7 @@ ProbInfo solveAndComputeError(
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
-  // TEST: Integrate the exact solution expression over the domain
-  // For verification: sin(2*pi*x)*sin(2*pi*y) integrates to 0 on [0,1]^2
-  double integral_u_exact = assemble::dg::integrateFeExpression<dim>(
-      mesh, cell_manager, u_exact_expr);
-  std::cout << "[Test] u_exact integral: " << integral_u_exact << " (expected: 0.0)\n";
-
-  // TEST: Integrate the square of exact solution
-  // For verification: int int sin^2(2*pi*x)*sin^2(2*pi*y) on [0,1]^2 = 1/4
-  auto u_exact_squared = u_exact_expr * u_exact_expr;
-  double integral_u_exact_squared = assemble::dg::integrateFeExpression<dim>(
-      mesh, cell_manager, u_exact_squared);
-  std::cout << "[Test] u_exact^2 integral: " << integral_u_exact_squared << " (expected: 0.25)\n";
-
-  // TEST: Integrate a constant function - should equal domain area
-  fe::FeExpressionConstant<dim> const_test(1.0);
-  double integral_const = assemble::dg::integrateFeExpression<dim>(
-      mesh, cell_manager, const_test);
-  double domain_area = 0.0;
-  for (const auto& cell_ptr : cell_manager.getCells()) {
-    domain_area += cell_ptr->measure();
-  }
-  std::cout << "[Test] constant integral: " << integral_const << " (expected: " << domain_area << ")\n";
-  std::cout << "[Test] Integration verified: " << (std::abs(integral_const - domain_area) < 1e-10 ? "YES" : "NO") << "\n";
+  // Integration tests are in test/serial/assemble/test_assemble_laplacian.cpp
 
   // Exact solution vector
   la::Vector u_exact(dof_handler);
@@ -497,8 +475,7 @@ ProbInfo solveAndComputeError(
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
 
   std::cout << "\nL2 Error (matrix-based): " << errL2 << "\n";
-  std::cout << "L2 Error (integration-based): " << errL2int << "\n";
-  std::cout << "Relative difference: " << std::abs(errL2 - errL2int) / (errL2 + 1e-14) * 100.0 << "%\n\n";
+  std::cout << "L2 Error (integration-based): " << errL2int << "\n\n";
 
   double h = 0;
   for (const auto& cell_ptr : cell_manager.getCells()) {
