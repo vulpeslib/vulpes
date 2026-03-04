@@ -9,14 +9,6 @@ If you are developing the library, you should pass most of you time in `Debug` m
 -DCMAKE_BUILD_TYPE=Debug
 ```
 
-To speed up incremental rebuilds during development, enable the **developer mode**:
-```
--DDeveloper=ON
-```
-This option activates [ccache](https://ccache.dev/) (if installed), a compiler cache that avoids recompiling source files whose inputs have not changed. Install ccache with your system package manager (e.g. `apt install ccache` or `brew install ccache`) and then configure with `-DDeveloper=ON` to benefit from it.
-
-**NOTE:** bundled thirdparty sources (qhull, voro++, triangle, tetgen) are always compiled into a separate static library (`vulpes_thirdparty`), so they are only recompiled when their own files change — not every time a Vulpes source file changes.
-
 If you are developing serial code, it is highly suggested to use a memory sanitizer, which depending on you preferences could be the GNU debugger or Asan. In case of doubts, prefer the second. It is activated by adding the flag
 ```
 -DAsan=ON
