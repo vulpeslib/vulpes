@@ -44,25 +44,19 @@ namespace dg {
 
 /**
  * @brief Integrate a scalar finite element expression over the entire domain
- * @tparam Dim Dimension of the problem
  * @tparam MeshType Type of the mesh
  * @tparam FeSpaceType Type of the finite element space
  * @tparam ExprType Type of the FE expression to integrate
  * @param mesh The computational mesh
  * @param cell_manager The cell manager containing mesh and FE space information
- * @param expression The scalar FE expression to integrate (e.g., (u_h -
+ * @param expression The scalar FE expression to integrate (e.g., f(x), (u_h -
  * u_exact)^2)
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
- * but evaluates expressions directly as scalars. Works for all polynomial
- * orders (P0+).
+ * but evaluates expressions directly as scalars.
  */
-template <
-    std::size_t Dim,
-    typename MeshType,
-    typename FeSpaceType,
-    typename ExprType>
+template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
     const MeshType& mesh,
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
@@ -77,7 +71,6 @@ double integrateFeExpression(
 /**
  * @brief Compute the L2 error integral between a numerical solution and an
  * exact expression
- * @tparam Dim Dimension of the problem
  * @tparam MeshType Type of the mesh
  * @tparam FeSpaceType Type of the finite element space
  * @tparam DofHandlerType Type of the DOF handler
@@ -93,7 +86,6 @@ double integrateFeExpression(
  * norm.
  */
 template <
-    std::size_t Dim,
     typename MeshType,
     typename FeSpaceType,
     typename DofHandlerType,
@@ -104,6 +96,7 @@ double computeL2Error(
     const DofHandlerType& dof_handler,
     const la::Vector& u_h,
     const ExprType& u_exact_expr) {
+  constexpr std::size_t Dim = MeshType::self_dim;
   // Create the numerical solution as an FE expression
   fe::FeExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
       u_h, cell_manager.getFeSpace(), dof_handler);
@@ -116,7 +109,7 @@ double computeL2Error(
 
   // Integrate the squared difference over the domain
   double l2_error_squared =
-      integrateFeExpression<Dim>(mesh, cell_manager, diff_squared);
+      integrateFeExpression(mesh, cell_manager, diff_squared);
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));

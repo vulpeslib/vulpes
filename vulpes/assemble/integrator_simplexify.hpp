@@ -629,7 +629,7 @@ void WeakFormIntegratorSimplexify<
 /**
  * @brief Specialized integrator for scalar expressions using simplification.
  *
- * This class integrates scalar FE expressions (e.g., (u_h - u_exact)^2)
+ * This class integrates scalar FE expressions (e.g., f(x), (u_h - u_exact)^2)
  * directly at quadrature points. It reuses the simplification and quadrature
  * infrastructure from WeakFormIntegratorSimplexify but evaluates expressions as
  * pure scalars instead of assembling weak forms.
@@ -640,8 +640,6 @@ void WeakFormIntegratorSimplexify<
  * - Evaluates expressions at quadrature points
  * - Accumulates integral = sum_q expr(q) * weight(q)
  *
- * This works for all polynomial orders (P0, P1, P2+) because we evaluate
- * the expression itself directly, not through test function projection.
  */
 template <typename MeshType, typename FeSpaceType, typename ExprType>
 class ScalarExpressionIntegrator {
@@ -665,8 +663,7 @@ class ScalarExpressionIntegrator {
         m_cell_manager(cell_manager),
         m_expression(expression),
         m_quadrature_order(quadrature_order) {
-    // Cache reference quadrature rule (same pattern as
-    // WeakFormIntegratorSimplexify)
+    // Cache reference quadrature rule
     m_qrule_ref = qrule::QuadratureLibrary<Dim, double>::getRule(
         qrule::QuadratureElemType::Simplex, quadrature_order);
   }
@@ -678,7 +675,7 @@ class ScalarExpressionIntegrator {
   double integrate() {
     double integral = 0.0;
 
-    // Loop over all cells (same as WeakFormIntegratorSimplexify::integrate)
+    // Loop over all cells
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       integral += integrateCell(cell_id);
     }
@@ -695,29 +692,23 @@ class ScalarExpressionIntegrator {
 
   /**
    * @brief Integrate over a single cell: simplexify and sum simplex
-   * contributions Mirrors WeakFormIntegratorSimplexify::integrate() logic
    */
   double integrateCell(index_t cell_id) {
     double cell_integral = 0.0;
 
-    // Get cell (using proper CellManager API)
     const auto& cell = m_cell_manager.getCell(cell_id);
 
-    // Simplexify cell (polygons -> simplices) - same as
-    // WeakFormIntegratorSimplexify
+    // Simplexify cell (polygons -> simplices)
     geometry::Simplexify<Dim> simplexification(
         cell, false);  // no boundary needed
     const auto& simplexes = simplexification.getSimplexesList();
     const auto& vertexes = simplexification.getPointList();
 
     // Get mapping and FE space for this cell
-    // Note: getMapping() returns unique_ptr, so dereference and store reference
-    // to avoid copy
     const auto& mapping = *m_cell_manager.getMapping(cell_id);
     const auto& fe_space = m_cell_manager.getFeSpace();
 
-    // Integrate over each simplex (mirrors the simplex loop in
-    // WeakFormIntegratorSimplexify)
+    // Integrate over each simplex
     for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
       cell_integral += integrateSimplexDirect(
           cell_id, k, simplexes, vertexes, mapping, fe_space);
@@ -728,7 +719,6 @@ class ScalarExpressionIntegrator {
 
   /**
    * @brief Integrate expression over a single simplex using quadrature
-   * Mirrors WeakFormIntegratorSimplexify's main integration loop
    */
   double integrateSimplexDirect(
       index_t cell_id,
@@ -739,13 +729,10 @@ class ScalarExpressionIntegrator {
       const auto& fe_space) {
     double simplex_integral = 0.0;
 
-    // Create working copy of quadrature rule
     qrule::QuadratureRule<double, Dim> qrule = *m_qrule_ref;
 
-    // Use the EXACT same mapping function as WeakFormIntegratorSimplexify
     mapQPointsToPhysicalSimplex(qrule, simplexes, vertexes, simplex_id);
 
-    // EXACT SAME LOGIC as WeakFormIntegratorSimplexify::integrate
     fe::FeValues<Dim> fe_values;
     fe_values.setCellId(cell_id);
     fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), qrule);
@@ -756,7 +743,7 @@ class ScalarExpressionIntegrator {
     fe::UpdateFlagsType update_flags = m_expression.computeUpdateFlags();
     fe_values.evalAndApplyMapping(mapping, update_flags | fe::UpdateWeights);
 
-    // Precompute expression - same as integrateVolumeCell
+    // Precompute expression
     m_expression.precompute(fe_values, m_cell_manager.getCells());
 
     // Accumulate integral - like integrateVolumeCell but WITHOUT basis loops

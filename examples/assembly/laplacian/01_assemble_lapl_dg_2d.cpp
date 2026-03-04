@@ -470,7 +470,7 @@ ProbInfo solveAndComputeError(
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
-  const auto errL2int = assemble::dg::computeL2Error<dim>(
+  const auto errL2int = assemble::dg::computeL2Error(
       mesh, cell_manager, dof_handler, x, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
 

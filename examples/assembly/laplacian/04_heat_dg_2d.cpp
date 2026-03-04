@@ -317,7 +317,7 @@ ProbInfo solveAndComputeError(
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, uh, u_exact, Mprj);
-  const auto errL2_integral = assemble::dg::computeL2Error<dim>(
+  const auto errL2_integral = assemble::dg::computeL2Error(
       mesh, cell_manager, dof_handler, uh, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, uh, u_exact, dGA);
 
