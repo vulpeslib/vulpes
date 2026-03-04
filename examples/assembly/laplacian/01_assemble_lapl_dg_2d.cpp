@@ -211,6 +211,7 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
 
 struct ProbInfo {
   double errL2;
+  double errL2int;
   double errH1;
   double h;
 };
@@ -442,6 +443,8 @@ ProbInfo solveAndComputeError(
   residual.add(-1.0, rhs);
   std::cout << "residual: " << residual.norm() << std::endl;
 
+  // Integration tests are in test/serial/assemble/test_assemble_laplacian.cpp
+
   // Exact solution vector
   la::Vector u_exact(dof_handler);
 
@@ -467,7 +470,12 @@ ProbInfo solveAndComputeError(
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
+  const auto errL2int = assemble::dg::computeL2Error(
+      mesh, cell_manager, dof_handler, x, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
+
+  std::cout << "\nL2 Error (matrix-based): " << errL2 << "\n";
+  std::cout << "L2 Error (integration-based): " << errL2int << "\n\n";
 
   double h = 0;
   for (const auto& cell_ptr : cell_manager.getCells()) {
@@ -504,7 +512,7 @@ ProbInfo solveAndComputeError(
         mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 
-  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  return ProbInfo{.errL2 = errL2, .errL2int = errL2int, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char* argv[]) {
@@ -551,6 +559,7 @@ int main(int argc, char* argv[]) {
   const auto meshes = get_meshes();
 
   std::vector<double> L2_errors(meshes.size());
+  std::vector<double> L2_errors_int(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
@@ -561,20 +570,28 @@ int main(int argc, char* argv[]) {
     const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
 
     L2_errors[i] = info.errL2;
+    L2_errors_int[i] = info.errL2int;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
     std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
+    std::cout << "L2 Error (matrix) for mesh number " << i + 1 << ": "
+              << L2_errors[i] << std::endl;
+    std::cout << "L2 Error (integration) for mesh number " << i + 1 << ": "
+              << L2_errors_int[i] << std::endl;
     std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
   }
 
   if (meshes.size() > 1) {
     const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+    const auto L2_conv_orders_int =
+        postprocessing::computeOrder(L2_errors_int, h_vec);
     const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+    std::cout << "L2 convergence orders (matrix): " << L2_conv_orders
+              << std::endl;
+    std::cout << "L2 convergence orders (integration): " << L2_conv_orders_int
+              << std::endl;
     std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
   }
 
