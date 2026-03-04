@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_SPARSE_MATRIX_HPP_
 #define VULPES_LA_SPARSE_MATRIX_HPP_
@@ -299,6 +300,18 @@ class SparseMatrix {
       const SparseMatrix& other,
       PetscScalar scale,
       MatStructure str = UNKNOWN_NONZERO_PATTERN);
+
+  /// @brief Pin a degree of freedom to enforce a constraint
+  /// This performs symmetric elimination: sets row and column of the specified
+  /// DOF to zero, except the diagonal which is set to 1.0. This removes a DOF
+  /// from the system and is useful for enforcing Dirichlet BCs or removing null
+  /// space (e.g., constant modes in periodic problems).
+  /// The corresponding RHS entry should be set to the desired value.
+  /// @note Before calling this method, the matrix object must be in compressed
+  /// state, e.g. by means of SparseMatrix::compress().
+  /// @param dof_idx The global index of the DOF to pin
+  /// @param value The diagonal value to set (default 1.0)
+  void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
 
   ~SparseMatrix();
 

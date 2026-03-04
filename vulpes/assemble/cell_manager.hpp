@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,14 +19,17 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 #define VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 #include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mapping.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -194,6 +197,50 @@ class CellManager {
     }
     neigh_info.built = true;
     return neigh_info;
+  }
+
+  /**
+   * @brief Get the periodic shift needed for neighbor cell coordinate
+   * transformation
+   * @param neigh_cell_id Neighbor cell ID
+   * @param current_cell_id Current cell ID
+   * @return Periodic shift in PHYSICAL coordinates (+/- period per wrapped
+   * dimension)
+   *
+   * Extracts period values from mesh metadata and delegates geometric
+   * calculation to geometry::computePeriodicShift. Returns zero if cells are
+   * not initialized.
+   */
+  Eigen::Array<double, MeshType::self_dim, 1> getPeriodicShift(
+      index_t neigh_cell_id, index_t current_cell_id) const {
+    const auto& curr_cell = m_cells[current_cell_id];
+    const auto& neigh_cell = m_cells[neigh_cell_id];
+
+    if (!curr_cell || !neigh_cell) {
+      return Eigen::Array<double, dim, 1>::Zero();
+    }
+
+    // Extract period values from metadata
+    const auto& md = m_mesh.getMetadata();
+    Eigen::Array<double, dim, 1> period = Eigen::Array<double, dim, 1>::Zero();
+
+    if (md.doubles.find("XPeriod") != md.doubles.end()) {
+      period[0] = md.doubles.at("XPeriod")[0];
+    }
+    if constexpr (dim > 1) {
+      if (md.doubles.find("YPeriod") != md.doubles.end()) {
+        period[1] = md.doubles.at("YPeriod")[0];
+      }
+    }
+    if constexpr (dim > 2) {
+      if (md.doubles.find("ZPeriod") != md.doubles.end()) {
+        throw std::logic_error("3D periodic conditions not yet implemented.");
+        period[2] = md.doubles.at("ZPeriod")[0];
+      }
+    }
+
+    return geometry::computePeriodicShift<dim>(
+        curr_cell->bbox(), neigh_cell->bbox(), period);
   }
 
  protected:

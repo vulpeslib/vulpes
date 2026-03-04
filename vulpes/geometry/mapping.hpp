@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MAPPING_HPP_
 #define VULPES_GEOMETRY_MAPPING_HPP_
@@ -207,6 +208,52 @@ class SimplexMapping
   Eigen::Matrix<FloatType, Dim, Dim> m_homogeneous_inv;
   FloatType m_jacobian_det;
 };
+
+/**
+ * @brief Compute periodic shift between two cells based on bboxes
+ *
+ * @tparam Dim Spatial dimension
+ * @param curr_bbox Bounding box of current cell (dim x 2: [min, max])
+ * @param neigh_bbox Bounding box of neighbor cell (dim x 2: [min, max])
+ * @param period Period in each dimension (0.0 = not periodic)
+ * @return Shift vector in PHYSICAL coordinates (+/- period per wrapped
+ * dimension)
+ *
+ * Detects if neighbor cell is a periodic wrap by checking if center distance >
+ * period/2. Returns +/- period (in physical coordinates) for each wrapped
+ * dimension. The caller should apply jacobian_neigh_inv transformation to
+ * convert to neighbor ref space.
+ */
+template <std::size_t Dim>
+inline Eigen::Array<double, Dim, 1> computePeriodicShift(
+    const Eigen::Matrix<double, Dim, 2>& curr_bbox,
+    const Eigen::Matrix<double, Dim, 2>& neigh_bbox,
+    const Eigen::Array<double, Dim, 1>& period) {
+  Eigen::Array<double, Dim, 1> shift = Eigen::Array<double, Dim, 1>::Zero();
+
+  for (std::size_t d = 0; d < Dim; ++d) {
+    if (period[d] > 0.0) {  // Dimension is periodic
+      // Compute bbox centers
+      const double curr_center = (curr_bbox(d, 0) + curr_bbox(d, 1)) * 0.5;
+      const double neigh_center = (neigh_bbox(d, 0) + neigh_bbox(d, 1)) * 0.5;
+
+      const double distance = std::abs(neigh_center - curr_center);
+      const double threshold = period[d] * 0.5;
+
+      if (distance > threshold) {
+        // Cells are wrapped in this dimension
+        // Return shift in physical coordinates
+        if (neigh_center > curr_center) {
+          shift[d] = +period[d];  // Neighbor appears right but wraps from left
+        } else {
+          shift[d] = -period[d];  // Neighbor appears left but wraps from right
+        }
+      }
+    }
+  }
+
+  return shift;
+}
 
 }  // namespace geometry
 }  // namespace vulpes

@@ -23,6 +23,7 @@
 // Routine to test the periodic mesh reading, processing, exporting, and
 // re-reading (loading)
 
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <limits>
@@ -67,10 +68,14 @@ int main() {
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
 
   // Data directory path
-  const std::string data_dir = "/workspaces/vulpes/examples/data/";
+  const std::string data_dir = "/workspaces/vulpes/test/data/mesh/";
 
   // Maximum number of items to print in debug output (vertices, cells, facets)
   const size_t max_debug_items = 10;
+
+  // Output directory for exports
+  const std::string output_dir = "/workspaces/vulpes/build/output_vtk/";
+  std::filesystem::create_directories(output_dir);
 
   //-------------------------------
   // Mesh loading
@@ -83,6 +88,7 @@ int main() {
   // Periodic meshes can be generated using:
   // https://github.com/favba/VoronoiMeshes.jl
   const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
+  // const std::string mesh_name = data_dir + "mesh_periodic_p3_voronoi.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
   // Alert: when reading the mesh, Vulpes will automatically close the
   // topology!! Closed mesh - eliminate ghosts and close the topology
@@ -107,7 +113,7 @@ int main() {
   // Export original mesh loaded
   // Since it was automatically closed, it will re-open for to export
   std::string exported_original_mesh_file =
-      data_dir + "periodic_mesh_original_export.vtu";
+      output_dir + "periodic_mesh_original_export.vtu";
   vulpes::geometry::MeshExporter<vulpes::geometry::Mesh2D<double, int32_t>>
       mesh_exported(mesh);
   mesh_exported.save(exported_original_mesh_file);
@@ -116,7 +122,7 @@ int main() {
 
   // Export reopened mesh with double precision - test precision option
   std::string exported_reopened_mesh_double_file =
-      data_dir + "periodic_mesh_reopened_double_export.vtu";
+      output_dir + "periodic_mesh_reopened_double_export.vtu";
   vulpes::geometry::VtuOptions options_double;
   options_double.coordinate_precision =
       vulpes::geometry::CoordinatePrecision::Float64;
@@ -175,7 +181,7 @@ int main() {
 
   // Create submesh exporter with minimum 10 triangles per cell
   std::string submesh_export_file =
-      data_dir + "periodic_mesh_submesh_barycenter_export.vtu";
+      output_dir + "periodic_mesh_submesh_barycenter_export.vtu";
   vulpes::geometry::MeshExporterSubmesh<
       vulpes::geometry::Mesh2D<double, int32_t>>
       submesh_exporter(mesh, 10);

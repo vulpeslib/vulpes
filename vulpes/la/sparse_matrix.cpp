@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/sparse_matrix.hpp"
 
@@ -345,6 +346,14 @@ void SparseMatrix::addScaledMatrix(
   }
   PetscCallAbortWorld(
       MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
+}
+
+void SparseMatrix::pinDof(PetscInt dof_idx, PetscScalar value) {
+  // Use PETSc's MatZeroRowsColumns to zero both the row and column,
+  // preserving symmetry. This sets the diagonal to the given value and
+  // zeros all off-diagonal entries in the row and column.
+  PetscCallAbortWorld(
+      MatZeroRowsColumns(m_petsc_matrix, 1, &dof_idx, value, nullptr, nullptr));
 }
 
 SparseMatrix::~SparseMatrix() {

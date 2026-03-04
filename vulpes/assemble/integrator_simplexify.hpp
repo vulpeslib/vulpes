@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
@@ -506,18 +507,26 @@ void WeakFormIntegratorSimplexify<
   // 1. (sub)simplex-to-reference-subsimplex
   // 2. bbox-transformation of the neigh
   // 3. inverse-bbox-tranformation of this cell
+  // For periodic boundaries, a shift in physical coordinates is added
+  // before applying the neighbor's inverse transformation (step 3)
   if (this->m_need_neigh_values && this->m_cell_neigh_info.have_neigh) {
     // map reference quadrature nodes to the one in the bounding
     // box inverse bbox -> neigh bbox
     const auto& neigh_mapping =
         *this->m_cell_manager.getMapping(this->m_cell_neigh_info.neigh_cell_id);
+
     const Eigen::Array<double, dim, 1> compose_jacobian_bbox =
         neigh_mapping.getJacobianInv().array() *
         this->m_mapping->getJacobian().array();
+
+    // Composed translation: current->physical->neighbor with periodic shift
     const Eigen::Array<double, dim, 1> compose_translation_bbox =
         neigh_mapping.getJacobianInv().array() *
-            this->m_mapping->getTranslation().array() +
+            (this->m_mapping->getTranslation().array() +
+             this->m_cell_manager.getPeriodicShift(
+                 this->m_cell_neigh_info.neigh_cell_id, this->m_cell_id)) +
         neigh_mapping.getTranslationInv().array();
+
     // map the q nodes to the simplex
     jacobian.array().colwise() *= compose_jacobian_bbox;
     traslation =

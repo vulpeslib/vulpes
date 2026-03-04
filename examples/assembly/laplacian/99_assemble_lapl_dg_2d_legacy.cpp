@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// Copyright (C) 2024 - 2025 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,11 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
-#include <string>
 
 #include <vulpes/geometry/agglomeration/gnn_agglomeration.hpp>
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
@@ -59,26 +57,12 @@ constexpr std::size_t dim = 2;
 using index_t = int32_t;
 using namespace vulpes;
 
-auto getPolyMeshes2D(
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   for (index_t nel : {8, 32, 128}) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
         base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
   }
-  return meshes;
-}
-
-auto getPeriodicMeshes2D(
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
-  std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  // read periodic mesh (with ghosts), then close topology to remove ghosts
-  const geometry::Mesh2D<double, index_t> mesh =
-      geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/periodic_mesh_voronoi.vtu");
-  geometry::Mesh2D<double, index_t> mesh_closed =
-      geometry::mesh2d::closePeriodicTopology(mesh);
-  meshes.push_back(mesh_closed);
   return meshes;
 }
 
@@ -163,19 +147,6 @@ struct ProbInfo {
   double h;
 };
 
-void printMeshKindOptions() {
-  std::cout << "Available mesh kinds:\n"
-            << "  tria             : structured cartesian meshes \n"
-            << "  poly_meshes      : polygonal meshes from mesh/Mesh_P_*.vtk\n"
-            << "  kway_kmeans      : agglomerated via k-means (direct k-way)\n"
-            << "  kway_metis       : agglomerated via ParMETIS (direct k-way)\n"
-            << "  bisect_metis     : ParMETIS bisect refinement sequence\n"
-            << "  bisect_kmeans    : k-means bisect refinement sequence\n"
-            << "  bisect_gnn       : GNN-based bisect refinement sequence\n"
-            << "  periodic_meshes  : periodic Voronoi mesh in mesh/periodic/\n"
-            << std::endl;
-}
-
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -229,31 +200,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   const Eigen::Index ndof = fe_space.getBasis().size();
-  const PetscInt total_dofs = dof_handler.ndofsGlobal();
-  const PetscInt num_cells = mesh.numCells();
-
-  // Print DOF information
-  std::cout << "\n========== DOF Information ==========\n";
-  std::cout << "Number of cells: " << num_cells << "\n";
-  std::cout << "DOFs per cell (ndof): " << ndof << "\n";
-  std::cout << "Expected total DOFs (cells x ndof): " << num_cells << " x "
-            << ndof << " = " << num_cells * ndof << "\n";
-  std::cout << "Actual total DOFs: " << total_dofs << "\n";
-  std::cout << "\nCell-to-DOF mapping (first 5 cells):\n";
-  for (index_t cell_id = 0; cell_id < std::min(5, static_cast<int>(num_cells));
-       ++cell_id) {
-    const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
-    std::cout << "  Cell " << cell_id << ": DOFs [";
-    for (int j = 0; j < static_cast<int>(cell_dofs.size()); ++j) {
-      std::cout << cell_dofs[j];
-      if (j < static_cast<int>(cell_dofs.size()) - 1) {
-        std::cout << ", ";
-      }
-    }
-    std::cout << "]\n";
-  }
-  std::cout << "====================================\n\n";
-
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
     int_qfree.integrate(cell_id);
@@ -328,20 +274,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   IAn.compress();
   SAn.compress();
 
-  // Print assembled system information - matrix and RHS
-  std::cout << "\n========== Assembled System ==========\n";
-  std::cout << "RHS Vector (all terms):\n";
-  PetscInt rhs_size = rhs.getSize();
-  for (PetscInt i = 0; i < rhs_size; ++i) {
-    std::cout << "  rhs[" << i << "] = " << rhs.getValue(i) << "\n";
-  }
-
-  std::cout << "\nMatrix A (top-left 10x10 block):\n";
-  auto A_dense = A.toEigenDense();
-  PetscInt block_size = std::min(10, static_cast<int>(A_dense.rows()));
-  std::cout << A_dense.block(0, 0, block_size, block_size) << "\n";
-  std::cout << "======================================\n\n";
-
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
   solver.setOperators(A);
   solver.solve(rhs, x);
@@ -377,7 +309,6 @@ int main(int argc, char* argv[]) {
 
   if (argc < 4) {
     std::cout << "ERRROR: you must pass order, #lvls, mesh kind" << std::endl;
-    printMeshKindOptions();
     return -1;
   }
 
@@ -389,59 +320,9 @@ int main(int argc, char* argv[]) {
   std::cout << "nlvls: " << nlvls << std::endl;
   std::cout << "mesh_kind: " << mesh_kind << std::endl;
 
-  // Print the weak form structure
-  std::cout << "\n========== WEAK FORM FORMULATION ==========" << std::endl;
-  std::cout << "Problem: DG Method for Laplacian problem with Exact Solution"
-            << std::endl;
-  std::cout
-      << "Domain: [0,1] x [0,1] with Dirichlet or periodic boundary conditions"
-      << std::endl;
-  std::cout << "Mesh: Polygonal cells (Voronoi or agglomerated)" << std::endl;
-  std::cout << "FE Space: Discontinuous Galerkin with modal tensor-product "
-               "Legendre basis on bounding box, order = "
-            << order << std::endl;
-  std::cout << "\nExact Solution: u(x,y) = sin(2*pi*x)*sin(2*pi*y)"
-            << std::endl;
-  std::cout << "Forcing Term: f(x,y) = 8*pi^2*sin(2*pi*x)*sin(2*pi*y)"
-            << std::endl;
-  std::cout << "\nBilinear Forms (A = A_cell + A_interior + A_symmetric):"
-            << std::endl;
-  std::cout << "  A_cell:      a_K(u,v) = int_{K} grad(u) dot grad(v) dx"
-            << std::endl;
-  std::cout
-      << "  A_interior:  a_int(u,v) = int_{dK^-} (bc*grad(u) dot n_hat)*v ds "
-         "(interior average)"
-      << std::endl;
-  std::cout << "  A_symmetric: a_sym(u,v) = gamma*int_{dK^-} u*v ds "
-               "(penalty term)"
-            << std::endl;
-  std::cout << "    where gamma = 10*order (penalty parameter)" << std::endl;
-  std::cout << "    and bc = -1 on boundary (no neighbor), -0.5 on interior "
-               "(has neighbor)"
-            << std::endl;
-  std::cout << "\nNeighbor Coupling Terms:" << std::endl;
-  std::cout
-      << "  a_neigh_int: a_int_neigh(u,v) = 0.5*int_{e} (grad(u) dot n_hat)*v_"
-         "neigh ds"
-      << std::endl;
-  std::cout << "  a_neigh_sym: a_sym_neigh(u,v) = -gamma*int_{e} u*v_neigh ds"
-            << std::endl;
-  std::cout << "    where e is the internal face" << std::endl;
-  std::cout << "\nLinear Forms (L = L_volume + L_boundary):" << std::endl;
-  std::cout << "  L_volume: l(v) = int_{K} f*v dx" << std::endl;
-  std::cout << "  L_bound:  l_bound(v) = int_{dK^-} u_exact*(gamma*v - grad(v)"
-               " dot n_hat) ds (Dirichlet BC enforcement)"
-            << std::endl;
-  std::cout << "\nFinal Discrete Problem:" << std::endl;
-  std::cout << "  Find u_h in V_h such that:" << std::endl;
-  std::cout << "  A(u_h, v_h) = L(v_h)  for all v_h in V_h" << std::endl;
-  std::cout << "========================================\n" << std::endl;
-
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
       return getCartesianMeshes<dim>(nlvls);
-    } else if (mesh_kind == "poly_meshes") {
-      return getPolyMeshes2D();
     } else if (mesh_kind == "kway_kmeans") {
       return getKWayMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "kway_metis") {
@@ -452,11 +333,8 @@ int main(int argc, char* argv[]) {
       return getBisectMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "bisect_gnn") {
       return getBisectMeshes(nlvls, mesh_kind);
-    } else if (mesh_kind == "periodic_meshes") {
-      return getPeriodicMeshes2D();
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;
-      printMeshKindOptions();
       std::exit(-1);
     }
   };
