@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -56,22 +56,22 @@ TEST(ErrorIntegralTest, ScalarExpressionIntegration2D) {
   assemble::CellManager cell_manager(mesh, fe_space);
 
   // Define exact solution: sin(2*pi*x)*sin(2*pi*y)
-  auto u_exact_expr =
-      fe::FeExpressionFunctionWrapper<Dim>([](const auto& pt) {
+  auto u_exact_expr = fe::FeExpressionFunctionWrapper<Dim>(
+      [](const auto& pt) {
         const double pi = M_PI;
         return std::sin(2.0 * pi * pt(0)) * std::sin(2.0 * pi * pt(1));
       },
       16);
 
   // Test 1: Integral of exact solution should be ~0
-  double integral_u_exact =
-      assemble::dg::integrateFeExpression<Dim>(mesh, cell_manager, u_exact_expr);
+  double integral_u_exact = assemble::dg::integrateFeExpression<Dim>(
+      mesh, cell_manager, u_exact_expr);
   EXPECT_NEAR(integral_u_exact, 0.0, 1e-10);
 
   // Test 2: Integral of u_exact^2 should be 0.25
   auto u_exact_squared = u_exact_expr * u_exact_expr;
-  double integral_u_exact_squared =
-      assemble::dg::integrateFeExpression<Dim>(mesh, cell_manager, u_exact_squared);
+  double integral_u_exact_squared = assemble::dg::integrateFeExpression<Dim>(
+      mesh, cell_manager, u_exact_squared);
   EXPECT_NEAR(integral_u_exact_squared, 0.25, 1e-6);
 
   // Test 3: Integral of constant function should equal domain area

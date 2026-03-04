@@ -575,20 +575,23 @@ int main(int argc, char* argv[]) {
     h_vec[i] = info.h;
 
     std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
-    std::cout << "L2 Error (matrix) for mesh number " << i + 1 << ": " << L2_errors[i]
-              << std::endl;
-    std::cout << "L2 Error (integration) for mesh number " << i + 1 << ": " << L2_errors_int[i]
-              << std::endl;
+    std::cout << "L2 Error (matrix) for mesh number " << i + 1 << ": "
+              << L2_errors[i] << std::endl;
+    std::cout << "L2 Error (integration) for mesh number " << i + 1 << ": "
+              << L2_errors_int[i] << std::endl;
     std::cout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
   }
 
   if (meshes.size() > 1) {
     const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-    const auto L2_conv_orders_int = postprocessing::computeOrder(L2_errors_int, h_vec);
+    const auto L2_conv_orders_int =
+        postprocessing::computeOrder(L2_errors_int, h_vec);
     const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    std::cout << "L2 convergence orders (matrix): " << L2_conv_orders << std::endl;
-    std::cout << "L2 convergence orders (integration): " << L2_conv_orders_int << std::endl;
+    std::cout << "L2 convergence orders (matrix): " << L2_conv_orders
+              << std::endl;
+    std::cout << "L2 convergence orders (integration): " << L2_conv_orders_int
+              << std::endl;
     std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
   }
 

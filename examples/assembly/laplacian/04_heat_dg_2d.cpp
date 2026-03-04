@@ -317,7 +317,8 @@ ProbInfo solveAndComputeError(
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, uh, u_exact, Mprj);
-  const auto errL2_integral = assemble::dg::computeL2Error<dim>(mesh, cell_manager, dof_handler, uh, u_exact_expr);
+  const auto errL2_integral = assemble::dg::computeL2Error<dim>(
+      mesh, cell_manager, dof_handler, uh, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, uh, u_exact, dGA);
 
   double h = 0;
@@ -326,7 +327,11 @@ ProbInfo solveAndComputeError(
   }
 
   if (!print_solution) {
-    return ProbInfo{.errL2 = errL2, .errL2_integral = errL2_integral, .errH1 = errH1, .h = h};
+    return ProbInfo{
+        .errL2 = errL2,
+        .errL2_integral = errL2_integral,
+        .errH1 = errH1,
+        .h = h};
   }
 
   // Export Solution - Final time
@@ -368,7 +373,8 @@ ProbInfo solveAndComputeError(
         std::to_string(step_number) + ".vtu");
   }
 
-  return ProbInfo{.errL2 = errL2, .errL2_integral = errL2_integral, .errH1 = errH1, .h = h};
+  return ProbInfo{
+      .errL2 = errL2, .errL2_integral = errL2_integral, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char** argv) {
@@ -430,29 +436,31 @@ int main(int argc, char** argv) {
     h_vec[i] = info.h;
 
     pcout << "Mesh diameter: " << h_vec[i] << std::endl;
-    pcout << "L2 Error (matrix-based) for mesh number " << i + 1 << ": " << L2_errors[i]
-          << std::endl;
-    pcout << "L2 Error (integration-based) for mesh number " << i + 1 << ": " << L2_errors_integral[i]
-          << std::endl;
+    pcout << "L2 Error (matrix-based) for mesh number " << i + 1 << ": "
+          << L2_errors[i] << std::endl;
+    pcout << "L2 Error (integration-based) for mesh number " << i + 1 << ": "
+          << L2_errors_integral[i] << std::endl;
     pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
           << std::endl;
   }
 
-    const auto L2_conv_orders_matrix = postprocessing::computeOrder(L2_errors, h_vec);
-    const auto L2_conv_orders_integration =
-    postprocessing::computeOrder(L2_errors_integral, h_vec);
+  const auto L2_conv_orders_matrix =
+      postprocessing::computeOrder(L2_errors, h_vec);
+  const auto L2_conv_orders_integration =
+      postprocessing::computeOrder(L2_errors_integral, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    pcout << "L2 convergence orders (matrix): " << L2_conv_orders_matrix
-      << std::endl;
-    pcout << "L2 convergence orders (integration): "
-      << L2_conv_orders_integration << std::endl;
+  pcout << "L2 convergence orders (matrix): " << L2_conv_orders_matrix
+        << std::endl;
+  pcout << "L2 convergence orders (integration): " << L2_conv_orders_integration
+        << std::endl;
   pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
   {
     const std::string output_path = "output_vtk";
     std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-    file << "h,L2_error,DG_error,L2_error_integral,L2_order_matrix,L2_order_integral,DG_order\n";
+    file << "h,L2_error,DG_error,L2_error_integral,L2_order_matrix,L2_order_"
+            "integral,DG_order\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
       file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << ","
            << L2_errors_integral[i] << ",";
