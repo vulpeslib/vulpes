@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
@@ -686,22 +687,19 @@ FeExpressionNeighborFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> neigh(
 // FeExpressionSelfFunc: Evaluates expression on current cell in per-face mode
 // ============================================================================
 // Similar to neigh() but evaluates the function using current cell values.
-// This triggers UpdateNeighborValues (per-face evaluation) without UpdateNeighborCell.
-// Use case: Outflow upwind flux where u_upwind = u_current but needs per-face integral.
+// This triggers UpdateNeighborValues (per-face evaluation) without
+// UpdateNeighborCell. Use case: Outflow upwind flux where u_upwind = u_current
+// but needs per-face integral.
 template <
     std::size_t IndexBegin,
     std::size_t IndexEnd,
     std::size_t Dim,
     typename FeSpace,
     bool IsTest>
-class FeExpressionSelfFunc : public FeExpressionBase<
-                                  Dim,
-                                  FeExpressionSelfFunc<
-                                      IndexBegin,
-                                      IndexEnd,
-                                      Dim,
-                                      FeSpace,
-                                      IsTest>> {
+class FeExpressionSelfFunc
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionSelfFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>> {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
@@ -723,7 +721,8 @@ class FeExpressionSelfFunc : public FeExpressionBase<
       std::size_t i,
       std::size_t j,
       std::size_t q) const {
-    // Evaluate on CURRENT cell, but in per-face mode (set by UpdateNeighborValues flag)
+    // Evaluate on CURRENT cell, but in per-face mode (set by
+    // UpdateNeighborValues flag)
     return m_w.template evaluate<I, J>(fe_values, i, j, q);
   }
 
