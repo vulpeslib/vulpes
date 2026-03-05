@@ -34,5 +34,5 @@ jobs:
 
       - name: 'Publish documentation'
         run: |
-          git clone https://${{ secrets.PAT_MATTEO_CALDANA_READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
+          git clone https://${{ secrets.READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
           cd vulpeslib.github.io && git rm -r * && cp -r ../doc/html/* . && git add . && git commit -m "Update documentation" && git push

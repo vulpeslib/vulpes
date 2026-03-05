@@ -626,6 +626,174 @@ void WeakFormIntegratorSimplexify<
   }
 }
 
+/**
+ * @brief Specialized integrator for scalar expressions using simplification.
+ *
+ * This class integrates scalar FE expressions (e.g., f(x), (u_h - u_exact)^2)
+ * directly at quadrature points. It reuses the simplification and quadrature
+ * infrastructure from WeakFormIntegratorSimplexify but evaluates expressions as
+ * pure scalars instead of assembling weak forms.
+ *
+ * Structure mirrors WeakFormIntegratorSimplexify:
+ * - Simplifies cells into simplexes
+ * - Maps quadrature points with proper Jacobian scaling
+ * - Evaluates expressions at quadrature points
+ * - Accumulates integral = sum_q expr(q) * weight(q)
+ *
+ */
+template <typename MeshType, typename FeSpaceType, typename ExprType>
+class ScalarExpressionIntegrator {
+ public:
+  using index_t = typename MeshType::index_t;
+  static constexpr std::size_t Dim = MeshType::self_dim;
+
+  /**
+   * @brief Construct scalar integrator
+   * @param mesh The computational mesh
+   * @param cell_manager CellManager with FE space and mappings
+   * @param expression The scalar expression to integrate
+   * @param quadrature_order Order of quadrature rule (default: 5)
+   */
+  ScalarExpressionIntegrator(
+      const MeshType& mesh,
+      CellManager<MeshType, FeSpaceType>& cell_manager,
+      const ExprType& expression,
+      uint32_t quadrature_order = 5)
+      : m_mesh(mesh),
+        m_cell_manager(cell_manager),
+        m_expression(expression),
+        m_quadrature_order(quadrature_order) {
+    // Cache reference quadrature rule
+    m_qrule_ref = qrule::QuadratureLibrary<Dim, double>::getRule(
+        qrule::QuadratureElemType::Simplex, quadrature_order);
+  }
+
+  /**
+   * @brief Integrate the scalar expression over the entire domain
+   * @return The integral of the expression over all cells and simplices
+   */
+  double integrate() {
+    double integral = 0.0;
+
+    // Loop over all cells
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      integral += integrateCell(cell_id);
+    }
+
+    return integral;
+  }
+
+ private:
+  const MeshType& m_mesh;
+  CellManager<MeshType, FeSpaceType>& m_cell_manager;
+  const ExprType& m_expression;
+  uint32_t m_quadrature_order;
+  std::shared_ptr<qrule::QuadratureRule<double, Dim>> m_qrule_ref;
+
+  /**
+   * @brief Integrate over a single cell: simplexify and sum simplex
+   */
+  double integrateCell(index_t cell_id) {
+    double cell_integral = 0.0;
+
+    const auto& cell = m_cell_manager.getCell(cell_id);
+
+    // Simplexify cell (polygons -> simplices)
+    geometry::Simplexify<Dim> simplexification(
+        cell, false);  // no boundary needed
+    const auto& simplexes = simplexification.getSimplexesList();
+    const auto& vertexes = simplexification.getPointList();
+
+    // Get mapping and FE space for this cell
+    const auto& mapping = *m_cell_manager.getMapping(cell_id);
+    const auto& fe_space = m_cell_manager.getFeSpace();
+
+    // Integrate over each simplex
+    for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
+      cell_integral += integrateSimplexDirect(
+          cell_id, k, simplexes, vertexes, mapping, fe_space);
+    }
+
+    return cell_integral;
+  }
+
+  /**
+   * @brief Integrate expression over a single simplex using quadrature
+   */
+  double integrateSimplexDirect(
+      index_t cell_id,
+      int32_t simplex_id,
+      const Eigen::MatrixXi& simplexes,
+      const Eigen::MatrixXd& vertexes,
+      const auto& mapping,
+      const auto& fe_space) {
+    double simplex_integral = 0.0;
+
+    qrule::QuadratureRule<double, Dim> qrule = *m_qrule_ref;
+
+    mapQPointsToPhysicalSimplex(qrule, simplexes, vertexes, simplex_id);
+
+    fe::FeValues<Dim> fe_values;
+    fe_values.setCellId(cell_id);
+    fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), qrule);
+
+    // Compute update flags needed by the expression
+    // This ensures coordinate systems are properly synchronized for all
+    // sub-expressions
+    fe::UpdateFlagsType update_flags = m_expression.computeUpdateFlags();
+    fe_values.evalAndApplyMapping(mapping, update_flags | fe::UpdateWeights);
+
+    // Precompute expression
+    m_expression.precompute(fe_values, m_cell_manager.getCells());
+
+    // Accumulate integral - like integrateVolumeCell but WITHOUT basis loops
+    // For pure scalar integration: template <0,0> for scalar component,
+    // but pass -1 for both trial and test basis indices (no basis functions)
+    const std::size_t n_q_nodes = qrule.nodes.size();
+    for (std::size_t q = 0; q < n_q_nodes; ++q) {
+      const double Jdx = fe_values.weights()[q];
+      // Scalar expression: no trial function (-1), no test function (-1)
+      double expr_value =
+          m_expression.template evaluate<0, 0>(fe_values, -1, -1, q);
+      simplex_integral += expr_value * Jdx;
+    }
+
+    return simplex_integral;
+  }
+
+  /**
+   * @brief Map quadrature points from reference simplex to physical simplex
+   * Direct copy of logic from
+   * WeakFormIntegratorSimplexify::mapQuadraturePointsToSimplex
+   */
+  void mapQPointsToPhysicalSimplex(
+      qrule::QuadratureRule<double, Dim>& qrule,
+      const Eigen::MatrixXi& simplexes,
+      const Eigen::MatrixXd& vertexes,
+      int32_t k) {
+    const std::size_t n_q_nodes = qrule.nodes.size();
+
+    // Extract simplex vertex positions
+    const Eigen::Vector<double, Dim> translation =
+        vertexes.col(simplexes.coeff(0, k));
+    Eigen::Matrix<double, Dim, Dim> jacobian;
+    for (std::size_t d = 0; d < Dim; ++d) {
+      jacobian.col(d) = vertexes.col(simplexes.coeff(d + 1, k)) - translation;
+    }
+    const double jac_det = std::abs(vmath::determinant(jacobian));
+
+    // Map quadrature points and scale weights by Jacobian determinant
+    for (std::size_t q = 0; q < n_q_nodes; ++q) {
+      qrule.nodes[q].weight = m_qrule_ref->nodes[q].weight * jac_det;
+      const Eigen::Map<const Eigen::Vector<double, Dim>> pt_map_src(
+          m_qrule_ref->nodes[q].point.data());
+      Eigen::Map<Eigen::Vector<double, Dim>> pt_map_dst(
+          qrule.nodes[q].point.data());
+      pt_map_dst = jacobian * pt_map_src + translation;
+    }
+  }
+};
+
 }  // namespace assemble
 }  // namespace vulpes
 
