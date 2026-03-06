@@ -727,7 +727,8 @@ class FeExpressionSelfFunc
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    // Trigger per-face evaluation without requiring neighbor cell data
+    // Must use UpdateNeighborValues to get per-face indexed storage.
+    // Otherwise all faces accumulate into single buffer (including unwanted inflow faces).
     return UpdateNeighborValues;
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }

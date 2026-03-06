@@ -112,7 +112,7 @@ class TimeIntegratorDIRKIMEX {
       const double stage_time = m_time + c[i] * m_step_size;
       m_force_func(stage_time, m_force_eval);
 
-      // U_i = U_{n-1} + \sum a_{ij} h K_j + \sum \hat{a}_{ij} h \hat{K}_j
+      // U_i = U_{n-1} + \sum a_{ij}_{ex} h K_j + \sum \hat{a}_{ij}_{im} h \hat{K}_j
       m_stage_sol.copy(m_solution);
       if constexpr (ButcherTableType::has_explicit_part) {
         for (std::size_t j = 0; j < i; ++j) {
@@ -171,14 +171,14 @@ class TimeIntegratorDIRKIMEX {
       if constexpr (ButcherTableType::has_implicit_part) {
         // rhs [implicit] = L U_i
         m_linear_op.vmult(m_stage_sol, m_stage_rhs_im);
-        // rhs [implicit] = F - L U_i
+        // rhs [implicit] = L U_i - F 
         m_stage_rhs_im.addScaled(-1.0, m_force_eval);
         // rhs [explicit] = -N(U_i)
         m_stage_rhs_ex.scale(-1.0);
       } else {
         // rhs = N(U_i) + L U_i
         m_linear_op.vmultAdd(m_stage_sol, m_stage_rhs_ex, m_stage_rhs_ex);
-        // rhs = F - N(U_i) - L U_i
+        // rhs = N(U_i) + L U_i - F
         m_stage_rhs_ex.addScaled(-1.0, m_force_eval);
       }
 
