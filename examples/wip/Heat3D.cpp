@@ -95,6 +95,7 @@ auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
 
 struct ProbInfo {
   double errL2;
+  double errL2int;
   double errH1;
   double h;
 };
@@ -116,24 +117,44 @@ ProbInfo solveAndComputeError(
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
-  fe::FeExpressionFunctionWrapper<dim> force(
+  // fe::FeExpressionFunctionWrapper<dim> force_expr(
+  //     [&time](const auto& pt) {
+  //       auto u =  std::sin(2 * M_PI * pt[0]) *
+  //                 std::sin(2 * M_PI * pt[1]) *
+  //                 std::sin(2 * M_PI * pt[2]) *
+  //                 std::exp(-time);
+  //       return -u + 12.0 * M_PI * M_PI * u;
+  //     },
+  //     order + 2);
+  // fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
+  //     [&time](const auto& pt) {
+  //       return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
+  //              std::sin(2 * M_PI * pt[2]) * std::exp(-time);
+  //     },
+  //     order);
+    fe::FeExpressionFunctionWrapper<dim> force_expr(
       [&time](const auto& pt) {
-        return -std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
-                  std::sin(2 * M_PI * pt[2]) * std::exp(-time) +
-                12.0 * M_PI * M_PI  * std::sin(2 * M_PI * pt[0]) *
-                  std::sin(2 * M_PI * pt[1]) * std::sin(2 * M_PI * pt[2]) * std::exp(-time);
+        constexpr auto pi = M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        const auto z = pt[2];
+        return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) *
+                   std::exp(-time) +
+               3 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
+                   std::cos(pi * z) * std::exp(-time);
       },
       order + 2);
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [&time](const auto& pt) {
-        return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
-               std::sin(2 * M_PI * pt[2]) * std::exp(-time);
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
+                std::cos(M_PI * pt[2])) *
+               std::exp(-time);
       },
       order);
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
-  auto wf_F = force * v;
+  auto wf_F = force_expr * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
   auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
@@ -249,7 +270,12 @@ ProbInfo solveAndComputeError(
     solver_mass.solve(rhs_exact, u_exact);
   }
 
+   // Compute errors
+   pcout << "Computing errors..." << std::endl;
+
   const auto errL2 = assemble::dg::computeError(dof_handler, uh, u_exact, Mprj);
+  const auto errL2int = assemble::dg::computeL2Error(
+      mesh, cell_manager, dof_handler, uh, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, uh, u_exact, dGA);
 
   double h = 0;
@@ -259,17 +285,30 @@ ProbInfo solveAndComputeError(
 
   // Export Solution
   {
-    pcout << "Exporting solution..." << std::endl;
-    geometry::MeshExporter exporter(mesh);
+    la::Vector eh(dof_handler);
+    eh.copy(uh);
+    eh.add(-1.0, u_exact);
+    eh.pow(2.0);
+
+    geometry::MeshExporterSubmesh exporter(mesh, 10);
+
     exporter.attachVertexData(
-        "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
+        "u_ex", postprocessing::projectSolutionSubmesh(
+                    exporter, dof_handler, cell_manager, u_exact));
     exporter.attachVertexData(
-        "u_exact",
-        postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Heat3D.vtu");
+        "u", postprocessing::projectSolutionSubmesh(
+                 exporter, dof_handler, cell_manager, uh));
+    exporter.attachVertexData(
+        "u0", postprocessing::projectSolutionSubmesh(
+                     exporter, dof_handler, cell_manager, u0));
+    exporter.attachVertexData(
+        "err_L2", postprocessing::projectSolutionSubmesh(
+                      exporter, dof_handler, cell_manager, eh));
+    exporter.save("output_vtk/Heat3D_submesh.vtu");
+
   }
 
-  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  return ProbInfo{.errL2 = errL2, .errL2int = errL2int, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char** argv) {
@@ -304,6 +343,7 @@ int main(int argc, char** argv) {
   pcout << "Meshes prepared." << std::endl;
 
   std::vector<double> L2_errors(meshes.size());
+  std::vector<double> L2_int_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
@@ -316,19 +356,24 @@ int main(int argc, char** argv) {
     const auto info = solveAndComputeError(settings, meshes[i], order);
     
     L2_errors[i] = info.errL2;
+    L2_int_errors[i] = info.errL2int;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
     pcout << "Mesh diameter: " << h_vec[i] << std::endl;
     pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
               << std::endl;
+    pcout << "L2 Integrated Error for mesh number " << i + 1 << ": " << L2_int_errors[i]
+              << std::endl;
     pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
               << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+  const auto L2_int_conv_orders = postprocessing::computeOrder(L2_int_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
   pcout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout << "L2 Integrated convergence orders: " << L2_int_conv_orders << std::endl;
   pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
@@ -341,9 +386,9 @@ int main(int argc, char** argv) {
     if (!file) {
       pcout.level(LogLevel::ERROR) << "Cannot open converegence file." << std::endl;
     }
-    file << "h,L2_error,DG_error\n";
+    file << "h,L2_error,L2_int_error,DG_error\n";
     for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
+      file << h_vec[i] << "," << L2_errors[i] << "," << L2_int_errors[i] << "," << DG_errors[i] << "\n";
     }
     file.close();
   }
