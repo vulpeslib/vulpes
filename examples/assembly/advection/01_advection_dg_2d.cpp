@@ -93,46 +93,38 @@
 // | SEMIDISCRETE SYSTEM
 // +---------------------------------------------------------------------------+
 //
-// Standard form: Write weak form as   M du/dt + K u = 0
-// where K is the spatial "stiffness" matrix from advection operator:
+// Standard form used by both integrators in this example:
+//   M du/dt = A*u - F(t)
+// with F(t)=0 for pure advection.
 //
-//   Rearrange to: M du/dt = -K u, where K encodes -c·grad(u) via negation of
-//   weak form.
-//
-// FORMULATION (Corrected):
-// Weak form of du/dt = -c·grad(u) via integration by parts:
+// For u_t + c.grad(u) = 0, the discrete operator A is assembled from:
 //   int(du/dt)v = int u(c·grad(v))dx - int_faces(c·n)u_upwind·v ds
 //
-// Matrix form with M = L2 mass matrix and L = discrete advection operator:
-//   M du/dt = 0 - L*u  (RK4IMEX convention: M du/dt = F - L*u)
-//
-// where L encodes c·grad(u) via NEGATION of the direct weak form:
-//   L*u = -int u(c·grad(v))dx + int_faces(c·n)u_upwind·v ds
-//
-// Assembly of L:
-//   - Cell integral: NEGATIVE -int u(c·grad(v))dx  (from -cells component)
-//   - Face integrals: POSITIVE +int(c·n)u_upwind·v (from +faces component)
+// Therefore A*u corresponds directly to:
+//   +int u(c·grad(v))dx - int_faces(c·n)u_upwind·v ds
+// (no additional external minus is applied to A in the time integrators).
 //
 // +---------------------------------------------------------------------------+
 // | TIME INTEGRATION
 // +---------------------------------------------------------------------------+
 //
-// The RK4IMEX integrator solves: M du/dt = F - L*u (with F = 0 for pure
-// advection). For du/dt = -c·grad(u), operator L must encode c·grad(u) via
-// NEGATION of the direct weak form:
-//   - Cell integrals: NEGATIVE -int u(c·grad(v))dx
-//   - Face integrals: POSITIVE +int(c·n)u_upwind·v ds
-// Then: du/dt = (0 - L*u) / M = -c·grad(u) / M (checkmark)
+// Time integrators in this file both consume the same linear operator A as:
+//   rhs = A*u - F(t), then solve M*k = rhs.
+// So sign consistency must be enforced in assembly of A itself.
 //
 // ============================================================================
 
 #include <chrono>
+#include <complex>
 #include <cstdlib>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <optional>
 #include <type_traits>
+
+#include <Eigen/Eigenvalues>
 
 #include "examples/assembly/advection/advection_physics.hpp"
 #include "examples/assembly/advection/rk4_integrator.hpp"
@@ -222,6 +214,142 @@ auto getPeriodicMeshes2D(
 // Utilities
 // ============================================================================
 
+void printRk4StabilityDiagnostic(
+    const la::SparseMatrix& M,
+    const la::SparseMatrix& A,
+    real_t dt) {
+  const auto [n_loc, n_glob] = M.getMatrixSizes();
+  (void)n_loc;
+
+  // Keep this as a lightweight debug aid for tiny systems only.
+  if (n_glob > 128) {
+    return;
+  }
+
+  const Eigen::MatrixXd M_dense = M.toEigenDense();
+  const Eigen::MatrixXd A_dense = A.toEigenDense();
+
+  Eigen::FullPivLU<Eigen::MatrixXd> lu_M(M_dense);
+  if (!lu_M.isInvertible()) {
+    std::cout << "[DEBUG-RK4] Skipping spectral check: mass matrix not invertible"
+              << std::endl;
+    return;
+  }
+
+  const Eigen::MatrixXd MinvA = lu_M.solve(A_dense);
+  Eigen::ComplexEigenSolver<Eigen::MatrixXd> eig_solver(MinvA);
+  if (eig_solver.info() != Eigen::Success) {
+    std::cout << "[DEBUG-RK4] Skipping spectral check: eigenvalue computation failed"
+              << std::endl;
+    return;
+  }
+
+  const auto eigvals = eig_solver.eigenvalues();
+  const Eigen::MatrixXd sym_A = 0.5 * (A_dense + A_dense.transpose());
+  Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> sym_eig(sym_A);
+  const bool sym_ok = (sym_eig.info() == Eigen::Success);
+  const double max_sym_eig = sym_ok
+      ? sym_eig.eigenvalues().maxCoeff()
+      : std::numeric_limits<double>::quiet_NaN();
+
+  auto rk4_max_amp = [&](double dt_eval) {
+    double max_amp_local = 0.0;
+    for (Eigen::Index i = 0; i < eigvals.size(); ++i) {
+      const std::complex<double> z = dt_eval * eigvals(i);
+      const std::complex<double> R =
+          1.0 + z + 0.5 * z * z + (1.0 / 6.0) * z * z * z +
+          (1.0 / 24.0) * z * z * z * z;
+      max_amp_local = std::max(max_amp_local, std::abs(R));
+    }
+    return max_amp_local;
+  };
+
+  double max_real = -std::numeric_limits<double>::infinity();
+  double min_real = std::numeric_limits<double>::infinity();
+  double max_abs_imag = 0.0;
+  std::size_t n_pos_real = 0;
+  double max_pos_real = 0.0;
+  const double max_amp = rk4_max_amp(dt);
+
+  for (Eigen::Index i = 0; i < eigvals.size(); ++i) {
+    const std::complex<double> lambda = eigvals(i);
+    max_real = std::max(max_real, lambda.real());
+    min_real = std::min(min_real, lambda.real());
+    max_abs_imag = std::max(max_abs_imag, std::abs(lambda.imag()));
+    if (lambda.real() > 1e-12) {
+      ++n_pos_real;
+      max_pos_real = std::max(max_pos_real, lambda.real());
+    }
+  }
+
+  const auto old_prec = std::cout.precision();
+  std::cout << std::setprecision(16);
+
+  std::cout << "\n[DEBUG-RK4] Spectral check of M^{-1}A (n=" << n_glob << ")"
+            << std::endl;
+  
+  // Sanity check: verify one eigenvalue by direct matrix-vector multiply
+  if (eigvals.size() > 0 && eig_solver.eigenvectors().cols() > 0) {
+    const std::complex<double> lambda0 = eigvals(0);
+    const Eigen::VectorXcd v0 = eig_solver.eigenvectors().col(0);
+    const Eigen::VectorXcd MinvA_v0 = MinvA * v0;
+    const Eigen::VectorXcd lambda_v0 = lambda0 * v0;
+    const double residual = (MinvA_v0 - lambda_v0).norm();
+    std::cout << "[DEBUG-RK4] Eigenpair verification: ||M^{-1}A*v - lambda*v|| = "
+              << residual << std::endl;
+  }
+  
+  std::cout << "[DEBUG-RK4] Re(lambda) range: [" << min_real << ", "
+            << max_real << "]" << std::endl;
+  std::cout << "[DEBUG-RK4] max |Im(lambda)|: " << max_abs_imag << std::endl;
+  std::cout << "[DEBUG-RK4] #eigs with Re(lambda)>0: " << n_pos_real
+            << std::endl;
+  if (n_pos_real > 0) {
+    std::cout << "[DEBUG-RK4] max positive Re(lambda): " << max_pos_real
+              << std::endl;
+  }
+  std::cout << "[DEBUG-RK4] max |R(dt*lambda)|: " << max_amp << std::endl;
+  std::cout << "[DEBUG-RK4] RK4 linear stability condition suggests max |R|<=1"
+            << std::endl;
+
+  if (sym_ok) {
+    std::cout << "[DEBUG-RK4] lambda_max((A+A^T)/2): " << max_sym_eig
+              << std::endl;
+    const double A_norm = A_dense.norm();
+    const double asym_norm = (A_dense - A_dense.transpose()).norm();
+    std::cout << "[DEBUG-RK4] ||A - A^T|| / ||A||: " << asym_norm / A_norm
+              << " (asymmetry ratio)" << std::endl;
+  } else {
+    std::cout << "[DEBUG-RK4] Symmetric-part eigen solve failed" << std::endl;
+  }
+
+  // If Re(lambda)>0, the semidiscrete linear system has true growth modes.
+  // In that case, dt scaling cannot restore asymptotic contractivity.
+  if (n_pos_real > 0) {
+    std::cout << "[DEBUG-RK4] WARNING: Re(lambda)>0 detected; linear growth exists"
+              << " even as dt->0. CFL reduction alone is not a full fix."
+              << std::endl;
+  } else if (max_amp > 1.0 + 1e-12) {
+    double lo = 0.0;
+    double hi = 1.0;
+    for (int it = 0; it < 60; ++it) {
+      const double mid = 0.5 * (lo + hi);
+      if (rk4_max_amp(mid * dt) <= 1.0) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    const double stable_scale = lo;
+    const double suggested_dt = 0.95 * stable_scale * dt;
+    std::cout << "[DEBUG-RK4] Suggested dt scale <= " << stable_scale
+              << " (safety: use ~95% of this)" << std::endl;
+    std::cout << "[DEBUG-RK4] Suggested dt ~ " << suggested_dt << std::endl;
+  }
+
+  std::cout << std::setprecision(old_prec);
+}
+
 void printMeshKindOptions() {
   std::cout << "Available mesh kinds:\n"
             << "  voronoi_periodic  : Voronoi meshes from test/data/mesh/ "
@@ -290,17 +418,25 @@ auto solveAdvection(
   la::Vector u_current = dg_assembly.projectExpression(u_init);
   la::Vector u_exact = dg_assembly.projectExpression(u_exact_expr);
 
-  // Compute mesh characteristic size and time step for CFL-based integration
-  const real_t h = dg_assembly.computeMeshDiameter();
+  // Compute mesh characteristic sizes and CFL-based time step.
+  // For explicit DG advection on irregular meshes, stability is controlled by
+  // the smallest cell scale, not the largest one.
+  const real_t h_max = dg_assembly.computeMeshDiameter();
+  const real_t h_min = dg_assembly.computeMinMeshDiameter();
   const auto timestep_info =
       advection_example::RK4Integrator::calculateTimestepByCFL(
-          time_config.CFL, h, vel_magnitude, time_config.final_time);
+          time_config.CFL, h_min, vel_magnitude, time_config.final_time,
+        dg_config.polynomial_order);
 
   std::cout << "\n=== Time Integration ===" << std::endl;
-  std::cout << "Mesh diameter: " << h << std::endl;
+  std::cout << "Mesh diameter (max): " << h_max << std::endl;
+  std::cout << "Mesh diameter (min): " << h_min << std::endl;
   std::cout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
+
+  // Tiny-system diagnostic to detect linear instability due to dt choice.
+  printRk4StabilityDiagnostic(M, A, timestep_info.dt);
 
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
@@ -409,7 +545,7 @@ auto solveAdvection(
   std::cout << "DG Error: " << errors.errDG << std::endl;
 
   // Return error metrics along with mesh diameter
-  return std::make_tuple(errors, h);
+  return std::make_tuple(errors, h_max);
 }
 
 // ============================================================================
@@ -435,11 +571,12 @@ void compareIntegrators(
   la::Vector u_current = dg_assembly.projectExpression(physics.initialCondition());
   
   // Compute time step
-  const real_t h = dg_assembly.computeMeshDiameter();
+  const real_t h = dg_assembly.computeMinMeshDiameter();
   const real_t vel_magnitude = physics.velocityMagnitude();
   const auto timestep_info =
       advection_example::RK4Integrator::calculateTimestepByCFL(
-          time_config.CFL, h, vel_magnitude, time_config.final_time);
+        time_config.CFL, h, vel_magnitude, time_config.final_time,
+        dg_config.polynomial_order);
 
   // Force callback
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
@@ -488,11 +625,13 @@ int main(int argc, char* argv[]) {
     // Use command-line arguments
     if (argc < 3) {
       std::cout << "Usage: " << argv[0] << " <config.json>\n"
-                << "   OR: " << argv[0] << " <order> <mesh_kind> [n_levels]\n\n"
+                << "   OR: " << argv[0]
+                << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
                 << "Arguments (command-line mode):\n"
                 << "  order:      polynomial order (e.g., 1, 2, 3)\n"
                 << "  mesh_kind:  'voronoi_periodic'\n"
-                << "  n_levels:   refinement levels (default: 0)\n\n"
+                << "  n_levels:   refinement levels (default: 0)\n"
+                << "  CFL:        CFL number override (default: 0.05)\n\n"
                 << "Arguments (JSON mode):\n"
                 << "  config.json: path to JSON configuration file\n";
       printMeshKindOptions();
@@ -505,7 +644,7 @@ int main(int argc, char* argv[]) {
 
     // Use default values for parameters not in command line
     time_config.final_time = 1.0;
-    time_config.CFL = 0.05;
+    time_config.CFL = (argc > 4) ? std::atof(argv[4]) : 0.05;
     time_config.num_snapshots = 5;
     cx = 1.0;
     cy = 0.0;

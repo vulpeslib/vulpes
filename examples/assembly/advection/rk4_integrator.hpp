@@ -164,12 +164,14 @@ class RK4Integrator {
       real_t CFL,
       real_t mesh_diameter,
       real_t velocity_magnitude,
-      real_t final_time) {
+      real_t final_time,
+      std::size_t polynomial_order = 0) {
+    const real_t dg_cfl_factor = static_cast<real_t>(2 * polynomial_order + 1);
     // Handle degenerate case (zero or near-zero velocity)
     const real_t dt_target =
         (velocity_magnitude > 1e-14) 
-            ? CFL * mesh_diameter / velocity_magnitude 
-            : CFL * mesh_diameter;
+            ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
+            : CFL * mesh_diameter / dg_cfl_factor;
     
     // Compute number of steps needed
     const auto n_steps = static_cast<int32_t>(std::ceil(final_time / dt_target));

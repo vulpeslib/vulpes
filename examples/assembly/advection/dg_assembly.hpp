@@ -61,7 +61,6 @@ class DGAssembly {
 
     fe::TrialFunction u(m_context.fe_space);
     fe::TestFunction v(m_context.fe_space);
-    auto n = fe::normal(m_context.fe_space);
 
     auto wf_mass = u * v;
 
@@ -73,20 +72,50 @@ class DGAssembly {
         },
         0);
 
-    //Sign convention follows the current RK4IMEX-compatible assembly.
+    // RK4 integrator uses: M du/dt = A*u - F(t)
+    // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u = -c.grad(u)
+    // Standard DG weak form gives A such that A*u represents discrete -c.grad operator
     auto wf_advec_cell = - u * fe::inner(velocity, fe::grad(v));
-    // Face terms: include (velocity·n) for variable velocity support
-    // Sign correction applied during assembly based on flow direction
-    auto wf_advec_face_in = fe::inner(velocity, n) * fe::neigh(u) * v;
-    auto wf_advec_face_out = fe::inner(velocity, n) * fe::self(u) * v;
+    // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for first-order hyperbolic problems"
+    // Upwind flux: 0.5 * (|velocity·n| + velocity·n)
+    // Split into diagonal and neighbor coupling terms
+    auto upwind =
+        assemble::dg::createUpwindFlux<dim>(m_velocity_x, m_velocity_y);
+    auto wf_advec_face_diag = upwind * u * v;
+    
+    // TODO(KNOWN ISSUE - Modal Basis Orientation on Polytopic Meshes):
+    // Modal Legendre basis on bbox coordinates has sign inconsistency at interfaces.
+    // Higher-order modes (p>=1) evaluate to opposite signs at shared faces due to
+    // different bbox centers (e.g., mode1 ≈ +1 at right edge, -1 at left edge).
+    // This causes instability for P1+ advection. Workaround: use P0 or nodal basis.
+    auto wf_advec_face_neigh = -(upwind * u * fe::neigh(v));
 
     assemble::WeakFormIntegratorQFree int_qfree_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     assemble::WeakFormIntegratorSimplexify int_smplx_advec(
         m_mesh, m_context.cell_manager, std::tuple(&wf_advec_cell),
-        std::tuple(&wf_advec_face_in, &wf_advec_face_out));
+        std::tuple(&wf_advec_face_diag, &wf_advec_face_neigh));
 
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    const bool debug_upwind_case =
+      (m_mesh.numCells() == 9) &&
+      (std::abs(m_velocity_x - 1.0) < 1e-14) &&
+      (std::abs(m_velocity_y) < 1e-14);
+    const bool debug_termwise_p1 =
+      debug_upwind_case && (m_context.fe_space.getBasis().size() == 3);
+
+    if (debug_upwind_case) {
+      std::cout << "\n[DEBUG-UPWIND] Enabled for 3x3 periodic check"
+          << std::endl;
+      std::cout << "[DEBUG-UPWIND] Expect upwind=max(c.n,0), c=(1,0)"
+          << std::endl;
+      std::cout << "[DEBUG-UPWIND] Local basis size: "
+          << m_context.fe_space.getBasis().size() << std::endl;
+      if (debug_termwise_p1) {
+        std::cout << "[DEBUG-UPWIND] P1 term-by-term matrix dump enabled"
+          << std::endl;
+      }
+    }
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_qfree_mass.integrate(cell_id);
@@ -99,31 +128,133 @@ class DGAssembly {
       int_smplx_advec.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
+      // Cell volume integral
       const auto cell_integral = int_smplx_advec.getIntegral(&wf_advec_cell);
       m_advection.insertValues(cell_integral, ii, ii);
 
+      // Diagonal face contribution: upwind * u * v (accumulated over all faces)
+      const auto face_diag_integral =
+          int_smplx_advec.getIntegral(&wf_advec_face_diag);
+      m_advection.insertValues(face_diag_integral, ii, ii);
+
+      if (debug_upwind_case) {
+        const auto& cell = *m_context.cell_manager.getCells()[cell_id];
+        const auto& bbox = cell.bbox();
+        std::cout << "\n[DEBUG-UPWIND] cell " << cell_id
+                  << " dof=" << ii[0]
+                  << " vol=" << cell_integral(0, 0)
+                  << " diag_faces_sum=" << face_diag_integral(0, 0)
+                  << "\n  bbox: [" << bbox(0,0) << "," << bbox(0,1) << "] x ["
+                  << bbox(1,0) << "," << bbox(1,1) << "]"
+                  << "\n  bbox_dx=" << (bbox(0,1) - bbox(0,0))
+                  << " bbox_dy=" << (bbox(1,1) - bbox(1,0))
+                  << std::endl;
+      }
+
+      if (debug_termwise_p1) {
+        std::cout << "[DEBUG-UPWIND][P1] cell " << cell_id
+                  << " dofs=[" << ii[0] << ", " << ii[1] << ", " << ii[2]
+                  << "]" << std::endl;
+        std::cout << "[DEBUG-UPWIND][P1] cell_term(3x3):\n"
+                  << cell_integral << std::endl;
+        std::cout << "[DEBUG-UPWIND][P1] face_diag_sum_term(3x3):\n"
+                  << face_diag_integral << std::endl;
+        std::cout << "[DEBUG-UPWIND][P1] self_block(cell+diag)(3x3):\n"
+                  << (cell_integral + face_diag_integral) << std::endl;
+      }
+
+      // Assemble neighbor coupling contributions (per face)
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-      const auto& cell = *m_context.cell_manager.getCells()[cell_id];
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
+        
+        // Neighbor coupling: -upwind * u * neigh(v) (per-face integral)
+        // Matrix position: (row=test, col=trial) = (neighbor_dof, current_dof)
+        // = (iin, ii)
+        const auto face_neigh_integral =
+            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni);
+        m_advection.insertValues(face_neigh_integral, iin, ii);
 
-        const auto normal = cell.normals().col(ni);
-        const real_t vel_dot_n =
-            m_velocity_x * normal(0) + m_velocity_y * normal(1);
+        if (debug_upwind_case) {
+          const auto& cell = *m_context.cell_manager.getCells()[cell_id];
+          const auto normal = cell.normals().col(ni);
+          const real_t vel_dot_n =
+              m_velocity_x * normal(0) + m_velocity_y * normal(1);
+          const real_t upwind_coeff =
+              0.5 * (std::abs(vel_dot_n) + vel_dot_n);
+          std::cout << "  face " << ni << " -> neigh_cell " << neigh_cell_id
+                    << " n=(" << normal(0) << "," << normal(1) << ")"
+                    << " c.n=" << vel_dot_n
+                    << " upwind=" << upwind_coeff
+                    << " neigh_term=" << face_neigh_integral(0, 0)
+                    << " insert(row=" << iin[0] << ", col=" << ii[0]
+                    << ")"
+                    << std::endl;
+        }
 
-        if (vel_dot_n < 0.0) {
-          const auto face_integral =
-              int_smplx_advec.getIntegral(&wf_advec_face_in, ni);
-          m_advection.insertValues(face_integral, ii, iin);
-        } else {
-          const auto face_integral =
-              int_smplx_advec.getIntegral(&wf_advec_face_out, ni);
-          m_advection.insertValues(face_integral, ii, ii);
+        if (debug_termwise_p1) {
+          std::cout << "[DEBUG-UPWIND][P1] neigh_block face " << ni
+                    << " map(row iin, col ii)=([" << iin[0] << ", " << iin[1]
+                    << ", " << iin[2] << "], [" << ii[0] << ", " << ii[1]
+                    << ", " << ii[2] << "])\n"
+                    << face_neigh_integral << std::endl;
         }
       }
     }
     m_advection.compress();
+
+    if (debug_upwind_case) {
+      fe::FeExpressionConstant<dim> const_one_expr(1.0);
+      vulpes::la::Vector u_const = projectExpression(const_one_expr);
+      vulpes::la::Vector a_times_one(m_context.dof_handler);
+      m_advection.vmult(u_const, a_times_one);
+      a_times_one.compress();
+
+      std::cout << "\n[DEBUG-UPWIND] A*u_const conservation check" << std::endl;
+      std::cout << "[DEBUG-UPWIND] (u_const is FE projection of 1)" << std::endl;
+      std::cout << "[DEBUG-UPWIND] ||A*u_const||_2   = "
+            << a_times_one.norm(NORM_2)
+                << std::endl;
+      std::cout << "[DEBUG-UPWIND] ||A*u_const||_inf = "
+            << a_times_one.norm(NORM_INFINITY)
+                << std::endl;
+      std::cout << "[DEBUG-UPWIND] sum(A*u_const)    = " << a_times_one.sum()
+                << std::endl;
+
+      std::vector<PetscScalar> local_values;
+      a_times_one.getLocalValues(local_values);
+      const auto own_range = a_times_one.getOwnershipRange();
+      for (PetscInt k = 0; k < static_cast<PetscInt>(local_values.size()); ++k) {
+        std::cout << "[DEBUG-UPWIND] (A*u_const)[" << own_range[0] + k
+                  << "] = " << local_values[k] << std::endl;
+      }
+
+      if (debug_termwise_p1) {
+        std::cout << "\n[DEBUG-UPWIND][P1] Modal energy diagnostics" << std::endl;
+        for (PetscInt mode = 0; mode < 3; ++mode) {
+          vulpes::la::Vector x_mode(m_context.dof_handler);
+          x_mode.zero();
+          for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+            const auto dof_ids = cell_to_dof[cell_id];
+            x_mode.setValue(dof_ids[mode], 1.0);
+          }
+          x_mode.compress();
+
+          vulpes::la::Vector ax_mode(m_context.dof_handler);
+          m_advection.vmult(x_mode, ax_mode);
+          ax_mode.compress();
+
+          const double xAx = vulpes::la::dot(x_mode, ax_mode);
+          const double sum_ax = ax_mode.sum();
+          std::cout << "[DEBUG-UPWIND][P1] mode " << mode
+                    << ": x^T A x = " << xAx
+                    << ", sum(Ax) = " << sum_ax
+                    << ", ||Ax||_2 = " << ax_mode.norm(NORM_2)
+                    << std::endl;
+        }
+      }
+    }
   }
 
   template <typename Expression>
@@ -160,6 +291,14 @@ class DGAssembly {
       h = std::max(h, cell->diameter());
     }
     return h;
+  }
+
+  real_t computeMinMeshDiameter() const {
+    real_t h_min = std::numeric_limits<real_t>::max();
+    for (const auto& cell : m_context.cell_manager.getCells()) {
+      h_min = std::min(h_min, cell->diameter());
+    }
+    return h_min;
   }
 
   // Diagnostics for a single solution snapshot

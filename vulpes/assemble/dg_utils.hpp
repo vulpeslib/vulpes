@@ -26,7 +26,9 @@
 #define VULPES_ASSEMBLE_DG_UTILS_HPP_
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
 #include <iostream>
 #include <limits>
 
@@ -219,6 +221,42 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
         } else {
           return p_this;
         }
+      });
+}
+
+/**
+ * @brief Create an upwind flux coefficient expression for advection problems
+ * @tparam Dim Dimension of the problem
+ * @param vx X-component of velocity
+ * @param vy Y-component of velocity (only for 2D)
+ * @param vz Z-component of velocity (only for 3D)
+ * @return Finite element expression containing the upwind flux coefficient
+ * @note The upwind flux is computed as 0.5 * (|velocity·n| + velocity·n),
+ * which evaluates to velocity·n when velocity·n > 0 (outflow) and 0 when
+ * velocity·n < 0 (inflow). This implements the standard upwind flux for
+ * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
+ */
+template <std::size_t Dim>
+auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [vx, vy, vz](
+          const fe::FeValues<Dim>& fe_values, 
+          const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const auto& normal = cell.normals().col(face_id);
+        
+        // Compute velocity · n
+        double vel_dot_n = vx * normal(0);
+        if constexpr (Dim >= 2) {
+          vel_dot_n += vy * normal(1);
+        }
+        if constexpr (Dim >= 3) {
+          vel_dot_n += vz * normal(2);
+        }
+        
+        // Upwind flux: 0.5 * (|velocity·n| + velocity·n)
+        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
       });
 }
 
