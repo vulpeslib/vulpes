@@ -20,7 +20,7 @@ inline void exportSnapshots(
     const MeshType& mesh,
     const DGAssembly& dg_assembly,
     const vulpes::la::Vector& u_final,
-    const vulpes::la::Vector& u_exact,
+    const vulpes::la::Vector& u_exact_final,
     const std::string& mesh_kind,
     std::size_t mesh_index,
     std::size_t order) {
@@ -42,10 +42,16 @@ inline void exportSnapshots(
             exporter, dof_handler, cell_manager, u_snapshot));
   }
 
-  // Attach error field
+  // Attach exact solution at final time
+  exporter.attachVertexData(
+      "u_exact_final",
+      postproc::projectSolutionSubmesh(
+          exporter, dof_handler, cell_manager, u_exact_final));
+
+  // Attach error field (numerical solution minus exact solution at final time)
   vulpes::la::Vector u_error(dof_handler);
   u_error.copy(u_final);
-  u_error.add(-1.0, u_exact);
+  u_error.add(-1.0, u_exact_final);
   exporter.attachVertexData(
       "error_final",
       postproc::projectSolutionSubmesh(

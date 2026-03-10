@@ -528,17 +528,21 @@ auto solveAdvection(
   
   dg_assembly.printDiagnostics(diagnostics);
 
+  // Step 2 feature: compute error metrics at the final time.
+  // The exact solution is advected by the velocity field, so we need to evaluate it at final_time_reached.
+  const auto u_exact_final_expr = physics.exactSolutionAtTime(final_time_reached);
+  la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
+
   // Export snapshots and mesh using utility functions.
   std::cout << "Exporting " << snapshots.size()
             << " snapshots to single VTU file..." << std::endl;
   advection_example::exportSnapshots(
-      snapshots, mesh, dg_assembly, u_current, u_exact, 
+      snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.polynomial_order);
   advection_example::exportMesh(mesh, dg_config.mesh_kind, dg_config.mesh_index);
-
-  // Step 2 feature: compute error metrics.
+  
   const auto errors = 
-      dg_assembly.computeErrors(u_current, u_exact, u_exact_expr);
+      dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
 
   std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
   std::cout << "L2 Error (integration-based): " << errors.errL2_integral << std::endl;

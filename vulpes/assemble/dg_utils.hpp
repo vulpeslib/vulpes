@@ -261,6 +261,44 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
 }
 
 /**
+ * @brief Create a "downwind" flux coefficient expression for advection problems
+ * @tparam Dim Dimension of the problem
+ * @param vx X-component of velocity
+ * @param vy Y-component of velocity (only for 2D)
+ * @param vz Z-component of velocity (only for 3D)
+ * @return Finite element expression containing the downwind flux coefficient
+ * @note The downwind flux is computed as 0.5 * (|velocity·n| - velocity·n),
+ * which evaluates to velocity·n when velocity·n < 0 (inflow) and 0 when
+ * velocity·n > 0 (outflow). This implements a variation of 
+ * the standard downwind flux for
+ * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
+ */
+template <std::size_t Dim>
+auto createDownwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [vx, vy, vz](
+          const fe::FeValues<Dim>& fe_values, 
+          const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const auto& normal = cell.normals().col(face_id);
+        
+        // Compute velocity · n
+        double vel_dot_n = vx * normal(0);
+        if constexpr (Dim >= 2) {
+          vel_dot_n += vy * normal(1);
+        }
+        if constexpr (Dim >= 3) {
+          vel_dot_n += vz * normal(2);
+        }
+        
+        // Downwind flux: 0.5 * (|velocity·n| - velocity·n)
+        return 0.5 * (std::abs(vel_dot_n) - vel_dot_n);
+      });
+}
+
+
+/**
  * @brief Compute the error between a discrete solution and an exact one
  * @tparam MeshType Type of the mesh
  * @param dof_handler The dof handler associated to the discrete solution
