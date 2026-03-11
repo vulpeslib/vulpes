@@ -117,22 +117,7 @@ ProbInfo solveAndComputeError(
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
-  // fe::FeExpressionFunctionWrapper<dim> force_expr(
-  //     [&time](const auto& pt) {
-  //       auto u =  std::sin(2 * M_PI * pt[0]) *
-  //                 std::sin(2 * M_PI * pt[1]) *
-  //                 std::sin(2 * M_PI * pt[2]) *
-  //                 std::exp(-time);
-  //       return -u + 12.0 * M_PI * M_PI * u;
-  //     },
-  //     order + 2);
-  // fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
-  //     [&time](const auto& pt) {
-  //       return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]) *
-  //              std::sin(2 * M_PI * pt[2]) * std::exp(-time);
-  //     },
-  //     order);
-    fe::FeExpressionFunctionWrapper<dim> force_expr(
+  fe::FeExpressionFunctionWrapper<dim> force_expr(
       [&time](const auto& pt) {
         constexpr auto pi = M_PI;
         const auto x = pt[0];
