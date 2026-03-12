@@ -71,19 +71,18 @@ class DGAssembly {
     //         u neigh(v)
     // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
     // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
-    auto upwind =
-        assemble::dg::createUpwindFlux<dim>(m_physics.velocityX(), m_physics.velocityY());
-    
+    auto upwind = assemble::dg::createUpwindFlux<dim>(
+        m_physics.velocityX(), m_physics.velocityY());
+
     // RK4 integrator uses: M du/dt = A*u + F(t)
     // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u =
     // -c.grad(u) Standard DG weak form gives raw terms for c.grad(u); negate
     // all terms to build A as the discrete -c.grad operator used on the RK4
     // rhs.
     auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
-    auto wf_advec_face_diag = - upwind * u * v;
-    auto wf_advec_face_neigh =  upwind * u * fe::neigh(v);
+    auto wf_advec_face_diag = -upwind * u * v;
+    auto wf_advec_face_neigh = upwind * u * fe::neigh(v);
 
-  
     assemble::WeakFormIntegratorQFree int_qfree_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     assemble::WeakFormIntegratorSimplexify int_smplx_advec(
@@ -286,7 +285,6 @@ class DGAssembly {
   const AdvectionPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
-  
 };
 
 }  // namespace advection_example

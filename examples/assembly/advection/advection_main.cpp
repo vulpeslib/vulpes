@@ -288,7 +288,6 @@ auto solveAdvection(
       A,                       // linear operator
       force_func);
 
-  std::vector<std::pair<real_t, la::Vector>> imex_snapshots;
   real_t final_time_reached = 0.0;
 
   rk4_integrator.enableSnapshots(time_config.num_snapshots);
