@@ -10,11 +10,11 @@
   "Space-time discretization": {
     "order": 1,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
-    "T_final": 0.01,
+    "T_final": 0.1,
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.01,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 5,
+    "num_snapshots": 10,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics"
   },
   "Problem parameters": {
