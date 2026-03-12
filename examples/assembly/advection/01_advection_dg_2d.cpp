@@ -115,6 +115,7 @@
 // ============================================================================
 
 #include <chrono>
+#include <cmath>
 #include <complex>
 #include <cstdlib>
 #include <filesystem>
@@ -213,6 +214,38 @@ auto getPeriodicMeshes2D(
 // ============================================================================
 // Utilities
 // ============================================================================
+
+// Multiplies euler_matrix (Eigen::MatrixXd) by dof_values (la::Vector), prints and returns as la::Vector
+template <typename DofHandlerType>
+la::Vector multiplyEulerMatrixWithDofValues(
+  const Eigen::MatrixXd& euler_matrix,
+  const DofHandlerType& dof_handler,
+  const la::Vector& dof_values) {
+  // Convert la::Vector to Eigen::VectorXd
+  Eigen::Map<const Eigen::VectorXd> dof_eigen = dof_values.toEigenMap();
+  Eigen::VectorXd result_eigen = euler_matrix * dof_eigen;
+
+  // Print result side-by-side with original DOF values
+  std::cout << "\n=== Result of Euler Matrix * DOF Values (side-by-side) ===" << std::endl;
+  Eigen::Map<const Eigen::VectorXd> dof_eigen_orig = dof_values.toEigenMap();
+  std::cout << std::setw(8) << "Index" << std::setw(24) << "DOF Value" << std::setw(24) << "Result Value" << std::endl;
+  for (Eigen::Index i = 0; i < result_eigen.size(); ++i) {
+    std::cout << std::setw(8) << i
+              << std::setw(24) << std::scientific << std::setprecision(6) << dof_eigen_orig(i)
+              << std::setw(24) << std::scientific << std::setprecision(6) << result_eigen(i)
+              << std::endl;
+  }
+  std::cout << "=== End Result ===\n" << std::endl;
+
+  // Create la::Vector to return
+  la::Vector result_vec(dof_handler);
+  std::vector<double> result_std(result_eigen.data(), result_eigen.data() + result_eigen.size());
+  std::vector<PetscInt> indices(result_eigen.size());
+  for (PetscInt i = 0; i < result_eigen.size(); ++i) indices[i] = i;
+  result_vec.insertValues(result_std.data(), indices.data(), result_eigen.size(), INSERT_VALUES);
+  result_vec.compress();
+  return result_vec;
+}
 
 void printRk4StabilityDiagnostic(
     const la::SparseMatrix& M,
@@ -357,6 +390,248 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
+template <typename DofHandlerType>
+la::Vector printInitialConditionPerCellIfMesh0(
+  const DofHandlerType& dof_handler,
+  const la::Vector& u_init_proj,
+  std::size_t mesh_index) {
+  if (mesh_index != 0 || mpi::rank() != 0) {
+    return la::Vector(dof_handler);
+  }
+
+  const auto& cell_to_dof = dof_handler.getCellToDof();
+  std::cout << "\n=== Initial Condition Coefficients Per Cell (mesh_index = 0) ==="
+            << std::endl;
+  for (index_t cell_id = 0; cell_id < cell_to_dof.size(); ++cell_id) {
+    const auto ii = cell_to_dof[cell_id];
+    std::cout << "[Cell " << cell_id << "] DOFs: ";
+    for (index_t k = 0; k < ii.size(); ++k) {
+      std::cout << ii[k] << (k + 1 < ii.size() ? ", " : "");
+    }
+    std::cout << " | u0 coeffs: ";
+    for (index_t k = 0; k < ii.size(); ++k) {
+      double val = u_init_proj.getValue(ii[k]);
+      std::cout << std::scientific << std::setprecision(6)
+                << val
+                << (k + 1 < ii.size() ? ", " : "");
+    }
+    std::cout << std::endl;
+  }
+  std::cout << "=== End Initial Condition Coefficients Per Cell ===\n" << std::endl;
+  return u_init_proj;
+}
+
+template <typename MeshType, typename DofHandlerType>
+Eigen::MatrixXd printCellBlockConnectionsIfMesh0(
+  const MeshType& mesh,
+    const DofHandlerType& dof_handler,
+    const la::SparseMatrix& M,
+    const la::SparseMatrix& A,
+    std::size_t mesh_index,
+    real_t dt) {
+  if (mesh_index != 0 || mpi::rank() != 0) {
+    return Eigen::MatrixXd();
+  }
+
+  const auto& cell_to_dof = dof_handler.getCellToDof();
+  const std::size_t n_cells = cell_to_dof.size();
+
+  const Eigen::MatrixXd M_dense = M.toEigenDense();
+  const Eigen::MatrixXd A_dense = A.toEigenDense();
+  constexpr double tol = 1e-14;
+  const auto old_flags = std::cout.flags();
+  const auto old_prec = std::cout.precision();
+  std::cout << std::scientific << std::setprecision(6);
+
+  std::cout << "\n=== Cell-Block Matrix Connectivity (mesh_index = 0) ==="
+            << std::endl;
+  std::cout << "Number of cells: " << n_cells << std::endl;
+
+  for (std::size_t ci = 0; ci < n_cells; ++ci) {
+    const auto ii = cell_to_dof[ci];
+    std::cout << "\n[Cell " << ci << "] row DOFs: ";
+    for (index_t di = 0; di < ii.size(); ++di) {
+      std::cout << ii[di] << (di + 1 < ii.size() ? ", " : "");
+    }
+    std::cout << std::endl;
+
+    bool printed_any_block = false;
+    const auto& dual_neighs = mesh.getDualMap()[ci];
+    for (std::size_t cj = 0; cj < n_cells; ++cj) {
+      const auto jj = cell_to_dof[cj];
+
+      bool has_nonzero = false;
+      for (index_t r = 0; r < ii.size() && !has_nonzero; ++r) {
+        for (index_t c = 0; c < jj.size(); ++c) {
+          const double mij = M_dense(ii[r], jj[c]);
+          const double aij = A_dense(ii[r], jj[c]);
+          if (std::abs(mij) > tol || std::abs(aij) > tol) {
+            has_nonzero = true;
+            break;
+          }
+        }
+      }
+
+      if (!has_nonzero) {
+        continue;
+      }
+
+      printed_any_block = true;
+      bool is_geometric_neighbor = false;
+      for (index_t nk = 0; nk < dual_neighs.size(); ++nk) {
+        if (static_cast<std::size_t>(dual_neighs[nk]) == cj) {
+          is_geometric_neighbor = true;
+          break;
+        }
+      }
+
+      std::cout << "  -> Coupling to cell " << cj << " (col DOFs: ";
+      for (index_t dj = 0; dj < jj.size(); ++dj) {
+        std::cout << jj[dj] << (dj + 1 < jj.size() ? ", " : "");
+      }
+      std::cout << ") [A(row=" << ci << ", col=" << cj
+                << "), geometric-neighbor="
+                << (is_geometric_neighbor ? "yes" : "no") << "]"
+                << std::endl;
+
+      std::cout << "     M block:" << std::endl;
+      for (index_t r = 0; r < ii.size(); ++r) {
+        std::cout << "       ";
+        for (index_t c = 0; c < jj.size(); ++c) {
+          std::cout << std::setw(14) << M_dense(ii[r], jj[c]) << " ";
+        }
+        std::cout << std::endl;
+      }
+
+      std::cout << "     A block:" << std::endl;
+      for (index_t r = 0; r < ii.size(); ++r) {
+        std::cout << "       ";
+        for (index_t c = 0; c < jj.size(); ++c) {
+          std::cout << std::setw(14) << A_dense(ii[r], jj[c]) << " ";
+        }
+        std::cout << std::endl;
+      }
+    }
+
+    if (!printed_any_block) {
+      std::cout << "  -> No nonzero M/A couplings for this cell." << std::endl;
+    }
+  }
+
+  // Additional debug: compute MinvA and test a constant coefficient state.
+  std::cout << "\n=== MinvA Conservation Check (mesh_index = 0) ==="
+            << std::endl;
+  Eigen::FullPivLU<Eigen::MatrixXd> lu_M(M_dense);
+  if (!lu_M.isInvertible()) {
+    std::cout << "[DEBUG-MINV-A] Skipping: mass matrix is not invertible"
+              << std::endl;
+    return Eigen::MatrixXd();
+  } else {
+    const Eigen::MatrixXd MinvA = lu_M.solve(A_dense);
+    const Eigen::VectorXd x_ones = Eigen::VectorXd::Ones(A_dense.cols());
+    const Eigen::VectorXd y = MinvA * x_ones;
+    const Eigen::VectorXd rhs = A_dense * x_ones;
+
+    std::cout << "[DEBUG-MINV-A] Computed MinvA of size " << MinvA.rows()
+              << "x" << MinvA.cols() << std::endl;
+    std::cout << "[DEBUG-MINV-A] Testing y = MinvA*x with x=ones" << std::endl;
+
+    const Eigen::Index n_print = std::min<Eigen::Index>(y.size(), 20);
+    std::cout << "[DEBUG-MINV-A] First " << n_print << " entries of y:";
+    for (Eigen::Index i = 0; i < n_print; ++i) {
+      std::cout << (i == 0 ? " " : ", ") << y(i);
+    }
+    std::cout << std::endl;
+
+    const double y_inf = y.cwiseAbs().maxCoeff();
+    const double y_l2 = y.norm();
+    const double sum_y = y.sum();
+    const double sum_rhs = rhs.sum();
+    const double mass_rate_proxy = (M_dense * y).sum();
+
+    std::cout << "[DEBUG-MINV-A] ||y||_inf = " << y_inf << std::endl;
+    std::cout << "[DEBUG-MINV-A] ||y||_2   = " << y_l2 << std::endl;
+    std::cout << "[DEBUG-MINV-A] sum(y)    = " << sum_y << std::endl;
+    std::cout << "[DEBUG-MINV-A] sum(A*1)  = " << sum_rhs << std::endl;
+    std::cout << "[DEBUG-MINV-A] sum(M*y)  = " << mass_rate_proxy
+              << "  (should match sum(A*1))" << std::endl;
+    std::cout << "[DEBUG-MINV-A] If the constant coefficient state is preserved,"
+              << " y should be near zero." << std::endl;
+
+    if (dt > 0.0) {
+      const Eigen::MatrixXd euler_matrix =
+        Eigen::MatrixXd::Identity(MinvA.rows(), MinvA.cols()) + dt * MinvA;
+      const Eigen::VectorXd x1 = euler_matrix * x_ones;
+      const Eigen::VectorXd delta_x = x1 - x_ones;
+
+      std::cout << "[DEBUG-EULER] dt = " << dt << std::endl;
+      std::cout << "[DEBUG-EULER] Built E = I + dt*M^{-1}A" << std::endl;
+      std::cout << "[DEBUG-EULER] ||E*1 - 1||_inf = "
+          << delta_x.cwiseAbs().maxCoeff() << std::endl;
+      std::cout << "[DEBUG-EULER] ||E*1 - 1||_2   = "
+          << delta_x.norm() << std::endl;
+      std::cout << "[DEBUG-EULER] sum(E*1 - 1)    = "
+          << delta_x.sum() << std::endl;
+
+      Eigen::ComplexEigenSolver<Eigen::MatrixXd> euler_eig_solver(euler_matrix);
+      if (euler_eig_solver.info() == Eigen::Success) {
+        const auto euler_eigs = euler_eig_solver.eigenvalues();
+        double rho_euler = 0.0;
+        for (Eigen::Index i = 0; i < euler_eigs.size(); ++i) {
+          rho_euler = std::max(rho_euler, std::abs(euler_eigs(i)));
+        }
+        std::cout << "[DEBUG-EULER] spectral radius rho(E) = " << rho_euler
+                  << std::endl;
+      } else {
+        std::cout << "[DEBUG-EULER] spectral radius skipped: eigenvalue computation failed"
+                  << std::endl;
+      }
+
+      const Eigen::Index block_rows =
+          std::min<Eigen::Index>(euler_matrix.rows(), 9);
+      const Eigen::Index block_cols =
+          std::min<Eigen::Index>(euler_matrix.cols(), 9);
+      std::cout << "[DEBUG-EULER] Top-left block of A (" << block_rows << "x"
+                << block_cols << "):" << std::endl;
+      for (Eigen::Index r = 0; r < block_rows; ++r) {
+        std::cout << "  ";
+        for (Eigen::Index c = 0; c < block_cols; ++c) {
+          std::cout << std::setw(14) << A_dense(r, c) << " ";
+        }
+        std::cout << std::endl;
+      }
+      std::cout << "[DEBUG-EULER] Top-left block of MinvA (" << block_rows << "x"
+                << block_cols << "):" << std::endl;
+      for (Eigen::Index r = 0; r < block_rows; ++r) {
+        std::cout << "  ";
+        for (Eigen::Index c = 0; c < block_cols; ++c) {
+          std::cout << std::setw(14) << MinvA(r, c) << " ";
+        }
+        std::cout << std::endl;
+      }
+      std::cout << "[DEBUG-EULER] Top-left block of E (" << block_rows << "x"
+                << block_cols << "):" << std::endl;
+      for (Eigen::Index r = 0; r < block_rows; ++r) {
+        std::cout << "  ";
+        for (Eigen::Index c = 0; c < block_cols; ++c) {
+          std::cout << std::setw(14) << euler_matrix(r, c) << " ";
+        }
+        std::cout << std::endl;
+      }
+
+      return euler_matrix;
+    }
+  }
+  std::cout << "=== End MinvA Conservation Check ===" << std::endl;
+
+  std::cout.flags(old_flags);
+  std::cout.precision(old_prec);
+  std::cout << "=== End Cell-Block Matrix Connectivity ===\n" << std::endl;
+  return Eigen::MatrixXd();
+}
+
+
+
 // ============================================================================
 // Configuration Structures
 // ============================================================================
@@ -409,14 +684,13 @@ auto solveAdvection(
 
   auto& M = dg_assembly.massMatrix();
   auto& A = dg_assembly.advectionMatrix();
-  //M.print();
-  //A.print();
-
   std::cout << "Assembly complete" << std::endl;
 
   // Initial and exact states are obtained through shared DG projection logic.
   la::Vector u_current = dg_assembly.projectExpression(u_init);
   la::Vector u_exact = dg_assembly.projectExpression(u_exact_expr);
+  //  la::Vector dof_values = printInitialConditionPerCellIfMesh0(
+  //    dof_handler, u_current, dg_config.mesh_index);
 
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
@@ -434,6 +708,15 @@ auto solveAdvection(
   std::cout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
+
+  // Eigen::MatrixXd euler_matrix = printCellBlockConnectionsIfMesh0(
+  //    mesh, dof_handler, M, A, dg_config.mesh_index, timestep_info.dt);
+
+
+    // Multiply Euler matrix by DOF values and print result
+  // la::Vector euler_times_dof = multiplyEulerMatrixWithDofValues(
+   // euler_matrix, dof_handler, dof_values);
+
 
   // Tiny-system diagnostic to detect linear instability due to dt choice.
   printRk4StabilityDiagnostic(M, A, timestep_info.dt);
@@ -502,7 +785,10 @@ auto solveAdvection(
     
     // Time stepping
     while (rk4_integrator->getTime() < time_config.final_time) {
+      u_current.copy(rk4_integrator->getSolution());
+      //u_current.print();
       rk4_integrator->step();
+
     }
     rk4_integrator->finalize();  // Ensure final snapshot captured
     

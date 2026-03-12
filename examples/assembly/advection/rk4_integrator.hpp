@@ -112,7 +112,17 @@ class RK4Integrator {
 
     if (use_euler) {
       // Forward Euler: u_{n+1} = u_n + dt * k1
+      std::cout << "\n=== RK DEBUG ==="  << std::endl;
+      std::cout << "\ndt =" << m_step_size << "   time = " << m_time << std::endl;
+      std::cout << "Current solution" << std::endl;
+      m_solution.print();
+      std::cout << "k1 (du/dt estimate)" << std::endl;
+      m_k1.print();
+      std::cout << "Solution after 1 step" << std::endl;
       m_solution.add(m_step_size, m_k1);
+      m_solution.print();
+      std::cout << "=== End RK DEBUG ===\n" << std::endl;
+
     } else {
       // Classical RK4
       m_stage_state.copy(m_solution);
@@ -195,10 +205,23 @@ class RK4Integrator {
       real_t stage_time,
       vulpes::la::Vector& out_k) {
     m_force_func(stage_time, m_force_eval);
+    // cout << "\n=== Evaluating stage at time " << stage_time << " ===" << std::endl;
+    // cout << "\n  Force " << " ===" << std::endl;
+    // m_force_eval.print();
+    // cout << "\n  A " << " ===" << std::endl;
+    // m_linear_op.print();
+
     m_linear_op.vmult(state, m_rhs);       // rhs = A * u
-    m_rhs.addScaled(-1.0, m_force_eval);   // rhs = A * u - F(t)
+    // cout << "\n  Au " << " ===" << std::endl;
+    // m_rhs.print();
+    m_rhs.addScaled(1.0, m_force_eval);   // rhs = A * u + F(t)
+    // cout << "\n  Au+F(t) " << " ===" << std::endl;
+    // m_rhs.print();
+
     m_solver.solve(m_rhs, out_k);          // M * k = rhs
-  }
+    // cout << "\n  (M^-1)(Au+F(t)) " << " ===" << std::endl;
+    // out_k.print();
+      }
 
   bool shouldCaptureSnapshot() const {
     if (m_step == 1) return true;  // Always capture first step

@@ -81,7 +81,7 @@ class AdvectionPhysics {
       const real_t y = pt[1];
       const real_t cos_factor_x = (1.0 - std::cos(2.0 * pi * x)) / 2.0;
       const real_t cos_factor_y = (1.0 - std::cos(2.0 * pi * y)) / 2.0;
-      return std::pow(cos_factor_x, pulse_power) * std::pow(cos_factor_y, pulse_power);
+      return  std::pow(cos_factor_x, pulse_power) * std::pow(cos_factor_y, pulse_power);
     };
 
     return vulpes::fe::FeExpressionFunctionWrapper<dim>(cosine_pulse, 0);
