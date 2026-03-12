@@ -1,0 +1,486 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+// Description: DG advection solver on periodic polytopic meshes
+//              Solves: u_t + c.grad(u) = 0 with periodic boundary conditions
+//              Uses upwind flux, RK4 time integration
+//
+// ============================================================================
+// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION
+// ============================================================================
+//
+// +---------------------------------------------------------------------------+
+// | STRONG FORM (PDE)
+// +---------------------------------------------------------------------------+
+//
+// Find u(t,x): [0,T] x Omega -> R such that:
+//
+//   du/dt + c . grad(u) = 0     in Omega x (0,T]
+//   u(0,x) = u_0(x)             initial condition
+//   u periodic                   on boundary of Omega (periodic BC)
+//
+// where:
+//   - Omega in R^2 is the computational domain (unit square with periodic wrap)
+//   - c = (c_x, c_y) in R^2 is a constant velocity field (TODO: make this a
+//   variable function)
+//   - T > 0 is the final time
+//
+// +---------------------------------------------------------------------------+
+// | DISCRETE SPACES
+// +---------------------------------------------------------------------------+
+//
+// Partition the domain: Omega = union_K K  where {K} is a
+// triangulation/polytopic mesh
+//
+// Finite element space: V_h = { v in L^2(Omega) : v|_K in P_p(K) for all K }
+//
+// where:
+//   - P_p(K) is the space of polynomials of degree <= p on element K
+//   - p in {0,1,2,...} is the polynomial order (discontinuous across elements)
+//   - Basis: modal orthogonal Legendre polynomials on bounding boxes of
+//   polygons
+//     (For polytopic/polygonal elements, basis functions are defined on
+//     axis-aligned
+//      bounding boxes and restricted to the physical polygon via modal
+//      representation)
+//   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
+//
+// Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
+//
+// +---------------------------------------------------------------------------+
+// | DG WEAK FORMULATION
+// +---------------------------------------------------------------------------+
+//
+// Time-continuous: For each K and for all v_h in P_p(K):
+//
+//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx
+//     - int_dK (c . n) u_h v_h ds = 0
+//
+// Apply integration by parts to advection term:
+//   int_K (c·grad(u)) v dx = -int_K u (c·grad(v)) dx + int_dK (c·n) u v ds
+//
+// Substitute into PDE and rearrange:
+//   int_K (du/dt) v dx - int_K u (c·grad(v)) dx + int_dK (c·n) u v ds = 0
+//
+// DG approach: Replace boundary term with upwind flux:
+// c.grad(u).v = -u c.grad(v) +
+//         (face) (0.5(vel.n) + |vel.n|) u v - (face) (0.5(vel.n) + |vel.n|) u
+//         neigh(v)
+// Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for first-order
+// hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
+
+// +---------------------------------------------------------------------------+
+// | SEMIDISCRETE SYSTEM
+// +---------------------------------------------------------------------------+
+//
+// Standard form used by both integrators in this example:
+//   M du/dt = A*u + F(t)
+// with F(t)=0 for pure advection.
+//
+// For u_t + c.grad(u) = 0, the discrete operator A is assembled from:
+//   int(du/dt)v = int u(c·grad(v))dx
+//   - int_(faces) (0.5(vel.n) + |vel.n|) u v
+//   + int_ (faces) (0.5(vel.n) + |vel.n|) u neigh(v)
+//
+// Therefore A*u corresponds directly to:
+//   +int u(c·grad(v))dx - int_faces(c·n)u_upwind·v ds
+// (no additional external minus is applied to A in the time integrators).
+//
+// +---------------------------------------------------------------------------+
+// | TIME INTEGRATION
+// +---------------------------------------------------------------------------+
+//
+// Time integrators in this file both consume the same linear operator A as:
+//   rhs = A*u + F(t), then solve M*k = rhs.
+//
+// ============================================================================
+
+#include <chrono>
+#include <cmath>
+#include <complex>
+#include <cstdlib>
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <optional>
+#include <type_traits>
+
+#include <Eigen/Eigenvalues>
+
+#include "examples/assembly/advection/advection_dg_assembly.hpp"
+#include "examples/assembly/advection/advection_physics.hpp"
+#include "examples/assembly/advection/advection_utils.hpp"
+#include "examples/assembly/advection/rk4_integrator.hpp"
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/cell.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/la/linear_solver.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/utils/io.hpp"
+
+using namespace vulpes;
+using real_t = double;
+using index_t = int32_t;
+
+// ============================================================================
+// Configuration Structures
+// ============================================================================
+
+// DG discretization configuration
+struct DGConfig {
+  std::size_t pol_order;
+  std::string mesh_kind;
+  std::size_t mesh_index;
+};
+
+// Time integration configuration
+struct TimeConfig {
+  real_t final_time;
+  real_t CFL;
+  std::size_t num_snapshots;
+};
+
+// Problem specification
+struct ProblemConfig {
+  real_t cx, cy;
+  std::size_t pulse_power;
+};
+
+// ============================================================================
+// Mesh loading
+// ============================================================================
+
+auto getPeriodicMeshes2D(
+    index_t n_lvls,
+    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  if (n_lvls > 8) {
+    n_lvls = 8;  // Cap at available meshes
+  }
+
+  if (n_lvls > 0) {
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      meshes.push_back(
+          geometry::mesh2d::read<double, index_t>(
+              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+              "_voronoi.vtu"));
+    }
+  } else {
+    meshes.push_back(
+        geometry::mesh2d::read<double, index_t>(
+            "/workspaces/vulpes/examples/data/"
+            "mesh_periodic_almost_squared.vtu"));
+  }
+  return meshes;
+}
+
+// ============================================================================
+// Main solver
+// ============================================================================
+
+auto solveAdvection(
+    const geometry::Mesh2D<double, index_t>& mesh,
+    const AdvectionPhysics& physics,
+    const DGConfig& dg_config,
+    const TimeConfig& time_config) {
+  std::cout << "\n=== Advection DG Solver ===" << std::endl;
+  std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
+  std::cout << "Mesh kind: " << dg_config.mesh_kind
+            << ", index: " << dg_config.mesh_index << std::endl;
+  std::cout << "T_final: " << time_config.final_time
+            << ", CFL: " << time_config.CFL << std::endl;
+  std::cout << "Velocity: (" << physics.velocityX() << ", "
+            << physics.velocityY() << ")" << std::endl;
+
+  const real_t vel_magnitude = physics.velocityMagnitude();
+
+  // FE expressions 
+  const auto& u_init = physics.initialCondition();
+  const auto& u_exact_expr = physics.exactSolution();
+
+  advection_example::DGAssembly dg_assembly(
+      mesh, physics, dg_config.pol_order);
+
+  auto& dof_handler = dg_assembly.getContext().dof_handler;
+
+  std::cout << "Total DOFs: " << dof_handler.ndofs() << std::endl;
+
+  std::cout << "\nAssembling..." << std::endl;
+  dg_assembly.assembleSystem();
+
+  auto& M = dg_assembly.massMatrix();
+  auto& A = dg_assembly.advectionMatrix();
+  std::cout << "Assembly complete" << std::endl;
+
+  // Initial and exact states are obtained through shared DG projection logic.
+  la::Vector u_current = dg_assembly.projectExpression(u_init);
+  la::Vector u_exact = dg_assembly.projectExpression(u_exact_expr);
+  //  la::Vector dof_values =
+  //  advection_example::printInitialConditionPerCellIfMesh0(
+  //    dof_handler, u_current, dg_config.mesh_index);
+
+  // Compute mesh characteristic sizes and CFL-based time step.
+  // For explicit DG advection on irregular meshes, stability is controlled by
+  // the smallest cell scale, not the largest one.
+  const real_t h_max = dg_assembly.computeMeshDiameter();
+  const real_t h_min = dg_assembly.computeMinMeshDiameter();
+  const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
+      time_config.CFL, h_min, vel_magnitude, time_config.final_time,
+      dg_config.pol_order);
+
+  std::cout << "\n=== Time Integration ===" << std::endl;
+  std::cout << "Mesh diameter (max): " << h_max << std::endl;
+  std::cout << "Mesh diameter (min): " << h_min << std::endl;
+  std::cout << "Time step: " << timestep_info.dt
+            << ", Final time: " << time_config.final_time << std::endl;
+  std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
+
+  // Eigen::MatrixXd euler_matrix =
+  // advection_example::printCellBlockConnectionsIfMesh0(
+  //    mesh, dof_handler, M, A, dg_config.mesh_index, timestep_info.dt);
+
+  // Multiply Euler matrix by DOF values and print result
+  // la::Vector euler_times_dof =
+  // advection_example::multiplyEulerMatrixWithDofValues( euler_matrix,
+  // dof_handler, dof_values);
+
+  // Tiny-system diagnostic to detect linear instability due to dt choice.
+  advection_example::printRk4StabilityDiagnostic(M, A, timestep_info.dt);
+
+  // Force callback is delegated to the physics object.
+  auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
+
+  RK4Integrator rk4_integrator(
+      0.0,                     // initial time
+      time_config.final_time,  // final time
+      timestep_info.dt,        // step size
+      u_current,               // initial condition
+      M,                       // mass matrix
+      A,                       // linear operator
+      force_func);
+
+  std::vector<std::pair<real_t, la::Vector>> imex_snapshots;
+  real_t final_time_reached = 0.0;
+
+  rk4_integrator.enableSnapshots(time_config.num_snapshots);
+
+  // Time stepping
+  while (rk4_integrator.getTime() < time_config.final_time) {
+    u_current.copy(rk4_integrator.getSolution());
+    // u_current.print();
+    rk4_integrator.step();
+  }
+  rk4_integrator.finalize();  // Ensure final snapshot captured
+
+  u_current.copy(rk4_integrator.getSolution());
+  final_time_reached = rk4_integrator.getTime();
+
+  const auto& snapshots = rk4_integrator.getSnapshots();
+
+  std::cout << "Time integration complete (final time: " << final_time_reached
+            << ")\n"
+            << std::endl;
+
+  std::vector<advection_example::DGAssembly::Diagnostic> diagnostics;
+  diagnostics.reserve(snapshots.size());
+
+  for (std::size_t i = 0; i < snapshots.size(); ++i) {
+    const auto& [t, u_snap] = snapshots[i];
+    const auto* initial_diag = (i == 0) ? nullptr : &diagnostics[0];
+    diagnostics.push_back(
+        dg_assembly.computeDiagnostics(u_snap, t, initial_diag));
+  }
+
+  dg_assembly.printDiagnostics(diagnostics);
+
+  // The exact solution is advected by the velocity field, so we need to
+  // evaluate it at final_time_reached.
+  const auto u_exact_final_expr =
+      physics.exactSolutionAtTime(final_time_reached);
+  la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
+
+  // Export snapshots and mesh using utility functions.
+  std::cout << "Exporting " << snapshots.size()
+            << " snapshots to single VTU file..." << std::endl;
+  advection_example::exportSnapshots(
+      snapshots, mesh, dg_assembly, u_current, u_exact_final,
+      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order);
+  advection_example::exportMesh(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index);
+
+  const auto errors =
+      dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
+
+  std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+  std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+            << std::endl;
+  std::cout << "DG Error: " << errors.errDG << std::endl;
+
+  // Return error metrics along with mesh diameter
+  return std::make_tuple(errors, h_max);
+}
+
+void printMeshKindOptions() {
+  std::cout << "Available mesh kinds:\n"
+            << "  voronoi_periodic  : Voronoi meshes from test/data/mesh/ "
+               "(periodic)\n"
+            << std::endl;
+}
+
+// ============================================================================
+// Main
+// ============================================================================
+
+int main(int argc, char* argv[]) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  // Try to parse JSON settings first
+  json settings = advection_example::parseCmdOptions(argc, argv);
+  bool use_json = !settings.empty();
+
+  // Number os mesh levels to be tested
+  index_t n_lvls;
+
+  // Create configuration objects with defaults
+  DGConfig dg_config;
+  TimeConfig time_config;
+  ProblemConfig problem_config;
+
+  if (use_json) {
+    // Read from JSON
+    n_lvls = settings["Mesh information"]["convergence_levels"];
+
+    dg_config.pol_order = settings["Space-time discretization"]["order"];
+    dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
+
+    time_config.final_time = settings["Space-time discretization"]["T_final"];
+    time_config.CFL = settings["Space-time discretization"]["CFL"];
+    time_config.num_snapshots =
+        settings["Space-time discretization"].value("num_snapshots", 5);
+
+    problem_config.cx = settings["Problem parameters"]["velocity_x"];
+    problem_config.cy = settings["Problem parameters"]["velocity_y"];
+    problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+
+    std::cout << "\n========== Using JSON Configuration =========="
+              << std::endl;
+  } else {
+    // Use command-line arguments
+    if (argc < 3) {
+      std::cout << "Usage: " << argv[0] << " <config.json>\n"
+                << "   OR: " << argv[0]
+                << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
+                << "Arguments (command-line mode):\n"
+                << "  order:      polynomial order (e.g., 1, 2, 3)\n"
+                << "  mesh_kind:  'voronoi_periodic'\n"
+                << "  n_levels:   refinement levels (default: 0)\n"
+                << "  CFL:        CFL number override (default: 0.05)\n\n"
+                << "Arguments (JSON mode):\n"
+                << "  config.json: path to JSON configuration file\n";
+      printMeshKindOptions();
+      return -1;
+    }
+
+    dg_config.pol_order = std::atoi(argv[1]);
+    dg_config.mesh_kind = std::string(argv[2]);
+    n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
+
+    // Use default values for parameters not in command line
+    time_config.final_time = 1.0;
+    time_config.CFL = (argc > 4) ? std::atof(argv[4]) : 0.05;
+    time_config.num_snapshots = 5;
+    problem_config.cx = 1.0;
+    problem_config.cy = 0.0;
+    problem_config.pulse_power = 4;
+
+    std::cout << "\n========== Using Command-Line Arguments =========="
+              << std::endl;
+  }
+
+  std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
+            << "===========" << std::endl;
+  std::cout << "Order: " << dg_config.pol_order
+            << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << std::endl;
+
+  // Load meshes
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+  if (dg_config.mesh_kind == "voronoi_periodic") {
+    meshes = getPeriodicMeshes2D(n_lvls);
+  } else {
+    std::cout << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
+    std::cout
+        << "Currently only 'voronoi_periodic' meshes support periodic BCs.\n";
+    printMeshKindOptions();
+    return -1;
+  }
+
+  std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
+
+  // Create physics objects
+  AdvectionPhysics physics(problem_config.cx, problem_config.cy, problem_config.pulse_power);
+
+  std::vector<double> L2_errors(meshes.size());
+  std::vector<double> L2_errors_integral(meshes.size());
+  std::vector<double> DG_errors(meshes.size());
+  std::vector<double> h_vec(meshes.size());
+
+  for (std::size_t i = 0; i < meshes.size(); i++) {
+    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
+              << std::endl;
+    dg_config.mesh_index = i;  // Update mesh index for output naming
+    const auto [errors, h] =
+        solveAdvection(meshes[i], physics, dg_config, time_config);
+    L2_errors[i] = errors.errL2;
+    L2_errors_integral[i] = errors.errL2_integral;
+    DG_errors[i] = errors.errDG;
+    h_vec[i] = h;
+  }
+
+  if (meshes.size() > 1) {
+    // Convergence analysis
+    std::cout << "\n========== Convergence Analysis ==========" << std::endl;
+    std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
+              << std::setw(15) << "L2 Error Int" << std::setw(15) << "DG Error"
+              << std::endl;
+    std::cout << std::string(72, '-') << std::endl;
+
+    for (std::size_t i = 0; i < meshes.size(); i++) {
+      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
+                << h_vec[i] << std::setw(15) << L2_errors[i] << std::setw(15)
+                << L2_errors_integral[i] << std::setw(15) << DG_errors[i]
+                << std::endl;
+    }
+  }
+
+  return 0;
+}

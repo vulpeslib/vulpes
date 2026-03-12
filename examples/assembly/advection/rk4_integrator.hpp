@@ -9,13 +9,13 @@
 // to other physics directories. Simply:
 //   1. Copy this file to your project directory
 //   2. Update the header guards and namespace as needed
-//   3. Use with any semidiscrete system of the form M du/dt = A*u - F(t)
+//   3. Use with any semidiscrete system of the form M du/dt = A*u + F(t)
 //
 // ============================================================================
 //
 // Solves the general semidiscrete system:
 //
-//   M du/dt = A*u - F(t)
+//   M du/dt = A*u + F(t)
 //
 // where:
 //   - M is a mass matrix (typically L2 mass for DG/FEM)
@@ -58,7 +58,6 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 
-namespace advection_example {
 
 class RK4Integrator {
  public:
@@ -105,7 +104,8 @@ class RK4Integrator {
     m_target_snapshot_count = num_snapshots;
   }
 
-  bool use_euler = false;  // Set to false to use classical RK4
+  bool use_euler = false;  // Set to false to use classical RK4 //
+  // for debugging, set to true to use forward Euler (1 stage)
 
   void step() {
     evaluateStage(m_solution, m_time, m_k1);
@@ -191,7 +191,8 @@ class RK4Integrator {
             : CFL * mesh_diameter / dg_cfl_factor;
     
     // Compute number of steps needed
-    const auto n_steps = static_cast<int32_t>(std::ceil(final_time / dt_target));
+    auto n_steps = static_cast<int32_t>(std::ceil(final_time / dt_target));
+    n_steps += n_steps % 2; // Make it even
     
     // Recalculate to ensure n_steps * dt = final_time exactly
     const real_t dt = final_time / n_steps;
@@ -267,9 +268,5 @@ class RK4Integrator {
   std::vector<Snapshot> m_snapshots;
 };
 
-// Backward compatibility alias for existing advection code
-using AdvectionRK4 = RK4Integrator;
-
-}  // namespace advection_example
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_RK4_INTEGRATOR_HPP_

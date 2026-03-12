@@ -1,5 +1,5 @@
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_DG_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_DG_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
 
 #include <algorithm>
 #include <cmath>
@@ -8,12 +8,12 @@
 #include <tuple>
 #include <type_traits>
 
-#include "vulpes/assemble/integrator_qfree.hpp"
-#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "examples/assembly/advection/advection_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
-#include "examples/assembly/advection/advection_physics.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
@@ -50,8 +50,7 @@ class DGAssembly {
       std::size_t polynomial_order)
       : m_mesh(mesh),
         m_context(mesh, polynomial_order),
-        m_velocity_x(physics.velocityX()),
-        m_velocity_y(physics.velocityY()),
+        m_physics(physics),
         m_mass(m_context.dof_handler),
         m_advection(m_context.dof_handler) {}
 
@@ -64,41 +63,27 @@ class DGAssembly {
 
     auto wf_mass = u * v;
 
-    fe::FeExpressionFunctionWrapper<dim, dim> velocity(
-        [this](const auto& /*pt*/) {
-          Eigen::Vector<real_t, dim> vel;
-          vel << m_velocity_x, m_velocity_y;
-          return vel;
-        },
-        0);
+    auto velocity = m_physics.velocityExpression();
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
-    //         (face) (0.5(vel.n) + |vel.n|) u v - (face) (0.5(vel.n) + |vel.n|) u neigh(v)
-    // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for first-order hyperbolic problems"
-    // Upwind flux: 0.5 * (|vel.n| + vel.n)
+    //         (face) (0.5(vel.n) + |vel.n|) u v - (face) (0.5(vel.n) + |vel.n|)
+    //         u neigh(v)
+    // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
+    // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
     auto upwind =
-        assemble::dg::createUpwindFlux<dim>(m_velocity_x, m_velocity_y);
-    //auto downwind =
-    //    assemble::dg::createDownwindFlux<dim>(m_velocity_x, m_velocity_y);
+        assemble::dg::createUpwindFlux<dim>(m_physics.velocityX(), m_physics.velocityY());
+    
+    // RK4 integrator uses: M du/dt = A*u + F(t)
+    // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u =
+    // -c.grad(u) Standard DG weak form gives raw terms for c.grad(u); negate
+    // all terms to build A as the discrete -c.grad operator used on the RK4
+    // rhs.
+    auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
+    auto wf_advec_face_diag = - upwind * u * v;
+    auto wf_advec_face_neigh =  upwind * u * fe::neigh(v);
 
-    // Raw DG weak forms from integration by parts.
-    auto wf_advec_cell_raw = -u * fe::inner(velocity, fe::grad(v));
-    auto wf_advec_face_diag_raw = upwind * u * v;
-    auto wf_advec_face_neigh_raw = -(upwind * u * fe::neigh(v));
-    //auto wf_advec_face_diag_raw = downwind * u * v;
-    //auto wf_advec_face_neigh_raw = -(downwind * u * fe::neigh(v));
-
-    // RK4 integrator uses: M du/dt = A*u - F(t)
-    // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u = -c.grad(u)
-    // Standard DG weak form gives raw terms for c.grad(u); negate all terms
-    // to build A as the discrete -c.grad operator used on the RK4 rhs.
-    fe::FeExpressionConstant<dim> minus_one(-1.0);
-    auto wf_advec_cell = minus_one * wf_advec_cell_raw;
-    auto wf_advec_face_diag = minus_one * wf_advec_face_diag_raw;
-    auto wf_advec_face_neigh = minus_one * wf_advec_face_neigh_raw;
-
-
+  
     assemble::WeakFormIntegratorQFree int_qfree_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     assemble::WeakFormIntegratorSimplexify int_smplx_advec(
@@ -127,19 +112,17 @@ class DGAssembly {
           int_smplx_advec.getIntegral(&wf_advec_face_diag);
       m_advection.insertValues(face_diag_integral, ii, ii);
 
-
       // Assemble neighbor coupling contributions (per face)
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        
+
         // Matrix position: (row=test, col=trial) = (neighbor_dof, current_dof)
         // = (iin, ii)
         const auto face_neigh_integral =
             int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni);
         m_advection.insertValues(face_neigh_integral, iin, ii);
-
       }
     }
     m_advection.compress();
@@ -160,8 +143,9 @@ class DGAssembly {
     vulpes::la::Vector rhs(m_context.dof_handler);
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_projection.integrate(cell_id);
-      rhs.insertValues(int_smplx_projection.getIntegral(&wf_projection),
-                       m_context.dof_handler.getCellToDof()[cell_id]);
+      rhs.insertValues(
+          int_smplx_projection.getIntegral(&wf_projection),
+          m_context.dof_handler.getCellToDof()[cell_id]);
     }
     rhs.compress();
 
@@ -218,20 +202,19 @@ class DGAssembly {
     using DofHandlerRef = std::remove_cvref_t<decltype(m_context.dof_handler)>;
     fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> u_expr(
         u, m_context.fe_space, m_context.dof_handler);
-    
+
     // Need non-const cell manager for integration (API limitation)
-    auto& cell_manager_nonconst = 
+    auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
-    diag.mass = 
-        assemble::dg::integrateFeExpression(m_mesh, cell_manager_nonconst, u_expr);
+    diag.mass = assemble::dg::integrateFeExpression(
+        m_mesh, cell_manager_nonconst, u_expr);
 
     if (initial) {
-      diag.mass_ratio = (std::abs(initial->mass) > 1e-14) 
-          ? diag.mass / initial->mass 
-          : 1.0;
+      diag.mass_ratio =
+          (std::abs(initial->mass) > 1e-14) ? diag.mass / initial->mass : 1.0;
       diag.decay_percent = (initial->l2_norm > 1e-14)
-          ? 100.0 * (1.0 - diag.l2_norm / initial->l2_norm)
-          : 0.0;
+                               ? 100.0 * (1.0 - diag.l2_norm / initial->l2_norm)
+                               : 0.0;
     } else {
       diag.mass_ratio = 1.0;
       diag.decay_percent = 0.0;
@@ -248,13 +231,10 @@ class DGAssembly {
     std::cout << std::string(75, '-') << std::endl;
 
     for (const auto& diag : diagnostics) {
-      std::cout << std::scientific << std::setprecision(3) 
-                << std::setw(12) << diag.time 
-                << std::setw(15) << diag.l2_norm 
-                << std::setw(15) << diag.mass
-                << std::setw(15) << diag.mass_ratio 
-                << std::setw(15) << diag.decay_percent
-                << std::endl;
+      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
+                << diag.time << std::setw(15) << diag.l2_norm << std::setw(15)
+                << diag.mass << std::setw(15) << diag.mass_ratio
+                << std::setw(15) << diag.decay_percent << std::endl;
     }
     std::cout << std::endl;
   }
@@ -274,17 +254,17 @@ class DGAssembly {
     namespace assemble = vulpes::assemble;
 
     ErrorMetrics errors;
-    
+
     errors.errL2 = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_mass);
-    
+
     // Need non-const cell manager for integration (API limitation)
-    auto& cell_manager_nonconst = 
+    auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
     errors.errL2_integral = assemble::dg::computeL2Error(
-        m_mesh, cell_manager_nonconst, m_context.dof_handler, 
-        u_computed, u_exact_expr);
-    
+        m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
+        u_exact_expr);
+
     errors.errDG = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_advection);
 
@@ -303,12 +283,12 @@ class DGAssembly {
  private:
   const MeshType& m_mesh;
   DGContext m_context;
-  real_t m_velocity_x;
-  real_t m_velocity_y;
+  const AdvectionPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
+  
 };
 
 }  // namespace advection_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_DG_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
