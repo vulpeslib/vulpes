@@ -210,6 +210,11 @@ class Vector {
   /// @brief Compute the sum of all elements in the vector
   PetscScalar sum() const;
 
+  /// @brief Compute maximum value in the vector
+  PetscScalar max() const;
+  /// @brief Compute minimum value in the vector
+  PetscScalar min() const;
+
   ~Vector();
 
  protected:

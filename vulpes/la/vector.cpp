@@ -241,6 +241,18 @@ PetscScalar Vector::sum() const {
   return sum;
 }
 
+PetscScalar Vector::max() const {
+  PetscScalar max;
+  PetscCallAbortWorld(VecMax(m_petsc_vector, nullptr, &max));
+  return max;
+}
+
+PetscScalar Vector::min() const {
+  PetscScalar min;
+  PetscCallAbortWorld(VecMin(m_petsc_vector, nullptr, &min));
+  return min;
+}
+
 Vector::Vector(const Vector& other) {
   PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
   PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));

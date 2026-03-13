@@ -193,7 +193,7 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
       path + "/mesh/mesh_tet_48.vtu");
   //
-  using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
+  using FeSpace = fe::FeSpaceModalLegendreDQ<Dim,true>;
   index_t order = 1;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
