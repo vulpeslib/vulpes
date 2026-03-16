@@ -98,7 +98,7 @@ double computeL2Error(
     const ExprType& u_exact_expr) {
   constexpr std::size_t Dim = MeshType::self_dim;
   // Create the numerical solution as an FE expression
-  fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
+  fe::FeExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
       u_h, cell_manager.getFeSpace(), dof_handler);
 
   // Form the difference expression: (u_h - u_exact)

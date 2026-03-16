@@ -38,14 +38,14 @@ namespace fe {
  * polynomials on the bounding box). The total degree is limited to the given
  * order in the sum of the exponents.
  */
-template <std::size_t Dim, typename DofPolicy, bool Testing>
+template <std::size_t Dim, typename DofPolicy>
 class FeSpaceModalQ : public FeSpaceBase<
                           Dim,
                           internal::real_t,
                           DofPolicy,
-                          FeSpaceModalQ<Dim, DofPolicy, Testing>> {
+                          FeSpaceModalQ<Dim, DofPolicy>> {
  public:
-  inline static constexpr bool needBasisScaling() { return (Dim == 3 && Testing); }
+  inline static constexpr bool needBasisScaling() { return Dim == 3; }
 
   using Polynomial =
       polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
@@ -56,7 +56,7 @@ class FeSpaceModalQ : public FeSpaceBase<
             Dim,
             internal::real_t,
             DofPolicy,
-            FeSpaceModalQ<Dim, DofPolicy, Testing>>(order) {
+            FeSpaceModalQ<Dim, DofPolicy>>(order) {
     using Polynomial1D = polynomial::Polynomial<internal::real_t>;
 
     const auto n_basis_func = vmath::binomial(order + Dim, Dim);
@@ -129,8 +129,8 @@ class FeSpaceModalQ : public FeSpaceBase<
 /**
  * @brief Modal Discontinuous Legendre FE Space on bounding box elements
  */
-template <std::size_t Dim, bool Testing = false>
-using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>, Testing>;
+template <std::size_t Dim>
+using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>>;
 
 }  // namespace fe
 }  // namespace vulpes

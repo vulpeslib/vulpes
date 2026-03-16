@@ -674,16 +674,9 @@ class ScalarExpressionIntegrator {
    */
   double integrate() {
     double integral = 0.0;
-    const index_t n_cells = [&] {
-        if constexpr (MeshType::parallel()) {
-            return m_mesh.nLocEntity(Dim);
-        } else {
-            return m_mesh.nEntity(Dim);
-        }
-    }();
-    
+
     // Loop over all cells
-    for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       integral += integrateCell(cell_id);
     }
 

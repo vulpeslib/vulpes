@@ -351,7 +351,7 @@ TEST(AssembleTest, Test3D_DG_Global) {
 
   const index_t order = 2;
 
-  fe::FeSpaceModalLegendreDQ<Dim, true> fe_space(order);
+  fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<Dim> half(0.5);
