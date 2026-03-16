@@ -3,3 +3,5 @@ doc/html
 .vscode
 *.out
 scripts/*
+examples/**/*.json
+mesh/**

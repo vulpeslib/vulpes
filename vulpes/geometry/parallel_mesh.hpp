@@ -37,6 +37,7 @@
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vvutils.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -173,10 +174,10 @@ class ParallelMesh : public Mesh {
     if (mpi::root()) {
       assert(mpi::size() < rank0_mesh->numCells());
     }
-    std::cout << "Initializing parallel mesh" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "Initializing parallel mesh" << std::endl;
     m_rank0_mesh = std::move(rank0_mesh);
     buildGlobalEntitySize();
-    std::cout << "partitionWithParmetis" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "partitionWithParmetis" << std::endl;
     std::vector<SCOTCH_Num> partition_parmetis = partitionWithParmetis();
     std::vector<index_t> partition;
     if constexpr (std::is_same_v<index_t, SCOTCH_Num>) {
@@ -184,15 +185,15 @@ class ParallelMesh : public Mesh {
     } else {
       partition.assign(partition_parmetis.begin(), partition_parmetis.end());
     }
-    std::cout << "buildGhostCells" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "buildGhostCells" << std::endl;
     buildGhostCells(partition);
-    std::cout << "buildLocalCellToEntityMaps" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "buildLocalCellToEntityMaps" << std::endl;
     PROFILE_INTERVAL(buildLocalCellToEntityMaps());
-    std::cout << "buildLocalRenumbering" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "buildLocalRenumbering" << std::endl;
     PROFILE_INTERVAL(buildLocalRenumbering());
-    std::cout << "buildLocalEntityToCellMaps" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "buildLocalEntityToCellMaps" << std::endl;
     PROFILE_INTERVAL(buildLocalEntityToCellMaps());
-    std::cout << "buildLocalToLocalMaps" << std::endl;
+    pcout.level(LogLevel::DEBUG) << "buildLocalToLocalMaps" << std::endl;
     PROFILE_INTERVAL(buildLocalToLocalMaps());
   }
 
@@ -279,7 +280,7 @@ class ParallelMesh : public Mesh {
       if constexpr (req_dim == 1) {
         return this->getFacetToCellGlobalMap();
       } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+        pcout.level(LogLevel::DEBUG) << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                   << self_dim << std::endl;
         std::exit(-1);
       }
@@ -289,12 +290,12 @@ class ParallelMesh : public Mesh {
       } else if constexpr (req_dim == 2) {
         return this->getFacetToCellGlobalMap();
       } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+        pcout.level(LogLevel::DEBUG) << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                   << self_dim << std::endl;
         std::exit(-1);
       }
     } else {
-      std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
+      pcout.level(LogLevel::DEBUG) << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
                 << self_dim << std::endl;
       std::exit(-1);
     }
@@ -550,7 +551,7 @@ std::vector<SCOTCH_Num> ParallelMesh<Mesh>::partitionWithParmetis() {
   // result buffer
   std::vector<SCOTCH_Num> part(vtxdist[rank + 1] - vtxdist[rank]);
 
-  std::cout << "Partition the graph;" << std::endl;
+  pcout.level(LogLevel::DEBUG) << "Partition the graph;" << std::endl;
   // Partition the graph
   auto comm = MPI_COMM_WORLD;
   ParMETIS_V3_PartKway(
@@ -567,13 +568,11 @@ void ParallelMesh<Mesh>::reconstructPartitioningAndScatterDual(
   const auto& dual = m_rank0_mesh->getDualMap();
   std::vector<index_t> all_parts;
   if (mpi::root()) {
-    std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
-              << std::endl;
-    // std::cout << "rank 0 | part: " << part << std::endl;
+    pcout.level(LogLevel::DEBUG) << "Partitioning completed. Edge cuts: " << m_edgecut
+                                  << std::endl;
     all_parts = part;
     for (int p = 1; p < size; ++p) {
       mpi::recv(part, p);
-      // std::cout << "rank " << p << " | part: " << part << std::endl;
       all_parts.insert(all_parts.end(), part.begin(), part.end());
     }
 

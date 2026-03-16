@@ -72,7 +72,7 @@ void CrankNicolsonMFK::assembleStaticSystem() {
 
 void CrankNicolsonMFK::step(
     const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic) {
-  std::cout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
+  pcout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
   m_iter++;
   const auto next_time = m_intial_time + m_iter * m_time_step;
 
