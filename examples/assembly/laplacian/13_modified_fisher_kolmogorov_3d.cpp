@@ -52,13 +52,32 @@
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
+using json = nlohmann::json;
+
 constexpr std::size_t dim = 3;
+
+json parseCmdOptions(int argc, char* argv[]) {
+  std::string filename = "./settings.json";
+  if (argc > 1) {
+    filename = std::string(argv[1]);
+  }
+
+  pcout << "Using as settings file: " << filename << std::endl;
+
+  std::ifstream f(filename);
+  if (!f) {
+    pcout << "ERROR: cannot open file " << filename << std::endl;
+    std::exit(-1);
+  }
+  json settings = json::parse(f);
+  return settings;
+}
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<geometry::Mesh3D<double, index_t>> meshes;
-  for (index_t nel : {48, 384, 1296, 3072}) {
+  for (index_t nel : {64, 128, 256}) {
     meshes.push_back(geometry::mesh3d::readVTU<double, index_t>(
-        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
+        base_path + "Mesh_cube_poly_" + std::to_string(nel) + ".vtu"));
   }
   return meshes;
 }
@@ -77,16 +96,19 @@ auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
 
 struct ProbInfo {
   double errL2;
+  double errL2int;
   double errH1;
   double h;
 };
 
-ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
-  const double time_step = 1e-6;
-  const double final_time = 1e-4;
+ProbInfo solveAndComputeError(const auto& settings, const auto& mesh, std::size_t order) {
+
+  const double time_step = settings["Space-time discretization"]["Dt"];
+  const double final_time =
+      settings["Space-time discretization"]["Simulation time"];
   double time = 0.0;
 
-  const double alpha = 1.0;
+  const double alpha = settings["Problem parameters"]["alpha"];
 
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -280,6 +302,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   }
 
   const auto errL2 = assemble::dg::computeError(dof_handler, uh, u_exact, Mprj);
+  const auto errL2int = assemble::dg::computeL2Error(
+      mesh, cell_manager, dof_handler, uh, u_exact_expr);
   const auto errH1 = assemble::dg::computeError(dof_handler, uh, u_exact, dGA);
 
   double h = 0;
@@ -299,79 +323,90 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     exporter.save("output_vtk/Modified_FK_3D.vtu");
   }
 
-  return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
+  return ProbInfo{.errL2 = errL2, .errL2int = errL2int, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
-  if (argc < 4) {
-    pcout.level(LogLevel::ERROR)
-        << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
-    return -1;
-  }
+  const auto settings = parseCmdOptions(argc, argv);
 
-  const index_t order = std::atoi(argv[1]);
-  const index_t nlvls = std::atoi(argv[2]);
-  const std::string mesh_kind(argv[3]);
+  const index_t order = settings["Space-time discretization"]["order"];
 
   pcout << "order: " << order << std::endl;
-  pcout << "nlvls: " << nlvls << std::endl;
+
+  // Get path from settings
+  std::string mesh_kind = settings["Mesh information"]["type"];
+  std::string mesh_directory = settings["Mesh information"]["mesh_path"];
   pcout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
-    if (mesh_kind == "tria") {
-      return getCartesianMeshes3D(nlvls, true);
-    } else if (mesh_kind == "quad") {
-      return getCartesianMeshes3D(nlvls, false);
+    if (mesh_kind == "tet") {
+      const index_t nvls = settings["Mesh information"]["convergence_levels"];
+      return getCartesianMeshes3D(nvls, true);
+    } else if (mesh_kind == "hexa") {
+      return getCartesianMeshes3D(10, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes3D(mesh_directory);
     } else {
-      pcout.level(LogLevel::ERROR) << "ERROR: unknown mesh kind" << std::endl;
+      pcout << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
     }
   };
 
+  pcout << "Preparing meshes..." << std::endl;
   const auto meshes = get_meshes();
+  pcout << "Meshes prepared." << std::endl;
 
   std::vector<double> L2_errors(meshes.size());
+  std::vector<double> L2_int_errors(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   pcout << "Solving with P" << order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order);
+    pcout << "-------------------------------------------------------------\n" 
+          << "MESH NUMBER: " << std::to_string(i) << std::endl;
 
+    const auto info = solveAndComputeError(settings, meshes[i], order);
+    
     L2_errors[i] = info.errL2;
+    L2_int_errors[i] = info.errL2int;
     DG_errors[i] = info.errH1;
     h_vec[i] = info.h;
 
     pcout << "Mesh diameter: " << h_vec[i] << std::endl;
     pcout << "L2 Error for mesh number " << i + 1 << ": " << L2_errors[i]
-          << std::endl;
+              << std::endl;
+    pcout << "L2 Integrated Error for mesh number " << i + 1 << ": " << L2_int_errors[i]
+              << std::endl;
     pcout << "DG Error for mesh number " << i + 1 << ": " << DG_errors[i]
-          << std::endl;
+              << std::endl;
   }
 
   const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
+  const auto L2_int_conv_orders = postprocessing::computeOrder(L2_int_errors, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
   pcout << "L2 convergence orders: " << L2_conv_orders << std::endl;
+  pcout << "L2 Integrated convergence orders: " << L2_int_conv_orders << std::endl;
   pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
 
   // Save results to csv file
+  
   {
-    if (mpi::rank() == 0) {
-      const std::string output_path = "output_vtk";
-      std::ofstream file(
-          output_path + "/Modified_FK_3D_convergence_results.csv");
-      file << "h,L2_error,DG_error\n";
-      for (std::size_t i = 0; i < h_vec.size(); ++i) {
-        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
-      }
-      file.close();
+    const std::string output_path = settings["Mesh information"]["output_path"];
+    pcout << "Saving convergence results to " + output_path + "/MFK_hconvergence_poly_P" +
+       std::to_string(order) + ".csv" << std::endl;
+    std::ofstream file(output_path + "/MFK_hconvergence_poly_P"+ std::to_string(order) + ".csv");
+    if (!file) {
+      pcout.level(LogLevel::ERROR) << "Cannot open converegence file." << std::endl;
     }
+    file << "h,L2_error,L2_int_error,DG_error\n";
+    for (std::size_t i = 0; i < h_vec.size(); ++i) {
+      file << h_vec[i] << "," << L2_errors[i] << "," << L2_int_errors[i] << "," << DG_errors[i] << "\n";
+    }
+    file.close();
   }
-  // Profiler::print();
 
   return 0;
 }

@@ -4,3 +4,4 @@ doc/html
 *.out
 scripts/*
 examples/**/*.json
+mesh/**
