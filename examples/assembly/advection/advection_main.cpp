@@ -82,7 +82,7 @@
 //
 // DG approach: Replace boundary term with upwind flux:
 // c.grad(u).v = -u c.grad(v) +
-//         (face) (0.5(vel.n) + |vel.n|) u v - (face) (0.5(vel.n) + |vel.n|) u
+//         (face) (0.5(vel.n + |vel.n|) u v - (face) (0.5(vel.n + |vel.n|)) u
 //         neigh(v)
 // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for first-order
 // hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
@@ -97,12 +97,11 @@
 //
 // For u_t + c.grad(u) = 0, the discrete operator A is assembled from:
 //   int(du/dt)v = int u(c·grad(v))dx
-//   - int_(faces) (0.5(vel.n) + |vel.n|) u v
-//   + int_ (faces) (0.5(vel.n) + |vel.n|) u neigh(v)
+//   - int_(faces) (0.5(vel.n + |vel.n|)) u v
+//   + int_ (faces) (0.5(vel.n + |vel.n|)) u neigh(v)
 //
 // Therefore A*u corresponds directly to:
 //   +int u(c·grad(v))dx - int_faces(c·n)u_upwind·v ds
-// (no additional external minus is applied to A in the time integrators).
 //
 // +---------------------------------------------------------------------------+
 // | TIME INTEGRATION

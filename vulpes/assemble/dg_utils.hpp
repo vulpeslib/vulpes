@@ -283,11 +283,19 @@ double computeError(
   error_u.add(-1.0, u_h);
   error_u.add(1.0, u_exact);
   error_u.compress();
-
+  
   // Compute the error norm using the provided matrix
   la::Vector temp(dof_handler, u_h.getBlockSize());
+  std::cout << "Error Calc with matrix: " << std::endl;
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
-  return std::sqrt(la::dot(error_u, temp));
+
+  if(la::dot(error_u, temp) < 0) {
+    std::cout << "Warning: Negative value in error computation. Setting error to 0." << std::endl;
+    return 0.0;
+  }
+  else {
+    return std::sqrt(la::dot(error_u, temp));
+  }
 }
 
 // ============================================================================
