@@ -231,9 +231,9 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
  * @param vy Y-component of velocity (only for 2D)
  * @param vz Z-component of velocity (only for 3D)
  * @return Finite element expression containing the upwind flux coefficient
- * @note The upwind flux is computed as 0.5 * (|velocity·n| + velocity·n),
- * which evaluates to velocity·n when velocity·n > 0 (outflow) and 0 when
- * velocity·n < 0 (inflow). This implements the standard upwind flux for
+ * @note The upwind flux is computed as 0.5 * (|velocity.n| + velocity.n),
+ * which evaluates to velocity . n when velocity . n > 0 (outflow) and 0 when
+ * velocity . n < 0 (inflow). This implements the standard upwind flux for
  * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
  */
 template <std::size_t Dim>
@@ -245,7 +245,7 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
         const auto face_id = fe_values.getFaceId();
         const auto& normal = cell.normals().col(face_id);
 
-        // Compute velocity · n
+        // Compute velocity . n
         double vel_dot_n = vx * normal(0);
         if constexpr (Dim >= 2) {
           vel_dot_n += vy * normal(1);
@@ -254,7 +254,7 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
           vel_dot_n += vz * normal(2);
         }
 
-        // Upwind flux: 0.5 * (|velocity·n| + velocity·n)
+        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
         return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
       });
 }

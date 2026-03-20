@@ -1,3 +1,25 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
 #ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_RK4_INTEGRATOR_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_RK4_INTEGRATOR_HPP_
 
@@ -58,7 +80,6 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 
-
 class RK4Integrator {
  public:
   using real_t = double;
@@ -112,8 +133,9 @@ class RK4Integrator {
 
     if (use_euler) {
       // Forward Euler: u_{n+1} = u_n + dt * k1
-      std::cout << "\n=== RK DEBUG ==="  << std::endl;
-      std::cout << "\ndt =" << m_step_size << "   time = " << m_time << std::endl;
+      std::cout << "\n=== RK DEBUG ===" << std::endl;
+      std::cout << "\ndt =" << m_step_size << "   time = " << m_time
+                << std::endl;
       std::cout << "Current solution" << std::endl;
       m_solution.print();
       std::cout << "k1 (du/dt estimate)" << std::endl;
@@ -154,8 +176,7 @@ class RK4Integrator {
 
   void finalize() {
     // Ensure final snapshot at T_final if not already captured
-    if (m_snapshot_enabled && 
-        m_snapshots.back().first < m_final_time - 1e-10) {
+    if (m_snapshot_enabled && m_snapshots.back().first < m_final_time - 1e-10) {
       captureSnapshot();
     }
   }
@@ -175,8 +196,8 @@ class RK4Integrator {
   };
 
   // Utility: Calculate adaptive time step based on CFL condition
-  // Computes dt = CFL * h / |velocity|, then adjusts to partition final_time evenly
-  // Returns both the timestep and number of steps
+  // Computes dt = CFL * h / |velocity|, then adjusts to partition final_time
+  // evenly Returns both the timestep and number of steps
   static TimestepInfo calculateTimestepByCFL(
       real_t CFL,
       real_t mesh_diameter,
@@ -186,17 +207,17 @@ class RK4Integrator {
     const real_t dg_cfl_factor = static_cast<real_t>(2 * polynomial_order + 1);
     // Handle degenerate case (zero or near-zero velocity)
     const real_t dt_target =
-        (velocity_magnitude > 1e-14) 
+        (velocity_magnitude > 1e-14)
             ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
             : CFL * mesh_diameter / dg_cfl_factor;
-    
+
     // Compute number of steps needed
     auto n_steps = static_cast<int32_t>(std::ceil(final_time / dt_target));
-    n_steps += n_steps % 2; // Make it even
-    
+    n_steps += n_steps % 2;  // Make it even
+
     // Recalculate to ensure n_steps * dt = final_time exactly
     const real_t dt = final_time / n_steps;
-    
+
     return TimestepInfo{dt, n_steps};
   }
 
@@ -206,33 +227,35 @@ class RK4Integrator {
       real_t stage_time,
       vulpes::la::Vector& out_k) {
     m_force_func(stage_time, m_force_eval);
-    // cout << "\n=== Evaluating stage at time " << stage_time << " ===" << std::endl;
-    // cout << "\n  Force " << " ===" << std::endl;
+    // cout << "\n=== Evaluating stage at time " << stage_time << " ===" <<
+    // std::endl; cout << "\n  Force " << " ===" << std::endl;
     // m_force_eval.print();
     // cout << "\n  A " << " ===" << std::endl;
     // m_linear_op.print();
 
-    m_linear_op.vmult(state, m_rhs);       // rhs = A * u
+    m_linear_op.vmult(state, m_rhs);  // rhs = A * u
     // cout << "\n  Au " << " ===" << std::endl;
     // m_rhs.print();
-    m_rhs.addScaled(1.0, m_force_eval);   // rhs = A * u + F(t)
+    m_rhs.addScaled(1.0, m_force_eval);  // rhs = A * u + F(t)
     // cout << "\n  Au+F(t) " << " ===" << std::endl;
     // m_rhs.print();
 
-    m_solver.solve(m_rhs, out_k);          // M * k = rhs
+    m_solver.solve(m_rhs, out_k);  // M * k = rhs
     // cout << "\n  (M^-1)(Au+F(t)) " << " ===" << std::endl;
     // out_k.print();
-      }
+  }
 
   bool shouldCaptureSnapshot() const {
-    if (m_step == 1) return true;  // Always capture first step
+    if (m_step == 1) {
+      return true;  // Always capture first step
+    }
 
-    const std::size_t n_steps = 
+    const std::size_t n_steps =
         static_cast<std::size_t>((m_final_time - m_initial_time) / m_step_size);
-    const std::size_t interval = 
+    const std::size_t interval =
         std::max<std::size_t>(1, n_steps / (m_target_snapshot_count - 1));
-    
-    return (m_step % interval == 0) && 
+
+    return (m_step % interval == 0) &&
            (m_snapshots.size() < m_target_snapshot_count);
   }
 
@@ -267,6 +290,5 @@ class RK4Integrator {
   std::size_t m_target_snapshot_count = 5;
   std::vector<Snapshot> m_snapshots;
 };
-
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_RK4_INTEGRATOR_HPP_

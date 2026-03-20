@@ -728,7 +728,8 @@ class FeExpressionSelfFunc
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
     // Must use UpdateNeighborValues to get per-face indexed storage.
-    // Otherwise all faces accumulate into single buffer (including unwanted inflow faces).
+    // Otherwise all faces accumulate into single buffer (including unwanted
+    // inflow faces).
     return UpdateNeighborValues;
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }

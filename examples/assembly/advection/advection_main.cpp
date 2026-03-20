@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+
 // Description: DG advection solver on periodic polytopic meshes
 //              Solves: u_t + c.grad(u) = 0 with periodic boundary conditions
 //              Uses upwind flux, RK4 time integration
@@ -75,10 +76,10 @@
 //     - int_dK (c . n) u_h v_h ds = 0
 //
 // Apply integration by parts to advection term:
-//   int_K (c·grad(u)) v dx = -int_K u (c·grad(v)) dx + int_dK (c·n) u v ds
+//   int_K (c.grad(u)) v dx = -int_K u (c.grad(v)) dx + int_dK (c.n) u v ds
 //
 // Substitute into PDE and rearrange:
-//   int_K (du/dt) v dx - int_K u (c·grad(v)) dx + int_dK (c·n) u v ds = 0
+//   int_K (du/dt) v dx - int_K u (c.grad(v)) dx + int_dK (c.n) u v ds = 0
 //
 // DG approach: Replace boundary term with upwind flux:
 // c.grad(u).v = -u c.grad(v) +
@@ -96,12 +97,12 @@
 // with F(t)=0 for pure advection.
 //
 // For u_t + c.grad(u) = 0, the discrete operator A is assembled from:
-//   int(du/dt)v = int u(c·grad(v))dx
+//   int(du/dt)v = int u(c.grad(v))dx
 //   - int_(faces) (0.5(vel.n + |vel.n|)) u v
 //   + int_ (faces) (0.5(vel.n + |vel.n|)) u neigh(v)
 //
 // Therefore A*u corresponds directly to:
-//   +int u(c·grad(v))dx - int_faces(c·n)u_upwind·v ds
+//   +int u(c.grad(v))dx - int_faces(c.n)u_upwind.v ds
 //
 // +---------------------------------------------------------------------------+
 // | TIME INTEGRATION
@@ -188,16 +189,14 @@ auto getPeriodicMeshes2D(
 
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(
-          geometry::mesh2d::read<double, index_t>(
-              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-              "_voronoi.vtu"));
+      meshes.push_back(geometry::mesh2d::read<double, index_t>(
+          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
     }
   } else {
-    meshes.push_back(
-        geometry::mesh2d::read<double, index_t>(
-            "/workspaces/vulpes/examples/data/"
-            "mesh_periodic_almost_squared.vtu"));
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        "/workspaces/vulpes/examples/data/"
+        "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
