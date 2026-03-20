@@ -68,8 +68,8 @@ class DGAssembly {
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
-    //         (face) (0.5(vel.n + |vel.n|)) u v - (face) (0.5(vel.n + |vel.n|))
-    //         u neigh(v)
+    //       (face) (0.5(vel.n + |vel.n|)) u v - (face) (0.5(vel.n + |vel.n|))
+    //       u neigh(v)
     // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
     // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
     auto upwind = assemble::dg::createUpwindFlux<dim>(
@@ -81,17 +81,17 @@ class DGAssembly {
     // all terms to build A as the discrete -c.grad operator used on the RK4
     // rhs.
     // correct implmentation, wrong physics (high modes inverted)
-    auto wf_advec_cell =  u*fe::inner(velocity, fe::grad(v));
+    auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
     // wrong implmentantion correct physics
-    //auto wf_advec_cell =  v*fe::inner(velocity, fe::grad(u));
+    // auto wf_advec_cell =  v*fe::inner(velocity, fe::grad(u));
 
     auto wf_advec_face_diag = -upwind * u * v;
     auto wf_advec_face_neigh = upwind * u * fe::neigh(v);
 
     assemble::WeakFormIntegratorQFree int_qfree_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
-    //assemble::WeakFormIntegratorQFree int_smplx_advec(
-      assemble::WeakFormIntegratorSimplexify int_smplx_advec(
+    // assemble::WeakFormIntegratorQFree int_smplx_advec(
+    assemble::WeakFormIntegratorSimplexify int_smplx_advec(
         m_mesh, m_context.cell_manager, std::tuple(&wf_advec_cell),
         std::tuple(&wf_advec_face_diag, &wf_advec_face_neigh));
 
@@ -105,8 +105,8 @@ class DGAssembly {
     m_mass.compress();
 
     // Temporary matrices for debugging
-    //vulpes::la::SparseMatrix cell_contrib(m_context.dof_handler);
-    //vulpes::la::SparseMatrix face_diag_contrib(m_context.dof_handler);
+    // vulpes::la::SparseMatrix cell_contrib(m_context.dof_handler);
+    // vulpes::la::SparseMatrix face_diag_contrib(m_context.dof_handler);
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_advec.integrate(cell_id);
@@ -114,13 +114,13 @@ class DGAssembly {
 
       // Cell volume integral
       const auto cell_integral = int_smplx_advec.getIntegral(&wf_advec_cell);
-      //cell_contrib.insertValues(cell_integral, ii, ii);
+      // cell_contrib.insertValues(cell_integral, ii, ii);
       m_advection.insertValues(cell_integral, ii, ii);
 
       // Diagonal face contribution: upwind * u * v (accumulated over all faces)
       const auto face_diag_integral =
           int_smplx_advec.getIntegral(&wf_advec_face_diag);
-      //face_diag_contrib.insertValues(face_diag_integral, ii, ii);
+      // face_diag_contrib.insertValues(face_diag_integral, ii, ii);
       m_advection.insertValues(face_diag_integral, ii, ii);
 
       // Assemble neighbor coupling contributions (per face)
@@ -136,17 +136,17 @@ class DGAssembly {
         m_advection.insertValues(face_neigh_integral, iin, ii);
       }
     }
-    //cell_contrib.compress();
-    //face_diag_contrib.compress();
+    // cell_contrib.compress();
+    // face_diag_contrib.compress();
     m_advection.compress();
 
     // Optionally print the separate contributions for debugging
-    //std::cout << "Cell contribution matrix:" << std::endl;
-    //cell_contrib.print();
-    //std::cout << "Face diagonal contribution matrix:" << std::endl;
-    //face_diag_contrib.print();
-    //std::cout << "Total advection matrix (cell + face_diag):" << std::endl;
-    //m_advection.print();
+    // std::cout << "Cell contribution matrix:" << std::endl;
+    // cell_contrib.print();
+    // std::cout << "Face diagonal contribution matrix:" << std::endl;
+    // face_diag_contrib.print();
+    // std::cout << "Total advection matrix (cell + face_diag):" << std::endl;
+    // m_advection.print();
   }
 
   template <typename Expression>
@@ -178,22 +178,6 @@ class DGAssembly {
     return projected;
   }
 
-  real_t computeMeshDiameter() const {
-    real_t h = 0.0;
-    for (const auto& cell : m_context.cell_manager.getCells()) {
-      h = std::max(h, cell->diameter());
-    }
-    return h;
-  }
-
-  real_t computeMinMeshDiameter() const {
-    real_t h_min = std::numeric_limits<real_t>::max();
-    for (const auto& cell : m_context.cell_manager.getCells()) {
-      h_min = std::min(h_min, cell->diameter());
-    }
-    return h_min;
-  }
-
   // Diagnostics for a single solution snapshot
   struct Diagnostic {
     real_t time;
@@ -206,7 +190,7 @@ class DGAssembly {
   Diagnostic computeDiagnostics(
       const vulpes::la::Vector& u,
       real_t time,
-      const Diagnostic* initial = nullptr) const {
+      const Diagnostic* /*initial*/ = nullptr) const {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
@@ -224,22 +208,11 @@ class DGAssembly {
     fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> u_expr(
         u, m_context.fe_space, m_context.dof_handler);
 
-    // Need non-const cell manager for integration (API limitation)
+    // Need non-const cell manager for integration
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
     diag.mass = assemble::dg::integrateFeExpression(
         m_mesh, cell_manager_nonconst, u_expr);
-
-    if (initial) {
-      diag.mass_ratio =
-          (std::abs(initial->mass) > 1e-14) ? diag.mass / initial->mass : 1.0;
-      diag.decay_percent = (initial->l2_norm > 1e-14)
-                               ? 100.0 * (1.0 - diag.l2_norm / initial->l2_norm)
-                               : 0.0;
-    } else {
-      diag.mass_ratio = 1.0;
-      diag.decay_percent = 0.0;
-    }
 
     return diag;
   }
@@ -247,15 +220,12 @@ class DGAssembly {
   void printDiagnostics(const std::vector<Diagnostic>& diagnostics) const {
     std::cout << "\n=== Solution Diagnostics ===" << std::endl;
     std::cout << std::setw(12) << "Time" << std::setw(15) << "L2 Norm"
-              << std::setw(15) << "Mass (Int.)" << std::setw(15) << "Mass Ratio"
-              << std::setw(15) << "% L2 Decay" << std::endl;
-    std::cout << std::string(75, '-') << std::endl;
+              << std::setw(15) << "Mass (Int.)" << std::setw(15) << std::endl;
 
     for (const auto& diag : diagnostics) {
       std::cout << std::scientific << std::setprecision(3) << std::setw(12)
                 << diag.time << std::setw(15) << diag.l2_norm << std::setw(15)
-                << diag.mass << std::setw(15) << diag.mass_ratio
-                << std::setw(15) << diag.decay_percent << std::endl;
+                << diag.mass << std::endl;
     }
     std::cout << std::endl;
   }
@@ -288,7 +258,7 @@ class DGAssembly {
 
     errors.errDG = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_advection);
-    
+
     return errors;
   }
 

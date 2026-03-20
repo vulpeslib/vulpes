@@ -240,12 +240,11 @@ template <std::size_t Dim>
 auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
       [vx, vy, vz](
-          const fe::FeValues<Dim>& fe_values, 
-          const fe::CellsType<Dim>& cells) {
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
         const auto& cell = *cells[fe_values.getCellId()];
         const auto face_id = fe_values.getFaceId();
         const auto& normal = cell.normals().col(face_id);
-        
+
         // Compute velocity · n
         double vel_dot_n = vx * normal(0);
         if constexpr (Dim >= 2) {
@@ -254,12 +253,11 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
         if constexpr (Dim >= 3) {
           vel_dot_n += vz * normal(2);
         }
-        
+
         // Upwind flux: 0.5 * (|velocity·n| + velocity·n)
         return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
       });
 }
-
 
 /**
  * @brief Compute the error between a discrete solution and an exact one
@@ -283,17 +281,18 @@ double computeError(
   error_u.add(-1.0, u_h);
   error_u.add(1.0, u_exact);
   error_u.compress();
-  
+
   // Compute the error norm using the provided matrix
   la::Vector temp(dof_handler, u_h.getBlockSize());
   std::cout << "Error Calc with matrix: " << std::endl;
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
 
-  if(la::dot(error_u, temp) < 0) {
-    std::cout << "Warning: Negative value in error computation. Setting error to 0." << std::endl;
+  if (la::dot(error_u, temp) < 0) {
+    std::cout
+        << "Warning: Negative value in error computation. Setting error to 0."
+        << std::endl;
     return 0.0;
-  }
-  else {
+  } else {
     return std::sqrt(la::dot(error_u, temp));
   }
 }

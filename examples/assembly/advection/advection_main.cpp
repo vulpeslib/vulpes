@@ -222,12 +222,8 @@ auto solveAdvection(
 
   const real_t vel_magnitude = physics.velocityMagnitude();
 
-  // FE expressions 
-  const auto& u_init = physics.initialCondition();
-  const auto& u_exact_expr = physics.exactSolution();
-
-  advection_example::DGAssembly dg_assembly(
-      mesh, physics, dg_config.pol_order);
+  // config assembly
+  advection_example::DGAssembly dg_assembly(mesh, physics, dg_config.pol_order);
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
 
@@ -240,18 +236,18 @@ auto solveAdvection(
   auto& A = dg_assembly.advectionMatrix();
   std::cout << "Assembly complete" << std::endl;
 
-  // Initial and exact states are obtained through shared DG projection logic.
+  // Initial state is obtained through shared DG projection logic.
+  // FE expression for initial condition
+  const auto& u_init = physics.initialCondition();
   la::Vector u_current = dg_assembly.projectExpression(u_init);
-  la::Vector u_exact = dg_assembly.projectExpression(u_exact_expr);
-  //  la::Vector dof_values =
-  //  advection_example::printInitialConditionPerCellIfMesh0(
-  //    dof_handler, u_current, dg_config.mesh_index);
 
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
   // the smallest cell scale, not the largest one.
-  const real_t h_max = dg_assembly.computeMeshDiameter();
-  const real_t h_min = dg_assembly.computeMinMeshDiameter();
+  const real_t h_max = advection_example::computeMeshDiameter(
+      dg_assembly.getContext().cell_manager);
+  const real_t h_min = advection_example::computeMinMeshDiameter(
+      dg_assembly.getContext().cell_manager);
   const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
@@ -262,18 +258,6 @@ auto solveAdvection(
   std::cout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
-
-  // Eigen::MatrixXd euler_matrix =
-  // advection_example::printCellBlockConnectionsIfMesh0(
-  //    mesh, dof_handler, M, A, dg_config.mesh_index, timestep_info.dt);
-
-  // Multiply Euler matrix by DOF values and print result
-  // la::Vector euler_times_dof =
-  // advection_example::multiplyEulerMatrixWithDofValues( euler_matrix,
-  // dof_handler, dof_values);
-
-  // Tiny-system diagnostic to detect linear instability due to dt choice.
-  advection_example::printRk4StabilityDiagnostic(M, A, timestep_info.dt);
 
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
@@ -445,7 +429,8 @@ int main(int argc, char* argv[]) {
   std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   // Create physics objects
-  AdvectionPhysics physics(problem_config.cx, problem_config.cy, problem_config.pulse_power);
+  AdvectionPhysics physics(
+      problem_config.cx, problem_config.cy, problem_config.pulse_power);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());

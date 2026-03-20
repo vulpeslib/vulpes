@@ -14,15 +14,15 @@
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.1,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 20,
+    "num_snapshots": 40,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics"
   },
   "Problem parameters": {
     "velocity_x": 1.0,
     "velocity_x_comment": "x-component of advection velocity (horizontal)",
-    "velocity_y": 0.0,
+    "velocity_y": 1.0,
     "velocity_y_comment": "y-component of advection velocity (vertical). Try (1,1) for diagonal advection",
-    "pulse_power": 4,
+    "pulse_power": 6,
     "pulse_power_comment": "Power of the pulse initial condition"
   }
 }

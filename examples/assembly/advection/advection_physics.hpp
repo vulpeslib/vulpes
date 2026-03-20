@@ -97,7 +97,6 @@ class AdvectionPhysics {
   std::size_t m_pulse_power;
   vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_init;
   vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_exact;
-
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_PHYSICS_HPP_
