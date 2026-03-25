@@ -13,6 +13,8 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y doxygen pdf2svg graphviz \
     && apt-get install -y xsltproc \
     && apt-get install -y shfmt  \
+    && apt-get install -y xterm  \
+    && apt-get install -y libhdf5-dev hdf5-tools \
     && rm -rf /var/lib/apt/lists/*
 
 RUN pip3 install cmakelang --break-system-packages

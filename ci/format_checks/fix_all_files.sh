@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2024 - 2025 by the vulpes authors.
+## Copyright (C) 2024 - 2026 by the vulpes authors.
 ##
 ## This file is part of vulpes.
 ##
@@ -18,6 +18,7 @@
 ## along with vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
+## Author: Francesco Daniele <francesco.daniele@polimi.it>
 ## Author: Franco Dassi <franco.dassi@unimib.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -75,8 +76,8 @@ git config --global safe.directory '*' --add
 basedir=$(git rev-parse --show-toplevel)
 
 # Define the array of file extensions and directories to search for
-extensions=(".cpp" ".hpp" ".sh" "CMakeLists.txt")
-directories=("vulpes" "doc" "test" "examples" "ci" ".github" "CMakeLists.txt")
+extensions=(".cpp" ".hpp" ".sh")
+directories=("vulpes" "doc" "test" "examples" "ci" ".github")
 
 # Initialize the find command with the search directories
 find_cmd="find"
