@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASIS_HPP_
@@ -680,6 +681,104 @@ FeExpressionNeighborFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> neigh(
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
   return FeExpressionNeighborFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{
       w};
+}
+
+// ============================================================================
+// FeExpressionSelfFunc: Evaluates expression on current cell in per-face mode
+// ============================================================================
+// Similar to neigh() but evaluates the function using current cell values.
+// This triggers UpdateNeighborValues (per-face evaluation) without
+// UpdateNeighborCell. Use case: Outflow upwind flux where u_upwind = u_current
+// but needs per-face integral.
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+class FeExpressionSelfFunc
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionSelfFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
+
+  using FeSpaceType = FeSpace;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  explicit FeExpressionSelfFunc(
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w)
+      : m_w(w) {}
+
+  constexpr const auto& feSpace() const { return m_w.feSpace(); }
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t q) const {
+    // Evaluate on CURRENT cell, but in per-face mode (set by
+    // UpdateNeighborValues flag)
+    return m_w.template evaluate<I, J>(fe_values, i, j, q);
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    // Must use UpdateNeighborValues to get per-face indexed storage.
+    // Otherwise all faces accumulate into single buffer (including unwanted
+    // inflow faces).
+    return UpdateNeighborValues;
+  }
+  constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t i,
+      std::size_t j,
+      std::size_t bi,
+      std::size_t bj) const {
+    using TypeW =
+        std::decay_t<decltype(m_w.evaluatePoly(fe_values, i, j, 0, 0))>;
+    constexpr int RowsW = TypeW::RowsAtCompileTime;
+    constexpr int ColsW = TypeW::ColsAtCompileTime;
+    // NOLINTBEGIN
+    using PolyTypeLifted =
+        std::decay_t<decltype(TypeW{}(0, 0).applyCartesianMapping())>;
+    // NOLINTEND
+    return Eigen::Matrix<PolyTypeLifted, RowsW, ColsW>{
+        m_w.evaluatePoly(fe_values, i, j, bi, bj)
+            .unaryExpr(
+                [](const auto& poly) { return poly.applyCartesianMapping(); })};
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_w.evaluatePolyCoef(mapping, fe_values, bi, bj);
+  }
+
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
+  }
+
+ protected:
+  const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& m_w;
+};
+
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+FeExpressionSelfFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> self(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
+  return FeExpressionSelfFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{w};
 }
 
 }  // namespace fe

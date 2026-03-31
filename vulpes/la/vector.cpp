@@ -190,6 +190,9 @@ void Vector::add(PetscScalar alpha, const Vector& x) {
   PetscCallAbortWorld(VecAXPY(m_petsc_vector, alpha, x.getPetscVector()));
 }
 
+// Performs this = alpha * this + x
+// VecAYPX(Vec y, PetscScalar alpha, Vec x)
+// https://petsc.org/main/manualpages/Vec/VecAYPX/
 void Vector::addScaled(PetscScalar alpha, const Vector& x) {
   PetscCallAbortWorld(VecAYPX(m_petsc_vector, alpha, x.getPetscVector()));
 }

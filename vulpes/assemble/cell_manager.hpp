@@ -235,7 +235,7 @@ class CellManager {
     if constexpr (dim > 2) {
       if (md.doubles.find("ZPeriod") != md.doubles.end()) {
         throw std::logic_error("3D periodic conditions not yet implemented.");
-        period[2] = md.doubles.at("ZPeriod")[0];
+        // period[2] = md.doubles.at("ZPeriod")[0];
       }
     }
 

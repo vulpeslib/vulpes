@@ -89,6 +89,8 @@ int main() {
   // https://github.com/favba/VoronoiMeshes.jl
   const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
   // const std::string mesh_name = data_dir + "mesh_periodic_p3_voronoi.vtu";
+  // const std::string mesh_name =
+  // "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
   // Alert: when reading the mesh, Vulpes will automatically close the
   // topology!! Closed mesh - eliminate ghosts and close the topology
