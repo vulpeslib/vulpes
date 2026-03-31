@@ -84,6 +84,10 @@ class DGAssembly {
     fe::TrialFunction v(m_context.fe_space);
     fe::TestFunction u(m_context.fe_space);
 
+    // This is right, but doesnt't work!!!!
+    //fe::TrialFunction u(m_context.fe_space);
+    //fe::TestFunction v(m_context.fe_space);
+
     auto wf_mass = u * v;
 
     auto velocity = m_physics.velocityExpression();
