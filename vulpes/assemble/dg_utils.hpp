@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
@@ -100,7 +101,7 @@ double computeL2Error(
     const ExprType& u_exact_expr) {
   constexpr std::size_t Dim = MeshType::self_dim;
   // Create the numerical solution as an FE expression
-  fe::FeExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
+  fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
       u_h, cell_manager.getFeSpace(), dof_handler);
 
   // Form the difference expression: (u_h - u_exact)

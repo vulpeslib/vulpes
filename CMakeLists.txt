@@ -16,8 +16,7 @@
 #
 # ----------------------------------------------------------------------
 
-# Author: Matteo Caldana <matteo.caldana@polimi.it>
-
+# Author: Matteo Caldana <matteo.caldana@polimi.it> 
 # Author: Nicola De March <nicola.demarch@polimi.it>
 
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
@@ -100,6 +99,15 @@ find_package(PETSc REQUIRED)
 if(NOT ${PETSC_FOUND})
   message(FATAL_ERROR "PETSC_FOUND is ${PETSC_FOUND}")
 endif()
+
+# Find HDF5
+find_package(HDF5 REQUIRED COMPONENTS C CXX HL) # o solo C CXX se non usi
+                                                # high-level API
+if(NOT HDF5_FOUND)
+  message(FATAL_ERROR "HDF5 not found.")
+endif()
+message(STATUS "HDF5 include: ${HDF5_INCLUDE_DIRS}")
+message(STATUS "HDF5 libs: ${HDF5_LIBRARIES}")
 
 # Recusively add files in "vulpes"
 file(GLOB_RECURSE VULPES_SOURCES "${CMAKE_SOURCE_DIR}/vulpes/*.cpp")
@@ -238,7 +246,8 @@ target_include_directories(
          ${Boost_INCLUDE_DIRS}
          ${NLOHMANN_JSON_INCLUDE_DIRS}
          ${MATHPRESSO_INCLUDE_DIRS}
-         ${TORCH_INCLUDE_DIRS})
+         ${TORCH_INCLUDE_DIRS}
+         ${HDF5_INCLUDE_DIRS})
 
 # Define debug macro: variable VULPES_DEBUG is defined only in Debug mode ->
 # usefull for assertions and extra checks that can slow down the code in Release
@@ -258,7 +267,8 @@ target_link_libraries(
   ${PTSCOTCH_LIBRARY}
   ${SCOTCH_LIBRARY}
   mathpresso
-  ${TORCH_LIBRARIES})
+  ${TORCH_LIBRARIES}
+  HDF5::HDF5)
 
 # Update compile flags
 add_compile_options(-Wall -Wextra -Wpedantic)
@@ -312,7 +322,8 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
            ${PETSC_INCLUDES}
            ${SCOTCHPARMETIS_INCLUDE_DIR}
            ${Boost_INCLUDE_DIRS}
-           ${NLOHMANN_JSON_INCLUDE_DIRS})
+           ${NLOHMANN_JSON_INCLUDE_DIRS}
+           ${HDF5_INCLUDE_DIRS})
   target_link_libraries(
     ${TARGET_NAME}
     PRIVATE gtest
@@ -326,7 +337,8 @@ function(configure_test_target TARGET_NAME SOURCE_FILES)
             ${PTSCOTCH_LIBRARY}
             ${SCOTCH_LIBRARY}
             ${PETSC_LIBRARIES}
-            Boost::serialization)
+            Boost::serialization
+            HDF5::HDF5)
 endfunction()
 
 # Serial tests
@@ -385,7 +397,8 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
            ${PETSC_INCLUDES}
            ${SCOTCHPARMETIS_INCLUDE_DIR}
            ${Boost_INCLUDE_DIRS}
-           ${NLOHMANN_JSON_INCLUDE_DIRS})
+           ${NLOHMANN_JSON_INCLUDE_DIRS}
+           ${HDF5_INCLUDE_DIRS})
   target_link_libraries(
     ${TARGET_NAME}
     PRIVATE ${PROJECT_NAME}
@@ -398,7 +411,8 @@ function(configure_example_target TARGET_NAME SOURCE_FILES)
             ${SCOTCH_LIBRARY}
             ${PETSC_LIBRARIES}
             ${TORCH_LIBRARIES}
-            Boost::serialization)
+            Boost::serialization
+            HDF5::HDF5)
 endfunction()
 
 # Examples

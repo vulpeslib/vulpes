@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
@@ -32,6 +33,10 @@
 namespace vulpes {
 namespace fe {
 
+/**
+ * @class FeExpressionFaceNormal
+ * @brief Class that wraps the normal vector for the faces.
+ */
 template <std::size_t Dim>
 class FeExpressionFaceNormal
     : public FeExpressionBase<Dim, FeExpressionFaceNormal<Dim>> {
@@ -87,6 +92,8 @@ const auto normal(const FeSpace&) {
 //////////////////////////////////////////////////////////////////////////////
 
 /**
+ * @class FeExpressionConstant
+ * @brief Class that wraps a constant function.
  * @note: the m_val could be injected either in the evaluatePoly or the
  * evaluatePolyCoef. We choose the latter to avoid creating a constant
  * polynomial and avoid extra operations (returning void means returning the
@@ -135,7 +142,10 @@ class FeExpressionConstant
 };
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionCellConstant
+ * @brief Class that wraps a cell constant function.
+ */
 template <std::size_t Dim>
 class FeExpressionCellConstant
     : public FeExpressionBase<Dim, FeExpressionCellConstant<Dim>> {
@@ -186,7 +196,10 @@ class FeExpressionCellConstant
 };
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionCellConstantTensor
+ * @brief Class that wraps a cell constant tensor.
+ */
 template <std::size_t Dim>
 class FeExpressionCellConstantTensor
     : public FeExpressionBase<Dim, FeExpressionCellConstantTensor<Dim>> {
@@ -242,7 +255,11 @@ class FeExpressionCellConstantTensor
 };
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionCellConstantNeedNeigh
+ * @brief Class that wraps a function which is cell constant and need the
+ * evaluation of neighbours (e.g. penalty coefficient).
+ */
 template <std::size_t Dim>
 class FeExpressionCellConstantNeedNeigh
     : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
@@ -299,7 +316,11 @@ class FeExpressionCellConstantNeedNeigh
 };
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionSkipper
+ * @brief Class that is used to skip the computation of the expression (first
+ * parameter) if the rule is not verified (second parameter).
+ */
 template <std::size_t Dim, typename E>
 class FeExpressionSkipper
     : public FeExpressionBase<Dim, FeExpressionSkipper<Dim, E>> {
@@ -366,7 +387,10 @@ auto skip(
 }
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionFunctionWrapper
+ * @brief Class that wraps a user-provided function.
+ */
 template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
     : public FeExpressionBase<
@@ -418,7 +442,11 @@ class FeExpressionFunctionWrapper
 };
 
 //////////////////////////////////////////////////////////////////////////////
-
+/**
+ * @class FeExpressionFeProjection
+ * @brief Class that wraps the projected of a given vector of coefficients
+ * on the FE space.
+ */
 template <
     std::size_t Dim,
     typename FeSpace,
@@ -516,6 +544,201 @@ class FeExpressionFeProjection
   const FeSpace& m_fe_space;
   const DofHandler& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+/**
+ * @class FeExactExpressionFeProjection
+ * @brief Class that wraps the projected of a given vector of coefficients on
+ * the FE space.
+ * @note This is used only for computing the projection for the exact solution
+ * when the L2 error is computed.
+ */
+template <
+    std::size_t Dim,
+    typename FeSpace,
+    typename DofHandler,
+    std::size_t OutputDim = 1>
+class FeExactExpressionFeProjection
+    : public FeExpressionBase<
+          Dim,
+          FeExactExpressionFeProjection<Dim, FeSpace, DofHandler, OutputDim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using OutputType = std::
+      conditional_t<OutputDim == 1, double, Eigen::Vector<double, OutputDim>>;
+
+  explicit constexpr FeExactExpressionFeProjection(
+      const la::Vector& projection,
+      const FeSpace& fe_space,
+      const DofHandler& dof_handler)
+      : m_projection(projection),
+        m_fe_space(fe_space),
+        m_dof_handler(dof_handler) {};
+  FeExactExpressionFeProjection(const FeExactExpressionFeProjection&) = delete;
+  FeExactExpressionFeProjection& operator=(
+      const FeExactExpressionFeProjection&) = delete;
+  FeExactExpressionFeProjection(FeExactExpressionFeProjection&&) = delete;
+  FeExactExpressionFeProjection& operator=(FeExactExpressionFeProjection&&) =
+      delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_evals[q];
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    const auto& basis = m_fe_space.getBasis();
+    using PolynomialType = std::decay_t<decltype(basis[0])>;
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
+    assert(static_cast<std::size_t>(n_comps) == basis.size());
+    Eigen::Matrix<PolynomialType, 1, -1> polys(1, n_comps);
+    for (Eigen::Index i = 0; i < n_comps; ++i) {
+      polys(0, i) = basis[i];
+    }
+    return polys;
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto& fe_values, std::size_t, std::size_t) const {
+    using ScalarType = typename FeValues<Dim>::real_t;
+    const Eigen::Index n_comps = vmath::binomial(m_fe_space.order() + Dim, Dim);
+    const auto cell_id = fe_values.getCellId();
+    const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
+    Eigen::Matrix<ScalarType, 1, -1> coefs(1, n_comps);
+    const auto range = m_projection.getOwnershipRange();
+    const auto data = m_projection.toEigenMap();
+    for (Eigen::Index i = 0; i < n_comps; ++i) {
+      coefs(0, i) = data[dof_ids[i] - range[0]];
+    }
+    return coefs;
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+
+  constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
+    m_evals.resize(nqpts);
+    std::fill(m_evals.begin(), m_evals.end(), 0.0);
+    const auto cell_id = fe_values.getCellId();
+    const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
+    const auto& basis = m_fe_space.getBasisFast();
+    const auto range = m_projection.getOwnershipRange();
+    const auto data = m_projection.toEigenMap();
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
+      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+        const double fn_eval = basis[fn_id].evaluate(ref_pt);
+        const auto local_id = dof_ids[fn_id] - range[0];
+        m_evals[q] += data[local_id] * fn_eval;
+      }
+
+      if constexpr (m_fe_space.needBasisScaling()) {
+        // `FeValues` does not store or expose the mapping object, so we
+        // recover the necessary scaling factor from the quadrature weights.
+        // For affine mappings the ratio weights/weightsRef is constant and
+        // equal to the Jacobian determinant.  Using the weights has the
+        // advantage of working even when the jacobian varies with the
+        // quadrature point.
+        const double weight_ref = fe_values.weightsRef()[q];
+        const double weight_phys = fe_values.weights()[q];
+        assert(weight_ref > 0.0);
+        const double scaling = std::sqrt(weight_phys / weight_ref);
+        m_evals[q] /= scaling;
+      }
+    }
+    return true;
+  }
+
+ protected:
+  const la::Vector& m_projection;
+  const FeSpace& m_fe_space;
+  const DofHandler& m_dof_handler;
+  mutable std::vector<OutputType> m_evals;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @class FeExpressionFunctionWrapperTensor
+ * @brief Class that wraps a user-provided function that returns a tensor,
+ * evaluated at the quadrature points.
+ */
+
+template <std::size_t Dim>
+class FeExpressionFunctionWrapperTensor
+    : public FeExpressionBase<Dim, FeExpressionFunctionWrapperTensor<Dim>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  // using OutputType = Eigen::Matrix<double, Dim * Dim, 1>;
+  using OutputType = Eigen::Matrix<double, Dim, Dim>;
+  using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
+
+  explicit constexpr FeExpressionFunctionWrapperTensor(
+      const FuncT& func, std::size_t order = 0)
+      : m_func(func), m_order(order) {};
+  FeExpressionFunctionWrapperTensor(const FeExpressionFunctionWrapperTensor&) =
+      delete;
+  FeExpressionFunctionWrapperTensor& operator=(
+      const FeExpressionFunctionWrapperTensor&) = delete;
+  FeExpressionFunctionWrapperTensor(FeExpressionFunctionWrapperTensor&&) =
+      delete;
+  FeExpressionFunctionWrapperTensor& operator=(
+      FeExpressionFunctionWrapperTensor&&) = delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_evals[q];
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateQuadraturePts;
+  }
+  constexpr std::size_t computeOrder() const { return m_order; }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
+    m_evals.resize(nqpts);
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
+      m_evals[q] = m_func(fe_values.qpts().col(q));
+    }
+    return true;
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return Eigen::Vector<double, Dim * Dim>::Ones().eval();
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
+    return Eigen::Vector<double, Dim * Dim>{m_evals[0].reshaped()};
+  }
+
+ protected:
+  const FuncT m_func;
+  mutable std::vector<OutputType> m_evals;
+  const std::size_t m_order = 0;
 };
 
 }  // namespace fe

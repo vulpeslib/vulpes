@@ -1,7 +1,4 @@
-![Vulpes Logo](./logo/vulpes_logo_1280.png)
-
-
-**Vulpes** (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
+<img src="logo.png" width="90"> (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
 
 ## The research group
 <div id="logo">
@@ -13,13 +10,21 @@
 
 Vulpes is developed at [MOX - Laboratory for Modeling and Scientific Computing](https://mox.polimi.it), Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu).
 
+The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
+
 VULPES principal developers are:
 
-Matteo Caldana <matteo.caldana@polimi.it><br>
+Francesco Daniele <francesco.daniele@polimi.it><br>
 Nicola De March <nicola.demarch@polimi.it><br>
-Ilario Mazzieri <ilario.mazzieri@polimi.it>
+Caterina Beatrice Leimer Saglio <caterinabeatrice.leimer@polimi.it><br> 
+Ivan Fumagalli <ivan.fumagalli@polimi.it><br>
+Ilario Mazzieri <ilario.mazzieri@polimi.it><br>
+Pedro Peixoto <ppeixoto@usp.br>
 
-The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
+VULPES former developer is:
+
+Matteo Caldana <matteo.caldana@polimi.it><br>
+
 
 We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it>, PI of the University of Milano-Bicocca NEMESIS node, and Franco Dassi <franco.dassi@unimib.it>.
 
