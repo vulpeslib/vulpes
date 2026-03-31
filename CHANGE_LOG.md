@@ -1,4 +1,5 @@
 ### Changes between 0.0.2 and 0.0.3 (Ongoing)
+- **New feature:** Advection example. (Pedro Peixoto 31/03/2026)
 - **New feature:** Error calculation based on L2 norm integral. (Pedro Peixoto 05/03/2026)
 - **New feature:** Laplace and Heat problems updated for periodic meshes (2D). (Pedro Peixoto 05/03/2026)
 - **New feature:** Periodic mesh capabilities added in 2D. (Pedro Peixoto 30/01/2026)
