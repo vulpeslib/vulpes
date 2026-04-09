@@ -211,9 +211,9 @@ auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
     return meshes;
   }
 
-  // Convergence-oriented structured sequence: n = 2^(4+i), i = 0..n_lvls.
+  // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
   for (index_t i = 0; i <= n_lvls; ++i) {
-    const index_t n = static_cast<index_t>(1) << (4 + i);
+    const index_t n = static_cast<index_t>(1) << (2 + i);
     meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
   }
