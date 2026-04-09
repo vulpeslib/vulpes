@@ -55,9 +55,9 @@ int main() {
   using index_t = int32_t;
   using MeshType = vulpes::geometry::Mesh2D<double, index_t>;
 
-  // Hardcoded Cartesian resolution: n x n cells
+  // Hardcoded rectangular resolution: n x n cells
   const index_t n = 3;
-  const bool is_triangular = false;
+  const bool is_triangular = true;
 
   // --- Build periodic mesh (returned CLOSED by default) ---
   MeshType mesh_closed = vulpes::geometry::mesh2d::rectangle_periodic<double, index_t>(
@@ -100,12 +100,14 @@ int main() {
   // --- Export ---
   const std::string output_dir = "/workspaces/vulpes/build/output_vtk/";
   std::filesystem::create_directories(output_dir);
-  const std::string base = output_dir + "cartesian_mesh_n" + std::to_string(n);
+  const std::string element_kind = is_triangular ? "tri" : "quad";
+  const std::string base = output_dir + "rectangle_mesh_n" +
+                           std::to_string(n) + "_" + element_kind;
 
+  // Export closed mesh; MeshExporter automatically reopens periodic meshes.
   vulpes::geometry::MeshExporter<MeshType>(mesh_closed).save(base + ".vtu");
-  vulpes::geometry::MeshExporter<MeshType>(mesh_open).save(base + "_open.vtu");
 
-  std::cout << "\nOutput: " << base << "{.vtu,_open.vtu}\n";
+  std::cout << "\nOutput: " << base << ".vtu\n";
 
   return 0;
 }
