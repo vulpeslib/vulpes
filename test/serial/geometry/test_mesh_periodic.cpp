@@ -143,6 +143,50 @@ TEST(MeshPeriodic, ExportAndReload) {
   std::cout << "[TEST] MeshPeriodic.ExportAndReload done" << std::endl;
 }
 
+TEST(MeshPeriodic, GenerateRectanglePeriodic) {
+  std::cout << "[TEST] MeshPeriodic.GenerateRectanglePeriodic" << std::endl;
+
+  using index_t = int32_t;
+  using MeshType = Mesh2D<double, index_t>;
+
+  const index_t n = 3;
+  const bool triangular = false;
+
+  // rectangle_periodic now returns a closed periodic mesh ready for use.
+  MeshType mesh_closed = mesh2d::rectangle_periodic<double, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {n, n}, triangular);
+
+  const auto& md = mesh_closed.getMetadata();
+  EXPECT_TRUE(md.doubles.find("XPeriod") != md.doubles.end());
+  EXPECT_TRUE(md.doubles.find("YPeriod") != md.doubles.end());
+  EXPECT_TRUE(md.ints.find("NumVertices") != md.ints.end());
+  EXPECT_TRUE(md.ints.find("NumCells") != md.ints.end());
+  EXPECT_TRUE(md.ints.find("NumPeriodicGhosts") != md.ints.end());
+  EXPECT_TRUE(md.ints.find("MeshPeriodicTopologyClosed") != md.ints.end());
+
+  EXPECT_TRUE(mesh2d::isPeriodic(mesh_closed));
+  EXPECT_EQ(md.ints.at("MeshPeriodicTopologyClosed").front(), 1);
+  EXPECT_EQ(mesh_closed.getVertexes().size(),
+            static_cast<std::size_t>(md.ints.at("NumVertices").front()));
+  EXPECT_EQ(mesh_closed.numCells(), md.ints.at("NumCells").front());
+
+  MeshType mesh_open = mesh2d::openPeriodicTopology(mesh_closed);
+  const auto& md_open = mesh_open.getMetadata();
+  EXPECT_EQ(md_open.ints.at("MeshPeriodicTopologyClosed").front(), 0);
+
+  const auto n_base = static_cast<std::size_t>(md_open.ints.at("NumVertices").front());
+  const auto n_ghost =
+      static_cast<std::size_t>(md_open.ints.at("NumPeriodicGhosts").front());
+  EXPECT_EQ(mesh_open.getVertexes().size(), n_base + n_ghost);
+
+  const auto& vtx_tags = mesh_open.getMeshTags().tags[MeshType::VtxEnty];
+  EXPECT_TRUE(vtx_tags.find("Index") != vtx_tags.end());
+  EXPECT_EQ(vtx_tags.at("Index").size(), mesh_open.getVertexes().size());
+
+  std::cout << "[TEST] MeshPeriodic.GenerateRectanglePeriodic done"
+            << std::endl;
+}
+
 }  // namespace geometry
 }  // namespace vulpes
 
