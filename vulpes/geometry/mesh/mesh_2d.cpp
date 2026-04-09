@@ -1538,7 +1538,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
   ghost_y.reserve(n_all_vtx - n_base_vtx);
   ghost_to_original.reserve(n_all_vtx - n_base_vtx);
 
-  auto& point_tags = mesh.getMeshTags().tags[Mesh2D<FloatType, IndexType>::VtxEnty];
+  auto& point_tags =
+      mesh.getMeshTags().tags[Mesh2D<FloatType, IndexType>::VtxEnty];
   auto& index_tag = point_tags["Index"];
   index_tag.resize(vertices.size());
 

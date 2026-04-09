@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: GitHub Copilot
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <algorithm>
 #include <cstdint>
@@ -33,8 +33,8 @@ namespace {
 
 template <typename MeshType>
 void printCellConnectivity(const MeshType& mesh, const std::string& label) {
-  const std::size_t n_print =
-      std::min<std::size_t>(10, static_cast<std::size_t>(mesh.getCellToVtxMap().size()));
+  const std::size_t n_print = std::min<std::size_t>(
+      10, static_cast<std::size_t>(mesh.getCellToVtxMap().size()));
   std::cout << label << " -- first " << n_print << " cells (vertex ids):\n";
   for (std::size_t cid = 0; cid < n_print; ++cid) {
     const auto row = mesh.getCellToVtxMap()[cid];
@@ -57,11 +57,13 @@ int main() {
 
   // Hardcoded rectangular resolution: n x n cells
   const index_t n = 3;
+  // select triangular or quadrilateral elements
   const bool is_triangular = true;
 
   // --- Build periodic mesh (returned CLOSED by default) ---
-  MeshType mesh_closed = vulpes::geometry::mesh2d::rectangle_periodic<double, index_t>(
-      {0.0, 0.0}, {1.0, 1.0}, {n, n}, is_triangular);
+  MeshType mesh_closed =
+      vulpes::geometry::mesh2d::rectangle_periodic<double, index_t>(
+          {0.0, 0.0}, {1.0, 1.0}, {n, n}, is_triangular);
   const auto mesh_open =
       vulpes::geometry::mesh2d::openPeriodicTopology(mesh_closed);
 
@@ -71,8 +73,8 @@ int main() {
   const auto n_ghost = md_closed.ints.at("NumPeriodicGhosts").front();
 
   std::cout << "Periodic mesh (closed): " << n_base << " base vertices, "
-            << n_ghost << " ghosts, "
-            << mesh_closed.getCellToVtxMap().size() << " cells\n";
+            << n_ghost << " ghosts, " << mesh_closed.getCellToVtxMap().size()
+            << " cells\n";
   std::cout << "Periodic mesh (open): " << mesh_open.getVertexes().size()
             << " vertices, " << mesh_open.getCellToVtxMap().size()
             << " cells\n";
@@ -84,9 +86,13 @@ int main() {
   const bool round_trip_ok =
       (md_closed.ints.at("MeshPeriodicTopologyClosed").front() == 1) &&
       (md_open.ints.at("MeshPeriodicTopologyClosed").front() == 0) &&
-      (mesh_closed_roundtrip.getMetadata().ints.at("MeshPeriodicTopologyClosed").front() == 1) &&
-      (mesh_closed_roundtrip.getVertexes().size() == mesh_closed.getVertexes().size()) &&
-      (mesh_closed_roundtrip.getCellToVtxMap().size() == mesh_closed.getCellToVtxMap().size());
+      (mesh_closed_roundtrip.getMetadata()
+           .ints.at("MeshPeriodicTopologyClosed")
+           .front() == 1) &&
+      (mesh_closed_roundtrip.getVertexes().size() ==
+       mesh_closed.getVertexes().size()) &&
+      (mesh_closed_roundtrip.getCellToVtxMap().size() ==
+       mesh_closed.getCellToVtxMap().size());
 
   std::cout << "\nRound-trip (closed -> open -> closed): "
             << (round_trip_ok ? "PASS" : "FAIL") << "\n";
@@ -101,8 +107,8 @@ int main() {
   const std::string output_dir = "/workspaces/vulpes/build/output_vtk/";
   std::filesystem::create_directories(output_dir);
   const std::string element_kind = is_triangular ? "tri" : "quad";
-  const std::string base = output_dir + "rectangle_mesh_n" +
-                           std::to_string(n) + "_" + element_kind;
+  const std::string base =
+      output_dir + "rectangle_mesh_n" + std::to_string(n) + "_" + element_kind;
 
   // Export closed mesh; MeshExporter automatically reopens periodic meshes.
   vulpes::geometry::MeshExporter<MeshType>(mesh_closed).save(base + ".vtu");
