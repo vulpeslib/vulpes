@@ -434,21 +434,21 @@ Mesh2D<FloatType, IndexType> rectangle(
 /**
  * @brief Creates a rectangular mesh and directly annotates it as periodic.
  * @details This is the periodic counterpart of `rectangle`. It generates the
- * same Cartesian mesh and also adds periodic metadata and vertex Index tags so
- * periodic utilities can be used immediately.
+ * same Cartesian mesh, adds periodic metadata and vertex `Index` tags, and
+ * returns it with periodic topology already closed.
  *
  * Added metadata keys:
  * - `XPeriod`, `YPeriod`
  * - `NumVertices`, `NumCells`, `NumEdges`
- * - `NumPeriodicGhosts` (set to 0)
- * - `MeshPeriodicTopologyClosed` (set to 0)
+ * - `NumPeriodicGhosts`
+ * - `MeshPeriodicTopologyClosed` (set to 1 in the returned mesh)
  *
  * @param corner_a The coordinates of one corner of the rectangle.
  * @param corner_b The coordinates of the opposite corner of the rectangle.
  * @param n_divisions The number of cell divisions along the x and y axes.
  * @param tria_elements If true, divides each rectangular cell into two
  * triangles.
- * @return A periodic-ready rectangular `Mesh2D`.
+ * @return A periodic-ready rectangular `Mesh2D` with closed topology.
  */
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> rectangle_periodic(

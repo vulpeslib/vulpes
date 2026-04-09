@@ -1579,7 +1579,9 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
   metadata.doubles["GhostVertices_x"] = std::move(ghost_x);
   metadata.doubles["GhostVertices_y"] = std::move(ghost_y);
 
-  return mesh;
+  // Align with mesh2d::read(): periodic meshes are returned closed by default
+  // so they are immediately usable by Vulpes assembly pipelines.
+  return closePeriodicTopology(mesh);
 }
 
 template Mesh2D<double, int32_t> rectangle_periodic<double, int32_t>(
