@@ -1,9 +1,9 @@
 {
   "Mesh information": {
-    "mesh_kind": "voronoi_periodic",
-    "mesh_kind_comment": "Options: 'voronoi_periodic' (Voronoi tessellation with periodic BCs)",
-    "convergence_levels": 0,
-    "convergence_levels_comment": "Number of mesh refinement levels (0 = single mesh, 4 = 5 meshes)",
+    "mesh_kind": "rectangle_periodic_quad",
+    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
+    "convergence_levels": 4,
+    "convergence_levels_comment": " 0 = single 3x3 debug mesh; >0 uses sequence of meshes",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "output_path": "output_vtk"
   },

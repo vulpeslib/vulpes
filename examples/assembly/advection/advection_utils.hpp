@@ -23,6 +23,7 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -47,6 +48,69 @@ using real_t = double;
 using index_t = int32_t;
 
 namespace advection_example {
+
+struct TimeEvolutionProgress {
+  explicit TimeEvolutionProgress(std::size_t total_steps_)
+      : total_steps(total_steps_),
+        stride((total_steps_ >= 20) ? (total_steps_ / 20) : 1) {}
+
+  bool shouldPrint(std::size_t step) const {
+    return step == 1 || step == total_steps || (step % stride == 0);
+  }
+
+  void print(std::size_t step, real_t time) const {
+    const real_t progress =
+        (total_steps > 0)
+            ? (100.0 * static_cast<real_t>(step) /
+               static_cast<real_t>(total_steps))
+            : 100.0;
+
+    const auto old_flags = std::cout.flags();
+    const auto old_prec = std::cout.precision();
+
+    std::cout << "  [evolution] step " << step << "/" << total_steps << " ("
+              << std::fixed << std::setprecision(1) << progress << "%), t="
+              << time << std::endl;
+
+    std::cout.flags(old_flags);
+    std::cout.precision(old_prec);
+  }
+
+  std::size_t total_steps;
+  std::size_t stride;
+};
+
+inline std::string buildOutputMeshLabel(
+    const MeshType& mesh,
+    const std::string& mesh_kind,
+    std::size_t mesh_index) {
+  if (
+      mesh_kind == "rectangle_periodic_quad" ||
+      mesh_kind == "rectangle_periodic_tri") {
+    const bool is_tri = (mesh_kind == "rectangle_periodic_tri");
+    std::string shape = is_tri ? "tri" : "quad";
+
+    const auto& md = mesh.getMetadata();
+    if (md.ints.find("NumCells") != md.ints.end() &&
+        !md.ints.at("NumCells").empty()) {
+      const double n_cells = static_cast<double>(md.ints.at("NumCells").front());
+      const double denom = is_tri ? 2.0 : 1.0;
+      const double n_float = std::sqrt(n_cells / denom);
+      const auto n = static_cast<int32_t>(std::llround(n_float));
+
+      if (n > 0) {
+        const double reconstructed = denom * static_cast<double>(n) *
+                                     static_cast<double>(n);
+        if (std::abs(reconstructed - n_cells) < 1e-9) {
+          return "rectangle_" + shape + "_" + std::to_string(n) + "x" +
+                 std::to_string(n);
+        }
+      }
+    }
+  }
+
+  return mesh_kind + "_" + std::to_string(mesh_index);
+}
 
 // JSON Configuration Parser
 inline json parseCmdOptions(int argc, char* argv[]) {
@@ -274,6 +338,8 @@ inline void exportSnapshots(
 
   std::filesystem::create_directories("output_vtk");
   vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -301,8 +367,8 @@ inline void exportSnapshots(
                          exporter, dof_handler, cell_manager, u_error));
 
   exporter.save(
-      "output_vtk/Advection_DG_2D_P" + std::to_string(order) + "_" + mesh_kind +
-      "_" + std::to_string(mesh_index) + "_snapshots.vtu");
+      "output_vtk/Advection_DG_2D_P" + std::to_string(order) + "_" +
+      mesh_label + "_snapshots.vtu");
 }
 
 // Export mesh reference
@@ -312,9 +378,10 @@ inline void exportMesh(
     std::size_t mesh_index) {
   std::filesystem::create_directories("output_vtk");
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   mesh_exporter.save(
-      "output_vtk/Advection_DG_2D_Mesh_" + mesh_kind + "_" +
-      std::to_string(mesh_index) + ".vtu");
+      "output_vtk/Advection_DG_2D_Mesh_" + mesh_label + ".vtu");
 }
 
 }  // namespace advection_example

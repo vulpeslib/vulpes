@@ -201,6 +201,26 @@ auto getPeriodicMeshes2D(
   return meshes;
 }
 
+auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+
+  // Debug/default run: single lightweight 3x3 mesh.
+  if (n_lvls <= 0) {
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    return meshes;
+  }
+
+  // Convergence-oriented structured sequence: n = 2^(4+i), i = 0..n_lvls.
+  for (index_t i = 0; i <= n_lvls; ++i) {
+    const index_t n = static_cast<index_t>(1) << (4 + i);
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+  }
+
+  return meshes;
+}
+
 // ============================================================================
 // Main solver
 // ============================================================================
@@ -274,11 +294,20 @@ auto solveAdvection(
 
   rk4_integrator.enableSnapshots(time_config.num_snapshots);
 
+  std::size_t step_count = 0;
+    const advection_example::TimeEvolutionProgress progress(
+      static_cast<std::size_t>(timestep_info.n_steps));
+
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
     u_current.copy(rk4_integrator.getSolution());
     // u_current.print();
     rk4_integrator.step();
+    ++step_count;
+
+    if (progress.shouldPrint(step_count)) {
+      progress.print(step_count, rk4_integrator.getTime());
+    }
   }
   rk4_integrator.finalize();  // Ensure final snapshot captured
 
@@ -333,7 +362,11 @@ auto solveAdvection(
 void printMeshKindOptions() {
   std::cout << "Available mesh kinds:\n"
             << "  voronoi_periodic  : Voronoi meshes from test/data/mesh/ "
-               "(periodic)\n"
+          "(periodic)\n"
+        << "  rectangle_periodic_quad : Structured periodic rectangle "
+          "meshes (quads), 3x3 default or 16..256 levels\n"
+        << "  rectangle_periodic_tri  : Structured periodic rectangle "
+          "meshes (triangles), 3x3 default or 16..256 levels\n"
             << std::endl;
 }
 
@@ -382,7 +415,9 @@ int main(int argc, char* argv[]) {
                 << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
                 << "Arguments (command-line mode):\n"
                 << "  order:      polynomial order (e.g., 1, 2, 3)\n"
-                << "  mesh_kind:  'voronoi_periodic'\n"
+                 << "  mesh_kind:  'voronoi_periodic' | "
+                   "'rectangle_periodic_quad' | "
+                   "'rectangle_periodic_tri'\n"
                 << "  n_levels:   refinement levels (default: 0)\n"
                 << "  CFL:        CFL number override (default: 0.05)\n\n"
                 << "Arguments (JSON mode):\n"
@@ -417,10 +452,13 @@ int main(int argc, char* argv[]) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   if (dg_config.mesh_kind == "voronoi_periodic") {
     meshes = getPeriodicMeshes2D(n_lvls);
+  } else if (dg_config.mesh_kind == "rectangle_periodic_quad") {
+    meshes = getRectanglePeriodicMeshes2D(n_lvls, false);
+  } else if (dg_config.mesh_kind == "rectangle_periodic_tri") {
+    meshes = getRectanglePeriodicMeshes2D(n_lvls, true);
   } else {
     std::cout << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
-    std::cout
-        << "Currently only 'voronoi_periodic' meshes support periodic BCs.\n";
+    std::cout << "Supported periodic mesh kinds are listed below.\n";
     printMeshKindOptions();
     return -1;
   }
