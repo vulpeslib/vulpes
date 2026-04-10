@@ -66,15 +66,13 @@
 //    RK4Integrator rk4(t0, tf, dt, u0, M, K, [&](t, f){ f = reaction(u, t); });
 //
 // FEATURES:
-//   - Automatic snapshot management for visualization/diagnostics
-//   - Configurable number of snapshots captured during integration
-//   - Final snapshot guaranteed at t_final
+//   - Time integration only (snapshot scheduling/export is handled externally)
 //
 // ============================================================================
 
 #include <functional>
+#include <cmath>
 #include <utility>
-#include <vector>
 
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
@@ -84,7 +82,6 @@ class RK4Integrator {
  public:
   using real_t = double;
   using ForceFunc = std::function<void(real_t, vulpes::la::Vector&)>;
-  using Snapshot = std::pair<real_t, vulpes::la::Vector>;
 
   // Construct RK4 integrator for M du/dt = A*u - F(t)
   RK4Integrator(
@@ -113,16 +110,6 @@ class RK4Integrator {
     m_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
     m_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
     m_solver.setOperators(m_mass_matrix);
-
-    // Store initial condition as first snapshot
-    vulpes::la::Vector u0(initial_condition.getLocAndGlobSize());
-    u0.copy(initial_condition);
-    m_snapshots.push_back({m_initial_time, std::move(u0)});
-  }
-
-  void enableSnapshots(std::size_t num_snapshots) {
-    m_snapshot_enabled = true;
-    m_target_snapshot_count = num_snapshots;
   }
 
   bool use_euler = false;  // Set to false to use classical RK4 //
@@ -167,18 +154,6 @@ class RK4Integrator {
 
     ++m_step;
     m_time = m_initial_time + m_step * m_step_size;
-
-    // Capture snapshot if enabled and at appropriate interval
-    if (m_snapshot_enabled && shouldCaptureSnapshot()) {
-      captureSnapshot();
-    }
-  }
-
-  void finalize() {
-    // Ensure final snapshot at T_final if not already captured
-    if (m_snapshot_enabled && m_snapshots.back().first < m_final_time - 1e-10) {
-      captureSnapshot();
-    }
   }
 
   real_t getTime() const { return m_time; }
@@ -187,17 +162,15 @@ class RK4Integrator {
   vulpes::la::LinearSolver& getSolver() { return m_solver; }
   const vulpes::la::LinearSolver& getSolver() const { return m_solver; }
 
-  const std::vector<Snapshot>& getSnapshots() const { return m_snapshots; }
-
   // Result of CFL-based timestep calculation
   struct TimestepInfo {
     real_t dt;
     int32_t n_steps;
   };
 
-  // Utility: Calculate adaptive time step based on CFL condition
-  // Computes dt = CFL * h / |velocity|, then adjusts to partition final_time
-  // evenly Returns both the timestep and number of steps
+  // Utility: Calculate adaptive time step based on CFL condition.
+  // Computes dt_target = CFL * h / |velocity| and then snaps to the nearest
+  // integer number of steps so that n_steps * dt = final_time exactly.
   static TimestepInfo calculateTimestepByCFL(
       real_t CFL,
       real_t mesh_diameter,
@@ -211,9 +184,9 @@ class RK4Integrator {
             ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
             : CFL * mesh_diameter / dg_cfl_factor;
 
-    // Compute number of steps needed
-    auto n_steps = static_cast<int32_t>(std::ceil(final_time / dt_target));
-    n_steps += n_steps % 2;  // Make it even
+    // Snap to nearest integer step count (at least one step).
+    auto n_steps = static_cast<int32_t>(std::llround(final_time / dt_target));
+    n_steps = std::max<int32_t>(1, n_steps);
 
     // Recalculate to ensure n_steps * dt = final_time exactly
     const real_t dt = final_time / n_steps;
@@ -245,26 +218,6 @@ class RK4Integrator {
     // out_k.print();
   }
 
-  bool shouldCaptureSnapshot() const {
-    if (m_step == 1) {
-      return true;  // Always capture first step
-    }
-
-    const std::size_t n_steps =
-        static_cast<std::size_t>((m_final_time - m_initial_time) / m_step_size);
-    const std::size_t interval =
-        std::max<std::size_t>(1, n_steps / (m_target_snapshot_count - 1));
-
-    return (m_step % interval == 0) &&
-           (m_snapshots.size() < m_target_snapshot_count);
-  }
-
-  void captureSnapshot() {
-    vulpes::la::Vector snapshot(m_solution.getLocAndGlobSize());
-    snapshot.copy(m_solution);
-    m_snapshots.push_back({m_time, std::move(snapshot)});
-  }
-
   real_t m_initial_time = 0.0;
   real_t m_final_time = 0.0;
   real_t m_step_size = 0.0;
@@ -284,11 +237,6 @@ class RK4Integrator {
   vulpes::la::Vector m_k2;
   vulpes::la::Vector m_k3;
   vulpes::la::Vector m_k4;
-
-  // Snapshot management
-  bool m_snapshot_enabled = false;
-  std::size_t m_target_snapshot_count = 5;
-  std::vector<Snapshot> m_snapshots;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_RK4_INTEGRATOR_HPP_

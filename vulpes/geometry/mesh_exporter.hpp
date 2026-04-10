@@ -469,7 +469,8 @@ void MeshExporter<MeshDerived>::attachVertexData(
       static_cast<Eigen::Index>(this->getMeshRef().getVertexes().size()));
   for (Eigen::Index c = 0; c < data_view.rows(); ++c) {
     vtkNew<vtkFloatArray> scalar;
-    const std::string curr_label = label + "_" + std::to_string(c);
+    const std::string curr_label =
+        (data_view.rows() == 1) ? label : (label + "_" + std::to_string(c));
     scalar->SetName(curr_label.c_str());
     for (Eigen::Index i = 0; i < data_view.cols(); ++i) {
       scalar->InsertNextValue(data_view(c, i));
@@ -763,7 +764,8 @@ void MeshExporterSubmesh<MeshDerived>::attachVertexData(
 
     for (Eigen::Index b = 0; b < block_size; ++b) {
       vtkNew<vtkFloatArray> scalar;
-      const std::string curr_label = label + "_" + std::to_string(b);
+      const std::string curr_label =
+          (block_size == 1) ? label : (label + "_" + std::to_string(b));
       scalar->SetName(curr_label.c_str());
       for (index_t i = b; i < cell_data.size(); i += block_size) {
         scalar->InsertNextValue(cell_data[i]);
