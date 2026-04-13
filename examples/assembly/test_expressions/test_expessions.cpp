@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#include <cstdint>
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -42,6 +42,7 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 
 struct P1FaceAnalyticData {
+  Eigen::Matrix<real_t, 3, 1> neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> u_neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> upwind_u_neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> upwind_v_neigh_u_cell0_to_neigh1;
@@ -98,19 +99,24 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   //   [    0          1/12          0      ]
   //   [ sqrt(3)/12     0          -1/4     ]
 
+  // For the linear face expression neigh(v), the expected vector is
+  // b_i = int_e phi_i^{neigh 1}(xi,-1) ds, i = 0..2, giving
+  //   [  1/6 ]
+  //   [   0  ]
+  //   [ -sqrt(3)/6 ]
+  analytic.neigh_v_cell0_to_neigh1 << 1.0 / 6.0, 0.0, -std::sqrt(3.0) / 6.0;
+
   Eigen::Matrix<real_t, 3, 3> reference_trial_current_test_neigh;
-  reference_trial_current_test_neigh <<
-      1.0 / 12.0, 0.0, -std::sqrt(3.0) / 12.0,
-      0.0, 1.0 / 12.0, 0.0,
-      std::sqrt(3.0) / 12.0, 0.0, -1.0 / 4.0;
+  reference_trial_current_test_neigh << 1.0 / 12.0, 0.0, -std::sqrt(3.0) / 12.0,
+      0.0, 1.0 / 12.0, 0.0, std::sqrt(3.0) / 12.0, 0.0, -1.0 / 4.0;
 
   // Convention enforced in checks: trial function u is always on columns.
   // For u * neigh(v), expected block is A^T.
   analytic.u_neigh_v_cell0_to_neigh1 =
       reference_trial_current_test_neigh.transpose();
 
-    // On the reference interface, upwind = 1, so the block matches A^T.
-    analytic.upwind_u_neigh_v_cell0_to_neigh1 =
+  // On the reference interface, upwind = 1, so the block matches A^T.
+  analytic.upwind_u_neigh_v_cell0_to_neigh1 =
       reference_trial_current_test_neigh.transpose();
 
   // For v * neigh(u), expected block is A.
@@ -145,8 +151,7 @@ void printFaceBlock(
 }
 
 Eigen::Matrix<real_t, 3, 3> computeP1VolumeExpectedBlock() {
-  Eigen::Matrix<real_t, 3, 3> expected =
-      Eigen::Matrix<real_t, 3, 3>::Zero();
+  Eigen::Matrix<real_t, 3, 3> expected = Eigen::Matrix<real_t, 3, 3>::Zero();
   // For the modal basis {1/2, (sqrt(3)/2)xi, (sqrt(3)/2)eta} on a 3x3 mesh,
   // the cell mass block is diagonal with 1/36 on each P1 mode.
   expected(0, 0) = 1.0 / 36.0;
@@ -171,32 +176,44 @@ void check_with_analytic(
     return;
   }
 
-  Eigen::Matrix<real_t, 3, 3> expected_p1 =
-      Eigen::Matrix<real_t, 3, 3>::Zero();
+  Eigen::Matrix<real_t, 3, 3> expected_p1 = Eigen::Matrix<real_t, 3, 3>::Zero();
+  Eigen::MatrixXd expected_block;
+  bool expects_square_block = true;
   bool has_reference = false;
 
   if (weak_form_label == "u * v") {
     expected_p1 = p1_volume_expected;
+    expected_block = expected_p1;
     has_reference = true;
   } else if (
       weak_form_label == "u * neigh(v)" && cell_id == 0 && edge_id == 2 &&
       neigh_cell_id == 1) {
     expected_p1 = p1_face_data.u_neigh_v_cell0_to_neigh1;
+    expected_block = expected_p1;
     has_reference = true;
   } else if (
       weak_form_label == "upwind * u * neigh(v)" && cell_id == 0 &&
       edge_id == 2 && neigh_cell_id == 1) {
     expected_p1 = p1_face_data.upwind_u_neigh_v_cell0_to_neigh1;
+    expected_block = expected_p1;
     has_reference = true;
   } else if (
       weak_form_label == "upwind * v * neigh(u)" && cell_id == 0 &&
       edge_id == 2 && neigh_cell_id == 1) {
     expected_p1 = p1_face_data.upwind_v_neigh_u_cell0_to_neigh1;
+    expected_block = expected_p1;
     has_reference = true;
   } else if (
       weak_form_label == "v * neigh(u)" && cell_id == 0 && edge_id == 2 &&
       neigh_cell_id == 1) {
     expected_p1 = p1_face_data.v_neigh_u_cell0_to_neigh1;
+    expected_block = expected_p1;
+    has_reference = true;
+  } else if (
+      weak_form_label == "1 * neigh(v)" && cell_id == 0 && edge_id == 2 &&
+      neigh_cell_id == 1) {
+    expected_block = p1_face_data.neigh_v_cell0_to_neigh1;
+    expects_square_block = false;
     has_reference = true;
   }
 
@@ -205,8 +222,12 @@ void check_with_analytic(
   }
 
   const Eigen::Index n_dofs = static_cast<Eigen::Index>(
-      (order == 0) ? 1 : 3);  // P0 is the top-left subset of the P1 block.
-  const Eigen::MatrixXd expected_block = expected_p1.topLeftCorner(n_dofs, n_dofs);
+      (order == 0) ? 1 : 3);  // P0 is the top-left subset of P1 references.
+  if (expects_square_block) {
+    expected_block = expected_p1.topLeftCorner(n_dofs, n_dofs);
+  } else {
+    expected_block = expected_block.topRows(n_dofs);
+  }
   const Eigen::MatrixXd computed_dense = computed_block;
 
   printFaceBlock(
@@ -218,27 +239,30 @@ void check_with_analytic(
 
   const real_t max_abs_error =
       (computed_dense - expected_block).cwiseAbs().maxCoeff();
-  const real_t max_abs_error_transposed =
-      (computed_dense - expected_block.transpose()).cwiseAbs().maxCoeff();
+  real_t max_abs_error_transposed = std::numeric_limits<real_t>::infinity();
+  if (expects_square_block) {
+    max_abs_error_transposed =
+        (computed_dense - expected_block.transpose()).cwiseAbs().maxCoeff();
+  }
 
   std::cout << std::fixed << std::setprecision(12);
-  if (max_abs_error > tolerance && max_abs_error_transposed <= tolerance) {
+  if (expects_square_block && max_abs_error > tolerance &&
+      max_abs_error_transposed <= tolerance) {
     std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
               << " edge " << edge_id << " -> neigh " << neigh_cell_id
               << " | FAIL. MATRIX TRASPOSED!\n\n";
     return;
   }
 
-  std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-            << " edge " << edge_id << " -> neigh " << neigh_cell_id
-            << " | max abs error = " << max_abs_error << " (tol = "
-            << tolerance << ") -> "
-            << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+  std::cout << "CHECK " << weak_form_label << " | cell " << cell_id << " edge "
+            << edge_id << " -> neigh " << neigh_cell_id
+            << " | max abs error = " << max_abs_error << " (tol = " << tolerance
+            << ") -> " << ((max_abs_error <= tolerance) ? "OK" : "FAIL")
+            << "\n\n";
 }
 
 void runFaceExpressionProbe(
-    const geometry::Mesh2D<real_t, index_t>& mesh,
-    std::size_t order) {
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
   using MeshType = geometry::Mesh2D<real_t, index_t>;
   using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
   using CellManagerType = assemble::CellManager<MeshType, FeSpaceType>;
@@ -250,27 +274,38 @@ void runFaceExpressionProbe(
 
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
-    auto upwind = assemble::dg::createUpwindFlux<dim>(0.0, 1.0);
+  fe::FeExpressionConstant<dim> one(1.0);
+  auto upwind = assemble::dg::createUpwindFlux<dim>(0.0, 1.0);
 
   auto wf_u_v = u * v;
+  auto wf_neigh_v_ref_edge =
+      fe::skip<dim>(one * fe::neigh(v), [](const auto& fe_values, const auto&) {
+        if (!fe_values.hasFaceNeigh()) {
+          return true;
+        }
+        return !(
+            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
+            fe_values.neighValues().getCellId() == 1);
+      });
+
   auto wf_u_neigh_v = u * fe::neigh(v);
-      auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
-      auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
+  auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
+  auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
   auto wf_v_neigh_u = v * fe::neigh(u);
 
   assemble::WeakFormIntegratorSimplexify integrator(
       mesh, cell_manager, std::tuple(&wf_u_v),
-        std::tuple(
+      std::tuple(
           &wf_u_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
-          &wf_upwind_u_neigh_v));
+          &wf_upwind_u_neigh_v, &wf_neigh_v_ref_edge));
 
   constexpr real_t analytic_tolerance = 1e-12;
   const auto p1_face_data = computeP1FaceAnalyticData();
   const auto p1_volume_expected = computeP1VolumeExpectedBlock();
 
   std::cout << "\n=== Periodic 3x3, P" << order << " ===\n";
-  std::cout << "Cells: " << mesh.numCells() << ", Total DOFs: "
-            << dof_handler.ndofs() << "\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total DOFs: " << dof_handler.ndofs() << "\n";
   std::cout << "Local basis size per cell: " << fe_space.getBasis().size()
             << "\n";
 
@@ -279,35 +314,37 @@ void runFaceExpressionProbe(
 
     const auto block_u_v = integrator.getIntegral(&wf_u_v);
     check_with_analytic(
-        "u * v", block_u_v, order, cell_id, -1, cell_id,
-        analytic_tolerance, p1_face_data, p1_volume_expected);
+        "u * v", block_u_v, order, cell_id, -1, cell_id, analytic_tolerance,
+        p1_face_data, p1_volume_expected);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto block_u_neigh_v = integrator.getIntegral(&wf_u_neigh_v, ni);
-        const auto block_upwind_u_neigh_v =
+      const auto block_upwind_u_neigh_v =
           integrator.getIntegral(&wf_upwind_u_neigh_v, ni);
-        const auto block_upwind_v_neigh_u =
+      const auto block_upwind_v_neigh_u =
           integrator.getIntegral(&wf_upwind_v_neigh_u, ni);
       const auto block_v_neigh_u = integrator.getIntegral(&wf_v_neigh_u, ni);
 
       check_with_analytic(
-          "u * neigh(v)", block_u_neigh_v, order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected);
+          "u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
+          analytic_tolerance, p1_face_data, p1_volume_expected);
+      if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
+        const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v_ref_edge);
         check_with_analytic(
-          "upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected);
+            "1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
+            analytic_tolerance, p1_face_data, p1_volume_expected);
+      }
       check_with_analytic(
-          "v * neigh(u)", block_v_neigh_u, order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected);
-        check_with_analytic(
-          "upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected);
+          "upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id, ni,
+          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected);
+      check_with_analytic(
+          "v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
+          analytic_tolerance, p1_face_data, p1_volume_expected);
+      check_with_analytic(
+          "upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id, ni,
+          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected);
     }
   }
 }
@@ -318,13 +355,17 @@ int main(int argc, char* argv[]) {
   const auto mesh = geometry::mesh2d::rectangle_periodic<real_t, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {3, 3}, false);
 
-  std::cout << "Testing DG volume/face expressions on a periodic 3x3 rectangular mesh\n";
+  std::cout << "Testing DG volume/face expressions on a periodic 3x3 "
+               "rectangular mesh\n";
   std::cout << "Expressions:\n";
   std::cout << "  1) u * v\n";
   std::cout << "  2) u * fe::neigh(v)\n";
-  std::cout << "  3) v * fe::neigh(u)\n";
-  std::cout << "  4) upwind * v * fe::neigh(u), upwind = createUpwindFlux(0,1)\n";
-  std::cout << "  5) upwind * u * fe::neigh(v), upwind = createUpwindFlux(0,1)\n";
+  std::cout << "  3) 1 * neigh(v)\n";
+  std::cout << "  4) v * fe::neigh(u)\n";
+  std::cout
+      << "  5) upwind * v * fe::neigh(u), upwind = createUpwindFlux(0,1)\n";
+  std::cout
+      << "  6) upwind * u * fe::neigh(v), upwind = createUpwindFlux(0,1)\n";
 
   const index_t dg_order = 1;
 
