@@ -28,6 +28,7 @@
 #include <tuple>
 
 #include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -42,6 +43,8 @@ constexpr std::size_t dim = 2;
 
 struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 3> u_neigh_v_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> upwind_u_neigh_v_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> upwind_v_neigh_u_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> v_neigh_u_cell0_to_neigh1;
 };
 
@@ -74,6 +77,18 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   //   C = B^T,
   // because test/trial roles are swapped.
   //
+  // For upwind * v * neigh(u) and upwind * u * neigh(v) with
+  // createUpwindFlux(vx=0, vy=1), on this
+  // specific top edge the outward normal is n = (0, 1), hence
+  //   velocity . n = (0,1) . (0,1) = 1.
+  // The upwind coefficient is therefore
+  //   0.5 * (|velocity . n| + velocity . n) = 0.5 * (1 + 1) = 1.
+  // So on this reference interface,
+  //   int_e upwind * v_i * neigh(u)_j ds = int_e v_i * neigh(u)_j ds,
+  //   int_e upwind * u_j * neigh(v)_i ds = int_e u_j * neigh(v)_i ds,
+  // and the expected blocks for the upwind-weighted forms are exactly the
+  // same matrices as their non-upwind counterparts.
+  //
   // For B_ij above, the needed one-dimensional integrals are:
   //   int_{-1}^1 1 dxi    = 2
   //   int_{-1}^1 xi dxi   = 0
@@ -94,8 +109,16 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   analytic.u_neigh_v_cell0_to_neigh1 =
       reference_trial_current_test_neigh.transpose();
 
+    // On the reference interface, upwind = 1, so the block matches A^T.
+    analytic.upwind_u_neigh_v_cell0_to_neigh1 =
+      reference_trial_current_test_neigh.transpose();
+
   // For v * neigh(u), expected block is A.
   analytic.v_neigh_u_cell0_to_neigh1 = reference_trial_current_test_neigh;
+
+  // On the reference interface, upwind = 1, so the block matches B.
+  analytic.upwind_v_neigh_u_cell0_to_neigh1 =
+      reference_trial_current_test_neigh;
   return analytic;
 }
 
@@ -161,6 +184,16 @@ void check_with_analytic(
     expected_p1 = p1_face_data.u_neigh_v_cell0_to_neigh1;
     has_reference = true;
   } else if (
+      weak_form_label == "upwind * u * neigh(v)" && cell_id == 0 &&
+      edge_id == 2 && neigh_cell_id == 1) {
+    expected_p1 = p1_face_data.upwind_u_neigh_v_cell0_to_neigh1;
+    has_reference = true;
+  } else if (
+      weak_form_label == "upwind * v * neigh(u)" && cell_id == 0 &&
+      edge_id == 2 && neigh_cell_id == 1) {
+    expected_p1 = p1_face_data.upwind_v_neigh_u_cell0_to_neigh1;
+    has_reference = true;
+  } else if (
       weak_form_label == "v * neigh(u)" && cell_id == 0 && edge_id == 2 &&
       neigh_cell_id == 1) {
     expected_p1 = p1_face_data.v_neigh_u_cell0_to_neigh1;
@@ -192,7 +225,7 @@ void check_with_analytic(
   if (max_abs_error > tolerance && max_abs_error_transposed <= tolerance) {
     std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
               << " edge " << edge_id << " -> neigh " << neigh_cell_id
-              << " | FAIL. MATRIX TRASPOSED!\n";
+              << " | FAIL. MATRIX TRASPOSED!\n\n";
     return;
   }
 
@@ -217,14 +250,19 @@ void runFaceExpressionProbe(
 
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
+    auto upwind = assemble::dg::createUpwindFlux<dim>(0.0, 1.0);
 
   auto wf_u_v = u * v;
   auto wf_u_neigh_v = u * fe::neigh(v);
+      auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
+      auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
   auto wf_v_neigh_u = v * fe::neigh(u);
 
   assemble::WeakFormIntegratorSimplexify integrator(
       mesh, cell_manager, std::tuple(&wf_u_v),
-      std::tuple(&wf_u_neigh_v, &wf_v_neigh_u));
+        std::tuple(
+          &wf_u_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
+          &wf_upwind_u_neigh_v));
 
   constexpr real_t analytic_tolerance = 1e-12;
   const auto p1_face_data = computeP1FaceAnalyticData();
@@ -248,15 +286,27 @@ void runFaceExpressionProbe(
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto block_u_neigh_v = integrator.getIntegral(&wf_u_neigh_v, ni);
+        const auto block_upwind_u_neigh_v =
+          integrator.getIntegral(&wf_upwind_u_neigh_v, ni);
+        const auto block_upwind_v_neigh_u =
+          integrator.getIntegral(&wf_upwind_v_neigh_u, ni);
       const auto block_v_neigh_u = integrator.getIntegral(&wf_v_neigh_u, ni);
 
       check_with_analytic(
           "u * neigh(v)", block_u_neigh_v, order, cell_id, ni,
           neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected);
+        check_with_analytic(
+          "upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
+          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected);
       check_with_analytic(
           "v * neigh(u)", block_v_neigh_u, order, cell_id, ni,
           neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected);
+        check_with_analytic(
+          "upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
+          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected);
     }
   }
@@ -273,6 +323,8 @@ int main(int argc, char* argv[]) {
   std::cout << "  1) u * v\n";
   std::cout << "  2) u * fe::neigh(v)\n";
   std::cout << "  3) v * fe::neigh(u)\n";
+  std::cout << "  4) upwind * v * fe::neigh(u), upwind = createUpwindFlux(0,1)\n";
+  std::cout << "  5) upwind * u * fe::neigh(v), upwind = createUpwindFlux(0,1)\n";
 
   const index_t dg_order = 1;
 
