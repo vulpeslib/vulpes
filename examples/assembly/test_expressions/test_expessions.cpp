@@ -1,0 +1,282 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+#include <cstdint>
+#include <cmath>
+#include <iomanip>
+#include <iostream>
+#include <string>
+#include <tuple>
+
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/utils/io.hpp"
+
+using namespace vulpes;
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t dim = 2;
+
+struct P1FaceAnalyticData {
+  Eigen::Matrix<real_t, 3, 3> u_neigh_v_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> v_neigh_u_cell0_to_neigh1;
+};
+
+P1FaceAnalyticData computeP1FaceAnalyticData() {
+  P1FaceAnalyticData analytic;
+
+  // P1 modal basis on the reference box [-1,1]^2, as built in
+  // fe_modal_tensor.hpp for order 1 and Dim = 2, is ordered as:
+  //   phi_0(xi,eta) = 1/2
+  //   phi_1(xi,eta) = (sqrt(3)/2) * xi
+  //   phi_2(xi,eta) = (sqrt(3)/2) * eta
+  // because the monomial ordering is (0,0), (1,0), (0,1).
+  //
+  // Reference interface used by checks: cell 0 edge 2 -> neigh 1.
+  // Cell 0 is the lower-left cell and neigh 1 is above it, so this is the
+  // top edge of cell 0:
+  //   current-cell trace:  eta = +1
+  //   neighbor trace:      eta = -1
+  //   xi varies in [-1, 1]
+  //   ds = (h_x / 2) dxi = (1/6) dxi, since h_x = 1/3.
+  //
+  // We enforce the matrix convention:
+  //   rows (i) = test basis index, columns (j) = trial basis index.
+  //
+  // Define B as the expected block for v * neigh(u):
+  //   B_ij = int_e [v_i on cell 0] * [neigh(u)_j on neigh 1] ds
+  //       = int_e phi_i^{cell 0}(xi,+1) * phi_j^{neigh 1}(xi,-1) ds.
+  //
+  // Then the expected block for u * neigh(v) is
+  //   C = B^T,
+  // because test/trial roles are swapped.
+  //
+  // For B_ij above, the needed one-dimensional integrals are:
+  //   int_{-1}^1 1 dxi    = 2
+  //   int_{-1}^1 xi dxi   = 0
+  //   int_{-1}^1 xi^2 dxi = 2/3
+  // which gives the exact matrix B:
+  //   [   1/12         0       -sqrt(3)/12 ]
+  //   [    0          1/12          0      ]
+  //   [ sqrt(3)/12     0          -1/4     ]
+
+  Eigen::Matrix<real_t, 3, 3> reference_trial_current_test_neigh;
+  reference_trial_current_test_neigh <<
+      1.0 / 12.0, 0.0, -std::sqrt(3.0) / 12.0,
+      0.0, 1.0 / 12.0, 0.0,
+      std::sqrt(3.0) / 12.0, 0.0, -1.0 / 4.0;
+
+  // Convention enforced in checks: trial function u is always on columns.
+  // For u * neigh(v), expected block is A^T.
+  analytic.u_neigh_v_cell0_to_neigh1 =
+      reference_trial_current_test_neigh.transpose();
+
+  // For v * neigh(u), expected block is A.
+  analytic.v_neigh_u_cell0_to_neigh1 = reference_trial_current_test_neigh;
+  return analytic;
+}
+
+template <typename MatrixType>
+void printFaceBlock(
+    const MatrixType& block,
+    const std::string& label,
+    index_t cell_id,
+    index_t edge_id,
+    index_t neigh_cell_id) {
+  std::cout << label << " | cell " << cell_id << " edge " << edge_id
+            << " -> neigh " << neigh_cell_id << "\n";
+  std::cout << std::fixed << std::setprecision(12);
+  for (Eigen::Index r = 0; r < block.rows(); ++r) {
+    std::cout << "  [";
+    for (Eigen::Index c = 0; c < block.cols(); ++c) {
+      std::cout << std::setw(16) << block(r, c);
+      if (c + 1 < block.cols()) {
+        std::cout << " ";
+      }
+    }
+    std::cout << " ]\n";
+  }
+}
+
+Eigen::Matrix<real_t, 3, 3> computeP1VolumeExpectedBlock() {
+  Eigen::Matrix<real_t, 3, 3> expected =
+      Eigen::Matrix<real_t, 3, 3>::Zero();
+  // For the modal basis {1/2, (sqrt(3)/2)xi, (sqrt(3)/2)eta} on a 3x3 mesh,
+  // the cell mass block is diagonal with 1/36 on each P1 mode.
+  expected(0, 0) = 1.0 / 36.0;
+  expected(1, 1) = 1.0 / 36.0;
+  expected(2, 2) = 1.0 / 36.0;
+  return expected;
+}
+
+template <typename MatrixType>
+void check_with_analytic(
+    const std::string& weak_form_label,
+    const MatrixType& computed_block,
+    std::size_t order,
+    index_t cell_id,
+    index_t edge_id,
+    index_t neigh_cell_id,
+    real_t tolerance,
+    const P1FaceAnalyticData& p1_face_data,
+    const Eigen::Matrix<real_t, 3, 3>& p1_volume_expected) {
+  constexpr index_t diagnostic_cell_id = 0;
+  if (cell_id != diagnostic_cell_id) {
+    return;
+  }
+
+  Eigen::Matrix<real_t, 3, 3> expected_p1 =
+      Eigen::Matrix<real_t, 3, 3>::Zero();
+  bool has_reference = false;
+
+  if (weak_form_label == "u * v") {
+    expected_p1 = p1_volume_expected;
+    has_reference = true;
+  } else if (
+      weak_form_label == "u * neigh(v)" && cell_id == 0 && edge_id == 2 &&
+      neigh_cell_id == 1) {
+    expected_p1 = p1_face_data.u_neigh_v_cell0_to_neigh1;
+    has_reference = true;
+  } else if (
+      weak_form_label == "v * neigh(u)" && cell_id == 0 && edge_id == 2 &&
+      neigh_cell_id == 1) {
+    expected_p1 = p1_face_data.v_neigh_u_cell0_to_neigh1;
+    has_reference = true;
+  }
+
+  if (!has_reference) {
+    return;
+  }
+
+  const Eigen::Index n_dofs = static_cast<Eigen::Index>(
+      (order == 0) ? 1 : 3);  // P0 is the top-left subset of the P1 block.
+  const Eigen::MatrixXd expected_block = expected_p1.topLeftCorner(n_dofs, n_dofs);
+  const Eigen::MatrixXd computed_dense = computed_block;
+
+  printFaceBlock(
+      computed_dense, weak_form_label + " computed", cell_id, edge_id,
+      neigh_cell_id);
+  printFaceBlock(
+      expected_block, weak_form_label + " expected", cell_id, edge_id,
+      neigh_cell_id);
+
+  const real_t max_abs_error =
+      (computed_dense - expected_block).cwiseAbs().maxCoeff();
+  const real_t max_abs_error_transposed =
+      (computed_dense - expected_block.transpose()).cwiseAbs().maxCoeff();
+
+  std::cout << std::fixed << std::setprecision(12);
+  if (max_abs_error > tolerance && max_abs_error_transposed <= tolerance) {
+    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+              << " edge " << edge_id << " -> neigh " << neigh_cell_id
+              << " | FAIL. MATRIX TRASPOSED!\n";
+    return;
+  }
+
+  std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+            << " edge " << edge_id << " -> neigh " << neigh_cell_id
+            << " | max abs error = " << max_abs_error << " (tol = "
+            << tolerance << ") -> "
+            << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+}
+
+void runFaceExpressionProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh,
+    std::size_t order) {
+  using MeshType = geometry::Mesh2D<real_t, index_t>;
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+  using CellManagerType = assemble::CellManager<MeshType, FeSpaceType>;
+
+  FeSpaceType fe_space(order);
+  CellManagerType cell_manager(mesh, fe_space);
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+
+  auto wf_u_v = u * v;
+  auto wf_u_neigh_v = u * fe::neigh(v);
+  auto wf_v_neigh_u = v * fe::neigh(u);
+
+  assemble::WeakFormIntegratorSimplexify integrator(
+      mesh, cell_manager, std::tuple(&wf_u_v),
+      std::tuple(&wf_u_neigh_v, &wf_v_neigh_u));
+
+  constexpr real_t analytic_tolerance = 1e-12;
+  const auto p1_face_data = computeP1FaceAnalyticData();
+  const auto p1_volume_expected = computeP1VolumeExpectedBlock();
+
+  std::cout << "\n=== Periodic 3x3, P" << order << " ===\n";
+  std::cout << "Cells: " << mesh.numCells() << ", Total DOFs: "
+            << dof_handler.ndofs() << "\n";
+  std::cout << "Local basis size per cell: " << fe_space.getBasis().size()
+            << "\n";
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    integrator.integrate(cell_id);
+
+    const auto block_u_v = integrator.getIntegral(&wf_u_v);
+    check_with_analytic(
+        "u * v", block_u_v, order, cell_id, -1, cell_id,
+        analytic_tolerance, p1_face_data, p1_volume_expected);
+
+    const auto n_neighs = mesh.getDualMap()[cell_id].size();
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto block_u_neigh_v = integrator.getIntegral(&wf_u_neigh_v, ni);
+      const auto block_v_neigh_u = integrator.getIntegral(&wf_v_neigh_u, ni);
+
+      check_with_analytic(
+          "u * neigh(v)", block_u_neigh_v, order, cell_id, ni,
+          neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected);
+      check_with_analytic(
+          "v * neigh(u)", block_v_neigh_u, order, cell_id, ni,
+          neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected);
+    }
+  }
+}
+
+int main(int argc, char* argv[]) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  const auto mesh = geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {3, 3}, false);
+
+  std::cout << "Testing DG volume/face expressions on a periodic 3x3 rectangular mesh\n";
+  std::cout << "Expressions:\n";
+  std::cout << "  1) u * v\n";
+  std::cout << "  2) u * fe::neigh(v)\n";
+  std::cout << "  3) v * fe::neigh(u)\n";
+
+  const index_t dg_order = 1;
+
+  runFaceExpressionProbe(mesh, dg_order);
+
+  return 0;
+}
