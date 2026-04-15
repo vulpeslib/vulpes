@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <tuple>
 
@@ -150,6 +151,25 @@ void printFaceBlock(
   }
 }
 
+template <typename MatrixType>
+void printVolumeBlock(
+    const MatrixType& block,
+    const std::string& label,
+    index_t cell_id) {
+  std::cout << label << " | cell " << cell_id << " (volume)\n";
+  std::cout << std::fixed << std::setprecision(12);
+  for (Eigen::Index r = 0; r < block.rows(); ++r) {
+    std::cout << "  [";
+    for (Eigen::Index c = 0; c < block.cols(); ++c) {
+      std::cout << std::setw(16) << block(r, c);
+      if (c + 1 < block.cols()) {
+        std::cout << " ";
+      }
+    }
+    std::cout << " ]\n";
+  }
+}
+
 Eigen::Matrix<real_t, 3, 3> computeP1VolumeExpectedBlock() {
   Eigen::Matrix<real_t, 3, 3> expected = Eigen::Matrix<real_t, 3, 3>::Zero();
   // For the modal basis {1/2, (sqrt(3)/2)xi, (sqrt(3)/2)eta} on a 3x3 mesh,
@@ -157,6 +177,26 @@ Eigen::Matrix<real_t, 3, 3> computeP1VolumeExpectedBlock() {
   expected(0, 0) = 1.0 / 36.0;
   expected(1, 1) = 1.0 / 36.0;
   expected(2, 2) = 1.0 / 36.0;
+  return expected;
+}
+
+Eigen::Matrix<real_t, 3, 3> computeP1AdvectionCellExpectedBlock(
+    real_t velocity_x,
+    real_t velocity_y) {
+  Eigen::Matrix<real_t, 3, 3> expected = Eigen::Matrix<real_t, 3, 3>::Zero();
+
+  // Weak form: int_K u * inner(c, grad(v)) dx with rows=test(v), cols=trial(u).
+  // On a 3x3 mesh: h_x = h_y = 1/3 and |K| = 1/9.
+  // Modal basis: phi0 = 1/2, phi1 = (sqrt(3)/2)xi, phi2 = (sqrt(3)/2)eta.
+  // Only the integral of phi0 is nonzero over the cell:
+  //   int_K phi0 dx = |K|/2 = 1/18, int_K phi1 dx = int_K phi2 dx = 0.
+  // Gradients in physical coordinates are constants:
+  //   d(phi1)/dx = sqrt(3)/h_x = 3*sqrt(3), d(phi2)/dy = sqrt(3)/h_y = 3*sqrt(3).
+  // Therefore in the mathematical convention row=test(v), col=trial(u):
+  //   A_10 = (sqrt(3)/6) * c_x, A_20 = (sqrt(3)/6) * c_y.
+  // Keeping this orientation is intentional for transpose-detection checks.
+  expected(1, 0) = (std::sqrt(3.0) / 6.0) * velocity_x;
+  expected(2, 0) = (std::sqrt(3.0) / 6.0) * velocity_y;
   return expected;
 }
 
@@ -170,7 +210,8 @@ void check_with_analytic(
     index_t neigh_cell_id,
     real_t tolerance,
     const P1FaceAnalyticData& p1_face_data,
-    const Eigen::Matrix<real_t, 3, 3>& p1_volume_expected) {
+    const Eigen::Matrix<real_t, 3, 3>& p1_volume_expected,
+    const Eigen::Matrix<real_t, 3, 3>& p1_advec_cell_expected) {
   constexpr index_t diagnostic_cell_id = 0;
   if (cell_id != diagnostic_cell_id) {
     return;
@@ -183,6 +224,10 @@ void check_with_analytic(
 
   if (weak_form_label == "u * v") {
     expected_p1 = p1_volume_expected;
+    expected_block = expected_p1;
+    has_reference = true;
+  } else if (weak_form_label == "u * inner(velocity, grad(v))") {
+    expected_p1 = p1_advec_cell_expected;
     expected_block = expected_p1;
     has_reference = true;
   } else if (
@@ -230,12 +275,17 @@ void check_with_analytic(
   }
   const Eigen::MatrixXd computed_dense = computed_block;
 
-  printFaceBlock(
-      computed_dense, weak_form_label + " computed", cell_id, edge_id,
-      neigh_cell_id);
-  printFaceBlock(
-      expected_block, weak_form_label + " expected", cell_id, edge_id,
-      neigh_cell_id);
+  if (edge_id < 0) {
+    printVolumeBlock(computed_dense, weak_form_label + " computed", cell_id);
+    printVolumeBlock(expected_block, weak_form_label + " expected", cell_id);
+  } else {
+    printFaceBlock(
+        computed_dense, weak_form_label + " computed", cell_id, edge_id,
+        neigh_cell_id);
+    printFaceBlock(
+        expected_block, weak_form_label + " expected", cell_id, edge_id,
+        neigh_cell_id);
+  }
 
   const real_t max_abs_error =
       (computed_dense - expected_block).cwiseAbs().maxCoeff();
@@ -248,17 +298,29 @@ void check_with_analytic(
   std::cout << std::fixed << std::setprecision(12);
   if (expects_square_block && max_abs_error > tolerance &&
       max_abs_error_transposed <= tolerance) {
-    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-              << " edge " << edge_id << " -> neigh " << neigh_cell_id
-              << " | FAIL. MATRIX TRASPOSED!\n\n";
+    if (edge_id < 0) {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " (volume) | FAIL. MATRIX TRASPOSED!\n\n";
+    } else {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " edge " << edge_id << " -> neigh " << neigh_cell_id
+                << " | FAIL. MATRIX TRASPOSED!\n\n";
+    }
     return;
   }
 
-  std::cout << "CHECK " << weak_form_label << " | cell " << cell_id << " edge "
-            << edge_id << " -> neigh " << neigh_cell_id
-            << " | max abs error = " << max_abs_error << " (tol = " << tolerance
-            << ") -> " << ((max_abs_error <= tolerance) ? "OK" : "FAIL")
-            << "\n\n";
+  if (edge_id < 0) {
+    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+              << " (volume) | max abs error = " << max_abs_error
+              << " (tol = " << tolerance << ") -> "
+              << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+  } else {
+    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+              << " edge " << edge_id << " -> neigh " << neigh_cell_id
+              << " | max abs error = " << max_abs_error << " (tol = "
+              << tolerance << ") -> "
+              << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+  }
 }
 
 void runFaceExpressionProbe(
@@ -275,9 +337,19 @@ void runFaceExpressionProbe(
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<dim> one(1.0);
+  constexpr real_t velocity_x = 1.0;  // Matches advection example defaults.
+  constexpr real_t velocity_y = 0.0;  // Matches advection example defaults.
+  auto velocity = fe::FeExpressionFunctionWrapper<dim, dim>(
+      [velocity_x, velocity_y](const auto&) {
+        Eigen::Vector<real_t, dim> vel;
+        vel << velocity_x, velocity_y;
+        return vel;
+      },
+      0);
   auto upwind = assemble::dg::createUpwindFlux<dim>(0.0, 1.0);
 
   auto wf_u_v = u * v;
+  auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
   auto wf_neigh_v_ref_edge =
       fe::skip<dim>(one * fe::neigh(v), [](const auto& fe_values, const auto&) {
         if (!fe_values.hasFaceNeigh()) {
@@ -294,7 +366,7 @@ void runFaceExpressionProbe(
   auto wf_v_neigh_u = v * fe::neigh(u);
 
   assemble::WeakFormIntegratorSimplexify integrator(
-      mesh, cell_manager, std::tuple(&wf_u_v),
+      mesh, cell_manager, std::tuple(&wf_u_v, &wf_advec_cell),
       std::tuple(
           &wf_u_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
           &wf_upwind_u_neigh_v, &wf_neigh_v_ref_edge));
@@ -302,6 +374,8 @@ void runFaceExpressionProbe(
   constexpr real_t analytic_tolerance = 1e-12;
   const auto p1_face_data = computeP1FaceAnalyticData();
   const auto p1_volume_expected = computeP1VolumeExpectedBlock();
+  const auto p1_advec_cell_expected =
+      computeP1AdvectionCellExpectedBlock(velocity_x, velocity_y);
 
   std::cout << "\n=== Periodic 3x3, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -315,7 +389,13 @@ void runFaceExpressionProbe(
     const auto block_u_v = integrator.getIntegral(&wf_u_v);
     check_with_analytic(
         "u * v", block_u_v, order, cell_id, -1, cell_id, analytic_tolerance,
-        p1_face_data, p1_volume_expected);
+        p1_face_data, p1_volume_expected, p1_advec_cell_expected);
+
+    const auto block_advec_cell = integrator.getIntegral(&wf_advec_cell);
+    check_with_analytic(
+        "u * inner(velocity, grad(v))", block_advec_cell, order, cell_id, -1,
+        cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
@@ -329,22 +409,27 @@ void runFaceExpressionProbe(
 
       check_with_analytic(
           "u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected);
+          analytic_tolerance, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
         const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v_ref_edge);
         check_with_analytic(
             "1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
-            analytic_tolerance, p1_face_data, p1_volume_expected);
+          analytic_tolerance, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected);
       }
       check_with_analytic(
           "upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected);
+          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected);
       check_with_analytic(
           "v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected);
+          analytic_tolerance, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected);
       check_with_analytic(
           "upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected);
+          neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected);
     }
   }
 }
@@ -359,13 +444,14 @@ int main(int argc, char* argv[]) {
                "rectangular mesh\n";
   std::cout << "Expressions:\n";
   std::cout << "  1) u * v\n";
-  std::cout << "  2) u * fe::neigh(v)\n";
-  std::cout << "  3) 1 * neigh(v)\n";
-  std::cout << "  4) v * fe::neigh(u)\n";
+  std::cout << "  2) u * inner(velocity, grad(v)), velocity = (1,0)\n";
+  std::cout << "  3) u * fe::neigh(v)\n";
+  std::cout << "  4) 1 * neigh(v)\n";
+  std::cout << "  5) v * fe::neigh(u)\n";
   std::cout
-      << "  5) upwind * v * fe::neigh(u), upwind = createUpwindFlux(0,1)\n";
+      << "  6) upwind * v * fe::neigh(u), upwind = createUpwindFlux(0,1)\n";
   std::cout
-      << "  6) upwind * u * fe::neigh(v), upwind = createUpwindFlux(0,1)\n";
+      << "  7) upwind * u * fe::neigh(v), upwind = createUpwindFlux(0,1)\n";
 
   const index_t dg_order = 1;
 
