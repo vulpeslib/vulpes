@@ -499,7 +499,7 @@ void runExpressionProbe(
         return !(
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
             fe_values.neighValues().getCellId() == 1);
-      });
+    });
   auto wf_v_neigh_u = v * fe::neigh(u);
   auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
   auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
