@@ -54,6 +54,8 @@ struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 3> var_cn_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_v_u_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_u_v_cell0_edge2;
+  Eigen::Matrix<real_t, 3, 3> n_grad_u_neigh_v_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> n_grad_v_neigh_u_cell0_to_neigh1;
 };
 
 P1FaceAnalyticData computeP1FaceAnalyticData() {
@@ -154,6 +156,22 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   // bilinear form is symmetric, so both expressions produce the same matrix.
   analytic.upwind_v_u_cell0_edge2 = face_mass_top_edge;
   analytic.upwind_u_v_cell0_edge2 = face_mass_top_edge;
+
+  // Tests 13 and 14 on cell 0 edge 2 -> neigh 1:
+  //   13) inner(n, grad(u)) * neigh(v)
+  //   14) inner(n, grad(v)) * neigh(u)
+  // On the top edge n=(0,1). For current-cell basis functions,
+  // n.grad(phi_0)=0, n.grad(phi_1)=0, n.grad(phi_2)=3*sqrt(3).
+  // Neighbor traces are at eta=-1:
+  //   phi_0=1/2, phi_1=(sqrt(3)/2)xi, phi_2=-sqrt(3)/2.
+  // With ds=(1/6)dxi, the nonzero entries are:
+  //   A13(0,2)=sqrt(3)/2, A13(2,2)=-3/2.
+  Eigen::Matrix<real_t, 3, 3> a13 = Eigen::Matrix<real_t, 3, 3>::Zero();
+  a13(0, 2) = std::sqrt(3.0) / 2.0;
+  a13(2, 2) = -3.0 / 2.0;
+  analytic.n_grad_u_neigh_v_cell0_to_neigh1 = a13;
+  analytic.n_grad_v_neigh_u_cell0_to_neigh1 = a13.transpose();
+
   return analytic;
 }
 
@@ -367,6 +385,22 @@ void check_with_analytic(
         has_reference = true;
       }
       break;
+    // 13) inner(n, grad(u)) * neigh(v)
+    case 13:
+      if (is_ref_face) {
+        expected_p1 = p1_face_data.n_grad_u_neigh_v_cell0_to_neigh1;
+        expected_block = expected_p1;
+        has_reference = true;
+      }
+      break;
+    // 14) inner(n, grad(v)) * neigh(u)
+    case 14:
+      if (is_ref_face) {
+        expected_p1 = p1_face_data.n_grad_v_neigh_u_cell0_to_neigh1;
+        expected_block = expected_p1;
+        has_reference = true;
+      }
+      break;
     default:
       break;
   }
@@ -493,54 +527,41 @@ void runExpressionProbe(
   auto wf_neigh_v = fe::skip<dim>(
       one * fe::neigh(v),
       [](const auto& fe_values, const auto&) {
-        if (!fe_values.hasFaceNeigh()) {
-          return true;
-        }
-        return !(
+        return fe_values.hasFaceNeigh() &&
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1);
+            fe_values.neighValues().getCellId() == 1;
     });
   auto wf_v_neigh_u = v * fe::neigh(u);
   auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
   auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
   auto wf_upwind_v_u =
       fe::skip<dim>(upwind * v * u, [](const auto& fe_values, const auto&) {
-        if (!fe_values.hasFaceNeigh()) {
-          return true;
-        }
-        return !(
+        return fe_values.hasFaceNeigh() &&
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1);
+            fe_values.neighValues().getCellId() == 1;
       });
   auto wf_upwind_u_v =
       fe::skip<dim>(upwind * u * v, [](const auto& fe_values, const auto&) {
-        if (!fe_values.hasFaceNeigh()) {
-          return true;
-        }
-        return !(
+        return fe_values.hasFaceNeigh() &&
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1);
+            fe_values.neighValues().getCellId() == 1;
       });
+  auto wf_n_grad_u_neigh_v = fe::inner(n, fe::grad(u)) * fe::neigh(v);
+  auto wf_n_grad_v_neigh_u = fe::inner(n, fe::grad(v)) * fe::neigh(u);
   auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
   auto wf_var_advec_cell = u * fe::inner(variable_velocity, fe::grad(v));
   auto wf_cn_u_v = fe::skip<dim>(
       fe::inner(velocity, n) * u * v, [](const auto& fe_values, const auto&) {
-        if (!fe_values.hasFaceNeigh()) {
-          return true;
-        }
-        return !(
+        return fe_values.hasFaceNeigh() &&
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1);
+            fe_values.neighValues().getCellId() == 1;
       });
   auto wf_var_cn_u_v = fe::skip<dim>(
       fe::inner(variable_velocity, n) * u * v,
       [](const auto& fe_values, const auto&) {
-        if (!fe_values.hasFaceNeigh()) {
-          return true;
-        }
-        return !(
+        return fe_values.hasFaceNeigh() &&
             fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1);
+            fe_values.neighValues().getCellId() == 1;
       });
 
   assemble::WeakFormIntegratorSimplexify integrator(
@@ -549,7 +570,7 @@ void runExpressionProbe(
       std::tuple(
           &wf_u_neigh_v, &wf_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
           &wf_upwind_u_neigh_v, &wf_upwind_v_u, &wf_upwind_u_v, &wf_cn_u_v,
-          &wf_var_cn_u_v));
+          &wf_var_cn_u_v, &wf_n_grad_u_neigh_v, &wf_n_grad_v_neigh_u));
 
   constexpr real_t analytic_tolerance = 1e-12;
   const auto p1_face_data = computeP1FaceAnalyticData();
@@ -628,6 +649,20 @@ void runExpressionProbe(
           ni, neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
+        const auto block_n_grad_u_neigh_v =
+          integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
+        check_with_analytic(
+          "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
+          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected, p1_advec_cell_expected,
+          p1_var_advec_cell_expected);
+        const auto block_n_grad_v_neigh_u =
+          integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
+        check_with_analytic(
+          "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
+          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+          p1_volume_expected, p1_advec_cell_expected,
+          p1_var_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
         const auto block_upwind_v_u = integrator.getIntegral(&wf_upwind_v_u);
         check_with_analytic(
@@ -689,6 +724,8 @@ int main(int argc, char* argv[]) {
   std::cout << "  11) inner(velocity, n) * u * v, velocity = (1,1)\n";
   std::cout << "  12) inner(variable_velocity, n) * u * v, variable_velocity = "
                "(x,y)\n";
+  std::cout << "  13) inner(n, grad(u)) * neigh(v)\n";
+  std::cout << "  14) inner(n, grad(v)) * neigh(u)\n";
 
   const index_t dg_order = 1;
 
