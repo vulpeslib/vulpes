@@ -2,7 +2,7 @@
   "Mesh information": {
     "mesh_kind": "rectangle_periodic_quad",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "convergence_levels": 0,
+    "convergence_levels": 5,
     "convergence_levels_comment": " 0 = single 3x3 debug mesh; >0 uses sequence of meshes",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "output_path": "output_vtk"
@@ -14,7 +14,7 @@
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.1,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 40,
+    "num_snapshots": 10,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics"
   },
   "Problem parameters": {

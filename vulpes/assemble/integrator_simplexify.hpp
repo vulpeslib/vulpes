@@ -576,7 +576,7 @@ void WeakFormIntegratorSimplexify<
           [&]<std::size_t... d>(std::index_sequence<d...>) {
             (
                 [&]() {
-                  for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                     const double Jdx = this->m_fe_values.weights()[q];
                     for (uint32_t i = 0; i < n_dof_loc; ++i) {
                       for (uint32_t j = 0; j < n_dof_loc; ++j) {
