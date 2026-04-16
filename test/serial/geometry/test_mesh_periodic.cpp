@@ -166,15 +166,17 @@ TEST(MeshPeriodic, GenerateRectanglePeriodic) {
 
   EXPECT_TRUE(mesh2d::isPeriodic(mesh_closed));
   EXPECT_EQ(md.ints.at("MeshPeriodicTopologyClosed").front(), 1);
-  EXPECT_EQ(mesh_closed.getVertexes().size(),
-            static_cast<std::size_t>(md.ints.at("NumVertices").front()));
+  EXPECT_EQ(
+      mesh_closed.getVertexes().size(),
+      static_cast<std::size_t>(md.ints.at("NumVertices").front()));
   EXPECT_EQ(mesh_closed.numCells(), md.ints.at("NumCells").front());
 
   MeshType mesh_open = mesh2d::openPeriodicTopology(mesh_closed);
   const auto& md_open = mesh_open.getMetadata();
   EXPECT_EQ(md_open.ints.at("MeshPeriodicTopologyClosed").front(), 0);
 
-  const auto n_base = static_cast<std::size_t>(md_open.ints.at("NumVertices").front());
+  const auto n_base =
+      static_cast<std::size_t>(md_open.ints.at("NumVertices").front());
   const auto n_ghost =
       static_cast<std::size_t>(md_open.ints.at("NumPeriodicGhosts").front());
   EXPECT_EQ(mesh_open.getVertexes().size(), n_base + n_ghost);

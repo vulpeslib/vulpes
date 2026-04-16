@@ -61,18 +61,17 @@ struct TimeEvolutionProgress {
   }
 
   void print(std::size_t step, real_t time) const {
-    const real_t progress =
-        (total_steps > 0)
-            ? (100.0 * static_cast<real_t>(step) /
-               static_cast<real_t>(total_steps))
-            : 100.0;
+    const real_t progress = (total_steps > 0)
+                                ? (100.0 * static_cast<real_t>(step) /
+                                   static_cast<real_t>(total_steps))
+                                : 100.0;
 
     const auto old_flags = std::cout.flags();
     const auto old_prec = std::cout.precision();
 
     std::cout << "  [evolution] step " << step << "/" << total_steps << " ("
-              << std::fixed << std::setprecision(1) << progress << "%), t="
-              << time << std::endl;
+              << std::fixed << std::setprecision(1) << progress
+              << "%), t=" << time << std::endl;
 
     std::cout.flags(old_flags);
     std::cout.precision(old_prec);
@@ -86,8 +85,7 @@ inline std::string buildOutputMeshLabel(
     const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index) {
-  if (
-      mesh_kind == "rectangle_periodic_quad" ||
+  if (mesh_kind == "rectangle_periodic_quad" ||
       mesh_kind == "rectangle_periodic_tri") {
     const bool is_tri = (mesh_kind == "rectangle_periodic_tri");
     std::string shape = is_tri ? "tri" : "quad";
@@ -95,14 +93,15 @@ inline std::string buildOutputMeshLabel(
     const auto& md = mesh.getMetadata();
     if (md.ints.find("NumCells") != md.ints.end() &&
         !md.ints.at("NumCells").empty()) {
-      const double n_cells = static_cast<double>(md.ints.at("NumCells").front());
+      const double n_cells =
+          static_cast<double>(md.ints.at("NumCells").front());
       const double denom = is_tri ? 2.0 : 1.0;
       const double n_float = std::sqrt(n_cells / denom);
       const auto n = static_cast<int32_t>(std::llround(n_float));
 
       if (n > 0) {
-        const double reconstructed = denom * static_cast<double>(n) *
-                                     static_cast<double>(n);
+        const double reconstructed =
+            denom * static_cast<double>(n) * static_cast<double>(n);
         if (std::abs(reconstructed - n_cells) < 1e-9) {
           return "rectangle_" + shape + "_" + std::to_string(n) + "x" +
                  std::to_string(n);
@@ -156,9 +155,7 @@ struct SnapshotCollector {
   }
 
   void captureIfDue(
-      std::size_t step,
-      real_t time,
-      const vulpes::la::Vector& solution) {
+      std::size_t step, real_t time, const vulpes::la::Vector& solution) {
     if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
       return;
     }
@@ -190,8 +187,7 @@ struct SnapshotCollector {
     }
 
     const real_t tol = 1e-12;
-    if (
-        !snapshots.empty() &&
+    if (!snapshots.empty() &&
         std::abs(snapshots.back().first - final_time) <= tol) {
       return;
     }
@@ -233,9 +229,9 @@ inline SnapshotSchedule adjustSnapshotSchedule(
     std::cout << "[warning] Requested num_snapshots=" << requested_snapshots
               << " is not compatible with n_steps=" << n_steps
               << " for uniform integer-step spacing." << std::endl;
-    std::cout << "[warning] Adjusting num_snapshots to "
-              << adjusted_snapshots << " so n_steps/num_snapshots="
-              << schedule.interval_steps << " is an integer." << std::endl;
+    std::cout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
+              << " so n_steps/num_snapshots=" << schedule.interval_steps
+              << " is an integer." << std::endl;
   }
 
   return schedule;
@@ -503,28 +499,23 @@ inline void exportSnapshots(
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
     exporter.attachVertexData(
         "u", postproc::projectSolutionSubmesh(
-                        exporter, dof_handler, cell_manager, u_snapshot));
+                 exporter, dof_handler, cell_manager, u_snapshot));
 
-    exporter.save(
-        (output_dir /
-         ("advection_dg_p" + std::to_string(order) + "_" + mesh_label +
-          "_t" + time_label + ".vtu"))
-            .string());
+    exporter.save((output_dir / ("advection_dg_p" + std::to_string(order) +
+                                 "_" + mesh_label + "_t" + time_label + ".vtu"))
+                      .string());
 
     // Export exact solution and error only at final time, with the same
     // final-time suffix used by snapshots.
     if (i + 1 == snapshots.size()) {
       vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
       exact_exporter.attachVertexData(
-          "u_exact", postproc::projectSolutionSubmesh(
-                         exact_exporter,
-                         dof_handler,
-                         cell_manager,
-                         u_exact_final));
+          "u_exact",
+          postproc::projectSolutionSubmesh(
+              exact_exporter, dof_handler, cell_manager, u_exact_final));
       exact_exporter.save(
-          (output_dir /
-           ("advection_dg_p" + std::to_string(order) + "_" + mesh_label +
-            "_u_exact_t" + time_label + ".vtu"))
+          (output_dir / ("advection_dg_p" + std::to_string(order) + "_" +
+                         mesh_label + "_u_exact_t" + time_label + ".vtu"))
               .string());
 
       vulpes::la::Vector u_error(dof_handler);
@@ -536,9 +527,8 @@ inline void exportSnapshots(
           "error", postproc::projectSolutionSubmesh(
                        error_exporter, dof_handler, cell_manager, u_error));
       error_exporter.save(
-          (output_dir /
-           ("advection_dg_p" + std::to_string(order) + "_" + mesh_label +
-            "_error_t" + time_label + ".vtu"))
+          (output_dir / ("advection_dg_p" + std::to_string(order) + "_" +
+                         mesh_label + "_error_t" + time_label + ".vtu"))
               .string());
     }
   }

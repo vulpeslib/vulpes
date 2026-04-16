@@ -524,27 +524,26 @@ void runExpressionProbe(
   // Keep weak-form declarations aligned with the printed list in main().
   auto wf_u_v = u * v;
   auto wf_u_neigh_v = u * fe::neigh(v);
-  auto wf_neigh_v = fe::skip<dim>(
-      one * fe::neigh(v),
-      [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() &&
-            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1;
-    });
+  auto wf_neigh_v =
+      fe::skip<dim>(one * fe::neigh(v), [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
+      });
   auto wf_v_neigh_u = v * fe::neigh(u);
   auto wf_upwind_v_neigh_u = upwind * v * fe::neigh(u);
   auto wf_upwind_u_neigh_v = upwind * u * fe::neigh(v);
   auto wf_upwind_v_u =
       fe::skip<dim>(upwind * v * u, [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() &&
-            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1;
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
       });
   auto wf_upwind_u_v =
       fe::skip<dim>(upwind * u * v, [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() &&
-            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1;
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
       });
   auto wf_n_grad_u_neigh_v = fe::inner(n, fe::grad(u)) * fe::neigh(v);
   auto wf_n_grad_v_neigh_u = fe::inner(n, fe::grad(v)) * fe::neigh(u);
@@ -552,16 +551,16 @@ void runExpressionProbe(
   auto wf_var_advec_cell = u * fe::inner(variable_velocity, fe::grad(v));
   auto wf_cn_u_v = fe::skip<dim>(
       fe::inner(velocity, n) * u * v, [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() &&
-            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1;
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
       });
   auto wf_var_cn_u_v = fe::skip<dim>(
       fe::inner(variable_velocity, n) * u * v,
       [](const auto& fe_values, const auto&) {
-        return fe_values.hasFaceNeigh() &&
-            fe_values.getCellId() == 0 && fe_values.getFaceId() == 2 &&
-            fe_values.neighValues().getCellId() == 1;
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
       });
 
   assemble::WeakFormIntegratorSimplexify integrator(
@@ -627,14 +626,13 @@ void runExpressionProbe(
           "2) u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
           analytic_tolerance, p1_face_data, p1_volume_expected,
           p1_advec_cell_expected, p1_var_advec_cell_expected);
-        if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
+      if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
         const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v);
         check_with_analytic(
-          "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-        }
+            "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
+            analytic_tolerance, p1_face_data, p1_volume_expected,
+            p1_advec_cell_expected, p1_var_advec_cell_expected);
+      }
       check_with_analytic(
           "4) v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
           analytic_tolerance, p1_face_data, p1_volume_expected,
@@ -649,16 +647,16 @@ void runExpressionProbe(
           ni, neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
-        const auto block_n_grad_u_neigh_v =
+      const auto block_n_grad_u_neigh_v =
           integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
-        check_with_analytic(
+      check_with_analytic(
           "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
           cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
-        const auto block_n_grad_v_neigh_u =
+      const auto block_n_grad_v_neigh_u =
           integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
-        check_with_analytic(
+      check_with_analytic(
           "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
           cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
           p1_volume_expected, p1_advec_cell_expected,

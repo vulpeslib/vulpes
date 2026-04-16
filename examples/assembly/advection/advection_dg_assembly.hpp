@@ -113,7 +113,7 @@ class DGAssembly {
 
     auto wf_advec_face_diag = -upwind * u * v;
     auto wf_advec_face_neigh = upwind * u * fe::neigh(v);
-    //auto wf_advec_face_neigh = upwind * fe::neigh(u) * v;
+    // auto wf_advec_face_neigh = upwind * fe::neigh(u) * v;
 
     assemble::WeakFormIntegratorQFree int_qfree_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));

@@ -294,13 +294,13 @@ auto solveAdvection(
   real_t final_time_reached = 0.0;
 
   const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule =
-      advection_example::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
-    advection_example::SnapshotCollector snapshot_collector(
+  const auto snapshot_schedule = advection_example::adjustSnapshotSchedule(
+      time_config.num_snapshots, n_steps);
+  advection_example::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
   std::size_t step_count = 0;
-    const advection_example::TimeEvolutionProgress progress(
+  const advection_example::TimeEvolutionProgress progress(
       static_cast<std::size_t>(timestep_info.n_steps));
 
   // Time stepping
@@ -348,16 +348,14 @@ auto solveAdvection(
   la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
 
   // Export snapshots and mesh using utility functions.
-    const std::string mesh_label = advection_example::buildOutputMeshLabel(
+  const std::string mesh_label = advection_example::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "advection_p" + std::to_string(dg_config.pol_order) + "_" +
-      mesh_label +
+      "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
       "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
       "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
       "_dt" + advection_example::formatRealForPath(timestep_info.dt, 6) +
-      "_tf" +
-      advection_example::formatRealForPath(time_config.final_time, 3);
+      "_tf" + advection_example::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
@@ -384,11 +382,11 @@ auto solveAdvection(
 void printMeshKindOptions() {
   std::cout << "Available mesh kinds:\n"
             << "  voronoi_periodic  : Voronoi meshes from test/data/mesh/ "
-          "(periodic)\n"
-        << "  rectangle_periodic_quad : Structured periodic rectangle "
-          "meshes (quads), 3x3 default or 16..256 levels\n"
-        << "  rectangle_periodic_tri  : Structured periodic rectangle "
-          "meshes (triangles), 3x3 default or 16..256 levels\n"
+               "(periodic)\n"
+            << "  rectangle_periodic_quad : Structured periodic rectangle "
+               "meshes (quads), 3x3 default or 16..256 levels\n"
+            << "  rectangle_periodic_tri  : Structured periodic rectangle "
+               "meshes (triangles), 3x3 default or 16..256 levels\n"
             << std::endl;
 }
 
@@ -437,7 +435,7 @@ int main(int argc, char* argv[]) {
                 << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
                 << "Arguments (command-line mode):\n"
                 << "  order:      polynomial order (e.g., 1, 2, 3)\n"
-                 << "  mesh_kind:  'voronoi_periodic' | "
+                << "  mesh_kind:  'voronoi_periodic' | "
                    "'rectangle_periodic_quad' | "
                    "'rectangle_periodic_tri'\n"
                 << "  n_levels:   refinement levels (default: 0)\n"
@@ -518,41 +516,36 @@ int main(int argc, char* argv[]) {
         vulpes::postprocessing::computeOrder(DG_errors, h_vec);
 
     std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-    std::cout << std::setw(12) << "h"
-              << std::setw(15) << "L2 Error"
-              << std::setw(10) << "L2 Ord"
-              << std::setw(15) << "L2 Error Int"
-              << std::setw(10) << "L2I Ord"
-              << std::setw(15) << "DG Error"
-              << std::setw(10) << "DG Ord"
-              << std::endl;
+    std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
+              << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
+              << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
+              << std::setw(10) << "DG Ord" << std::endl;
     std::cout << std::string(87, '-') << std::endl;
 
     for (std::size_t i = 0; i < meshes.size(); i++) {
-      std::cout << std::scientific << std::setprecision(3)
-                << std::setw(12) << h_vec[i]
-                << std::setw(15) << L2_errors[i];
+      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
+                << h_vec[i] << std::setw(15) << L2_errors[i];
       if (i == 0) {
         std::cout << std::setw(10) << "---";
       } else {
-        std::cout << std::fixed << std::setprecision(2)
-                  << std::setw(10) << L2_conv_orders[i - 1];
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << L2_conv_orders[i - 1];
       }
-      std::cout << std::scientific << std::setprecision(3)
-                << std::setw(15) << L2_errors_integral[i];
+      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
+                << L2_errors_integral[i];
       if (i == 0) {
         std::cout << std::setw(10) << "---";
       } else {
-        std::cout << std::fixed << std::setprecision(2)
-                  << std::setw(10) << L2_conv_orders_integral[i - 1];
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << L2_conv_orders_integral[i - 1];
       }
-      std::cout << std::scientific << std::setprecision(3)
-                << std::setw(15) << DG_errors[i];
+      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
+                << DG_errors[i];
       if (i == 0) {
         std::cout << std::setw(10) << "---";
       } else {
-        std::cout << std::fixed << std::setprecision(2)
-                  << std::setw(10) << DG_conv_orders[i - 1];
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << DG_conv_orders[i - 1];
       }
       std::cout << std::endl;
     }

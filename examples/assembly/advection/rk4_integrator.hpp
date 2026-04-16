@@ -70,8 +70,8 @@
 //
 // ============================================================================
 
-#include <functional>
 #include <cmath>
+#include <functional>
 #include <utility>
 
 #include "vulpes/la/linear_solver.hpp"
