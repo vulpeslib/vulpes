@@ -26,6 +26,8 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <set>
 #include <string>
 #include <tuple>
 
@@ -43,6 +45,149 @@ using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
+
+namespace {
+std::set<int> g_enabled_tests;
+
+enum class CheckOutcome {
+  Pass,
+  FailMismatch,
+  FailTransposed,
+  FailSignFlip,
+};
+
+struct TestSummary {
+  std::string label;
+  int total_checks = 0;
+  int pass = 0;
+  int fail_mismatch = 0;
+  int fail_transposed = 0;
+  int fail_sign_flip = 0;
+};
+
+std::map<int, TestSummary> g_test_summary;
+
+void recordCheckResult(
+    int test_id, const std::string& weak_form_label, CheckOutcome outcome) {
+  if (test_id < 0) {
+    return;
+  }
+  auto& entry = g_test_summary[test_id];
+  if (entry.label.empty()) {
+    entry.label = weak_form_label;
+  }
+  ++entry.total_checks;
+  switch (outcome) {
+    case CheckOutcome::Pass:
+      ++entry.pass;
+      break;
+    case CheckOutcome::FailMismatch:
+      ++entry.fail_mismatch;
+      break;
+    case CheckOutcome::FailTransposed:
+      ++entry.fail_transposed;
+      break;
+    case CheckOutcome::FailSignFlip:
+      ++entry.fail_sign_flip;
+      break;
+  }
+}
+
+void printFinalCheckSummary() {
+  std::cout << "\n=== Analytic Check Summary ===\n";
+  if (g_test_summary.empty()) {
+    std::cout << "No analytic checks were recorded.\n\n";
+    return;
+  }
+
+  std::vector<int> passed_tests;
+  std::vector<int> failed_tests;
+  std::vector<int> transpose_fail_tests;
+  std::vector<int> sign_flip_fail_tests;
+  std::vector<int> mismatch_fail_tests;
+
+  for (const auto& [test_id, s] : g_test_summary) {
+    const bool has_failures =
+        (s.fail_mismatch + s.fail_transposed + s.fail_sign_flip) > 0;
+    if (has_failures) {
+      failed_tests.push_back(test_id);
+    } else {
+      passed_tests.push_back(test_id);
+    }
+    if (s.fail_transposed > 0) {
+      transpose_fail_tests.push_back(test_id);
+    }
+    if (s.fail_sign_flip > 0) {
+      sign_flip_fail_tests.push_back(test_id);
+    }
+    if (s.fail_mismatch > 0) {
+      mismatch_fail_tests.push_back(test_id);
+    }
+
+    std::cout << "- " << s.label << " : "
+              << (has_failures ? "FAIL" : "PASS") << " (pass " << s.pass
+              << "/" << s.total_checks << ")";
+    if (has_failures) {
+      std::cout << " [transpose=" << s.fail_transposed
+                << ", sign_flip=" << s.fail_sign_flip
+                << ", mismatch=" << s.fail_mismatch << "]";
+    }
+    std::cout << "\n";
+  }
+
+  auto print_id_list = [](const std::string& title, const std::vector<int>& ids) {
+    std::cout << title;
+    if (ids.empty()) {
+      std::cout << "none\n";
+      return;
+    }
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      if (i != 0) {
+        std::cout << ", ";
+      }
+      std::cout << ids[i];
+    }
+    std::cout << "\n";
+  };
+
+  print_id_list("\n\nPassed tests: ", passed_tests);
+  print_id_list("Failed tests: ", failed_tests);
+  print_id_list("Failed by transpose: ", transpose_fail_tests);
+  print_id_list("Failed by sign flip: ", sign_flip_fail_tests);
+  print_id_list("Failed by mismatch: ", mismatch_fail_tests);
+  std::cout << "\n";
+}
+
+std::set<int> parseTestFilter(const std::string& spec) {
+  std::set<int> tests;
+  std::size_t start = 0;
+  while (start < spec.size()) {
+    const std::size_t comma = spec.find(',', start);
+    const std::string token = spec.substr(
+        start, (comma == std::string::npos) ? std::string::npos : comma - start);
+    if (!token.empty()) {
+      const std::size_t dash = token.find('-');
+      if (dash == std::string::npos) {
+        tests.insert(std::atoi(token.c_str()));
+      } else {
+        const int a = std::atoi(token.substr(0, dash).c_str());
+        const int b = std::atoi(token.substr(dash + 1).c_str());
+        const int lo = std::min(a, b);
+        const int hi = std::max(a, b);
+        for (int t = lo; t <= hi; ++t) {
+          tests.insert(t);
+        }
+      }
+    }
+    if (comma == std::string::npos) {
+      break;
+    }
+    start = comma + 1;
+  }
+  tests.erase(0);
+  return tests;
+}
+}  // namespace
 
 struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 1> neigh_v_cell0_to_neigh1;
@@ -292,6 +437,9 @@ void check_with_analytic(
       (label_sep == std::string::npos)
           ? -1
           : std::atoi(weak_form_label.substr(0, label_sep).c_str());
+  if (!g_enabled_tests.empty() && !g_enabled_tests.contains(test_id)) {
+    return;
+  }
   const bool is_ref_face = (cell_id == 0 && edge_id == 2 && neigh_cell_id == 1);
 
   switch (test_id) {
@@ -441,6 +589,7 @@ void check_with_analytic(
   std::cout << std::fixed << std::setprecision(12);
   if (expects_square_block && max_abs_error > tolerance &&
       max_abs_error_transposed <= tolerance) {
+    recordCheckResult(test_id, weak_form_label, CheckOutcome::FailTransposed);
     if (edge_id < 0) {
       std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
                 << " (volume) | FAIL. MATRIX TRASPOSED!\n\n";
@@ -462,6 +611,7 @@ void check_with_analytic(
         (computed_tail + expected_tail).cwiseAbs().maxCoeff();
 
     if (max_abs_error_sign_flip <= tolerance) {
+      recordCheckResult(test_id, weak_form_label, CheckOutcome::FailSignFlip);
       if (edge_id < 0) {
         std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
                   << " (volume) | FAIL. SIGN FLIP!\n\n";
@@ -473,6 +623,11 @@ void check_with_analytic(
       return;
     }
   }
+
+  recordCheckResult(
+      test_id, weak_form_label,
+      (max_abs_error <= tolerance) ? CheckOutcome::Pass
+                                   : CheckOutcome::FailMismatch);
 
   if (edge_id < 0) {
     std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
@@ -490,6 +645,8 @@ void check_with_analytic(
 
 void runExpressionProbe(
     const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
   using MeshType = geometry::Mesh2D<real_t, index_t>;
   using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
   using CellManagerType = assemble::CellManager<MeshType, FeSpaceType>;
@@ -617,16 +774,16 @@ void runExpressionProbe(
 
     const auto block_advec_cell = integrator.getIntegral(&wf_advec_cell);
     check_with_analytic(
-        "9) u * inner(velocity, grad(v))", block_advec_cell, order, cell_id, -1,
-        cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-        p1_advec_cell_expected, p1_var_advec_cell_expected);
+      "9) u * inner(velocity, grad(v))", block_advec_cell, order, cell_id, -1,
+      cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+      p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto block_var_advec_cell =
-        integrator.getIntegral(&wf_var_advec_cell);
+      integrator.getIntegral(&wf_var_advec_cell);
     check_with_analytic(
-        "10) u * inner(variable_velocity, grad(v))", block_var_advec_cell,
-        order, cell_id, -1, cell_id, analytic_tolerance, p1_face_data,
-        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
+      "10) u * inner(variable_velocity, grad(v))", block_var_advec_cell,
+      order, cell_id, -1, cell_id, analytic_tolerance, p1_face_data,
+      p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
@@ -634,60 +791,60 @@ void runExpressionProbe(
       const auto block_u_neigh_v = integrator.getIntegral(&wf_u_neigh_v, ni);
       const auto block_v_neigh_u = integrator.getIntegral(&wf_v_neigh_u, ni);
       const auto block_upwind_v_neigh_u =
-          integrator.getIntegral(&wf_upwind_v_neigh_u, ni);
+        integrator.getIntegral(&wf_upwind_v_neigh_u, ni);
       const auto block_upwind_u_neigh_v =
-          integrator.getIntegral(&wf_upwind_u_neigh_v, ni);
+        integrator.getIntegral(&wf_upwind_u_neigh_v, ni);
 
       check_with_analytic(
-          "2) u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
+        "2) u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
+        analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
-        const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v);
-        check_with_analytic(
-            "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
-            analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
+      const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v);
+      check_with_analytic(
+        "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
+        analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
       }
       check_with_analytic(
-          "4) v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
+        "4) v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
+        analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
       check_with_analytic(
-          "5) upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "5) upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
+        ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
       check_with_analytic(
-          "6) upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "6) upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
+        ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
       const auto block_n_grad_u_neigh_v =
-          integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
+        integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
       check_with_analytic(
-          "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
+        cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
       const auto block_n_grad_v_neigh_u =
-          integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
+        integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
       check_with_analytic(
-          "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
+        cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
-        const auto block_upwind_v_u = integrator.getIntegral(&wf_upwind_v_u);
-        check_with_analytic(
-            "7) upwind * v * u", block_upwind_v_u, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
-        const auto block_upwind_u_v = integrator.getIntegral(&wf_upwind_u_v);
-        check_with_analytic(
-            "8) upwind * u * v", block_upwind_u_v, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
+      const auto block_upwind_v_u = integrator.getIntegral(&wf_upwind_v_u);
+      check_with_analytic(
+        "7) upwind * v * u", block_upwind_v_u, order, cell_id, ni,
+        neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
+      const auto block_upwind_u_v = integrator.getIntegral(&wf_upwind_u_v);
+      check_with_analytic(
+        "8) upwind * u * v", block_upwind_u_v, order, cell_id, ni,
+        neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
       }
     }
 
@@ -699,21 +856,45 @@ void runExpressionProbe(
       constexpr index_t ref_neigh = 1;
       const auto block_cn_u_v = integrator.getIntegral(&wf_cn_u_v);
       check_with_analytic(
-          "11) inner(velocity, n) * u * v", block_cn_u_v, order, cell_id,
-          ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "11) inner(velocity, n) * u * v", block_cn_u_v, order, cell_id,
+        ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
       const auto block_var_cn_u_v = integrator.getIntegral(&wf_var_cn_u_v);
       check_with_analytic(
-          "12) inner(variable_velocity, n) * u * v", block_var_cn_u_v, order,
-          cell_id, ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+        "12) inner(variable_velocity, n) * u * v", block_var_cn_u_v, order,
+        cell_id, ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected,
+        p1_var_advec_cell_expected);
     }
   }
+
+  printFinalCheckSummary();
 }
 
 int main(int argc, char* argv[]) {
+  // Parse custom --tests argument before MPI initialization to avoid MPI
+  // complaining about unknown options
+  {
+    int custom_argc = argc;
+    char** custom_argv = argv;
+    for (int i = 1; i < custom_argc; ++i) {
+      std::string arg = custom_argv[i];
+      constexpr const char* prefix = "--tests=";
+      if (arg.rfind(prefix, 0) == 0) {
+        arg = arg.substr(std::char_traits<char>::length(prefix));
+        g_enabled_tests = parseTestFilter(arg);
+        // Remove this argument from argv before passing to MPI
+        for (int j = i; j < custom_argc - 1; ++j) {
+          custom_argv[j] = custom_argv[j + 1];
+        }
+        --custom_argc;
+        --i;
+      }
+    }
+    argc = custom_argc;
+  }
+
   mpi::MpiHandle::init(&argc, &argv);
 
   const auto mesh = geometry::mesh2d::rectangle_periodic<real_t, index_t>(
@@ -740,6 +921,19 @@ int main(int argc, char* argv[]) {
                "(x,y)\n";
   std::cout << "  13) inner(n, grad(u)) * neigh(v)\n";
   std::cout << "  14) inner(n, grad(v)) * neigh(u)\n";
+
+  if (!g_enabled_tests.empty()) {
+    std::cout << "Enabled tests filter: ";
+    bool first = true;
+    for (int t : g_enabled_tests) {
+      if (!first) {
+        std::cout << ",";
+      }
+      first = false;
+      std::cout << t;
+    }
+    std::cout << "\n";
+  }
 
   const index_t dg_order = 1;
 
