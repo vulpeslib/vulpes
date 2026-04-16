@@ -583,6 +583,22 @@ void runExpressionProbe(
   std::cout << "Local basis size per cell: " << fe_space.getBasis().size()
             << "\n";
 
+  // Reference interface used by face diagnostics in this test.
+  constexpr index_t ref_cell_id = 0;
+  constexpr index_t ref_edge_id = 2;
+  const auto ref_cell_vtx = mesh.getCellToVtxMap().getRow(ref_cell_id);
+  const index_t ref_edge_v0 = ref_cell_vtx[ref_edge_id];
+  const index_t ref_edge_v1 =
+      ref_cell_vtx[(ref_edge_id + 1) % ref_cell_vtx.size()];
+  const auto& ref_p0 = mesh.getVertexes()[ref_edge_v0];
+  const auto& ref_p1 = mesh.getVertexes()[ref_edge_v1];
+  std::cout << "Reference face checks use cell " << ref_cell_id
+            << ", local edge " << ref_edge_id << "\n";
+  std::cout << "Edge endpoints (vertex ids): " << ref_edge_v0 << " -> "
+            << ref_edge_v1 << "\n";
+  std::cout << "Edge endpoint coordinates: (" << ref_p0[0] << ", " << ref_p0[1]
+            << ") -> (" << ref_p1[0] << ", " << ref_p1[1] << ")\n\n\n";
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
 
