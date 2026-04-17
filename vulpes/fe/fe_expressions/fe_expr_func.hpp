@@ -50,7 +50,7 @@ class FeExpressionFaceNormal
   FeExpressionFaceNormal(FeExpressionFaceNormal&&) = delete;
   FeExpressionFaceNormal& operator=(FeExpressionFaceNormal&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t,
@@ -112,7 +112,7 @@ class FeExpressionConstant
   FeExpressionConstant(FeExpressionConstant&&) = delete;
   FeExpressionConstant& operator=(FeExpressionConstant&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -163,7 +163,7 @@ class FeExpressionCellConstant
   FeExpressionCellConstant(FeExpressionCellConstant&&) = delete;
   FeExpressionCellConstant& operator=(FeExpressionCellConstant&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -221,7 +221,7 @@ class FeExpressionCellConstantTensor
   FeExpressionCellConstantTensor& operator=(FeExpressionCellConstantTensor&&) =
       delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   const auto& evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -281,7 +281,7 @@ class FeExpressionCellConstantNeedNeigh
   FeExpressionCellConstantNeedNeigh& operator=(
       FeExpressionCellConstantNeedNeigh&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
     return m_val;
@@ -338,13 +338,13 @@ class FeExpressionSkipper
   FeExpressionSkipper(FeExpressionSkipper&&) = delete;
   FeExpressionSkipper& operator=(FeExpressionSkipper&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    return m_expr.template evaluate<I, J>(fe_values, i, j, q);
+    return m_expr.template evaluate<J, I>(fe_values, j, i, q);
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -354,11 +354,11 @@ class FeExpressionSkipper
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t,
       std::size_t) const {
-    return m_expr.evaluatePoly(fe_values, i, j);
+    return m_expr.evaluatePoly(fe_values, j, i);
   }
   decltype(auto) evaluatePolyCoef(
       const auto& mapping,
@@ -414,7 +414,7 @@ class FeExpressionFunctionWrapper
   FeExpressionFunctionWrapper& operator=(FeExpressionFunctionWrapper&&) =
       delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
     return m_evals[q];
@@ -475,7 +475,7 @@ class FeExpressionFeProjection
   FeExpressionFeProjection(FeExpressionFeProjection&&) = delete;
   FeExpressionFeProjection& operator=(FeExpressionFeProjection&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
     return m_evals[q];
@@ -584,7 +584,7 @@ class FeExactExpressionFeProjection
   FeExactExpressionFeProjection& operator=(FeExactExpressionFeProjection&&) =
       delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
     return m_evals[q];
@@ -700,7 +700,7 @@ class FeExpressionFunctionWrapperTensor
   FeExpressionFunctionWrapperTensor& operator=(
       FeExpressionFunctionWrapperTensor&&) = delete;
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
     return m_evals[q];
