@@ -91,8 +91,7 @@ struct ProbInfo {
 };
 
 void printDenseMatrixForValidation(
-    const std::string& name,
-    const la::SparseMatrix& M) {
+    const std::string& name, const la::SparseMatrix& M) {
   const auto M_dense = M.toEigenDense();
   const Eigen::Index n_show = std::min<Eigen::Index>(6, M_dense.rows());
   std::cout << "\n" << name << " (dense) =" << std::endl;
@@ -109,7 +108,8 @@ void printDenseMatrixForValidation(
   }
 }
 
-void printDenseVectorForValidation(const std::string& name, const la::Vector& v) {
+void printDenseVectorForValidation(
+    const std::string& name, const la::Vector& v) {
   const auto v_eigen = v.toEigenMap();
   const Eigen::Index n_show = std::min<Eigen::Index>(6, v_eigen.size());
   std::cout << "\n" << name << " = [" << std::endl;
@@ -126,8 +126,7 @@ void printDenseVectorForValidation(const std::string& name, const la::Vector& v)
 }
 
 void printDenseEigenMatrixForValidation(
-    const std::string& name,
-    const Eigen::MatrixXd& M) {
+    const std::string& name, const Eigen::MatrixXd& M) {
   const Eigen::Index n_show = std::min<Eigen::Index>(6, M.rows());
   std::cout << "\n" << name << " (dense) =" << std::endl;
   std::cout << std::fixed << std::setprecision(4);
@@ -200,15 +199,16 @@ AnalyticalExpectedMatricesForDebug computeAnalyticalExpectedMatricesForDebug(
     // - phi_0 is constant => grad(phi_0)=0, so first row/column are zero.
     // - grad(phi_1) and grad(phi_2) are orthogonal directions (x/y), so
     //   cross terms vanish grad(phi_i) dot grad(phi_j) = 0 for i!=j.
-    // - grad(phi_1) dot grad(phi_1) = grad(phi_2) dot grad(phi_2) 
+    // - grad(phi_1) dot grad(phi_1) = grad(phi_2) dot grad(phi_2)
     //   = (sqrt(3)/2)*(sqrt(3)/2) = 3/4, which integrated on the cell [-1,1]^2
-    //   gives 4*3/4 = 3. 
+    //   gives 4*3/4 = 3.
     const Eigen::Matrix3d K_loc =
         (Eigen::Matrix3d() << 0.0, 0.0, 0.0, 0.0, 3.0, 0.0, 0.0, 0.0, 3.0)
             .finished();
 
     // DG volume term has no inter-cell coupling, so K is block diagonal.
-    for (std::size_t cell_id = 0; cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
+    for (std::size_t cell_id = 0;
+         cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
       const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
       for (Eigen::Index i = 0; i < 3; ++i) {
         for (Eigen::Index j = 0; j < 3; ++j) {
@@ -231,7 +231,8 @@ AnalyticalExpectedMatricesForDebug computeAnalyticalExpectedMatricesForDebug(
 
     // As for K, DG mass has only cell-local coupling, so global M is block
     // diagonal with one local block per cell mapped through cell->dof.
-    for (std::size_t cell_id = 0; cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
+    for (std::size_t cell_id = 0;
+         cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
       const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
       for (Eigen::Index i = 0; i < 3; ++i) {
         for (Eigen::Index j = 0; j < 3; ++j) {
@@ -272,9 +273,11 @@ AnalyticalExpectedMatricesForDebug computeAnalyticalExpectedMatricesForDebug(
     const double sq3 = std::sqrt(3.0);
     const double off = sq3 / 4.0;
     const double diag = -9.0 / 4.0;
-    for (std::size_t cell_id = 0; cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
+    for (std::size_t cell_id = 0;
+         cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
       const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
-      const geometry::Cell<2, double, index_t> cell(mesh, cell_id, geometry::CellInitBBox);
+      const geometry::Cell<2, double, index_t> cell(
+          mesh, cell_id, geometry::CellInitBBox);
       const auto& bbox = cell.bbox();
       const double cx = 0.5 * (bbox(0, 0) + bbox(0, 1));
       const double cy = 0.5 * (bbox(1, 0) + bbox(1, 1));
@@ -312,7 +315,8 @@ AnalyticalExpectedMatricesForDebug computeAnalyticalExpectedMatricesForDebug(
     // - vertical interface: column i=1 has [ +/-sqrt(3)/4, -3/4, 0 ]^T
     // - horizontal interface: column i=2 has [ +/-sqrt(3)/4, 0, -3/4 ]^T
     // with the +/- sign in row j=0 set by n_K orientation.
-    for (std::size_t cell_id = 0; cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
+    for (std::size_t cell_id = 0;
+         cell_id < static_cast<std::size_t>(mesh.numCells()); ++cell_id) {
       const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
       const geometry::Cell<2, double, index_t> cell(
           mesh, cell_id, geometry::CellInitBBox);
@@ -368,8 +372,9 @@ void printComputedVsExpectedMatrixForValidation(
   printDenseMatrixForValidation(name, computed);
 
   if (!has_expected) {
-    std::cout << "\n" << name
-              << " expected (dense) = [not implemented yet]" << std::endl;
+    std::cout << "\n"
+              << name << " expected (dense) = [not implemented yet]"
+              << std::endl;
     std::cout << "[" << name << " analytical check] SKIPPED" << std::endl;
     return;
   }
@@ -404,8 +409,8 @@ void printDenseSystemForValidation(
   // First step in debug mode: compute all analytical expected matrices.
   // The container includes availability flags so we can add matrix formulas
   // progressively while keeping a stable dump/report interface.
-  const auto expected =
-      computeAnalyticalExpectedMatricesForDebug(mesh, dof_handler, order, mesh_kind);
+  const auto expected = computeAnalyticalExpectedMatricesForDebug(
+      mesh, dof_handler, order, mesh_kind);
 
   const auto A_dense = A.toEigenDense();
   const auto K_dense = K.toEigenDense();
@@ -413,7 +418,8 @@ void printDenseSystemForValidation(
   const auto SA_dense = SA.toEigenDense();
   const auto IAn_dense = IAn.toEigenDense();
   const auto SAn_dense = SAn.toEigenDense();
-  const auto A_reconstructed = K_dense + IA_dense + SA_dense + IAn_dense + SAn_dense;
+  const auto A_reconstructed =
+      K_dense + IA_dense + SA_dense + IAn_dense + SAn_dense;
   const auto A_diff = (A_dense - A_reconstructed).cwiseAbs().maxCoeff();
 
   std::cout << "\n========== ASSEMBLY VALIDATION DUMP ==========" << std::endl;
@@ -425,8 +431,11 @@ void printDenseSystemForValidation(
   for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto cell_dofs = dof_handler.getCellToDof()[cell_id];
     std::cout << "  cell " << cell_id << ": ";
-    for (std::size_t j = 0; j < static_cast<std::size_t>(cell_dofs.size()); ++j) {
-      std::cout << cell_dofs[j] << (j + 1 == static_cast<std::size_t>(cell_dofs.size()) ? "" : " ");
+    for (std::size_t j = 0; j < static_cast<std::size_t>(cell_dofs.size());
+         ++j) {
+      std::cout << cell_dofs[j]
+                << (j + 1 == static_cast<std::size_t>(cell_dofs.size()) ? ""
+                                                                        : " ");
     }
     std::cout << std::endl;
   }
@@ -434,22 +443,21 @@ void printDenseSystemForValidation(
   std::cout << "\nReconstruction check:" << std::endl;
   std::cout << "  max|A - (K + IA + SA + IAn + SAn)| = " << A_diff << std::endl;
 
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "K (volume stiffness)", K, expected.K, expected.has_K);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "M (mass/projection)", M, expected.M, expected.has_M);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "IA (same-cell interior average)", IA, expected.IA, expected.has_IA);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "SA (same-cell penalty)", SA, expected.SA, expected.has_SA);
-    printComputedVsExpectedMatrixForValidation(
-      "IAn (neighbor interior average)", IAn, expected.IAn,
-      expected.has_IAn);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
+      "IAn (neighbor interior average)", IAn, expected.IAn, expected.has_IAn);
+  printComputedVsExpectedMatrixForValidation(
       "SAn (neighbor penalty)", SAn, expected.SAn, expected.has_SAn);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "dGA (K + SA + SAn)", dGA, expected.dGA, expected.has_dGA);
-    printComputedVsExpectedMatrixForValidation(
+  printComputedVsExpectedMatrixForValidation(
       "A (full DG operator)", A, expected.A, expected.has_A);
 
   printDenseVectorForValidation("rhs_volume", rhs_vol);
@@ -458,9 +466,7 @@ void printDenseSystemForValidation(
   std::cout << "==============================================\n" << std::endl;
 }
 
-ProbInfo solveAndComputeError(
-    const auto& mesh,
-    std::size_t mesh_index = 0) {
+ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
   constexpr std::size_t order = 1;
   const std::string mesh_kind = "sqr";
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
@@ -537,7 +543,7 @@ ProbInfo solveAndComputeError(
   //    mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
   //    std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-    la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
+  la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
       Mprj(dof_handler);
   la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
       SAn(dof_handler);
@@ -549,47 +555,47 @@ ProbInfo solveAndComputeError(
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     // Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
-    //int_qfree.integrate(cell_id);
+    // int_qfree.integrate(cell_id);
 
     // Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
     // Assemble volume stiffness and mass terms (cell-local block).
-    //A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     A.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     K.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    //dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    // dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
     dGA.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    //Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
+    // Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
     Mprj.insertValues(int_smplx.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
     // Assemble interior face terms that stay on the cell block.
-    //A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    // There should be no transpose in IA added, as we are using cellwise 
+    // There should be no transpose in IA added, as we are using cellwise
     //  DOFs and the face integrals are counted twice, once for each cell
-    //A.insertValues(
+    // A.insertValues(
     //    int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
-    //A.insertValues(
+    // A.insertValues(
     //    int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
-    //dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    // dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     dGA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
-    //A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // Store interior average and penalty terms in separate
     // matrices for diagnostics.
     // IA matrix: interior average coupling (grad*n term)
     // SA matrix: symmetric penalty term (grad stabilization)
-    //IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    // IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
 
-    //IA.insertValues(
-    //    int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
-    //IA.insertValues(
-    //    int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
-    
-    //SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    // IA.insertValues(
+    //     int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
+    // IA.insertValues(
+    //     int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
+
+    // SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     SA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // Assemble RHS volume load and Dirichlet boundary contribution.
@@ -605,7 +611,8 @@ ProbInfo solveAndComputeError(
 
     // Boundary contribution
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
-    rhs_dir.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
+    rhs_dir.insertValues(
+        int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
     // Validation: compare simplexified vs quadrature-free integrals.
     // Both methods should produce similar results for the
@@ -613,7 +620,8 @@ ProbInfo solveAndComputeError(
     // warns of potential integration issues.
     // const auto check = [&](auto wf, index_t nid = 0) {
     //   const double err = 0 ;
-    //       // (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
+    //       // (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf,
+    //       nid))
     //       //    .cwiseAbs()
     //       //    .maxCoeff();
     //   if (err > 1e-8) {
@@ -633,9 +641,9 @@ ProbInfo solveAndComputeError(
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
-      //A.insertValues(
-      //    int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-      //    la::RowMajor);
+      // A.insertValues(
+      //     int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+      //     la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
@@ -643,9 +651,9 @@ ProbInfo solveAndComputeError(
       // Store split neighbor contributions
       IAn.insertValues(
           int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
-      //IAn.insertValues(
-      //    int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-      //    la::RowMajor);
+      // IAn.insertValues(
+      //     int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+      //     la::RowMajor);
       SAn.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
 
