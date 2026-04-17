@@ -101,8 +101,9 @@ auto getPolyMeshes2D(
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   index_t nel = 8;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(
+        geometry::mesh2d::read<double, index_t>(
+            base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
     nel *= 2;
   }
   return meshes;
@@ -120,21 +121,48 @@ auto getPeriodicMeshes2D(
   // read periodic meshes
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-          "_voronoi.vtu"));
+      meshes.push_back(
+          geometry::mesh2d::read<double, index_t>(
+              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+              "_voronoi.vtu"));
     }
   } else {  // A debugging almost squared mesh
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
+    meshes.push_back(
+        geometry::mesh2d::read<double, index_t>(
+            "/workspaces/vulpes/examples/data/"
+            "mesh_periodic_almost_squared.vtu"));
   }
+  return meshes;
+}
+
+auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+
+  // Debug/default run: single lightweight 3x3 mesh.
+  if (n_lvls <= 0) {
+    meshes.push_back(
+        geometry::mesh2d::rectangle_periodic<double, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    return meshes;
+  }
+
+  // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
+  for (index_t i = 0; i <= n_lvls; ++i) {
+    const index_t n = static_cast<index_t>(1) << (2 + i);
+    meshes.push_back(
+        geometry::mesh2d::rectangle_periodic<double, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+  }
+
   return meshes;
 }
 
 // Cartesian meshes (square/rectangular in 2D or 3D) with
 // uniform refinement levels
+// Accepts triangular elements of squared elements in 2D
+// (tria_elements = true) or squared elements (tria_elements = false)
 template <std::size_t Dim>
-auto getCartesianMeshes(index_t n_lvls) {
+auto getCartesianMeshes(index_t n_lvls, bool tria_elements) {
   using MeshType = std::conditional_t<
       Dim == 2, geometry::Mesh2D<double, index_t>,
       std::conditional_t<Dim == 3, geometry::Mesh3D<double, index_t>, void>>;
@@ -142,11 +170,13 @@ auto getCartesianMeshes(index_t n_lvls) {
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     if constexpr (Dim == 2) {
-      meshes.push_back(geometry::mesh2d::rectangle<double, index_t>(
-          {0.0, 0.0}, {1.0, 1.0}, {n, n}, true));
+      meshes.push_back(
+          geometry::mesh2d::rectangle<double, index_t>(
+              {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
     } else if constexpr (Dim == 3) {
-      meshes.push_back(geometry::mesh3d::rect_cuboid<double, index_t>(
-          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false));
+      meshes.push_back(
+          geometry::mesh3d::rect_cuboid<double, index_t>(
+              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}));
     }
     n = std::round(double(n) * std::pow(2.0, 1.0 / Dim));
   }
@@ -217,16 +247,24 @@ struct ProbInfo {
 };
 
 void printMeshKindOptions() {
-  std::cout << "Available mesh kinds:\n"
-            << "  tria             : structured cartesian meshes \n"
-            << "  poly_meshes      : polygonal meshes from mesh/Mesh_P_*.vtk\n"
-            << "  kway_kmeans      : agglomerated via k-means (direct k-way)\n"
-            << "  kway_metis       : agglomerated via ParMETIS (direct k-way)\n"
-            << "  bisect_metis     : ParMETIS bisect refinement sequence\n"
-            << "  bisect_kmeans    : k-means bisect refinement sequence\n"
-            << "  bisect_gnn       : GNN-based bisect refinement sequence\n"
-            << "  periodic_meshes  : periodic Voronoi mesh in mesh/periodic/\n"
-            << std::endl;
+  std::cout
+      << "Available mesh kinds:\n"
+      << "  tria             : structured cartesian meshes with triangular "
+         "elements\n"
+      << "  sqr              : structured cartesian meshes with square "
+         "elements\n"
+      << "  poly_meshes      : polygonal meshes from mesh/Mesh_P_*.vtk\n"
+      << "  kway_kmeans      : agglomerated via k-means (direct k-way)\n"
+      << "  kway_metis       : agglomerated via ParMETIS (direct k-way)\n"
+      << "  bisect_metis     : ParMETIS bisect refinement sequence\n"
+      << "  bisect_kmeans    : k-means bisect refinement sequence\n"
+      << "  bisect_gnn       : GNN-based bisect refinement sequence\n"
+      << "  rect_tri_periodic: periodic rectangular mesh with triangle "
+         "elements \n"
+      << "  rect_sq_periodic : periodic rectangular mesh with square elements "
+         "\n"
+      << "  voronoi_periodic : periodic Voronoi meshes in mesh/periodic/\n"
+      << std::endl;
 }
 
 ProbInfo solveAndComputeError(
@@ -265,6 +303,7 @@ ProbInfo solveAndComputeError(
   auto wf_F = force * v;
   // a_IA(u,v)  = int_dK bc (grad(u) dot n) v ds
   // IA  = interior (average) term on the same cell block (a_IA)
+  // bc=-0.5 if interior and -1 if boundary (no neighbor)
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   // a_SA(u,v)  = int_dK gamma u v ds
   // SA  = symmetric/penalty term on the same cell block (a_SA)
@@ -303,13 +342,12 @@ ProbInfo solveAndComputeError(
       mesh, cell_manager,
       std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
-  assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+  // assemble::WeakFormIntegratorQFree int_qfree(
+  //    mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+  //    std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
-  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-      SAn(dof_handler);
+  la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
+      Mprj(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
       rhs_const(dof_handler);
 
@@ -318,31 +356,33 @@ ProbInfo solveAndComputeError(
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     // Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
-    int_qfree.integrate(cell_id);
+    // int_qfree.integrate(cell_id);
 
     // Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
     // Assemble volume stiffness and mass terms (cell-local block).
-    A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
-    Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    A.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    K.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    // dGA.insertValues(int_qfree.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    dGA.insertValues(int_smplx.getIntegral(&wf_stiff).data(), ii, ii, ndof);
+    // Mprj.insertValues(int_qfree.getIntegral(&wf_mass).data(), ii, ii, ndof);
+    Mprj.insertValues(int_smplx.getIntegral(&wf_mass).data(), ii, ii, ndof);
 
     // Assemble interior face terms that stay on the cell block.
-    A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    A.insertValues(
-        int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
-    dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-    A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
-
-    // Store interior average and penalty terms in separate
-    // matrices for diagnostics.
-    // IA matrix: interior average coupling (grad*n term)
-    // SA matrix: symmetric penalty term (grad stabilization)
-    IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    IA.insertValues(
-        int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
-    SA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    A.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    // There should be no transpose in IA added, as we are using cellwise
+    //  DOFs and the face integrals are counted twice, once for each cell
+    // A.insertValues(
+    //    int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+    // A.insertValues(
+    //    int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+    // dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    dGA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    // A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    A.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
@@ -361,61 +401,45 @@ ProbInfo solveAndComputeError(
     // Both methods should produce similar results for the
     // same integral. If difference exceeds 1e-8 threshold,
     // warns of potential integration issues.
-    const auto check = [&](auto wf, index_t nid = 0) {
-      const double err =
-          (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
-              .cwiseAbs()
-              .maxCoeff();
-      if (err > 1e-8) {
-        std::cout << "err: " << err << std::endl;
-        std::cout << "WARNING: large integration error in "
-                  << "assembly!!" << std::endl;
-      }
-    };
-    check(&wf_stiff);
-    check(&wf_mass);
-    check(&wf_IA);
-    check(&wf_SA);
+    // const auto check = [&](auto wf, index_t nid = 0) {
+    //  const double err =
+    //      (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf, nid))
+    //          .cwiseAbs()
+    //          .maxCoeff();
+    //   if (err > 1e-8) {
+    //     std::cout << "err: " << err << std::endl;
+    //     std::cout << "WARNING: large integration error in "
+    //               << "assembly!!" << std::endl;
+    //  }
+    //};
+    // check(&wf_stiff);
+    // check(&wf_mass);
+    // check(&wf_IA);
+    // check(&wf_SA);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       // Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
-      A.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-          la::RowMajor);
-      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      // A.insertValues(
+      //     int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+      //     la::RowMajor);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
-
-      // Store split neighbor contributions
-      IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
-      IAn.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-          la::RowMajor);
-      SAn.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
-
-      check(&wf_IAn, ni);
-      check(&wf_SAn, ni);
+          int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
   }
 
   // Compress all matrices after assembly
   A.compress();
+  K.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
   rhs_exact.compress();
   rhs_const.compress();
-
-  IA.compress();
-  SA.compress();
-  IAn.compress();
-  SAn.compress();
 
   // ====== PIN ONE DOF TO REMOVE NULL SPACE (PERIODIC ONLY) ======
   // For periodic problems, pin the constant mode of cell 0 to enforce
@@ -534,7 +558,9 @@ int main(int argc, char* argv[]) {
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
-      return getCartesianMeshes<dim>(nlvls);
+      return getCartesianMeshes<dim>(nlvls, true);
+    } else if (mesh_kind == "sqr") {
+      return getCartesianMeshes<dim>(nlvls, false);
     } else if (mesh_kind == "poly_meshes") {
       return getPolyMeshes2D(nlvls);
     } else if (mesh_kind == "kway_kmeans") {
@@ -547,7 +573,11 @@ int main(int argc, char* argv[]) {
       return getBisectMeshes(nlvls, mesh_kind);
     } else if (mesh_kind == "bisect_gnn") {
       return getBisectMeshes(nlvls, mesh_kind);
-    } else if (mesh_kind == "periodic_meshes") {
+    } else if (mesh_kind == "rect_tri_periodic") {
+      return getRectanglePeriodicMeshes2D(nlvls, true);
+    } else if (mesh_kind == "rect_sq_periodic") {
+      return getRectanglePeriodicMeshes2D(nlvls, false);
+    } else if (mesh_kind == "voronoi_periodic") {
       return getPeriodicMeshes2D(nlvls);
     } else {
       std::cout << "ERROR: unknown mesh kind" << std::endl;

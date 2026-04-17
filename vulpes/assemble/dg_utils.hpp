@@ -285,7 +285,7 @@ double computeError(
 
   // Compute the error norm using the provided matrix
   la::Vector temp(dof_handler, u_h.getBlockSize());
-  std::cout << "Error Calc with matrix: " << std::endl;
+  //std::cout << "Error Calc with matrix: " << std::endl;
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
 
   if (la::dot(error_u, temp) < 0) {
