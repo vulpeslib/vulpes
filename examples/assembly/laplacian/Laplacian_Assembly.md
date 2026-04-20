@@ -119,12 +119,15 @@ and
 ```math
 \text{IAn}^K_e = \int_e \frac{1}{2}(\nabla u^{K}\cdot n^K)v^{K'} \, ds,
 ```
-where $K'$ is the neighbour cell of $K$ with respect to the given edge/face $e$, 
-we can write the final original weakform as 
+where $K'$ is the neighbour cell of $K$ with respect to the given edge/face $e$, and we highlight that
+```math
+\text{IA}^K + (\text{IA}^K)^t = \sum_{e\in K } \int_e C_e^K,
+```
+where $()^t$ here means the transposition of trial and test basis function, we can finally write the  original weakform as appears in the Vulpes code,
 ```math
 - \sum_{e\in\mathcal{F}_h\cup\mathcal{F}_h^{\mathcal{B}}} \int_e  \{\!\{\nabla u\}\!\}\cdot [\![v]\!] + \{\!\{\nabla v\}\!\}\cdot [\![u]\!] \, ds = \sum_{K\in\mathcal{T}_h} \text{IA}^K + (\text{IA}^K)^t + \sum_{K\in\mathcal{T}_h} \sum_{e\in K } \text{IAn}^K_e + (\text{IAn}^K_e)^t, 
 ```
-where $()^t$ here means the transposition of trial and test basis function. This is the formulation implemented in Vulpes.
+ This is the formulation implemented in Vulpes.
 
 ## 3) Formulation Used in Vulpes
 
