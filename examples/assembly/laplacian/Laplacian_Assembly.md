@@ -50,7 +50,7 @@ The linear functional for Dirichlet data is typically
 - \sum_{e\in\mathcal{F}_h^{\mathcal{B}}} \int_e g\,\nabla v_h\cdot n\,ds
 + \sum_{e\in\mathcal{F}_h^{\mathcal{B}}} \int_e \gamma g v_h\,ds.
 ```
-where $\gamma$ is the discountinuous penalization function.
+where $\gamma$ is the discontinuous penalty function.
 
 
 The DG problem is: find $u_h\in V_h$ such that
@@ -195,9 +195,32 @@ The matrix and vectors are assembled as:
 
 - Global operator:
 ```math
-A = K + IA + SA + IAn + SAn,
+A = K + IA + IA^t + SA + IAn + IAn^t + SAn,
 ```
 with block insertions over local cell dofs and neighbor-cell dofs.
+
+In the Vulpes implementation, $IA^t$ and $IAn^t$ are assembled explicitly as
+transpose insertions of the corresponding local face blocks (equivalently,
+swapping test/trial roles in those terms).
+
+Concretely, two things must happen simultaneously to assemble a transposed
+contribution correctly:
+
+1. **Local block transposition** — the raw local matrix buffer is reinterpreted
+   in row-major order instead of the default column-major order. Because Eigen
+   stores matrices in column-major by default, passing the same data pointer
+   with `la::RowMajor` to `insertValues` causes PETSc to read the buffer as the
+   transpose of the column-major matrix. This transposes the local block values.
+
+2. **Global index swap** — for an off-diagonal block, the row and column dof
+   index arrays must also be swapped. For example, `IAn` is inserted at global
+   position (iin, ii) (neighbor dof rows, current-cell dof columns). Its
+   transpose `IAn^t` must be inserted at (ii, iin). Transposing only the local
+   block without swapping the index arrays would transpose the block in place at
+   the same global position, which is **not** the global matrix transpose.
+
+In summary: assembling the transpose of a local contribution requires both
+`la::RowMajor` on the data buffer **and** swapped row/column index arrays.
 
 - Right-hand side:
 ```math

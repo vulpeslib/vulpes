@@ -394,8 +394,10 @@ void printDenseSystemForValidation(
     const la::SparseMatrix& K,
     const la::SparseMatrix& M,
     const la::SparseMatrix& IA,
+    const la::SparseMatrix& IA_t,
     const la::SparseMatrix& SA,
     const la::SparseMatrix& IAn,
+    const la::SparseMatrix& IAn_t,
     const la::SparseMatrix& SAn,
     const la::SparseMatrix& dGA,
     const la::Vector& rhs,
@@ -415,12 +417,18 @@ void printDenseSystemForValidation(
   const auto A_dense = A.toEigenDense();
   const auto K_dense = K.toEigenDense();
   const auto IA_dense = IA.toEigenDense();
+  const auto IA_t_dense = IA_t.toEigenDense();
   const auto SA_dense = SA.toEigenDense();
   const auto IAn_dense = IAn.toEigenDense();
+  const auto IAn_t_dense = IAn_t.toEigenDense();
   const auto SAn_dense = SAn.toEigenDense();
   const auto A_reconstructed =
       K_dense + IA_dense + SA_dense + IAn_dense + SAn_dense;
   const auto A_diff = (A_dense - A_reconstructed).cwiseAbs().maxCoeff();
+  const auto IA_t_diff =
+      (IA_t_dense - IA_dense.transpose()).cwiseAbs().maxCoeff();
+  const auto IAn_t_diff =
+      (IAn_t_dense - IAn_dense.transpose()).cwiseAbs().maxCoeff();
 
   std::cout << "\n========== ASSEMBLY VALIDATION DUMP ==========" << std::endl;
   std::cout << "Polynomial order: " << order << std::endl;
@@ -449,10 +457,21 @@ void printDenseSystemForValidation(
       "M (mass/projection)", M, expected.M, expected.has_M);
   printComputedVsExpectedMatrixForValidation(
       "IA (same-cell interior average)", IA, expected.IA, expected.has_IA);
+  printDenseMatrixForValidation("IA_t (assembled transpose)", IA_t);
+  std::cout << "[IA_t transpose check] "
+            << (IA_t_diff <= 1e-12 ? "PASS" : "FAIL")
+            << " (max|IA_t - IA^T|=" << std::scientific << std::setprecision(4)
+            << IA_t_diff << ", tol=1e-12)" << std::endl;
   printComputedVsExpectedMatrixForValidation(
       "SA (same-cell penalty)", SA, expected.SA, expected.has_SA);
   printComputedVsExpectedMatrixForValidation(
       "IAn (neighbor interior average)", IAn, expected.IAn, expected.has_IAn);
+  printDenseMatrixForValidation("IAn_t (assembled transpose)", IAn_t);
+  std::cout << "[IAn_t transpose check] "
+            << (IAn_t_diff <= 1e-12 ? "PASS" : "FAIL")
+            << " (max|IAn_t - IAn^T|=" << std::scientific
+            << std::setprecision(4) << IAn_t_diff << ", tol=1e-12)"
+            << std::endl;
   printComputedVsExpectedMatrixForValidation(
       "SAn (neighbor penalty)", SAn, expected.SAn, expected.has_SAn);
   printComputedVsExpectedMatrixForValidation(
@@ -545,8 +564,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
 
   la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
       Mprj(dof_handler);
-  la::SparseMatrix IA(dof_handler), SA(dof_handler), IAn(dof_handler),
-      SAn(dof_handler);
+  la::SparseMatrix IA(dof_handler), IA_t(dof_handler), SA(dof_handler),
+      IAn(dof_handler), IAn_t(dof_handler), SAn(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
       rhs_const(dof_handler), rhs_vol(dof_handler), rhs_dir(dof_handler);
 
@@ -589,6 +608,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
     // SA matrix: symmetric penalty term (grad stabilization)
     // IA.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     IA.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
+    IA_t.insertValues(
+        int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
 
     // IA.insertValues(
     //     int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof, la::RowMajor);
@@ -651,6 +672,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
       // Store split neighbor contributions
       IAn.insertValues(
           int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      IAn_t.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof,
+          la::RowMajor);
       // IAn.insertValues(
       //     int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
       //     la::RowMajor);
@@ -674,8 +698,10 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
   rhs_const.compress();
 
   IA.compress();
+  IA_t.compress();
   SA.compress();
   IAn.compress();
+  IAn_t.compress();
   SAn.compress();
 
   // ====== PIN ONE DOF TO REMOVE NULL SPACE (PERIODIC ONLY) ======
@@ -694,8 +720,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
   }
 
   printDenseSystemForValidation(
-      A, K, Mprj, IA, SA, IAn, SAn, dGA, rhs, rhs_vol, rhs_dir, mesh,
-      dof_handler, order, mesh.numCells(), mesh_kind);
+      A, K, Mprj, IA, IA_t, SA, IAn, IAn_t, SAn, dGA, rhs, rhs_vol, rhs_dir,
+      mesh, dof_handler, order, mesh.numCells(), mesh_kind);
 
   // Solve the linear system with PETSC
   la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);

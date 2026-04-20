@@ -378,7 +378,7 @@ ProbInfo solveAndComputeError(
 
     // Add transpose of IA (symmetry of interior average term)
     A.insertValues(
-       int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+        int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
 
     // dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     dGA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
@@ -426,8 +426,8 @@ ProbInfo solveAndComputeError(
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
       // Add transpose
       A.insertValues(
-         int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-         la::RowMajor);
+          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof,
+          la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
