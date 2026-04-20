@@ -373,12 +373,13 @@ ProbInfo solveAndComputeError(
     // Assemble interior face terms that stay on the cell block.
     // A.insertValues(int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof);
     A.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
-    // There should be no transpose in IA added, as we are using cellwise
-    //  DOFs and the face integrals are counted twice, once for each cell
     // A.insertValues(
     //    int_qfree.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
-    // A.insertValues(
-    //    int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+
+    // Add transpose of IA (symmetry of interior average term)
+    A.insertValues(
+       int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof, la::RowMajor);
+
     // dGA.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     dGA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
     // A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
@@ -423,9 +424,10 @@ ProbInfo solveAndComputeError(
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
-      // A.insertValues(
-      //     int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
-      //     la::RowMajor);
+      // Add transpose
+      A.insertValues(
+         int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+         la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
