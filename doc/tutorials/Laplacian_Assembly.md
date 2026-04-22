@@ -4,6 +4,7 @@ This note records:
 
 1. A standard DG (interior penalty) formulation for the Laplacian.
 2. The specific formulation assembled in Vulpes in [examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp](examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp).
+3. Show an example of usage and post-processing.
 
 Reference for notation and DG formulation style: L. Cangiani, Z. Dong,
 E. H. Georgoulis, and P. Houston, *hp-Version Discontinuous Galerkin Methods
