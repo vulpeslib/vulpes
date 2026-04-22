@@ -270,22 +270,3 @@ Periodic polygonal meshes read from pre-saved Voronoi-style files.
 <p align="center">
   Figure: <code>mesh_kind = voronoi_periodic</code>, periodic boundary conditions.
 </p>
-
-
----
-
-## Suggested Figure Convention
-
-If you want a consistent layout, one simple pattern is:
-
-```text
-Figure: mesh family at a representative refinement level.
-Caption: mesh_kind = <name>, boundary type, and how it was generated.
-```
-
-For example, each figure caption can record:
-
-- the exact `mesh_kind`
-- whether the mesh is Dirichlet or periodic
-- whether it is generated, loaded from file, or agglomerated
-- the refinement level or representative size used in the image
