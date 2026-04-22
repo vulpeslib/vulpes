@@ -254,3 +254,127 @@ The implemented form is an interior-penalty DG Laplacian where:
 - neighbor terms are assembled explicitly using face-neighbor couplings.
 
 So the code realizes a standard IPDG/SIPG-style discretization written in a cell-wise block assembly style suitable for polygonal meshes.
+
+## 4) How to run the Laplacian convergence test
+
+The convergence example described in this tutorial is implemented in
+`examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp`.
+
+After building the project, run the executable from the build directory with
+
+```bash
+./01_assemble_lapl_dg_2d <order> <nlvls> <mesh_kind>
+```
+
+where:
+
+- `order` is the DG polynomial degree.
+- `nlvls` is the number of mesh levels in the convergence study.
+- `mesh_kind` selects the mesh family.
+
+The supported mesh families are (see the tutorial for Laplacian_Mesh_Kinds):
+
+```text
+tria
+sqr
+poly_meshes
+kway_kmeans
+kway_metis
+bisect_metis
+bisect_kmeans
+bisect_gnn
+rect_tri_periodic
+rect_sq_periodic
+voronoi_periodic
+```
+
+### Example
+
+For a first-order DG convergence run on the periodic Voronoi mesh sequence:
+
+```bash
+cd build
+./01_assemble_lapl_dg_2d 1 6 voronoi_periodic
+```
+
+To save the convergence output to a text file:
+
+```bash
+cd build
+./01_assemble_lapl_dg_2d 1 6 voronoi_periodic > lap_conv_voronoi_periodic.txt
+```
+
+### Output
+
+For each mesh in the selected sequence, the code prints:
+
+- the mesh diameter
+- the $L^2$ error computed from the projected exact solution
+- the $L^2$ error computed by direct integration
+- the DG error
+
+If more than one mesh level is used, the code also prints the convergence
+orders at the end of the run.
+
+In addition, the example writes VTK files to `output_vtk/` for mesh and
+solution visualization.
+
+## 5) Post-processing convergence plots with vulplots
+
+Once the convergence run has been saved to a text log, it can be post-processed
+with `vulplots` (https://github.com/vulpeslib/vulplots).
+
+Starting from the example above in Vulpes:
+
+```bash
+cd build
+./01_assemble_lapl_dg_2d 1 6 voronoi_periodic > lap_conv_voronoi_periodic.txt
+```
+
+you can generate the convergence plot, within Vulplots library, with:
+
+```bash
+vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt
+```
+
+The tool reads the Vulpes log file and extracts:
+
+- the mesh diameter `h`
+- the matrix-based $L^2$ error
+- the integration-based $L^2$ error
+- the DG error
+
+For this Laplacian example, `vulplots` will detect the new-format log and
+generate a three-panel convergence figure:
+
+- $L^2$ error from the matrix-based measure
+- $L^2$ error from the integration-based measure
+- DG error
+
+By default, `vulplots` also creates an `output/` directory containing:
+
+- a PNG convergence plot
+- a CSV export of the parsed convergence data
+
+The output filenames are derived from the input log filename. For example, a
+log named `lap_conv_voronoi_periodic.txt` produces files such as:
+
+```text
+output/lap_conv_voronoi_periodic.png
+output/lap_conv_voronoi_periodic.csv
+```
+
+### Optional custom output names
+
+You can also choose explicit names for the generated files:
+
+```bash
+vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt \
+   --output lap_conv_voronoi_periodic_plot.png \
+   --export-csv lap_conv_voronoi_periodic_data.csv
+```
+### Note
+
+Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. 
+
+
