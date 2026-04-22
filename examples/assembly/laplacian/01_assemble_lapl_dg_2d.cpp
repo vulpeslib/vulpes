@@ -101,9 +101,8 @@ auto getPolyMeshes2D(
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   index_t nel = 8;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(
-        geometry::mesh2d::read<double, index_t>(
-            base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
     nel *= 2;
   }
   return meshes;
@@ -121,16 +120,14 @@ auto getPeriodicMeshes2D(
   // read periodic meshes
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(
-          geometry::mesh2d::read<double, index_t>(
-              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-              "_voronoi.vtu"));
+      meshes.push_back(geometry::mesh2d::read<double, index_t>(
+          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
     }
   } else {  // A debugging almost squared mesh
-    meshes.push_back(
-        geometry::mesh2d::read<double, index_t>(
-            "/workspaces/vulpes/examples/data/"
-            "mesh_periodic_almost_squared.vtu"));
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        "/workspaces/vulpes/examples/data/"
+        "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -140,18 +137,16 @@ auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
 
   // Debug/default run: single lightweight 3x3 mesh.
   if (n_lvls <= 0) {
-    meshes.push_back(
-        geometry::mesh2d::rectangle_periodic<double, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
     return meshes;
   }
 
   // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
   for (index_t i = 0; i <= n_lvls; ++i) {
     const index_t n = static_cast<index_t>(1) << (2 + i);
-    meshes.push_back(
-        geometry::mesh2d::rectangle_periodic<double, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
   }
 
   return meshes;
@@ -170,13 +165,11 @@ auto getCartesianMeshes(index_t n_lvls, bool tria_elements) {
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     if constexpr (Dim == 2) {
-      meshes.push_back(
-          geometry::mesh2d::rectangle<double, index_t>(
-              {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+      meshes.push_back(geometry::mesh2d::rectangle<double, index_t>(
+          {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
     } else if constexpr (Dim == 3) {
-      meshes.push_back(
-          geometry::mesh3d::rect_cuboid<double, index_t>(
-              {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}));
+      meshes.push_back(geometry::mesh3d::rect_cuboid<double, index_t>(
+          {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}));
     }
     n = std::round(double(n) * std::pow(2.0, 1.0 / Dim));
   }
