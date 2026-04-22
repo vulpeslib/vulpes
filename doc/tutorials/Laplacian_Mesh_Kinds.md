@@ -270,3 +270,191 @@ Periodic polygonal meshes read from pre-saved Voronoi-style files.
 <p align="center">
   Figure: <code>mesh_kind = voronoi_periodic</code>, periodic boundary conditions.
 </p>
+
+---
+
+## 12. Accessing mesh info in code (cells, neighbors, vertices)
+
+In this Laplacian example, mesh access is done through two complementary
+objects:
+
+- `mesh` (topology/connectivity, e.g. number of cells, neighbors)
+- `cell_manager` (geometric cell objects, e.g. diameter, measure, vertex coords)
+
+### Topology-level access from `mesh`
+
+Use the mesh object directly when you need IDs and connectivity:
+
+```cpp
+// Number of cells in the mesh
+const index_t ncells = mesh.numCells();
+
+for (index_t cell_id = 0; cell_id < ncells; ++cell_id) {
+  // Neighbor cell IDs of current cell
+  const auto& neighs = mesh.getDualMap()[cell_id];
+
+  // Vertex IDs that define this cell (indices into mesh.getVertexes())
+  const auto cell_vtx_ids = mesh.getCellToVtxMap()[cell_id];
+
+  std::cout << "Cell " << cell_id
+            << " has " << cell_vtx_ids.size() << " vertices and "
+            << neighs.size() << " neighbors\n";
+}
+```
+
+If you also want the vertex coordinates from those IDs:
+
+```cpp
+for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+  const auto cell_vtx_ids = mesh.getCellToVtxMap()[cell_id];
+  for (const auto vid : cell_vtx_ids) {
+    const auto& p = mesh.getVertexes()[vid];
+    std::cout << "cell " << cell_id << ", vertex " << vid
+              << ": (" << p[0] << ", " << p[1] << ")\n";
+  }
+}
+```
+
+### Geometry-level access from `CellManager`
+
+Use `CellManager` when you need geometric quantities already used by the DG
+pipeline (measure, diameter, local face geometry, etc.).
+
+```cpp
+assemble::CellManager cell_manager(mesh, fe_space);
+
+for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+  // Lazily builds and caches the cell geometry object
+  const auto& cell = cell_manager.getCell(cell_id);
+
+  const double area = cell.measure();
+  const double hK = cell.diameter();
+
+  // Cell vertices in CellManager coordinates (reference-mapped for FE work):
+  // 2 x n_vertices matrix
+  // cell.vtxs()(0, i), cell.vtxs()(1, i)
+  for (Eigen::Index i = 0; i < cell.vtxs().cols(); ++i) {
+    std::cout << "cell " << cell_id << ", local vertex " << i
+              << ": (" << cell.vtxs()(0, i) << ", " << cell.vtxs()(1, i)
+              << ")\n";
+  }
+
+  std::cout << "area=" << area << ", diameter=" << hK << "\n";
+}
+```
+
+### Neighbor traversal pattern used in this Laplacian example
+
+The assembly loop in this example couples each cell with its neighbors via
+`mesh.getDualMap()`:
+
+```cpp
+for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+  const auto n_neighs = mesh.getDualMap()[cell_id].size();
+  for (index_t ni = 0; ni < n_neighs; ++ni) {
+    const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+    // use (cell_id, neigh_cell_id) pair for neighbor block assembly
+  }
+}
+```
+
+This is the most direct entry point for face-neighbor DG coupling terms.
+
+### DualMaps
+
+In Vulpes, `getDualMap()` is the mesh dual graph, stored as a CRS map from
+cell id to neighboring cell ids.
+
+- `mesh.getDualMap()[cell_id]` gives the neighbor list of that cell.
+- `mesh.getDualMap()[cell_id][ni]` gives the global id of the `ni`-th
+  neighboring cell.
+
+Conceptually, each cell is a node in the dual graph and an edge exists between
+two nodes when the two cells share a facet.
+
+Visual sketch (example):
+
+```text
+Primal mesh (cells sharing facets)        Dual graph (cell adjacency)
+
++-----+-----+                             [0] --- [1]
+|  0  |  1  |                               |       |
++-----+-----+                               |       |
+|  2  |  3  |                             [2] --- [3]
++-----+-----+
+
+Possible dual-map rows:
+dual[0] = {1, 2}
+dual[1] = {0, 3}
+dual[2] = {0, 3}
+dual[3] = {1, 2}
+```
+
+The order inside each row (for example `{1, 2}` vs `{2, 1}`) is implementation
+dependent, so treat it as a neighbor set/list, not as a fixed geometric
+ordering.
+
+Practical notes for this Laplacian assembly:
+
+- The loop index `cell_id` is the current owner cell.
+- The loop index `ni` is only a local neighbor-list index for `cell_id`
+  (not a global cell id).
+- `neigh_cell_id = mesh.getDualMap()[cell_id][ni]` is the actual global
+  neighbor cell id used to assemble off-diagonal DG blocks.
+
+`DualMap` is a cell-to-cell adjacency structure. It is complementary to:
+
+- `getCellToVtxMap()` (cell to vertex ids)
+- `getCellToFacetMap()` (cell to facet ids)
+- `getFacetToCellMap()` (facet to the two adjacent cells)
+
+### Quick guideline
+
+- Use `mesh` for IDs, adjacency, and raw connectivity maps.
+- Use `CellManager::getCell()` for geometric data on each cell.
+- For plotting/inspection of coordinates, either:
+  - map `mesh.getCellToVtxMap()` -> `mesh.getVertexes()`, or
+  - read `cell.vtxs()` (CellManager/reference-mapped coordinates).
+
+### Periodic topology workflow (open/closed)
+
+For periodic Cartesian meshes, a practical reference is:
+`examples/mesh/periodic/02_periodic_rectangle.cpp`.
+
+That example shows this useful pattern:
+
+1. Build a periodic rectangle mesh with `rectangle_periodic(...)`.
+2. Open periodic topology with `openPeriodicTopology(...)` for explicit ghost
+   vertices and debug inspection.
+3. Optionally close it back with `closePeriodicTopology(...)` and verify the
+   round-trip.
+4. Print per-cell connectivity from `getCellToVtxMap()`.
+
+Minimal usage pattern:
+
+```cpp
+using MeshType = vulpes::geometry::Mesh2D<double, int32_t>;
+
+MeshType mesh_closed = vulpes::geometry::mesh2d::rectangle_periodic<double, int32_t>(
+    {0.0, 0.0}, {1.0, 1.0}, {3, 3}, true);
+
+auto mesh_open = vulpes::geometry::mesh2d::openPeriodicTopology(mesh_closed);
+auto mesh_closed_again = vulpes::geometry::mesh2d::closePeriodicTopology(mesh_open);
+
+std::cout << "closed vertices: " << mesh_closed.getVertexes().size() << "\n";
+std::cout << "open vertices: " << mesh_open.getVertexes().size() << "\n";
+
+for (std::size_t cid = 0; cid < mesh_open.getCellToVtxMap().size(); ++cid) {
+  const auto row = mesh_open.getCellToVtxMap()[cid];
+  std::cout << "cell " << cid << ": ";
+  for (std::size_t k = 0; k < static_cast<std::size_t>(row.size()); ++k) {
+    std::cout << row[k] << (k + 1 < static_cast<std::size_t>(row.size()) ? ", " : "");
+  }
+  std::cout << "\n";
+}
+```
+
+In short: use closed topology for standard assembly workflows, and open
+topology when you need to inspect ghost vertices or periodic connectivity
+explicitly.
+
