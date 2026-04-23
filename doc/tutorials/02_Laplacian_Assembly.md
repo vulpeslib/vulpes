@@ -1,5 +1,7 @@
 # Laplacian Assembly (DG)
 
+Author: Pedro Peixoto <ppeixoto@usp.br>
+
 This note records:
 
 1. A standard DG (interior penalty) formulation for the Laplacian.
@@ -129,6 +131,10 @@ where $()^t$ here means the transposition of trial and test basis function, we c
 - \sum_{e\in\mathcal{F}_h\cup\mathcal{F}_h^{\mathcal{B}}} \int_e  \{\!\{\nabla u\}\!\}\cdot [\![v]\!] + \{\!\{\nabla v\}\!\}\cdot [\![u]\!] \, ds = \sum_{K\in\mathcal{T}_h} \text{IA}^K + (\text{IA}^K)^t + \sum_{K\in\mathcal{T}_h} \sum_{e\in K } \text{IAn}^K_e + (\text{IAn}^K_e)^t, 
 ```
 
+A similar analysis can be done for other terms in the bilinear form, for instance with the penalty term: 
+```math
+\sum_{e\in\mathcal{F}_h\cup\mathcal{F}_h^{\mathcal{B}}} \int_e \gamma [\![u_h]\!]\cdot[\![v_h]\!].
+```
 
 ## 3) Code notations
 
@@ -146,15 +152,15 @@ The file defines the following expressions (symbol names in parentheses):
 
 - Volume stiffness:
 ```math
-\int_K \nabla u\cdot\nabla v\,dx
+\int_K \nabla u\cdot\nabla v\,dx    
 ```
-(wf_stiff)
+named in Vulpes as *wf_stiff*.
 
 - Interior/boundary consistency term on current cell block:
 ```math
 \int_{\partial K} bc\,(\nabla u\cdot n)\,v\,ds
 ```
-(wf_IA), with
+which is named in Vulpes as *wf_IA*, with
 ```math
 bc =
 \begin{cases}
@@ -163,11 +169,15 @@ bc =
 \end{cases}
 ```
 
+
+In vulpes, everytime that there is an edge/facet integration that relies only on the current cell (so restricted to information in $K$, integrated on $\partial K$), the output is always the sum of the integrals over all edges/facets.
+
+
 - Penalty term on current cell block:
 ```math
 \int_{\partial K} \gamma\,u\,v\,ds
 ```
-(wf_SA), where $\gamma$ is created as a penalty expression with scaling proportional to polynomial order (configured with factor 10.0 in the example).
+named *wf_SA*, where $\gamma$ is created as a penalty expression with scaling proportional to polynomial order (configured with factor 10.0 in the example).
 
 - Neighbor coupling consistency term:
 ```math
@@ -273,7 +283,7 @@ where:
 - `nlvls` is the number of mesh levels in the convergence study.
 - `mesh_kind` selects the mesh family.
 
-The supported mesh families are (see the tutorial for Laplacian_Mesh_Kinds):
+The supported mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
 ```text
 tria
@@ -320,7 +330,48 @@ orders at the end of the run.
 In addition, the example writes VTK files to `output_vtk/` for mesh and
 solution visualization.
 
-## 5) Post-processing convergence plots with vulplots
+## 5) Post-processing visualization in Paraview
+
+You can view either just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
+
+<p align="center">
+  <img src="figs/Paraview_periodic_voronoi_mesh.png" alt="mesh plot" width="600">
+</p>
+<p align="center">
+  Figure: Voronoi periodic mesh used to obtain the solution of the Poisson problem. 
+  File: <code>`output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`
+</code> 
+</p>
+
+To view the solution, or error, used the respective file with the according DG space used, for instance 
+`output_vtk/Laplacian_DG_2D_P1_voronoi_periodic_2.vtu`. It outputs the numerical solution $u_h$, the projected exact solution, and the error field.
+
+**Important remark**: scalar fields are exported from Vulpes in a higher dimension grid, with submeshing, to allow appropriate view of the higher order basis space. So, you will notice the DOF number will not match the actual problem DOF, and the grid will not be the same as the original grid, as it has sub-triangulations.
+
+<p align="center">
+  <img src="figs/Paraview_lap_vor_periodic_2.png" alt="mesh plot" width="300">
+</p>
+<p align="center">
+  Figure: Numerical solution for the Poisson problem using polyDG with P1 on Voronoi periodic mesh. 
+  File: <code>`output_vtk/Laplacian_DG_2D_P1_voronoi_periodic_2.vtu`
+</code> 
+</p>
+
+Note below the submeshing strategy (asking Paraview to show the wireframe), here showing the numerical solution:
+<p align="center">
+  <img src="figs/voronoi_submeshing.png" alt="mesh plot" width="300">
+</p>
+
+The **error** is computed based on the difference of the values of the modal coefficients, that is:
+- We project the exact solution to modal DG space
+- Calculate the difference for each mode with respect to the numerical solution
+- Project this modal different to physical space on a set of sub-triangular mesh.
+
+<p align="center">
+  <img src="figs/lap_error.png" alt="Error" width="300">
+</p>
+
+## 6) Post-processing convergence plots with vulplots
 
 Once the convergence run has been saved to a text log, it can be post-processed
 with `vulplots` (https://github.com/vulpeslib/vulplots).
@@ -345,12 +396,14 @@ The tool reads the Vulpes log file and extracts:
 - the integration-based $L^2$ error
 - the DG error
 
-For this Laplacian example, `vulplots` will detect the new-format log and
+For this Laplacian example, `vulplots` will detect the log format and
 generate a three-panel convergence figure:
 
 - $L^2$ error from the matrix-based measure
 - $L^2$ error from the integration-based measure
 - DG error
+
+
 
 By default, `vulplots` also creates an `output/` directory containing:
 
@@ -365,17 +418,17 @@ output/lap_conv_voronoi_periodic.png
 output/lap_conv_voronoi_periodic.csv
 ```
 
-### Optional custom output names
+<p align="center">
+  <img src="figs/lap_conv_vor_periodic.png" alt="convergence plot" width="600">
+</p>
 
-You can also choose explicit names for the generated files:
+<p align="center">
+  Figure: Convergence plot for the solution of the Possion Equations with polyDG P1 on periodic Voronoi meshes. 
+  File: <code>output/lap_conv_voronoi_periodic.png
+</code> obtained from <code>vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt</code>.
+</p>
 
-```bash
-vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt \
-   --output lap_conv_voronoi_periodic_plot.png \
-   --export-csv lap_conv_voronoi_periodic_data.csv
+
 ```
 ### Note
-
-Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. 
-
-
+Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. Open a new vscode window and install it in your WSL system.
