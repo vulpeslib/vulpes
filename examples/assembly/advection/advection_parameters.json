@@ -2,7 +2,7 @@
   "Mesh information": {
     "mesh_kind": "rectangle_periodic_quad",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "convergence_levels": 5,
+    "convergence_levels": 2,
     "convergence_levels_comment": " 0 = single 3x3 debug mesh; >0 uses sequence of meshes",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "output_path": "output_vtk"
@@ -22,6 +22,8 @@
     "velocity_x_comment": "x-component of advection velocity (horizontal)",
     "velocity_y": 0.0,
     "velocity_y_comment": "y-component of advection velocity (vertical). Try (1,1) for diagonal advection",
+    "variable_velocity": false,
+    "variable_velocity_comment": "Use variable (space/time dependent) velocity field instead of constant velocity",
     "pulse_power": 6,
     "pulse_power_comment": "Power of the pulse initial condition"
   }

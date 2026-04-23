@@ -30,6 +30,7 @@
 
 using real_t = double;
 constexpr std::size_t dim = 2;
+constexpr real_t kPi = 3.14159265358979323846;
 
 // Physics of the problem:
 //    velocity field, initial condition, exact solution, force
@@ -37,10 +38,12 @@ constexpr std::size_t dim = 2;
 class AdvectionPhysics {
  public:
   AdvectionPhysics(
-      real_t velocity_x, real_t velocity_y, std::size_t pulse_power = 4)
+      real_t velocity_x, real_t velocity_y, std::size_t pulse_power = 4,
+      bool variable_velocity = false)
       : m_velocity_x(velocity_x),
         m_velocity_y(velocity_y),
         m_pulse_power(pulse_power),
+        m_variable_velocity(variable_velocity),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
@@ -52,6 +55,8 @@ class AdvectionPhysics {
     return std::sqrt(m_velocity_x * m_velocity_x + m_velocity_y * m_velocity_y);
   }
 
+  bool isVariableVelocity() const { return m_variable_velocity; }
+
   const auto& initialCondition() const { return m_u_init; }
   const auto& exactSolution() const { return m_u_exact; }
 
@@ -60,6 +65,12 @@ class AdvectionPhysics {
   // u(x,t) = u_0((x - c*t) mod 1, (y - c*t) mod 1) on [0,1]^2
   vulpes::fe::FeExpressionFunctionWrapper<dim> exactSolutionAtTime(
       real_t final_time) const {
+    // For variable velocity, exact solution is not available analytically;
+    // return a fresh copy of the initial condition as a placeholder.
+    if (m_variable_velocity) {
+      return makeInitialCondition();
+    }
+
     real_t cx = m_velocity_x;
     real_t cy = m_velocity_y;
     real_t shift_x = cx * final_time;
@@ -78,9 +89,19 @@ class AdvectionPhysics {
 
   vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
     return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(
-        [this](const auto&) {
+        [this](const auto& pt) {
           Eigen::Vector<real_t, dim> vel;
-          vel << m_velocity_x, m_velocity_y;
+
+          if (m_variable_velocity) {
+            // Variable velocity: modulated by sin(pi*x)*cos(pi*y)
+            // Velocity = c * sin(pi*x) * cos(pi*y)
+            real_t factor = std::sin(kPi * pt[0]) * std::cos(kPi * pt[1]);
+            vel << m_velocity_x * factor, m_velocity_y * factor;
+          } else {
+            // Constant velocity
+            vel << m_velocity_x, m_velocity_y;
+          }
+
           return vel;
         },
         0);
@@ -107,9 +128,8 @@ class AdvectionPhysics {
   }
 
   real_t cosinePulse(real_t x, real_t y) const {
-    constexpr real_t pi = 3.14159265358979323846;
-    const real_t cos_factor_x = (1.0 - std::cos(2.0 * pi * x)) / 2.0;
-    const real_t cos_factor_y = (1.0 - std::cos(2.0 * pi * y)) / 2.0;
+    const real_t cos_factor_x = (1.0 - std::cos(2.0 * kPi * x)) / 2.0;
+    const real_t cos_factor_y = (1.0 - std::cos(2.0 * kPi * y)) / 2.0;
     return std::pow(cos_factor_x, m_pulse_power) *
            std::pow(cos_factor_y, m_pulse_power);
   }
@@ -117,6 +137,7 @@ class AdvectionPhysics {
   real_t m_velocity_x;
   real_t m_velocity_y;
   std::size_t m_pulse_power;
+  bool m_variable_velocity;
   vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_init;
   vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_exact;
 };

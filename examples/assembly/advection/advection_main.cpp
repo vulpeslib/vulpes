@@ -174,6 +174,7 @@ struct TimeConfig {
 struct ProblemConfig {
   real_t cx, cy;
   std::size_t pulse_power;
+  bool variable_velocity;
 };
 
 // ============================================================================
@@ -352,6 +353,7 @@ auto solveAdvection(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
+      (physics.isVariableVelocity() ? "_c_var" : "") +
       "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
       "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
       "_dt" + advection_example::formatRealForPath(timestep_info.dt, 6) +
@@ -424,6 +426,7 @@ int main(int argc, char* argv[]) {
     problem_config.cx = settings["Problem parameters"]["velocity_x"];
     problem_config.cy = settings["Problem parameters"]["velocity_y"];
     problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+    problem_config.variable_velocity = settings["Problem parameters"].value("variable_velocity", false);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -457,6 +460,7 @@ int main(int argc, char* argv[]) {
     problem_config.cx = 1.0;
     problem_config.cy = 0.0;
     problem_config.pulse_power = 4;
+    problem_config.variable_velocity = false;
 
     std::cout << "\n========== Using Command-Line Arguments =========="
               << std::endl;
@@ -487,7 +491,8 @@ int main(int argc, char* argv[]) {
 
   // Create physics objects
   AdvectionPhysics physics(
-      problem_config.cx, problem_config.cy, problem_config.pulse_power);
+      problem_config.cx, problem_config.cy, problem_config.pulse_power,
+      problem_config.variable_velocity);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
