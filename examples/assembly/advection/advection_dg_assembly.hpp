@@ -80,15 +80,24 @@ class DGAssembly {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    // This is inverted concept!!!!
-    // fe::TrialFunction v(m_context.fe_space);
-    // fe::TestFunction u(m_context.fe_space);
-
-    // This is right, but doesnt't work!!!!
     fe::TrialFunction u(m_context.fe_space);
     fe::TestFunction v(m_context.fe_space);
 
     auto wf_mass = u * v;
+
+ 
+
+    // Mass matrix assembly (does not depend on velocity).
+    // (could be qfree, when i-j in qfre is fixed)
+    assemble::WeakFormIntegratorSimplexify int_smplx_mass(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_mass.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      m_mass.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
+    }
+    m_mass.compress();
 
     auto velocity = m_physics.velocityExpression();
 
@@ -98,38 +107,33 @@ class DGAssembly {
     //       u neigh(v)
     // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
     // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
-    auto upwind = assemble::dg::createUpwindFlux<dim>(
-        m_physics.velocityX(), m_physics.velocityY());
+    //
+    // For variable velocity the flux must evaluate c(x_face).n at each face
+    // centroid; for constant velocity the scalar dot product suffices.
+    // Advection matrix assembly: for variable velocity the upwind flux must
+    // evaluate c(x_face).n at the face centroid; for constant velocity it uses
+    // the nominal scalar components.
+    const auto upwind =
+        m_physics.isVariableVelocity()
+            ? assemble::dg::createUpwindFlux<dim>(
+                  [this](const Eigen::Vector<double, dim>& pt) {
+                    return m_physics.velocityAtPoint(pt);
+                  })
+            : assemble::dg::createUpwindFlux<dim>(
+                  m_physics.velocityX(), m_physics.velocityY());
 
     // RK4 integrator uses: M du/dt = A*u + F(t)
     // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u =
     // -c.grad(u) Standard DG weak form gives raw terms for c.grad(u); negate
     // all terms to build A as the discrete -c.grad operator used on the RK4
     // rhs.
-    // correct implmentation, wrong physics (high modes inverted)
     auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
-    // wrong implmentantion correct physics
-    // auto wf_advec_cell =  v*fe::inner(velocity, fe::grad(u));
-
     auto wf_advec_face_diag = -upwind * u * v;
     auto wf_advec_face_neigh = upwind * u * fe::neigh(v);
-    // auto wf_advec_face_neigh = upwind * fe::neigh(u) * v;
 
-    assemble::WeakFormIntegratorQFree int_qfree_mass(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
-    // assemble::WeakFormIntegratorQFree int_smplx_advec(
     assemble::WeakFormIntegratorSimplexify int_smplx_advec(
         m_mesh, m_context.cell_manager, std::tuple(&wf_advec_cell),
         std::tuple(&wf_advec_face_diag, &wf_advec_face_neigh));
-
-    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_qfree_mass.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-      m_mass.insertValues(int_qfree_mass.getIntegral(&wf_mass), ii, ii);
-    }
-    m_mass.compress();
 
     // Temporary matrices for debugging
     // vulpes::la::SparseMatrix cell_contrib(m_context.dof_handler);
@@ -140,15 +144,16 @@ class DGAssembly {
       const auto ii = cell_to_dof[cell_id];
 
       // Cell volume integral
-      const auto cell_integral = int_smplx_advec.getIntegral(&wf_advec_cell);
-      // cell_contrib.insertValues(cell_integral, ii, ii);
-      m_advection.insertValues(cell_integral, ii, ii);
+      m_advection.insertValues(
+          int_smplx_advec.getIntegral(&wf_advec_cell), ii, ii);
+      // cell_contrib.insertValues(
+      //     int_smplx_advec.getIntegral(&wf_advec_cell), ii, ii);
 
       // Diagonal face contribution: upwind * u * v (accumulated over all faces)
-      const auto face_diag_integral =
-          int_smplx_advec.getIntegral(&wf_advec_face_diag);
-      // face_diag_contrib.insertValues(face_diag_integral, ii, ii);
-      m_advection.insertValues(face_diag_integral, ii, ii);
+      m_advection.insertValues(
+          int_smplx_advec.getIntegral(&wf_advec_face_diag), ii, ii);
+      // face_diag_contrib.insertValues(
+      //     int_smplx_advec.getIntegral(&wf_advec_face_diag), ii, ii);
 
       // Assemble neighbor coupling contributions (per face)
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
@@ -158,9 +163,8 @@ class DGAssembly {
 
         // Matrix position: (row=test, col=trial) = (neighbor_dof, current_dof)
         // = (iin, ii)
-        const auto face_neigh_integral =
-            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni);
-        m_advection.insertValues(face_neigh_integral, iin, ii);
+        m_advection.insertValues(
+            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni), iin, ii);
       }
     }
     // cell_contrib.compress();

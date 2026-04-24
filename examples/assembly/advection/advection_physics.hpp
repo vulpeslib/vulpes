@@ -52,10 +52,36 @@ class AdvectionPhysics {
   real_t velocityY() const { return m_velocity_y; }
 
   real_t velocityMagnitude() const {
+    if (m_variable_velocity) {
+      // For psi(x,y) = -sin(pi*x) cos(pi*y),
+      // c(x,y) = (pi sin(pi*x) sin(pi*y), pi cos(pi*x) cos(pi*y)).
+      // The maximum speed over [0,1]^2 is pi.
+      return kPi;
+    }
     return std::sqrt(m_velocity_x * m_velocity_x + m_velocity_y * m_velocity_y);
   }
 
   bool isVariableVelocity() const { return m_variable_velocity; }
+
+  Eigen::Vector<real_t, dim> velocityAtPoint(
+      const Eigen::Vector<real_t, dim>& pt) const {
+    Eigen::Vector<real_t, dim> vel;
+
+    if (m_variable_velocity) {
+      // Divergence-free velocity derived from stream function
+          // psi(x,y) = -sin(k*x)*cos(k*y), k = pi.
+          // cx =  d(psi)/dy = k * sin(k*x) * sin(k*y)
+          // cy = -d(psi)/dx = k * cos(k*x) * cos(k*y)
+      const real_t k = kPi;
+          vel << k * std::sin(k * pt[0]) * std::sin(k * pt[1]),
+            k * std::cos(k * pt[0]) * std::cos(k * pt[1]);
+    } else {
+      // Constant velocity.
+      vel << m_velocity_x, m_velocity_y;
+    }
+
+    return vel;
+  }
 
   const auto& initialCondition() const { return m_u_init; }
   const auto& exactSolution() const { return m_u_exact; }
@@ -89,21 +115,7 @@ class AdvectionPhysics {
 
   vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
     return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(
-        [this](const auto& pt) {
-          Eigen::Vector<real_t, dim> vel;
-
-          if (m_variable_velocity) {
-            // Variable velocity: modulated by sin(pi*x)*cos(pi*y)
-            // Velocity = c * sin(pi*x) * cos(pi*y)
-            real_t factor = std::sin(kPi * pt[0]) * std::cos(kPi * pt[1]);
-            vel << m_velocity_x * factor, m_velocity_y * factor;
-          } else {
-            // Constant velocity
-            vel << m_velocity_x, m_velocity_y;
-          }
-
-          return vel;
-        },
+        [this](const auto& pt) { return this->velocityAtPoint(pt); },
         0);
   }
 

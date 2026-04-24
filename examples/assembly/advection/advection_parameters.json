@@ -19,11 +19,11 @@
   },
   "Problem parameters": {
     "velocity_x": 1.0,
-    "velocity_x_comment": "x-component of advection velocity (horizontal)",
-    "velocity_y": 0.0,
-    "velocity_y_comment": "y-component of advection velocity (vertical). Try (1,1) for diagonal advection",
+    "velocity_x_comment": "x-component of advection velocity (horizontal), ignored for variable velocity",
+    "velocity_y": 1.0,
+    "velocity_y_comment": "y-component of advection velocity (vertical), ignored for variable velocity.",
     "variable_velocity": false,
-    "variable_velocity_comment": "Use variable (space/time dependent) velocity field instead of constant velocity",
+    "variable_velocity_comment": "Use variable (space/time dependent) velocity field instead of constant velocity. Hard codes in advection_physics.",
     "pulse_power": 6,
     "pulse_power_comment": "Power of the pulse initial condition"
   }

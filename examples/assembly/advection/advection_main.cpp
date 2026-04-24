@@ -353,9 +353,10 @@ auto solveAdvection(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      (physics.isVariableVelocity() ? "_c_var" : "") +
-      "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
-      "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
+      (physics.isVariableVelocity()
+           ? "_c_var"
+           : "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
+             "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3)) +
       "_dt" + advection_example::formatRealForPath(timestep_info.dt, 6) +
       "_tf" + advection_example::formatRealForPath(time_config.final_time, 3);
 
@@ -368,6 +369,9 @@ auto solveAdvection(
       experiment_name);
   advection_example::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
+  advection_example::exportVelocityField(
+      mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
+      experiment_name);
 
   const auto errors =
       dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);

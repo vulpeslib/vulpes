@@ -261,6 +261,39 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
 }
 
 /**
+ * @brief Create an upwind flux coefficient expression for spatially-varying
+ * advection velocity. The velocity is evaluated at the face centroid.
+ * @tparam Dim Dimension of the problem
+ * @param velocity_func Callable returning Eigen::Vector<double,Dim> given a
+ * physical point Eigen::Vector<double,Dim>.
+ * @return Finite element expression containing the upwind flux coefficient
+ */
+template <std::size_t Dim, typename VelocityFunc>
+auto createUpwindFlux(VelocityFunc velocity_func) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [velocity_func](
+          const fe::FeValues<Dim>& fe_values,
+          const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const auto& normal = cell.normals().col(face_id);
+
+        // Face centroid: average of the two edge vertices for 2D polygons.
+        const Eigen::Index nvtxs = cell.vtxs().cols();
+        const Eigen::Vector<double, Dim> face_center =
+            0.5 * (cell.vtxs().col(face_id) +
+                   cell.vtxs().col((face_id + 1) % nvtxs));
+
+        // Evaluate velocity at face center and compute vel . n
+        const auto vel = velocity_func(face_center);
+        const double vel_dot_n = vel.dot(normal);
+
+        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
+        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
+      });
+}
+
+/**
  * @brief Compute the error between a discrete solution and an exact one
  * @tparam MeshType Type of the mesh
  * @param dof_handler The dof handler associated to the discrete solution

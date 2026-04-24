@@ -549,6 +549,48 @@ inline void exportMesh(
   mesh_exporter.save((output_dir / ("mesh_" + mesh_label + ".vtu")).string());
 }
 
+// Export velocity field sampled on mesh vertices (cx = x-component,
+// cy = y-component) for ParaView inspection.
+inline void exportVelocityField(
+    const MeshType& mesh,
+    DGAssembly& dg_assembly,
+    const AdvectionPhysics& physics,
+    const std::string& mesh_kind,
+    std::size_t mesh_index,
+    const std::string& experiment_name) {
+  namespace postproc = vulpes::postprocessing;
+
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
+
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; },
+      0);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; },
+      0);
+
+  const auto cx_velocity = dg_assembly.projectExpression(cx_velocity_expr);
+  const auto cy_velocity = dg_assembly.projectExpression(cy_velocity_expr);
+
+  const auto& dof_handler = dg_assembly.getContext().dof_handler;
+  const auto& cell_manager = dg_assembly.getContext().cell_manager;
+
+  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  exporter.attachVertexData(
+      "cx", postproc::projectSolutionSubmesh(
+          exporter, dof_handler, cell_manager, cx_velocity));
+  exporter.attachVertexData(
+      "cy", postproc::projectSolutionSubmesh(
+          exporter, dof_handler, cell_manager, cy_velocity));
+
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  exporter.save(
+      (output_dir / ("velocity_" + mesh_label + ".vtu")).string());
+}
+
 }  // namespace advection_example
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
