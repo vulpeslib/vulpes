@@ -193,7 +193,8 @@ c(x,y) = \bigl(\pi\sin(\pi x)\sin(\pi y),\,\pi\cos(\pi x)\cos(\pi y)\bigr).
 ```
 
 The upwind coefficient is created in [vulpes/assemble/dg_utils.hpp](vulpes/assemble/dg_utils.hpp)
-through `createUpwindFlux`.
+through `createUpwindFlux<dim>(velocity_func)` for both constant and
+spatially-varying velocity fields.
 
 ## 4) Audit of the Current Variable-Velocity Implementation
 
@@ -223,18 +224,20 @@ is consistent with the divergence-free weak form that omits the volume term
 
 There are still important issues for the variable-velocity case.
 
-#### Issue 1: face flux is only sampled at the face centroid
+#### Issue 1: historical note (resolved)
 
-The overload
+The previous variable-upwind path sampled $c\cdot n$ once per face centroid.
+The current implementation of
 
 ```cpp
 createUpwindFlux<dim>(velocity_func)
 ```
 
-returns a `FeExpressionCellConstantNeedNeigh`, and for variable velocity it
-computes $c\cdot n$ only once per face, using the face centroid.
+uses a q-point based expression and evaluates velocity at face quadrature
+points in physical space, so it is consistent with other variable-velocity FE
+expressions.
 
-That means the code currently uses
+The historical centroid-only approximation was
 
 ```math
 \beta_K^+(x) \approx \beta_K^+(x_{e,\mathrm{center}})

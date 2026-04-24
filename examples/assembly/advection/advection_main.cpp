@@ -409,6 +409,7 @@ int main(int argc, char* argv[]) {
 
   // Number os mesh levels to be tested
   index_t n_lvls;
+  bool do_convergence = true;
 
   // Create configuration objects with defaults
   DGConfig dg_config;
@@ -418,6 +419,8 @@ int main(int argc, char* argv[]) {
   if (use_json) {
     // Read from JSON
     n_lvls = settings["Mesh information"]["convergence_levels"];
+    do_convergence =
+        settings["Mesh information"].value("do_convergence", true);
 
     dg_config.pol_order = settings["Space-time discretization"]["order"];
     dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
@@ -456,6 +459,7 @@ int main(int argc, char* argv[]) {
     dg_config.pol_order = std::atoi(argv[1]);
     dg_config.mesh_kind = std::string(argv[2]);
     n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
+    do_convergence = true;
 
     // Use default values for parameters not in command line
     time_config.final_time = 1.0;
@@ -474,6 +478,7 @@ int main(int argc, char* argv[]) {
             << "===========" << std::endl;
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << ", do_convergence: " << (do_convergence ? "true" : "false")
             << std::endl;
 
   // Load meshes
@@ -489,6 +494,12 @@ int main(int argc, char* argv[]) {
     std::cout << "Supported periodic mesh kinds are listed below.\n";
     printMeshKindOptions();
     return -1;
+  }
+
+  if (!do_convergence && meshes.size() > 1) {
+    // Single-run mode: keep only the finest mesh (last one in refinement
+    // sequence).
+    meshes = {meshes.back()};
   }
 
   std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;

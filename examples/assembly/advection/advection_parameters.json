@@ -2,15 +2,17 @@
   "Mesh information": {
     "mesh_kind": "rectangle_periodic_quad",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "convergence_levels": 2,
-    "convergence_levels_comment": " 0 = single 3x3 debug mesh; >0 uses sequence of meshes",
+    "do_convergence": false,
+    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
+    "convergence_levels": 4,
+    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "output_path": "output_vtk"
   },
   "Space-time discretization": {
     "order": 1,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
-    "T_final": 1,
+    "T_final": 0.2,
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.1,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
@@ -22,7 +24,7 @@
     "velocity_x_comment": "x-component of advection velocity (horizontal), ignored for variable velocity",
     "velocity_y": 1.0,
     "velocity_y_comment": "y-component of advection velocity (vertical), ignored for variable velocity.",
-    "variable_velocity": false,
+    "variable_velocity": true,
     "variable_velocity_comment": "Use variable (space/time dependent) velocity field instead of constant velocity. Hard codes in advection_physics.",
     "pulse_power": 6,
     "pulse_power_comment": "Power of the pulse initial condition"

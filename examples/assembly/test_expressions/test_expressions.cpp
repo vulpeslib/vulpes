@@ -210,6 +210,7 @@ struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 3> stream_cn_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_v_u_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_u_v_cell0_edge2;
+  Eigen::Matrix<real_t, 3, 3> upwind_var_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> n_grad_u_neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> n_grad_v_neigh_u_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> stream_advec_cell0;
@@ -245,7 +246,7 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   // because test/trial roles are swapped.
   //
   // For upwind * v * neigh(u) and upwind * u * neigh(v) with
-  // createUpwindFlux(vx=1, vy=1), on this
+  // createUpwindFlux(lambda_const=(1,1)), on this
   // specific top edge the outward normal is n = (0, 1), hence
   //   velocity . n = (1,1) . (0,1) = 1.
   // The upwind coefficient is therefore
@@ -331,6 +332,16 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   // bilinear form is symmetric, so both expressions produce the same matrix.
   analytic.upwind_v_u_cell0_edge2 = face_mass_top_edge;
   analytic.upwind_u_v_cell0_edge2 = face_mass_top_edge;
+
+  // Test 17: upwind_var * u * v where
+  // upwind_var = createUpwindFlux<dim>(variable_velocity=(x,y)).
+  // On the reference top edge y=1/3 and n=(0,1), so
+  // v.n = (x,y).n = y = 1/3 (constant everywhere on the edge).
+  // Therefore, upwind = 0.5*(|1/3| + 1/3) = 1/3 (constant).
+  // The expected block is computed via proper face quadrature:
+  //   B_ij = (1/3) * (1/6) * int_{-1}^{1} phi_i(xi,+1) * phi_j(xi,+1) dxi
+  //        = (1/3) * face_mass_top_edge.
+  analytic.upwind_var_u_v_cell0_edge2 = (1.0 / 3.0) * face_mass_top_edge;
 
   // Tests 13 and 14 on cell 0 edge 2 -> neigh 1:
   //   13) inner(n, grad(u)) * neigh(v)
@@ -622,6 +633,14 @@ void check_with_analytic(
         has_reference = true;
       }
       break;
+    // 17) upwind_var * u * v
+    case 17:
+      if (is_ref_face) {
+        expected_p1 = p1_face_data.upwind_var_u_v_cell0_edge2;
+        expected_block = expected_p1;
+        has_reference = true;
+      }
+      break;
     default:
       break;
   }
@@ -781,7 +800,18 @@ void runExpressionProbe(
       },
       0);
   auto n = fe::normal(fe_space);
-  auto upwind = assemble::dg::createUpwindFlux<dim>(1.0, 1.0);
+  auto upwind = assemble::dg::createUpwindFlux<dim>([](const auto&) {
+    Eigen::Vector<real_t, dim> vel;
+    vel << 1.0, 1.0;
+    return vel;
+  });
+  
+  // Variable velocity upwind flux using the q-point based path.
+  auto upwind_var = assemble::dg::createUpwindFlux<dim>([](const auto& pt) {
+    Eigen::Vector<real_t, dim> vel;
+    vel << pt[0], pt[1];
+    return vel;
+  });
 
   // Keep weak-form declarations aligned with the printed list in main().
   auto wf_u_v = u * v;
@@ -832,6 +862,12 @@ void runExpressionProbe(
                fe_values.getFaceId() == 2 &&
                fe_values.neighValues().getCellId() == 1;
       });
+  auto wf_upwind_var_u_v =
+      fe::skip<dim>(upwind_var * u * v, [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
+      });
 
   assemble::WeakFormIntegratorSimplexify integrator(
       mesh, cell_manager,
@@ -842,7 +878,7 @@ void runExpressionProbe(
           &wf_u_neigh_v, &wf_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
           &wf_upwind_u_neigh_v, &wf_upwind_v_u, &wf_upwind_u_v, &wf_cn_u_v,
           &wf_var_cn_u_v, &wf_stream_cn_u_v, &wf_n_grad_u_neigh_v,
-          &wf_n_grad_v_neigh_u));
+          &wf_n_grad_v_neigh_u, &wf_upwind_var_u_v));
 
   constexpr real_t analytic_tolerance = 1e-12;
   constexpr real_t analytic_tolerance_approx = 1e-4;
@@ -985,10 +1021,17 @@ void runExpressionProbe(
           neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
           p1_face_data, p1_volume_expected,
             p1_advec_cell_expected, p1_var_advec_cell_expected);
+        const auto block_upwind_var_u_v =
+            integrator.getIntegral(&wf_upwind_var_u_v);
+        check_with_analytic(
+            "17) upwind_var * u * v", block_upwind_var_u_v, order, cell_id,
+            ni, neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
+            p1_var_advec_cell_expected);
       }
     }
 
-    // Tests 11 and 12 are face integrals too, but they are intentionally kept
+    // Tests 11-15 are face integrals too, but they are intentionally kept
     // outside the ni-loop because these forms are unsliced (no ni argument).
     // Reference edge: cell 0 edge 2 -> neigh 1.
     if (cell_id == 0) {
@@ -1058,23 +1101,24 @@ int main(int argc, char* argv[]) {
   std::cout << "  3) 1 * neigh(v)\n";
   std::cout << "  4) v * fe::neigh(u)\n";
   std::cout
-      << "  5) upwind * v * fe::neigh(u), upwind = createUpwindFlux(1,1)\n";
+      << "  5) upwind * v * fe::neigh(u), upwind = createUpwindFlux(lambda_const=(1,1))\n";
   std::cout
-      << "  6) upwind * u * fe::neigh(v), upwind = createUpwindFlux(1,1)\n";
-  std::cout << "  7) upwind * v * u, upwind = createUpwindFlux(1,1)\n";
-  std::cout << "  8) upwind * u * v, upwind = createUpwindFlux(1,1)\n";
+        << "  6) upwind * u * fe::neigh(v), upwind = createUpwindFlux(lambda_const=(1,1))\n";
+      std::cout << "  7) upwind * v * u, upwind = createUpwindFlux(lambda_const=(1,1))\n";
+      std::cout << "  8) upwind * u * v, upwind = createUpwindFlux(lambda_const=(1,1))\n";
   std::cout << "  9) u * inner(velocity, grad(v)), velocity = (1,1)\n";
   std::cout << "  10) u * inner(variable_velocity, grad(v)), variable_velocity "
                "= (x,y)\n";
-  std::cout << "  16) u * inner(stream_velocity, grad(v)), stream_velocity = "
-               "curl(-sin(pi*x)cos(pi*y))\n";
   std::cout << "  11) inner(velocity, n) * u * v, velocity = (1,1)\n";
   std::cout << "  12) inner(variable_velocity, n) * u * v, variable_velocity = "
                "(x,y)\n";
-  std::cout << "  15) inner(stream_velocity, n) * u * v, stream_velocity = "
-               "curl(-sin(pi*x)cos(pi*y))\n";
   std::cout << "  13) inner(n, grad(u)) * neigh(v)\n";
   std::cout << "  14) inner(n, grad(v)) * neigh(u)\n";
+  std::cout << "  15) inner(stream_velocity, n) * u * v, stream_velocity = "
+               "curl(-sin(pi*x)cos(pi*y))\n";
+  std::cout << "  16) u * inner(stream_velocity, grad(v)), stream_velocity = "
+               "curl(-sin(pi*x)cos(pi*y))\n";
+  std::cout << "  17) upwind_var * u * v, upwind_var = createUpwindFlux<dim>(variable_velocity=(x,y))\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";

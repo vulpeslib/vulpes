@@ -108,19 +108,12 @@ class DGAssembly {
     // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
     // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
     //
-    // For variable velocity the flux must evaluate c(x_face).n at each face
-    // centroid; for constant velocity the scalar dot product suffices.
-    // Advection matrix assembly: for variable velocity the upwind flux must
-    // evaluate c(x_face).n at the face centroid; for constant velocity it uses
-    // the nominal scalar components.
-    const auto upwind =
-        m_physics.isVariableVelocity()
-            ? assemble::dg::createUpwindFlux<dim>(
-                  [this](const Eigen::Vector<double, dim>& pt) {
-                    return m_physics.velocityAtPoint(pt);
-                  })
-            : assemble::dg::createUpwindFlux<dim>(
-                  m_physics.velocityX(), m_physics.velocityY());
+    // Use a unified upwind path; velocityAtPoint() in AdvectionPhysics handles
+    // both constant and variable velocity modes.
+    const auto upwind = assemble::dg::createUpwindFlux<dim>(
+        [this](const Eigen::Vector<double, dim>& pt) {
+          return m_physics.velocityAtPoint(pt);
+        });
 
     // RK4 integrator uses: M du/dt = A*u + F(t)
     // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u =
