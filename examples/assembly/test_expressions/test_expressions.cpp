@@ -212,6 +212,7 @@ struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 3> upwind_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> n_grad_u_neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> n_grad_v_neigh_u_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> stream_advec_cell0;
 };
 
 P1FaceAnalyticData computeP1FaceAnalyticData() {
@@ -345,6 +346,34 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   a13(2, 2) = -3.0 / 2.0;
   analytic.n_grad_u_neigh_v_cell0_to_neigh1 = a13;
   analytic.n_grad_v_neigh_u_cell0_to_neigh1 = a13.transpose();
+
+  // Test 16: u * inner(stream_velocity, grad(v)) on volume of cell 0.
+  // stream_velocity is derived from the negated stream function
+  // psi = -sin(pi*x)cos(pi*y), i.e.
+  //   c(x,y) = (pi sin(pi*x) sin(pi*y), pi cos(pi*x) cos(pi*y)).
+  // For P1 modal basis on the square K=[0,1/3]^2:
+  //   phi0=1/2, phi1=3*sqrt(3)*(x-1/6), phi2=3*sqrt(3)*(y-1/6),
+  // with grad(phi0)=0, grad(phi1)=(3*sqrt(3),0), grad(phi2)=(0,3*sqrt(3)).
+  // The resulting local block has a closed-form analytic expression.
+  {
+    const real_t a10 = (3.0 * std::sqrt(3.0)) / (8.0 * pi);
+    const real_t a11 =
+        -(27.0 / (8.0 * pi)) + (27.0 * std::sqrt(3.0)) / (4.0 * pi * pi);
+    const real_t a20 = (9.0 * std::sqrt(3.0)) / (8.0 * pi);
+    const real_t a21 =
+        (27.0 / (8.0 * pi)) - (27.0 * std::sqrt(3.0)) / (4.0 * pi * pi);
+
+    Eigen::Matrix<real_t, 3, 3> expected =
+        Eigen::Matrix<real_t, 3, 3>::Zero();
+    expected(1, 0) = a10;
+    expected(1, 1) = a11;
+    expected(1, 2) = a11;
+    expected(2, 0) = a20;
+    expected(2, 1) = a21;
+    expected(2, 2) = a21;
+
+    analytic.stream_advec_cell0 = expected;
+  }
 
   return analytic;
 }
@@ -544,6 +573,12 @@ void check_with_analytic(
     // 10) u * inner(variable_velocity, grad(v))
     case 10:
       expected_p1 = p1_var_advec_cell_expected;
+      expected_block = expected_p1;
+      has_reference = true;
+      break;
+    // 16) u * inner(stream_velocity, grad(v))
+    case 16:
+      expected_p1 = p1_face_data.stream_advec_cell0;
       expected_block = expected_p1;
       has_reference = true;
       break;
@@ -776,6 +811,7 @@ void runExpressionProbe(
   auto wf_n_grad_v_neigh_u = fe::inner(n, fe::grad(v)) * fe::neigh(u);
   auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
   auto wf_var_advec_cell = u * fe::inner(variable_velocity, fe::grad(v));
+  auto wf_stream_advec_cell = u * fe::inner(stream_velocity, fe::grad(v));
   auto wf_cn_u_v = fe::skip<dim>(
       fe::inner(velocity, n) * u * v, [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
@@ -799,7 +835,9 @@ void runExpressionProbe(
 
   assemble::WeakFormIntegratorSimplexify integrator(
       mesh, cell_manager,
-      std::tuple(&wf_u_v, &wf_advec_cell, &wf_var_advec_cell),
+      std::tuple(
+        &wf_u_v, &wf_advec_cell, &wf_var_advec_cell,
+        &wf_stream_advec_cell),
       std::tuple(
           &wf_u_neigh_v, &wf_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
           &wf_upwind_u_neigh_v, &wf_upwind_v_u, &wf_upwind_u_v, &wf_cn_u_v,
@@ -808,6 +846,9 @@ void runExpressionProbe(
 
   constexpr real_t analytic_tolerance = 1e-12;
   constexpr real_t analytic_tolerance_approx = 1e-4;
+  // Gauss quadrature on transcendental (sin/cos) integrands introduces O(h^5)
+  // error (~1e-3 for h=1/3); use a looser tolerance for those checks.
+  constexpr real_t analytic_tolerance_approx_trig = 1e-3;
   const auto p1_face_data = computeP1FaceAnalyticData();
   const auto p1_volume_expected = computeP1VolumeExpectedBlock();
   const auto p1_advec_cell_expected =
@@ -866,6 +907,14 @@ void runExpressionProbe(
       order, cell_id, -1, cell_id, analytic_tolerance,
       analytic_tolerance_approx, p1_face_data,
         p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
+
+    const auto block_stream_advec_cell =
+      integrator.getIntegral(&wf_stream_advec_cell);
+    check_with_analytic(
+      "16) u * inner(stream_velocity, grad(v))", block_stream_advec_cell,
+      order, cell_id, -1, cell_id, analytic_tolerance,
+      analytic_tolerance_approx_trig, p1_face_data,
+      p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
@@ -1017,6 +1066,8 @@ int main(int argc, char* argv[]) {
   std::cout << "  9) u * inner(velocity, grad(v)), velocity = (1,1)\n";
   std::cout << "  10) u * inner(variable_velocity, grad(v)), variable_velocity "
                "= (x,y)\n";
+  std::cout << "  16) u * inner(stream_velocity, grad(v)), stream_velocity = "
+               "curl(-sin(pi*x)cos(pi*y))\n";
   std::cout << "  11) inner(velocity, n) * u * v, velocity = (1,1)\n";
   std::cout << "  12) inner(variable_velocity, n) * u * v, variable_velocity = "
                "(x,y)\n";
