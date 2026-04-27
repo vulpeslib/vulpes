@@ -85,8 +85,6 @@ class DGAssembly {
 
     auto wf_mass = u * v;
 
- 
-
     // Mass matrix assembly (does not depend on velocity).
     // (could be qfree, when i-j in qfre is fixed)
     assemble::WeakFormIntegratorSimplexify int_smplx_mass(

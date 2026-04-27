@@ -170,7 +170,7 @@ class RK4Integrator {
 
   // Utility: Calculate adaptive time step based on CFL condition.
   // Computes dt_target = CFL * h / |velocity| and then snaps to the nearest
-  // integer number of steps so that n_steps * dt = final_time exactly.
+  // even number of steps so that n_steps * dt = final_time exactly.
   static TimestepInfo calculateTimestepByCFL(
       real_t CFL,
       real_t mesh_diameter,
@@ -184,8 +184,9 @@ class RK4Integrator {
             ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
             : CFL * mesh_diameter / dg_cfl_factor;
 
-    // Snap to nearest integer step count (at least one step).
-    auto n_steps = static_cast<int32_t>(std::llround(final_time / dt_target));
+    // Snap to nearest even step count and enforce at least 2 steps.
+    const real_t raw_steps = final_time / dt_target;
+    auto n_steps = static_cast<int32_t>(2 * std::llround(raw_steps / 2.0));
     n_steps = std::max<int32_t>(1, n_steps);
 
     // Recalculate to ensure n_steps * dt = final_time exactly

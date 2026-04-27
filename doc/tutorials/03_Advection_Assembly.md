@@ -12,7 +12,7 @@ Reference for notation and DG formulation style: F. Brezzi, L. D. Marini,
 and E. Suli, *Discontinuous Galerkin methods for first-order hyperbolic
 problems*, Math. Models Methods Appl. Sci. 14(12), 2004.
 
-## 1) Theoretical DG Formulation of Linear Advection
+## 1) DG Formulation of Advection
 
 Consider the advection problem
 
@@ -27,23 +27,29 @@ u(0,x) = u_0(x).
 ```
 
 Here $c=c(x)$ may be constant or space-dependent. For the current variable
-velocity experiment in Vulpes, $c$ is derived from a stream function and is
-therefore divergence-free:
+velocity experiment in Vulpes, the velocity is written as
 
 ```math
-\psi(x,y)=-\sin(\pi x)\cos(\pi y),
+c(x,y) = (c_x,c_y) + c_{\mathrm{var}}(x,y),
+```
+
+where $(c_x,c_y)$ is the user-selected constant background drift, and
+$c_{\mathrm{var}}$ is derived from the stream function
+
+```math
+\psi(x,y)=\frac{1}{\pi}\sin^2(\pi x)\sin^2(\pi y),
 ```
 
 ```math
-c_x = \frac{\partial \psi}{\partial y} = \pi \sin(\pi x)\sin(\pi y),
+c_{\mathrm{var},x} = \frac{\partial \psi}{\partial y} = \sin^2(\pi x)\sin(2\pi y),
 \qquad
-c_y = -\frac{\partial \psi}{\partial x} = \pi \cos(\pi x)\cos(\pi y).
+c_{\mathrm{var},y} = -\frac{\partial \psi}{\partial x} = -\sin(2\pi x)\sin^2(\pi y).
 ```
 
 Since
 
 ```math
-\nabla \cdot c = \frac{\partial c_x}{\partial x} + \frac{\partial c_y}{\partial y}=0,
+\nabla \cdot c = \nabla\cdot(c_x,c_y) + \nabla\cdot c_{\mathrm{var}} = 0 + 0 = 0,
 ```
 
 the non-conservative form $u_t + c\cdot\nabla u = 0$ and the conservative form
@@ -178,102 +184,69 @@ The assembled semidiscrete system is therefore
 M \dot{U} = A U + F(t),
 ```
 
-with $F(t)=0$ in the pure advection example.
+with $F(t)=0$ in this pure advection example.
 
 The velocity field is defined in [examples/assembly/advection/advection_physics.hpp](examples/assembly/advection/advection_physics.hpp):
 
 - Constant case:
 ```math
-c(x) = (c_x,c_y).
+c(x,y) = (c_x, c_y).
 ```
 
-- Variable case from stream function:
-```math
-c(x,y) = \bigl(\pi\sin(\pi x)\sin(\pi y),\,\pi\cos(\pi x)\cos(\pi y)\bigr).
-```
+### Variable mode (current)
 
-The upwind coefficient is created in [vulpes/assemble/dg_utils.hpp](vulpes/assemble/dg_utils.hpp)
-through `createUpwindFlux<dim>(velocity_func)` for both constant and
-spatially-varying velocity fields.
-
-## 4) Audit of the Current Variable-Velocity Implementation
-
-This section is the key check for the current code.
-
-### 4.1) What is already compatible with variable velocity
-
-The volume term uses
-
-```cpp
-auto velocity = m_physics.velocityExpression();
-auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
-```
-
-So inside cells, the velocity is treated as a finite-element expression and is
-evaluated through the quadrature machinery. This is the correct direction for
-space-dependent advection velocity.
-
-Also, for the current stream-function field, $\nabla\cdot c = 0$, so the code
-is consistent with the divergence-free weak form that omits the volume term
+Variable mode uses a constant background drift plus a divergence-free rotational
+component from streamfunction
 
 ```math
--\int_K u v\, \nabla\cdot c\,dx.
+\psi(x,y) = \frac{1}{\pi}\sin^2(\pi x)\sin^2(\pi y).
 ```
 
-### 4.2) What is not fully compatible yet
-
-There are still important issues for the variable-velocity case.
-
-#### Issue 1: historical note (resolved)
-
-The previous variable-upwind path sampled $c\cdot n$ once per face centroid.
-The current implementation of
-
-```cpp
-createUpwindFlux<dim>(velocity_func)
-```
-
-uses a q-point based expression and evaluates velocity at face quadrature
-points in physical space, so it is consistent with other variable-velocity FE
-expressions.
-
-The historical centroid-only approximation was
+The rotational component is
 
 ```math
-\beta_K^+(x) \approx \beta_K^+(x_{e,\mathrm{center}})
+c_{\mathrm{var},x} = \frac{\partial \psi}{\partial y} = \sin^2(\pi x)\sin(2\pi y),
+\qquad
+c_{\mathrm{var},y} = -\frac{\partial \psi}{\partial x} = -\sin(2\pi x)\sin^2(\pi y).
 ```
 
-as a face-constant approximation.
-
-This is exact for constant velocity, but for variable velocity it is only an
-approximation. A fully consistent DG implementation should evaluate
+Total velocity in variable mode:
 
 ```math
-\beta_K^+(x)=\max(c(x)\cdot n_K,0)
+c(x,y) = (c_x, c_y) + c_{\mathrm{var}}(x,y),
 ```
 
-at each face quadrature point, not only at the centroid.
+where $(c_x,c_y)$ are the user parameters from JSON.
 
-This is a likely source of wrong or overly diffusive/unstable behavior when
-the velocity varies strongly along the face.
+The CFL estimate uses a safe bound
 
+```math
+|c| \le \sqrt{c_x^2+c_y^2} + 1.
+```
 
-## 6) How to run the advection example
+## 4) Initial Condition and Snapshots
 
-After building the project, the advection example can be run from the build
-directory as:
+- In variable mode, the pulse is intentionally off-centered to avoid a
+  steady-profile setup and to show visible advection/rotation.
+- Snapshot collection always includes the initial and final times
+  (coverage of the full time range $[0,T]$), with interior snapshots taken at
+  uniform integer-step intervals.
+
+## 5) Run
+
+From the build directory:
 
 ```bash
 ./advection_main ../examples/assembly/advection/advection_parameters.json
 ```
 
-Output is written under `output_vtk/`, including:
+Output is written under `output_vtk/` and includes solution snapshots, mesh
+export, and velocity export.
 
-- numerical snapshots,
-- mesh export,
-- velocity export (`cx`, `cy`),
-- exact/error exports in the constant-velocity case.
+<p align="center">
+  <img src="figs/advection_deform.png" alt="advection plot" width="400">
+</p>
 
-For the variable-velocity case, velocity visualization is useful for checking
-the stream-function field, but `u_exact` and `error` should not yet be used as
-validation diagnostics.
+<p align="center">
+  Figure: Snapshot of the variable velocity case with P3 and Voronoi meshes using cx=0.5, cy=0.1, CFL=0.3 at time 1.8.
+</p>
