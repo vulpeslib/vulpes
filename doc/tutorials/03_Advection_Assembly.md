@@ -67,17 +67,10 @@ by parts gives
 ```math
 \int_K u_t v_h\,dx
 - \int_K u_h\, c\cdot\nabla v_h\,dx
-- \int_K u_h v_h\, \nabla\cdot c\,dx
 + \int_{\partial K} (c\cdot n_K) u_h v_h\,ds = 0.
 ```
 
-For divergence-free velocity, this simplifies to
 
-```math
-\int_K u_t v_h\,dx
-- \int_K u_h\, c\cdot\nabla v_h\,dx
-+ \int_{\partial K} (c\cdot n_K) u_h v_h\,ds = 0.
-```
 
 In DG, the boundary flux is replaced by a numerical flux. For linear advection,
 the standard upwind flux is
