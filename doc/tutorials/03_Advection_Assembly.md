@@ -17,7 +17,7 @@ problems*, Math. Models Methods Appl. Sci. 14(12), 2004.
 Consider the advection problem
 
 ```math
-u_t + c \cdot \nabla u = 0 \quad \text{in } \Omega \times (0,T],
+u_t +  \nabla \cdot (c u) = 0 \quad \text{in } \Omega \times (0,T],
 ```
 
 with biperiodic boundary conditions on $[0,1] \times [0,1]$ and initial condition
