@@ -97,20 +97,20 @@ class FeExpressionInner
  public:
   FeExpressionInner(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
-    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
+    using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
     } else {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q)
-          .cwiseProduct(m_v.template evaluate<I, J>(fe_values, i, j, q))
+      return m_u.template evaluate<J, I>(fe_values, j, i, q)
+          .cwiseProduct(m_v.template evaluate<J, I>(fe_values, j, i, q))
           .sum();
     }
   }
@@ -121,23 +121,23 @@ class FeExpressionInner
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
     // TODO: implement general case with different number of cols
     using TypeU =
-        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, j, i, bi, bj))>;
     using TypeV =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      return m_v.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
+      return m_v.evaluatePoly(fe_values, j, i, bi, bj).transpose().eval();
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      return m_u.evaluatePoly(fe_values, i, j, bi, bj).transpose().eval();
+      return m_u.evaluatePoly(fe_values, j, i, bi, bj).transpose().eval();
     } else {
       const auto [pu, pv] = internal::lift_to_same_space(
-          m_u.evaluatePoly(fe_values, i, j, bi, bj),
-          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+          m_u.evaluatePoly(fe_values, j, i, bi, bj),
+          m_v.evaluatePoly(fe_values, j, i, bi, bj));
       using PolyLiftedType = decltype(pu)::Scalar;
       // on different rows we have different spatial components
       // on different cols we have different sum components of the final result
@@ -193,20 +193,20 @@ class FeExpressionOuter
  public:
   FeExpressionOuter(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
-    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
+    using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
     } else {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
-             m_v.template evaluate<I, J>(fe_values, i, j, q).transpose();
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) *
+             m_v.template evaluate<J, I>(fe_values, j, i, q).transpose();
     }
   }
 
@@ -216,16 +216,16 @@ class FeExpressionOuter
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
     using TypeU =
-        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, j, i, bi, bj))>;
     using TypeV =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      const auto pv = m_v.evaluatePoly(fe_values, i, j, bi, bj);
+      const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
       assert(pv.rows() == Dim);
       using PolyType = typename TypeV::Scalar;
       Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pv.cols());
@@ -234,7 +234,7 @@ class FeExpressionOuter
       }
       return result;
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      const auto pu = m_u.evaluatePoly(fe_values, i, j, bi, bj);
+      const auto pu = m_u.evaluatePoly(fe_values, j, i, bi, bj);
       assert(pu.rows() == Dim);
       using PolyType = typename TypeU::Scalar;
       Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pu.cols());
@@ -244,8 +244,8 @@ class FeExpressionOuter
       return result;
     } else {
       const auto [pu, pv] = internal::lift_to_same_space(
-          m_u.evaluatePoly(fe_values, i, j, bi, bj),
-          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+          m_u.evaluatePoly(fe_values, j, i, bi, bj),
+          m_v.evaluatePoly(fe_values, j, i, bi, bj));
       assert(pu.rows() == pv.rows());
       assert(pu.rows() == Dim);
       constexpr auto Dim2 = Dim * Dim;
@@ -300,20 +300,20 @@ class FeExpressionProduct
  public:
   FeExpressionProduct(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
-    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
+    using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
     } else {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q) *
-             m_v.template evaluate<I, J>(fe_values, i, j, q);
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) *
+             m_v.template evaluate<J, I>(fe_values, j, i, q);
     }
   }
 
@@ -323,24 +323,24 @@ class FeExpressionProduct
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
     using TypeU =
-        std::decay_t<decltype(m_u.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_u.evaluatePoly(fe_values, j, i, bi, bj))>;
     using TypeV =
-        std::decay_t<decltype(m_v.evaluatePoly(fe_values, i, j, bi, bj))>;
+        std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       // constant * v
-      return m_v.evaluatePoly(fe_values, i, j, bi, bj);
+      return m_v.evaluatePoly(fe_values, j, i, bi, bj);
     } else if constexpr (std::is_same_v<void, TypeV>) {
       // u * constant
-      return m_u.evaluatePoly(fe_values, i, j, bi, bj);
+      return m_u.evaluatePoly(fe_values, j, i, bi, bj);
     } else {
       auto [pu, pv] = internal::lift_to_same_space(
-          m_u.evaluatePoly(fe_values, i, j, bi, bj),
-          m_v.evaluatePoly(fe_values, i, j, bi, bj));
+          m_u.evaluatePoly(fe_values, j, i, bi, bj),
+          m_v.evaluatePoly(fe_values, j, i, bi, bj));
       using LiftedPolyType = decltype(pu)::Scalar;
       using ResultType = Eigen::Matrix<LiftedPolyType, -1, -1>;
       if ((pu.rows() == pv.rows()) && (pu.rows() == 1)) {
@@ -427,24 +427,24 @@ class FeExpressionSum
  public:
   FeExpressionSum(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
-    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
+    using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
-      return m_v.template evaluate<I, J>(fe_values, i, j, q);
+      return m_v.template evaluate<J, I>(fe_values, j, i, q);
     } else if constexpr (std::is_same_v<TypeEvalV, void>) {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+      return m_u.template evaluate<J, I>(fe_values, j, i, q);
     } else {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q) +
-             m_v.template evaluate<I, J>(fe_values, i, j, q);
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) +
+             m_v.template evaluate<J, I>(fe_values, j, i, q);
     }
   }
 
@@ -454,13 +454,13 @@ class FeExpressionSum
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePoly(fe_values, i, j, bi, bj),
-        m_v.evaluatePoly(fe_values, i, j, bi, bj));
+        m_u.evaluatePoly(fe_values, j, i, bi, bj),
+        m_v.evaluatePoly(fe_values, j, i, bi, bj));
   }
 
   decltype(auto) evaluatePolyCoef(
@@ -492,24 +492,24 @@ class FeExpressionDifference
  public:
   FeExpressionDifference(E1 const& u, E2 const& v) : m_u(u), m_v(v) {}
 
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    using TypeEvalU = decltype(m_u.template evaluate<I, J>(fe_values, i, j, q));
-    using TypeEvalV = decltype(m_v.template evaluate<I, J>(fe_values, i, j, q));
+    using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
+    using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
-      return -m_v.template evaluate<I, J>(fe_values, i, j, q);
+      return -m_v.template evaluate<J, I>(fe_values, j, i, q);
     } else if constexpr (std::is_same_v<TypeEvalV, void>) {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q);
+      return m_u.template evaluate<J, I>(fe_values, j, i, q);
     } else {
-      return m_u.template evaluate<I, J>(fe_values, i, j, q) -
-             m_v.template evaluate<I, J>(fe_values, i, j, q);
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) -
+             m_v.template evaluate<J, I>(fe_values, j, i, q);
     }
   }
 
@@ -519,13 +519,13 @@ class FeExpressionDifference
 
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
     return internal::hcat(
-        m_u.evaluatePoly(fe_values, i, j, bi, bj),
-        -m_v.evaluatePoly(fe_values, i, j, bi, bj));
+        m_u.evaluatePoly(fe_values, j, i, bi, bj),
+        -m_v.evaluatePoly(fe_values, j, i, bi, bj));
   }
 
   decltype(auto) evaluatePolyCoef(
