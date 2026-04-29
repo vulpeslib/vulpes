@@ -221,6 +221,7 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
   return expected;
 }
 
+
 Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
 
@@ -233,6 +234,18 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   expected(1, 5) = a;
   expected(5, 1) = a;
 
+  return expected;
+}
+
+Eigen::Matrix<real_t, 2, 6> buildExpectedVectorGradVCellBlock() {
+  Eigen::Matrix<real_t, 2, 6> expected = Eigen::Matrix<real_t, 2, 6>::Zero();
+  constexpr real_t h = 0.5;
+  constexpr real_t area = 0.25;
+  constexpr real_t grad1 = 2.0 * std::sqrt(3.0) / h * area; // (4*sqrt(3))*0.25
+  constexpr real_t grad2 = grad1;
+  // Ordering: [u1(phi0), u2(phi0), u1(phi1), u2(phi1), u1(phi2), u2(phi2)]
+  expected(0, 2) = grad1; // d/dx phi1, u1
+  expected(1, 4) = grad2; // d/dy phi2, u2
   return expected;
 }
 
@@ -295,6 +308,11 @@ void runVectorExpressionProbe(
   auto wf_vector_symgrad = fe::inner(fe::symgrad(u), fe::symgrad(v));
   auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
 
+  // Test 4: Integrate grad(v) (no f)
+  // This is a linear form: grad(v)
+  auto wf_vector_gradv = fe::grad(v);
+
+
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(&wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace),
@@ -303,10 +321,12 @@ void runVectorExpressionProbe(
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
   constexpr real_t trace_tol = 1e-12;
+  constexpr real_t gradv_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
   const auto expected_trace_cell0 = buildExpectedVectorTraceSymGradCellBlock();
+  const auto expected_gradv_cell0 = buildExpectedVectorGradVCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -334,6 +354,12 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
         expected_trace_cell0, trace_tol);
+
+    // Test 4: Integrate grad(v)
+    const auto gradv_simplex = int_simplexify.getIntegral(&wf_vector_gradv);
+    
+    printDenseLocalBlock("4) grad(v) computed", gradv_simplex);
+    printDenseLocalBlock("4) grad(v) expected", expected_gradv_cell0);
   }
 
   printFinalCheckSummary();
@@ -371,6 +397,7 @@ int main(int argc, char* argv[]) {
   std::cout << "  1) vector mass: inner(u, v)\n";
   std::cout << "  2) symgrad(u):symgrad(v)\n";
   std::cout << "  3) tr(symgrad(u))*tr(symgrad(v))\n";
+  std::cout << "  4) linear form: (1,1)·grad(v)\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
