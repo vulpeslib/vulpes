@@ -226,7 +226,79 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
 }
 
 /**
- * @brief Create an upwind flux coefficient expression for advection problems
+ * @brief Q-point based upwind flux expression built from a velocity callable.
+ *
+ * This expression evaluates velocity at face quadrature points (physical space)
+ * and computes 0.5 * (|v.n| + v.n) pointwise.
+ */
+template <std::size_t Dim, typename VelocityFunc>
+class FeExpressionUpwindFromFunctionWrapper
+    : public fe::FeExpressionBase<
+          Dim,
+          FeExpressionUpwindFromFunctionWrapper<Dim, VelocityFunc>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = fe::IsNothing;
+
+  explicit constexpr FeExpressionUpwindFromFunctionWrapper(
+      const VelocityFunc& velocity_func)
+      : m_velocity_func(velocity_func) {}
+  FeExpressionUpwindFromFunctionWrapper(
+      const FeExpressionUpwindFromFunctionWrapper&) = delete;
+  FeExpressionUpwindFromFunctionWrapper& operator=(
+      const FeExpressionUpwindFromFunctionWrapper&) = delete;
+  FeExpressionUpwindFromFunctionWrapper(
+      FeExpressionUpwindFromFunctionWrapper&&) = delete;
+  FeExpressionUpwindFromFunctionWrapper& operator=(
+      FeExpressionUpwindFromFunctionWrapper&&) = delete;
+
+  template <std::size_t I = 0, std::size_t J = 0>
+  decltype(auto) evaluate(
+      const fe::FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_evals[q];
+  }
+
+  constexpr fe::UpdateFlagsType computeUpdateFlags() const {
+    return fe::UpdateQuadraturePts | fe::UpdateNormals;
+  }
+  constexpr std::size_t computeOrder() const { return 0; }
+
+  constexpr bool precompute(
+      const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>&) const {
+    const Eigen::Index nqpts = fe_values.weights().size();
+    assert(fe_values.qpts().cols() == nqpts);
+    m_evals.resize(nqpts);
+    const auto& normal = fe_values.getFaceNormal();
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
+      const auto vel = m_velocity_func(fe_values.qpts().col(q));
+      const double vel_dot_n = vel.dot(normal);
+      m_evals[q] = 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
+    }
+    return true;
+  }
+
+ protected:
+  const VelocityFunc m_velocity_func;
+  mutable std::vector<double> m_evals;
+};
+
+/**
+ * @brief Create an upwind flux expression from a velocity callable.
+ * @tparam Dim Dimension of the problem
+ * @tparam VelocityFunc Callable returning Eigen::Vector<double,Dim> given a
+ * physical point Eigen::Vector<double,Dim>.
+ * @param velocity_func Callable that takes a physical point and returns
+ * velocity vector.
+ * @return Finite element expression containing the upwind flux coefficient
+ */
+template <std::size_t Dim, typename VelocityFunc>
+auto createUpwindFlux(VelocityFunc velocity_func) {
+  return FeExpressionUpwindFromFunctionWrapper<Dim, VelocityFunc>(
+      velocity_func);
+}
+
+/**
+ * @brief Legacy constant-velocity upwind helper.
  * @tparam Dim Dimension of the problem
  * @param vx X-component of velocity
  * @param vy Y-component of velocity (only for 2D)
@@ -236,9 +308,12 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
  * which evaluates to velocity . n when velocity . n > 0 (outflow) and 0 when
  * velocity . n < 0 (inflow). This implements the standard upwind flux for
  * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
+ *
+ * @note Prefer createUpwindFlux<Dim>(velocity_func) for the unified q-point
+ * based path used across advection assembly and tests.
  */
 template <std::size_t Dim>
-auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
+auto createUpwindFluxConstant(double vx, double vy = 0.0, double vz = 0.0) {
   return fe::FeExpressionCellConstantNeedNeigh<Dim>(
       [vx, vy, vz](
           const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
@@ -254,6 +329,45 @@ auto createUpwindFlux(double vx, double vy = 0.0, double vz = 0.0) {
         if constexpr (Dim >= 3) {
           vel_dot_n += vz * normal(2);
         }
+
+        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
+        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
+      });
+}
+
+/**
+ * @brief Create an upwind flux coefficient expression for VARIABLE
+ * (spatially-varying) advection velocity. The velocity is evaluated at the face
+ * centroid.
+ *
+ * @tparam Dim Dimension of the problem
+ * @tparam VelocityFunc Callable returning Eigen::Vector<double,Dim> given a
+ * physical point Eigen::Vector<double,Dim>.
+ * @param velocity_func Callable that takes a point and returns velocity vector.
+ * @return Finite element expression containing the upwind flux coefficient
+ * @note Legacy variable-velocity helper. Prefer
+ * createUpwindFlux<Dim>(velocity_func) for q-point based physical-space
+ * evaluation.
+ *
+ */
+template <std::size_t Dim, typename VelocityFunc>
+auto createUpwindFluxVariable(VelocityFunc velocity_func) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [velocity_func](
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const auto& normal = cell.normals().col(face_id);
+
+        // Face centroid: average of the two edge vertices for 2D polygons.
+        const Eigen::Index nvtxs = cell.vtxs().cols();
+        const Eigen::Vector<double, Dim> face_center =
+            0.5 *
+            (cell.vtxs().col(face_id) + cell.vtxs().col((face_id + 1) % nvtxs));
+
+        // Evaluate velocity at face center and compute vel . n
+        const auto vel = velocity_func(face_center);
+        const double vel_dot_n = vel.dot(normal);
 
         // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
         return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);

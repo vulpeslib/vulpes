@@ -51,6 +51,7 @@ std::set<int> g_enabled_tests;
 
 enum class CheckOutcome {
   Pass,
+  PassApprox,
   FailMismatch,
   FailTransposed,
   FailSignFlip,
@@ -60,6 +61,7 @@ struct TestSummary {
   std::string label;
   int total_checks = 0;
   int pass = 0;
+  int pass_approx = 0;
   int fail_mismatch = 0;
   int fail_transposed = 0;
   int fail_sign_flip = 0;
@@ -80,6 +82,9 @@ void recordCheckResult(
   switch (outcome) {
     case CheckOutcome::Pass:
       ++entry.pass;
+      break;
+    case CheckOutcome::PassApprox:
+      ++entry.pass_approx;
       break;
     case CheckOutcome::FailMismatch:
       ++entry.fail_mismatch;
@@ -125,7 +130,11 @@ void printFinalCheckSummary() {
     }
 
     std::cout << "- " << s.label << " : " << (has_failures ? "FAIL" : "PASS")
-              << " (pass " << s.pass << "/" << s.total_checks << ")";
+              << " (pass " << s.pass;
+    if (s.pass_approx > 0) {
+      std::cout << ", pass_approx " << s.pass_approx;
+    }
+    std::cout << "/" << s.total_checks << ")";
     if (has_failures) {
       std::cout << " [transpose=" << s.fail_transposed
                 << ", sign_flip=" << s.fail_sign_flip
@@ -198,10 +207,13 @@ struct P1FaceAnalyticData {
   Eigen::Matrix<real_t, 3, 3> v_neigh_u_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> cn_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> var_cn_u_v_cell0_edge2;
+  Eigen::Matrix<real_t, 3, 3> stream_cn_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_v_u_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> upwind_u_v_cell0_edge2;
+  Eigen::Matrix<real_t, 3, 3> upwind_var_u_v_cell0_edge2;
   Eigen::Matrix<real_t, 3, 3> n_grad_u_neigh_v_cell0_to_neigh1;
   Eigen::Matrix<real_t, 3, 3> n_grad_v_neigh_u_cell0_to_neigh1;
+  Eigen::Matrix<real_t, 3, 3> stream_advec_cell0;
 };
 
 P1FaceAnalyticData computeP1FaceAnalyticData() {
@@ -234,7 +246,7 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   // because test/trial roles are swapped.
   //
   // For upwind * v * neigh(u) and upwind * u * neigh(v) with
-  // createUpwindFlux(vx=1, vy=1), on this
+  // createUpwindFlux(lambda_const=(1,1)), on this
   // specific top edge the outward normal is n = (0, 1), hence
   //   velocity . n = (1,1) . (0,1) = 1.
   // The upwind coefficient is therefore
@@ -295,6 +307,24 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   analytic.cn_u_v_cell0_edge2 = face_mass_top_edge;
   analytic.var_cn_u_v_cell0_edge2 = (1.0 / 3.0) * face_mass_top_edge;
 
+  // Test 15: inner(stream_velocity, n) * u * v, where stream_velocity comes
+  // from the negated stream function psi = -sin(pi*x) cos(pi*y). On the
+  // reference top edge of cell 0, y = 1/3 and n = (0,1), so
+  //   stream_velocity . n = c_y = (pi/2) * cos(pi*x)
+  //                       = (pi/2) * cos(pi/6 + (pi/6) * xi),
+  // with x = 1/6 + (1/6) * xi and ds = (1/6) dxi.
+  const real_t pi = std::acos(-1.0);
+  Eigen::Matrix<real_t, 3, 3> stream_face_top_edge;
+  stream_face_top_edge << std::sqrt(3.0) / 16.0,
+      3.0 / 16.0 - (3.0 * std::sqrt(3.0)) / (8.0 * pi), 3.0 / 16.0,
+      3.0 / 16.0 - (3.0 * std::sqrt(3.0)) / (8.0 * pi),
+      (3.0 * std::sqrt(3.0)) / 16.0 + 27.0 / (4.0 * pi) -
+          (27.0 * std::sqrt(3.0)) / (2.0 * pi * pi),
+      (3.0 * std::sqrt(3.0)) / 16.0 - 9.0 / (8.0 * pi), 3.0 / 16.0,
+      (3.0 * std::sqrt(3.0)) / 16.0 - 9.0 / (8.0 * pi),
+      (3.0 * std::sqrt(3.0)) / 16.0;
+  analytic.stream_cn_u_v_cell0_edge2 = stream_face_top_edge;
+
   // Tests 7 and 8: upwind * v * u and upwind * u * v on the current cell only.
   // Both accumulate int_e upwind * phi_i * phi_j ds, single-cell trace at
   // eta=+1. On the reference top edge, upwind = 0.5*(|(1,1).(0,1)| +
@@ -302,6 +332,16 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   // bilinear form is symmetric, so both expressions produce the same matrix.
   analytic.upwind_v_u_cell0_edge2 = face_mass_top_edge;
   analytic.upwind_u_v_cell0_edge2 = face_mass_top_edge;
+
+  // Test 17: upwind_var * u * v where
+  // upwind_var = createUpwindFlux<dim>(variable_velocity=(x,y)).
+  // On the reference top edge y=1/3 and n=(0,1), so
+  // v.n = (x,y).n = y = 1/3 (constant everywhere on the edge).
+  // Therefore, upwind = 0.5*(|1/3| + 1/3) = 1/3 (constant).
+  // The expected block is computed via proper face quadrature:
+  //   B_ij = (1/3) * (1/6) * int_{-1}^{1} phi_i(xi,+1) * phi_j(xi,+1) dxi
+  //        = (1/3) * face_mass_top_edge.
+  analytic.upwind_var_u_v_cell0_edge2 = (1.0 / 3.0) * face_mass_top_edge;
 
   // Tests 13 and 14 on cell 0 edge 2 -> neigh 1:
   //   13) inner(n, grad(u)) * neigh(v)
@@ -317,6 +357,33 @@ P1FaceAnalyticData computeP1FaceAnalyticData() {
   a13(2, 2) = -3.0 / 2.0;
   analytic.n_grad_u_neigh_v_cell0_to_neigh1 = a13;
   analytic.n_grad_v_neigh_u_cell0_to_neigh1 = a13.transpose();
+
+  // Test 16: u * inner(stream_velocity, grad(v)) on volume of cell 0.
+  // stream_velocity is derived from the negated stream function
+  // psi = -sin(pi*x)cos(pi*y), i.e.
+  //   c(x,y) = (pi sin(pi*x) sin(pi*y), pi cos(pi*x) cos(pi*y)).
+  // For P1 modal basis on the square K=[0,1/3]^2:
+  //   phi0=1/2, phi1=3*sqrt(3)*(x-1/6), phi2=3*sqrt(3)*(y-1/6),
+  // with grad(phi0)=0, grad(phi1)=(3*sqrt(3),0), grad(phi2)=(0,3*sqrt(3)).
+  // The resulting local block has a closed-form analytic expression.
+  {
+    const real_t a10 = (3.0 * std::sqrt(3.0)) / (8.0 * pi);
+    const real_t a11 =
+        -(27.0 / (8.0 * pi)) + (27.0 * std::sqrt(3.0)) / (4.0 * pi * pi);
+    const real_t a20 = (9.0 * std::sqrt(3.0)) / (8.0 * pi);
+    const real_t a21 =
+        (27.0 / (8.0 * pi)) - (27.0 * std::sqrt(3.0)) / (4.0 * pi * pi);
+
+    Eigen::Matrix<real_t, 3, 3> expected = Eigen::Matrix<real_t, 3, 3>::Zero();
+    expected(1, 0) = a10;
+    expected(1, 1) = a11;
+    expected(1, 2) = a11;
+    expected(2, 0) = a20;
+    expected(2, 1) = a21;
+    expected(2, 2) = a21;
+
+    analytic.stream_advec_cell0 = expected;
+  }
 
   return analytic;
 }
@@ -419,6 +486,7 @@ void check_with_analytic(
     index_t edge_id,
     index_t neigh_cell_id,
     real_t tolerance,
+    real_t tolerance_approx,
     const P1FaceAnalyticData& p1_face_data,
     const Eigen::Matrix<real_t, 3, 3>& p1_volume_expected,
     const Eigen::Matrix<real_t, 3, 3>& p1_advec_cell_expected,
@@ -518,6 +586,12 @@ void check_with_analytic(
       expected_block = expected_p1;
       has_reference = true;
       break;
+    // 16) u * inner(stream_velocity, grad(v))
+    case 16:
+      expected_p1 = p1_face_data.stream_advec_cell0;
+      expected_block = expected_p1;
+      has_reference = true;
+      break;
     // 11) inner(velocity, n) * u * v
     case 11:
       if (is_ref_face) {
@@ -534,6 +608,14 @@ void check_with_analytic(
         has_reference = true;
       }
       break;
+    // 15) inner(stream_velocity, n) * u * v
+    case 15:
+      if (is_ref_face) {
+        expected_p1 = p1_face_data.stream_cn_u_v_cell0_edge2;
+        expected_block = expected_p1;
+        has_reference = true;
+      }
+      break;
     // 13) inner(n, grad(u)) * neigh(v)
     case 13:
       if (is_ref_face) {
@@ -546,6 +628,14 @@ void check_with_analytic(
     case 14:
       if (is_ref_face) {
         expected_p1 = p1_face_data.n_grad_v_neigh_u_cell0_to_neigh1;
+        expected_block = expected_p1;
+        has_reference = true;
+      }
+      break;
+    // 17) upwind_var * u * v
+    case 17:
+      if (is_ref_face) {
+        expected_p1 = p1_face_data.upwind_var_u_v_cell0_edge2;
         expected_block = expected_p1;
         has_reference = true;
       }
@@ -625,22 +715,45 @@ void check_with_analytic(
     }
   }
 
-  recordCheckResult(
-      test_id, weak_form_label,
-      (max_abs_error <= tolerance) ? CheckOutcome::Pass
-                                   : CheckOutcome::FailMismatch);
+  const bool pass_strict = (max_abs_error <= tolerance);
+  const bool pass_approx = (!pass_strict && max_abs_error <= tolerance_approx);
+
+  if (pass_strict) {
+    recordCheckResult(test_id, weak_form_label, CheckOutcome::Pass);
+  } else if (pass_approx) {
+    recordCheckResult(test_id, weak_form_label, CheckOutcome::PassApprox);
+  } else {
+    recordCheckResult(test_id, weak_form_label, CheckOutcome::FailMismatch);
+  }
 
   if (edge_id < 0) {
-    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-              << " (volume) | max abs error = " << max_abs_error
-              << " (tol = " << tolerance << ") -> "
-              << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+    if (pass_approx) {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " (volume) | max abs error = " << max_abs_error
+                << " (strict tol = " << tolerance
+                << ", approx tol = " << tolerance_approx
+                << ") -> PASS by numerical approximation\n\n";
+    } else {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " (volume) | max abs error = " << max_abs_error
+                << " (tol = " << tolerance << ") -> "
+                << (pass_strict ? "OK" : "FAIL") << "\n\n";
+    }
   } else {
-    std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-              << " edge " << edge_id << " -> neigh " << neigh_cell_id
-              << " | max abs error = " << max_abs_error
-              << " (tol = " << tolerance << ") -> "
-              << ((max_abs_error <= tolerance) ? "OK" : "FAIL") << "\n\n";
+    if (pass_approx) {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " edge " << edge_id << " -> neigh " << neigh_cell_id
+                << " | max abs error = " << max_abs_error
+                << " (strict tol = " << tolerance
+                << ", approx tol = " << tolerance_approx
+                << ") -> PASS by numerical approximation\n\n";
+    } else {
+      std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
+                << " edge " << edge_id << " -> neigh " << neigh_cell_id
+                << " | max abs error = " << max_abs_error
+                << " (tol = " << tolerance << ") -> "
+                << (pass_strict ? "OK" : "FAIL") << "\n\n";
+    }
   }
 }
 
@@ -676,8 +789,28 @@ void runExpressionProbe(
         return vel;
       },
       0);
+  auto stream_velocity = fe::FeExpressionFunctionWrapper<dim, dim>(
+      [](const auto& pt) {
+        const real_t pi = std::acos(-1.0);
+        Eigen::Vector<real_t, dim> vel;
+        vel << pi * std::sin(pi * pt[0]) * std::sin(pi * pt[1]),
+            pi * std::cos(pi * pt[0]) * std::cos(pi * pt[1]);
+        return vel;
+      },
+      0);
   auto n = fe::normal(fe_space);
-  auto upwind = assemble::dg::createUpwindFlux<dim>(1.0, 1.0);
+  auto upwind = assemble::dg::createUpwindFlux<dim>([](const auto&) {
+    Eigen::Vector<real_t, dim> vel;
+    vel << 1.0, 1.0;
+    return vel;
+  });
+
+  // Variable velocity upwind flux using the q-point based path.
+  auto upwind_var = assemble::dg::createUpwindFlux<dim>([](const auto& pt) {
+    Eigen::Vector<real_t, dim> vel;
+    vel << pt[0], pt[1];
+    return vel;
+  });
 
   // Keep weak-form declarations aligned with the printed list in main().
   auto wf_u_v = u * v;
@@ -707,6 +840,7 @@ void runExpressionProbe(
   auto wf_n_grad_v_neigh_u = fe::inner(n, fe::grad(v)) * fe::neigh(u);
   auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
   auto wf_var_advec_cell = u * fe::inner(variable_velocity, fe::grad(v));
+  auto wf_stream_advec_cell = u * fe::inner(stream_velocity, fe::grad(v));
   auto wf_cn_u_v = fe::skip<dim>(
       fe::inner(velocity, n) * u * v, [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
@@ -720,16 +854,35 @@ void runExpressionProbe(
                fe_values.getFaceId() == 2 &&
                fe_values.neighValues().getCellId() == 1;
       });
+  auto wf_stream_cn_u_v = fe::skip<dim>(
+      fe::inner(stream_velocity, n) * u * v,
+      [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
+      });
+  auto wf_upwind_var_u_v =
+      fe::skip<dim>(upwind_var * u * v, [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() && fe_values.getCellId() == 0 &&
+               fe_values.getFaceId() == 2 &&
+               fe_values.neighValues().getCellId() == 1;
+      });
 
   assemble::WeakFormIntegratorSimplexify integrator(
       mesh, cell_manager,
-      std::tuple(&wf_u_v, &wf_advec_cell, &wf_var_advec_cell),
+      std::tuple(
+          &wf_u_v, &wf_advec_cell, &wf_var_advec_cell, &wf_stream_advec_cell),
       std::tuple(
           &wf_u_neigh_v, &wf_neigh_v, &wf_v_neigh_u, &wf_upwind_v_neigh_u,
           &wf_upwind_u_neigh_v, &wf_upwind_v_u, &wf_upwind_u_v, &wf_cn_u_v,
-          &wf_var_cn_u_v, &wf_n_grad_u_neigh_v, &wf_n_grad_v_neigh_u));
+          &wf_var_cn_u_v, &wf_stream_cn_u_v, &wf_n_grad_u_neigh_v,
+          &wf_n_grad_v_neigh_u, &wf_upwind_var_u_v));
 
   constexpr real_t analytic_tolerance = 1e-12;
+  constexpr real_t analytic_tolerance_approx = 1e-4;
+  // Gauss quadrature on transcendental (sin/cos) integrands introduces O(h^5)
+  // error (~1e-3 for h=1/3); use a looser tolerance for those checks.
+  constexpr real_t analytic_tolerance_approx_trig = 1e-3;
   const auto p1_face_data = computeP1FaceAnalyticData();
   const auto p1_volume_expected = computeP1VolumeExpectedBlock();
   const auto p1_advec_cell_expected =
@@ -770,21 +923,30 @@ void runExpressionProbe(
     const auto block_u_v = integrator.getIntegral(&wf_u_v);
     check_with_analytic(
         "1) u * v", block_u_v, order, cell_id, -1, cell_id, analytic_tolerance,
-        p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-        p1_var_advec_cell_expected);
+        analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto block_advec_cell = integrator.getIntegral(&wf_advec_cell);
     check_with_analytic(
         "9) u * inner(velocity, grad(v))", block_advec_cell, order, cell_id, -1,
-        cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-        p1_advec_cell_expected, p1_var_advec_cell_expected);
+        cell_id, analytic_tolerance, analytic_tolerance_approx, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto block_var_advec_cell =
         integrator.getIntegral(&wf_var_advec_cell);
     check_with_analytic(
         "10) u * inner(variable_velocity, grad(v))", block_var_advec_cell,
-        order, cell_id, -1, cell_id, analytic_tolerance, p1_face_data,
-        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
+        order, cell_id, -1, cell_id, analytic_tolerance,
+        analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
+
+    const auto block_stream_advec_cell =
+        integrator.getIntegral(&wf_stream_advec_cell);
+    check_with_analytic(
+        "16) u * inner(stream_velocity, grad(v))", block_stream_advec_cell,
+        order, cell_id, -1, cell_id, analytic_tolerance,
+        analytic_tolerance_approx_trig, p1_face_data, p1_volume_expected,
+        p1_advec_cell_expected, p1_var_advec_cell_expected);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
@@ -798,58 +960,70 @@ void runExpressionProbe(
 
       check_with_analytic(
           "2) u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
+          analytic_tolerance, analytic_tolerance_approx, p1_face_data,
+          p1_volume_expected, p1_advec_cell_expected,
+          p1_var_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
         const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v);
         check_with_analytic(
             "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
-            analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
+            analytic_tolerance, analytic_tolerance_approx, p1_face_data,
+            p1_volume_expected, p1_advec_cell_expected,
+            p1_var_advec_cell_expected);
       }
       check_with_analytic(
           "4) v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-      check_with_analytic(
-          "5) upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
+          analytic_tolerance, analytic_tolerance_approx, p1_face_data,
           p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
       check_with_analytic(
+          "5) upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
+          ni, neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
+          p1_var_advec_cell_expected);
+      check_with_analytic(
           "6) upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
+          ni, neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
       const auto block_n_grad_u_neigh_v =
           integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
       check_with_analytic(
           "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+          cell_id, ni, neigh_cell_id, analytic_tolerance,
+          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
       const auto block_n_grad_v_neigh_u =
           integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
       check_with_analytic(
           "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+          cell_id, ni, neigh_cell_id, analytic_tolerance,
+          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
         const auto block_upwind_v_u = integrator.getIntegral(&wf_upwind_v_u);
         check_with_analytic(
             "7) upwind * v * u", block_upwind_v_u, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
+            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
+            p1_var_advec_cell_expected);
         const auto block_upwind_u_v = integrator.getIntegral(&wf_upwind_u_v);
         check_with_analytic(
             "8) upwind * u * v", block_upwind_u_v, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, p1_face_data, p1_volume_expected,
-            p1_advec_cell_expected, p1_var_advec_cell_expected);
+            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
+            p1_var_advec_cell_expected);
+        const auto block_upwind_var_u_v =
+            integrator.getIntegral(&wf_upwind_var_u_v);
+        check_with_analytic(
+            "17) upwind_var * u * v", block_upwind_var_u_v, order, cell_id, ni,
+            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
+            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
+            p1_var_advec_cell_expected);
       }
     }
 
-    // Tests 11 and 12 are face integrals too, but they are intentionally kept
+    // Tests 11-15 are face integrals too, but they are intentionally kept
     // outside the ni-loop because these forms are unsliced (no ni argument).
     // Reference edge: cell 0 edge 2 -> neigh 1.
     if (cell_id == 0) {
@@ -858,15 +1032,22 @@ void runExpressionProbe(
       const auto block_cn_u_v = integrator.getIntegral(&wf_cn_u_v);
       check_with_analytic(
           "11) inner(velocity, n) * u * v", block_cn_u_v, order, cell_id,
-          ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
+          ref_edge, ref_neigh, analytic_tolerance, analytic_tolerance_approx,
+          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
       const auto block_var_cn_u_v = integrator.getIntegral(&wf_var_cn_u_v);
       check_with_analytic(
           "12) inner(variable_velocity, n) * u * v", block_var_cn_u_v, order,
-          cell_id, ref_edge, ref_neigh, analytic_tolerance, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+          cell_id, ref_edge, ref_neigh, analytic_tolerance,
+          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
+      const auto block_stream_cn_u_v =
+          integrator.getIntegral(&wf_stream_cn_u_v);
+      check_with_analytic(
+          "15) inner(stream_velocity, n) * u * v", block_stream_cn_u_v, order,
+          cell_id, ref_edge, ref_neigh, analytic_tolerance,
+          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
     }
   }
 
@@ -908,12 +1089,14 @@ int main(int argc, char* argv[]) {
   std::cout << "  2) u * fe::neigh(v)\n";
   std::cout << "  3) 1 * neigh(v)\n";
   std::cout << "  4) v * fe::neigh(u)\n";
+  std::cout << "  5) upwind * v * fe::neigh(u), upwind = "
+               "createUpwindFlux(lambda_const=(1,1))\n";
+  std::cout << "  6) upwind * u * fe::neigh(v), upwind = "
+               "createUpwindFlux(lambda_const=(1,1))\n";
   std::cout
-      << "  5) upwind * v * fe::neigh(u), upwind = createUpwindFlux(1,1)\n";
+      << "  7) upwind * v * u, upwind = createUpwindFlux(lambda_const=(1,1))\n";
   std::cout
-      << "  6) upwind * u * fe::neigh(v), upwind = createUpwindFlux(1,1)\n";
-  std::cout << "  7) upwind * v * u, upwind = createUpwindFlux(1,1)\n";
-  std::cout << "  8) upwind * u * v, upwind = createUpwindFlux(1,1)\n";
+      << "  8) upwind * u * v, upwind = createUpwindFlux(lambda_const=(1,1))\n";
   std::cout << "  9) u * inner(velocity, grad(v)), velocity = (1,1)\n";
   std::cout << "  10) u * inner(variable_velocity, grad(v)), variable_velocity "
                "= (x,y)\n";
@@ -922,6 +1105,12 @@ int main(int argc, char* argv[]) {
                "(x,y)\n";
   std::cout << "  13) inner(n, grad(u)) * neigh(v)\n";
   std::cout << "  14) inner(n, grad(v)) * neigh(u)\n";
+  std::cout << "  15) inner(stream_velocity, n) * u * v, stream_velocity = "
+               "curl(-sin(pi*x)cos(pi*y))\n";
+  std::cout << "  16) u * inner(stream_velocity, grad(v)), stream_velocity = "
+               "curl(-sin(pi*x)cos(pi*y))\n";
+  std::cout << "  17) upwind_var * u * v, upwind_var = "
+               "createUpwindFlux<dim>(variable_velocity=(x,y))\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";

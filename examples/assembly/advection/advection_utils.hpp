@@ -173,16 +173,8 @@ struct SnapshotCollector {
   }
 
   void ensureFinal(
-      std::size_t final_step,
-      real_t final_time,
-      const vulpes::la::Vector& final_solution) {
+      real_t final_time, const vulpes::la::Vector& final_solution) {
     if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
-      return;
-    }
-    if (captured_during_integration >= schedule.adjusted) {
-      return;
-    }
-    if (final_step % schedule.interval_steps != 0) {
       return;
     }
 
@@ -214,24 +206,33 @@ inline SnapshotSchedule adjustSnapshotSchedule(
   schedule.n_steps = n_steps;
 
   std::size_t adjusted_snapshots = requested_snapshots;
-  if (adjusted_snapshots > n_steps) {
-    adjusted_snapshots = n_steps;
-  }
-  while (adjusted_snapshots > 0 && (n_steps % adjusted_snapshots != 0)) {
-    ++adjusted_snapshots;
+  std::size_t interval_steps = 0;
+
+  if (requested_snapshots == 0 || n_steps == 0) {
+    adjusted_snapshots = 0;
+    interval_steps = 0;
+  } else {
+    // Keep uniform spacing by using a single integer step interval, and choose
+    // the interval nearest to the requested density.
+    const real_t target_interval =
+        static_cast<real_t>(n_steps) / static_cast<real_t>(requested_snapshots);
+    interval_steps = static_cast<std::size_t>(
+        std::max<real_t>(1.0, std::llround(target_interval)));
+    adjusted_snapshots = n_steps / interval_steps;
   }
 
   schedule.adjusted = adjusted_snapshots;
-  schedule.interval_steps =
-      (adjusted_snapshots > 0) ? (n_steps / adjusted_snapshots) : 0;
+  schedule.interval_steps = interval_steps;
 
   if (warn_on_change && adjusted_snapshots != requested_snapshots) {
     std::cout << "[warning] Requested num_snapshots=" << requested_snapshots
               << " is not compatible with n_steps=" << n_steps
-              << " for uniform integer-step spacing." << std::endl;
+              << " for exact requested count with uniform integer-step spacing."
+              << std::endl;
     std::cout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
-              << " so n_steps/num_snapshots=" << schedule.interval_steps
-              << " is an integer." << std::endl;
+              << " using interval_steps=" << schedule.interval_steps
+              << " (uniform spacing every " << schedule.interval_steps
+              << " steps)." << std::endl;
   }
 
   return schedule;
@@ -547,6 +548,45 @@ inline void exportMesh(
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   mesh_exporter.save((output_dir / ("mesh_" + mesh_label + ".vtu")).string());
+}
+
+// Export velocity field sampled on mesh vertices (cx = x-component,
+// cy = y-component) for ParaView inspection.
+inline void exportVelocityField(
+    const MeshType& mesh,
+    DGAssembly& dg_assembly,
+    const AdvectionPhysics& physics,
+    const std::string& mesh_kind,
+    std::size_t mesh_index,
+    const std::string& experiment_name) {
+  namespace postproc = vulpes::postprocessing;
+
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
+
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
+
+  const auto cx_velocity = dg_assembly.projectExpression(cx_velocity_expr);
+  const auto cy_velocity = dg_assembly.projectExpression(cy_velocity_expr);
+
+  const auto& dof_handler = dg_assembly.getContext().dof_handler;
+  const auto& cell_manager = dg_assembly.getContext().cell_manager;
+
+  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  exporter.attachVertexData(
+      "cx", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cx_velocity));
+  exporter.attachVertexData(
+      "cy", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cy_velocity));
+
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  exporter.save((output_dir / ("velocity_" + mesh_label + ".vtu")).string());
 }
 
 }  // namespace advection_example

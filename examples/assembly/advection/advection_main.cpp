@@ -174,6 +174,7 @@ struct TimeConfig {
 struct ProblemConfig {
   real_t cx, cy;
   std::size_t pulse_power;
+  bool variable_velocity;
 };
 
 // ============================================================================
@@ -239,6 +240,9 @@ auto solveAdvection(
             << ", CFL: " << time_config.CFL << std::endl;
   std::cout << "Velocity: (" << physics.velocityX() << ", "
             << physics.velocityY() << ")" << std::endl;
+  std::cout << "Velocity mode: "
+            << (physics.isVariableVelocity() ? "variable" : "constant")
+            << std::endl;
 
   const real_t vel_magnitude = physics.velocityMagnitude();
 
@@ -271,10 +275,17 @@ auto solveAdvection(
   const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
+  const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
+  const real_t final_cfl_used =
+      (vel_magnitude > 1e-14)
+          ? timestep_info.dt * vel_magnitude * dg_cfl_factor / h_min
+          : timestep_info.dt * dg_cfl_factor / h_min;
 
   std::cout << "\n=== Time Integration ===" << std::endl;
   std::cout << "Mesh diameter (max): " << h_max << std::endl;
   std::cout << "Mesh diameter (min): " << h_min << std::endl;
+  std::cout << "Requested CFL: " << time_config.CFL
+            << ", Final CFL used: " << final_cfl_used << std::endl;
   std::cout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
@@ -318,7 +329,7 @@ auto solveAdvection(
     }
   }
   snapshot_collector.ensureFinal(
-      step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
+      rk4_integrator.getTime(), rk4_integrator.getSolution());
 
   u_current.copy(rk4_integrator.getSolution());
   final_time_reached = rk4_integrator.getTime();
@@ -354,8 +365,9 @@ auto solveAdvection(
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
       "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
       "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
-      "_dt" + advection_example::formatRealForPath(timestep_info.dt, 6) +
-      "_tf" + advection_example::formatRealForPath(time_config.final_time, 3);
+      (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
+      advection_example::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      advection_example::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
@@ -366,6 +378,9 @@ auto solveAdvection(
       experiment_name);
   advection_example::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
+  advection_example::exportVelocityField(
+      mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
+      experiment_name);
 
   const auto errors =
       dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
@@ -403,6 +418,7 @@ int main(int argc, char* argv[]) {
 
   // Number os mesh levels to be tested
   index_t n_lvls;
+  bool do_convergence = true;
 
   // Create configuration objects with defaults
   DGConfig dg_config;
@@ -412,6 +428,7 @@ int main(int argc, char* argv[]) {
   if (use_json) {
     // Read from JSON
     n_lvls = settings["Mesh information"]["convergence_levels"];
+    do_convergence = settings["Mesh information"].value("do_convergence", true);
 
     dg_config.pol_order = settings["Space-time discretization"]["order"];
     dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
@@ -424,6 +441,8 @@ int main(int argc, char* argv[]) {
     problem_config.cx = settings["Problem parameters"]["velocity_x"];
     problem_config.cy = settings["Problem parameters"]["velocity_y"];
     problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+    problem_config.variable_velocity =
+        settings["Problem parameters"].value("variable_velocity", false);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -449,6 +468,7 @@ int main(int argc, char* argv[]) {
     dg_config.pol_order = std::atoi(argv[1]);
     dg_config.mesh_kind = std::string(argv[2]);
     n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
+    do_convergence = true;
 
     // Use default values for parameters not in command line
     time_config.final_time = 1.0;
@@ -457,6 +477,7 @@ int main(int argc, char* argv[]) {
     problem_config.cx = 1.0;
     problem_config.cy = 0.0;
     problem_config.pulse_power = 4;
+    problem_config.variable_velocity = false;
 
     std::cout << "\n========== Using Command-Line Arguments =========="
               << std::endl;
@@ -466,6 +487,7 @@ int main(int argc, char* argv[]) {
             << "===========" << std::endl;
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << ", do_convergence: " << (do_convergence ? "true" : "false")
             << std::endl;
 
   // Load meshes
@@ -483,11 +505,18 @@ int main(int argc, char* argv[]) {
     return -1;
   }
 
+  if (!do_convergence && meshes.size() > 1) {
+    // Single-run mode: keep only the finest mesh (last one in refinement
+    // sequence).
+    meshes = {meshes.back()};
+  }
+
   std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   // Create physics objects
   AdvectionPhysics physics(
-      problem_config.cx, problem_config.cy, problem_config.pulse_power);
+      problem_config.cx, problem_config.cy, problem_config.pulse_power,
+      problem_config.variable_velocity);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
