@@ -2,15 +2,14 @@
 
 Author: Pedro Peixoto <ppeixoto@usp.br>
 
-This note records:
+This tutorial discusses the specific formulation currently assembled in Vulpes in [examples/assembly/advection/advection_dg_assembly.hpp](examples/assembly/advection/advection_dg_assembly.hpp).
 
-1. A standard DG upwind formulation for linear advection.
-2. The specific formulation currently assembled in Vulpes in [examples/assembly/advection/advection_dg_assembly.hpp](examples/assembly/advection/advection_dg_assembly.hpp).
-3. A code audit focused on the variable-velocity case.
 
 Reference for notation and DG formulation style: F. Brezzi, L. D. Marini,
 and E. Suli, *Discontinuous Galerkin methods for first-order hyperbolic
 problems*, Math. Models Methods Appl. Sci. 14(12), 2004.
+
+Disclaimer: we will abuse some of the notation to allow faster understanding of the ideas. Full mathematical formulations should be checked in the associated papers.
 
 ## 1) DG Formulation of Advection
 
@@ -61,13 +60,13 @@ Let $\mathcal{T}_h$ be a mesh and let
 V_h = \{ v \in L^2(\Omega) : v|_K \in \mathbb{P}_p(K) \text{ for all } K\in\mathcal{T}_h \}.
 ```
 
-On each cell $K$, multiplying by a test function $v_h \in V_h$ and integrating
+On each cell $K$, multiplying by a test function $v \in V_h$ and integrating
 by parts gives
 
 ```math
-\int_K u_t v_h\,dx
-- \int_K u_h\, c\cdot\nabla v_h\,dx
-+ \int_{\partial K} (c\cdot n_K) u_h v_h\,ds = 0.
+\int_K u_t v\,dx
+- \int_K u\, c\cdot\nabla v\,dx
++ \int_{\partial K} (c\cdot n) u v\,ds = 0.
 ```
 
 
@@ -76,24 +75,54 @@ In DG, the boundary flux is replaced by a numerical flux. For linear advection,
 the standard upwind flux is
 
 ```math
-\widehat{f}(u^-,u^+;n) = (c\cdot n) u^{\mathrm{up}},
+\widehat{f}(u,u';n) = (c\cdot n) u^{\mathrm{up}},
 ```
 
-where $u^{\mathrm{up}}$ is the value from the upwind side of the face.
-
-Equivalently, defining
+where $u^{\mathrm{up}}$ is the value from the upwind side of the face, with $u'$ the value at the neighbour cell $K'$. This can be written as
+```math
+\widehat{f}(u,u';n) = w_K(x)u + w_{K'}(x)u'
+```
+where
 
 ```math
-\beta^+(x) = \tfrac12\bigl(|c(x)\cdot n| + c(x)\cdot n\bigr)=\max(c(x)\cdot n,0),
+w_K(x) = \tfrac12\bigl(|c(x)\cdot n| + c(x)\cdot n\bigr)=\max(c(x)\cdot n,0),
+```
+with the normal referring to outward normal with respect to cell $K$.
+
+
+A direct way is to simply define the boundary term with respect to the flux as 
+```math
+\int_{\partial K} (c\cdot n) u v\,ds = \int_{\partial K} \widehat{f}(u,u';n) v\,ds = \\
+= \int_{\partial K} (w_K(x)u + w_{K'}(x)u') v\,ds \\
+= \int_{\partial K} (w_K(x)uv + w_{K'}(x)u'v )\,ds \\
+= \int_{\partial K} w_K(x)uv + \int_{\partial K} w_{K'}(x)u'v\,ds
+```
+that is, in the loop for a cell edge, we must evaluate these 2 integrals, where one refers to actual cell value, and the other to the neighbour value. Here we note that we need the $w_{K'}$, which is of the neighbour cell. But since the normals are negative of each other, $n=-n'$, we have that 
+```math
+w_{K'}(x) =\max(c(x)\cdot n',0) = \max(c(x)\cdot (-n),0) = - \min(c(x)\cdot n,0),
 ```
 
+This leads to the final scheme defining this term as 
+```math
+\int_{\partial K} (c\cdot n) u v\,ds 
+= \int_{\partial K} \max(c(x)\cdot n,0) uv - \int_{\partial K} \min(c(x)\cdot n,0) u'v\,ds
+```
+
+
+Here, we are using the neighbour value of the trial function, which is not usually good finite element problems (why?). To avoid that, we can use an alternative formulation.
+
+
+
+
+
+Vupes formulation:
 the cell-wise upwind form can be written as
 
 ```math
-\int_K u_t v_h\,dx
-= \int_K u_h\, c\cdot\nabla v_h\,dx
-- \int_{\partial K} \beta_K^+ u_h^K v_h^K\,ds
-+ \sum_{e\subset \partial K\cap \mathcal{F}_h} \int_e \beta_K^+ u_h^K v_h^{K'}\,ds,
+\int_K u_t v\,dx
+= \int_K u\, c\cdot\nabla v\,dx
+- \int_{\partial K} w_K u^K v^K\,ds
++ \sum_{e\subset \partial K} \int_e w_K u^K v^{K'}\,ds,
 ```
 
 where $K'$ is the neighbor across face $e$.
