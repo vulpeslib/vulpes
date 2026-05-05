@@ -85,9 +85,8 @@ Eigen::VectorXd applyVecPermutation(
 void compare(
     const Eigen::MatrixXd& A,
     const Eigen::MatrixXd& B,
-    const Eigen::PermutationMatrix<-1, -1>& P,
     double toll) {
-  const auto errMat = P.transpose() * A * P - B;
+  const auto errMat = A - B;
   const auto err = errMat.cwiseAbs().maxCoeff();
   EXPECT_NEAR(err, 0.0, toll);
 }
@@ -159,6 +158,8 @@ TEST(AssembleTest, Test2D_DG_Local) {
     const auto& I = int_simplexify.getIntegrals();
     const auto& Iqfree = int_qfree.getIntegrals();
 
+    
+    
     Eigen::Map<const Eigen::MatrixXd> A(&I(0, 0, 0), ndof_loc, ndof_loc);
     Eigen::Map<const Eigen::MatrixXd> Aqfree(
         &Iqfree(0, 0, 0), ndof_loc, ndof_loc);
