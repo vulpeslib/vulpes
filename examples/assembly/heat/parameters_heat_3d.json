@@ -3,16 +3,16 @@
   {
     "meshfromfile": false,
     "type": "tet",
-    "N_elements": 10,
+    "N_elements": 5,
     "mesh_path": "/u/demarch/vulpes/build/",
     "output_path": "/u/demarch/vulpes/build/output_vtk",
-    "convergence_levels": 15
+    "convergence_levels": 5
   },
   "Space-time discretization":
   {
-    "order": 2,
-    "Simulation time": 0.00001,
-    "Dt": 0.000001,
+    "order": 3,
+    "Simulation time": 0.01,
+    "Dt": 0.001,
     "Initial time": 0.0,
     "theta": 0.5
   },

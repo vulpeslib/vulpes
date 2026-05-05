@@ -154,27 +154,26 @@ ProbInfo solveAndComputeError(
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager, std::tuple(&wf_F, &wf_rhs_exact),
-      std::tuple(&wf_F_dirichlet));
-  assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass,
+        &wf_F, &wf_rhs_exact),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
+
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
-    int_qfree.integrate(cell_id);
-    const auto ii = dof_handler.getCellToDof()[cell_id];
-    A.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
-    dGA.insertValues(int_qfree.getIntegral(&wf_stiff), ii, ii);
-    Mprj.insertValues(int_qfree.getIntegral(&wf_mass), ii, ii);
 
-    A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii);
-    A.insertValues(int_qfree.getIntegral(&wf_IA), ii, ii, la::RowMajor);
-    dGA.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
-    A.insertValues(int_qfree.getIntegral(&wf_SA), ii, ii);
+    const auto ii = dof_handler.getCellToDof()[cell_id];
+    A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
+    dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
+    Mprj.insertValues(int_smplx.getIntegral(&wf_mass), ii, ii);
+
+    A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii);
+    A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
+    dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
+    A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F), ii);
     rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
@@ -184,10 +183,10 @@ ProbInfo solveAndComputeError(
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
-      A.insertValues(int_qfree.getIntegral(&wf_IAn, ni), ii, iin);
-      A.insertValues(int_qfree.getIntegral(&wf_IAn, ni), iin, ii, la::RowMajor);
-      A.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
-      dGA.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
+      dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
     }
   }
   std::cout << "Finish assembly" << std::endl;
