@@ -388,21 +388,19 @@ using namespace vulpes;
   la::SparseMatrix Sn_ref(dof_handler, la::SparseMatrix::Block, Dim);
 
   la::Vector force_vec_ref(dof_handler, Dim);
-
   // Path
-  const std::string path_ref = "/workspaces/vulpes/test/data/elasticity/";
+  const std::string path_ref = parent_path.string() + "/../../data/elasticity/";
   std::cout << "path" << path_ref << std::endl;
   //
 
+  loadMatrixFromFile(A_ref,   path_ref + "matrices2D/A_glob.dat");
+  loadMatrixFromFile(M_ref,   path_ref + "matrices2D/M_glob.dat");
+  loadMatrixFromFile(IT_ref,  path_ref + "matrices2D/IT_glob.dat");
+  loadMatrixFromFile(S_ref,   path_ref + "matrices2D/S_glob.dat");
+  loadMatrixFromFile(ITn_ref, path_ref + "matrices2D/ITn_glob.dat");
+  loadMatrixFromFile(Sn_ref,  path_ref + "matrices2D/Sn_glob.dat");
 
-  loadMatrixFromFile(A_ref,   path_ref + "matrices/A_glob.dat");
-  loadMatrixFromFile(M_ref,   path_ref + "matrices/M_glob.dat");
-  loadMatrixFromFile(IT_ref,  path_ref + "matrices/IT_glob.dat");
-  loadMatrixFromFile(S_ref,   path_ref + "matrices/S_glob.dat");
-  loadMatrixFromFile(ITn_ref, path_ref + "matrices/ITn_glob.dat");
-  loadMatrixFromFile(Sn_ref,  path_ref + "matrices/Sn_glob.dat");
-
-  loadVectorFromFile(force_vec_ref, path_ref + "matrices/F_glob.dat");
+  loadVectorFromFile(force_vec_ref, path_ref + "matrices2D/F_glob.dat");
  
   EXPECT_TRUE(compareSparseMatrices(A,   A_ref));
   EXPECT_TRUE(compareSparseMatrices(M,   M_ref));
@@ -415,210 +413,240 @@ using namespace vulpes;
 }
 
 TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
-  // using real_t = double;
-  // using index_t = int32_t;
-  // constexpr std::size_t Dim = 3;
-  // //
-  // std::filesystem::path parent_path =
-  //     std::filesystem::path(__FILE__).parent_path();
-  // const std::string path = parent_path.string() + "/../../data/";
-  // std::cout << "path" << path << std::endl;
-  // const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
-  //     path + "/mesh/mesh_tet_48.vtu");
-  // //
-  // using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
-  // index_t order = 1;
-  // FeSpace fe_space(order);
-  // fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
-  // fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  // const double lambda_par = 1.0;
-  // const double mu_par = 1.0;
-  // fe::FeExpressionConstant<Dim> lambda(lambda_par);
-  // fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
-  // fe::FeExpressionConstant<Dim> half(0.5);
-  // auto gamma = assemble::dg::createPenaltyExpression<Dim>(
-  //     order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
-  // fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
-  //   return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-  // });
+    using namespace vulpes;
+  using real_t = double;
+  using index_t = int32_t;
+  constexpr std::size_t Dim = 3;
 
-  // fe::FeExpressionFunctionWrapper<Dim, Dim> force(
-  //     [&](const auto& p) {
-  //       constexpr double pi = M_PI;
-  //       return Eigen::Vector3d{
-  //           3 * pi * pi * cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]) *
-  //               (lambda_par + 2 * mu_par),
-  //           3 * pi * pi * cos(pi * p[1]) * sin(pi * p[0]) * sin(pi * p[2]) *
-  //               (lambda_par + 2 * mu_par),
-  //           3 * pi * pi * cos(pi * p[2]) * sin(pi * p[0]) * sin(pi * p[1]) *
-  //               (lambda_par + 2 * mu_par)};
-  //     },
-  //     7);
+  const index_t order = 1;
 
-  // fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
-  //     [](const auto& p) {
-  //       constexpr double pi = M_PI;
-  //       return Eigen::Vector3d{
-  //           cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]),
-  //           sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
-  //           sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
-  //     },
-  //     7);
+  std::cout << "order: " << order << std::endl;
 
-  // auto n = fe::normal(fe_space);
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
 
-  // const auto S = [&](auto&& w, auto&& t) {
-  //   return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
-  // };
-  // const auto IT = [&](auto&& w, auto&& t) {
-  //   return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
-  //          lambda * (fe::trsymgrad(w) * fe::inner(t, n));
-  // };
+  std::cout << "path" << path << std::endl;
+  const auto mesh =
+      geometry::mesh3d::readVTU<real_t, index_t>(path + "mesh/mesh_tet_48.vtu");
 
-  // auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
-  //                 lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
+  std::cout << std::scientific << std::setprecision(4);
 
-  // auto wf_IT = bc * IT(u, v);
-  // auto wf_S = S(u, v);
-  // auto wf_Sn = -S(u, fe::neigh(v));
-  // auto wf_ITn = half * IT(u, fe::neigh(v));
+  using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
+  FeSpace fe_space(order);
+  fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
+  fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
+  const double lambda_par = 1.0;
+  const double mu_par = 1.0;
+  fe::FeExpressionConstant<Dim> lambda(lambda_par);
+  fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(
+      order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
 
-  // auto wf_F = fe::inner(force, v);
-  // auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
-  // auto wf_F_dir =
-  //     fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-  //       return !fe_values.hasFaceNeigh();
-  //     });
-  // auto wf_u_ex = fe::inner(u_ex, v);
+  fe::FeExpressionFunctionWrapper<Dim, Dim> force(
+      [&](const auto& p) {
+        constexpr double pi = M_PI;
+        return Eigen::Vector3d{
+            3 * pi * pi * cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[1]) * sin(pi * p[0]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[2]) * sin(pi * p[0]) * sin(pi * p[1]) *
+                (lambda_par + 2 * mu_par)};
+      },
+      7);
 
-  // // `ondiag` is not strictly needed, it just makes simplixification integrals
-  // // faster by signaling to compute only the diagonal blocks of the matrix
-  // // It has no effect if you employ qfree integration
-  // auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
+  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
+      [](const auto& p) {
+        constexpr double pi = M_PI;
+        return Eigen::Vector3d{
+            cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
+      },
+      7);
 
-  // const Eigen::Index ndof_comp = fe_space.getBasis().size();
+  auto n = fe::normal(fe_space);
 
-  // dofs::DofHandler dof_handler(mesh);
-  // dof_handler.distributeDofs(fe_space);
-  // assemble::CellManager cell_manager(mesh, fe_space);
+  const auto S_form = [&](auto&& w, auto&& t) {
+    return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
+  };
+  const auto IT_form = [&](auto&& w, auto&& t) {
+    return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
+           lambda * (fe::trsymgrad(w) * fe::inner(t, n));
+  };
 
-  // const auto total_dofs = dof_handler.ndofs() * Dim;
-  // Eigen::MatrixXd system_matrix = Eigen::MatrixXd::Zero(total_dofs, total_dofs);
-  // Eigen::MatrixXd mass_matrix = Eigen::MatrixXd::Zero(total_dofs, total_dofs);
-  // Eigen::MatrixXd dg_matrix = Eigen::MatrixXd::Zero(total_dofs, total_dofs);
-  // Eigen::VectorXd force_vec = Eigen::VectorXd::Zero(total_dofs);
+  auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                  lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
 
-  // assemble::WeakFormIntegratorSimplexify int_simplexify(
-  //     mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
-  //     std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
-  // assemble::WeakFormIntegratorQFree int_qfree(
-  //     mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-  //     std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
+  auto wf_IT = bc * IT_form(u, v);
+  auto wf_S = S_form(u, v);
+  auto wf_Sn = -S_form(u, fe::neigh(v));
+  auto wf_ITn = half * IT_form(u, fe::neigh(v));
 
-  // for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-  //   int_simplexify.integrate(cell_id);
-  //   int_qfree.integrate(cell_id);
+  auto wf_F = fe::inner(force, v);
+  auto wf_F_bnd = S_form(u_ex, v) - IT_form(v, u_ex);
+  auto wf_F_dir =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+  auto wf_u_ex = fe::inner(u_ex, v);
 
-  //   Eigen::VectorXi ii(ndof_comp * Dim);
-  //   Eigen::Index cnt = 0;
-  //   for (auto i : dof_handler.getCellToDof()[cell_id]) {
-  //     ii(cnt++) = i * Dim;
-  //     ii(cnt++) = i * Dim + 1;
-  //     ii(cnt++) = i * Dim + 2;
-  //   }
+  // `ondiag` is not strictly needed, it just makes simplixification integrals
+  // faster by signaling to compute only the diagonal blocks of the matrix
+  // It has no effect if you employ qfree integration
+  auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
 
-  //   {
-  //     const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
-  //     const auto Alocq = int_qfree.getIntegral(&wf_stiff);
-  //     const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-  //     EXPECT_NEAR(err1, 0.0, 1e-10);
-  //     system_matrix(ii, ii) += Aloc;
-  //     dg_matrix(ii, ii) += Aloc;
-  //   }
+  const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
-  //   {
-  //     const auto Mloc = int_simplexify.getIntegral(&wf_mass);
-  //     const auto Mlocq = int_qfree.getIntegral(&wf_mass);
-  //     const double err1 = (Mlocq - Mloc).cwiseAbs().maxCoeff();
-  //     EXPECT_NEAR(err1, 0.0, 1e-10);
-  //     mass_matrix(ii, ii) += Mloc;
-  //   }
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  la::SparseMatrix system_matrix(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix system_matrix_M(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
 
-  //   const auto Floc = int_simplexify.getIntegral(&wf_F);
-  //   const auto Floc_bnd = int_simplexify.getIntegral(&wf_F_dir);
-  //   force_vec(ii) += Floc;
-  //   force_vec(ii) += Floc_bnd;
+  // Singles matrices
+  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim), 
+    M(dof_handler, la::SparseMatrix::Block, Dim),
+    IT(dof_handler, la::SparseMatrix::Block, Dim), 
+    S(dof_handler, la::SparseMatrix::Block, Dim), 
+    ITn(dof_handler, la::SparseMatrix::Block, Dim), 
+    Sn(dof_handler, la::SparseMatrix::Block, Dim);
 
-  //   /////////////////////////////////////////////////////////////////////////
+  la::Vector force_vec(dof_handler, Dim);
+  la::Vector u_ex_vec(dof_handler, Dim);
 
-  //   {
-  //     const auto Aloc = int_simplexify.getIntegral(&wf_IT);
-  //     const auto Alocq = int_qfree.getIntegral(&wf_IT);
-  //     const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-  //     EXPECT_NEAR(err1, 0.0, 1e-10);
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
+      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
 
-  //     system_matrix(ii, ii) += Aloc;
-  //     system_matrix(ii, ii) += Aloc.transpose();
-  //   }
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    if (cell_id % 100 == 0) {
+      std::cout << "cell_id" << cell_id << std::endl;
+    }
+    PROFILE(int_simplexify.integrate(cell_id));
 
-  //   {
-  //     const auto Mloc = int_simplexify.getIntegral(&wf_S);
-  //     const auto Mlocq = int_qfree.getIntegral(&wf_S);
-  //     const double err1 = (Mloc - Mlocq).cwiseAbs().maxCoeff();
-  //     EXPECT_NEAR(err1, 0.0, 1e-10);
+    const auto cell_id_str = std::to_string(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
-  //     system_matrix(ii, ii) += Mloc;
-  //     dg_matrix(ii, ii) += Mloc;
-  //   }
+    {
+      const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
 
-  //   /////////////////////////////////////////////////////////////////////////
+      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
+      system_matrix_DG.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
 
-  //   for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
-  //     const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      A.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
+    }
 
-  //     Eigen::VectorXi iin(ndof_comp * Dim);
-  //     Eigen::Index cnt = 0;
-  //     for (auto i : dof_handler.getCellToDof()[neigh_cell_id]) {
-  //       iin(cnt++) = i * Dim;
-  //       iin(cnt++) = i * Dim + 1;
-  //       iin(cnt++) = i * Dim + 2;
-  //     }
+    {
+      const auto Mloc = int_simplexify.getIntegral(&wf_mass);
+      system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
 
-  //     {
-  //       const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
-  //       const auto ITnq = int_qfree.getIntegral(&wf_ITn, ni);
-  //       const double err1 = (ITn - ITnq).cwiseAbs().maxCoeff();
-  //       EXPECT_NEAR(err1, 0.0, 1e-10);
+      M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
+    }
 
-  //       system_matrix(ii, iin) += ITn;
-  //       system_matrix(iin, ii) += ITn.transpose();
-  //     }
-  //     {
-  //       const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
-  //       const auto Snq = int_qfree.getIntegral(&wf_Sn, ni);
-  //       const double err1 = (Sn - Snq).cwiseAbs().maxCoeff();
-  //       EXPECT_NEAR(err1, 0.0, 1e-10);
+    const auto Floc = int_simplexify.getIntegral(&wf_F);
+    force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
+    const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
+    u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
 
-  //       system_matrix(ii, iin) += Sn;
-  //       dg_matrix(ii, iin) += Sn;
-  //     }
-  //   }
-  // }
+    /////////////////////////////////////////////////////////////////////////
 
-  // const std::string mat_path = path + "/elasticity/";
-  // const auto test = [&mat_path](const auto& mat, const std::string& filename) {
-  //   Eigen::SparseMatrix<double> system_matrix_F;
-  //   Eigen::loadMarket(system_matrix_F, mat_path + filename);
-  //   Eigen::MatrixXd dense_system_matrix_F = Eigen::MatrixXd(system_matrix_F);
-  //   const double max = dense_system_matrix_F.cwiseAbs().maxCoeff();
-  //   const double err_system_matrix =
-  //       (dense_system_matrix_F - mat).cwiseAbs().maxCoeff();
-  //   EXPECT_NEAR(err_system_matrix, 0.0, 1e-6 * max);
-  // };
-  // test(system_matrix, "system_matrix_3D_p1.mtx");
-  // test(dg_matrix, "dg_matrix_3D_p1.mtx");
-  // test(mass_matrix, "mass_matrix_3D_p1.mtx");
-  // test(force_vec, "rhs_3D_p1.mtx");
+    {
+      const auto Aloc = int_simplexify.getIntegral(&wf_IT);
+
+      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
+      system_matrix.insertValuesBlocked(
+          Aloc.data(), ii, ii, ndof_comp, la::RowMajor);
+
+      IT.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
+    }
+
+    {
+      const auto Mloc = int_simplexify.getIntegral(&wf_S);
+
+      system_matrix.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
+      system_matrix_DG.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
+      S.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
+    }
+
+    /////////////////////////////////////////////////////////////////////////
+
+    for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      {
+        const auto ITn_loc = int_simplexify.getIntegral(&wf_ITn, ni);
+
+        system_matrix.insertValuesBlocked(ITn_loc.data(), iin, ii, ndof_comp);
+        system_matrix.insertValuesBlocked(
+            ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
+
+        ITn.insertValuesBlocked(ITn_loc.data(), iin, ii, ndof_comp);
+        ITn.insertValuesBlocked(ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
+      }
+      {
+        const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
+
+        system_matrix.insertValuesBlocked(Sn_loc.data(), iin, ii, ndof_comp);
+        system_matrix_DG.insertValuesBlocked(Sn_loc.data(), iin, ii, ndof_comp);
+        Sn.insertValuesBlocked(Sn_loc.data(), iin, ii, ndof_comp);
+      }
+    }
+  }
+
+  system_matrix.compress();
+  system_matrix_M.compress();
+  system_matrix_DG.compress();
+
+  force_vec.compress();
+  u_ex_vec.compress();
+
+// Compress all the matrices
+  A.compress();
+  M.compress();
+  IT.compress();
+  S.compress();
+  ITn.compress();
+  Sn.compress();
+
+  std::cout << "Finished assembly, now comparing with reference matrices..." << std::endl;
+  // Compare matrices
+  la::SparseMatrix A_ref(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix M_ref(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix IT_ref(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix S_ref(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix ITn_ref(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix Sn_ref(dof_handler, la::SparseMatrix::Block, Dim);
+
+  la::Vector force_vec_ref(dof_handler, Dim);
+
+  // Path
+  const std::string path_ref = parent_path.string() + "/../../data/elasticity/";
+  std::cout << "path" << path_ref << std::endl;
+  //
+  loadMatrixFromFile(A_ref,   path_ref + "matrices3D/A_glob.dat");
+  loadMatrixFromFile(M_ref,   path_ref + "matrices3D/M_glob.dat");
+  loadMatrixFromFile(IT_ref,  path_ref + "matrices3D/IT_glob.dat");
+  loadMatrixFromFile(S_ref,   path_ref + "matrices3D/S_glob.dat");
+  loadMatrixFromFile(ITn_ref, path_ref + "matrices3D/ITn_glob.dat");
+  loadMatrixFromFile(Sn_ref,  path_ref + "matrices3D/Sn_glob.dat");
+
+  loadVectorFromFile(force_vec_ref, path_ref + "matrices3D/F_glob.dat");
+ 
+  EXPECT_TRUE(compareSparseMatrices(A,   A_ref));
+  EXPECT_TRUE(compareSparseMatrices(M,   M_ref));
+  EXPECT_TRUE(compareSparseMatrices(IT,  IT_ref));
+  EXPECT_TRUE(compareSparseMatrices(S,   S_ref));
+  EXPECT_TRUE(compareSparseMatrices(ITn, ITn_ref));
+  EXPECT_TRUE(compareSparseMatrices(Sn,  Sn_ref));
+
+  EXPECT_TRUE(compareVectors(force_vec, force_vec_ref));
 }
 
 }  // namespace vulpes
