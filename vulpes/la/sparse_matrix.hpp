@@ -142,6 +142,13 @@ class SparseMatrix {
       const std::string& matname = "",
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
 
+ /// @brief Save the matrix to a file in binary format
+  /// @param filename The name of the file
+  /// @param matname The name of the matrix inside the file
+    void saveBinary(
+        const std::string& filename,
+        const std::string& matname = "") const;
+
   /// @brief Get the size of the matrix as an array [rows, cols]
   std::array<PetscInt, 2> getSize() const;
 

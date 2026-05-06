@@ -152,6 +152,34 @@ void SparseMatrix::save(
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
+void SparseMatrix::saveBinary(
+    const std::string& filename,
+    const std::string& matname) const {
+  PetscViewer viewer;
+
+  // Crea un viewer binario invece di quello ASCII
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERBINARY));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  // Nota: Il PushFormat solitamente non serve per il binario standard,
+  // ma è utile se devi specificare formati particolari come PETSC_VIEWER_NATIVE
+  // PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_DEFAULT));
+
+  if (!matname.empty()) {
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_matrix, matname.c_str()));
+  }
+
+  // Scrive la matrice in formato binario (molto più veloce e preciso)
+  PetscCallAbortWorld(MatView(m_petsc_matrix, viewer));
+
+  // Clean up
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+}
+
+
 PetscReal SparseMatrix::norm(NormType normType) const {
   PetscReal norm = 0.0;
   PetscCallAbortWorld(MatNorm(m_petsc_matrix, normType, &norm));
