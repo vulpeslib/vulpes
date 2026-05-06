@@ -77,6 +77,34 @@ inline void loadMatrixFromFile(la::SparseMatrix& result, const std::string& file
   PetscCallAbortWorld(MatDestroy(&temp_mat));
 }
 
+inline void loadVectorFromFile(la::Vector& result, const std::string& filename) {
+  Vec temp_vec;
+  PetscViewer viewer;
+
+  // 1. Usa il viewer binario (fondamentale per VecLoad)
+  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
+
+  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su temp_vec)
+  PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &temp_vec));
+  PetscCallAbortWorld(VecLoad(temp_vec, viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+
+  // 3. Ottieni il vettore interno
+  Vec internal_vec = result.getPetscVector();
+
+  // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
+  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è chiusa
+  PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
+  PetscCallAbortWorld(VecAssemblyEnd(internal_vec));
+
+  // 5. Copia i dati
+  PetscCallAbortWorld(VecCopy(temp_vec, internal_vec));
+
+  // 6. Pulizia
+  PetscCallAbortWorld(VecDestroy(&temp_vec));
+}
+
+
 
 
 // Helper function to compare two sparse matrices with tolerance
@@ -112,6 +140,42 @@ inline bool compareSparseMatrices(
   }
   
   PetscCallAbortWorld(MatDestroy(&diff));
+  return result;
+}
+
+// Compare vectors
+inline bool compareVectors(
+    const la::Vector& vec1,
+    const la::Vector& vec2,
+    double tolerance = 1e-12) {
+  auto size1 = vec1.getSize();
+  auto size2 = vec2.getSize();
+  
+  if (size1 != size2) {
+    std::cout << "Vector sizes do not match: " << size1 << " vs " << size2 << std::endl;
+    return false;
+  }
+  
+  // Create difference vector: diff = vec1 - vec2
+  Vec diff;
+  PetscCallAbortWorld(VecDuplicate(vec1.getPetscVector(), &diff));
+  PetscCallAbortWorld(VecCopy(vec1.getPetscVector(), diff));
+  PetscCallAbortWorld(VecAXPY(diff, -1.0, vec2.getPetscVector()));
+  
+  // Compute norms for comparison
+  PetscReal norm_diff, norm_ref;
+  PetscCallAbortWorld(VecNorm(diff, NORM_2, &norm_diff));
+  PetscCallAbortWorld(VecNorm(vec2.getPetscVector(), NORM_2, &norm_ref));
+  
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+  
+  if (!result) {
+    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref
+              << ", tolerance=" << tolerance << std::endl;
+  }
+  
+  PetscCallAbortWorld(VecDestroy(&diff));
   return result;
 }
 
@@ -323,6 +387,8 @@ using namespace vulpes;
   la::SparseMatrix ITn_ref(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix Sn_ref(dof_handler, la::SparseMatrix::Block, Dim);
 
+  la::Vector force_vec_ref(dof_handler, Dim);
+
   // Path
   const std::string path_ref = "/workspaces/vulpes/test/data/elasticity/";
   std::cout << "path" << path_ref << std::endl;
@@ -335,6 +401,8 @@ using namespace vulpes;
   loadMatrixFromFile(S_ref,   path_ref + "matrices/S_glob.dat");
   loadMatrixFromFile(ITn_ref, path_ref + "matrices/ITn_glob.dat");
   loadMatrixFromFile(Sn_ref,  path_ref + "matrices/Sn_glob.dat");
+
+  loadVectorFromFile(force_vec_ref, path_ref + "matrices/F_glob.dat");
  
   EXPECT_TRUE(compareSparseMatrices(A,   A_ref));
   EXPECT_TRUE(compareSparseMatrices(M,   M_ref));
@@ -342,6 +410,8 @@ using namespace vulpes;
   EXPECT_TRUE(compareSparseMatrices(S,   S_ref));
   EXPECT_TRUE(compareSparseMatrices(ITn, ITn_ref));
   EXPECT_TRUE(compareSparseMatrices(Sn,  Sn_ref));
+
+  EXPECT_TRUE(compareVectors(force_vec, force_vec_ref));
 }
 
 TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {

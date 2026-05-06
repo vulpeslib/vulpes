@@ -99,6 +99,10 @@ class Vector {
       const std::string& filename,
       const std::string& vecname = "",
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
+  /// @brief Save the vector to a binary file
+  void saveBinary(
+      const std::string& filename,
+      const std::string& vecname = "") const;
 
   /**
    * @brief Insert values into the vector at specified indices
