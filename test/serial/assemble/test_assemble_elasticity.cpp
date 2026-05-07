@@ -49,6 +49,136 @@
 
 namespace vulpes {
 
+  inline void loadEigenMatrixFromCSV(
+    Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic>& result,
+    const std::string& filename) {
+
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    throw std::runtime_error("Failed to open file: " + filename);
+  }
+
+  std::vector<std::vector<double>> data;
+  std::string line;
+
+  while (std::getline(file, line)) {
+    if (line.empty()) continue;  // Skip empty lines
+
+    std::vector<double> row;
+    std::stringstream ss(line);
+    std::string cell;
+
+    while (std::getline(ss, cell, ',')) {
+      try {
+        row.push_back(std::stod(cell));
+      } catch (const std::invalid_argument& e) {
+        throw std::runtime_error("Invalid number in file: " + cell);
+      }
+    }
+
+    if (!data.empty() && row.size() != data[0].size()) {
+      throw std::runtime_error("Inconsistent number of columns in file");
+    }
+
+    data.push_back(row);
+  }
+  file.close();
+
+  if (data.empty()) {
+    throw std::runtime_error("Empty file: " + filename);
+  }
+
+  // Convert to Eigen matrix
+  result = Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic>(
+      data.size(), data[0].size());
+
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    for (std::size_t j = 0; j < data[i].size(); ++j) {
+      result(i, j) = data[i][j];
+    }
+  }
+}
+
+inline void loadEigenVectorFromCSV(Eigen::VectorXd& result, const std::string& filename) {
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    throw std::runtime_error("Failed to open file: " + filename);
+  }
+
+  std::vector<double> data;
+  std::string line;
+
+  while (std::getline(file, line)) {
+    if (line.empty()) continue;  // Skip empty lines
+
+    std::stringstream ss(line);
+    std::string cell;
+
+    while (std::getline(ss, cell, ',')) {
+      try {
+        data.push_back(std::stod(cell));
+      } catch (const std::invalid_argument& e) {
+        throw std::runtime_error("Invalid number in file: " + cell);
+      }
+    }
+  }
+  file.close();
+
+  if (data.empty()) {
+    throw std::runtime_error("Empty file: " + filename);
+  }
+
+  // Convert to Eigen vector
+  result = Eigen::VectorXd(data.size());
+  for (std::size_t i = 0; i < data.size(); ++i) {
+    result(i) = data[i];
+  }
+}
+
+inline bool compareEigenMatrices(const Eigen::MatrixXd& mat1,
+  const Eigen::MatrixXd& mat2, const double tolerance = 1e-12) {
+  if (mat1.rows() != mat2.rows() || mat1.cols() != mat2.cols()) {
+    std::cout << "Matrix sizes do not match: (" << mat1.rows() << "," << mat1.cols()
+              << ") vs (" << mat2.rows() << "," << mat2.cols() << ")" << std::endl;
+    return false;
+  }
+
+  double norm_diff = (mat1 - mat2).norm();
+  double norm_ref = mat2.norm();
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Matrix comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref
+              << ", tolerance=" << tolerance << std::endl;
+  }
+
+  return result;
+}
+
+
+inline bool compareEigenVectors(const Eigen::VectorXd& vec1, const Eigen::VectorXd& vec2,
+  const double tolerance = 1e-12) {
+  if (vec1.size() != vec2.size()) {
+    std::cout << "Vector sizes do not match: " << vec1.size() << " vs " << vec2.size() << std::endl;
+    return false;
+  }
+
+  double norm_diff = (vec1 - vec2).norm();
+  double norm_ref = vec2.norm();
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref
+              << ", tolerance=" << tolerance << std::endl;
+  }
+
+  return result;
+}
+
 inline void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
   Mat temp_mat;
   PetscViewer viewer;
@@ -647,6 +777,202 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   EXPECT_TRUE(compareSparseMatrices(Sn,  Sn_ref));
 
   EXPECT_TRUE(compareVectors(force_vec, force_vec_ref));
+}
+
+
+TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
+  using namespace vulpes;
+  using real_t = double;
+  using index_t = int32_t;
+  constexpr std::size_t Dim = 3;
+
+  const index_t order = 3;
+
+  std::cout << "order: " << order << std::endl;
+
+  std::filesystem::path parent_path =
+      std::filesystem::path(__FILE__).parent_path();
+  const std::string path = parent_path.string() + "/../../data/";
+
+  std::cout << "path" << path << std::endl;
+  const auto mesh =
+      geometry::mesh3d::readVTU<real_t, index_t>(path + "mesh/mesh_tet_48.vtu");
+
+  std::cout << std::scientific << std::setprecision(4);
+
+  using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
+  FeSpace fe_space(order);
+  fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
+  fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
+  const double lambda_par = 1.0;
+  const double mu_par = 1.0;
+  fe::FeExpressionConstant<Dim> lambda(lambda_par);
+  fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
+  fe::FeExpressionConstant<Dim> half(0.5);
+  auto gamma = assemble::dg::createPenaltyExpression<Dim>(
+      order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> force(
+      [&](const auto& p) {
+        constexpr double pi = M_PI;
+        return Eigen::Vector3d{
+            3 * pi * pi * cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[1]) * sin(pi * p[0]) * sin(pi * p[2]) *
+                (lambda_par + 2 * mu_par),
+            3 * pi * pi * cos(pi * p[2]) * sin(pi * p[0]) * sin(pi * p[1]) *
+                (lambda_par + 2 * mu_par)};
+      },
+      7);
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
+      [](const auto& p) {
+        constexpr double pi = M_PI;
+        return Eigen::Vector3d{
+            cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
+            sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
+      },
+      7);
+
+  auto n = fe::normal(fe_space);
+
+  const auto S_form = [&](auto&& w, auto&& t) {
+    return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
+  };
+  const auto IT_form = [&](auto&& w, auto&& t) {
+    return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
+           lambda * (fe::trsymgrad(w) * fe::inner(t, n));
+  };
+
+  auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                  lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
+
+  auto wf_IT = bc * IT_form(u, v);
+  auto wf_S = S_form(u, v);
+  auto wf_Sn = -S_form(u, fe::neigh(v));
+  auto wf_ITn = half * IT_form(u, fe::neigh(v));
+
+  auto wf_F = fe::inner(force, v);
+  auto wf_F_bnd = S_form(u_ex, v) - IT_form(v, u_ex);
+  auto wf_F_dir =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+  auto wf_u_ex = fe::inner(u_ex, v);
+
+  // `ondiag` is not strictly needed, it just makes simplixification integrals
+  // faster by signaling to compute only the diagonal blocks of the matrix
+  // It has no effect if you employ qfree integration
+  auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
+
+  const Eigen::Index ndof_comp = fe_space.getBasis().size();
+
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  la::SparseMatrix system_matrix(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix system_matrix_M(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
+
+  la::Vector force_vec(dof_handler, Dim);
+  la::Vector u_ex_vec(dof_handler, Dim);
+
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
+      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
+
+  const std::string path_loc_ref = path + "elasticity/matrices_loc3d/";
+  std::cout << "Starting local assembly and comparison..." << std::endl;
+  std::vector<index_t> cells_id({0, 3, 17}); // Test specific cells for local assembly
+  for (const auto& cell_id : cells_id) {
+
+    PROFILE(int_simplexify.integrate(cell_id));
+
+    const auto cell_id_str = std::to_string(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+
+    {
+      const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
+      // read Eigen Matrix
+      Eigen::MatrixXd Aloc_ref;
+      loadEigenMatrixFromCSV(Aloc_ref,
+        path_loc_ref + "Aloc_cell_" + cell_id_str + ".txt");
+      // Compare
+      //std::cout << Aloc_ref - Aloc << std::endl;
+      //std::cout << Aloc << std::endl;
+
+      EXPECT_TRUE(compareEigenMatrices(Aloc, Aloc_ref));
+    }
+
+    {
+      const auto Mloc = int_simplexify.getIntegral(&wf_mass);
+      Eigen::MatrixXd Mloc_ref;
+      loadEigenMatrixFromCSV(Mloc_ref,
+        path_loc_ref + "Mloc_cell_" + cell_id_str + ".txt");
+      EXPECT_TRUE(compareEigenMatrices(Mloc, Mloc_ref));
+
+    }
+
+    {
+      const auto Floc = int_simplexify.getIntegral(&wf_F);
+      Eigen::VectorXd Floc_ref;
+      loadEigenVectorFromCSV(Floc_ref,
+        path_loc_ref + "Floc_cell_" + cell_id_str + ".txt");
+      EXPECT_TRUE(compareEigenVectors(Floc, Floc_ref));
+
+      const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
+    }
+
+    /////////////////////////////////////////////////////////////////////////
+
+    {
+      const auto Aloc = int_simplexify.getIntegral(&wf_IT);
+      Eigen::MatrixXd ITloc_ref;
+      loadEigenMatrixFromCSV(ITloc_ref,
+        path_loc_ref + "ITloc_cell_" + cell_id_str + ".txt");
+      EXPECT_TRUE(compareEigenMatrices(Aloc, ITloc_ref));
+
+    }
+
+    {
+      const auto Mloc = int_simplexify.getIntegral(&wf_S);
+      Eigen::MatrixXd Sloc_ref;
+      loadEigenMatrixFromCSV(Sloc_ref,
+        path_loc_ref + "Sloc_cell_" + cell_id_str + ".txt");
+      EXPECT_TRUE(compareEigenMatrices(Mloc, Sloc_ref));
+
+    }
+
+    /////////////////////////////////////////////////////////////////////////
+    
+
+    //for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
+    index_t ni = 2;
+      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
+      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
+      {
+        const auto ITn_loc = int_simplexify.getIntegral(&wf_ITn, ni);
+        Eigen::MatrixXd ITnloc_ref;
+        loadEigenMatrixFromCSV(ITnloc_ref,
+          path_loc_ref + "ITnloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+        EXPECT_TRUE(compareEigenMatrices(ITn_loc, ITnloc_ref));
+
+      }
+      {
+        const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
+        Eigen::MatrixXd Snloc_ref;
+        loadEigenMatrixFromCSV(Snloc_ref,
+          path_loc_ref + "Snloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+        EXPECT_TRUE(compareEigenMatrices(Sn_loc, Snloc_ref));
+
+      }
+    
+  }
+
 }
 
 }  // namespace vulpes
