@@ -385,8 +385,6 @@ using namespace vulpes;
               lambda * (fe::trsymgrad(u) * fe::inner(fe::neigh(v), n)));
 
   auto wf_F = fe::inner(force, v);
-  auto wf_u_ex = fe::inner(u_ex, v);
-
   // `ondiag` is not strictly needed, it just makes simplixification integrals
   // faster by signaling to compute only the diagonal blocks of the matrix
   // It has no effect if you employ qfree integration
@@ -416,7 +414,7 @@ using namespace vulpes;
   la::Vector u_ex_vec(dof_handler, Dim);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
   
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -446,8 +444,6 @@ using namespace vulpes;
 
     const auto Floc = int_simplexify.getIntegral(&wf_F);
     force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
-    const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
-    u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
 
     /////////////////////////////////////////////////////////////////////////
 
@@ -869,8 +865,6 @@ TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
   // It has no effect if you employ qfree integration
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
 
-  const Eigen::Index ndof_comp = fe_space.getBasis().size();
-
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
   assemble::CellManager cell_manager(mesh, fe_space);
@@ -893,17 +887,12 @@ TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
     PROFILE(int_simplexify.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);
-    const auto ii = dof_handler.getCellToDof()[cell_id].data();
-
     {
       const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
       // read Eigen Matrix
       Eigen::MatrixXd Aloc_ref;
       loadEigenMatrixFromCSV(Aloc_ref,
         path_loc_ref + "Aloc_cell_" + cell_id_str + ".txt");
-      // Compare
-      //std::cout << Aloc_ref - Aloc << std::endl;
-      //std::cout << Aloc << std::endl;
 
       EXPECT_TRUE(compareEigenMatrices(Aloc, Aloc_ref));
     }
@@ -924,9 +913,7 @@ TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
         path_loc_ref + "Floc_cell_" + cell_id_str + ".txt");
       EXPECT_TRUE(compareEigenVectors(Floc, Floc_ref));
 
-      const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
     }
-
     /////////////////////////////////////////////////////////////////////////
 
     {
@@ -949,27 +936,23 @@ TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
 
     /////////////////////////////////////////////////////////////////////////
     
-
-    //for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
     index_t ni = 2;
-      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      {
-        const auto ITn_loc = int_simplexify.getIntegral(&wf_ITn, ni);
-        Eigen::MatrixXd ITnloc_ref;
-        loadEigenMatrixFromCSV(ITnloc_ref,
-          path_loc_ref + "ITnloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
-        EXPECT_TRUE(compareEigenMatrices(ITn_loc, ITnloc_ref));
+    {
+      const auto ITn_loc = int_simplexify.getIntegral(&wf_ITn, ni);
+      Eigen::MatrixXd ITnloc_ref;
+      loadEigenMatrixFromCSV(ITnloc_ref,
+        path_loc_ref + "ITnloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+      EXPECT_TRUE(compareEigenMatrices(ITn_loc, ITnloc_ref));
 
-      }
-      {
-        const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
-        Eigen::MatrixXd Snloc_ref;
-        loadEigenMatrixFromCSV(Snloc_ref,
-          path_loc_ref + "Snloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
-        EXPECT_TRUE(compareEigenMatrices(Sn_loc, Snloc_ref));
+    }
+    {
+      const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
+      Eigen::MatrixXd Snloc_ref;
+      loadEigenMatrixFromCSV(Snloc_ref,
+        path_loc_ref + "Snloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+      EXPECT_TRUE(compareEigenMatrices(Sn_loc, Snloc_ref));
 
-      }
+    }
     
   }
 

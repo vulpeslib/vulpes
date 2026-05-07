@@ -911,8 +911,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
 }
 
 TEST(ExprLaplacianTest, Fixed2x2SquareMesh) {
-
-  constexpr index_t order = 1;
   const auto mesh = geometry::mesh2d::rectangle<double, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
 
