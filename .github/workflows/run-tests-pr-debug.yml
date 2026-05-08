@@ -26,8 +26,3 @@ jobs:
 
       - name: 'Build and run tests'
         run: ./test/run_tests.sh $PWD --build=Debug
-
-      - name: 'Configure Git'
-        run: |
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
