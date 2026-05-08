@@ -54,7 +54,7 @@
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
-constexpr std::size_t dim = 2;
+constexpr std::size_t dim = 3;
 
 auto getPolyMeshes2D(const std::string& base_path) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
