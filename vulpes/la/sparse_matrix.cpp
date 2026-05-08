@@ -24,6 +24,7 @@
 
 #include "vulpes/la/sparse_matrix.hpp"
 
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>

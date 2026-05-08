@@ -57,11 +57,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <string>
+#include <utility>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -83,9 +85,10 @@
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 
+namespace vulpes {
+
 constexpr std::size_t dim = 2;
 using index_t = int32_t;
-using namespace vulpes;
 
 enum class AnalyticalCheckStatus {
   Pass,
@@ -925,6 +928,8 @@ TEST(ExprLaplacianTest, Fixed2x2SquareMesh) {
   EXPECT_TRUE(passed) << "Analytical checks failed: "
                       << info.analytical_summary.fail_count;
 }
+
+}  // namespace vulpes
 
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);

@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include <unsupported/Eigen/SparseExtra>
 
@@ -51,7 +52,6 @@
 namespace vulpes {
 
 TEST(AssembleTest, Test2D_DG_ElasticityGlobal) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
@@ -277,7 +277,6 @@ TEST(AssembleTest, Test2D_DG_ElasticityGlobal) {
 }
 
 TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
@@ -516,7 +515,6 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
 }
 
 TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;

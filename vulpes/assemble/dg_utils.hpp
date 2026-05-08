@@ -32,6 +32,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <vector>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"

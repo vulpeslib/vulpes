@@ -24,6 +24,8 @@
 #ifndef VULPES_UTILS_EIGEN_HPP_
 #define VULPES_UTILS_EIGEN_HPP_
 
+#include <iostream>
+
 #include <Eigen/Dense>
 
 ///////////////////////////////////////////////////////////////////////////////

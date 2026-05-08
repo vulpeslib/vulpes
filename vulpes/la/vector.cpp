@@ -23,6 +23,7 @@
 
 #include "vulpes/la/vector.hpp"
 
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
