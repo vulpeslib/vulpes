@@ -143,6 +143,7 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/utils/io.hpp"
@@ -173,6 +174,7 @@ struct TimeConfig {
 struct ProblemConfig {
   real_t cx, cy;
   std::size_t pulse_power;
+  bool variable_velocity;
 };
 
 // ============================================================================
@@ -201,6 +203,26 @@ auto getPeriodicMeshes2D(
   return meshes;
 }
 
+auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
+  std::vector<geometry::Mesh2D<double, index_t>> meshes;
+
+  // Debug/default run: single lightweight 3x3 mesh.
+  if (n_lvls <= 0) {
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    return meshes;
+  }
+
+  // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
+  for (index_t i = 0; i <= n_lvls; ++i) {
+    const index_t n = static_cast<index_t>(1) << (2 + i);
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+  }
+
+  return meshes;
+}
+
 // ============================================================================
 // Main solver
 // ============================================================================
@@ -218,6 +240,9 @@ auto solveAdvection(
             << ", CFL: " << time_config.CFL << std::endl;
   std::cout << "Velocity: (" << physics.velocityX() << ", "
             << physics.velocityY() << ")" << std::endl;
+  std::cout << "Velocity mode: "
+            << (physics.isVariableVelocity() ? "variable" : "constant")
+            << std::endl;
 
   const real_t vel_magnitude = physics.velocityMagnitude();
 
@@ -250,10 +275,17 @@ auto solveAdvection(
   const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
+  const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
+  const real_t final_cfl_used =
+      (vel_magnitude > 1e-14)
+          ? timestep_info.dt * vel_magnitude * dg_cfl_factor / h_min
+          : timestep_info.dt * dg_cfl_factor / h_min;
 
   std::cout << "\n=== Time Integration ===" << std::endl;
   std::cout << "Mesh diameter (max): " << h_max << std::endl;
   std::cout << "Mesh diameter (min): " << h_min << std::endl;
+  std::cout << "Requested CFL: " << time_config.CFL
+            << ", Final CFL used: " << final_cfl_used << std::endl;
   std::cout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
@@ -272,20 +304,37 @@ auto solveAdvection(
 
   real_t final_time_reached = 0.0;
 
-  rk4_integrator.enableSnapshots(time_config.num_snapshots);
+  const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
+  const auto snapshot_schedule = advection_example::adjustSnapshotSchedule(
+      time_config.num_snapshots, n_steps);
+  advection_example::SnapshotCollector snapshot_collector(
+      snapshot_schedule, 0.0, u_current);
+
+  std::size_t step_count = 0;
+  const advection_example::TimeEvolutionProgress progress(
+      static_cast<std::size_t>(timestep_info.n_steps));
 
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
     u_current.copy(rk4_integrator.getSolution());
     // u_current.print();
     rk4_integrator.step();
+    ++step_count;
+
+    snapshot_collector.captureIfDue(
+        step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
+
+    if (progress.shouldPrint(step_count)) {
+      progress.print(step_count, rk4_integrator.getTime());
+    }
   }
-  rk4_integrator.finalize();  // Ensure final snapshot captured
+  snapshot_collector.ensureFinal(
+      rk4_integrator.getTime(), rk4_integrator.getSolution());
 
   u_current.copy(rk4_integrator.getSolution());
   final_time_reached = rk4_integrator.getTime();
 
-  const auto& snapshots = rk4_integrator.getSnapshots();
+  const auto& snapshots = snapshot_collector.getSnapshots();
 
   std::cout << "Time integration complete (final time: " << final_time_reached
             << ")\n"
@@ -310,13 +359,28 @@ auto solveAdvection(
   la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
 
   // Export snapshots and mesh using utility functions.
+  const std::string mesh_label = advection_example::buildOutputMeshLabel(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index);
+  const std::string experiment_name =
+      "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
+      "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
+      "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
+      (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
+      advection_example::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      advection_example::formatRealForPath(time_config.final_time, 3);
+
   std::cout << "Exporting " << snapshots.size()
-            << " snapshots to single VTU file..." << std::endl;
+            << " snapshots as individual VTU files in output_vtk/"
+            << experiment_name << "/ ..." << std::endl;
   advection_example::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
-      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order);
+      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
+      experiment_name);
   advection_example::exportMesh(
-      mesh, dg_config.mesh_kind, dg_config.mesh_index);
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
+  advection_example::exportVelocityField(
+      mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
+      experiment_name);
 
   const auto errors =
       dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
@@ -334,6 +398,10 @@ void printMeshKindOptions() {
   std::cout << "Available mesh kinds:\n"
             << "  voronoi_periodic  : Voronoi meshes from test/data/mesh/ "
                "(periodic)\n"
+            << "  rectangle_periodic_quad : Structured periodic rectangle "
+               "meshes (quads), 3x3 default or 16..256 levels\n"
+            << "  rectangle_periodic_tri  : Structured periodic rectangle "
+               "meshes (triangles), 3x3 default or 16..256 levels\n"
             << std::endl;
 }
 
@@ -350,6 +418,7 @@ int main(int argc, char* argv[]) {
 
   // Number os mesh levels to be tested
   index_t n_lvls;
+  bool do_convergence = true;
 
   // Create configuration objects with defaults
   DGConfig dg_config;
@@ -359,6 +428,7 @@ int main(int argc, char* argv[]) {
   if (use_json) {
     // Read from JSON
     n_lvls = settings["Mesh information"]["convergence_levels"];
+    do_convergence = settings["Mesh information"].value("do_convergence", true);
 
     dg_config.pol_order = settings["Space-time discretization"]["order"];
     dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
@@ -371,6 +441,8 @@ int main(int argc, char* argv[]) {
     problem_config.cx = settings["Problem parameters"]["velocity_x"];
     problem_config.cy = settings["Problem parameters"]["velocity_y"];
     problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+    problem_config.variable_velocity =
+        settings["Problem parameters"].value("variable_velocity", false);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -382,7 +454,9 @@ int main(int argc, char* argv[]) {
                 << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
                 << "Arguments (command-line mode):\n"
                 << "  order:      polynomial order (e.g., 1, 2, 3)\n"
-                << "  mesh_kind:  'voronoi_periodic'\n"
+                << "  mesh_kind:  'voronoi_periodic' | "
+                   "'rectangle_periodic_quad' | "
+                   "'rectangle_periodic_tri'\n"
                 << "  n_levels:   refinement levels (default: 0)\n"
                 << "  CFL:        CFL number override (default: 0.05)\n\n"
                 << "Arguments (JSON mode):\n"
@@ -394,6 +468,7 @@ int main(int argc, char* argv[]) {
     dg_config.pol_order = std::atoi(argv[1]);
     dg_config.mesh_kind = std::string(argv[2]);
     n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
+    do_convergence = true;
 
     // Use default values for parameters not in command line
     time_config.final_time = 1.0;
@@ -402,6 +477,7 @@ int main(int argc, char* argv[]) {
     problem_config.cx = 1.0;
     problem_config.cy = 0.0;
     problem_config.pulse_power = 4;
+    problem_config.variable_velocity = false;
 
     std::cout << "\n========== Using Command-Line Arguments =========="
               << std::endl;
@@ -411,25 +487,36 @@ int main(int argc, char* argv[]) {
             << "===========" << std::endl;
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << ", do_convergence: " << (do_convergence ? "true" : "false")
             << std::endl;
 
   // Load meshes
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   if (dg_config.mesh_kind == "voronoi_periodic") {
     meshes = getPeriodicMeshes2D(n_lvls);
+  } else if (dg_config.mesh_kind == "rectangle_periodic_quad") {
+    meshes = getRectanglePeriodicMeshes2D(n_lvls, false);
+  } else if (dg_config.mesh_kind == "rectangle_periodic_tri") {
+    meshes = getRectanglePeriodicMeshes2D(n_lvls, true);
   } else {
     std::cout << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
-    std::cout
-        << "Currently only 'voronoi_periodic' meshes support periodic BCs.\n";
+    std::cout << "Supported periodic mesh kinds are listed below.\n";
     printMeshKindOptions();
     return -1;
+  }
+
+  if (!do_convergence && meshes.size() > 1) {
+    // Single-run mode: keep only the finest mesh (last one in refinement
+    // sequence).
+    meshes = {meshes.back()};
   }
 
   std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   // Create physics objects
   AdvectionPhysics physics(
-      problem_config.cx, problem_config.cy, problem_config.pulse_power);
+      problem_config.cx, problem_config.cy, problem_config.pulse_power,
+      problem_config.variable_velocity);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
@@ -450,17 +537,46 @@ int main(int argc, char* argv[]) {
 
   if (meshes.size() > 1) {
     // Convergence analysis
+    const auto L2_conv_orders =
+        vulpes::postprocessing::computeOrder(L2_errors, h_vec);
+    const auto L2_conv_orders_integral =
+        vulpes::postprocessing::computeOrder(L2_errors_integral, h_vec);
+    const auto DG_conv_orders =
+        vulpes::postprocessing::computeOrder(DG_errors, h_vec);
+
     std::cout << "\n========== Convergence Analysis ==========" << std::endl;
     std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-              << std::setw(15) << "L2 Error Int" << std::setw(15) << "DG Error"
-              << std::endl;
-    std::cout << std::string(72, '-') << std::endl;
+              << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
+              << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
+              << std::setw(10) << "DG Ord" << std::endl;
+    std::cout << std::string(87, '-') << std::endl;
 
     for (std::size_t i = 0; i < meshes.size(); i++) {
       std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-                << h_vec[i] << std::setw(15) << L2_errors[i] << std::setw(15)
-                << L2_errors_integral[i] << std::setw(15) << DG_errors[i]
-                << std::endl;
+                << h_vec[i] << std::setw(15) << L2_errors[i];
+      if (i == 0) {
+        std::cout << std::setw(10) << "---";
+      } else {
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << L2_conv_orders[i - 1];
+      }
+      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
+                << L2_errors_integral[i];
+      if (i == 0) {
+        std::cout << std::setw(10) << "---";
+      } else {
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << L2_conv_orders_integral[i - 1];
+      }
+      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
+                << DG_errors[i];
+      if (i == 0) {
+        std::cout << std::setw(10) << "---";
+      } else {
+        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
+                  << DG_conv_orders[i - 1];
+      }
+      std::cout << std::endl;
     }
   }
 

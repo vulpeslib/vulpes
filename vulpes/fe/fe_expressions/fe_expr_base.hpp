@@ -232,18 +232,18 @@ class FeExpressionBase {
    * @tparam I Block index of the trial function
    * @tparam J Block index of the test function
    * @param fe_values Finite element values at quadrature points
-   * @param i Index of the trial function basis
-   * @param j Index of the test function basis
+   * @param j Index of the trial function basis
+   * @param i Index of the test function basis
    * @param q Index of the quadrature point
    * @return Evaluation result (double or Eigen type)
    */
-  template <std::size_t I = 0, std::size_t J = 0>
+  template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t q) const {
-    return self().evaluate(fe_values, i, j, q);
+    return self().evaluate(fe_values, j, i, q);
   }
 
   /**
@@ -251,8 +251,8 @@ class FeExpressionBase {
    * j and block bi and bj
    *
    * @param fe_values Finite element values at quadrature points
-   * @param i Index of the trial function basis
-   * @param j Index of the test function basis
+   * @param j Index of the trial function basis
+   * @param i Index of the test function basis
    * @param bi Block index of the trial function
    * @param bj Block index of the test function
    * @return Matrix of polynomials associated to the expression
@@ -265,11 +265,11 @@ class FeExpressionBase {
    */
   decltype(auto) evaluatePoly(
       const FeValues<Dim>& fe_values,
-      std::size_t i,
       std::size_t j,
+      std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
-    return self().evaluatePoly(fe_values, i, j, bi, bj);
+    return self().evaluatePoly(fe_values, j, i, bi, bj);
   }
 
   /**

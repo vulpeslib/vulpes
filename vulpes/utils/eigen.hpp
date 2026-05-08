@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,10 +18,13 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_UTILS_EIGEN_HPP_
 #define VULPES_UTILS_EIGEN_HPP_
+
+#include <iostream>
 
 #include <Eigen/Dense>
 
@@ -311,6 +314,56 @@ auto toConstMap(const Eigen::MatrixBase<Derived>& mat) {
       Derived::ColsAtCompileTime>>(
       mat.derived().data(), mat.rows(), mat.cols());
 }
+
+inline bool compareEigenMatrices(
+    const Eigen::MatrixXd& mat1,
+    const Eigen::MatrixXd& mat2,
+    const double tolerance = 1e-12) {
+  if (mat1.rows() != mat2.rows() || mat1.cols() != mat2.cols()) {
+    std::cout << "Matrix sizes do not match: (" << mat1.rows() << ","
+              << mat1.cols() << ") vs (" << mat2.rows() << "," << mat2.cols()
+              << ")" << std::endl;
+    return false;
+  }
+
+  double norm_diff = (mat1 - mat2).norm();
+  double norm_ref = mat2.norm();
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Matrix comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref << ", tolerance=" << tolerance
+              << std::endl;
+  }
+
+  return result;
+}
+
+inline bool compareEigenVectors(
+    const Eigen::VectorXd& vec1,
+    const Eigen::VectorXd& vec2,
+    const double tolerance = 1e-12) {
+  if (vec1.size() != vec2.size()) {
+    std::cout << "Vector sizes do not match: " << vec1.size() << " vs "
+              << vec2.size() << std::endl;
+    return false;
+  }
+
+  double norm_diff = (vec1 - vec2).norm();
+  double norm_ref = vec2.norm();
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref << ", tolerance=" << tolerance
+              << std::endl;
+  }
+
+  return result;
+}
+
 }  // namespace EigenVulpes
 
 #endif  // VULPES_UTILS_EIGEN_HPP_

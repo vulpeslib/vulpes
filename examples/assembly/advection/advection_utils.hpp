@@ -23,10 +23,12 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -36,7 +38,6 @@
 #include <nlohmann/json.hpp>
 
 #include "examples/assembly/advection/advection_dg_assembly.hpp"
-#include "examples/assembly/advection/rk4_integrator.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -47,6 +48,195 @@ using real_t = double;
 using index_t = int32_t;
 
 namespace advection_example {
+
+using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
+
+struct TimeEvolutionProgress {
+  explicit TimeEvolutionProgress(std::size_t total_steps_)
+      : total_steps(total_steps_),
+        stride((total_steps_ >= 20) ? (total_steps_ / 20) : 1) {}
+
+  bool shouldPrint(std::size_t step) const {
+    return step == 1 || step == total_steps || (step % stride == 0);
+  }
+
+  void print(std::size_t step, real_t time) const {
+    const real_t progress = (total_steps > 0)
+                                ? (100.0 * static_cast<real_t>(step) /
+                                   static_cast<real_t>(total_steps))
+                                : 100.0;
+
+    const auto old_flags = std::cout.flags();
+    const auto old_prec = std::cout.precision();
+
+    std::cout << "  [evolution] step " << step << "/" << total_steps << " ("
+              << std::fixed << std::setprecision(1) << progress
+              << "%), t=" << time << std::endl;
+
+    std::cout.flags(old_flags);
+    std::cout.precision(old_prec);
+  }
+
+  std::size_t total_steps;
+  std::size_t stride;
+};
+
+inline std::string buildOutputMeshLabel(
+    const MeshType& mesh,
+    const std::string& mesh_kind,
+    std::size_t mesh_index) {
+  if (mesh_kind == "rectangle_periodic_quad" ||
+      mesh_kind == "rectangle_periodic_tri") {
+    const bool is_tri = (mesh_kind == "rectangle_periodic_tri");
+    std::string shape = is_tri ? "tri" : "quad";
+
+    const auto& md = mesh.getMetadata();
+    if (md.ints.find("NumCells") != md.ints.end() &&
+        !md.ints.at("NumCells").empty()) {
+      const double n_cells =
+          static_cast<double>(md.ints.at("NumCells").front());
+      const double denom = is_tri ? 2.0 : 1.0;
+      const double n_float = std::sqrt(n_cells / denom);
+      const auto n = static_cast<int32_t>(std::llround(n_float));
+
+      if (n > 0) {
+        const double reconstructed =
+            denom * static_cast<double>(n) * static_cast<double>(n);
+        if (std::abs(reconstructed - n_cells) < 1e-9) {
+          return "rectangle_" + shape + "_" + std::to_string(n) + "x" +
+                 std::to_string(n);
+        }
+      }
+    }
+  }
+
+  return mesh_kind + "_" + std::to_string(mesh_index);
+}
+
+inline std::string formatRealForPath(real_t value, int precision = 3) {
+  std::ostringstream oss;
+  oss << std::fixed << std::setprecision(precision) << value;
+  std::string s = oss.str();
+
+  // Keep path strings compact: remove trailing zeros and dangling decimal dot.
+  if (s.find('.') != std::string::npos) {
+    while (!s.empty() && s.back() == '0') {
+      s.pop_back();
+    }
+    if (!s.empty() && s.back() == '.') {
+      s.pop_back();
+    }
+  }
+
+  if (s == "-0") {
+    return "0";
+  }
+  return s;
+}
+
+struct SnapshotSchedule {
+  std::size_t requested = 0;
+  std::size_t adjusted = 0;
+  std::size_t n_steps = 0;
+  std::size_t interval_steps = 0;
+};
+
+struct SnapshotCollector {
+  using Snapshot = SolutionSnapshot;
+
+  SnapshotCollector(
+      const SnapshotSchedule& schedule_,
+      real_t initial_time,
+      const vulpes::la::Vector& initial_solution)
+      : schedule(schedule_) {
+    vulpes::la::Vector u0(initial_solution.getLocAndGlobSize());
+    u0.copy(initial_solution);
+    snapshots.push_back({initial_time, std::move(u0)});
+  }
+
+  void captureIfDue(
+      std::size_t step, real_t time, const vulpes::la::Vector& solution) {
+    if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
+      return;
+    }
+    if (captured_during_integration >= schedule.adjusted) {
+      return;
+    }
+    if (step % schedule.interval_steps != 0) {
+      return;
+    }
+
+    vulpes::la::Vector snapshot(solution.getLocAndGlobSize());
+    snapshot.copy(solution);
+    snapshots.push_back({time, std::move(snapshot)});
+    ++captured_during_integration;
+  }
+
+  void ensureFinal(
+      real_t final_time, const vulpes::la::Vector& final_solution) {
+    if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
+      return;
+    }
+
+    const real_t tol = 1e-12;
+    if (!snapshots.empty() &&
+        std::abs(snapshots.back().first - final_time) <= tol) {
+      return;
+    }
+
+    vulpes::la::Vector snapshot(final_solution.getLocAndGlobSize());
+    snapshot.copy(final_solution);
+    snapshots.push_back({final_time, std::move(snapshot)});
+    ++captured_during_integration;
+  }
+
+  const std::vector<Snapshot>& getSnapshots() const { return snapshots; }
+
+  SnapshotSchedule schedule;
+  std::size_t captured_during_integration = 0;
+  std::vector<Snapshot> snapshots;
+};
+
+inline SnapshotSchedule adjustSnapshotSchedule(
+    std::size_t requested_snapshots,
+    std::size_t n_steps,
+    bool warn_on_change = true) {
+  SnapshotSchedule schedule;
+  schedule.requested = requested_snapshots;
+  schedule.n_steps = n_steps;
+
+  std::size_t adjusted_snapshots = requested_snapshots;
+  std::size_t interval_steps = 0;
+
+  if (requested_snapshots == 0 || n_steps == 0) {
+    adjusted_snapshots = 0;
+    interval_steps = 0;
+  } else {
+    // Keep uniform spacing by using a single integer step interval, and choose
+    // the interval nearest to the requested density.
+    const real_t target_interval =
+        static_cast<real_t>(n_steps) / static_cast<real_t>(requested_snapshots);
+    interval_steps = static_cast<std::size_t>(
+        std::max<real_t>(1.0, std::llround(target_interval)));
+    adjusted_snapshots = n_steps / interval_steps;
+  }
+
+  schedule.adjusted = adjusted_snapshots;
+  schedule.interval_steps = interval_steps;
+
+  if (warn_on_change && adjusted_snapshots != requested_snapshots) {
+    std::cout << "[warning] Requested num_snapshots=" << requested_snapshots
+              << " is not compatible with n_steps=" << n_steps
+              << " for exact requested count with uniform integer-step spacing."
+              << std::endl;
+    std::cout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
+              << " using interval_steps=" << schedule.interval_steps
+              << " (uniform spacing every " << schedule.interval_steps
+              << " steps)." << std::endl;
+  }
+
+  return schedule;
+}
 
 // JSON Configuration Parser
 inline json parseCmdOptions(int argc, char* argv[]) {
@@ -260,61 +450,143 @@ real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// Export solution snapshots to a single VTU file with time-labeled fields
+// Export solution snapshots as individual VTU files in one experiment directory
 inline void exportSnapshots(
-    const std::vector<RK4Integrator::Snapshot>& snapshots,
+    const std::vector<SolutionSnapshot>& snapshots,
     const MeshType& mesh,
     const DGAssembly& dg_assembly,
     const vulpes::la::Vector& u_final,
     const vulpes::la::Vector& u_exact_final,
     const std::string& mesh_kind,
     std::size_t mesh_index,
-    std::size_t order) {
+    std::size_t order,
+    const std::string& experiment_name) {
   namespace postproc = vulpes::postprocessing;
 
-  std::filesystem::create_directories("output_vtk");
-  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
 
-  // Attach each snapshot with time label
-  for (const auto& [t, u_snapshot] : snapshots) {
-    std::string field_name =
-        "u_t" + std::to_string(static_cast<int>(t * 1000)) + "ms";
-    exporter.attachVertexData(
-        field_name, postproc::projectSolutionSubmesh(
-                        exporter, dof_handler, cell_manager, u_snapshot));
+  int max_time_ms = 0;
+  for (const auto& snapshot : snapshots) {
+    const int time_ms = static_cast<int>(std::llround(snapshot.first * 1000.0));
+    if (time_ms > max_time_ms) {
+      max_time_ms = time_ms;
+    }
   }
 
-  // Attach exact solution at final time
-  exporter.attachVertexData(
-      "u_exact_final", postproc::projectSolutionSubmesh(
-                           exporter, dof_handler, cell_manager, u_exact_final));
+  std::size_t time_digits = 4;
+  int tmp = max_time_ms;
+  while (tmp >= 10) {
+    ++time_digits;
+    tmp /= 10;
+  }
 
-  // Attach error field (numerical solution minus exact solution at final time)
-  vulpes::la::Vector u_error(dof_handler);
-  u_error.copy(u_final);
-  u_error.add(-1.0, u_exact_final);
-  exporter.attachVertexData(
-      "error_final", postproc::projectSolutionSubmesh(
-                         exporter, dof_handler, cell_manager, u_error));
+  // Write one VTU file per snapshot with a fixed-width millisecond suffix.
+  for (std::size_t i = 0; i < snapshots.size(); ++i) {
+    const auto& [t, u_snapshot] = snapshots[i];
+    const int time_ms = static_cast<int>(std::llround(t * 1000.0));
 
-  exporter.save(
-      "output_vtk/Advection_DG_2D_P" + std::to_string(order) + "_" + mesh_kind +
-      "_" + std::to_string(mesh_index) + "_snapshots.vtu");
+    std::ostringstream tss;
+    tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
+        << time_ms;
+    const std::string time_label = tss.str();
+
+    vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+    exporter.attachVertexData(
+        "u", postproc::projectSolutionSubmesh(
+                 exporter, dof_handler, cell_manager, u_snapshot));
+
+    exporter.save((output_dir / ("advection_dg_p" + std::to_string(order) +
+                                 "_" + mesh_label + "_t" + time_label + ".vtu"))
+                      .string());
+
+    // Export exact solution and error only at final time, with the same
+    // final-time suffix used by snapshots.
+    if (i + 1 == snapshots.size()) {
+      vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
+      exact_exporter.attachVertexData(
+          "u_exact",
+          postproc::projectSolutionSubmesh(
+              exact_exporter, dof_handler, cell_manager, u_exact_final));
+      exact_exporter.save(
+          (output_dir / ("advection_dg_p" + std::to_string(order) + "_" +
+                         mesh_label + "_u_exact_t" + time_label + ".vtu"))
+              .string());
+
+      vulpes::la::Vector u_error(dof_handler);
+      u_error.copy(u_final);
+      u_error.add(-1.0, u_exact_final);
+
+      vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
+      error_exporter.attachVertexData(
+          "error", postproc::projectSolutionSubmesh(
+                       error_exporter, dof_handler, cell_manager, u_error));
+      error_exporter.save(
+          (output_dir / ("advection_dg_p" + std::to_string(order) + "_" +
+                         mesh_label + "_error_t" + time_label + ".vtu"))
+              .string());
+    }
+  }
 }
 
 // Export mesh reference
 inline void exportMesh(
     const MeshType& mesh,
     const std::string& mesh_kind,
-    std::size_t mesh_index) {
-  std::filesystem::create_directories("output_vtk");
+    std::size_t mesh_index,
+    const std::string& experiment_name) {
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
-  mesh_exporter.save(
-      "output_vtk/Advection_DG_2D_Mesh_" + mesh_kind + "_" +
-      std::to_string(mesh_index) + ".vtu");
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  mesh_exporter.save((output_dir / ("mesh_" + mesh_label + ".vtu")).string());
+}
+
+// Export velocity field sampled on mesh vertices (cx = x-component,
+// cy = y-component) for ParaView inspection.
+inline void exportVelocityField(
+    const MeshType& mesh,
+    DGAssembly& dg_assembly,
+    const AdvectionPhysics& physics,
+    const std::string& mesh_kind,
+    std::size_t mesh_index,
+    const std::string& experiment_name) {
+  namespace postproc = vulpes::postprocessing;
+
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
+
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
+
+  const auto cx_velocity = dg_assembly.projectExpression(cx_velocity_expr);
+  const auto cy_velocity = dg_assembly.projectExpression(cy_velocity_expr);
+
+  const auto& dof_handler = dg_assembly.getContext().dof_handler;
+  const auto& cell_manager = dg_assembly.getContext().cell_manager;
+
+  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  exporter.attachVertexData(
+      "cx", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cx_velocity));
+  exporter.attachVertexData(
+      "cy", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cy_velocity));
+
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  exporter.save((output_dir / ("velocity_" + mesh_label + ".vtu")).string());
 }
 
 }  // namespace advection_example

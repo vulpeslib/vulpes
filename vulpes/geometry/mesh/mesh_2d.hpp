@@ -432,6 +432,32 @@ Mesh2D<FloatType, IndexType> rectangle(
     bool tria_elements = false);
 
 /**
+ * @brief Creates a rectangular mesh and directly annotates it as periodic.
+ * @details This is the periodic counterpart of `rectangle`. It generates the
+ * same Cartesian mesh, adds periodic metadata and vertex `Index` tags, and
+ * returns it with periodic topology already closed.
+ *
+ * Added metadata keys:
+ * - `XPeriod`, `YPeriod`
+ * - `NumVertices`, `NumCells`, `NumEdges`
+ * - `NumPeriodicGhosts`
+ * - `MeshPeriodicTopologyClosed` (set to 1 in the returned mesh)
+ *
+ * @param corner_a The coordinates of one corner of the rectangle.
+ * @param corner_b The coordinates of the opposite corner of the rectangle.
+ * @param n_divisions The number of cell divisions along the x and y axes.
+ * @param tria_elements If true, divides each rectangular cell into two
+ * triangles.
+ * @return A periodic-ready rectangular `Mesh2D` with closed topology.
+ */
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> rectangle_periodic(
+    const Point<FloatType, 2>& corner_a,
+    const Point<FloatType, 2>& corner_b,
+    const Point<IndexType, 2>& n_divisions,
+    bool tria_elements = false);
+
+/**
  * @brief Remove edges smaller than a given tolerance.
  * @param mesh The mesh.
  * @param edge_collapse_tol Minimal edge lenght to preserve.
@@ -482,6 +508,27 @@ extern template Mesh2D<double, int64_t> rectangle<double, int64_t>(
     const Point<int64_t, 2>&,
     bool);
 extern template Mesh2D<double, uint64_t> rectangle<double, uint64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint64_t, 2>&,
+    bool);
+
+extern template Mesh2D<double, int32_t> rectangle_periodic<double, int32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int32_t, 2>&,
+    bool);
+extern template Mesh2D<double, uint32_t> rectangle_periodic<double, uint32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint32_t, 2>&,
+    bool);
+extern template Mesh2D<double, int64_t> rectangle_periodic<double, int64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int64_t, 2>&,
+    bool);
+extern template Mesh2D<double, uint64_t> rectangle_periodic<double, uint64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,

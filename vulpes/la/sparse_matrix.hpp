@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -141,6 +142,12 @@ class SparseMatrix {
       const std::string& filename,
       const std::string& matname = "",
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
+
+  /// @brief Save the matrix to a file in binary format
+  /// @param filename The name of the file
+  /// @param matname The name of the matrix inside the file
+  void saveBinary(
+      const std::string& filename, const std::string& matname = "") const;
 
   /// @brief Get the size of the matrix as an array [rows, cols]
   std::array<PetscInt, 2> getSize() const;
@@ -312,6 +319,18 @@ class SparseMatrix {
   /// @param dof_idx The global index of the DOF to pin
   /// @param value The diagonal value to set (default 1.0)
   void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
+
+  /// @brief Static function that compares two sparse matrices for equality
+  /// within a given tolerance.
+  /// @param mat1 First matrix
+  /// @param mat2 Second matrix
+  /// @param tolerance Tolerance for comparison
+  /// @return True if matrices are equal within the given tolerance, false
+  /// otherwise
+  static bool compareSparseMatrices(
+      const SparseMatrix& mat1,
+      const SparseMatrix& mat2,
+      double tolerance = 1e-12);
 
   ~SparseMatrix();
 
