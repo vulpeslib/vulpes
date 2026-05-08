@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 
@@ -144,7 +145,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_reaction, &wf_F, &wf_rhs_exact),
+      mesh, cell_manager,
+      std::tuple(&wf_stiff, &wf_mass, &wf_reaction, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler),

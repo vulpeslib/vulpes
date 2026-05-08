@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
@@ -101,8 +102,7 @@ class Vector {
       PetscViewerFormat format = PETSC_VIEWER_ASCII_MATLAB) const;
   /// @brief Save the vector to a binary file
   void saveBinary(
-      const std::string& filename,
-      const std::string& vecname = "") const;
+      const std::string& filename, const std::string& vecname = "") const;
 
   /**
    * @brief Insert values into the vector at specified indices
@@ -216,9 +216,7 @@ class Vector {
 
   /// @brief Static method to compare two vectors with tolerance
   static bool compareVectors(
-      const Vector& vec1,
-      const Vector& vec2,
-      double tolerance = 1e-12);
+      const Vector& vec1, const Vector& vec2, double tolerance = 1e-12);
 
   ~Vector();
 

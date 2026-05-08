@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <chrono>
@@ -64,7 +65,7 @@ int main(int argc, char* argv[]) {
   //
   const std::string path = "/workspaces/vulpes/test/data/";
   const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
-          {0.0, 0.0}, {1.0, 1.0}, {5, 5}, true);
+      {0.0, 0.0}, {1.0, 1.0}, {5, 5}, true);
 
   std::cout << std::scientific << std::setprecision(17);
 

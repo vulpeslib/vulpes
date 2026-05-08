@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -56,8 +57,8 @@
 
 #include <gtest/gtest.h>
 
-#include <filesystem>
 #include <array>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -95,8 +96,9 @@ enum class AnalyticalCheckStatus {
 constexpr std::size_t k_num_analytical_checks = 10;
 
 struct AnalyticalCheckSummary {
-  std::array<std::pair<const char*, AnalyticalCheckStatus>,
-             k_num_analytical_checks>
+  std::array<
+      std::pair<const char*, AnalyticalCheckStatus>,
+      k_num_analytical_checks>
       entries{};
   std::size_t pass_count = 0;
   std::size_t fail_count = 0;
@@ -128,29 +130,28 @@ void printAnalyticalCheckSummaryAligned(const AnalyticalCheckSummary& summary) {
   constexpr int status_width = 16;
 
   std::cout << "\n=== Analytical Check Summary ===" << std::endl;
-  std::cout << std::left << std::setw(label_width) << "Check"
-            << std::left << std::setw(status_width) << "Status"
-            << std::right << std::setw(14) << "Count" << std::endl;
+  std::cout << std::left << std::setw(label_width) << "Check" << std::left
+            << std::setw(status_width) << "Status" << std::right
+            << std::setw(14) << "Count" << std::endl;
   std::cout << std::string(label_width + status_width + 14, '-') << std::endl;
 
   for (const auto& [label, status] : summary.entries) {
-    std::cout << std::left << std::setw(label_width) << label
-              << std::left << std::setw(status_width)
-              << analyticalCheckStatusToString(status)
-              << std::right << std::setw(14) << 1 << std::endl;
+    std::cout << std::left << std::setw(label_width) << label << std::left
+              << std::setw(status_width)
+              << analyticalCheckStatusToString(status) << std::right
+              << std::setw(14) << 1 << std::endl;
   }
 
   std::cout << std::string(label_width + status_width + 14, '-') << std::endl;
-  std::cout << std::left << std::setw(label_width) << "Totals"
-            << std::left << std::setw(status_width) << "PASS"
-            << std::right << std::setw(14) << summary.pass_count << std::endl;
-  std::cout << std::left << std::setw(label_width) << ""
-            << std::left << std::setw(status_width) << "FAIL"
-            << std::right << std::setw(14) << summary.fail_count << std::endl;
-  std::cout << std::left << std::setw(label_width) << ""
-            << std::left << std::setw(status_width) << "NOT IMPLEMENTED"
-            << std::right << std::setw(14) << summary.not_impl_count
-            << std::endl;
+  std::cout << std::left << std::setw(label_width) << "Totals" << std::left
+            << std::setw(status_width) << "PASS" << std::right << std::setw(14)
+            << summary.pass_count << std::endl;
+  std::cout << std::left << std::setw(label_width) << "" << std::left
+            << std::setw(status_width) << "FAIL" << std::right << std::setw(14)
+            << summary.fail_count << std::endl;
+  std::cout << std::left << std::setw(label_width) << "" << std::left
+            << std::setw(status_width) << "NOT IMPLEMENTED" << std::right
+            << std::setw(14) << summary.not_impl_count << std::endl;
 }
 
 void printDenseMatrixForValidation(
@@ -524,9 +525,9 @@ AnalyticalCheckSummary printDenseSystemForValidation(
   const auto status_IA = printComputedVsExpectedMatrixForValidation(
       "IA (same-cell interior average)", IA, expected.IA, expected.has_IA);
   printDenseMatrixForValidation("IA_t (assembled transpose)", IA_t);
-  const auto status_IA_t =
-      IA_t_diff <= transpose_tol ? AnalyticalCheckStatus::Pass
-                                 : AnalyticalCheckStatus::Fail;
+  const auto status_IA_t = IA_t_diff <= transpose_tol
+                               ? AnalyticalCheckStatus::Pass
+                               : AnalyticalCheckStatus::Fail;
   std::cout << "[IA_t transpose check] "
             << (status_IA_t == AnalyticalCheckStatus::Pass ? "PASS" : "FAIL")
             << " (max|IA_t - IA^T|=" << std::scientific << std::setprecision(4)
@@ -536,15 +537,14 @@ AnalyticalCheckSummary printDenseSystemForValidation(
   const auto status_IAn = printComputedVsExpectedMatrixForValidation(
       "IAn (neighbor interior average)", IAn, expected.IAn, expected.has_IAn);
   printDenseMatrixForValidation("IAn_t (assembled transpose)", IAn_t);
-  const auto status_IAn_t =
-      IAn_t_diff <= transpose_tol ? AnalyticalCheckStatus::Pass
-                                  : AnalyticalCheckStatus::Fail;
+  const auto status_IAn_t = IAn_t_diff <= transpose_tol
+                                ? AnalyticalCheckStatus::Pass
+                                : AnalyticalCheckStatus::Fail;
   std::cout << "[IAn_t transpose check] "
             << (status_IAn_t == AnalyticalCheckStatus::Pass ? "PASS" : "FAIL")
             << " (max|IAn_t - IAn^T|=" << std::scientific
-            << std::setprecision(4) << IAn_t_diff << ", tol="
-            << transpose_tol << ")"
-            << std::endl;
+            << std::setprecision(4) << IAn_t_diff << ", tol=" << transpose_tol
+            << ")" << std::endl;
   const auto status_SAn = printComputedVsExpectedMatrixForValidation(
       "SAn (neighbor penalty)", SAn, expected.SAn, expected.has_SAn);
   const auto status_dGA = printComputedVsExpectedMatrixForValidation(
@@ -922,8 +922,8 @@ TEST(ExprLaplacianTest, Fixed2x2SquareMesh) {
   printAnalyticalCheckSummaryAligned(info.analytical_summary);
 
   const bool passed = (info.analytical_summary.fail_count == 0);
-  EXPECT_TRUE(passed)
-      << "Analytical checks failed: " << info.analytical_summary.fail_count;
+  EXPECT_TRUE(passed) << "Analytical checks failed: "
+                      << info.analytical_summary.fail_count;
 }
 
 int main(int argc, char** argv) {

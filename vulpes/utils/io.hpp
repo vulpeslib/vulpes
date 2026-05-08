@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_UTILS_IO_HPP_
@@ -37,7 +38,8 @@
 namespace vulpes {
 namespace io {
 
-/// @brief Load a PETSc matrix from a binary file and copy it into a SparseMatrix
+/// @brief Load a PETSc matrix from a binary file and copy it into a
+/// SparseMatrix
 /// @param result The SparseMatrix to load the data into
 /// @param filename The path to the binary file containing the matrix data
 
@@ -46,9 +48,11 @@ void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
   PetscViewer viewer;
 
   // 1. Usa il viewer binario (fondamentale per MatLoad)
-  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
+  PetscCallAbortWorld(PetscViewerBinaryOpen(
+      PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
 
-  // 2. Carica la matrice (MatLoad chiama internamente MatAssemblyBegin/End su temp_mat)
+  // 2. Carica la matrice (MatLoad chiama internamente MatAssemblyBegin/End su
+  // temp_mat)
   PetscCallAbortWorld(MatCreate(PETSC_COMM_WORLD, &temp_mat));
   PetscCallAbortWorld(MatLoad(temp_mat, viewer));
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
@@ -57,26 +61,32 @@ void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
   Mat internal_mat = result.getPetscMatrix();
 
   // 4. CORREZIONE: Assicurati che internal_mat sia assemblata prima di MatCopy
-  // Anche se è vuota o nuova, PETSc deve sapere che la fase di inserimento è chiusa
+  // Anche se è vuota o nuova, PETSc deve sapere che la fase di inserimento è
+  // chiusa
   PetscCallAbortWorld(MatAssemblyBegin(internal_mat, MAT_FINAL_ASSEMBLY));
   PetscCallAbortWorld(MatAssemblyEnd(internal_mat, MAT_FINAL_ASSEMBLY));
 
   // 5. Copia i dati
-  // Se result e temp_mat hanno block size differenti, PETSc lo gestirà grazie a .info
-  PetscCallAbortWorld(MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
+  // Se result e temp_mat hanno block size differenti, PETSc lo gestirà grazie a
+  // .info
+  PetscCallAbortWorld(
+      MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
 
   // 6. Pulizia
   PetscCallAbortWorld(MatDestroy(&temp_mat));
 }
 
-inline void loadVectorFromFile(la::Vector& result, const std::string& filename) {
+inline void loadVectorFromFile(
+    la::Vector& result, const std::string& filename) {
   Vec temp_vec;
   PetscViewer viewer;
 
   // 1. Usa il viewer binario (fondamentale per VecLoad)
-  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
+  PetscCallAbortWorld(PetscViewerBinaryOpen(
+      PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
 
-  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su temp_vec)
+  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su
+  // temp_vec)
   PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &temp_vec));
   PetscCallAbortWorld(VecLoad(temp_vec, viewer));
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
@@ -85,7 +95,8 @@ inline void loadVectorFromFile(la::Vector& result, const std::string& filename) 
   Vec internal_vec = result.getPetscVector();
 
   // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
-  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è chiusa
+  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è
+  // chiusa
   PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
   PetscCallAbortWorld(VecAssemblyEnd(internal_vec));
 
@@ -210,7 +221,8 @@ inline Eigen::VectorXd readCSVToEigenVector(
     throw std::runtime_error("Empty file: " + filename);
   }
 
-  return Eigen::VectorXd::Map(data.data(), static_cast<Eigen::Index>(data.size()));
+  return Eigen::VectorXd::Map(
+      data.data(), static_cast<Eigen::Index>(data.size()));
 }
 
 }  // namespace io

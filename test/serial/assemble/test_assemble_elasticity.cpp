@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
@@ -39,18 +40,18 @@
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/simplexify.hpp"
+#include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
-#include "vulpes/la/sparse_matrix.hpp"
 
 namespace vulpes {
 
 TEST(AssembleTest, Test2D_DG_ElasticityGlobal) {
-using namespace vulpes;
+  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 2;
@@ -136,12 +137,12 @@ using namespace vulpes;
   la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
 
   // Singles matrices
-  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim), 
-    M(dof_handler, la::SparseMatrix::Block, Dim),
-    IT(dof_handler, la::SparseMatrix::Block, Dim), 
-    S(dof_handler, la::SparseMatrix::Block, Dim), 
-    ITn(dof_handler, la::SparseMatrix::Block, Dim), 
-    Sn(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim),
+      M(dof_handler, la::SparseMatrix::Block, Dim),
+      IT(dof_handler, la::SparseMatrix::Block, Dim),
+      S(dof_handler, la::SparseMatrix::Block, Dim),
+      ITn(dof_handler, la::SparseMatrix::Block, Dim),
+      Sn(dof_handler, la::SparseMatrix::Block, Dim);
 
   std::cout << "Starting assembly..." << std::endl;
 
@@ -151,7 +152,7 @@ using namespace vulpes;
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-  
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     if (cell_id % 100 == 0) {
       std::cout << "cell_id" << cell_id << std::endl;
@@ -213,7 +214,8 @@ using namespace vulpes;
             ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
 
         ITn.insertValuesBlocked(ITn_loc.data(), iin, ii, ndof_comp);
-        ITn.insertValuesBlocked(ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
+        ITn.insertValuesBlocked(
+            ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
       }
       {
         const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
@@ -239,7 +241,8 @@ using namespace vulpes;
   S.compress();
   ITn.compress();
   Sn.compress();
-  std::cout << "Finished assembly, now comparing with reference matrices..." << std::endl;
+  std::cout << "Finished assembly, now comparing with reference matrices..."
+            << std::endl;
   // Compare matrices
   la::SparseMatrix A_ref(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix M_ref(dof_handler, la::SparseMatrix::Block, Dim);
@@ -254,27 +257,27 @@ using namespace vulpes;
   std::cout << "path" << path_ref << std::endl;
   //
 
-  io::loadMatrixFromFile(A_ref,   path_ref + "matrices2D/A_glob.dat");
-  io::loadMatrixFromFile(M_ref,   path_ref + "matrices2D/M_glob.dat");
-  io::loadMatrixFromFile(IT_ref,  path_ref + "matrices2D/IT_glob.dat");
-  io::loadMatrixFromFile(S_ref,   path_ref + "matrices2D/S_glob.dat");
+  io::loadMatrixFromFile(A_ref, path_ref + "matrices2D/A_glob.dat");
+  io::loadMatrixFromFile(M_ref, path_ref + "matrices2D/M_glob.dat");
+  io::loadMatrixFromFile(IT_ref, path_ref + "matrices2D/IT_glob.dat");
+  io::loadMatrixFromFile(S_ref, path_ref + "matrices2D/S_glob.dat");
   io::loadMatrixFromFile(ITn_ref, path_ref + "matrices2D/ITn_glob.dat");
-  io::loadMatrixFromFile(Sn_ref,  path_ref + "matrices2D/Sn_glob.dat");
+  io::loadMatrixFromFile(Sn_ref, path_ref + "matrices2D/Sn_glob.dat");
 
   io::loadVectorFromFile(force_vec_ref, path_ref + "matrices2D/F_glob.dat");
- 
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A,   A_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(M,   M_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IT,  IT_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(S,   S_ref));
+
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(M, M_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IT, IT_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(S, S_ref));
   EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(ITn, ITn_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Sn,  Sn_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Sn, Sn_ref));
 
   EXPECT_TRUE(la::Vector::compareVectors(force_vec, force_vec_ref));
 }
 
 TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
-    using namespace vulpes;
+  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   constexpr std::size_t Dim = 3;
@@ -372,12 +375,12 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
 
   // Singles matrices
-  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim), 
-    M(dof_handler, la::SparseMatrix::Block, Dim),
-    IT(dof_handler, la::SparseMatrix::Block, Dim), 
-    S(dof_handler, la::SparseMatrix::Block, Dim), 
-    ITn(dof_handler, la::SparseMatrix::Block, Dim), 
-    Sn(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim),
+      M(dof_handler, la::SparseMatrix::Block, Dim),
+      IT(dof_handler, la::SparseMatrix::Block, Dim),
+      S(dof_handler, la::SparseMatrix::Block, Dim),
+      ITn(dof_handler, la::SparseMatrix::Block, Dim),
+      Sn(dof_handler, la::SparseMatrix::Block, Dim);
 
   la::Vector force_vec(dof_handler, Dim);
   la::Vector u_ex_vec(dof_handler, Dim);
@@ -449,7 +452,8 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
             ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
 
         ITn.insertValuesBlocked(ITn_loc.data(), iin, ii, ndof_comp);
-        ITn.insertValuesBlocked(ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
+        ITn.insertValuesBlocked(
+            ITn_loc.data(), ii, iin, ndof_comp, la::RowMajor);
       }
       {
         const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
@@ -468,7 +472,7 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   force_vec.compress();
   u_ex_vec.compress();
 
-// Compress all the matrices
+  // Compress all the matrices
   A.compress();
   M.compress();
   IT.compress();
@@ -476,7 +480,8 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   ITn.compress();
   Sn.compress();
 
-  std::cout << "Finished assembly, now comparing with reference matrices..." << std::endl;
+  std::cout << "Finished assembly, now comparing with reference matrices..."
+            << std::endl;
   // Compare matrices
   la::SparseMatrix A_ref(dof_handler, la::SparseMatrix::Block, Dim);
   la::SparseMatrix M_ref(dof_handler, la::SparseMatrix::Block, Dim);
@@ -491,25 +496,24 @@ TEST(AssembleTest, Test3D_DG_ElasticityGlobal) {
   const std::string path_ref = parent_path.string() + "/../../data/elasticity/";
   std::cout << "path" << path_ref << std::endl;
   //
-  io::loadMatrixFromFile(A_ref,   path_ref + "matrices3D/A_glob.dat");
-  io::loadMatrixFromFile(M_ref,   path_ref + "matrices3D/M_glob.dat");
-  io::loadMatrixFromFile(IT_ref,  path_ref + "matrices3D/IT_glob.dat");
-  io::loadMatrixFromFile(S_ref,   path_ref + "matrices3D/S_glob.dat");
+  io::loadMatrixFromFile(A_ref, path_ref + "matrices3D/A_glob.dat");
+  io::loadMatrixFromFile(M_ref, path_ref + "matrices3D/M_glob.dat");
+  io::loadMatrixFromFile(IT_ref, path_ref + "matrices3D/IT_glob.dat");
+  io::loadMatrixFromFile(S_ref, path_ref + "matrices3D/S_glob.dat");
   io::loadMatrixFromFile(ITn_ref, path_ref + "matrices3D/ITn_glob.dat");
-  io::loadMatrixFromFile(Sn_ref,  path_ref + "matrices3D/Sn_glob.dat");
+  io::loadMatrixFromFile(Sn_ref, path_ref + "matrices3D/Sn_glob.dat");
 
   io::loadVectorFromFile(force_vec_ref, path_ref + "matrices3D/F_glob.dat");
- 
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A,   A_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(M,   M_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IT,  IT_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(S,   S_ref));
+
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(M, M_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IT, IT_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(S, S_ref));
   EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(ITn, ITn_ref));
-  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Sn,  Sn_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Sn, Sn_ref));
 
   EXPECT_TRUE(la::Vector::compareVectors(force_vec, force_vec_ref));
 }
-
 
 TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
   using namespace vulpes;
@@ -616,74 +620,68 @@ TEST(AssembleTest, Test3D_DG_ElasticityLocal) {
 
   const std::string path_loc_ref = path + "elasticity/matrices_loc3d/";
   std::cout << "Starting local assembly and comparison..." << std::endl;
-  std::vector<index_t> cells_id({0, 3, 17}); // Test specific cells for local assembly
+  std::vector<index_t> cells_id(
+      {0, 3, 17});  // Test specific cells for local assembly
   for (const auto& cell_id : cells_id) {
-
     PROFILE(int_simplexify.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);
     {
       const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
       // read Eigen Matrix
-      Eigen::MatrixXd Aloc_ref =   
-        io::readCSVToEigenMatrix(path_loc_ref + "Aloc_cell_" + cell_id_str + ".txt");
+      Eigen::MatrixXd Aloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "Aloc_cell_" + cell_id_str + ".txt");
 
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(Aloc, Aloc_ref));
     }
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_mass);
-      Eigen::MatrixXd Mloc_ref = 
-        io::readCSVToEigenMatrix(path_loc_ref + "Mloc_cell_" + cell_id_str + ".txt");
+      Eigen::MatrixXd Mloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "Mloc_cell_" + cell_id_str + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(Mloc, Mloc_ref));
-
     }
 
     {
       const auto Floc = int_simplexify.getIntegral(&wf_F);
-      Eigen::VectorXd Floc_ref = 
-        io::readCSVToEigenVector(path_loc_ref + "Floc_cell_" + cell_id_str + ".txt");
+      Eigen::VectorXd Floc_ref = io::readCSVToEigenVector(
+          path_loc_ref + "Floc_cell_" + cell_id_str + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenVectors(Floc, Floc_ref));
-
     }
     /////////////////////////////////////////////////////////////////////////
 
     {
       const auto Aloc = int_simplexify.getIntegral(&wf_IT);
-      Eigen::MatrixXd ITloc_ref = 
-         io::readCSVToEigenMatrix(path_loc_ref + "ITloc_cell_" + cell_id_str + ".txt");
+      Eigen::MatrixXd ITloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "ITloc_cell_" + cell_id_str + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(Aloc, ITloc_ref));
-
     }
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_S);
-      Eigen::MatrixXd Sloc_ref = 
-         io::readCSVToEigenMatrix(path_loc_ref + "Sloc_cell_" + cell_id_str + ".txt");
+      Eigen::MatrixXd Sloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "Sloc_cell_" + cell_id_str + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(Mloc, Sloc_ref));
-
     }
 
     /////////////////////////////////////////////////////////////////////////
-    
+
     index_t ni = 2;
     {
       const auto ITn_loc = int_simplexify.getIntegral(&wf_ITn, ni);
-      Eigen::MatrixXd ITnloc_ref = 
-         io::readCSVToEigenMatrix(path_loc_ref + "ITnloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+      Eigen::MatrixXd ITnloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "ITnloc_cell_" + cell_id_str + "_ni_" +
+          std::to_string(ni) + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(ITn_loc, ITnloc_ref));
-
     }
     {
       const auto Sn_loc = int_simplexify.getIntegral(&wf_Sn, ni);
-      Eigen::MatrixXd Snloc_ref = 
-         io::readCSVToEigenMatrix(path_loc_ref + "Snloc_cell_" + cell_id_str + "_ni_" + std::to_string(ni) + ".txt");
+      Eigen::MatrixXd Snloc_ref = io::readCSVToEigenMatrix(
+          path_loc_ref + "Snloc_cell_" + cell_id_str + "_ni_" +
+          std::to_string(ni) + ".txt");
       EXPECT_TRUE(EigenVulpes::compareEigenMatrices(Sn_loc, Snloc_ref));
-
     }
-    
   }
-
 }
 
 }  // namespace vulpes

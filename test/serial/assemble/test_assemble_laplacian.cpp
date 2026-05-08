@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gtest/gtest.h>
@@ -60,7 +61,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
       geometry::mesh2d::read<real_t, index_t>(path + "mesh/Mesh_P_20.vtk");
 
   const index_t order = 2;
-  //const auto P = internal::computePermutationMatrix(order);
+  // const auto P = internal::computePermutationMatrix(order);
 
   fe::FeSpaceModalLegendreDQ<Dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -107,10 +108,8 @@ TEST(AssembleTest, Test2D_DG_Global) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-
-
   la::SparseMatrix A(dof_handler), IA(dof_handler), SA(dof_handler),
-   IAn(dof_handler), SAn(dof_handler),Mprj(dof_handler);
+      IAn(dof_handler), SAn(dof_handler), Mprj(dof_handler);
 
   la::Vector rhs(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
@@ -127,8 +126,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
 
     IA.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
 
-    SA.insertValues(
-        int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    SA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
 
@@ -138,60 +136,60 @@ TEST(AssembleTest, Test2D_DG_Global) {
     // Boundary contribution
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
-
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       // Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      IAn.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
-      SAn.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
+      IAn.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      SAn.insertValues(
+          int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
   }
 
   // Compress all matrices after assembly
-    A.compress();
-    rhs.compress();
-    Mprj.compress();
-    IA.compress();
-    SA.compress();
-    IAn.compress();
-    SAn.compress();
-    rhs.compress();
+  A.compress();
+  rhs.compress();
+  Mprj.compress();
+  IA.compress();
+  SA.compress();
+  IAn.compress();
+  SAn.compress();
+  rhs.compress();
 
-    // SA.print();
-    // SAn.print();
+  // SA.print();
+  // SAn.print();
 
+  la::SparseMatrix A_ref(dof_handler);
+  la::SparseMatrix M_ref(dof_handler);
+  la::SparseMatrix IA_ref(dof_handler);
+  la::SparseMatrix SA_ref(dof_handler);
+  la::SparseMatrix IAn_ref(dof_handler);
+  la::SparseMatrix SAn_ref(dof_handler);
 
-    la::SparseMatrix A_ref(dof_handler);
-    la::SparseMatrix M_ref(dof_handler);
-    la::SparseMatrix IA_ref(dof_handler);
-    la::SparseMatrix SA_ref(dof_handler);
-    la::SparseMatrix IAn_ref(dof_handler);
-    la::SparseMatrix SAn_ref(dof_handler);
+  la::Vector rhs_ref(dof_handler);
 
-    la::Vector rhs_ref(dof_handler);
+  const std::string path_ref =
+      "/workspaces/vulpes/test/data/laplacian/matrices2d/";
 
-    const std::string path_ref = "/workspaces/vulpes/test/data/laplacian/matrices2d/";
+  io::loadMatrixFromFile(A_ref, path_ref + "A_glob.dat");
+  io::loadMatrixFromFile(M_ref, path_ref + "M_glob.dat");
+  io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
+  io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
+  io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
+  io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
 
-    io::loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
-    io::loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
-    io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
-    io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
-    io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
-    io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
+  io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
 
-    io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn, IAn_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn, SAn_ref));
 
-
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn,  IAn_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn,  SAn_ref));
-
-    EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
+  EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
 }
 
 TEST(AssembleTest, Test3D_DG_Global) {
@@ -203,8 +201,8 @@ TEST(AssembleTest, Test3D_DG_Global) {
       std::filesystem::path(__FILE__).parent_path();
   const std::string path = parent_path.string() + "/../../data/";
   std::cout << "path" << path << std::endl;
-  const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(
-      path + "mesh/mesh_tet_48.vtu");
+  const auto mesh =
+      geometry::mesh3d::readVTU<real_t, index_t>(path + "mesh/mesh_tet_48.vtu");
 
   const index_t order = 1;
 
@@ -251,9 +249,8 @@ TEST(AssembleTest, Test3D_DG_Global) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-
-la::SparseMatrix A(dof_handler), IA(dof_handler), SA(dof_handler),
-   IAn(dof_handler), SAn(dof_handler),Mprj(dof_handler);
+  la::SparseMatrix A(dof_handler), IA(dof_handler), SA(dof_handler),
+      IAn(dof_handler), SAn(dof_handler), Mprj(dof_handler);
 
   la::Vector rhs(dof_handler);
   const Eigen::Index ndof = fe_space.getBasis().size();
@@ -270,69 +267,66 @@ la::SparseMatrix A(dof_handler), IA(dof_handler), SA(dof_handler),
 
     IA.insertValues(int_smplx.getIntegral(&wf_IA).data(), ii, ii, ndof);
 
-    SA.insertValues(
-        int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    SA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
 
     rhs.insertValues(int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
-
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       // Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      IAn.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
-      SAn.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
+      IAn.insertValues(
+          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      SAn.insertValues(
+          int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
   }
 
   // Compress all matrices after assembly
-    A.compress();
-    rhs.compress();
-    Mprj.compress();
-    IA.compress();
-    SA.compress();
-    IAn.compress();
-    SAn.compress();
-    rhs.compress();
+  A.compress();
+  rhs.compress();
+  Mprj.compress();
+  IA.compress();
+  SA.compress();
+  IAn.compress();
+  SAn.compress();
+  rhs.compress();
 
+  la::SparseMatrix A_ref(dof_handler);
+  la::SparseMatrix M_ref(dof_handler);
+  la::SparseMatrix IA_ref(dof_handler);
+  la::SparseMatrix SA_ref(dof_handler);
+  la::SparseMatrix IAn_ref(dof_handler);
+  la::SparseMatrix SAn_ref(dof_handler);
 
+  la::Vector rhs_ref(dof_handler);
 
-    la::SparseMatrix A_ref(dof_handler);
-    la::SparseMatrix M_ref(dof_handler);
-    la::SparseMatrix IA_ref(dof_handler);
-    la::SparseMatrix SA_ref(dof_handler);
-    la::SparseMatrix IAn_ref(dof_handler);
-    la::SparseMatrix SAn_ref(dof_handler);
+  const std::string path_ref =
+      "/workspaces/vulpes/test/data/laplacian/matrices3d/";
 
-    la::Vector rhs_ref(dof_handler);
+  io::loadMatrixFromFile(A_ref, path_ref + "A_glob.dat");
+  io::loadMatrixFromFile(M_ref, path_ref + "M_glob.dat");
+  io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
+  io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
+  io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
+  io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
 
-    const std::string path_ref = "/workspaces/vulpes/test/data/laplacian/matrices3d/";
+  io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
 
-    io::loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
-    io::loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
-    io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
-    io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
-    io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
-    io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn, IAn_ref));
+  EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn, SAn_ref));
 
-    io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
-
-
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn,  IAn_ref));
-    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn,  SAn_ref));
-
-    EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
+  EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
 }
 
 }  // namespace vulpes
-
 
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
