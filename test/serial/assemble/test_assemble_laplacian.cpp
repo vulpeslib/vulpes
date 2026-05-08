@@ -170,8 +170,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
 
   la::Vector rhs_ref(dof_handler);
 
-  const std::string path_ref =
-      "/workspaces/vulpes/test/data/laplacian/matrices2d/";
+  const std::string path_ref = parent_path.string() +  "/../../data/laplacian/matrices2d/";
 
   io::loadMatrixFromFile(A_ref, path_ref + "A_glob.dat");
   io::loadMatrixFromFile(M_ref, path_ref + "M_glob.dat");
@@ -304,8 +303,7 @@ TEST(AssembleTest, Test3D_DG_Global) {
 
   la::Vector rhs_ref(dof_handler);
 
-  const std::string path_ref =
-      "/workspaces/vulpes/test/data/laplacian/matrices3d/";
+  const std::string path_ref = parent_path.string() + "/../../data/laplacian/matrices3d/";
 
   io::loadMatrixFromFile(A_ref, path_ref + "A_glob.dat");
   io::loadMatrixFromFile(M_ref, path_ref + "M_glob.dat");

@@ -1,4 +1,4 @@
-# Installation and compilation of Vulpes
+# Install & Build 
 
 * Install Docker Desktop [link](https://docs.docker.com/desktop/) and follow the instruction for your OS. To check that the installation is working try to run `sudo docker run hello-world`
 * Manage Docker as a non-root user [link](https://docs.docker.com/engine/install/linux-postinstall/)
