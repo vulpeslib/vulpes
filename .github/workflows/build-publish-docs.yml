@@ -7,7 +7,7 @@ on:
     paths:
       - 'doc/**'
       - '**.hpp'
-
+  workflow_dispatch:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
