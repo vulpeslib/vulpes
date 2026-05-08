@@ -47,135 +47,6 @@
 
 namespace vulpes {
 
-inline void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
-  Mat temp_mat;
-  PetscViewer viewer;
-
-  // 1. Usa il viewer binario (fondamentale per MatLoad)
-  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
-
-  // 2. Carica la matrice (MatLoad chiama internamente MatAssemblyBegin/End su temp_mat)
-  PetscCallAbortWorld(MatCreate(PETSC_COMM_WORLD, &temp_mat));
-  PetscCallAbortWorld(MatLoad(temp_mat, viewer));
-  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
-
-  // 3. Ottieni la matrice interna
-  Mat internal_mat = result.getPetscMatrix();
-
-  // 4. CORREZIONE: Assicurati che internal_mat sia assemblata prima di MatCopy
-  // Anche se è vuota o nuova, PETSc deve sapere che la fase di inserimento è chiusa
-  PetscCallAbortWorld(MatAssemblyBegin(internal_mat, MAT_FINAL_ASSEMBLY));
-  PetscCallAbortWorld(MatAssemblyEnd(internal_mat, MAT_FINAL_ASSEMBLY));
-
-  // 5. Copia i dati
-  // Se result e temp_mat hanno block size differenti, PETSc lo gestirà grazie a .info
-  PetscCallAbortWorld(MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
-
-  // 6. Pulizia
-  PetscCallAbortWorld(MatDestroy(&temp_mat));
-}
-
-inline void loadVectorFromFile(la::Vector& result, const std::string& filename) {
-  Vec temp_vec;
-  PetscViewer viewer;
-
-  // 1. Usa il viewer binario (fondamentale per VecLoad)
-  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
-
-  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su temp_vec)
-  PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &temp_vec));
-  PetscCallAbortWorld(VecLoad(temp_vec, viewer));
-  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
-
-  // 3. Ottieni il vettore interno
-  Vec internal_vec = result.getPetscVector();
-
-  // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
-  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è chiusa
-  PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
-  PetscCallAbortWorld(VecAssemblyEnd(internal_vec));
-
-  // 5. Copia i dati
-  PetscCallAbortWorld(VecCopy(temp_vec, internal_vec));
-
-  // 6. Pulizia
-  PetscCallAbortWorld(VecDestroy(&temp_vec));
-}
-
-
-
-// Helper function to compare two sparse matrices with tolerance
-inline bool compareSparseMatrices(
-    const la::SparseMatrix& mat1,
-    const la::SparseMatrix& mat2,
-    double tolerance = 1e-12) {
-  auto size1 = mat1.getSize();
-  auto size2 = mat2.getSize();
-  
-  if (size1[0] != size2[0] || size1[1] != size2[1]) {
-    std::cout << "Matrix sizes do not match: (" << size1[0] << "," << size1[1]
-              << ") vs (" << size2[0] << "," << size2[1] << ")" << std::endl;
-    return false;
-  }
-  
-  // Create difference matrix: diff = mat1 - mat2
-  Mat diff;
-  PetscCallAbortWorld(MatDuplicate(mat1.getPetscMatrix(), MAT_COPY_VALUES, &diff));
-  PetscCallAbortWorld(MatAXPY(diff, -1.0, mat2.getPetscMatrix(), DIFFERENT_NONZERO_PATTERN));
-  
-  // Compute norms for comparison
-  PetscReal norm_diff, norm_ref;
-  PetscCallAbortWorld(MatNorm(diff, NORM_FROBENIUS, &norm_diff));
-  PetscCallAbortWorld(MatNorm(mat2.getPetscMatrix(), NORM_FROBENIUS, &norm_ref));
-  
-  bool result = norm_diff < tolerance * (norm_ref + 1.0);
-  
-  if (!result) {
-    std::cout << "Matrix comparison failed: ||diff||=" << norm_diff
-              << ", ||ref||=" << norm_ref
-              << ", tolerance=" << tolerance << std::endl;
-  }
-  
-  PetscCallAbortWorld(MatDestroy(&diff));
-  return result;
-}
-
-// Compare vectors
-inline bool compareVectors(
-    const la::Vector& vec1,
-    const la::Vector& vec2,
-    double tolerance = 1e-12) {
-  auto size1 = vec1.getSize();
-  auto size2 = vec2.getSize();
-  
-  if (size1 != size2) {
-    std::cout << "Vector sizes do not match: " << size1 << " vs " << size2 << std::endl;
-    return false;
-  }
-  
-  // Create difference vector: diff = vec1 - vec2
-  Vec diff;
-  PetscCallAbortWorld(VecDuplicate(vec1.getPetscVector(), &diff));
-  PetscCallAbortWorld(VecCopy(vec1.getPetscVector(), diff));
-  PetscCallAbortWorld(VecAXPY(diff, -1.0, vec2.getPetscVector()));
-  
-  // Compute norms for comparison
-  PetscReal norm_diff, norm_ref;
-  PetscCallAbortWorld(VecNorm(diff, NORM_2, &norm_diff));
-  PetscCallAbortWorld(VecNorm(vec2.getPetscVector(), NORM_2, &norm_ref));
-  
-  bool result = norm_diff < tolerance * (norm_ref + 1.0);
-  
-  if (!result) {
-    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
-              << ", ||ref||=" << norm_ref
-              << ", tolerance=" << tolerance << std::endl;
-  }
-  
-  PetscCallAbortWorld(VecDestroy(&diff));
-  return result;
-}
-
 TEST(AssembleTest, Test2D_DG_Global) {
   using real_t = double;
   using index_t = int32_t;
@@ -303,24 +174,24 @@ TEST(AssembleTest, Test2D_DG_Global) {
 
     const std::string path_ref = "/workspaces/vulpes/test/data/laplacian/matrices2d/";
 
-    loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
-    loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
-    loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
-    loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
-    loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
-    loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
+    io::loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
+    io::loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
+    io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
+    io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
+    io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
+    io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
 
-    loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
+    io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
 
 
-    EXPECT_TRUE(compareSparseMatrices(A, A_ref));
-    EXPECT_TRUE(compareSparseMatrices(Mprj, M_ref));
-    EXPECT_TRUE(compareSparseMatrices(IA, IA_ref));
-    EXPECT_TRUE(compareSparseMatrices(SA, SA_ref));
-    EXPECT_TRUE(compareSparseMatrices(IAn,  IAn_ref));
-    EXPECT_TRUE(compareSparseMatrices(SAn,  SAn_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn,  IAn_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn,  SAn_ref));
 
-    EXPECT_TRUE(compareVectors(rhs, rhs_ref));
+    EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
 }
 
 TEST(AssembleTest, Test3D_DG_Global) {
@@ -440,24 +311,24 @@ la::SparseMatrix A(dof_handler), IA(dof_handler), SA(dof_handler),
 
     const std::string path_ref = "/workspaces/vulpes/test/data/laplacian/matrices3d/";
 
-    loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
-    loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
-    loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
-    loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
-    loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
-    loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
+    io::loadMatrixFromFile(A_ref,  path_ref + "A_glob.dat");
+    io::loadMatrixFromFile(M_ref,  path_ref + "M_glob.dat");
+    io::loadMatrixFromFile(IA_ref, path_ref + "IA_glob.dat");
+    io::loadMatrixFromFile(SA_ref, path_ref + "SA_glob.dat");
+    io::loadMatrixFromFile(IAn_ref, path_ref + "IAn_glob.dat");
+    io::loadMatrixFromFile(SAn_ref, path_ref + "SAn_glob.dat");
 
-    loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
+    io::loadVectorFromFile(rhs_ref, path_ref + "rhs_glob.dat");
 
 
-    EXPECT_TRUE(compareSparseMatrices(A, A_ref));
-    EXPECT_TRUE(compareSparseMatrices(Mprj, M_ref));
-    EXPECT_TRUE(compareSparseMatrices(IA, IA_ref));
-    EXPECT_TRUE(compareSparseMatrices(SA, SA_ref));
-    EXPECT_TRUE(compareSparseMatrices(IAn,  IAn_ref));
-    EXPECT_TRUE(compareSparseMatrices(SAn,  SAn_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(A, A_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(Mprj, M_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IA, IA_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SA, SA_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(IAn,  IAn_ref));
+    EXPECT_TRUE(la::SparseMatrix::compareSparseMatrices(SAn,  SAn_ref));
 
-    EXPECT_TRUE(compareVectors(rhs, rhs_ref));
+    EXPECT_TRUE(la::Vector::compareVectors(rhs, rhs_ref));
 }
 
 }  // namespace vulpes

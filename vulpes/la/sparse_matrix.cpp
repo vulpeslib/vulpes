@@ -384,6 +384,40 @@ void SparseMatrix::pinDof(PetscInt dof_idx, PetscScalar value) {
       MatZeroRowsColumns(m_petsc_matrix, 1, &dof_idx, value, nullptr, nullptr));
 }
 
+bool SparseMatrix::compareSparseMatrices(
+    const SparseMatrix& mat1, const SparseMatrix& mat2, double tolerance) {
+  auto size1 = mat1.getSize();
+  auto size2 = mat2.getSize();
+  
+  if (size1[0] != size2[0] || size1[1] != size2[1]) {
+    std::cout << "Matrix sizes do not match: (" << size1[0] << "," << size1[1]
+              << ") vs (" << size2[0] << "," << size2[1] << ")" << std::endl;
+    return false;
+  }
+  
+  // Create difference matrix: diff = mat1 - mat2
+  Mat diff;
+  PetscCallAbortWorld(MatDuplicate(mat1.getPetscMatrix(), MAT_COPY_VALUES, &diff));
+  PetscCallAbortWorld(MatAXPY(diff, -1.0, mat2.getPetscMatrix(), DIFFERENT_NONZERO_PATTERN));
+  
+  // Compute norms for comparison
+  PetscReal norm_diff, norm_ref;
+  PetscCallAbortWorld(MatNorm(diff, NORM_FROBENIUS, &norm_diff));
+  PetscCallAbortWorld(MatNorm(mat2.getPetscMatrix(), NORM_FROBENIUS, &norm_ref));
+  
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+  
+  if (!result) {
+    std::cout << "Matrix comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref
+              << ", tolerance=" << tolerance << std::endl;
+  }
+  
+  PetscCallAbortWorld(MatDestroy(&diff));
+  return result;
+}
+
+
 SparseMatrix::~SparseMatrix() {
   PetscCallAbortWorld(MatDestroy(&m_petsc_matrix));
 }

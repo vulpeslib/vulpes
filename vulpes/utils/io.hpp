@@ -31,8 +31,70 @@
 
 #include <Eigen/Dense>
 
+#include "vulpes/la/sparse_matrix.hpp"
+#include "vulpes/la/vector.hpp"
+
 namespace vulpes {
 namespace io {
+
+/// @brief Load a PETSc matrix from a binary file and copy it into a SparseMatrix
+/// @param result The SparseMatrix to load the data into
+/// @param filename The path to the binary file containing the matrix data
+
+void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
+  Mat temp_mat;
+  PetscViewer viewer;
+
+  // 1. Usa il viewer binario (fondamentale per MatLoad)
+  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
+
+  // 2. Carica la matrice (MatLoad chiama internamente MatAssemblyBegin/End su temp_mat)
+  PetscCallAbortWorld(MatCreate(PETSC_COMM_WORLD, &temp_mat));
+  PetscCallAbortWorld(MatLoad(temp_mat, viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+
+  // 3. Ottieni la matrice interna
+  Mat internal_mat = result.getPetscMatrix();
+
+  // 4. CORREZIONE: Assicurati che internal_mat sia assemblata prima di MatCopy
+  // Anche se è vuota o nuova, PETSc deve sapere che la fase di inserimento è chiusa
+  PetscCallAbortWorld(MatAssemblyBegin(internal_mat, MAT_FINAL_ASSEMBLY));
+  PetscCallAbortWorld(MatAssemblyEnd(internal_mat, MAT_FINAL_ASSEMBLY));
+
+  // 5. Copia i dati
+  // Se result e temp_mat hanno block size differenti, PETSc lo gestirà grazie a .info
+  PetscCallAbortWorld(MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
+
+  // 6. Pulizia
+  PetscCallAbortWorld(MatDestroy(&temp_mat));
+}
+
+inline void loadVectorFromFile(la::Vector& result, const std::string& filename) {
+  Vec temp_vec;
+  PetscViewer viewer;
+
+  // 1. Usa il viewer binario (fondamentale per VecLoad)
+  PetscCallAbortWorld(PetscViewerBinaryOpen(PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
+
+  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su temp_vec)
+  PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &temp_vec));
+  PetscCallAbortWorld(VecLoad(temp_vec, viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+
+  // 3. Ottieni il vettore interno
+  Vec internal_vec = result.getPetscVector();
+
+  // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
+  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è chiusa
+  PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
+  PetscCallAbortWorld(VecAssemblyEnd(internal_vec));
+
+  // 5. Copia i dati
+  PetscCallAbortWorld(VecCopy(temp_vec, internal_vec));
+
+  // 6. Pulizia
+  PetscCallAbortWorld(VecDestroy(&temp_vec));
+}
 
 /**
  * Reads a CSV file containing a dense matrix and returns an Eigen::MatrixXd.
@@ -95,6 +157,60 @@ Eigen::MatrixXd readCSVToEigenMatrix(
 
   return Eigen::Map<Eigen::Matrix<double, -1, -1, Eigen::RowMajor>>(
       data.data(), numRows, numCols);
+}
+
+/**
+ * Reads a CSV file containing a dense vector and returns an Eigen::VectorXd.
+ *
+ * @param filename Path to the CSV file to read
+ * @param delimiter Character that separates values in the CSV file (default is
+ * comma)
+ * @return Eigen::VectorXd containing the data from the CSV file
+ * @throws std::runtime_error if the file cannot be opened or contains invalid
+ * data
+ */
+inline Eigen::VectorXd readCSVToEigenVector(
+    const std::string& filename, char delimiter = ',') {
+  std::ifstream file(filename);
+  if (!file.is_open()) {
+    throw std::runtime_error("Could not open file: " + filename);
+  }
+
+  std::string line;
+  std::vector<double> data;
+  size_t numRows = 0;
+  while (std::getline(file, line)) {
+    std::stringstream ss(line);
+    std::string cell;
+    size_t colInCurrentRow = 0;
+
+    while (std::getline(ss, cell, delimiter)) {
+      // Trim whitespace
+      cell.erase(0, cell.find_first_not_of(" \t\r\n"));
+      cell.erase(cell.find_last_not_of(" \t\r\n") + 1);
+
+      // Convert to double and add to data
+      try {
+        data.push_back(std::stod(cell));
+      } catch (const std::exception& e) {
+        throw std::runtime_error(
+            "Failed to convert value to double at row " +
+            std::to_string(numRows + 1) + ", column " +
+            std::to_string(colInCurrentRow + 1) + ": " + cell);
+      }
+
+      colInCurrentRow++;
+    }
+    numRows++;
+  }
+
+  file.close();
+
+  if (data.empty()) {
+    throw std::runtime_error("Empty file: " + filename);
+  }
+
+  return Eigen::VectorXd::Map(data.data(), static_cast<Eigen::Index>(data.size()));
 }
 
 }  // namespace io

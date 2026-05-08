@@ -320,6 +320,17 @@ class SparseMatrix {
   /// @param value The diagonal value to set (default 1.0)
   void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
 
+  /// @brief Static function that compares two sparse matrices for equality 
+  /// within a given tolerance.
+  /// @param mat1 First matrix
+  /// @param mat2 Second matrix
+  /// @param tolerance Tolerance for comparison
+  /// @return True if matrices are equal within the given tolerance, false otherwise
+  static bool compareSparseMatrices(
+      const SparseMatrix& mat1,
+      const SparseMatrix& mat2,
+      double tolerance = 1e-12);
+
   ~SparseMatrix();
 
  protected:

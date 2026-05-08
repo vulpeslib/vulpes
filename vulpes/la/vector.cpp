@@ -287,5 +287,40 @@ double dot(const Vector& a, const Vector& b) {
   return result;
 }
 
+bool Vector::compareVectors(
+    const Vector& vec1,
+    const Vector& vec2,
+    double tolerance) {
+  auto size1 = vec1.getSize();
+  auto size2 = vec2.getSize();
+  
+  if (size1 != size2) {
+    std::cout << "Vector sizes do not match: " << size1 << " vs " << size2 << std::endl;
+    return false;
+  }
+  
+  // Create difference vector: diff = vec1 - vec2
+  Vec diff;
+  PetscCallAbortWorld(VecDuplicate(vec1.getPetscVector(), &diff));
+  PetscCallAbortWorld(VecCopy(vec1.getPetscVector(), diff));
+  PetscCallAbortWorld(VecAXPY(diff, -1.0, vec2.getPetscVector()));
+  
+  // Compute norms for comparison
+  PetscReal norm_diff, norm_ref;
+  PetscCallAbortWorld(VecNorm(diff, NORM_2, &norm_diff));
+  PetscCallAbortWorld(VecNorm(vec2.getPetscVector(), NORM_2, &norm_ref));
+  
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+  
+  if (!result) {
+    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref
+              << ", tolerance=" << tolerance << std::endl;
+  }
+  
+  PetscCallAbortWorld(VecDestroy(&diff));
+  return result;
+}
+
 }  // namespace la
 }  // namespace vulpes

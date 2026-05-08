@@ -214,6 +214,12 @@ class Vector {
   /// @brief Compute the sum of all elements in the vector
   PetscScalar sum() const;
 
+  /// @brief Static method to compare two vectors with tolerance
+  static bool compareVectors(
+      const Vector& vec1,
+      const Vector& vec2,
+      double tolerance = 1e-12);
+
   ~Vector();
 
  protected:
