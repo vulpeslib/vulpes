@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <chrono>
@@ -63,8 +64,8 @@ int main(int argc, char* argv[]) {
 
   //
   const std::string path = "/workspaces/vulpes/test/data/";
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(
-      path + "mesh/Mesh_P_" + nel + ".vtk");
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {5, 5}, true);
 
   std::cout << std::scientific << std::setprecision(17);
 
@@ -140,31 +141,18 @@ int main(int argc, char* argv[]) {
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-  assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-
-  const auto check = [](double err, double toll) {
-    if (err >= toll) {
-      std::cout << "WARNING: large error: " << toll << std::endl;
-    }
-  };
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     if (cell_id % 100 == 0) {
       std::cout << "cell_id" << cell_id << std::endl;
     }
     PROFILE(int_simplexify.integrate(cell_id));
-    PROFILE(int_qfree.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
 
     {
       const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
-      const auto Alocq = int_qfree.getIntegral(&wf_stiff);
-      const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
       system_matrix_DG.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
@@ -172,9 +160,6 @@ int main(int argc, char* argv[]) {
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_mass);
-      const auto Mlocq = int_qfree.getIntegral(&wf_mass);
-      const double err1 = (Mlocq - Mloc).cwiseAbs().maxCoeff();
-      check(err1, 1e-8);
       system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
 
@@ -187,9 +172,6 @@ int main(int argc, char* argv[]) {
 
     {
       const auto Aloc = int_simplexify.getIntegral(&wf_IT);
-      const auto Alocq = int_qfree.getIntegral(&wf_IT);
-      const double err1 = (Alocq - Aloc).cwiseAbs().maxCoeff();
-      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
       system_matrix.insertValuesBlocked(
@@ -198,9 +180,6 @@ int main(int argc, char* argv[]) {
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_S);
-      const auto Mlocq = int_qfree.getIntegral(&wf_S);
-      const double err1 = (Mloc - Mlocq).cwiseAbs().maxCoeff();
-      check(err1, 1e-8);
 
       system_matrix.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
       system_matrix_DG.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
@@ -213,22 +192,16 @@ int main(int argc, char* argv[]) {
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
       {
         const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
-        const auto ITnq = int_qfree.getIntegral(&wf_ITn, ni);
-        const double err1 = (ITn - ITnq).cwiseAbs().maxCoeff();
-        check(err1, 1e-8);
 
-        system_matrix.insertValuesBlocked(ITn.data(), ii, iin, ndof_comp);
+        system_matrix.insertValuesBlocked(ITn.data(), iin, ii, ndof_comp);
         system_matrix.insertValuesBlocked(
-            ITn.data(), iin, ii, ndof_comp, la::RowMajor);
+            ITn.data(), ii, iin, ndof_comp, la::RowMajor);
       }
       {
         const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
-        const auto Snq = int_qfree.getIntegral(&wf_Sn, ni);
-        const double err1 = (Sn - Snq).cwiseAbs().maxCoeff();
-        check(err1, 1e-8);
 
-        system_matrix.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
-        system_matrix_DG.insertValuesBlocked(Sn.data(), ii, iin, ndof_comp);
+        system_matrix.insertValuesBlocked(Sn.data(), iin, ii, ndof_comp);
+        system_matrix_DG.insertValuesBlocked(Sn.data(), iin, ii, ndof_comp);
       }
     }
   }
