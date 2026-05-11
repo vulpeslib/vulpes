@@ -274,7 +274,7 @@ Periodic polygonal meshes read from pre-saved Voronoi-style files.
 
 ---
 
-## 12. Accessing mesh info in code (cells, neighbors, vertices)
+# Accessing mesh info in code (cells, neighbors, vertices)
 
 In this Laplacian example, mesh access is done through two complementary
 objects:
@@ -449,3 +449,18 @@ In short: use closed topology for standard assembly workflows, and open
 topology when you need to inspect ghost vertices or periodic connectivity
 explicitly, or to export the mesh.
 
+<p align="center">
+  <img src="../../examples/mesh/periodic/periodic_mesh_closed.png" alt="closed mesh" width="400">
+</p>
+
+<p align="center">
+  Figure: Example of a CLOSED periodic mesh with indexes used by Vulpes. These are used inside Vulpes for weak form assembly and have a closed connectivity (no boundaries).
+</p>
+
+<p align="center">
+  <img src="../../examples/mesh/periodic/periodic_mesh_open.png" alt="open mesh" width="400">
+</p>
+
+<p align="center">
+  Figure: Example of an OPEN periodic mesh with ghost indexes used by Vulpes. These are used for visualization in Paraview and for read/write of VTK meshes.
+</p>
