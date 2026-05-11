@@ -7,6 +7,7 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Documentation:** Tutorial files for meshes, Laplacian and advection. (Pedro Peixoto 11/05/2026)
 - **Bug fix:** Switch between i and j in matrices assembly. (Nicola De March and Francesco Daniele 08/05/2026)
 - **Tests:** Changed of the test suite by adding analitycal expressions and by removing the dependency with lymph for the test procedure. (Pedro Peixoto, Nicola De March and Francesco Daniele 08/05/2026)
 - **Documentation:** Documentation for installing and compiling the library for cluster and MacOS (Nicola De March 08/05/2026)
