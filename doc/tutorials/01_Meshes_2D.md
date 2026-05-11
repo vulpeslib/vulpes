@@ -275,12 +275,12 @@ Periodic polygonal meshes read from pre-saved Voronoi-style files.
 ---
 # Visualization
 
-To visualize the meshes, open Paraview the mesh and select in visualization Properties a representation in "Wireframe" or "Surface with Edges".
+To visualize the meshes, open the mesh in Paraview and select in visualization Properties a representation in "Wireframe" or "Surface with Edges".
 
-To label the mesh with cell or vertex indices, select the "Find Data" (shortcut 'v') and use the options to filter the cell/vertex indexes to be show.
+To label the mesh with cell or vertex indices, select the "Find Data" (shortcut 'v') and use the options to filter the cell/vertex indexes to be shown.
 
 <p align="center">
-  <img src="figs/paraview-index.png" alt="Paraview data selectin" width="500">
+  <img src="figs/paraview-index.png" alt="Paraview data selection" width="500">
 </p>
 
 <p align="center">
