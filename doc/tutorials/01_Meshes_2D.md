@@ -273,7 +273,21 @@ Periodic polygonal meshes read from pre-saved Voronoi-style files.
 </p>
 
 ---
+# Visualization
 
+To visualize the meshes, open Paraview the mesh and select in visualization Properties a representation in "Wireframe" or "Surface with Edges".
+
+To label the mesh with cell or vertex indices, select the "Find Data" (shortcut 'v') and use the options to filter the cell/vertex indexes to be show.
+
+<p align="center">
+  <img src="figs/paraview-index.png" alt="Paraview data selectin" width="500">
+</p>
+
+<p align="center">
+  Figure: Paraview visualization with data find tool.
+</p>
+
+---
 # Accessing mesh info in code (cells, neighbors, vertices)
 
 In this Laplacian example, mesh access is done through two complementary
