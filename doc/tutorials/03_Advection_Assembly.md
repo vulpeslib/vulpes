@@ -113,17 +113,46 @@ $$
 
 where we explicitly highlight that there will be contributions of different neighbour edges.
 
-Here, we are using the neighbour value of the trial function, which is not usually good for finite element problems (why?). To avoid that, we can use an alternative formulation.
+The previous expression uses the neighbour trial value $u^{K'}$. For cell-by-cell assembly, it is useful to rewrite the same edge coupling as a contribution to the neighbour test function $v^{K'}$ while keeping the trial value as $u^K$.
 
-The cell-wise upwind form can also be written as (prove?)
+Starting from the cell weak form with upwind flux,
+
+$$
+\int_K u_t v\,dx
+= \int_K u\, c\cdot\nabla v\,dx
+- \int_{\partial K} \widehat f(u^K,u^{K'};n_K)\,v^K\,ds,
+$$
+
+and using
+
+$$
+\widehat f(u^K,u^{K'};n_K)=w_K u^K + w_{K'}u^{K'},
+$$
+
+we get
+
+$$
+\int_K u_t v\,dx
+= \int_K u\, c\cdot\nabla v\,dx
+- \int_{\partial K} w_K u^K v^K\,ds
+- \sum_{e\subset\partial K}\int_e w_{K'} u^{K'} v^K\,ds.
+$$
+
+Now sum over all cells and relabel the dummy pair $(K,K')\leftrightarrow(K',K)$ in the last double sum. Since each interior face appears once from each side, this gives the equivalent identity
+
+$$
+\sum_K\sum_{e\subset\partial K}\int_e w_{K'} u^{K'} v^K\,ds
+=
+\sum_K\sum_{e\subset\partial K}\int_e w_K u^K v^{K'}\,ds.
+$$
+
+Substituting back, we obtain the equivalent cell-wise form used in Vulpes:
 
 $$
 \int_K u_t v\,dx = \int_K u\, c\cdot\nabla v\,dx - \int_{\partial K} w_K u^K v^K\,ds + \sum_{e\subset \partial K} \int_e w_K u^K v^{K'}\,ds,
 $$
 
-where $K'$ is the neighbor across face $e$.
-
-This is the form most closely matching the Vulpes implementation.
+where $K'$ is the neighbor across face $e$. A key difference here is that we only use $w_K$, not $w_{K'}$ anymore, which facilitates the expression handling that we will see later. This is the form most closely matching the Vulpes implementation.
 
 ## 2) Cellwise Derivation Matching the Vulpes Assembly
 
@@ -169,35 +198,31 @@ neighbor under the periodic connectivity.
 From [examples/assembly/advection/advection_dg_assembly.hpp](examples/assembly/advection/advection_dg_assembly.hpp),
 the current code defines:
 
-- Mass term:
+- Mass term (`wf_mass`):
 $$
-\int_K u v\,dx
-$$
-named in code as `wf_mass`.
-
-- Volume advection term:
-
-$$
-\int_K u\, c\cdot\nabla v\,dx
+\int_K u v\,dx.
 $$
 
-named `wf_advec_cell`.
 
-- Same-cell face upwind term:
-
-$$
--\int_{\partial K} \beta_K^+ u v\,ds
-$$
-
-named `wf_advec_face_diag`.
-
-- Neighbor coupling upwind term:
+- Volume advection term (`wf_advec_cell`):
 
 $$
-\int_e \beta_K^+ u v_{\mathrm{neigh}}\,ds
+\int_K u\, c\cdot\nabla v\,dx.
 $$
 
-named `wf_advec_face_neigh`.
+
+- Same-cell face upwind term (`wf_advec_face_diag`):
+
+$$
+-\int_{\partial K} \beta_K^+ u v\,ds.
+$$
+
+
+- Neighbor coupling upwind term (`wf_advec_face_neigh`):
+
+$$
+\int_e \beta_K^+ u v_{\mathrm{neigh}}\,ds.
+$$
 
 The assembled semidiscrete system is therefore
 

@@ -329,7 +329,7 @@ solution visualization.
 
 ## 5) Post-processing visualization in Paraview
 
-You can view either just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
+You can view just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
 
 <p align="center">
   <img src="figs/Paraview_periodic_voronoi_mesh.png" alt="mesh plot" width="600">
