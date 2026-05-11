@@ -166,18 +166,17 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
+      // Assemble neighbor coupling blocks across each face.
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      // Add transpose
       A.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof,
+          int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof,
           la::RowMajor);
-      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
-          int_smplx.getIntegral(&wf_SAn, ni).data(), ii, iin, ndof);
-
-      check(&wf_IAn, ni);
-      check(&wf_SAn, ni);
+          int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
   }
   std::cout << "Finish assembly" << std::endl;

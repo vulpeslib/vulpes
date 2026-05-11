@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,10 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/la/vector.hpp"
 
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -75,6 +77,29 @@ void Vector::save(
 
   // Clean up
   PetscCallAbortWorld(PetscViewerPopFormat(viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+}
+
+// Save to binary file
+void Vector::saveBinary(
+    const std::string& filename, const std::string& vecname) const {
+  PetscViewer viewer;
+
+  // Create a PETSc viewer for the specified file
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERBINARY));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  if (!vecname.empty()) {
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_vector, vecname.c_str()));
+  }
+
+  // Write the vector to the file in binary format
+  PetscCallAbortWorld(VecView(m_petsc_vector, viewer));
+
+  // Clean up
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
@@ -260,6 +285,40 @@ void Vector::copy(const Vector& other) {
 double dot(const Vector& a, const Vector& b) {
   double result;
   PetscCallAbortWorld(VecDot(a.getPetscVector(), b.getPetscVector(), &result));
+  return result;
+}
+
+bool Vector::compareVectors(
+    const Vector& vec1, const Vector& vec2, double tolerance) {
+  auto size1 = vec1.getSize();
+  auto size2 = vec2.getSize();
+
+  if (size1 != size2) {
+    std::cout << "Vector sizes do not match: " << size1 << " vs " << size2
+              << std::endl;
+    return false;
+  }
+
+  // Create difference vector: diff = vec1 - vec2
+  Vec diff;
+  PetscCallAbortWorld(VecDuplicate(vec1.getPetscVector(), &diff));
+  PetscCallAbortWorld(VecCopy(vec1.getPetscVector(), diff));
+  PetscCallAbortWorld(VecAXPY(diff, -1.0, vec2.getPetscVector()));
+
+  // Compute norms for comparison
+  PetscReal norm_diff, norm_ref;
+  PetscCallAbortWorld(VecNorm(diff, NORM_2, &norm_diff));
+  PetscCallAbortWorld(VecNorm(vec2.getPetscVector(), NORM_2, &norm_ref));
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Vector comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref << ", tolerance=" << tolerance
+              << std::endl;
+  }
+
+  PetscCallAbortWorld(VecDestroy(&diff));
   return result;
 }
 

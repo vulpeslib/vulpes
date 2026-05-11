@@ -1,0 +1,24 @@
+{ 
+  "Mesh information":
+  {
+    "meshfromfile": false,
+    "type": "tet",
+    "N_elements": 5,
+    "mesh_path": "/u/demarch/vulpes/build/",
+    "output_path": "/u/demarch/vulpes/build/output_vtk",
+    "convergence_levels": 5
+  },
+  "Space-time discretization":
+  {
+    "order": 3,
+    "Simulation time": 0.01,
+    "Dt": 0.001,
+    "Initial time": 0.0,
+    "theta": 0.5
+  },
+  "Problem parameters":
+  {
+    "alpha": 0.1,
+    "d_ext": 1.0
+  }
+}

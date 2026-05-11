@@ -18,11 +18,13 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/sparse_matrix.hpp"
 
+#include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,6 +151,32 @@ void SparseMatrix::save(
 
   // Clean up
   PetscCallAbortWorld(PetscViewerPopFormat(viewer));
+  PetscCallAbortWorld(PetscViewerDestroy(&viewer));
+}
+
+void SparseMatrix::saveBinary(
+    const std::string& filename, const std::string& matname) const {
+  PetscViewer viewer;
+
+  // Crea un viewer binario invece di quello ASCII
+  PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
+  PetscCallAbortWorld(PetscViewerSetType(viewer, PETSCVIEWERBINARY));
+  PetscCallAbortWorld(PetscViewerFileSetMode(viewer, FILE_MODE_WRITE));
+  PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
+
+  // Nota: Il PushFormat solitamente non serve per il binario standard,
+  // ma è utile se devi specificare formati particolari come PETSC_VIEWER_NATIVE
+  // PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_DEFAULT));
+
+  if (!matname.empty()) {
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_petsc_matrix, matname.c_str()));
+  }
+
+  // Scrive la matrice in formato binario (molto più veloce e preciso)
+  PetscCallAbortWorld(MatView(m_petsc_matrix, viewer));
+
+  // Clean up
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 }
 
@@ -354,6 +382,42 @@ void SparseMatrix::pinDof(PetscInt dof_idx, PetscScalar value) {
   // zeros all off-diagonal entries in the row and column.
   PetscCallAbortWorld(
       MatZeroRowsColumns(m_petsc_matrix, 1, &dof_idx, value, nullptr, nullptr));
+}
+
+bool SparseMatrix::compareSparseMatrices(
+    const SparseMatrix& mat1, const SparseMatrix& mat2, double tolerance) {
+  auto size1 = mat1.getSize();
+  auto size2 = mat2.getSize();
+
+  if (size1[0] != size2[0] || size1[1] != size2[1]) {
+    std::cout << "Matrix sizes do not match: (" << size1[0] << "," << size1[1]
+              << ") vs (" << size2[0] << "," << size2[1] << ")" << std::endl;
+    return false;
+  }
+
+  // Create difference matrix: diff = mat1 - mat2
+  Mat diff;
+  PetscCallAbortWorld(
+      MatDuplicate(mat1.getPetscMatrix(), MAT_COPY_VALUES, &diff));
+  PetscCallAbortWorld(
+      MatAXPY(diff, -1.0, mat2.getPetscMatrix(), DIFFERENT_NONZERO_PATTERN));
+
+  // Compute norms for comparison
+  PetscReal norm_diff, norm_ref;
+  PetscCallAbortWorld(MatNorm(diff, NORM_FROBENIUS, &norm_diff));
+  PetscCallAbortWorld(
+      MatNorm(mat2.getPetscMatrix(), NORM_FROBENIUS, &norm_ref));
+
+  bool result = norm_diff < tolerance * (norm_ref + 1.0);
+
+  if (!result) {
+    std::cout << "Matrix comparison failed: ||diff||=" << norm_diff
+              << ", ||ref||=" << norm_ref << ", tolerance=" << tolerance
+              << std::endl;
+  }
+
+  PetscCallAbortWorld(MatDestroy(&diff));
+  return result;
 }
 
 SparseMatrix::~SparseMatrix() {

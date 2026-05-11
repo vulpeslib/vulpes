@@ -6,7 +6,7 @@ on:
       - main
     paths:
       - '.devcontainer/Dockerfile'
-
+    workflow_dispatch:
 permissions: write-all
 
 jobs:
