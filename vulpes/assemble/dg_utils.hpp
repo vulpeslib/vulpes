@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -45,6 +46,17 @@
 namespace vulpes {
 namespace assemble {
 namespace dg {
+
+/**
+ * @brief compute the total DG error by combining the H1 semi-norm error and the
+ * jump error.
+ * @param errH1int the H1 semi-norm error
+ * @param errJump
+ * @return
+ */
+inline double computeDGError(double errH1int, double errJump) {
+  return std::sqrt(errH1int * errH1int + errJump * errJump);
+}
 
 /**
  * @brief Integrate a scalar finite element expression over the entire domain
@@ -117,6 +129,66 @@ double computeL2Error(
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));
+}
+
+/**
+ * @brief Compute the H1 semi-norm error integral between a numerical solution
+ * and an exact gradient
+ * @tparam MeshType Type of the mesh
+ * @tparam FeSpaceType Type of the finite element space
+ * @tparam DofHandlerType Type of the DOF handler
+ * @tparam ExprType Type of the FE expression (exact gradient solution)
+ * @param mesh The computational mesh
+ * @param cell_manager The cell manager
+ * @param dof_handler The DOF handler for the numerical solution
+ * @param u_h The numerical solution vector (DOF coefficients)
+ * @param grad_u_exact_expr The exact solution gradient as an FE expression
+ * @return The H1 semi-norm error: sqrt(integral_Omega |grad(u_h) -
+ * grad(u_exact)|^2 dx)
+ */
+template <
+    typename MeshType,
+    typename FeSpaceType,
+    typename DofHandlerType,
+    typename ExprType>
+double computeH1SemiError(
+    const MeshType& mesh,
+    assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
+    const DofHandlerType& dof_handler,
+    const la::Vector& u_h,
+    const ExprType& grad_u_exact_expr) {
+  constexpr std::size_t Dim = MeshType::self_dim;
+
+  fe::FeGradProjectionExpr<Dim, FeSpaceType, DofHandlerType> grad_uh_expr(
+      u_h, cell_manager.getFeSpace(), dof_handler);
+
+  auto diff_expr = grad_uh_expr - grad_u_exact_expr;
+  auto diff_squared = fe::inner(diff_expr, diff_expr);
+
+  double h1_semi_error_squared =
+      integrateFeExpression(mesh, cell_manager, diff_squared);
+
+  return std::sqrt(std::max(0.0, h1_semi_error_squared));
+}
+
+/**
+ * @brief Compute the total Jump error that is: sqrt(u_h^T matrix u_h).
+          This is used only when the provided problem has homogeneous
+          Dirichlet boundary conditions.
+ * @tparam MeshType Type of the mesh
+ * @param dof_handler The dof handler associated to the discrete solution
+ * @param u_h The discrete solution vector
+ * @param matrix The matrix used to compute the error norm
+ * @return The jump error
+ */
+template <typename MeshType>
+double computeJumpError(
+    const dofs::DofHandler<MeshType>& dof_handler,
+    const la::Vector& u_h,
+    const la::SparseMatrix& matrix) {
+  la::Vector temp(dof_handler, u_h.getBlockSize());
+  matrix.vmult(u_h, temp);  // temp = matrix * u_h
+  return std::sqrt(la::dot(u_h, temp));
 }
 
 /**
