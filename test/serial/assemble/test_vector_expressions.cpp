@@ -58,7 +58,8 @@ namespace {
 ///   - PassApprox: Computed matches expected (looser tolerance)
 ///   - FailTransposed: Block structure appears transposed
 ///   - FailSignFlip: All entries have opposite sign
-///   - FailMismatch: General mismatch (wrong derivatives, wrong integration, etc.)
+///   - FailMismatch: General mismatch (wrong derivatives, wrong integration,
+///   etc.)
 enum class CheckOutcome {
   Pass,
   PassApprox,
@@ -76,7 +77,8 @@ CheckOutcome diagnoseMatrixMismatch(
     const Eigen::MatrixXd& computed,
     const Eigen::MatrixXd& expected,
     real_t tolerance) {
-  if (computed.rows() != expected.rows() || computed.cols() != expected.cols()) {
+  if (computed.rows() != expected.rows() ||
+      computed.cols() != expected.cols()) {
     return CheckOutcome::FailMismatch;
   }
 
@@ -92,7 +94,8 @@ CheckOutcome diagnoseMatrixMismatch(
   }
 
   // Check if transposed
-  const real_t transposed_error = (computed - expected.transpose()).cwiseAbs().maxCoeff();
+  const real_t transposed_error =
+      (computed - expected.transpose()).cwiseAbs().maxCoeff();
   if (transposed_error <= tolerance) {
     return CheckOutcome::FailTransposed;
   }
@@ -282,7 +285,8 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
   //   symgrad(phi_i*e_a) : symgrad(phi_j*e_b) = (d/dx_a phi_i) * (d/dx_b phi_j)
   //   (for diagonal positions) or cross-terms for off-diagonal components
   //
-  // Cell 0 in 2x2 mesh: reference [-1,1]^2 -> physical [0,0.5]x[0,0.5], |K|=0.25
+  // Cell 0 in 2x2 mesh: reference [-1,1]^2 -> physical [0,0.5]x[0,0.5],
+  // |K|=0.25
   //
   // Key integrals (using orthogonality and normalization):
   //   int_K (d/dx phi1)^2 dK = (2*sqrt(3))^2 * 0.25 = 12 * 0.25 = 3.0     -> a
@@ -323,7 +327,6 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
 
   return expected;
 }
-
 
 Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
@@ -425,19 +428,18 @@ void checkCell0AgainstAnalytical(
   printDenseLocalBlock(label + " computed", computed_block);
   printDenseLocalBlock(label + " expected", expected_block);
 
-    const CheckOutcome outcome =
+  const CheckOutcome outcome =
       diagnoseMatrixMismatch(computed_block, expected_block, tolerance);
   const real_t max_abs_error =
       (computed_block - expected_block).cwiseAbs().maxCoeff();
-    const bool pass =
+  const bool pass =
       (outcome == CheckOutcome::Pass || outcome == CheckOutcome::PassApprox);
 
   recordCheckResult(test_id, label, pass, max_abs_error);
   std::cout << "CHECK " << label
             << " | cell 0 analytical | max|computed - expected| = "
             << std::scientific << std::setprecision(4) << max_abs_error
-        << " (tol = " << tolerance << ") -> "
-        << outcomeToString(outcome)
+            << " (tol = " << tolerance << ") -> " << outcomeToString(outcome)
             << "\n\n";
 }
 }  // namespace
@@ -466,15 +468,15 @@ void runVectorExpressionProbe(
   // tr(symgrad(u)) = div(u).
   auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
 
-    // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
-    fe::FeExpressionFunctionWrapper<dim, dim> force_const(
-        [](const auto&) {
-          Eigen::Vector<double, dim> f;
-          f << 2.0, 3.0;
-          return f;
-        },
-        0);
-    auto wf_vector_force_rhs = fe::inner(force_const, v);
+  // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
+  fe::FeExpressionFunctionWrapper<dim, dim> force_const(
+      [](const auto&) {
+        Eigen::Vector<double, dim> f;
+        f << 2.0, 3.0;
+        return f;
+      },
+      0);
+  auto wf_vector_force_rhs = fe::inner(force_const, v);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
@@ -496,9 +498,12 @@ void runVectorExpressionProbe(
             << ", Total scalar DOFs: " << dof_handler.ndofs()
             << ", Components: " << dim << "\n";
   std::cout << "\nFE Block Ordering Convention (2-component vector, dim=2):\n";
-  std::cout << "  [u_1(phi_0), u_2(phi_0), u_1(phi_1), u_2(phi_1), u_1(phi_2), u_2(phi_2)]\n";
-  std::cout << "   Index 0     Index 1     Index 2     Index 3     Index 4     Index 5\n";
-  std::cout << "\nThis is interleaved component ordering: within each basis function phi_i,\n";
+  std::cout << "  [u_1(phi_0), u_2(phi_0), u_1(phi_1), u_2(phi_1), u_1(phi_2), "
+               "u_2(phi_2)]\n";
+  std::cout << "   Index 0     Index 1     Index 2     Index 3     Index 4     "
+               "Index 5\n";
+  std::cout << "\nThis is interleaved component ordering: within each basis "
+               "function phi_i,\n";
   std::cout << "the components (u_1, u_2) are stored consecutively.\n";
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -510,22 +515,23 @@ void runVectorExpressionProbe(
 
     const auto mass_simplex = int_simplexify.getIntegral(&wf_vector_mass);
     checkCell0AgainstAnalytical(
-      1, "1) vector mass: inner(u, v)", mass_simplex, expected_mass_cell0,
-      mass_tol);
+        1, "1) vector mass: inner(u, v)", mass_simplex, expected_mass_cell0,
+        mass_tol);
 
     const auto symgrad_simplex = int_simplexify.getIntegral(&wf_vector_symgrad);
     checkCell0AgainstAnalytical(
-      2, "2) symgrad(u):symgrad(v)", symgrad_simplex, expected_symgrad_cell0,
-      symgrad_tol);
+        2, "2) symgrad(u):symgrad(v)", symgrad_simplex, expected_symgrad_cell0,
+        symgrad_tol);
 
     const auto trace_simplex = int_simplexify.getIntegral(&wf_vector_trace);
     checkCell0AgainstAnalytical(
-      3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
-      expected_trace_cell0, trace_tol);
+        3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
+        expected_trace_cell0, trace_tol);
 
-    const auto force_rhs_simplex = int_simplexify.getIntegral(&wf_vector_force_rhs);
+    const auto force_rhs_simplex =
+        int_simplexify.getIntegral(&wf_vector_force_rhs);
     checkCell0AgainstAnalytical(
-      4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
+        4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
         expected_force_rhs_cell0, force_rhs_tol);
   }
 
