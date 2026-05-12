@@ -512,7 +512,7 @@ ProbInfo solveAndComputeError(
   // include boundary contributions
   const auto errJump = assemble::dg::computeJumpError(dof_handler, x, S);
   const auto errDG = assemble::dg::computeDGError(errH1int, errJump);
- 
+
   std::cout << "\nL2 Error (matrix-based): " << errL2 << "\n";
   std::cout << "L2 Error (integration-based): " << errL2int << "\n\n";
   std::cout << "H1 Semi-error (integration-based): " << errH1int << "\n";
