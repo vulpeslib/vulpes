@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
@@ -666,6 +667,102 @@ class FeExactExpressionFeProjection
   const la::Vector& m_projection;
   const FeSpace& m_fe_space;
   const DofHandler& m_dof_handler;
+  mutable std::vector<OutputType> m_evals;
+};
+
+//////////////////////////////////////////////////////////////////////////////
+/**
+ * @class FeGradProjectionExpr
+ * @brief Class that wraps the projected of a given vector of coefficients on
+ * the FE space using the gradient of the basis functions.
+ * @note This is used only for computing the projection for the gradient of the
+ * exact solution when the H1 semi-norm error is computed.
+ */
+
+template <std::size_t Dim, typename FeSpaceType, typename DofHandlerType>
+class FeGradProjectionExpr
+    : public fe::FeExpressionBase<
+          Dim,
+          FeGradProjectionExpr<Dim, FeSpaceType, DofHandlerType>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = fe::IsNothing;
+
+  using OutputType = Eigen::Vector<double, Dim>;
+
+  FeGradProjectionExpr(
+      const la::Vector& uh,
+      const FeSpaceType& fe_space,
+      const DofHandlerType& dof_handler)
+      : m_uh(uh), m_fe_space(fe_space), m_dof_handler(dof_handler) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const fe::FeValues<Dim>&,
+      std::size_t /*i*/,
+      std::size_t /*j*/,
+      std::size_t q) const {
+    return m_evals[q];
+  }
+
+  constexpr fe::UpdateFlagsType computeUpdateFlags() const {
+    return fe::UpdateGradients;
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_fe_space.order() > 0 ? m_fe_space.order() - 1 : 0;
+  }
+
+  constexpr bool precompute(
+      const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>&) const {
+    const Eigen::Index nqpts = fe_values.weights().size();
+    m_evals.resize(nqpts);
+    for (Eigen::Index q = 0; q < nqpts; ++q) {
+      m_evals[q] = OutputType::Zero();
+    }
+
+    const auto cell_id = fe_values.getCellId();
+    const auto& cell_dofs = m_dof_handler.getCellToDof()[cell_id];
+    const auto range = m_uh.getOwnershipRange();
+    const auto data = m_uh.toEigenMap();
+
+    for (std::size_t k = 0; k < static_cast<std::size_t>(cell_dofs.size());
+         ++k) {
+      const auto local_id = cell_dofs[k] - range[0];
+      const double coef = data[local_id];
+      for (Eigen::Index q = 0; q < nqpts; ++q) {
+        m_evals[q] += coef * fe_values.getGradEval()(k, q);
+      }
+    }
+
+    if (m_fe_space.needBasisScaling()) {
+      for (Eigen::Index q = 0; q < nqpts; ++q) {
+        const double weight_ref = fe_values.weightsRef()[q];
+        const double weight_phys = fe_values.weights()[q];
+        m_evals[q] /= std::sqrt(weight_phys / weight_ref);
+      }
+    }
+    return true;
+  }
+
+  decltype(auto) evaluatePoly(
+      const fe::FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return void();
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
+    return Eigen::Vector<double, Dim>{Eigen::Vector<double, Dim>::Zero()};
+  }
+
+ private:
+  const la::Vector& m_uh;
+  const FeSpaceType& m_fe_space;
+  const DofHandlerType& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
 };
 
