@@ -18,7 +18,7 @@ To get started, see the documentation [site](https://vulpeslib.github.io/).
 
 ## Contribute
 
-The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2index.html)
+The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/)
 
 ## The research group
 
@@ -30,6 +30,9 @@ VULPES principal developers are:
 
 - Matteo Caldana <matteo.caldana@polimi.it>
 - Nicola De March <nicola.demarch@polimi.it>
+- Francesco Daniele <francesco.daniele@polimi.it>
+- Pedro Peixoto <ppeixoto@usp.br>
+- Ivan Fumagalli <ivan.fumagalli@polimi.it>
 - Ilario Mazzieri <ilario.mazzieri@polimi.it>
   
 
