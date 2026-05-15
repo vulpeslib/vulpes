@@ -40,8 +40,7 @@
 //
 // where:
 //   - Omega in R^2 is the computational domain (unit square with periodic wrap)
-//   - c = (c_x, c_y) in R^2 is a constant velocity field (TODO: make this a
-//   variable function)
+//   - c = (c_x, c_y) in R^2 is a velocity field 
 //   - T > 0 is the final time
 //
 // +---------------------------------------------------------------------------+

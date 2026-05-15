@@ -46,14 +46,9 @@ namespace fe {
  * are nonzero. Off-diagonal blocks return void and are skipped by the
  * integrator, producing a block-diagonal structure in the local matrix.
  *
- * This expression is general-purpose: it is not limited to advection.
- * Any weak form with a "flux-dot-gradient * trial" structure per component
- * maps directly to grad_contr.
- *
  * Typical use (advection volume term, adjoint form, gradient on test):
- *   auto wf = -fe::grad_contr(c_expr, fe::grad(v), u);
+ *   auto wf = fe::grad_contr(c_expr, fe::grad(v), u);
  *
- * The unary minus applied outside is standard; no sign is baked in here.
  *
  * Note: evaluatePoly / evaluatePolyCoef are not implemented. This
  * expression supports the simplexify (quadrature-based) integrator only,
@@ -208,7 +203,7 @@ class FeExpressionGradContr
  * range and FE space.
  *
  * Typical use:
- *   auto wf = -fe::grad_contr(c_expr, fe::grad(v), u);
+ *   auto wf = fe::grad_contr(c_expr, fe::grad(v), u);
  *
  * @param func    Dim-vector expression for F(x).
  * @param grad_v  Gradient of the vector test function. Provides type info.
@@ -228,6 +223,202 @@ auto grad_contr(
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u) {
   return FeExpressionGradContr<IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr>(
       *static_cast<const FuncExpr*>(&func), grad_v, u);
+}
+
+// ============================================================================
+// FeExpressionGradContrBlock: single (test component k, trial component l)
+// ============================================================================
+
+/**
+ * @class FeExpressionGradContrBlock
+ * @brief Bilinear expression for a single (test, trial) component block:
+ *   int_K F(x) . grad(v_k) * u_l dK
+ *
+ * Activates exactly one block of the local matrix identified by
+ * (TestComp, TrialComp). All other (J, I) pairs return void and are skipped
+ * by the integrator.
+ *
+ * When TestComp == TrialComp this is a diagonal block (same as one component
+ * of FeExpressionGradContr). When TestComp != TrialComp this is an
+ * off-diagonal block, expressing coupling between two distinct components.
+ *
+ * A common use case is a linearized hyperbolic system where the flux Jacobian
+ * has off-diagonal entries A_{kl}(x) coupling test component k with trial
+ * component l:
+ *   wf_kl = fe::grad_contr_block<k, l>(A_kl_expr, fe::grad(v), u);
+ *
+ * Note: evaluatePoly / evaluatePolyCoef are not implemented. This expression
+ * supports the simplexify (quadrature-based) integrator only.
+ *
+ * @tparam TestComp   Test  component index k (absolute, within [IndexBegin,
+ *                    IndexEnd)).
+ * @tparam TrialComp  Trial component index l (absolute, within [IndexBegin,
+ *                    IndexEnd)).
+ * @tparam IndexBegin First component index of the function space range.
+ * @tparam IndexEnd   One past the last component index.
+ * @tparam Dim        Spatial dimension.
+ * @tparam FeSpace    FE space type.
+ * @tparam FuncExpr   Expression type for F; must return an
+ *                    Eigen::Vector<double, Dim> from evaluate().
+ */
+template <
+    std::size_t TestComp,
+    std::size_t TrialComp,
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    typename FuncExpr>
+class FeExpressionGradContrBlock
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionGradContrBlock<
+              TestComp,
+              TrialComp,
+              IndexBegin,
+              IndexEnd,
+              Dim,
+              FeSpace,
+              FuncExpr>> {
+  static_assert(
+      IndexBegin <= TestComp && TestComp < IndexEnd,
+      "TestComp must be within [IndexBegin, IndexEnd)");
+  static_assert(
+      IndexBegin <= TrialComp && TrialComp < IndexEnd,
+      "TrialComp must be within [IndexBegin, IndexEnd)");
+
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsBilinear;
+  using FeSpaceType = FeSpace;
+  using PolynomialType = std::decay_t<decltype(FeSpace{0}.getBasis()[0])>;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  /**
+   * @brief Construct from a Dim-vector flux expression, test gradient, and
+   * trial function.
+   *
+   * The grad_v argument is accepted only for template parameter deduction and
+   * is not stored. Gradient values are read directly from fe_values at
+   * integration time.
+   *
+   * @param func   Dim-vector expression F(x).
+   * @param grad_v Gradient of the vector test function (provides type info).
+   * @param u      Vector trial function.
+   */
+  FeExpressionGradContrBlock(
+      const FuncExpr& func,
+      const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>&,
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u)
+      : m_func(func), m_u(u) {}
+
+  constexpr const auto& feSpace() const { return m_u.feSpace(); }
+
+  /**
+   * @brief Evaluate the (J, I) block contribution at quadrature point q.
+   *
+   * J (first template param, D%nblocks) indexes the ROW = test component.
+   * I (second template param, D/nblocks) indexes the COL = trial component.
+   * Returns F(x_q) . grad(phi_i) * phi_j when J == TestComp and
+   * I == TrialComp; returns void for all other (J, I) pairs.
+   *
+   * @tparam J  Row (test)  component index (compile-time constant).
+   * @tparam I  Col (trial) component index (compile-time constant).
+   */
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    if constexpr (J == TestComp && I == TrialComp) {
+      using TypeEvalFunc =
+          decltype(m_func.template evaluate<J, I>(fe_values, j, i, q));
+      if constexpr (std::is_same_v<TypeEvalFunc, void>) {
+        return void();
+      } else {
+        return m_func.template evaluate<J, I>(fe_values, j, i, q).dot(
+                   fe_values.getGradEval()(i, q)) *
+               fe_values.getShapeEval()(j, q);
+      }
+    } else {
+      return void();
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateGradients | UpdateValues | m_func.computeUpdateFlags();
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_func.computeOrder();
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return void();
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
+    return void();
+  }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_func.precompute(fe_values, cells);
+  }
+
+ protected:
+  typename std::
+      conditional_t<FuncExpr::is_leaf, const FuncExpr&, const FuncExpr>
+          m_func;
+  const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& m_u;
+};
+
+/**
+ * @brief Factory function for FeExpressionGradContrBlock.
+ *
+ * Builds the bilinear expression F . grad(v_k) * u_l for the single
+ * (TestComp, TrialComp) component block. TestComp and TrialComp must be
+ * specified explicitly; all other template parameters are deduced from
+ * grad_v and u.
+ *
+ * Typical use (off-diagonal block k=0, l=1):
+ *   auto wf = fe::grad_contr_block<0, 1>(A_expr, fe::grad(v), u);
+ *
+ * @param func    Dim-vector expression for F(x).
+ * @param grad_v  Gradient of the vector test function. Provides type info.
+ * @param u       Vector trial function. Must match grad_v's component range.
+ * @return        FeExpressionGradContrBlock instance ready for integration.
+ */
+template <
+    std::size_t TestComp,
+    std::size_t TrialComp,
+    std::size_t Dim,
+    typename FuncExpr,
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    typename FeSpace>
+auto grad_contr_block(
+    const FeExpressionBase<Dim, FuncExpr>& func,
+    const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>&
+        grad_v,
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u) {
+  return FeExpressionGradContrBlock<
+      TestComp,
+      TrialComp,
+      IndexBegin,
+      IndexEnd,
+      Dim,
+      FeSpace,
+      FuncExpr>(*static_cast<const FuncExpr*>(&func), grad_v, u);
 }
 
 }  // namespace fe

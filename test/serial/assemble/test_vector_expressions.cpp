@@ -457,6 +457,36 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
   return expected;
 }
 
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr_block<TestComp=0, TrialComp=1>
+  // ====================================================================
+  //
+  // Expression: int_K c.grad(v_0) * u_1 dK  with c = (1, 1).
+  // This activates only the off-diagonal block (test comp k=0, trial comp l=1).
+  //
+  // Only (I=0, J=1) fires in evaluate<J,I>; all other (J,I) pairs -> void.
+  //
+  // Nonzero scalar entries A(i, j) = c.grad(phi_i) * int_K phi_j dK:
+  //   i=1: c.grad(phi1) = 2*sqrt(3),  j=0: int_K phi0 dK = 1/8
+  //     -> A(1, 0) = sqrt(3)/4
+  //   i=2: c.grad(phi2) = 2*sqrt(3),  j=0: int_K phi0 dK = 1/8
+  //     -> A(2, 0) = sqrt(3)/4
+  //   All other (i, j) pairs are zero.
+  //
+  // Storage convention: row = i*nblocks + I, col = j*nblocks + J
+  //   (i=1, I=0, j=0, J=1) -> row=2, col=1, value = sqrt(3)/4
+  //   (i=2, I=0, j=0, J=1) -> row=4, col=1, value = sqrt(3)/4
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(2, 1) = coeff;
+  expected(4, 1) = coeff;
+
+  return expected;
+}
+
 void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
   std::cout << label << "\n";
   std::cout << std::fixed << std::setprecision(10);
@@ -561,6 +591,11 @@ void runVectorExpressionProbe(
   //   -sum_k int_K (c . grad(v_k)) * u_k dK
   auto wf_adv_gc = -fe::grad_contr(c_const, fe::grad(v), u);
 
+  // grad_contr_block: off-diagonal block (test comp k=0, trial comp l=1).
+  //   int_K c.grad(v_0) * u_1 dK  with c = (1, 1).
+  // Produces a single nonzero off-diagonal block in the local matrix.
+  auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
+
   // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
@@ -575,7 +610,7 @@ void runVectorExpressionProbe(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc),
+          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
       std::tuple(&wf_vector_force_rhs));
 
   constexpr real_t mass_tol = 1e-12;
@@ -584,6 +619,7 @@ void runVectorExpressionProbe(
   constexpr real_t advection_vol_tol = 1e-12;
   constexpr real_t force_rhs_tol = 1e-12;
   constexpr real_t grad_contr_tol = 1e-12;
+  constexpr real_t grad_contr_block_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
@@ -591,6 +627,8 @@ void runVectorExpressionProbe(
   const auto expected_advection_vol_cell0 =
       buildExpectedVectorAdvectionVolumeCellBlock();
   const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
+  const auto expected_gc_block_cell0 =
+      buildExpectedGradContrBlockOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -646,6 +684,12 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         6, "6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]",
         grad_contr_simplex, expected_advection_vol_cell0, grad_contr_tol);
+
+    const auto gc_block_simplex =
+        int_simplexify.getIntegral(&wf_gc_block_01);
+    checkCell0AgainstAnalytical(
+        7, "7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]",
+        gc_block_simplex, expected_gc_block_cell0, grad_contr_block_tol);
   }
 
   printFinalCheckSummary();
@@ -686,6 +730,7 @@ int main(int argc, char* argv[]) {
   std::cout << "  4) linear vector RHS: inner((2,3), v)\n";
   std::cout << "  5) advection volume: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
+  std::cout << "  7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
