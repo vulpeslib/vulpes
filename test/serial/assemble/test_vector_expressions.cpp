@@ -556,6 +556,11 @@ void runVectorExpressionProbe(
   fe::TestFunction<FeSpaceType, 1, 2> v_adv1(fe_space);
   auto wf_adv_comp1 = -fe::inner(c_const, fe::grad(v_adv1)) * u_adv1;
 
+  // grad_contr: general vector advection volume term using FeExpressionGradContr.
+  // Equivalent to wf_adv_comp0 + wf_adv_comp1 combined into one expression:
+  //   -sum_k int_K (c . grad(v_k)) * u_k dK
+  auto wf_adv_gc = -fe::grad_contr(c_const, fe::grad(v), u);
+
   // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
@@ -570,7 +575,7 @@ void runVectorExpressionProbe(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-          &wf_adv_comp0, &wf_adv_comp1),
+          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc),
       std::tuple(&wf_vector_force_rhs));
 
   constexpr real_t mass_tol = 1e-12;
@@ -578,6 +583,7 @@ void runVectorExpressionProbe(
   constexpr real_t trace_tol = 1e-12;
   constexpr real_t advection_vol_tol = 1e-12;
   constexpr real_t force_rhs_tol = 1e-12;
+  constexpr real_t grad_contr_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
@@ -626,7 +632,7 @@ void runVectorExpressionProbe(
         int_simplexify.getIntegral(&wf_adv_comp0) +
         int_simplexify.getIntegral(&wf_adv_comp1);
     checkCell0AgainstAnalytical(
-        5, "5) advection volume: -sum_j (c.grad(v_j))*u_j",
+        5, "5) advection volume: -sum_k (c.grad(v_k))*u_k",
         advection_vol_combined, expected_advection_vol_cell0,
         advection_vol_tol);
 
@@ -635,6 +641,11 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
         expected_force_rhs_cell0, force_rhs_tol);
+
+    const auto grad_contr_simplex = int_simplexify.getIntegral(&wf_adv_gc);
+    checkCell0AgainstAnalytical(
+        6, "6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]",
+        grad_contr_simplex, expected_advection_vol_cell0, grad_contr_tol);
   }
 
   printFinalCheckSummary();
@@ -673,7 +684,8 @@ int main(int argc, char* argv[]) {
   std::cout << "  2) symgrad(u):symgrad(v)\n";
   std::cout << "  3) tr(symgrad(u))*tr(symgrad(v))\n";
   std::cout << "  4) linear vector RHS: inner((2,3), v)\n";
-  std::cout << "  5) advection volume: -sum_j (c.grad(v_j))*u_j [c=(1,1)]\n";
+  std::cout << "  5) advection volume: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
+  std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
