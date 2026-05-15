@@ -403,6 +403,60 @@ Eigen::Matrix<real_t, 6, 1> buildExpectedVectorForceRhsCellBlock() {
   return expected;
 }
 
+Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for Advection Volume Term with c = (1, 1)
+  // ====================================================================
+  //
+  // Bilinear form (adjoint form, gradient on test):
+  //   a(U, V) = -int_K (c . grad(V)) . U dK
+  //           = -int_K c . grad(phi_test_i) * phi_trial_j dK  (per component)
+  //
+  // For c = (1, 1):
+  //   c . grad(phi) = d/dx phi + d/dy phi
+  //
+  // P1 modal tensor basis physical gradients (h = 0.5, scale = 1/h = 2):
+  //   d/dx phi0 = 0,          d/dy phi0 = 0
+  //   d/dx phi1 = 2*sqrt(3),  d/dy phi1 = 0
+  //   d/dx phi2 = 0,          d/dy phi2 = 2*sqrt(3)
+  //
+  //   c.grad phi0 = 0
+  //   c.grad phi1 = 2*sqrt(3)
+  //   c.grad phi2 = 2*sqrt(3)
+  //
+  // phi0 = 1/2 on the physical cell (L2-orthonormal constant mode), |K| = 0.25.
+  // phi1 and phi2 are L2-orthogonal to the constant, so int_K phi1 = int_K phi2 = 0.
+  //
+  // Nonzero scalar entries A(test=i, trial=j) = -int_K c.grad(phi_i) * phi_j dK:
+  //   A(test=1, trial=0) = -2*sqrt(3) * int_K phi0 dK = -2*sqrt(3)*(1/2)*0.25 = -sqrt(3)/4
+  //   A(test=2, trial=0) = -2*sqrt(3) * int_K phi0 dK = -sqrt(3)/4
+  //
+  // Flat index labeling for the 2-component interleaved ordering (ncomp=2):
+  //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
+  //       0           1           2           3           4           5
+  //
+  // Integrator storage convention (same as symgrad tests):
+  //   row = test_basis  * ncomp + trial_component
+  //   col = trial_basis * ncomp + test_component
+  //
+  // Block entries (coeff = -sqrt(3)/4):
+  //   (2, 0): test_basis=1, trial_basis=0, comp=0  ->  coeff
+  //   (4, 0): test_basis=2, trial_basis=0, comp=0  ->  coeff
+  //   (3, 1): test_basis=1, trial_basis=0, comp=1  ->  coeff
+  //   (5, 1): test_basis=2, trial_basis=0, comp=1  ->  coeff
+
+  constexpr real_t coeff = -std::sqrt(3.0) / 4.0;  // -sqrt(3)/4
+
+  expected(2, 0) = coeff;
+  expected(4, 0) = coeff;
+  expected(3, 1) = coeff;
+  expected(5, 1) = coeff;
+
+  return expected;
+}
+
 void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
   std::cout << label << "\n";
   std::cout << std::fixed << std::setprecision(10);
@@ -468,6 +522,40 @@ void runVectorExpressionProbe(
   // tr(symgrad(u)) = div(u).
   auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
 
+  // Advection volume term with constant velocity c = (1, 1).
+  // Weak form (adjoint form, gradient on test): -int_K (c . grad(V)) . U dK
+  // where c . grad(V_j) = d/dx V_j + d/dy V_j for c = (1, 1).
+  //
+  // For a vector field U = (U_1, U_2), each component is treated
+  // independently: -int_K (c . grad(V_j)) * U_j dK for j = 0, 1.
+  // The local matrix has diagonal block structure: component j of V
+  // couples only with component j of U.
+  //
+  // Note: fe::grad(v) for a full VECTOR TestFunction returns a Dim x Dim
+  // Jacobian matrix, not a Dim-vector, so inner(c_vector, grad(vector_v))
+  // is ill-formed. Correct approach: use scalar TestFunction/TrialFunction
+  // per component (IndexBegin, IndexEnd select one component). Each
+  // contributes to its own diagonal block in the 6x6 local matrix.
+  fe::FeExpressionFunctionWrapper<dim, dim> c_const(
+      [](const auto&) {
+        Eigen::Vector<double, dim> c;
+        c << 1.0, 1.0;
+        return c;
+      },
+      0);
+
+  // Component 0: scalar trial/test at index range [0, 1).
+  // Contributes to the upper-left 3x3 diagonal block.
+  fe::TrialFunction<FeSpaceType, 0, 1> u_adv0(fe_space);
+  fe::TestFunction<FeSpaceType, 0, 1> v_adv0(fe_space);
+  auto wf_adv_comp0 = -fe::inner(c_const, fe::grad(v_adv0)) * u_adv0;
+
+  // Component 1: scalar trial/test at index range [1, 2).
+  // Contributes to the lower-right 3x3 diagonal block.
+  fe::TrialFunction<FeSpaceType, 1, 2> u_adv1(fe_space);
+  fe::TestFunction<FeSpaceType, 1, 2> v_adv1(fe_space);
+  auto wf_adv_comp1 = -fe::inner(c_const, fe::grad(v_adv1)) * u_adv1;
+
   // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
@@ -480,17 +568,22 @@ void runVectorExpressionProbe(
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
-      std::tuple(&wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace),
+      std::tuple(
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
+          &wf_adv_comp0, &wf_adv_comp1),
       std::tuple(&wf_vector_force_rhs));
 
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
   constexpr real_t trace_tol = 1e-12;
+  constexpr real_t advection_vol_tol = 1e-12;
   constexpr real_t force_rhs_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
   const auto expected_trace_cell0 = buildExpectedVectorTraceSymGradCellBlock();
+  const auto expected_advection_vol_cell0 =
+      buildExpectedVectorAdvectionVolumeCellBlock();
   const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
@@ -527,6 +620,15 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
         expected_trace_cell0, trace_tol);
+
+    // Sum both per-component contributions to form the full 6x6 block.
+    const Eigen::MatrixXd advection_vol_combined =
+        int_simplexify.getIntegral(&wf_adv_comp0) +
+        int_simplexify.getIntegral(&wf_adv_comp1);
+    checkCell0AgainstAnalytical(
+        5, "5) advection volume: -sum_j (c.grad(v_j))*u_j",
+        advection_vol_combined, expected_advection_vol_cell0,
+        advection_vol_tol);
 
     const auto force_rhs_simplex =
         int_simplexify.getIntegral(&wf_vector_force_rhs);
@@ -571,6 +673,7 @@ int main(int argc, char* argv[]) {
   std::cout << "  2) symgrad(u):symgrad(v)\n";
   std::cout << "  3) tr(symgrad(u))*tr(symgrad(v))\n";
   std::cout << "  4) linear vector RHS: inner((2,3), v)\n";
+  std::cout << "  5) advection volume: -sum_j (c.grad(v_j))*u_j [c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";

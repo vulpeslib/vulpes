@@ -43,7 +43,13 @@ class FeExpressionUnaryMinus
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    return -m_expr.template evaluate<J, I>(fe_values, j, i, q);
+    using TypeEval =
+        decltype(m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    if constexpr (std::is_same_v<TypeEval, void>) {
+      return void();
+    } else {
+      return -m_expr.template evaluate<J, I>(fe_values, j, i, q);
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
