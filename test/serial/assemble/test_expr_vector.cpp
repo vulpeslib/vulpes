@@ -424,7 +424,7 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
   //   (3, 1): test_basis=1, trial_basis=0, comp=1  ->  coeff
   //   (5, 1): test_basis=2, trial_basis=0, comp=1  ->  coeff
 
-  constexpr real_t coeff = -std::sqrt(3.0) / 4.0;  // -sqrt(3)/4
+  const real_t coeff = -std::sqrt(3.0) / 4.0;  // -sqrt(3)/4
 
   expected(2, 0) = coeff;
   expected(4, 0) = coeff;
