@@ -20,9 +20,11 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <gtest/gtest.h>
+
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -39,9 +41,7 @@
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
-#include <gtest/gtest.h>
-
-using namespace vulpes;
+namespace vulpes {
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
@@ -160,37 +160,6 @@ void recordCheckResult(
     ++entry.fail;
   }
   entry.max_error = std::max(entry.max_error, max_abs_error);
-}
-
-std::set<int> parseTestFilter(const std::string& spec) {
-  std::set<int> tests;
-  std::size_t start = 0;
-  while (start < spec.size()) {
-    const std::size_t comma = spec.find(',', start);
-    const std::string token = spec.substr(
-        start,
-        (comma == std::string::npos) ? std::string::npos : comma - start);
-    if (!token.empty()) {
-      const std::size_t dash = token.find('-');
-      if (dash == std::string::npos) {
-        tests.insert(std::atoi(token.c_str()));
-      } else {
-        const int a = std::atoi(token.substr(0, dash).c_str());
-        const int b = std::atoi(token.substr(dash + 1).c_str());
-        const int lo = std::min(a, b);
-        const int hi = std::max(a, b);
-        for (int t = lo; t <= hi; ++t) {
-          tests.insert(t);
-        }
-      }
-    }
-    if (comma == std::string::npos) {
-      break;
-    }
-    start = comma + 1;
-  }
-  tests.erase(0);
-  return tests;
 }
 
 void printFinalCheckSummary() {
@@ -429,11 +398,13 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
   //   c.grad phi2 = 2*sqrt(3)
   //
   // phi0 = 1/2 on the physical cell (L2-orthonormal constant mode), |K| = 0.25.
-  // phi1 and phi2 are L2-orthogonal to the constant, so int_K phi1 = int_K phi2 = 0.
+  // phi1 and phi2 are L2-orthogonal to the constant, so int_K phi1 = int_K phi2
+  // = 0.
   //
-  // Nonzero scalar entries A(test=i, trial=j) = -int_K c.grad(phi_i) * phi_j dK:
-  //   A(test=1, trial=0) = -2*sqrt(3) * int_K phi0 dK = -2*sqrt(3)*(1/2)*0.25 = -sqrt(3)/4
-  //   A(test=2, trial=0) = -2*sqrt(3) * int_K phi0 dK = -sqrt(3)/4
+  // Nonzero scalar entries A(test=i, trial=j) = -int_K c.grad(phi_i) * phi_j
+  // dK:
+  //   A(test=1, trial=0) = -2*sqrt(3) * int_K phi0 dK = -2*sqrt(3)*(1/2)*0.25 =
+  //   -sqrt(3)/4 A(test=2, trial=0) = -2*sqrt(3) * int_K phi0 dK = -sqrt(3)/4
   //
   // Flat index labeling for the 2-component interleaved ordering (ncomp=2):
   //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
@@ -588,8 +559,9 @@ void runVectorExpressionProbe(
   fe::TestFunction<FeSpaceType, 1, 2> v_adv1(fe_space);
   auto wf_adv_comp1 = -fe::inner(c_const, fe::grad(v_adv1)) * u_adv1;
 
-  // grad_contr: general vector advection volume term using FeExpressionGradContr.
-  // Equivalent to wf_adv_comp0 + wf_adv_comp1 combined into one expression:
+  // grad_contr: general vector advection volume term using
+  // FeExpressionGradContr. Equivalent to wf_adv_comp0 + wf_adv_comp1 combined
+  // into one expression:
   //   -sum_k int_K (c . grad(v_k)) * u_k dK
   auto wf_adv_gc = -fe::grad_contr(c_const, fe::grad(v), u);
 
@@ -611,8 +583,8 @@ void runVectorExpressionProbe(
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
-          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
       std::tuple(&wf_vector_force_rhs));
 
   constexpr real_t mass_tol = 1e-12;
@@ -687,8 +659,7 @@ void runVectorExpressionProbe(
         6, "6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]",
         grad_contr_simplex, expected_advection_vol_cell0, grad_contr_tol);
 
-    const auto gc_block_simplex =
-        int_simplexify.getIntegral(&wf_gc_block_01);
+    const auto gc_block_simplex = int_simplexify.getIntegral(&wf_gc_block_01);
     checkCell0AgainstAnalytical(
         7, "7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]",
         gc_block_simplex, expected_gc_block_cell0, grad_contr_block_tol);
@@ -733,29 +704,10 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
-int main(int argc, char* argv[]) {
-  // Parse custom --tests argument before Google Test and MPI initialization
-  // so unknown flags are stripped before they are seen by those parsers.
-  {
-    int custom_argc = argc;
-    char** custom_argv = argv;
-    for (int i = 1; i < custom_argc; ++i) {
-      std::string arg = custom_argv[i];
-      constexpr const char* prefix = "--tests=";
-      if (arg.rfind(prefix, 0) == 0) {
-        arg = arg.substr(std::char_traits<char>::length(prefix));
-        g_enabled_tests = parseTestFilter(arg);
-        for (int j = i; j < custom_argc - 1; ++j) {
-          custom_argv[j] = custom_argv[j + 1];
-        }
-        --custom_argc;
-        --i;
-      }
-    }
-    argc = custom_argc;
-  }
+}  // namespace vulpes
 
+int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
-  mpi::MpiHandle::init(&argc, &argv);
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
   return RUN_ALL_TESTS();
 }

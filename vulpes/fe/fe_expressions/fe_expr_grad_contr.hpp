@@ -70,12 +70,7 @@ template <
 class FeExpressionGradContr
     : public FeExpressionBase<
           Dim,
-          FeExpressionGradContr<
-              IndexBegin,
-              IndexEnd,
-              Dim,
-              FeSpace,
-              FuncExpr>> {
+          FeExpressionGradContr<IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr>> {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsBilinear;
@@ -138,8 +133,8 @@ class FeExpressionGradContr
       if constexpr (std::is_same_v<TypeEvalFunc, void>) {
         return void();
       } else {
-        return m_func.template evaluate<J, I>(fe_values, j, i, q).dot(
-                   fe_values.getGradEval()(i, q)) *
+        return m_func.template evaluate<J, I>(fe_values, j, i, q)
+                   .dot(fe_values.getGradEval()(i, q)) *
                fe_values.getShapeEval()(j, q);
       }
     } else {
@@ -184,7 +179,8 @@ class FeExpressionGradContr
 
  protected:
   // Store leaf expressions by reference (their copy constructors are deleted),
-  // and non-leaf expressions by value (copy propagates the internal references).
+  // and non-leaf expressions by value (copy propagates the internal
+  // references).
   typename std::
       conditional_t<FuncExpr::is_leaf, const FuncExpr&, const FuncExpr>
           m_func;
@@ -269,17 +265,16 @@ template <
     std::size_t Dim,
     typename FeSpace,
     typename FuncExpr>
-class FeExpressionGradContrBlock
-    : public FeExpressionBase<
-          Dim,
-          FeExpressionGradContrBlock<
-              TestComp,
-              TrialComp,
-              IndexBegin,
-              IndexEnd,
-              Dim,
-              FeSpace,
-              FuncExpr>> {
+class FeExpressionGradContrBlock : public FeExpressionBase<
+                                       Dim,
+                                       FeExpressionGradContrBlock<
+                                           TestComp,
+                                           TrialComp,
+                                           IndexBegin,
+                                           IndexEnd,
+                                           Dim,
+                                           FeSpace,
+                                           FuncExpr>> {
   static_assert(
       IndexBegin <= TestComp && TestComp < IndexEnd,
       "TestComp must be within [IndexBegin, IndexEnd)");
@@ -339,8 +334,8 @@ class FeExpressionGradContrBlock
       if constexpr (std::is_same_v<TypeEvalFunc, void>) {
         return void();
       } else {
-        return m_func.template evaluate<J, I>(fe_values, j, i, q).dot(
-                   fe_values.getGradEval()(i, q)) *
+        return m_func.template evaluate<J, I>(fe_values, j, i, q)
+                   .dot(fe_values.getGradEval()(i, q)) *
                fe_values.getShapeEval()(j, q);
       }
     } else {
@@ -412,13 +407,8 @@ auto grad_contr_block(
         grad_v,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u) {
   return FeExpressionGradContrBlock<
-      TestComp,
-      TrialComp,
-      IndexBegin,
-      IndexEnd,
-      Dim,
-      FeSpace,
-      FuncExpr>(*static_cast<const FuncExpr*>(&func), grad_v, u);
+      TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr>(
+      *static_cast<const FuncExpr*>(&func), grad_v, u);
 }
 
 }  // namespace fe
