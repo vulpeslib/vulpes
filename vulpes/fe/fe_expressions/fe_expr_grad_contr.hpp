@@ -318,13 +318,13 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
   /**
    * @brief Evaluate the (J, I) block contribution at quadrature point q.
    *
-   * J (first template param, D%nblocks) indexes the ROW = test component.
-   * I (second template param, D/nblocks) indexes the COL = trial component.
-   * Returns F(x_q) . grad(phi_i) * phi_j when J == TestComp and
-   * I == TrialComp; returns void for all other (J, I) pairs.
+   * J (first template param, D%nblocks) indexes the TRIAL component.
+   * I (second template param, D/nblocks) indexes the TEST component.
+   * Returns F(x_q) . grad(phi_i) * phi_j when I == TestComp and
+   * J == TrialComp; returns void for all other (J, I) pairs.
    *
-   * @tparam J  Row (test)  component index (compile-time constant).
-   * @tparam I  Col (trial) component index (compile-time constant).
+   * @tparam J  Trial component index (compile-time constant).
+   * @tparam I  Test  component index (compile-time constant).
    */
   template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
@@ -332,7 +332,7 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    if constexpr (J == TestComp && I == TrialComp) {
+    if constexpr (I == TestComp && J == TrialComp) {
       using TypeEvalFunc =
           decltype(m_func.template evaluate<J, I>(fe_values, j, i, q));
       if constexpr (std::is_same_v<TypeEvalFunc, void>) {
