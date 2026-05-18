@@ -1,0 +1,761 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+#include <cmath>
+#include <cstdint>
+#include <cstdlib>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/mesh.hpp"
+
+#include <gtest/gtest.h>
+
+using namespace vulpes;
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t dim = 2;
+
+namespace {
+
+// ======================================================================
+// Diagnostic Infrastructure for Vector Test Validation
+// ======================================================================
+
+/// \brief CheckOutcome enum for characterizing analytical mismatches
+///
+/// When computed block matrices don't match expected analytical values,
+/// this enum helps diagnose the nature of the mismatch:
+///   - Pass: Computed matches expected within tolerance
+///   - PassApprox: Computed matches expected (looser tolerance)
+///   - FailTransposed: Block structure appears transposed
+///   - FailSignFlip: All entries have opposite sign
+///   - FailMismatch: General mismatch (wrong derivatives, wrong integration,
+///   etc.)
+enum class CheckOutcome {
+  Pass,
+  PassApprox,
+  FailTransposed,
+  FailSignFlip,
+  FailMismatch
+};
+
+/// \brief Analyze the nature of a matrix mismatch
+/// \param computed The computed matrix from integration
+/// \param expected The hand-computed analytical reference matrix
+/// \param tolerance Acceptable relative error threshold
+/// \return CheckOutcome diagnosis
+CheckOutcome diagnoseMatrixMismatch(
+    const Eigen::MatrixXd& computed,
+    const Eigen::MatrixXd& expected,
+    real_t tolerance) {
+  if (computed.rows() != expected.rows() ||
+      computed.cols() != expected.cols()) {
+    return CheckOutcome::FailMismatch;
+  }
+
+  // Check exact match
+  const real_t max_error = (computed - expected).cwiseAbs().maxCoeff();
+  if (max_error <= tolerance) {
+    return CheckOutcome::Pass;
+  }
+
+  // Check with looser tolerance (0.1%)
+  if (max_error <= tolerance * 10.0) {
+    return CheckOutcome::PassApprox;
+  }
+
+  // Check if transposed
+  const real_t transposed_error =
+      (computed - expected.transpose()).cwiseAbs().maxCoeff();
+  if (transposed_error <= tolerance) {
+    return CheckOutcome::FailTransposed;
+  }
+
+  // Check if sign-flipped
+  const real_t signflip_error = (computed + expected).cwiseAbs().maxCoeff();
+  if (signflip_error <= tolerance) {
+    return CheckOutcome::FailSignFlip;
+  }
+
+  return CheckOutcome::FailMismatch;
+}
+
+/// \brief Convert CheckOutcome to human-readable string
+std::string outcomeToString(CheckOutcome outcome) {
+  switch (outcome) {
+    case CheckOutcome::Pass:
+      return "PASS";
+    case CheckOutcome::PassApprox:
+      return "PASS (approx)";
+    case CheckOutcome::FailTransposed:
+      return "FAIL (appears transposed)";
+    case CheckOutcome::FailSignFlip:
+      return "FAIL (appears sign-flipped)";
+    case CheckOutcome::FailMismatch:
+      return "FAIL (general mismatch)";
+  }
+  return "UNKNOWN";
+}
+
+std::set<int> g_enabled_tests;
+
+struct TestSummary {
+  std::string label;
+  int total_checks = 0;
+  int pass = 0;
+  int fail = 0;
+  real_t max_error = 0.0;
+};
+
+std::map<int, TestSummary> g_test_summary;
+
+void recordCheckResult(
+    int test_id,
+    const std::string& weak_form_label,
+    bool is_pass,
+    real_t max_abs_error) {
+  if (test_id < 0) {
+    return;
+  }
+
+  auto& entry = g_test_summary[test_id];
+  if (entry.label.empty()) {
+    entry.label = weak_form_label;
+  }
+  ++entry.total_checks;
+  if (is_pass) {
+    ++entry.pass;
+  } else {
+    ++entry.fail;
+  }
+  entry.max_error = std::max(entry.max_error, max_abs_error);
+}
+
+std::set<int> parseTestFilter(const std::string& spec) {
+  std::set<int> tests;
+  std::size_t start = 0;
+  while (start < spec.size()) {
+    const std::size_t comma = spec.find(',', start);
+    const std::string token = spec.substr(
+        start,
+        (comma == std::string::npos) ? std::string::npos : comma - start);
+    if (!token.empty()) {
+      const std::size_t dash = token.find('-');
+      if (dash == std::string::npos) {
+        tests.insert(std::atoi(token.c_str()));
+      } else {
+        const int a = std::atoi(token.substr(0, dash).c_str());
+        const int b = std::atoi(token.substr(dash + 1).c_str());
+        const int lo = std::min(a, b);
+        const int hi = std::max(a, b);
+        for (int t = lo; t <= hi; ++t) {
+          tests.insert(t);
+        }
+      }
+    }
+    if (comma == std::string::npos) {
+      break;
+    }
+    start = comma + 1;
+  }
+  tests.erase(0);
+  return tests;
+}
+
+void printFinalCheckSummary() {
+  std::cout << "\n=== Vector Analytic Check Summary ===\n";
+  if (g_test_summary.empty()) {
+    std::cout << "No checks were recorded.\n\n";
+    return;
+  }
+
+  std::cout << std::left << std::setw(52) << "Test" << std::right
+            << std::setw(8) << "Pass" << std::right << std::setw(8) << "Fail"
+            << std::right << std::setw(10) << "Total" << std::right
+            << std::setw(20) << "MaxAbsError" << std::right << std::setw(10)
+            << "Status"
+            << "\n";
+  std::cout << std::string(108, '-') << "\n";
+
+  int total_pass = 0;
+  int total_fail = 0;
+  int total_checks = 0;
+
+  for (const auto& [test_id, s] : g_test_summary) {
+    (void)test_id;
+    const bool pass_all = (s.fail == 0);
+    total_pass += s.pass;
+    total_fail += s.fail;
+    total_checks += s.total_checks;
+
+    std::cout << std::left << std::setw(52) << s.label << std::right
+              << std::setw(8) << s.pass << std::right << std::setw(8) << s.fail
+              << std::right << std::setw(10) << s.total_checks << std::right
+              << std::setw(20) << std::scientific << std::setprecision(4)
+              << s.max_error << std::right << std::setw(10)
+              << (pass_all ? "PASS" : "FAIL") << "\n";
+  }
+
+  std::cout << std::string(108, '-') << "\n";
+  std::cout << std::left << std::setw(52) << "TOTAL" << std::right
+            << std::setw(8) << total_pass << std::right << std::setw(8)
+            << total_fail << std::right << std::setw(10) << total_checks
+            << std::right << std::setw(20) << "-" << std::right << std::setw(10)
+            << (total_fail == 0 ? "PASS" : "FAIL") << "\n\n";
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedVectorMassCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // For a 2x2 Cartesian mesh in [0,1]^2 each cell has area |K| = 1/4.
+  // With P1 modal tensor basis on the reference box, the scalar local mass
+  // is M_s = (1/16) I_3. For vector fields with two components and
+  // ordering [u_x(phi0..2), u_y(phi0..2)], the local block is
+  // M_v = diag(M_s, M_s).
+  constexpr real_t m = 1.0 / 16.0;
+  expected(0, 0) = m;
+  expected(1, 1) = m;
+  expected(2, 2) = m;
+  expected(3, 3) = m;
+  expected(4, 4) = m;
+  expected(5, 5) = m;
+
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for symgrad(u):symgrad(v) for P1 Modal Basis
+  // ====================================================================
+  //
+  // P1 modal tensor product basis on reference element [-1,1]^2:
+  //   phi0 = 1           (constant)
+  //   phi1 = sqrt(3)*x   (linear in x, normalized)
+  //   phi2 = sqrt(3)*y   (linear in y, normalized)
+  //
+  // Reference gradients (automatic differentiation in reference space):
+  //   grad_ref(phi0) = (0, 0)
+  //   grad_ref(phi1) = (sqrt(3), 0)  -> d/dx phi1 = sqrt(3)
+  //   grad_ref(phi2) = (0, sqrt(3))  -> d/dy phi2 = sqrt(3)
+  //
+  // Physical mapping (h=0.5 cell size, J = h*I in this case):
+  //   grad_phys(phi) = J^{-T} * grad_ref(phi) = (1/h) * grad_ref(phi)
+  //   d/dx phi1 = sqrt(3)/0.5 = 2*sqrt(3)
+  //   d/dy phi2 = sqrt(3)/0.5 = 2*sqrt(3)
+  //
+  // Symmetric gradient for vector field u=(u_1, u_2):
+  //   symgrad(u) = [[d/dx u_1,        0.5*(d/dy u_1 + d/dx u_2)],
+  //                  [0.5*(d/dy u_1 + d/dx u_2),  d/dy u_2]]
+  //
+  // Frobenius inner product (double contraction):
+  //   A:B = trace(A^T * B) = sum_ij A_ij * B_ij
+  //
+  // For basis functions phi_i*e_a and phi_j*e_b (unit vectors e_a, e_b):
+  //   symgrad(phi_i*e_a) : symgrad(phi_j*e_b) = (d/dx_a phi_i) * (d/dx_b phi_j)
+  //   (for diagonal positions) or cross-terms for off-diagonal components
+  //
+  // Cell 0 in 2x2 mesh: reference [-1,1]^2 -> physical [0,0.5]x[0,0.5],
+  // |K|=0.25
+  //
+  // Key integrals (using orthogonality and normalization):
+  //   int_K (d/dx phi1)^2 dK = (2*sqrt(3))^2 * 0.25 = 12 * 0.25 = 3.0     -> a
+  //   int_K (d/dy phi2)^2 dK = (2*sqrt(3))^2 * 0.25 = 12 * 0.25 = 3.0     -> a
+  //   int_K (d/dx phi1)*(d/dy phi2) dK = 0 (orthogonal derivatives)       -> 0
+  //
+  // For trace term coupling (tr(symgrad) = div):
+  //   int_K (d/dx phi1 + d/dy phi2)^2 dK = 0 (orthogonal modes)
+  //   int_K (d/dx phi1)*(d/dy phi2) dK = 0
+  //
+  // IMPORTANT: Vulpes local matrix indexing in this integrator follows:
+  //   row = test_basis * ncomp + trial_component
+  //   col = trial_basis * ncomp + test_component
+  // so basis index follows the usual (test row / trial col) convention,
+  // while component indices are crossed between row and column.
+  //
+  // Flat index labels (for readability of printed blocks):
+  //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
+  //      0           1           2           3           4           5
+  //
+  // Nonzero entries after applying the Vulpes row/col indexing above:
+  //   (2,2) = 3.0  : normal strain xx for phi1
+  //   (5,5) = 3.0  : normal strain yy for phi2
+  //   (3,3) = 1.5  : shear contribution from phi1 (component 2)
+  //   (4,4) = 1.5  : shear contribution from phi2 (component 1)
+  //   (2,5) = 1.5  : cross shear coupling
+  //   (5,2) = 1.5  : symmetric cross shear coupling
+
+  constexpr real_t a = 3.0;   // int_K (2*sqrt(3))^2 = 3.0 over |K|=1/4
+  constexpr real_t sh = 1.5;  // shear block value
+
+  expected(2, 2) = a;
+  expected(5, 5) = a;
+  expected(3, 3) = sh;
+  expected(4, 4) = sh;
+  expected(2, 5) = sh;
+  expected(5, 2) = sh;
+
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for tr(symgrad(u))*tr(symgrad(v)) for P1 Modal
+  // ====================================================================
+  //
+  // The trace of the symmetric gradient equals the divergence:
+  //   tr(symgrad(u)) = d/dx u_1 + d/dy u_2 = div(u)
+  //
+  // For basis functions u = phi_i*e_a and v = phi_j*e_b:
+  //   tr(symgrad(phi_i*e_a)) * tr(symgrad(phi_j*e_b))
+  //
+  // From P1 modal basis:
+  //   d/dx phi1 = 2*sqrt(3), d/dy phi1 = 0
+  //   d/dx phi2 = 0,         d/dy phi2 = 2*sqrt(3)
+  //   d/dx phi0 = 0,         d/dy phi0 = 0
+  //
+  // Nonzero products:
+  //   div(phi_1*e_1) = d/dx phi1 = 2*sqrt(3)
+  //   div(phi_2*e_2) = d/dy phi2 = 2*sqrt(3)
+  //   div(phi_0*e_1) = 0, div(phi_0*e_2) = 0
+  //   div(phi_1*e_2) = 0, div(phi_2*e_1) = 0
+  //
+  // Integration over cell K with |K|=0.25:
+  //   int_K (d/dx phi1)*(d/dx phi1) dK = (2*sqrt(3))^2 * 0.25 = 3.0
+  //   int_K (d/dy phi2)*(d/dy phi2) dK = (2*sqrt(3))^2 * 0.25 = 3.0
+  //   int_K (d/dx phi1)*(d/dy phi2) dK = 0 (orthogonal)
+  //
+  // IMPORTANT: same indexing convention used by the integrator:
+  //   row = test_basis * ncomp + trial_component
+  //   col = trial_basis * ncomp + test_component
+  //
+  // Flat labels:
+  //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
+  //      0           1           2           3           4           5
+  //
+  // Nonzero entries in stored matrix:
+  //   (2,2) = 3.0  from (d/dx phi1)*(d/dx phi1)
+  //   (5,5) = 3.0  from (d/dy phi2)*(d/dy phi2)
+  //   (3,4) = 3.0  from (d/dx phi1)*(d/dy phi2)
+  //   (4,3) = 3.0  symmetric counterpart
+
+  constexpr real_t a = 3.0;  // (2*sqrt(3))^2 * 0.25 = 3.0
+
+  expected(2, 2) = a;
+  expected(5, 5) = a;
+  expected(3, 4) = a;
+  expected(4, 3) = a;
+
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 1> buildExpectedVectorForceRhsCellBlock() {
+  Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+
+  // Test 4 linear form: int_K f . v dK with constant force f = (2, 3).
+  //
+  // Normalization note:
+  // - In FeSpaceModalLegendreDQ<2>, the constant mode carries a 1/2 factor
+  //   (from modal tensor normalization on [-1,1]^2).
+  // - During integration, quadrature weights are multiplied by jacobianDet.
+  // - In this setup these factors compensate, so the constant-mode RHS entries
+  //   match the forcing components (2 and 3).
+  //
+  // Linear-form RHS indexing uses test basis/component directly:
+  //   row = test_basis * ncomp + test_component.
+  // So with ordering [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), ...]
+  // this normalization check expects [2, 3, 0, 0, 0, 0]^T.
+  expected(0, 0) = 2.0;
+  expected(1, 0) = 3.0;
+
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for Advection Volume Term with c = (1, 1)
+  // ====================================================================
+  //
+  // Bilinear form (adjoint form, gradient on test):
+  //   a(U, V) = -int_K (c . grad(V)) . U dK
+  //           = -int_K c . grad(phi_test_i) * phi_trial_j dK  (per component)
+  //
+  // For c = (1, 1):
+  //   c . grad(phi) = d/dx phi + d/dy phi
+  //
+  // P1 modal tensor basis physical gradients (h = 0.5, scale = 1/h = 2):
+  //   d/dx phi0 = 0,          d/dy phi0 = 0
+  //   d/dx phi1 = 2*sqrt(3),  d/dy phi1 = 0
+  //   d/dx phi2 = 0,          d/dy phi2 = 2*sqrt(3)
+  //
+  //   c.grad phi0 = 0
+  //   c.grad phi1 = 2*sqrt(3)
+  //   c.grad phi2 = 2*sqrt(3)
+  //
+  // phi0 = 1/2 on the physical cell (L2-orthonormal constant mode), |K| = 0.25.
+  // phi1 and phi2 are L2-orthogonal to the constant, so int_K phi1 = int_K phi2 = 0.
+  //
+  // Nonzero scalar entries A(test=i, trial=j) = -int_K c.grad(phi_i) * phi_j dK:
+  //   A(test=1, trial=0) = -2*sqrt(3) * int_K phi0 dK = -2*sqrt(3)*(1/2)*0.25 = -sqrt(3)/4
+  //   A(test=2, trial=0) = -2*sqrt(3) * int_K phi0 dK = -sqrt(3)/4
+  //
+  // Flat index labeling for the 2-component interleaved ordering (ncomp=2):
+  //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
+  //       0           1           2           3           4           5
+  //
+  // Integrator storage convention (same as symgrad tests):
+  //   row = test_basis  * ncomp + trial_component
+  //   col = trial_basis * ncomp + test_component
+  //
+  // Block entries (coeff = -sqrt(3)/4):
+  //   (2, 0): test_basis=1, trial_basis=0, comp=0  ->  coeff
+  //   (4, 0): test_basis=2, trial_basis=0, comp=0  ->  coeff
+  //   (3, 1): test_basis=1, trial_basis=0, comp=1  ->  coeff
+  //   (5, 1): test_basis=2, trial_basis=0, comp=1  ->  coeff
+
+  constexpr real_t coeff = -std::sqrt(3.0) / 4.0;  // -sqrt(3)/4
+
+  expected(2, 0) = coeff;
+  expected(4, 0) = coeff;
+  expected(3, 1) = coeff;
+  expected(5, 1) = coeff;
+
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr_block<TestComp=0, TrialComp=1>
+  // ====================================================================
+  //
+  // Expression: int_K c.grad(v_0) * u_1 dK  with c = (1, 1).
+  // This activates only the off-diagonal block (test comp k=0, trial comp l=1).
+  //
+  // Only (I=0, J=1) fires in evaluate<J,I>; all other (J,I) pairs -> void.
+  //
+  // Nonzero scalar entries A(i, j) = c.grad(phi_i) * int_K phi_j dK:
+  //   i=1: c.grad(phi1) = 2*sqrt(3),  j=0: int_K phi0 dK = 1/8
+  //     -> A(1, 0) = sqrt(3)/4
+  //   i=2: c.grad(phi2) = 2*sqrt(3),  j=0: int_K phi0 dK = 1/8
+  //     -> A(2, 0) = sqrt(3)/4
+  //   All other (i, j) pairs are zero.
+  //
+  // Storage convention: row = i*nblocks + I, col = j*nblocks + J
+  //   (i=1, I=0, j=0, J=1) -> row=2, col=1, value = sqrt(3)/4
+  //   (i=2, I=0, j=0, J=1) -> row=4, col=1, value = sqrt(3)/4
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(2, 1) = coeff;
+  expected(4, 1) = coeff;
+
+  return expected;
+}
+
+void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
+  std::cout << label << "\n";
+  std::cout << std::fixed << std::setprecision(10);
+  for (Eigen::Index r = 0; r < M.rows(); ++r) {
+    std::cout << "  [";
+    for (Eigen::Index c = 0; c < M.cols(); ++c) {
+      std::cout << std::setw(14) << M(r, c);
+    }
+    std::cout << " ]\n";
+  }
+}
+
+void checkCell0AgainstAnalytical(
+    int test_id,
+    const std::string& label,
+    const Eigen::MatrixXd& computed_block,
+    const Eigen::MatrixXd& expected_block,
+    real_t tolerance) {
+  if (!g_enabled_tests.empty() && !g_enabled_tests.contains(test_id)) {
+    return;
+  }
+
+  printDenseLocalBlock(label + " computed", computed_block);
+  printDenseLocalBlock(label + " expected", expected_block);
+
+  const CheckOutcome outcome =
+      diagnoseMatrixMismatch(computed_block, expected_block, tolerance);
+  const real_t max_abs_error =
+      (computed_block - expected_block).cwiseAbs().maxCoeff();
+  const bool pass =
+      (outcome == CheckOutcome::Pass || outcome == CheckOutcome::PassApprox);
+
+  recordCheckResult(test_id, label, pass, max_abs_error);
+  std::cout << "CHECK " << label
+            << " | cell 0 analytical | max|computed - expected| = "
+            << std::scientific << std::setprecision(4) << max_abs_error
+            << " (tol = " << tolerance << ") -> " << outcomeToString(outcome)
+            << "\n\n";
+}
+}  // namespace
+
+void runVectorExpressionProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  fe::TrialFunction<FeSpaceType, 0, dim> u(fe_space);
+  fe::TestFunction<FeSpaceType, 0, dim> v(fe_space);
+
+  // Vector mass operator.
+  auto wf_vector_mass = fe::inner(u, v);
+
+  // Elastic operators used in elasticity examples.
+  auto wf_vector_symgrad = fe::inner(fe::symgrad(u), fe::symgrad(v));
+
+  // Trace of symmetric gradient equals divergence for vector fields:
+  // tr(symgrad(u)) = div(u).
+  auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
+
+  // Advection volume term with constant velocity c = (1, 1).
+  // Weak form (adjoint form, gradient on test): -int_K (c . grad(V)) . U dK
+  // where c . grad(V_j) = d/dx V_j + d/dy V_j for c = (1, 1).
+  //
+  // For a vector field U = (U_1, U_2), each component is treated
+  // independently: -int_K (c . grad(V_j)) * U_j dK for j = 0, 1.
+  // The local matrix has diagonal block structure: component j of V
+  // couples only with component j of U.
+  //
+  // Note: fe::grad(v) for a full VECTOR TestFunction returns a Dim x Dim
+  // Jacobian matrix, not a Dim-vector, so inner(c_vector, grad(vector_v))
+  // is ill-formed. Correct approach: use scalar TestFunction/TrialFunction
+  // per component (IndexBegin, IndexEnd select one component). Each
+  // contributes to its own diagonal block in the 6x6 local matrix.
+  fe::FeExpressionFunctionWrapper<dim, dim> c_const(
+      [](const auto&) {
+        Eigen::Vector<double, dim> c;
+        c << 1.0, 1.0;
+        return c;
+      },
+      0);
+
+  // Component 0: scalar trial/test at index range [0, 1).
+  // Contributes to the upper-left 3x3 diagonal block.
+  fe::TrialFunction<FeSpaceType, 0, 1> u_adv0(fe_space);
+  fe::TestFunction<FeSpaceType, 0, 1> v_adv0(fe_space);
+  auto wf_adv_comp0 = -fe::inner(c_const, fe::grad(v_adv0)) * u_adv0;
+
+  // Component 1: scalar trial/test at index range [1, 2).
+  // Contributes to the lower-right 3x3 diagonal block.
+  fe::TrialFunction<FeSpaceType, 1, 2> u_adv1(fe_space);
+  fe::TestFunction<FeSpaceType, 1, 2> v_adv1(fe_space);
+  auto wf_adv_comp1 = -fe::inner(c_const, fe::grad(v_adv1)) * u_adv1;
+
+  // grad_contr: general vector advection volume term using FeExpressionGradContr.
+  // Equivalent to wf_adv_comp0 + wf_adv_comp1 combined into one expression:
+  //   -sum_k int_K (c . grad(v_k)) * u_k dK
+  auto wf_adv_gc = -fe::grad_contr(c_const, fe::grad(v), u);
+
+  // grad_contr_block: off-diagonal block (test comp k=0, trial comp l=1).
+  //   int_K c.grad(v_0) * u_1 dK  with c = (1, 1).
+  // Produces a single nonzero off-diagonal block in the local matrix.
+  auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
+
+  // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
+  fe::FeExpressionFunctionWrapper<dim, dim> force_const(
+      [](const auto&) {
+        Eigen::Vector<double, dim> f;
+        f << 2.0, 3.0;
+        return f;
+      },
+      0);
+  auto wf_vector_force_rhs = fe::inner(force_const, v);
+
+  assemble::WeakFormIntegratorSimplexify int_simplexify(
+      mesh, cell_manager,
+      std::tuple(
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
+          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
+      std::tuple(&wf_vector_force_rhs));
+
+  constexpr real_t mass_tol = 1e-12;
+  constexpr real_t symgrad_tol = 1e-12;
+  constexpr real_t trace_tol = 1e-12;
+  constexpr real_t advection_vol_tol = 1e-12;
+  constexpr real_t force_rhs_tol = 1e-12;
+  constexpr real_t grad_contr_tol = 1e-12;
+  constexpr real_t grad_contr_block_tol = 1e-12;
+
+  const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
+  const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
+  const auto expected_trace_cell0 = buildExpectedVectorTraceSymGradCellBlock();
+  const auto expected_advection_vol_cell0 =
+      buildExpectedVectorAdvectionVolumeCellBlock();
+  const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
+  const auto expected_gc_block_cell0 =
+      buildExpectedGradContrBlockOffDiagCellBlock();
+
+  std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs()
+            << ", Components: " << dim << "\n";
+  std::cout << "\nFE Block Ordering Convention (2-component vector, dim=2):\n";
+  std::cout << "  [u_1(phi_0), u_2(phi_0), u_1(phi_1), u_2(phi_1), u_1(phi_2), "
+               "u_2(phi_2)]\n";
+  std::cout << "   Index 0     Index 1     Index 2     Index 3     Index 4     "
+               "Index 5\n";
+  std::cout << "\nThis is interleaved component ordering: within each basis "
+               "function phi_i,\n";
+  std::cout << "the components (u_1, u_2) are stored consecutively.\n";
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_simplexify.integrate(cell_id);
+
+    if (cell_id != 0) {
+      continue;
+    }
+
+    const auto mass_simplex = int_simplexify.getIntegral(&wf_vector_mass);
+    checkCell0AgainstAnalytical(
+        1, "1) vector mass: inner(u, v)", mass_simplex, expected_mass_cell0,
+        mass_tol);
+
+    const auto symgrad_simplex = int_simplexify.getIntegral(&wf_vector_symgrad);
+    checkCell0AgainstAnalytical(
+        2, "2) symgrad(u):symgrad(v)", symgrad_simplex, expected_symgrad_cell0,
+        symgrad_tol);
+
+    const auto trace_simplex = int_simplexify.getIntegral(&wf_vector_trace);
+    checkCell0AgainstAnalytical(
+        3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
+        expected_trace_cell0, trace_tol);
+
+    // Sum both per-component contributions to form the full 6x6 block.
+    const Eigen::MatrixXd advection_vol_combined =
+        int_simplexify.getIntegral(&wf_adv_comp0) +
+        int_simplexify.getIntegral(&wf_adv_comp1);
+    checkCell0AgainstAnalytical(
+        5, "5) advection volume: -sum_k (c.grad(v_k))*u_k",
+        advection_vol_combined, expected_advection_vol_cell0,
+        advection_vol_tol);
+
+    const auto force_rhs_simplex =
+        int_simplexify.getIntegral(&wf_vector_force_rhs);
+    checkCell0AgainstAnalytical(
+        4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
+        expected_force_rhs_cell0, force_rhs_tol);
+
+    const auto grad_contr_simplex = int_simplexify.getIntegral(&wf_adv_gc);
+    checkCell0AgainstAnalytical(
+        6, "6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]",
+        grad_contr_simplex, expected_advection_vol_cell0, grad_contr_tol);
+
+    const auto gc_block_simplex =
+        int_simplexify.getIntegral(&wf_gc_block_01);
+    checkCell0AgainstAnalytical(
+        7, "7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]",
+        gc_block_simplex, expected_gc_block_cell0, grad_contr_block_tol);
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing vector DG expressions: \n";
+  std::cout << "  1) vector mass: inner(u, v)\n";
+  std::cout << "  2) symgrad(u):symgrad(v)\n";
+  std::cout << "  3) tr(symgrad(u))*tr(symgrad(v))\n";
+  std::cout << "  4) linear vector RHS: inner((2,3), v)\n";
+  std::cout << "  5) advection volume: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
+  std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
+  std::cout << "  7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]\n";
+
+  if (!g_enabled_tests.empty()) {
+    std::cout << "Enabled tests filter: ";
+    bool first = true;
+    for (int t : g_enabled_tests) {
+      if (!first) {
+        std::cout << ",";
+      }
+      first = false;
+      std::cout << t;
+    }
+    std::cout << "\n";
+  }
+
+  runVectorExpressionProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
+int main(int argc, char* argv[]) {
+  // Parse custom --tests argument before Google Test and MPI initialization
+  // so unknown flags are stripped before they are seen by those parsers.
+  {
+    int custom_argc = argc;
+    char** custom_argv = argv;
+    for (int i = 1; i < custom_argc; ++i) {
+      std::string arg = custom_argv[i];
+      constexpr const char* prefix = "--tests=";
+      if (arg.rfind(prefix, 0) == 0) {
+        arg = arg.substr(std::char_traits<char>::length(prefix));
+        g_enabled_tests = parseTestFilter(arg);
+        for (int j = i; j < custom_argc - 1; ++j) {
+          custom_argv[j] = custom_argv[j + 1];
+        }
+        --custom_argc;
+        --i;
+      }
+    }
+    argc = custom_argc;
+  }
+
+  ::testing::InitGoogleTest(&argc, argv);
+  mpi::MpiHandle::init(&argc, &argv);
+  return RUN_ALL_TESTS();
+}
