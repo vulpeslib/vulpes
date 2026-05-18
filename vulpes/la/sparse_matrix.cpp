@@ -165,7 +165,7 @@ void SparseMatrix::saveBinary(
   PetscCallAbortWorld(PetscViewerFileSetName(viewer, filename.c_str()));
 
   // Nota: Il PushFormat solitamente non serve per il binario standard,
-  // ma è utile se devi specificare formati particolari come PETSC_VIEWER_NATIVE
+  // ma e utile se devi specificare formati particolari come PETSC_VIEWER_NATIVE
   // PetscCallAbortWorld(PetscViewerPushFormat(viewer, PETSC_VIEWER_DEFAULT));
 
   if (!matname.empty()) {
@@ -173,7 +173,7 @@ void SparseMatrix::saveBinary(
         PetscObjectSetName((PetscObject)m_petsc_matrix, matname.c_str()));
   }
 
-  // Scrive la matrice in formato binario (molto più veloce e preciso)
+  // Scrive la matrice in formato binario (molto piu veloce e preciso)
   PetscCallAbortWorld(MatView(m_petsc_matrix, viewer));
 
   // Clean up

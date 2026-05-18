@@ -405,22 +405,23 @@ void WeakFormIntegratorSimplexify<
                 (([this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&& expr) {
                    [this, expr_id, i, j, q, Jdx, expr,
                     n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
-                     ([&]<std::size_t D>() {
-                       using EvalType = decltype(
-                           expr->template evaluate<D % s_n_blocks,
-                                                   D / s_n_blocks>(
-                               this->m_fe_values, i, j, q));
-                       if constexpr (!std::is_same_v<EvalType, void>) {
-                         this->m_integrals(
-                             j * s_n_blocks + D % s_n_blocks,
-                             i * s_n_blocks + D / s_n_blocks, expr_id) +=
-                             expr->template evaluate<D % s_n_blocks,
-                                                     D / s_n_blocks>(
-                                 this->m_fe_values, i, j, q) *
-                             Jdx;
-                       }
-                     }.template operator()<d>(),
-                      ...);
+                     (
+                         [&]<std::size_t D>() {
+                           using EvalType =
+                               decltype(expr->template evaluate<
+                                        D % s_n_blocks, D / s_n_blocks>(
+                                   this->m_fe_values, i, j, q));
+                           if constexpr (!std::is_same_v<EvalType, void>) {
+                             this->m_integrals(
+                                 j * s_n_blocks + D % s_n_blocks,
+                                 i * s_n_blocks + D / s_n_blocks, expr_id) +=
+                                 expr->template evaluate<
+                                     D % s_n_blocks, D / s_n_blocks>(
+                                     this->m_fe_values, i, j, q) *
+                                 Jdx;
+                           }
+                         }.template operator()<d>(),
+                         ...);
                    }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
                    expr_id++;
                  }(exprs)),
