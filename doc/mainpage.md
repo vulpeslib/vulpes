@@ -30,7 +30,7 @@ We also acknowledge the contribution of the University of Milano-Bicocca node of
 
 ## Contribute
 
-The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2index.html)
+The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/)
 
 
 <sup><sub>*This work received funding from the European Union (ERC SyG, NEMESIS, project number 101115663). Views and opinions expressed are, however, those of the authors only and do not

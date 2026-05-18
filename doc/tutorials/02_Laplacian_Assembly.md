@@ -29,7 +29,6 @@ Let $\mathcal{T}_h$ be a mesh, $\mathcal{F}_h$ the set of interior faces, and $\
 
 ```math
 \{\!\{w\}\!\} = \tfrac12(w^+ + w^-), \qquad
-\{\!\{\tau\}\!\} = \tfrac12(\tau^+ + \tau^-), \qquad
 [\![w]\!] = w^+ n^+ + w^- n^-.
 ```
 
@@ -45,7 +44,7 @@ a_h(u_h,v_h)
 + \sum_{e\in\mathcal{F}_h\cup\mathcal{F}_h^{\mathcal{B}}} \int_e \gamma [\![u_h]\!]\cdot[\![v_h]\!] \,ds.
 ```
 
-The linear functional for Dirichlet data is typically
+The linear functional for Dirichlet data is 
 
 ```math
 \ell_h(v_h)
@@ -107,7 +106,7 @@ and similar for $C^-$ and $N^-$, just swapping $+$ for $-$, and vice versa. Note
 There are 2 important things happening here:
 - For each edge $e$ in the mesh, both cells $K^+$ and $K^-$ have added contributions, so when we move to cellwise computation, we need only to accommodate for the respective cell contributions, that is,
 ```math
- \sum_{K\in\mathcal{T}_h} \sum_{e\in K } \int_e C_e^K \, ds 
+ \sum_{K\in\mathcal{T}_h} \sum_{e\in K } \int_e C^K_e \, ds 
 = \sum_{e\in\mathcal{F}_h\cup\mathcal{F}_h^{\mathcal{B}}} \int_e C_e^+ + C_e^- \, ds
 ```
 and the same for the $N$.
@@ -150,17 +149,16 @@ f(x,y)=8\pi^2\sin(2\pi x)\sin(2\pi y).
 
 The file defines the following expressions (symbol names in parentheses):
 
-- Volume stiffness:
+- Volume stiffness (*wf_stiff*):
 ```math
 \int_K \nabla u\cdot\nabla v\,dx    
 ```
-named in Vulpes as *wf_stiff*.
 
-- Interior/boundary consistency term on current cell block:
+- Interior/boundary consistency term on current cell block (*wf_IA*):
 ```math
 \int_{\partial K} bc\,(\nabla u\cdot n)\,v\,ds
 ```
-which is named in Vulpes as *wf_IA*, with
+with
 ```math
 bc =
 \begin{cases}
@@ -173,35 +171,34 @@ bc =
 In vulpes, everytime that there is an edge/facet integration that relies only on the current cell (so restricted to information in $K$, integrated on $\partial K$), the output is always the sum of the integrals over all edges/facets.
 
 
-- Penalty term on current cell block:
+- Penalty term on current cell block (*wf_SA*):
 ```math
 \int_{\partial K} \gamma\,u\,v\,ds
 ```
-named *wf_SA*, where $\gamma$ is created as a penalty expression with scaling proportional to polynomial order (configured with factor 10.0 in the example).
+where $\gamma$ is created as a penalty expression with scaling proportional to polynomial order (configured with factor 10.0 in the example).
 
-- Neighbor coupling consistency term:
+- Neighbor coupling consistency term (*wf_IAn*):
 ```math
 \int_e \tfrac12\,(\nabla u\cdot n)\,v_{\text{neigh}}\,ds
 ```
-(wf_IAn)
 
-- Neighbor coupling penalty term:
+
+- Neighbor coupling penalty term (*wf_SAn*):
 ```math
 -\int_e \gamma\,u\,v_{\text{neigh}}\,ds
 ```
-(wf_SAn)
 
-- Volume RHS:
+
+- Volume RHS (*wf_F*):
 ```math
 \int_K f v\,dx
 ```
-(wf_F)
 
-- Dirichlet boundary RHS contribution:
+- Dirichlet boundary RHS contribution (*wf_F_dirichlet*):
 ```math
 \int_{\partial K\cap\partial\Omega} u_{\text{exact}}\,(\gamma v - \nabla v\cdot n)\,ds
 ```
-(wf_F_dirichlet)
+
 
 ### Assembled algebraic operators
 
@@ -332,7 +329,7 @@ solution visualization.
 
 ## 5) Post-processing visualization in Paraview
 
-You can view either just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
+You can view just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
 
 <p align="center">
   <img src="figs/Paraview_periodic_voronoi_mesh.png" alt="mesh plot" width="600">
