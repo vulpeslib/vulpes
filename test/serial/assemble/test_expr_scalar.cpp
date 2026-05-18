@@ -656,11 +656,11 @@ void check_with_analytic(
     recordCheckResult(test_id, weak_form_label, CheckOutcome::FailTransposed);
     if (edge_id < 0) {
       std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-                << " (volume) | FAIL. MATRIX TRASPOSED!\n\n";
+                << " (volume) | FAIL. MATRIX TRANSPOSED!\n\n";
     } else {
       std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
                 << " edge " << edge_id << " -> neigh " << neigh_cell_id
-                << " | FAIL. MATRIX TRASPOSED!\n\n";
+                << " | FAIL. MATRIX TRANSPOSED!\n\n";
     }
     return;
   }
