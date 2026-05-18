@@ -150,9 +150,13 @@ class FeExpressionGradContr
   }
 
   constexpr std::size_t computeOrder() const {
-    // Gradient lowers order by 1; trial phi_j adds order back; net = func order
-    // + trial order. Use the same convention as other grad expressions.
-    return m_u.computeOrder() + m_func.computeOrder();
+    // The integrand contains F(x) . grad(v_I) * u_I, so the quadrature-order
+    // estimate must include the function expression, the trial basis, and the
+    // test-gradient contribution. For a p-th order basis, grad(v_I) has order
+    // p - 1; clamp at 0 to avoid unsigned underflow for constant spaces.
+    const std::size_t u_order = m_u.computeOrder();
+    const std::size_t grad_v_order = (u_order > 0) ? (u_order - 1) : 0;
+    return m_func.computeOrder() + u_order + grad_v_order;
   }
 
   // evaluatePoly and evaluatePolyCoef are not implemented for the qfree
