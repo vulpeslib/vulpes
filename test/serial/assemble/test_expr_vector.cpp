@@ -286,8 +286,8 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
   //   (5,5) = 3.0  : normal strain yy for phi2 (test comp 1 / trial comp 1)
   //   (3,3) = 1.5  : shear: test basis 1 comp 1, trial basis 1 comp 1
   //   (4,4) = 1.5  : shear: test basis 2 comp 0, trial basis 2 comp 0
-  //   (3,4) = 1.5  : cross shear: j=1 I=1 / i=2 J=0  (= 1/2 d_y phi_2 d_x phi_1)
-  //   (4,3) = 1.5  : symmetric cross shear
+  //   (3,4) = 1.5  : cross shear: j=1 I=1 / i=2 J=0  (= 1/2 d_y phi_2 d_x
+  //   phi_1) (4,3) = 1.5  : symmetric cross shear
 
   constexpr real_t a = 3.0;   // int_K (2*sqrt(3))^2 = 3.0 over |K|=1/4
   constexpr real_t sh = 1.5;  // shear block value
@@ -340,10 +340,11 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   //      0           1           2           3           4           5
   //
   // Nonzero entries in stored matrix:
-  //   (2,2) = 3.0  J=0,I=0: d_x phi1 * d_x phi1, j=1,i=1: row=1*2+0=2,col=1*2+0=2
-  //   (5,5) = 3.0  J=1,I=1: d_y phi2 * d_y phi2, j=2,i=2: row=2*2+1=5,col=2*2+1=5
-  //   (5,2) = 3.0  J=0,I=1: d_x phi1 * d_y phi2, j=2,i=1: row=2*2+1=5,col=1*2+0=2
-  //   (2,5) = 3.0  J=1,I=0: d_y phi2 * d_x phi1, j=1,i=2: row=1*2+0=2,col=2*2+1=5
+  //   (2,2) = 3.0  J=0,I=0: d_x phi1 * d_x phi1, j=1,i=1:
+  //   row=1*2+0=2,col=1*2+0=2 (5,5) = 3.0  J=1,I=1: d_y phi2 * d_y phi2,
+  //   j=2,i=2: row=2*2+1=5,col=2*2+1=5 (5,2) = 3.0  J=0,I=1: d_x phi1 * d_y
+  //   phi2, j=2,i=1: row=2*2+1=5,col=1*2+0=2 (2,5) = 3.0  J=1,I=0: d_y phi2 *
+  //   d_x phi1, j=1,i=2: row=1*2+0=2,col=2*2+1=5
 
   constexpr real_t a = 3.0;  // (2*sqrt(3))^2 * 0.25 = 3.0
 
