@@ -95,11 +95,15 @@ CheckOutcome diagnoseMatrixMismatch(
     return CheckOutcome::PassApprox;
   }
 
-  // Check if transposed
-  const real_t transposed_error =
-      (computed - expected.transpose()).cwiseAbs().maxCoeff();
-  if (transposed_error <= tolerance) {
-    return CheckOutcome::FailTransposed;
+  // Check if transposed. Guard the subtraction so rectangular blocks
+  // (e.g. RHS vectors) do not trigger an Eigen dimension assertion.
+  if (computed.rows() == expected.cols() &&
+      computed.cols() == expected.rows()) {
+    const real_t transposed_error =
+        (computed - expected.transpose()).cwiseAbs().maxCoeff();
+    if (transposed_error <= tolerance) {
+      return CheckOutcome::FailTransposed;
+    }
   }
 
   // Check if sign-flipped
