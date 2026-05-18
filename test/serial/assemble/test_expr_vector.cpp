@@ -273,22 +273,21 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
   //   int_K (d/dx phi1)*(d/dy phi2) dK = 0
   //
   // IMPORTANT: Vulpes local matrix indexing in this integrator follows:
-  //   row = test_basis * ncomp + trial_component
-  //   col = trial_basis * ncomp + test_component
-  // so basis index follows the usual (test row / trial col) convention,
-  // while component indices are crossed between row and column.
+  //   row = test_basis * ncomp + test_component
+  //   col = trial_basis * ncomp + trial_component
+  // (J = trial component, I = test component in evaluate<J, I>)
   //
   // Flat index labels (for readability of printed blocks):
   //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
   //      0           1           2           3           4           5
   //
-  // Nonzero entries after applying the Vulpes row/col indexing above:
-  //   (2,2) = 3.0  : normal strain xx for phi1
-  //   (5,5) = 3.0  : normal strain yy for phi2
-  //   (3,3) = 1.5  : shear contribution from phi1 (component 2)
-  //   (4,4) = 1.5  : shear contribution from phi2 (component 1)
-  //   (2,5) = 1.5  : cross shear coupling
-  //   (5,2) = 1.5  : symmetric cross shear coupling
+  // Nonzero entries with the row/col indexing above:
+  //   (2,2) = 3.0  : normal strain xx for phi1 (test comp 0 / trial comp 0)
+  //   (5,5) = 3.0  : normal strain yy for phi2 (test comp 1 / trial comp 1)
+  //   (3,3) = 1.5  : shear: test basis 1 comp 1, trial basis 1 comp 1
+  //   (4,4) = 1.5  : shear: test basis 2 comp 0, trial basis 2 comp 0
+  //   (3,4) = 1.5  : cross shear: j=1 I=1 / i=2 J=0  (= 1/2 d_y phi_2 d_x phi_1)
+  //   (4,3) = 1.5  : symmetric cross shear
 
   constexpr real_t a = 3.0;   // int_K (2*sqrt(3))^2 = 3.0 over |K|=1/4
   constexpr real_t sh = 1.5;  // shear block value
@@ -297,8 +296,8 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorSymGradCellBlock() {
   expected(5, 5) = a;
   expected(3, 3) = sh;
   expected(4, 4) = sh;
-  expected(2, 5) = sh;
-  expected(5, 2) = sh;
+  expected(3, 4) = sh;
+  expected(4, 3) = sh;
 
   return expected;
 }
@@ -333,25 +332,25 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   //   int_K (d/dx phi1)*(d/dy phi2) dK = 0 (orthogonal)
   //
   // IMPORTANT: same indexing convention used by the integrator:
-  //   row = test_basis * ncomp + trial_component
-  //   col = trial_basis * ncomp + test_component
+  //   row = test_basis * ncomp + test_component
+  //   col = trial_basis * ncomp + trial_component
   //
   // Flat labels:
   //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
   //      0           1           2           3           4           5
   //
   // Nonzero entries in stored matrix:
-  //   (2,2) = 3.0  from (d/dx phi1)*(d/dx phi1)
-  //   (5,5) = 3.0  from (d/dy phi2)*(d/dy phi2)
-  //   (3,4) = 3.0  from (d/dx phi1)*(d/dy phi2)
-  //   (4,3) = 3.0  symmetric counterpart
+  //   (2,2) = 3.0  J=0,I=0: d_x phi1 * d_x phi1, j=1,i=1: row=1*2+0=2,col=1*2+0=2
+  //   (5,5) = 3.0  J=1,I=1: d_y phi2 * d_y phi2, j=2,i=2: row=2*2+1=5,col=2*2+1=5
+  //   (5,2) = 3.0  J=0,I=1: d_x phi1 * d_y phi2, j=2,i=1: row=2*2+1=5,col=1*2+0=2
+  //   (2,5) = 3.0  J=1,I=0: d_y phi2 * d_x phi1, j=1,i=2: row=1*2+0=2,col=2*2+1=5
 
   constexpr real_t a = 3.0;  // (2*sqrt(3))^2 * 0.25 = 3.0
 
   expected(2, 2) = a;
   expected(5, 5) = a;
-  expected(3, 4) = a;
-  expected(4, 3) = a;
+  expected(2, 5) = a;
+  expected(5, 2) = a;
 
   return expected;
 }
@@ -414,11 +413,11 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorAdvectionVolumeCellBlock() {
   //   [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), u_1(phi2), u_2(phi2)]
   //       0           1           2           3           4           5
   //
-  // Integrator storage convention (same as symgrad tests):
-  //   row = test_basis  * ncomp + trial_component
-  //   col = trial_basis * ncomp + test_component
+  // Integrator storage convention:
+  //   row = test_basis  * ncomp + test_component
+  //   col = trial_basis * ncomp + trial_component
   //
-  // Block entries (coeff = -sqrt(3)/4):
+  // Block entries (coeff = -sqrt(3)/4), all on diagonal component blocks (I=J):
   //   (2, 0): test_basis=1, trial_basis=0, comp=0  ->  coeff
   //   (4, 0): test_basis=2, trial_basis=0, comp=0  ->  coeff
   //   (3, 1): test_basis=1, trial_basis=0, comp=1  ->  coeff

@@ -413,12 +413,12 @@ void WeakFormIntegratorSimplexify<
                                    this->m_fe_values, i, j, q));
                            if constexpr (!std::is_same_v<EvalType, void>) {
                              this->m_integrals(
-                                 j * s_n_blocks + D % s_n_blocks,
-                                 i * s_n_blocks + D / s_n_blocks, expr_id) +=
-                                 expr->template evaluate<
-                                     D % s_n_blocks, D / s_n_blocks>(
-                                     this->m_fe_values, i, j, q) *
-                                 Jdx;
+                               j * s_n_blocks + D / s_n_blocks,
+                               i * s_n_blocks + D % s_n_blocks, expr_id) +=
+                               expr->template evaluate<
+                                 D % s_n_blocks, D / s_n_blocks>(
+                                 this->m_fe_values, i, j, q) *
+                               Jdx;
                            }
                          }.template operator()<d>(),
                          ...);
@@ -593,7 +593,7 @@ void WeakFormIntegratorSimplexify<
                         constexpr auto bi = d % s_n_blocks;
                         constexpr auto bj = d / s_n_blocks;
                         curr_integral(
-                            j * s_n_blocks + bi, i * s_n_blocks + bj) +=
+                            j * s_n_blocks + bj, i * s_n_blocks + bi) +=
                             expr->template evaluate<bi, bj>(
                                 this->m_fe_values, i, j, q) *
                             Jdx;

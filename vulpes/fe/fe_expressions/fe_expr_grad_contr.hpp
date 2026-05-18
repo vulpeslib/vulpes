@@ -318,10 +318,15 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
   /**
    * @brief Evaluate the (J, I) block contribution at quadrature point q.
    *
-   * J (first template param, D%nblocks) indexes the TRIAL component.
-   * I (second template param, D/nblocks) indexes the TEST component.
-   * Returns F(x_q) . grad(phi_i) * phi_j when I == TestComp and
-   * J == TrialComp; returns void for all other (J, I) pairs.
+   * J = D % nblocks is the trial component (col block index).
+   * I = D / nblocks is the test  component (row block index).
+   * The integrator accumulates:
+   *   row = j_basis * nblocks + I
+   *   col = i_basis * nblocks + J
+   * This expression fires only when J == TrialComp and I == TestComp.
+   * All other (J, I) pairs return void.
+   *
+   * Returns F(x_q) . grad(phi_i) * phi_j for the active (J, I) pair.
    *
    * @tparam J  Trial component index (compile-time constant).
    * @tparam I  Test  component index (compile-time constant).
@@ -332,7 +337,7 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    if constexpr (I == TestComp && J == TrialComp) {
+    if constexpr (J == TrialComp && I == TestComp) {
       using TypeEvalFunc =
           decltype(m_func.template evaluate<J, I>(fe_values, j, i, q));
       if constexpr (std::is_same_v<TypeEvalFunc, void>) {
