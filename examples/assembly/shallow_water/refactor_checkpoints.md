@@ -26,6 +26,8 @@ git reset --hard <commit_sha>
 - Generalize utility templates to accept generic PhysicsType instead of AdvectionPhysics.
 - Keep behavior unchanged.
 
+Note: physics interface concepts are colocated in physics_utilities.hpp.
+
 ### Phase 2: Assembly decoupling
 - Change DGAssembly to depend on a generic PhysicsType template parameter.
 - Keep AdvectionPhysics as first concrete implementation.

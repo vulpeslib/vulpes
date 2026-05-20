@@ -32,7 +32,6 @@
 #include <type_traits>
 
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
-#include "examples/assembly/shallow_water/physics_interfaces.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -75,8 +74,11 @@ template <
 class DGAssembly {
   static_assert(NFields >= 1, "NFields must be >= 1");
   static_assert(
-      PhysicsAssemblyModel<PhysicsType>,
-      "PhysicsType must satisfy PhysicsAssemblyModel interface");
+      requires(const PhysicsType& physics) {
+        physics.velocityAtPoint(Eigen::Vector<double, 2>{});
+        physics.velocityExpression();
+      },
+      "PhysicsType must provide velocityAtPoint(pt) and velocityExpression()");
 
  public:
   DGAssembly(

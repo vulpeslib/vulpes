@@ -23,10 +23,33 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_PHYSICS_UTILITIES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_PHYSICS_UTILITIES_HPP_
 
-#include "examples/assembly/shallow_water/physics_interfaces.hpp"
+#include <concepts>
+
+#include <Eigen/Core>
+
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
 
 namespace utilities {
+
+template <typename PhysicsType>
+concept PhysicsAssemblyModel = requires(const PhysicsType& physics) {
+  physics.velocityAtPoint(Eigen::Vector<double, 2>{});
+  physics.velocityExpression();
+};
+
+template <typename PhysicsType>
+concept PhysicsTimeModel =
+    PhysicsAssemblyModel<PhysicsType> && requires(
+        const PhysicsType& physics,
+        double t,
+        const Eigen::Vector<double, 2>& pt,
+        vulpes::la::Vector& f) {
+      physics.initialCondition();
+      physics.exactSolutionAtTime(t);
+      physics.initialStateAtPoint(pt);
+      physics.exactStateAtPoint(pt, t);
+      physics.force(t, f);
+    };
 
 template <std::size_t NFields, typename StateType>
 inline real_t extractStateComponent(

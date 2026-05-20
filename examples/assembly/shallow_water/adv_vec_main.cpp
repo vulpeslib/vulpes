@@ -127,8 +127,9 @@
 
 #include "examples/assembly/shallow_water/adv_vec_dg_assembly.hpp"
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
-#include "examples/assembly/shallow_water/utilities.hpp"
+#include "examples/assembly/shallow_water/physics_utilities.hpp"
 #include "examples/assembly/shallow_water/rk4_integrator.hpp"
+#include "examples/assembly/shallow_water/runtime_utilities.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -276,7 +277,7 @@ auto solve(
       dg_assembly.getContext().cell_manager);
     const real_t h_min = utilities::computeMinMeshDiameter(
       dg_assembly.getContext().cell_manager);
-  const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
+  const auto timestep_info = utilities::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
   const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);

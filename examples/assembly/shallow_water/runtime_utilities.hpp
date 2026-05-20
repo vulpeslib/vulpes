@@ -28,6 +28,7 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -243,6 +244,32 @@ struct SnapshotSchedule {
   std::size_t n_steps = 0;
   std::size_t interval_steps = 0;
 };
+
+struct TimestepInfo {
+  real_t dt;
+  int32_t n_steps;
+};
+
+// CFL policy utility for explicit DG time stepping.
+inline TimestepInfo calculateTimestepByCFL(
+    real_t CFL,
+    real_t mesh_diameter,
+    real_t velocity_magnitude,
+    real_t final_time,
+    std::size_t polynomial_order = 0) {
+  const real_t dg_cfl_factor = static_cast<real_t>(2 * polynomial_order + 1);
+  const real_t dt_target =
+      (velocity_magnitude > 1e-14)
+          ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
+          : CFL * mesh_diameter / dg_cfl_factor;
+
+  const real_t raw_steps = final_time / dt_target;
+  auto n_steps = static_cast<int32_t>(2 * std::llround(raw_steps / 2.0));
+  n_steps = std::max<int32_t>(1, n_steps);
+
+  const real_t dt = final_time / n_steps;
+  return TimestepInfo{dt, n_steps};
+}
 
 struct SnapshotCollector {
   using Snapshot = SolutionSnapshot;
