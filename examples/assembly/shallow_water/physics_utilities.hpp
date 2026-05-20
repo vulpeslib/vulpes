@@ -24,6 +24,9 @@
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_PHYSICS_UTILITIES_HPP_
 
 #include <concepts>
+#include <memory>
+#include <type_traits>
+#include <vector>
 
 #include <Eigen/Core>
 
@@ -84,9 +87,44 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
   return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
 }
 
-template <std::size_t NFields, typename PhysicsType>
+template <
+    std::size_t NFields,
+    std::size_t VecSize,
+    typename PhysicsType>
+inline vulpes::fe::FeExpressionFunctionWrapper<dim, VecSize>
+makeComponentBlockExpression(
+    const PhysicsType& physics,
+    real_t time,
+    bool initial,
+    std::size_t component_offset) {
+  static_assert(
+      PhysicsTimeModel<PhysicsType>,
+      "PhysicsType must satisfy PhysicsTimeModel interface");
+
+  using FuncT =
+      typename vulpes::fe::FeExpressionFunctionWrapper<dim, VecSize>::FuncT;
+  FuncT wrapper = [&physics, time, initial, component_offset](
+                      const Eigen::Vector<real_t, dim>& pt) {
+    const auto state =
+        initial ? physics.initialStateAtPoint(pt)
+                : physics.exactStateAtPoint(pt, time);
+    Eigen::Vector<real_t, VecSize> out;
+    for (std::size_t i = 0; i < VecSize; ++i) {
+      out[static_cast<Eigen::Index>(i)] =
+          extractStateComponent<NFields>(state, component_offset + i);
+    }
+    return out;
+  };
+  return vulpes::fe::FeExpressionFunctionWrapper<dim, VecSize>(wrapper, 0);
+}
+
+template <
+    std::size_t NFields,
+    typename PhysicsType,
+    typename DGAssemblyType,
+    std::enable_if_t<NFields == 1, int> = 0>
 inline vulpes::la::Vector projectStateFromPhysics(
-    shallow_water_example::DGAssembly<NFields>& dg_assembly,
+    DGAssemblyType& dg_assembly,
     const PhysicsType& physics,
     real_t time,
     bool initial) {
@@ -94,52 +132,108 @@ inline vulpes::la::Vector projectStateFromPhysics(
       PhysicsTimeModel<PhysicsType>,
       "PhysicsType must satisfy PhysicsTimeModel interface");
 
-  // Build the FE state vector from physics expressions.
-  // initial=true  -> project initial condition
-  // initial=false -> project exact solution at the requested time
-  if constexpr (NFields == 1) {
-    // Scalar case: direct projection is already in the expected layout.
-    if (initial) {
-      const auto& state_expr = physics.initialCondition();
-      return dg_assembly.projectExpression(state_expr);
-    }
-    auto state_expr = physics.exactSolutionAtTime(time);
+  if (initial) {
+    const auto& state_expr = physics.initialCondition();
     return dg_assembly.projectExpression(state_expr);
-  } else {
-    auto& dof_handler = dg_assembly.getContext().dof_handler;
-    // Multi-field case: final state uses PETSc blocked storage
-    // (u0, u1, ..., u_{NFields-1}) per scalar dof id.
-    vulpes::la::Vector out(dof_handler, NFields);
-
-    // Project each component independently as a scalar FE field.
-    std::vector<vulpes::la::Vector> comps;
-    comps.reserve(NFields);
-    for (std::size_t f = 0; f < NFields; ++f) {
-      const auto expr =
-          makeComponentExpression<NFields>(physics, time, initial, f);
-      comps.push_back(dg_assembly.projectExpression(expr));
-    }
-
-    const auto range = comps[0].getOwnershipRange();
-
-    // Repack scalar component vectors into one blocked vector.
-    std::vector<PetscScalar> values(NFields, 0.0);
-    for (PetscInt gid = range[0]; gid < range[1]; ++gid) {
-      const PetscInt lid = gid - range[0];
-      for (std::size_t f = 0; f < NFields; ++f) {
-        values[f] = comps[f].toEigenMap()[lid];
-      }
-      out.insertValuesBlocked(values.data(), &gid, 1, INSERT_VALUES);
-    }
-    out.compress();
-    return out;
   }
+
+  auto state_expr = physics.exactSolutionAtTime(time);
+  return dg_assembly.projectExpression(state_expr);
 }
 
-template <std::size_t NFields, typename PhysicsType>
+template <
+    std::size_t NFields,
+    typename PhysicsType,
+    typename DGAssemblyType,
+    std::enable_if_t<(NFields > 1), int> = 0>
+inline vulpes::la::Vector projectStateFromPhysics(
+    DGAssemblyType& dg_assembly,
+    const PhysicsType& physics,
+    real_t time,
+    bool initial) {
+  static_assert(
+      PhysicsTimeModel<PhysicsType>,
+      "PhysicsType must satisfy PhysicsTimeModel interface");
+
+  auto& dof_handler = dg_assembly.getContext().dof_handler;
+  vulpes::la::Vector out(dof_handler, NFields);
+
+  // Use vector test functions on a dim-sized contiguous block when the state
+  // layout is either pure vector (NFields == dim) or shallow-water-like
+  // (NFields == dim + 1, with first scalar followed by dim momentum fields).
+  // Other layouts fall back to scalar-per-component projection.
+  constexpr bool use_vector_block = (NFields == dim || NFields == dim + 1);
+  constexpr std::size_t vector_block_size = dim;
+  constexpr std::size_t vector_block_offset = (NFields == dim + 1) ? 1 : 0;
+
+  std::vector<vulpes::la::Vector> scalar_comps;
+  std::vector<std::size_t> scalar_ids;
+  scalar_comps.reserve(NFields);
+  scalar_ids.reserve(NFields);
+
+  std::unique_ptr<vulpes::la::Vector> vec_block;
+  bool has_vec_block = false;
+
+  if constexpr (use_vector_block) {
+    const auto expr_vec = makeComponentBlockExpression<
+        NFields,
+        vector_block_size>(physics, time, initial, vector_block_offset);
+    vec_block = std::make_unique<vulpes::la::Vector>(
+      dg_assembly.template projectExpressionBlockedSubset<vector_block_size>(
+        expr_vec, vector_block_offset));
+    has_vec_block = true;
+  }
+
+  for (std::size_t f = 0; f < NFields; ++f) {
+    const bool in_vec_block =
+        has_vec_block &&
+        (f >= vector_block_offset) &&
+        (f < vector_block_offset + vector_block_size);
+    if (in_vec_block) {
+      continue;
+    }
+    const auto expr = makeComponentExpression<NFields>(physics, time, initial, f);
+    scalar_ids.push_back(f);
+    scalar_comps.push_back(dg_assembly.projectExpression(expr));
+  }
+
+  const auto range = has_vec_block
+      ? vec_block->getOwnershipRange()
+      : scalar_comps[0].getOwnershipRange();
+  const PetscInt block_begin = range[0] / static_cast<PetscInt>(NFields);
+  const PetscInt block_end = range[1] / static_cast<PetscInt>(NFields);
+
+  std::vector<PetscScalar> values(NFields, 0.0);
+  for (PetscInt b = block_begin; b < block_end; ++b) {
+    const PetscInt local_block = b - block_begin;
+    const PetscInt local_base = local_block * static_cast<PetscInt>(NFields);
+
+    std::fill(values.begin(), values.end(), 0.0);
+
+    if (has_vec_block) {
+      const auto vec_map = vec_block->toEigenMap();
+      for (std::size_t f = vector_block_offset;
+           f < vector_block_offset + vector_block_size;
+           ++f) {
+        values[f] = vec_map[local_base + static_cast<PetscInt>(f)];
+      }
+    }
+
+    for (std::size_t k = 0; k < scalar_comps.size(); ++k) {
+      const std::size_t f = scalar_ids[k];
+      values[f] = scalar_comps[k].toEigenMap()[local_base];
+    }
+
+    out.insertValuesBlocked(values.data(), &b, 1, INSERT_VALUES);
+  }
+  out.compress();
+  return out;
+}
+
+template <typename MeshType, typename DGAssemblyType, typename PhysicsType>
 inline void exportVelocityField(
-    const shallow_water_example::MeshType& mesh,
-    shallow_water_example::DGAssembly<NFields>& dg_assembly,
+  const MeshType& mesh,
+  DGAssemblyType& dg_assembly,
     const PhysicsType& physics,
     const std::string& mesh_kind,
     std::size_t mesh_index,

@@ -23,6 +23,7 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -38,7 +39,6 @@
 
 #include <nlohmann/json.hpp>
 
-#include "examples/assembly/shallow_water/adv_vec_dg_assembly.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -81,8 +81,9 @@ inline json parseCmdOptions(int argc, char* argv[]) {
 // Mesh Utilities
 // ----------------------------------------------------------------------
 
+template <typename MeshType>
 inline std::string buildOutputMeshLabel(
-    const shallow_water_example::MeshType& mesh,
+  const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index) {
   if (mesh_kind == "rectangle_periodic_quad" ||
@@ -113,8 +114,9 @@ inline std::string buildOutputMeshLabel(
   return mesh_kind + "_" + std::to_string(mesh_index);
 }
 
+template <typename CellManagerType>
 inline real_t computeMeshDiameter(
-    const shallow_water_example::CellManagerType& cellManager) {
+  const CellManagerType& cellManager) {
   real_t h = 0.0;
   for (const auto& cell : cellManager.getCells()) {
     h = std::max(h, cell->diameter());
@@ -122,8 +124,9 @@ inline real_t computeMeshDiameter(
   return h;
 }
 
+template <typename CellManagerType>
 inline real_t computeMinMeshDiameter(
-    const shallow_water_example::CellManagerType& cellManager) {
+  const CellManagerType& cellManager) {
   real_t h_min = std::numeric_limits<real_t>::max();
   for (const auto& cell : cellManager.getCells()) {
     h_min = std::min(h_min, cell->diameter());
@@ -372,11 +375,11 @@ inline SnapshotSchedule adjustSnapshotSchedule(
 // Export Functions
 // ----------------------------------------------------------------------
 
-template <std::size_t NFields>
+template <typename MeshType, typename DGAssemblyType>
 inline void exportSnapshots(
     const std::vector<SolutionSnapshot>& snapshots,
-    const shallow_water_example::MeshType& mesh,
-    const shallow_water_example::DGAssembly<NFields>& dg_assembly,
+  const MeshType& mesh,
+  const DGAssemblyType& dg_assembly,
     const vulpes::la::Vector& u_final,
     const vulpes::la::Vector& u_exact_final,
     const std::string& mesh_kind,
@@ -458,8 +461,9 @@ inline void exportSnapshots(
   }
 }
 
+template <typename MeshType>
 inline void exportMesh(
-    const shallow_water_example::MeshType& mesh,
+  const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index,
     const std::string& experiment_name) {

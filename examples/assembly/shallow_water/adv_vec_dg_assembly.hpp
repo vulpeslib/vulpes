@@ -24,6 +24,8 @@
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_DG_ASSEMBLY_HPP_
 
 #include <algorithm>
+#include <array>
+#include <cassert>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
@@ -258,6 +260,64 @@ class DGAssembly {
     solver.setOperators(m_mass);
     solver.solve(rhs, projected);
     return projected;
+  }
+
+  template <std::size_t VecSize, typename Expression>
+  vulpes::la::Vector projectExpressionBlockedSubset(
+      const Expression& expr,
+      std::size_t component_offset) {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    static_assert(NFields > 1, "projectExpressionBlockedSubset is for NFields > 1");
+    static_assert(
+        VecSize == dim,
+        "projectExpressionBlockedSubset requires VecSize == dim");
+
+    assert(component_offset + VecSize <= NFields);
+
+    fe::TestFunction<FeSpaceType, 0, VecSize> v(m_context.fe_space);
+    auto wf_projection = fe::inner(expr, v);
+
+    assemble::WeakFormIntegratorSimplexify int_smplx_projection(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_projection),
+        std::tuple());
+
+    vulpes::la::Vector rhs(m_context.dof_handler, NFields);
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    const Eigen::Index ndof_comp = m_context.fe_space.getBasis().size();
+
+    std::array<PetscScalar, NFields> block_values{};
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_projection.integrate(cell_id);
+      const auto local = int_smplx_projection.getIntegral(&wf_projection);
+
+      for (Eigen::Index i = 0; i < ndof_comp; ++i) {
+        block_values.fill(0.0);
+        for (std::size_t c = 0; c < VecSize; ++c) {
+          block_values[component_offset + c] =
+              local(i * static_cast<Eigen::Index>(VecSize) +
+                    static_cast<Eigen::Index>(c),
+                    0);
+        }
+        const PetscInt block_index = cell_to_dof[cell_id][i];
+        rhs.insertValuesBlocked(block_values.data(), &block_index, 1, ADD_VALUES);
+      }
+    }
+    rhs.compress();
+
+    vulpes::la::Vector projected(m_context.dof_handler, NFields);
+    vulpes::la::LinearSolver solver(
+        vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
+    solver.setOperators(m_mass);
+    solver.solve(rhs, projected);
+    return projected;
+  }
+
+  template <typename Expression>
+  vulpes::la::Vector projectExpressionBlocked(const Expression& expr) {
+    static_assert(NFields == dim, "projectExpressionBlocked requires NFields == dim");
+    return projectExpressionBlockedSubset<dim>(expr, 0);
   }
 
   // Diagnostics for a single solution snapshot
