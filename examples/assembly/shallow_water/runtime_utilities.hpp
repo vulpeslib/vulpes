@@ -375,6 +375,58 @@ inline SnapshotSchedule adjustSnapshotSchedule(
 // Export Functions
 // ----------------------------------------------------------------------
 
+// Extract scalar component f from a blocked vector (interleaved PETSc layout:
+// data[i * bs + f] is component f at scalar DOF i).
+template <typename DofHandlerType>
+inline vulpes::la::Vector extractBlockedComponent(
+    const vulpes::la::Vector& blocked_vec,
+    const DofHandlerType& dof_handler,
+    std::size_t f) {
+  const PetscInt bs = blocked_vec.getBlockSize();
+  const auto eigen_map = blocked_vec.toEigenMap();
+  const PetscInt n_local_scalar = static_cast<PetscInt>(eigen_map.size()) / bs;
+
+  vulpes::la::Vector comp(dof_handler);
+  const auto range = comp.getOwnershipRange();
+  const PetscInt first_dof = range[0];
+
+  std::vector<PetscScalar> values(n_local_scalar);
+  std::vector<PetscInt> indices(n_local_scalar);
+  for (PetscInt i = 0; i < n_local_scalar; ++i) {
+    values[i] = eigen_map[i * bs + static_cast<PetscInt>(f)];
+    indices[i] = first_dof + i;
+  }
+  comp.insertValues(values.data(), indices.data(), n_local_scalar, INSERT_VALUES);
+  comp.compress();
+  return comp;
+}
+
+// Attach all components of a (possibly blocked) vector as separate vertex
+// fields.  For bs == 1 the single field is named `base_name`; for bs > 1 the
+// fields are named `base_name_0`, `base_name_1`, ...
+template <typename ExporterType, typename DofHandlerType, typename CellManagerType>
+inline void attachComponentFields(
+    ExporterType& exporter,
+    const vulpes::la::Vector& vec,
+    const DofHandlerType& dof_handler,
+    const CellManagerType& cell_manager,
+    const std::string& base_name) {
+  namespace postproc = vulpes::postprocessing;
+  const PetscInt bs = vec.getBlockSize();
+  if (bs == 1) {
+    exporter.attachVertexData(
+        base_name,
+        postproc::projectSolutionSubmesh(exporter, dof_handler, cell_manager, vec));
+  } else {
+    for (PetscInt f = 0; f < bs; ++f) {
+      const auto comp = extractBlockedComponent(vec, dof_handler, static_cast<std::size_t>(f));
+      exporter.attachVertexData(
+          base_name + "_" + std::to_string(f),
+          postproc::projectSolutionSubmesh(exporter, dof_handler, cell_manager, comp));
+    }
+  }
+}
+
 template <typename MeshType, typename DGAssemblyType>
 inline void exportSnapshots(
     const std::vector<SolutionSnapshot>& snapshots,
@@ -387,8 +439,6 @@ inline void exportSnapshots(
     std::size_t order,
     const std::string& experiment_name,
     const std::string& output_prefix = "solution_dg") {
-  namespace postproc = vulpes::postprocessing;
-
   const std::filesystem::path output_dir =
       std::filesystem::path("output_vtk") / experiment_name;
   std::filesystem::create_directories(output_dir);
@@ -424,9 +474,7 @@ inline void exportSnapshots(
     const std::string time_label = tss.str();
 
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
-    exporter.attachVertexData(
-        "u", postproc::projectSolutionSubmesh(
-                 exporter, dof_handler, cell_manager, u_snapshot));
+    attachComponentFields(exporter, u_snapshot, dof_handler, cell_manager, "u");
 
     exporter.save((output_dir / (output_prefix + "_p" + std::to_string(order) +
                                  "_" + mesh_label + "_t" + time_label + ".vtu"))
@@ -436,23 +484,22 @@ inline void exportSnapshots(
     // final-time suffix used by snapshots.
     if (i + 1 == snapshots.size()) {
       vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
-      exact_exporter.attachVertexData(
-          "u_exact",
-          postproc::projectSolutionSubmesh(
-              exact_exporter, dof_handler, cell_manager, u_exact_final));
+      attachComponentFields(exact_exporter, u_exact_final, dof_handler, cell_manager, "u_exact");
       exact_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_u_exact_t" + time_label + ".vtu"))
               .string());
 
-      vulpes::la::Vector u_error(dof_handler);
+      // Construct u_error with the same block size as u_final so that
+      // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
+      // vectors.
+      const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
+      vulpes::la::Vector u_error(dof_handler, u_bs);
       u_error.copy(u_final);
       u_error.add(-1.0, u_exact_final);
 
       vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
-      error_exporter.attachVertexData(
-          "error", postproc::projectSolutionSubmesh(
-                       error_exporter, dof_handler, cell_manager, u_error));
+      attachComponentFields(error_exporter, u_error, dof_handler, cell_manager, "error");
       error_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_error_t" + time_label + ".vtu"))
