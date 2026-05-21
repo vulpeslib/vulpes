@@ -282,9 +282,7 @@ struct SnapshotCollector {
       real_t initial_time,
       const vulpes::la::Vector& initial_solution)
       : schedule(schedule_) {
-    vulpes::la::Vector u0(initial_solution.getLocAndGlobSize());
-    u0.copy(initial_solution);
-    snapshots.push_back({initial_time, std::move(u0)});
+    snapshots.push_back({initial_time, vulpes::la::Vector(initial_solution)});
   }
 
   void captureIfDue(
@@ -299,9 +297,7 @@ struct SnapshotCollector {
       return;
     }
 
-    vulpes::la::Vector snapshot(solution.getLocAndGlobSize());
-    snapshot.copy(solution);
-    snapshots.push_back({time, std::move(snapshot)});
+    snapshots.push_back({time, vulpes::la::Vector(solution)});
     ++captured_during_integration;
   }
 
@@ -317,9 +313,7 @@ struct SnapshotCollector {
       return;
     }
 
-    vulpes::la::Vector snapshot(final_solution.getLocAndGlobSize());
-    snapshot.copy(final_solution);
-    snapshots.push_back({final_time, std::move(snapshot)});
+    snapshots.push_back({final_time, vulpes::la::Vector(final_solution)});
     ++captured_during_integration;
   }
 

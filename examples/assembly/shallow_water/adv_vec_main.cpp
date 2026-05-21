@@ -127,6 +127,7 @@
 
 #include "examples/assembly/shallow_water/adv_vec_dg_assembly.hpp"
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
+#include "examples/assembly/shallow_water/dof_compose_decompose.hpp"
 #include "examples/assembly/shallow_water/physics_utilities.hpp"
 #include "examples/assembly/shallow_water/rk4_integrator.hpp"
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
@@ -388,7 +389,13 @@ auto solve(
       experiment_name);
 
   const auto errors =
-      dg_assembly.computeErrors(u_current, u_exact_final, physics.exactSolutionAtTime(final_time_reached));
+      dg_assembly.computeErrors(
+          u_current, u_exact_final,
+          physics.exactSolutionAtTime(final_time_reached),
+          [&physics, final_time_reached](const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+            return utilities::extractStateComponent<NFields>(
+                physics.exactStateAtPoint(pt, final_time_reached), f);
+          });
 
   std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
   std::cout << "L2 Error (integration-based): " << errors.errL2_integral

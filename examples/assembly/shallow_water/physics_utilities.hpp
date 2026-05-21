@@ -29,6 +29,7 @@
 
 #include <Eigen/Core>
 
+#include "examples/assembly/shallow_water/dof_compose_decompose.hpp"
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
 
 namespace utilities {
@@ -124,10 +125,9 @@ inline vulpes::la::Vector projectStateFromPhysics(
       "PhysicsType must satisfy PhysicsTimeModel interface");
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
-  vulpes::la::Vector out(dof_handler, NFields);
 
-  // Keep the physical state as one blocked vector U=(h,u,v,...) while
-  // projecting components with scalar test functions for generality.
+  // Project each scalar component independently (projectExpression always
+  // returns a scalar block_size=1 vector) then compose into a blocked vector.
   std::vector<vulpes::la::Vector> scalar_comps;
   scalar_comps.reserve(NFields);
   for (std::size_t f = 0; f < NFields; ++f) {
@@ -135,33 +135,7 @@ inline vulpes::la::Vector projectStateFromPhysics(
     scalar_comps.push_back(dg_assembly.projectExpression(expr));
   }
 
-  // Debug: Print sizes of scalar components and blocked vector
-  std::cout << "[Debug] Scalar component sizes:" << std::endl;
-  for (std::size_t f = 0; f < NFields; ++f) {
-    auto range = scalar_comps[f].getOwnershipRange();
-    std::size_t size = range[1] - range[0];
-    std::cout << "  Component " << f << ": " << size << std::endl;
-  }
-  auto out_range = out.getOwnershipRange();
-  std::size_t out_size = out_range[1] - out_range[0];
-  std::cout << "[Debug] Blocked vector size: " << out_size << std::endl;
-
-  const auto range = scalar_comps[0].getOwnershipRange();
-  const PetscInt block_begin = range[0] / static_cast<PetscInt>(NFields);
-  const PetscInt block_end = range[1] / static_cast<PetscInt>(NFields);
-
-  std::vector<PetscScalar> values(NFields, 0.0);
-  for (PetscInt b = block_begin; b < block_end; ++b) {
-    const PetscInt local_block = b - block_begin;
-    const PetscInt local_base = local_block * static_cast<PetscInt>(NFields);
-
-    for (std::size_t f = 0; f < NFields; ++f) {
-      values[f] = scalar_comps[f].toEigenMap()[local_base];
-    }
-    out.insertValuesBlocked(values.data(), &b, 1, INSERT_VALUES);
-  }
-  out.compress();
-  return out;
+  return composeBlockedVector<NFields>(scalar_comps, dof_handler);
 }
 
 template <typename MeshType, typename DGAssemblyType, typename PhysicsType>

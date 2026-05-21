@@ -34,6 +34,7 @@
 #include <type_traits>
 
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
+#include "examples/assembly/shallow_water/dof_compose_decompose.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -95,6 +96,10 @@ class DGAssembly {
             kUseBlockAssembly<NFields> ? vulpes::la::SparseMatrix::Block
                                         : vulpes::la::SparseMatrix::Plain,
             NFields),
+        m_mass_scalar(
+            m_context.dof_handler,
+            vulpes::la::SparseMatrix::Plain,
+            1),
         m_advection(
             m_context.dof_handler,
             kUseBlockAssembly<NFields> ? vulpes::la::SparseMatrix::Block
@@ -126,11 +131,15 @@ class DGAssembly {
         const Eigen::Map<const Eigen::MatrixXd> blk_map(
             blk.data(), blk.rows(), blk.cols());
         m_mass.insertValuesBlocked(blk_map, ii, ii);
+        m_mass_scalar.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
       } else {
         m_mass.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
       }
     }
     m_mass.compress();
+    if constexpr (kUseBlockAssembly<NFields>) {
+      m_mass_scalar.compress();
+    }
 
     auto velocity = m_physics.velocityExpression();
 
@@ -243,8 +252,9 @@ class DGAssembly {
         m_mesh, m_context.cell_manager, std::tuple(&wf_projection),
         std::tuple());
 
-    vulpes::la::Vector rhs(
-      m_context.dof_handler, kUseBlockAssembly<NFields> ? NFields : 1);
+    // Always project into a scalar (block_size=1) vector.  Callers that need
+    // a blocked (NFields>1) result must compose via composeBlockedVector.
+    vulpes::la::Vector rhs(m_context.dof_handler);
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_projection.integrate(cell_id);
       rhs.insertValues(
@@ -253,11 +263,14 @@ class DGAssembly {
     }
     rhs.compress();
 
-    vulpes::la::Vector projected(
-        m_context.dof_handler, kUseBlockAssembly<NFields> ? NFields : 1);
+    vulpes::la::Vector projected(m_context.dof_handler);
     vulpes::la::LinearSolver solver(
         vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
-    solver.setOperators(m_mass);
+    if constexpr (kUseBlockAssembly<NFields>) {
+      solver.setOperators(m_mass_scalar);
+    } else {
+      solver.setOperators(m_mass);
+    }
     solver.solve(rhs, projected);
     return projected;
   }
@@ -359,9 +372,23 @@ class DGAssembly {
       diag.mass = assemble::dg::integrateFeExpression(
         m_mesh, cell_manager_nonconst, u_expr);
     } else {
-      // TODO: add component-wise mass diagnostics once vector FE projection
-      // helpers are available.
-      diag.mass = std::numeric_limits<real_t>::quiet_NaN();
+      // Decompose into scalar components and integrate each independently.
+      auto& cell_manager_nonconst =
+          const_cast<CellManagerType&>(m_context.cell_manager);
+      const auto comps = utilities::decomposeAllComponents<NFields>(
+          u, m_context.dof_handler);
+
+      using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
+      using DofHandlerRef =
+          std::remove_cvref_t<decltype(m_context.dof_handler)>;
+
+      diag.mass = 0.0;
+      for (std::size_t f = 0; f < NFields; ++f) {
+        fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> comp_expr(
+            comps[f], m_context.fe_space, m_context.dof_handler);
+        diag.mass += assemble::dg::integrateFeExpression(
+            m_mesh, cell_manager_nonconst, comp_expr);
+      }
     }
 
     return diag;
@@ -387,11 +414,13 @@ class DGAssembly {
     real_t errDG;
   };
 
-  template <typename Expression>
+  template <typename Expression, typename ExactComponentFn = std::nullptr_t>
   ErrorMetrics computeErrors(
       const vulpes::la::Vector& u_computed,
       const vulpes::la::Vector& u_exact_projected,
-      const Expression& u_exact_expr) const {
+      const Expression& u_exact_expr,
+      ExactComponentFn exact_component_fn = nullptr) const {
+    namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
     ErrorMetrics errors;
@@ -407,7 +436,27 @@ class DGAssembly {
         m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
         u_exact_expr);
     } else {
-      errors.errL2_integral = std::numeric_limits<real_t>::quiet_NaN();
+      if constexpr (!std::is_same_v<std::decay_t<ExactComponentFn>, std::nullptr_t>) {
+        auto& cell_manager_nonconst =
+            const_cast<CellManagerType&>(m_context.cell_manager);
+        const auto comps = utilities::decomposeAllComponents<NFields>(
+            u_computed, m_context.dof_handler);
+        double sum_sq = 0.0;
+        for (std::size_t f = 0; f < NFields; ++f) {
+          // Wrap per-component exact value into a scalar FE expression.
+          fe::FeExpressionFunctionWrapper<dim> comp_exact(
+              [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt) -> real_t {
+                return exact_component_fn(pt, f);
+              }, 0);
+          const double e = assemble::dg::computeL2Error(
+              m_mesh, cell_manager_nonconst, m_context.dof_handler,
+              comps[f], comp_exact);
+          sum_sq += e * e;
+        }
+        errors.errL2_integral = std::sqrt(sum_sq);
+      } else {
+        errors.errL2_integral = std::numeric_limits<real_t>::quiet_NaN();
+      }
     }
 
     errors.errDG = assemble::dg::computeError(
@@ -445,6 +494,7 @@ class DGAssembly {
   DGContext m_context;
   const PhysicsType& m_physics;
   vulpes::la::SparseMatrix m_mass;
+  vulpes::la::SparseMatrix m_mass_scalar;  // scalar (block_size=1) mass for projectExpression
   vulpes::la::SparseMatrix m_advection;
 };
 
