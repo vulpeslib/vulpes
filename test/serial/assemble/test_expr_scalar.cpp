@@ -20,9 +20,11 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <gtest/gtest.h>
+
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <cstdlib>
 #include <iomanip>
 #include <iostream>
 #include <limits>
@@ -30,6 +32,7 @@
 #include <set>
 #include <string>
 #include <tuple>
+#include <vector>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -41,7 +44,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/io.hpp"
 
-using namespace vulpes;
+namespace vulpes {
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
@@ -167,36 +170,6 @@ void printFinalCheckSummary() {
   std::cout << "\n";
 }
 
-std::set<int> parseTestFilter(const std::string& spec) {
-  std::set<int> tests;
-  std::size_t start = 0;
-  while (start < spec.size()) {
-    const std::size_t comma = spec.find(',', start);
-    const std::string token = spec.substr(
-        start,
-        (comma == std::string::npos) ? std::string::npos : comma - start);
-    if (!token.empty()) {
-      const std::size_t dash = token.find('-');
-      if (dash == std::string::npos) {
-        tests.insert(std::atoi(token.c_str()));
-      } else {
-        const int a = std::atoi(token.substr(0, dash).c_str());
-        const int b = std::atoi(token.substr(dash + 1).c_str());
-        const int lo = std::min(a, b);
-        const int hi = std::max(a, b);
-        for (int t = lo; t <= hi; ++t) {
-          tests.insert(t);
-        }
-      }
-    }
-    if (comma == std::string::npos) {
-      break;
-    }
-    start = comma + 1;
-  }
-  tests.erase(0);
-  return tests;
-}
 }  // namespace
 
 struct P1FaceAnalyticData {
@@ -683,11 +656,11 @@ void check_with_analytic(
     recordCheckResult(test_id, weak_form_label, CheckOutcome::FailTransposed);
     if (edge_id < 0) {
       std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
-                << " (volume) | FAIL. MATRIX TRASPOSED!\n\n";
+                << " (volume) | FAIL. MATRIX TRANSPOSED!\n\n";
     } else {
       std::cout << "CHECK " << weak_form_label << " | cell " << cell_id
                 << " edge " << edge_id << " -> neigh " << neigh_cell_id
-                << " | FAIL. MATRIX TRASPOSED!\n\n";
+                << " | FAIL. MATRIX TRANSPOSED!\n\n";
     }
     return;
   }
@@ -888,27 +861,28 @@ void runExpressionProbe(
   const auto p1_advec_cell_expected =
       computeP1AdvectionCellExpectedBlock(velocity_x, velocity_y);
 
-  std::cout << "\n=== Periodic 3x3, P" << order << " ===\n";
-  std::cout << "Cells: " << mesh.numCells()
-            << ", Total DOFs: " << dof_handler.ndofs() << "\n";
-  std::cout << "Local basis size per cell: " << fe_space.getBasis().size()
-            << "\n";
+  // std::cout << "\n=== Periodic 3x3, P" << order << " ===\n";
+  // std::cout << "Cells: " << mesh.numCells()
+  //           << ", Total DOFs: " << dof_handler.ndofs() << "\n";
+  // std::cout << "Local basis size per cell: " << fe_space.getBasis().size()
+  //           << "\n";
 
   // Reference interface used by face diagnostics in this test.
-  constexpr index_t ref_cell_id = 0;
-  constexpr index_t ref_edge_id = 2;
-  const auto ref_cell_vtx = mesh.getCellToVtxMap().getRow(ref_cell_id);
-  const index_t ref_edge_v0 = ref_cell_vtx[ref_edge_id];
-  const index_t ref_edge_v1 =
-      ref_cell_vtx[(ref_edge_id + 1) % ref_cell_vtx.size()];
-  const auto& ref_p0 = mesh.getVertexes()[ref_edge_v0];
-  const auto& ref_p1 = mesh.getVertexes()[ref_edge_v1];
-  std::cout << "Reference face checks use cell " << ref_cell_id
-            << ", local edge " << ref_edge_id << "\n";
-  std::cout << "Edge endpoints (vertex ids): " << ref_edge_v0 << " -> "
-            << ref_edge_v1 << "\n";
-  std::cout << "Edge endpoint coordinates: (" << ref_p0[0] << ", " << ref_p0[1]
-            << ") -> (" << ref_p1[0] << ", " << ref_p1[1] << ")\n\n\n";
+  // constexpr index_t ref_cell_id = 0;
+  // constexpr index_t ref_edge_id = 2;
+  // const auto ref_cell_vtx = mesh.getCellToVtxMap().getRow(ref_cell_id);
+  // const index_t ref_edge_v0 = ref_cell_vtx[ref_edge_id];
+  // const index_t ref_edge_v1 =
+  //     ref_cell_vtx[(ref_edge_id + 1) % ref_cell_vtx.size()];
+  // const auto& ref_p0 = mesh.getVertexes()[ref_edge_v0];
+  // const auto& ref_p1 = mesh.getVertexes()[ref_edge_v1];
+  // std::cout << "Reference face checks use cell " << ref_cell_id
+  //           << ", local edge " << ref_edge_id << "\n";
+  // std::cout << "Edge endpoints (vertex ids): " << ref_edge_v0 << " -> "
+  //           << ref_edge_v1 << "\n";
+  // std::cout << "Edge endpoint coordinates: (" << ref_p0[0] << ", "
+  //           << ref_p0[1] << ") -> (" << ref_p1[0] << ", " << ref_p1[1]
+  //           << ")\n\n\n";
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     integrator.integrate(cell_id);
@@ -1054,31 +1028,7 @@ void runExpressionProbe(
   printFinalCheckSummary();
 }
 
-int main(int argc, char* argv[]) {
-  // Parse custom --tests argument before MPI initialization to avoid MPI
-  // complaining about unknown options
-  {
-    int custom_argc = argc;
-    char** custom_argv = argv;
-    for (int i = 1; i < custom_argc; ++i) {
-      std::string arg = custom_argv[i];
-      constexpr const char* prefix = "--tests=";
-      if (arg.rfind(prefix, 0) == 0) {
-        arg = arg.substr(std::char_traits<char>::length(prefix));
-        g_enabled_tests = parseTestFilter(arg);
-        // Remove this argument from argv before passing to MPI
-        for (int j = i; j < custom_argc - 1; ++j) {
-          custom_argv[j] = custom_argv[j + 1];
-        }
-        --custom_argc;
-        --i;
-      }
-    }
-    argc = custom_argc;
-  }
-
-  mpi::MpiHandle::init(&argc, &argv);
-
+TEST(ExpressionProbeTest, Periodic3x3Mesh_P1) {
   const auto mesh = geometry::mesh2d::rectangle_periodic<real_t, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {3, 3}, false);
 
@@ -1125,9 +1075,20 @@ int main(int argc, char* argv[]) {
     std::cout << "\n";
   }
 
-  const index_t dg_order = 1;
-
+  constexpr index_t dg_order = 1;
   runExpressionProbe(mesh, dg_order);
 
-  return 0;
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail_mismatch + s.fail_transposed + s.fail_sign_flip;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
+}  // namespace vulpes
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
+  return RUN_ALL_TESTS();
 }

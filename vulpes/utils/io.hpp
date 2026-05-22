@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_IO_HPP_
 #define VULPES_UTILS_IO_HPP_
@@ -61,13 +62,13 @@ void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
   Mat internal_mat = result.getPetscMatrix();
 
   // 4. CORREZIONE: Assicurati che internal_mat sia assemblata prima di MatCopy
-  // Anche se è vuota o nuova, PETSc deve sapere che la fase di inserimento è
+  // Anche se e vuota o nuova, PETSc deve sapere che la fase di inserimento e
   // chiusa
   PetscCallAbortWorld(MatAssemblyBegin(internal_mat, MAT_FINAL_ASSEMBLY));
   PetscCallAbortWorld(MatAssemblyEnd(internal_mat, MAT_FINAL_ASSEMBLY));
 
   // 5. Copia i dati
-  // Se result e temp_mat hanno block size differenti, PETSc lo gestirà grazie a
+  // Se result e temp_mat hanno block size differenti, PETSc lo gestira grazie a
   // .info
   PetscCallAbortWorld(
       MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
@@ -95,7 +96,7 @@ inline void loadVectorFromFile(
   Vec internal_vec = result.getPetscVector();
 
   // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
-  // Anche se è vuoto o nuovo, PETSc deve sapere che la fase di inserimento è
+  // Anche se e vuoto o nuovo, PETSc deve sapere che la fase di inserimento e
   // chiusa
   PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
   PetscCallAbortWorld(VecAssemblyEnd(internal_vec));

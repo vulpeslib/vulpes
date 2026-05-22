@@ -65,7 +65,7 @@ int main(int argc, char* argv[]) {
   //
   const std::string path = "/workspaces/vulpes/test/data/";
   const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
-      {0.0, 0.0}, {1.0, 1.0}, {5, 5}, true);
+      {0.0, 0.0}, {1.0, 1.0}, {std::stoi(nel), std::stoi(nel)}, true);
 
   std::cout << std::scientific << std::setprecision(17);
 

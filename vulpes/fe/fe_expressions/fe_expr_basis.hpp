@@ -103,7 +103,6 @@ class FeExpressionFunc
       std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
-    // TODO: in vectorial case return vector
     if constexpr (IsTest) {
       if (k_index_begin <= bj && bj < k_index_end) {
         if constexpr (k_index_end - k_index_begin == 1) {
@@ -248,7 +247,6 @@ class FeExpressionGradFunc
       std::size_t bi,
       std::size_t bj) const {
     // WARNING gradient is not cached, we expect to be done by the user
-    // TODO: in vectorial case return matrix
     if constexpr (IsTest) {
       if (k_index_begin <= bj && bj < k_index_end) {
         if constexpr (k_index_end - k_index_begin == 1) {
@@ -387,7 +385,6 @@ class FeExpressionSymGradFunc
       std::size_t bi,
       std::size_t bj) const {
     // WARNING gradient is not cached, we expect to be done by the user
-    // TODO: in vectorial case return matrix
     if constexpr (IsTest) {
       if (k_index_begin <= bj && bj < k_index_end) {
         if constexpr (k_index_end - k_index_begin == 1) {

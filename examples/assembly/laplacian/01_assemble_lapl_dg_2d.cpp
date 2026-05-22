@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -235,7 +236,9 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
 struct ProbInfo {
   double errL2;
   double errL2int;
-  double errH1;
+  double errH1int;
+  double errJump;
+  double errDG;
   double h;
 };
 
@@ -285,6 +288,15 @@ ProbInfo solveAndComputeError(
         return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
       },
       order);
+
+  fe::FeExpressionFunctionWrapper<dim, dim> grad_u_exact_expr(
+      [](const Eigen::Vector2d& pt) -> Eigen::Vector2d {
+        return {
+            2 * M_PI * std::cos(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]),
+            2 * M_PI * std::sin(2 * M_PI * pt[0]) * std::cos(2 * M_PI * pt[1])};
+      },
+      order);
+
   auto n = fe::normal(fe_space);
 
   // Weak forms (assembled later by the integrators):
@@ -340,7 +352,7 @@ ProbInfo solveAndComputeError(
   //    std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
-      Mprj(dof_handler);
+      S(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler),
       rhs_const(dof_handler);
 
@@ -377,6 +389,7 @@ ProbInfo solveAndComputeError(
     dGA.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
     // A.insertValues(int_qfree.getIntegral(&wf_SA).data(), ii, ii, ndof);
     A.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
+    S.insertValues(int_smplx.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     // Assemble RHS volume load and Dirichlet boundary contribution.
     rhs.insertValues(int_smplx.getIntegral(&wf_F).data(), ii, ndof);
@@ -422,6 +435,7 @@ ProbInfo solveAndComputeError(
           int_smplx.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof,
           la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
+      S.insertValues(int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
       dGA.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
@@ -430,6 +444,7 @@ ProbInfo solveAndComputeError(
   // Compress all matrices after assembly
   A.compress();
   K.compress();
+  S.compress();
   dGA.compress();
   rhs.compress();
   Mprj.compress();
@@ -491,10 +506,18 @@ ProbInfo solveAndComputeError(
   const auto errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj);
   const auto errL2int = assemble::dg::computeL2Error(
       mesh, cell_manager, dof_handler, x, u_exact_expr);
-  const auto errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA);
+  const auto errH1int = assemble::dg::computeH1SemiError(
+      mesh, cell_manager, dof_handler, x, grad_u_exact_expr);
+  // valid only for HOMOG. Dirichlet BCs, otherwise needs to be modified to
+  // include boundary contributions
+  const auto errJump = assemble::dg::computeJumpError(dof_handler, x, S);
+  const auto errDG = assemble::dg::computeDGError(errH1int, errJump);
 
   std::cout << "\nL2 Error (matrix-based): " << errL2 << "\n";
   std::cout << "L2 Error (integration-based): " << errL2int << "\n\n";
+  std::cout << "H1 Semi-error (integration-based): " << errH1int << "\n";
+  std::cout << "Jump error: " << errJump << "\n";
+  std::cout << "Combined DG error: " << errDG << "\n";
 
   double h = 0;
   for (const auto& cell_ptr : cell_manager.getCells()) {
@@ -531,7 +554,13 @@ ProbInfo solveAndComputeError(
         mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 
-  return ProbInfo{.errL2 = errL2, .errL2int = errL2int, .errH1 = errH1, .h = h};
+  return ProbInfo{
+      .errL2 = errL2,
+      .errL2int = errL2int,
+      .errH1int = errH1int,
+      .errJump = errJump,
+      .errDG = errDG,
+      .h = h};
 }
 
 int main(int argc, char* argv[]) {
@@ -596,7 +625,7 @@ int main(int argc, char* argv[]) {
 
     L2_errors[i] = info.errL2;
     L2_errors_int[i] = info.errL2int;
-    DG_errors[i] = info.errH1;
+    DG_errors[i] = info.errDG;
     h_vec[i] = info.h;
 
     std::cout << "Mesh diameter: " << h_vec[i] << std::endl;
