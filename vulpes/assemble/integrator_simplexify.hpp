@@ -405,13 +405,23 @@ void WeakFormIntegratorSimplexify<
                 (([this, &expr_id, i, j, q, Jdx, n_dof_loc](auto&& expr) {
                    [this, expr_id, i, j, q, Jdx, expr,
                     n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
-                     ((this->m_integrals(
-                           j * s_n_blocks + d % s_n_blocks,
-                           i * s_n_blocks + d / s_n_blocks, expr_id) +=
-                       expr->template evaluate<d % s_n_blocks, d / s_n_blocks>(
-                           this->m_fe_values, i, j, q) *
-                       Jdx),
-                      ...);
+                     (
+                         [&]<std::size_t D>() {
+                           constexpr auto I = D % s_n_blocks;
+                           constexpr auto J = D / s_n_blocks;
+                           using EvalType =
+                               decltype(expr->template evaluate<J, I>(
+                                   this->m_fe_values, j, i, q));
+                           if constexpr (!std::is_same_v<EvalType, void>) {
+                             this->m_integrals(
+                                 i * s_n_blocks + I, j * s_n_blocks + J,
+                                 expr_id) +=
+                                 expr->template evaluate<J, I>(
+                                     this->m_fe_values, j, i, q) *
+                                 Jdx;
+                           }
+                         }.template operator()<d>(),
+                         ...);
                    }(std::make_index_sequence<s_n_blocks * s_n_blocks>{});
                    expr_id++;
                  }(exprs)),
@@ -580,12 +590,11 @@ void WeakFormIntegratorSimplexify<
                     const double Jdx = this->m_fe_values.weights()[q];
                     for (uint32_t i = 0; i < n_dof_loc; ++i) {
                       for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                        constexpr auto bi = d % s_n_blocks;
-                        constexpr auto bj = d / s_n_blocks;
-                        curr_integral(
-                            j * s_n_blocks + bi, i * s_n_blocks + bj) +=
-                            expr->template evaluate<bi, bj>(
-                                this->m_fe_values, i, j, q) *
+                        constexpr auto I = d % s_n_blocks;
+                        constexpr auto J = d / s_n_blocks;
+                        curr_integral(i * s_n_blocks + I, j * s_n_blocks + J) +=
+                            expr->template evaluate<J, I>(
+                                this->m_fe_values, j, i, q) *
                             Jdx;
                       }
                     }
@@ -613,10 +622,10 @@ void WeakFormIntegratorSimplexify<
                 [&]() {
                   for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                     const double dx = this->m_fe_values.weights()[q];
-                    for (uint32_t j = 0; j < n_dof_loc; ++j) {
-                      this->m_face_rhs(j * s_n_blocks + d, expr_id) +=
+                    for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                      this->m_face_rhs(i * s_n_blocks + d, expr_id) +=
                           expr->template evaluate<UNDEF, d>(
-                              this->m_fe_values, -1, j, q) *
+                              this->m_fe_values, -1, i, q) *
                           dx;
                     }
                   }
