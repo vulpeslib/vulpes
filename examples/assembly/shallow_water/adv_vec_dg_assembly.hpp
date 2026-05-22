@@ -94,16 +94,14 @@ class DGAssembly {
         m_mass(
             m_context.dof_handler,
             kUseBlockAssembly<NFields> ? vulpes::la::SparseMatrix::Block
-                                        : vulpes::la::SparseMatrix::Plain,
+                                       : vulpes::la::SparseMatrix::Plain,
             NFields),
         m_mass_scalar(
-            m_context.dof_handler,
-            vulpes::la::SparseMatrix::Plain,
-            1),
+            m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1),
         m_advection(
             m_context.dof_handler,
             kUseBlockAssembly<NFields> ? vulpes::la::SparseMatrix::Block
-                                        : vulpes::la::SparseMatrix::Plain,
+                                       : vulpes::la::SparseMatrix::Plain,
             NFields) {}
 
   void assembleSystem() {
@@ -126,12 +124,13 @@ class DGAssembly {
       int_smplx_mass.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
       if constexpr (kUseBlockAssembly<NFields>) {
-        const Eigen::MatrixXd blk = expandScalarToBlockDiagonal(
-            int_smplx_mass.getIntegral(&wf_mass));
+        const Eigen::MatrixXd blk =
+            expandScalarToBlockDiagonal(int_smplx_mass.getIntegral(&wf_mass));
         const Eigen::Map<const Eigen::MatrixXd> blk_map(
             blk.data(), blk.rows(), blk.cols());
         m_mass.insertValuesBlocked(blk_map, ii, ii);
-        m_mass_scalar.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
+        m_mass_scalar.insertValues(
+            int_smplx_mass.getIntegral(&wf_mass), ii, ii);
       } else {
         m_mass.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
       }
@@ -218,9 +217,8 @@ class DGAssembly {
           const Eigen::MatrixXd blk = expandScalarToBlockDiagonal(
               int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni));
           const Eigen::Map<const Eigen::MatrixXd> blk_map(
-            blk.data(), blk.rows(), blk.cols());
-          m_advection.insertValuesBlocked(
-            blk_map, iin, ii);
+              blk.data(), blk.rows(), blk.cols());
+          m_advection.insertValuesBlocked(blk_map, iin, ii);
         } else {
           m_advection.insertValues(
               int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni), iin, ii);
@@ -277,12 +275,12 @@ class DGAssembly {
 
   template <std::size_t VecSize, typename Expression>
   vulpes::la::Vector projectExpressionBlockedSubset(
-      const Expression& expr,
-      std::size_t component_offset) {
+      const Expression& expr, std::size_t component_offset) {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    static_assert(NFields > 1, "projectExpressionBlockedSubset is for NFields > 1");
+    static_assert(
+        NFields > 1, "projectExpressionBlockedSubset is for NFields > 1");
     static_assert(
         VecSize == dim,
         "projectExpressionBlockedSubset requires VecSize == dim");
@@ -308,13 +306,14 @@ class DGAssembly {
       for (Eigen::Index i = 0; i < ndof_comp; ++i) {
         block_values.fill(0.0);
         for (std::size_t c = 0; c < VecSize; ++c) {
-          block_values[component_offset + c] =
-              local(i * static_cast<Eigen::Index>(VecSize) +
-                    static_cast<Eigen::Index>(c),
-                    0);
+          block_values[component_offset + c] = local(
+              i * static_cast<Eigen::Index>(VecSize) +
+                  static_cast<Eigen::Index>(c),
+              0);
         }
         const PetscInt block_index = cell_to_dof[cell_id][i];
-        rhs.insertValuesBlocked(block_values.data(), &block_index, 1, ADD_VALUES);
+        rhs.insertValuesBlocked(
+            block_values.data(), &block_index, 1, ADD_VALUES);
       }
     }
     rhs.compress();
@@ -329,7 +328,8 @@ class DGAssembly {
 
   template <typename Expression>
   vulpes::la::Vector projectExpressionBlocked(const Expression& expr) {
-    static_assert(NFields == dim, "projectExpressionBlocked requires NFields == dim");
+    static_assert(
+        NFields == dim, "projectExpressionBlocked requires NFields == dim");
     return projectExpressionBlockedSubset<dim>(expr, 0);
   }
 
@@ -354,7 +354,7 @@ class DGAssembly {
 
     // L2 norm: sqrt(u^T * M * u)
     vulpes::la::Vector M_u(
-      m_context.dof_handler, kUseBlockAssembly<NFields> ? NFields : 1);
+        m_context.dof_handler, kUseBlockAssembly<NFields> ? NFields : 1);
     m_mass.vmult(u, M_u);
     diag.l2_norm = std::sqrt(vulpes::la::dot(u, M_u));
 
@@ -362,21 +362,21 @@ class DGAssembly {
     if constexpr (NFields == 1) {
       using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
       using DofHandlerRef =
-        std::remove_cvref_t<decltype(m_context.dof_handler)>;
+          std::remove_cvref_t<decltype(m_context.dof_handler)>;
       fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> u_expr(
-        u, m_context.fe_space, m_context.dof_handler);
+          u, m_context.fe_space, m_context.dof_handler);
 
       // Need non-const cell manager for integration
       auto& cell_manager_nonconst =
-        const_cast<CellManagerType&>(m_context.cell_manager);
+          const_cast<CellManagerType&>(m_context.cell_manager);
       diag.mass = assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, u_expr);
+          m_mesh, cell_manager_nonconst, u_expr);
     } else {
       // Decompose into scalar components and integrate each independently.
       auto& cell_manager_nonconst =
           const_cast<CellManagerType&>(m_context.cell_manager);
-      const auto comps = utilities::decomposeAllComponents<NFields>(
-          u, m_context.dof_handler);
+      const auto comps =
+          utilities::decomposeAllComponents<NFields>(u, m_context.dof_handler);
 
       using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
       using DofHandlerRef =
@@ -431,12 +431,13 @@ class DGAssembly {
     if constexpr (NFields == 1) {
       // Need non-const cell manager for integration (API limitation)
       auto& cell_manager_nonconst =
-        const_cast<CellManagerType&>(m_context.cell_manager);
+          const_cast<CellManagerType&>(m_context.cell_manager);
       errors.errL2_integral = assemble::dg::computeL2Error(
-        m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
-        u_exact_expr);
+          m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
+          u_exact_expr);
     } else {
-      if constexpr (!std::is_same_v<std::decay_t<ExactComponentFn>, std::nullptr_t>) {
+      if constexpr (!std::is_same_v<
+                        std::decay_t<ExactComponentFn>, std::nullptr_t>) {
         auto& cell_manager_nonconst =
             const_cast<CellManagerType&>(m_context.cell_manager);
         const auto comps = utilities::decomposeAllComponents<NFields>(
@@ -445,12 +446,12 @@ class DGAssembly {
         for (std::size_t f = 0; f < NFields; ++f) {
           // Wrap per-component exact value into a scalar FE expression.
           fe::FeExpressionFunctionWrapper<dim> comp_exact(
-              [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt) -> real_t {
-                return exact_component_fn(pt, f);
-              }, 0);
+              [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
+                  -> real_t { return exact_component_fn(pt, f); },
+              0);
           const double e = assemble::dg::computeL2Error(
-              m_mesh, cell_manager_nonconst, m_context.dof_handler,
-              comps[f], comp_exact);
+              m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
+              comp_exact);
           sum_sq += e * e;
         }
         errors.errL2_integral = std::sqrt(sum_sq);
@@ -478,12 +479,15 @@ class DGAssembly {
   static Eigen::MatrixXd expandScalarToBlockDiagonal(
       const Eigen::Map<const Eigen::MatrixXd>& scalar_local) {
     const Eigen::Index n = scalar_local.rows();
-    Eigen::MatrixXd block_local = Eigen::MatrixXd::Zero(n * NFields, n * NFields);
+    Eigen::MatrixXd block_local =
+        Eigen::MatrixXd::Zero(n * NFields, n * NFields);
     for (Eigen::Index r = 0; r < n; ++r) {
       for (Eigen::Index c = 0; c < n; ++c) {
         const double v = scalar_local(r, c);
         for (std::size_t f = 0; f < NFields; ++f) {
-          block_local(r * NFields + static_cast<Eigen::Index>(f), c * NFields + static_cast<Eigen::Index>(f)) = v;
+          block_local(
+              r * NFields + static_cast<Eigen::Index>(f),
+              c * NFields + static_cast<Eigen::Index>(f)) = v;
         }
       }
     }
@@ -494,7 +498,8 @@ class DGAssembly {
   DGContext m_context;
   const PhysicsType& m_physics;
   vulpes::la::SparseMatrix m_mass;
-  vulpes::la::SparseMatrix m_mass_scalar;  // scalar (block_size=1) mass for projectExpression
+  vulpes::la::SparseMatrix
+      m_mass_scalar;  // scalar (block_size=1) mass for projectExpression
   vulpes::la::SparseMatrix m_advection;
 };
 

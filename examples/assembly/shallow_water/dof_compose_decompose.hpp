@@ -40,18 +40,20 @@
 //   scalar_vec[f] has size n_scalar_dofs
 //
 // Decompose:
-//   blocked_vec  -->  { scalar_vec[0], scalar_vec[1], ..., scalar_vec[NFields-1] }
+//   blocked_vec  -->  { scalar_vec[0], scalar_vec[1], ...,
+//   scalar_vec[NFields-1] }
 //
 // Compose:
-//   { scalar_vec[0], scalar_vec[1], ..., scalar_vec[NFields-1] }  -->  blocked_vec
+//   { scalar_vec[0], scalar_vec[1], ..., scalar_vec[NFields-1] }  -->
+//   blocked_vec
 //
 // ---------------------------------------------------------------------------
+
+#include <petscsys.h>
 
 #include <cassert>
 #include <cstddef>
 #include <vector>
-
-#include <petscsys.h>
 
 #include "vulpes/la/vector.hpp"
 
@@ -76,8 +78,7 @@ inline vulpes::la::Vector decomposeComponent(
   assert(static_cast<PetscInt>(f) < bs && "Component index out of range");
 
   const auto eigen_map = blocked_vec.toEigenMap();
-  const PetscInt n_local_scalar =
-      static_cast<PetscInt>(eigen_map.size()) / bs;
+  const PetscInt n_local_scalar = static_cast<PetscInt>(eigen_map.size()) / bs;
 
   vulpes::la::Vector comp(dof_handler);
   const auto range = comp.getOwnershipRange();
@@ -109,8 +110,7 @@ inline vulpes::la::Vector decomposeComponent(
 // ---------------------------------------------------------------------------
 template <std::size_t NFields, typename DofHandlerType>
 inline std::vector<vulpes::la::Vector> decomposeAllComponents(
-    const vulpes::la::Vector& blocked_vec,
-    const DofHandlerType& dof_handler) {
+    const vulpes::la::Vector& blocked_vec, const DofHandlerType& dof_handler) {
   assert(
       blocked_vec.getBlockSize() == static_cast<PetscInt>(NFields) &&
       "blocked_vec block size must equal NFields");
@@ -144,8 +144,8 @@ inline vulpes::la::Vector composeBlockedVector(
   const PetscInt n_local_scalar = scalar_range[1] - scalar_range[0];
 
   // For a blocked vector (block_size = NFields) the ownership range is given
-  // in terms of individual entries: [first_block * NFields, last_block * NFields).
-  // We convert to block indices for insertValuesBlocked.
+  // in terms of individual entries: [first_block * NFields, last_block *
+  // NFields). We convert to block indices for insertValuesBlocked.
   const auto blocked_range = blocked.getOwnershipRange();
   const PetscInt first_block =
       blocked_range[0] / static_cast<PetscInt>(NFields);

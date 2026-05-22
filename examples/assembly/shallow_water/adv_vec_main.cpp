@@ -267,17 +267,16 @@ auto solve(
 
   // Initial state is obtained through shared DG projection logic.
   // FE expression for initial condition
-  la::Vector u_current =
-      utilities::projectStateFromPhysics<NFields>(
-        dg_assembly, physics, 0.0, true);
+  la::Vector u_current = utilities::projectStateFromPhysics<NFields>(
+      dg_assembly, physics, 0.0, true);
 
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
   // the smallest cell scale, not the largest one.
-    const real_t h_max = utilities::computeMeshDiameter(
-      dg_assembly.getContext().cell_manager);
-    const real_t h_min = utilities::computeMinMeshDiameter(
-      dg_assembly.getContext().cell_manager);
+  const real_t h_max =
+      utilities::computeMeshDiameter(dg_assembly.getContext().cell_manager);
+  const real_t h_min =
+      utilities::computeMinMeshDiameter(dg_assembly.getContext().cell_manager);
   const auto timestep_info = utilities::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
@@ -311,9 +310,9 @@ auto solve(
   real_t final_time_reached = 0.0;
 
   const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-    const auto snapshot_schedule = utilities::adjustSnapshotSchedule(
-      time_config.num_snapshots, n_steps);
-    utilities::SnapshotCollector snapshot_collector(
+  const auto snapshot_schedule =
+      utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
+  utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
   std::size_t step_count = 0;
@@ -361,7 +360,7 @@ auto solve(
 
   // The exact solution is advected by the velocity field, so we need to
   // evaluate it at final_time_reached.
-    la::Vector u_exact_final = utilities::projectStateFromPhysics<NFields>(
+  la::Vector u_exact_final = utilities::projectStateFromPhysics<NFields>(
       dg_assembly, physics, final_time_reached, false);
 
   // Export snapshots and mesh using utility functions.
@@ -369,8 +368,8 @@ auto solve(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) +
-      "_cy" + utilities::formatRealForPath(physics.velocityY(), 3) +
+      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) + "_cy" +
+      utilities::formatRealForPath(physics.velocityY(), 3) +
       (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
@@ -378,24 +377,23 @@ auto solve(
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
             << experiment_name << "/ ..." << std::endl;
-    utilities::exportSnapshots(
+  utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
       experiment_name);
-    utilities::exportMesh(
+  utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
-    utilities::exportVelocityField(
+  utilities::exportVelocityField(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  const auto errors =
-      dg_assembly.computeErrors(
-          u_current, u_exact_final,
-          physics.exactSolutionAtTime(final_time_reached),
-          [&physics, final_time_reached](const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
-            return utilities::extractStateComponent<NFields>(
-                physics.exactStateAtPoint(pt, final_time_reached), f);
-          });
+  const auto errors = dg_assembly.computeErrors(
+      u_current, u_exact_final, physics.exactSolutionAtTime(final_time_reached),
+      [&physics, final_time_reached](
+          const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+        return utilities::extractStateComponent<NFields>(
+            physics.exactStateAtPoint(pt, final_time_reached), f);
+      });
 
   std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
   std::cout << "L2 Error (integration-based): " << errors.errL2_integral
@@ -483,7 +481,7 @@ int main(int argc, char* argv[]) {
     problem_config.variable_velocity =
         settings["Problem parameters"].value("variable_velocity", false);
     problem_config.num_fields =
-      settings["Problem parameters"].value("num_fields", 1);
+        settings["Problem parameters"].value("num_fields", 1);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -564,16 +562,16 @@ int main(int argc, char* argv[]) {
 
   if (problem_config.num_fields == 1) {
     runForFields<1>(
-        meshes, dg_config, time_config, problem_config,
-        L2_errors, L2_errors_integral, DG_errors, h_vec);
+        meshes, dg_config, time_config, problem_config, L2_errors,
+        L2_errors_integral, DG_errors, h_vec);
   } else if (problem_config.num_fields == 2) {
     runForFields<2>(
-        meshes, dg_config, time_config, problem_config,
-        L2_errors, L2_errors_integral, DG_errors, h_vec);
+        meshes, dg_config, time_config, problem_config, L2_errors,
+        L2_errors_integral, DG_errors, h_vec);
   } else if (problem_config.num_fields == 3) {
     runForFields<3>(
-        meshes, dg_config, time_config, problem_config,
-        L2_errors, L2_errors_integral, DG_errors, h_vec);
+        meshes, dg_config, time_config, problem_config, L2_errors,
+        L2_errors_integral, DG_errors, h_vec);
   } else {
     std::cout << "ERROR: unsupported num_fields='" << problem_config.num_fields
               << "'. Supported values are 1, 2, 3." << std::endl;

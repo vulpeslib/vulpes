@@ -83,7 +83,7 @@ inline json parseCmdOptions(int argc, char* argv[]) {
 
 template <typename MeshType>
 inline std::string buildOutputMeshLabel(
-  const MeshType& mesh,
+    const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index) {
   if (mesh_kind == "rectangle_periodic_quad" ||
@@ -115,8 +115,7 @@ inline std::string buildOutputMeshLabel(
 }
 
 template <typename CellManagerType>
-inline real_t computeMeshDiameter(
-  const CellManagerType& cellManager) {
+inline real_t computeMeshDiameter(const CellManagerType& cellManager) {
   real_t h = 0.0;
   for (const auto& cell : cellManager.getCells()) {
     h = std::max(h, cell->diameter());
@@ -125,8 +124,7 @@ inline real_t computeMeshDiameter(
 }
 
 template <typename CellManagerType>
-inline real_t computeMinMeshDiameter(
-  const CellManagerType& cellManager) {
+inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
   real_t h_min = std::numeric_limits<real_t>::max();
   for (const auto& cell : cellManager.getCells()) {
     h_min = std::min(h_min, cell->diameter());
@@ -390,7 +388,8 @@ inline vulpes::la::Vector extractBlockedComponent(
     values[i] = eigen_map[i * bs + static_cast<PetscInt>(f)];
     indices[i] = first_dof + i;
   }
-  comp.insertValues(values.data(), indices.data(), n_local_scalar, INSERT_VALUES);
+  comp.insertValues(
+      values.data(), indices.data(), n_local_scalar, INSERT_VALUES);
   comp.compress();
   return comp;
 }
@@ -398,7 +397,10 @@ inline vulpes::la::Vector extractBlockedComponent(
 // Attach all components of a (possibly blocked) vector as separate vertex
 // fields.  For bs == 1 the single field is named `base_name`; for bs > 1 the
 // fields are named `base_name_0`, `base_name_1`, ...
-template <typename ExporterType, typename DofHandlerType, typename CellManagerType>
+template <
+    typename ExporterType,
+    typename DofHandlerType,
+    typename CellManagerType>
 inline void attachComponentFields(
     ExporterType& exporter,
     const vulpes::la::Vector& vec,
@@ -409,14 +411,16 @@ inline void attachComponentFields(
   const PetscInt bs = vec.getBlockSize();
   if (bs == 1) {
     exporter.attachVertexData(
-        base_name,
-        postproc::projectSolutionSubmesh(exporter, dof_handler, cell_manager, vec));
+        base_name, postproc::projectSolutionSubmesh(
+                       exporter, dof_handler, cell_manager, vec));
   } else {
     for (PetscInt f = 0; f < bs; ++f) {
-      const auto comp = extractBlockedComponent(vec, dof_handler, static_cast<std::size_t>(f));
+      const auto comp = extractBlockedComponent(
+          vec, dof_handler, static_cast<std::size_t>(f));
       exporter.attachVertexData(
           base_name + "_" + std::to_string(f),
-          postproc::projectSolutionSubmesh(exporter, dof_handler, cell_manager, comp));
+          postproc::projectSolutionSubmesh(
+              exporter, dof_handler, cell_manager, comp));
     }
   }
 }
@@ -424,8 +428,8 @@ inline void attachComponentFields(
 template <typename MeshType, typename DGAssemblyType>
 inline void exportSnapshots(
     const std::vector<SolutionSnapshot>& snapshots,
-  const MeshType& mesh,
-  const DGAssemblyType& dg_assembly,
+    const MeshType& mesh,
+    const DGAssemblyType& dg_assembly,
     const vulpes::la::Vector& u_final,
     const vulpes::la::Vector& u_exact_final,
     const std::string& mesh_kind,
@@ -478,7 +482,8 @@ inline void exportSnapshots(
     // final-time suffix used by snapshots.
     if (i + 1 == snapshots.size()) {
       vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
-      attachComponentFields(exact_exporter, u_exact_final, dof_handler, cell_manager, "u_exact");
+      attachComponentFields(
+          exact_exporter, u_exact_final, dof_handler, cell_manager, "u_exact");
       exact_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_u_exact_t" + time_label + ".vtu"))
@@ -493,7 +498,8 @@ inline void exportSnapshots(
       u_error.add(-1.0, u_exact_final);
 
       vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
-      attachComponentFields(error_exporter, u_error, dof_handler, cell_manager, "error");
+      attachComponentFields(
+          error_exporter, u_error, dof_handler, cell_manager, "error");
       error_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_error_t" + time_label + ".vtu"))
@@ -504,7 +510,7 @@ inline void exportSnapshots(
 
 template <typename MeshType>
 inline void exportMesh(
-  const MeshType& mesh,
+    const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index,
     const std::string& experiment_name) {

@@ -39,9 +39,8 @@ template <std::size_t NFields = 1>
 class AdvectionPhysics {
   static_assert(NFields >= 1, "NFields must be >= 1");
 
-  using SolutionType = typename vulpes::fe::FeExpressionFunctionWrapper<
-      dim,
-      NFields>::OutputType;
+  using SolutionType = typename vulpes::fe::
+      FeExpressionFunctionWrapper<dim, NFields>::OutputType;
 
  public:
   AdvectionPhysics(
@@ -111,14 +110,14 @@ class AdvectionPhysics {
           (pt[0] - x_center + 0.5) - std::floor(pt[0] - x_center + 0.5);
       const real_t y_shifted =
           (pt[1] - y_center + 0.5) - std::floor(pt[1] - y_center + 0.5);
-      return this->buildStateFromScalar(this->cosinePulse(x_shifted, y_shifted));
+      return this->buildStateFromScalar(
+          this->cosinePulse(x_shifted, y_shifted));
     }
     return this->buildStateFromScalar(this->cosinePulse(pt[0], pt[1]));
   }
 
   SolutionType exactStateAtPoint(
-      const Eigen::Vector<real_t, dim>& pt,
-      real_t final_time) const {
+      const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
     // For variable velocity, exact solution is not available analytically;
     // use the initial condition as a placeholder.
     if (m_variable_velocity) {
@@ -141,12 +140,12 @@ class AdvectionPhysics {
       real_t final_time) const {
     using FuncT =
         typename vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>::FuncT;
-    FuncT advected_pulse_time = [this, final_time](
-                                  const Eigen::Vector<real_t, dim>& pt) {
-      return this->exactStateAtPoint(pt, final_time);
-    };
+    FuncT advected_pulse_time =
+        [this, final_time](const Eigen::Vector<real_t, dim>& pt) {
+          return this->exactStateAtPoint(pt, final_time);
+        };
     return vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>(
-      advected_pulse_time, 0);
+        advected_pulse_time, 0);
   }
 
   vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
@@ -164,7 +163,6 @@ class AdvectionPhysics {
   }
 
  private:
-
   SolutionType buildStateFromScalar(real_t value) const {
     if constexpr (NFields == 1) {
       return value;
@@ -172,8 +170,7 @@ class AdvectionPhysics {
       Eigen::Vector<double, NFields> out;
       for (std::size_t i = 0; i < NFields; ++i) {
         // Keep component-specific scaling deterministic for verification.
-        out[static_cast<Eigen::Index>(i)] =
-            value / static_cast<real_t>(i + 1);
+        out[static_cast<Eigen::Index>(i)] = value / static_cast<real_t>(i + 1);
       }
       return out;
     }

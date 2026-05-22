@@ -43,10 +43,10 @@ concept PhysicsAssemblyModel = requires(const PhysicsType& physics) {
 template <typename PhysicsType>
 concept PhysicsTimeModel =
     PhysicsAssemblyModel<PhysicsType> && requires(
-        const PhysicsType& physics,
-        double t,
-        const Eigen::Vector<double, 2>& pt,
-        vulpes::la::Vector& f) {
+                                             const PhysicsType& physics,
+                                             double t,
+                                             const Eigen::Vector<double, 2>& pt,
+                                             vulpes::la::Vector& f) {
       physics.initialCondition();
       physics.exactSolutionAtTime(t);
       physics.initialStateAtPoint(pt);
@@ -56,8 +56,7 @@ concept PhysicsTimeModel =
 
 template <std::size_t NFields, typename StateType>
 inline real_t extractStateComponent(
-    const StateType& state,
-    std::size_t component) {
+    const StateType& state, std::size_t component) {
   if constexpr (NFields == 1) {
     (void)component;
     return state;
@@ -77,11 +76,10 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
       "PhysicsType must satisfy PhysicsTimeModel interface");
 
   using FuncT = typename vulpes::fe::FeExpressionFunctionWrapper<dim>::FuncT;
-  FuncT wrapper = [&physics, time, initial, component](
-                      const Eigen::Vector<real_t, dim>& pt) {
-    const auto state =
-        initial ? physics.initialStateAtPoint(pt)
-                : physics.exactStateAtPoint(pt, time);
+  FuncT wrapper = [&physics, time, initial,
+                   component](const Eigen::Vector<real_t, dim>& pt) {
+    const auto state = initial ? physics.initialStateAtPoint(pt)
+                               : physics.exactStateAtPoint(pt, time);
     return extractStateComponent<NFields>(state, component);
   };
   return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
@@ -131,7 +129,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
   std::vector<vulpes::la::Vector> scalar_comps;
   scalar_comps.reserve(NFields);
   for (std::size_t f = 0; f < NFields; ++f) {
-    const auto expr = makeComponentExpression<NFields>(physics, time, initial, f);
+    const auto expr =
+        makeComponentExpression<NFields>(physics, time, initial, f);
     scalar_comps.push_back(dg_assembly.projectExpression(expr));
   }
 
@@ -140,8 +139,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
 
 template <typename MeshType, typename DGAssemblyType, typename PhysicsType>
 inline void exportVelocityField(
-  const MeshType& mesh,
-  DGAssemblyType& dg_assembly,
+    const MeshType& mesh,
+    DGAssemblyType& dg_assembly,
     const PhysicsType& physics,
     const std::string& mesh_kind,
     std::size_t mesh_index,
