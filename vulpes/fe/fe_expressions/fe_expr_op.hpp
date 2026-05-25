@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
@@ -236,8 +237,7 @@ class FeExpressionOuter
       using PolyType = typename TypeV::Scalar;
       Eigen::Matrix<PolyType, -1, -1> result(nrows * nrows, pv.cols());
       for (Eigen::Index k = 0; k < pv.cols(); ++k) {
-        result.col(k) =
-            pv.col(k).transpose().replicate(nrows, 1).reshaped();
+        result.col(k) = pv.col(k).transpose().replicate(nrows, 1).reshaped();
       }
       return result;
     } else if constexpr (std::is_same_v<void, TypeV>) {
@@ -277,8 +277,7 @@ class FeExpressionOuter
     const auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
     assert(cu.rows() == cv.rows());
     const Eigen::Index nrows = cu.rows();
-    Eigen::Matrix<double, -1, -1> result(
-      nrows * nrows, cu.cols() * cv.cols());
+    Eigen::Matrix<double, -1, -1> result(nrows * nrows, cu.cols() * cv.cols());
     Eigen::Index idx = 0;
     for (Eigen::Index i = 0; i < cu.cols(); ++i) {
       for (Eigen::Index j = 0; j < cv.cols(); ++j) {
