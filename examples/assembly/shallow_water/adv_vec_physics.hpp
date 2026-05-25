@@ -160,9 +160,8 @@ class AdvectionPhysics {
   }
 
   static std::pair<real_t, real_t> fieldPulseCenter(std::size_t field_id) {
-    
-    // For multiple fields, use different centers 
-    return {0.00 + 0.10 * static_cast<real_t>(field_id), 0.50};
+    // For multiple fields, use different centers
+    return {0.00 + (1.0 / 4.0) * static_cast<real_t>(field_id), 0.50};
   }
 
   real_t centeredCosinePulse(

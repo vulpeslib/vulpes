@@ -101,7 +101,9 @@ inline Vector mergeBlockedVector(
   Vector blocked(dof_handler, static_cast<PetscInt>(NFields));
 
   for (std::size_t f = 0; f < NFields; ++f) {
-    assert(scalars[f].getBlockSize() == 1 && "scalar components must be plain vectors");
+    assert(
+        scalars[f].getBlockSize() == 1 &&
+        "scalar components must be plain vectors");
     PetscCallAbortWorld(VecStrideScatter(
         scalars[f].getPetscVector(), static_cast<PetscInt>(f),
         blocked.getPetscVector(), INSERT_VALUES));

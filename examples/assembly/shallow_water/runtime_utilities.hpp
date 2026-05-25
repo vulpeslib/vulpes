@@ -39,6 +39,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -58,8 +59,18 @@ using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 // Input / Argument Utilities
 // ----------------------------------------------------------------------
 
-inline json parseCmdOptions(int argc, char* argv[]) {
-  std::string filename = "./adv_vec_parameters.json";
+/**
+ * @brief Parse runtime settings from a JSON file.
+ * @param argc Program argument count.
+ * @param argv Program argument vector.
+ * @param default_filename Fallback JSON file path when no JSON arg is passed.
+ * @return Parsed settings, or empty JSON if the file cannot be opened.
+ */
+inline json parseCmdOptions(
+    int argc,
+    char* argv[],
+    const std::string& default_filename = "./parameters.json") {
+  std::string filename = default_filename;
   if (argc > 1 && std::string(argv[1]).find(".json") != std::string::npos) {
     filename = std::string(argv[1]);
   }
@@ -83,6 +94,14 @@ inline json parseCmdOptions(int argc, char* argv[]) {
 // ----------------------------------------------------------------------
 
 template <typename MeshType>
+/**
+ * @brief Build a stable mesh label used in output file names.
+ * @tparam MeshType Mesh class exposing metadata.
+ * @param mesh Mesh instance.
+ * @param mesh_kind Mesh kind string from configuration.
+ * @param mesh_index Mesh index used for generic labels.
+ * @return Human-readable mesh label.
+ */
 inline std::string buildOutputMeshLabel(
     const MeshType& mesh,
     const std::string& mesh_kind,
@@ -116,6 +135,12 @@ inline std::string buildOutputMeshLabel(
 }
 
 template <typename CellManagerType>
+/**
+ * @brief Compute the maximum cell diameter in the mesh.
+ * @tparam CellManagerType Cell manager type.
+ * @param cellManager Cell manager containing mesh cells.
+ * @return Maximum cell diameter.
+ */
 inline real_t computeMeshDiameter(const CellManagerType& cellManager) {
   real_t h = 0.0;
   for (const auto& cell : cellManager.getCells()) {
@@ -125,6 +150,12 @@ inline real_t computeMeshDiameter(const CellManagerType& cellManager) {
 }
 
 template <typename CellManagerType>
+/**
+ * @brief Compute the minimum cell diameter in the mesh.
+ * @tparam CellManagerType Cell manager type.
+ * @param cellManager Cell manager containing mesh cells.
+ * @return Minimum cell diameter.
+ */
 inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
   real_t h_min = std::numeric_limits<real_t>::max();
   for (const auto& cell : cellManager.getCells()) {
@@ -137,6 +168,12 @@ inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
 // Output Utilities
 // ----------------------------------------------------------------------
 
+/**
+ * @brief Format a real value as a compact path-safe token.
+ * @param value Value to format.
+ * @param precision Number of decimal digits before trailing-zero trimming.
+ * @return Compact decimal string.
+ */
 inline std::string formatRealForPath(real_t value, int precision = 3) {
   std::ostringstream oss;
   oss << std::fixed << std::setprecision(precision) << value;
@@ -158,6 +195,13 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
   return s;
 }
 
+/**
+ * @brief Print convergence errors and estimated orders in tabular form.
+ * @param h_vec Mesh sizes.
+ * @param l2_errors L2 errors.
+ * @param l2_errors_integral Integral L2 errors.
+ * @param dg_errors DG errors.
+ */
 inline void printConvergenceAnalysis(
     const std::vector<double>& h_vec,
     const std::vector<double>& l2_errors,
@@ -210,6 +254,9 @@ inline void printConvergenceAnalysis(
 // Time-Stepping / Snapshot Utilities
 // ----------------------------------------------------------------------
 
+/**
+ * @brief Helper that decides and prints periodic time-integration progress.
+ */
 struct TimeEvolutionProgress {
   explicit TimeEvolutionProgress(std::size_t total_steps_)
       : total_steps(total_steps_),
@@ -240,6 +287,9 @@ struct TimeEvolutionProgress {
   std::size_t stride;
 };
 
+/**
+ * @brief Snapshot scheduling info derived from requested count and step count.
+ */
 struct SnapshotSchedule {
   std::size_t requested = 0;
   std::size_t adjusted = 0;
@@ -247,12 +297,23 @@ struct SnapshotSchedule {
   std::size_t interval_steps = 0;
 };
 
+/**
+ * @brief Time-step size and number of steps used by an integration run.
+ */
 struct TimestepInfo {
   real_t dt;
   int32_t n_steps;
 };
 
-// CFL policy utility for explicit DG time stepping.
+/**
+ * @brief Compute dt and step count from a CFL policy for explicit DG schemes.
+ * @param CFL Target CFL number.
+ * @param mesh_diameter Characteristic mesh size.
+ * @param velocity_magnitude Characteristic velocity magnitude.
+ * @param final_time Final simulation time.
+ * @param polynomial_order DG polynomial order.
+ * @return Time step info with adjusted dt and integer n_steps.
+ */
 inline TimestepInfo calculateTimestepByCFL(
     real_t CFL,
     real_t mesh_diameter,
@@ -273,6 +334,9 @@ inline TimestepInfo calculateTimestepByCFL(
   return TimestepInfo{dt, n_steps};
 }
 
+/**
+ * @brief Collector for uniformly scheduled solution snapshots.
+ */
 struct SnapshotCollector {
   using Snapshot = SolutionSnapshot;
 
@@ -323,6 +387,13 @@ struct SnapshotCollector {
   std::vector<Snapshot> snapshots;
 };
 
+/**
+ * @brief Adjust snapshot count to a uniform integer-step schedule.
+ * @param requested_snapshots Requested number of snapshots.
+ * @param n_steps Total number of integration steps.
+ * @param warn_on_change Print warning when adjustment is required.
+ * @return Final schedule used for snapshot capture.
+ */
 inline SnapshotSchedule adjustSnapshotSchedule(
     std::size_t requested_snapshots,
     std::size_t n_steps,
@@ -368,9 +439,17 @@ inline SnapshotSchedule adjustSnapshotSchedule(
 // Export Functions
 // ----------------------------------------------------------------------
 
-// Attach all components of a (possibly blocked) vector as separate vertex
-// fields.  For bs == 1 the single field is named `base_name`; for bs > 1 the
-// fields are named `base_name_0`, `base_name_1`, ...
+/**
+ * @brief Attach scalar or blocked vector components as vertex fields.
+ * @tparam ExporterType Mesh exporter type.
+ * @tparam DofHandlerType DoF handler type.
+ * @tparam CellManagerType Cell manager type.
+ * @param exporter Target exporter.
+ * @param vec Scalar or blocked vector to project.
+ * @param dof_handler DoF handler for projection.
+ * @param cell_manager Cell manager for projection.
+ * @param base_name Base field name; suffixes are appended for blocked vectors.
+ */
 template <
     typename ExporterType,
     typename DofHandlerType,
@@ -400,6 +479,21 @@ inline void attachComponentFields(
 }
 
 template <typename MeshType, typename DGAssemblyType>
+/**
+ * @brief Export solution snapshots and final exact/error fields to VTU files.
+ * @tparam MeshType Mesh type.
+ * @tparam DGAssemblyType DG assembly type.
+ * @param snapshots Time-stamped solution snapshots.
+ * @param mesh Mesh used for export.
+ * @param dg_assembly DG assembly providing projection context.
+ * @param u_final Final numerical solution.
+ * @param u_exact_final Final exact/reference solution.
+ * @param mesh_kind Mesh kind label.
+ * @param mesh_index Mesh index label.
+ * @param order Polynomial order label.
+ * @param experiment_name Output directory suffix.
+ * @param output_prefix Output filename prefix.
+ */
 inline void exportSnapshots(
     const std::vector<SolutionSnapshot>& snapshots,
     const MeshType& mesh,
@@ -483,6 +577,14 @@ inline void exportSnapshots(
 }
 
 template <typename MeshType>
+/**
+ * @brief Export the mesh geometry as a VTU file.
+ * @tparam MeshType Mesh type.
+ * @param mesh Mesh instance.
+ * @param mesh_kind Mesh kind label.
+ * @param mesh_index Mesh index label.
+ * @param experiment_name Output directory suffix.
+ */
 inline void exportMesh(
     const MeshType& mesh,
     const std::string& mesh_kind,
@@ -495,6 +597,61 @@ inline void exportMesh(
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   mesh_exporter.save((output_dir / ("mesh_" + mesh_label + ".vtu")).string());
+}
+
+/**
+ * @brief Export projected velocity components (cx, cy) to a VTU file.
+ * @tparam MeshType Mesh type.
+ * @tparam DGAssemblyType DG assembly type.
+ * @tparam PhysicsType Physics type exposing velocityAtPoint().
+ * @param mesh Mesh instance.
+ * @param dg_assembly DG assembly used for projection.
+ * @param physics Physics object with velocity field definition.
+ * @param mesh_kind Mesh kind label.
+ * @param mesh_index Mesh index label.
+ * @param experiment_name Output directory suffix.
+ */
+template <typename MeshType, typename DGAssemblyType, typename PhysicsType>
+inline void exportVelocityFieldWithProjection(
+    const MeshType& mesh,
+    DGAssemblyType& dg_assembly,
+    const PhysicsType& physics,
+    const std::string& mesh_kind,
+    std::size_t mesh_index,
+    const std::string& experiment_name) {
+  namespace postproc = vulpes::postprocessing;
+
+  const std::filesystem::path output_dir =
+      std::filesystem::path("output_vtk") / experiment_name;
+  std::filesystem::create_directories(output_dir);
+
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
+
+  auto& context = dg_assembly.getContext();
+  const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
+      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
+      context.fe_space, cx_velocity_expr, dg_assembly.massMatrix(), 0);
+  const auto cy_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
+      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
+      context.fe_space, cy_velocity_expr, dg_assembly.massMatrix(), 0);
+
+  const auto& dof_handler = context.dof_handler;
+  const auto& cell_manager = context.cell_manager;
+
+  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+  exporter.attachVertexData(
+      "cx", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cx_velocity));
+  exporter.attachVertexData(
+      "cy", postproc::projectSolutionSubmesh(
+                exporter, dof_handler, cell_manager, cy_velocity));
+
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  exporter.save((output_dir / ("velocity_" + mesh_label + ".vtu")).string());
 }
 
 }  // namespace utilities

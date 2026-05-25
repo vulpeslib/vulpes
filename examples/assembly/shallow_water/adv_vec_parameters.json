@@ -20,7 +20,7 @@
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics. Use multiple of 4."
   },
   "Problem parameters": {
-    "num_fields": 5,
+    "num_fields": 6,
     "num_fields_comment": "Number of advected fields (supported: 1..6). Set >2 in 2D to exercise generic NFields path.",
     "velocity_x": 0.5,
     "velocity_x_comment": "x-component of constant background advection velocity (horizontal). Used in both constant mode and as background drift in variable mode.",

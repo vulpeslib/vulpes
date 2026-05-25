@@ -118,9 +118,9 @@ class DGAssembly {
     // Extract scalar diagonal mass components once and reuse in diagnostics.
     for (std::size_t f = 0; f < NFields; ++f) {
       m_mass_scalar_by_field[f] = std::make_unique<vulpes::la::SparseMatrix>(
-        m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
+          m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
       vulpes::la::extractDiagonalBlockComponent(
-        m_mass, f, *m_mass_scalar_by_field[f]);
+          m_mass, f, *m_mass_scalar_by_field[f]);
     }
 
     auto velocity = m_physics.velocityExpression();
@@ -211,7 +211,7 @@ class DGAssembly {
           comps[f], m_context.fe_space, m_context.dof_handler);
 
       const real_t mass_f = assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, comp_expr);
+          m_mesh, cell_manager_nonconst, comp_expr);
       diag.mass_by_field[f] = mass_f;
       diag.mass += mass_f;
 

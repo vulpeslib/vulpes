@@ -332,13 +332,14 @@ auto solve(
     std::cout << std::endl;
   };
 
-  auto print_snapshot_line = [&](std::size_t snap_id, real_t t, const la::Vector& u_snap) {
+  auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
+                                 const la::Vector& u_snap) {
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
     std::cout << std::setw(8) << snap_id << std::scientific
               << std::setprecision(3) << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
-      std::cout << std::setw(15) << diag.l2_norm_by_field[f]
-                << std::setw(15) << diag.mass_by_field[f];
+      std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
+                << diag.mass_by_field[f];
     }
     std::cout << std::endl;
   };
@@ -407,7 +408,7 @@ auto solve(
       experiment_name);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
-  utilities::exportVelocityField(
+  utilities::exportVelocityFieldWithProjection(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
