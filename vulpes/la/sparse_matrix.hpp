@@ -111,8 +111,11 @@ class SparseMatrix {
     }
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
+    // Print ownership details only in Debug builds.
+  #ifndef NDEBUG
     std::cout << "[SparseMatrix::init] own: " << n_loc << "/" << n_glob
-              << "@rank:" << mpi::rank() << std::endl;
+          << "@rank:" << mpi::rank() << std::endl;
+  #endif
     if (type == Block) {
       PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
       setMatrixSizes(PETSC_DECIDE, n_glob);
