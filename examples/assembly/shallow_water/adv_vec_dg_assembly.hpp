@@ -30,6 +30,7 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <memory>
 #include <tuple>
 #include <type_traits>
 
@@ -114,6 +115,14 @@ class DGAssembly {
     }
     m_mass.compress();
 
+    // Extract scalar diagonal mass components once and reuse in diagnostics.
+    for (std::size_t f = 0; f < NFields; ++f) {
+      m_mass_scalar_by_field[f] = std::make_unique<vulpes::la::SparseMatrix>(
+        m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
+      vulpes::la::extractDiagonalBlockComponent(
+        m_mass, f, *m_mass_scalar_by_field[f]);
+    }
+
     auto velocity = m_physics.velocityExpression();
 
     // DG weak form using integration by parts gives:
@@ -164,6 +173,8 @@ class DGAssembly {
     real_t time;
     real_t l2_norm;
     real_t mass;
+    std::array<real_t, NFields> l2_norm_by_field;
+    std::array<real_t, NFields> mass_by_field;
     real_t mass_ratio;
     real_t decay_percent;
   };
@@ -198,8 +209,16 @@ class DGAssembly {
     for (std::size_t f = 0; f < NFields; ++f) {
       fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> comp_expr(
           comps[f], m_context.fe_space, m_context.dof_handler);
-      diag.mass += assemble::dg::integrateFeExpression(
-          m_mesh, cell_manager_nonconst, comp_expr);
+
+      const real_t mass_f = assemble::dg::integrateFeExpression(
+        m_mesh, cell_manager_nonconst, comp_expr);
+      diag.mass_by_field[f] = mass_f;
+      diag.mass += mass_f;
+
+      vulpes::la::Vector M_comp(m_context.dof_handler);
+      m_mass_scalar_by_field[f]->vmult(comps[f], M_comp);
+      const real_t l2_sq_f = vulpes::la::dot(comps[f], M_comp);
+      diag.l2_norm_by_field[f] = std::sqrt(std::max<real_t>(0.0, l2_sq_f));
     }
 
     return diag;
@@ -278,6 +297,8 @@ class DGAssembly {
   const PhysicsType& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
+  std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>
+      m_mass_scalar_by_field;
 };
 
 }  // namespace shallow_water_example

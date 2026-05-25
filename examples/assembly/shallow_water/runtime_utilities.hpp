@@ -42,6 +42,7 @@
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 
@@ -367,33 +368,6 @@ inline SnapshotSchedule adjustSnapshotSchedule(
 // Export Functions
 // ----------------------------------------------------------------------
 
-// Extract scalar component f from a blocked vector (interleaved PETSc layout:
-// data[i * bs + f] is component f at scalar DOF i).
-template <typename DofHandlerType>
-inline vulpes::la::Vector extractBlockedComponent(
-    const vulpes::la::Vector& blocked_vec,
-    const DofHandlerType& dof_handler,
-    std::size_t f) {
-  const PetscInt bs = blocked_vec.getBlockSize();
-  const auto eigen_map = blocked_vec.toEigenMap();
-  const PetscInt n_local_scalar = static_cast<PetscInt>(eigen_map.size()) / bs;
-
-  vulpes::la::Vector comp(dof_handler);
-  const auto range = comp.getOwnershipRange();
-  const PetscInt first_dof = range[0];
-
-  std::vector<PetscScalar> values(n_local_scalar);
-  std::vector<PetscInt> indices(n_local_scalar);
-  for (PetscInt i = 0; i < n_local_scalar; ++i) {
-    values[i] = eigen_map[i * bs + static_cast<PetscInt>(f)];
-    indices[i] = first_dof + i;
-  }
-  comp.insertValues(
-      values.data(), indices.data(), n_local_scalar, INSERT_VALUES);
-  comp.compress();
-  return comp;
-}
-
 // Attach all components of a (possibly blocked) vector as separate vertex
 // fields.  For bs == 1 the single field is named `base_name`; for bs > 1 the
 // fields are named `base_name_0`, `base_name_1`, ...
@@ -415,7 +389,7 @@ inline void attachComponentFields(
                        exporter, dof_handler, cell_manager, vec));
   } else {
     for (PetscInt f = 0; f < bs; ++f) {
-      const auto comp = extractBlockedComponent(
+      const auto comp = vulpes::la::extractComponent(
           vec, dof_handler, static_cast<std::size_t>(f));
       exporter.attachVertexData(
           base_name + "_" + std::to_string(f),

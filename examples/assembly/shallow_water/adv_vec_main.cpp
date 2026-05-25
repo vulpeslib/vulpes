@@ -322,9 +322,31 @@ auto solve(
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
+  auto print_snapshot_header = [&]() {
+    std::cout << "\n=== Snapshot Diagnostics ===" << std::endl;
+    std::cout << std::setw(8) << "Snap" << std::setw(12) << "Time";
+    for (std::size_t f = 0; f < NFields; ++f) {
+      std::cout << std::setw(15) << ("L2[f" + std::to_string(f) + "]")
+                << std::setw(15) << ("Mass[f" + std::to_string(f) + "]");
+    }
+    std::cout << std::endl;
+  };
+
+  auto print_snapshot_line = [&](std::size_t snap_id, real_t t, const la::Vector& u_snap) {
+    const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
+    std::cout << std::setw(8) << snap_id << std::scientific
+              << std::setprecision(3) << std::setw(12) << diag.time;
+    for (std::size_t f = 0; f < NFields; ++f) {
+      std::cout << std::setw(15) << diag.l2_norm_by_field[f]
+                << std::setw(15) << diag.mass_by_field[f];
+    }
+    std::cout << std::endl;
+  };
+
+  print_snapshot_header();
+  print_snapshot_line(0, 0.0, u_current);
+
   std::size_t step_count = 0;
-  const utilities::TimeEvolutionProgress progress(
-      static_cast<std::size_t>(timestep_info.n_steps));
 
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
@@ -333,15 +355,23 @@ auto solve(
     rk4_integrator.step();
     ++step_count;
 
+    const auto n_before = snapshot_collector.getSnapshots().size();
     snapshot_collector.captureIfDue(
         step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
-
-    if (progress.shouldPrint(step_count)) {
-      progress.print(step_count, rk4_integrator.getTime());
+    const auto& snapshots_now = snapshot_collector.getSnapshots();
+    if (snapshots_now.size() > n_before) {
+      const auto& [t_snap, u_snap] = snapshots_now.back();
+      print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
     }
   }
+  const auto n_before_final = snapshot_collector.getSnapshots().size();
   snapshot_collector.ensureFinal(
       rk4_integrator.getTime(), rk4_integrator.getSolution());
+  const auto& snapshots_final = snapshot_collector.getSnapshots();
+  if (snapshots_final.size() > n_before_final) {
+    const auto& [t_snap, u_snap] = snapshots_final.back();
+    print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
+  }
 
   u_current.copy(rk4_integrator.getSolution());
   final_time_reached = rk4_integrator.getTime();
@@ -351,19 +381,6 @@ auto solve(
   std::cout << "Time integration complete (final time: " << final_time_reached
             << ")\n"
             << std::endl;
-
-  std::vector<typename shallow_water_example::DGAssembly<NFields>::Diagnostic>
-      diagnostics;
-  diagnostics.reserve(snapshots.size());
-
-  for (std::size_t i = 0; i < snapshots.size(); ++i) {
-    const auto& [t, u_snap] = snapshots[i];
-    const auto* initial_diag = (i == 0) ? nullptr : &diagnostics[0];
-    diagnostics.push_back(
-        dg_assembly.computeDiagnostics(u_snap, t, initial_diag));
-  }
-
-  dg_assembly.printDiagnostics(diagnostics);
 
   // The exact solution is advected by the velocity field, so we need to
   // evaluate it at final_time_reached.

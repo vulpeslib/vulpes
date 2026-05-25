@@ -24,6 +24,7 @@
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_PHYSICS_HPP_
 
 #include <cmath>
+#include <utility>
 
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/la/vector.hpp"
@@ -101,19 +102,7 @@ class AdvectionPhysics {
   const auto& exactSolution() const { return m_u_exact; }
 
   SolutionType initialStateAtPoint(const Eigen::Vector<real_t, dim>& pt) const {
-    if (this->m_variable_velocity) {
-      // Use an off-center periodic pulse to avoid the steady-state relation
-      // u0 = f(psi) for the rotational streamfunction case.
-      const real_t x_center = 0.35;
-      const real_t y_center = 0.50;
-      const real_t x_shifted =
-          (pt[0] - x_center + 0.5) - std::floor(pt[0] - x_center + 0.5);
-      const real_t y_shifted =
-          (pt[1] - y_center + 0.5) - std::floor(pt[1] - y_center + 0.5);
-      return this->buildStateFromScalar(
-          this->cosinePulse(x_shifted, y_shifted));
-    }
-    return this->buildStateFromScalar(this->cosinePulse(pt[0], pt[1]));
+    return buildStateAtPoint(pt);
   }
 
   SolutionType exactStateAtPoint(
@@ -128,9 +117,10 @@ class AdvectionPhysics {
     const real_t shift_y = m_velocity_y * final_time;
     real_t x_origin = pt[0] - shift_x;
     real_t y_origin = pt[1] - shift_y;
-    x_origin = x_origin - std::floor(x_origin);
-    y_origin = y_origin - std::floor(y_origin);
-    return this->buildStateFromScalar(this->cosinePulse(x_origin, y_origin));
+    x_origin = wrapPeriodic(x_origin);
+    y_origin = wrapPeriodic(y_origin);
+    const Eigen::Vector<real_t, dim> origin = {x_origin, y_origin};
+    return buildStateAtPoint(origin);
   }
 
   // Return exact solution at a specific time (accounting for advection)
@@ -163,14 +153,33 @@ class AdvectionPhysics {
   }
 
  private:
-  SolutionType buildStateFromScalar(real_t value) const {
+  static real_t wrapPeriodic(real_t x) { return x - std::floor(x); }
+
+  static real_t wrappedDistance(real_t x, real_t center) {
+    return wrapPeriodic(x - center + 0.5);
+  }
+
+  static std::pair<real_t, real_t> fieldPulseCenter(std::size_t field_id) {
+    
+    // For multiple fields, use different centers 
+    return {0.00 + 0.10 * static_cast<real_t>(field_id), 0.50};
+  }
+
+  real_t centeredCosinePulse(
+      const Eigen::Vector<real_t, dim>& pt, std::size_t field_id) const {
+    const auto [x_center, y_center] = fieldPulseCenter(field_id);
+    const real_t x_shifted = wrappedDistance(pt[0], x_center);
+    const real_t y_shifted = wrappedDistance(pt[1], y_center);
+    return cosinePulse(x_shifted, y_shifted);
+  }
+
+  SolutionType buildStateAtPoint(const Eigen::Vector<real_t, dim>& pt) const {
     if constexpr (NFields == 1) {
-      return value;
+      return centeredCosinePulse(pt, 0);
     } else {
       Eigen::Vector<double, NFields> out;
       for (std::size_t i = 0; i < NFields; ++i) {
-        // Keep component-specific scaling deterministic for verification.
-        out[static_cast<Eigen::Index>(i)] = value / static_cast<real_t>(i + 1);
+        out[static_cast<Eigen::Index>(i)] = centeredCosinePulse(pt, i);
       }
       return out;
     }
