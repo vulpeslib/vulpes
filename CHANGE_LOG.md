@@ -13,3 +13,4 @@
 - **Bug fix:** Switch between i and j in matrices assembly. (Nicola De March and Francesco Daniele 08/05/2026)
 - **Tests:** Changed of the test suite by adding analitycal expressions and by removing the dependency with lymph for the test procedure. (Pedro Peixoto, Nicola De March and Francesco Daniele 08/05/2026)
 - **Documentation:** Documentation for installing and compiling the library for cluster and MacOS (Nicola De March 08/05/2026)
+- **Code cleaning:** Removed unused variables and improved code readability. (Nicola De March, Pedro Peixoto, Francesco Daniele 25/05/2026)
