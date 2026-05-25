@@ -157,7 +157,6 @@ class DGAssembly {
       }
     }
     m_advection.compress();
-
   }
 
   // Diagnostics for a single solution snapshot
@@ -188,20 +187,19 @@ class DGAssembly {
     // Keep one generic path for all NFields by extracting scalar components
     // and integrating each one independently.
     auto& cell_manager_nonconst =
-      const_cast<CellManagerType&>(m_context.cell_manager);
+        const_cast<CellManagerType&>(m_context.cell_manager);
     const auto comps =
-      vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
+        vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
 
     using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
-    using DofHandlerRef =
-      std::remove_cvref_t<decltype(m_context.dof_handler)>;
+    using DofHandlerRef = std::remove_cvref_t<decltype(m_context.dof_handler)>;
 
     diag.mass = 0.0;
     for (std::size_t f = 0; f < NFields; ++f) {
       fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> comp_expr(
-        comps[f], m_context.fe_space, m_context.dof_handler);
+          comps[f], m_context.fe_space, m_context.dof_handler);
       diag.mass += assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, comp_expr);
+          m_mesh, cell_manager_nonconst, comp_expr);
     }
 
     return diag;
@@ -240,23 +238,20 @@ class DGAssembly {
         m_context.dof_handler, u_computed, u_exact_projected, m_mass);
 
     auto& cell_manager_nonconst =
-      const_cast<CellManagerType&>(m_context.cell_manager);
-    const auto comps =
-      vulpes::la::extractAllComponents<NFields>(u_computed, m_context.dof_handler);
+        const_cast<CellManagerType&>(m_context.cell_manager);
+    const auto comps = vulpes::la::extractAllComponents<NFields>(
+        u_computed, m_context.dof_handler);
 
     double sum_sq = 0.0;
     for (std::size_t f = 0; f < NFields; ++f) {
       // Wrap per-component exact value into a scalar FE expression.
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
-        [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
-          -> real_t { return exact_component_fn(pt, f); },
-        0);
+          [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
+              -> real_t { return exact_component_fn(pt, f); },
+          0);
       const double e = assemble::dg::computeL2Error(
-        m_mesh,
-        cell_manager_nonconst,
-        m_context.dof_handler,
-        comps[f],
-        comp_exact);
+          m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
+          comp_exact);
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);
@@ -278,7 +273,6 @@ class DGAssembly {
   }
 
  private:
-
   const MeshType& m_mesh;
   DGContext m_context;
   const PhysicsType& m_physics;

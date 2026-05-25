@@ -394,9 +394,8 @@ auto solve(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-    const auto errors = dg_assembly.computeErrors(
-      u_current,
-      u_exact_final,
+  const auto errors = dg_assembly.computeErrors(
+      u_current, u_exact_final,
       [&physics, final_time_reached](
           const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
         return utilities::extractStateComponent<NFields>(

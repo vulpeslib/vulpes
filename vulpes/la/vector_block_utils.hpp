@@ -20,7 +20,6 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-
 #ifndef VULPES_LA_VECTOR_BLOCK_UTILS_HPP_
 #define VULPES_LA_VECTOR_BLOCK_UTILS_HPP_
 
@@ -159,9 +158,9 @@ inline void extractDiagonalBlockComponent(
   const Eigen::MatrixXd dense = blocked_mat.toEigenDense();
   for (PetscInt i = 0; i < n_scalar; ++i) {
     for (PetscInt j = 0; j < n_scalar; ++j) {
-      const double v =
-          dense(i * bs + static_cast<PetscInt>(component),
-                j * bs + static_cast<PetscInt>(component));
+      const double v = dense(
+          i * bs + static_cast<PetscInt>(component),
+          j * bs + static_cast<PetscInt>(component));
       if (std::abs(v) <= zero_tol) {
         continue;
       }
@@ -202,10 +201,8 @@ inline void mergeDiagonalBlockedMatrix(
           continue;
         }
         blocked_mat.insertValue(
-            v,
-            i * bs + static_cast<PetscInt>(f),
-            j * bs + static_cast<PetscInt>(f),
-            INSERT_VALUES);
+            v, i * bs + static_cast<PetscInt>(f),
+            j * bs + static_cast<PetscInt>(f), INSERT_VALUES);
       }
     }
   }
