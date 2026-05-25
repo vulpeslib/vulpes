@@ -51,26 +51,14 @@ inline Vector extractComponent(
     const Vector& blocked_vec,
     const DofHandlerType& dof_handler,
     std::size_t f) {
-  const PetscInt bs = blocked_vec.getBlockSize();
-  assert(static_cast<PetscInt>(f) < bs && "Component index out of range");
-
-  const auto eigen_map = blocked_vec.toEigenMap();
-  const PetscInt n_local_scalar = static_cast<PetscInt>(eigen_map.size()) / bs;
+  assert(
+      static_cast<PetscInt>(f) < blocked_vec.getBlockSize() &&
+      "Component index out of range");
 
   Vector comp(dof_handler);
-  const auto range = comp.getOwnershipRange();
-  const PetscInt first_dof = range[0];
-
-  std::vector<PetscScalar> values(static_cast<std::size_t>(n_local_scalar));
-  std::vector<PetscInt> indices(static_cast<std::size_t>(n_local_scalar));
-  for (PetscInt i = 0; i < n_local_scalar; ++i) {
-    values[static_cast<std::size_t>(i)] =
-        eigen_map[i * bs + static_cast<PetscInt>(f)];
-    indices[static_cast<std::size_t>(i)] = first_dof + i;
-  }
-  comp.insertValues(
-      values.data(), indices.data(), n_local_scalar, INSERT_VALUES);
-  comp.compress();
+  PetscCallAbortWorld(VecStrideGather(
+      blocked_vec.getPetscVector(), static_cast<PetscInt>(f),
+      comp.getPetscVector(), INSERT_VALUES));
   return comp;
 }
 
@@ -112,22 +100,12 @@ inline Vector mergeBlockedVector(
 
   Vector blocked(dof_handler, static_cast<PetscInt>(NFields));
 
-  const auto scalar_range = scalars[0].getOwnershipRange();
-  const PetscInt n_local_scalar = scalar_range[1] - scalar_range[0];
-
-  const auto blocked_range = blocked.getOwnershipRange();
-  const PetscInt first_block =
-      blocked_range[0] / static_cast<PetscInt>(NFields);
-
-  std::vector<PetscScalar> values(NFields, 0.0);
-  for (PetscInt i = 0; i < n_local_scalar; ++i) {
-    for (std::size_t f = 0; f < NFields; ++f) {
-      values[f] = scalars[f].toEigenMap()[i];
-    }
-    const PetscInt block_idx = first_block + i;
-    blocked.insertValuesBlocked(values.data(), &block_idx, 1, INSERT_VALUES);
+  for (std::size_t f = 0; f < NFields; ++f) {
+    assert(scalars[f].getBlockSize() == 1 && "scalar components must be plain vectors");
+    PetscCallAbortWorld(VecStrideScatter(
+        scalars[f].getPetscVector(), static_cast<PetscInt>(f),
+        blocked.getPetscVector(), INSERT_VALUES));
   }
-  blocked.compress();
   return blocked;
 }
 
@@ -151,9 +129,10 @@ inline void extractDiagonalBlockComponent(
   assert(size[0] == size[1]);
   assert(size[0] % bs == 0);
 
-  const auto scalar_size = scalar_mat.getSize();
   const PetscInt n_scalar = size[0] / bs;
-  assert(scalar_size[0] == n_scalar && scalar_size[1] == n_scalar);
+  assert(
+      scalar_mat.getSize()[0] == n_scalar &&
+      scalar_mat.getSize()[1] == n_scalar);
 
   const Eigen::MatrixXd dense = blocked_mat.toEigenDense();
   for (PetscInt i = 0; i < n_scalar; ++i) {
