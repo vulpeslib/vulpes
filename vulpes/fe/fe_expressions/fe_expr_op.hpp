@@ -24,6 +24,7 @@
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 
 #include <algorithm>
+#include <type_traits>
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 
@@ -108,6 +109,11 @@ class FeExpressionInner
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
+    } else if constexpr (
+        std::is_arithmetic_v<std::decay_t<TypeEvalU>> &&
+        std::is_arithmetic_v<std::decay_t<TypeEvalV>>) {
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) *
+             m_v.template evaluate<J, I>(fe_values, j, i, q);
     } else {
       return m_u.template evaluate<J, I>(fe_values, j, i, q)
           .cwiseProduct(m_v.template evaluate<J, I>(fe_values, j, i, q))
