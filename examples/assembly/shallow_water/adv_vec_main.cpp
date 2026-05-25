@@ -25,22 +25,26 @@
 //              Uses upwind flux, RK4 time integration
 //
 // ============================================================================
-// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION
+// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION (VECTORIAL CASE)
 // ============================================================================
 //
 // +---------------------------------------------------------------------------+
 // | STRONG FORM (PDE)
 // +---------------------------------------------------------------------------+
 //
-// Find u(t,x): [0,T] x Omega -> R such that:
+// Find u(t,x): [0,T] x Omega -> R^d such that:
 //
-//   du/dt + c . grad(u) = 0     in Omega x (0,T]
+//   du1/dt + c. grad(u1) = 0   in Omega x (0,T]
+//   du2/dt + c. grad(u2) = 0    in Omega x (0,T]
+//   ...
+//   dud/dt + c . grad(ud) = 0   in Omega x (0,T]
+
 //   u(0,x) = u_0(x)             initial condition
-//   u periodic                   on boundary of Omega (periodic BC)
+//   u periodic                  on boundary of Omega (periodic BC)
 //
 // where:
 //   - Omega in R^2 is the computational domain (unit square with periodic wrap)
-//   - c = (c_x, c_y) in R^2 is a velocity field
+//   - c = (c_x, c_y) in R^2 is a velocity field (fixed for all fields)
 //   - T > 0 is the final time
 //
 // +---------------------------------------------------------------------------+
@@ -50,6 +54,7 @@
 // Partition the domain: Omega = union_K K  where {K} is a
 // triangulation/polytopic mesh
 //
+// For each field/component j=1..d, define a discontinuous finite element space:
 // Finite element space: V_h = { v in L^2(Omega) : v|_K in P_p(K) for all K }
 //
 // where:
@@ -64,6 +69,7 @@
 //   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
 //
 // Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
+//
 //
 // +---------------------------------------------------------------------------+
 // | DG WEAK FORMULATION
@@ -122,12 +128,12 @@
 #include <limits>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 #include <Eigen/Eigenvalues>
 
 #include "examples/assembly/shallow_water/adv_vec_dg_assembly.hpp"
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
-#include "examples/assembly/shallow_water/dof_compose_decompose.hpp"
 #include "examples/assembly/shallow_water/physics_utilities.hpp"
 #include "examples/assembly/shallow_water/rk4_integrator.hpp"
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
@@ -144,6 +150,7 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
@@ -387,8 +394,9 @@ auto solve(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  const auto errors = dg_assembly.computeErrors(
-      u_current, u_exact_final, physics.exactSolutionAtTime(final_time_reached),
+    const auto errors = dg_assembly.computeErrors(
+      u_current,
+      u_exact_final,
       [&physics, final_time_reached](
           const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
         return utilities::extractStateComponent<NFields>(
@@ -440,6 +448,27 @@ void runForFields(
     DG_errors[i] = errors.errDG;
     h_vec[i] = h;
   }
+}
+
+template <std::size_t... Is>
+bool dispatchRunForFields(
+    std::size_t num_fields,
+    std::index_sequence<Is...>,
+    const std::vector<geometry::Mesh2D<double, index_t>>& meshes,
+    DGConfig& dg_config,
+    const TimeConfig& time_config,
+    const ProblemConfig& problem_config,
+    std::vector<double>& L2_errors,
+    std::vector<double>& L2_errors_integral,
+    std::vector<double>& DG_errors,
+    std::vector<double>& h_vec) {
+  return (
+      ... || (num_fields == (Is + 1)
+                  ? (runForFields<Is + 1>(
+                         meshes, dg_config, time_config, problem_config,
+                         L2_errors, L2_errors_integral, DG_errors, h_vec),
+                     true)
+                  : false));
 }
 
 // ============================================================================
@@ -560,21 +589,14 @@ int main(int argc, char* argv[]) {
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  if (problem_config.num_fields == 1) {
-    runForFields<1>(
-        meshes, dg_config, time_config, problem_config, L2_errors,
-        L2_errors_integral, DG_errors, h_vec);
-  } else if (problem_config.num_fields == 2) {
-    runForFields<2>(
-        meshes, dg_config, time_config, problem_config, L2_errors,
-        L2_errors_integral, DG_errors, h_vec);
-  } else if (problem_config.num_fields == 3) {
-    runForFields<3>(
-        meshes, dg_config, time_config, problem_config, L2_errors,
-        L2_errors_integral, DG_errors, h_vec);
-  } else {
+  constexpr std::size_t kMaxSupportedFields = 6;
+  if (!dispatchRunForFields(
+          problem_config.num_fields,
+          std::make_index_sequence<kMaxSupportedFields>{}, meshes, dg_config,
+          time_config, problem_config, L2_errors, L2_errors_integral, DG_errors,
+          h_vec)) {
     std::cout << "ERROR: unsupported num_fields='" << problem_config.num_fields
-              << "'. Supported values are 1, 2, 3." << std::endl;
+              << "'. Supported values are 1..6." << std::endl;
     return -1;
   }
 
