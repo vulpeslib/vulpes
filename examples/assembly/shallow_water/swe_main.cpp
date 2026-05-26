@@ -516,7 +516,7 @@ int main(int argc, char* argv[]) {
   json settings = utilities::parseCmdOptions(argc, argv);
   bool use_json = !settings.empty();
 
-  // Number os mesh levels to be tested
+  // Number of mesh levels to be tested
   index_t n_lvls;
   bool do_convergence = true;
 
@@ -589,6 +589,8 @@ int main(int argc, char* argv[]) {
   std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
             << "===========" << std::endl;
 
+  const bool forced_constant_velocity_for_convergence =
+      do_convergence && problem_config.variable_velocity;
   if (do_convergence && problem_config.variable_velocity) {
     std::cout << "[warning] Convergence test requires constant velocity. "
               << "variable_velocity was set to false." << std::endl;
@@ -644,6 +646,13 @@ int main(int argc, char* argv[]) {
   if (meshes.size() > 1) {
     utilities::printConvergenceAnalysis(
         h_vec, L2_errors, L2_errors_integral, DG_errors);
+
+    if (forced_constant_velocity_for_convergence) {
+      std::cout << "[warning] variable_velocity was requested, but the "
+                << "results shown above use constant velocity to allow a "
+                << "convergence analysis. To run variable velocity, select "
+                << "false in do_convergence." << std::endl;
+    }
   }
 
   return 0;
