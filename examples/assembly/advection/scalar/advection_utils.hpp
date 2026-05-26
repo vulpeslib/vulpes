@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_UTILS_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_UTILS_HPP_
 
 #include <cmath>
 #include <filesystem>
@@ -37,7 +37,7 @@
 
 #include <nlohmann/json.hpp>
 
-#include "examples/assembly/advection/advection_dg_assembly.hpp"
+#include "examples/assembly/advection/scalar/advection_dg_assembly.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -591,4 +591,4 @@ inline void exportVelocityField(
 
 }  // namespace advection_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_UTILS_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_UTILS_HPP_

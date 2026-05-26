@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_DG_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_DG_ASSEMBLY_HPP_
 
 #include <algorithm>
 #include <cmath>
@@ -30,7 +30,7 @@
 #include <tuple>
 #include <type_traits>
 
-#include "examples/assembly/advection/advection_physics.hpp"
+#include "examples/assembly/advection/scalar/advection_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -303,4 +303,4 @@ class DGAssembly {
 
 }  // namespace advection_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_DG_ASSEMBLY_HPP_

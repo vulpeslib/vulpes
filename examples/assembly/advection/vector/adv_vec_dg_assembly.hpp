@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_DG_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_DG_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_
 
 #include <algorithm>
 #include <array>
@@ -34,7 +34,7 @@
 #include <tuple>
 #include <type_traits>
 
-#include "examples/assembly/shallow_water/adv_vec_physics.hpp"
+#include "examples/assembly/advection/vector/adv_vec_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -49,7 +49,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 
-namespace shallow_water_example {
+namespace advection_vector_example {
 
 using index_t = int32_t;
 using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
@@ -301,6 +301,6 @@ class DGAssembly {
       m_mass_scalar_by_field;
 };
 
-}  // namespace shallow_water_example
+}  // namespace advection_vector_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_DG_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_

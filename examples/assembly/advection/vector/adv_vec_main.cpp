@@ -25,22 +25,26 @@
 //              Uses upwind flux, RK4 time integration
 //
 // ============================================================================
-// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION
+// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION (VECTORIAL CASE)
 // ============================================================================
 //
 // +---------------------------------------------------------------------------+
 // | STRONG FORM (PDE)
 // +---------------------------------------------------------------------------+
 //
-// Find u(t,x): [0,T] x Omega -> R such that:
+// Find u(t,x): [0,T] x Omega -> R^d such that:
 //
-//   du/dt + c . grad(u) = 0     in Omega x (0,T]
+//   du1/dt + c. grad(u1) = 0   in Omega x (0,T]
+//   du2/dt + c. grad(u2) = 0    in Omega x (0,T]
+//   ...
+//   dud/dt + c . grad(ud) = 0   in Omega x (0,T]
+
 //   u(0,x) = u_0(x)             initial condition
-//   u periodic                   on boundary of Omega (periodic BC)
+//   u periodic                  on boundary of Omega (periodic BC)
 //
 // where:
 //   - Omega in R^2 is the computational domain (unit square with periodic wrap)
-//   - c = (c_x, c_y) in R^2 is a velocity field
+//   - c = (c_x, c_y) in R^2 is a velocity field (fixed for all fields)
 //   - T > 0 is the final time
 //
 // +---------------------------------------------------------------------------+
@@ -50,6 +54,7 @@
 // Partition the domain: Omega = union_K K  where {K} is a
 // triangulation/polytopic mesh
 //
+// For each field/component j=1..d, define a discontinuous finite element space:
 // Finite element space: V_h = { v in L^2(Omega) : v|_K in P_p(K) for all K }
 //
 // where:
@@ -64,6 +69,7 @@
 //   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
 //
 // Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
+//
 //
 // +---------------------------------------------------------------------------+
 // | DG WEAK FORMULATION
@@ -122,13 +128,14 @@
 #include <limits>
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 #include <Eigen/Eigenvalues>
 
-#include "examples/assembly/advection/advection_dg_assembly.hpp"
-#include "examples/assembly/advection/advection_physics.hpp"
-#include "examples/assembly/advection/advection_utils.hpp"
-#include "examples/assembly/advection/rk4_integrator.hpp"
+#include "examples/assembly/advection/vector/adv_vec_dg_assembly.hpp"
+#include "examples/assembly/advection/vector/adv_vec_physics.hpp"
+#include "examples/assembly/advection/vector/rk4_integrator.hpp"
+#include "examples/assembly/advection/vector/runtime_utilities.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -142,6 +149,7 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
@@ -174,6 +182,7 @@ struct ProblemConfig {
   real_t cx, cy;
   std::size_t pulse_power;
   bool variable_velocity;
+  std::size_t num_fields;
 };
 
 // ============================================================================
@@ -226,9 +235,10 @@ auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
 // Main solver
 // ============================================================================
 
-auto solveAdvection(
+template <std::size_t NFields>
+auto solve(
     const geometry::Mesh2D<double, index_t>& mesh,
-    const AdvectionPhysics& physics,
+    const AdvectionPhysics<NFields>& physics,
     const DGConfig& dg_config,
     const TimeConfig& time_config) {
   std::cout << "\n=== Advection DG Solver ===" << std::endl;
@@ -242,15 +252,17 @@ auto solveAdvection(
   std::cout << "Velocity mode: "
             << (physics.isVariableVelocity() ? "variable" : "constant")
             << std::endl;
+  std::cout << "Number of fields: " << NFields << std::endl;
 
   const real_t vel_magnitude = physics.velocityMagnitude();
 
   // config assembly
-  advection_example::DGAssembly dg_assembly(mesh, physics, dg_config.pol_order);
+  advection_vector_example::DGAssembly<NFields> dg_assembly(
+      mesh, physics, dg_config.pol_order);
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
 
-  std::cout << "Total DOFs: " << dof_handler.ndofs() << std::endl;
+  std::cout << "Total scalar DOFs: " << dof_handler.ndofs() << std::endl;
 
   std::cout << "\nAssembling..." << std::endl;
   dg_assembly.assembleSystem();
@@ -261,17 +273,17 @@ auto solveAdvection(
 
   // Initial state is obtained through shared DG projection logic.
   // FE expression for initial condition
-  const auto& u_init = physics.initialCondition();
-  la::Vector u_current = dg_assembly.projectExpression(u_init);
+  la::Vector u_current = utilities::projectStateFromPhysics<NFields>(
+      dg_assembly, physics, 0.0, true);
 
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
   // the smallest cell scale, not the largest one.
-  const real_t h_max = advection_example::computeMeshDiameter(
-      dg_assembly.getContext().cell_manager);
-  const real_t h_min = advection_example::computeMinMeshDiameter(
-      dg_assembly.getContext().cell_manager);
-  const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
+  const real_t h_max =
+      utilities::computeMeshDiameter(dg_assembly.getContext().cell_manager);
+  const real_t h_min =
+      utilities::computeMinMeshDiameter(dg_assembly.getContext().cell_manager);
+  const auto timestep_info = utilities::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
   const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
@@ -292,6 +304,7 @@ auto solveAdvection(
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
 
+  // TODO: use Vulpes time integrator interface instead of custom RK4 class
   RK4Integrator rk4_integrator(
       0.0,                     // initial time
       time_config.final_time,  // final time
@@ -304,14 +317,37 @@ auto solveAdvection(
   real_t final_time_reached = 0.0;
 
   const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule = advection_example::adjustSnapshotSchedule(
-      time_config.num_snapshots, n_steps);
-  advection_example::SnapshotCollector snapshot_collector(
+  const auto snapshot_schedule =
+      utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
+  utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
+  auto print_snapshot_header = [&]() {
+    std::cout << "\n=== Snapshot Diagnostics ===" << std::endl;
+    std::cout << std::setw(8) << "Snap" << std::setw(12) << "Time";
+    for (std::size_t f = 0; f < NFields; ++f) {
+      std::cout << std::setw(15) << ("L2[f" + std::to_string(f) + "]")
+                << std::setw(15) << ("Mass[f" + std::to_string(f) + "]");
+    }
+    std::cout << std::endl;
+  };
+
+  auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
+                                 const la::Vector& u_snap) {
+    const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
+    std::cout << std::setw(8) << snap_id << std::scientific
+              << std::setprecision(3) << std::setw(12) << diag.time;
+    for (std::size_t f = 0; f < NFields; ++f) {
+      std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
+                << diag.mass_by_field[f];
+    }
+    std::cout << std::endl;
+  };
+
+  print_snapshot_header();
+  print_snapshot_line(0, 0.0, u_current);
+
   std::size_t step_count = 0;
-  const advection_example::TimeEvolutionProgress progress(
-      static_cast<std::size_t>(timestep_info.n_steps));
 
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
@@ -320,15 +356,23 @@ auto solveAdvection(
     rk4_integrator.step();
     ++step_count;
 
+    const auto n_before = snapshot_collector.getSnapshots().size();
     snapshot_collector.captureIfDue(
         step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
-
-    if (progress.shouldPrint(step_count)) {
-      progress.print(step_count, rk4_integrator.getTime());
+    const auto& snapshots_now = snapshot_collector.getSnapshots();
+    if (snapshots_now.size() > n_before) {
+      const auto& [t_snap, u_snap] = snapshots_now.back();
+      print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
     }
   }
+  const auto n_before_final = snapshot_collector.getSnapshots().size();
   snapshot_collector.ensureFinal(
       rk4_integrator.getTime(), rk4_integrator.getSolution());
+  const auto& snapshots_final = snapshot_collector.getSnapshots();
+  if (snapshots_final.size() > n_before_final) {
+    const auto& [t_snap, u_snap] = snapshots_final.back();
+    print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
+  }
 
   u_current.copy(rk4_integrator.getSolution());
   final_time_reached = rk4_integrator.getTime();
@@ -339,55 +383,64 @@ auto solveAdvection(
             << ")\n"
             << std::endl;
 
-  std::vector<advection_example::DGAssembly::Diagnostic> diagnostics;
-  diagnostics.reserve(snapshots.size());
-
-  for (std::size_t i = 0; i < snapshots.size(); ++i) {
-    const auto& [t, u_snap] = snapshots[i];
-    const auto* initial_diag = (i == 0) ? nullptr : &diagnostics[0];
-    diagnostics.push_back(
-        dg_assembly.computeDiagnostics(u_snap, t, initial_diag));
-  }
-
-  dg_assembly.printDiagnostics(diagnostics);
-
   // The exact solution is advected by the velocity field, so we need to
   // evaluate it at final_time_reached.
-  const auto u_exact_final_expr =
-      physics.exactSolutionAtTime(final_time_reached);
-  la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
+  const la::Vector u_exact_final = [&]() -> la::Vector {
+    if (!physics.isVariableVelocity()) {
+      return utilities::projectStateFromPhysics<NFields>(
+          dg_assembly, physics, final_time_reached, false);
+    }
+
+    std::cout << "[warning] Error cannot be calculated in variable velocity. "
+              << "Select constant velocity for error calculations."
+              << std::endl;
+    return la::Vector(u_current);
+  }();
 
   // Export snapshots and mesh using utility functions.
-  const std::string mesh_label = advection_example::buildOutputMeshLabel(
+  const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
-      "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
+      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) + "_cy" +
+      utilities::formatRealForPath(physics.velocityY(), 3) +
       (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
-      advection_example::formatRealForPath(timestep_info.dt, 6) + "_tf" +
-      advection_example::formatRealForPath(time_config.final_time, 3);
+      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
             << experiment_name << "/ ..." << std::endl;
-  advection_example::exportSnapshots(
+  utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
       experiment_name);
-  advection_example::exportMesh(
+  utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
-  advection_example::exportVelocityField(
+  utilities::exportVelocityFieldWithProjection(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  const auto errors =
-      dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
+  typename advection_vector_example::DGAssembly<NFields>::ErrorMetrics errors{};
+  if (!physics.isVariableVelocity()) {
+    errors = dg_assembly.computeErrors(
+        u_current, u_exact_final,
+        [&physics, final_time_reached](
+            const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+          return utilities::extractStateComponent<NFields>(
+              physics.exactStateAtPoint(pt, final_time_reached), f);
+        });
 
-  std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-  std::cout << "L2 Error (integration-based): " << errors.errL2_integral
-            << std::endl;
-  std::cout << "DG Error: " << errors.errDG << std::endl;
+    std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+    std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+              << std::endl;
+    std::cout << "DG Error: " << errors.errDG << std::endl;
+  } else {
+    const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
+    errors.errL2 = nan;
+    errors.errL2_integral = nan;
+    errors.errDG = nan;
+  }
 
   // Return error metrics along with mesh diameter
   return std::make_tuple(errors, h_max);
@@ -404,6 +457,54 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
+template <std::size_t NFields>
+void runForFields(
+    const std::vector<geometry::Mesh2D<double, index_t>>& meshes,
+    DGConfig& dg_config,
+    const TimeConfig& time_config,
+    const ProblemConfig& problem_config,
+    std::vector<double>& L2_errors,
+    std::vector<double>& L2_errors_integral,
+    std::vector<double>& DG_errors,
+    std::vector<double>& h_vec) {
+  AdvectionPhysics<NFields> physics(
+      problem_config.cx, problem_config.cy, problem_config.pulse_power,
+      problem_config.variable_velocity);
+
+  for (std::size_t i = 0; i < meshes.size(); i++) {
+    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
+              << std::endl;
+    dg_config.mesh_index = i;  // Update mesh index for output naming
+    const auto [errors, h] =
+        solve<NFields>(meshes[i], physics, dg_config, time_config);
+    L2_errors[i] = errors.errL2;
+    L2_errors_integral[i] = errors.errL2_integral;
+    DG_errors[i] = errors.errDG;
+    h_vec[i] = h;
+  }
+}
+
+template <std::size_t... Is>
+bool dispatchRunForFields(
+    std::size_t num_fields,
+    std::index_sequence<Is...>,
+    const std::vector<geometry::Mesh2D<double, index_t>>& meshes,
+    DGConfig& dg_config,
+    const TimeConfig& time_config,
+    const ProblemConfig& problem_config,
+    std::vector<double>& L2_errors,
+    std::vector<double>& L2_errors_integral,
+    std::vector<double>& DG_errors,
+    std::vector<double>& h_vec) {
+  return (
+      ... || (num_fields == (Is + 1)
+                  ? (runForFields<Is + 1>(
+                         meshes, dg_config, time_config, problem_config,
+                         L2_errors, L2_errors_integral, DG_errors, h_vec),
+                     true)
+                  : false));
+}
+
 // ============================================================================
 // Main
 // ============================================================================
@@ -412,7 +513,7 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   // Try to parse JSON settings first
-  json settings = advection_example::parseCmdOptions(argc, argv);
+  json settings = utilities::parseCmdOptions(argc, argv);
   bool use_json = !settings.empty();
 
   // Number os mesh levels to be tested
@@ -442,6 +543,8 @@ int main(int argc, char* argv[]) {
     problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
     problem_config.variable_velocity =
         settings["Problem parameters"].value("variable_velocity", false);
+    problem_config.num_fields =
+        settings["Problem parameters"].value("num_fields", 1);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -477,6 +580,7 @@ int main(int argc, char* argv[]) {
     problem_config.cy = 0.0;
     problem_config.pulse_power = 4;
     problem_config.variable_velocity = false;
+    problem_config.num_fields = 1;
 
     std::cout << "\n========== Using Command-Line Arguments =========="
               << std::endl;
@@ -484,8 +588,16 @@ int main(int argc, char* argv[]) {
 
   std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
             << "===========" << std::endl;
+
+  if (do_convergence && problem_config.variable_velocity) {
+    std::cout << "[warning] Convergence test requires constant velocity. "
+              << "variable_velocity was set to false." << std::endl;
+    problem_config.variable_velocity = false;
+  }
+
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << ", Fields: " << problem_config.num_fields
             << ", do_convergence: " << (do_convergence ? "true" : "false")
             << std::endl;
 
@@ -513,70 +625,25 @@ int main(int argc, char* argv[]) {
   std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   // Create physics objects
-  AdvectionPhysics physics(
-      problem_config.cx, problem_config.cy, problem_config.pulse_power,
-      problem_config.variable_velocity);
-
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  for (std::size_t i = 0; i < meshes.size(); i++) {
-    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
-              << std::endl;
-    dg_config.mesh_index = i;  // Update mesh index for output naming
-    const auto [errors, h] =
-        solveAdvection(meshes[i], physics, dg_config, time_config);
-    L2_errors[i] = errors.errL2;
-    L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
-    h_vec[i] = h;
+  constexpr std::size_t kMaxSupportedFields = 6;
+  if (!dispatchRunForFields(
+          problem_config.num_fields,
+          std::make_index_sequence<kMaxSupportedFields>{}, meshes, dg_config,
+          time_config, problem_config, L2_errors, L2_errors_integral, DG_errors,
+          h_vec)) {
+    std::cout << "ERROR: unsupported num_fields='" << problem_config.num_fields
+              << "'. Supported values are 1..6." << std::endl;
+    return -1;
   }
 
   if (meshes.size() > 1) {
-    // Convergence analysis
-    const auto L2_conv_orders =
-        vulpes::postprocessing::computeOrder(L2_errors, h_vec);
-    const auto L2_conv_orders_integral =
-        vulpes::postprocessing::computeOrder(L2_errors_integral, h_vec);
-    const auto DG_conv_orders =
-        vulpes::postprocessing::computeOrder(DG_errors, h_vec);
-
-    std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-    std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-              << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-              << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
-              << std::setw(10) << "DG Ord" << std::endl;
-    std::cout << std::string(87, '-') << std::endl;
-
-    for (std::size_t i = 0; i < meshes.size(); i++) {
-      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-                << h_vec[i] << std::setw(15) << L2_errors[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << L2_conv_orders[i - 1];
-      }
-      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-                << L2_errors_integral[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << L2_conv_orders_integral[i - 1];
-      }
-      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-                << DG_errors[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << DG_conv_orders[i - 1];
-      }
-      std::cout << std::endl;
-    }
+    utilities::printConvergenceAnalysis(
+        h_vec, L2_errors, L2_errors_integral, DG_errors);
   }
 
   return 0;

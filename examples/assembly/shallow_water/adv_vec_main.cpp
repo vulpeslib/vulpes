@@ -134,7 +134,6 @@
 
 #include "examples/assembly/shallow_water/adv_vec_dg_assembly.hpp"
 #include "examples/assembly/shallow_water/adv_vec_physics.hpp"
-#include "examples/assembly/shallow_water/physics_utilities.hpp"
 #include "examples/assembly/shallow_water/rk4_integrator.hpp"
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
@@ -305,6 +304,7 @@ auto solve(
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
 
+  // TODO: use Vulpes time integrator interface instead of custom RK4 class
   RK4Integrator rk4_integrator(
       0.0,                     // initial time
       time_config.final_time,  // final time
@@ -385,8 +385,17 @@ auto solve(
 
   // The exact solution is advected by the velocity field, so we need to
   // evaluate it at final_time_reached.
-  la::Vector u_exact_final = utilities::projectStateFromPhysics<NFields>(
-      dg_assembly, physics, final_time_reached, false);
+  const la::Vector u_exact_final = [&]() -> la::Vector {
+    if (!physics.isVariableVelocity()) {
+      return utilities::projectStateFromPhysics<NFields>(
+          dg_assembly, physics, final_time_reached, false);
+    }
+
+    std::cout
+        << "[warning] Error cannot be calculated in variable velocity. "
+        << "Select constant velocity for error calculations." << std::endl;
+    return la::Vector(u_current);
+  }();
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
@@ -412,18 +421,26 @@ auto solve(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  const auto errors = dg_assembly.computeErrors(
-      u_current, u_exact_final,
-      [&physics, final_time_reached](
-          const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
-        return utilities::extractStateComponent<NFields>(
-            physics.exactStateAtPoint(pt, final_time_reached), f);
-      });
+  typename shallow_water_example::DGAssembly<NFields>::ErrorMetrics errors{};
+  if (!physics.isVariableVelocity()) {
+    errors = dg_assembly.computeErrors(
+        u_current, u_exact_final,
+        [&physics, final_time_reached](
+            const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+          return utilities::extractStateComponent<NFields>(
+              physics.exactStateAtPoint(pt, final_time_reached), f);
+        });
 
-  std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-  std::cout << "L2 Error (integration-based): " << errors.errL2_integral
-            << std::endl;
-  std::cout << "DG Error: " << errors.errDG << std::endl;
+    std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+    std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+              << std::endl;
+    std::cout << "DG Error: " << errors.errDG << std::endl;
+  } else {
+    const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
+    errors.errL2 = nan;
+    errors.errL2_integral = nan;
+    errors.errDG = nan;
+  }
 
   // Return error metrics along with mesh diameter
   return std::make_tuple(errors, h_max);
@@ -571,6 +588,13 @@ int main(int argc, char* argv[]) {
 
   std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
             << "===========" << std::endl;
+
+  if (do_convergence && problem_config.variable_velocity) {
+    std::cout << "[warning] Convergence test requires constant velocity. "
+              << "variable_velocity was set to false." << std::endl;
+    problem_config.variable_velocity = false;
+  }
+
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
             << ", Fields: " << problem_config.num_fields
