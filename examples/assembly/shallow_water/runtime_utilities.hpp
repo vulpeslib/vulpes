@@ -540,7 +540,7 @@ inline void exportSnapshots(
     const std::string time_label = tss.str();
 
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
-    attachComponentFields(exporter, u_snapshot, dof_handler, cell_manager, "u");
+    attachComponentFields(exporter, u_snapshot, dof_handler, cell_manager, "huv");
 
     exporter.save((output_dir / (output_prefix + "_p" + std::to_string(order) +
                                  "_" + mesh_label + "_t" + time_label + ".vtu"))
@@ -551,7 +551,7 @@ inline void exportSnapshots(
     if (i + 1 == snapshots.size()) {
       vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
       attachComponentFields(
-          exact_exporter, u_exact_final, dof_handler, cell_manager, "u_exact");
+          exact_exporter, u_exact_final, dof_handler, cell_manager, "huv_exact");
       exact_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_u_exact_t" + time_label + ".vtu"))
@@ -567,7 +567,7 @@ inline void exportSnapshots(
 
       vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
       attachComponentFields(
-          error_exporter, u_error, dof_handler, cell_manager, "error");
+          error_exporter, u_error, dof_handler, cell_manager, "huv_error");
       error_exporter.save(
           (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                          mesh_label + "_error_t" + time_label + ".vtu"))

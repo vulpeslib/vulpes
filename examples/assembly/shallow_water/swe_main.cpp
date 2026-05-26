@@ -408,11 +408,8 @@ auto solve(
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) + "_cy" +
-      utilities::formatRealForPath(physics.velocityY(), 3) +
-      (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
-      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      "swe_dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
+      "_dt" + utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()

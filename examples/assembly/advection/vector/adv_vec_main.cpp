@@ -401,7 +401,7 @@ auto solve(
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
+      "adv_vec_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
       "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) + "_cy" +
       utilities::formatRealForPath(physics.velocityY(), 3) +
       (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
