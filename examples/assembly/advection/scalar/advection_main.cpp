@@ -268,10 +268,10 @@ auto solveAdvection(
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
   // the smallest cell scale, not the largest one.
-  const real_t h_max = utilities::computeMeshDiameter(
-      dg_assembly.getContext().cell_manager);
-  const real_t h_min = utilities::computeMinMeshDiameter(
-      dg_assembly.getContext().cell_manager);
+  const real_t h_max =
+      utilities::computeMeshDiameter(dg_assembly.getContext().cell_manager);
+  const real_t h_min =
+      utilities::computeMinMeshDiameter(dg_assembly.getContext().cell_manager);
   const auto timestep_info = utilities::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
@@ -305,8 +305,8 @@ auto solveAdvection(
   real_t final_time_reached = 0.0;
 
   const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule = utilities::adjustSnapshotSchedule(
-      time_config.num_snapshots, n_steps);
+  const auto snapshot_schedule =
+      utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
@@ -372,8 +372,8 @@ auto solveAdvection(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) +
-      "_cy" + utilities::formatRealForPath(physics.velocityY(), 3) +
+      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) + "_cy" +
+      utilities::formatRealForPath(physics.velocityY(), 3) +
       (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
@@ -461,7 +461,7 @@ int main(int argc, char* argv[]) {
     problem_config.variable_velocity =
         settings["Problem parameters"].value("variable_velocity", false);
     problem_config.num_fields =
-      settings["Problem parameters"].value("num_fields", 1);
+        settings["Problem parameters"].value("num_fields", 1);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;

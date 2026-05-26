@@ -626,14 +626,10 @@ inline void exportVelocityFieldWithProjection(
       std::filesystem::path("output_vtk") / experiment_name;
   std::filesystem::create_directories(output_dir);
 
-  const auto cx_velocity_expr =
-      vulpes::fe::FeExpressionFunctionWrapper<dim>(
-        [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; },
-        0);
-  const auto cy_velocity_expr =
-      vulpes::fe::FeExpressionFunctionWrapper<dim>(
-        [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; },
-        0);
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
 
   auto& context = dg_assembly.getContext();
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(

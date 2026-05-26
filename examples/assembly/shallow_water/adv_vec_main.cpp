@@ -391,9 +391,9 @@ auto solve(
           dg_assembly, physics, final_time_reached, false);
     }
 
-    std::cout
-        << "[warning] Error cannot be calculated in variable velocity. "
-        << "Select constant velocity for error calculations." << std::endl;
+    std::cout << "[warning] Error cannot be calculated in variable velocity. "
+              << "Select constant velocity for error calculations."
+              << std::endl;
     return la::Vector(u_current);
   }();
 
