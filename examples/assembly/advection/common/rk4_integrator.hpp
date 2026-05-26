@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_RK4_INTEGRATOR_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_RK4_INTEGRATOR_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RK4_INTEGRATOR_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RK4_INTEGRATOR_HPP_
 
 // ============================================================================
 // EXPLICIT RK4 INTEGRATOR FOR SEMIDISCRETE SYSTEMS
@@ -162,39 +162,6 @@ class RK4Integrator {
   vulpes::la::LinearSolver& getSolver() { return m_solver; }
   const vulpes::la::LinearSolver& getSolver() const { return m_solver; }
 
-  // Result of CFL-based timestep calculation
-  struct TimestepInfo {
-    real_t dt;
-    int32_t n_steps;
-  };
-
-  // Utility: Calculate adaptive time step based on CFL condition.
-  // Computes dt_target = CFL * h / |velocity| and then snaps to the nearest
-  // even number of steps so that n_steps * dt = final_time exactly.
-  static TimestepInfo calculateTimestepByCFL(
-      real_t CFL,
-      real_t mesh_diameter,
-      real_t velocity_magnitude,
-      real_t final_time,
-      std::size_t polynomial_order = 0) {
-    const real_t dg_cfl_factor = static_cast<real_t>(2 * polynomial_order + 1);
-    // Handle degenerate case (zero or near-zero velocity)
-    const real_t dt_target =
-        (velocity_magnitude > 1e-14)
-            ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
-            : CFL * mesh_diameter / dg_cfl_factor;
-
-    // Snap to nearest even step count and enforce at least 2 steps.
-    const real_t raw_steps = final_time / dt_target;
-    auto n_steps = static_cast<int32_t>(2 * std::llround(raw_steps / 2.0));
-    n_steps = std::max<int32_t>(1, n_steps);
-
-    // Recalculate to ensure n_steps * dt = final_time exactly
-    const real_t dt = final_time / n_steps;
-
-    return TimestepInfo{dt, n_steps};
-  }
-
  private:
   void evaluateStage(
       const vulpes::la::Vector& state,
@@ -240,4 +207,4 @@ class RK4Integrator {
   vulpes::la::Vector m_k4;
 };
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_RK4_INTEGRATOR_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RK4_INTEGRATOR_HPP_

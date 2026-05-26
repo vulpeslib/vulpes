@@ -125,10 +125,10 @@
 
 #include <Eigen/Eigenvalues>
 
+#include "examples/assembly/advection/common/rk4_integrator.hpp"
+#include "examples/assembly/advection/common/runtime_utilities.hpp"
 #include "examples/assembly/advection/scalar/advection_dg_assembly.hpp"
 #include "examples/assembly/advection/scalar/advection_physics.hpp"
-#include "examples/assembly/advection/scalar/advection_utils.hpp"
-#include "examples/assembly/advection/scalar/rk4_integrator.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -174,6 +174,7 @@ struct ProblemConfig {
   real_t cx, cy;
   std::size_t pulse_power;
   bool variable_velocity;
+  std::size_t num_fields;
 };
 
 // ============================================================================
@@ -267,11 +268,11 @@ auto solveAdvection(
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
   // the smallest cell scale, not the largest one.
-  const real_t h_max = advection_example::computeMeshDiameter(
+  const real_t h_max = utilities::computeMeshDiameter(
       dg_assembly.getContext().cell_manager);
-  const real_t h_min = advection_example::computeMinMeshDiameter(
+  const real_t h_min = utilities::computeMinMeshDiameter(
       dg_assembly.getContext().cell_manager);
-  const auto timestep_info = RK4Integrator::calculateTimestepByCFL(
+  const auto timestep_info = utilities::calculateTimestepByCFL(
       time_config.CFL, h_min, vel_magnitude, time_config.final_time,
       dg_config.pol_order);
   const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
@@ -304,13 +305,13 @@ auto solveAdvection(
   real_t final_time_reached = 0.0;
 
   const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule = advection_example::adjustSnapshotSchedule(
+  const auto snapshot_schedule = utilities::adjustSnapshotSchedule(
       time_config.num_snapshots, n_steps);
-  advection_example::SnapshotCollector snapshot_collector(
+  utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
   std::size_t step_count = 0;
-  const advection_example::TimeEvolutionProgress progress(
+  const utilities::TimeEvolutionProgress progress(
       static_cast<std::size_t>(timestep_info.n_steps));
 
   // Time stepping
@@ -355,39 +356,56 @@ auto solveAdvection(
   // evaluate it at final_time_reached.
   const auto u_exact_final_expr =
       physics.exactSolutionAtTime(final_time_reached);
-  la::Vector u_exact_final = dg_assembly.projectExpression(u_exact_final_expr);
+  const la::Vector u_exact_final = [&]() -> la::Vector {
+    if (!physics.isVariableVelocity()) {
+      return dg_assembly.projectExpression(u_exact_final_expr);
+    }
+
+    std::cout << "[warning] Error cannot be calculated in variable velocity. "
+              << "Select constant velocity for error calculations."
+              << std::endl;
+    return la::Vector(u_current);
+  }();
 
   // Export snapshots and mesh using utility functions.
-  const std::string mesh_label = advection_example::buildOutputMeshLabel(
+  const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "advection_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_cx" + advection_example::formatRealForPath(physics.velocityX(), 3) +
-      "_cy" + advection_example::formatRealForPath(physics.velocityY(), 3) +
+      "_cx" + utilities::formatRealForPath(physics.velocityX(), 3) +
+      "_cy" + utilities::formatRealForPath(physics.velocityY(), 3) +
       (physics.isVariableVelocity() ? "_c_var" : "") + "_dt" +
-      advection_example::formatRealForPath(timestep_info.dt, 6) + "_tf" +
-      advection_example::formatRealForPath(time_config.final_time, 3);
+      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
             << experiment_name << "/ ..." << std::endl;
-  advection_example::exportSnapshots(
+  utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name);
-  advection_example::exportMesh(
+      experiment_name, "advection_dg");
+  utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
-  advection_example::exportVelocityField(
+  utilities::exportVelocityFieldWithProjection(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  const auto errors =
-      dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
+  advection_example::DGAssembly::ErrorMetrics errors{};
+  if (!physics.isVariableVelocity()) {
+    errors =
+        dg_assembly.computeErrors(u_current, u_exact_final, u_exact_final_expr);
 
-  std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-  std::cout << "L2 Error (integration-based): " << errors.errL2_integral
-            << std::endl;
-  std::cout << "DG Error: " << errors.errDG << std::endl;
+    std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+    std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+              << std::endl;
+    std::cout << "DG Error: " << errors.errDG << std::endl;
+  } else {
+    const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
+    errors.errL2 = nan;
+    errors.errL2_integral = nan;
+    errors.errDG = nan;
+  }
 
   // Return error metrics along with mesh diameter
   return std::make_tuple(errors, h_max);
@@ -412,7 +430,7 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   // Try to parse JSON settings first
-  json settings = advection_example::parseCmdOptions(argc, argv);
+  json settings = utilities::parseCmdOptions(argc, argv);
   bool use_json = !settings.empty();
 
   // Number os mesh levels to be tested
@@ -442,6 +460,8 @@ int main(int argc, char* argv[]) {
     problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
     problem_config.variable_velocity =
         settings["Problem parameters"].value("variable_velocity", false);
+    problem_config.num_fields =
+      settings["Problem parameters"].value("num_fields", 1);
 
     std::cout << "\n========== Using JSON Configuration =========="
               << std::endl;
@@ -477,15 +497,32 @@ int main(int argc, char* argv[]) {
     problem_config.cy = 0.0;
     problem_config.pulse_power = 4;
     problem_config.variable_velocity = false;
+    problem_config.num_fields = 1;
 
     std::cout << "\n========== Using Command-Line Arguments =========="
               << std::endl;
+  }
+
+  if (problem_config.num_fields != 1) {
+    std::cout << "[warning] Scalar advection ignores num_fields="
+              << problem_config.num_fields
+              << " and will run with a single field." << std::endl;
+    problem_config.num_fields = 1;
+  }
+
+  const bool forced_constant_velocity_for_convergence =
+      do_convergence && problem_config.variable_velocity;
+  if (do_convergence && problem_config.variable_velocity) {
+    std::cout << "[warning] Convergence test requires constant velocity. "
+              << "variable_velocity was set to false." << std::endl;
+    problem_config.variable_velocity = false;
   }
 
   std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
             << "===========" << std::endl;
   std::cout << "Order: " << dg_config.pol_order
             << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
+            << ", Fields: " << problem_config.num_fields
             << ", do_convergence: " << (do_convergence ? "true" : "false")
             << std::endl;
 
@@ -576,6 +613,13 @@ int main(int argc, char* argv[]) {
                   << DG_conv_orders[i - 1];
       }
       std::cout << std::endl;
+    }
+
+    if (forced_constant_velocity_for_convergence) {
+      std::cout << "[warning] variable_velocity was requested, but the "
+                << "results shown above use constant velocity to allow a "
+                << "convergence analysis. To run variable velocity, select "
+                << "false in do_convergence." << std::endl;
     }
   }
 

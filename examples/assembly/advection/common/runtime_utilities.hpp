@@ -20,8 +20,8 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_RUNTIME_UTILITIES_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_RUNTIME_UTILITIES_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RUNTIME_UTILITIES_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RUNTIME_UTILITIES_HPP_
 
 #include <algorithm>
 #include <cmath>
@@ -63,17 +63,15 @@ using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
  * @brief Parse runtime settings from a JSON file.
  * @param argc Program argument count.
  * @param argv Program argument vector.
- * @param default_filename Fallback JSON file path when no JSON arg is passed.
- * @return Parsed settings, or empty JSON if the file cannot be opened.
+ * @return Parsed settings, or empty JSON when no JSON argument is provided or
+ * the file cannot be opened.
  */
-inline json parseCmdOptions(
-    int argc,
-    char* argv[],
-    const std::string& default_filename = "./parameters.json") {
-  std::string filename = default_filename;
-  if (argc > 1 && std::string(argv[1]).find(".json") != std::string::npos) {
-    filename = std::string(argv[1]);
+inline json parseCmdOptions(int argc, char* argv[]) {
+  if (argc <= 1 || std::string(argv[1]).find(".json") == std::string::npos) {
+    return json();
   }
+
+  const std::string filename = std::string(argv[1]);
 
   std::cout << "Attempting to read settings from: " << filename << std::endl;
 
@@ -288,6 +286,14 @@ struct TimeEvolutionProgress {
 };
 
 /**
+ * @brief Time-step size and number of steps used by an integration run.
+ */
+struct TimestepInfo {
+  real_t dt;
+  int32_t n_steps;
+};
+
+/**
  * @brief Snapshot scheduling info derived from requested count and step count.
  */
 struct SnapshotSchedule {
@@ -295,14 +301,6 @@ struct SnapshotSchedule {
   std::size_t adjusted = 0;
   std::size_t n_steps = 0;
   std::size_t interval_steps = 0;
-};
-
-/**
- * @brief Time-step size and number of steps used by an integration run.
- */
-struct TimestepInfo {
-  real_t dt;
-  int32_t n_steps;
 };
 
 /**
@@ -637,11 +635,11 @@ inline void exportVelocityFieldWithProjection(
 
   auto& context = dg_assembly.getContext();
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
-      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, cx_velocity_expr, dg_assembly.massMatrix(), 0);
+      mesh, context.cell_manager, context.dof_handler, context.fe_space,
+      cx_velocity_expr, dg_assembly.massMatrix(), 0);
   const auto cy_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
-      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, cy_velocity_expr, dg_assembly.massMatrix(), 0);
+      mesh, context.cell_manager, context.dof_handler, context.fe_space,
+      cy_velocity_expr, dg_assembly.massMatrix(), 0);
 
   const auto& dof_handler = context.dof_handler;
   const auto& cell_manager = context.cell_manager;
@@ -661,4 +659,4 @@ inline void exportVelocityFieldWithProjection(
 
 }  // namespace utilities
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_RUNTIME_UTILITIES_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_COMMON_RUNTIME_UTILITIES_HPP_

@@ -86,7 +86,7 @@ class DGAssembly {
     auto wf_mass = u * v;
 
     // Mass matrix assembly (does not depend on velocity).
-    // (could be qfree, when i-j in qfre is fixed)
+    // (could be qfree, when i-j in qfree is fixed)
     assemble::WeakFormIntegratorSimplexify int_smplx_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
