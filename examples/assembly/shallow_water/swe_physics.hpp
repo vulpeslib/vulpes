@@ -36,33 +36,34 @@
 
 using real_t = double;
 constexpr std::size_t dim = 2;
+constexpr std::size_t NFields = 3;
 constexpr real_t kPi = 3.14159265358979323846;
 
 /**
- * @brief Physics model for periodic 2D advection with scalar or vector state.
- *
- * @tparam NFields Number of advected fields.
+ * @brief Physics model for periodic 2D linearized shallow-water state.
  */
-template <std::size_t NFields = 1>
-class AdvectionPhysics {
-  static_assert(NFields >= 1, "NFields must be >= 1");
-
+class ShallowWaterPhysics {
   using SolutionType = typename vulpes::fe::
-      FeExpressionFunctionWrapper<dim, NFields>::OutputType;
+  FeExpressionFunctionWrapper<dim, NFields>::OutputType;
 
  public:
   /**
-   * @brief Construct advection physics parameters and cached FE expressions.
+   * @brief Construct shallow-water physics parameters and cached FE
+   * expressions.
    */
-  AdvectionPhysics(
+  ShallowWaterPhysics(
       real_t velocity_x,
       real_t velocity_y,
       std::size_t pulse_power = 4,
-      bool variable_velocity = false)
+      bool variable_velocity = false,
+      real_t gravity = 1.0,
+      real_t depth_const = 1.0)
       : m_velocity_x(velocity_x),
         m_velocity_y(velocity_y),
         m_pulse_power(pulse_power),
         m_variable_velocity(variable_velocity),
+        m_gravity(gravity),
+        m_depth_const(depth_const),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
@@ -91,6 +92,17 @@ class AdvectionPhysics {
 
   /** @brief Whether variable rotational velocity is enabled. */
   bool isVariableVelocity() const { return m_variable_velocity; }
+
+  /** @brief Gravity constant used by the linear SWE couplings. */
+  real_t gravity() const { return m_gravity; }
+
+  /** @brief Constant reference depth used by the linear SWE couplings. */
+  real_t depthConst() const { return m_depth_const; }
+
+  /** @brief Wave speed sqrt(g*h0) for linearized shallow water. */
+  real_t waveSpeed() const {
+    return std::sqrt(std::max<real_t>(0.0, m_gravity * m_depth_const));
+  }
 
   /**
    * @brief Evaluate the physical velocity field at one point.
@@ -151,8 +163,9 @@ class AdvectionPhysics {
     return buildStateAtPoint(origin);
   }
 
-  /** @brief Return exact solution at a specific time (accounting for advection)
-   * For periodic advection u_t + c.grad(u) = 0, the exact solution is
+  /**
+   * @brief Return exact solution at a specific time (accounting for advection)
+   * For periodic transport u_t + c.grad(u) = 0, the exact solution is
    * u(x,t) = u_0((x - c*t) mod 1, (y - c*t) mod 1) on [0,1]^2
    */
   vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> exactSolutionAtTime(
@@ -179,9 +192,7 @@ class AdvectionPhysics {
     return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(velocity, 0);
   }
 
-  /**
-   * @brief Source term (zero for this pure advection model).
-   */
+  /** @brief Source term (zero for this linearized test model). */
   void force(real_t /*t*/, vulpes::la::Vector& f) const { f.zero(); }
 
  private:
@@ -205,15 +216,11 @@ class AdvectionPhysics {
   }
 
   SolutionType buildStateAtPoint(const Eigen::Vector<real_t, dim>& pt) const {
-    if constexpr (NFields == 1) {
-      return centeredCosinePulse(pt, 0);
-    } else {
-      Eigen::Vector<double, NFields> out;
-      for (std::size_t i = 0; i < NFields; ++i) {
-        out[static_cast<Eigen::Index>(i)] = centeredCosinePulse(pt, i);
-      }
-      return out;
+    Eigen::Vector<double, NFields> out;
+    for (std::size_t i = 0; i < NFields; ++i) {
+      out[static_cast<Eigen::Index>(i)] = centeredCosinePulse(pt, i);
     }
+    return out;
   }
 
   vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> makeInitialCondition()
@@ -247,6 +254,8 @@ class AdvectionPhysics {
   real_t m_velocity_y;
   std::size_t m_pulse_power;
   bool m_variable_velocity;
+  real_t m_gravity;
+  real_t m_depth_const;
   vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> m_u_init;
   vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> m_u_exact;
 };
@@ -280,23 +289,18 @@ concept PhysicsTimeModel =
     };
 
 /**
- * @brief Extract one component from scalar or vector state.
+ * @brief Extract one component from the 3-component shallow-water state.
  */
-template <std::size_t NFields, typename StateType>
+template <typename StateType>
 inline real_t extractStateComponent(
     const StateType& state, std::size_t component) {
-  if constexpr (NFields == 1) {
-    (void)component;
-    return state;
-  } else {
-    return state[static_cast<Eigen::Index>(component)];
-  }
+  return state[static_cast<Eigen::Index>(component)];
 }
 
 /**
  * @brief Build scalar FE expression for one field component.
  */
-template <std::size_t NFields, typename PhysicsType>
+template <typename PhysicsType>
 inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
     const PhysicsType& physics,
     real_t time,
@@ -311,51 +315,16 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
                    component](const Eigen::Vector<real_t, dim>& pt) {
     const auto state = initial ? physics.initialStateAtPoint(pt)
                                : physics.exactStateAtPoint(pt, time);
-    return extractStateComponent<NFields>(state, component);
+    return extractStateComponent(state, component);
   };
   return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
 }
 
 /**
- * @brief Project scalar initial/exact state from physics onto DG space.
+ * @brief Project 3-field shallow-water state and merge into blocked DG
+ * vector.
  */
-template <
-    std::size_t NFields,
-    typename PhysicsType,
-    typename DGAssemblyType,
-    std::enable_if_t<NFields == 1, int> = 0>
-inline vulpes::la::Vector projectStateFromPhysics(
-    DGAssemblyType& dg_assembly,
-    const PhysicsType& physics,
-    real_t time,
-    bool initial) {
-  static_assert(
-      PhysicsTimeModel<PhysicsType>,
-      "PhysicsType must satisfy PhysicsTimeModel interface");
-
-  if (initial) {
-    const auto& state_expr = physics.initialCondition();
-    auto& context = dg_assembly.getContext();
-    return vulpes::assemble::dg::l2ProjectExpressionScalar(
-        dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-        context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
-  }
-
-  auto state_expr = physics.exactSolutionAtTime(time);
-  auto& context = dg_assembly.getContext();
-  return vulpes::assemble::dg::l2ProjectExpressionScalar(
-      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
-}
-
-/**
- * @brief Project multi-field state and merge into blocked DG vector.
- */
-template <
-    std::size_t NFields,
-    typename PhysicsType,
-    typename DGAssemblyType,
-    std::enable_if_t<(NFields > 1), int> = 0>
+template <typename PhysicsType, typename DGAssemblyType>
 inline vulpes::la::Vector projectStateFromPhysics(
     DGAssemblyType& dg_assembly,
     const PhysicsType& physics,
@@ -373,8 +342,7 @@ inline vulpes::la::Vector projectStateFromPhysics(
   scalar_comps.reserve(NFields);
   auto& context = dg_assembly.getContext();
   for (std::size_t f = 0; f < NFields; ++f) {
-    const auto expr =
-        makeComponentExpression<NFields>(physics, time, initial, f);
+    const auto expr = makeComponentExpression(physics, time, initial, f);
     scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
         dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
         context.fe_space, expr, dg_assembly.massMatrix(), f));

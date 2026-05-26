@@ -34,6 +34,8 @@
 #include <tuple>
 #include <type_traits>
 
+#include <Eigen/Eigenvalues>
+
 #include "examples/assembly/shallow_water/swe_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -71,9 +73,9 @@ struct DGContext {
 
 template <
     std::size_t NFields = 1,
-    typename PhysicsType = ::AdvectionPhysics<NFields>>
+  typename PhysicsType = ::ShallowWaterPhysics>
 class DGAssembly {
-  static_assert(NFields >= 1, "NFields must be >= 1");
+  static_assert(NFields == 3, "Shallow water assembly requires NFields == 3");
   static_assert(
       requires(const PhysicsType& physics) {
         physics.velocityAtPoint(Eigen::Vector<double, 2>{});
@@ -123,48 +125,100 @@ class DGAssembly {
           m_mass, f, *m_mass_scalar_by_field[f]);
     }
 
-    auto velocity = m_physics.velocityExpression();
+    // Assemble A so the semi-discrete system is M dU/dt = A U + F(t).
+    // Phase C: use linear SWE flux split on faces for (h,u,v).
 
-    // DG weak form using integration by parts gives:
-    // c.grad(u).v = -u c.grad(v) +
-    //       (face) (0.5(vel.n + |vel.n|)) u v - (face)
-    //       (0.5(vel.n + |vel.n|)) u neigh(v)
-    const auto upwind = assemble::dg::createUpwindFlux<dim>(
-        [this](const Eigen::Vector<double, dim>& pt) {
-          return m_physics.velocityAtPoint(pt);
-        });
+      const real_t h0 = m_physics.depthConst();
+      const real_t g = m_physics.gravity();
 
-    // Assemble A so the semi-discrete system is M du/dt = A u + F(t).
-    // Cell term and face terms are inserted separately to keep the DG form
-    // mapping explicit in the code.
-    auto wf_advec_cell = fe::grad_contr(velocity, fe::grad(v), u);
-    auto wf_advec_face_diag = -upwind * fe::inner(u, v);
-    auto wf_advec_face_neigh = upwind * fe::inner(u, fe::neigh(v));
+      using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+      const VecExpr cx_h0(
+          [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
+            Eigen::Vector<real_t, dim> c;
+            c[0] = h0;
+            c[1] = 0.0;
+            return c;
+          },
+          0);
+      const VecExpr cy_h0(
+          [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
+            Eigen::Vector<real_t, dim> c;
+            c[0] = 0.0;
+            c[1] = h0;
+            return c;
+          },
+          0);
+      const VecExpr cx_g(
+          [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
+            Eigen::Vector<real_t, dim> c;
+            c[0] = g;
+            c[1] = 0.0;
+            return c;
+          },
+          0);
+      const VecExpr cy_g(
+          [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
+            Eigen::Vector<real_t, dim> c;
+            c[0] = 0.0;
+            c[1] = g;
+            return c;
+          },
+          0);
 
-    assemble::WeakFormIntegratorSimplexify int_smplx_advec(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_advec_cell),
-        std::tuple(&wf_advec_face_diag, &wf_advec_face_neigh));
+      auto wf_swe_cell_01 = fe::grad_contr_block<0, 1>(cx_h0, fe::grad(v), u);
+      auto wf_swe_cell_10 = fe::grad_contr_block<1, 0>(cx_g, fe::grad(v), u);
+      auto wf_swe_cell_02 = fe::grad_contr_block<0, 2>(cy_h0, fe::grad(v), u);
+      auto wf_swe_cell_20 = fe::grad_contr_block<2, 0>(cy_g, fe::grad(v), u);
 
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx_advec.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
+      const auto upwind = assemble::dg::createUpwindFlux<dim>(
+          [this](const Eigen::Vector<double, dim>& pt) {
+            return m_physics.velocityAtPoint(pt);
+          });
+      auto wf_swe_face_diag = -upwind * fe::inner(u, v);
+      auto wf_swe_face_neigh = upwind * fe::inner(u, fe::neigh(v));
 
-      const auto local_cell = int_smplx_advec.getIntegral(&wf_advec_cell);
-      m_advection.insertValuesBlocked(local_cell, ii, ii);
+      assemble::WeakFormIntegratorSimplexify int_smplx_swe(
+          m_mesh, m_context.cell_manager,
+          std::tuple(
+              &wf_swe_cell_01,
+              &wf_swe_cell_10,
+              &wf_swe_cell_02,
+              &wf_swe_cell_20),
+          std::tuple(&wf_swe_face_diag, &wf_swe_face_neigh));
 
-      const auto local_face_diag =
-          int_smplx_advec.getIntegral(&wf_advec_face_diag);
-      m_advection.insertValuesBlocked(local_face_diag, ii, ii);
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        int_smplx_swe.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
 
-      const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-      for (index_t ni = 0; ni < n_neighs; ++ni) {
-        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-        const auto iin = cell_to_dof[neigh_cell_id];
-        const auto local_face_neigh =
-            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni);
-        m_advection.insertValuesBlocked(local_face_neigh, iin, ii);
+        Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_cell =
+          int_smplx_swe.getIntegral(&wf_swe_cell_01);
+        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_10);
+        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_02);
+        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_20);
+        const Eigen::Map<const Eigen::MatrixXd> local_cell_map(
+          local_cell.data(), local_cell.rows(), local_cell.cols());
+        m_advection.insertValuesBlocked(local_cell_map, ii, ii);
+
+        const auto local_face_diag =
+            int_smplx_swe.getIntegral(&wf_swe_face_diag);
+        const Eigen::Map<const Eigen::MatrixXd> local_face_diag_map(
+            local_face_diag.data(), local_face_diag.rows(),
+            local_face_diag.cols());
+        m_advection.insertValuesBlocked(local_face_diag_map, ii, ii);
+
+        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = cell_to_dof[neigh_cell_id];
+          const auto local_face_neigh =
+              int_smplx_swe.getIntegral(&wf_swe_face_neigh, ni);
+          const Eigen::Map<const Eigen::MatrixXd> local_face_neigh_map(
+              local_face_neigh.data(), local_face_neigh.rows(),
+              local_face_neigh.cols());
+          m_advection.insertValuesBlocked(local_face_neigh_map, iin, ii);
+        }
       }
-    }
+
     m_advection.compress();
   }
 
@@ -292,6 +346,43 @@ class DGAssembly {
   }
 
  private:
+  static Eigen::Matrix<real_t, 3, 3> linearSWEAplus(
+      real_t g, real_t h0, real_t nx, real_t ny) {
+    Eigen::Matrix<real_t, 3, 3> An;
+    An.setZero();
+    An(0, 1) = h0 * nx;
+    An(0, 2) = h0 * ny;
+    An(1, 0) = g * nx;
+    An(2, 0) = g * ny;
+
+    Eigen::EigenSolver<Eigen::Matrix<real_t, 3, 3>> eig(An);
+    const auto evals = eig.eigenvalues();
+    const auto evecs = eig.eigenvectors();
+
+    Eigen::Matrix<std::complex<real_t>, 3, 3> Dplus;
+    Dplus.setZero();
+    for (int i = 0; i < 3; ++i) {
+      const real_t lambda = evals(i).real();
+      if (lambda > 0.0) {
+        Dplus(i, i) = lambda;
+      }
+    }
+
+    const auto Aplus_c = evecs * Dplus * evecs.inverse();
+    return Aplus_c.real();
+  }
+
+  static real_t linearSWEAplusEntry(
+      real_t g,
+      real_t h0,
+      real_t nx,
+      real_t ny,
+      std::size_t k,
+      std::size_t l) {
+    const auto Aplus = linearSWEAplus(g, h0, nx, ny);
+    return Aplus(static_cast<Eigen::Index>(k), static_cast<Eigen::Index>(l));
+  }
+
   const MeshType& m_mesh;
   DGContext m_context;
   const PhysicsType& m_physics;
