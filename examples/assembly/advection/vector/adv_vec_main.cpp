@@ -516,7 +516,7 @@ int main(int argc, char* argv[]) {
   json settings = utilities::parseCmdOptions(argc, argv);
   bool use_json = !settings.empty();
 
-  // Number os mesh levels to be tested
+  // Number of mesh levels to be tested
   index_t n_lvls;
   bool do_convergence = true;
 

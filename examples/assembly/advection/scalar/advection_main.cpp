@@ -384,7 +384,7 @@ auto solveAdvection(
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "advection_dg");
+      experiment_name);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name);
   utilities::exportVelocityFieldWithProjection(
@@ -433,7 +433,7 @@ int main(int argc, char* argv[]) {
   json settings = utilities::parseCmdOptions(argc, argv);
   bool use_json = !settings.empty();
 
-  // Number os mesh levels to be tested
+  // Number of mesh levels to be tested
   index_t n_lvls;
   bool do_convergence = true;
 
@@ -572,48 +572,8 @@ int main(int argc, char* argv[]) {
   }
 
   if (meshes.size() > 1) {
-    // Convergence analysis
-    const auto L2_conv_orders =
-        vulpes::postprocessing::computeOrder(L2_errors, h_vec);
-    const auto L2_conv_orders_integral =
-        vulpes::postprocessing::computeOrder(L2_errors_integral, h_vec);
-    const auto DG_conv_orders =
-        vulpes::postprocessing::computeOrder(DG_errors, h_vec);
-
-    std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-    std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-              << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-              << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
-              << std::setw(10) << "DG Ord" << std::endl;
-    std::cout << std::string(87, '-') << std::endl;
-
-    for (std::size_t i = 0; i < meshes.size(); i++) {
-      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-                << h_vec[i] << std::setw(15) << L2_errors[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << L2_conv_orders[i - 1];
-      }
-      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-                << L2_errors_integral[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << L2_conv_orders_integral[i - 1];
-      }
-      std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-                << DG_errors[i];
-      if (i == 0) {
-        std::cout << std::setw(10) << "---";
-      } else {
-        std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                  << DG_conv_orders[i - 1];
-      }
-      std::cout << std::endl;
-    }
+    utilities::printConvergenceAnalysis(
+        h_vec, L2_errors, L2_errors_integral, DG_errors);
 
     if (forced_constant_velocity_for_convergence) {
       std::cout << "[warning] variable_velocity was requested, but the "
