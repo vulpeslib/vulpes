@@ -2,9 +2,9 @@
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "do_convergence": false,
+    "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
-    "convergence_levels": 0,
+    "convergence_levels": 5,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "output_path": "output_vtk"
@@ -20,8 +20,8 @@
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
-    "test_case": "constant_velocity",
-    "test_case_comment": "Initial condition type: 'constant_velocity', 'gaussian_pulse' or 'steady_state'",
+    "test_case": "linear_advection",
+    "test_case_comment": "Initial condition type: 'constant_velocity', 'gaussian_pulse', 'linear_advection' or 'steady_state'",
     "gravity": 1.0,
     "gravity_comment": "Gravity constant g.",
     "depth_const": 1.0,

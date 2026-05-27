@@ -400,8 +400,9 @@ auto solve(
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "swe_"+ physics.test_case()+"_dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
-      "_dt" + utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      "swe_" + physics.test_case() + "_dg_p" +
+      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
+      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
@@ -447,7 +448,6 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
-
 // ============================================================================
 // Main
 // ============================================================================
@@ -485,7 +485,6 @@ int main(int argc, char* argv[]) {
   problem_config.depth_const =
       settings["Problem parameters"].value("depth_const", 1.0);
   problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
-  
 
   // Load meshes
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
@@ -517,28 +516,29 @@ int main(int argc, char* argv[]) {
   std::vector<double> h_vec(meshes.size());
 
   ShallowWaterPhysics physics(
-      problem_config.test_case, 
-      problem_config.gravity,
-      problem_config.depth_const,
-      problem_config.cx, 
-      problem_config.cy, 
+      problem_config.test_case, problem_config.gravity,
+      problem_config.depth_const, problem_config.cx, problem_config.cy,
       problem_config.pulse_power);
 
-  for (std::size_t i = 0; i < meshes.size(); i++) {
-    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
-              << std::endl;
-    dg_config.mesh_index = i;  // Update mesh index for output naming
-    const auto [errors, h] = solve(meshes[i], physics, dg_config, time_config);
-    L2_errors[i] = errors.errL2;
-    L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
-    h_vec[i] = h;
-  }
-
   if (meshes.size() > 1) {
+    for (std::size_t i = 0; i < meshes.size(); i++) {
+      std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
+                << std::endl;
+      dg_config.mesh_index = i;  // Update mesh index for output naming
+      const auto [errors, h] =
+          solve(meshes[i], physics, dg_config, time_config);
+      L2_errors[i] = errors.errL2;
+      L2_errors_integral[i] = errors.errL2_integral;
+      DG_errors[i] = errors.errDG;
+      h_vec[i] = h;
+    }
     utilities::printConvergenceAnalysis(
         h_vec, L2_errors, L2_errors_integral, DG_errors);
-
+  }
+  else {
+    // Single-run mode: just solve and export results for the single mesh.
+    dg_config.mesh_index = n_lvls;  // Update mesh index for output naming
+    solve(meshes[0], physics, dg_config, time_config);
   }
 
   return 0;

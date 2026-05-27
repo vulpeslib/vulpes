@@ -51,15 +51,13 @@ class ShallowWaterPhysics {
    * expressions.
    */
   ShallowWaterPhysics(
-      std::string test_case =  "steady_state",
+      std::string test_case = "steady_state",
       real_t gravity = 1.0,
       real_t depth_const = 1.0,
       real_t velocity_x = 0.0,
       real_t velocity_y = 0.0,
-      std::size_t pulse_power = 4
-      )
-      : 
-        m_test_case(test_case),
+      std::size_t pulse_power = 4)
+      : m_test_case(test_case),
         m_gravity(gravity),
         m_depth_const(depth_const),
         m_velocity_x(velocity_x),
@@ -119,7 +117,8 @@ class ShallowWaterPhysics {
       out = m_depth_const;  // h = h0
     } else if (m_test_case == "steady_state") {
       out = m_depth_const;  // h = h0
-    } else if (m_test_case == "gaussian_pulse") {
+    } else if (
+        m_test_case == "gaussian_pulse" || m_test_case == "linear_advection") {
       out = m_depth_const + shiftedCosinePulse(pt);  // h = h0 + pulse
     } else {
       // Print an error that test case doesn't exist, and return stop code
@@ -135,7 +134,8 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim>& pt) const {
     Eigen::Vector<real_t, dim> vel;
 
-    if (m_test_case == "constant_velocity" || m_test_case == "gaussian_pulse") {
+    if (m_test_case == "constant_velocity" || m_test_case == "gaussian_pulse" ||
+        m_test_case == "linear_advection") {
       // Constant velocity.
       vel << m_velocity_x, m_velocity_y;
     } else if (m_test_case == "steady_state") {
@@ -158,8 +158,7 @@ class ShallowWaterPhysics {
   }
 
   /** @brief Build FE expression of the initial condition. **/
-  ExprFun makeInitialCondition()
-      const {
+  ExprFun makeInitialCondition() const {
     using FuncT = typename ExprFun::FuncT;
     FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
       return this->initialConditionAtPoint(pt);
@@ -173,14 +172,13 @@ class ShallowWaterPhysics {
   /** @brief Exact solution FE expression at t=0 (cached). */
   const auto& exactSolution() const { return m_u_exact; }
 
-
   /**
    * @brief Evaluate exact state at a given time for periodic advection.
    */
-    ExprFun::OutputType exactStateAtPoint(
+  ExprFun::OutputType exactStateAtPoint(
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
-    
-    if (m_test_case == "constant_velocity") {
+    if (m_test_case == "constant_velocity" ||
+        m_test_case == "linear_advection") {
       // For forced constant velocity the solution is just advection
       // use constat velocity periodic shifts
       // For periodic transport u_t + c.grad(u) = 0, the exact solution is
@@ -200,7 +198,8 @@ class ShallowWaterPhysics {
 
     } else if (m_test_case == "gaussian_pulse") {
       // no exact solution defined
-      std::cerr << "[warning] exact solution is not defined for the gaussian_pulse test case, returning zero.\n";
+      std::cerr << "[warning] exact solution is not defined for the "
+                   "gaussian_pulse test case, returning zero.\n";
       return ExprFun::OutputType::Zero();
     } else {
       // Print an error that test case doesn't exist, and return stop code
@@ -243,15 +242,12 @@ class ShallowWaterPhysics {
     return wrapPeriodic(x - center + 0.5);
   }
 
-  
-  real_t shiftedCosinePulse(
-      const Eigen::Vector<real_t, dim>& pt) const {
+  real_t shiftedCosinePulse(const Eigen::Vector<real_t, dim>& pt) const {
     const auto [x_center, y_center] = std::pair<real_t, real_t>{0.35, 0.50};
     const real_t x_shifted = wrappedDistance(pt[0], x_center);
     const real_t y_shifted = wrappedDistance(pt[1], y_center);
     return cosinePulse(x_shifted, y_shifted);
   }
-
 
   ExprFun makeExactSolution() const {
     using FuncT = typename ExprFun::FuncT;
@@ -361,9 +357,10 @@ inline vulpes::la::Vector projectStateFromPhysics(
   auto& context = dg_assembly.getContext();
   for (std::size_t f = 0; f < NFields; ++f) {
     const auto expr = makeComponentExpression(physics, time, initial, f);
-    scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
-        dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-        context.fe_space, expr, dg_assembly.massMatrix(), f));
+    scalar_comps.push_back(
+        vulpes::assemble::dg::l2ProjectExpressionScalar(
+            dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
+            context.fe_space, expr, dg_assembly.massMatrix(), f));
   }
 
   return vulpes::la::mergeBlockedVector<NFields>(scalar_comps, dof_handler);
