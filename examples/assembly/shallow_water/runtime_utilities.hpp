@@ -79,8 +79,7 @@ inline json parseCmdOptions(
 
   std::ifstream f(filename);
   if (!f) {
-    std::cout << "WARNING: cannot open file " << filename << std::endl;
-    std::cout << "Will use command-line arguments or defaults." << std::endl;
+    std::cout << "WARNING: cannot open parameters file " << filename << std::endl;
     return json();  // Return empty JSON
   }
 
@@ -540,40 +539,54 @@ inline void exportSnapshots(
     const std::string time_label = tss.str();
 
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
-    attachComponentFields(exporter, u_snapshot, dof_handler, cell_manager, "huv");
+    attachComponentFields(
+        exporter, u_snapshot, dof_handler, cell_manager, "huv");
 
-    exporter.save((output_dir / (output_prefix + "_p" + std::to_string(order) +
-                                 "_" + mesh_label + "_t" + time_label + ".vtu"))
-                      .string());
-
-    // Export exact solution and error only at final time, with the same
-    // final-time suffix used by snapshots.
-    if (i + 1 == snapshots.size()) {
-      vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
-      attachComponentFields(
-          exact_exporter, u_exact_final, dof_handler, cell_manager, "huv_exact");
-      exact_exporter.save(
-          (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                         mesh_label + "_u_exact_t" + time_label + ".vtu"))
-              .string());
-
-      // Construct u_error with the same block size as u_final so that
-      // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
-      // vectors.
-      const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
-      vulpes::la::Vector u_error(dof_handler, u_bs);
-      u_error.copy(u_final);
-      u_error.add(-1.0, u_exact_final);
-
-      vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
-      attachComponentFields(
-          error_exporter, u_error, dof_handler, cell_manager, "huv_error");
-      error_exporter.save(
-          (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                         mesh_label + "_error_t" + time_label + ".vtu"))
-              .string());
-    }
+    std::string file =
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + "_t" + time_label + ".vtu"))
+            .string();
+    exporter.save(file);
+    std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
   }
+
+  const real_t final_time = snapshots.back().first;
+
+  // Export exact solution and error only at final time, with the same
+  // final-time suffix used by snapshots.
+  const int time_ms = static_cast<int>(std::llround(final_time * 1000.0));
+  std::ostringstream tss; 
+  tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
+      << time_ms;
+  const std::string time_label = tss.str();
+  
+  vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
+  attachComponentFields(
+      exact_exporter, u_exact_final, dof_handler, cell_manager, "huv_exact");
+  std::string file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                         mesh_label + "_u_exact_t" + time_label + ".vtu"))
+             .string();
+  exact_exporter.save(file);
+  std::cout << " Exported final exact solution at t=" << snapshots.back().first
+            << " to " << file << std::endl;
+
+  // Construct u_error with the same block size as u_final so that
+  // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
+  // vectors.
+  const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
+  vulpes::la::Vector u_error(dof_handler, u_bs);
+  u_error.copy(u_final);
+  u_error.add(-1.0, u_exact_final);
+
+  vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
+  attachComponentFields(
+      error_exporter, u_error, dof_handler, cell_manager, "huv_error");
+  file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                         mesh_label + "_error_t" + time_label + ".vtu"))
+             .string();
+  error_exporter.save(file);
+  std::cout << " Exported final error at t=" << snapshots.back().first
+            << " to " << file << std::endl;
 }
 
 template <typename MeshType>
@@ -596,7 +609,9 @@ inline void exportMesh(
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
-  mesh_exporter.save((output_dir / ("mesh_" + mesh_label + ".vtu")).string());
+  std::string file = (output_dir / ("mesh_" + mesh_label + ".vtu")).string();
+  mesh_exporter.save(file);
+  std::cout << " Exported mesh to " << file << std::endl;
 }
 
 /**
@@ -652,7 +667,9 @@ inline void exportVelocityFieldWithProjection(
 
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
-  exporter.save((output_dir / ("velocity_" + mesh_label + ".vtu")).string());
+  std::string file = (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
+  exporter.save(file);
+  std::cout << " Exported velocity field to " << file << std::endl;
 }
 
 }  // namespace utilities

@@ -71,22 +71,11 @@ struct DGContext {
   }
 };
 
-template <
-    std::size_t NFields = 1,
-  typename PhysicsType = ::ShallowWaterPhysics>
 class DGAssembly {
-  static_assert(NFields == 3, "Shallow water assembly requires NFields == 3");
-  static_assert(
-      requires(const PhysicsType& physics) {
-        physics.velocityAtPoint(Eigen::Vector<double, 2>{});
-        physics.velocityExpression();
-      },
-      "PhysicsType must provide velocityAtPoint(pt) and velocityExpression()");
-
  public:
   DGAssembly(
       const MeshType& mesh,
-      const PhysicsType& physics,
+      const ShallowWaterPhysics& physics,
       std::size_t polynomial_order)
       : m_mesh(mesh),
         m_context(mesh, polynomial_order),
@@ -99,10 +88,20 @@ class DGAssembly {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    fe::TrialFunction<FeSpaceType, 0, NFields> u(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, 0, NFields> v(m_context.fe_space);
+    // Vector basis functions for the 3 fields U=(h, u, v) 
+    //         in the shallow water equations.
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
 
-    auto wf_mass = fe::inner(u, v);
+    // name the indexes to ensure easier readability
+    constexpr std::size_t h_trial_j = 0;
+    constexpr std::size_t u_trial_j = 1;
+    constexpr std::size_t v_trial_j = 2;
+    constexpr std::size_t h_test_i = 0;
+    constexpr std::size_t u_test_i = 1;
+    constexpr std::size_t v_test_i = 2;
+
+    auto wf_mass = fe::inner(U, V);
 
     // Build M once. This matrix is reused by time integration and by all
     // L2 projection calls via component extraction from the blocked operator.
@@ -126,98 +125,98 @@ class DGAssembly {
     }
 
     // Assemble A so the semi-discrete system is M dU/dt = A U + F(t).
-    // Phase C: use linear SWE flux split on faces for (h,u,v).
 
-      const real_t h0 = m_physics.depthConst();
-      const real_t g = m_physics.gravity();
+    const real_t h0 = m_physics.depthConst();
+    const real_t g = m_physics.gravity();
 
-      using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-      const VecExpr cx_h0(
-          [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
-            Eigen::Vector<real_t, dim> c;
-            c[0] = h0;
-            c[1] = 0.0;
-            return c;
-          },
-          0);
-      const VecExpr cy_h0(
-          [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
-            Eigen::Vector<real_t, dim> c;
-            c[0] = 0.0;
-            c[1] = h0;
-            return c;
-          },
-          0);
-      const VecExpr cx_g(
-          [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
-            Eigen::Vector<real_t, dim> c;
-            c[0] = g;
-            c[1] = 0.0;
-            return c;
-          },
-          0);
-      const VecExpr cy_g(
-          [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
-            Eigen::Vector<real_t, dim> c;
-            c[0] = 0.0;
-            c[1] = g;
-            return c;
-          },
-          0);
+    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+    const VecExpr cx_h0(
+        [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
+          Eigen::Vector<real_t, dim> c;
+          c[0] = h0;
+          c[1] = 0.0;
+          return c;
+        },
+        0);
+    const VecExpr cy_h0(
+        [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
+          Eigen::Vector<real_t, dim> c;
+          c[0] = 0.0;
+          c[1] = h0;
+          return c;
+        },
+        0);
+    const VecExpr cx_g(
+        [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
+          Eigen::Vector<real_t, dim> c;
+          c[0] = g;
+          c[1] = 0.0;
+          return c;
+        },
+        0);
+    const VecExpr cy_g(
+        [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
+          Eigen::Vector<real_t, dim> c;
+          c[0] = 0.0;
+          c[1] = g;
+          return c;
+        },
+        0);
 
-      auto wf_swe_cell_01 = fe::grad_contr_block<0, 1>(cx_h0, fe::grad(v), u);
-      auto wf_swe_cell_10 = fe::grad_contr_block<1, 0>(cx_g, fe::grad(v), u);
-      auto wf_swe_cell_02 = fe::grad_contr_block<0, 2>(cy_h0, fe::grad(v), u);
-      auto wf_swe_cell_20 = fe::grad_contr_block<2, 0>(cy_g, fe::grad(v), u);
+    // This weak form does the following in components [h,u,v]:
+    //  - For the (h, u) block (row=0, column=1): int [h0,0] * grad(h_test) . u_trial dx    
+    auto wf_swe_cell_01 = fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U);
+    //  - For the (u, h) block (row=1, column=0): int [g,0] * grad(u_test) . h_trial dx    
+    auto wf_swe_cell_10 = fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U);
+    // - For the (h, v) block (row=0, column=2): int [0,h0] * grad(h_test) . v_trial dx
+    auto wf_swe_cell_02 = fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U);
+    // - For the (v, h) block (row=2, column=0): int [0,g] * grad(v_test) . h_trial dx
+    auto wf_swe_cell_20 = fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
 
-      const auto upwind = assemble::dg::createUpwindFlux<dim>(
-          [this](const Eigen::Vector<double, dim>& pt) {
-            return m_physics.velocityAtPoint(pt);
-          });
-      auto wf_swe_face_diag = -upwind * fe::inner(u, v);
-      auto wf_swe_face_neigh = upwind * fe::inner(u, fe::neigh(v));
+    const auto upwind = assemble::dg::createUpwindFlux<dim>(
+        [this](const Eigen::Vector<double, dim>& pt) {
+          return m_physics.velocityAtPoint(pt);
+        });
+    auto wf_swe_face_diag = -upwind * fe::inner(U, V);
+    auto wf_swe_face_neigh = upwind * fe::inner(U, fe::neigh(V));
 
-      assemble::WeakFormIntegratorSimplexify int_smplx_swe(
-          m_mesh, m_context.cell_manager,
-          std::tuple(
-              &wf_swe_cell_01,
-              &wf_swe_cell_10,
-              &wf_swe_cell_02,
-              &wf_swe_cell_20),
-          std::tuple(&wf_swe_face_diag, &wf_swe_face_neigh));
+    assemble::WeakFormIntegratorSimplexify int_smplx_swe(
+        m_mesh, m_context.cell_manager,
+        std::tuple(
+            &wf_swe_cell_01, &wf_swe_cell_10, &wf_swe_cell_02, &wf_swe_cell_20),
+        std::tuple(&wf_swe_face_diag, &wf_swe_face_neigh));
 
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-        int_smplx_swe.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_swe.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
 
-        Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_cell =
+      Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_cell =
           int_smplx_swe.getIntegral(&wf_swe_cell_01);
-        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_10);
-        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_02);
-        local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_20);
-        const Eigen::Map<const Eigen::MatrixXd> local_cell_map(
+      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_10);
+      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_02);
+      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_20);
+      const Eigen::Map<const Eigen::MatrixXd> local_cell_map(
           local_cell.data(), local_cell.rows(), local_cell.cols());
-        m_advection.insertValuesBlocked(local_cell_map, ii, ii);
+      m_advection.insertValuesBlocked(local_cell_map, ii, ii);
 
-        const auto local_face_diag =
-            int_smplx_swe.getIntegral(&wf_swe_face_diag);
-        const Eigen::Map<const Eigen::MatrixXd> local_face_diag_map(
-            local_face_diag.data(), local_face_diag.rows(),
-            local_face_diag.cols());
-        m_advection.insertValuesBlocked(local_face_diag_map, ii, ii);
+      const auto local_face_diag = int_smplx_swe.getIntegral(&wf_swe_face_diag);
+      const Eigen::Map<const Eigen::MatrixXd> local_face_diag_map(
+          local_face_diag.data(), local_face_diag.rows(),
+          local_face_diag.cols());
+      m_advection.insertValuesBlocked(local_face_diag_map, ii, ii);
 
-        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-        for (index_t ni = 0; ni < n_neighs; ++ni) {
-          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-          const auto iin = cell_to_dof[neigh_cell_id];
-          const auto local_face_neigh =
-              int_smplx_swe.getIntegral(&wf_swe_face_neigh, ni);
-          const Eigen::Map<const Eigen::MatrixXd> local_face_neigh_map(
-              local_face_neigh.data(), local_face_neigh.rows(),
-              local_face_neigh.cols());
-          m_advection.insertValuesBlocked(local_face_neigh_map, iin, ii);
-        }
+      const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+      for (index_t ni = 0; ni < n_neighs; ++ni) {
+        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+        const auto iin = cell_to_dof[neigh_cell_id];
+        const auto local_face_neigh =
+            int_smplx_swe.getIntegral(&wf_swe_face_neigh, ni);
+        const Eigen::Map<const Eigen::MatrixXd> local_face_neigh_map(
+            local_face_neigh.data(), local_face_neigh.rows(),
+            local_face_neigh.cols());
+        m_advection.insertValuesBlocked(local_face_neigh_map, iin, ii);
       }
+    }
 
     m_advection.compress();
   }
@@ -373,19 +372,14 @@ class DGAssembly {
   }
 
   static real_t linearSWEAplusEntry(
-      real_t g,
-      real_t h0,
-      real_t nx,
-      real_t ny,
-      std::size_t k,
-      std::size_t l) {
+      real_t g, real_t h0, real_t nx, real_t ny, std::size_t k, std::size_t l) {
     const auto Aplus = linearSWEAplus(g, h0, nx, ny);
     return Aplus(static_cast<Eigen::Index>(k), static_cast<Eigen::Index>(l));
   }
 
   const MeshType& m_mesh;
   DGContext m_context;
-  const PhysicsType& m_physics;
+  const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
   std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>

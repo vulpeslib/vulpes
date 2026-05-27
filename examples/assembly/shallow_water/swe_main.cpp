@@ -158,7 +158,6 @@
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
-constexpr std::size_t kSWFields = 3;
 
 // ============================================================================
 // Configuration Structures
@@ -184,7 +183,7 @@ struct ProblemConfig {
   real_t gravity;
   real_t depth_const;
   std::size_t pulse_power;
-  bool variable_velocity;
+  std::string test_case;
 };
 
 // ============================================================================
@@ -201,14 +200,16 @@ auto getPeriodicMeshes2D(
 
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-          "_voronoi.vtu"));
+      meshes.push_back(
+          geometry::mesh2d::read<double, index_t>(
+              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+              "_voronoi.vtu"));
     }
   } else {
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/"
-        "mesh_periodic_almost_squared.vtu"));
+    meshes.push_back(
+        geometry::mesh2d::read<double, index_t>(
+            "/workspaces/vulpes/examples/data/"
+            "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -218,16 +219,18 @@ auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
 
   // Debug/default run: single lightweight 3x3 mesh.
   if (n_lvls <= 0) {
-    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    meshes.push_back(
+        geometry::mesh2d::rectangle_periodic<double, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
     return meshes;
   }
 
   // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
   for (index_t i = 0; i <= n_lvls; ++i) {
     const index_t n = static_cast<index_t>(1) << (2 + i);
-    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+    meshes.push_back(
+        geometry::mesh2d::rectangle_periodic<double, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
   }
 
   return meshes;
@@ -242,26 +245,25 @@ auto solve(
     const ShallowWaterPhysics& physics,
     const DGConfig& dg_config,
     const TimeConfig& time_config) {
-  std::cout << "\n=== Advection DG Solver ===" << std::endl;
+  std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
   std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
   std::cout << "Mesh kind: " << dg_config.mesh_kind
             << ", index: " << dg_config.mesh_index << std::endl;
   std::cout << "T_final: " << time_config.final_time
             << ", CFL: " << time_config.CFL << std::endl;
-  std::cout << "Velocity: (" << physics.velocityX() << ", "
-            << physics.velocityY() << ")" << std::endl;
-  std::cout << "Velocity mode: "
-            << (physics.isVariableVelocity() ? "variable" : "constant")
-            << std::endl;
+  std::cout << "Test case: " << physics.test_case() << std::endl;
   std::cout << "SWE params: g=" << physics.gravity()
             << ", h0=" << physics.depthConst()
             << ", c_wave=" << physics.waveSpeed() << std::endl;
-  std::cout << "Number of fields: " << kSWFields << std::endl;
+  std::cout << "Background Velocity: (" << physics.velocityX() << ", "
+            << physics.velocityY() << ")" << std::endl;
+  std::cout << "Number of fields (h,u,v): " << NFields << std::endl;
 
-  const real_t vel_magnitude = physics.velocityMagnitude();
+  const real_t vel_magnitude =
+      std::max(physics.velocityMagnitude(), physics.waveSpeed());
 
   // config assembly
-  shallow_water_example::DGAssembly<kSWFields> dg_assembly(
+  shallow_water_example::DGAssembly dg_assembly(
       mesh, physics, dg_config.pol_order);
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
@@ -277,8 +279,8 @@ auto solve(
 
   // Initial state is obtained through shared DG projection logic.
   // FE expression for initial condition
-  la::Vector u_current = utilities::projectStateFromPhysics(
-      dg_assembly, physics, 0.0, true);
+  la::Vector u_current =
+      utilities::projectStateFromPhysics(dg_assembly, physics, 0.0, true);
 
   // Compute mesh characteristic sizes and CFL-based time step.
   // For explicit DG advection on irregular meshes, stability is controlled by
@@ -331,10 +333,10 @@ auto solve(
 
     std::cout << "\n=== Snapshot Diagnostics ===" << std::endl;
     std::cout << std::setw(8) << "Snap" << std::setw(12) << "Time";
-    for (std::size_t f = 0; f < kSWFields; ++f) {
+    for (std::size_t f = 0; f < NFields; ++f) {
       const std::string& name = field_names[f];
-      std::cout << std::setw(15) << ("L2[" + name + "]")
-                << std::setw(15) << ("Mass[" + name + "]");
+      std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
+                << ("Mass[" + name + "]");
     }
     std::cout << std::endl;
   };
@@ -344,7 +346,7 @@ auto solve(
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
     std::cout << std::setw(8) << snap_id << std::scientific
               << std::setprecision(3) << std::setw(12) << diag.time;
-    for (std::size_t f = 0; f < kSWFields; ++f) {
+    for (std::size_t f = 0; f < NFields; ++f) {
       std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
                 << diag.mass_by_field[f];
     }
@@ -390,31 +392,21 @@ auto solve(
             << ")\n"
             << std::endl;
 
-  // The exact solution is advected by the velocity field, so we need to
-  // evaluate it at final_time_reached.
-  const la::Vector u_exact_final = [&]() -> la::Vector {
-    if (!physics.isVariableVelocity()) {
-          return utilities::projectStateFromPhysics(
-          dg_assembly, physics, final_time_reached, false);
-    }
-
-    std::cout << "[warning] Error cannot be calculated in variable velocity. "
-              << "Select constant velocity for error calculations."
-              << std::endl;
-    return la::Vector(u_current);
-  }();
+  // The exact solution for testing convergence is the initial condition
+  const la::Vector u_exact_final =
+      utilities::projectStateFromPhysics(dg_assembly, physics, 0.0, true);
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "swe_dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
+      "swe_"+ physics.test_case()+"_dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label +
       "_dt" + utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
             << " snapshots as individual VTU files in output_vtk/"
-            << experiment_name << "/ ..." << std::endl;
+            << experiment_name << "/ ... " << std::endl;
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
@@ -425,26 +417,20 @@ auto solve(
       mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
       experiment_name);
 
-  typename shallow_water_example::DGAssembly<kSWFields>::ErrorMetrics errors{};
-  if (!physics.isVariableVelocity()) {
-    errors = dg_assembly.computeErrors(
-        u_current, u_exact_final,
-        [&physics, final_time_reached](
-            const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
-              return utilities::extractStateComponent(
-              physics.exactStateAtPoint(pt, final_time_reached), f);
-        });
+  typename shallow_water_example::DGAssembly::ErrorMetrics errors{};
 
-    std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-    std::cout << "L2 Error (integration-based): " << errors.errL2_integral
-              << std::endl;
-    std::cout << "DG Error: " << errors.errDG << std::endl;
-  } else {
-    const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
-    errors.errL2 = nan;
-    errors.errL2_integral = nan;
-    errors.errDG = nan;
-  }
+  errors = dg_assembly.computeErrors(
+      u_current, u_exact_final,
+      [&physics, final_time_reached](
+          const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+        return utilities::extractStateComponent(
+            physics.exactStateAtPoint(pt, final_time_reached), f);
+      });
+
+  std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+  std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+            << std::endl;
+  std::cout << "DG Error: " << errors.errDG << std::endl;
 
   // Return error metrics along with mesh diameter
   return std::make_tuple(errors, h_max);
@@ -461,31 +447,6 @@ void printMeshKindOptions() {
             << std::endl;
 }
 
-void runForFields(
-    const std::vector<geometry::Mesh2D<double, index_t>>& meshes,
-    DGConfig& dg_config,
-    const TimeConfig& time_config,
-    const ProblemConfig& problem_config,
-    std::vector<double>& L2_errors,
-    std::vector<double>& L2_errors_integral,
-    std::vector<double>& DG_errors,
-    std::vector<double>& h_vec) {
-  ShallowWaterPhysics physics(
-      problem_config.cx, problem_config.cy, problem_config.pulse_power,
-      problem_config.variable_velocity, problem_config.gravity,
-      problem_config.depth_const);
-
-  for (std::size_t i = 0; i < meshes.size(); i++) {
-    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
-              << std::endl;
-    dg_config.mesh_index = i;  // Update mesh index for output naming
-    const auto [errors, h] = solve(meshes[i], physics, dg_config, time_config);
-    L2_errors[i] = errors.errL2;
-    L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
-    h_vec[i] = h;
-  }
-}
 
 // ============================================================================
 // Main
@@ -496,7 +457,6 @@ int main(int argc, char* argv[]) {
 
   // Try to parse JSON settings first
   json settings = utilities::parseCmdOptions(argc, argv);
-  bool use_json = !settings.empty();
 
   // Number of mesh levels to be tested
   index_t n_lvls;
@@ -507,85 +467,25 @@ int main(int argc, char* argv[]) {
   TimeConfig time_config;
   ProblemConfig problem_config;
 
-  if (use_json) {
-    // Read from JSON
-    n_lvls = settings["Mesh information"]["convergence_levels"];
-    do_convergence = settings["Mesh information"].value("do_convergence", true);
+  // Read from JSON
+  n_lvls = settings["Mesh information"]["convergence_levels"];
+  do_convergence = settings["Mesh information"].value("do_convergence", true);
 
-    dg_config.pol_order = settings["Space-time discretization"]["order"];
-    dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
+  dg_config.pol_order = settings["Space-time discretization"]["order"];
+  dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
 
-    time_config.final_time = settings["Space-time discretization"]["T_final"];
-    time_config.CFL = settings["Space-time discretization"]["CFL"];
-    time_config.num_snapshots =
-        settings["Space-time discretization"].value("num_snapshots", 5);
-
-    problem_config.cx = settings["Problem parameters"]["velocity_x"];
-    problem_config.cy = settings["Problem parameters"]["velocity_y"];
-    problem_config.gravity =
-      settings["Problem parameters"].value("gravity", 1.0);
-    problem_config.depth_const =
+  time_config.final_time = settings["Space-time discretization"]["T_final"];
+  time_config.CFL = settings["Space-time discretization"]["CFL"];
+  time_config.num_snapshots =
+      settings["Space-time discretization"].value("num_snapshots", 5);
+  problem_config.test_case = settings["Problem parameters"]["test_case"];
+  problem_config.cx = settings["Problem parameters"]["velocity_x"];
+  problem_config.cy = settings["Problem parameters"]["velocity_y"];
+  problem_config.gravity = settings["Problem parameters"].value("gravity", 1.0);
+  problem_config.depth_const =
       settings["Problem parameters"].value("depth_const", 1.0);
-    problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
-    problem_config.variable_velocity =
-        settings["Problem parameters"].value("variable_velocity", false);
-    std::cout << "\n========== Using JSON Configuration =========="
-              << std::endl;
-  } else {
-    // Use command-line arguments
-    if (argc < 3) {
-      std::cout << "Usage: " << argv[0] << " <config.json>\n"
-                << "   OR: " << argv[0]
-                << " <order> <mesh_kind> [n_levels] [CFL]\n\n"
-                << "Arguments (command-line mode):\n"
-                << "  order:      polynomial order (e.g., 1, 2, 3)\n"
-                << "  mesh_kind:  'voronoi_periodic' | "
-                   "'rectangle_periodic_quad' | "
-                   "'rectangle_periodic_tri'\n"
-                << "  n_levels:   refinement levels (default: 0)\n"
-                << "  CFL:        CFL number override (default: 0.05)\n\n"
-                << "Arguments (JSON mode):\n"
-                << "  config.json: path to JSON configuration file\n";
-      printMeshKindOptions();
-      return -1;
-    }
-
-    dg_config.pol_order = std::atoi(argv[1]);
-    dg_config.mesh_kind = std::string(argv[2]);
-    n_lvls = (argc > 3) ? std::atoi(argv[3]) : 0;
-    do_convergence = true;
-
-    // Use default values for parameters not in command line
-    time_config.final_time = 1.0;
-    time_config.CFL = (argc > 4) ? std::atof(argv[4]) : 0.05;
-    time_config.num_snapshots = 5;
-    problem_config.cx = 1.0;
-    problem_config.cy = 0.0;
-    problem_config.gravity = 1.0;
-    problem_config.depth_const = 1.0;
-    problem_config.pulse_power = 4;
-    problem_config.variable_velocity = false;
-    std::cout << "\n========== Using Command-Line Arguments =========="
-              << std::endl;
-  }
-
-  std::cout << "\n========== Advection DG on Periodic Polytopic Meshes "
-            << "===========" << std::endl;
-
-  const bool forced_constant_velocity_for_convergence =
-      do_convergence && problem_config.variable_velocity;
-  if (do_convergence && problem_config.variable_velocity) {
-    std::cout << "[warning] Convergence test requires constant velocity. "
-              << "variable_velocity was set to false." << std::endl;
-    problem_config.variable_velocity = false;
-  }
-
-  std::cout << "Order: " << dg_config.pol_order
-            << ", Mesh: " << dg_config.mesh_kind << ", Levels: " << n_lvls
-            << ", g: " << problem_config.gravity
-            << ", h0: " << problem_config.depth_const
-            << ", do_convergence: " << (do_convergence ? "true" : "false")
-            << std::endl;
+  problem_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+  
 
   // Load meshes
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
@@ -596,8 +496,8 @@ int main(int argc, char* argv[]) {
   } else if (dg_config.mesh_kind == "rectangle_periodic_tri") {
     meshes = getRectanglePeriodicMeshes2D(n_lvls, true);
   } else {
-    std::cout << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
-    std::cout << "Supported periodic mesh kinds are listed below.\n";
+    std::cerr << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
+    std::cerr << "Supported periodic mesh kinds are listed below.\n";
     printMeshKindOptions();
     return -1;
   }
@@ -616,19 +516,29 @@ int main(int argc, char* argv[]) {
   std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
-  runForFields(meshes, dg_config, time_config, problem_config, L2_errors,
-               L2_errors_integral, DG_errors, h_vec);
+  ShallowWaterPhysics physics(
+      problem_config.test_case, 
+      problem_config.gravity,
+      problem_config.depth_const,
+      problem_config.cx, 
+      problem_config.cy, 
+      problem_config.pulse_power);
+
+  for (std::size_t i = 0; i < meshes.size(); i++) {
+    std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
+              << std::endl;
+    dg_config.mesh_index = i;  // Update mesh index for output naming
+    const auto [errors, h] = solve(meshes[i], physics, dg_config, time_config);
+    L2_errors[i] = errors.errL2;
+    L2_errors_integral[i] = errors.errL2_integral;
+    DG_errors[i] = errors.errDG;
+    h_vec[i] = h;
+  }
 
   if (meshes.size() > 1) {
     utilities::printConvergenceAnalysis(
         h_vec, L2_errors, L2_errors_integral, DG_errors);
 
-    if (forced_constant_velocity_for_convergence) {
-      std::cout << "[warning] variable_velocity was requested, but the "
-                << "results shown above use constant velocity to allow a "
-                << "convergence analysis. To run variable velocity, select "
-                << "false in do_convergence." << std::endl;
-    }
   }
 
   return 0;
