@@ -31,6 +31,7 @@
 #include <iostream>
 #include <limits>
 #include <memory>
+#include <string>
 #include <tuple>
 #include <type_traits>
 
@@ -71,6 +72,27 @@ struct DGContext {
   }
 };
 
+/**
+ * @class DGAssembly
+ * @brief Discontinuous Galerkin (DG) assembly for the linear shallow water
+ * equations.
+ *
+ * This class assembles the mass and advection matrices for the vector-valued
+ * shallow water system in conservation form using modal DG methods. It supports
+ * diagnostics and error computation for solution snapshots. The system
+ * variables are (h, u, v), representing water height and velocities.
+ *
+ * Key features:
+ * - Assembles block mass and advection matrices for the system.
+ * - Provides diagnostics (L2 norm, mass) and error metrics for solutions.
+ * - Designed for extensibility to shallow water and similar vector PDEs.
+ *
+ * Usage:
+ *  - Construct with a mesh, physics object, and polynomial order.
+ *  - Call assembleSystem() to build matrices.
+ *  - Use computeDiagnostics() and computeErrors() for solution analysis.
+ *
+ */
 class DGAssembly {
  public:
   DGAssembly(
@@ -84,7 +106,7 @@ class DGAssembly {
         m_advection(
             m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
 
-  void assembleSystem() {
+  void assembleSystem() {    
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
@@ -219,6 +241,13 @@ class DGAssembly {
     }
 
     m_advection.compress();
+
+    printSubblock(m_advection, "m_advection BEFORE zeroing");
+
+    if (m_physics.test_case() == "linear_advection") {
+      printSubblock(
+          zeroVelocityRows(m_advection), "m_advection AFTER zeroing");
+    }
   }
 
   // Diagnostics for a single solution snapshot
@@ -384,6 +413,56 @@ class DGAssembly {
   vulpes::la::SparseMatrix m_advection;
   std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>
       m_mass_scalar_by_field;
+
+  // Zero u and v rows of mat so the time integrator only evolves h.
+  // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.
+  vulpes::la::SparseMatrix& zeroVelocityRows(vulpes::la::SparseMatrix& mat) {
+    const PetscInt n_scalar =
+        static_cast<PetscInt>(m_context.dof_handler.ndofs());
+    std::vector<PetscInt> uv_rows;
+    uv_rows.reserve(2 * n_scalar);
+    for (PetscInt i = 0; i < n_scalar; ++i) {
+      uv_rows.push_back(static_cast<PetscInt>(NFields) * i + 1);
+      uv_rows.push_back(static_cast<PetscInt>(NFields) * i + 2);
+    }
+    PetscCallAbortWorld(MatZeroRows(
+        mat.getPetscMatrix(),
+        static_cast<PetscInt>(uv_rows.size()),
+        uv_rows.data(),
+        0.0, nullptr, nullptr));
+    return mat;
+  }
+
+  // Print the first n_print_cells block-rows and columns of a matrix,
+  // with field labels (h/u/v) and cell indices for easy inspection.
+  static void printSubblock(
+      const vulpes::la::SparseMatrix& mat,
+      const std::string& label,
+      int n_print_cells = 3) {
+    const auto dense = mat.toEigenDense();
+    const int n = std::min<int>(
+        static_cast<int>(dense.rows()),
+        static_cast<int>(NFields) * n_print_cells);
+    const char* fn[] = {"h", "u", "v"};
+    std::cout << "\n=== " << label << ": first " << n << " rows x " << n
+              << " cols ===\n";
+    std::cout << std::setw(18) << "";
+    for (int j = 0; j < n; ++j)
+      std::cout << std::setw(9)
+                << (std::to_string(j) + "[" + fn[j % NFields] + "]");
+    std::cout << "\n";
+    for (int i = 0; i < n; ++i) {
+      const std::string lbl =
+          "row" + std::to_string(i) + "[" + fn[i % NFields] + ",c" +
+          std::to_string(i / static_cast<int>(NFields)) + "]:";
+      std::cout << std::setw(18) << lbl;
+      for (int j = 0; j < n; ++j)
+        std::cout << std::fixed << std::setprecision(3) << std::setw(9)
+                  << dense(i, j);
+      std::cout << "\n";
+    }
+    std::cout << "\n";
+  }
 };
 
 }  // namespace shallow_water_example

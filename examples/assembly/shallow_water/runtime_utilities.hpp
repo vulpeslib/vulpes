@@ -214,7 +214,7 @@ inline void printConvergenceAnalysis(
       vulpes::postprocessing::computeOrder(dg_errors, h_vec);
 
   std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-  std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
+  std::cout << std::setw(12) << "dx" << std::setw(15) << "L2 Error"
             << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
             << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
             << std::setw(10) << "DG Ord" << std::endl;

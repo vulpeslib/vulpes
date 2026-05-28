@@ -20,101 +20,9 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// Description: DG advection solver on periodic polytopic meshes
-//              Solves: u_t + c.grad(u) = 0 with periodic boundary conditions
-//              Uses upwind flux, RK4 time integration
-//
-// ============================================================================
-// DISCONTINUOUS GALERKIN FORMULATION FOR LINEAR ADVECTION (VECTORIAL CASE)
-// ============================================================================
-//
-// +---------------------------------------------------------------------------+
-// | STRONG FORM (PDE)
-// +---------------------------------------------------------------------------+
-//
-// Find u(t,x): [0,T] x Omega -> R^d such that:
-//
-//   du1/dt + c. grad(u1) = 0   in Omega x (0,T]
-//   du2/dt + c. grad(u2) = 0    in Omega x (0,T]
-//   ...
-//   dud/dt + c . grad(ud) = 0   in Omega x (0,T]
-
-//   u(0,x) = u_0(x)             initial condition
-//   u periodic                  on boundary of Omega (periodic BC)
-//
-// where:
-//   - Omega in R^2 is the computational domain (unit square with periodic wrap)
-//   - c = (c_x, c_y) in R^2 is a velocity field (fixed for all fields)
-//   - T > 0 is the final time
-//
-// +---------------------------------------------------------------------------+
-// | DISCRETE SPACES
-// +---------------------------------------------------------------------------+
-//
-// Partition the domain: Omega = union_K K  where {K} is a
-// triangulation/polytopic mesh
-//
-// For each field/component j=1..d, define a discontinuous finite element space:
-// Finite element space: V_h = { v in L^2(Omega) : v|_K in P_p(K) for all K }
-//
-// where:
-//   - P_p(K) is the space of polynomials of degree <= p on element K
-//   - p in {0,1,2,...} is the polynomial order (discontinuous across elements)
-//   - Basis: modal orthogonal Legendre polynomials on bounding boxes of
-//   polygons
-//     (For polytopic/polygonal elements, basis functions are defined on
-//     axis-aligned
-//      bounding boxes and restricted to the physical polygon via modal
-//      representation)
-//   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
-//
-// Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
-//
-//
-// +---------------------------------------------------------------------------+
-// | DG WEAK FORMULATION
-// +---------------------------------------------------------------------------+
-//
-// Time-continuous: For each K and for all v_h in P_p(K):
-//
-//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx
-//     - int_dK (c . n) u_h v_h ds = 0
-//
-// Apply integration by parts to advection term:
-//   int_K (c.grad(u)) v dx = -int_K u (c.grad(v)) dx + int_dK (c.n) u v ds
-//
-// Substitute into PDE and rearrange:
-//   int_K (du/dt) v dx - int_K u (c.grad(v)) dx + int_dK (c.n) u v ds = 0
-//
-// DG approach: Replace boundary term with upwind flux:
-// c.grad(u).v = -u c.grad(v) +
-//         (face) (0.5(vel.n + |vel.n|) u v - (face) (0.5(vel.n + |vel.n|)) u
-//         neigh(v)
-// Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for first-order
-// hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
-
-// +---------------------------------------------------------------------------+
-// | SEMIDISCRETE SYSTEM
-// +---------------------------------------------------------------------------+
-//
-// Standard form used by both integrators in this example:
-//   M du/dt = A*u + F(t)
-// with F(t)=0 for pure advection.
-//
-// For u_t + c.grad(u) = 0, the discrete operator A is assembled from:
-//   int(du/dt)v = int u(c.grad(v))dx
-//   - int_(faces) (0.5(vel.n + |vel.n|)) u v
-//   + int_ (faces) (0.5(vel.n + |vel.n|)) u neigh(v)
-//
-// Therefore A*u corresponds directly to:
-//   +int u(c.grad(v))dx - int_faces(c.n)u_upwind.v ds
-//
-// +---------------------------------------------------------------------------+
-// | TIME INTEGRATION
-// +---------------------------------------------------------------------------+
-//
-// Time integrators in this file both consume the same linear operator A as:
-//   rhs = A*u + F(t), then solve M*k = rhs.
+// Description: DG shallow water solver on periodic polytopic meshes
+//              with periodic boundary conditions
+//              
 //
 // ============================================================================
 
@@ -392,9 +300,10 @@ auto solve(
             << ")\n"
             << std::endl;
 
-  // The exact solution for testing convergence is the initial condition
+  // Try to extract the exact solution at final time for error computation. This will be
+  // the initial condition for some cases, and the advected field for the linear advection.
   const la::Vector u_exact_final =
-      utilities::projectStateFromPhysics(dg_assembly, physics, 0.0, true);
+      utilities::projectStateFromPhysics(dg_assembly, physics, final_time_reached, true);
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
