@@ -25,6 +25,7 @@
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_basis.hpp"
+#include "vulpes/utils/eigen.hpp"
 
 /**
  * @file fe_expr_vector.hpp
@@ -465,13 +466,20 @@ auto grad_contr_block(
  * time; every other @c (I,J) block returns @c void() and is skipped by the
  * integrator.
  *
+ * The test argument @p v may be either an own-cell @c FeExpressionFunc or
+ * a neighbour-cell @c FeExpressionNeighborFunc (obtained via
+ * @c fe::neigh). When the latter is supplied the basis values are read
+ * from @c fe_values.neighValues() automatically --- the implementation
+ * delegates to the sub-expression's @c evaluate, reusing the same routing
+ * that @c FeExpressionInner already relies on for face neighbour terms.
+ *
  * Typical use case --- a numerical flux split for a hyperbolic system with
  * flux Jacobian @f$ A(n) @f$:
  * @code
- *   // Assemble entry (k, l) of (1/2) * |A(n)| * (U^- - U^+) on a face.
- *   auto coeff_kl = (0.5 * c) * n_x * n_x;     // scalar coefficient expr
- *   auto wf_diss_kl_diag  = -coeff_kl * fe::inner_block<k, l>(U, V);
- *   auto wf_diss_kl_neigh =  coeff_kl * fe::inner_block<k, l>(U, fe::neigh(V));
+ *   // Diagonal and neighbour parts of entry (k, l) of A(n) on a face.
+ *   auto coeff_kl       = (0.5 * c) * n_x * n_x;
+ *   auto wf_diag_kl     = -fe::inner_block<k, l>(coeff_kl, U, V);
+ *   auto wf_neigh_kl    =  fe::inner_block<k, l>(coeff_kl, U, fe::neigh(V));
  * @endcode
  *
  * Sum 9 such block expressions to obtain the full @f$ A^{\pm}(n) @f$ flux,
@@ -490,6 +498,9 @@ auto grad_contr_block(
  * @tparam Dim        Spatial dimension.
  * @tparam FeSpace    FE space type.
  * @tparam CoeffExpr  Expression type for the scalar coefficient @f$ c(x) @f$.
+ * @tparam VExpr      Expression type for the test side; typically either a
+ *                    @c FeExpressionFunc<...,true> (own test) or a
+ *                    @c FeExpressionNeighborFunc<...,true> (neighbour test).
  */
 template <
     std::size_t TestComp,
@@ -498,7 +509,8 @@ template <
     std::size_t IndexEnd,
     std::size_t Dim,
     typename FeSpace,
-    typename CoeffExpr>
+    typename CoeffExpr,
+    typename VExpr>
 class FeExpressionInnerBlock : public FeExpressionBase<
                                    Dim,
                                    FeExpressionInnerBlock<
@@ -508,13 +520,17 @@ class FeExpressionInnerBlock : public FeExpressionBase<
                                        IndexEnd,
                                        Dim,
                                        FeSpace,
-                                       CoeffExpr>> {
+                                       CoeffExpr,
+                                       VExpr>> {
   static_assert(
       IndexBegin <= TestComp && TestComp < IndexEnd,
       "TestComp must be within [IndexBegin, IndexEnd)");
   static_assert(
       IndexBegin <= TrialComp && TrialComp < IndexEnd,
       "TrialComp must be within [IndexBegin, IndexEnd)");
+  static_assert(
+      VExpr::k_index_begin == IndexBegin && VExpr::k_index_end == IndexEnd,
+      "V test expression must share the component range of U");
 
  public:
   static constexpr bool is_leaf = false;
@@ -526,20 +542,19 @@ class FeExpressionInnerBlock : public FeExpressionBase<
   static constexpr std::size_t k_index_end = IndexEnd;
 
   /**
-   * @brief Construct from a scalar coefficient expression and a vector
-   *        trial / test pair.
+   * @brief Construct from a scalar coefficient expression, vector trial,
+   *        and vector test.
    *
    * @param coeff Scalar coefficient expression @f$ c(x) @f$.
-   * @param u     Vector trial function.
-   * @param v     Vector test  function.  Stored only for type deduction
-   *              (component range); basis values are read from
-   *              @c fe_values at integration time.
+   * @param u     Vector trial function (own cell).
+   * @param v     Vector test  function. May be own (FeExpressionFunc) or
+   *              neighbour (FeExpressionNeighborFunc).
    */
   FeExpressionInnerBlock(
       const CoeffExpr& coeff,
       const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u,
-      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& /*v*/)
-      : m_coeff(coeff), m_u(u) {}
+      const VExpr& v)
+      : m_coeff(coeff), m_u(u), m_v(v) {}
 
   constexpr const auto& feSpace() const { return m_u.feSpace(); }
 
@@ -558,8 +573,10 @@ class FeExpressionInnerBlock : public FeExpressionBase<
    * TestComp). All other pairs return @c void().
    *
    * Returns @f$ c(x_q) \cdot \phi_i(q) \cdot \phi_j(q) @f$ for the active
-   * pair, which the integrator then multiplies by the quadrature weight to
-   * accumulate the local matrix entry.
+   * pair, where @f$ \phi_i @f$ is taken from @p v (own or neighbour cell
+   * depending on @c VExpr) and @f$ \phi_j @f$ from @p u (own cell). Basis
+   * values are obtained by delegating to the sub-expressions' own
+   * @c evaluate so that neighbour routing is preserved.
    *
    * @tparam J  Trial component index (compile-time constant).
    * @tparam I  Test  component index (compile-time constant).
@@ -576,9 +593,11 @@ class FeExpressionInnerBlock : public FeExpressionBase<
       if constexpr (std::is_same_v<TypeEvalCoeff, void>) {
         return void();
       } else {
-        return m_coeff.template evaluate<J, I>(fe_values, j, i, q) *
-               fe_values.getShapeEval()(i, q) *
-               fe_values.getShapeEval()(j, q);
+        const auto coeff_val =
+            m_coeff.template evaluate<J, I>(fe_values, j, i, q);
+        const auto u_eval = m_u.template evaluate<J, I>(fe_values, j, i, q);
+        const auto v_eval = m_v.template evaluate<J, I>(fe_values, j, i, q);
+        return coeff_val * scalarFromBasis(u_eval) * scalarFromBasis(v_eval);
       }
     } else {
       return void();
@@ -586,11 +605,12 @@ class FeExpressionInnerBlock : public FeExpressionBase<
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateValues | m_coeff.computeUpdateFlags();
+    return m_coeff.computeUpdateFlags() | m_u.computeUpdateFlags() |
+           m_v.computeUpdateFlags();
   }
 
   constexpr std::size_t computeOrder() const {
-    return m_u.computeOrder() + m_coeff.computeOrder();
+    return m_u.computeOrder() + m_v.computeOrder() + m_coeff.computeOrder();
   }
 
   /// @brief Not implemented: simplexify integrator only. Returns void().
@@ -609,10 +629,27 @@ class FeExpressionInnerBlock : public FeExpressionBase<
     return void();
   }
 
-  /// @brief Forward precompute to the coefficient expression.
+  /// @brief Forward precompute to all sub-expressions (coeff, u, v).
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    return m_coeff.precompute(fe_values, cells);
+    return m_coeff.precompute(fe_values, cells) &&
+           m_u.precompute(fe_values, cells) &&
+           m_v.precompute(fe_values, cells);
+  }
+
+ private:
+  /// @brief Extract the scalar shape value from the result of a basis
+  /// expression's @c evaluate.
+  ///
+  /// For scalar FE spaces ( @c k_n_comp == 1 ) the result is already a
+  /// @c double. For vector FE spaces evaluate returns
+  /// @c EigenVulpes::OneComponentVector<D> whose @c value() carries the
+  /// underlying @f$ \phi(q) @f$.
+  static constexpr double scalarFromBasis(double x) { return x; }
+  template <Eigen::Index Idx, typename Scalar, Eigen::Index Size>
+  static constexpr double scalarFromBasis(
+      const EigenVulpes::OneComponentVector<Idx, Scalar, Size>& v) {
+    return static_cast<double>(v.value());
   }
 
  protected:
@@ -620,6 +657,7 @@ class FeExpressionInnerBlock : public FeExpressionBase<
       conditional_t<CoeffExpr::is_leaf, const CoeffExpr&, const CoeffExpr>
           m_coeff;
   const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& m_u;
+  typename std::conditional_t<VExpr::is_leaf, const VExpr&, const VExpr> m_v;
 };
 
 /**
@@ -630,16 +668,21 @@ class FeExpressionInnerBlock : public FeExpressionBase<
  * block. @c TestComp and @c TrialComp must be specified explicitly; the
  * remaining template parameters are deduced from @p u and @p v.
  *
+ * The test argument @p v may be either a regular vector test function
+ * ( @c FeExpressionFunc<...,true> ) or its neighbour-side wrapper
+ * ( @c FeExpressionNeighborFunc<...,true> obtained via @c fe::neigh ).
+ *
  * Typical use (off-diagonal block @c k=0, @c l=1, e.g. one entry of an
  * SWE Godunov flux Jacobian split):
  * @code
- *   auto wf = fe::inner_block<0, 1>(coeff_expr, u, v);
+ *   auto wf_diag  = fe::inner_block<0, 1>(coeff_expr, u, v);
+ *   auto wf_neigh = fe::inner_block<0, 1>(coeff_expr, u, fe::neigh(v));
  * @endcode
  *
  * @param coeff Scalar coefficient expression @f$ c(x) @f$.
- * @param u     Vector trial function.
- * @param v     Vector test  function. Must share the component range of
- *              @p u.
+ * @param u     Vector trial function (own cell).
+ * @param v     Vector test  function. Own or neighbour; must share the
+ *              component range of @p u.
  * @return      @ref FeExpressionInnerBlock instance ready for integration.
  */
 template <
@@ -649,14 +692,17 @@ template <
     typename CoeffExpr,
     std::size_t IndexBegin,
     std::size_t IndexEnd,
-    typename FeSpace>
+    typename FeSpace,
+    typename VExpr>
 auto inner_block(
     const FeExpressionBase<Dim, CoeffExpr>& coeff,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u,
-    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& v) {
+    const FeExpressionBase<Dim, VExpr>& v) {
   return FeExpressionInnerBlock<
-      TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, CoeffExpr>(
-      *static_cast<const CoeffExpr*>(&coeff), u, v);
+      TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, CoeffExpr,
+      VExpr>(
+      *static_cast<const CoeffExpr*>(&coeff), u,
+      *static_cast<const VExpr*>(&v));
 }
 
 }  // namespace fe

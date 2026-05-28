@@ -464,6 +464,63 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
   return expected;
 }
 
+/// \brief Expected local block for the face form
+///   wf = fe::inner_block<TestComp=0, TrialComp=1>(1, U, fe::neigh(V))
+/// on cell 0 of the 2x2 P1 reference mesh, summed across all neighbour
+/// faces.
+///
+/// Bilinear form being assembled:
+///   a(U, V) = sum_{F in interior faces of K0} int_F  u_1^own * v_0^neigh dS.
+///
+/// Behaviour of `inner_block` with neighbour test:
+///   - Only the (I=0, J=1) pair fires; every other (I, J) returns void().
+///   - At the active pair the integrator accumulates
+///         phi_i^neigh(q) * phi_j^own(q)
+///     into entry (i*nblocks + 0, j*nblocks + 1) of the per-neighbour
+///     6x6 block. Test sums these across all neighbours of cell 0.
+///
+/// Modal Legendre P1 basis on each 0.5 x 0.5 cell with centre (xc, yc):
+///     phi_0 = 0.5
+///     phi_1 = 2*sqrt(3) * (x - xc)
+///     phi_2 = 2*sqrt(3) * (y - yc)
+/// Cell 0 (centre (0.25, 0.25)) has two interior neighbours: the right
+/// cell (centre (0.75, 0.25)) sharing face x = 0.5, and the top cell
+/// (centre (0.25, 0.75)) sharing face y = 0.5. Both faces have length
+/// 0.5.
+///
+/// Right face (x = 0.5, y in [0, 0.5]) contributions:
+///     M_right[0,0] = 0.5  * 0.5  * 0.5   =  1/8
+///     M_right[0,1] = 0.5  * sqrt(3)/2 * 0.5  =  sqrt(3)/8
+///     M_right[1,0] = -sqrt(3)/2 * 0.5 * 0.5  = -sqrt(3)/8
+///     M_right[1,1] = -sqrt(3)/2 * sqrt(3)/2 * 0.5  = -3/8
+///     M_right[2,2] = 12 * int_0^0.5 (y-0.25)^2 dy  =  1/8
+/// (all other entries vanish by mean-zero of phi_1, phi_2 across the face)
+///
+/// Top face (y = 0.5, x in [0, 0.5]) contributions: by symmetry,
+///     M_top[0,0]   =  1/8
+///     M_top[0,2]   =  sqrt(3)/8
+///     M_top[1,1]   =  1/8
+///     M_top[2,0]   = -sqrt(3)/8
+///     M_top[2,2]   = -3/8
+///
+/// Summing M_right + M_top and embedding at positions (2i+0, 2j+1):
+///     (0, 1) =  1/4         (0, 3) =  sqrt(3)/8     (0, 5) =  sqrt(3)/8
+///     (2, 1) = -sqrt(3)/8   (2, 3) = -1/4
+///     (4, 1) = -sqrt(3)/8                            (4, 5) = -1/4
+Eigen::Matrix<real_t, 6, 6>
+buildExpectedFaceInnerBlockNeighOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+  constexpr real_t q = std::sqrt(3.0) / 8.0;
+  expected(0, 1) = 0.25;
+  expected(0, 3) = q;
+  expected(0, 5) = q;
+  expected(2, 1) = -q;
+  expected(2, 3) = -0.25;
+  expected(4, 1) = -q;
+  expected(4, 5) = -0.25;
+  return expected;
+}
+
 /// \brief Expected local block for `inner_block<TestComp=0, TrialComp=1>` on
 /// the reference 2x2 P1 cell.
 ///
@@ -619,6 +676,14 @@ void runVectorExpressionProbe(
       [](const auto&) -> real_t { return 1.0; }, 0);
   auto wf_ib_block_01 = fe::inner_block<0, 1>(constant_one, u, v);
 
+  // inner_block with fe::neigh(v): face form that couples own trial U to
+  // the neighbour test V. Used by Step 2 to verify that inner_block routes
+  // neighbour-side basis values through FeExpressionNeighborFunc::evaluate.
+  // The result is structurally sparse: nonzero only at (row=2i+0, col=2j+1)
+  // i.e. the (TestComp=0, TrialComp=1) entry of each (i, j) block.
+  auto wf_face_ib_01_neigh =
+      fe::inner_block<0, 1>(constant_one, u, fe::neigh(v));
+
   // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
@@ -634,7 +699,7 @@ void runVectorExpressionProbe(
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
           &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
-      std::tuple(&wf_vector_force_rhs));
+      std::tuple(&wf_vector_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
@@ -655,6 +720,8 @@ void runVectorExpressionProbe(
       buildExpectedGradContrBlockOffDiagCellBlock();
   const auto expected_ib_block_cell0 =
       buildExpectedInnerBlockOffDiagCellBlock();
+  const auto expected_face_ib_neigh_cell0 =
+      buildExpectedFaceInnerBlockNeighOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
