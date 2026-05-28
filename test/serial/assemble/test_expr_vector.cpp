@@ -464,6 +464,42 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
   return expected;
 }
 
+/// \brief Expected local block for `inner_block<TestComp=0, TrialComp=1>` on
+/// the reference 2x2 P1 cell.
+///
+/// Bilinear form being assembled:
+///   a(U, V) = int_K  c(x) * u_1 * v_0  dK,   with c(x) = 1 (constant).
+///
+/// Behaviour of `inner_block`:
+///   - Only the (I=0, J=1) component pair fires in `evaluate<J, I>`; every
+///     other pair returns void() and is skipped by the integrator.
+///   - Contribution per quadrature point:
+///         coeff(q) * phi_i(q) * phi_j(q).
+///   - Integrated over the cell, this yields the scalar mass entry
+///         M_s(i, j) = int_K phi_i phi_j dK.
+///
+/// For the P1 modal tensor basis on a Cartesian cell of area |K| = 1/4 the
+/// basis is L2-orthogonal with M_s = (1/16) I_3, so the only nonzero scalar
+/// entries are i == j with value 1/16.
+///
+/// Integrator storage convention (nblocks = 2, interleaved):
+///   row = i_basis * nblocks + I
+///   col = j_basis * nblocks + J
+///
+/// Active block (I=0, J=1) gives:
+///   (i, j) = (0, 0) -> (row=0, col=1) = 1/16
+///   (i, j) = (1, 1) -> (row=2, col=3) = 1/16
+///   (i, j) = (2, 2) -> (row=4, col=5) = 1/16
+/// All other entries are zero.
+Eigen::Matrix<real_t, 6, 6> buildExpectedInnerBlockOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+  constexpr real_t m = 1.0 / 16.0;
+  expected(0, 1) = m;
+  expected(2, 3) = m;
+  expected(4, 5) = m;
+  return expected;
+}
+
 void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
   std::cout << label << "\n";
   std::cout << std::fixed << std::setprecision(10);
@@ -574,6 +610,15 @@ void runVectorExpressionProbe(
   // Produces a single nonzero off-diagonal block in the local matrix.
   auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
 
+  // inner_block: off-diagonal block (test comp k=0, trial comp l=1) with a
+  // constant scalar coefficient c(x) = 1.
+  //   int_K 1 * u_1 * v_0 dK.
+  // Face-side analogue of grad_contr_block; produces the scalar mass entry
+  // M_s(i, j) = int_K phi_i phi_j dK, embedded in the (0, 1) block only.
+  fe::FeExpressionFunctionWrapper<dim> constant_one(
+      [](const auto&) -> real_t { return 1.0; }, 0);
+  auto wf_ib_block_01 = fe::inner_block<0, 1>(constant_one, u, v);
+
   // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
@@ -588,7 +633,7 @@ void runVectorExpressionProbe(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
       std::tuple(&wf_vector_force_rhs));
 
   constexpr real_t mass_tol = 1e-12;
@@ -598,6 +643,7 @@ void runVectorExpressionProbe(
   constexpr real_t force_rhs_tol = 1e-12;
   constexpr real_t grad_contr_tol = 1e-12;
   constexpr real_t grad_contr_block_tol = 1e-12;
+  constexpr real_t inner_block_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
@@ -607,6 +653,8 @@ void runVectorExpressionProbe(
   const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
   const auto expected_gc_block_cell0 =
       buildExpectedGradContrBlockOffDiagCellBlock();
+  const auto expected_ib_block_cell0 =
+      buildExpectedInnerBlockOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -667,6 +715,11 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         7, "7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]",
         gc_block_simplex, expected_gc_block_cell0, grad_contr_block_tol);
+
+    const auto ib_block_simplex = int_simplexify.getIntegral(&wf_ib_block_01);
+    checkCell0AgainstAnalytical(
+        8, "8) inner_block<0,1>: u_1 * v_0 [c=1]",
+        ib_block_simplex, expected_ib_block_cell0, inner_block_tol);
   }
 
   printFinalCheckSummary();
@@ -685,6 +738,7 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  5) advection volume: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]\n";
+  std::cout << "  8) inner_block<0,1>: u_1 * v_0 [c=1]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";

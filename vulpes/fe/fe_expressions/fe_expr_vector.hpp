@@ -20,11 +20,38 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_GRAD_CONTR_HPP_
-#define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_GRAD_CONTR_HPP_
+#ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_VECTOR_HPP_
+#define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_VECTOR_HPP_
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_basis.hpp"
+
+/**
+ * @file fe_expr_vector.hpp
+ * @brief Bilinear/linear expressions for vector-valued FE spaces.
+ *
+ * Provides composable weak-form building blocks used to assemble systems whose
+ * trial and test functions are vector-valued (multi-component) FE
+ * functions:
+ *
+ *  - @ref vulpes::fe::FeExpressionGradContr "FeExpressionGradContr" /
+ *    @ref vulpes::fe::grad_contr "grad_contr": diagonal sum
+ *    @f$ \sum_k \int_K F \cdot \nabla v_k \, u_k \, dK @f$.
+ *  - @ref vulpes::fe::FeExpressionGradContrBlock "FeExpressionGradContrBlock" /
+ *    @ref vulpes::fe::grad_contr_block "grad_contr_block": single off-diagonal
+ *    @f$ \int_K F \cdot \nabla v_k \, u_l \, dK @f$ for one
+ *    @c (TestComp,TrialComp) pair (volume term).
+ *  - @ref vulpes::fe::FeExpressionInnerBlock "FeExpressionInnerBlock" /
+ *    @ref vulpes::fe::inner_block "inner_block": single off-diagonal
+ *    @f$ \int c \, v_k \, u_l \, dS @f$ for one @c (TestComp,TrialComp) pair.
+ *    Used for matrix-valued face fluxes in linearised hyperbolic systems.
+ *
+ * All block expressions integrate over the @c (TestComp,TrialComp) pair only;
+ * other @c (I,J) blocks return @c void() and are skipped by the integrator.
+ * Mirrors the existing iteration pattern in
+ * @c WeakFormIntegratorSimplexify so no integrator changes are required to
+ * support matrix-valued couplings between components.
+ */
 
 namespace vulpes {
 namespace fe {
@@ -420,7 +447,219 @@ auto grad_contr_block(
       *static_cast<const FuncExpr*>(&func), grad_v, u);
 }
 
+//////////////////////////////////////////////////////////////////////////////
+// FeExpressionInnerBlock: single (test component k, trial component l)
+// block bilinear expression of the form c(x) * u_l * v_k. Designed for
+// matrix-valued face fluxes in linearised hyperbolic systems.
+//////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @class FeExpressionInnerBlock
+ * @brief Single-block bilinear expression
+ *        @f$ c(x) \, u_l \, v_k @f$, where @f$ k @f$ = @c TestComp and
+ *        @f$ l @f$ = @c TrialComp.
+ *
+ * Face-side analogue of @ref FeExpressionGradContrBlock for matrix-valued
+ * couplings between two components of a vector FE function. Selects exactly
+ * one @c (TestComp, TrialComp) entry of a coefficient matrix at integration
+ * time; every other @c (I,J) block returns @c void() and is skipped by the
+ * integrator.
+ *
+ * Typical use case --- a numerical flux split for a hyperbolic system with
+ * flux Jacobian @f$ A(n) @f$:
+ * @code
+ *   // Assemble entry (k, l) of (1/2) * |A(n)| * (U^- - U^+) on a face.
+ *   auto coeff_kl = (0.5 * c) * n_x * n_x;     // scalar coefficient expr
+ *   auto wf_diss_kl_diag  = -coeff_kl * fe::inner_block<k, l>(U, V);
+ *   auto wf_diss_kl_neigh =  coeff_kl * fe::inner_block<k, l>(U, fe::neigh(V));
+ * @endcode
+ *
+ * Sum 9 such block expressions to obtain the full @f$ A^{\pm}(n) @f$ flux,
+ * or 4 + 5 to obtain a central + dissipation form.
+ *
+ * @note @c evaluatePoly / @c evaluatePolyCoef return @c void(); this
+ *       expression supports the simplexify (quadrature-based) integrator
+ *       only. Same restriction as @ref FeExpressionGradContrBlock.
+ *
+ * @tparam TestComp   Test  component index @f$ k @f$
+ *                    (absolute, within [@p IndexBegin, @p IndexEnd)).
+ * @tparam TrialComp  Trial component index @f$ l @f$
+ *                    (absolute, within [@p IndexBegin, @p IndexEnd)).
+ * @tparam IndexBegin First component index of the function-space range.
+ * @tparam IndexEnd   One past the last component index.
+ * @tparam Dim        Spatial dimension.
+ * @tparam FeSpace    FE space type.
+ * @tparam CoeffExpr  Expression type for the scalar coefficient @f$ c(x) @f$.
+ */
+template <
+    std::size_t TestComp,
+    std::size_t TrialComp,
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    typename CoeffExpr>
+class FeExpressionInnerBlock : public FeExpressionBase<
+                                   Dim,
+                                   FeExpressionInnerBlock<
+                                       TestComp,
+                                       TrialComp,
+                                       IndexBegin,
+                                       IndexEnd,
+                                       Dim,
+                                       FeSpace,
+                                       CoeffExpr>> {
+  static_assert(
+      IndexBegin <= TestComp && TestComp < IndexEnd,
+      "TestComp must be within [IndexBegin, IndexEnd)");
+  static_assert(
+      IndexBegin <= TrialComp && TrialComp < IndexEnd,
+      "TrialComp must be within [IndexBegin, IndexEnd)");
+
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsBilinear;
+  using FeSpaceType = FeSpace;
+  using PolynomialType = std::decay_t<decltype(FeSpace{0}.getBasis()[0])>;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  /**
+   * @brief Construct from a scalar coefficient expression and a vector
+   *        trial / test pair.
+   *
+   * @param coeff Scalar coefficient expression @f$ c(x) @f$.
+   * @param u     Vector trial function.
+   * @param v     Vector test  function.  Stored only for type deduction
+   *              (component range); basis values are read from
+   *              @c fe_values at integration time.
+   */
+  FeExpressionInnerBlock(
+      const CoeffExpr& coeff,
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u,
+      const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& /*v*/)
+      : m_coeff(coeff), m_u(u) {}
+
+  constexpr const auto& feSpace() const { return m_u.feSpace(); }
+
+  /**
+   * @brief Evaluate the @c (J, I) block contribution at quadrature point
+   *        @p q.
+   *
+   * @c J is the trial component (col block) and @c I is the test  component
+   * (row block) selected by the integrator's outer loop. The integrator
+   * accumulates
+   * @code
+   *   row = i_basis * nblocks + I
+   *   col = j_basis * nblocks + J
+   * @endcode
+   * This expression fires only when @c (J, I) @c == @c (TrialComp,
+   * TestComp). All other pairs return @c void().
+   *
+   * Returns @f$ c(x_q) \cdot \phi_i(q) \cdot \phi_j(q) @f$ for the active
+   * pair, which the integrator then multiplies by the quadrature weight to
+   * accumulate the local matrix entry.
+   *
+   * @tparam J  Trial component index (compile-time constant).
+   * @tparam I  Test  component index (compile-time constant).
+   */
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    if constexpr (J == TrialComp && I == TestComp) {
+      using TypeEvalCoeff =
+          decltype(m_coeff.template evaluate<J, I>(fe_values, j, i, q));
+      if constexpr (std::is_same_v<TypeEvalCoeff, void>) {
+        return void();
+      } else {
+        return m_coeff.template evaluate<J, I>(fe_values, j, i, q) *
+               fe_values.getShapeEval()(i, q) *
+               fe_values.getShapeEval()(j, q);
+      }
+    } else {
+      return void();
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateValues | m_coeff.computeUpdateFlags();
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_u.computeOrder() + m_coeff.computeOrder();
+  }
+
+  /// @brief Not implemented: simplexify integrator only. Returns void().
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return void();
+  }
+
+  /// @brief Not implemented: simplexify integrator only. Returns void().
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
+    return void();
+  }
+
+  /// @brief Forward precompute to the coefficient expression.
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_coeff.precompute(fe_values, cells);
+  }
+
+ protected:
+  typename std::
+      conditional_t<CoeffExpr::is_leaf, const CoeffExpr&, const CoeffExpr>
+          m_coeff;
+  const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& m_u;
+};
+
+/**
+ * @brief Factory function for @ref FeExpressionInnerBlock.
+ *
+ * Builds the bilinear expression
+ * @f$ c(x) \, u_l \, v_k @f$ for the single (@c TestComp, @c TrialComp)
+ * block. @c TestComp and @c TrialComp must be specified explicitly; the
+ * remaining template parameters are deduced from @p u and @p v.
+ *
+ * Typical use (off-diagonal block @c k=0, @c l=1, e.g. one entry of an
+ * SWE Godunov flux Jacobian split):
+ * @code
+ *   auto wf = fe::inner_block<0, 1>(coeff_expr, u, v);
+ * @endcode
+ *
+ * @param coeff Scalar coefficient expression @f$ c(x) @f$.
+ * @param u     Vector trial function.
+ * @param v     Vector test  function. Must share the component range of
+ *              @p u.
+ * @return      @ref FeExpressionInnerBlock instance ready for integration.
+ */
+template <
+    std::size_t TestComp,
+    std::size_t TrialComp,
+    std::size_t Dim,
+    typename CoeffExpr,
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    typename FeSpace>
+auto inner_block(
+    const FeExpressionBase<Dim, CoeffExpr>& coeff,
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u,
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& v) {
+  return FeExpressionInnerBlock<
+      TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, CoeffExpr>(
+      *static_cast<const CoeffExpr*>(&coeff), u, v);
+}
+
 }  // namespace fe
 }  // namespace vulpes
 
-#endif  // VULPES_FE_FE_EXPRESSIONS_FE_EXPR_GRAD_CONTR_HPP_
+#endif  // VULPES_FE_FE_EXPRESSIONS_FE_EXPR_VECTOR_HPP_

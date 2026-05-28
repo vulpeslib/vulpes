@@ -151,6 +151,10 @@ class DGAssembly {
     const real_t h0 = m_physics.depthConst();
     const real_t g = m_physics.gravity();
 
+    // Step 1 sanity check: confirm closed-form A(n) and |A(n)| reproduce the
+    // eigendecomposition-based A(n)^+ to machine epsilon.
+    checkFluxMatrices(g, h0);
+
     using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
     const VecExpr cx_h0(
         [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
@@ -404,6 +408,72 @@ class DGAssembly {
       real_t g, real_t h0, real_t nx, real_t ny, std::size_t k, std::size_t l) {
     const auto Aplus = linearSWEAplus(g, h0, nx, ny);
     return Aplus(static_cast<Eigen::Index>(k), static_cast<Eigen::Index>(l));
+  }
+
+  // A(n) = nx*A_x + ny*A_y for linear SWE: 4 nonzero entries.
+  static Eigen::Matrix<real_t, 3, 3> linearSWEA(
+      real_t g, real_t h0, real_t nx, real_t ny) {
+    Eigen::Matrix<real_t, 3, 3> A;
+    A.setZero();
+    A(0, 1) = h0 * nx;
+    A(0, 2) = h0 * ny;
+    A(1, 0) = g * nx;
+    A(2, 0) = g * ny;
+    return A;
+  }
+
+  // |A(n)| for linear SWE: R^T * diag(c, c, 0) * R with rotation R to
+  // (h, u_n, u_t). 5 nonzero entries; block-diagonal between h and (u,v).
+  static Eigen::Matrix<real_t, 3, 3> linearSWEAbs(
+      real_t g, real_t h0, real_t nx, real_t ny) {
+    const real_t c = std::sqrt(g * h0);
+    Eigen::Matrix<real_t, 3, 3> Aabs;
+    Aabs.setZero();
+    Aabs(0, 0) = c;
+    Aabs(1, 1) = c * nx * nx;
+    Aabs(1, 2) = c * nx * ny;
+    Aabs(2, 1) = c * nx * ny;
+    Aabs(2, 2) = c * ny * ny;
+    return Aabs;
+  }
+
+  // Cross-check: (A + |A|)/2 from closed forms should match the eigendecomp
+  // result from linearSWEAplus. Prints matrices and max abs difference for a
+  // few test normals. Used as a sanity check before wiring the SWE flux.
+  static void checkFluxMatrices(real_t g, real_t h0) {
+    const real_t s = 1.0 / std::sqrt(2.0);
+    const std::array<std::pair<real_t, real_t>, 3> normals = {{
+        {1.0, 0.0}, {0.0, 1.0}, {s, s}}};
+
+    const auto print_mat =
+        [](const std::string& label, const Eigen::Matrix<real_t, 3, 3>& M) {
+          std::cout << "  " << label << ":\n";
+          for (int i = 0; i < 3; ++i) {
+            std::cout << "   ";
+            for (int j = 0; j < 3; ++j)
+              std::cout << std::fixed << std::setprecision(4) << std::setw(10)
+                        << M(i, j);
+            std::cout << "\n";
+          }
+        };
+
+    std::cout << "\n=== Flux matrix cross-check (g=" << g << ", h0=" << h0
+              << ", c=" << std::sqrt(g * h0) << ") ===\n";
+    for (const auto& [nx, ny] : normals) {
+      const auto A = linearSWEA(g, h0, nx, ny);
+      const auto Aabs = linearSWEAbs(g, h0, nx, ny);
+      const Eigen::Matrix<real_t, 3, 3> Aplus_closed = 0.5 * (A + Aabs);
+      const auto Aplus_eig = linearSWEAplus(g, h0, nx, ny);
+      const real_t diff = (Aplus_closed - Aplus_eig).cwiseAbs().maxCoeff();
+      std::cout << "\n n = (" << nx << ", " << ny << ")\n";
+      print_mat("A(n)", A);
+      print_mat("|A(n)|", Aabs);
+      print_mat("(A + |A|)/2  closed form", Aplus_closed);
+      print_mat("A(n)^+       eigendecomp", Aplus_eig);
+      std::cout << "  max |closed - eig| = " << std::scientific
+                << std::setprecision(3) << diff << "\n";
+    }
+    std::cout << std::endl;
   }
 
   const MeshType& m_mesh;

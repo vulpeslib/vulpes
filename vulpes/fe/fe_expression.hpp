@@ -26,7 +26,7 @@
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_basis.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_func.hpp"
-#include "vulpes/fe/fe_expressions/fe_expr_grad_contr.hpp"
+#include "vulpes/fe/fe_expressions/fe_expr_vector.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_op.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_unary.hpp"
 
