@@ -503,9 +503,10 @@ inline void exportSnapshots(
     std::size_t mesh_index,
     std::size_t order,
     const std::string& experiment_name,
-    const std::string& output_prefix = "solution_dg") {
+    const std::string& output_prefix = "solution_dg",
+    const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
@@ -602,9 +603,10 @@ inline void exportMesh(
     const MeshType& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_index,
-    const std::string& experiment_name) {
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
   const std::string mesh_label =
@@ -633,12 +635,13 @@ inline void exportVelocityFieldWithProjection(
     const PhysicsType& physics,
     const std::string& mesh_kind,
     std::size_t mesh_index,
-    const std::string& experiment_name) {
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
   namespace postproc = vulpes::postprocessing;
   constexpr std::size_t dim = static_cast<std::size_t>(MeshType::self_dim);
 
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
 
   const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
@@ -670,6 +673,66 @@ inline void exportVelocityFieldWithProjection(
   std::string file = (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
   exporter.save(file);
   std::cout << " Exported velocity field to " << file << std::endl;
+}
+
+/**
+ * @brief Print a standardized run header summarizing physics, mesh, and time
+ * configuration. Call once at the top of solve(), before assembly.
+ */
+template <typename PhysicsType, typename DGConfigType, typename TimeConfigType>
+inline void printRunHeader(
+    const PhysicsType& physics,
+    const DGConfigType& dg_config,
+    const TimeConfigType& time_config) {
+  std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
+  std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
+  std::cout << "Initial condition: " << physics.initialConditionString()
+            << std::endl;
+  std::cout << "Equation set: " << physics.equationSet() << std::endl;
+  std::cout << "SWE params: g=" << physics.gravity()
+            << ", h0=" << physics.depthConst()
+            << ", c_wave=" << physics.waveSpeed() << std::endl;
+  std::cout << "Background velocity: (" << physics.velocityX() << ", "
+            << physics.velocityY() << ")" << std::endl;
+  std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
+  std::cout << "Mesh kind: " << dg_config.mesh_kind
+            << ", index: " << dg_config.mesh_index << std::endl;
+  std::cout << "T_final: " << time_config.final_time
+            << ", CFL: " << time_config.CFL << std::endl;
+}
+
+/**
+ * @brief Export snapshots, mesh geometry, and projected velocity field for one
+ * run. Wraps the three individual export calls that always travel together.
+ */
+template <
+    typename SnapshotList,
+    typename MeshType,
+    typename DGAssemblyType,
+    typename PhysicsType,
+    typename DGConfigType>
+inline void exportRun(
+    const SnapshotList& snapshots,
+    const MeshType& mesh,
+    DGAssemblyType& dg_assembly,
+    const PhysicsType& physics,
+    const vulpes::la::Vector& u_final,
+    const vulpes::la::Vector& u_exact_final,
+    const DGConfigType& dg_config,
+    const std::string& experiment_name) {
+  std::cout << "Exporting " << snapshots.size()
+            << " snapshots to " << dg_config.output_path << "/"
+            << experiment_name << "/ ..." << std::endl;
+  exportSnapshots(
+      snapshots, mesh, dg_assembly, u_final, u_exact_final,
+      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
+      experiment_name, "solution_dg", dg_config.output_path);
+  exportMesh(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
+      dg_config.output_path);
+  exportVelocityFieldWithProjection(
+      mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
+      experiment_name, dg_config.output_path);
 }
 
 }  // namespace utilities

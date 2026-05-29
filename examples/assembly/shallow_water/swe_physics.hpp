@@ -46,25 +46,72 @@ class ShallowWaterPhysics {
   using ExprFun = vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>;
 
  public:
+  /** @brief All physics input parameters in one struct. */
+  struct Config {
+    std::string initial_condition = "steady_state";
+    std::string equation_set = "linear_swe";
+    std::string benchmark = "none";
+    real_t gravity = 1.0;
+    real_t depth_const = 1.0;
+    real_t velocity_x = 0.0;
+    real_t velocity_y = 0.0;
+    std::size_t pulse_power = 4;
+    real_t pulse_center_x = 0.35;
+    real_t pulse_center_y = 0.50;
+  };
+
   /**
-   * @brief Construct shallow-water physics parameters and cached FE
-   * expressions.
+   * @brief Override config fields with a named benchmark preset.
+   *
+   * Call this before constructing ShallowWaterPhysics so that all prints
+   * and the constructor see the resolved parameters.
+   *
+   * "none"                   — no-op.
+   * "linear_returning_pulse" — cosine pulse at domain centre, zero drift,
+   *   unit gravity/depth, pulse_power=12. T_final is not set here; query
+   *   benchmarkFinalTime() on the constructed object.
    */
-  ShallowWaterPhysics(
-      std::string initial_condition = "steady_state",
-      std::string equation_set = "linear_swe",
-      real_t gravity = 1.0,
-      real_t depth_const = 1.0,
-      real_t velocity_x = 0.0,
-      real_t velocity_y = 0.0,
-      std::size_t pulse_power = 4)
-      : m_initial_condition(initial_condition),
-        m_equation_set(equation_set),
-        m_gravity(gravity),
-        m_depth_const(depth_const),
-        m_velocity_x(velocity_x),
-        m_velocity_y(velocity_y),
-        m_pulse_power(pulse_power),
+  static void applyBenchmark(Config& cfg) {
+    if (cfg.benchmark == "none") return;
+    if (cfg.benchmark == "linear_returning_pulse") {
+      cfg.initial_condition = "cosine_pulse";
+      cfg.equation_set = "linear_swe";
+      cfg.gravity = 1.0;
+      cfg.depth_const = 1.0;
+      cfg.velocity_x = 0.0;
+      cfg.velocity_y = 0.0;
+      cfg.pulse_power = 12;
+      cfg.pulse_center_x = 0.5;
+      cfg.pulse_center_y = 0.5;
+      return;
+    }
+    if (cfg.benchmark == "linear_returning_wave") {
+      cfg.initial_condition = "plane_wave_x";
+      cfg.equation_set = "linear_swe";
+      cfg.gravity = 1.0;
+      cfg.depth_const = 1.0;
+      cfg.velocity_x = 0.0;
+      cfg.velocity_y = 0.0;
+      return;
+    }
+    std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
+              << "', ignoring — using supplied parameters.\n";
+  }
+
+  /**
+   * @brief Construct from a (benchmark-resolved) Config.
+   */
+  explicit ShallowWaterPhysics(const Config& cfg)
+      : m_initial_condition(cfg.initial_condition),
+        m_equation_set(cfg.equation_set),
+        m_gravity(cfg.gravity),
+        m_depth_const(cfg.depth_const),
+        m_velocity_x(cfg.velocity_x),
+        m_velocity_y(cfg.velocity_y),
+        m_pulse_power(cfg.pulse_power),
+        m_pulse_center_x(cfg.pulse_center_x),
+        m_pulse_center_y(cfg.pulse_center_y),
+        m_benchmark(cfg.benchmark),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
@@ -73,6 +120,21 @@ class ShallowWaterPhysics {
 
   /** @brief equation set to be used. */
   std::string equationSet() const { return m_equation_set; }
+
+  /** @brief active benchmark name ("none" if running from raw JSON params). */
+  std::string benchmarkName() const { return m_benchmark; }
+
+  /**
+   * @brief Required T_final for the active benchmark, or -1 if none.
+   * Apply to TimeConfig after construction:
+   *   if (physics.benchmarkFinalTime() > 0) tc.final_time = physics.benchmarkFinalTime();
+   */
+  real_t benchmarkFinalTime() const {
+    if (m_benchmark == "linear_returning_pulse" ||
+        m_benchmark == "linear_returning_wave")
+      return 1.0 / std::sqrt(m_gravity * m_depth_const);
+    return -1.0;
+  }
 
   /** @brief X component of the constant background velocity. */
   real_t velocityX() const { return m_velocity_x; }
@@ -120,9 +182,10 @@ class ShallowWaterPhysics {
     // case.
     if (m_initial_condition == "constant" || m_initial_condition == "steady_state") {
       out = m_depth_const;  // h = h0
-    } else if (
-        m_initial_condition == "gaussian_pulse") {
+    } else if (m_initial_condition == "cosine_pulse") {
       out = m_depth_const + shiftedCosinePulse(pt);  // h = h0 + pulse
+    } else if (m_initial_condition == "plane_wave_x") {
+      out = std::sin(2.0 * kPi * pt[0]);
     } else {
       // Print an error that test case doesn't exist, and return stop code
       std::cerr << "[error] Unknown initial condition: " << m_initial_condition << std::endl;
@@ -137,8 +200,9 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim>& pt) const {
     Eigen::Vector<real_t, dim> vel;
 
-    if (m_initial_condition == "constant" || m_initial_condition == "gaussian_pulse") {
-      // Constant velocity.
+    if (m_initial_condition == "constant" || m_initial_condition == "cosine_pulse" ||
+        m_initial_condition == "plane_wave_x") {
+      // Constant (or zero) background velocity.
       vel << m_velocity_x, m_velocity_y;
     } else if (m_initial_condition == "steady_state") {
       // Divergence-free periodic rotational velocity from stream function,
@@ -197,10 +261,25 @@ class ShallowWaterPhysics {
       // For steady state, the solution is just the initial condition
       return initialConditionAtPoint(pt);
 
-    } else if (m_initial_condition == "gaussian_pulse") {
-      // no exact solution defined
-      //std::cerr << "[warning] exact solution is not defined for the "
-      //             "gaussian_pulse initial condition, returning zero.\n";
+    } else if (m_benchmark == "linear_returning_pulse") {
+      // approximate: pulse is assumed to reconstruct at T_final = 1/c.
+      return initialConditionAtPoint(pt);
+
+    } else if (m_benchmark == "linear_returning_wave") {
+      // Exact solution for h(x,0)=sin(2πx), u=v=0, linear SWE, no drift.
+      // h(x,t) = sin(2πx)·cos(ωt)
+      // u(x,t) = −√(g/h0)·sin(2πx)·sin(ωt)
+      // v(x,t) = 0
+      const real_t omega = 2.0 * kPi * waveSpeed();
+      ExprFun::OutputType state;
+      state[0] = std::sin(2.0 * kPi * pt[0]) * std::cos(omega * final_time);
+      state[1] = -std::sqrt(m_gravity / m_depth_const) *
+                 std::sin(2.0 * kPi * pt[0]) * std::sin(omega * final_time);
+      state[2] = 0.0;
+      return state;
+
+    } else if (m_initial_condition == "cosine_pulse") {
+      // no exact solution defined for generic cosine_pulse runs
       return ExprFun::OutputType::Zero();
     } else {
       // Print an error that initial condition doesn't exist, and return stop code
@@ -245,9 +324,8 @@ class ShallowWaterPhysics {
   }
 
   real_t shiftedCosinePulse(const Eigen::Vector<real_t, dim>& pt) const {
-    const auto [x_center, y_center] = std::pair<real_t, real_t>{0.35, 0.50};
-    const real_t x_shifted = wrappedDistance(pt[0], x_center);
-    const real_t y_shifted = wrappedDistance(pt[1], y_center);
+    const real_t x_shifted = wrappedDistance(pt[0], m_pulse_center_x);
+    const real_t y_shifted = wrappedDistance(pt[1], m_pulse_center_y);
     return cosinePulse(x_shifted, y_shifted);
   }
 
@@ -273,6 +351,9 @@ class ShallowWaterPhysics {
   real_t m_velocity_x;
   real_t m_velocity_y;
   std::size_t m_pulse_power;
+  real_t m_pulse_center_x;
+  real_t m_pulse_center_y;
+  std::string m_benchmark;
   ExprFun m_u_init;
   ExprFun m_u_exact;
 };
