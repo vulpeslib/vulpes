@@ -72,7 +72,9 @@ class ShallowWaterPhysics {
    *   benchmarkFinalTime() on the constructed object.
    */
   static void applyBenchmark(Config& cfg) {
-    if (cfg.benchmark == "none") return;
+    if (cfg.benchmark == "none") {
+      return;
+    }
     if (cfg.benchmark == "linear_returning_pulse") {
       cfg.initial_condition = "cosine_pulse";
       cfg.equation_set = "linear_swe";
@@ -127,12 +129,14 @@ class ShallowWaterPhysics {
   /**
    * @brief Required T_final for the active benchmark, or -1 if none.
    * Apply to TimeConfig after construction:
-   *   if (physics.benchmarkFinalTime() > 0) tc.final_time = physics.benchmarkFinalTime();
+   *   if (physics.benchmarkFinalTime() > 0) tc.final_time =
+   * physics.benchmarkFinalTime();
    */
   real_t benchmarkFinalTime() const {
     if (m_benchmark == "linear_returning_pulse" ||
-        m_benchmark == "linear_returning_wave")
+        m_benchmark == "linear_returning_wave") {
       return 1.0 / std::sqrt(m_gravity * m_depth_const);
+    }
     return -1.0;
   }
 
@@ -180,7 +184,8 @@ class ShallowWaterPhysics {
 
     // Define depth field first, then set velocity fields according to test
     // case.
-    if (m_initial_condition == "constant" || m_initial_condition == "steady_state") {
+    if (m_initial_condition == "constant" ||
+        m_initial_condition == "steady_state") {
       out = m_depth_const;  // h = h0
     } else if (m_initial_condition == "cosine_pulse") {
       out = m_depth_const + shiftedCosinePulse(pt);  // h = h0 + pulse
@@ -188,7 +193,8 @@ class ShallowWaterPhysics {
       out = std::sin(2.0 * kPi * pt[0]);
     } else {
       // Print an error that test case doesn't exist, and return stop code
-      std::cerr << "[error] Unknown initial condition: " << m_initial_condition << std::endl;
+      std::cerr << "[error] Unknown initial condition: " << m_initial_condition
+                << std::endl;
       return out;
     }
 
@@ -200,7 +206,8 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim>& pt) const {
     Eigen::Vector<real_t, dim> vel;
 
-    if (m_initial_condition == "constant" || m_initial_condition == "cosine_pulse" ||
+    if (m_initial_condition == "constant" ||
+        m_initial_condition == "cosine_pulse" ||
         m_initial_condition == "plane_wave_x") {
       // Constant (or zero) background velocity.
       vel << m_velocity_x, m_velocity_y;
@@ -215,8 +222,10 @@ class ShallowWaterPhysics {
       vel << m_velocity_x + (sx * sx) * std::sin(2.0 * kPi * pt[1]),
           m_velocity_y - std::sin(2.0 * kPi * pt[0]) * (sy * sy);
     } else {
-      // Print an error that initial condition doesn't exist, and return stop code
-      std::cerr << "[error] Unknown initial condition: " << m_initial_condition << std::endl;
+      // Print an error that initial condition doesn't exist, and return stop
+      // code
+      std::cerr << "[error] Unknown initial condition: " << m_initial_condition
+                << std::endl;
       return vel;
     }
 
@@ -282,7 +291,8 @@ class ShallowWaterPhysics {
       // no exact solution defined for generic cosine_pulse runs
       return ExprFun::OutputType::Zero();
     } else {
-      // Print an error that initial condition doesn't exist, and return stop code
+      // Print an error that initial condition doesn't exist, and return stop
+      // code
       std::cerr << "[error] Unknown initial condition for this equation set: "
                 << m_initial_condition << " " << m_equation_set << std::endl;
       return ExprFun::OutputType::Zero();
@@ -441,10 +451,9 @@ inline vulpes::la::Vector projectStateFromPhysics(
   auto& context = dg_assembly.getContext();
   for (std::size_t f = 0; f < NFields; ++f) {
     const auto expr = makeComponentExpression(physics, time, initial, f);
-    scalar_comps.push_back(
-        vulpes::assemble::dg::l2ProjectExpressionScalar(
-            dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-            context.fe_space, expr, dg_assembly.massMatrix(), f));
+    scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
+        dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
+        context.fe_space, expr, dg_assembly.massMatrix(), f));
   }
 
   return vulpes::la::mergeBlockedVector<NFields>(scalar_comps, dof_handler);

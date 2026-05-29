@@ -79,7 +79,8 @@ inline json parseCmdOptions(
 
   std::ifstream f(filename);
   if (!f) {
-    std::cout << "WARNING: cannot open parameters file " << filename << std::endl;
+    std::cout << "WARNING: cannot open parameters file " << filename
+              << std::endl;
     return json();  // Return empty JSON
   }
 
@@ -556,17 +557,18 @@ inline void exportSnapshots(
   // Export exact solution and error only at final time, with the same
   // final-time suffix used by snapshots.
   const int time_ms = static_cast<int>(std::llround(final_time * 1000.0));
-  std::ostringstream tss; 
+  std::ostringstream tss;
   tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
       << time_ms;
   const std::string time_label = tss.str();
-  
+
   vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
   attachComponentFields(
       exact_exporter, u_exact_final, dof_handler, cell_manager, "huv_exact");
-  std::string file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                         mesh_label + "_u_exact_t" + time_label + ".vtu"))
-             .string();
+  std::string file =
+      (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                     mesh_label + "_u_exact_t" + time_label + ".vtu"))
+          .string();
   exact_exporter.save(file);
   std::cout << " Exported final exact solution at t=" << snapshots.back().first
             << " to " << file << std::endl;
@@ -583,11 +585,11 @@ inline void exportSnapshots(
   attachComponentFields(
       error_exporter, u_error, dof_handler, cell_manager, "huv_error");
   file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                         mesh_label + "_error_t" + time_label + ".vtu"))
+                        mesh_label + "_error_t" + time_label + ".vtu"))
              .string();
   error_exporter.save(file);
-  std::cout << " Exported final error at t=" << snapshots.back().first
-            << " to " << file << std::endl;
+  std::cout << " Exported final error at t=" << snapshots.back().first << " to "
+            << file << std::endl;
 }
 
 template <typename MeshType>
@@ -670,69 +672,10 @@ inline void exportVelocityFieldWithProjection(
 
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
-  std::string file = (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
+  std::string file =
+      (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
   exporter.save(file);
   std::cout << " Exported velocity field to " << file << std::endl;
-}
-
-/**
- * @brief Print a standardized run header summarizing physics, mesh, and time
- * configuration. Call once at the top of solve(), before assembly.
- */
-template <typename PhysicsType, typename DGConfigType, typename TimeConfigType>
-inline void printRunHeader(
-    const PhysicsType& physics,
-    const DGConfigType& dg_config,
-    const TimeConfigType& time_config) {
-  std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
-  std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
-  std::cout << "Initial condition: " << physics.initialConditionString()
-            << std::endl;
-  std::cout << "Equation set: " << physics.equationSet() << std::endl;
-  std::cout << "SWE params: g=" << physics.gravity()
-            << ", h0=" << physics.depthConst()
-            << ", c_wave=" << physics.waveSpeed() << std::endl;
-  std::cout << "Background velocity: (" << physics.velocityX() << ", "
-            << physics.velocityY() << ")" << std::endl;
-  std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
-  std::cout << "Mesh kind: " << dg_config.mesh_kind
-            << ", index: " << dg_config.mesh_index << std::endl;
-  std::cout << "T_final: " << time_config.final_time
-            << ", CFL: " << time_config.CFL << std::endl;
-}
-
-/**
- * @brief Export snapshots, mesh geometry, and projected velocity field for one
- * run. Wraps the three individual export calls that always travel together.
- */
-template <
-    typename SnapshotList,
-    typename MeshType,
-    typename DGAssemblyType,
-    typename PhysicsType,
-    typename DGConfigType>
-inline void exportRun(
-    const SnapshotList& snapshots,
-    const MeshType& mesh,
-    DGAssemblyType& dg_assembly,
-    const PhysicsType& physics,
-    const vulpes::la::Vector& u_final,
-    const vulpes::la::Vector& u_exact_final,
-    const DGConfigType& dg_config,
-    const std::string& experiment_name) {
-  std::cout << "Exporting " << snapshots.size()
-            << " snapshots to " << dg_config.output_path << "/"
-            << experiment_name << "/ ..." << std::endl;
-  exportSnapshots(
-      snapshots, mesh, dg_assembly, u_final, u_exact_final,
-      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "solution_dg", dg_config.output_path);
-  exportMesh(
-      mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
-      dg_config.output_path);
-  exportVelocityFieldWithProjection(
-      mesh, dg_assembly, physics, dg_config.mesh_kind, dg_config.mesh_index,
-      experiment_name, dg_config.output_path);
 }
 
 }  // namespace utilities

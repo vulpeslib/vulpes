@@ -507,8 +507,7 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
 ///     (0, 1) =  1/4         (0, 3) =  sqrt(3)/8     (0, 5) =  sqrt(3)/8
 ///     (2, 1) = -sqrt(3)/8   (2, 3) = -1/4
 ///     (4, 1) = -sqrt(3)/8                            (4, 5) = -1/4
-Eigen::Matrix<real_t, 6, 6>
-buildExpectedFaceInnerBlockNeighOffDiagCellBlock() {
+Eigen::Matrix<real_t, 6, 6> buildExpectedFaceInnerBlockNeighOffDiagCellBlock() {
   Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
   constexpr real_t q = std::sqrt(3.0) / 8.0;
   expected(0, 1) = 0.25;
@@ -785,15 +784,14 @@ void runVectorExpressionProbe(
 
     const auto ib_block_simplex = int_simplexify.getIntegral(&wf_ib_block_01);
     checkCell0AgainstAnalytical(
-        8, "8) inner_block<0,1>: u_1 * v_0 [c=1]",
-        ib_block_simplex, expected_ib_block_cell0, inner_block_tol);
+        8, "8) inner_block<0,1>: u_1 * v_0 [c=1]", ib_block_simplex,
+        expected_ib_block_cell0, inner_block_tol);
 
     // Sum per-neighbour contributions of the face form
     //   fe::inner_block<0,1>(1, U, fe::neigh(V))
     // and compare against the analytical reference.
     const int n_neighs = mesh.getDualMap()[cell_id].size();
-    Eigen::MatrixXd face_ib_neigh_total =
-        Eigen::MatrixXd::Zero(2 * 3, 2 * 3);
+    Eigen::MatrixXd face_ib_neigh_total = Eigen::MatrixXd::Zero(2 * 3, 2 * 3);
     for (int ni = 0; ni < n_neighs; ++ni) {
       face_ib_neigh_total +=
           int_simplexify.getIntegral(&wf_face_ib_01_neigh, ni);

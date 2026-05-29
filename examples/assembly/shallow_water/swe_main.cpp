@@ -73,21 +73,20 @@ using index_t = int32_t;
 
 // DG discretization and run configuration
 struct DGConfig {
-  std::size_t pol_order;
-  std::string mesh_kind;
-  std::size_t mesh_index;
-  index_t n_lvls;
-  bool do_convergence;
-  std::string output_path;
+  std::size_t pol_order = 3;
+  std::string mesh_kind = "voronoi_periodic";
+  std::size_t mesh_index = 0;
+  index_t n_lvls = 6;
+  bool do_convergence = true;
+  std::string output_path = "output";
 };
 
 // Time integration configuration
 struct TimeConfig {
-  real_t final_time;
-  real_t CFL;
-  std::size_t num_snapshots;
+  real_t final_time = 2.0;
+  real_t CFL = 0.3;
+  std::size_t num_snapshots = 4;
 };
-
 
 // ============================================================================
 // Mesh loading
@@ -103,16 +102,14 @@ auto getPeriodicMeshes2D(
 
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
-      meshes.push_back(
-          geometry::mesh2d::read<double, index_t>(
-              base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
-              "_voronoi.vtu"));
+      meshes.push_back(geometry::mesh2d::read<double, index_t>(
+          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
     }
   } else {
-    meshes.push_back(
-        geometry::mesh2d::read<double, index_t>(
-            "/workspaces/vulpes/examples/data/"
-            "mesh_periodic_almost_squared.vtu"));
+    meshes.push_back(geometry::mesh2d::read<double, index_t>(
+        "/workspaces/vulpes/examples/data/"
+        "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -122,18 +119,16 @@ auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
 
   // Debug/default run: single lightweight 3x3 mesh.
   if (n_lvls <= 0) {
-    meshes.push_back(
-        geometry::mesh2d::rectangle_periodic<double, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
     return meshes;
   }
 
   // Convergence-oriented structured sequence: n = 2^(2+i), i = 0..n_lvls.
   for (index_t i = 0; i <= n_lvls; ++i) {
     const index_t n = static_cast<index_t>(1) << (2 + i);
-    meshes.push_back(
-        geometry::mesh2d::rectangle_periodic<double, index_t>(
-            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<double, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
   }
 
   return meshes;
@@ -148,7 +143,22 @@ auto solve(
     const ShallowWaterPhysics& physics,
     const DGConfig& dg_config,
     const TimeConfig& time_config) {
-  utilities::printRunHeader(physics, dg_config, time_config);
+  std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
+  std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
+  std::cout << "Initial condition: " << physics.initialConditionString()
+            << std::endl;
+  std::cout << "Equation set: " << physics.equationSet() << std::endl;
+  std::cout << "SWE params: g=" << physics.gravity()
+            << ", h0=" << physics.depthConst()
+            << ", c_wave=" << physics.waveSpeed() << std::endl;
+  std::cout << "Background velocity: (" << physics.velocityX() << ", "
+            << physics.velocityY() << ")" << std::endl;
+  std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
+  std::cout << "Mesh kind: " << dg_config.mesh_kind
+            << ", index: " << dg_config.mesh_index << std::endl;
+  std::cout << "T_final: " << time_config.final_time
+            << ", CFL: " << time_config.CFL << std::endl;
+
   std::cout << "Number of fields (h,u,v): " << NFields << std::endl;
 
   const real_t vel_magnitude =
@@ -175,8 +185,8 @@ auto solve(
       utilities::projectStateFromPhysics(dg_assembly, physics, 0.0, true);
 
   // Compute mesh characteristic sizes and CFL-based time step.
-  // For explicit DG advection on irregular meshes, stability is controlled by
-  // the smallest cell scale, not the largest one.
+  // For explicit DG advection on irregular meshes, stability is
+  // controlled by the smallest cell scale, not the largest one.
   const real_t h_max =
       utilities::computeMeshDiameter(dg_assembly.getContext().cell_manager);
   const real_t h_min =
@@ -202,7 +212,8 @@ auto solve(
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
 
-  // TODO: use Vulpes time integrator interface instead of custom RK4 class
+  // TODO: use Vulpes time integrator interface instead of custom RK4
+  // class
   RK4Integrator rk4_integrator(
       0.0,                     // initial time
       time_config.final_time,  // final time
@@ -284,9 +295,9 @@ auto solve(
             << ")\n"
             << std::endl;
 
-  // Try to extract the exact solution at final time for error computation. This
-  // will be the initial condition for some cases, and the advected field for
-  // the linear advection.
+  // Try to extract the exact solution at final time for error
+  // computation. This will be the initial condition for some cases, and
+  // the advected field for the linear advection.
   const la::Vector u_exact_final = utilities::projectStateFromPhysics(
       dg_assembly, physics, final_time_reached, true);
 
@@ -294,14 +305,23 @@ auto solve(
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() + "_" 
-      "dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
+      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
+      "_"
+      "dg_p" +
+      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
-  utilities::exportRun(
-      snapshots, mesh, dg_assembly, physics, u_current, u_exact_final,
-      dg_config, experiment_name);
+  std::cout << "Exporting " << snapshots.size() << " snapshots to "
+            << dg_config.output_path << "/" << experiment_name << "/ ..."
+            << std::endl;
+  utilities::exportSnapshots(
+      snapshots, mesh, dg_assembly, u_current, u_exact_final,
+      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
+      experiment_name, "solution_dg", dg_config.output_path);
+  utilities::exportMesh(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
+      dg_config.output_path);
 
   typename shallow_water_example::DGAssembly::ErrorMetrics errors{};
 
@@ -346,41 +366,51 @@ int main(int argc, char* argv[]) {
   // Create configuration objects with defaults
   DGConfig dg_config;
   TimeConfig time_config;
-  // physics_config starts from ShallowWaterPhysics::Config defaults so .value()
-  // fallbacks below stay in sync with the struct definition.
-  const ShallowWaterPhysics::Config kPhysicsDefaults;
   ShallowWaterPhysics::Config physics_config;
 
-  // Read from JSON
-  dg_config.n_lvls = settings["Mesh information"]["convergence_levels"];
+  const auto mesh_settings = settings.value("Mesh information", json::object());
+  const auto spacetime_settings =
+      settings.value("Space-time discretization", json::object());
+  const auto problem_settings =
+      settings.value("Problem parameters", json::object());
+
+  // Read from JSON, falling back to config defaults when fields are
+  // omitted.
+  dg_config.n_lvls =
+      mesh_settings.value("convergence_levels", dg_config.n_lvls);
   dg_config.do_convergence =
-      settings["Mesh information"].value("do_convergence", true);
+      mesh_settings.value("do_convergence", dg_config.do_convergence);
   dg_config.output_path =
-      settings["Mesh information"].value("output_path", std::string("output"));
-  dg_config.pol_order = settings["Space-time discretization"]["order"];
-  dg_config.mesh_kind = settings["Mesh information"]["mesh_kind"];
+      mesh_settings.value("output_path", dg_config.output_path);
+  dg_config.pol_order = spacetime_settings.value("order", dg_config.pol_order);
+  dg_config.mesh_kind = mesh_settings.value("mesh_kind", dg_config.mesh_kind);
 
-  time_config.final_time = settings["Space-time discretization"]["T_final"];
-  time_config.CFL = settings["Space-time discretization"]["CFL"];
+  time_config.final_time =
+      spacetime_settings.value("T_final", time_config.final_time);
+  time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
   time_config.num_snapshots =
-      settings["Space-time discretization"].value("num_snapshots", 5);
+      spacetime_settings.value("num_snapshots", time_config.num_snapshots);
 
-  physics_config.initial_condition =
-      settings["Problem parameters"]["initial_condition"];
-  physics_config.equation_set = settings["Problem parameters"]["equation_set"];
+  physics_config.initial_condition = problem_settings.value(
+      "initial_condition", physics_config.initial_condition);
+  physics_config.equation_set =
+      problem_settings.value("equation_set", physics_config.equation_set);
   physics_config.benchmark =
-      settings["Problem parameters"].value("benchmark", kPhysicsDefaults.benchmark);
-  physics_config.velocity_x = settings["Problem parameters"]["velocity_x"];
-  physics_config.velocity_y = settings["Problem parameters"]["velocity_y"];
+      problem_settings.value("benchmark", physics_config.benchmark);
+  physics_config.velocity_x =
+      problem_settings.value("velocity_x", physics_config.velocity_x);
+  physics_config.velocity_y =
+      problem_settings.value("velocity_y", physics_config.velocity_y);
   physics_config.gravity =
-      settings["Problem parameters"].value("gravity", kPhysicsDefaults.gravity);
+      problem_settings.value("gravity", physics_config.gravity);
   physics_config.depth_const =
-      settings["Problem parameters"].value("depth_const", kPhysicsDefaults.depth_const);
-  physics_config.pulse_power = settings["Problem parameters"]["pulse_power"];
+      problem_settings.value("depth_const", physics_config.depth_const);
+  physics_config.pulse_power =
+      problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
-      settings["Problem parameters"].value("pulse_center_x", kPhysicsDefaults.pulse_center_x);
+      problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
   physics_config.pulse_center_y =
-      settings["Problem parameters"].value("pulse_center_y", kPhysicsDefaults.pulse_center_y);
+      problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
 
   // Benchmark overrides come after all JSON fields are read.
   ShallowWaterPhysics::applyBenchmark(physics_config);

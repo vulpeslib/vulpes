@@ -106,11 +106,11 @@ class DGAssembly {
         m_advection(
             m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
 
-  void assembleSystem() {    
+  void assembleSystem() {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    // Vector basis functions for the 3 fields U=(h, u, v) 
+    // Vector basis functions for the 3 fields U=(h, u, v)
     //         in the shallow water equations.
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
@@ -151,7 +151,6 @@ class DGAssembly {
     const real_t h0 = m_physics.depthConst();
     const real_t g = m_physics.gravity();
 
-
     using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
     const VecExpr cx_h0(
         [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
@@ -187,14 +186,22 @@ class DGAssembly {
         0);
 
     // This weak form does the following in components [h,u,v]:
-    //  - For the (h, u) block (row=0, column=1): int [h0,0] * grad(h_test) . u_trial dx    
-    auto wf_swe_cell_01 = fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U);
-    //  - For the (u, h) block (row=1, column=0): int [g,0] * grad(u_test) . h_trial dx    
-    auto wf_swe_cell_10 = fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U);
-    // - For the (h, v) block (row=0, column=2): int [0,h0] * grad(h_test) . v_trial dx
-    auto wf_swe_cell_02 = fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U);
-    // - For the (v, h) block (row=2, column=0): int [0,g] * grad(v_test) . h_trial dx
-    auto wf_swe_cell_20 = fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
+    //  - For the (h, u) block (row=0, column=1): int [h0,0] * grad(h_test) .
+    //  u_trial dx
+    auto wf_swe_cell_01 =
+        fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U);
+    //  - For the (u, h) block (row=1, column=0): int [g,0] * grad(u_test) .
+    //  h_trial dx
+    auto wf_swe_cell_10 =
+        fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U);
+    // - For the (h, v) block (row=0, column=2): int [0,h0] * grad(h_test) .
+    // v_trial dx
+    auto wf_swe_cell_02 =
+        fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U);
+    // - For the (v, h) block (row=2, column=0): int [0,g] * grad(v_test) .
+    // h_trial dx
+    auto wf_swe_cell_20 =
+        fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
 
     // ------------------------------------------------------------------
     // Face flux: central part of the linear SWE Godunov flux.
@@ -236,14 +243,10 @@ class DGAssembly {
 
     // diag:  -coeff * inner_block<k, l>(U, V)        (own row, own col)
     // neigh: +coeff * inner_block<k, l>(U, neigh(V)) (neigh row, own col)
-    auto wf_fc_diag_01 =
-        -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V);
-    auto wf_fc_diag_02 =
-        -fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V);
-    auto wf_fc_diag_10 =
-        -fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V);
-    auto wf_fc_diag_20 =
-        -fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V);
+    auto wf_fc_diag_01 = -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V);
+    auto wf_fc_diag_02 = -fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V);
+    auto wf_fc_diag_10 = -fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V);
+    auto wf_fc_diag_20 = -fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V);
     auto wf_fc_neigh_01 =
         fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V));
     auto wf_fc_neigh_02 =
@@ -272,16 +275,11 @@ class DGAssembly {
     auto c_D_22 = half_c * ny * ny;  // (v, v)
     // (h, h) uses half_c directly (no n components).
 
-    auto wf_fd_diag_00 =
-        -fe::inner_block<h_test_i, h_trial_j>(half_c, U, V);
-    auto wf_fd_diag_11 =
-        -fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V);
-    auto wf_fd_diag_12 =
-        -fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V);
-    auto wf_fd_diag_21 =
-        -fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V);
-    auto wf_fd_diag_22 =
-        -fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
+    auto wf_fd_diag_00 = -fe::inner_block<h_test_i, h_trial_j>(half_c, U, V);
+    auto wf_fd_diag_11 = -fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V);
+    auto wf_fd_diag_12 = -fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V);
+    auto wf_fd_diag_21 = -fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V);
+    auto wf_fd_diag_22 = -fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
     auto wf_fd_neigh_00 =
         fe::inner_block<h_test_i, h_trial_j>(half_c, U, fe::neigh(V));
     auto wf_fd_neigh_11 =
@@ -299,10 +297,10 @@ class DGAssembly {
             &wf_swe_cell_01, &wf_swe_cell_10, &wf_swe_cell_02, &wf_swe_cell_20),
         std::tuple(
             &wf_fc_diag_01, &wf_fc_diag_02, &wf_fc_diag_10, &wf_fc_diag_20,
-            &wf_fc_neigh_01, &wf_fc_neigh_02, &wf_fc_neigh_10,
-            &wf_fc_neigh_20, &wf_fd_diag_00, &wf_fd_diag_11, &wf_fd_diag_12,
-            &wf_fd_diag_21, &wf_fd_diag_22, &wf_fd_neigh_00, &wf_fd_neigh_11,
-            &wf_fd_neigh_12, &wf_fd_neigh_21, &wf_fd_neigh_22));
+            &wf_fc_neigh_01, &wf_fc_neigh_02, &wf_fc_neigh_10, &wf_fc_neigh_20,
+            &wf_fd_diag_00, &wf_fd_diag_11, &wf_fd_diag_12, &wf_fd_diag_21,
+            &wf_fd_diag_22, &wf_fd_neigh_00, &wf_fd_neigh_11, &wf_fd_neigh_12,
+            &wf_fd_neigh_21, &wf_fd_neigh_22));
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_swe.integrate(cell_id);
@@ -561,10 +559,8 @@ class DGAssembly {
       uv_rows.push_back(static_cast<PetscInt>(NFields) * i + 2);
     }
     PetscCallAbortWorld(MatZeroRows(
-        mat.getPetscMatrix(),
-        static_cast<PetscInt>(uv_rows.size()),
-        uv_rows.data(),
-        0.0, nullptr, nullptr));
+        mat.getPetscMatrix(), static_cast<PetscInt>(uv_rows.size()),
+        uv_rows.data(), 0.0, nullptr, nullptr));
     return mat;
   }
 
@@ -582,18 +578,20 @@ class DGAssembly {
     std::cout << "\n=== " << label << ": first " << n << " rows x " << n
               << " cols ===\n";
     std::cout << std::setw(18) << "";
-    for (int j = 0; j < n; ++j)
+    for (int j = 0; j < n; ++j) {
       std::cout << std::setw(9)
                 << (std::to_string(j) + "[" + fn[j % NFields] + "]");
+    }
     std::cout << "\n";
     for (int i = 0; i < n; ++i) {
       const std::string lbl =
           "row" + std::to_string(i) + "[" + fn[i % NFields] + ",c" +
           std::to_string(i / static_cast<int>(NFields)) + "]:";
       std::cout << std::setw(18) << lbl;
-      for (int j = 0; j < n; ++j)
+      for (int j = 0; j < n; ++j) {
         std::cout << std::fixed << std::setprecision(3) << std::setw(9)
                   << dense(i, j);
+      }
       std::cout << "\n";
     }
     std::cout << "\n";

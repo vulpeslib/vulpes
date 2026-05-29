@@ -633,8 +633,7 @@ class FeExpressionInnerBlock : public FeExpressionBase<
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return m_coeff.precompute(fe_values, cells) &&
-           m_u.precompute(fe_values, cells) &&
-           m_v.precompute(fe_values, cells);
+           m_u.precompute(fe_values, cells) && m_v.precompute(fe_values, cells);
   }
 
  private:
