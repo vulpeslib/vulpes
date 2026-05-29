@@ -51,13 +51,15 @@ class ShallowWaterPhysics {
    * expressions.
    */
   ShallowWaterPhysics(
-      std::string test_case = "steady_state",
+      std::string initial_condition = "steady_state",
+      std::string equation_set = "linear_swe",
       real_t gravity = 1.0,
       real_t depth_const = 1.0,
       real_t velocity_x = 0.0,
       real_t velocity_y = 0.0,
       std::size_t pulse_power = 4)
-      : m_test_case(test_case),
+      : m_initial_condition(initial_condition),
+        m_equation_set(equation_set),
         m_gravity(gravity),
         m_depth_const(depth_const),
         m_velocity_x(velocity_x),
@@ -66,8 +68,11 @@ class ShallowWaterPhysics {
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
-  /** @brief test case to be used. */
-  std::string test_case() const { return m_test_case; }
+  /** @brief initial condition to be used. */
+  std::string initialConditionString() const { return m_initial_condition; }
+
+  /** @brief equation set to be used. */
+  std::string equationSet() const { return m_equation_set; }
 
   /** @brief X component of the constant background velocity. */
   real_t velocityX() const { return m_velocity_x; }
@@ -113,16 +118,14 @@ class ShallowWaterPhysics {
 
     // Define depth field first, then set velocity fields according to test
     // case.
-    if (m_test_case == "constant_velocity") {
-      out = m_depth_const;  // h = h0
-    } else if (m_test_case == "steady_state") {
+    if (m_initial_condition == "constant" || m_initial_condition == "steady_state") {
       out = m_depth_const;  // h = h0
     } else if (
-        m_test_case == "gaussian_pulse" || m_test_case == "linear_advection") {
+        m_initial_condition == "gaussian_pulse") {
       out = m_depth_const + shiftedCosinePulse(pt);  // h = h0 + pulse
     } else {
       // Print an error that test case doesn't exist, and return stop code
-      std::cerr << "[error] Unknown test case: " << m_test_case << std::endl;
+      std::cerr << "[error] Unknown initial condition: " << m_initial_condition << std::endl;
       return out;
     }
 
@@ -134,11 +137,10 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim>& pt) const {
     Eigen::Vector<real_t, dim> vel;
 
-    if (m_test_case == "constant_velocity" || m_test_case == "gaussian_pulse" ||
-        m_test_case == "linear_advection") {
+    if (m_initial_condition == "constant" || m_initial_condition == "gaussian_pulse") {
       // Constant velocity.
       vel << m_velocity_x, m_velocity_y;
-    } else if (m_test_case == "steady_state") {
+    } else if (m_initial_condition == "steady_state") {
       // Divergence-free periodic rotational velocity from stream function,
       // plus the user-selected constant background drift.
       // psi(x,y) = (1/pi) sin^2(pi*x) sin^2(pi*y).
@@ -149,8 +151,8 @@ class ShallowWaterPhysics {
       vel << m_velocity_x + (sx * sx) * std::sin(2.0 * kPi * pt[1]),
           m_velocity_y - std::sin(2.0 * kPi * pt[0]) * (sy * sy);
     } else {
-      // Print an error that test case doesn't exist, and return stop code
-      std::cerr << "[error] Unknown test case: " << m_test_case << std::endl;
+      // Print an error that initial condition doesn't exist, and return stop code
+      std::cerr << "[error] Unknown initial condition: " << m_initial_condition << std::endl;
       return vel;
     }
 
@@ -177,8 +179,7 @@ class ShallowWaterPhysics {
    */
   ExprFun::OutputType exactStateAtPoint(
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
-    if (m_test_case == "constant_velocity" ||
-        m_test_case == "linear_advection") {
+    if (m_equation_set == "linear_adv") {
       // For forced constant velocity the solution is just advection
       // use constat velocity periodic shifts
       // For periodic transport u_t + c.grad(u) = 0, the exact solution is
@@ -192,18 +193,19 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim> origin = {x_origin, y_origin};
       return initialConditionAtPoint(origin);
 
-    } else if (m_test_case == "steady_state") {
+    } else if (m_initial_condition == "steady_state") {
       // For steady state, the solution is just the initial condition
       return initialConditionAtPoint(pt);
 
-    } else if (m_test_case == "gaussian_pulse") {
+    } else if (m_initial_condition == "gaussian_pulse") {
       // no exact solution defined
-      std::cerr << "[warning] exact solution is not defined for the "
-                   "gaussian_pulse test case, returning zero.\n";
+      //std::cerr << "[warning] exact solution is not defined for the "
+      //             "gaussian_pulse initial condition, returning zero.\n";
       return ExprFun::OutputType::Zero();
     } else {
-      // Print an error that test case doesn't exist, and return stop code
-      std::cerr << "[error] Unknown test case: " << m_test_case << std::endl;
+      // Print an error that initial condition doesn't exist, and return stop code
+      std::cerr << "[error] Unknown initial condition for this equation set: "
+                << m_initial_condition << " " << m_equation_set << std::endl;
       return ExprFun::OutputType::Zero();
     }
   }
@@ -264,7 +266,8 @@ class ShallowWaterPhysics {
            std::pow(cos_factor_y, m_pulse_power);
   }
 
-  std::string m_test_case;
+  std::string m_initial_condition;
+  std::string m_equation_set;
   real_t m_gravity;
   real_t m_depth_const;
   real_t m_velocity_x;

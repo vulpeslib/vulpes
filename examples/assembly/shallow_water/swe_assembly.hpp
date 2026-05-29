@@ -196,18 +196,113 @@ class DGAssembly {
     // - For the (v, h) block (row=2, column=0): int [0,g] * grad(v_test) . h_trial dx
     auto wf_swe_cell_20 = fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
 
-    const auto upwind = assemble::dg::createUpwindFlux<dim>(
-        [this](const Eigen::Vector<double, dim>& pt) {
-          return m_physics.velocityAtPoint(pt);
-        });
-    auto wf_swe_face_diag = -upwind * fe::inner(U, V);
-    auto wf_swe_face_neigh = upwind * fe::inner(U, fe::neigh(V));
+    // ------------------------------------------------------------------
+    // Face flux: central part of the linear SWE Godunov flux.
+    //
+    //   F_num = (1/2) A(n) (U^- + U^+)      <- this step
+    //         + (1/2) |A(n)| (U^- - U^+)    <- Step 5 (dissipation)
+    //
+    // A(n) = nx*A_x + ny*A_y has 4 nonzero entries in the (h, u, v) basis:
+    //     (0,1) = h0*nx   (0,2) = h0*ny   (1,0) = g*nx   (2,0) = g*ny
+    //
+    // Each entry yields one diag + one neigh face weak form, built via
+    // fe::inner_block<k,l> with a scalar coefficient assembled from
+    // fe::normal, scalar constants, and operator*. No new framework code.
+    // ------------------------------------------------------------------
+    auto nrm = fe::normal(m_context.fe_space);
+
+    const fe::FeExpressionFunctionWrapper<dim, dim> e_x_const(
+        [](const Eigen::Vector<real_t, dim>&) {
+          return Eigen::Vector<real_t, dim>{1.0, 0.0};
+        },
+        0);
+    const fe::FeExpressionFunctionWrapper<dim, dim> e_y_const(
+        [](const Eigen::Vector<real_t, dim>&) {
+          return Eigen::Vector<real_t, dim>{0.0, 1.0};
+        },
+        0);
+
+    auto nx = fe::inner(nrm, e_x_const);
+    auto ny = fe::inner(nrm, e_y_const);
+
+    const fe::FeExpressionConstant<dim> half_h0(0.5 * h0);
+    const fe::FeExpressionConstant<dim> half_g(0.5 * g);
+
+    // Central coefficients: (1/2) of each nonzero A(n) entry.
+    auto c_A_01 = half_h0 * nx;  // (h, u)
+    auto c_A_02 = half_h0 * ny;  // (h, v)
+    auto c_A_10 = half_g * nx;   // (u, h)
+    auto c_A_20 = half_g * ny;   // (v, h)
+
+    // diag:  -coeff * inner_block<k, l>(U, V)        (own row, own col)
+    // neigh: +coeff * inner_block<k, l>(U, neigh(V)) (neigh row, own col)
+    auto wf_fc_diag_01 =
+        -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V);
+    auto wf_fc_diag_02 =
+        -fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V);
+    auto wf_fc_diag_10 =
+        -fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V);
+    auto wf_fc_diag_20 =
+        -fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V);
+    auto wf_fc_neigh_01 =
+        fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V));
+    auto wf_fc_neigh_02 =
+        fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V));
+    auto wf_fc_neigh_10 =
+        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V));
+    auto wf_fc_neigh_20 =
+        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V));
+
+    // ------------------------------------------------------------------
+    // Dissipation: (1/2) |A(n)| (U^- - U^+).
+    // |A(n)| is block-diagonal between h and (u, v) and even in n (so
+    // |A(-n)| = |A(n)|), hence the diag/neigh sign convention is the
+    // same as for the central part.
+    //
+    // Nonzero entries (5 total, with (1,2) = (2,1) by symmetry):
+    //   (0,0) = c        (1,1) = c*nx^2
+    //   (1,2) = c*nx*ny  (2,1) = c*nx*ny    (shared coefficient)
+    //   (2,2) = c*ny^2
+    // ------------------------------------------------------------------
+    const real_t c_wave = std::sqrt(g * h0);
+    const fe::FeExpressionConstant<dim> half_c(0.5 * c_wave);
+
+    auto c_D_11 = half_c * nx * nx;  // (u, u)
+    auto c_D_12 = half_c * nx * ny;  // (u, v) and (v, u) -- shared
+    auto c_D_22 = half_c * ny * ny;  // (v, v)
+    // (h, h) uses half_c directly (no n components).
+
+    auto wf_fd_diag_00 =
+        -fe::inner_block<h_test_i, h_trial_j>(half_c, U, V);
+    auto wf_fd_diag_11 =
+        -fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V);
+    auto wf_fd_diag_12 =
+        -fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V);
+    auto wf_fd_diag_21 =
+        -fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V);
+    auto wf_fd_diag_22 =
+        -fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
+    auto wf_fd_neigh_00 =
+        fe::inner_block<h_test_i, h_trial_j>(half_c, U, fe::neigh(V));
+    auto wf_fd_neigh_11 =
+        fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V));
+    auto wf_fd_neigh_12 =
+        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V));
+    auto wf_fd_neigh_21 =
+        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V));
+    auto wf_fd_neigh_22 =
+        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
 
     assemble::WeakFormIntegratorSimplexify int_smplx_swe(
         m_mesh, m_context.cell_manager,
         std::tuple(
             &wf_swe_cell_01, &wf_swe_cell_10, &wf_swe_cell_02, &wf_swe_cell_20),
-        std::tuple(&wf_swe_face_diag, &wf_swe_face_neigh));
+        std::tuple(
+            &wf_fc_diag_01, &wf_fc_diag_02, &wf_fc_diag_10, &wf_fc_diag_20,
+            &wf_fc_neigh_01, &wf_fc_neigh_02, &wf_fc_neigh_10,
+            &wf_fc_neigh_20, &wf_fd_diag_00, &wf_fd_diag_11, &wf_fd_diag_12,
+            &wf_fd_diag_21, &wf_fd_diag_22, &wf_fd_neigh_00, &wf_fd_neigh_11,
+            &wf_fd_neigh_12, &wf_fd_neigh_21, &wf_fd_neigh_22));
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_swe.integrate(cell_id);
@@ -222,7 +317,17 @@ class DGAssembly {
           local_cell.data(), local_cell.rows(), local_cell.cols());
       m_advection.insertValuesBlocked(local_cell_map, ii, ii);
 
-      const auto local_face_diag = int_smplx_swe.getIntegral(&wf_swe_face_diag);
+      // Sum the 9 diag contributions (4 central + 5 dissipation) at (ii, ii).
+      Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_face_diag =
+          int_smplx_swe.getIntegral(&wf_fc_diag_01);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_02);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_10);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_20);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_00);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_11);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_12);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_21);
+      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_22);
       const Eigen::Map<const Eigen::MatrixXd> local_face_diag_map(
           local_face_diag.data(), local_face_diag.rows(),
           local_face_diag.cols());
@@ -232,8 +337,17 @@ class DGAssembly {
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        const auto local_face_neigh =
-            int_smplx_swe.getIntegral(&wf_swe_face_neigh, ni);
+        // Sum the 9 neigh contributions (4 central + 5 dissipation).
+        Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_face_neigh =
+            int_smplx_swe.getIntegral(&wf_fc_neigh_01, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_02, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_10, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_20, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_00, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_11, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_12, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_21, ni);
+        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_22, ni);
         const Eigen::Map<const Eigen::MatrixXd> local_face_neigh_map(
             local_face_neigh.data(), local_face_neigh.rows(),
             local_face_neigh.cols());
@@ -242,11 +356,6 @@ class DGAssembly {
     }
 
     m_advection.compress();
-
-    
-    if (m_physics.test_case() == "linear_advection") {
-      zeroVelocityRows(m_advection);
-    }
   }
 
   // Diagnostics for a single solution snapshot

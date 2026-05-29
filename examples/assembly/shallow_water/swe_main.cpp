@@ -22,7 +22,7 @@
 
 // Description: DG shallow water solver on periodic polytopic meshes
 //              with periodic boundary conditions
-//              
+//
 //
 // ============================================================================
 
@@ -91,7 +91,8 @@ struct ProblemConfig {
   real_t gravity;
   real_t depth_const;
   std::size_t pulse_power;
-  std::string test_case;
+  std::string initial_condition;
+  std::string equation_set;
 };
 
 // ============================================================================
@@ -159,7 +160,8 @@ auto solve(
             << ", index: " << dg_config.mesh_index << std::endl;
   std::cout << "T_final: " << time_config.final_time
             << ", CFL: " << time_config.CFL << std::endl;
-  std::cout << "Test case: " << physics.test_case() << std::endl;
+  std::cout << "Initial condition: " << physics.initialConditionString() << std::endl;
+  std::cout << "Equation set: " << physics.equationSet() << std::endl;
   std::cout << "SWE params: g=" << physics.gravity()
             << ", h0=" << physics.depthConst()
             << ", c_wave=" << physics.waveSpeed() << std::endl;
@@ -300,17 +302,18 @@ auto solve(
             << ")\n"
             << std::endl;
 
-  // Try to extract the exact solution at final time for error computation. This will be
-  // the initial condition for some cases, and the advected field for the linear advection.
-  const la::Vector u_exact_final =
-      utilities::projectStateFromPhysics(dg_assembly, physics, final_time_reached, true);
+  // Try to extract the exact solution at final time for error computation. This
+  // will be the initial condition for some cases, and the advected field for
+  // the linear advection.
+  const la::Vector u_exact_final = utilities::projectStateFromPhysics(
+      dg_assembly, physics, final_time_reached, true);
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
-      "swe_" + physics.test_case() + "_dg_p" +
-      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
+      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() + "_" 
+      "dg_p" + std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
@@ -387,7 +390,9 @@ int main(int argc, char* argv[]) {
   time_config.CFL = settings["Space-time discretization"]["CFL"];
   time_config.num_snapshots =
       settings["Space-time discretization"].value("num_snapshots", 5);
-  problem_config.test_case = settings["Problem parameters"]["test_case"];
+  problem_config.initial_condition =
+      settings["Problem parameters"]["initial_condition"];
+  problem_config.equation_set = settings["Problem parameters"]["equation_set"];
   problem_config.cx = settings["Problem parameters"]["velocity_x"];
   problem_config.cy = settings["Problem parameters"]["velocity_y"];
   problem_config.gravity = settings["Problem parameters"].value("gravity", 1.0);
@@ -425,9 +430,9 @@ int main(int argc, char* argv[]) {
   std::vector<double> h_vec(meshes.size());
 
   ShallowWaterPhysics physics(
-      problem_config.test_case, problem_config.gravity,
-      problem_config.depth_const, problem_config.cx, problem_config.cy,
-      problem_config.pulse_power);
+      problem_config.initial_condition, problem_config.equation_set,
+      problem_config.gravity, problem_config.depth_const, problem_config.cx,
+      problem_config.cy, problem_config.pulse_power);
 
   if (meshes.size() > 1) {
     for (std::size_t i = 0; i < meshes.size(); i++) {
@@ -443,8 +448,7 @@ int main(int argc, char* argv[]) {
     }
     utilities::printConvergenceAnalysis(
         h_vec, L2_errors, L2_errors_integral, DG_errors);
-  }
-  else {
+  } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = n_lvls;  // Update mesh index for output naming
     solve(meshes[0], physics, dg_config, time_config);
