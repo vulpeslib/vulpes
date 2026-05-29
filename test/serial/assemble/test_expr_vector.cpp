@@ -787,6 +787,20 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         8, "8) inner_block<0,1>: u_1 * v_0 [c=1]",
         ib_block_simplex, expected_ib_block_cell0, inner_block_tol);
+
+    // Sum per-neighbour contributions of the face form
+    //   fe::inner_block<0,1>(1, U, fe::neigh(V))
+    // and compare against the analytical reference.
+    const int n_neighs = mesh.getDualMap()[cell_id].size();
+    Eigen::MatrixXd face_ib_neigh_total =
+        Eigen::MatrixXd::Zero(2 * 3, 2 * 3);
+    for (int ni = 0; ni < n_neighs; ++ni) {
+      face_ib_neigh_total +=
+          int_simplexify.getIntegral(&wf_face_ib_01_neigh, ni);
+    }
+    checkCell0AgainstAnalytical(
+        9, "9) face inner_block<0,1>(1, U, neigh(V)) [summed over neighbours]",
+        face_ib_neigh_total, expected_face_ib_neigh_cell0, inner_block_tol);
   }
 
   printFinalCheckSummary();
@@ -806,6 +820,8 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]\n";
   std::cout << "  8) inner_block<0,1>: u_1 * v_0 [c=1]\n";
+  std::cout
+      << "  9) face inner_block<0,1>(1, U, neigh(V)) summed over neighbours\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
