@@ -2,7 +2,7 @@
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "do_convergence": false,
+    "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
     "convergence_levels": 5,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
@@ -18,7 +18,7 @@
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.3,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 40,
+    "num_snapshots": 10,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
@@ -26,7 +26,7 @@
     "initial_condition_comment": "Initial condition type: 'constant', 'cosine_pulse', 'plane_wave_x', or 'steady_state'",
     "equation_set": "linear_swe",
     "equation_set_comment": "Equation set to solve: 'linear_adv', 'linear_swe', 'rotational_swe', 'nonlinear_swe'",
-    "benchmark": "none",
+    "benchmark": "linear_plane_wave",
     "benchmark_comment": "Benchmarks override all physics and T_final. 'none' = use JSON params. 'linear_plane_wave' = plane_wave_x IC, exact solution known, T_final=1/c.",
     "gravity": 1.0,
     "gravity_comment": "Gravity constant g.",

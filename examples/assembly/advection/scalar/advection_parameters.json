@@ -10,7 +10,7 @@
     "output_path": "output_vtk"
   },
   "Space-time discretization": {
-    "order": 0,
+    "order": 1,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
     "T_final": 1.0,
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
