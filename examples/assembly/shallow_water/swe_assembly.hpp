@@ -142,14 +142,6 @@ class DGAssembly {
     }
     m_mass.compress();
 
-    // Extract scalar diagonal mass components once and reuse in diagnostics.
-    for (std::size_t f = 0; f < NFields; ++f) {
-      m_mass_scalar_by_field[f] = std::make_unique<vulpes::la::SparseMatrix>(
-          m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
-      vulpes::la::extractDiagonalBlockComponent(
-          m_mass, f, *m_mass_scalar_by_field[f]);
-    }
-
     // Assemble A so the semi-discrete system is M dU/dt = A U + F(t).
 
     const real_t h0 = m_physics.depthConst();
@@ -339,10 +331,11 @@ class DGAssembly {
       diag.mass_by_field[f] = mass_f;
       diag.mass += mass_f;
 
-      vulpes::la::Vector M_comp(m_context.dof_handler);
-      m_mass_scalar_by_field[f]->vmult(comps[f], M_comp);
-      const real_t l2_sq_f = vulpes::la::dot(comps[f], M_comp);
-      diag.l2_norm_by_field[f] = std::sqrt(std::max<real_t>(0.0, l2_sq_f));
+      vulpes::fe::FeExpressionFunctionWrapper<dim> zero_expr(
+          [](const Eigen::Vector<real_t, dim>&) { return 0.0; }, 0);
+      diag.l2_norm_by_field[f] = assemble::dg::computeL2Error(
+          m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
+          zero_expr);
     }
 
     return diag;
@@ -370,22 +363,62 @@ class DGAssembly {
   template <typename ExactComponentFn>
   ErrorMetrics computeErrors(
       const vulpes::la::Vector& u_computed,
-      const vulpes::la::Vector& u_exact_projected,
-      ExactComponentFn exact_component_fn = nullptr) const {
+      ExactComponentFn exact_component_fn) const {
+    namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
     ErrorMetrics errors;
 
-    // Matrix L2: ||u_h - Π(u_exact)||_M  (both arguments at the same time T)
-    errors.errL2 = assemble::dg::computeError(
-        m_context.dof_handler, u_computed, u_exact_projected, m_mass);
-
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
-    const auto comps = vulpes::la::extractAllComponents<NFields>(
-        u_computed, m_context.dof_handler);
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    const std::size_t n_cells = static_cast<std::size_t>(m_mesh.numCells());
+
+    // Build L2 projection of the exact solution using the full blocked mass
+    // matrix m_mass directly -- no scalar block extraction needed.
+    //
+    // For each field f, assemble scalar RHS: rhs_f[i] = int_K u_exact_f*phi_i dx
+    // then merge into a blocked RHS and solve M_blocked * u_proj = rhs_blocked.
+    fe::TestFunction<FeSpaceType> v_scalar(m_context.fe_space);
+    std::vector<vulpes::la::Vector> rhs_fields;
+    rhs_fields.reserve(NFields);
+
+    for (std::size_t f = 0; f < NFields; ++f) {
+      vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact_f(
+          [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
+              -> real_t { return exact_component_fn(pt, f); },
+          0);
+      auto wf_rhs = comp_exact_f * v_scalar;
+
+      assemble::WeakFormIntegratorSimplexify int_rhs(
+          m_mesh, cell_manager_nonconst, std::tuple(&wf_rhs), std::tuple());
+
+      vulpes::la::Vector rhs_f(m_context.dof_handler);
+      for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+        int_rhs.integrate(cell_id);
+        rhs_f.insertValues(
+            int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
+      }
+      rhs_f.compress();
+      rhs_fields.push_back(std::move(rhs_f));
+    }
+
+    const auto rhs_blocked =
+        vulpes::la::mergeBlockedVector<NFields>(rhs_fields, m_context.dof_handler);
+
+    vulpes::la::Vector u_exact_proj(m_context.dof_handler, NFields);
+    vulpes::la::LinearSolver proj_solver(
+        vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
+    proj_solver.setOperators(m_mass);
+    proj_solver.solve(rhs_blocked, u_exact_proj);
+
+    // Matrix L2: ||u_h - Π(u_exact)||_M
+    errors.errL2 = assemble::dg::computeError(
+        m_context.dof_handler, u_computed, u_exact_proj, m_mass);
 
     // Integral L2: sqrt(sum_f int (u_h_f - u_exact_f)^2 dx)
+    const auto comps = vulpes::la::extractAllComponents<NFields>(
+        u_computed, m_context.dof_handler);
     double sum_sq = 0.0;
     for (std::size_t f = 0; f < NFields; ++f) {
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
@@ -477,8 +510,6 @@ class DGAssembly {
   const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
-  std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>
-      m_mass_scalar_by_field;
 
   // Zero u and v rows of mat so the time integrator only evolves h.
   // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.

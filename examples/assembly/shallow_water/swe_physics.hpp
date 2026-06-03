@@ -30,7 +30,9 @@
 #include <vector>
 
 #include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 
@@ -410,8 +412,11 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
 }
 
 /**
- * @brief Project 3-field shallow-water state and merge into blocked DG
- * vector.
+ * @brief Project 3-field shallow-water state and merge into blocked DG vector.
+ *
+ * Uses the full blocked mass matrix directly: assembles a scalar RHS for each
+ * field and solves M_blocked * u_proj = rhs_blocked once. This avoids any
+ * dense extraction of the mass matrix and scales to large meshes.
  */
 template <typename PhysicsType, typename DGAssemblyType>
 inline vulpes::la::Vector projectStateFromPhysics(
@@ -423,21 +428,47 @@ inline vulpes::la::Vector projectStateFromPhysics(
       PhysicsTimeModel<PhysicsType>,
       "PhysicsType must satisfy PhysicsTimeModel interface");
 
-  auto& dof_handler = dg_assembly.getContext().dof_handler;
-
-  // Project each scalar component independently and then merge into a blocked
-  // vector.
-  std::vector<vulpes::la::Vector> scalar_comps;
-  scalar_comps.reserve(NFields);
+  namespace fe = vulpes::fe;
+  namespace assemble = vulpes::assemble;
   auto& context = dg_assembly.getContext();
+  auto& dof_handler = context.dof_handler;
+  const auto& mesh = dg_assembly.getMesh();
+  const auto& cell_to_dof = dof_handler.getCellToDof();
+  const std::size_t n_cells = static_cast<std::size_t>(mesh.numCells());
+
+  // For each field, assemble scalar RHS: rhs_f[i] = int_K state_f * phi_i dx.
+  // Then merge and solve M_blocked * u_proj = rhs_blocked once.
+  using FeSpaceType =
+      std::remove_cvref_t<decltype(context.fe_space)>;
+  fe::TestFunction<FeSpaceType> v_scalar(context.fe_space);
+
+  std::vector<vulpes::la::Vector> rhs_fields;
+  rhs_fields.reserve(NFields);
   for (std::size_t f = 0; f < NFields; ++f) {
     const auto expr = makeComponentExpression(physics, time, initial, f);
-    scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
-        dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-        context.fe_space, expr, dg_assembly.massMatrix(), f));
+    auto wf_rhs = expr * v_scalar;
+
+    assemble::WeakFormIntegratorSimplexify int_rhs(
+        mesh, context.cell_manager, std::tuple(&wf_rhs), std::tuple());
+
+    vulpes::la::Vector rhs_f(dof_handler);
+    for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+      int_rhs.integrate(cell_id);
+      rhs_f.insertValues(int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
+    }
+    rhs_f.compress();
+    rhs_fields.push_back(std::move(rhs_f));
   }
 
-  return vulpes::la::mergeBlockedVector<NFields>(scalar_comps, dof_handler);
+  const auto rhs_blocked =
+      vulpes::la::mergeBlockedVector<NFields>(rhs_fields, dof_handler);
+
+  vulpes::la::Vector projected(dof_handler, NFields);
+  vulpes::la::LinearSolver solver(
+      vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
+  solver.setOperators(dg_assembly.massMatrix());
+  solver.solve(rhs_blocked, projected);
+  return projected;
 }
 
 }  // namespace utilities

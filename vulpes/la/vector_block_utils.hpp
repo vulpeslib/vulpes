@@ -118,6 +118,10 @@ inline Vector mergeBlockedVector(
  * @param scalar_mat Output scalar matrix receiving extracted entries
  * @param zero_tol Values with absolute value <= zero_tol are skipped
  */
+// Maximum scalar dimension for which toEigenDense() is permitted.
+// Beyond this limit the O(N^2) dense allocation would exhaust memory.
+static constexpr PetscInt kMaxDenseExtractSize = 2000;
+
 inline void extractDiagonalBlockComponent(
     const SparseMatrix& blocked_mat,
     std::size_t component,
@@ -135,6 +139,13 @@ inline void extractDiagonalBlockComponent(
   assert(
       scalar_mat.getSize()[0] == n_scalar &&
       scalar_mat.getSize()[1] == n_scalar);
+
+  if (n_scalar > kMaxDenseExtractSize) {
+    std::cerr << "[warning] extractDiagonalBlockComponent: matrix too large ("
+              << n_scalar << " > " << kMaxDenseExtractSize
+              << ") for dense extraction -- skipping, scalar_mat left empty.\n";
+    return;
+  }
 
   const Eigen::MatrixXd dense = blocked_mat.toEigenDense();
   for (PetscInt i = 0; i < n_scalar; ++i) {
@@ -171,6 +182,13 @@ inline void mergeDiagonalBlockedMatrix(
   assert(blocked_size[0] == blocked_size[1]);
   assert(blocked_size[0] % bs == 0);
   const PetscInt n_scalar = blocked_size[0] / bs;
+
+  if (n_scalar > kMaxDenseExtractSize) {
+    std::cerr << "[warning] mergeDiagonalBlockedMatrix: matrix too large ("
+              << n_scalar << " > " << kMaxDenseExtractSize
+              << ") for dense merge -- skipping, blocked_mat left empty.\n";
+    return;
+  }
 
   for (std::size_t f = 0; f < NFields; ++f) {
     const Eigen::MatrixXd dense = scalar_components[f].get().toEigenDense();

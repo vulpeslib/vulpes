@@ -326,7 +326,7 @@ auto solve(
   typename shallow_water_example::DGAssembly::ErrorMetrics errors{};
 
   errors = dg_assembly.computeErrors(
-      u_current, u_exact_final,
+      u_current,
       [&physics, final_time_reached](
           const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
         return utilities::extractStateComponent(

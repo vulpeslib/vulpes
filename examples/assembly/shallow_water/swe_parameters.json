@@ -1,10 +1,10 @@
 {
   "Mesh information": {
-    "mesh_kind": "rectangle_periodic_quad",
+    "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
     "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
-    "convergence_levels": 5,
+    "convergence_levels": 6,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "mesh_path_comment": "Path to mesh files if using 'file' mesh_kind option. Currently not implmented, so it is hard codes to get meshes in vulpes test data directory.",
