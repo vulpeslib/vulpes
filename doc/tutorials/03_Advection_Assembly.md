@@ -2,7 +2,19 @@
 
 Author: Pedro Peixoto <ppeixoto@usp.br>
 
-This tutorial discusses the specific formulation currently assembled in Vulpes in [examples/assembly/advection/advection_dg_assembly.hpp](examples/assembly/advection/advection_dg_assembly.hpp).
+This tutorial discusses the specific formulation currently assembled in Vulpes in
+[examples/assembly/advection/scalar/advection_dg_assembly.hpp](examples/assembly/advection/scalar/advection_dg_assembly.hpp).
+
+The advection example is split into two subfolders:
+
+- [examples/assembly/advection/scalar/](examples/assembly/advection/scalar/) —
+  scalar advection (this tutorial).
+- [examples/assembly/advection/vector/](examples/assembly/advection/vector/) —
+  vector advection: the same DG formulation applied component-wise to a
+  multi-component field, sharing the RK4 integrator and runtime utilities from
+  [examples/assembly/advection/common/](examples/assembly/advection/common/).
+- [examples/assembly/advection/common/](examples/assembly/advection/common/) —
+  shared RK4 integrator and output utilities used by both subfolders.
 
 
 Reference for notation and DG formulation style: F. Brezzi, L. D. Marini,
@@ -195,7 +207,7 @@ neighbor under the periodic connectivity.
 
 ## 3) Code Notations in the Advection Example
 
-From [examples/assembly/advection/advection_dg_assembly.hpp](examples/assembly/advection/advection_dg_assembly.hpp),
+From [examples/assembly/advection/scalar/advection_dg_assembly.hpp](examples/assembly/advection/scalar/advection_dg_assembly.hpp),
 the current code defines:
 
 - Mass term (`wf_mass`):
@@ -232,7 +244,7 @@ $$
 
 with $F(t)=0$ in this pure advection example.
 
-The velocity field is defined in [examples/assembly/advection/advection_physics.hpp](examples/assembly/advection/advection_physics.hpp):
+The velocity field is defined in [examples/assembly/advection/scalar/advection_physics.hpp](examples/assembly/advection/scalar/advection_physics.hpp):
 
 - Constant case:
 
@@ -284,7 +296,7 @@ $$
 From the build directory:
 
 ```bash
-./advection_main ../examples/assembly/advection/advection_parameters.json
+./advection_main ../examples/assembly/advection/scalar/advection_parameters.json
 ```
 
 Output is written under `output_vtk/` and includes solution snapshots, mesh
