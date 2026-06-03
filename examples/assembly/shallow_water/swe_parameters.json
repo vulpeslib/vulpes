@@ -1,6 +1,6 @@
 {
   "Mesh information": {
-    "mesh_kind": "voronoi_periodic",
+    "mesh_kind": "rectangle_periodic_quad",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
     "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",

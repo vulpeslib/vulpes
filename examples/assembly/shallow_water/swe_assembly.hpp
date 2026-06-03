@@ -365,7 +365,6 @@ class DGAssembly {
   struct ErrorMetrics {
     real_t errL2;
     real_t errL2_integral;
-    real_t errDG;
   };
 
   template <typename ExactComponentFn>
@@ -377,6 +376,7 @@ class DGAssembly {
 
     ErrorMetrics errors;
 
+    // Matrix L2: ||u_h - Π(u_exact)||_M  (both arguments at the same time T)
     errors.errL2 = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_mass);
 
@@ -385,9 +385,9 @@ class DGAssembly {
     const auto comps = vulpes::la::extractAllComponents<NFields>(
         u_computed, m_context.dof_handler);
 
+    // Integral L2: sqrt(sum_f int (u_h_f - u_exact_f)^2 dx)
     double sum_sq = 0.0;
     for (std::size_t f = 0; f < NFields; ++f) {
-      // Wrap per-component exact value into a scalar FE expression.
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
           [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
               -> real_t { return exact_component_fn(pt, f); },
@@ -398,9 +398,6 @@ class DGAssembly {
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);
-
-    errors.errDG = assemble::dg::computeError(
-        m_context.dof_handler, u_computed, u_exact_projected, m_advection);
 
     return errors;
   }

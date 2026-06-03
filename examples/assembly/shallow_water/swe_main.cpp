@@ -295,11 +295,11 @@ auto solve(
             << ")\n"
             << std::endl;
 
-  // Try to extract the exact solution at final time for error
-  // computation. This will be the initial condition for some cases, and
-  // the advected field for the linear advection.
+  // Project the exact solution at the actual final time reached.
+  // For benchmarks with an analytical solution this gives the correct
+  // reference; for cases without one, exactStateAtPoint returns zero.
   const la::Vector u_exact_final = utilities::projectStateFromPhysics(
-      dg_assembly, physics, final_time_reached, true);
+      dg_assembly, physics, final_time_reached, false);
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
@@ -336,7 +336,6 @@ auto solve(
   std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
   std::cout << "L2 Error (integration-based): " << errors.errL2_integral
             << std::endl;
-  std::cout << "DG Error: " << errors.errDG << std::endl;
 
   // Return error metrics along with mesh diameter
   return std::make_tuple(errors, h_max);
@@ -450,7 +449,6 @@ int main(int argc, char* argv[]) {
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
-  std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   if (meshes.size() > 1) {
@@ -462,11 +460,10 @@ int main(int argc, char* argv[]) {
           solve(meshes[i], physics, dg_config, time_config);
       L2_errors[i] = errors.errL2;
       L2_errors_integral[i] = errors.errL2_integral;
-      DG_errors[i] = errors.errDG;
       h_vec[i] = h;
     }
     utilities::printConvergenceAnalysis(
-        h_vec, L2_errors, L2_errors_integral, DG_errors);
+        h_vec, L2_errors, L2_errors_integral);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);

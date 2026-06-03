@@ -377,9 +377,14 @@ For a convergence study with the `linear_plane_wave` benchmark:
 Expected convergence output for $p=2$ (`order: 2`):
 
 ```
-dx        L2 Error Int   L2I Ord
-...       ...            ~3.0
+dx        L2 Error   L2 Ord   L2 Error Int   L2I Ord
+...       ...        ~3.0     ...            ~3.0
 ```
+
+Both columns should show $O(h^{p+1})$ convergence. The matrix-based L2 error
+(`L2 Error`) and the integration-based L2 error (`L2 Error Int`) measure
+slightly different quantities ($\|\Pi_h(u_\mathrm{exact}) - u_h\|_M$ vs.
+$\|u_\mathrm{exact} - u_h\|_{L^2}$) but converge at the same rate.
 
 Output is written under the directory specified by `output_path` (default
 `output/`) and includes per-snapshot VTU files for $h$, $u$, $v$, the exact
