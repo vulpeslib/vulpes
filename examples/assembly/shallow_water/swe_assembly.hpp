@@ -163,10 +163,10 @@ class DGAssembly {
           },
           0);
     };
-    const auto cx_h0 = makeVecConst(h0,  0.0);
+    const auto cx_h0 = makeVecConst(h0, 0.0);
     const auto cy_h0 = makeVecConst(0.0, h0);
-    const auto cx_g  = makeVecConst(g,   0.0);
-    const auto cy_g  = makeVecConst(0.0, g);
+    const auto cx_g = makeVecConst(g, 0.0);
+    const auto cy_g = makeVecConst(0.0, g);
 
     // ------------------------------------------------------------------
     // Volume terms: int_K (A_x d/dx V + A_y d/dy V) . U dK
@@ -175,16 +175,16 @@ class DGAssembly {
     //   (u, h): [g,  0] . grad(u_test)   (v, h): [0,  g] . grad(v_test)
     // ------------------------------------------------------------------
     auto wf_cell =
-          fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U)
-        + fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U)
-        + fe::grad_contr_block<u_test_i, h_trial_j>(cx_g,  fe::grad(V), U)
-        + fe::grad_contr_block<v_test_i, h_trial_j>(cy_g,  fe::grad(V), U);
+        fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U) +
+        fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U) +
+        fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U) +
+        fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
 
     // ------------------------------------------------------------------
     // Face flux: central part of the linear SWE Godunov flux.
     //
-    //   F_num = (1/2) A(n) (U^- + U^+)      
-    //         + (1/2) |A(n)| (U^- - U^+)    
+    //   F_num = (1/2) A(n) (U^- + U^+)
+    //         + (1/2) |A(n)| (U^- - U^+)
     //
     // A(n) = nx*A_x + ny*A_y has 4 nonzero entries in the (h, u, v) basis:
     //     (0,1) = h0*nx   (0,2) = h0*ny   (1,0) = g*nx   (2,0) = g*ny
@@ -216,8 +216,8 @@ class DGAssembly {
     const fe::FeExpressionConstant<dim> half_g(0.5 * g);
     auto c_A_01 = half_h0 * nx;  // (h, u)
     auto c_A_02 = half_h0 * ny;  // (h, v)
-    auto c_A_10 = half_g  * nx;  // (u, h)
-    auto c_A_20 = half_g  * ny;  // (v, h)
+    auto c_A_10 = half_g * nx;   // (u, h)
+    auto c_A_20 = half_g * ny;   // (v, h)
 
     // Dissipation -- 5 nonzero entries of |A(n)| (block-diagonal, even in n):
     //   (0,0) = c          (1,1) = c*nx^2
@@ -231,30 +231,31 @@ class DGAssembly {
     // ------------------------------------------------------------------
 
     auto wf_face_diag =
-        - fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)  // central
-        - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)
-        - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)
-        - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)
-        - fe::inner_block<h_test_i, h_trial_j>(half_c, U, V)  // dissipation
-        - fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V)
-        - fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V)
-        - fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V)
-        - fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
+        -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)  // central
+        - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V) -
+        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V) -
+        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V) -
+        fe::inner_block<h_test_i, h_trial_j>(half_c, U, V)  // dissipation
+        - fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V) -
+        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V) -
+        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V) -
+        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
 
     auto wf_face_neigh =
-          fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V))  // central
-        + fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V))
-        + fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V))
-        + fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V))
-        + fe::inner_block<h_test_i, h_trial_j>(half_c, U, fe::neigh(V))  // dissipation
-        + fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V))
-        + fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V))
-        + fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V))
-        + fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
+        fe::inner_block<h_test_i, u_trial_j>(
+            c_A_01, U, fe::neigh(V))  // central
+        + fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V)) +
+        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V)) +
+        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V)) +
+        fe::inner_block<h_test_i, h_trial_j>(
+            half_c, U, fe::neigh(V))  // dissipation
+        + fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V)) +
+        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V)) +
+        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V)) +
+        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
 
     assemble::WeakFormIntegratorSimplexify int_smplx_swe(
-        m_mesh, m_context.cell_manager,
-        std::tuple(&wf_cell),
+        m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
         std::tuple(&wf_face_diag, &wf_face_neigh));
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
