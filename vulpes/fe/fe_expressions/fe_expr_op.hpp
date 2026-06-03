@@ -444,7 +444,7 @@ class FeExpressionSum
     using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
     using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
-        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+        std::is_same_v<TypeEvalU, void> && std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
       return m_v.template evaluate<J, I>(fe_values, j, i, q);
@@ -509,7 +509,7 @@ class FeExpressionDifference
     using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
     using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
-        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+        std::is_same_v<TypeEvalU, void> && std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
       return -m_v.template evaluate<J, I>(fe_values, j, i, q);

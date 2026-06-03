@@ -66,28 +66,14 @@ class ShallowWaterPhysics {
    * Call this before constructing ShallowWaterPhysics so that all prints
    * and the constructor see the resolved parameters.
    *
-   * "none"                   — no-op.
-   * "linear_returning_pulse" — cosine pulse at domain centre, zero drift,
-   *   unit gravity/depth, pulse_power=12. T_final is not set here; query
-   *   benchmarkFinalTime() on the constructed object.
+   * "none"               -- no-op.
+   * "linear_plane_wave" -- plane_wave_x IC, exact solution known, T_final=1/c.
    */
   static void applyBenchmark(Config& cfg) {
     if (cfg.benchmark == "none") {
       return;
     }
-    if (cfg.benchmark == "linear_returning_pulse") {
-      cfg.initial_condition = "cosine_pulse";
-      cfg.equation_set = "linear_swe";
-      cfg.gravity = 1.0;
-      cfg.depth_const = 1.0;
-      cfg.velocity_x = 0.0;
-      cfg.velocity_y = 0.0;
-      cfg.pulse_power = 12;
-      cfg.pulse_center_x = 0.5;
-      cfg.pulse_center_y = 0.5;
-      return;
-    }
-    if (cfg.benchmark == "linear_returning_wave") {
+    if (cfg.benchmark == "linear_plane_wave") {
       cfg.initial_condition = "plane_wave_x";
       cfg.equation_set = "linear_swe";
       cfg.gravity = 1.0;
@@ -133,8 +119,7 @@ class ShallowWaterPhysics {
    * physics.benchmarkFinalTime();
    */
   real_t benchmarkFinalTime() const {
-    if (m_benchmark == "linear_returning_pulse" ||
-        m_benchmark == "linear_returning_wave") {
+    if (m_benchmark == "linear_plane_wave") {
       return 1.0 / std::sqrt(m_gravity * m_depth_const);
     }
     return -1.0;
@@ -270,11 +255,7 @@ class ShallowWaterPhysics {
       // For steady state, the solution is just the initial condition
       return initialConditionAtPoint(pt);
 
-    } else if (m_benchmark == "linear_returning_pulse") {
-      // approximate: pulse is assumed to reconstruct at T_final = 1/c.
-      return initialConditionAtPoint(pt);
-
-    } else if (m_benchmark == "linear_returning_wave") {
+    } else if (m_benchmark == "linear_plane_wave") {
       // Exact solution for h(x,0)=sin(2πx), u=v=0, linear SWE, no drift.
       // h(x,t) = sin(2πx)·cos(ωt)
       // u(x,t) = −√(g/h0)·sin(2πx)·sin(ωt)

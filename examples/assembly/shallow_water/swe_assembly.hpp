@@ -123,6 +123,10 @@ class DGAssembly {
     constexpr std::size_t u_test_i = 1;
     constexpr std::size_t v_test_i = 2;
 
+    // ------------------------------------------------------------------
+    // Mass matrix: M_ij = int_K phi_j . phi_i dK
+    // Block-diagonal: each field (h, u, v) has its own scalar mass block.
+    // ------------------------------------------------------------------
     auto wf_mass = fe::inner(U, V);
 
     // Build M once. This matrix is reused by time integration and by all
@@ -152,62 +156,35 @@ class DGAssembly {
     const real_t g = m_physics.gravity();
 
     using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-    const VecExpr cx_h0(
-        [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
-          Eigen::Vector<real_t, dim> c;
-          c[0] = h0;
-          c[1] = 0.0;
-          return c;
-        },
-        0);
-    const VecExpr cy_h0(
-        [h0](const Eigen::Vector<real_t, dim>& /*pt*/) {
-          Eigen::Vector<real_t, dim> c;
-          c[0] = 0.0;
-          c[1] = h0;
-          return c;
-        },
-        0);
-    const VecExpr cx_g(
-        [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
-          Eigen::Vector<real_t, dim> c;
-          c[0] = g;
-          c[1] = 0.0;
-          return c;
-        },
-        0);
-    const VecExpr cy_g(
-        [g](const Eigen::Vector<real_t, dim>& /*pt*/) {
-          Eigen::Vector<real_t, dim> c;
-          c[0] = 0.0;
-          c[1] = g;
-          return c;
-        },
-        0);
+    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
+      return VecExpr(
+          [x, y](const Eigen::Vector<real_t, dim>&) {
+            return Eigen::Vector<real_t, dim>{x, y};
+          },
+          0);
+    };
+    const auto cx_h0 = makeVecConst(h0,  0.0);
+    const auto cy_h0 = makeVecConst(0.0, h0);
+    const auto cx_g  = makeVecConst(g,   0.0);
+    const auto cy_g  = makeVecConst(0.0, g);
 
-    // This weak form does the following in components [h,u,v]:
-    //  - For the (h, u) block (row=0, column=1): int [h0,0] * grad(h_test) .
-    //  u_trial dx
-    auto wf_swe_cell_01 =
-        fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U);
-    //  - For the (u, h) block (row=1, column=0): int [g,0] * grad(u_test) .
-    //  h_trial dx
-    auto wf_swe_cell_10 =
-        fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U);
-    // - For the (h, v) block (row=0, column=2): int [0,h0] * grad(h_test) .
-    // v_trial dx
-    auto wf_swe_cell_02 =
-        fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U);
-    // - For the (v, h) block (row=2, column=0): int [0,g] * grad(v_test) .
-    // h_trial dx
-    auto wf_swe_cell_20 =
-        fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
+    // ------------------------------------------------------------------
+    // Volume terms: int_K (A_x d/dx V + A_y d/dy V) . U dK
+    // 4 nonzero blocks of the SWE flux Jacobians A_x, A_y:
+    //   (h, u): [h0, 0] . grad(h_test)   (h, v): [0, h0] . grad(h_test)
+    //   (u, h): [g,  0] . grad(u_test)   (v, h): [0,  g] . grad(v_test)
+    // ------------------------------------------------------------------
+    auto wf_cell =
+          fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U)
+        + fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U)
+        + fe::grad_contr_block<u_test_i, h_trial_j>(cx_g,  fe::grad(V), U)
+        + fe::grad_contr_block<v_test_i, h_trial_j>(cy_g,  fe::grad(V), U);
 
     // ------------------------------------------------------------------
     // Face flux: central part of the linear SWE Godunov flux.
     //
-    //   F_num = (1/2) A(n) (U^- + U^+)      <- this step
-    //         + (1/2) |A(n)| (U^- - U^+)    <- Step 5 (dissipation)
+    //   F_num = (1/2) A(n) (U^- + U^+)      
+    //         + (1/2) |A(n)| (U^- - U^+)    
     //
     // A(n) = nx*A_x + ny*A_y has 4 nonzero entries in the (h, u, v) basis:
     //     (0,1) = h0*nx   (0,2) = h0*ny   (1,0) = g*nx   (2,0) = g*ny
@@ -218,138 +195,96 @@ class DGAssembly {
     // ------------------------------------------------------------------
     auto nrm = fe::normal(m_context.fe_space);
 
-    const fe::FeExpressionFunctionWrapper<dim, dim> e_x_const(
-        [](const Eigen::Vector<real_t, dim>&) {
-          return Eigen::Vector<real_t, dim>{1.0, 0.0};
-        },
-        0);
-    const fe::FeExpressionFunctionWrapper<dim, dim> e_y_const(
-        [](const Eigen::Vector<real_t, dim>&) {
-          return Eigen::Vector<real_t, dim>{0.0, 1.0};
-        },
-        0);
+    const auto e_x_const = makeVecConst(1.0, 0.0);
+    const auto e_y_const = makeVecConst(0.0, 1.0);
 
     auto nx = fe::inner(nrm, e_x_const);
     auto ny = fe::inner(nrm, e_y_const);
 
+    // ------------------------------------------------------------------
+    // Godunov numerical flux:
+    //   F_num = (1/2) A(n) (U^- + U^+)  +  (1/2) |A(n)| (U^- - U^+)
+    //           [----  central  ----]        [---- dissipation ----]
+    //
+    // Sign convention for the weak form on cell K with outward normal n:
+    //   diag:  -coeff * inner_block<k,l>(U, V)         (U^- side, own col)
+    //   neigh: +coeff * inner_block<k,l>(U, neigh(V))  (U^+ side, neigh col)
+    //
+    // Central -- 4 nonzero entries of
+    //    A(n) = [0, h0*nx, h0*ny; g*nx, 0, 0; g*ny, 0, 0]:
     const fe::FeExpressionConstant<dim> half_h0(0.5 * h0);
     const fe::FeExpressionConstant<dim> half_g(0.5 * g);
-
-    // Central coefficients: (1/2) of each nonzero A(n) entry.
     auto c_A_01 = half_h0 * nx;  // (h, u)
     auto c_A_02 = half_h0 * ny;  // (h, v)
-    auto c_A_10 = half_g * nx;   // (u, h)
-    auto c_A_20 = half_g * ny;   // (v, h)
+    auto c_A_10 = half_g  * nx;  // (u, h)
+    auto c_A_20 = half_g  * ny;  // (v, h)
 
-    // diag:  -coeff * inner_block<k, l>(U, V)        (own row, own col)
-    // neigh: +coeff * inner_block<k, l>(U, neigh(V)) (neigh row, own col)
-    auto wf_fc_diag_01 = -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V);
-    auto wf_fc_diag_02 = -fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V);
-    auto wf_fc_diag_10 = -fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V);
-    auto wf_fc_diag_20 = -fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V);
-    auto wf_fc_neigh_01 =
-        fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V));
-    auto wf_fc_neigh_02 =
-        fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V));
-    auto wf_fc_neigh_10 =
-        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V));
-    auto wf_fc_neigh_20 =
-        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V));
-
-    // ------------------------------------------------------------------
-    // Dissipation: (1/2) |A(n)| (U^- - U^+).
-    // |A(n)| is block-diagonal between h and (u, v) and even in n (so
-    // |A(-n)| = |A(n)|), hence the diag/neigh sign convention is the
-    // same as for the central part.
-    //
-    // Nonzero entries (5 total, with (1,2) = (2,1) by symmetry):
-    //   (0,0) = c        (1,1) = c*nx^2
-    //   (1,2) = c*nx*ny  (2,1) = c*nx*ny    (shared coefficient)
+    // Dissipation -- 5 nonzero entries of |A(n)| (block-diagonal, even in n):
+    //   (0,0) = c          (1,1) = c*nx^2
+    //   (1,2) = c*nx*ny    (2,1) = c*nx*ny   (shared coefficient)
     //   (2,2) = c*ny^2
-    // ------------------------------------------------------------------
     const real_t c_wave = std::sqrt(g * h0);
     const fe::FeExpressionConstant<dim> half_c(0.5 * c_wave);
-
     auto c_D_11 = half_c * nx * nx;  // (u, u)
     auto c_D_12 = half_c * nx * ny;  // (u, v) and (v, u) -- shared
     auto c_D_22 = half_c * ny * ny;  // (v, v)
-    // (h, h) uses half_c directly (no n components).
+    // ------------------------------------------------------------------
 
-    auto wf_fd_diag_00 = -fe::inner_block<h_test_i, h_trial_j>(half_c, U, V);
-    auto wf_fd_diag_11 = -fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V);
-    auto wf_fd_diag_12 = -fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V);
-    auto wf_fd_diag_21 = -fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V);
-    auto wf_fd_diag_22 = -fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
-    auto wf_fd_neigh_00 =
-        fe::inner_block<h_test_i, h_trial_j>(half_c, U, fe::neigh(V));
-    auto wf_fd_neigh_11 =
-        fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V));
-    auto wf_fd_neigh_12 =
-        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V));
-    auto wf_fd_neigh_21 =
-        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V));
-    auto wf_fd_neigh_22 =
-        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
+    auto wf_face_diag =
+        - fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)  // central
+        - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)
+        - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)
+        - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)
+        - fe::inner_block<h_test_i, h_trial_j>(half_c, U, V)  // dissipation
+        - fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V)
+        - fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V)
+        - fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V)
+        - fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
+
+    auto wf_face_neigh =
+          fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V))  // central
+        + fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V))
+        + fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V))
+        + fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V))
+        + fe::inner_block<h_test_i, h_trial_j>(half_c, U, fe::neigh(V))  // dissipation
+        + fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V))
+        + fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V))
+        + fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V))
+        + fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
 
     assemble::WeakFormIntegratorSimplexify int_smplx_swe(
         m_mesh, m_context.cell_manager,
-        std::tuple(
-            &wf_swe_cell_01, &wf_swe_cell_10, &wf_swe_cell_02, &wf_swe_cell_20),
-        std::tuple(
-            &wf_fc_diag_01, &wf_fc_diag_02, &wf_fc_diag_10, &wf_fc_diag_20,
-            &wf_fc_neigh_01, &wf_fc_neigh_02, &wf_fc_neigh_10, &wf_fc_neigh_20,
-            &wf_fd_diag_00, &wf_fd_diag_11, &wf_fd_diag_12, &wf_fd_diag_21,
-            &wf_fd_diag_22, &wf_fd_neigh_00, &wf_fd_neigh_11, &wf_fd_neigh_12,
-            &wf_fd_neigh_21, &wf_fd_neigh_22));
+        std::tuple(&wf_cell),
+        std::tuple(&wf_face_diag, &wf_face_neigh));
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_swe.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
-      Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_cell =
-          int_smplx_swe.getIntegral(&wf_swe_cell_01);
-      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_10);
-      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_02);
-      local_cell += int_smplx_swe.getIntegral(&wf_swe_cell_20);
-      const Eigen::Map<const Eigen::MatrixXd> local_cell_map(
-          local_cell.data(), local_cell.rows(), local_cell.cols());
-      m_advection.insertValuesBlocked(local_cell_map, ii, ii);
+      const auto local_cell = int_smplx_swe.getIntegral(&wf_cell);
+      m_advection.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_cell.data(), local_cell.rows(), local_cell.cols()),
+          ii, ii);
 
-      // Sum the 9 diag contributions (4 central + 5 dissipation) at (ii, ii).
-      Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_face_diag =
-          int_smplx_swe.getIntegral(&wf_fc_diag_01);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_02);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_10);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fc_diag_20);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_00);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_11);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_12);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_21);
-      local_face_diag += int_smplx_swe.getIntegral(&wf_fd_diag_22);
-      const Eigen::Map<const Eigen::MatrixXd> local_face_diag_map(
-          local_face_diag.data(), local_face_diag.rows(),
-          local_face_diag.cols());
-      m_advection.insertValuesBlocked(local_face_diag_map, ii, ii);
+      const auto local_face_diag = int_smplx_swe.getIntegral(&wf_face_diag);
+      m_advection.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_face_diag.data(), local_face_diag.rows(),
+              local_face_diag.cols()),
+          ii, ii);
 
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        // Sum the 9 neigh contributions (4 central + 5 dissipation).
-        Eigen::Matrix<real_t, Eigen::Dynamic, Eigen::Dynamic> local_face_neigh =
-            int_smplx_swe.getIntegral(&wf_fc_neigh_01, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_02, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_10, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fc_neigh_20, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_00, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_11, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_12, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_21, ni);
-        local_face_neigh += int_smplx_swe.getIntegral(&wf_fd_neigh_22, ni);
-        const Eigen::Map<const Eigen::MatrixXd> local_face_neigh_map(
-            local_face_neigh.data(), local_face_neigh.rows(),
-            local_face_neigh.cols());
-        m_advection.insertValuesBlocked(local_face_neigh_map, iin, ii);
+        const auto local_face_neigh =
+            int_smplx_swe.getIntegral(&wf_face_neigh, ni);
+        m_advection.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_face_neigh.data(), local_face_neigh.rows(),
+                local_face_neigh.cols()),
+            iin, ii);
       }
     }
 
