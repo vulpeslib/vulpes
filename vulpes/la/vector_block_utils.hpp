@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstddef>
 #include <functional>
+#include <iostream>
 #include <vector>
 
 #include "vulpes/la/sparse_matrix.hpp"

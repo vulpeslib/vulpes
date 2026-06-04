@@ -705,7 +705,7 @@ void runVectorExpressionProbe(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01 ),
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
       std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
