@@ -356,22 +356,27 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   return expected;
 }
 
-Eigen::Matrix<real_t, 6, 1> buildExpectedVectorForceRhsCellBlock() {
+Eigen::Matrix<real_t, 6, 1> buildExpectedFaceForceRhsCellBlock() {
   Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
 
-  // Test 4 linear form: int_K f . v dK with constant force f = (2, 3).
+  // Test 4 FACE linear form: int_{dK} f . v dS with constant force f = (2, 3).
   //
-  // Normalization note:
-  // - In FeSpaceModalLegendreDQ<2>, the constant mode carries a 1/2 factor
-  //   (from modal tensor normalization on [-1,1]^2).
-  // - During integration, quadrature weights are multiplied by jacobianDet.
-  // - In this setup these factors compensate, so the constant-mode RHS entries
-  //   match the forcing components (2 and 3).
+  // This form is assembled in the face tuple, so it integrates over the cell
+  // boundary dK, not the cell volume.
+  //
+  // Normalization (cell 0 = [0,0.5]^2, perimeter |dK| = 4 * 0.5 = 2.0):
+  // - In FeSpaceModalLegendreDQ<2> the constant mode is phi_0 = 1/2 (consistent
+  //   with the mass test: int_K phi_0^2 dK = (1/2)^2 * (1/4) = 1/16).
+  // - Boundary integral of the constant mode:
+  //     int_{dK} f_c * phi_0 dS = f_c * (1/2) * |dK| = f_c * (1/2) * 2.0 = f_c.
+  //   so the perimeter (2.0) and the modal factor (1/2) cancel, giving f_c.
+  // - The linear modes phi_1, phi_2 are mean-zero over dK (the left/right and
+  //   top/bottom edge contributions cancel), so rows 2..5 vanish.
   //
   // Linear-form RHS indexing uses test basis/component directly:
   //   row = test_basis * ncomp + test_component.
   // So with ordering [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), ...]
-  // this normalization check expects [2, 3, 0, 0, 0, 0]^T.
+  // this boundary check expects [2, 3, 0, 0, 0, 0]^T.
   expected(0, 0) = 2.0;
   expected(1, 0) = 3.0;
 
@@ -683,7 +688,10 @@ void runVectorExpressionProbe(
   auto wf_face_ib_01_neigh =
       fe::inner_block<0, 1>(constant_one, u, fe::neigh(v));
 
-  // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
+  // Vector-valued FACE linear form (boundary RHS): int_{dK} f . v dS, with
+  // constant f = (2, 3). Placed in the face-expression tuple so the integrator
+  // exercises the boundary linear-form assembly path (integration over dK,
+  // not the cell volume).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
         Eigen::Vector<double, dim> f;
@@ -691,14 +699,14 @@ void runVectorExpressionProbe(
         return f;
       },
       0);
-  auto wf_vector_force_rhs = fe::inner(force_const, v);
+  auto wf_face_force_rhs = fe::inner(force_const, v);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
-      std::tuple(&wf_vector_force_rhs, &wf_face_ib_01_neigh));
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01 ),
+      std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
@@ -714,7 +722,7 @@ void runVectorExpressionProbe(
   const auto expected_trace_cell0 = buildExpectedVectorTraceSymGradCellBlock();
   const auto expected_advection_vol_cell0 =
       buildExpectedVectorAdvectionVolumeCellBlock();
-  const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
+  const auto expected_force_rhs_cell0 = buildExpectedFaceForceRhsCellBlock();
   const auto expected_gc_block_cell0 =
       buildExpectedGradContrBlockOffDiagCellBlock();
   const auto expected_ib_block_cell0 =
@@ -767,10 +775,10 @@ void runVectorExpressionProbe(
         advection_vol_tol);
 
     const auto force_rhs_simplex =
-        int_simplexify.getIntegral(&wf_vector_force_rhs);
+        int_simplexify.getIntegral(&wf_face_force_rhs);
     checkCell0AgainstAnalytical(
-        4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
-        expected_force_rhs_cell0, force_rhs_tol);
+        4, "4) face linear RHS (boundary): int_dK inner((2,3), v) dS",
+        force_rhs_simplex, expected_force_rhs_cell0, force_rhs_tol);
 
     const auto grad_contr_simplex = int_simplexify.getIntegral(&wf_adv_gc);
     checkCell0AgainstAnalytical(
