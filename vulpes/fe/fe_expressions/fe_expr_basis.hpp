@@ -45,6 +45,7 @@ class FeExpressionFunc
   static constexpr uint8_t is_bilinear = IsTest ? IsLinearTest : IsLinearTrial;
   using FeSpaceType = FeSpace;
   using PolynomialType = std::decay_t<decltype(FeSpace{0}.getBasis()[0])>;
+  static constexpr std::size_t k_n_comp = IndexEnd - IndexBegin;
 
   static constexpr std::size_t k_index_begin = IndexBegin;
   static constexpr std::size_t k_index_end = IndexEnd;
@@ -67,12 +68,11 @@ class FeExpressionFunc
     using ScalarType = typename FeValues<Dim>::real_t;
     if constexpr (IsTest) {
       if constexpr (k_index_begin <= I && I < k_index_end) {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return fe_values.getShapeEval()(i, q);
         } else {
-          static_assert(k_index_end - k_index_begin == Dim);
           static constexpr auto DI = I - IndexBegin;
-          return EigenVulpes::OneComponentVector<DI, ScalarType, Dim>(
+          return EigenVulpes::OneComponentVector<DI, ScalarType, k_n_comp>(
               fe_values.getShapeEval()(i, q));
         }
       } else {
@@ -80,12 +80,11 @@ class FeExpressionFunc
       }
     } else {
       if constexpr (k_index_begin <= J && J < k_index_end) {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return fe_values.getShapeEval()(j, q);
         } else {
-          static_assert(k_index_end - k_index_begin == Dim);
           static constexpr auto DJ = J - IndexBegin;
-          return EigenVulpes::OneComponentVector<DJ, ScalarType, Dim>(
+          return EigenVulpes::OneComponentVector<DJ, ScalarType, k_n_comp>(
               fe_values.getShapeEval()(j, q));
         }
       } else {
@@ -105,36 +104,34 @@ class FeExpressionFunc
       std::size_t bj) const {
     if constexpr (IsTest) {
       if (k_index_begin <= bj && bj < k_index_end) {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[i]};
         } else {
-          static_assert(k_index_end - k_index_begin == Dim);
-          Eigen::Vector<PolynomialType, Dim> result;
+          Eigen::Vector<PolynomialType, k_n_comp> result;
           result(bj - IndexBegin) = m_fe_space.getBasis()[i];
           return result;
         }
       } else {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return Eigen::Vector<PolynomialType, 1>{};
         } else {
-          return Eigen::Vector<PolynomialType, Dim>{};
+          return Eigen::Vector<PolynomialType, k_n_comp>{};
         }
       }
     } else {
       if (k_index_begin <= bi && bi < k_index_end) {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return Eigen::Vector<PolynomialType, 1>{m_fe_space.getBasis()[j]};
         } else {
-          static_assert(k_index_end - k_index_begin == Dim);
-          Eigen::Vector<PolynomialType, Dim> result;
+          Eigen::Vector<PolynomialType, k_n_comp> result;
           result(bi - IndexBegin) = m_fe_space.getBasis()[j];
           return result;
         }
       } else {
-        if constexpr (k_index_end - k_index_begin == 1) {
+        if constexpr (k_n_comp == 1) {
           return Eigen::Vector<PolynomialType, 1>{};
         } else {
-          return Eigen::Vector<PolynomialType, Dim>{};
+          return Eigen::Vector<PolynomialType, k_n_comp>{};
         }
       }
     }
@@ -143,12 +140,11 @@ class FeExpressionFunc
   decltype(auto) evaluatePolyCoef(
       const auto&, const auto&, std::size_t, std::size_t) const {
     using ScalarType = typename FeValues<Dim>::real_t;
-    if constexpr (k_index_end - k_index_begin == 1) {
+    if constexpr (k_n_comp == 1) {
       return Eigen::Vector<ScalarType, 1>{1.0};
     } else {
-      static_assert(k_index_end - k_index_begin == Dim);
-      return Eigen::Vector<ScalarType, Dim>{
-          Eigen::Vector<ScalarType, Dim>::Ones()};
+      return Eigen::Vector<ScalarType, k_n_comp>{
+          Eigen::Vector<ScalarType, k_n_comp>::Ones()};
     }
   }
   constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {

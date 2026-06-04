@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,11 +19,13 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 
 #include <algorithm>
+#include <type_traits>
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 
@@ -108,6 +110,11 @@ class FeExpressionInner
     if constexpr (
         std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
       return void();
+    } else if constexpr (
+        std::is_arithmetic_v<std::decay_t<TypeEvalU>> &&
+        std::is_arithmetic_v<std::decay_t<TypeEvalV>>) {
+      return m_u.template evaluate<J, I>(fe_values, j, i, q) *
+             m_v.template evaluate<J, I>(fe_values, j, i, q);
     } else {
       return m_u.template evaluate<J, I>(fe_values, j, i, q)
           .cwiseProduct(m_v.template evaluate<J, I>(fe_values, j, i, q))
@@ -226,20 +233,20 @@ class FeExpressionOuter
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
-      assert(pv.rows() == Dim);
+      const Eigen::Index nrows = pv.rows();
       using PolyType = typename TypeV::Scalar;
-      Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pv.cols());
+      Eigen::Matrix<PolyType, -1, -1> result(nrows * nrows, pv.cols());
       for (Eigen::Index k = 0; k < pv.cols(); ++k) {
-        result.col(k) = pv.col(k).transpose().replicate(Dim, 1).reshaped();
+        result.col(k) = pv.col(k).transpose().replicate(nrows, 1).reshaped();
       }
       return result;
     } else if constexpr (std::is_same_v<void, TypeV>) {
       const auto pu = m_u.evaluatePoly(fe_values, j, i, bi, bj);
-      assert(pu.rows() == Dim);
+      const Eigen::Index nrows = pu.rows();
       using PolyType = typename TypeU::Scalar;
-      Eigen::Matrix<PolyType, Dim * Dim, -1> result(Dim * Dim, pu.cols());
+      Eigen::Matrix<PolyType, -1, -1> result(nrows * nrows, pu.cols());
       for (Eigen::Index k = 0; k < pu.cols(); ++k) {
-        result.col(k) = pu.col(k).replicate(1, Dim).reshaped();
+        result.col(k) = pu.col(k).replicate(1, nrows).reshaped();
       }
       return result;
     } else {
@@ -247,10 +254,10 @@ class FeExpressionOuter
           m_u.evaluatePoly(fe_values, j, i, bi, bj),
           m_v.evaluatePoly(fe_values, j, i, bi, bj));
       assert(pu.rows() == pv.rows());
-      assert(pu.rows() == Dim);
-      constexpr auto Dim2 = Dim * Dim;
+      const Eigen::Index nrows = pu.rows();
       using PolyLiftType = decltype(pu)::Scalar;
-      Eigen::Matrix<PolyLiftType, Dim2, -1> result(Dim2, pu.cols() * pv.cols());
+      Eigen::Matrix<PolyLiftType, -1, -1> result(
+          nrows * nrows, pu.cols() * pv.cols());
       Eigen::Index idx = 0;
       for (Eigen::Index ki = 0; ki < pu.cols(); ++ki) {
         for (Eigen::Index kj = 0; kj < pv.cols(); ++kj) {
@@ -268,10 +275,9 @@ class FeExpressionOuter
       std::size_t bj) const {
     const auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
     const auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
-    assert(cu.rows() == Dim);
-    assert(cv.rows() == Dim);
-    constexpr auto Dim2 = Dim * Dim;
-    Eigen::Matrix<double, Dim2, -1> result(Dim2, cu.cols() * cv.cols());
+    assert(cu.rows() == cv.rows());
+    const Eigen::Index nrows = cu.rows();
+    Eigen::Matrix<double, -1, -1> result(nrows * nrows, cu.cols() * cv.cols());
     Eigen::Index idx = 0;
     for (Eigen::Index i = 0; i < cu.cols(); ++i) {
       for (Eigen::Index j = 0; j < cv.cols(); ++j) {
@@ -346,20 +352,21 @@ class FeExpressionProduct
       if ((pu.rows() == pv.rows()) && (pu.rows() == 1)) {
         // product between scalars
         return ResultType{internal::cartesian_hcat(pu, pv)};
-      } else if ((pu.rows() == Dim * Dim) && (pv.rows() == Dim)) {
+      } else if ((pu.rows() == pv.rows() * pv.rows()) && (pv.rows() > 1)) {
         // matvec product
-        Eigen::Map<ResultType> rpu(pu.data(), Dim, Dim * pu.cols());
+        const Eigen::Index nrows = pv.rows();
+        Eigen::Map<ResultType> rpu(pu.data(), nrows, nrows * pu.cols());
         assert(rpu.size() == pu.size());
-        // transpose Dim x Dim blocks to simulate mat vec product
+        // transpose nrows x nrows blocks to simulate mat vec product
         // indeed the cartesian hcat is a col-by-col prod
         // while the mat vec is row-by-col prod
         for (Eigen::Index k = 0; k < pu.cols(); ++k) {
-          rpu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+          rpu.block(0, k * nrows, nrows, nrows).transposeInPlace();
         }
         auto tmp = internal::cartesian_hcat(rpu, pv);
-        // transpose Dim x Dim blocks to simulate mat vec product
+        // transpose nrows x nrows blocks to simulate mat vec product
         for (Eigen::Index k = 0; k < pu.cols(); ++k) {
-          tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+          tmp.block(0, k * nrows, nrows, nrows).transposeInPlace();
         }
         return ResultType{tmp};
       } else {
@@ -382,21 +389,22 @@ class FeExpressionProduct
     if ((cu.rows() == cv.rows()) && (cu.rows() == 1)) {
       // product between scalars
       return Eigen::MatrixXd{internal::cartesian_hcat(cu, cv)};
-    } else if ((cu.rows() == Dim * Dim) && (cv.rows() == Dim)) {
+    } else if ((cu.rows() == cv.rows() * cv.rows()) && (cv.rows() > 1)) {
       // matvec product
-      using ReshapedTypeU = Eigen::Matrix<double, Dim, -1>;
-      Eigen::Map<ReshapedTypeU> rcu(cu.data(), Dim, Dim * cu.cols());
+      const Eigen::Index nrows = cv.rows();
+      using ReshapedTypeU = Eigen::Matrix<double, -1, -1>;
+      Eigen::Map<ReshapedTypeU> rcu(cu.data(), nrows, nrows * cu.cols());
       assert(rcu.size() == cu.size());
-      // transpose Dim x Dim blocks to simulate mat vec product
+      // transpose nrows x nrows blocks to simulate mat vec product
       // indeed the cartesian hcat is a col-by-col prod
       // while the mat vec is row-by-col prod
       for (Eigen::Index k = 0; k < cu.cols(); ++k) {
-        rcu.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        rcu.block(0, k * nrows, nrows, nrows).transposeInPlace();
       }
       auto tmp = internal::cartesian_hcat(rcu, cv);
-      // transpose Dim x Dim blocks to simulate mat vec product
+      // transpose nrows x nrows blocks to simulate mat vec product
       for (Eigen::Index k = 0; k < cu.cols(); ++k) {
-        tmp.template block<Dim, Dim>(0, k * Dim).transposeInPlace();
+        tmp.block(0, k * nrows, nrows, nrows).transposeInPlace();
       }
       return Eigen::MatrixXd{tmp};
     } else {
@@ -436,7 +444,7 @@ class FeExpressionSum
     using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
     using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
-        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+        std::is_same_v<TypeEvalU, void> && std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
       return m_v.template evaluate<J, I>(fe_values, j, i, q);
@@ -501,7 +509,7 @@ class FeExpressionDifference
     using TypeEvalU = decltype(m_u.template evaluate<J, I>(fe_values, j, i, q));
     using TypeEvalV = decltype(m_v.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (
-        std::is_same_v<TypeEvalU, void> || std::is_same_v<TypeEvalV, void>) {
+        std::is_same_v<TypeEvalU, void> && std::is_same_v<TypeEvalV, void>) {
       return void();
     } else if constexpr (std::is_same_v<TypeEvalU, void>) {
       return -m_v.template evaluate<J, I>(fe_values, j, i, q);

@@ -29,10 +29,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cassert>
 #include <cmath>
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <tuple>
 #include <vector>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -42,6 +44,7 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -565,6 +568,182 @@ double forceEqualMean(
   u.compress();
 
   return shift_physical;
+}
+
+// ============================================================================
+// L2 Projection Helpers
+//
+// These helpers assemble the projection RHS and solve the L2 projection system
+// either for a scalar field, for a scalar component extracted from a blocked
+// mass matrix, or for a blocked vector subset.
+// ============================================================================
+
+template <
+    typename MeshType,
+    typename CellManagerType,
+    typename DofHandlerType,
+    typename FeSpaceType,
+    typename Expression>
+/**
+ * @brief L2-project a scalar expression using a precomputed scalar mass matrix.
+ * @tparam MeshType Type of the mesh
+ * @tparam CellManagerType Type of the cell manager
+ * @tparam DofHandlerType Type of the DOF handler
+ * @tparam FeSpaceType Type of the FE space
+ * @tparam Expression Type of the scalar FE expression
+ * @param mesh The computational mesh
+ * @param cell_manager Cell manager used by the integrator
+ * @param dof_handler DOF handler for assembly and output vector
+ * @param fe_space FE space used to build test functions
+ * @param expr Expression to project
+ * @param mass_scalar Scalar mass matrix used in the L2 solve
+ * @return Vector of modal coefficients of the projected scalar field
+ */
+la::Vector l2ProjectExpressionScalar(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space,
+    const Expression& expr,
+    const la::SparseMatrix& mass_scalar) {
+  namespace fe = vulpes::fe;
+
+  fe::TestFunction v(fe_space);
+  auto wf_projection = expr * v;
+
+  assemble::WeakFormIntegratorSimplexify int_smplx_projection(
+      mesh, cell_manager, std::tuple(&wf_projection), std::tuple());
+
+  la::Vector rhs(dof_handler);
+  const std::size_t n_cells = static_cast<std::size_t>(mesh.numCells());
+  for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+    int_smplx_projection.integrate(cell_id);
+    rhs.insertValues(
+        int_smplx_projection.getIntegral(&wf_projection),
+        dof_handler.getCellToDof()[cell_id]);
+  }
+  rhs.compress();
+
+  la::Vector projected(dof_handler);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver.setOperators(mass_scalar);
+  solver.solve(rhs, projected);
+  return projected;
+}
+
+template <
+    typename MeshType,
+    typename CellManagerType,
+    typename DofHandlerType,
+    typename FeSpaceType,
+    typename Expression>
+/**
+ * @brief L2-project a scalar expression using one component extracted from a
+ * blocked mass matrix.
+ * @tparam MeshType Type of the mesh
+ * @tparam CellManagerType Type of the cell manager
+ * @tparam DofHandlerType Type of the DOF handler
+ * @tparam FeSpaceType Type of the FE space
+ * @tparam Expression Type of the scalar FE expression
+ * @param mesh The computational mesh
+ * @param cell_manager Cell manager used by the integrator
+ * @param dof_handler DOF handler for assembly and output vector
+ * @param fe_space FE space used to build test functions
+ * @param expr Expression to project
+ * @param mass_blocked Blocked mass matrix containing all components
+ * @param component Component index to extract from the blocked mass matrix
+ * @return Vector of modal coefficients of the projected scalar field
+ */
+la::Vector l2ProjectExpressionScalar(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space,
+    const Expression& expr,
+    const la::SparseMatrix& mass_blocked,
+    std::size_t component) {
+  la::SparseMatrix mass_scalar(dof_handler, la::SparseMatrix::Plain, 1);
+  la::extractDiagonalBlockComponent(mass_blocked, component, mass_scalar);
+  return l2ProjectExpressionScalar(
+      mesh, cell_manager, dof_handler, fe_space, expr, mass_scalar);
+}
+
+template <
+    std::size_t VecSize,
+    std::size_t NFields,
+    typename MeshType,
+    typename CellManagerType,
+    typename DofHandlerType,
+    typename FeSpaceType,
+    typename Expression>
+/**
+ * @brief L2-project a vector expression into a subset of components of a
+ * blocked vector.
+ * @tparam VecSize Number of projected components in the expression
+ * @tparam NFields Total number of fields in the blocked vector
+ * @tparam MeshType Type of the mesh
+ * @tparam CellManagerType Type of the cell manager
+ * @tparam DofHandlerType Type of the DOF handler
+ * @tparam FeSpaceType Type of the FE space
+ * @tparam Expression Type of the vector FE expression
+ * @param mesh The computational mesh
+ * @param cell_manager Cell manager used by the integrator
+ * @param dof_handler DOF handler for assembly and output vector
+ * @param fe_space FE space used to build test functions
+ * @param expr Vector expression to project
+ * @param component_offset Start component in the blocked vector where projected
+ * values are inserted
+ * @param mass_blocked Blocked mass matrix used in the L2 solve
+ * @return Blocked vector with projected components written in the selected
+ * subset
+ */
+la::Vector l2ProjectExpressionBlockedSubset(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space,
+    const Expression& expr,
+    std::size_t component_offset,
+    const la::SparseMatrix& mass_blocked) {
+  namespace fe = vulpes::fe;
+
+  assert(component_offset + VecSize <= NFields);
+
+  fe::TestFunction<FeSpaceType, 0, VecSize> v(fe_space);
+  auto wf_projection = fe::inner(expr, v);
+
+  assemble::WeakFormIntegratorSimplexify int_smplx_projection(
+      mesh, cell_manager, std::tuple(&wf_projection), std::tuple());
+
+  la::Vector rhs(dof_handler, NFields);
+  const auto& cell_to_dof = dof_handler.getCellToDof();
+  const Eigen::Index ndof_comp = fe_space.getBasis().size();
+  const std::size_t n_cells = static_cast<std::size_t>(mesh.numCells());
+
+  std::array<PetscScalar, NFields> block_values{};
+  for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+    int_smplx_projection.integrate(cell_id);
+    const auto local = int_smplx_projection.getIntegral(&wf_projection);
+
+    for (Eigen::Index i = 0; i < ndof_comp; ++i) {
+      block_values.fill(0.0);
+      for (std::size_t c = 0; c < VecSize; ++c) {
+        block_values[component_offset + c] = local(
+            i * static_cast<Eigen::Index>(VecSize) +
+                static_cast<Eigen::Index>(c),
+            0);
+      }
+      const PetscInt block_index = cell_to_dof[cell_id][i];
+      rhs.insertValuesBlocked(block_values.data(), &block_index, 1, ADD_VALUES);
+    }
+  }
+  rhs.compress();
+
+  la::Vector projected(dof_handler, NFields);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver.setOperators(mass_blocked);
+  solver.solve(rhs, projected);
+  return projected;
 }
 
 }  // namespace dg

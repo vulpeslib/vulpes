@@ -20,17 +20,21 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_
 
 #include <algorithm>
+#include <array>
+#include <cassert>
 #include <cmath>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <tuple>
 #include <type_traits>
 
-#include "examples/assembly/advection/advection_physics.hpp"
+#include "examples/assembly/advection/vector/adv_vec_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -43,8 +47,9 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
 
-namespace advection_example {
+namespace advection_vector_example {
 
 using index_t = int32_t;
 using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
@@ -64,140 +69,103 @@ struct DGContext {
   }
 };
 
+template <
+    std::size_t NFields = 1,
+    typename PhysicsType = ::AdvectionPhysics<NFields>>
 class DGAssembly {
+  static_assert(NFields >= 1, "NFields must be >= 1");
+  static_assert(
+      requires(const PhysicsType& physics) {
+        physics.velocityAtPoint(Eigen::Vector<double, 2>{});
+        physics.velocityExpression();
+      },
+      "PhysicsType must provide velocityAtPoint(pt) and velocityExpression()");
+
  public:
   DGAssembly(
       const MeshType& mesh,
-      const AdvectionPhysics& physics,
+      const PhysicsType& physics,
       std::size_t polynomial_order)
       : m_mesh(mesh),
         m_context(mesh, polynomial_order),
         m_physics(physics),
-        m_mass(m_context.dof_handler),
-        m_advection(m_context.dof_handler) {}
+        m_mass(m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
+        m_advection(
+            m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
 
   void assembleSystem() {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    fe::TrialFunction u(m_context.fe_space);
-    fe::TestFunction v(m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, 0, NFields> u(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> v(m_context.fe_space);
 
-    auto wf_mass = u * v;
+    auto wf_mass = fe::inner(u, v);
 
-    // Mass matrix assembly (does not depend on velocity).
-    // (could be qfree, when i-j in qfre is fixed)
+    // Build M once. This matrix is reused by time integration and by all
+    // L2 projection calls via component extraction from the blocked operator.
     assemble::WeakFormIntegratorSimplexify int_smplx_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_mass.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
-      m_mass.insertValues(int_smplx_mass.getIntegral(&wf_mass), ii, ii);
+      const auto local_mass = int_smplx_mass.getIntegral(&wf_mass);
+      m_mass.insertValuesBlocked(local_mass, ii, ii);
     }
     m_mass.compress();
+
+    // Extract scalar diagonal mass components once and reuse in diagnostics.
+    for (std::size_t f = 0; f < NFields; ++f) {
+      m_mass_scalar_by_field[f] = std::make_unique<vulpes::la::SparseMatrix>(
+          m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
+      vulpes::la::extractDiagonalBlockComponent(
+          m_mass, f, *m_mass_scalar_by_field[f]);
+    }
 
     auto velocity = m_physics.velocityExpression();
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
-    //       (face) (0.5(vel.n + |vel.n|)) u v - (face) (0.5(vel.n + |vel.n|))
-    //       u neigh(v)
-    // Brezzi, Marini, Suli (2004) "Discontinuous Galerkin methods for
-    // first-order hyperbolic problems" Upwind flux: 0.5 * (|vel.n| + vel.n)
-    //
-    // Use a unified upwind path; velocityAtPoint() in AdvectionPhysics handles
-    // both constant and variable velocity modes.
+    //       (face) (0.5(vel.n + |vel.n|)) u v - (face)
+    //       (0.5(vel.n + |vel.n|)) u neigh(v)
     const auto upwind = assemble::dg::createUpwindFlux<dim>(
         [this](const Eigen::Vector<double, dim>& pt) {
           return m_physics.velocityAtPoint(pt);
         });
 
-    // RK4 integrator uses: M du/dt = A*u + F(t)
-    // For u_t + c.grad(u) = 0 with F=0, we have: du/dt = M^{-1}*A*u =
-    // -c.grad(u) Standard DG weak form gives raw terms for c.grad(u); negate
-    // all terms to build A as the discrete -c.grad operator used on the RK4
-    // rhs.
-    auto wf_advec_cell = u * fe::inner(velocity, fe::grad(v));
-    auto wf_advec_face_diag = -upwind * u * v;
-    auto wf_advec_face_neigh = upwind * u * fe::neigh(v);
+    // Assemble A so the semi-discrete system is M du/dt = A u + F(t).
+    // Cell term and face terms are inserted separately to keep the DG form
+    // mapping explicit in the code.
+    auto wf_advec_cell = fe::grad_contr(velocity, fe::grad(v), u);
+    auto wf_advec_face_diag = -upwind * fe::inner(u, v);
+    auto wf_advec_face_neigh = upwind * fe::inner(u, fe::neigh(v));
 
     assemble::WeakFormIntegratorSimplexify int_smplx_advec(
         m_mesh, m_context.cell_manager, std::tuple(&wf_advec_cell),
         std::tuple(&wf_advec_face_diag, &wf_advec_face_neigh));
 
-    // Temporary matrices for debugging
-    // vulpes::la::SparseMatrix cell_contrib(m_context.dof_handler);
-    // vulpes::la::SparseMatrix face_diag_contrib(m_context.dof_handler);
-
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_advec.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
-      // Cell volume integral
-      m_advection.insertValues(
-          int_smplx_advec.getIntegral(&wf_advec_cell), ii, ii);
-      // cell_contrib.insertValues(
-      //     int_smplx_advec.getIntegral(&wf_advec_cell), ii, ii);
+      const auto local_cell = int_smplx_advec.getIntegral(&wf_advec_cell);
+      m_advection.insertValuesBlocked(local_cell, ii, ii);
 
-      // Diagonal face contribution: upwind * u * v (accumulated over all faces)
-      m_advection.insertValues(
-          int_smplx_advec.getIntegral(&wf_advec_face_diag), ii, ii);
-      // face_diag_contrib.insertValues(
-      //     int_smplx_advec.getIntegral(&wf_advec_face_diag), ii, ii);
+      const auto local_face_diag =
+          int_smplx_advec.getIntegral(&wf_advec_face_diag);
+      m_advection.insertValuesBlocked(local_face_diag, ii, ii);
 
-      // Assemble neighbor coupling contributions (per face)
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-
-        // Matrix position: (row=test, col=trial) = (neighbor_dof, current_dof)
-        // = (iin, ii)
-        m_advection.insertValues(
-            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni), iin, ii);
+        const auto local_face_neigh =
+            int_smplx_advec.getIntegral(&wf_advec_face_neigh, ni);
+        m_advection.insertValuesBlocked(local_face_neigh, iin, ii);
       }
     }
-    // cell_contrib.compress();
-    // face_diag_contrib.compress();
     m_advection.compress();
-
-    // Optionally print the separate contributions for debugging
-    // std::cout << "Cell contribution matrix:" << std::endl;
-    // cell_contrib.print();
-    // std::cout << "Face diagonal contribution matrix:" << std::endl;
-    // face_diag_contrib.print();
-    // std::cout << "Total advection matrix (cell + face_diag):" << std::endl;
-    // m_advection.print();
-  }
-
-  template <typename Expression>
-  vulpes::la::Vector projectExpression(const Expression& expr) {
-    namespace fe = vulpes::fe;
-    namespace assemble = vulpes::assemble;
-
-    fe::TestFunction v(m_context.fe_space);
-    auto wf_projection = expr * v;
-
-    assemble::WeakFormIntegratorSimplexify int_smplx_projection(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_projection),
-        std::tuple());
-
-    vulpes::la::Vector rhs(m_context.dof_handler);
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx_projection.integrate(cell_id);
-      rhs.insertValues(
-          int_smplx_projection.getIntegral(&wf_projection),
-          m_context.dof_handler.getCellToDof()[cell_id]);
-    }
-    rhs.compress();
-
-    vulpes::la::Vector projected(m_context.dof_handler);
-    vulpes::la::LinearSolver solver(
-        vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
-    solver.setOperators(m_mass);
-    solver.solve(rhs, projected);
-    return projected;
   }
 
   // Diagnostics for a single solution snapshot
@@ -205,6 +173,8 @@ class DGAssembly {
     real_t time;
     real_t l2_norm;
     real_t mass;
+    std::array<real_t, NFields> l2_norm_by_field;
+    std::array<real_t, NFields> mass_by_field;
     real_t mass_ratio;
     real_t decay_percent;
   };
@@ -220,21 +190,36 @@ class DGAssembly {
     diag.time = time;
 
     // L2 norm: sqrt(u^T * M * u)
-    vulpes::la::Vector M_u(m_context.dof_handler);
+    vulpes::la::Vector M_u(m_context.dof_handler, NFields);
     m_mass.vmult(u, M_u);
     diag.l2_norm = std::sqrt(vulpes::la::dot(u, M_u));
 
-    // Mass: integral of u
-    using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
-    using DofHandlerRef = std::remove_cvref_t<decltype(m_context.dof_handler)>;
-    fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> u_expr(
-        u, m_context.fe_space, m_context.dof_handler);
-
-    // Need non-const cell manager for integration
+    // Mass diagnostic = int domain u dx.
+    // Keep one generic path for all NFields by extracting scalar components
+    // and integrating each one independently.
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
-    diag.mass = assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, u_expr);
+    const auto comps =
+        vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
+
+    using FeSpaceRef = std::remove_cvref_t<decltype(m_context.fe_space)>;
+    using DofHandlerRef = std::remove_cvref_t<decltype(m_context.dof_handler)>;
+
+    diag.mass = 0.0;
+    for (std::size_t f = 0; f < NFields; ++f) {
+      fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> comp_expr(
+          comps[f], m_context.fe_space, m_context.dof_handler);
+
+      const real_t mass_f = assemble::dg::integrateFeExpression(
+          m_mesh, cell_manager_nonconst, comp_expr);
+      diag.mass_by_field[f] = mass_f;
+      diag.mass += mass_f;
+
+      vulpes::la::Vector M_comp(m_context.dof_handler);
+      m_mass_scalar_by_field[f]->vmult(comps[f], M_comp);
+      const real_t l2_sq_f = vulpes::la::dot(comps[f], M_comp);
+      diag.l2_norm_by_field[f] = std::sqrt(std::max<real_t>(0.0, l2_sq_f));
+    }
 
     return diag;
   }
@@ -259,11 +244,11 @@ class DGAssembly {
     real_t errDG;
   };
 
-  template <typename Expression>
+  template <typename ExactComponentFn>
   ErrorMetrics computeErrors(
       const vulpes::la::Vector& u_computed,
       const vulpes::la::Vector& u_exact_projected,
-      const Expression& u_exact_expr) const {
+      ExactComponentFn exact_component_fn = nullptr) const {
     namespace assemble = vulpes::assemble;
 
     ErrorMetrics errors;
@@ -271,12 +256,24 @@ class DGAssembly {
     errors.errL2 = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_mass);
 
-    // Need non-const cell manager for integration (API limitation)
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
-    errors.errL2_integral = assemble::dg::computeL2Error(
-        m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
-        u_exact_expr);
+    const auto comps = vulpes::la::extractAllComponents<NFields>(
+        u_computed, m_context.dof_handler);
+
+    double sum_sq = 0.0;
+    for (std::size_t f = 0; f < NFields; ++f) {
+      // Wrap per-component exact value into a scalar FE expression.
+      vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
+          [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
+              -> real_t { return exact_component_fn(pt, f); },
+          0);
+      const double e = assemble::dg::computeL2Error(
+          m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
+          comp_exact);
+      sum_sq += e * e;
+    }
+    errors.errL2_integral = std::sqrt(sum_sq);
 
     errors.errDG = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_advection);
@@ -286,6 +283,7 @@ class DGAssembly {
 
   DGContext& getContext() { return m_context; }
   const DGContext& getContext() const { return m_context; }
+  const MeshType& getMesh() const { return m_mesh; }
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
   vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
@@ -296,11 +294,13 @@ class DGAssembly {
  private:
   const MeshType& m_mesh;
   DGContext m_context;
-  const AdvectionPhysics& m_physics;
+  const PhysicsType& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_advection;
+  std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>
+      m_mass_scalar_by_field;
 };
 
-}  // namespace advection_example
+}  // namespace advection_vector_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_ADVECTION_DG_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_VECTOR_ADV_VEC_DG_ASSEMBLY_HPP_

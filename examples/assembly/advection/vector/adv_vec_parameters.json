@@ -1,0 +1,34 @@
+{
+  "Mesh information": {
+    "mesh_kind": "voronoi_periodic",
+    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
+    "do_convergence": true,
+    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
+    "convergence_levels": 5,
+    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
+    "mesh_path": "/workspaces/vulpes/test/data/",
+    "output_path": "output_vtk"
+  },
+  "Space-time discretization": {
+    "order": 2,
+    "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
+    "T_final": 1.0,
+    "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
+    "CFL": 0.3,
+    "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
+    "num_snapshots": 10,
+    "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics. Use multiple of 4."
+  },
+  "Problem parameters": {
+    "num_fields": 2,
+    "num_fields_comment": "Number of advected fields (supported: 1..6). Set >2 in 2D to exercise generic NFields path.",
+    "velocity_x": 0.5,
+    "velocity_x_comment": "x-component of constant background advection velocity (horizontal). Used in both constant mode and as background drift in variable mode.",
+    "velocity_y": 0.1,
+    "velocity_y_comment": "y-component of constant background advection velocity (vertical). Used in both constant mode and as background drift in variable mode.",
+    "variable_velocity": false,
+    "variable_velocity_comment": "Use variable rotational velocity field plus the constant background drift defined by velocity_x/velocity_y.",
+    "pulse_power": 6,
+    "pulse_power_comment": "Power of the pulse initial condition"
+  }
+}

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSION_HPP_
 #define VULPES_FE_FE_EXPRESSION_HPP_
@@ -26,8 +27,8 @@
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_basis.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_func.hpp"
-#include "vulpes/fe/fe_expressions/fe_expr_grad_contr.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_op.hpp"
 #include "vulpes/fe/fe_expressions/fe_expr_unary.hpp"
+#include "vulpes/fe/fe_expressions/fe_expr_vector.hpp"
 
 #endif  // VULPES_FE_FE_EXPRESSION_HPP_

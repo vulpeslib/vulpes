@@ -356,22 +356,27 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedVectorTraceSymGradCellBlock() {
   return expected;
 }
 
-Eigen::Matrix<real_t, 6, 1> buildExpectedVectorForceRhsCellBlock() {
+Eigen::Matrix<real_t, 6, 1> buildExpectedFaceForceRhsCellBlock() {
   Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
 
-  // Test 4 linear form: int_K f . v dK with constant force f = (2, 3).
+  // Test 4 FACE linear form: int_{dK} f . v dS with constant force f = (2, 3).
   //
-  // Normalization note:
-  // - In FeSpaceModalLegendreDQ<2>, the constant mode carries a 1/2 factor
-  //   (from modal tensor normalization on [-1,1]^2).
-  // - During integration, quadrature weights are multiplied by jacobianDet.
-  // - In this setup these factors compensate, so the constant-mode RHS entries
-  //   match the forcing components (2 and 3).
+  // This form is assembled in the face tuple, so it integrates over the cell
+  // boundary dK, not the cell volume.
+  //
+  // Normalization (cell 0 = [0,0.5]^2, perimeter |dK| = 4 * 0.5 = 2.0):
+  // - In FeSpaceModalLegendreDQ<2> the constant mode is phi_0 = 1/2 (consistent
+  //   with the mass test: int_K phi_0^2 dK = (1/2)^2 * (1/4) = 1/16).
+  // - Boundary integral of the constant mode:
+  //     int_{dK} f_c * phi_0 dS = f_c * (1/2) * |dK| = f_c * (1/2) * 2.0 = f_c.
+  //   so the perimeter (2.0) and the modal factor (1/2) cancel, giving f_c.
+  // - The linear modes phi_1, phi_2 are mean-zero over dK (the left/right and
+  //   top/bottom edge contributions cancel), so rows 2..5 vanish.
   //
   // Linear-form RHS indexing uses test basis/component directly:
   //   row = test_basis * ncomp + test_component.
   // So with ordering [u_1(phi0), u_2(phi0), u_1(phi1), u_2(phi1), ...]
-  // this normalization check expects [2, 3, 0, 0, 0, 0]^T.
+  // this boundary check expects [2, 3, 0, 0, 0, 0]^T.
   expected(0, 0) = 2.0;
   expected(1, 0) = 3.0;
 
@@ -461,6 +466,98 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockOffDiagCellBlock() {
   expected(2, 1) = coeff;
   expected(4, 1) = coeff;
 
+  return expected;
+}
+
+/// \brief Expected local block for the face form
+///   wf = fe::inner_block<TestComp=0, TrialComp=1>(1, U, fe::neigh(V))
+/// on cell 0 of the 2x2 P1 reference mesh, summed across all neighbour
+/// faces.
+///
+/// Bilinear form being assembled:
+///   a(U, V) = sum_{F in interior faces of K0} int_F  u_1^own * v_0^neigh dS.
+///
+/// Behaviour of `inner_block` with neighbour test:
+///   - Only the (I=0, J=1) pair fires; every other (I, J) returns void().
+///   - At the active pair the integrator accumulates
+///         phi_i^neigh(q) * phi_j^own(q)
+///     into entry (i*nblocks + 0, j*nblocks + 1) of the per-neighbour
+///     6x6 block. Test sums these across all neighbours of cell 0.
+///
+/// Modal Legendre P1 basis on each 0.5 x 0.5 cell with centre (xc, yc):
+///     phi_0 = 0.5
+///     phi_1 = 2*sqrt(3) * (x - xc)
+///     phi_2 = 2*sqrt(3) * (y - yc)
+/// Cell 0 (centre (0.25, 0.25)) has two interior neighbours: the right
+/// cell (centre (0.75, 0.25)) sharing face x = 0.5, and the top cell
+/// (centre (0.25, 0.75)) sharing face y = 0.5. Both faces have length
+/// 0.5.
+///
+/// Right face (x = 0.5, y in [0, 0.5]) contributions:
+///     M_right[0,0] = 0.5  * 0.5  * 0.5   =  1/8
+///     M_right[0,1] = 0.5  * sqrt(3)/2 * 0.5  =  sqrt(3)/8
+///     M_right[1,0] = -sqrt(3)/2 * 0.5 * 0.5  = -sqrt(3)/8
+///     M_right[1,1] = -sqrt(3)/2 * sqrt(3)/2 * 0.5  = -3/8
+///     M_right[2,2] = 12 * int_0^0.5 (y-0.25)^2 dy  =  1/8
+/// (all other entries vanish by mean-zero of phi_1, phi_2 across the face)
+///
+/// Top face (y = 0.5, x in [0, 0.5]) contributions: by symmetry,
+///     M_top[0,0]   =  1/8
+///     M_top[0,2]   =  sqrt(3)/8
+///     M_top[1,1]   =  1/8
+///     M_top[2,0]   = -sqrt(3)/8
+///     M_top[2,2]   = -3/8
+///
+/// Summing M_right + M_top and embedding at positions (2i+0, 2j+1):
+///     (0, 1) =  1/4         (0, 3) =  sqrt(3)/8     (0, 5) =  sqrt(3)/8
+///     (2, 1) = -sqrt(3)/8   (2, 3) = -1/4
+///     (4, 1) = -sqrt(3)/8                            (4, 5) = -1/4
+Eigen::Matrix<real_t, 6, 6> buildExpectedFaceInnerBlockNeighOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+  constexpr real_t q = std::sqrt(3.0) / 8.0;
+  expected(0, 1) = 0.25;
+  expected(0, 3) = q;
+  expected(0, 5) = q;
+  expected(2, 1) = -q;
+  expected(2, 3) = -0.25;
+  expected(4, 1) = -q;
+  expected(4, 5) = -0.25;
+  return expected;
+}
+
+/// \brief Expected local block for `inner_block<TestComp=0, TrialComp=1>` on
+/// the reference 2x2 P1 cell.
+///
+/// Bilinear form being assembled:
+///   a(U, V) = int_K  c(x) * u_1 * v_0  dK,   with c(x) = 1 (constant).
+///
+/// Behaviour of `inner_block`:
+///   - Only the (I=0, J=1) component pair fires in `evaluate<J, I>`; every
+///     other pair returns void() and is skipped by the integrator.
+///   - Contribution per quadrature point:
+///         coeff(q) * phi_i(q) * phi_j(q).
+///   - Integrated over the cell, this yields the scalar mass entry
+///         M_s(i, j) = int_K phi_i phi_j dK.
+///
+/// For the P1 modal tensor basis on a Cartesian cell of area |K| = 1/4 the
+/// basis is L2-orthogonal with M_s = (1/16) I_3, so the only nonzero scalar
+/// entries are i == j with value 1/16.
+///
+/// Integrator storage convention (nblocks = 2, interleaved):
+///   row = i_basis * nblocks + I
+///   col = j_basis * nblocks + J
+///
+/// Active block (I=0, J=1) gives:
+///   (i, j) = (0, 0) -> (row=0, col=1) = 1/16
+///   (i, j) = (1, 1) -> (row=2, col=3) = 1/16
+///   (i, j) = (2, 2) -> (row=4, col=5) = 1/16
+/// All other entries are zero.
+Eigen::Matrix<real_t, 6, 6> buildExpectedInnerBlockOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+  constexpr real_t m = 1.0 / 16.0;
+  expected(0, 1) = m;
+  expected(2, 3) = m;
+  expected(4, 5) = m;
   return expected;
 }
 
@@ -574,7 +671,27 @@ void runVectorExpressionProbe(
   // Produces a single nonzero off-diagonal block in the local matrix.
   auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
 
-  // Vector-valued linear form (RHS): int_K f . v dK, with constant f = (2, 3).
+  // inner_block: off-diagonal block (test comp k=0, trial comp l=1) with a
+  // constant scalar coefficient c(x) = 1.
+  //   int_K 1 * u_1 * v_0 dK.
+  // Face-side analogue of grad_contr_block; produces the scalar mass entry
+  // M_s(i, j) = int_K phi_i phi_j dK, embedded in the (0, 1) block only.
+  fe::FeExpressionFunctionWrapper<dim> constant_one(
+      [](const auto&) -> real_t { return 1.0; }, 0);
+  auto wf_ib_block_01 = fe::inner_block<0, 1>(constant_one, u, v);
+
+  // inner_block with fe::neigh(v): face form that couples own trial U to
+  // the neighbour test V. Used by Step 2 to verify that inner_block routes
+  // neighbour-side basis values through FeExpressionNeighborFunc::evaluate.
+  // The result is structurally sparse: nonzero only at (row=2i+0, col=2j+1)
+  // i.e. the (TestComp=0, TrialComp=1) entry of each (i, j) block.
+  auto wf_face_ib_01_neigh =
+      fe::inner_block<0, 1>(constant_one, u, fe::neigh(v));
+
+  // Vector-valued FACE linear form (boundary RHS): int_{dK} f . v dS, with
+  // constant f = (2, 3). Placed in the face-expression tuple so the integrator
+  // exercises the boundary linear-form assembly path (integration over dK,
+  // not the cell volume).
   fe::FeExpressionFunctionWrapper<dim, dim> force_const(
       [](const auto&) {
         Eigen::Vector<double, dim> f;
@@ -582,14 +699,14 @@ void runVectorExpressionProbe(
         return f;
       },
       0);
-  auto wf_vector_force_rhs = fe::inner(force_const, v);
+  auto wf_face_force_rhs = fe::inner(force_const, v);
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01),
-      std::tuple(&wf_vector_force_rhs));
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
+      std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
@@ -598,15 +715,20 @@ void runVectorExpressionProbe(
   constexpr real_t force_rhs_tol = 1e-12;
   constexpr real_t grad_contr_tol = 1e-12;
   constexpr real_t grad_contr_block_tol = 1e-12;
+  constexpr real_t inner_block_tol = 1e-12;
 
   const auto expected_mass_cell0 = buildExpectedVectorMassCellBlock();
   const auto expected_symgrad_cell0 = buildExpectedVectorSymGradCellBlock();
   const auto expected_trace_cell0 = buildExpectedVectorTraceSymGradCellBlock();
   const auto expected_advection_vol_cell0 =
       buildExpectedVectorAdvectionVolumeCellBlock();
-  const auto expected_force_rhs_cell0 = buildExpectedVectorForceRhsCellBlock();
+  const auto expected_force_rhs_cell0 = buildExpectedFaceForceRhsCellBlock();
   const auto expected_gc_block_cell0 =
       buildExpectedGradContrBlockOffDiagCellBlock();
+  const auto expected_ib_block_cell0 =
+      buildExpectedInnerBlockOffDiagCellBlock();
+  const auto expected_face_ib_neigh_cell0 =
+      buildExpectedFaceInnerBlockNeighOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -653,10 +775,10 @@ void runVectorExpressionProbe(
         advection_vol_tol);
 
     const auto force_rhs_simplex =
-        int_simplexify.getIntegral(&wf_vector_force_rhs);
+        int_simplexify.getIntegral(&wf_face_force_rhs);
     checkCell0AgainstAnalytical(
-        4, "4) linear vector RHS: inner((2,3), v)", force_rhs_simplex,
-        expected_force_rhs_cell0, force_rhs_tol);
+        4, "4) face linear RHS (boundary): int_dK inner((2,3), v) dS",
+        force_rhs_simplex, expected_force_rhs_cell0, force_rhs_tol);
 
     const auto grad_contr_simplex = int_simplexify.getIntegral(&wf_adv_gc);
     checkCell0AgainstAnalytical(
@@ -667,6 +789,24 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         7, "7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]",
         gc_block_simplex, expected_gc_block_cell0, grad_contr_block_tol);
+
+    const auto ib_block_simplex = int_simplexify.getIntegral(&wf_ib_block_01);
+    checkCell0AgainstAnalytical(
+        8, "8) inner_block<0,1>: u_1 * v_0 [c=1]", ib_block_simplex,
+        expected_ib_block_cell0, inner_block_tol);
+
+    // Sum per-neighbour contributions of the face form
+    //   fe::inner_block<0,1>(1, U, fe::neigh(V))
+    // and compare against the analytical reference.
+    const int n_neighs = mesh.getDualMap()[cell_id].size();
+    Eigen::MatrixXd face_ib_neigh_total = Eigen::MatrixXd::Zero(2 * 3, 2 * 3);
+    for (int ni = 0; ni < n_neighs; ++ni) {
+      face_ib_neigh_total +=
+          int_simplexify.getIntegral(&wf_face_ib_01_neigh, ni);
+    }
+    checkCell0AgainstAnalytical(
+        9, "9) face inner_block<0,1>(1, U, neigh(V)) [summed over neighbours]",
+        face_ib_neigh_total, expected_face_ib_neigh_cell0, inner_block_tol);
   }
 
   printFinalCheckSummary();
@@ -685,6 +825,9 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  5) advection volume: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  6) grad_contr: -sum_k (c.grad(v_k))*u_k [c=(1,1)]\n";
   std::cout << "  7) grad_contr_block<0,1>: (c.grad(v_0))*u_1 [c=(1,1)]\n";
+  std::cout << "  8) inner_block<0,1>: u_1 * v_0 [c=1]\n";
+  std::cout
+      << "  9) face inner_block<0,1>(1, U, neigh(V)) summed over neighbours\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
