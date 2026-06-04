@@ -83,7 +83,7 @@ class RK4Integrator {
   using real_t = double;
   using ForceFunc = std::function<void(real_t, vulpes::la::Vector&)>;
 
-  // Construct RK4 integrator for M du/dt = A*u - F(t)
+  // Construct RK4 integrator for M du/dt = A*u + F(t)
   RK4Integrator(
       real_t initial_time,
       real_t final_time,
