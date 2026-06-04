@@ -326,9 +326,8 @@ auto solve(
   typename shallow_water_example::DGAssembly::ErrorMetrics errors{};
 
   errors = dg_assembly.computeErrors(
-      u_current,
-      [&physics, final_time_reached](
-          const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+      u_current, [&physics, final_time_reached](
+                     const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
         return utilities::extractStateComponent(
             physics.exactStateAtPoint(pt, final_time_reached), f);
       });
@@ -462,8 +461,7 @@ int main(int argc, char* argv[]) {
       L2_errors_integral[i] = errors.errL2_integral;
       h_vec[i] = h;
     }
-    utilities::printConvergenceAnalysis(
-        h_vec, L2_errors, L2_errors_integral);
+    utilities::printConvergenceAnalysis(h_vec, L2_errors, L2_errors_integral);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);

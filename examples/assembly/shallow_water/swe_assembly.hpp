@@ -375,10 +375,11 @@ class DGAssembly {
     const std::size_t n_cells = static_cast<std::size_t>(m_mesh.numCells());
 
     // Build L2 projection of the exact solution using the full blocked mass
-    // matrix m_mass directly -- no scalar block extraction needed.
+    // matrix m_mass directly
     //
-    // For each field f, assemble scalar RHS: rhs_f[i] = int_K u_exact_f*phi_i dx
-    // then merge into a blocked RHS and solve M_blocked * u_proj = rhs_blocked.
+    // For each field f, assemble scalar RHS: rhs_f[i] = int_K u_exact_f*phi_i
+    // dx then merge into a blocked RHS and solve M_blocked * u_proj =
+    // rhs_blocked.
     fe::TestFunction<FeSpaceType> v_scalar(m_context.fe_space);
     std::vector<vulpes::la::Vector> rhs_fields;
     rhs_fields.reserve(NFields);
@@ -396,15 +397,14 @@ class DGAssembly {
       vulpes::la::Vector rhs_f(m_context.dof_handler);
       for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
         int_rhs.integrate(cell_id);
-        rhs_f.insertValues(
-            int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
+        rhs_f.insertValues(int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
       }
       rhs_f.compress();
       rhs_fields.push_back(std::move(rhs_f));
     }
 
-    const auto rhs_blocked =
-        vulpes::la::mergeBlockedVector<NFields>(rhs_fields, m_context.dof_handler);
+    const auto rhs_blocked = vulpes::la::mergeBlockedVector<NFields>(
+        rhs_fields, m_context.dof_handler);
 
     vulpes::la::Vector u_exact_proj(m_context.dof_handler, NFields);
     vulpes::la::LinearSolver proj_solver(
@@ -412,7 +412,7 @@ class DGAssembly {
     proj_solver.setOperators(m_mass);
     proj_solver.solve(rhs_blocked, u_exact_proj);
 
-    // Matrix L2: ||u_h - Π(u_exact)||_M
+    // Matrix L2: ||u_h - Proj(u_exact)||_M using full blocked mass matrix.
     errors.errL2 = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_proj, m_mass);
 

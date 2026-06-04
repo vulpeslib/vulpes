@@ -258,9 +258,9 @@ class ShallowWaterPhysics {
       return initialConditionAtPoint(pt);
 
     } else if (m_benchmark == "linear_plane_wave") {
-      // Exact solution for h(x,0)=sin(2πx), u=v=0, linear SWE, no drift.
-      // h(x,t) = sin(2πx)·cos(ωt)
-      // u(x,t) = −√(g/h0)·sin(2πx)·sin(ωt)
+      // Exact solution for h(x,0)=sin(2pi*x), u=v=0, linear SWE, no drift.
+      // h(x,t) = sin(2pi x) cos(omega t)
+      // u(x,t) = −sqrt(g/h0) sin(2 pi x) sin(omega t)
       // v(x,t) = 0
       const real_t omega = 2.0 * kPi * waveSpeed();
       ExprFun::OutputType state;
@@ -438,8 +438,7 @@ inline vulpes::la::Vector projectStateFromPhysics(
 
   // For each field, assemble scalar RHS: rhs_f[i] = int_K state_f * phi_i dx.
   // Then merge and solve M_blocked * u_proj = rhs_blocked once.
-  using FeSpaceType =
-      std::remove_cvref_t<decltype(context.fe_space)>;
+  using FeSpaceType = std::remove_cvref_t<decltype(context.fe_space)>;
   fe::TestFunction<FeSpaceType> v_scalar(context.fe_space);
 
   std::vector<vulpes::la::Vector> rhs_fields;
