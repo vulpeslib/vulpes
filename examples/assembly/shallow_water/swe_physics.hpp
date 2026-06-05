@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "runtime_utilities.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -78,44 +79,46 @@ class ShallowWaterPhysics {
    * "none"                      -- no-op; use ic_depth/ic_vel from JSON.
    * "linear_plane_wave"         -- ic_depth=plane_wave,    ic_vel=zero.
    * "cosine_pulse"              -- ic_depth=cosine_pulse,  ic_vel=constant.
-   * "linear_adv_h_const_non_div"-- ic_depth=constant, ic_vel=non_div_rot_stream.
-   *   Also enforces velocity_x == velocity_y (symmetric Galilean shift).
+   * "linear_adv_h_const_non_div"-- ic_depth=constant,
+   * ic_vel=non_div_rot_stream. Also enforces velocity_x == velocity_y
+   * (symmetric Galilean shift).
    */
   static void applyBenchmark(Config& cfg) {
     if (cfg.benchmark == "none") {
       return;
     }
-    auto announce = [&](const std::string& field,
-                        const std::string& from,
+    auto announce = [&](const std::string& field, const std::string& from,
                         const std::string& to) {
-      if (from != to)
+      if (from != to) {
         std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
+      }
     };
     auto announceReal = [&](const std::string& field, real_t from, real_t to) {
-      if (from != to)
+      if (from != to) {
         std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
+      }
     };
     if (cfg.benchmark == "linear_plane_wave") {
       announce("ic_depth", cfg.ic_depth, "plane_wave");
-      announce("ic_vel",   cfg.ic_vel,   "zero");
+      announce("ic_vel", cfg.ic_vel, "zero");
       cfg.ic_depth = "plane_wave";
-      cfg.ic_vel   = "zero";
+      cfg.ic_vel = "zero";
       return;
     }
     if (cfg.benchmark == "cosine_pulse") {
       announce("ic_depth", cfg.ic_depth, "cosine_pulse");
-      announce("ic_vel",   cfg.ic_vel,   "constant");
+      announce("ic_vel", cfg.ic_vel, "constant");
       cfg.ic_depth = "cosine_pulse";
-      cfg.ic_vel   = "constant";
+      cfg.ic_vel = "constant";
       return;
     }
     if (cfg.benchmark == "linear_adv_h_const_non_div") {
       announce("ic_depth", cfg.ic_depth, "constant");
-      announce("ic_vel",   cfg.ic_vel,   "non_div_rot_stream");
+      announce("ic_vel", cfg.ic_vel, "non_div_rot_stream");
       cfg.ic_depth = "constant";
-      cfg.ic_vel   = "non_div_rot_stream";
+      cfg.ic_vel = "non_div_rot_stream";
       return;
     }
     std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
@@ -142,12 +145,21 @@ class ShallowWaterPhysics {
 
   /** @brief Human-readable IC label used for output filenames and prints. */
   std::string initialConditionString() const {
-    if (m_benchmark != "none") return m_benchmark;
+    if (m_benchmark != "none") {
+      return m_benchmark;
+    }
     return m_ic_depth + "_" + m_ic_vel;
   }
 
   /** @brief equation set to be used. */
   std::string equationSet() const { return m_equation_set; }
+
+  /** @brief Compact physics-parameter string for output filenames. */
+  std::string parametersString() const {
+    auto f = [](real_t v) { return utilities::formatRealForPath(v, 3); };
+    return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_u" +
+           f(m_velocity_x) + "_v" + f(m_velocity_y);
+  }
 
   /** @brief active benchmark name ("none" if running from raw JSON params). */
   std::string benchmarkName() const { return m_benchmark; }
@@ -162,8 +174,9 @@ class ShallowWaterPhysics {
       new_t_final = 1.0 / std::sqrt(m_gravity * m_depth_const);
     }
     if (new_t_final != current_t_final) {
-      std::cout << "[benchmark:" << m_benchmark << "] T_final: "
-                << current_t_final << " -> " << new_t_final << "\n";
+      std::cout << "[benchmark:" << m_benchmark
+                << "] T_final: " << current_t_final << " -> " << new_t_final
+                << "\n";
     }
     return new_t_final;
   }

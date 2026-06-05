@@ -308,8 +308,7 @@ auto solve(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
-      "_"
-      "dg_p" +
+      "_" + physics.parametersString() + "_dg_p" +
       std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
@@ -393,8 +392,8 @@ int main(int argc, char* argv[]) {
 
   physics_config.ic_depth = problem_settings.value(
       "initial_condition_depth", physics_config.ic_depth);
-  physics_config.ic_vel = problem_settings.value(
-      "initial_condition_vel", physics_config.ic_vel);
+  physics_config.ic_vel =
+      problem_settings.value("initial_condition_vel", physics_config.ic_vel);
   physics_config.equation_set =
       problem_settings.value("equation_set", physics_config.equation_set);
   physics_config.benchmark =
