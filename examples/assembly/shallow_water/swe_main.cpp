@@ -161,8 +161,10 @@ auto solve(
 
   std::cout << "Number of fields (h,u,v): " << NFields << std::endl;
 
+  // Max signal speed on a face is |u_0.n| + c, so the CFL bound uses the SUM
+  // of the background advection speed and the gravity wave speed (not the max).
   const real_t vel_magnitude =
-      std::max(physics.velocityMagnitude(), physics.waveSpeed());
+      physics.velocityMagnitude() + physics.waveSpeed();
 
   // config assembly
   shallow_water_example::DGAssembly dg_assembly(
@@ -389,8 +391,10 @@ int main(int argc, char* argv[]) {
   time_config.num_snapshots =
       spacetime_settings.value("num_snapshots", time_config.num_snapshots);
 
-  physics_config.initial_condition = problem_settings.value(
-      "initial_condition", physics_config.initial_condition);
+  physics_config.ic_depth = problem_settings.value(
+      "initial_condition_depth", physics_config.ic_depth);
+  physics_config.ic_vel = problem_settings.value(
+      "initial_condition_vel", physics_config.ic_vel);
   physics_config.equation_set =
       problem_settings.value("equation_set", physics_config.equation_set);
   physics_config.benchmark =
@@ -440,11 +444,7 @@ int main(int argc, char* argv[]) {
   ShallowWaterPhysics physics(physics_config);
 
   // Apply benchmark T_final override (T_final formula lives in physics).
-  if (physics.benchmarkFinalTime() > 0.0) {
-    time_config.final_time = physics.benchmarkFinalTime();
-    std::cout << "[Benchmark '" << physics.benchmarkName()
-              << "' active: parameters may have been overwritten]\n";
-  }
+  time_config.final_time = physics.benchmarkFinalTime(time_config.final_time);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());

@@ -50,7 +50,10 @@ class ShallowWaterPhysics {
  public:
   /** @brief All physics input parameters in one struct. */
   struct Config {
-    std::string initial_condition = "steady_state";
+    // Depth IC: "constant", "cosine_pulse", "plane_wave"
+    std::string ic_depth = "constant";
+    // Velocity IC: "constant", "non_div_rot_stream", "zero"
+    std::string ic_vel = "constant";
     std::string equation_set = "linear_swe";
     std::string benchmark = "none";
     real_t gravity = 1.0;
@@ -68,20 +71,51 @@ class ShallowWaterPhysics {
    * Call this before constructing ShallowWaterPhysics so that all prints
    * and the constructor see the resolved parameters.
    *
-   * "none"               -- no-op.
-   * "linear_plane_wave" -- plane_wave_x IC, exact solution known, T_final=1/c.
+   * Benchmarks set ic_depth and ic_vel; they do NOT override equation_set.
+   * All physics constants (g, h0, velocity, T_final) are taken from JSON
+   * unless noted. Any field that changes value is announced.
+   *
+   * "none"                      -- no-op; use ic_depth/ic_vel from JSON.
+   * "linear_plane_wave"         -- ic_depth=plane_wave,    ic_vel=zero.
+   * "cosine_pulse"              -- ic_depth=cosine_pulse,  ic_vel=constant.
+   * "linear_adv_h_const_non_div"-- ic_depth=constant, ic_vel=non_div_rot_stream.
+   *   Also enforces velocity_x == velocity_y (symmetric Galilean shift).
    */
   static void applyBenchmark(Config& cfg) {
     if (cfg.benchmark == "none") {
       return;
     }
+    auto announce = [&](const std::string& field,
+                        const std::string& from,
+                        const std::string& to) {
+      if (from != to)
+        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+                  << from << " -> " << to << "\n";
+    };
+    auto announceReal = [&](const std::string& field, real_t from, real_t to) {
+      if (from != to)
+        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+                  << from << " -> " << to << "\n";
+    };
     if (cfg.benchmark == "linear_plane_wave") {
-      cfg.initial_condition = "plane_wave_x";
-      cfg.equation_set = "linear_swe";
-      cfg.gravity = 1.0;
-      cfg.depth_const = 1.0;
-      cfg.velocity_x = 0.0;
-      cfg.velocity_y = 0.0;
+      announce("ic_depth", cfg.ic_depth, "plane_wave");
+      announce("ic_vel",   cfg.ic_vel,   "zero");
+      cfg.ic_depth = "plane_wave";
+      cfg.ic_vel   = "zero";
+      return;
+    }
+    if (cfg.benchmark == "cosine_pulse") {
+      announce("ic_depth", cfg.ic_depth, "cosine_pulse");
+      announce("ic_vel",   cfg.ic_vel,   "constant");
+      cfg.ic_depth = "cosine_pulse";
+      cfg.ic_vel   = "constant";
+      return;
+    }
+    if (cfg.benchmark == "linear_adv_h_const_non_div") {
+      announce("ic_depth", cfg.ic_depth, "constant");
+      announce("ic_vel",   cfg.ic_vel,   "non_div_rot_stream");
+      cfg.ic_depth = "constant";
+      cfg.ic_vel   = "non_div_rot_stream";
       return;
     }
     std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
@@ -92,7 +126,8 @@ class ShallowWaterPhysics {
    * @brief Construct from a (benchmark-resolved) Config.
    */
   explicit ShallowWaterPhysics(const Config& cfg)
-      : m_initial_condition(cfg.initial_condition),
+      : m_ic_depth(cfg.ic_depth),
+        m_ic_vel(cfg.ic_vel),
         m_equation_set(cfg.equation_set),
         m_gravity(cfg.gravity),
         m_depth_const(cfg.depth_const),
@@ -105,8 +140,11 @@ class ShallowWaterPhysics {
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
-  /** @brief initial condition to be used. */
-  std::string initialConditionString() const { return m_initial_condition; }
+  /** @brief Human-readable IC label used for output filenames and prints. */
+  std::string initialConditionString() const {
+    if (m_benchmark != "none") return m_benchmark;
+    return m_ic_depth + "_" + m_ic_vel;
+  }
 
   /** @brief equation set to be used. */
   std::string equationSet() const { return m_equation_set; }
@@ -115,16 +153,19 @@ class ShallowWaterPhysics {
   std::string benchmarkName() const { return m_benchmark; }
 
   /**
-   * @brief Required T_final for the active benchmark, or -1 if none.
-   * Apply to TimeConfig after construction:
-   *   if (physics.benchmarkFinalTime() > 0) tc.final_time =
-   * physics.benchmarkFinalTime();
+   * @brief Compute benchmark T_final, print if it differs from current_t_final,
+   * and return the new value. Returns current_t_final unchanged if no override.
    */
-  real_t benchmarkFinalTime() const {
+  real_t benchmarkFinalTime(real_t current_t_final) const {
+    real_t new_t_final = current_t_final;
     if (m_benchmark == "linear_plane_wave") {
-      return 1.0 / std::sqrt(m_gravity * m_depth_const);
+      new_t_final = 1.0 / std::sqrt(m_gravity * m_depth_const);
     }
-    return -1.0;
+    if (new_t_final != current_t_final) {
+      std::cout << "[benchmark:" << m_benchmark << "] T_final: "
+                << current_t_final << " -> " << new_t_final << "\n";
+    }
+    return new_t_final;
   }
 
   /** @brief X component of the constant background velocity. */
@@ -132,6 +173,13 @@ class ShallowWaterPhysics {
 
   /** @brief Y component of the constant background velocity. */
   real_t velocityY() const { return m_velocity_y; }
+
+  /** @brief Constant background advection velocity u_0 = (U0, V0) as a vector.
+   *  Used as the coefficient of the advection operator A_adv (not part of the
+   *  prognostic perturbation state). */
+  Eigen::Vector<real_t, dim> backgroundVelocity() const {
+    return Eigen::Vector<real_t, dim>{m_velocity_x, m_velocity_y};
+  }
 
   /**
    * @brief Conservative bound for velocity magnitude used in CFL selection.
@@ -167,55 +215,38 @@ class ShallowWaterPhysics {
   }
 
   real_t depthAtPoint(const Eigen::Vector<real_t, dim>& pt) const {
-    real_t out = 0;
-
-    // Define depth field first, then set velocity fields according to test
-    // case.
-    if (m_initial_condition == "constant" ||
-        m_initial_condition == "steady_state") {
-      out = m_depth_const;  // h = h0
-    } else if (m_initial_condition == "cosine_pulse") {
-      out = m_depth_const + shiftedCosinePulse(pt);  // h = h0 + pulse
-    } else if (m_initial_condition == "plane_wave_x") {
-      out = std::sin(2.0 * kPi * pt[0]);
-    } else {
-      // Print an error that test case doesn't exist, and return stop code
-      std::cerr << "[error] Unknown initial condition: " << m_initial_condition
-                << std::endl;
-      return out;
+    if (m_ic_depth == "constant") {
+      return m_depth_const;
+    } else if (m_ic_depth == "cosine_pulse") {
+      return m_depth_const + shiftedCosinePulse(pt);
+    } else if (m_ic_depth == "plane_wave") {
+      return std::sin(2.0 * kPi * pt[0]) + std::sin(2.0 * kPi * pt[1]);
     }
-
-    return out;
+    std::cerr << "[error] Unknown ic_depth: " << m_ic_depth << std::endl;
+    return 0.0;
   }
 
   /** @brief Velocity field at one point.  **/
   Eigen::Vector<real_t, dim> velocityAtPoint(
       const Eigen::Vector<real_t, dim>& pt) const {
     Eigen::Vector<real_t, dim> vel;
-
-    if (m_initial_condition == "constant" ||
-        m_initial_condition == "cosine_pulse" ||
-        m_initial_condition == "plane_wave_x") {
-      // Constant (or zero) background velocity.
+    if (m_ic_vel == "constant") {
       vel << m_velocity_x, m_velocity_y;
-    } else if (m_initial_condition == "steady_state") {
-      // Divergence-free periodic rotational velocity from stream function,
-      // plus the user-selected constant background drift.
-      // psi(x,y) = (1/pi) sin^2(pi*x) sin^2(pi*y).
-      // cx =  d(psi)/dy = sin^2(pi*x) sin(2*pi*y)
-      // cy = -d(psi)/dx = -sin(2*pi*x) sin^2(pi*y)
+    } else if (m_ic_vel == "zero") {
+      // Zero perturbation velocity; background advection enters only through
+      // the advection operator, not the prognostic state.
+      vel << 0.0, 0.0;
+    } else if (m_ic_vel == "non_div_rot_stream") {
+      // psi(x,y) = (1/pi)*sin^2(pi*x)*sin^2(pi*y)
+      // u =  d(psi)/dy = sin^2(pi*x)*sin(2*pi*y)
+      // v = -d(psi)/dx = -sin(2*pi*x)*sin^2(pi*y)
       const real_t sx = std::sin(kPi * pt[0]);
       const real_t sy = std::sin(kPi * pt[1]);
-      vel << m_velocity_x + (sx * sx) * std::sin(2.0 * kPi * pt[1]),
-          m_velocity_y - std::sin(2.0 * kPi * pt[0]) * (sy * sy);
+      vel << (sx * sx) * std::sin(2.0 * kPi * pt[1]),
+          -std::sin(2.0 * kPi * pt[0]) * (sy * sy);
     } else {
-      // Print an error that initial condition doesn't exist, and return stop
-      // code
-      std::cerr << "[error] Unknown initial condition: " << m_initial_condition
-                << std::endl;
-      return vel;
+      std::cerr << "[error] Unknown ic_vel: " << m_ic_vel << std::endl;
     }
-
     return vel;
   }
 
@@ -239,47 +270,43 @@ class ShallowWaterPhysics {
    */
   ExprFun::OutputType exactStateAtPoint(
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
+    // Special case: linear_adv equation set has a known exact solution
+    // regardless of benchmark (periodic Galilean shift).
     if (m_equation_set == "linear_adv") {
-      // For forced constant velocity the solution is just advection
-      // use constat velocity periodic shifts
-      // For periodic transport u_t + c.grad(u) = 0, the exact solution is
-      // u(x,t) = u_0((x - c*t) mod 1, (y - c*t) mod 1) on [0,1]^2
-      const real_t shift_x = m_velocity_x * final_time;
-      const real_t shift_y = m_velocity_y * final_time;
-      real_t x_origin = pt[0] - shift_x;
-      real_t y_origin = pt[1] - shift_y;
-      x_origin = wrapPeriodic(x_origin);
-      y_origin = wrapPeriodic(y_origin);
-      const Eigen::Vector<real_t, dim> origin = {x_origin, y_origin};
-      return initialConditionAtPoint(origin);
-
-    } else if (m_initial_condition == "steady_state") {
-      // For steady state, the solution is just the initial condition
-      return initialConditionAtPoint(pt);
-
-    } else if (m_benchmark == "linear_plane_wave") {
-      // Exact solution for h(x,0)=sin(2pi*x), u=v=0, linear SWE, no drift.
-      // h(x,t) = sin(2pi x) cos(omega t)
-      // u(x,t) = −sqrt(g/h0) sin(2 pi x) sin(omega t)
-      // v(x,t) = 0
-      const real_t omega = 2.0 * kPi * waveSpeed();
-      ExprFun::OutputType state;
-      state[0] = std::sin(2.0 * kPi * pt[0]) * std::cos(omega * final_time);
-      state[1] = -std::sqrt(m_gravity / m_depth_const) *
-                 std::sin(2.0 * kPi * pt[0]) * std::sin(omega * final_time);
-      state[2] = 0.0;
-      return state;
-
-    } else if (m_initial_condition == "cosine_pulse") {
-      // no exact solution defined for generic cosine_pulse runs
-      return ExprFun::OutputType::Zero();
-    } else {
-      // Print an error that initial condition doesn't exist, and return stop
-      // code
-      std::cerr << "[error] Unknown initial condition for this equation set: "
-                << m_initial_condition << " " << m_equation_set << std::endl;
-      return ExprFun::OutputType::Zero();
+      const real_t xo = wrapPeriodic(pt[0] - m_velocity_x * final_time);
+      const real_t yo = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      return initialConditionAtPoint({xo, yo});
     }
+
+    // Dispatch on benchmark name. SWE exact solutions require linear_swe;
+    if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
+      // x-mode: h_x = sin(2pi*(x-U0*t))*cos(omega*t)
+      //         u_x = -sqrt(g/h0)*cos(2pi*(x-U0*t))*sin(omega*t)
+      // y-mode: h_y = sin(2pi*(y-V0*t))*cos(omega*t)
+      //         v_y = -sqrt(g/h0)*cos(2pi*(y-V0*t))*sin(omega*t)
+      const real_t omega = 2.0 * kPi * waveSpeed();
+      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
+      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      const real_t cos_wt = std::cos(omega * final_time);
+      const real_t sin_wt = std::sin(omega * final_time);
+      const real_t c_inv = std::sqrt(m_gravity / m_depth_const);
+      ExprFun::OutputType state;
+      state[0] = (std::sin(2.0 * kPi * xs) + std::sin(2.0 * kPi * ys)) * cos_wt;
+      state[1] = -c_inv * std::cos(2.0 * kPi * xs) * sin_wt;
+      state[2] = -c_inv * std::cos(2.0 * kPi * ys) * sin_wt;
+      return state;
+    }
+
+    if (m_benchmark == "linear_adv_h_const_non_div" &&
+        m_equation_set == "linear_swe") {
+      // h constant + div-free velocity => pure scalar advection on u,v.
+      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
+      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      return initialConditionAtPoint({xs, ys});
+    }
+
+    // "none", "cosine_pulse", or any other benchmark: return IC as reference.
+    return initialConditionAtPoint(pt);
   }
 
   /**
@@ -337,7 +364,8 @@ class ShallowWaterPhysics {
            std::pow(cos_factor_y, m_pulse_power);
   }
 
-  std::string m_initial_condition;
+  std::string m_ic_depth;
+  std::string m_ic_vel;
   std::string m_equation_set;
   real_t m_gravity;
   real_t m_depth_const;

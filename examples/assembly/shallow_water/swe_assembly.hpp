@@ -281,6 +281,77 @@ class DGAssembly {
       }
     }
 
+    // ------------------------------------------------------------------
+    // Background advection: linear SWE about a constant background velocity
+    // u_0 = (U0, V0). Each of the 3 fields advects with the SAME scalar
+    // velocity u_0, so this is the scalar upwind advection applied to the 3
+    // diagonal blocks (h,h),(u,u),(v,v):
+    //   volume:   int_K (u_0 . grad V_k) U_k
+    //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
+    //   face neigh: +int_e  beta+ U_k V^neigh_k
+    // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
+    // m_advection operator; at u_0 = 0 this block is skipped, so m_advection
+    // is bit-for-bit the pure wave operator. (Separate A_adv matrix + vmultAdd
+    // is the later refactor; see plan Section 10 step 6.)
+    // ------------------------------------------------------------------
+    const auto u0 = m_physics.backgroundVelocity();
+    if (u0.norm() > 1e-14) {
+      const auto u0_vec = makeVecConst(u0[0], u0[1]);
+      const auto beta_plus = assemble::dg::createUpwindFlux<dim>(
+          [u0](const Eigen::Vector<real_t, dim>&) { return u0; });
+
+      auto wf_adv_cell =
+          fe::grad_contr_block<h_test_i, h_trial_j>(u0_vec, fe::grad(V), U) +
+          fe::grad_contr_block<u_test_i, u_trial_j>(u0_vec, fe::grad(V), U) +
+          fe::grad_contr_block<v_test_i, v_trial_j>(u0_vec, fe::grad(V), U);
+
+      auto wf_adv_face_diag =
+          -fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, V) -
+          fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, V) -
+          fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, V);
+
+      auto wf_adv_face_neigh =
+          fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, fe::neigh(V));
+
+      assemble::WeakFormIntegratorSimplexify int_smplx_adv(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_adv_cell),
+          std::tuple(&wf_adv_face_diag, &wf_adv_face_neigh));
+
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        int_smplx_adv.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+
+        const auto local_cell = int_smplx_adv.getIntegral(&wf_adv_cell);
+        m_advection.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_cell.data(), local_cell.rows(), local_cell.cols()),
+            ii, ii);
+
+        const auto local_face_diag =
+            int_smplx_adv.getIntegral(&wf_adv_face_diag);
+        m_advection.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_face_diag.data(), local_face_diag.rows(),
+                local_face_diag.cols()),
+            ii, ii);
+
+        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = cell_to_dof[neigh_cell_id];
+          const auto local_face_neigh =
+              int_smplx_adv.getIntegral(&wf_adv_face_neigh, ni);
+          m_advection.insertValuesBlocked(
+              Eigen::Map<const Eigen::MatrixXd>(
+                  local_face_neigh.data(), local_face_neigh.rows(),
+                  local_face_neigh.cols()),
+              iin, ii);
+        }
+      }
+    }
+
     m_advection.compress();
   }
 

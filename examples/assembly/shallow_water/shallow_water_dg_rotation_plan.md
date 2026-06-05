@@ -225,18 +225,24 @@ $$
 = \partial_t W + A^{\mathrm{wave}}\nabla W = 0. \checkmark
 $$
 
-So the existing `linear_plane_wave` extends by shifting the argument:
+The existing `linear_plane_wave` benchmark uses a combined x+y IC,
+`h(x,y,0) = sin(2pi*x) + sin(2pi*y)`, `u = v = 0`. By linearity the two modes
+evolve independently; each is Galilean-shifted by its own background-velocity
+component (x-mode by U0, y-mode by V0):
 
 $$
-h = \sin\!\big(2\pi (x - U_0 t)\big)\cos(\omega t),\quad
-u = -\sqrt{g/h_0}\,\sin\!\big(2\pi (x - U_0 t)\big)\sin(\omega t),\quad
-v = 0,
+h = \sin\!\big(2\pi(x-U_0 t)\big)\cos(\omega t)
+  + \sin\!\big(2\pi(y-V_0 t)\big)\cos(\omega t),
+$$
+$$
+u = -\sqrt{g/h_0}\cos\!\big(2\pi(x-U_0 t)\big)\sin(\omega t),\quad
+v = -\sqrt{g/h_0}\cos\!\big(2\pi(y-V_0 t)\big)\sin(\omega t),
 $$
 
-with `omega = 2 pi c`. We already evaluate `exactStateAtPoint(pt, t)` at the
-true final time for the error, so no exact periodic reconstruction is needed --
-just add the `(x - U0 t)` shift to the existing formula. CFL must use
-`|u_0| + c` (Section 8).
+with `omega = 2 pi c`. This tests both spatial directions in a single
+benchmark. At `T_final = 1/c` both modes complete exactly one period and
+return to the IC, so the convergence test is self-consistent.
+CFL must use `|u_0| + c` (Section 8).
 
 ---
 
@@ -316,8 +322,9 @@ for plane-wave and inertia-gravity-wave benchmarks; steady benchmarks (for
 example `balanced_jet`) use benchmark-specific exact solutions.
 
 Benchmark names:
-- `linear_plane_wave` -- existing (`f=0`, `u_0=0`). Keep.
-- `linear_plane_wave_y` -- y-propagating companion of `linear_plane_wave`.
+- `linear_plane_wave` -- combined x+y plane wave (`f=0`, `u_0=0`). Tests both
+  spatial directions in one benchmark; replaces the formerly planned separate
+  `plane_wave_x` and `plane_wave_y` cases.
 - `linear_plane_wave_oblique` -- oblique mode with `(k_x, k_y) != (k, 0)`.
 - `linear_inertia_gravity_wave` -- `f != 0`, `u_0 = 0`. Sets
   `coriolis_parameter`; uses the same parameterised exact solution.
@@ -731,8 +738,9 @@ All design questions are settled.
 
 1. CFL fix (`|u_0| + c`) -- harmless now, required for Step 1.
 2. Background velocity: `A_adv` assembly (gated on `|u_0|>0`), advected
-  plane-wave exact solutions in x and y. **Validate:** `u_0 != 0` recovers
-  `O(h^{p+1})`; `u_0 = 0` reproduces current numbers bit-for-bit.
+  combined x+y plane-wave exact solution (Section 4.4). **Validate:**
+  `u_0 != 0` recovers `O(h^{p+1})`; `u_0 = 0` reproduces current numbers
+  bit-for-bit.
 3. Coriolis: `C` volume term, Poincare-wave benchmark. **Validate:**
    `O(h^{p+1})` on the inertia-gravity wave; `f=0` reproduces Step 2.
 4. Combined `u_0 != 0` and `f != 0`: advected oblique Poincare wave.
