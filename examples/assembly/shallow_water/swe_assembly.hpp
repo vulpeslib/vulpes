@@ -103,7 +103,7 @@ class DGAssembly {
         m_context(mesh, polynomial_order),
         m_physics(physics),
         m_mass(m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
-        m_advection(
+        m_linear_operator(
             m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
 
   void assembleSystem() {
@@ -255,13 +255,13 @@ class DGAssembly {
       const auto ii = cell_to_dof[cell_id];
 
       const auto local_cell = int_smplx_swe.getIntegral(&wf_cell);
-      m_advection.insertValuesBlocked(
+      m_linear_operator.insertValuesBlocked(
           Eigen::Map<const Eigen::MatrixXd>(
               local_cell.data(), local_cell.rows(), local_cell.cols()),
           ii, ii);
 
       const auto local_face_diag = int_smplx_swe.getIntegral(&wf_face_diag);
-      m_advection.insertValuesBlocked(
+      m_linear_operator.insertValuesBlocked(
           Eigen::Map<const Eigen::MatrixXd>(
               local_face_diag.data(), local_face_diag.rows(),
               local_face_diag.cols()),
@@ -273,7 +273,7 @@ class DGAssembly {
         const auto iin = cell_to_dof[neigh_cell_id];
         const auto local_face_neigh =
             int_smplx_swe.getIntegral(&wf_face_neigh, ni);
-        m_advection.insertValuesBlocked(
+        m_linear_operator.insertValuesBlocked(
             Eigen::Map<const Eigen::MatrixXd>(
                 local_face_neigh.data(), local_face_neigh.rows(),
                 local_face_neigh.cols()),
@@ -290,9 +290,8 @@ class DGAssembly {
     //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
     //   face neigh: +int_e  beta+ U_k V^neigh_k
     // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
-    // m_advection operator; at u_0 = 0 this block is skipped, so m_advection
-    // is bit-for-bit the pure wave operator. (Separate A_adv matrix + vmultAdd
-    // is the later refactor; see plan Section 10 step 6.)
+    // m_linear_operator operator; at u_0 = 0 this block is skipped, so m_linear_operator
+    // is bit-for-bit the pure wave operator. 
     // ------------------------------------------------------------------
     const auto u0 = m_physics.backgroundVelocity();
     if (u0.norm() > 1e-14) {
@@ -324,14 +323,14 @@ class DGAssembly {
         const auto ii = cell_to_dof[cell_id];
 
         const auto local_cell = int_smplx_adv.getIntegral(&wf_adv_cell);
-        m_advection.insertValuesBlocked(
+        m_linear_operator.insertValuesBlocked(
             Eigen::Map<const Eigen::MatrixXd>(
                 local_cell.data(), local_cell.rows(), local_cell.cols()),
             ii, ii);
 
         const auto local_face_diag =
             int_smplx_adv.getIntegral(&wf_adv_face_diag);
-        m_advection.insertValuesBlocked(
+        m_linear_operator.insertValuesBlocked(
             Eigen::Map<const Eigen::MatrixXd>(
                 local_face_diag.data(), local_face_diag.rows(),
                 local_face_diag.cols()),
@@ -343,7 +342,7 @@ class DGAssembly {
           const auto iin = cell_to_dof[neigh_cell_id];
           const auto local_face_neigh =
               int_smplx_adv.getIntegral(&wf_adv_face_neigh, ni);
-          m_advection.insertValuesBlocked(
+          m_linear_operator.insertValuesBlocked(
               Eigen::Map<const Eigen::MatrixXd>(
                   local_face_neigh.data(), local_face_neigh.rows(),
                   local_face_neigh.cols()),
@@ -352,7 +351,38 @@ class DGAssembly {
       }
     }
 
-    m_advection.compress();
+    // ------------------------------------------------------------------
+    // Coriolis source: S*U = (0, f*v, -f*u)^T.
+    // Weak form against test function Phi = (phi_h, phi_u, phi_v):
+    //   +f * int_K v * phi_u dK   -- block (u_test, v_trial)
+    //   -f * int_K u * phi_v dK   -- block (v_test, u_trial)
+    // Volume-only (no face terms). Accumulated into m_linear_operator, gated on
+    // f != 0. (Separate C matrix is the later refactor; plan Section 10 step 6.)
+    // ------------------------------------------------------------------
+    const real_t f_cor = m_physics.coriolisParameter();
+    if (std::abs(f_cor) > 1e-14) {
+      const fe::FeExpressionConstant<dim> f_coeff(f_cor);
+
+      auto wf_coriolis =
+          fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
+          fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
+
+      assemble::WeakFormIntegratorSimplexify int_smplx_cor(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+          std::tuple());
+
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        int_smplx_cor.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        const auto local_cor = int_smplx_cor.getIntegral(&wf_coriolis);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_cor.data(), local_cor.rows(), local_cor.cols()),
+            ii, ii);
+      }
+    }
+
+    m_linear_operator.compress();
   }
 
   // Diagnostics for a single solution snapshot
@@ -510,10 +540,10 @@ class DGAssembly {
   const DGContext& getContext() const { return m_context; }
   const MeshType& getMesh() const { return m_mesh; }
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
-  vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
+  vulpes::la::SparseMatrix& linearOperator() { return m_linear_operator; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
-  const vulpes::la::SparseMatrix& advectionMatrix() const {
-    return m_advection;
+  const vulpes::la::SparseMatrix& linearOperator() const {
+    return m_linear_operator;
   }
 
  private:
@@ -580,7 +610,7 @@ class DGAssembly {
   DGContext m_context;
   const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
-  vulpes::la::SparseMatrix m_advection;
+  vulpes::la::SparseMatrix m_linear_operator;
 
   // Zero u and v rows of mat so the time integrator only evolves h.
   // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.

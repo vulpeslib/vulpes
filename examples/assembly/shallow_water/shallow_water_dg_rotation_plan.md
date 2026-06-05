@@ -2,9 +2,28 @@
 
 Author: Pedro Peixoto <ppeixoto@usp.br>
 
-Status: **DESIGN SETTLED -- not yet implemented.** All design decisions are
-made (Section 9); this file lays out the math, the decided approach, and the
-implementation order (Section 10). Nothing has been coded yet.
+Status: **IN PROGRESS -- Steps 1-3 complete, Step 4 next.**
+
+Completed:
+- Step 1: CFL fix (`|u_0| + c`) -- done in `swe_main.cpp`.
+- Step 2: Background velocity `A_adv` -- assembled and gated on `|u_0|>0`
+  in `swe_assembly.hpp`.
+- Step 3: Coriolis `C` volume term -- assembled and gated on `|f|>0`
+  in `swe_assembly.hpp`.
+- IC refactor: split into `ic_depth` / `ic_vel`; benchmarks are pure
+  wrappers that set these fields without overriding `equation_set`.
+- Benchmarks implemented:
+  - `linear_plane_wave` -- combined x+y gravity wave (f=0). T_final=1/c.
+  - `linear_inertia_gravity_wave` -- combined x+y Poincare wave (f!=0).
+    T_final=2*pi/omega_P. Includes Galilean shift for u0 != 0.
+  - `geostrophic_steady_state` -- geostrophic-balance IC; exact = IC
+    (steady), Galilean-shifted for u0 != 0. Requires f != 0.
+  - `cosine_pulse` -- cosine-bump IC, no exact solution.
+  - `linear_adv_h_const_non_div` -- constant h + div-free velocity,
+    Galilean-shifted exact solution.
+
+Next: Step 4 -- combined `u_0 != 0` and `f != 0` validation; then Step 5
+(`balanced_jet`).
 
 Scope: extend `examples/assembly/shallow_water/` from the current
 zero-background, non-rotating linear SWE to:
@@ -736,13 +755,14 @@ All design questions are settled.
 
 ## 10) Proposed Implementation Order and Validation Ladder
 
-1. CFL fix (`|u_0| + c`) -- harmless now, required for Step 1.
-2. Background velocity: `A_adv` assembly (gated on `|u_0|>0`), advected
-  combined x+y plane-wave exact solution (Section 4.4). **Validate:**
-  `u_0 != 0` recovers `O(h^{p+1})`; `u_0 = 0` reproduces current numbers
-  bit-for-bit.
-3. Coriolis: `C` volume term, Poincare-wave benchmark. **Validate:**
-   `O(h^{p+1})` on the inertia-gravity wave; `f=0` reproduces Step 2.
+1. ~~CFL fix (`|u_0| + c`)~~ **DONE.**
+2. ~~Background velocity: `A_adv` assembly (gated on `|u_0|>0`), advected
+  combined x+y plane-wave exact solution (Section 4.4).~~ **DONE.**
+3. Coriolis: `C` volume term (gated on `f != 0`), `linear_inertia_gravity_wave`
+   benchmark (Poincare wave exact solution). `coriolis_parameter` added to
+   Config/JSON. **NEXT: assemble `C` in `swe_assembly.hpp`.**
+   **Validate:** `O(h^{p+1})` on the inertia-gravity wave; `f=0` reproduces
+   Step 2.
 4. Combined `u_0 != 0` and `f != 0`: advected oblique Poincare wave.
   **Validate:** convergence with the Galilean-shifted exact solution in both
   velocity components.

@@ -178,7 +178,7 @@ auto solve(
   dg_assembly.assembleSystem();
 
   auto& M = dg_assembly.massMatrix();
-  auto& A = dg_assembly.advectionMatrix();
+  auto& A = dg_assembly.linearOperator();
   std::cout << "Assembly complete" << std::endl;
 
   // Initial state is obtained through shared DG projection logic.
@@ -406,6 +406,9 @@ int main(int argc, char* argv[]) {
       problem_settings.value("gravity", physics_config.gravity);
   physics_config.depth_const =
       problem_settings.value("depth_const", physics_config.depth_const);
+  physics_config.coriolis_parameter =
+      problem_settings.value("coriolis_parameter",
+                             physics_config.coriolis_parameter);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
@@ -413,7 +416,7 @@ int main(int argc, char* argv[]) {
   physics_config.pulse_center_y =
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
 
-  // Benchmark overrides come after all JSON fields are read.
+  // Benchmark overrides some parameters
   ShallowWaterPhysics::applyBenchmark(physics_config);
 
   // Load meshes

@@ -51,14 +51,17 @@ class ShallowWaterPhysics {
  public:
   /** @brief All physics input parameters in one struct. */
   struct Config {
-    // Depth IC: "constant", "cosine_pulse", "plane_wave"
+    // Depth IC: "constant", "cosine_pulse", "plane_wave", "poincare_wave",
+    //           "geostrophic"
     std::string ic_depth = "constant";
-    // Velocity IC: "constant", "non_div_rot_stream", "zero"
+    // Velocity IC: "constant", "non_div_rot_stream", "zero", "poincare_wave",
+    //              "geostrophic"
     std::string ic_vel = "constant";
     std::string equation_set = "linear_swe";
     std::string benchmark = "none";
     real_t gravity = 1.0;
     real_t depth_const = 1.0;
+    real_t coriolis_parameter = 0.0;
     real_t velocity_x = 0.0;
     real_t velocity_y = 0.0;
     std::size_t pulse_power = 4;
@@ -76,10 +79,15 @@ class ShallowWaterPhysics {
    * All physics constants (g, h0, velocity, T_final) are taken from JSON
    * unless noted. Any field that changes value is announced.
    *
-   * "none"                      -- no-op; use ic_depth/ic_vel from JSON.
-   * "linear_plane_wave"         -- ic_depth=plane_wave,    ic_vel=zero.
-   * "cosine_pulse"              -- ic_depth=cosine_pulse,  ic_vel=constant.
-   * "linear_adv_h_const_non_div"-- ic_depth=constant,
+   * "none"                        -- no-op; use ic_depth/ic_vel from JSON.
+   * "linear_plane_wave"           -- ic_depth=plane_wave,       ic_vel=zero.
+   * "cosine_pulse"                -- ic_depth=cosine_pulse,     ic_vel=constant.
+   * "linear_inertia_gravity_wave" -- ic_depth=poincare_wave,    ic_vel=poincare_wave.
+   *   Requires coriolis_parameter != 0. T_final = 2*pi/omega_P.
+   * "geostrophic_steady_state"    -- ic_depth=geostrophic,      ic_vel=geostrophic.
+   *   Steady state under geostrophic balance; Galilean-shifted when u0 != 0.
+   *   T_final from JSON.
+   * "linear_adv_h_const_non_div"  -- ic_depth=constant,
    * ic_vel=non_div_rot_stream. Also enforces velocity_x == velocity_y
    * (symmetric Galilean shift).
    */
@@ -94,12 +102,14 @@ class ShallowWaterPhysics {
                   << from << " -> " << to << "\n";
       }
     };
+    /**
     auto announceReal = [&](const std::string& field, real_t from, real_t to) {
       if (from != to) {
         std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
       }
     };
+    **/
     if (cfg.benchmark == "linear_plane_wave") {
       announce("ic_depth", cfg.ic_depth, "plane_wave");
       announce("ic_vel", cfg.ic_vel, "zero");
@@ -107,11 +117,25 @@ class ShallowWaterPhysics {
       cfg.ic_vel = "zero";
       return;
     }
+    if (cfg.benchmark == "linear_inertia_gravity_wave") {
+      announce("ic_depth", cfg.ic_depth, "poincare_wave");
+      announce("ic_vel",   cfg.ic_vel,   "poincare_wave");
+      cfg.ic_depth = "poincare_wave";
+      cfg.ic_vel   = "poincare_wave";
+      return;
+    }
     if (cfg.benchmark == "cosine_pulse") {
       announce("ic_depth", cfg.ic_depth, "cosine_pulse");
       announce("ic_vel", cfg.ic_vel, "constant");
       cfg.ic_depth = "cosine_pulse";
       cfg.ic_vel = "constant";
+      return;
+    }
+    if (cfg.benchmark == "geostrophic_steady_state") {
+      announce("ic_depth", cfg.ic_depth, "geostrophic");
+      announce("ic_vel",   cfg.ic_vel,   "geostrophic");
+      cfg.ic_depth = "geostrophic";
+      cfg.ic_vel   = "geostrophic";
       return;
     }
     if (cfg.benchmark == "linear_adv_h_const_non_div") {
@@ -134,6 +158,7 @@ class ShallowWaterPhysics {
         m_equation_set(cfg.equation_set),
         m_gravity(cfg.gravity),
         m_depth_const(cfg.depth_const),
+        m_coriolis(cfg.coriolis_parameter),
         m_velocity_x(cfg.velocity_x),
         m_velocity_y(cfg.velocity_y),
         m_pulse_power(cfg.pulse_power),
@@ -148,7 +173,7 @@ class ShallowWaterPhysics {
     if (m_benchmark != "none") {
       return m_benchmark;
     }
-    return m_ic_depth + "_" + m_ic_vel;
+    return "h_"+ m_ic_depth + "_v_" + m_ic_vel;
   }
 
   /** @brief equation set to be used. */
@@ -157,8 +182,9 @@ class ShallowWaterPhysics {
   /** @brief Compact physics-parameter string for output filenames. */
   std::string parametersString() const {
     auto f = [](real_t v) { return utilities::formatRealForPath(v, 3); };
-    return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_u" +
-           f(m_velocity_x) + "_v" + f(m_velocity_y);
+    return "g" + f(m_gravity) + "_h" + f(m_depth_const) +
+           "_f" + f(m_coriolis) +
+           "_u" + f(m_velocity_x) + "_v" + f(m_velocity_y);
   }
 
   /** @brief active benchmark name ("none" if running from raw JSON params). */
@@ -172,6 +198,8 @@ class ShallowWaterPhysics {
     real_t new_t_final = current_t_final;
     if (m_benchmark == "linear_plane_wave") {
       new_t_final = 1.0 / std::sqrt(m_gravity * m_depth_const);
+    } else if (m_benchmark == "linear_inertia_gravity_wave") {
+      new_t_final = 2.0 * kPi / poincareFrequency();
     }
     if (new_t_final != current_t_final) {
       std::cout << "[benchmark:" << m_benchmark
@@ -212,6 +240,16 @@ class ShallowWaterPhysics {
     return std::sqrt(std::max<real_t>(0.0, m_gravity * m_depth_const));
   }
 
+  /** @brief Coriolis parameter f (f-plane). */
+  real_t coriolisParameter() const { return m_coriolis; }
+
+  /** @brief Poincare (inertia-gravity) frequency for wave number k=2*pi.
+   *  omega_P = sqrt(g*h0*(2*pi)^2 + f^2). Equals 2*pi*c when f=0. */
+  real_t poincareFrequency() const {
+    const real_t ck = 2.0 * kPi * waveSpeed();
+    return std::sqrt(ck * ck + m_coriolis * m_coriolis);
+  }
+
   /** @brief Initial condition at a given point. */
   ExprFun::OutputType initialConditionAtPoint(
       const Eigen::Vector<real_t, dim>& pt) const {
@@ -234,6 +272,19 @@ class ShallowWaterPhysics {
       return m_depth_const + shiftedCosinePulse(pt);
     } else if (m_ic_depth == "plane_wave") {
       return std::sin(2.0 * kPi * pt[0]) + std::sin(2.0 * kPi * pt[1]);
+    } else if (m_ic_depth == "poincare_wave") {
+      // Sum of x-mode and y-mode Poincare waves at t=0:
+      // h(x,y,0) = (h0*k/omega_P)*(cos(k*x) + cos(k*y))
+      const real_t omega_p = poincareFrequency();
+      const real_t amp = m_depth_const * 2.0 * kPi / omega_p;
+      return amp * (std::cos(2.0 * kPi * pt[0]) +
+                    std::cos(2.0 * kPi * pt[1]));
+    } else if (m_ic_depth == "geostrophic") {
+      // Deduced from geostrophic balance g*h_x = f*v, g*h_y = -f*u with
+      // stream function psi = (1/2pi)*cos(2pi*x)*cos(2pi*y):
+      // h = -(f/(g*2pi))*cos(2pi*x)*cos(2pi*y)
+      return -(m_coriolis / (m_gravity * 2.0 * kPi)) *
+             std::cos(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
     }
     std::cerr << "[error] Unknown ic_depth: " << m_ic_depth << std::endl;
     return 0.0;
@@ -257,6 +308,20 @@ class ShallowWaterPhysics {
       const real_t sy = std::sin(kPi * pt[1]);
       vel << (sx * sx) * std::sin(2.0 * kPi * pt[1]),
           -std::sin(2.0 * kPi * pt[0]) * (sy * sy);
+    } else if (m_ic_vel == "poincare_wave") {
+      // Sum of x-mode and y-mode Poincare waves at t=0.
+      // x-mode: u_x = cos(k*x),            v_x = (f/omega_P)*sin(k*x)
+      // y-mode: u_y = (f/omega_P)*sin(k*y), v_y = cos(k*y)
+      const real_t omega_p = poincareFrequency();
+      const real_t f_ov_w = m_coriolis / omega_p;
+      vel << std::cos(2.0 * kPi * pt[0]) + f_ov_w * std::sin(2.0 * kPi * pt[1]),
+          f_ov_w * std::sin(2.0 * kPi * pt[0]) + std::cos(2.0 * kPi * pt[1]);
+    } else if (m_ic_vel == "geostrophic") {
+      // From stream function psi = (1/2pi)*cos(2pi*x)*cos(2pi*y):
+      // u = d(psi)/dy = -cos(2pi*x)*sin(2pi*y)
+      // v = -d(psi)/dx = sin(2pi*x)*cos(2pi*y)
+      vel << -std::cos(2.0 * kPi * pt[0]) * std::sin(2.0 * kPi * pt[1]),
+           std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
     } else {
       std::cerr << "[error] Unknown ic_vel: " << m_ic_vel << std::endl;
     }
@@ -308,6 +373,40 @@ class ShallowWaterPhysics {
       state[1] = -c_inv * std::cos(2.0 * kPi * xs) * sin_wt;
       state[2] = -c_inv * std::cos(2.0 * kPi * ys) * sin_wt;
       return state;
+    }
+
+    if (m_benchmark == "linear_inertia_gravity_wave" &&
+        m_equation_set == "linear_swe") {
+      // Sum of x-mode and y-mode Poincare waves, each Galilean-shifted.
+      // x-mode: phi_x = k*(x-U0*t) - omega_P*t
+      //   h_x = (h0*k/omega_P)*cos(phi_x)
+      //   u_x = cos(phi_x),  v_x = (f/omega_P)*sin(phi_x)
+      // y-mode: phi_y = k*(y-V0*t) - omega_P*t
+      //   h_y = (h0*k/omega_P)*cos(phi_y)
+      //   u_y = (f/omega_P)*sin(phi_y),  v_y = cos(phi_y)
+      const real_t k = 2.0 * kPi;
+      const real_t omega_p = poincareFrequency();
+      const real_t f_ov_w = m_coriolis / omega_p;
+      const real_t h_amp = m_depth_const * k / omega_p;
+      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
+      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      const real_t phi_x = k * xs - omega_p * final_time;
+      const real_t phi_y = k * ys - omega_p * final_time;
+      ExprFun::OutputType state;
+      state[0] = h_amp * (std::cos(phi_x) + std::cos(phi_y));
+      state[1] = std::cos(phi_x) + f_ov_w * std::sin(phi_y);
+      state[2] = f_ov_w * std::sin(phi_x) + std::cos(phi_y);
+      return state;
+    }
+
+    if (m_benchmark == "geostrophic_steady_state" &&
+        m_equation_set == "linear_swe") {
+      // Geostrophic balance makes the state steady. With background velocity
+      // the state is Galilean-shifted (rotating SWE is Galilean-invariant for
+      // constant f and constant background flow).
+      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
+      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      return initialConditionAtPoint({xs, ys});
     }
 
     if (m_benchmark == "linear_adv_h_const_non_div" &&
@@ -382,6 +481,7 @@ class ShallowWaterPhysics {
   std::string m_equation_set;
   real_t m_gravity;
   real_t m_depth_const;
+  real_t m_coriolis;
   real_t m_velocity_x;
   real_t m_velocity_y;
   std::size_t m_pulse_power;
