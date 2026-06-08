@@ -561,6 +561,89 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedInnerBlockOffDiagCellBlock() {
   return expected;
 }
 
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrTrialCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr(c, v, grad(u)) with c = (1, 1)
+  // ====================================================================
+  //
+  // Trial-gradient form (GradOnTest=false):
+  //   sum_k int_K v_k * (c . grad(u_k)) dK
+  //
+  // This is the adjoint of the test-gradient form used in test 6.
+  // For each diagonal block k the local scalar entry is:
+  //   T_{ij} = int_K phi_i * (c . grad(phi_j)) dK  (gradient on TRIAL index j)
+  //
+  // P1 modal tensor basis physical gradients (h=0.5, cell 0):
+  //   c.grad(phi_0) = 0
+  //   c.grad(phi_1) = 2*sqrt(3)
+  //   c.grad(phi_2) = 2*sqrt(3)
+  //
+  // phi_0 = 1/2 on the physical cell (L2-orthonormal constant mode), |K| = 1/4.
+  // phi_1 and phi_2 are mean-zero over K, so int_K phi_1 = int_K phi_2 = 0.
+  //
+  // Nonzero scalar entries T(test=i, trial=j) = int_K phi_i * c.grad(phi_j) dK:
+  //   T(0, 1) = (1/2) * (1/4) * 2*sqrt(3) = sqrt(3)/4
+  //   T(0, 2) = sqrt(3)/4
+  //
+  // This is the transpose (as a 6x6 matrix) of the test-gradient form from
+  // test 6 (without the leading minus sign).
+  //
+  // Integrator storage (nblocks = 2):
+  //   row = test_basis  * nblocks + test_component
+  //   col = trial_basis * nblocks + trial_component
+  //
+  // Block k=0 (J=I=0): row = i*2+0, col = j*2+0
+  //   (i=0, j=1) -> (row=0, col=2) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=0, col=4) = sqrt(3)/4
+  // Block k=1 (J=I=1): row = i*2+1, col = j*2+1
+  //   (i=0, j=1) -> (row=1, col=3) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=1, col=5) = sqrt(3)/4
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(0, 2) = coeff;
+  expected(0, 4) = coeff;
+  expected(1, 3) = coeff;
+  expected(1, 5) = coeff;
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6>
+buildExpectedGradContrBlockTrialOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr_block<0,1>(c, v, grad(u)) with c=(1,1)
+  // ====================================================================
+  //
+  // Trial-gradient form (GradOnTest=false), single off-diagonal block:
+  //   int_K v_0 * (c . grad(u_1)) dK
+  //
+  // Only the (I=0, J=1) pair fires in evaluate<J,I>; all other pairs -> void.
+  //
+  // Local scalar entry:
+  //   T_{ij} = int_K phi_i * (c . grad(phi_j)) dK  (gradient on TRIAL index j)
+  //
+  // Nonzero entries:
+  //   j=1: c.grad(phi_1) = 2*sqrt(3), int_K phi_0 * 2*sqrt(3) dK = sqrt(3)/4
+  //   j=2: c.grad(phi_2) = 2*sqrt(3), int_K phi_0 * 2*sqrt(3) dK = sqrt(3)/4
+  //   i=1,2: int_K phi_{1,2} dK = 0   (mean-zero modes)
+  //
+  // Integrator storage: row = i*nblocks + I = i*2+0, col = j*nblocks + J = j*2+1
+  //   (i=0, j=1) -> (row=0, col=3) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=0, col=5) = sqrt(3)/4
+  //
+  // Note: this is NOT the 6x6-transpose of the test-gradient block (test 7),
+  // because TestComp=0 and TrialComp=1 are fixed -- only the test/trial basis
+  // indices i,j swap, not the component roles.
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(0, 3) = coeff;
+  expected(0, 5) = coeff;
+  return expected;
+}
+
 void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
   std::cout << label << "\n";
   std::cout << std::fixed << std::setprecision(10);
@@ -671,6 +754,18 @@ void runVectorExpressionProbe(
   // Produces a single nonzero off-diagonal block in the local matrix.
   auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
 
+  // grad_contr trial-gradient overload: adjoint advection, gradient on TRIAL.
+  //   sum_k int_K v_k * (c . grad(u_k)) dK  with c = (1, 1).
+  // Assembles T_{ij} = int_K phi_i * c.grad(phi_j) dK -- the 6x6 transpose of
+  // the test-gradient diagonal form (wf_adv_gc without the minus sign).
+  auto wf_gc_trial = fe::grad_contr(c_const, v, fe::grad(u));
+
+  // grad_contr_block trial-gradient overload: single off-diagonal block,
+  // gradient on TRIAL.
+  //   int_K v_0 * (c . grad(u_1)) dK  with c = (1, 1).
+  auto wf_gc_block_trial_01 =
+      fe::grad_contr_block<0, 1>(c_const, v, fe::grad(u));
+
   // inner_block: off-diagonal block (test comp k=0, trial comp l=1) with a
   // constant scalar coefficient c(x) = 1.
   //   int_K 1 * u_1 * v_0 dK.
@@ -705,7 +800,8 @@ void runVectorExpressionProbe(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
+          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01,
+          &wf_gc_trial, &wf_gc_block_trial_01),
       std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
@@ -729,6 +825,9 @@ void runVectorExpressionProbe(
       buildExpectedInnerBlockOffDiagCellBlock();
   const auto expected_face_ib_neigh_cell0 =
       buildExpectedFaceInnerBlockNeighOffDiagCellBlock();
+  const auto expected_gc_trial_cell0 = buildExpectedGradContrTrialCellBlock();
+  const auto expected_gc_block_trial_cell0 =
+      buildExpectedGradContrBlockTrialOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -795,6 +894,21 @@ void runVectorExpressionProbe(
         8, "8) inner_block<0,1>: u_1 * v_0 [c=1]", ib_block_simplex,
         expected_ib_block_cell0, inner_block_tol);
 
+    constexpr real_t gc_trial_tol = 1e-12;
+
+    const auto gc_trial_simplex = int_simplexify.getIntegral(&wf_gc_trial);
+    checkCell0AgainstAnalytical(
+        10,
+        "10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]",
+        gc_trial_simplex, expected_gc_trial_cell0, gc_trial_tol);
+
+    const auto gc_block_trial_simplex =
+        int_simplexify.getIntegral(&wf_gc_block_trial_01);
+    checkCell0AgainstAnalytical(
+        11,
+        "11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) [c=(1,1)]",
+        gc_block_trial_simplex, expected_gc_block_trial_cell0, gc_trial_tol);
+
     // Sum per-neighbour contributions of the face form
     //   fe::inner_block<0,1>(1, U, fe::neigh(V))
     // and compare against the analytical reference.
@@ -828,6 +942,10 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  8) inner_block<0,1>: u_1 * v_0 [c=1]\n";
   std::cout
       << "  9) face inner_block<0,1>(1, U, neigh(V)) summed over neighbours\n";
+  std::cout
+      << " 10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]\n";
+  std::cout
+      << " 11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) [c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
