@@ -82,12 +82,12 @@ class ShallowWaterPhysics {
    *
    * "none"                        -- no-op; use ic_depth/ic_vel from JSON.
    * "linear_plane_wave"           -- ic_depth=plane_wave,       ic_vel=zero.
-   * "cosine_pulse"                -- ic_depth=cosine_pulse,     ic_vel=constant.
-   * "linear_inertia_gravity_wave" -- ic_depth=poincare_wave,    ic_vel=poincare_wave.
-   *   Requires coriolis_parameter != 0. T_final = 2*pi/omega_P.
-   * "geostrophic_steady_state"    -- ic_depth=geostrophic,      ic_vel=geostrophic.
-   *   Steady state under geostrophic balance; Galilean-shifted when u0 != 0.
-   *   T_final from JSON.
+   * "cosine_pulse"                -- ic_depth=cosine_pulse, ic_vel=constant.
+   * "linear_inertia_gravity_wave" -- ic_depth=poincare_wave,
+   * ic_vel=poincare_wave. Requires coriolis_parameter != 0. T_final =
+   * 2*pi/omega_P. "geostrophic_steady_state"    -- ic_depth=geostrophic,
+   * ic_vel=geostrophic. Steady state under geostrophic balance;
+   * Galilean-shifted when u0 != 0. T_final from JSON.
    * "linear_adv_h_const_non_div"  -- ic_depth=constant,
    * ic_vel=non_div_rot_stream. Also enforces velocity_x == velocity_y
    * (symmetric Galilean shift).
@@ -120,9 +120,9 @@ class ShallowWaterPhysics {
     }
     if (cfg.benchmark == "linear_inertia_gravity_wave") {
       announce("ic_depth", cfg.ic_depth, "poincare_wave");
-      announce("ic_vel",   cfg.ic_vel,   "poincare_wave");
+      announce("ic_vel", cfg.ic_vel, "poincare_wave");
       cfg.ic_depth = "poincare_wave";
-      cfg.ic_vel   = "poincare_wave";
+      cfg.ic_vel = "poincare_wave";
       return;
     }
     if (cfg.benchmark == "cosine_pulse") {
@@ -134,9 +134,9 @@ class ShallowWaterPhysics {
     }
     if (cfg.benchmark == "geostrophic_steady_state") {
       announce("ic_depth", cfg.ic_depth, "geostrophic");
-      announce("ic_vel",   cfg.ic_vel,   "geostrophic");
+      announce("ic_vel", cfg.ic_vel, "geostrophic");
       cfg.ic_depth = "geostrophic";
-      cfg.ic_vel   = "geostrophic";
+      cfg.ic_vel = "geostrophic";
       return;
     }
     if (cfg.benchmark == "linear_adv_h_const_non_div") {
@@ -148,16 +148,18 @@ class ShallowWaterPhysics {
     }
     if (cfg.benchmark == "balanced_jet") {
       announce("ic_depth", cfg.ic_depth, "balanced_jet");
-      announce("ic_vel",   cfg.ic_vel,   "balanced_jet");
+      announce("ic_vel", cfg.ic_vel, "balanced_jet");
       cfg.ic_depth = "balanced_jet";
-      cfg.ic_vel   = "balanced_jet";
+      cfg.ic_vel = "balanced_jet";
       // Nondimensional parameters matching Peixoto & Schreiber (2019) regime
       // on [0,1]^2 (paper uses Earth-scale dimensional values Lx=Ly=2*pi*a,
       // g=9.80616, f=2*Omega, h0=10 km, jet_u0=50 m/s):
       //   g=1, h0=1  -> c=1 (Froude ~ jet_u0/c)
-      //   f=4        -> Ro = jet_u0/(f*L_jet) ~ 0.1/(4*0.25) = 0.1 (geostrophic)
-      //   jet_u0=0.1 -> h_bal ~ (f/g)*jet_u0*L_jet ~ 0.1*h0 (linear regime)
-      // Set T_final large enough to observe steady-state drift (e.g. T_final=5).
+      //   f=4        -> Ro = jet_u0/(f*L_jet) ~ 0.1/(4*0.25) = 0.1
+      //   (geostrophic) jet_u0=0.1 -> h_bal ~ (f/g)*jet_u0*L_jet ~ 0.1*h0
+      //   (linear regime)
+      // Set T_final large enough to observe steady-state drift (e.g.
+      // T_final=5).
       return;
     }
     std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
@@ -191,7 +193,7 @@ class ShallowWaterPhysics {
     if (m_benchmark != "none") {
       return m_benchmark;
     }
-    return "h_"+ m_ic_depth + "_v_" + m_ic_vel;
+    return "h_" + m_ic_depth + "_v_" + m_ic_vel;
   }
 
   /** @brief equation set to be used. */
@@ -200,8 +202,7 @@ class ShallowWaterPhysics {
   /** @brief Compact physics-parameter string for output filenames. */
   std::string parametersString() const {
     auto f = [](real_t v) { return utilities::formatRealForPath(v, 3); };
-    return "g" + f(m_gravity) + "_h" + f(m_depth_const) +
-           "_f" + f(m_coriolis) +
+    return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_f" + f(m_coriolis) +
            "_u" + f(m_velocity_x) + "_v" + f(m_velocity_y);
   }
 
@@ -295,8 +296,7 @@ class ShallowWaterPhysics {
       // h(x,y,0) = (h0*k/omega_P)*(cos(k*x) + cos(k*y))
       const real_t omega_p = poincareFrequency();
       const real_t amp = m_depth_const * 2.0 * kPi / omega_p;
-      return amp * (std::cos(2.0 * kPi * pt[0]) +
-                    std::cos(2.0 * kPi * pt[1]));
+      return amp * (std::cos(2.0 * kPi * pt[0]) + std::cos(2.0 * kPi * pt[1]));
     } else if (m_ic_depth == "geostrophic") {
       // Deduced from geostrophic balance g*h_x = f*v, g*h_y = -f*u with
       // stream function psi = (1/2pi)*cos(2pi*x)*cos(2pi*y):
@@ -342,7 +342,7 @@ class ShallowWaterPhysics {
       // u = d(psi)/dy = -cos(2pi*x)*sin(2pi*y)
       // v = -d(psi)/dx = sin(2pi*x)*cos(2pi*y)
       vel << -std::cos(2.0 * kPi * pt[0]) * std::sin(2.0 * kPi * pt[1]),
-           std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+          std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
     } else if (m_ic_vel == "balanced_jet") {
       // Zonal jet u = jet_u0 * sin^81(2*pi*y), v = 0.
       const real_t sy = std::sin(2.0 * kPi * pt[1]);
@@ -505,7 +505,9 @@ class ShallowWaterPhysics {
   static std::vector<real_t> buildBalancedJetProfile(
       real_t jet_u0, real_t f, real_t g, std::size_t n = 1000) {
     std::vector<real_t> profile(n + 1, 0.0);
-    if (g == 0.0) return profile;
+    if (g == 0.0) {
+      return profile;
+    }
     const real_t dy = 1.0 / static_cast<real_t>(n);
     auto u_jet = [jet_u0](real_t y) {
       const real_t sy = std::sin(2.0 * kPi * y);
@@ -514,7 +516,8 @@ class ShallowWaterPhysics {
     for (std::size_t i = 1; i <= n; ++i) {
       const real_t y0 = (i - 1) * dy;
       const real_t y1 = i * dy;
-      profile[i] = profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy;
+      profile[i] =
+          profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy;
     }
     return profile;
   }
@@ -524,7 +527,9 @@ class ShallowWaterPhysics {
     const std::size_t n = m_jet_h_profile.size() - 1;
     const real_t t = y * static_cast<real_t>(n);
     const auto i = static_cast<std::size_t>(t);
-    if (i >= n) return m_jet_h_profile[n];
+    if (i >= n) {
+      return m_jet_h_profile[n];
+    }
     const real_t frac = t - static_cast<real_t>(i);
     return m_jet_h_profile[i] * (1.0 - frac) + m_jet_h_profile[i + 1] * frac;
   }

@@ -294,8 +294,8 @@ class DGAssembly {
     //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
     //   face neigh: +int_e  beta+ U_k V^neigh_k
     // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
-    // m_linear_operator operator; at u_0 = 0 this block is skipped, so m_linear_operator
-    // is bit-for-bit the pure wave operator. 
+    // m_linear_operator operator; at u_0 = 0 this block is skipped, so
+    // m_linear_operator is bit-for-bit the pure wave operator.
     // ------------------------------------------------------------------
     const auto u0 = m_physics.backgroundVelocity();
     if (u0.norm() > 1e-14) {
@@ -367,9 +367,8 @@ class DGAssembly {
     if (std::abs(f_cor) > 1e-14) {
       const fe::FeExpressionConstant<dim> f_coeff(f_cor);
 
-      auto wf_coriolis =
-          fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
-          fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
+      auto wf_coriolis = fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
+                         fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
 
       assemble::WeakFormIntegratorSimplexify int_smplx_cor(
           m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
@@ -614,9 +613,9 @@ class DGAssembly {
 
     // Nonlinear vector-invariant SWE: per-stage residual evaluation.
     // Each helper accumulates into rhs (does not zero it).
-    evalRHSMass(u, rhs);        // dt h  + div(hu)        = 0   (NL-2)
-    evalRHSBernoulli(u, rhs);   // Bernoulli grad in mom        (NL-3)
-    evalRHSRotation(u, rhs);    // PV/Coriolis coupling         (NL-4)
+    evalRHSMass(u, rhs);       // dt h  + div(hu)        = 0   (NL-2)
+    evalRHSBernoulli(u, rhs);  // Bernoulli grad in mom        (NL-3)
+    evalRHSRotation(u, rhs);   // PV/Coriolis coupling         (NL-4)
   }
 
   DGContext& getContext() { return m_context; }
@@ -645,9 +644,9 @@ class DGAssembly {
 
     vulpes::la::Vector rhs(m_context.dof_handler);
     vulpes::la::Vector tmp(m_context.dof_handler);
-    m_T_x.vmult(v_vel, rhs);       // rhs = T_x * v_vel
-    m_T_y.vmult(u_vel, tmp);       // tmp = T_y * u_vel
-    rhs.addScaled(-1.0, tmp);      // rhs = T_x * v_vel - T_y * u_vel
+    m_T_x.vmult(v_vel, rhs);   // rhs = T_x * v_vel
+    m_T_y.vmult(u_vel, tmp);   // tmp = T_y * u_vel
+    rhs.addScaled(-1.0, tmp);  // rhs = T_x * v_vel - T_y * u_vel
 
     vulpes::la::Vector zeta(m_context.dof_handler);
     m_scalar_solver.solve(rhs, zeta);
@@ -717,15 +716,15 @@ class DGAssembly {
   // -----------------------------------------------------------------------
   // Nonlinear SWE residual helpers (equation_set == "nonlinear_swe").
   // Each method ACCUMULATES into rhs (does not zero it).
-  // These correspond to the vector-invariant weak form terms; see plan NL-2/3/4.
+  // These correspond to the vector-invariant weak form terms; see plan
+  // NL-2/3/4.
   // -----------------------------------------------------------------------
 
   // NL-2: mass equation  dt h + div(hu) = 0
   //   Volume: int_K h*u . grad(phi_h)
   //   Face:   upwind/LLF flux for h transport
   void evalRHSMass(
-      const vulpes::la::Vector& /*u*/,
-      vulpes::la::Vector& /*rhs*/) const {
+      const vulpes::la::Vector& /*u*/, vulpes::la::Vector& /*rhs*/) const {
     throw std::logic_error(
         "evalRHSMass: nonlinear mass residual not yet implemented (plan NL-2)");
   }
@@ -735,8 +734,7 @@ class DGAssembly {
   //   Volume: int_K B * grad(phi_{u,v})
   //   Face:   central flux (+ optional LLF stabilization)
   void evalRHSBernoulli(
-      const vulpes::la::Vector& /*u*/,
-      vulpes::la::Vector& /*rhs*/) const {
+      const vulpes::la::Vector& /*u*/, vulpes::la::Vector& /*rhs*/) const {
     throw std::logic_error(
         "evalRHSBernoulli: Bernoulli residual not yet implemented (plan NL-3)");
   }
@@ -747,10 +745,10 @@ class DGAssembly {
   //   Face:   central flux (+ optional LLF stabilization)
   //   Linear limit: reduces to Coriolis term  +f*v*phi_u - f*u*phi_v
   void evalRHSRotation(
-      const vulpes::la::Vector& /*u*/,
-      vulpes::la::Vector& /*rhs*/) const {
+      const vulpes::la::Vector& /*u*/, vulpes::la::Vector& /*rhs*/) const {
     throw std::logic_error(
-        "evalRHSRotation: PV/rotational residual not yet implemented (plan NL-4)");
+        "evalRHSRotation: PV/rotational residual not yet implemented (plan "
+        "NL-4)");
   }
 
   const MeshType& m_mesh;

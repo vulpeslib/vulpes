@@ -411,9 +411,8 @@ int main(int argc, char* argv[]) {
       problem_settings.value("gravity", physics_config.gravity);
   physics_config.depth_const =
       problem_settings.value("depth_const", physics_config.depth_const);
-  physics_config.coriolis_parameter =
-      problem_settings.value("coriolis_parameter",
-                             physics_config.coriolis_parameter);
+  physics_config.coriolis_parameter = problem_settings.value(
+      "coriolis_parameter", physics_config.coriolis_parameter);
   physics_config.jet_u0 =
       problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.pulse_power =

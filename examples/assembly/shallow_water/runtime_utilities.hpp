@@ -463,9 +463,8 @@ inline void attachComponentFields(
       const auto comp = vulpes::la::extractComponent(
           vec, dof_handler, static_cast<std::size_t>(f));
       exporter.attachVertexData(
-          name,
-          postproc::projectSolutionSubmesh(
-              exporter, dof_handler, cell_manager, comp));
+          name, postproc::projectSolutionSubmesh(
+                    exporter, dof_handler, cell_manager, comp));
     }
   }
 }
@@ -677,7 +676,8 @@ template <typename MeshType, typename DGAssemblyType>
 /**
  * @brief Export vorticity, potential vorticity, and kinetic energy snapshots.
  * @tparam MeshType Mesh type.
- * @tparam DGAssemblyType DG assembly type exposing computeVorticity and physics.
+ * @tparam DGAssemblyType DG assembly type exposing computeVorticity and
+ * physics.
  * @param snapshots Time-stamped solution snapshots.
  * @param mesh Mesh used for export.
  * @param dg_assembly DG assembly (non-const: computeVorticity updates solver).
@@ -718,11 +718,16 @@ inline void exportDiagnostics(
   int max_time_ms = 0;
   for (const auto& s : snapshots) {
     const int tms = static_cast<int>(std::llround(s.first * 1000.0));
-    if (tms > max_time_ms) max_time_ms = tms;
+    if (tms > max_time_ms) {
+      max_time_ms = tms;
+    }
   }
   std::size_t time_digits = 4;
   int tmp = max_time_ms;
-  while (tmp >= 10) { ++time_digits; tmp /= 10; }
+  while (tmp >= 10) {
+    ++time_digits;
+    tmp /= 10;
+  }
 
   for (const auto& [t, u] : snapshots) {
     const int time_ms = static_cast<int>(std::llround(t * 1000.0));
@@ -735,12 +740,9 @@ inline void exportDiagnostics(
     auto zeta_dg = dg_assembly.computeVorticity(u);
 
     // Extract and project h, u_vel, v_vel, zeta to visualization submesh.
-    const auto h_comp =
-        vulpes::la::extractComponent(u, dof_handler, 0);
-    const auto u_comp =
-        vulpes::la::extractComponent(u, dof_handler, 1);
-    const auto v_comp =
-        vulpes::la::extractComponent(u, dof_handler, 2);
+    const auto h_comp = vulpes::la::extractComponent(u, dof_handler, 0);
+    const auto u_comp = vulpes::la::extractComponent(u, dof_handler, 1);
+    const auto v_comp = vulpes::la::extractComponent(u, dof_handler, 2);
 
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
     const auto h_vis = postproc::projectSolutionSubmesh(
@@ -779,9 +781,8 @@ inline void exportDiagnostics(
     exporter.attachVertexData("ke", ke_vis);
 
     const std::string file =
-        (output_dir /
-         (output_prefix + "_p" + std::to_string(order) + "_" + mesh_label +
-          "_t" + time_label + ".vtu"))
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + "_t" + time_label + ".vtu"))
             .string();
     exporter.save(file);
     std::cout << " Exported diagnostics at t=" << t << " to " << file

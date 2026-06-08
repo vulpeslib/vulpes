@@ -78,8 +78,8 @@ class RK4Integrator {
 
   // R(u, t) -> output: general state- and time-dependent RHS.
   // Convention: must SET (not accumulate into) the output vector.
-  using RHSFunc =
-      std::function<void(const vulpes::la::Vector&, real_t, vulpes::la::Vector&)>;
+  using RHSFunc = std::function<void(
+      const vulpes::la::Vector&, real_t, vulpes::la::Vector&)>;
 
   // -----------------------------------------------------------------------
   // General constructor
@@ -87,7 +87,8 @@ class RK4Integrator {
   //
   // Any component not provided (nullptr / default-constructed function) is
   // treated as zero.  L_imp is currently subtracted from the explicit RHS;
-  // the interface is reserved for a future IMEX switch without signature change.
+  // the interface is reserved for a future IMEX switch without signature
+  // change.
   // -----------------------------------------------------------------------
   RK4Integrator(
       real_t initial_time,
@@ -201,9 +202,12 @@ class RK4Integrator {
     m_rhs.zero();
 
     // L_exp * u: m_rhs += L_exp * state
-    if (m_L_exp) m_L_exp->vmultAdd(state, m_rhs, m_rhs);
+    if (m_L_exp) {
+      m_L_exp->vmultAdd(state, m_rhs, m_rhs);
+    }
 
-    // -L_imp * u: m_rhs -= L_imp * state  (currently explicit; reserved for IMEX)
+    // -L_imp * u: m_rhs -= L_imp * state  (currently explicit; reserved for
+    // IMEX)
     if (m_L_imp) {
       m_L_imp->vmult(state, m_scratch);
       m_rhs.addScaled(-1.0, m_scratch);
@@ -233,15 +237,17 @@ class RK4Integrator {
   vulpes::la::Vector m_solution;
   const vulpes::la::SparseMatrix& m_mass_matrix;
 
-  RHSFunc m_nonlinear_rhs;                 // R(U, t)
-  const vulpes::la::SparseMatrix* m_L_exp; // explicit linear part (may be null)
-  const vulpes::la::SparseMatrix* m_L_imp; // implicit linear part (may be null)
-  ForceFunc m_force_func;                  // f(t)
+  RHSFunc m_nonlinear_rhs;  // R(U, t)
+  const vulpes::la::SparseMatrix*
+      m_L_exp;  // explicit linear part (may be null)
+  const vulpes::la::SparseMatrix*
+      m_L_imp;             // implicit linear part (may be null)
+  ForceFunc m_force_func;  // f(t)
 
   vulpes::la::LinearSolver m_solver;
-  vulpes::la::Vector m_force_eval;   // scratch for f(t)
-  vulpes::la::Vector m_rhs;          // combined right-hand side
-  vulpes::la::Vector m_scratch;      // scratch for L_imp*u and R(u,t)
+  vulpes::la::Vector m_force_eval;  // scratch for f(t)
+  vulpes::la::Vector m_rhs;         // combined right-hand side
+  vulpes::la::Vector m_scratch;     // scratch for L_imp*u and R(u,t)
   vulpes::la::Vector m_stage_state;
   vulpes::la::Vector m_k1;
   vulpes::la::Vector m_k2;
