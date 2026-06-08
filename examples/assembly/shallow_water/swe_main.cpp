@@ -320,7 +320,11 @@ auto solve(
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "solution_dg", dg_config.output_path);
+      experiment_name, "solution", dg_config.output_path);
+  utilities::exportDiagnostics(
+      snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
+      dg_config.pol_order, experiment_name, "diagnostics",
+      dg_config.output_path);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
       dg_config.output_path);

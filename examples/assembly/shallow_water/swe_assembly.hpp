@@ -104,7 +104,11 @@ class DGAssembly {
         m_physics(physics),
         m_mass(m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
         m_linear_operator(
-            m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
+            m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
+        m_T_x(m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1),
+        m_T_y(m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1),
+        m_mass_scalar(
+            m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1) {}
 
   void assembleSystem() {
     namespace fe = vulpes::fe;
@@ -357,7 +361,7 @@ class DGAssembly {
     //   +f * int_K v * phi_u dK   -- block (u_test, v_trial)
     //   -f * int_K u * phi_v dK   -- block (v_test, u_trial)
     // Volume-only (no face terms). Accumulated into m_linear_operator, gated on
-    // f != 0. (Separate C matrix is the later refactor; plan Section 10 step 6.)
+    // f != 0. In the nonlinear path Coriolis is absorbed into the PV coupling.
     // ------------------------------------------------------------------
     const real_t f_cor = m_physics.coriolisParameter();
     if (std::abs(f_cor) > 1e-14) {
@@ -383,6 +387,49 @@ class DGAssembly {
     }
 
     m_linear_operator.compress();
+
+    // ------------------------------------------------------------------
+    // Trial-gradient stiffness matrices and scalar mass for vorticity.
+    //
+    // T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on TRIAL)
+    // T_y_{ij} = int_K phi_i * d_y(phi_j) dx
+    // M_s_{ij} = int_K phi_i * phi_j dx
+    //
+    // Assembled via the trial-gradient overload of grad_contr_block:
+    //   grad_contr_block<0,0>(e_x, V_s, grad(U_s))
+    //   --> int_K V_s[0] * (e_x . grad(U_s[0])) dx = int_K phi_i*d_x(phi_j) dx
+    //
+    // computeVorticity solves: M_s * zeta = T_x * v_vel - T_y * u_vel
+    //   using plain vmult (no vmultT needed).
+    //
+    // This avoids the IBP face contamination of the test-gradient form:
+    //   S_x_{ij} = int_K d_x(phi_i)*phi_j dx  via IBP introduces
+    //   face integrals int_{dK} phi_i * u * n ds that pollute cell-local
+    //   L2 projection. T_x = S_x^T is assembled directly without IBP.
+    // ------------------------------------------------------------------
+    {
+      fe::TrialFunction<FeSpaceType, 0, 1> U_s(m_context.fe_space);
+      fe::TestFunction<FeSpaceType, 0, 1> V_s(m_context.fe_space);
+      auto wf_tx = fe::grad_contr_block<0, 0>(e_x_const, V_s, fe::grad(U_s));
+      auto wf_ty = fe::grad_contr_block<0, 0>(e_y_const, V_s, fe::grad(U_s));
+      auto wf_ms = fe::inner(U_s, V_s);
+
+      assemble::WeakFormIntegratorSimplexify int_grad(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty, &wf_ms));
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        int_grad.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        m_T_x.insertValuesBlocked(int_grad.getIntegral(&wf_tx), ii, ii);
+        m_T_y.insertValuesBlocked(int_grad.getIntegral(&wf_ty), ii, ii);
+        m_mass_scalar.insertValuesBlocked(int_grad.getIntegral(&wf_ms), ii, ii);
+      }
+      m_T_x.compress();
+      m_T_y.compress();
+      m_mass_scalar.compress();
+    }
+    m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
+    m_scalar_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_scalar_solver.setOperators(m_mass_scalar);
   }
 
   // Diagnostics for a single solution snapshot
@@ -540,18 +587,36 @@ class DGAssembly {
   // evalRHS: compute the DG spatial operator applied to u.
   //
   // Fills rhs = L(u)  where  M dU/dt = L(U) is the semidiscrete system.
-  // For the linear SWE this is  L(u) = (A_wave + A_adv + C) * u.
-  // Convention: SETS the output vector (does not accumulate).
-  // The time argument is reserved for future time-dependent operators.
+  // Convention: SETS the output vector (zeros it first, then accumulates).
   //
-  // This is the RHSFunc callable expected by RK4Integrator's general
-  // constructor.
+  // equation_set == "linear_swe" (default):
+  //   rhs = (A_wave + A_adv + C) * u   via preassembled matrix (fast)
+  //
+  // equation_set == "nonlinear_swe":
+  //   rhs = R_mass(u) + R_bern(u) + R_rot(u)  evaluated per-stage
+  //   The linear preassembled matrix is NOT used; the nonlinear operators
+  //   reduce to A_wave + A_adv + C in the small-amplitude limit.
+  //
+  // This is the RHSFunc callable expected by RK4Integrator.
   // -----------------------------------------------------------------------
   void evalRHS(
       const vulpes::la::Vector& u,
       real_t /*t*/,
       vulpes::la::Vector& rhs) const {
-    m_linear_operator.vmult(u, rhs);
+    rhs.zero();
+
+    if (m_physics.equationSet() != "nonlinear_swe") {
+      // Linear SWE: single vmultAdd on the preassembled combined operator.
+      // Bit-for-bit identical to the previous vmult(u, rhs).
+      m_linear_operator.vmultAdd(u, rhs, rhs);
+      return;
+    }
+
+    // Nonlinear vector-invariant SWE: per-stage residual evaluation.
+    // Each helper accumulates into rhs (does not zero it).
+    evalRHSMass(u, rhs);        // dt h  + div(hu)        = 0   (NL-2)
+    evalRHSBernoulli(u, rhs);   // Bernoulli grad in mom        (NL-3)
+    evalRHSRotation(u, rhs);    // PV/Coriolis coupling         (NL-4)
   }
 
   DGContext& getContext() { return m_context; }
@@ -562,6 +627,31 @@ class DGAssembly {
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
   const vulpes::la::SparseMatrix& linearOperator() const {
     return m_linear_operator;
+  }
+  const ShallowWaterPhysics& physics() const { return m_physics; }
+
+  // L2 projection of vorticity zeta = d_x v - d_y u onto the scalar DG space.
+  //
+  // Solves: M_s * zeta = T_x * v_vel - T_y * u_vel
+  //   where T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on trial).
+  //
+  // The trial-gradient form is assembled directly via grad_contr_block with
+  // grad on U, so plain vmult gives the correct RHS with no IBP face terms.
+  vulpes::la::Vector computeVorticity(const vulpes::la::Vector& u) {
+    const auto u_vel =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
+    const auto v_vel =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
+
+    vulpes::la::Vector rhs(m_context.dof_handler);
+    vulpes::la::Vector tmp(m_context.dof_handler);
+    m_T_x.vmult(v_vel, rhs);       // rhs = T_x * v_vel
+    m_T_y.vmult(u_vel, tmp);       // tmp = T_y * u_vel
+    rhs.addScaled(-1.0, tmp);      // rhs = T_x * v_vel - T_y * u_vel
+
+    vulpes::la::Vector zeta(m_context.dof_handler);
+    m_scalar_solver.solve(rhs, zeta);
+    return zeta;
   }
 
  private:
@@ -624,11 +714,54 @@ class DGAssembly {
     return Aabs;
   }
 
+  // -----------------------------------------------------------------------
+  // Nonlinear SWE residual helpers (equation_set == "nonlinear_swe").
+  // Each method ACCUMULATES into rhs (does not zero it).
+  // These correspond to the vector-invariant weak form terms; see plan NL-2/3/4.
+  // -----------------------------------------------------------------------
+
+  // NL-2: mass equation  dt h + div(hu) = 0
+  //   Volume: int_K h*u . grad(phi_h)
+  //   Face:   upwind/LLF flux for h transport
+  void evalRHSMass(
+      const vulpes::la::Vector& /*u*/,
+      vulpes::la::Vector& /*rhs*/) const {
+    throw std::logic_error(
+        "evalRHSMass: nonlinear mass residual not yet implemented (plan NL-2)");
+  }
+
+  // NL-3: Bernoulli gradient  d_x B, d_y B  in momentum equations
+  //   B = g*h + (1/2)*(u^2 + v^2)
+  //   Volume: int_K B * grad(phi_{u,v})
+  //   Face:   central flux (+ optional LLF stabilization)
+  void evalRHSBernoulli(
+      const vulpes::la::Vector& /*u*/,
+      vulpes::la::Vector& /*rhs*/) const {
+    throw std::logic_error(
+        "evalRHSBernoulli: Bernoulli residual not yet implemented (plan NL-3)");
+  }
+
+  // NL-4: PV/rotational coupling  q*(k x hu)  in momentum equations
+  //   q = (zeta + f) / h,  zeta = d_x v - d_y u
+  //   Volume: int_K (zeta+f)*v * phi_u  -  int_K (zeta+f)*u * phi_v
+  //   Face:   central flux (+ optional LLF stabilization)
+  //   Linear limit: reduces to Coriolis term  +f*v*phi_u - f*u*phi_v
+  void evalRHSRotation(
+      const vulpes::la::Vector& /*u*/,
+      vulpes::la::Vector& /*rhs*/) const {
+    throw std::logic_error(
+        "evalRHSRotation: PV/rotational residual not yet implemented (plan NL-4)");
+  }
+
   const MeshType& m_mesh;
   DGContext m_context;
   const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_linear_operator;
+  vulpes::la::SparseMatrix m_T_x;
+  vulpes::la::SparseMatrix m_T_y;
+  vulpes::la::SparseMatrix m_mass_scalar;
+  vulpes::la::LinearSolver m_scalar_solver;
 
   // Zero u and v rows of mat so the time integrator only evolves h.
   // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.
