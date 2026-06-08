@@ -609,8 +609,7 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrTrialCellBlock() {
   return expected;
 }
 
-Eigen::Matrix<real_t, 6, 6>
-buildExpectedGradContrBlockTrialOffDiagCellBlock() {
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockTrialOffDiagCellBlock() {
   Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
 
   // ====================================================================
@@ -630,7 +629,8 @@ buildExpectedGradContrBlockTrialOffDiagCellBlock() {
   //   j=2: c.grad(phi_2) = 2*sqrt(3), int_K phi_0 * 2*sqrt(3) dK = sqrt(3)/4
   //   i=1,2: int_K phi_{1,2} dK = 0   (mean-zero modes)
   //
-  // Integrator storage: row = i*nblocks + I = i*2+0, col = j*nblocks + J = j*2+1
+  // Integrator storage: row = i*nblocks + I = i*2+0, col = j*nblocks + J =
+  // j*2+1
   //   (i=0, j=1) -> (row=0, col=3) = sqrt(3)/4
   //   (i=0, j=2) -> (row=0, col=5) = sqrt(3)/4
   //
@@ -898,8 +898,7 @@ void runVectorExpressionProbe(
 
     const auto gc_trial_simplex = int_simplexify.getIntegral(&wf_gc_trial);
     checkCell0AgainstAnalytical(
-        10,
-        "10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]",
+        10, "10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]",
         gc_trial_simplex, expected_gc_trial_cell0, gc_trial_tol);
 
     const auto gc_block_trial_simplex =
@@ -944,8 +943,8 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
       << "  9) face inner_block<0,1>(1, U, neigh(V)) summed over neighbours\n";
   std::cout
       << " 10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]\n";
-  std::cout
-      << " 11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) [c=(1,1)]\n";
+  std::cout << " 11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) "
+               "[c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";

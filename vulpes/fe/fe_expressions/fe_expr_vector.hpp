@@ -115,16 +115,15 @@ template <
     typename FeSpace,
     typename FuncExpr,
     bool GradOnTest = true>
-class FeExpressionGradContr
-    : public FeExpressionBase<
-          Dim,
-          FeExpressionGradContr<
-              IndexBegin,
-              IndexEnd,
-              Dim,
-              FeSpace,
-              FuncExpr,
-              GradOnTest>> {
+class FeExpressionGradContr : public FeExpressionBase<
+                                  Dim,
+                                  FeExpressionGradContr<
+                                      IndexBegin,
+                                      IndexEnd,
+                                      Dim,
+                                      FeSpace,
+                                      FuncExpr,
+                                      GradOnTest>> {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsBilinear;
@@ -277,7 +276,7 @@ template <
 auto grad_contr(
     const FeExpressionBase<Dim, FuncExpr>& func,
     const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>&
-        /*grad_v*/,
+    /*grad_v*/,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u) {
   return FeExpressionGradContr<
       IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr, true>(
@@ -312,7 +311,7 @@ auto grad_contr(
     const FeExpressionBase<Dim, FuncExpr>& func,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& v,
     const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>&
-        /*grad_u*/) {
+    /*grad_u*/) {
   return FeExpressionGradContr<
       IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr, false>(
       *static_cast<const FuncExpr*>(&func), v.feSpace());
@@ -533,7 +532,7 @@ template <
 auto grad_contr_block(
     const FeExpressionBase<Dim, FuncExpr>& func,
     const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>&
-        /*grad_v*/,
+    /*grad_v*/,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>& u) {
   return FeExpressionGradContrBlock<
       TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr, true>(
@@ -574,16 +573,9 @@ auto grad_contr_block(
     const FeExpressionBase<Dim, FuncExpr>& func,
     const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& v,
     const FeExpressionGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, false>&
-        /*grad_u*/) {
+    /*grad_u*/) {
   return FeExpressionGradContrBlock<
-      TestComp,
-      TrialComp,
-      IndexBegin,
-      IndexEnd,
-      Dim,
-      FeSpace,
-      FuncExpr,
-      false>(
+      TestComp, TrialComp, IndexBegin, IndexEnd, Dim, FeSpace, FuncExpr, false>(
       *static_cast<const FuncExpr*>(&func), v.feSpace());
 }
 
