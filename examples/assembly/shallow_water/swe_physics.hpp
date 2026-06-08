@@ -52,10 +52,10 @@ class ShallowWaterPhysics {
   /** @brief All physics input parameters in one struct. */
   struct Config {
     // Depth IC: "constant", "cosine_pulse", "plane_wave", "poincare_wave",
-    //           "geostrophic"
+    //           "geostrophic", "balanced_jet"
     std::string ic_depth = "constant";
     // Velocity IC: "constant", "non_div_rot_stream", "zero", "poincare_wave",
-    //              "geostrophic"
+    //              "geostrophic", "balanced_jet"
     std::string ic_vel = "constant";
     std::string equation_set = "linear_swe";
     std::string benchmark = "none";
@@ -64,6 +64,7 @@ class ShallowWaterPhysics {
     real_t coriolis_parameter = 0.0;
     real_t velocity_x = 0.0;
     real_t velocity_y = 0.0;
+    real_t jet_u0 = 0.1;
     std::size_t pulse_power = 4;
     real_t pulse_center_x = 0.35;
     real_t pulse_center_y = 0.50;
@@ -145,6 +146,20 @@ class ShallowWaterPhysics {
       cfg.ic_vel = "non_div_rot_stream";
       return;
     }
+    if (cfg.benchmark == "balanced_jet") {
+      announce("ic_depth", cfg.ic_depth, "balanced_jet");
+      announce("ic_vel",   cfg.ic_vel,   "balanced_jet");
+      cfg.ic_depth = "balanced_jet";
+      cfg.ic_vel   = "balanced_jet";
+      // Nondimensional parameters matching Peixoto & Schreiber (2019) regime
+      // on [0,1]^2 (paper uses Earth-scale dimensional values Lx=Ly=2*pi*a,
+      // g=9.80616, f=2*Omega, h0=10 km, jet_u0=50 m/s):
+      //   g=1, h0=1  -> c=1 (Froude ~ jet_u0/c)
+      //   f=4        -> Ro = jet_u0/(f*L_jet) ~ 0.1/(4*0.25) = 0.1 (geostrophic)
+      //   jet_u0=0.1 -> h_bal ~ (f/g)*jet_u0*L_jet ~ 0.1*h0 (linear regime)
+      // Set T_final large enough to observe steady-state drift (e.g. T_final=5).
+      return;
+    }
     std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
               << "', ignoring — using supplied parameters.\n";
   }
@@ -161,10 +176,13 @@ class ShallowWaterPhysics {
         m_coriolis(cfg.coriolis_parameter),
         m_velocity_x(cfg.velocity_x),
         m_velocity_y(cfg.velocity_y),
+        m_jet_u0(cfg.jet_u0),
         m_pulse_power(cfg.pulse_power),
         m_pulse_center_x(cfg.pulse_center_x),
         m_pulse_center_y(cfg.pulse_center_y),
         m_benchmark(cfg.benchmark),
+        m_jet_h_profile(buildBalancedJetProfile(
+            cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {}
 
@@ -285,6 +303,9 @@ class ShallowWaterPhysics {
       // h = -(f/(g*2pi))*cos(2pi*x)*cos(2pi*y)
       return -(m_coriolis / (m_gravity * 2.0 * kPi)) *
              std::cos(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+    } else if (m_ic_depth == "balanced_jet") {
+      // Geostrophic balance d_y h = -(f/g)*u_jet; integrate 0->y by quadrature.
+      return balancedJetDepthAtY(pt[1]);
     }
     std::cerr << "[error] Unknown ic_depth: " << m_ic_depth << std::endl;
     return 0.0;
@@ -322,6 +343,10 @@ class ShallowWaterPhysics {
       // v = -d(psi)/dx = sin(2pi*x)*cos(2pi*y)
       vel << -std::cos(2.0 * kPi * pt[0]) * std::sin(2.0 * kPi * pt[1]),
            std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+    } else if (m_ic_vel == "balanced_jet") {
+      // Zonal jet u = jet_u0 * sin^81(2*pi*y), v = 0.
+      const real_t sy = std::sin(2.0 * kPi * pt[1]);
+      vel << m_jet_u0 * std::pow(sy, 81), 0.0;
     } else {
       std::cerr << "[error] Unknown ic_vel: " << m_ic_vel << std::endl;
     }
@@ -417,6 +442,11 @@ class ShallowWaterPhysics {
       return initialConditionAtPoint({xs, ys});
     }
 
+    if (m_benchmark == "balanced_jet" && m_equation_set == "linear_swe") {
+      // Geostrophic balance => exact steady state; exact = IC for all t.
+      return initialConditionAtPoint(pt);
+    }
+
     // "none", "cosine_pulse", or any other benchmark: return IC as reference.
     return initialConditionAtPoint(pt);
   }
@@ -469,6 +499,36 @@ class ShallowWaterPhysics {
     return ExprFun(wrapper, 0);
   }
 
+  // Precompute h_bal at n+1 equally spaced y-points in [0,1] by trapezoidal
+  // integration of d_y h = -(f/g)*u_jet, u_jet = jet_u0*sin^81(2*pi*y).
+  // Returns a vector of size n+1; index i maps to y = i/n.
+  static std::vector<real_t> buildBalancedJetProfile(
+      real_t jet_u0, real_t f, real_t g, std::size_t n = 1000) {
+    std::vector<real_t> profile(n + 1, 0.0);
+    if (g == 0.0) return profile;
+    const real_t dy = 1.0 / static_cast<real_t>(n);
+    auto u_jet = [jet_u0](real_t y) {
+      const real_t sy = std::sin(2.0 * kPi * y);
+      return jet_u0 * std::pow(sy, 81);
+    };
+    for (std::size_t i = 1; i <= n; ++i) {
+      const real_t y0 = (i - 1) * dy;
+      const real_t y1 = i * dy;
+      profile[i] = profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy;
+    }
+    return profile;
+  }
+
+  // Linearly interpolate h_bal from the precomputed profile at any y in [0,1].
+  real_t balancedJetDepthAtY(real_t y) const {
+    const std::size_t n = m_jet_h_profile.size() - 1;
+    const real_t t = y * static_cast<real_t>(n);
+    const auto i = static_cast<std::size_t>(t);
+    if (i >= n) return m_jet_h_profile[n];
+    const real_t frac = t - static_cast<real_t>(i);
+    return m_jet_h_profile[i] * (1.0 - frac) + m_jet_h_profile[i + 1] * frac;
+  }
+
   real_t cosinePulse(real_t x, real_t y) const {
     const real_t cos_factor_x = (1.0 - std::cos(2.0 * kPi * x)) / 2.0;
     const real_t cos_factor_y = (1.0 - std::cos(2.0 * kPi * y)) / 2.0;
@@ -484,10 +544,14 @@ class ShallowWaterPhysics {
   real_t m_coriolis;
   real_t m_velocity_x;
   real_t m_velocity_y;
+  real_t m_jet_u0;
   std::size_t m_pulse_power;
   real_t m_pulse_center_x;
   real_t m_pulse_center_y;
   std::string m_benchmark;
+  // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
+  // Stored before m_u_init so it is ready when makeInitialCondition() runs.
+  std::vector<real_t> m_jet_h_profile;
   ExprFun m_u_init;
   ExprFun m_u_exact;
 };

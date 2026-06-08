@@ -536,6 +536,24 @@ class DGAssembly {
     return errors;
   }
 
+  // -----------------------------------------------------------------------
+  // evalRHS: compute the DG spatial operator applied to u.
+  //
+  // Fills rhs = L(u)  where  M dU/dt = L(U) is the semidiscrete system.
+  // For the linear SWE this is  L(u) = (A_wave + A_adv + C) * u.
+  // Convention: SETS the output vector (does not accumulate).
+  // The time argument is reserved for future time-dependent operators.
+  //
+  // This is the RHSFunc callable expected by RK4Integrator's general
+  // constructor.
+  // -----------------------------------------------------------------------
+  void evalRHS(
+      const vulpes::la::Vector& u,
+      real_t /*t*/,
+      vulpes::la::Vector& rhs) const {
+    m_linear_operator.vmult(u, rhs);
+  }
+
   DGContext& getContext() { return m_context; }
   const DGContext& getContext() const { return m_context; }
   const MeshType& getMesh() const { return m_mesh; }

@@ -178,7 +178,6 @@ auto solve(
   dg_assembly.assembleSystem();
 
   auto& M = dg_assembly.massMatrix();
-  auto& A = dg_assembly.linearOperator();
   std::cout << "Assembly complete" << std::endl;
 
   // Initial state is obtained through shared DG projection logic.
@@ -211,19 +210,21 @@ auto solve(
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
 
-  // Force callback is delegated to the physics object.
-  auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
+  // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
+  // For the current linear SWE this is (A_wave + A_adv + C) * u.
+  // Replace or extend this lambda for nonlinear residuals in future steps.
+  auto rhs_func = [&](const la::Vector& u, real_t t, la::Vector& rhs) {
+    dg_assembly.evalRHS(u, t, rhs);
+  };
 
-  // TODO: use Vulpes time integrator interface instead of custom RK4
-  // class
+  // TODO: use Vulpes time integrator interface instead of custom RK4 class
   RK4Integrator rk4_integrator(
       0.0,                     // initial time
       time_config.final_time,  // final time
       timestep_info.dt,        // step size
       u_current,               // initial condition
       M,                       // mass matrix
-      A,                       // linear operator
-      force_func);
+      rhs_func);               // M dU/dt = L(U, t)
 
   real_t final_time_reached = 0.0;
 
@@ -409,6 +410,8 @@ int main(int argc, char* argv[]) {
   physics_config.coriolis_parameter =
       problem_settings.value("coriolis_parameter",
                              physics_config.coriolis_parameter);
+  physics_config.jet_u0 =
+      problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
