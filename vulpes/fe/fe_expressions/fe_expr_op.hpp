@@ -30,6 +30,7 @@
 #include <utility>
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
+#include "vulpes/fe/fe_expressions/fe_expr_unary.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -926,6 +927,34 @@ template <std::size_t Dim, typename E>
 FeExpressionShift<Dim, E> shift(
     const FeExpressionBase<Dim, E>& e, const typename E::OutputType& c) {
   return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @brief 2D perpendicular rotation of a 2-vector coefficient expression.
+ *
+ * Returns the 90-degree counterclockwise rotation:
+ *   perp([u, v]) = [-v, u]
+ *
+ * Implemented as make_vec(-component<1>(e), component<0>(e)). No new
+ * class is needed; this is a free factory that composes existing expressions.
+ * Only defined for Dim=2 and expressions with OutputType = Eigen::Vector2d.
+ *
+ * Typical use (rotation term in the vector-invariant SWE momentum equation):
+ * @code
+ *   auto u_perp = fe::perp(fe::make_vec(u_proj, v_proj));
+ *   auto wf = fe::inner((zeta + f) * u_perp, V);
+ * @endcode
+ *
+ * @tparam E Expression type; OutputType must be Eigen::Vector<double,2>.
+ * @param e 2D vector-output coefficient expression.
+ * @return make_vec(-component<1>(e), component<0>(e)).
+ */
+template <typename E>
+auto perp(const FeExpressionBase<2, E>& e) {
+  const auto& expr = *static_cast<const E*>(&e);
+  return make_vec(-component<1>(expr), component<0>(expr));
 }
 
 }  // namespace fe

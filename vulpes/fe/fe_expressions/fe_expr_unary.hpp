@@ -142,6 +142,98 @@ class FeExpressionComponentDth
   typename std::conditional_t<E::is_leaf, const E&, const E> m_expr;
 };
 
+/////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @class FeExpressionComponentK
+ * @brief Extract a single scalar component at compile-time index K from a
+ * vector-output coefficient expression.
+ *
+ * Intended for use with expressions whose OutputType is
+ * Eigen::Vector<double,N> and whose is_bilinear is IsNothing (pure
+ * coefficient nodes), such as FeGradProjectionExpr and FeExpressionMakeVec.
+ * Returns the K-th element of the vector as a double at every quadrature
+ * point.
+ *
+ * Use the factory fe::component<K>:
+ * @code
+ *   auto grad_u  = fe::grad_proj(u_vec, fe_space, dof_handler);
+ *   auto d_x_u   = fe::component<0>(grad_u);   // d/dx of u_h
+ *   auto d_y_u   = fe::component<1>(grad_u);   // d/dy of u_h
+ * @endcode
+ *
+ * For component extraction from test/trial block expressions (is_bilinear
+ * != IsNothing) use FeExpressionComponentDth instead.
+ *
+ * @tparam K   Compile-time component index to extract (zero-based).
+ * @tparam Dim Spatial dimension.
+ * @tparam E   Wrapped expression type; OutputType must support operator[].
+ */
+template <std::size_t K, std::size_t Dim, typename E>
+class FeExpressionComponentK
+    : public FeExpressionBase<Dim, FeExpressionComponentK<K, Dim, E>> {
+ public:
+  using OutputType = double;
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
+  static_assert(
+      E::is_bilinear == IsNothing,
+      "component<K> requires a coefficient expression (is_bilinear == "
+      "IsNothing). For test/trial component extraction use "
+      "FeExpressionComponentDth.");
+
+  /**
+   * @brief Construct from the vector-output expression to index into.
+   * @param expr Wrapped expression whose OutputType supports operator[K].
+   */
+  explicit constexpr FeExpressionComponentK(const E& expr) : m_expr(expr) {}
+
+  /**
+   * @brief Evaluate the K-th component of expr at quadrature point q.
+   *
+   * @tparam J Trial component index (compile-time, passed through).
+   * @tparam I Test  component index (compile-time, passed through).
+   */
+  template <std::size_t J = 0, std::size_t I = 0>
+  OutputType evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    return m_expr.template evaluate<J, I>(fe_values, j, i, q)[K];
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_expr.precompute(fe_values, cells);
+  }
+
+ protected:
+  std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+};
+
+/**
+ * @brief Extract the K-th scalar component of a vector-output coefficient
+ * expression at every quadrature point.
+ *
+ * @tparam K   Compile-time component index (zero-based).
+ * @tparam Dim Spatial dimension.
+ * @tparam E   Expression type with vector OutputType and is_bilinear==IsNothing.
+ * @param e Vector-output FE expression.
+ * @return FeExpressionComponentK wrapping e, evaluating to e(q)[K].
+ */
+template <std::size_t K, std::size_t Dim, typename E>
+FeExpressionComponentK<K, Dim, E> component(
+    const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionComponentK<K, Dim, E>(*static_cast<const E*>(&e));
+}
+
+/////////////////////////////////////////////////////////////////////////////////////
+
 template <std::size_t Dim, typename E>
 class FeExpressionDiagOnly
     : public FeExpressionBase<Dim, FeExpressionDiagOnly<Dim, E>> {

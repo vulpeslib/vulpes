@@ -570,6 +570,302 @@ TEST(NonlinearExpressionTest, Rectangular2x2Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
+void runGradProjProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::cout << "\n=== grad_proj / component / perp on mesh, P" << order
+            << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
+  std::cout << "\nP1 modal basis physical gradients on cell 0 = [0,0.5]^2:\n";
+  std::cout << "  grad(phi_0) = (0, 0)\n";
+  std::cout << "  grad(phi_1) = (2*sqrt(3), 0)   [x-linear mode]\n";
+  std::cout << "  grad(phi_2) = (0, 2*sqrt(3))   [y-linear mode]\n";
+  std::cout << "For field u_h with modal DOFs {c0, c1, c2}:\n";
+  std::cout << "  grad(u_h) = c1*(2*sqrt(3),0) + c2*(0,2*sqrt(3))\n";
+
+  constexpr real_t tol = 1e-12;
+  const real_t s3 = std::sqrt(3.0);
+
+  // ------------------------------------------------------------------
+  // Test 6 (grad x-component): component<0>(grad_proj(u_h)) . v
+  //   u_h = 1 + phi_1  (modal DOFs {2, 1, 0}).
+  //   grad(u_h) = 1*(2*sqrt(3), 0) = (2*sqrt(3), 0) -- constant on cell.
+  //   component<0> = 2*sqrt(3) at every quadrature point.
+  //   r(i=0) = int_K 2*sqrt(3) * phi_0 dK = 2*sqrt(3)*(1/2)*(1/4) = sqrt(3)/4.
+  //   r(i=1,2) = 0  (phi_1, phi_2 are mean-zero over cell).
+  // Expected [sqrt(3)/4, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
+    auto wf = fe::inner(fe::component<0>(grad_u), v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = s3 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          6, "6) component<0>(grad_proj(u)) . v, u=1+phi_1 -> d_x u=2sqrt(3)",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 7 (grad y-component): component<1>(grad_proj(u_h)) . v
+  //   u_h = 1 + phi_2  (modal DOFs {2, 0, 1}).
+  //   grad(u_h) = 1*(0, 2*sqrt(3)) = (0, 2*sqrt(3)) -- constant on cell.
+  //   component<1> = 2*sqrt(3) at every quadrature point.
+  //   r(i=0) = 2*sqrt(3)*(1/2)*(1/4) = sqrt(3)/4.
+  //   r(i=1,2) = 0.
+  // Expected [sqrt(3)/4, 0, 0]. Same value as Test 6; tests the y-path.
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 0.0, 1.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
+    auto wf = fe::inner(fe::component<1>(grad_u), v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = s3 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          7, "7) component<1>(grad_proj(u)) . v, u=1+phi_2 -> d_y u=2sqrt(3)",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 8 (positive vorticity): zeta = d_x(v) - d_y(u) with
+  //   v_h = 1 + phi_1  (DOFs {2,1,0}) -> d_x v = 2*sqrt(3),
+  //   u_h = 1          (DOFs {2,0,0}) -> d_y u = 0.
+  //   zeta = 2*sqrt(3) everywhere.
+  //   r(0) = sqrt(3)/4,  r(1,2) = 0.
+  // Expected [sqrt(3)/4, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    la::Vector v_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 0.0, 0.0});
+    fillScalarFieldModes(v_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = fe::inner(
+        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = s3 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          8, "8) vorticity d_x(v)-d_y(u), v=1+phi_1 u=1 -> zeta=2sqrt(3)",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 9 (negative vorticity): zeta = d_x(v) - d_y(u) with
+  //   v_h = 0          (DOFs {0,0,0}) -> d_x v = 0,
+  //   u_h = 1 + phi_2  (DOFs {2,0,1}) -> d_y u = 2*sqrt(3).
+  //   zeta = 0 - 2*sqrt(3) = -2*sqrt(3) everywhere.
+  //   r(0) = -sqrt(3)/4,  r(1,2) = 0.
+  // Expected [-sqrt(3)/4, 0, 0]. Tests correct sign of the d_y(u) term.
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    la::Vector v_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 0.0, 1.0});
+    fillScalarFieldModes(v_vec, dof_handler, mesh, {0.0, 0.0, 0.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = fe::inner(
+        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = -s3 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          9, "9) vorticity d_x(v)-d_y(u), v=0 u=1+phi_2 -> zeta=-2sqrt(3)",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 10 (zero vorticity cancellation): zeta = d_x(v) - d_y(u) with
+  //   v_h = 1 + phi_1  (DOFs {2,1,0}) -> d_x v = 2*sqrt(3),
+  //   u_h = 1 + phi_2  (DOFs {2,0,1}) -> d_y u = 2*sqrt(3).
+  //   zeta = 2*sqrt(3) - 2*sqrt(3) = 0 everywhere.
+  // Expected [0, 0, 0]. Tests that the two components cancel correctly;
+  // a wrong sign on either term would give +/-sqrt(3)/2 at r(0).
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    la::Vector v_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 0.0, 1.0});
+    fillScalarFieldModes(v_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = fe::inner(
+        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          10,
+          "10) vorticity d_x(v)-d_y(u), v=1+phi_1 u=1+phi_2 -> zeta=0 "
+          "(cancel)",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 11 (perp): perp(grad_proj(u_h)) . 2-vector V.
+  //   u_h = 1 + phi_1  (DOFs {2,1,0}) -> grad(u_h) = (2*sqrt(3), 0).
+  //   perp([a,b]) = [-b, a], so perp(grad_u) = [0, 2*sqrt(3)].
+  //   Interleaved index = i*2 + c:
+  //     r(0) = int_K 0  * phi_0 dK = 0               (comp 0 is zero)
+  //     r(1) = int_K 2*sqrt(3) * phi_0 dK = sqrt(3)/4  (comp 1)
+  //     r(2..5) = 0.
+  // Expected [0, sqrt(3)/4, 0, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector u_vec(dof_handler);
+    fillScalarFieldModes(u_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+    auto wf = fe::inner(fe::perp(grad_u), V);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(1) = s3 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          11,
+          "11) perp(grad_proj(u)) . V, u=1+phi_1 -> perp=(0,2sqrt(3))",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 12 (grad of projected KE = u_h^2 + v_h^2):
+  //   u_h = 1 + phi_1  (DOFs {2,1,0}), v_h = 1 + phi_2  (DOFs {2,0,1}).
+  //   KE = u_h^2 + v_h^2 = 2 + 2*phi_1 + 2*phi_2 + phi_1^2 + phi_2^2.
+  //   L2 projection onto P1 (M_s = (1/16)*I_3, phi_0 = 1/2):
+  //     c_0 = 16 * (1/2)*[2*(1/4) + 1/16 + 1/16] = 5
+  //     c_1 = 16 * 2*int_K phi_1^2 dK = 16*(1/8) = 2
+  //     c_2 = 2   (by symmetry with c_1)
+  //   grad(ke_h) = 2*(2*sqrt(3),0) + 2*(0,2*sqrt(3)) = (4*sqrt(3), 4*sqrt(3)).
+  //   inner(grad_proj(ke_vec), V) with 2D test function V (interleaved):
+  //     r(0) = int_K 4*sqrt(3)*phi_0 dK = 4*sqrt(3)*(1/2)*(1/4) = sqrt(3)/2
+  //     r(1) = sqrt(3)/2   (y-component, same value by symmetry)
+  //     r(2..5) = 0.
+  //   Both gradient components are nonzero: this is the key difference from
+  //   Tests 6 and 7, and it ties directly to the KE gradient in the SWE
+  //   Bernoulli term.
+  // Expected [sqrt(3)/2, sqrt(3)/2, 0, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector ke_vec(dof_handler);
+    fillScalarFieldModes(ke_vec, dof_handler, mesh, {5.0, 2.0, 2.0});
+
+    auto grad_ke = fe::grad_proj(ke_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+    auto wf = fe::inner(grad_ke, V);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0) = s3 / 2.0;
+    expected(1) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) continue;
+      checkCell0AgainstAnalytical(
+          12,
+          "12) grad_proj(L2_proj(u^2+v^2)) . V, both components = sqrt(3)/2",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing grad_proj / component<K> / perp expressions:\n";
+  std::cout << "  6) component<0>(grad_proj(u)) . v  [d_x u, u=1+phi_1]\n";
+  std::cout << "  7) component<1>(grad_proj(u)) . v  [d_y u, u=1+phi_2]\n";
+  std::cout << "  8) d_x(v) - d_y(u) . phi  [vorticity > 0]\n";
+  std::cout << "  9) d_x(v) - d_y(u) . phi  [vorticity < 0, sign check]\n";
+  std::cout << " 10) d_x(v) - d_y(u) . phi  [vorticity = 0, cancellation]\n";
+  std::cout << " 11) perp(grad_proj(u)) . V  [90-deg rotation of gradient]\n";
+  std::cout << " 12) grad_proj(L2_proj(u^2+v^2)) . V  [both components nonzero, KE gradient]\n";
+
+  runGradProjProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
 }  // namespace vulpes
 
 int main(int argc, char** argv) {
