@@ -239,7 +239,14 @@ solution (Galilean shift). Tests `A_adv` in isolation.
 ### 6. Target Equations
 
 The nonlinear rotating SWE in **vector-invariant form** with variables
-`(h, u, v)` (total depth and velocity perturbations) are:
+`(h, u, v)` are:
+
+- In the linear solver, `h` denotes the depth perturbation about the rest
+  depth `h0`.
+- In the nonlinear solver, `h` denotes the total depth.
+
+To avoid ambiguity, the nonlinear checklist below always uses `h` for the total
+depth and reserves `h0` for the constant reference depth.
 
 ```
 dt h + div(h u) = 0,
@@ -283,7 +290,7 @@ solver is the small-amplitude limit of the nonlinear system.
 
 | Aspect | Linear solver | Nonlinear target |
 |--------|---------------|-----------------|
-| Variables | `(h, u, v)` perturbations | `(h, u, v)` total (same prognostic set) |
+| Variables | `(eta, u, v)` depth anomaly and velocity perturbations | `(h, u, v)` total depth and velocity |
 | Mesh / FE space | polytopal modal DG | unchanged |
 | Mass matrix `M` | constant, block-diagonal | unchanged |
 | Operator | precomputed matrices `A_wave + A_adv + C` | state-dependent residual `R(h, u, v)` |
@@ -295,28 +302,40 @@ solver is the small-amplitude limit of the nonlinear system.
 
 ---
 
-### 8. Nonlinear Implementation Steps
+### 8. Nonlinear Implementation Checklist
 
-The steps below are ordered by dependency. Each has a **key decision** that
-must be resolved before coding.
+The steps below are ordered by dependency. Treat them as a concrete
+implementation checklist rather than a speculative roadmap.
+
+- [ ] NL-0. Add the missing coefficient expressions needed by the residual
+  path.
+- [ ] NL-1. Keep the generic RHS path in place and wire `nonlinear_swe` into
+  `DGAssembly::evalRHS`.
+- [ ] NL-2. Implement the mass equation residual.
+- [ ] NL-3. Implement the Bernoulli gradient coupling.
+- [ ] NL-4. Implement the PV / rotational coupling.
+- [ ] NL-5. Upgrade the time integrator only if the nonlinear runs justify it.
+- [ ] NL-6. Add only the stabilizations needed for the smooth benchmark set.
+- [ ] NL-7. Add targeted tests for each residual block before connecting the
+  full benchmark loop.
+
+Diagnostics are intentionally left on the current path for now; they do not
+need to block the residual implementation.
 
 ---
 
 #### Step NL-0 (prerequisite): fe_expression toolbox for nonlinear coefficients
 
-**What.** The nonlinear residuals (NL-2/3/4) and the diagnostics (kinetic
-energy, vorticity, potential vorticity) are all built from the *same*
-state-dependent coefficients evaluated at quadrature points from the current
-DG solution. Add a small set of orthogonal `fe_expression` primitives and
-express every nonlinear term by composition. This unifies the residual path
-with the diagnostic path, which today uses a separate `T_x`/`T_y` stiffness
-solve (vorticity) and submesh `CrsMap` interpolation (KE, PV).
+**What.** The nonlinear residuals (NL-2/3/4) need a small set of coefficient
+expressions evaluated at quadrature points from the current DG solution.
+Add the missing primitives and express every residual term by composition.
+Do not refactor the diagnostics yet; keep the current vorticity / KE / PV path
+as-is until the residual path is stable.
 
 **Design principle.** Build coefficient expressions (`is_bilinear == IsNothing`)
-from `FeExpressionFeProjection` of `h, u, v`, then either (a) integrate them
-against `grad`/`div` of a test function to form a residual, or (b) L2-project
-them onto the DG space to output a diagnostic field. The same expression object
-serves both.
+from `FeExpressionFeProjection` of `h, u, v`, then integrate them against
+`grad`/`div` of a test function to form a residual. The same expression object
+can later be reused for diagnostics, but that is out of scope for this phase.
 
 **Already available:** `make_vec` (Step done), `inner` / `outer` / `+` / `-` /
 `*`, `grad` / `symgrad` / `trsymgrad` (test/trial functions only),
@@ -396,12 +415,9 @@ NL-4 rotation:   (zeta + f) * inner(perp(u_vec), V_vel)  // q h u trick, no div
 `trsymgrad(V_vel) = d_x phi_u + d_y phi_v`, so `-int_K B div(V_vel)` is exactly
 the IBP'd `d_x B`, `d_y B` coupling.)
 
-**Diagnostic projection path.** To output any scalar coefficient `C` as a DG
-field, L2-project: solve `M_s c = int_K C phi_i` with the existing scalar mass
-matrix and a linear-form (RHS) integrator -- one generic
-`projectScalarExpression(C) -> la::Vector`. This replaces the current
-`computeVorticity` (`T_x`/`T_y` solve) and the submesh-`CrsMap` KE/PV paths
-with a single expression-driven routine.
+**Diagnostic projection path.** Keep the current diagnostic implementation for
+now. When the residual path is stable, the same coefficient-expression layer can
+be used to simplify diagnostics later, but that is not part of this phase.
 
 **Testing.** Extend `test_expr_nonlinear.cpp` with analytical cell-0 checks,
 same harness: `grad(projection)` of a linear field gives the constant physical
@@ -412,11 +428,11 @@ manufactured constant/linear state.
 
 - `perp` sign convention: `(-b, a)` vs `(b, -a)`. Pick to match `k x a` with
   `k = +z-hat`; lock with a test.
-- Division floor: hard `assert(h > 0)` vs `max(h, eps)`. Defer the floor value
-  to the positivity limiter (NL-6); start with an assert for the diagnostic.
+- Division floor: hard `assert(h > 0)` vs `max(h, eps)`. For the smooth
+  benchmark set, start with a strict positivity assertion and keep the floor as
+  a later robustness option.
 - `vorticity zeta`: local cell evaluation (Option A in NL-4) via
-  `grad(projection)` is the natural fit -- no global solve, consistent with the
-  "local" recommendation.
+  `grad(projection)` remains the natural fit if diagnostics are revisited.
 
 ---
 
@@ -435,11 +451,14 @@ integrator interface).
 The legacy constructor `RK4Integrator(t0, tf, dt, u0, M, A, force)` is kept for
 backward compatibility; it delegates to the general constructor.
 
+Implementation note: this step is done already. Keep it unchanged unless a new
+residual interface forces a targeted follow-up.
+
 ---
 
 #### Step NL-2: Mass equation
 
-**What.** Discretise `dt h + div(h u) = 0`.
+**What.** Discretise `dt h + div(h u) = 0`, where `h` is the total depth.
 
 Volume (integration by parts):
 
@@ -457,15 +476,18 @@ solution.
 - Central: `F_h = {{h u . n}}`. Less diffusive; requires care near shocks or
   thin layers.
 
-Recommended starting point: **LLF upwind**, consistent with the scalar
-advection flux already used in `A_adv`.
+Recommended starting point: **LLF upwind**. This is conservative and robust
+for the smooth geophysical regime, and it matches the scalar advection split
+already used in `A_adv`. For the target benchmarks, this should be the default
+unless profiling or conservation checks suggest a simpler central flux is
+sufficient.
 
 ---
 
 #### Step NL-3: Bernoulli gradient coupling
 
-**What.** Discretise `d_x B` and `d_y B` in the momentum equations,
-where `B = g h + (1/2)(u^2 + v^2)`.
+**What.** Discretise `d_x B` and `d_y B` in the momentum equations, where
+`B = g h + (1/2)(u^2 + v^2)` and `h` is total depth.
 
 Volume (Bernoulli gradient as a flux):
 
@@ -483,16 +505,17 @@ quadrature point from `h_q, u_q, v_q`.
 - Central + LLF stabilisation: add `(alpha_B / 2) [[u . n]]` with speed
   `alpha_B = max(sqrt(g h^-), sqrt(g h^+))`. Adds gravity-wave upwinding.
 
-Recommended starting point: **central flux**, matching the central part of
-the existing linear wave flux. The dissipation part of the linear Godunov
-flux is the analogue of LLF stabilisation; add it if the central flux
-proves unstable.
+Recommended starting point: **central flux**. The target regime is smooth and
+geostrophically balanced, so the main requirement is consistency rather than
+heavy dissipation. If a small amount of numerical damping is needed, add a
+very mild gravity-wave LLF term only after verifying that the central flux is
+not sufficient.
 
-**Aliasing note.** `B` is quadratic in the state. At polynomial order `p`,
-the volume integrand is degree `2p+1` (gradient of degree `2p` applied to
-degree `p` test function). The current simplexify integrator must integrate
-this exactly; check that the quadrature order is sufficient or use
-over-integration.
+**Aliasing note.** `B` is quadratic in the state. At polynomial order `p`, the
+volume integrand is degree `2p+1` (gradient of degree `2p` applied to degree
+`p` test function). Use over-integration for the nonlinear terms from the
+start; it is the cheapest and most predictable stabilization for this smooth
+benchmark set.
 
 ---
 
@@ -526,15 +549,17 @@ Volume term (momentum equation, u-component):
 
 **Key decision: numerical flux for the PV term.**
 
-The PV term is a lower-order source; it does not drive acoustic waves. A
-safe baseline is **central flux with no dissipation**:
+The PV term is a lower-order source; it does not drive acoustic waves and the
+target regime is smooth. A safe baseline is **central flux with no
+dissipation**:
 
 ```
 F_rot = {{ (zeta + f) v }} n_u   (for u-component)
 ```
 
-Add LLF-type dissipation `(alpha_rot / 2) [[u]] with alpha_rot ~ |u_n|`
-only if the scheme shows rotational instability.
+Add LLF-type dissipation `(alpha_rot / 2) [[u]] with alpha_rot ~ |u_n|` only
+if the scheme shows rotational instability. For the intended benchmark set,
+this should be unnecessary.
 
 **Linear limit check.** When `h = h0`, `zeta << f`, `u, v << c`:
 `(zeta+f) v ~ f v`, which is exactly the Coriolis term `+f v phi_u` in the
@@ -566,22 +591,37 @@ where the max runs over all cells at each time step.
   (`p >= 3`) where the spatial error dominates.
 
 For now `p <= 3` and smooth flows: **SSP-RK3** is sufficient and standard.
+If the implementation remains strictly smooth and does not add a positivity
+limiter, RK4 can stay in place longer; this upgrade is optional rather than
+mandatory for the first nonlinear milestone.
 
 ---
 
 #### Step NL-6: Robustness additions (incremental)
 
-Add in this order, stopping when stable for the target benchmark:
+Add in this order, stopping as soon as the smooth benchmark set is stable:
 
 1. **Over-integration.** Increase quadrature order for the nonlinear volume
-   terms (`B` quadratic, `q h v` quadratic in `u, v`). Cheapest aliasing fix.
-2. **Positivity limiter (Zhang-Shu).** Cell-average scaling limiter for `h > 0`.
-   Required before any near-dry state or strong flow. Works on general cells.
-3. **Entropy correction (Abgrall).** If the scheme generates spurious entropy
-   near smooth extrema, add an entropy correction term. This is the
-   polytopal-compatible alternative to split-form SBP entropy stability.
-4. **Shock limiting.** Slope or moment limiter only if hydraulic jumps appear.
-   Not expected for the smooth geophysical benchmarks below.
+  terms (`B` quadratic, `q h v` quadratic in `u, v`). This is the primary
+  stabilization for the intended smooth regime and should be enabled by
+  default.
+2. **Flux consistency checks.** Keep the mass and Bernoulli fluxes centered
+  unless a benchmark shows drift that is clearly traceable to underintegration
+  or a sign error. Smooth balanced states should not need added dissipation.
+3. **Positivity limiter (deferred).** A Zhang-Shu limiter is only relevant if
+  future work introduces near-dry states or very strong transients. It is not
+  required for the current benchmark set and can stay out of the first
+  implementation pass.
+4. **Entropy correction (deferred).** Only consider an Abgrall-style correction
+  if a smooth benchmark exhibits a persistent entropy drift that cannot be
+  attributed to quadrature order or a residual bug.
+5. **Shock limiting (not in scope).** Shock or discontinuity limiting is not
+  expected to be necessary for the present applications and should not be
+  added as part of this phase.
+
+For the current problem class, the practical stabilization package is simply:
+central fluxes, over-integration, and careful regression tests on the smooth
+balanced and wave benchmarks.
 
 ---
 
@@ -623,9 +663,24 @@ target once NL-1 through NL-4 are in place.
 | Aliasing | over-integration vs. split-form | over-integration |
 | Entropy stability | none vs. Abgrall correction | none initially |
 
----
+### 11. Concrete Implementation Order
 
-### 11. Literature
+Use this as the actual coding sequence.
+
+1. Add the missing coefficient-expression primitives from NL-0, starting with
+  scalar constants, projection gradients, and coefficient-component access.
+2. Implement NL-2 mass residual with a centered or LLF face flux and
+  over-integration enabled.
+3. Implement NL-3 Bernoulli coupling with the same quadrature and central flux
+  strategy.
+4. Implement NL-4 PV coupling using local vorticity evaluation first.
+5. Keep diagnostics unchanged until the residual path is validated on the
+  smooth benchmark set.
+6. Add regression tests for each residual block before enabling the full
+  nonlinear benchmark loop.
+7. Only then consider any optional robustness additions.
+
+### 12. Literature
 
 **Geophysical/vector-invariant DG:**
 - K. Ricardo, D. Lee, K. Duru, *Conservation and stability in a DG method
