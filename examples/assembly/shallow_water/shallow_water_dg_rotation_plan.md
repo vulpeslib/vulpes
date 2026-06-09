@@ -307,9 +307,10 @@ solver is the small-amplitude limit of the nonlinear system.
 The steps below are ordered by dependency. Treat them as a concrete
 implementation checklist rather than a speculative roadmap.
 
-- [ ] NL-0. Add the missing coefficient expressions needed by the residual
-  path.
-- [ ] NL-1. Keep the generic RHS path in place and wire `nonlinear_swe` into
+- [x] NL-0. Add the missing coefficient expressions needed by the residual
+  path. (P1 scale/shift, P2 grad_proj, P3 component/perp done; P4 division
+  dropped -- h cancels in all residual terms; PV diagnostic uses existing path.)
+- [x] NL-1. Keep the generic RHS path in place and wire `nonlinear_swe` into
   `DGAssembly::evalRHS`.
 - [ ] NL-2. Implement the mass equation residual.
 - [ ] NL-3. Implement the Bernoulli gradient coupling.
@@ -324,115 +325,36 @@ need to block the residual implementation.
 
 ---
 
-#### Step NL-0 (prerequisite): fe_expression toolbox for nonlinear coefficients
+#### Step NL-0 (prerequisite): fe_expression toolbox -- DONE
 
-**What.** The nonlinear residuals (NL-2/3/4) need a small set of coefficient
-expressions evaluated at quadrature points from the current DG solution.
-Add the missing primitives and express every residual term by composition.
-Do not refactor the diagnostics yet; keep the current vorticity / KE / PV path
-as-is until the residual path is stable.
+Added to `fe_expr_op.hpp` / `fe_expr_func.hpp` / `fe_expr_unary.hpp` / `fe_expr_vector.hpp`:
 
-**Design principle.** Build coefficient expressions (`is_bilinear == IsNothing`)
-from `FeExpressionFeProjection` of `h, u, v`, then integrate them against
-`grad`/`div` of a test function to form a residual. The same expression object
-can later be reused for diagnostics, but that is out of scope for this phase.
+- `make_vec(e0, ..., eN-1)` -- assemble N scalar coefficient expressions into an N-vector.
+- `c * expr`, `expr * c` (`FeExpressionScale`) -- scalar or vector scaling.
+- `expr + c`, `c + expr`, `expr - c`, `fe::shift(c, expr)` (`FeExpressionShift`) -- scalar and vector shift.
+- `grad_proj(vec, fe_space, dof_handler)` (`FeGradProjectionExpr`) -- physical gradient of a projected DG field at quadrature points.
+- `component<K>(vec_coeff)` (`FeExpressionComponentK`) -- fixed-index scalar extraction from a coefficient vector.
+- `perp(vec_coeff)` -- 2D perpendicular: `perp((a,b)) = (-b, a)`.
+- `grad_test(phi)` (`FeExpressionGradTest`) -- physical gradient of a test basis function as an IsLinearTest vector.
 
-**Already available:** `make_vec` (Step done), `inner` / `outer` / `+` / `-` /
-`*`, `grad` / `symgrad` / `trsymgrad` (test/trial functions only),
-`FeExpressionFeProjection` (DG field *value* at quad points),
-`FeExpressionFunctionWrapper` (constant / analytic coefficient), unary minus.
+Division (`FeExpressionQuotient`) was not added: `h` cancels in every residual term
+(`q * hv = (zeta+f)/h * hv = (zeta+f) * v`). PV as a diagnostic is computed
+vertex-level outside the expression layer (`(zeta_vertex + f) / h_vertex`).
 
-**Missing primitives (to add, in dependency order):**
-
-`P1. Scalar scaling and shifts.`
-- `c * expr`, `expr * c`, `c + expr`, `expr - c` for `c` a `real_t`
-  (or a `fe::constant(c)` coefficient leaf reused with existing `*`, `+`).
-- Semantics: pure coefficient, `is_bilinear` inherited from `expr`
-  (constant is `IsNothing`). `evaluate` ignores `J, I`.
-- Implementation: a tiny `FeExpressionScalarConst` leaf (returns `c`, mirrors
-  the constant branch of `FeExpressionFunctionWrapper`) plus `operator*` /
-  `operator+` overloads taking a scalar on either side. Cheaper to read than
-  hand-rolled lambdas.
-- Consumers: KE (`0.5 * ...`), Bernoulli (`g*h`, `0.5*...`), PV (`zeta + f`).
-
-`P2. Gradient of a DG field -- FeExpressionFeProjectionGrad + grad(projection).`
-- `grad(h_proj)` returns `Eigen::Vector<double, Dim>` = the physical gradient
-  of the projected DG field at each quad point.
-- `evaluate(.., q)` returns the cached
-  `sum_fn c_fn * fe_values.getGradEval()(fn, q)`; `precompute` fills the cache
-  (mirrors `FeExpressionFeProjection::precompute` but uses `getGradEval`
-  instead of `basis[fn].evaluate`). `is_leaf = true`, `is_bilinear = IsNothing`,
-  `computeUpdateFlags() = UpdateGradients`.
-- This is the central new piece: `grad()` today accepts only
-  `FeExpressionFunc` (test/trial), and `FeExpressionFeProjection` exposes only
-  the value, so there is no way to read the gradient of the *solution*.
-- Consumers: vorticity `zeta = d_x v - d_y u`, and any field-gradient
-  diagnostic.
-
-`P3. Coefficient component access and perp.`
-- `component<K>(vec_coeff)` -> scalar `K`-th entry of a coefficient vector.
-  (`FeExpressionComponentDth` extracts the `J`/`I` component of a test/trial
-  expression; this is a fixed-index variant for `IsNothing` coefficient
-  vectors.)
-- `perp(vec_coeff)` -> `make_vec(comp1, -comp0)`, i.e. `k x a` with `k = z-hat`
-  (convention: `perp((a, b)) = (-b, a)`; fix the sign once and test it).
-- Optional sugar (thin wrappers, can live in the SWE example rather than core):
-  `perp_grad(p) = make_vec(-d_y p, d_x p)` from `grad(p)`; a `vorticity(u_proj,
-  v_proj)` helper.
-- Consumers: vorticity (`component` on the projection gradients),
-  rotational coupling (`perp` of the mass flux `h u`).
-
-`P4. Division -- FeExpressionQuotient + operator/.`
-- `a / b` for scalar coefficients; `evaluate = a(q) / b(q)`.
-- `static_assert` that both operands are `IsNothing` (dividing by a trial/test
-  function is nonlinear and not a weak form). Apply a positivity floor
-  `max(b, eps)` or assert `b > 0` -- decide with the limiter strategy (NL-6).
-- Consumer: PV diagnostic `q = (zeta + f) / h`. The PV *residual* coupling
-  cancels the `h` (`q * h u = (zeta + f) u`) and does **not** need division;
-  only the output field does.
-
-**How each quantity is expressed once the primitives exist:**
+Residual volume terms expressible by composition:
 
 ```
-u_vec   = make_vec(u_proj, v_proj)                       // velocity coeff
-KE      = 0.5 * inner(u_vec, u_vec)                      // (1/2)|u|^2 density
-B       = g * h_proj + 0.5 * inner(u_vec, u_vec)         // Bernoulli
-zeta    = component<0>(grad(v_proj))
-        - component<1>(grad(u_proj))                     // d_x v - d_y u
-q       = (zeta + f) / h_proj                            // potential vorticity
-F       = make_vec(h_proj * u_proj, h_proj * v_proj)     // mass flux h u
+F       = make_vec(h_proj * u_proj, h_proj * v_proj)        // mass flux
+B       = g * h_proj + 0.5 * inner(u_vec, u_vec)            // Bernoulli
+zeta    = component<0>(grad_proj(v_vec,...))
+        - component<1>(grad_proj(u_vec,...))                 // d_x v - d_y u
+NL-2:   inner(F, grad_test(phi_h))                          // mass equation volume
+NL-3:   -B * trsymgrad(V_vel)                               // Bernoulli (IBP; trsymgrad = div)
+NL-4:   (zeta + f) * inner(perp(u_vec), V_vel)              // PV coupling
 ```
 
-Residual volume terms (test/trial supplied by the surrounding form):
-
-```
-NL-2 mass:       inner(F, grad(phi_h))                   // buildable TODAY
-NL-3 Bernoulli:  -B * trsymgrad(V_vel)                   // IBP; trsymgrad = div
-NL-4 rotation:   (zeta + f) * inner(perp(u_vec), V_vel)  // q h u trick, no div
-```
-
-(`V_vel` is the 2-component velocity test function `TestFunction<FeSpace, 1, 3>`;
-`trsymgrad(V_vel) = d_x phi_u + d_y phi_v`, so `-int_K B div(V_vel)` is exactly
-the IBP'd `d_x B`, `d_y B` coupling.)
-
-**Diagnostic projection path.** Keep the current diagnostic implementation for
-now. When the residual path is stable, the same coefficient-expression layer can
-be used to simplify diagnostics later, but that is not part of this phase.
-
-**Testing.** Extend `test_expr_nonlinear.cpp` with analytical cell-0 checks,
-same harness: `grad(projection)` of a linear field gives the constant physical
-gradient; `component`/`perp`; `operator/`; and `KE`, `B`, `zeta` on a
-manufactured constant/linear state.
-
-**Key decisions (this step):**
-
-- `perp` sign convention: `(-b, a)` vs `(b, -a)`. Pick to match `k x a` with
-  `k = +z-hat`; lock with a test.
-- Division floor: hard `assert(h > 0)` vs `max(h, eps)`. For the smooth
-  benchmark set, start with a strict positivity assertion and keep the floor as
-  a later robustness option.
-- `vorticity zeta`: local cell evaluation (Option A in NL-4) via
-  `grad(projection)` remains the natural fit if diagnostics are revisited.
+All primitives tested in `test_expr_nonlinear.cpp` and `test_expr_vector.cpp`
+(analytical cell-0 checks).
 
 ---
 
@@ -460,27 +382,70 @@ residual interface forces a targeted follow-up.
 
 **What.** Discretise `dt h + div(h u) = 0`, where `h` is the total depth.
 
-Volume (integration by parts):
+**Continuous weak form.**  Multiplying by a test function `phi` on cell K and
+integrating by parts on the divergence:
 
 ```
-int_K h u . grad(phi_h)
+int_K dt(h) phi dK = int_K F . grad(phi) dK  -  int_{dK} F_hat . n * phi dA
 ```
 
-where `h` and `u` are evaluated at quadrature points from the current DG
-solution.
+where `F = (h u, h v)^T` is the nonlinear mass flux and `F_hat` is the
+numerical flux at each face.
 
-**Key decision: numerical flux for h transport.**
+**Numerical flux: central (no dissipation).**
 
-- Upwind/LLF: `F_h = {{h u . n}} - (alpha_h / 2) [[h]]`
-  with `alpha_h = max(|u_n^-|, |u_n^+|)`. Dissipative, stable.
-- Central: `F_h = {{h u . n}}`. Less diffusive; requires care near shocks or
-  thin layers.
+On each interior face e shared by cells K^- (interior) and K^+ (neighbor),
+with outward normal n pointing from K^- to K^+:
 
-Recommended starting point: **LLF upwind**. This is conservative and robust
-for the smooth geophysical regime, and it matches the scalar advection split
-already used in `A_adv`. For the target benchmarks, this should be the default
-unless profiling or conservation checks suggest a simpler central flux is
-sufficient.
+```
+F_hat . n = (1/2) (F^- + F^+) . n
+          = (1/2) (h^- u^- + h^+ u^+) . n
+```
+
+so the face contribution to cell K^-'s equation is:
+
+```
+-int_e F_hat . n * phi dA = -(1/2) int_e (F^- + F^+) . n * phi dA
+```
+
+**DG assembly convention (per-cell loop).**  When processing cell K, only K's
+own coefficient F^- = F_K is available.  The K^+ term comes from the symmetric
+contribution when the loop processes the neighboring cell. This gives the
+standard vulpes split:
+
+```
+diag contribution (K -> K):
+  -(1/2) int_e F_K . n * phi dA       (subtract from K's equation)
+
+neigh contribution (K -> K^+):
+  +(1/2) int_e F_K . n * phi dA       (add K's flux to neighbor's equation)
+```
+
+When the neighbor cell K^+ is subsequently processed, it contributes:
+```
+  -(1/2) int_e F_{K^+} . (-n) * phi_{K^+}  (to K^+'s diag)
+  +(1/2) int_e F_{K^+} . (-n) * phi_K      (to K's neigh)
+```
+Because n_{K^+} = -n_K, these reproduce the correct central flux sum on each
+equation.
+
+**Summary: volume + face terms per cell K.**
+
+```
+volume  (K -> K):   +int_K        F_K . grad(phi_h) dK          [new: flux_vol_test]
+face diag (K -> K): -(1/2) int_e  F_K . n * phi_h dA            [F.n is IsNothing]
+face neigh(K -> K+):+(1/2) int_e  F_K . n * phi_{K^+} dA        [manually insert into neigh DOFs]
+```
+
+**Boundary faces:** for now use `F_hat = F^-` (interior-only, no neighbor
+contribution). In the smooth benchmark set (periodic domain) there are no true
+boundary faces.
+
+**Key decision: start with central flux, add LLF dissipation only if required.**
+The original plan recommended LLF upwind as the default. On reflection, the
+smooth geophysical benchmarks (balanced jet, unstable jet) have no near-dry
+states or shocks. Central is sufficient for the first implementation; LLF is
+added in NL-6 only if the smooth benchmarks show rotational instability.
 
 ---
 
@@ -524,28 +489,29 @@ benchmark set.
 **What.** Discretise `q h v` and `q h u` in the momentum equations, where
 `q = (zeta + f) / h` and `zeta = d_x v - d_y u`.
 
-Cell-local vorticity:
-
-```
-zeta_K = d_x v_h - d_y u_h   (computed from cell DOFs)
-```
+The `h` cancels: `q * hv = ((zeta+f)/h) * hv = (zeta+f) v`. No division needed.
 
 Volume term (momentum equation, u-component):
 
 ```
--int_K q h v phi_u = -int_K (zeta + f) v phi_u
+-int_K (zeta + f) v phi_u
 ```
 
-(the `h` cancels: `q * hv = ((zeta+f)/h) * hv = (zeta+f) v`).
+where `zeta = component<0>(grad_proj(v_vec)) - component<1>(grad_proj(u_vec))`
+is evaluated locally from cell DOFs at each quadrature point via `grad_proj`.
 
-**Key decision: how to compute zeta.**
+**Vorticity for the residual: local `grad_proj` (Option A).**
+`grad_proj` gives `zeta_K = d_x v - d_y u` directly from the cell DOFs at each
+quadrature point. Simple, no extra solve per RK stage, and the error stays inside
+the volume integral where the quadrature order controls accuracy. This is the
+right choice for the residual.
 
-- Option A (local): compute `zeta_K = d_x v - d_y u` directly from the cell
-  DOFs at each quadrature point. Simple; no extra solve. May be noisy at
-  element boundaries.
-- Option B (L2 projection): project `zeta` globally onto the DG space via a
-  mass-matrix solve before the residual evaluation. Smoother; adds one solve
-  per RK stage.
+**Vorticity for diagnostics: existing global L2 projection.**
+`computeVorticity()` projects `zeta` globally onto the DG space via the
+pre-assembled `T_x`, `T_y` stiffness matrices and a scalar mass solve. This
+gives a smooth, inter-cell-continuous field suitable for VTK output. PV as a
+diagnostic then follows: `q_vertex = (zeta_vertex + f) / h_vertex` computed
+pointwise at submesh vertices (same pattern as KE). No new infrastructure needed.
 
 **Key decision: numerical flux for the PV term.**
 
@@ -652,33 +618,28 @@ target once NL-1 through NL-4 are in place.
 
 ### 10. Key Open Decisions (summary)
 
-| Decision | Options | Recommended starting point |
-|----------|---------|---------------------------|
-| Residual structure | method on DGAssembly vs. new class | method on DGAssembly (Option A) |
-| Mass flux | LLF upwind vs. central | LLF upwind |
-| Bernoulli flux | central vs. central+LLF | central |
-| Vorticity `zeta` | local cell vs. L2 projection | local cell |
-| PV flux | central vs. central+LLF | central |
-| SSP-RK variant | SSP-RK3 vs. SSP-RK4 | SSP-RK3 |
-| Aliasing | over-integration vs. split-form | over-integration |
-| Entropy stability | none vs. Abgrall correction | none initially |
+| Decision | Chosen |
+|----------|--------|
+| Residual structure | method on `DGAssembly` |
+| Mass flux (NL-2) | central; LLF added in NL-6 only if smooth benchmarks require it |
+| Bernoulli flux (NL-3) | central |
+| PV flux (NL-4) | central |
+| Vorticity for residual (NL-4) | local `grad_proj` -- no extra solve per RK stage |
+| Vorticity for diagnostics | global L2 projection via `computeVorticity` (smoother, existing path) |
+| PV diagnostic | `(zeta_vertex + f) / h_vertex` at submesh vertices, outside FE expression layer |
+| Time integrator | RK4 for now; upgrade to SSP-RK3 in NL-5 only if limiters become necessary |
+| Aliasing | over-integration for nonlinear volume terms |
+| Entropy stability | none initially |
 
 ### 11. Concrete Implementation Order
 
-Use this as the actual coding sequence.
-
-1. Add the missing coefficient-expression primitives from NL-0, starting with
-  scalar constants, projection gradients, and coefficient-component access.
-2. Implement NL-2 mass residual with a centered or LLF face flux and
-  over-integration enabled.
-3. Implement NL-3 Bernoulli coupling with the same quadrature and central flux
-  strategy.
-4. Implement NL-4 PV coupling using local vorticity evaluation first.
-5. Keep diagnostics unchanged until the residual path is validated on the
-  smooth benchmark set.
-6. Add regression tests for each residual block before enabling the full
-  nonlinear benchmark loop.
-7. Only then consider any optional robustness additions.
+1. [x] NL-0: coefficient-expression primitives (`make_vec`, `grad_proj`, `component`, `perp`, `grad_test`, scale/shift).
+2. [x] NL-1: generic `evalRHS` callable wired into `DGAssembly`; `RK4Integrator` accepts a general RHS function.
+3. [ ] NL-2: mass equation residual -- volume `inner(F, grad_test(phi_h))` + central face flux.
+4. [ ] NL-3: Bernoulli gradient coupling -- volume `-B * trsymgrad(V_vel)` + central face flux.
+5. [ ] NL-4: PV/rotation coupling -- `(zeta+f) * inner(perp(u_vec), V_vel)` with local `grad_proj` vorticity.
+6. [ ] Validate on `balanced_jet` (steady state, nonlinear); then `unstable_jet` (roll-up).
+7. [ ] NL-5/6: time integrator upgrade and robustness additions only if benchmarks require them.
 
 ### 12. Literature
 
