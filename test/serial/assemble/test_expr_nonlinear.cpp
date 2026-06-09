@@ -325,8 +325,7 @@ void runMakeVecProbe(
 
     fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
 
-    auto wf =
-        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+    auto wf = fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
 
     assemble::WeakFormIntegratorSimplexify int_simplexify(
         mesh, cell_manager, std::tuple(&wf));
@@ -369,8 +368,7 @@ void runMakeVecProbe(
 
     fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
 
-    auto wf =
-        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+    auto wf = fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
 
     assemble::WeakFormIntegratorSimplexify int_simplexify(
         mesh, cell_manager, std::tuple(&wf));
@@ -421,8 +419,8 @@ void runMakeVecProbe(
 
     fe::TestFunction<FeSpaceType, 0, n_fields3> V3(fe_space);
 
-    auto wf = fe::inner(
-        fe::make_vec(h_proj, h_proj * ux_proj, h_proj * uy_proj), V3);
+    auto wf =
+        fe::inner(fe::make_vec(h_proj, h_proj * ux_proj, h_proj * uy_proj), V3);
 
     assemble::WeakFormIntegratorSimplexify int_simplexify(
         mesh, cell_manager, std::tuple(&wf));
@@ -451,7 +449,8 @@ void runMakeVecProbe(
   // each quadrature point (the phi_1^2 self-term projects onto the constant
   // mode). With M_s = (1/16) I_3, phi_0 = 1/2 and |K| = 1/4 on cell 0:
   //   r(0) = int_K F_x phi_0 = 1/8 + int_K phi_1^2 phi_0
-  //        = 1/8 + 6 * int_K (x-xc)^2 dK = 1/8 + 6 * (1/192) = 1/8 + 1/32 = 5/32
+  //        = 1/8 + 6 * int_K (x-xc)^2 dK = 1/8 + 6 * (1/192) = 1/8 + 1/32 =
+  //        5/32
   //   r(2) = int_K F_x phi_1 = 2 * int_K phi_1^2 = 2 * (1/16) = 1/8
   //   r(4) = int_K F_x phi_2 = 0   (all terms orthogonal / odd in y)
   //   r(1,3,5) = 0   (F_y = h * u_y = 0)
@@ -474,8 +473,7 @@ void runMakeVecProbe(
 
     fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
 
-    auto wf =
-        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+    auto wf = fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
 
     assemble::WeakFormIntegratorSimplexify int_simplexify(
         mesh, cell_manager, std::tuple(&wf));
@@ -524,8 +522,7 @@ void runMakeVecProbe(
 
     fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
 
-    auto wf =
-        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+    auto wf = fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
 
     assemble::WeakFormIntegratorSimplexify int_simplexify(
         mesh, cell_manager, std::tuple(&wf));

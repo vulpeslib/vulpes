@@ -562,11 +562,12 @@ FeExpressionDifference<Dim, FeExpressionU, FeExpressionV> operator-(
 
 // make_vec(e_0, ..., e_{N-1}): assemble N scalar expressions into an
 // N-dimensional Eigen vector at each quadrature point. The number of arguments
-// fixes the output dimension (2 args -> 2D vector, 3 args -> 3D vector). This is
-// used to build flux vectors such as h * vec{u} from scalar component
-// expressions. It is a pure coefficient expression (FeSpaceType = void inherited
-// from the base): when combined with a test/trial function via inner(...), the
-// surrounding binary expression supplies the FE space and k-index range.
+// fixes the output dimension (2 args -> 2D vector, 3 args -> 3D vector). This
+// is used to build flux vectors such as h * vec{u} from scalar component
+// expressions. It is a pure coefficient expression (FeSpaceType = void
+// inherited from the base): when combined with a test/trial function via
+// inner(...), the surrounding binary expression supplies the FE space and
+// k-index range.
 template <std::size_t Dim, typename... ScalarExprs>
 class FeExpressionMakeVec
     : public FeExpressionBase<Dim, FeExpressionMakeVec<Dim, ScalarExprs...>> {
@@ -579,7 +580,8 @@ class FeExpressionMakeVec
 
   using OutputType = Eigen::Vector<double, static_cast<int>(N)>;
 
-  explicit FeExpressionMakeVec(const ScalarExprs&... exprs) : m_exprs(exprs...) {}
+  explicit FeExpressionMakeVec(const ScalarExprs&... exprs)
+      : m_exprs(exprs...) {}
 
   template <std::size_t J = 0, std::size_t I = 0>
   OutputType evaluate(
@@ -588,8 +590,7 @@ class FeExpressionMakeVec
       std::size_t i,
       std::size_t q) const {
     OutputType result;
-    evalAssign<J, I>(
-        fe_values, j, i, q, std::make_index_sequence<N>{}, result);
+    evalAssign<J, I>(fe_values, j, i, q, std::make_index_sequence<N>{}, result);
     return result;
   }
 
@@ -608,7 +609,9 @@ class FeExpressionMakeVec
 
  protected:
   std::tuple<typename std::conditional_t<
-      ScalarExprs::is_leaf, const ScalarExprs&, const ScalarExprs>...>
+      ScalarExprs::is_leaf,
+      const ScalarExprs&,
+      const ScalarExprs>...>
       m_exprs;
 
  private:
@@ -750,25 +753,28 @@ class FeExpressionShift
 
 // Scalar-specific operator+/- (double is concrete, so E is deducible).
 // SFINAE-guarded so these do not match vector-output expressions.
-template <std::size_t Dim, typename E,
-          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
-              0>
+template <
+    std::size_t Dim,
+    typename E,
+    std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> = 0>
 FeExpressionShift<Dim, E> operator+(
     double c, const FeExpressionBase<Dim, E>& e) {
   return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
 }
 
-template <std::size_t Dim, typename E,
-          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
-              0>
+template <
+    std::size_t Dim,
+    typename E,
+    std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> = 0>
 FeExpressionShift<Dim, E> operator+(
     const FeExpressionBase<Dim, E>& e, double c) {
   return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
 }
 
-template <std::size_t Dim, typename E,
-          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
-              0>
+template <
+    std::size_t Dim,
+    typename E,
+    std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> = 0>
 FeExpressionShift<Dim, E> operator-(
     const FeExpressionBase<Dim, E>& e, double c) {
   return FeExpressionShift<Dim, E>(-c, *static_cast<const E*>(&e));

@@ -1036,10 +1036,12 @@ void runScaleShiftProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
-          1, "1) 3.0 * h_proj . v [scalar, h=2]",
-          integrator.getIntegral(&wf), expected, tol);
+          1, "1) 3.0 * h_proj . v [scalar, h=2]", integrator.getIntegral(&wf),
+          expected, tol);
     }
   }
 
@@ -1071,7 +1073,9 @@ void runScaleShiftProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           2, "2) 2.0 * make_vec(h,h) . V [vector, h=1]",
           integrator.getIntegral(&wf), expected, tol);
@@ -1103,7 +1107,9 @@ void runScaleShiftProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           3, "3) (h_proj + 2.0) . v [scalar shift, h=1 const]",
           integrator.getIntegral(&wf), expected, tol);
@@ -1143,7 +1149,9 @@ void runScaleShiftProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           4, "4) (h_proj + 2.0) . v [scalar shift, h=1+phi_1]",
           integrator.getIntegral(&wf), expected, tol);
@@ -1178,12 +1186,14 @@ void runScaleShiftProbe(
         mesh, cell_manager, std::tuple(&wf));
 
     Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
-    expected(0) =  0.25;
+    expected(0) = 0.25;
     expected(1) = -0.125;
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           5, "5) shift(make_vec(h,z), [1,-1]) . V [vector shift]",
           integrator.getIntegral(&wf), expected, tol);
