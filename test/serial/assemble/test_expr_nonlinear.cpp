@@ -618,7 +618,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           6, "6) component<0>(grad_proj(u)) . v, u=1+phi_1 -> d_x u=2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
@@ -650,7 +652,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           7, "7) component<1>(grad_proj(u)) . v, u=1+phi_2 -> d_y u=2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
@@ -674,8 +678,8 @@ void runGradProjProbe(
     auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
-    auto wf = fe::inner(
-        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+    auto wf =
+        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -685,7 +689,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           8, "8) vorticity d_x(v)-d_y(u), v=1+phi_1 u=1 -> zeta=2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
@@ -709,8 +715,8 @@ void runGradProjProbe(
     auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
-    auto wf = fe::inner(
-        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+    auto wf =
+        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -720,7 +726,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           9, "9) vorticity d_x(v)-d_y(u), v=0 u=1+phi_2 -> zeta=-2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
@@ -744,8 +752,8 @@ void runGradProjProbe(
     auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
-    auto wf = fe::inner(
-        fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+    auto wf =
+        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -754,7 +762,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           10,
           "10) vorticity d_x(v)-d_y(u), v=1+phi_1 u=1+phi_2 -> zeta=0 "
@@ -789,10 +799,11 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
-          11,
-          "11) perp(grad_proj(u)) . V, u=1+phi_1 -> perp=(0,2sqrt(3))",
+          11, "11) perp(grad_proj(u)) . V, u=1+phi_1 -> perp=(0,2sqrt(3))",
           integrator.getIntegral(&wf), expected, tol);
     }
   }
@@ -832,7 +843,9 @@ void runGradProjProbe(
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
-      if (cell_id != 0) continue;
+      if (cell_id != 0) {
+        continue;
+      }
       checkCell0AgainstAnalytical(
           12,
           "12) grad_proj(L2_proj(u^2+v^2)) . V, both components = sqrt(3)/2",
@@ -855,7 +868,8 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  9) d_x(v) - d_y(u) . phi  [vorticity < 0, sign check]\n";
   std::cout << " 10) d_x(v) - d_y(u) . phi  [vorticity = 0, cancellation]\n";
   std::cout << " 11) perp(grad_proj(u)) . V  [90-deg rotation of gradient]\n";
-  std::cout << " 12) grad_proj(L2_proj(u^2+v^2)) . V  [both components nonzero, KE gradient]\n";
+  std::cout << " 12) grad_proj(L2_proj(u^2+v^2)) . V  [both components "
+               "nonzero, KE gradient]\n";
 
   runGradProjProbe(mesh, dg_order);
 

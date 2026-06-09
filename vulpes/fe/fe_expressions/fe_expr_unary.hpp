@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
@@ -222,13 +223,13 @@ class FeExpressionComponentK
  *
  * @tparam K   Compile-time component index (zero-based).
  * @tparam Dim Spatial dimension.
- * @tparam E   Expression type with vector OutputType and is_bilinear==IsNothing.
+ * @tparam E   Expression type with vector OutputType and
+ * is_bilinear==IsNothing.
  * @param e Vector-output FE expression.
  * @return FeExpressionComponentK wrapping e, evaluating to e(q)[K].
  */
 template <std::size_t K, std::size_t Dim, typename E>
-FeExpressionComponentK<K, Dim, E> component(
-    const FeExpressionBase<Dim, E>& e) {
+FeExpressionComponentK<K, Dim, E> component(const FeExpressionBase<Dim, E>& e) {
   return FeExpressionComponentK<K, Dim, E>(*static_cast<const E*>(&e));
 }
 
