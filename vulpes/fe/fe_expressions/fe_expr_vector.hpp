@@ -363,7 +363,7 @@ class FeExpressionGradTest
  public:
   using OutputType = Eigen::Vector<double, Dim>;
   using FeSpaceType = FeSpace;
-  static constexpr bool is_leaf = true;
+  static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsLinearTest;
 
   static constexpr std::size_t k_index_begin = IndexBegin;
