@@ -25,7 +25,9 @@
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 
 #include <algorithm>
+#include <tuple>
 #include <type_traits>
+#include <utility>
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 
@@ -554,6 +556,238 @@ FeExpressionDifference<Dim, FeExpressionU, FeExpressionV> operator-(
   return FeExpressionDifference<Dim, FeExpressionU, FeExpressionV>(
       *static_cast<const FeExpressionU*>(&u),
       *static_cast<const FeExpressionV*>(&v));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+// make_vec(e_0, ..., e_{N-1}): assemble N scalar expressions into an
+// N-dimensional Eigen vector at each quadrature point. The number of arguments
+// fixes the output dimension (2 args -> 2D vector, 3 args -> 3D vector). This is
+// used to build flux vectors such as h * vec{u} from scalar component
+// expressions. It is a pure coefficient expression (FeSpaceType = void inherited
+// from the base): when combined with a test/trial function via inner(...), the
+// surrounding binary expression supplies the FE space and k-index range.
+template <std::size_t Dim, typename... ScalarExprs>
+class FeExpressionMakeVec
+    : public FeExpressionBase<Dim, FeExpressionMakeVec<Dim, ScalarExprs...>> {
+ public:
+  static constexpr std::size_t N = sizeof...(ScalarExprs);
+  static_assert(N >= 1, "make_vec requires at least one component");
+
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = (ScalarExprs::is_bilinear | ...);
+
+  using OutputType = Eigen::Vector<double, static_cast<int>(N)>;
+
+  explicit FeExpressionMakeVec(const ScalarExprs&... exprs) : m_exprs(exprs...) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  OutputType evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    OutputType result;
+    evalAssign<J, I>(
+        fe_values, j, i, q, std::make_index_sequence<N>{}, result);
+    return result;
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return computeOrderImpl(std::make_index_sequence<N>{});
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return computeUpdateFlagsImpl(std::make_index_sequence<N>{});
+  }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return precomputeImpl(fe_values, cells, std::make_index_sequence<N>{});
+  }
+
+ protected:
+  std::tuple<typename std::conditional_t<
+      ScalarExprs::is_leaf, const ScalarExprs&, const ScalarExprs>...>
+      m_exprs;
+
+ private:
+  template <std::size_t J, std::size_t I, std::size_t... Ks>
+  void evalAssign(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q,
+      std::index_sequence<Ks...>,
+      OutputType& result) const {
+    ((result[static_cast<Eigen::Index>(Ks)] =
+          std::get<Ks>(m_exprs).template evaluate<J, I>(fe_values, j, i, q)),
+     ...);
+  }
+
+  template <std::size_t... Ks>
+  constexpr std::size_t computeOrderImpl(std::index_sequence<Ks...>) const {
+    return std::max({std::get<Ks>(m_exprs).computeOrder()...});
+  }
+
+  template <std::size_t... Ks>
+  constexpr UpdateFlagsType computeUpdateFlagsImpl(
+      std::index_sequence<Ks...>) const {
+    return (std::get<Ks>(m_exprs).computeUpdateFlags() | ...);
+  }
+
+  template <std::size_t... Ks>
+  constexpr bool precomputeImpl(
+      const FeValues<Dim>& fe_values,
+      const CellsType<Dim>& cells,
+      std::index_sequence<Ks...>) const {
+    return (std::get<Ks>(m_exprs).precompute(fe_values, cells) && ...);
+  }
+};
+
+template <std::size_t Dim, typename... ScalarExprs>
+FeExpressionMakeVec<Dim, ScalarExprs...> make_vec(
+    const FeExpressionBase<Dim, ScalarExprs>&... exprs) {
+  return FeExpressionMakeVec<Dim, ScalarExprs...>(
+      *static_cast<const ScalarExprs*>(&exprs)...);
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+// Multiply an expression by a scalar constant c.
+// OutputType is preserved: works for both scalar (double) and vector
+// (Eigen::Vector<double,N>) expressions. Delegates all flags and precompute
+// to the wrapped expression.
+template <std::size_t Dim, typename E>
+class FeExpressionScale
+    : public FeExpressionBase<Dim, FeExpressionScale<Dim, E>> {
+ public:
+  using OutputType = typename E::OutputType;
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
+
+  FeExpressionScale(double c, const E& expr) : m_c(c), m_expr(expr) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  OutputType evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    return m_c * m_expr.template evaluate<J, I>(fe_values, j, i, q);
+  }
+
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_expr.precompute(fe_values, cells);
+  }
+
+ protected:
+  double m_c;
+  std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+};
+
+template <std::size_t Dim, typename E>
+FeExpressionScale<Dim, E> operator*(
+    double c, const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionScale<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+template <std::size_t Dim, typename E>
+FeExpressionScale<Dim, E> operator*(
+    const FeExpressionBase<Dim, E>& e, double c) {
+  return FeExpressionScale<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+//////////////////////////////////////////////////////////////////////////////
+
+// Add a constant offset of the same type as the expression output.
+// OutputType is typename E::OutputType, so the offset m_c is double when E is
+// scalar and Eigen::Vector<double,N> when E is a vector expression.
+// For scalar expressions, operator+ and operator- with a double literal are
+// provided (deducible). For vector expressions use fe::shift(c, expr).
+template <std::size_t Dim, typename E>
+class FeExpressionShift
+    : public FeExpressionBase<Dim, FeExpressionShift<Dim, E>> {
+ public:
+  using OutputType = typename E::OutputType;
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = E::is_bilinear;
+
+  FeExpressionShift(const OutputType& c, const E& expr)
+      : m_c(c), m_expr(expr) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  OutputType evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    return m_c + m_expr.template evaluate<J, I>(fe_values, j, i, q);
+  }
+
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_expr.precompute(fe_values, cells);
+  }
+
+ protected:
+  OutputType m_c;
+  std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+};
+
+// Scalar-specific operator+/- (double is concrete, so E is deducible).
+// SFINAE-guarded so these do not match vector-output expressions.
+template <std::size_t Dim, typename E,
+          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
+              0>
+FeExpressionShift<Dim, E> operator+(
+    double c, const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+template <std::size_t Dim, typename E,
+          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
+              0>
+FeExpressionShift<Dim, E> operator+(
+    const FeExpressionBase<Dim, E>& e, double c) {
+  return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+template <std::size_t Dim, typename E,
+          std::enable_if_t<std::is_same_v<typename E::OutputType, double>, int> =
+              0>
+FeExpressionShift<Dim, E> operator-(
+    const FeExpressionBase<Dim, E>& e, double c) {
+  return FeExpressionShift<Dim, E>(-c, *static_cast<const E*>(&e));
+}
+
+// General shift factory: works for any OutputType (scalar or vector).
+// For scalar expressions, operator+ above is more convenient. For vector
+// expressions, use fe::shift(constant_vec, make_vec(...)) or
+// fe::shift(make_vec(...), constant_vec).
+template <std::size_t Dim, typename E>
+FeExpressionShift<Dim, E> shift(
+    const typename E::OutputType& c, const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
+}
+
+template <std::size_t Dim, typename E>
+FeExpressionShift<Dim, E> shift(
+    const FeExpressionBase<Dim, E>& e, const typename E::OutputType& c) {
+  return FeExpressionShift<Dim, E>(c, *static_cast<const E*>(&e));
 }
 
 }  // namespace fe

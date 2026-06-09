@@ -1,0 +1,582 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <limits>
+#include <map>
+#include <set>
+#include <string>
+#include <tuple>
+
+#include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/dofs/dof_handler.hpp"
+#include "vulpes/fe/fe_expression.hpp"
+#include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/la/vector.hpp"
+
+namespace vulpes {
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t dim = 2;
+
+namespace {
+
+// ======================================================================
+// Diagnostic Infrastructure for Nonlinear Expression Validation
+// ======================================================================
+//
+// Mirrors the analytical-check infrastructure from test_expr_vector.cpp:
+// computed cell-0 blocks are compared against hand-derived references and the
+// outcome is summarised in a final table.
+
+/// \brief CheckOutcome enum for characterizing analytical mismatches
+enum class CheckOutcome {
+  Pass,
+  PassApprox,
+  FailTransposed,
+  FailSignFlip,
+  FailMismatch
+};
+
+/// \brief Analyze the nature of a matrix/vector mismatch
+CheckOutcome diagnoseMatrixMismatch(
+    const Eigen::MatrixXd& computed,
+    const Eigen::MatrixXd& expected,
+    real_t tolerance) {
+  if (computed.rows() != expected.rows() ||
+      computed.cols() != expected.cols()) {
+    return CheckOutcome::FailMismatch;
+  }
+
+  const real_t max_error = (computed - expected).cwiseAbs().maxCoeff();
+  if (max_error <= tolerance) {
+    return CheckOutcome::Pass;
+  }
+
+  if (max_error <= tolerance * 10.0) {
+    return CheckOutcome::PassApprox;
+  }
+
+  // Guard the subtraction so rectangular blocks (RHS vectors) do not trigger
+  // an Eigen dimension assertion.
+  if (computed.rows() == expected.cols() &&
+      computed.cols() == expected.rows()) {
+    const real_t transposed_error =
+        (computed - expected.transpose()).cwiseAbs().maxCoeff();
+    if (transposed_error <= tolerance) {
+      return CheckOutcome::FailTransposed;
+    }
+  }
+
+  const real_t signflip_error = (computed + expected).cwiseAbs().maxCoeff();
+  if (signflip_error <= tolerance) {
+    return CheckOutcome::FailSignFlip;
+  }
+
+  return CheckOutcome::FailMismatch;
+}
+
+/// \brief Convert CheckOutcome to human-readable string
+std::string outcomeToString(CheckOutcome outcome) {
+  switch (outcome) {
+    case CheckOutcome::Pass:
+      return "PASS";
+    case CheckOutcome::PassApprox:
+      return "PASS (approx)";
+    case CheckOutcome::FailTransposed:
+      return "FAIL (appears transposed)";
+    case CheckOutcome::FailSignFlip:
+      return "FAIL (appears sign-flipped)";
+    case CheckOutcome::FailMismatch:
+      return "FAIL (general mismatch)";
+  }
+  return "UNKNOWN";
+}
+
+std::set<int> g_enabled_tests;
+
+struct TestSummary {
+  std::string label;
+  int total_checks = 0;
+  int pass = 0;
+  int fail = 0;
+  real_t max_error = 0.0;
+};
+
+std::map<int, TestSummary> g_test_summary;
+
+void recordCheckResult(
+    int test_id,
+    const std::string& weak_form_label,
+    bool is_pass,
+    real_t max_abs_error) {
+  if (test_id < 0) {
+    return;
+  }
+
+  auto& entry = g_test_summary[test_id];
+  if (entry.label.empty()) {
+    entry.label = weak_form_label;
+  }
+  ++entry.total_checks;
+  if (is_pass) {
+    ++entry.pass;
+  } else {
+    ++entry.fail;
+  }
+  entry.max_error = std::max(entry.max_error, max_abs_error);
+}
+
+void printFinalCheckSummary() {
+  std::cout << "\n=== Nonlinear Analytic Check Summary ===\n";
+  if (g_test_summary.empty()) {
+    std::cout << "No checks were recorded.\n\n";
+    return;
+  }
+
+  std::cout << std::left << std::setw(52) << "Test" << std::right
+            << std::setw(8) << "Pass" << std::right << std::setw(8) << "Fail"
+            << std::right << std::setw(10) << "Total" << std::right
+            << std::setw(20) << "MaxAbsError" << std::right << std::setw(10)
+            << "Status"
+            << "\n";
+  std::cout << std::string(108, '-') << "\n";
+
+  int total_pass = 0;
+  int total_fail = 0;
+  int total_checks = 0;
+
+  for (const auto& [test_id, s] : g_test_summary) {
+    (void)test_id;
+    const bool pass_all = (s.fail == 0);
+    total_pass += s.pass;
+    total_fail += s.fail;
+    total_checks += s.total_checks;
+
+    std::cout << std::left << std::setw(52) << s.label << std::right
+              << std::setw(8) << s.pass << std::right << std::setw(8) << s.fail
+              << std::right << std::setw(10) << s.total_checks << std::right
+              << std::setw(20) << std::scientific << std::setprecision(4)
+              << s.max_error << std::right << std::setw(10)
+              << (pass_all ? "PASS" : "FAIL") << "\n";
+  }
+
+  std::cout << std::string(108, '-') << "\n";
+  std::cout << std::left << std::setw(52) << "TOTAL" << std::right
+            << std::setw(8) << total_pass << std::right << std::setw(8)
+            << total_fail << std::right << std::setw(10) << total_checks
+            << std::right << std::setw(20) << "-" << std::right << std::setw(10)
+            << (total_fail == 0 ? "PASS" : "FAIL") << "\n\n";
+}
+
+void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
+  std::cout << label << "\n";
+  std::cout << std::fixed << std::setprecision(10);
+  for (Eigen::Index r = 0; r < M.rows(); ++r) {
+    std::cout << "  [";
+    for (Eigen::Index c = 0; c < M.cols(); ++c) {
+      std::cout << std::setw(14) << M(r, c);
+    }
+    std::cout << " ]\n";
+  }
+}
+
+void checkCell0AgainstAnalytical(
+    int test_id,
+    const std::string& label,
+    const Eigen::MatrixXd& computed_block,
+    const Eigen::MatrixXd& expected_block,
+    real_t tolerance) {
+  if (!g_enabled_tests.empty() && !g_enabled_tests.contains(test_id)) {
+    return;
+  }
+
+  printDenseLocalBlock(label + " computed", computed_block);
+  printDenseLocalBlock(label + " expected", expected_block);
+
+  const CheckOutcome outcome =
+      diagnoseMatrixMismatch(computed_block, expected_block, tolerance);
+  const real_t max_abs_error =
+      (computed_block - expected_block).cwiseAbs().maxCoeff();
+  const bool pass =
+      (outcome == CheckOutcome::Pass || outcome == CheckOutcome::PassApprox);
+
+  recordCheckResult(test_id, label, pass, max_abs_error);
+  std::cout << "CHECK " << label
+            << " | cell 0 analytical | max|computed - expected| = "
+            << std::scientific << std::setprecision(4) << max_abs_error
+            << " (tol = " << tolerance << ") -> " << outcomeToString(outcome)
+            << "\n\n";
+}
+
+using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+using DofHandlerType = dofs::DofHandler<geometry::Mesh2D<real_t, index_t>>;
+
+/// \brief Fill a scalar DG vector with explicit modal coefficients
+/// [c0, c1, c2] on every cell, representing the field
+///   f = c0 * phi_0 + c1 * phi_1 + c2 * phi_2,
+/// where phi_0 is the constant mode (1/2 in reference), phi_1 the x-linear mode
+/// and phi_2 the y-linear mode. Nonzero c1 or c2 give a spatially-varying
+/// (non-constant) field. The FeProjection precompute evaluates
+/// f(q) = sum_i c_i phi_i(q_ref), so the coefficients are written directly to
+/// the per-cell DOFs.
+void fillScalarFieldModes(
+    la::Vector& vec,
+    const DofHandlerType& dof_handler,
+    const geometry::Mesh2D<real_t, index_t>& mesh,
+    const std::array<real_t, 3>& coeffs) {
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto dof_ids = dof_handler.getCellToDof()[cell_id];
+    for (std::size_t k = 0; k < coeffs.size(); ++k) {
+      vec.setValue(dof_ids[k], coeffs[k]);
+    }
+  }
+  vec.compress();
+}
+
+/// \brief Fill a scalar DG vector so that it represents a constant field f(x) =
+/// value on every cell.
+///
+/// In FeSpaceModalLegendreDQ<2> the constant mode is phi_0 = 1/2 in reference
+/// coordinates (consistent with the mass test int_K phi_0^2 dK = 1/16), so to
+/// obtain f == value the constant-mode coefficient must be 2 * value and the
+/// linear modes stay zero.
+void fillConstantScalarField(
+    la::Vector& vec,
+    const DofHandlerType& dof_handler,
+    const geometry::Mesh2D<real_t, index_t>& mesh,
+    real_t value) {
+  fillScalarFieldModes(vec, dof_handler, mesh, {2.0 * value, 0.0, 0.0});
+}
+
+}  // namespace
+
+void runMakeVecProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::cout << "\n=== make_vec nonlinear expressions on mesh, P" << order
+            << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
+  std::cout << "\nThe weak form is the volume linear projection\n";
+  std::cout << "  r_(i, c) = int_K F_c * phi_i dK,  F = make_vec(...),\n";
+  std::cout << "so the constant mode (basis i=0, phi_0 = 1/2) recovers the\n";
+  std::cout << "cell average of each component of the flux F = h * vec{u}.\n";
+
+  constexpr real_t tol = 1e-12;
+
+  // ------------------------------------------------------------------
+  // Test 1 (N = 2): F = make_vec(h*u_x, h*u_y) with h = 2, u = (1, 0).
+  //   => F = (2, 0).
+  // Interleaved 2-component ordering: index = i * 2 + c, with
+  //   [F_x(phi0), F_y(phi0), F_x(phi1), F_y(phi1), F_x(phi2), F_y(phi2)].
+  // Only the constant mode of F_x survives:
+  //   r(0) = int_K F_x * phi_0 dK = 2 * (1/2) * |K| = 2 * (1/2) * (1/4) = 1/4.
+  // All other entries vanish (F_y = 0; phi_1, phi_2 are mean-zero over K).
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    la::Vector ux_vec(dof_handler);
+    la::Vector uy_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 2.0);
+    fillConstantScalarField(ux_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(uy_vec, dof_handler, mesh, 0.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> ux_proj(
+        ux_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> uy_proj(
+        uy_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+
+    auto wf =
+        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0, 0) = 0.25;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      int_simplexify.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const Eigen::MatrixXd computed = int_simplexify.getIntegral(&wf);
+      checkCell0AgainstAnalytical(
+          1, "1) make_vec(h*u_x, h*u_y) . V, h=2 u=(1,0) -> F=(2,0)", computed,
+          expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 2 (N = 2): F = make_vec(h*u_x, h*u_y) with h = 1, u = (0, 1).
+  //   => F = (0, 1).
+  // Only the constant mode of F_y survives, in slot index = 0 * 2 + 1 = 1:
+  //   r(1) = int_K F_y * phi_0 dK = 1 * (1/2) * (1/4) = 1/8.
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    la::Vector ux_vec(dof_handler);
+    la::Vector uy_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(ux_vec, dof_handler, mesh, 0.0);
+    fillConstantScalarField(uy_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> ux_proj(
+        ux_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> uy_proj(
+        uy_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+
+    auto wf =
+        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(1, 0) = 0.125;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      int_simplexify.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const Eigen::MatrixXd computed = int_simplexify.getIntegral(&wf);
+      checkCell0AgainstAnalytical(
+          2, "2) make_vec(h*u_x, h*u_y) . V, h=1 u=(0,1) -> F=(0,1)", computed,
+          expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 3 (N = 3): dimension-generic make_vec with three components.
+  //   F = make_vec(h, h*u_x, h*u_y) with h = 1, u = (1, 0) => F = (1, 1, 0).
+  // Projected onto a 3-component vector test function V3; interleaved ordering
+  // is index = i * 3 + c with
+  //   [F_0(phi0), F_1(phi0), F_2(phi0), F_0(phi1), ...].
+  // Surviving constant modes:
+  //   r(0) = int_K F_0 * phi_0 dK = 1 * (1/2) * (1/4) = 1/8,
+  //   r(1) = int_K F_1 * phi_0 dK = 1 * (1/2) * (1/4) = 1/8,
+  //   r(2) = 0  (F_2 = h*u_y = 0).
+  // This exercises the 3-argument path: make_vec returns a 3D vector.
+  // ------------------------------------------------------------------
+  {
+    constexpr std::size_t n_fields3 = 3;
+
+    la::Vector h_vec(dof_handler);
+    la::Vector ux_vec(dof_handler);
+    la::Vector uy_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(ux_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(uy_vec, dof_handler, mesh, 0.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> ux_proj(
+        ux_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> uy_proj(
+        uy_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, n_fields3> V3(fe_space);
+
+    auto wf = fe::inner(
+        fe::make_vec(h_proj, h_proj * ux_proj, h_proj * uy_proj), V3);
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 9, 1> expected = Eigen::Matrix<real_t, 9, 1>::Zero();
+    expected(0, 0) = 0.125;
+    expected(1, 0) = 0.125;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      int_simplexify.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const Eigen::MatrixXd computed = int_simplexify.getIntegral(&wf);
+      checkCell0AgainstAnalytical(
+          3, "3) make_vec(h, h*u_x, h*u_y) . V3 [N=3], F=(1,1,0)", computed,
+          expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 4 (N=2, non-constant, quadratic): h = u_x = 1 + phi_1 (linear in x),
+  // u_y = 0. The flux x-component is the genuine pointwise product
+  //   F_x = h * u_x = (1 + phi_1)^2 = 1 + 2 phi_1 + phi_1^2,
+  // so a correct result depends on make_vec forming the quadratic product at
+  // each quadrature point (the phi_1^2 self-term projects onto the constant
+  // mode). With M_s = (1/16) I_3, phi_0 = 1/2 and |K| = 1/4 on cell 0:
+  //   r(0) = int_K F_x phi_0 = 1/8 + int_K phi_1^2 phi_0
+  //        = 1/8 + 6 * int_K (x-xc)^2 dK = 1/8 + 6 * (1/192) = 1/8 + 1/32 = 5/32
+  //   r(2) = int_K F_x phi_1 = 2 * int_K phi_1^2 = 2 * (1/16) = 1/8
+  //   r(4) = int_K F_x phi_2 = 0   (all terms orthogonal / odd in y)
+  //   r(1,3,5) = 0   (F_y = h * u_y = 0)
+  // Interleaved index = i * 2 + c. Expected [5/32, 0, 1/8, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    la::Vector ux_vec(dof_handler);
+    la::Vector uy_vec(dof_handler);
+    fillScalarFieldModes(h_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+    fillScalarFieldModes(ux_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+    fillScalarFieldModes(uy_vec, dof_handler, mesh, {0.0, 0.0, 0.0});
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> ux_proj(
+        ux_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> uy_proj(
+        uy_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+
+    auto wf =
+        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0, 0) = 5.0 / 32.0;
+    expected(2, 0) = 1.0 / 8.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      int_simplexify.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const Eigen::MatrixXd computed = int_simplexify.getIntegral(&wf);
+      checkCell0AgainstAnalytical(
+          4, "4) make_vec(h*u_x, h*u_y) . V, h=u_x=1+phi_1 -> F_x=(1+phi_1)^2",
+          computed, expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 5 (N=2, non-constant, mixed directions): h = 1 + phi_1 (linear in x),
+  // u_x = 1 + phi_2 (linear in y), u_y = 0. The flux x-component is
+  //   F_x = h * u_x = (1 + phi_1)(1 + phi_2) = 1 + phi_1 + phi_2 + phi_1 phi_2.
+  // The cross term phi_1 phi_2 is orthogonal to every P1 mode, so on cell 0:
+  //   r(0) = int_K F_x phi_0 = 1/8
+  //   r(2) = int_K F_x phi_1 = int_K phi_1^2 = 1/16
+  //   r(4) = int_K F_x phi_2 = int_K phi_2^2 = 1/16
+  //   r(1,3,5) = 0   (F_y = 0)
+  // Expected [1/8, 0, 1/16, 0, 1/16, 0]. Exercises both x- and y-linear modes.
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    la::Vector ux_vec(dof_handler);
+    la::Vector uy_vec(dof_handler);
+    fillScalarFieldModes(h_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+    fillScalarFieldModes(ux_vec, dof_handler, mesh, {2.0, 0.0, 1.0});
+    fillScalarFieldModes(uy_vec, dof_handler, mesh, {0.0, 0.0, 0.0});
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> ux_proj(
+        ux_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> uy_proj(
+        uy_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+
+    auto wf =
+        fe::inner(fe::make_vec(h_proj * ux_proj, h_proj * uy_proj), V);
+
+    assemble::WeakFormIntegratorSimplexify int_simplexify(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0, 0) = 1.0 / 8.0;
+    expected(2, 0) = 1.0 / 16.0;
+    expected(4, 0) = 1.0 / 16.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      int_simplexify.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const Eigen::MatrixXd computed = int_simplexify.getIntegral(&wf);
+      checkCell0AgainstAnalytical(
+          5, "5) make_vec(h*u_x, h*u_y) . V, h=1+phi_1 u_x=1+phi_2 (mixed)",
+          computed, expected, tol);
+    }
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(NonlinearExpressionTest, Rectangular2x2Mesh_P1) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing nonlinear DG expressions (make_vec):\n";
+  std::cout << "  1) make_vec(h*u_x, h*u_y) . V    [N=2], h=2 u=(1,0)\n";
+  std::cout << "  2) make_vec(h*u_x, h*u_y) . V    [N=2], h=1 u=(0,1)\n";
+  std::cout << "  3) make_vec(h, h*u_x, h*u_y) . V3 [N=3], h=1 u=(1,0)\n";
+  std::cout << "  4) make_vec(h*u_x, h*u_y) . V    [N=2], h=u_x=1+phi_1 "
+               "(quadratic)\n";
+  std::cout << "  5) make_vec(h*u_x, h*u_y) . V    [N=2], h=1+phi_1 "
+               "u_x=1+phi_2 (mixed)\n";
+
+  runMakeVecProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
+}  // namespace vulpes
+
+int main(int argc, char** argv) {
+  ::testing::InitGoogleTest(&argc, argv);
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
+  return RUN_ALL_TESTS();
+}
