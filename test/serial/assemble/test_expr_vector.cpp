@@ -735,6 +735,9 @@ void runVectorExpressionProbe(
   // tr(symgrad(u)) = div(u).
   auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
 
+  // Equivalent alias form using div.
+  auto wf_vector_div = fe::div(u) * fe::div(v);
+
   // Advection volume term with constant velocity c = (1, 1).
   // Weak form (adjoint form, gradient on test): -int_K (c . grad(V)) . U dK
   // where c . grad(V_j) = d/dx V_j + d/dy V_j for c = (1, 1).
@@ -825,9 +828,9 @@ void runVectorExpressionProbe(
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
-          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01,
-          &wf_gc_trial, &wf_gc_block_trial_01),
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_vector_div,
+          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01,
+          &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01),
       std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
@@ -889,6 +892,10 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
         expected_trace_cell0, trace_tol);
+
+    const auto div_simplex = int_simplexify.getIntegral(&wf_vector_div);
+    checkCell0AgainstAnalytical(
+        33, "3') div(u)*div(v)", div_simplex, expected_trace_cell0, trace_tol);
 
     // Sum both per-component contributions to form the full 6x6 block.
     const Eigen::MatrixXd advection_vol_combined =

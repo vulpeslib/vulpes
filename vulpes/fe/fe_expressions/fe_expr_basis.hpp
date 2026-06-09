@@ -582,6 +582,17 @@ trsymgrad(
       IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{w};
 }
 
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+FeExpressionTraceSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> div(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
+  return trsymgrad(w);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 template <
