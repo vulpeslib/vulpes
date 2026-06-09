@@ -1232,6 +1232,156 @@ TEST(ScaleShiftExpressionsTest, Rectangular2x2Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
+void runGradTestProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::cout << "\n=== grad_test expressions on mesh, P" << order << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
+  std::cout << "\nP1 modal basis physical gradients on cell 0 = [0,0.5]^2:\n";
+  std::cout << "  grad(phi_0) = (0, 0)       [constant mode]\n";
+  std::cout << "  grad(phi_1) = (2*sqrt(3), 0)   [x-linear mode]\n";
+  std::cout << "  grad(phi_2) = (0, 2*sqrt(3))   [y-linear mode]\n";
+
+  constexpr real_t tol = 1e-12;
+  const real_t s3 = std::sqrt(3.0);
+
+  fe::TestFunction<FeSpaceType, 0, 1> phi_h(fe_space);
+
+  // ------------------------------------------------------------------
+  // Test 1: inner(e_x, grad_test(phi_h))  ->  d_x(phi_i) at each q.
+  //   r(i) = int_K d_x(phi_i) dK.
+  //   phi_0: grad = (0,0) -> r(0) = 0.
+  //   phi_1: grad = (2*sqrt(3), 0) -> r(1) = 2*sqrt(3) * (1/4) = sqrt(3)/2.
+  //   phi_2: grad = (0, 2*sqrt(3)) -> d_x = 0   -> r(2) = 0.
+  // Expected [0, sqrt(3)/2, 0].
+  // ------------------------------------------------------------------
+  {
+    const fe::FeExpressionConstant<dim> one(1.0);
+    const fe::FeExpressionConstant<dim> zero(0.0);
+    auto e_x = fe::make_vec(one, zero);
+
+    auto wf = fe::inner(e_x, fe::grad_test(phi_h));
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(1) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          1, "1) inner(e_x, grad_test(phi_h)) = d_x(phi_i) -> [0,sqrt(3)/2,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 2: inner(e_y, grad_test(phi_h))  ->  d_y(phi_i) at each q.
+  //   r(i) = int_K d_y(phi_i) dK.
+  //   phi_0: grad = (0,0) -> r(0) = 0.
+  //   phi_1: d_y = 0      -> r(1) = 0.
+  //   phi_2: d_y = 2*sqrt(3) -> r(2) = 2*sqrt(3) * (1/4) = sqrt(3)/2.
+  // Expected [0, 0, sqrt(3)/2].
+  // ------------------------------------------------------------------
+  {
+    const fe::FeExpressionConstant<dim> zero(0.0);
+    const fe::FeExpressionConstant<dim> one(1.0);
+    auto e_y = fe::make_vec(zero, one);
+
+    auto wf = fe::inner(e_y, fe::grad_test(phi_h));
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(2) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          2, "2) inner(e_y, grad_test(phi_h)) = d_y(phi_i) -> [0,0,sqrt(3)/2]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 3: inner(make_vec(h_proj, h_proj), grad_test(phi_h))
+  //         = h * (d_x + d_y)(phi_i), with h = 1 (constant).
+  //   r(i) = int_K h * (d_x(phi_i) + d_y(phi_i)) dK.
+  //   phi_0: both grads = 0 -> r(0) = 0.
+  //   phi_1: d_x = 2*sqrt(3), d_y = 0 -> r(1) = sqrt(3)/2.
+  //   phi_2: d_x = 0, d_y = 2*sqrt(3) -> r(2) = sqrt(3)/2.
+  //   Exercises a non-trivial IsNothing coefficient paired with grad_test.
+  // Expected [0, sqrt(3)/2, sqrt(3)/2].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+
+    auto wf = fe::inner(fe::make_vec(h_proj, h_proj), fe::grad_test(phi_h));
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(1) = s3 / 2.0;
+    expected(2) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          3,
+          "3) inner(make_vec(h,h), grad_test(phi)) = h*(d_x+d_y)(phi_i), h=1",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(GradTestExpressionTest, Rectangular2x2Mesh_P1) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing fe::grad_test expression:\n";
+  std::cout
+      << "  1) inner(e_x, grad_test(phi_h)) = d_x(phi_i) -> [0,sqrt(3)/2,0]\n";
+  std::cout
+      << "  2) inner(e_y, grad_test(phi_h)) = d_y(phi_i) -> [0,0,sqrt(3)/2]\n";
+  std::cout
+      << "  3) inner(make_vec(h,h), grad_test(phi)) = h*(d_x+d_y)(phi) [h=1]\n";
+
+  runGradTestProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
 }  // namespace vulpes
 
 int main(int argc, char** argv) {

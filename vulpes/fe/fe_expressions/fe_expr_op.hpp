@@ -564,11 +564,10 @@ FeExpressionDifference<Dim, FeExpressionU, FeExpressionV> operator-(
 // make_vec(e_0, ..., e_{N-1}): assemble N scalar expressions into an
 // N-dimensional Eigen vector at each quadrature point. The number of arguments
 // fixes the output dimension (2 args -> 2D vector, 3 args -> 3D vector). This
-// is used to build flux vectors such as h * vec{u} from scalar component
-// expressions. It is a pure coefficient expression (FeSpaceType = void
-// inherited from the base): when combined with a test/trial function via
-// inner(...), the surrounding binary expression supplies the FE space and
-// k-index range.
+// is used to build vector coefficient expressions from scalar components. It is
+// a pure coefficient expression (FeSpaceType = void inherited from the base):
+// when combined with a test/trial function via inner(...), the surrounding
+// binary expression supplies the FE space and k-index range.
 template <std::size_t Dim, typename... ScalarExprs>
 class FeExpressionMakeVec
     : public FeExpressionBase<Dim, FeExpressionMakeVec<Dim, ScalarExprs...>> {
@@ -675,8 +674,8 @@ FeExpressionMakeVec<Dim, ScalarExprs...> make_vec(
  *
  * Typical use:
  * @code
- *   auto wf = fe::inner(3.0 * h_proj, v);              // scalar scale
- *   auto wf = fe::inner(2.0 * fe::make_vec(u, v), V);  // vector scale
+ *   auto wf = fe::inner(3.0 * a_proj, v);              // scalar scale
+ *   auto wf = fe::inner(2.0 * fe::make_vec(p, q), V);  // vector scale
  * @endcode
  *
  * @tparam Dim Spatial dimension.
@@ -780,8 +779,8 @@ FeExpressionScale<Dim, E> operator*(
  *
  * Typical use:
  * @code
- *   auto wf = fe::inner(h_proj + f_coriolis, v);               // scalar shift
- *   auto wf = fe::inner(fe::shift(u_vec, u_bg), V);            // vector shift
+ *   auto wf = fe::inner(a_proj + b_const, v);          // scalar shift
+ *   auto wf = fe::inner(fe::shift(p_vec, p_bg), V);    // vector shift
  * @endcode
  *
  * @tparam Dim Spatial dimension.
@@ -941,10 +940,10 @@ FeExpressionShift<Dim, E> shift(
  * class is needed; this is a free factory that composes existing expressions.
  * Only defined for Dim=2 and expressions with OutputType = Eigen::Vector2d.
  *
- * Typical use (rotation term in the vector-invariant SWE momentum equation):
+ * Typical use (scalar weighting of a perpendicular 2D vector field):
  * @code
- *   auto u_perp = fe::perp(fe::make_vec(u_proj, v_proj));
- *   auto wf = fe::inner((zeta + f) * u_perp, V);
+ *   auto w_perp = fe::perp(fe::make_vec(p_proj, q_proj));
+ *   auto wf = fe::inner(c * w_perp, V);
  * @endcode
  *
  * @tparam E Expression type; OutputType must be Eigen::Vector<double,2>.

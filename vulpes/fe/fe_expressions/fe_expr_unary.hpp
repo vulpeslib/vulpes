@@ -158,9 +158,9 @@ class FeExpressionComponentDth
  *
  * Use the factory fe::component<K>:
  * @code
- *   auto grad_u  = fe::grad_proj(u_vec, fe_space, dof_handler);
- *   auto d_x_u   = fe::component<0>(grad_u);   // d/dx of u_h
- *   auto d_y_u   = fe::component<1>(grad_u);   // d/dy of u_h
+ *   auto grad_p  = fe::grad_proj(p_vec, fe_space, dof_handler);
+ *   auto d_x_p   = fe::component<0>(grad_p);   // d/dx of p_h
+ *   auto d_y_p   = fe::component<1>(grad_p);   // d/dy of p_h
  * @endcode
  *
  * For component extraction from test/trial block expressions (is_bilinear

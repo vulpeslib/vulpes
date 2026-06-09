@@ -18,11 +18,10 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
@@ -678,8 +677,8 @@ class FeExactExpressionFeProjection
  * @brief Physical gradient of a DG field given its DOF coefficient vector.
  *
  * Originally introduced to support H1 semi-norm error computation
- * (int_K |grad(u_h - u_ref)|^2 dK). Also used for nonlinear SWE terms
- * that require grad(u_h) at quadrature points (vorticity, rotation flux).
+ * (int_K |grad(u_h - u_ref)|^2 dK). Also suitable when the gradient of a
+ * projected coefficient field is needed as a composable expression.
  *
  * Evaluates grad(u_h)(x_q) = sum_k c_k * grad(phi_k)(x_q) at every
  * quadrature point using the precomputed physical gradients from
@@ -691,10 +690,10 @@ class FeExactExpressionFeProjection
  *
  * Use the factory fe::grad_proj to construct:
  * @code
- *   auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
- *   // vorticity:
- *   auto zeta = fe::component<0>(fe::grad_proj(v_vec, fe_space, dof_handler))
- *             - fe::component<1>(fe::grad_proj(u_vec, fe_space, dof_handler));
+ *   auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
+ *   // curl of a 2D vector field (d_x(q) - d_y(p)):
+ *   auto curl = fe::component<0>(fe::grad_proj(q_vec, fe_space, dof_handler))
+ *             - fe::component<1>(fe::grad_proj(p_vec, fe_space, dof_handler));
  * @endcode
  *
  * @tparam Dim            Spatial dimension.

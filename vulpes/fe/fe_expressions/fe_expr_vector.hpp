@@ -57,7 +57,8 @@
  *    The trial-gradient form assembles @f$ T_{ij} = \int_K \phi_i \, F \cdot
  *    \nabla \phi_j \, dK @f$ directly -- no IBP, no face terms.  This is the
  *    transpose of the test-gradient stiffness and is needed for the L2
- *    vorticity projection and the vector-invariant SWE rotation term.
+ *    projection of the curl of a vector field, or the adjoint stiffness
+ *    in a coupled multi-component system.
  *
  *  - @ref vulpes::fe::FeExpressionInnerBlock "FeExpressionInnerBlock" /
  *    @ref vulpes::fe::inner_block "inner_block": single off-diagonal
@@ -318,6 +319,133 @@ auto grad_contr(
 }
 
 // ============================================================================
+// FeExpressionGradTest: physical gradient of a scalar/vector test function
+// ============================================================================
+
+/**
+ * @class FeExpressionGradTest
+ * @brief Linear expression returning the physical gradient of the test basis
+ * function as a Dim-vector at each quadrature point.
+ *
+ * This is a general primitive: it exposes grad(phi_i)(q) as an IsLinearTest
+ * coefficient vector so that any IsNothing coefficient expression F can be
+ * contracted with it via the existing fe::inner:
+ *
+ * @code
+ *   auto wf = fe::inner(F, fe::grad_test(phi));
+ *   // F: IsNothing Dim-vector coefficient
+ *   // phi: scalar TestFunction<FeSpace, IndexBegin, IndexEnd>
+ *   // inner(IsNothing, IsLinearTest) -> IsLinearTest scalar
+ * @endcode
+ *
+ * Examples:
+ *   divergence form:           inner(make_vec(a*p, a*q), grad_test(phi))
+ *   scalar potential (x-comp): inner(make_vec(-B, 0),    grad_test(phi_x))
+ *   scalar potential (y-comp): inner(make_vec(0,  -B),   grad_test(phi_y))
+ *
+ * Uses fe_values.getGradEval()(i, q) -- the same physical-gradient accessor
+ * used by FeGradProjectionExpr. Requires UpdateGradients.
+ *
+ * @tparam IndexBegin First field component index (inclusive).
+ * @tparam IndexEnd   One-past-last field component index.
+ * @tparam Dim        Spatial dimension.
+ * @tparam FeSpace    FE space type.
+ */
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace>
+class FeExpressionGradTest
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionGradTest<IndexBegin, IndexEnd, Dim, FeSpace>> {
+ public:
+  using OutputType = Eigen::Vector<double, Dim>;
+  using FeSpaceType = FeSpace;
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsLinearTest;
+
+  static constexpr std::size_t k_index_begin = IndexBegin;
+  static constexpr std::size_t k_index_end = IndexEnd;
+
+  explicit FeExpressionGradTest(const FeSpace& fe_space)
+      : m_fe_space(fe_space) {}
+
+  constexpr const auto& feSpace() const { return m_fe_space; }
+
+  /**
+   * @brief Return the physical gradient of test basis i at quadrature point q.
+   *
+   * Returns void() for component I outside [IndexBegin, IndexEnd) so the
+   * integrator skips inactive blocks.
+   *
+   * @tparam J Trial component index (unused; kept for uniform interface).
+   * @tparam I Test  component index (compile-time constant).
+   */
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t /*j*/,
+      std::size_t i,
+      std::size_t q) const {
+    if constexpr (IndexBegin <= I && I < IndexEnd) {
+      return OutputType{fe_values.getGradEval()(i, q)};
+    } else {
+      return void();
+    }
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateGradients;
+  }
+
+  constexpr std::size_t computeOrder() const {
+    return m_fe_space.order() > 0 ? m_fe_space.order() - 1 : 0;
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>&,
+      std::size_t,
+      std::size_t,
+      std::size_t,
+      std::size_t) const {
+    return void();
+  }
+  decltype(auto) evaluatePolyCoef(
+      const auto&, const auto&, std::size_t, std::size_t) const {
+    return void();
+  }
+  constexpr bool precompute(const FeValues<Dim>&, const CellsType<Dim>&) const {
+    return true;
+  }
+
+ protected:
+  const FeSpace& m_fe_space;
+};
+
+/**
+ * @brief Factory for FeExpressionGradTest: physical gradient of a test
+ * function, returned as an IsLinearTest Dim-vector expression.
+ *
+ * Template parameters are deduced from the test function argument.
+ *
+ * @param phi Test function (scalar or vector) from which the FE space and
+ *            component range are deduced.
+ * @return FeExpressionGradTest wrapping the same FE space as @p phi.
+ */
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace>
+FeExpressionGradTest<IndexBegin, IndexEnd, Dim, FeSpace> grad_test(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, true>& phi) {
+  return FeExpressionGradTest<IndexBegin, IndexEnd, Dim, FeSpace>(
+      phi.feSpace());
+}
+
+// ============================================================================
 // FeExpressionGradContrBlock: single (test component k, trial component l)
 // ============================================================================
 
@@ -345,8 +473,9 @@ auto grad_contr(
  * The trial-gradient form (GradOnTest=false) assembles the adjoint stiffness:
  *   T_{ij} = int_K phi_i * F . grad(phi_j) dK
  * which equals the transpose of the test-gradient form -- no IBP, no face
- * terms. Needed for L2 vorticity projection and the vector-invariant SWE
- * rotation term:
+ * terms. Needed when the adjoint stiffness
+ *   T_{ij} = int_K phi_i * F . grad(phi_j) dK
+ * is required directly:
  *   wf_kl = fe::grad_contr_block<k, l>(F_expr, v, fe::grad(u));
  *
  * Note: evaluatePoly / evaluatePolyCoef are not implemented. This expression
@@ -802,8 +931,8 @@ class FeExpressionInnerBlock : public FeExpressionBase<
  * ( @c FeExpressionFunc<...,true> ) or its neighbour-side wrapper
  * ( @c FeExpressionNeighborFunc<...,true> obtained via @c fe::neigh ).
  *
- * Typical use (off-diagonal block @c k=0, @c l=1, e.g. one entry of an
- * SWE Godunov flux Jacobian split):
+ * Typical use (off-diagonal coupling between two field components,
+ * e.g. one entry of a flux Jacobian split):
  * @code
  *   auto wf_diag  = fe::inner_block<0, 1>(coeff_expr, u, v);
  *   auto wf_neigh = fe::inner_block<0, 1>(coeff_expr, u, fe::neigh(v));
