@@ -302,6 +302,124 @@ must be resolved before coding.
 
 ---
 
+#### Step NL-0 (prerequisite): fe_expression toolbox for nonlinear coefficients
+
+**What.** The nonlinear residuals (NL-2/3/4) and the diagnostics (kinetic
+energy, vorticity, potential vorticity) are all built from the *same*
+state-dependent coefficients evaluated at quadrature points from the current
+DG solution. Add a small set of orthogonal `fe_expression` primitives and
+express every nonlinear term by composition. This unifies the residual path
+with the diagnostic path, which today uses a separate `T_x`/`T_y` stiffness
+solve (vorticity) and submesh `CrsMap` interpolation (KE, PV).
+
+**Design principle.** Build coefficient expressions (`is_bilinear == IsNothing`)
+from `FeExpressionFeProjection` of `h, u, v`, then either (a) integrate them
+against `grad`/`div` of a test function to form a residual, or (b) L2-project
+them onto the DG space to output a diagnostic field. The same expression object
+serves both.
+
+**Already available:** `make_vec` (Step done), `inner` / `outer` / `+` / `-` /
+`*`, `grad` / `symgrad` / `trsymgrad` (test/trial functions only),
+`FeExpressionFeProjection` (DG field *value* at quad points),
+`FeExpressionFunctionWrapper` (constant / analytic coefficient), unary minus.
+
+**Missing primitives (to add, in dependency order):**
+
+`P1. Scalar scaling and shifts.`
+- `c * expr`, `expr * c`, `c + expr`, `expr - c` for `c` a `real_t`
+  (or a `fe::constant(c)` coefficient leaf reused with existing `*`, `+`).
+- Semantics: pure coefficient, `is_bilinear` inherited from `expr`
+  (constant is `IsNothing`). `evaluate` ignores `J, I`.
+- Implementation: a tiny `FeExpressionScalarConst` leaf (returns `c`, mirrors
+  the constant branch of `FeExpressionFunctionWrapper`) plus `operator*` /
+  `operator+` overloads taking a scalar on either side. Cheaper to read than
+  hand-rolled lambdas.
+- Consumers: KE (`0.5 * ...`), Bernoulli (`g*h`, `0.5*...`), PV (`zeta + f`).
+
+`P2. Gradient of a DG field -- FeExpressionFeProjectionGrad + grad(projection).`
+- `grad(h_proj)` returns `Eigen::Vector<double, Dim>` = the physical gradient
+  of the projected DG field at each quad point.
+- `evaluate(.., q)` returns the cached
+  `sum_fn c_fn * fe_values.getGradEval()(fn, q)`; `precompute` fills the cache
+  (mirrors `FeExpressionFeProjection::precompute` but uses `getGradEval`
+  instead of `basis[fn].evaluate`). `is_leaf = true`, `is_bilinear = IsNothing`,
+  `computeUpdateFlags() = UpdateGradients`.
+- This is the central new piece: `grad()` today accepts only
+  `FeExpressionFunc` (test/trial), and `FeExpressionFeProjection` exposes only
+  the value, so there is no way to read the gradient of the *solution*.
+- Consumers: vorticity `zeta = d_x v - d_y u`, and any field-gradient
+  diagnostic.
+
+`P3. Coefficient component access and perp.`
+- `component<K>(vec_coeff)` -> scalar `K`-th entry of a coefficient vector.
+  (`FeExpressionComponentDth` extracts the `J`/`I` component of a test/trial
+  expression; this is a fixed-index variant for `IsNothing` coefficient
+  vectors.)
+- `perp(vec_coeff)` -> `make_vec(comp1, -comp0)`, i.e. `k x a` with `k = z-hat`
+  (convention: `perp((a, b)) = (-b, a)`; fix the sign once and test it).
+- Optional sugar (thin wrappers, can live in the SWE example rather than core):
+  `perp_grad(p) = make_vec(-d_y p, d_x p)` from `grad(p)`; a `vorticity(u_proj,
+  v_proj)` helper.
+- Consumers: vorticity (`component` on the projection gradients),
+  rotational coupling (`perp` of the mass flux `h u`).
+
+`P4. Division -- FeExpressionQuotient + operator/.`
+- `a / b` for scalar coefficients; `evaluate = a(q) / b(q)`.
+- `static_assert` that both operands are `IsNothing` (dividing by a trial/test
+  function is nonlinear and not a weak form). Apply a positivity floor
+  `max(b, eps)` or assert `b > 0` -- decide with the limiter strategy (NL-6).
+- Consumer: PV diagnostic `q = (zeta + f) / h`. The PV *residual* coupling
+  cancels the `h` (`q * h u = (zeta + f) u`) and does **not** need division;
+  only the output field does.
+
+**How each quantity is expressed once the primitives exist:**
+
+```
+u_vec   = make_vec(u_proj, v_proj)                       // velocity coeff
+KE      = 0.5 * inner(u_vec, u_vec)                      // (1/2)|u|^2 density
+B       = g * h_proj + 0.5 * inner(u_vec, u_vec)         // Bernoulli
+zeta    = component<0>(grad(v_proj))
+        - component<1>(grad(u_proj))                     // d_x v - d_y u
+q       = (zeta + f) / h_proj                            // potential vorticity
+F       = make_vec(h_proj * u_proj, h_proj * v_proj)     // mass flux h u
+```
+
+Residual volume terms (test/trial supplied by the surrounding form):
+
+```
+NL-2 mass:       inner(F, grad(phi_h))                   // buildable TODAY
+NL-3 Bernoulli:  -B * trsymgrad(V_vel)                   // IBP; trsymgrad = div
+NL-4 rotation:   (zeta + f) * inner(perp(u_vec), V_vel)  // q h u trick, no div
+```
+
+(`V_vel` is the 2-component velocity test function `TestFunction<FeSpace, 1, 3>`;
+`trsymgrad(V_vel) = d_x phi_u + d_y phi_v`, so `-int_K B div(V_vel)` is exactly
+the IBP'd `d_x B`, `d_y B` coupling.)
+
+**Diagnostic projection path.** To output any scalar coefficient `C` as a DG
+field, L2-project: solve `M_s c = int_K C phi_i` with the existing scalar mass
+matrix and a linear-form (RHS) integrator -- one generic
+`projectScalarExpression(C) -> la::Vector`. This replaces the current
+`computeVorticity` (`T_x`/`T_y` solve) and the submesh-`CrsMap` KE/PV paths
+with a single expression-driven routine.
+
+**Testing.** Extend `test_expr_nonlinear.cpp` with analytical cell-0 checks,
+same harness: `grad(projection)` of a linear field gives the constant physical
+gradient; `component`/`perp`; `operator/`; and `KE`, `B`, `zeta` on a
+manufactured constant/linear state.
+
+**Key decisions (this step):**
+
+- `perp` sign convention: `(-b, a)` vs `(b, -a)`. Pick to match `k x a` with
+  `k = +z-hat`; lock with a test.
+- Division floor: hard `assert(h > 0)` vs `max(h, eps)`. Defer the floor value
+  to the positivity limiter (NL-6); start with an assert for the diagnostic.
+- `vorticity zeta`: local cell evaluation (Option A in NL-4) via
+  `grad(projection)` is the natural fit -- no global solve, consistent with the
+  "local" recommendation.
+
+---
+
 #### Step NL-1: Residual infrastructure -- DONE
 
 `RK4Integrator` now accepts a generic `RHSFunc` callable for `M dU/dt = F(U,t)`.
