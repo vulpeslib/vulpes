@@ -224,7 +224,7 @@ auto solve(
       timestep_info.dt,        // step size
       u_current,               // initial condition
       M,                       // mass matrix
-      rhs_func);               // M dU/dt = L(U, t)
+      rhs_func);               // M dU/dt = f(U, t)
 
   real_t final_time_reached = 0.0;
 

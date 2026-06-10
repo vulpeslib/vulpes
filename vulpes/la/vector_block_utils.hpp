@@ -113,6 +113,31 @@ inline Vector mergeBlockedVector(
 }
 
 /**
+ * @brief Add a scalar vector into one stride of a blocked vector.
+ *
+ * Deduces the block size from the size ratio blocked/scalar and calls
+ * VecSetBlockSize before scattering, so this works even when blocked_vec
+ * was constructed without an explicit block size (e.g. from a size-only
+ * constructor).
+ *
+ * @param scalar_vec Scalar source vector (block size 1)
+ * @param blocked_vec Blocked destination vector (accumulates with ADD_VALUES)
+ * @param f Component (stride) index to scatter into
+ */
+inline void addComponent(
+    const Vector& scalar_vec, Vector& blocked_vec, std::size_t f) {
+  const auto [scalar_loc, scalar_glob] = scalar_vec.getLocAndGlobSize();
+  const auto [blocked_loc, blocked_glob] = blocked_vec.getLocAndGlobSize();
+  assert(blocked_glob % scalar_glob == 0 && "blocked size not a multiple of scalar size");
+  const PetscInt nfields = blocked_glob / scalar_glob;
+  assert(static_cast<PetscInt>(f) < nfields && "Component index out of range");
+  PetscCallAbortWorld(VecSetBlockSize(blocked_vec.getPetscVector(), nfields));
+  PetscCallAbortWorld(VecStrideScatter(
+      scalar_vec.getPetscVector(), static_cast<PetscInt>(f),
+      blocked_vec.getPetscVector(), ADD_VALUES));
+}
+
+/**
  * @brief Extract one scalar diagonal component from a blocked matrix.
  * @param blocked_mat Input blocked matrix
  * @param component Component index to extract from diagonal blocks

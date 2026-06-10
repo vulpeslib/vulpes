@@ -4,7 +4,7 @@
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
     "do_convergence": false,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
-    "convergence_levels": 5,
+    "convergence_levels": 3,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "mesh_path_comment": "Path to mesh files if using 'file' mesh_kind option. Currently not implmented, so it is hard codes to get meshes in vulpes test data directory.",
@@ -22,7 +22,7 @@
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
-    "benchmark": "balanced_jet",
+    "benchmark": "plane_wave",
     "benchmark_comment1": "Overrides ic_depth and ic_vel:",
     "benchmark_comment2": " 'none'                       = use ic_depth/ic_vel from JSON.",
     "benchmark_comment3": " 'linear_plane_wave'          = ic_depth=plane_wave, ic_vel=zero. T_final=1/c.",
@@ -31,7 +31,7 @@
     "benchmark_comment6": " 'geostrophic_steady_state'       = ic_depth=geostrophic, ic_vel=geostrophic. Steady under geostrophic balance.",
     "benchmark_comment7": " 'linear_adv_h_const_non_div'    = ic_depth=constant, ic_vel=non_div_rot_stream.",
     "benchmark_comment8": " 'balanced_jet'               = zonal jet in geostrophic balance. Exact=IC (steady). Requires f!=0.",
-    "equation_set": "linear_swe",
+    "equation_set": "nonlinear_swe",
     "equation_set_comment": "Equation set to solve: 'linear_adv', 'linear_swe', 'rotational_swe', 'nonlinear_swe'",
     "initial_condition_depth": "balanced_jet",
     "initial_condition_depth_comment1": "Depth IC (used when benchmark='none').",

@@ -86,14 +86,52 @@ class FeExpressionUnaryMinus
 
 /////////////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @class FeExpressionFieldComponent
+ * @brief Extract the field (block) component of a multi-component test/trial
+ * expression driven by the integration loop's DOF index.
+ *
+ * For a multi-field test function whose evaluate<J,I>() returns a vector of
+ * field values, this class extracts entry [I] (test), [J] (trial), or (J,I)
+ * (bilinear). The extraction index is NOT a compile-time constant -- it is
+ * the DOF block index supplied by the integrator at each test/trial DOF, so
+ * the result is automatically diagonal across fields.
+ *
+ * This is distinct from FeExpressionSpatialComponent, which extracts a fixed
+ * compile-time spatial direction (x, y, z) from a vector-output expression.
+ *
+ * Typical use: assemble a scalar coefficient against a single field of a
+ * multi-component test function without writing separate forms per field:
+ * @code
+ *   // phi is a 2-component test function (field 0 = u, field 1 = v).
+ *   // fe::field_component(phi) at DOF I=0 returns phi_u, at I=1 returns phi_v.
+ *   // The assembled form is block-diagonal: p couples only to its own field.
+ *   TestFunction<FS, 0, 2> phi(fe_space);
+ *   auto wf = p_proj * fe::field_component(phi);
+ * @endcode
+ *
+ * Originally implemented by Matteo Caldana as FeExpressionComponentDth
+ * (commit ae371479, 2025-06-12); renamed 2026-06-10.
+ *
+ * NOTE (incomplete): this class is not yet wired up for direct assembly. To
+ * use it as a weak form it still needs, like FeExpressionSpatialComponent:
+ * a conditional FeSpaceType alias, feSpace() forwarding, k_index_begin/end
+ * propagation from E, and PolynomialType. Until then nblocks/CTAD deduce
+ * incorrectly (FeType=void, nblocks=1). No assembly tests exist for it yet.
+ *
+ * @tparam Dim Spatial dimension.
+ * @tparam E   Wrapped expression type (IsLinearTest, IsLinearTrial, or
+ *             IsBilinear); IsNothing is not supported.
+ */
 template <std::size_t Dim, typename E>
-class FeExpressionComponentDth
-    : public FeExpressionBase<Dim, FeExpressionComponentDth<Dim, E>> {
+class FeExpressionFieldComponent
+    : public FeExpressionBase<Dim, FeExpressionFieldComponent<Dim, E>> {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E::is_bilinear;
 
-  explicit constexpr FeExpressionComponentDth(const E& expr) : m_expr(expr) {};
+  explicit constexpr FeExpressionFieldComponent(const E& expr)
+      : m_expr(expr) {};
 
   template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
@@ -110,7 +148,9 @@ class FeExpressionComponentDth
     } else {
       static_assert(
           Dim * 0 &&
-          "Cannot extract d-th component on IntegrationForm::IsNothing");
+          "fe::field_component requires a test/trial expression (IsLinearTest, "
+          "IsLinearTrial, or IsBilinear). For spatial component extraction from "
+          "a coefficient use fe::spatial_component<K>.");
     }
   }
 
@@ -146,62 +186,77 @@ class FeExpressionComponentDth
 /////////////////////////////////////////////////////////////////////////////////////
 
 /**
- * @class FeExpressionComponentK
- * @brief Extract a single scalar component at compile-time index K from a
- * vector-output coefficient expression.
+ * @class FeExpressionSpatialComponent
+ * @brief Extract a single scalar spatial component at compile-time index K
+ * from a vector-output FE expression.
  *
- * Intended for use with expressions whose OutputType is
- * Eigen::Vector<double,N> and whose is_bilinear is IsNothing (pure
- * coefficient nodes), such as FeGradProjectionExpr and FeExpressionMakeVec.
- * Returns the K-th element of the vector as a double at every quadrature
- * point.
+ * Works for all expression types (IsNothing, IsLinearTest, IsLinearTrial,
+ * IsBilinear) whose evaluate() returns a type supporting operator[K].
+ * Returns the K-th spatial component as a double at every quadrature point.
  *
- * Use the factory fe::component<K>:
+ * Typical uses:
  * @code
- *   auto grad_p  = fe::grad_proj(p_vec, fe_space, dof_handler);
- *   auto d_x_p   = fe::component<0>(grad_p);   // d/dx of p_h
- *   auto d_y_p   = fe::component<1>(grad_p);   // d/dy of p_h
+ *   auto d_x_p  = fe::spatial_component<0>(fe::grad_proj(p_vec, fe_space, doh));
+ *   auto d_x_ph = fe::spatial_component<0>(fe::grad(phi));  // d/dx of test fn
+ *   auto d_y_ph = fe::spatial_component<1>(fe::grad(phi));  // d/dy of test fn
+ *   auto nx     = fe::spatial_component<0>(fe::normal(fe_space));  // x normal
  * @endcode
  *
- * For component extraction from test/trial block expressions (is_bilinear
- * != IsNothing) use FeExpressionComponentDth instead.
+ * For block-diagonal field extraction from a multi-component test/trial
+ * expression use fe::field_component instead.
  *
- * @tparam K   Compile-time component index to extract (zero-based).
+ * Renamed from FeExpressionSpatialComponent (2026-06-10); factory was fe::component<K>.
+ *
+ * @tparam K   Compile-time spatial component index to extract (zero-based).
  * @tparam Dim Spatial dimension.
- * @tparam E   Wrapped expression type; OutputType must support operator[].
+ * @tparam E   Wrapped expression type; evaluate() must return a type
+ *             supporting operator[].
  */
 template <std::size_t K, std::size_t Dim, typename E>
-class FeExpressionComponentK
-    : public FeExpressionBase<Dim, FeExpressionComponentK<K, Dim, E>> {
+class FeExpressionSpatialComponent
+    : public FeExpressionBase<Dim, FeExpressionSpatialComponent<K, Dim, E>> {
+ private:
+  template <typename T, typename = void>
+  struct FsTypeOf { using type = void; };
+  template <typename T>
+  struct FsTypeOf<T, std::void_t<typename T::FeSpaceType>> {
+    using type = typename T::FeSpaceType;
+  };
+
  public:
   using OutputType = double;
+  using FeSpaceType = typename FsTypeOf<E>::type;
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E::is_bilinear;
-  static_assert(
-      E::is_bilinear == IsNothing,
-      "component<K> requires a coefficient expression (is_bilinear == "
-      "IsNothing). For test/trial component extraction use "
-      "FeExpressionComponentDth.");
+  // Forward the block range of E unchanged: extracting a spatial direction
+  // does not move the expression to a different test/trial field block.
+  static constexpr std::size_t k_index_begin = E::k_index_begin;
+  static constexpr std::size_t k_index_end = E::k_index_end;
 
-  /**
-   * @brief Construct from the vector-output expression to index into.
-   * @param expr Wrapped expression whose OutputType supports operator[K].
-   */
-  explicit constexpr FeExpressionComponentK(const E& expr) : m_expr(expr) {}
+  explicit constexpr FeExpressionSpatialComponent(const E& expr) : m_expr(expr) {}
 
-  /**
-   * @brief Evaluate the K-th component of expr at quadrature point q.
-   *
-   * @tparam J Trial component index (compile-time, passed through).
-   * @tparam I Test  component index (compile-time, passed through).
-   */
+  // Forward feSpace() when E is a test/trial expression (has feSpace()).
+  // SFINAE excludes this for IsNothing expressions (no feSpace() on E).
+  template <
+      typename U = E,
+      typename = std::void_t<decltype(std::declval<const U&>().feSpace())>>
+  constexpr decltype(auto) feSpace() const {
+    return m_expr.feSpace();
+  }
+
   template <std::size_t J = 0, std::size_t I = 0>
-  OutputType evaluate(
+  decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    return m_expr.template evaluate<J, I>(fe_values, j, i, q)[K];
+    using EvalType =
+        decltype(m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    if constexpr (std::is_same_v<EvalType, void>) {
+      return;
+    } else {
+      return m_expr.template evaluate<J, I>(fe_values, j, i, q)[K];
+    }
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
@@ -218,19 +273,39 @@ class FeExpressionComponentK
 };
 
 /**
- * @brief Extract the K-th scalar component of a vector-output coefficient
- * expression at every quadrature point.
+ * @brief Extract the K-th scalar spatial component of a vector-output
+ * FE expression at every quadrature point.
  *
- * @tparam K   Compile-time component index (zero-based).
+ * @tparam K   Compile-time spatial component index (zero-based).
  * @tparam Dim Spatial dimension.
- * @tparam E   Expression type with vector OutputType and
- * is_bilinear==IsNothing.
+ * @tparam E   Expression type whose evaluate() returns a type supporting
+ *             operator[].
  * @param e Vector-output FE expression.
- * @return FeExpressionComponentK wrapping e, evaluating to e(q)[K].
+ * @return FeExpressionSpatialComponent wrapping e, evaluating to e(q)[K].
  */
 template <std::size_t K, std::size_t Dim, typename E>
-FeExpressionComponentK<K, Dim, E> component(const FeExpressionBase<Dim, E>& e) {
-  return FeExpressionComponentK<K, Dim, E>(*static_cast<const E*>(&e));
+FeExpressionSpatialComponent<K, Dim, E> spatial_component(
+    const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionSpatialComponent<K, Dim, E>(*static_cast<const E*>(&e));
+}
+
+/**
+ * @brief Extract the block field component of a multi-component test/trial
+ * expression, driven by the integration loop's DOF index.
+ *
+ * The extracted index is the test DOF block index I (for IsLinearTest),
+ * trial index J (for IsLinearTrial), or (J,I) pair (for IsBilinear).
+ * The result is block-diagonal across fields.
+ *
+ * @tparam Dim Spatial dimension.
+ * @tparam E   Expression type (IsLinearTest, IsLinearTrial, or IsBilinear).
+ * @param e Multi-component test/trial FE expression.
+ * @return FeExpressionFieldComponent wrapping e.
+ */
+template <std::size_t Dim, typename E>
+FeExpressionFieldComponent<Dim, E> field_component(
+    const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionFieldComponent<Dim, E>(*static_cast<const E*>(&e));
 }
 
 /////////////////////////////////////////////////////////////////////////////////////

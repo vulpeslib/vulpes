@@ -692,8 +692,8 @@ class FeExactExpressionFeProjection
  * @code
  *   auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
  *   // curl of a 2D vector field (d_x(q) - d_y(p)):
- *   auto curl = fe::component<0>(fe::grad_proj(q_vec, fe_space, dof_handler))
- *             - fe::component<1>(fe::grad_proj(p_vec, fe_space, dof_handler));
+ *   auto curl = fe::spatial_component<0>(fe::grad_proj(q_vec, fe_space, dof_handler))
+ *             - fe::spatial_component<1>(fe::grad_proj(p_vec, fe_space, dof_handler));
  * @endcode
  *
  * @tparam Dim            Spatial dimension.

@@ -608,7 +608,7 @@ void runGradProjProbe(
 
     auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
-    auto wf = fe::inner(fe::component<0>(grad_u), v);
+    auto wf = fe::inner(fe::spatial_component<0>(grad_u), v);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -642,7 +642,7 @@ void runGradProjProbe(
 
     auto grad_u = fe::grad_proj(u_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
-    auto wf = fe::inner(fe::component<1>(grad_u), v);
+    auto wf = fe::inner(fe::spatial_component<1>(grad_u), v);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -679,7 +679,7 @@ void runGradProjProbe(
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
     auto wf =
-        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+        fe::inner(fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -716,7 +716,7 @@ void runGradProjProbe(
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
     auto wf =
-        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+        fe::inner(fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -753,7 +753,7 @@ void runGradProjProbe(
     auto grad_v = fe::grad_proj(v_vec, fe_space, dof_handler);
     fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
     auto wf =
-        fe::inner(fe::component<0>(grad_v) - fe::component<1>(grad_u), phi);
+        fe::inner(fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u), phi);
 
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
@@ -853,6 +853,81 @@ void runGradProjProbe(
     }
   }
 
+  // ------------------------------------------------------------------
+  // Test 13 (spatial_component on a TEST gradient, x-direction):
+  //   wf = c * spatial_component<0>(grad(phi)),  c = 1,  phi scalar test.
+  //   This is the SWE Bernoulli volume term B * d_x(phi).  Unlike Tests
+  //   6-12 (which take spatial_component of a coefficient grad_proj), here
+  //   spatial_component wraps grad of a TEST function -- the path enabled by
+  //   relaxing the IsNothing restriction on FeExpressionSpatialComponent.
+  //   r(i) = int_K 1 * [grad(phi_i)]_x dK:
+  //     i=0 (const mode):    d_x(phi_0) = 0          -> 0
+  //     i=1 (x-linear mode): d_x(phi_1) = 2*sqrt(3)  -> 2*sqrt(3)*|K| = sqrt(3)/2
+  //     i=2 (y-linear mode): d_x(phi_2) = 0          -> 0
+  // Expected [0, sqrt(3)/2, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector c_vec(dof_handler);
+    fillConstantScalarField(c_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> c_proj(
+        c_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = c_proj * fe::spatial_component<0>(fe::grad(phi));
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(1) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          13, "13) c * spatial_component<0>(grad(phi)), d_x test -> sqrt(3)/2",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 14 (spatial_component on a TEST gradient, y-direction):
+  //   wf = c * spatial_component<1>(grad(phi)),  c = 1,  phi scalar test.
+  //   The companion of Test 13 for the v-momentum Bernoulli term B * d_y(phi).
+  //   r(i) = int_K 1 * [grad(phi_i)]_y dK:
+  //     i=0: d_y(phi_0) = 0          -> 0
+  //     i=1: d_y(phi_1) = 0          -> 0
+  //     i=2: d_y(phi_2) = 2*sqrt(3)  -> 2*sqrt(3)*|K| = sqrt(3)/2
+  // Expected [0, 0, sqrt(3)/2].
+  // ------------------------------------------------------------------
+  {
+    la::Vector c_vec(dof_handler);
+    fillConstantScalarField(c_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> c_proj(
+        c_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = c_proj * fe::spatial_component<1>(fe::grad(phi));
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(2) = s3 / 2.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          14, "14) c * spatial_component<1>(grad(phi)), d_y test -> sqrt(3)/2",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
   printFinalCheckSummary();
 }
 
@@ -870,6 +945,10 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << " 11) perp(grad_proj(u)) . V  [90-deg rotation of gradient]\n";
   std::cout << " 12) grad_proj(L2_proj(u^2+v^2)) . V  [both components "
                "nonzero, KE gradient]\n";
+  std::cout << " 13) c * spatial_component<0>(grad(phi))  [d_x of test fn, "
+               "Bernoulli volume]\n";
+  std::cout << " 14) c * spatial_component<1>(grad(phi))  [d_y of test fn, "
+               "Bernoulli volume]\n";
 
   runGradProjProbe(mesh, dg_order);
 
