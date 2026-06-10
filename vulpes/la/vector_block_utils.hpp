@@ -126,9 +126,11 @@ inline Vector mergeBlockedVector(
  */
 inline void addComponent(
     const Vector& scalar_vec, Vector& blocked_vec, std::size_t f) {
-  const auto [scalar_loc, scalar_glob] = scalar_vec.getLocAndGlobSize();
-  const auto [blocked_loc, blocked_glob] = blocked_vec.getLocAndGlobSize();
-  assert(blocked_glob % scalar_glob == 0 && "blocked size not a multiple of scalar size");
+  const PetscInt scalar_glob = scalar_vec.getLocAndGlobSize().second;
+  const PetscInt blocked_glob = blocked_vec.getLocAndGlobSize().second;
+  assert(
+      blocked_glob % scalar_glob == 0 &&
+      "blocked size not a multiple of scalar size");
   const PetscInt nfields = blocked_glob / scalar_glob;
   assert(static_cast<PetscInt>(f) < nfields && "Component index out of range");
   PetscCallAbortWorld(VecSetBlockSize(blocked_vec.getPetscVector(), nfields));

@@ -594,10 +594,10 @@ void runGradProjProbe(
   const real_t s3 = std::sqrt(3.0);
 
   // ------------------------------------------------------------------
-  // Test 6 (grad x-component): component<0>(grad_proj(u_h)) . v
+  // Test 6 (grad x-component): spatial_component<0>(grad_proj(u_h)) . v
   //   u_h = 1 + phi_1  (modal DOFs {2, 1, 0}).
   //   grad(u_h) = 1*(2*sqrt(3), 0) = (2*sqrt(3), 0) -- constant on cell.
-  //   component<0> = 2*sqrt(3) at every quadrature point.
+  //   spatial_component<0> = 2*sqrt(3) at every quadrature point.
   //   r(i=0) = int_K 2*sqrt(3) * phi_0 dK = 2*sqrt(3)*(1/2)*(1/4) = sqrt(3)/4.
   //   r(i=1,2) = 0  (phi_1, phi_2 are mean-zero over cell).
   // Expected [sqrt(3)/4, 0, 0].
@@ -622,16 +622,16 @@ void runGradProjProbe(
         continue;
       }
       checkCell0AgainstAnalytical(
-          6, "6) component<0>(grad_proj(u)) . v, u=1+phi_1 -> d_x u=2sqrt(3)",
+          6, "6) spatial_component<0>(grad_proj(u)) . v, u=1+phi_1 -> d_x u=2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
     }
   }
 
   // ------------------------------------------------------------------
-  // Test 7 (grad y-component): component<1>(grad_proj(u_h)) . v
+  // Test 7 (grad y-component): spatial_component<1>(grad_proj(u_h)) . v
   //   u_h = 1 + phi_2  (modal DOFs {2, 0, 1}).
   //   grad(u_h) = 1*(0, 2*sqrt(3)) = (0, 2*sqrt(3)) -- constant on cell.
-  //   component<1> = 2*sqrt(3) at every quadrature point.
+  //   spatial_component<1> = 2*sqrt(3) at every quadrature point.
   //   r(i=0) = 2*sqrt(3)*(1/2)*(1/4) = sqrt(3)/4.
   //   r(i=1,2) = 0.
   // Expected [sqrt(3)/4, 0, 0]. Same value as Test 6; tests the y-path.
@@ -656,7 +656,7 @@ void runGradProjProbe(
         continue;
       }
       checkCell0AgainstAnalytical(
-          7, "7) component<1>(grad_proj(u)) . v, u=1+phi_2 -> d_y u=2sqrt(3)",
+          7, "7) spatial_component<1>(grad_proj(u)) . v, u=1+phi_2 -> d_y u=2sqrt(3)",
           integrator.getIntegral(&wf), expected, tol);
     }
   }
@@ -936,9 +936,9 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
 
-  std::cout << "Testing grad_proj / component<K> / perp expressions:\n";
-  std::cout << "  6) component<0>(grad_proj(u)) . v  [d_x u, u=1+phi_1]\n";
-  std::cout << "  7) component<1>(grad_proj(u)) . v  [d_y u, u=1+phi_2]\n";
+  std::cout << "Testing grad_proj / spatial_component<K> / perp expressions:\n";
+  std::cout << "  6) spatial_component<0>(grad_proj(u)) . v  [d_x u, u=1+phi_1]\n";
+  std::cout << "  7) spatial_component<1>(grad_proj(u)) . v  [d_y u, u=1+phi_2]\n";
   std::cout << "  8) d_x(v) - d_y(u) . phi  [vorticity > 0]\n";
   std::cout << "  9) d_x(v) - d_y(u) . phi  [vorticity < 0, sign check]\n";
   std::cout << " 10) d_x(v) - d_y(u) . phi  [vorticity = 0, cancellation]\n";

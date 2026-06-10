@@ -205,7 +205,7 @@ class FeExpressionFieldComponent
  * For block-diagonal field extraction from a multi-component test/trial
  * expression use fe::field_component instead.
  *
- * Renamed from FeExpressionSpatialComponent (2026-06-10); factory was fe::component<K>.
+ * Renamed from FeExpressionComponentK (2026-06-10); factory was fe::component<K>.
  *
  * @tparam K   Compile-time spatial component index to extract (zero-based).
  * @tparam Dim Spatial dimension.
@@ -253,7 +253,7 @@ class FeExpressionSpatialComponent
     using EvalType =
         decltype(m_expr.template evaluate<J, I>(fe_values, j, i, q));
     if constexpr (std::is_same_v<EvalType, void>) {
-      return;
+      return void();
     } else {
       return m_expr.template evaluate<J, I>(fe_values, j, i, q)[K];
     }
