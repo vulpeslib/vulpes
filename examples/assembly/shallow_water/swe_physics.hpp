@@ -68,6 +68,10 @@ class ShallowWaterPhysics {
     std::size_t pulse_power = 4;
     real_t pulse_center_x = 0.35;
     real_t pulse_center_y = 0.50;
+    // Amplitude of the plane-wave IC.
+    // h = h0 + amp*(sin(2pi*x)+sin(2pi*y)) for both linear and nonlinear SWE.
+    // Must satisfy amp < h0/2 for nonlinear_swe (otherwise h can reach zero).
+    real_t plane_wave_amplitude = 1.0;
   };
 
   /**
@@ -162,8 +166,11 @@ class ShallowWaterPhysics {
       // T_final=5).
       return;
     }
-    std::cerr << "[warning] Unknown benchmark '" << cfg.benchmark
-              << "', ignoring — using supplied parameters.\n";
+    throw std::invalid_argument(
+        "Unknown benchmark '" + cfg.benchmark +
+        "'. Valid benchmarks: none, linear_plane_wave, cosine_pulse, "
+        "linear_inertia_gravity_wave, geostrophic_steady_state, "
+        "linear_adv_h_const_non_div, balanced_jet.");
   }
 
   /**
@@ -183,10 +190,25 @@ class ShallowWaterPhysics {
         m_pulse_center_x(cfg.pulse_center_x),
         m_pulse_center_y(cfg.pulse_center_y),
         m_benchmark(cfg.benchmark),
+        m_plane_wave_amplitude(cfg.plane_wave_amplitude),
         m_jet_h_profile(buildBalancedJetProfile(
             cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity)),
         m_u_init(makeInitialCondition()),
-        m_u_exact(makeExactSolution()) {}
+        m_u_exact(makeExactSolution()) {
+    // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
+    // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
+    if (m_ic_depth == "plane_wave" && m_equation_set == "nonlinear_swe") {
+      if (m_depth_const <= 2.0 * m_plane_wave_amplitude) {
+        throw std::invalid_argument(
+            "plane_wave IC with nonlinear_swe: depth_const (" +
+            std::to_string(m_depth_const) +
+            ") must be strictly greater than 2 * plane_wave_amplitude (" +
+            std::to_string(2.0 * m_plane_wave_amplitude) +
+            "). Reduce plane_wave_amplitude (e.g. 0.1 for weakly nonlinear) "
+            "or increase depth_const.");
+      }
+    }
+  }
 
   /** @brief Human-readable IC label used for output filenames and prints. */
   std::string initialConditionString() const {
@@ -290,7 +312,14 @@ class ShallowWaterPhysics {
     } else if (m_ic_depth == "cosine_pulse") {
       return m_depth_const + shiftedCosinePulse(pt);
     } else if (m_ic_depth == "plane_wave") {
-      return std::sin(2.0 * kPi * pt[0]) + std::sin(2.0 * kPi * pt[1]);
+      // Total depth: h0 + amp*(sin(2pi*x) + sin(2pi*y)).
+      // The h0 mode is a steady state of both linear and nonlinear SWE
+      // (zero velocity => div(hu)=0 => d_t h = 0 for the constant part).
+      // Must satisfy amp < h0/2 so h stays positive (checked in constructor
+      // for nonlinear_swe).
+      return m_depth_const +
+             m_plane_wave_amplitude *
+                 (std::sin(2.0 * kPi * pt[0]) + std::sin(2.0 * kPi * pt[1]));
     } else if (m_ic_depth == "poincare_wave") {
       // Sum of x-mode and y-mode Poincare waves at t=0:
       // h(x,y,0) = (h0*k/omega_P)*(cos(k*x) + cos(k*y))
@@ -383,10 +412,11 @@ class ShallowWaterPhysics {
 
     // Dispatch on benchmark name. SWE exact solutions require linear_swe;
     if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
-      // x-mode: h_x = sin(2pi*(x-U0*t))*cos(omega*t)
-      //         u_x = -sqrt(g/h0)*cos(2pi*(x-U0*t))*sin(omega*t)
-      // y-mode: h_y = sin(2pi*(y-V0*t))*cos(omega*t)
-      //         v_y = -sqrt(g/h0)*cos(2pi*(y-V0*t))*sin(omega*t)
+      // x-mode: h_x = amp*sin(2pi*(x-U0*t))*cos(omega*t)
+      //         u_x = -amp*sqrt(g/h0)*cos(2pi*(x-U0*t))*sin(omega*t)
+      // y-mode: h_y = amp*sin(2pi*(y-V0*t))*cos(omega*t)
+      //         v_y = -amp*sqrt(g/h0)*cos(2pi*(y-V0*t))*sin(omega*t)
+      // Scaled by m_plane_wave_amplitude so exact solution matches IC.
       const real_t omega = 2.0 * kPi * waveSpeed();
       const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
       const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
@@ -394,9 +424,15 @@ class ShallowWaterPhysics {
       const real_t sin_wt = std::sin(omega * final_time);
       const real_t c_inv = std::sqrt(m_gravity / m_depth_const);
       ExprFun::OutputType state;
-      state[0] = (std::sin(2.0 * kPi * xs) + std::sin(2.0 * kPi * ys)) * cos_wt;
-      state[1] = -c_inv * std::cos(2.0 * kPi * xs) * sin_wt;
-      state[2] = -c_inv * std::cos(2.0 * kPi * ys) * sin_wt;
+      // h0 is a steady state; the wave perturbation evolves as a plane wave.
+      state[0] = m_depth_const +
+                 m_plane_wave_amplitude *
+                     (std::sin(2.0 * kPi * xs) + std::sin(2.0 * kPi * ys)) *
+                     cos_wt;
+      state[1] = -m_plane_wave_amplitude * c_inv *
+                 std::cos(2.0 * kPi * xs) * sin_wt;
+      state[2] = -m_plane_wave_amplitude * c_inv *
+                 std::cos(2.0 * kPi * ys) * sin_wt;
       return state;
     }
 
@@ -554,6 +590,7 @@ class ShallowWaterPhysics {
   real_t m_pulse_center_x;
   real_t m_pulse_center_y;
   std::string m_benchmark;
+  real_t m_plane_wave_amplitude;
   // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
   // Stored before m_u_init so it is ready when makeInitialCondition() runs.
   std::vector<real_t> m_jet_h_profile;

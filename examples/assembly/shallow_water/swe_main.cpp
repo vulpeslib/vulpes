@@ -421,6 +421,8 @@ int main(int argc, char* argv[]) {
       problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
   physics_config.pulse_center_y =
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
+  physics_config.plane_wave_amplitude = problem_settings.value(
+      "plane_wave_amplitude", physics_config.plane_wave_amplitude);
 
   // Benchmark overrides some parameters
   ShallowWaterPhysics::applyBenchmark(physics_config);
