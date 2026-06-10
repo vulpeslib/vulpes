@@ -829,8 +829,7 @@ void runGradProjProbe(
   //     r(1) = sqrt(3)/2   (y-component, same value by symmetry)
   //     r(2..5) = 0.
   //   Both gradient components are nonzero: this is the key difference from
-  //   Tests 6 and 7, and it ties directly to the KE gradient in the SWE
-  //   Bernoulli term.
+  //   Tests 6 and 7 (gradient of a projected quadratic field).
   // Expected [sqrt(3)/2, sqrt(3)/2, 0, 0, 0, 0].
   // ------------------------------------------------------------------
   {
@@ -863,10 +862,10 @@ void runGradProjProbe(
   // ------------------------------------------------------------------
   // Test 13 (spatial_component on a TEST gradient, x-direction):
   //   wf = c * spatial_component<0>(grad(phi)),  c = 1,  phi scalar test.
-  //   This is the SWE Bernoulli volume term B * d_x(phi).  Unlike Tests
-  //   6-12 (which take spatial_component of a coefficient grad_proj), here
-  //   spatial_component wraps grad of a TEST function -- the path enabled by
-  //   relaxing the IsNothing restriction on FeExpressionSpatialComponent.
+  //   Unlike Tests 6-12 (which take spatial_component of a coefficient
+  //   grad_proj), here spatial_component wraps grad of a TEST function -- the
+  //   path enabled by relaxing the IsNothing restriction on
+  //   FeExpressionSpatialComponent.
   //   r(i) = int_K 1 * [grad(phi_i)]_x dK:
   //     i=0 (const mode):    d_x(phi_0) = 0          -> 0
   //     i=1 (x-linear mode): d_x(phi_1) = 2*sqrt(3)  -> 2*sqrt(3)*|K| =
@@ -902,7 +901,7 @@ void runGradProjProbe(
   // ------------------------------------------------------------------
   // Test 14 (spatial_component on a TEST gradient, y-direction):
   //   wf = c * spatial_component<1>(grad(phi)),  c = 1,  phi scalar test.
-  //   The companion of Test 13 for the v-momentum Bernoulli term B * d_y(phi).
+  //   The companion of Test 13 for the y-direction.
   //   r(i) = int_K 1 * [grad(phi_i)]_y dK:
   //     i=0: d_y(phi_0) = 0          -> 0
   //     i=1: d_y(phi_1) = 0          -> 0
@@ -935,6 +934,148 @@ void runGradProjProbe(
     }
   }
 
+  // ------------------------------------------------------------------
+  // Test 15 (2D curl scalar + constant, times a projection):
+  //   wf = (curl(p,q) + k) * proj(q) * phi,  where the 2D curl scalar is
+  //   curl(p,q) = spatial_component<0>(grad_proj(q))
+  //             - spatial_component<1>(grad_proj(p)) = d_x q - d_y p.
+  //   With p = 0, q = 1 (constant): d_x q = d_y p = 0, so curl = 0 and the
+  //   coefficient is just k.  With k = 2:  wf = 2 * 1 * phi = 2 * phi.
+  //   r(i) = int_K 2 * phi_i dK:
+  //     i=0: 2 * int_K phi_0 dK = 2 * (1/2)*(1/4) = 1/4
+  //     i=1,2: 0  (phi_1, phi_2 mean-zero)
+  //   Constant-field limit: the projected-gradient curl vanishes, leaving k.
+  // Expected [1/4, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector p_vec(dof_handler);
+    la::Vector q_vec(dof_handler);
+    fillConstantScalarField(p_vec, dof_handler, mesh, 0.0);
+    fillConstantScalarField(q_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> q_proj(
+        q_vec, fe_space, dof_handler);
+    auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
+    auto grad_q = fe::grad_proj(q_vec, fe_space, dof_handler);
+    auto curl =
+        fe::spatial_component<0>(grad_q) - fe::spatial_component<1>(grad_p);
+    const fe::FeExpressionConstant<dim> k_const(2.0);
+    auto coeff = curl + k_const;
+
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = (coeff * q_proj) * phi;
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = 0.25;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          15, "15) (curl(p,q)+k)*proj(q)*phi, p=0 q=1 k=2 -> [1/4,0,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 16 (negated curl scalar + constant, times a projection):
+  //   wf = -(curl(p,q) + k) * proj(p) * phi.
+  //   With p = 1, q = 0 (constant): curl = 0, coefficient = k = 2.
+  //   wf = -2 * 1 * phi = -2 * phi.
+  //   r(0) = -2 * int_K phi_0 dK = -1/4,  r(1,2) = 0.
+  //   Companion of Test 15 with the opposite sign and the other field.
+  // Expected [-1/4, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector p_vec(dof_handler);
+    la::Vector q_vec(dof_handler);
+    fillConstantScalarField(p_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(q_vec, dof_handler, mesh, 0.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> p_proj(
+        p_vec, fe_space, dof_handler);
+    auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
+    auto grad_q = fe::grad_proj(q_vec, fe_space, dof_handler);
+    auto curl =
+        fe::spatial_component<0>(grad_q) - fe::spatial_component<1>(grad_p);
+    const fe::FeExpressionConstant<dim> k_const(2.0);
+    auto coeff = curl + k_const;
+
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = -(coeff * p_proj) * phi;
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = -0.25;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          16, "16) -(curl(p,q)+k)*proj(p)*phi, p=1 q=0 k=2 -> [-1/4,0,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 17 (nonzero curl times a non-constant projection):
+  //   wf = curl(p,q) * proj(q) * phi  (k = 0 to isolate the curl).
+  //   q = 1 + phi_1  (DOFs {2,1,0}) -> d_x q = 2*sqrt(3); p = 0 -> d_y p = 0.
+  //   curl = 2*sqrt(3) (constant on the cell); proj(q) = 1 + phi_1 (varies).
+  //   wf = 2*sqrt(3) * (1 + phi_1) * phi_i.
+  //   r(i) = 2*sqrt(3) * [int_K phi_i dK + int_K phi_1 phi_i dK]:
+  //     i=0: 2*sqrt(3) * [1/8 + 0]    = sqrt(3)/4
+  //     i=1: 2*sqrt(3) * [0   + 1/16] = sqrt(3)/8   (int_K phi_1^2 = 1/16)
+  //     i=2: 2*sqrt(3) * [0   + 0]    = 0
+  //   Exercises a nonzero curl AND a non-constant projected factor together.
+  // Expected [sqrt(3)/4, sqrt(3)/8, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector p_vec(dof_handler);
+    la::Vector q_vec(dof_handler);
+    fillConstantScalarField(p_vec, dof_handler, mesh, 0.0);
+    fillScalarFieldModes(q_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> q_proj(
+        q_vec, fe_space, dof_handler);
+    auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
+    auto grad_q = fe::grad_proj(q_vec, fe_space, dof_handler);
+    auto curl =
+        fe::spatial_component<0>(grad_q) - fe::spatial_component<1>(grad_p);
+    const fe::FeExpressionConstant<dim> k_const(0.0);
+    auto coeff = curl + k_const;
+
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+    auto wf = (coeff * q_proj) * phi;
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = s3 / 4.0;
+    expected(1) = s3 / 8.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          17,
+          "17) curl(p,q)*proj(q)*phi, q=1+phi_1 -> [sqrt(3)/4,sqrt(3)/8,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
   printFinalCheckSummary();
 }
 
@@ -954,10 +1095,11 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << " 11) perp(grad_proj(u)) . V  [90-deg rotation of gradient]\n";
   std::cout << " 12) grad_proj(L2_proj(u^2+v^2)) . V  [both components "
                "nonzero, KE gradient]\n";
-  std::cout << " 13) c * spatial_component<0>(grad(phi))  [d_x of test fn, "
-               "Bernoulli volume]\n";
-  std::cout << " 14) c * spatial_component<1>(grad(phi))  [d_y of test fn, "
-               "Bernoulli volume]\n";
+  std::cout << " 13) c * spatial_component<0>(grad(phi))  [d_x of a test fn]\n";
+  std::cout << " 14) c * spatial_component<1>(grad(phi))  [d_y of a test fn]\n";
+  std::cout << " 15) (curl(p,q)+k)*proj(q)*phi  [const fields -> k only]\n";
+  std::cout << " 16) -(curl(p,q)+k)*proj(p)*phi  [negated, other field]\n";
+  std::cout << " 17) curl(p,q)*proj(q)*phi  [nonzero curl, varying proj]\n";
 
   runGradProjProbe(mesh, dg_order);
 

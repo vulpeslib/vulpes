@@ -41,6 +41,13 @@ namespace la {
 
 /**
  * @brief Extract one scalar component from a blocked vector.
+ *
+ * Deduces the block size from the size ratio blocked/scalar and calls
+ * VecSetBlockSize before gathering, so this works even when blocked_vec
+ * was constructed without an explicit block size (e.g. from a size-only
+ * constructor such as an RK stage scratch vector). Symmetric counterpart
+ * to addComponent (which uses VecStrideScatter).
+ *
  * @tparam DofHandlerType Type of the DOF handler used to build output vector
  * @param blocked_vec Input blocked vector
  * @param dof_handler DOF handler for the extracted scalar vector
@@ -52,11 +59,19 @@ inline Vector extractComponent(
     const Vector& blocked_vec,
     const DofHandlerType& dof_handler,
     std::size_t f) {
-  assert(
-      static_cast<PetscInt>(f) < blocked_vec.getBlockSize() &&
-      "Component index out of range");
-
   Vector comp(dof_handler);
+  const PetscInt scalar_glob = comp.getLocAndGlobSize().second;
+  const PetscInt blocked_glob = blocked_vec.getLocAndGlobSize().second;
+  assert(
+      blocked_glob % scalar_glob == 0 &&
+      "blocked size not a multiple of scalar size");
+  const PetscInt nfields = blocked_glob / scalar_glob;
+  assert(
+      static_cast<PetscInt>(f) < nfields && "Component index out of range");
+  // Setting the block size corrects under-specified metadata on the input;
+  // it is idempotent when the block size is already nfields.
+  PetscCallAbortWorld(VecSetBlockSize(
+      const_cast<Vector&>(blocked_vec).getPetscVector(), nfields));
   PetscCallAbortWorld(VecStrideGather(
       blocked_vec.getPetscVector(), static_cast<PetscInt>(f),
       comp.getPetscVector(), INSERT_VALUES));

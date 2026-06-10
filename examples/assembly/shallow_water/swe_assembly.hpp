@@ -867,16 +867,74 @@ class DGAssembly {
     vulpes::la::addComponent(rhs_v, rhs, 2);
   }
 
-  // NL-4: PV/rotational coupling  q*(k x hu)  in momentum equations
-  //   q = (zeta + f) / h,  zeta = d_x v - d_y u
-  //   Volume: int_K (zeta+f)*v * phi_u  -  int_K (zeta+f)*u * phi_v
-  //   Face:   central flux (+ optional LLF stabilization)
-  //   Linear limit: reduces to Coriolis term  +f*v*phi_u - f*u*phi_v
+  // NL-4: PV/rotational coupling  q*(k x hu)  in momentum equations.
+  //   q = (zeta + f) / h,  zeta = d_x v - d_y u.  The h cancels:
+  //   q*hv = (zeta+f)v,  q*hu = (zeta+f)u, so no division is needed.
+  //
+  //   Vector-invariant momentum: d_t u + (zeta+f) k x u + grad B = 0 with
+  //   k x u = (-v, u).  Moving the rotation term to the RHS:
+  //     u-eq RHS: +int_K (zeta+f)*v * phi
+  //     v-eq RHS: -int_K (zeta+f)*u * phi
+  //
+  //   This is a pointwise SOURCE term (not a flux divergence): no integration
+  //   by parts, hence VOLUME-ONLY -- no face integrals.  zeta is evaluated
+  //   locally per cell via grad_proj (plan Option A).  Optional LLF/central
+  //   face stabilization is deferred unless the scheme shows instability.
+  //
+  //   Linear limit (zeta -> 0): reduces to the Coriolis operator C,
+  //   +f*v*phi_u - f*u*phi_v (see assembleOperators).
   void evalRHSRotation(
-      const vulpes::la::Vector& /*u*/, vulpes::la::Vector& /*rhs*/) const {
-    throw std::logic_error(
-        "evalRHSRotation: PV/rotational residual not yet implemented (plan "
-        "NL-4)");
+      const vulpes::la::Vector& u, vulpes::la::Vector& rhs) const {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    const auto u_vec =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
+    const auto v_vec =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
+
+    // Velocity values at quadrature points.
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> u_proj(
+        u_vec, m_context.fe_space, m_context.dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> v_proj(
+        v_vec, m_context.fe_space, m_context.dof_handler);
+
+    // Relative vorticity zeta = d_x v - d_y u, local per-cell from grad_proj.
+    auto grad_u =
+        fe::grad_proj(u_vec, m_context.fe_space, m_context.dof_handler);
+    auto grad_v =
+        fe::grad_proj(v_vec, m_context.fe_space, m_context.dof_handler);
+    auto zeta =
+        fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u);
+
+    const fe::FeExpressionConstant<dim> f_coeff(m_physics.coriolisParameter());
+    auto absvort = zeta + f_coeff;  // (zeta + f)
+
+    fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
+
+    // Volume-only source.  Scatter rhs_u -> block 1, rhs_v -> block 2.
+    auto wf_vol_u = (absvort * v_proj) * phi;
+    auto wf_vol_v = -(absvort * u_proj) * phi;
+
+    auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
+    assemble::WeakFormIntegratorSimplexify integrator(
+        m_mesh, cell_manager, std::tuple(&wf_vol_u, &wf_vol_v));
+
+    vulpes::la::Vector rhs_u(m_context.dof_handler);
+    vulpes::la::Vector rhs_v(m_context.dof_handler);
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      rhs_u.insertValues(integrator.getIntegral(&wf_vol_u), ii);
+      rhs_v.insertValues(integrator.getIntegral(&wf_vol_v), ii);
+    }
+
+    rhs_u.compress();
+    rhs_v.compress();
+    vulpes::la::addComponent(rhs_u, rhs, 1);
+    vulpes::la::addComponent(rhs_v, rhs, 2);
   }
 
   const MeshType& m_mesh;

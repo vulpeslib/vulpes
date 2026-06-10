@@ -110,14 +110,19 @@ class RK4Integrator {
         m_L_exp(L_exp),
         m_L_imp(L_imp),
         m_force_func(std::move(force_func)),
-        m_force_eval(initial_condition.getLocAndGlobSize()),
-        m_rhs(initial_condition.getLocAndGlobSize()),
-        m_scratch(initial_condition.getLocAndGlobSize()),
-        m_stage_state(initial_condition.getLocAndGlobSize()),
-        m_k1(initial_condition.getLocAndGlobSize()),
-        m_k2(initial_condition.getLocAndGlobSize()),
-        m_k3(initial_condition.getLocAndGlobSize()),
-        m_k4(initial_condition.getLocAndGlobSize()) {
+        // Copy-construct scratch vectors from the initial condition so they
+        // inherit its block size (VecDuplicate preserves it); the size-only
+        // constructor does not, which breaks strided component extract/add
+        // in the nonlinear residual path. Initial values are overwritten
+        // before use.
+        m_force_eval(initial_condition),
+        m_rhs(initial_condition),
+        m_scratch(initial_condition),
+        m_stage_state(initial_condition),
+        m_k1(initial_condition),
+        m_k2(initial_condition),
+        m_k3(initial_condition),
+        m_k4(initial_condition) {
     m_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
     m_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
     m_solver.setOperators(m_mass_matrix);
