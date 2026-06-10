@@ -786,7 +786,8 @@ class DGAssembly {
   // NL-3: Bernoulli gradient  d_x B, d_y B  in momentum equations.
   //   B = g*h + 0.5*(u^2 + v^2)
   //   Volume: +int_K B * d_x(phi_u) dK  and  +int_K B * d_y(phi_v) dK
-  //   Face (central): -0.5*B*n_x*phi_u (diag) / +0.5*B*n_x*neigh(phi_u) (neigh),
+  //   Face (central): -0.5*B*n_x*phi_u (diag) / +0.5*B*n_x*neigh(phi_u)
+  //   (neigh),
   //     same for v.  Own-side B; symmetry recovers central flux -- see NL-2.
   void evalRHSBernoulli(
       const vulpes::la::Vector& u, vulpes::la::Vector& rhs) const {
@@ -815,27 +816,27 @@ class DGAssembly {
     // vectors using a [0,1) test function, then scattered to blocks 1 and 2
     // via addComponent.  The rhs assembly loop iterates the test block index
     // over [0, nblocks); a test function at block 1 or 2 is unreachable, so
-    // we must assemble each scalar equation at block 0.  See NL-2 (evalRHSMass).
+    // we must assemble each scalar equation at block 0.  See NL-2
+    // (evalRHSMass).
     fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
 
     auto nrm = fe::normal(m_context.fe_space);
-    auto nx  = fe::spatial_component<0>(nrm);
-    auto ny  = fe::spatial_component<1>(nrm);
+    auto nx = fe::spatial_component<0>(nrm);
+    auto ny = fe::spatial_component<1>(nrm);
 
-    auto wf_vol_u        =  B * fe::spatial_component<0>(fe::grad(phi));
-    auto wf_vol_v        =  B * fe::spatial_component<1>(fe::grad(phi));
-    auto wf_face_diag_u  = -(half * B * nx) * phi;
-    auto wf_face_diag_v  = -(half * B * ny) * phi;
-    auto wf_face_neigh_u =  (half * B * nx) * fe::neigh(phi);
-    auto wf_face_neigh_v =  (half * B * ny) * fe::neigh(phi);
+    auto wf_vol_u = B * fe::spatial_component<0>(fe::grad(phi));
+    auto wf_vol_v = B * fe::spatial_component<1>(fe::grad(phi));
+    auto wf_face_diag_u = -(half * B * nx) * phi;
+    auto wf_face_diag_v = -(half * B * ny) * phi;
+    auto wf_face_neigh_u = (half * B * nx) * fe::neigh(phi);
+    auto wf_face_neigh_v = (half * B * ny) * fe::neigh(phi);
 
     auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
     assemble::WeakFormIntegratorSimplexify integrator(
-        m_mesh, cell_manager,
-        std::tuple(&wf_vol_u, &wf_vol_v),
+        m_mesh, cell_manager, std::tuple(&wf_vol_u, &wf_vol_v),
         std::tuple(
-            &wf_face_diag_u, &wf_face_diag_v,
-            &wf_face_neigh_u, &wf_face_neigh_v));
+            &wf_face_diag_u, &wf_face_diag_v, &wf_face_neigh_u,
+            &wf_face_neigh_v));
 
     vulpes::la::Vector rhs_u(m_context.dof_handler);
     vulpes::la::Vector rhs_v(m_context.dof_handler);

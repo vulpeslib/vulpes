@@ -936,9 +936,10 @@ FeExpressionShift<Dim, E> shift(
  * Returns the 90-degree counterclockwise rotation:
  *   perp([u, v]) = [-v, u]
  *
- * Implemented as make_vec(-spatial_component<1>(e), spatial_component<0>(e)). No new
- * class is needed; this is a free factory that composes existing expressions.
- * Only defined for Dim=2 and expressions with OutputType = Eigen::Vector2d.
+ * Implemented as make_vec(-spatial_component<1>(e), spatial_component<0>(e)).
+ * No new class is needed; this is a free factory that composes existing
+ * expressions. Only defined for Dim=2 and expressions with OutputType =
+ * Eigen::Vector2d.
  *
  * Typical use (scalar weighting of a perpendicular 2D vector field):
  * @code

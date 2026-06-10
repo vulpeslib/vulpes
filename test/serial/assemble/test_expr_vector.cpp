@@ -1232,7 +1232,6 @@ TEST(ScaleShiftExpressionsTest, Rectangular2x2Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
-
 }  // namespace vulpes
 
 int main(int argc, char** argv) {

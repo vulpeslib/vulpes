@@ -149,7 +149,8 @@ class FeExpressionFieldComponent
       static_assert(
           Dim * 0 &&
           "fe::field_component requires a test/trial expression (IsLinearTest, "
-          "IsLinearTrial, or IsBilinear). For spatial component extraction from "
+          "IsLinearTrial, or IsBilinear). For spatial component extraction "
+          "from "
           "a coefficient use fe::spatial_component<K>.");
     }
   }
@@ -196,16 +197,18 @@ class FeExpressionFieldComponent
  *
  * Typical uses:
  * @code
- *   auto d_x_p  = fe::spatial_component<0>(fe::grad_proj(p_vec, fe_space, doh));
- *   auto d_x_ph = fe::spatial_component<0>(fe::grad(phi));  // d/dx of test fn
- *   auto d_y_ph = fe::spatial_component<1>(fe::grad(phi));  // d/dy of test fn
- *   auto nx     = fe::spatial_component<0>(fe::normal(fe_space));  // x normal
+ *   auto d_x_p  = fe::spatial_component<0>(fe::grad_proj(p_vec, fe_space,
+ * doh)); auto d_x_ph = fe::spatial_component<0>(fe::grad(phi));  // d/dx of
+ * test fn auto d_y_ph = fe::spatial_component<1>(fe::grad(phi));  // d/dy of
+ * test fn auto nx     = fe::spatial_component<0>(fe::normal(fe_space));  // x
+ * normal
  * @endcode
  *
  * For block-diagonal field extraction from a multi-component test/trial
  * expression use fe::field_component instead.
  *
- * Renamed from FeExpressionComponentK (2026-06-10); factory was fe::component<K>.
+ * Renamed from FeExpressionComponentK (2026-06-10); factory was
+ * fe::component<K>.
  *
  * @tparam K   Compile-time spatial component index to extract (zero-based).
  * @tparam Dim Spatial dimension.
@@ -217,7 +220,9 @@ class FeExpressionSpatialComponent
     : public FeExpressionBase<Dim, FeExpressionSpatialComponent<K, Dim, E>> {
  private:
   template <typename T, typename = void>
-  struct FsTypeOf { using type = void; };
+  struct FsTypeOf {
+    using type = void;
+  };
   template <typename T>
   struct FsTypeOf<T, std::void_t<typename T::FeSpaceType>> {
     using type = typename T::FeSpaceType;
@@ -233,7 +238,8 @@ class FeExpressionSpatialComponent
   static constexpr std::size_t k_index_begin = E::k_index_begin;
   static constexpr std::size_t k_index_end = E::k_index_end;
 
-  explicit constexpr FeExpressionSpatialComponent(const E& expr) : m_expr(expr) {}
+  explicit constexpr FeExpressionSpatialComponent(const E& expr)
+      : m_expr(expr) {}
 
   // Forward feSpace() when E is a test/trial expression (has feSpace()).
   // SFINAE excludes this for IsNothing expressions (no feSpace() on E).
