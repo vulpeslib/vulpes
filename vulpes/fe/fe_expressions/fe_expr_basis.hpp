@@ -635,7 +635,9 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborValues | UpdateNeighborCell;
+    // UpdateValues is required so that evalAndApplyMapping computes
+    // getShapeEval() on the neighbour FeValues before evaluate() reads it.
+    return UpdateValues | UpdateNeighborValues | UpdateNeighborCell;
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }
 

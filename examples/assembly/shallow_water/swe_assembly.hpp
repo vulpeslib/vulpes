@@ -74,23 +74,12 @@ struct DGContext {
 
 /**
  * @class DGAssembly
- * @brief Discontinuous Galerkin (DG) assembly for the linear shallow water
+ * @brief Discontinuous Galerkin (DG) assembly for the shallow water
  * equations.
  *
- * This class assembles the mass and advection matrices for the vector-valued
- * shallow water system in conservation form using modal DG methods. It supports
- * diagnostics and error computation for solution snapshots. The system
- * variables are (h, u, v), representing water height and velocities.
- *
- * Key features:
- * - Assembles block mass and advection matrices for the system.
- * - Provides diagnostics (L2 norm, mass) and error metrics for solutions.
- * - Designed for extensibility to shallow water and similar vector PDEs.
- *
- * Usage:
- *  - Construct with a mesh, physics object, and polynomial order.
- *  - Call assembleSystem() to build matrices.
- *  - Use computeDiagnostics() and computeErrors() for solution analysis.
+ * This class assembles the matrices and nonlinear operators for the vector-valued
+ * shallow water system using modal DG methods. 
+ * The system variables are (h, u, v), representing water height and velocities.
  *
  */
 class DGAssembly {
@@ -112,9 +101,9 @@ class DGAssembly {
 
   // ------------------------------------------------------------------
   // Assemble the preassembled operators required by the active equation set:
-  //   - mass matrix M:              always (every integrator + L2 projection);
-  //   - scalar diagnostics
-  //     (T_x, T_y, M_scalar):       always (vorticity / projection);
+  //   - "vector" mass matrix M: every integrator + L2 projection;
+  //   - scalar diagnostic matrices: 
+  //     (T_x, T_y, M_scalar - for vorticity and projections);
   //   - linear spatial operator A:  only for the linear_swe equation set.
   // The nonlinear_swe path is matrix-free, so it needs nothing beyond the mass
   // and scalar operators.
@@ -160,32 +149,20 @@ class DGAssembly {
   //
   // T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on TRIAL)
   // T_y_{ij} = int_K phi_i * d_y(phi_j) dx
-  // M_s_{ij} = int_K phi_i * phi_j dx
+  // M_s_{ij} = int_K phi_i * phi_j dx       (scalar mass matrix)
   //
   // Assembled via the trial-gradient overload of grad_contr_block:
   //   grad_contr_block<0,0>(e_x, V_s, grad(U_s))
   //   --> int_K V_s[0] * (e_x . grad(U_s[0])) dx = int_K phi_i*d_x(phi_j) dx
   //
   // computeVorticity solves: M_s * zeta = T_x * v_vel - T_y * u_vel
-  //   using plain vmult (no vmultT needed).
+  //   using plain vmult.
   //
-  // This avoids the IBP face contamination of the test-gradient form:
-  //   S_x_{ij} = int_K d_x(phi_i)*phi_j dx  via IBP introduces
-  //   face integrals int_{dK} phi_i * u * n ds that pollute cell-local
-  //   L2 projection. T_x = S_x^T is assembled directly without IBP.
   // ------------------------------------------------------------------
   void assembleScalarOperators() {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
-      return VecExpr(
-          [x, y](const Eigen::Vector<real_t, dim>&) {
-            return Eigen::Vector<real_t, dim>{x, y};
-          },
-          0);
-    };
     const auto e_x_const = makeVecConst(1.0, 0.0);
     const auto e_y_const = makeVecConst(0.0, 1.0);
 
@@ -222,7 +199,7 @@ class DGAssembly {
   // the single operator m_linear_operator:
   //   wave       -- gravity waves        gated on g*h0 > 0
   //   advection  -- background velocity  gated on |u_0| > 0
-  //   Coriolis   -- rotation             gated on f != 0
+  //   Coriolis   -- rotation             gated on |f| != 0
   // Kept as separate builders so a future IMEX split can target distinct
   // matrices (wave implicit, advection/Coriolis explicit) without
   // restructuring the assembly.  Called only for the linear_swe equation set.
@@ -248,21 +225,7 @@ class DGAssembly {
 
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
-    constexpr std::size_t h_trial_j = 0;
-    constexpr std::size_t u_trial_j = 1;
-    constexpr std::size_t v_trial_j = 2;
-    constexpr std::size_t h_test_i = 0;
-    constexpr std::size_t u_test_i = 1;
-    constexpr std::size_t v_test_i = 2;
 
-    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
-      return VecExpr(
-          [x, y](const Eigen::Vector<real_t, dim>&) {
-            return Eigen::Vector<real_t, dim>{x, y};
-          },
-          0);
-    };
     const auto cx_h0 = makeVecConst(h0, 0.0);
     const auto cy_h0 = makeVecConst(0.0, h0);
     const auto cx_g = makeVecConst(g, 0.0);
@@ -414,21 +377,7 @@ class DGAssembly {
 
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
-    constexpr std::size_t h_trial_j = 0;
-    constexpr std::size_t u_trial_j = 1;
-    constexpr std::size_t v_trial_j = 2;
-    constexpr std::size_t h_test_i = 0;
-    constexpr std::size_t u_test_i = 1;
-    constexpr std::size_t v_test_i = 2;
 
-    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
-      return VecExpr(
-          [x, y](const Eigen::Vector<real_t, dim>&) {
-            return Eigen::Vector<real_t, dim>{x, y};
-          },
-          0);
-    };
     const auto u0_vec = makeVecConst(u0[0], u0[1]);
     const auto beta_plus = assemble::dg::createUpwindFlux<dim>(
         [u0](const Eigen::Vector<real_t, dim>&) { return u0; });
@@ -504,10 +453,6 @@ class DGAssembly {
 
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
-    constexpr std::size_t u_trial_j = 1;
-    constexpr std::size_t v_trial_j = 2;
-    constexpr std::size_t u_test_i = 1;
-    constexpr std::size_t v_test_i = 2;
 
     const fe::FeExpressionConstant<dim> f_coeff(f_cor);
     auto wf_coriolis = fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
@@ -708,36 +653,9 @@ class DGAssembly {
     } else if (m_physics.equationSet() == "nonlinear_swe") {
       // Nonlinear vector-invariant SWE: per-stage residual evaluation.
       // Each helper accumulates into rhs (does not zero it).
-      // [debug] one-shot per-term norms: on a constant rest state every term
-      // must give ||rhs||_inf ~ 0.  A jump after one term localizes the bug.
-      static bool dbg_first = true;
-      const bool dbg = dbg_first;
-      dbg_first = false;
-      if (dbg) {
-        const auto hb = vulpes::la::extractComponent(u, m_context.dof_handler, 0);
-        const auto ub = vulpes::la::extractComponent(u, m_context.dof_handler, 1);
-        const auto vb = vulpes::la::extractComponent(u, m_context.dof_handler, 2);
-        std::cout << "[evalRHS dbg] ||u||_inf       = "
-                  << u.norm(NORM_INFINITY)
-                  << "  | blocks: h=" << hb.norm(NORM_INFINITY)
-                  << " u=" << ub.norm(NORM_INFINITY)
-                  << " v=" << vb.norm(NORM_INFINITY) << "\n";
-      }
       evalRHSMass(u, rhs);       // dt h  + div(hu)        = 0   (NL-2)
-      if (dbg) {
-        std::cout << "[evalRHS dbg] after Mass      = "
-                  << rhs.norm(NORM_INFINITY) << "\n";
-      }
       evalRHSBernoulli(u, rhs);  // Bernoulli grad in mom        (NL-3)
-      if (dbg) {
-        std::cout << "[evalRHS dbg] after Bernoulli = "
-                  << rhs.norm(NORM_INFINITY) << "\n";
-      }
       evalRHSRotation(u, rhs);   // PV/Coriolis coupling         (NL-4)
-      if (dbg) {
-        std::cout << "[evalRHS dbg] after Rotation  = "
-                  << rhs.norm(NORM_INFINITY) << "\n";
-      }
     } else {
       throw std::runtime_error(
           "Unknown equation set: " + m_physics.equationSet());
@@ -780,6 +698,24 @@ class DGAssembly {
   }
 
  private:
+
+  using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+
+  static VecExpr makeVecConst(real_t x, real_t y) {
+    return VecExpr(
+        [x, y](const Eigen::Vector<real_t, dim>&) {
+          return Eigen::Vector<real_t, dim>{x, y};
+        },
+        0);
+  }
+
+  static constexpr std::size_t h_trial_j = 0;
+  static constexpr std::size_t u_trial_j = 1;
+  static constexpr std::size_t v_trial_j = 2;
+  static constexpr std::size_t h_test_i = 0;
+  static constexpr std::size_t u_test_i = 1;
+  static constexpr std::size_t v_test_i = 2;
+
   static Eigen::Matrix<real_t, 3, 3> linearSWEAplus(
       real_t g, real_t h0, real_t nx, real_t ny) {
     Eigen::Matrix<real_t, 3, 3> An;
@@ -889,44 +825,23 @@ class DGAssembly {
                    // insertValues below defaults to ADD_VALUES.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
-    static bool fdbg = true;
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
-      const auto iv = integrator.getIntegral(&wf_vol);
-      const auto ifd = integrator.getIntegral(&wf_face_diag);
-      if (fdbg && cell_id == 0) {
-        std::cout << "[Mass dbg] cell0 |vol|=" << iv.cwiseAbs().maxCoeff()
-                  << " |facediag|=" << ifd.cwiseAbs().maxCoeff() << "\n";
-      }
-      rhs_h.insertValues(iv, ii);
-      rhs_h.insertValues(ifd, ii);
+      rhs_h.insertValues(integrator.getIntegral(&wf_vol), ii);
+      rhs_h.insertValues(integrator.getIntegral(&wf_face_diag), ii);
 
       const auto n_neighs =
           static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        const auto ifn = integrator.getIntegral(&wf_face_neigh, ni);
-        if (fdbg && cell_id == 0) {
-          std::cout << "[Mass dbg] cell0 neigh " << ni
-                    << " |faceneigh|=" << ifn.cwiseAbs().maxCoeff() << "\n";
-        }
-        rhs_h.insertValues(ifn, iin);
-      }
-      if (fdbg && cell_id == 0) {
-        fdbg = false;
+        rhs_h.insertValues(integrator.getIntegral(&wf_face_neigh, ni), iin);
       }
     }
 
     rhs_h.compress();
-    static bool mdbg = true;
-    if (mdbg) {
-      std::cout << "[Mass dbg] ||rhs_h||_inf (pre-scatter) = "
-                << rhs_h.norm(NORM_INFINITY) << "\n";
-      mdbg = false;
-    }
     vulpes::la::addComponent(rhs_h, rhs, 0);
   }
 

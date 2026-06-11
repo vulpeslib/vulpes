@@ -1197,6 +1197,73 @@ void runGradProjProbe(
     }
   }
 
+  // ------------------------------------------------------------------
+  // Tests 21-22: face neigh rhs -- per-neighbor storage correctness.
+  //   Weak form: wf_face_neigh = c_proj * neigh(phi),  c = 1.
+  //   c_proj * neigh(phi) is a LINEAR (rhs) face form whose test function
+  //   is evaluated on the NEIGHBOR cell (sets UpdateNeighborValues).
+  //
+  //   Mesh topology: a 2x2 periodic quad mesh on [0,1]^2 gives each cell
+  //   exactly 2 distinct dual-map neighbors (left/right faces share one
+  //   neighbor, top/bottom faces share another via periodic wrapping).
+  //   getDualMap()[0].size() == 2, so the loop produces tests 21 and 22.
+  //
+  //   Analytical value (constant mode, ni=0 and ni=1):
+  //     int_face 1 * phi_0^neigh dS = (1/2) * face_length = (1/2) * 0.5 = 0.25.
+  //   This is the same for both neighbors because c=1, phi_0=1/2, and all
+  //   faces are equal length in this uniform mesh.
+  //
+  //   The old flat-buffer bug: all faces accumulated into the single slot ni=0
+  //   (each face contributes 0.25, so ni=0 read back 0.5 -- total over both
+  //   faces), and ni=1 was uninitialized garbage.  The fix allocates a
+  //   per-neighbor slice so ni=0 and ni=1 each read back exactly 0.25.
+  //
+  //   Only the constant mode (row index 0) is asserted; the linear modes
+  //   (rows 1-2) vary by face orientation and are not the focus here.
+  // ------------------------------------------------------------------
+  {
+    la::Vector c_vec(dof_handler);
+    fillConstantScalarField(c_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> c_proj(
+        c_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+
+    auto wf_vol = c_proj * phi;
+    auto wf_face_neigh = c_proj * fe::neigh(phi);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf_vol), std::tuple(&wf_face_neigh));
+
+    // constant-mode reference: int_face phi_0^neigh dS = 0.5 * 0.5 = 0.25
+    Eigen::Matrix<real_t, 3, 1> expected_ni = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected_ni(0) = 0.25;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      const index_t n_neigh =
+          static_cast<index_t>(mesh.getDualMap()[0].size());
+      for (index_t ni = 0; ni < n_neigh; ++ni) {
+        const Eigen::MatrixXd computed_ni = integrator.getIntegral(
+            &wf_face_neigh, static_cast<int32_t>(ni));
+        // extract constant-mode row only; higher modes vary by face and are
+        // not checked
+        Eigen::Matrix<real_t, 3, 1> computed_mode0 =
+            Eigen::Matrix<real_t, 3, 1>::Zero();
+        computed_mode0(0) = computed_ni(0, 0);
+        checkCell0AgainstAnalytical(
+            20 + ni + 1,
+            "2" + std::to_string(ni + 1) +
+                ") c*neigh(phi) face rhs, ni=" + std::to_string(ni) +
+                " const-mode slot = 0.25",
+            computed_mode0, expected_ni, tol);
+      }
+    }
+  }
+
   printFinalCheckSummary();
 }
 
@@ -1224,6 +1291,8 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << " 18) c * field_component(V)   [N=2, block-diagonal write]\n";
   std::cout << " 19) q * field_component(V)   [N=2, varying coeff]\n";
   std::cout << " 20) c * field_component(V3)  [N=3, block-count propagation]\n";
+  std::cout
+      << " 21-22) c * neigh(phi) face rhs, ni=0,1  [per-neigh slot = 0.25]\n";
 
   runGradProjProbe(mesh, dg_order);
 

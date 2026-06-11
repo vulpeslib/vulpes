@@ -615,10 +615,13 @@ void WeakFormIntegratorSimplexify<
         non_bilinear_fe_expression,
         [this, n_q_nodes_subsimplex, n_dof_loc](
             const auto& expr, Eigen::Index expr_id) {
-          // the fe expression might want to skip a face
-          // e.g. for Dirichlet boundary conditions
-          if (!expr->precompute(
-                  this->m_fe_values, this->m_cell_manager.getCells())) {
+          // getCurrFaceRhs handles: have_neigh guard, precompute, and routing
+          // to m_face_rhs_neigh (neigh test fn) or m_face_rhs (local test fn).
+          // For non-neigh exprs the returned map is a view into the same column
+          // of m_face_rhs as the old direct write, so behavior is unchanged.
+          Eigen::Map<Eigen::VectorXd> curr_rhs =
+              this->getCurrFaceRhs(expr, expr_id);
+          if (!curr_rhs.size()) {
             return;
           }
 
@@ -628,7 +631,7 @@ void WeakFormIntegratorSimplexify<
                   for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
                     const double dx = this->m_fe_values.weights()[q];
                     for (uint32_t i = 0; i < n_dof_loc; ++i) {
-                      this->m_face_rhs(i * s_n_blocks + d, expr_id) +=
+                      curr_rhs(i * s_n_blocks + d) +=
                           expr->template evaluate<UNDEF, d>(
                               this->m_fe_values, -1, i, q) *
                           dx;

@@ -33,7 +33,7 @@
     "benchmark_comment8": " 'balanced_jet'               = zonal jet in geostrophic balance. Exact=IC (steady). Requires f!=0.",
     "equation_set": "nonlinear_swe",
     "equation_set_comment": "Equation set to solve: 'linear_swe' or 'nonlinear_swe'.",
-    "initial_condition_depth": "constant",
+    "initial_condition_depth": "plane_wave",
     "initial_condition_depth_comment1": "Depth IC (used when benchmark='none').",
     "initial_condition_depth_comment2": " 'constant'    = uniform depth h0.",
     "initial_condition_depth_comment3": " 'cosine_pulse' = h0 + local cosine bump (uses pulse_power, pulse_center_x/y).",
