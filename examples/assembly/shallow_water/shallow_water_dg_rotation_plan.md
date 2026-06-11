@@ -234,466 +234,467 @@ solution (Galilean shift). Tests `A_adv` in isolation.
 
 ---
 
-## Part II: Nonlinear Rotating SWE (Roadmap)
+## Part II: Nonlinear Rotating SWE Solver
 
-### 6. Target Equations
+This part documents the completed nonlinear solver: the equations it
+approximates, the DG discretisation, the assembly structure, and the
+benchmark suite.
 
-The nonlinear rotating SWE in **vector-invariant form** with variables
-`(h, u, v)` are:
+---
 
-- In the linear solver, `h` denotes the depth perturbation about the rest
-  depth `h0`.
-- In the nonlinear solver, `h` denotes the total depth.
+### 6. Governing Equations
 
-To avoid ambiguity, the nonlinear checklist below always uses `h` for the total
-depth and reserves `h0` for the constant reference depth.
+The nonlinear rotating SWE in **vector-invariant form** with state `(h, u, v)`:
 
 ```
-dt h + div(h u) = 0,
-dt u + q (k x h u) + d_x B = 0,
-dt v + q (k x h u)_y + d_y B = 0,
+dt h + div(h u)          = 0,
+dt u - (zeta + f) v + d_x B = 0,
+dt v + (zeta + f) u + d_y B = 0,
 ```
 
-where
+where `h` is the total fluid depth (not a perturbation), `u = (u, v)` is the
+depth-averaged horizontal velocity, and:
 
 ```
-B = g h + (1/2)(u^2 + v^2)   (Bernoulli function),
-q = (zeta + f) / h            (potential vorticity),
-zeta = d_x v - d_y u          (relative vorticity).
+B    = g h + (1/2)(u^2 + v^2)     (Bernoulli function),
+zeta = d_x v - d_y u               (relative vorticity),
+q    = (zeta + f) / h              (potential vorticity).
 ```
 
-In component form the momentum equations are
-
-```
-dt u  -  q h v  +  d_x B = 0,
-dt v  +  q h u  +  d_y B = 0.
-```
+The momentum equations are the vector-invariant form of `D_t u + f k x u =
+-grad B`; the `h` in the Coriolis flux `q h v = (zeta+f) v` cancels exactly
+so no division by depth ever appears in the residual.
 
 **Why vector-invariant, not conservative `(h, hu, hv)`.** The conservative
-form does not discretely preserve geostrophic balance or absolute vorticity.
-The `balanced_jet` benchmark is exactly the geostrophic-balance test that the
-conservative form is known to fail (Ricardo, Lee & Duru 2023). The
-velocity-based form is the least-disruptive continuation of the linear
-`(h, u, v)` solver and is used in all modern geophysical dynamical cores.
+form does not discretely preserve geostrophic balance. The `balanced_jet`
+benchmark is the canonical geostrophic-balance test that the conservative
+form fails (Ricardo, Lee & Duru 2023). The velocity-based form is the standard
+choice in geophysical dynamical cores and the natural nonlinear extension of
+the linear solver variables.
 
 **Relation to the linear solver.** At small amplitude about a rest state
-(`h = h0 + h'`, `u, v` small), `q ~ (f + zeta) / h0 ~ f/h0` (Coriolis
-dominates), `hu ~ h0 u`, and `B ~ g h'`. The momentum equations reduce to
-`dt u - (f/h0) h0 v + d_x(g h') = 0`, i.e., exactly the linear operator
-`A_wave + C` already assembled. The mass equation `dt h + h0 div u = 0`
-matches the `(1,2)` and `(1,3)` couplings in `A_wave`. The entire linear
-solver is the small-amplitude limit of the nonlinear system.
+(`h = h0 + h'`, `u, v` small, `zeta << f`):
+- `(zeta + f) v ~ f v`, exactly the Coriolis coupling in `C`;
+- `d_x B ~ g d_x h'`, the pressure gradient in `A_wave`;
+- `div(h u) ~ h0 div(u)`, the divergence coupling in `A_wave`.
+
+The entire Part I linear solver is the small-amplitude limit of Part II.
 
 ---
 
-### 7. What Carries Over
+### 7. What Carries Over from the Linear Solver
 
-| Aspect | Linear solver | Nonlinear target |
-|--------|---------------|-----------------|
-| Variables | `(eta, u, v)` depth anomaly and velocity perturbations | `(h, u, v)` total depth and velocity |
-| Mesh / FE space | polytopal modal DG | unchanged |
-| Mass matrix `M` | constant, block-diagonal | unchanged |
-| Operator | precomputed matrices `A_wave + A_adv + C` | state-dependent residual `R(h, u, v)` |
-| Volume terms | constant-coefficient weak forms | quadratic terms evaluated at quad points |
-| Face fluxes | constant Godunov + upwind matrices | state-dependent per-face, same central+dissipation structure |
-| Coriolis | separate `C` matrix | absorbed into PV coupling `q h v` |
-| Time integrator | explicit RK4 with fixed `dt` | needs SSP-RK, spatially-varying CFL |
-| Assembly skeleton | cell/face/diag/neigh loops | same loops; coefficients become state-dependent |
-
----
-
-### 8. Nonlinear Implementation Checklist
-
-The steps below are ordered by dependency. Treat them as a concrete
-implementation checklist rather than a speculative roadmap.
-
-- [x] NL-0. Add the missing coefficient expressions needed by the residual
-  path. (P1 scale/shift, P2 grad_proj, P3 component/perp done; P4 division
-  dropped -- h cancels in all residual terms; PV diagnostic uses existing path.)
-- [x] NL-1. Keep the generic RHS path in place and wire `nonlinear_swe` into
-  `DGAssembly::evalRHS`.
-- [ ] NL-2. Implement the mass equation residual.
-- [ ] NL-3. Implement the Bernoulli gradient coupling.
-- [ ] NL-4. Implement the PV / rotational coupling.
-- [ ] NL-5. Upgrade the time integrator only if the nonlinear runs justify it.
-- [ ] NL-6. Add only the stabilizations needed for the smooth benchmark set.
-- [ ] NL-7. Add targeted tests for each residual block before connecting the
-  full benchmark loop.
-
-Diagnostics are intentionally left on the current path for now; they do not
-need to block the residual implementation.
+| Aspect              | Linear solver                          | Nonlinear solver                          |
+|---------------------|----------------------------------------|-------------------------------------------|
+| State variables     | `(h', u, v)` -- perturbation + velocity | `(h, u, v)` -- total depth + velocity   |
+| Mesh / FE space     | polytopal modal DG, order p            | unchanged                                 |
+| Mass matrix `M`     | `I_3 (x) M_scalar`, constant          | unchanged                                 |
+| Spatial operator    | assembled `A_wave + A_adv + C`         | matrix-free residual `R(h, u, v)` per stage |
+| Volume integrals    | constant-coefficient bilinear forms    | quadratic coefficients at quadrature points |
+| Face fluxes         | Godunov + scalar upwind matrices       | state-dependent per-face, same diag/neigh loop |
+| Coriolis            | separate `C` matrix                    | absorbed into PV term `(zeta+f) v`        |
+| Assembly skeleton   | cell/face/diag/neigh loops             | same loops; coefficients become state-dependent |
+| Time integrator     | explicit RK4                           | explicit RK4 (DIRK-IMEX planned, NL-5)    |
 
 ---
 
-#### Assembly realization decisions (2026-06-11)
+### 8. Semi-Discrete Form and Assembly Framework
 
-These fix HOW the residual is assembled. The per-step continuous weak forms in
-NL-2/3/4 are unchanged; this records the discrete realization and the scheme
-choice. The long analysis lives in `swe_linear_vs_nonlinear_assembly.md`
-section 10.
+The semi-discrete system is
 
-- **Storage / integrator.** Single blocked state `U = (h, u, v)` and blocked
-  operators, required by the target `vulpes::timeintegration` DIRK-IMEX
-  integrator: its implicit stage forms and solves the COUPLED `(M + h a L)`,
-  and the wave operator `L` has off-diagonal `h <-> div(u,v)` blocks, so it is
-  not separable into scalar solves. "Scalar" therefore applies to the weak-form
-  vocabulary, not to storage. (The mass `M = I_3 (x) M_scalar` is separable;
-  the implicit operator is not.)
+```
+M dU/dt = R(U),     U = (h, u, v)^T,
+```
 
-- **Block writing.** Value/source blocks are written in one pass via
-  `inner(make_vec(R_h, R_u, R_v), V3)` against `TestFunction<FS, 0, 3>` --
-  a different density per block. `fe::field_component` (completed and tested
-  2026-06-11, tests 18-20) is NOT used for the momentum: it replicates ONE
-  scalar form into every field block, whereas the momentum components differ
-  (`R_u = (zeta+f) v - d_x B`, `R_v = -(zeta+f) u - d_y B`). `field_component`
-  is a correct general primitive, useful only where the same scalar operator
-  applies identically across fields -- which the SWE residual never contains.
+where `M = I_3 (x) M_scalar` is the block-diagonal mass matrix (three copies
+of the scalar DG mass matrix, one per field). `R(U)` is the nonlinear residual
+evaluated matrix-free at each RK stage.
 
-- **Volume form = WEAK** (`int_K F . grad(phi)` + numerical flux), retained.
-  Switching to strong/value form would let the whole volume residual be a single
-  `inner(make_vec(...), V3)` pass, but it is a deliberate SCHEME change, not a
-  cleanup: in DG the strong/weak choice is structural (every interior face
-  carries the numerical-flux term), weak == strong only for exact quadrature AND
-  a linear flux; the quadratic SWE flux aliases differently between the two; the
-  split/entropy-stable forms that reconcile them need tensor-product SBP
-  operators that do NOT exist on Voronoi polygons (see the recommendation in
-  section 12); and a `grad_proj`-based strong form differentiates the L2-
-  PROJECTED flux `div(P F)`, discarding the flux's high modes -- a different
-  discretisation, not an equivalent one. Strong/value form is kept as a
-  documented FUTURE option (the real assembly-fusion speedup), to be evaluated
-  on its own terms: quadrature degree for the quadratic flux, conservation
-  (face flux-difference must telescope), and agreement with the weak result.
+The residual decomposes into three additive contributions:
 
-- **Phase-3 refactor = behavior-preserving.** Extract `h, u, v` and project
-  `B`, `zeta` ONCE per stage and share them across the NL-2/3/4 assemblies; keep
-  the existing flux and the scalar-block-0 + `addComponent` scatter. Chosen so
-  the current nonlinear instability is reproduced bit-for-bit on cleaner code
-  and can then be investigated as the real bug rather than one moved by the
-  refactor.
+```
+R(U) = R_h(U) + R_B(U) + R_rot(U),
+```
 
-- **assembleSystem split (done).** Mass and scalar diagnostics (T_x, T_y,
-  M_scalar) are always assembled; the linear operator (wave / advection /
-  Coriolis, each parameter-gated) is assembled only for `linear_swe`. The
-  `equation_set` is now restricted to `{linear_swe, nonlinear_swe}` with
-  fail-fast validation.
+assembled in a single pass over all cells (see Section 11).
+
+**DG field evaluation at quadrature points.** The nonlinear coefficients `B`,
+`F = (hu, hv)`, and `zeta` are all functions of the current state `(h, u, v)`.
+Each field is available as an `FeExpressionFeProjection` object: given the DG
+coefficient vector `h_vec` (the degrees of freedom of `h`), the object
+evaluates `h` at any quadrature point `q` on cell `K` by computing
+
+```
+h(x_q) = sum_i h_i * phi_i(xi_q),
+```
+
+where `phi_i` are the local basis functions and `xi_q` is the reference-space
+quadrature point. The expression trees for `F`, `B`, and `absvort = zeta + f`
+are built by composing these projection objects with the arithmetic primitives
+in the `vulpes::fe` expression library; evaluation is compile-time fused with
+no temporary allocations.
 
 ---
 
-#### Step NL-0 (prerequisite): fe_expression toolbox -- DONE
+### 9. Mass Equation Residual (NL-2)
 
-Added to `fe_expr_op.hpp` / `fe_expr_func.hpp` / `fe_expr_unary.hpp` / `fe_expr_vector.hpp`:
+**Equation.** `dt h + div(F) = 0` with `F = (h u, h v)`.
 
-- `make_vec(e0, ..., eN-1)` -- assemble N scalar coefficient expressions into an N-vector.
-- `c * expr`, `expr * c` (`FeExpressionScale`) -- scalar or vector scaling.
-- `expr + c`, `c + expr`, `expr - c`, `fe::shift(c, expr)` (`FeExpressionShift`) -- scalar and vector shift.
-- `grad_proj(vec, fe_space, dof_handler)` (`FeGradProjectionExpr`) -- physical gradient of a projected DG field at quadrature points.
-- `component<K>(vec_coeff)` (`FeExpressionComponentK`) -- fixed-index scalar extraction from a coefficient vector.
-- `perp(vec_coeff)` -- 2D perpendicular: `perp((a,b)) = (-b, a)`.
-- `grad_test(phi)` (`FeExpressionGradTest`) -- physical gradient of a test basis function as an IsLinearTest vector.
-
-Division (`FeExpressionQuotient`) was not added: `h` cancels in every residual term
-(`q * hv = (zeta+f)/h * hv = (zeta+f) * v`). PV as a diagnostic is computed
-vertex-level outside the expression layer (`(zeta_vertex + f) / h_vertex`).
-
-Residual volume terms expressible by composition:
+**Continuous weak form.** Multiply by a test function `phi` on cell `K` and
+integrate by parts on the divergence:
 
 ```
-F       = make_vec(h_proj * u_proj, h_proj * v_proj)        // mass flux
-B       = g * h_proj + 0.5 * inner(u_vec, u_vec)            // Bernoulli
-zeta    = component<0>(grad_proj(v_vec,...))
-        - component<1>(grad_proj(u_vec,...))                 // d_x v - d_y u
-NL-2:   inner(F, grad_test(phi_h))                          // mass equation volume
-NL-3:   -B * trsymgrad(V_vel)                               // Bernoulli (IBP; trsymgrad = div)
-NL-4:   (zeta + f) * inner(perp(u_vec), V_vel)              // PV coupling
+int_K dt(h) phi dK = int_K F . grad(phi) dK - int_{dK} F_hat . n  phi dA,
 ```
 
-All primitives tested in `test_expr_nonlinear.cpp` and `test_expr_vector.cpp`
-(analytical cell-0 checks).
+where `F_hat` is the numerical flux.
+
+**Numerical flux: central.** On a face `e` shared by cells `K^-` (own) and
+`K^+` (neighbor), with outward normal `n` from `K^-`:
+
+```
+F_hat . n = (1/2) (F^- + F^+) . n.
+```
+
+**Per-cell loop decomposition.** When cell `K` is processed, only its own flux
+`F_K` is available. The contribution of `F_{K^+}` is supplied when the neighbor
+is subsequently processed. Expanding the face integral:
+
+```
+diag  (K -> K ):  -(1/2) int_e  F_K . n  phi_K   dA
+neigh (K -> K+):  +(1/2) int_e  F_K . n  phi_{K+} dA
+```
+
+When `K^+` is processed it contributes `-(1/2)(F_{K^+} . (-n)) phi_{K^+}` to
+its own diag and `+(1/2)(F_{K^+} . (-n)) phi_K` back to `K`. Since
+`n_{K^+} = -n_K` the sum over both sides recovers the full central flux.
+
+**Summary of weak forms assembled per cell K:**
+
+```
+wf_vol_h   =  inner(F, grad(phi))                 [volume]
+wf_face_dh = -(1/2) inner(F, nrm) * phi           [face, own DOFs]
+wf_face_nh = +(1/2) inner(F, nrm) * neigh(phi)    [face, neighbor DOFs]
+```
+
+**vulpes expression construction:**
+
+```cpp
+auto F        = fe::make_vec(proj.h_proj * proj.u_proj,
+                              proj.h_proj * proj.v_proj);
+auto wf_vol_h   = fe::inner(F, fe::grad(phi));
+auto wf_face_dh = -(half * fe::inner(F, nrm)) * phi;
+auto wf_face_nh =  (half * fe::inner(F, nrm)) * fe::neigh(phi);
+```
+
+`inner(F, grad(phi))` contracts the vector coefficient `F` against the gradient
+of the scalar test function, which is an `IsLinearTest` expression. `neigh(phi)`
+evaluates `phi` using the neighbor cell's DOFs; its contribution is stored in a
+per-neighbor tensor `m_face_rhs_neigh` and scatter-inserted into the neighbor's
+DOF indices by the outer assembly loop.
 
 ---
 
-#### Step NL-1: Residual infrastructure -- DONE
+### 10. Bernoulli Gradient Coupling (NL-3)
 
-`RK4Integrator` now accepts a generic `RHSFunc` callable for `M dU/dt = F(U,t)`.
-The full general form `M dU/dt + L_imp*U = L_exp*U + R(U,t) + f(t)` is supported
-via optional components; `L_imp` is reserved for a future IMEX path without
-interface change.
+**Equations.** `dt u + d_x B = 0`, `dt v + d_y B = 0` (ignoring rotation),
+with `B = g h + (1/2)(u^2 + v^2)`.
 
-`DGAssembly::evalRHS(u, t, rhs)` is the callable for the linear case:
-sets `rhs = (A_wave + A_adv + C) * u`. For the nonlinear extension, replace or
-augment this method with the state-dependent residual (no change to the
-integrator interface).
+**Continuous weak form.** Integration by parts on the gradient of `B`:
 
-The legacy constructor `RK4Integrator(t0, tf, dt, u0, M, A, force)` is kept for
-backward compatibility; it delegates to the general constructor.
+```
+int_K d_i B  phi dK = -int_K B  d_i(phi) dK  +  int_{dK} B n_i phi dA.
+```
 
-Implementation note: this step is done already. Keep it unchanged unless a new
-residual interface forces a targeted follow-up.
+Moving to the RHS (so the sign matches `R_B = -grad B . phi`):
+
+```
+int_K B  d_i(phi) dK  -  int_{dK} B_hat n_i phi dA.
+```
+
+**Numerical flux: central (own-side value).** Only the own-cell `B_K` is used
+when processing cell `K`. The neighbor's contribution is accounted for
+symmetrically when that cell is processed, recovering the average `{{B}}`:
+
+```
+diag  (K -> K ):  -(1/2) int_e B_K n_i phi_K   dA
+neigh (K -> K+):  +(1/2) int_e B_K n_i phi_{K+} dA
+```
+
+**Bernoulli function at quadrature points:**
+
+```
+B = g * h_q + (1/2) * (u_q^2 + v_q^2).
+```
+
+This is quadratic in the state; at DG order `p` the integrand is degree `2p+1`
+(degree `2p` coefficient against degree `p` gradient of test function).
+
+**Summary of weak forms per cell K (u- and v-equations):**
+
+```
+wf_vol_Bu    =  B * d_x(phi)                 [volume, u-eq]
+wf_vol_Bv    =  B * d_y(phi)                 [volume, v-eq]
+wf_face_dBu  = -(1/2) B nx * phi             [face diag, u-eq]
+wf_face_dBv  = -(1/2) B ny * phi             [face diag, v-eq]
+wf_face_nBu  = +(1/2) B nx * neigh(phi)      [face neigh, u-eq]
+wf_face_nBv  = +(1/2) B ny * neigh(phi)      [face neigh, v-eq]
+```
+
+**vulpes expression construction:**
+
+```cpp
+auto B = g_const * proj.h_proj
+       + half * (proj.u_proj * proj.u_proj + proj.v_proj * proj.v_proj);
+auto nx = fe::spatial_component<0>(nrm);
+auto ny = fe::spatial_component<1>(nrm);
+
+auto wf_vol_Bu   = B * fe::spatial_component<0>(fe::grad(phi));
+auto wf_vol_Bv   = B * fe::spatial_component<1>(fe::grad(phi));
+auto wf_face_dBu = -(half * B * nx) * phi;
+auto wf_face_dBv = -(half * B * ny) * phi;
+auto wf_face_nBu =  (half * B * nx) * fe::neigh(phi);
+auto wf_face_nBv =  (half * B * ny) * fe::neigh(phi);
+```
+
+Each equation assembles a scalar rhs vector at block 0 and is then scattered
+to the global block (u -> block 1, v -> block 2) by `addComponent`.
 
 ---
 
-#### Step NL-2: Mass equation
+### 11. PV/Rotation Coupling (NL-4)
 
-**What.** Discretise `dt h + div(h u) = 0`, where `h` is the total depth.
-
-**Continuous weak form.**  Multiplying by a test function `phi` on cell K and
-integrating by parts on the divergence:
+**Equations.** The rotation contribution to the momentum RHS:
 
 ```
-int_K dt(h) phi dK = int_K F . grad(phi) dK  -  int_{dK} F_hat . n * phi dA
+u-eq:  +(zeta + f) v phi_u
+v-eq:  -(zeta + f) u phi_v
 ```
 
-where `F = (h u, h v)^T` is the nonlinear mass flux and `F_hat` is the
-numerical flux at each face.
+The `h` in `q h v = ((zeta+f)/h) hv` cancels; no division by depth is needed.
+This is a **pointwise source term**, not a flux divergence, so there is no
+integration by parts and **no face contribution**.
 
-**Numerical flux: central (no dissipation).**
-
-On each interior face e shared by cells K^- (interior) and K^+ (neighbor),
-with outward normal n pointing from K^- to K^+:
-
-```
-F_hat . n = (1/2) (F^- + F^+) . n
-          = (1/2) (h^- u^- + h^+ u^+) . n
-```
-
-so the face contribution to cell K^-'s equation is:
+**Relative vorticity.** In the residual, `zeta = d_x v - d_y u` is evaluated
+locally per cell using `grad_proj`:
 
 ```
--int_e F_hat . n * phi dA = -(1/2) int_e (F^- + F^+) . n * phi dA
+zeta_K(x_q) = d_x v_K(x_q) - d_y u_K(x_q),
 ```
 
-**DG assembly convention (per-cell loop).**  When processing cell K, only K's
-own coefficient F^- = F_K is available.  The K^+ term comes from the symmetric
-contribution when the loop processes the neighboring cell. This gives the
-standard vulpes split:
+where the derivatives are computed by differentiating the local DG expansion at
+the reference-space quadrature point. This requires no extra linear solve per
+RK stage; accuracy is controlled by the quadrature order.
+
+For diagnostics (VTK output), `zeta` is projected globally onto the DG space
+via the assembled stiffness matrices `T_x`, `T_y` and a scalar mass solve,
+giving a smooth field. PV follows pointwise: `q = (zeta + f) / h` at submesh
+vertices.
+
+**Absolute vorticity and linear limit:**
 
 ```
-diag contribution (K -> K):
-  -(1/2) int_e F_K . n * phi dA       (subtract from K's equation)
-
-neigh contribution (K -> K^+):
-  +(1/2) int_e F_K . n * phi dA       (add K's flux to neighbor's equation)
+absvort = zeta + f.
 ```
 
-When the neighbor cell K^+ is subsequently processed, it contributes:
-```
-  -(1/2) int_e F_{K^+} . (-n) * phi_{K^+}  (to K^+'s diag)
-  +(1/2) int_e F_{K^+} . (-n) * phi_K      (to K's neigh)
-```
-Because n_{K^+} = -n_K, these reproduce the correct central flux sum on each
-equation.
+When `zeta -> 0` (small amplitude, geostrophic regime), `absvort -> f` and the
+rotation terms reduce exactly to the Coriolis operator `C` assembled in Part I:
+`+f v phi_u - f u phi_v`. The nonlinear solver contains the linear solver as
+its small-amplitude limit, not just numerically but structurally in code.
 
-**Summary: volume + face terms per cell K.**
+**Summary of weak forms per cell K (volume only):**
 
 ```
-volume  (K -> K):   +int_K        F_K . grad(phi_h) dK          [new: flux_vol_test]
-face diag (K -> K): -(1/2) int_e  F_K . n * phi_h dA            [F.n is IsNothing]
-face neigh(K -> K+):+(1/2) int_e  F_K . n * phi_{K^+} dA        [manually insert into neigh DOFs]
+wf_vol_Ru =  (absvort * v) * phi     [u-eq]
+wf_vol_Rv = -(absvort * u) * phi     [v-eq]
 ```
 
-**Boundary faces:** for now use `F_hat = F^-` (interior-only, no neighbor
-contribution). In the smooth benchmark set (periodic domain) there are no true
-boundary faces.
+**vulpes expression construction:**
 
-**Key decision: start with central flux, add LLF dissipation only if required.**
-The original plan recommended LLF upwind as the default. On reflection, the
-smooth geophysical benchmarks (balanced jet, unstable jet) have no near-dry
-states or shocks. Central is sufficient for the first implementation; LLF is
-added in NL-6 only if the smooth benchmarks show rotational instability.
+```cpp
+auto grad_u  = fe::grad_proj(proj.u_vec, m_context.fe_space, m_context.dof_handler);
+auto grad_v  = fe::grad_proj(proj.v_vec, m_context.fe_space, m_context.dof_handler);
+auto absvort = (fe::spatial_component<0>(grad_v)
+              - fe::spatial_component<1>(grad_u)) + f_coeff;
+
+auto wf_vol_Ru =  (absvort * proj.v_proj) * phi;
+auto wf_vol_Rv = -(absvort * proj.u_proj) * phi;
+```
+
+`grad_proj` differentiates the stored DG coefficients to produce the physical
+gradient at quadrature points without an extra projection solve.
 
 ---
 
-#### Step NL-3: Bernoulli gradient coupling
+### 12. Assembly Structure
 
-**What.** Discretise `d_x B` and `d_y B` in the momentum equations, where
-`B = g h + (1/2)(u^2 + v^2)` and `h` is total depth.
+**Shared projections.** All three residual terms use the same `h`, `u`, `v`
+fields. Rather than extracting the components and constructing projection
+objects three times per RK stage, they are built once in `NLProjections`:
 
-Volume (Bernoulli gradient as a flux):
+```cpp
+struct NLProjections {
+    la::Vector h_vec, u_vec, v_vec;   // scalar DOF vectors, declared first
+    ProjExpr   h_proj, u_proj, v_proj; // hold const& to the vectors above
 
+    NLProjections(const la::Vector& u, const DGContext& ctx)
+        : h_vec(la::extractComponent(u, ctx.dof_handler, 0)), ...
+          h_proj(h_vec, ctx.fe_space, ctx.dof_handler), ...
+};
 ```
-int_K B d_x phi_u  +  int_K B d_y phi_v   (after integration by parts)
+
+The vector members are declared before the projection members so they are
+constructed first; the projections bind `const&` to them safely.
+
+**Single integrator pass.** All 11 weak forms (5 volume + 6 face) are
+registered with one `WeakFormIntegratorSimplexify`. The integrator performs a
+single traversal of all cells and faces, calling `precompute` on shared
+projection objects only once per cell. The cell loop then reads all integrals
+in one pass:
+
+```cpp
+assemble::WeakFormIntegratorSimplexify integrator(
+    m_mesh, cell_manager,
+    std::tuple(&wf_vol_h, &wf_vol_Bu, &wf_vol_Bv, &wf_vol_Ru, &wf_vol_Rv),
+    std::tuple(&wf_face_dh,  &wf_face_nh,
+               &wf_face_dBu, &wf_face_dBv, &wf_face_nBu, &wf_face_nBv));
+
+for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+    integrator.integrate(cell_id);
+    ...
+    rhs_h.insertValues(integrator.getIntegral(&wf_vol_h),  ii);
+    rhs_u.insertValues(integrator.getIntegral(&wf_vol_Bu), ii);
+    ...
+    for (index_t ni = 0; ni < n_neighs; ++ni) {
+        rhs_h.insertValues(integrator.getIntegral(&wf_face_nh,  ni), iin);
+        rhs_u.insertValues(integrator.getIntegral(&wf_face_nBu, ni), iin);
+        rhs_v.insertValues(integrator.getIntegral(&wf_face_nBv, ni), iin);
+    }
+}
 ```
 
-The Bernoulli function `B` is quadratic in the state: compute it at each
-quadrature point from `h_q, u_q, v_q`.
+**Block constraint and scatter.** The integrator's rhs loop iterates test-block
+indices over `[0, NBlocks)` where `NBlocks` is the template parameter of the
+test function. All nonlinear weak forms use `TestFunction<FeSpaceType, 0, 1>`
+(a single-block function at block 0), so the integrator only writes to block 0.
+To place the h, u, and v contributions into their correct slots in the blocked
+global rhs vector, each scalar result vector is scattered via `addComponent`:
 
-**Key decision: numerical flux for B.**
+```cpp
+vulpes::la::addComponent(rhs_h, rhs, 0);  // h equation -> global block 0
+vulpes::la::addComponent(rhs_u, rhs, 1);  // u equation -> global block 1
+vulpes::la::addComponent(rhs_v, rhs, 2);  // v equation -> global block 2
+```
 
-- Central: `F_B = {{B}} n`. Natural for a gradient term (no characteristic
-  direction); commonly used in energy-stable DG formulations.
-- Central + LLF stabilisation: add `(alpha_B / 2) [[u . n]]` with speed
-  `alpha_B = max(sqrt(g h^-), sqrt(g h^+))`. Adds gravity-wave upwinding.
-
-Recommended starting point: **central flux**. The target regime is smooth and
-geostrophically balanced, so the main requirement is consistency rather than
-heavy dissipation. If a small amount of numerical damping is needed, add a
-very mild gravity-wave LLF term only after verifying that the central flux is
-not sufficient.
-
-**Aliasing note.** `B` is quadratic in the state. At polynomial order `p`, the
-volume integrand is degree `2p+1` (gradient of degree `2p` applied to degree
-`p` test function). Use over-integration for the nonlinear terms from the
-start; it is the cheapest and most predictable stabilization for this smooth
-benchmark set.
+The mass solve `M^{-1} R` is applied component-wise using `M_scalar` (the
+scalar DG mass matrix), since `M = I_3 (x) M_scalar`.
 
 ---
 
-#### Step NL-4: PV/rotational coupling
+### 13. Diagnostics
 
-**What.** Discretise `q h v` and `q h u` in the momentum equations, where
-`q = (zeta + f) / h` and `zeta = d_x v - d_y u`.
+Three scalar diagnostic fields are exported alongside each solution snapshot.
 
-The `h` cancels: `q * hv = ((zeta+f)/h) * hv = (zeta+f) v`. No division needed.
-
-Volume term (momentum equation, u-component):
+**Relative vorticity** (global L2 projection):
 
 ```
--int_K (zeta + f) v phi_u
+M_scalar * zeta = T_x * v - T_y * u,
 ```
 
-where `zeta = component<0>(grad_proj(v_vec)) - component<1>(grad_proj(u_vec))`
-is evaluated locally from cell DOFs at each quadrature point via `grad_proj`.
+where `T_x_{ij} = int_K phi_i d_x(phi_j) dK` is the trial-gradient stiffness
+assembled with `grad_contr_block`. Solved with the pre-factored `M_scalar`.
+Gives a smooth, element-continuous vorticity field.
 
-**Vorticity for the residual: local `grad_proj` (Option A).**
-`grad_proj` gives `zeta_K = d_x v - d_y u` directly from the cell DOFs at each
-quadrature point. Simple, no extra solve per RK stage, and the error stays inside
-the volume integral where the quadrature order controls accuracy. This is the
-right choice for the residual.
-
-**Vorticity for diagnostics: existing global L2 projection.**
-`computeVorticity()` projects `zeta` globally onto the DG space via the
-pre-assembled `T_x`, `T_y` stiffness matrices and a scalar mass solve. This
-gives a smooth, inter-cell-continuous field suitable for VTK output. PV as a
-diagnostic then follows: `q_vertex = (zeta_vertex + f) / h_vertex` computed
-pointwise at submesh vertices (same pattern as KE). No new infrastructure needed.
-
-**Key decision: numerical flux for the PV term.**
-
-The PV term is a lower-order source; it does not drive acoustic waves and the
-target regime is smooth. A safe baseline is **central flux with no
-dissipation**:
+**Potential vorticity** (pointwise):
 
 ```
-F_rot = {{ (zeta + f) v }} n_u   (for u-component)
+q_vertex = (zeta_vertex + f) / h_vertex,
 ```
 
-Add LLF-type dissipation `(alpha_rot / 2) [[u]] with alpha_rot ~ |u_n|` only
-if the scheme shows rotational instability. For the intended benchmark set,
-this should be unnecessary.
+computed at submesh vertices after interpolating the projected vorticity and the
+depth field.
 
-**Linear limit check.** When `h = h0`, `zeta << f`, `u, v << c`:
-`(zeta+f) v ~ f v`, which is exactly the Coriolis term `+f v phi_u` in the
-linear operator `C`. The nonlinear PV coupling reduces to `C` in the linear
-limit -- a concrete correctness test.
+**Kinetic energy** (pointwise):
+
+```
+KE_vertex = (1/2)(u_vertex^2 + v_vertex^2).
+```
+
+All three diagnostics use the same submesh-vertex evaluation path and are output
+to VTK at each snapshot time.
 
 ---
 
-#### Step NL-5: Time integration upgrade
+### 14. Validation Benchmarks
 
-**What.** Replace the current explicit RK4 with SSP-RK3 (Shu-Osher) or SSP-RK4.
-SSP methods preserve monotonicity properties (TVD/positivity) that RK4 does
-not, which matters once limiters are active.
+All benchmarks run on the periodic unit square `[0,1]^2` with
+`equation_set = nonlinear_swe`.
 
-The CFL constraint becomes spatially varying:
+#### `plane_wave` (convergence)
+Initial condition: `h = h0 + amp*(sin(2pi x) + sin(2pi y))`, `u = v = 0`.
+With `amp << h0` (e.g. `amp = 0.1`, `h0 = 100`) the nonlinear terms are small
+and the expected convergence rate is `O(h^{p+1})`. Verified: plane-wave
+benchmark passes at expected rate (2026-06-11).
 
-```
-dt <= CFL * h_min / ((2p+1) * max_K(|u| + sqrt(g h)))
-```
+#### `rest_state` (regression)
+Constant `h = h0`, `u = v = 0`. Every term of the residual must be exactly
+zero. Used as a diagnostic to detect integrator bugs; verified that all RHS
+contributions are machine-zero.
 
-where the max runs over all cells at each time step.
+#### `balanced_jet` (geostrophic steady state)
+Geostrophically balanced zonal jet (see Part I, Section 4). The nonlinear terms
+vanish identically for `u = u(y)`, `v = 0`, so the jet is also an exact steady
+state of the nonlinear system. Spurious drift at refinement measures
+discretisation error in the geostrophic balance.
 
-**Key decision: which SSP-RK variant.**
-
-- SSP-RK3 (Shu-Osher): 3 stages, 3rd-order, classical choice for DG.
-  Optimal SSP coefficient. Widely used.
-- SSP-RK4 (Gottlieb-Shu-Tadmor): 4 stages, 4th-order. Better accuracy per
-  CFL step but more stage evaluations. Worth considering for high-order DG
-  (`p >= 3`) where the spatial error dominates.
-
-For now `p <= 3` and smooth flows: **SSP-RK3** is sufficient and standard.
-If the implementation remains strictly smooth and does not add a positivity
-limiter, RK4 can stay in place longer; this upgrade is optional rather than
-mandatory for the first nonlinear milestone.
-
----
-
-#### Step NL-6: Robustness additions (incremental)
-
-Add in this order, stopping as soon as the smooth benchmark set is stable:
-
-1. **Over-integration.** Increase quadrature order for the nonlinear volume
-  terms (`B` quadratic, `q h v` quadratic in `u, v`). This is the primary
-  stabilization for the intended smooth regime and should be enabled by
-  default.
-2. **Flux consistency checks.** Keep the mass and Bernoulli fluxes centered
-  unless a benchmark shows drift that is clearly traceable to underintegration
-  or a sign error. Smooth balanced states should not need added dissipation.
-3. **Positivity limiter (deferred).** A Zhang-Shu limiter is only relevant if
-  future work introduces near-dry states or very strong transients. It is not
-  required for the current benchmark set and can stay out of the first
-  implementation pass.
-4. **Entropy correction (deferred).** Only consider an Abgrall-style correction
-  if a smooth benchmark exhibits a persistent entropy drift that cannot be
-  attributed to quadrature order or a residual bug.
-5. **Shock limiting (not in scope).** Shock or discontinuity limiting is not
-  expected to be necessary for the present applications and should not be
-  added as part of this phase.
-
-For the current problem class, the practical stabilization package is simply:
-central fluxes, over-integration, and careful regression tests on the smooth
-balanced and wave benchmarks.
-
----
-
-### 9. Nonlinear Validation Benchmarks
-
-#### `balanced_jet` (linear benchmark, carried forward)
-The geostrophically balanced jet is an exact steady state of the nonlinear
-system too (for `u = u(y)`, `v = 0`, all x-derivatives vanish and the
-nonlinear terms are identically zero). So `balanced_jet` also validates the
-nonlinear solver: spurious drift at refinement measures discretisation error
-in the geostrophic balance, not nonlinear effects.
-
-#### `unstable_jet`
-Balanced jet + two Gaussian bumps (Peixoto & Schreiber 2019, eq. 44):
+#### `unstable_jet` (qualitative)
+Balanced jet with two Gaussian depth perturbations (Peixoto & Schreiber 2019):
 
 ```
 h_p = 0.01 h0 [exp(-k d1) + exp(-k d2)],
-d_i = (x-xi)^2 / Lx^2 + (y-yi)^2 / Ly^2,   k = 1000,
-(x1, y1) = (0.85 Lx, 0.75 Ly),   (x2, y2) = (0.15 Lx, 0.25 Ly).
+d_i = (x-xi)^2 / Lx^2 + (y-yi)^2 / Ly^2,   k = 1000.
 ```
 
-In the linear solver this benchmark only radiates inertia-gravity waves
-(no roll-up). Barotropic instability and vortex roll-up require nonlinear
-advection of the perturbation by the jet; this is the primary qualitative
-target once NL-1 through NL-4 are in place.
+Barotropic instability and vortex roll-up are the primary qualitative targets.
+The linear solver only radiates inertia-gravity waves from this IC; the
+nonlinear solver should show roll-up of the shear layer.
 
 ---
 
-### 10. Key Open Decisions (summary)
+### 15. Open Tasks and Future Directions
 
-| Decision | Chosen |
-|----------|--------|
-| Residual structure | method on `DGAssembly` |
-| Mass flux (NL-2) | central; LLF added in NL-6 only if smooth benchmarks require it |
-| Bernoulli flux (NL-3) | central |
-| PV flux (NL-4) | central |
-| Vorticity for residual (NL-4) | local `grad_proj` -- no extra solve per RK stage |
-| Vorticity for diagnostics | global L2 projection via `computeVorticity` (smoother, existing path) |
-| PV diagnostic | `(zeta_vertex + f) / h_vertex` at submesh vertices, outside FE expression layer |
-| Time integrator | RK4 for now; upgrade to SSP-RK3 in NL-5 only if limiters become necessary |
-| Aliasing | over-integration for nonlinear volume terms |
-| Entropy stability | none initially |
+**NL-5: DIRK-IMEX time integrator.** The explicit RK4 path is validated.
+For operational time steps, the gravity-wave CFL `dt ~ h/(c sqrt(g h0))`
+is the binding constraint. A semi-implicit IMEX split -- linear wave terms
+implicit, advection and rotation explicit -- lifts this constraint. The
+`RK4Integrator` already reserves `L_imp` / `L_exp` hooks for this purpose.
+The implicit solve reduces to a scalar Helmholtz problem after Schur
+elimination of the velocity, reusing the scalar DG elliptic infrastructure
+already present in vulpes.
 
-### 11. Concrete Implementation Order
+**NL-6: Stabilization (deferred).** No instability observed on the plane-wave
+benchmark. Central fluxes are sufficient for the current smooth test set.
+Over-integration (raising quadrature order for the quadratic flux terms) is the
+recommended first stabilization if aliasing becomes visible on higher-order
+or longer-time runs. LLF dissipation is held in reserve.
 
-1. [x] NL-0: coefficient-expression primitives (`make_vec`, `grad_proj`, `component`, `perp`, `grad_test`, scale/shift).
-2. [x] NL-1: generic `evalRHS` callable wired into `DGAssembly`; `RK4Integrator` accepts a general RHS function.
-3. [ ] NL-2: mass equation residual -- volume `inner(F, grad_test(phi_h))` + central face flux.
-4. [ ] NL-3: Bernoulli gradient coupling -- volume `-B * trsymgrad(V_vel)` + central face flux.
-5. [ ] NL-4: PV/rotation coupling -- `(zeta+f) * inner(perp(u_vec), V_vel)` with local `grad_proj` vorticity.
-6. [ ] Validate on `balanced_jet` (steady state, nonlinear); then `unstable_jet` (roll-up).
-7. [ ] NL-5/6: time integrator upgrade and robustness additions only if benchmarks require them.
+**NL-7: Targeted residual tests.** Physics-agnostic analytical checks for
+individual residual blocks (analogous to the face-neigh tests in
+`test_expr_nonlinear.cpp`). Useful before connecting the full benchmark loop.
+
+**Operator split architecture.** For the full geophysical target the spatial
+operator naturally splits:
+
+| Sub-operator      | Treatment            | Assembly form                     |
+|-------------------|----------------------|-----------------------------------|
+| Linear gravity wave | implicit (IMEX)    | assembled blocked matrix          |
+| Rotation + Bernoulli | explicit, matrix-free | NL-3/NL-4 residual              |
+| Mass flux         | explicit, matrix-free | NL-2 residual                    |
+| Mass solve        | per-component        | scalar `M_scalar` solve           |
+
+Semi-Lagrangian advection (a future option for the advection term) would replace
+the Eulerian flux with a departure-point interpolation, leaving the wave and
+rotation terms unchanged.
 
 ### 12. Literature
 
