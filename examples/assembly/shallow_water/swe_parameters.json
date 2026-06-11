@@ -4,7 +4,7 @@
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
     "do_convergence": false,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
-    "convergence_levels": 3,
+    "convergence_levels": 1,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "mesh_path_comment": "Path to mesh files if using 'file' mesh_kind option. Currently not implmented, so it is hard codes to get meshes in vulpes test data directory.",
@@ -18,7 +18,7 @@
     "T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 40,
+    "num_snapshots": 4,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
@@ -32,8 +32,8 @@
     "benchmark_comment7": " 'linear_adv_h_const_non_div'    = ic_depth=constant, ic_vel=non_div_rot_stream.",
     "benchmark_comment8": " 'balanced_jet'               = zonal jet in geostrophic balance. Exact=IC (steady). Requires f!=0.",
     "equation_set": "nonlinear_swe",
-    "equation_set_comment": "Equation set to solve: 'linear_adv', 'linear_swe', 'rotational_swe', 'nonlinear_swe'",
-    "initial_condition_depth": "plane_wave",
+    "equation_set_comment": "Equation set to solve: 'linear_swe' or 'nonlinear_swe'.",
+    "initial_condition_depth": "constant",
     "initial_condition_depth_comment1": "Depth IC (used when benchmark='none').",
     "initial_condition_depth_comment2": " 'constant'    = uniform depth h0.",
     "initial_condition_depth_comment3": " 'cosine_pulse' = h0 + local cosine bump (uses pulse_power, pulse_center_x/y).",

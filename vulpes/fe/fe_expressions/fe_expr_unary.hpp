@@ -111,13 +111,12 @@ class FeExpressionUnaryMinus
  * @endcode
  *
  * Originally implemented by Matteo Caldana as FeExpressionComponentDth
- * (commit ae371479, 2025-06-12); renamed 2026-06-10.
- *
- * NOTE (incomplete): this class is not yet wired up for direct assembly. To
- * use it as a weak form it still needs, like FeExpressionSpatialComponent:
- * a conditional FeSpaceType alias, feSpace() forwarding, k_index_begin/end
- * propagation from E, and PolynomialType. Until then nblocks/CTAD deduce
- * incorrectly (FeType=void, nblocks=1). No assembly tests exist for it yet.
+ * (commit ae371479, 2025-06-12); renamed 2026-06-10 and wired up for direct
+ * assembly 2026-06-11 by mirroring FeExpressionSpatialComponent: conditional
+ * FeSpaceType alias, feSpace() forwarding, and k_index_begin/end propagation
+ * from E.  The block range is forwarded unchanged, so a vector
+ * TestFunction<FS, 0, N> keeps nblocks = N and the rhs integrator loop reaches
+ * every field block (each block I selects its own field via [I]).
  *
  * @tparam Dim Spatial dimension.
  * @tparam E   Wrapped expression type (IsLinearTest, IsLinearTrial, or
@@ -126,12 +125,38 @@ class FeExpressionUnaryMinus
 template <std::size_t Dim, typename E>
 class FeExpressionFieldComponent
     : public FeExpressionBase<Dim, FeExpressionFieldComponent<Dim, E>> {
+ private:
+  template <typename T, typename = void>
+  struct FsTypeOf {
+    using type = void;
+  };
+  template <typename T>
+  struct FsTypeOf<T, std::void_t<typename T::FeSpaceType>> {
+    using type = typename T::FeSpaceType;
+  };
+
  public:
+  using OutputType = double;
+  using FeSpaceType = typename FsTypeOf<E>::type;
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = E::is_bilinear;
+  // Forward the block range of E unchanged: selecting a field block does not
+  // change which test/trial fields the expression spans, so nblocks (the
+  // number of rhs integrator iterations) stays equal to E's.
+  static constexpr std::size_t k_index_begin = E::k_index_begin;
+  static constexpr std::size_t k_index_end = E::k_index_end;
 
   explicit constexpr FeExpressionFieldComponent(const E& expr)
       : m_expr(expr) {};
+
+  // Forward feSpace() when E is a test/trial expression (has feSpace()).
+  // SFINAE excludes this for IsNothing expressions (no feSpace() on E).
+  template <
+      typename U = E,
+      typename = std::void_t<decltype(std::declval<const U&>().feSpace())>>
+  constexpr decltype(auto) feSpace() const {
+    return m_expr.feSpace();
+  }
 
   template <std::size_t J = 0, std::size_t I = 0>
   decltype(auto) evaluate(
@@ -139,12 +164,16 @@ class FeExpressionFieldComponent
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
+    // Two-index Eigen access (row, col): the test/trial value is an
+    // EigenVulpes::OneComponentVector with a compile-time active index and no
+    // LinearAccessBit, so single-index operator[] is ill-formed. (row, 0) also
+    // works for plain Eigen column vectors, so this stays general over E.
     if constexpr (is_bilinear == IsBilinear) {
       return m_expr.template evaluate<J, I>(fe_values, j, i, q)(J, I);
     } else if constexpr (is_bilinear == IsLinearTest) {
-      return m_expr.template evaluate<J, I>(fe_values, j, i, q)[I];
+      return m_expr.template evaluate<J, I>(fe_values, j, i, q)(I, 0);
     } else if constexpr (is_bilinear == IsLinearTrial) {
-      return m_expr.template evaluate<J, I>(fe_values, j, i, q)[J];
+      return m_expr.template evaluate<J, I>(fe_values, j, i, q)(J, 0);
     } else {
       static_assert(
           Dim * 0 &&
@@ -160,21 +189,6 @@ class FeExpressionFieldComponent
   }
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
 
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>& fe_values,
-      std::size_t j,
-      std::size_t i,
-      std::size_t bi,
-      std::size_t bj) const {
-    // TODO
-  }
-  decltype(auto) evaluatePolyCoef(
-      const auto& mapping,
-      const auto& fe_values,
-      std::size_t bi,
-      std::size_t bj) const {
-    // TODO
-  }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
     return m_expr.precompute(fe_values, cells);

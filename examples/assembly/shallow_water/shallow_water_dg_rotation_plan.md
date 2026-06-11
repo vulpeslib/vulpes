@@ -325,6 +325,60 @@ need to block the residual implementation.
 
 ---
 
+#### Assembly realization decisions (2026-06-11)
+
+These fix HOW the residual is assembled. The per-step continuous weak forms in
+NL-2/3/4 are unchanged; this records the discrete realization and the scheme
+choice. The long analysis lives in `swe_linear_vs_nonlinear_assembly.md`
+section 10.
+
+- **Storage / integrator.** Single blocked state `U = (h, u, v)` and blocked
+  operators, required by the target `vulpes::timeintegration` DIRK-IMEX
+  integrator: its implicit stage forms and solves the COUPLED `(M + h a L)`,
+  and the wave operator `L` has off-diagonal `h <-> div(u,v)` blocks, so it is
+  not separable into scalar solves. "Scalar" therefore applies to the weak-form
+  vocabulary, not to storage. (The mass `M = I_3 (x) M_scalar` is separable;
+  the implicit operator is not.)
+
+- **Block writing.** Value/source blocks are written in one pass via
+  `inner(make_vec(R_h, R_u, R_v), V3)` against `TestFunction<FS, 0, 3>` --
+  a different density per block. `fe::field_component` (completed and tested
+  2026-06-11, tests 18-20) is NOT used for the momentum: it replicates ONE
+  scalar form into every field block, whereas the momentum components differ
+  (`R_u = (zeta+f) v - d_x B`, `R_v = -(zeta+f) u - d_y B`). `field_component`
+  is a correct general primitive, useful only where the same scalar operator
+  applies identically across fields -- which the SWE residual never contains.
+
+- **Volume form = WEAK** (`int_K F . grad(phi)` + numerical flux), retained.
+  Switching to strong/value form would let the whole volume residual be a single
+  `inner(make_vec(...), V3)` pass, but it is a deliberate SCHEME change, not a
+  cleanup: in DG the strong/weak choice is structural (every interior face
+  carries the numerical-flux term), weak == strong only for exact quadrature AND
+  a linear flux; the quadratic SWE flux aliases differently between the two; the
+  split/entropy-stable forms that reconcile them need tensor-product SBP
+  operators that do NOT exist on Voronoi polygons (see the recommendation in
+  section 12); and a `grad_proj`-based strong form differentiates the L2-
+  PROJECTED flux `div(P F)`, discarding the flux's high modes -- a different
+  discretisation, not an equivalent one. Strong/value form is kept as a
+  documented FUTURE option (the real assembly-fusion speedup), to be evaluated
+  on its own terms: quadrature degree for the quadratic flux, conservation
+  (face flux-difference must telescope), and agreement with the weak result.
+
+- **Phase-3 refactor = behavior-preserving.** Extract `h, u, v` and project
+  `B`, `zeta` ONCE per stage and share them across the NL-2/3/4 assemblies; keep
+  the existing flux and the scalar-block-0 + `addComponent` scatter. Chosen so
+  the current nonlinear instability is reproduced bit-for-bit on cleaner code
+  and can then be investigated as the real bug rather than one moved by the
+  refactor.
+
+- **assembleSystem split (done).** Mass and scalar diagnostics (T_x, T_y,
+  M_scalar) are always assembled; the linear operator (wave / advection /
+  Coriolis, each parameter-gated) is assembled only for `linear_swe`. The
+  `equation_set` is now restricted to `{linear_swe, nonlinear_swe}` with
+  fail-fast validation.
+
+---
+
 #### Step NL-0 (prerequisite): fe_expression toolbox -- DONE
 
 Added to `fe_expr_op.hpp` / `fe_expr_func.hpp` / `fe_expr_unary.hpp` / `fe_expr_vector.hpp`:

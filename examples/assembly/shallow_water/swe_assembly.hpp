@@ -110,31 +110,37 @@ class DGAssembly {
         m_mass_scalar(
             m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1) {}
 
+  // ------------------------------------------------------------------
+  // Assemble the preassembled operators required by the active equation set:
+  //   - mass matrix M:              always (every integrator + L2 projection);
+  //   - scalar diagnostics
+  //     (T_x, T_y, M_scalar):       always (vorticity / projection);
+  //   - linear spatial operator A:  only for the linear_swe equation set.
+  // The nonlinear_swe path is matrix-free, so it needs nothing beyond the mass
+  // and scalar operators.
+  // ------------------------------------------------------------------
   void assembleSystem() {
+    assembleMass();
+    assembleScalarOperators();
+    if (m_physics.equationSet() == "linear_swe") {
+      assembleLinearOperator();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Mass matrix: M_ij = int_K phi_j . phi_i dK   (always assembled).
+  // Block-diagonal: each field (h, u, v) has its own scalar mass block.
+  // Reused by time integration and by all L2 projection calls via component
+  // extraction from the blocked operator.
+  // ------------------------------------------------------------------
+  void assembleMass() {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    // Vector basis functions for the 3 fields U=(h, u, v)
-    //         in the shallow water equations.
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
-
-    // name the indexes to ensure easier readability
-    constexpr std::size_t h_trial_j = 0;
-    constexpr std::size_t u_trial_j = 1;
-    constexpr std::size_t v_trial_j = 2;
-    constexpr std::size_t h_test_i = 0;
-    constexpr std::size_t u_test_i = 1;
-    constexpr std::size_t v_test_i = 2;
-
-    // ------------------------------------------------------------------
-    // Mass matrix: M_ij = int_K phi_j . phi_i dK
-    // Block-diagonal: each field (h, u, v) has its own scalar mass block.
-    // ------------------------------------------------------------------
     auto wf_mass = fe::inner(U, V);
 
-    // Build M once. This matrix is reused by time integration and by all
-    // L2 projection calls via component extraction from the blocked operator.
     assemble::WeakFormIntegratorSimplexify int_smplx_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
@@ -145,11 +151,109 @@ class DGAssembly {
       m_mass.insertValuesBlocked(local_mass, ii, ii);
     }
     m_mass.compress();
+  }
 
-    // Assemble A so the semi-discrete system is M dU/dt = A U + F(t).
+  // ------------------------------------------------------------------
+  // Trial-gradient stiffness matrices and scalar mass for vorticity
+  // (always assembled; used for vorticity diagnostics and per-field
+  // L2 projection in both the linear and nonlinear paths).
+  //
+  // T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on TRIAL)
+  // T_y_{ij} = int_K phi_i * d_y(phi_j) dx
+  // M_s_{ij} = int_K phi_i * phi_j dx
+  //
+  // Assembled via the trial-gradient overload of grad_contr_block:
+  //   grad_contr_block<0,0>(e_x, V_s, grad(U_s))
+  //   --> int_K V_s[0] * (e_x . grad(U_s[0])) dx = int_K phi_i*d_x(phi_j) dx
+  //
+  // computeVorticity solves: M_s * zeta = T_x * v_vel - T_y * u_vel
+  //   using plain vmult (no vmultT needed).
+  //
+  // This avoids the IBP face contamination of the test-gradient form:
+  //   S_x_{ij} = int_K d_x(phi_i)*phi_j dx  via IBP introduces
+  //   face integrals int_{dK} phi_i * u * n ds that pollute cell-local
+  //   L2 projection. T_x = S_x^T is assembled directly without IBP.
+  // ------------------------------------------------------------------
+  void assembleScalarOperators() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
+      return VecExpr(
+          [x, y](const Eigen::Vector<real_t, dim>&) {
+            return Eigen::Vector<real_t, dim>{x, y};
+          },
+          0);
+    };
+    const auto e_x_const = makeVecConst(1.0, 0.0);
+    const auto e_y_const = makeVecConst(0.0, 1.0);
+
+    fe::TrialFunction<FeSpaceType, 0, 1> U_s(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, 1> V_s(m_context.fe_space);
+    auto wf_tx = fe::grad_contr_block<0, 0>(e_x_const, V_s, fe::grad(U_s));
+    auto wf_ty = fe::grad_contr_block<0, 0>(e_y_const, V_s, fe::grad(U_s));
+    auto wf_ms = fe::inner(U_s, V_s);
+
+    assemble::WeakFormIntegratorSimplexify int_grad(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty, &wf_ms));
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_grad.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      m_T_x.insertValuesBlocked(int_grad.getIntegral(&wf_tx), ii, ii);
+      m_T_y.insertValuesBlocked(int_grad.getIntegral(&wf_ty), ii, ii);
+      m_mass_scalar.insertValuesBlocked(int_grad.getIntegral(&wf_ms), ii, ii);
+    }
+    m_T_x.compress();
+    m_T_y.compress();
+    m_mass_scalar.compress();
+
+    m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
+    m_scalar_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_scalar_solver.setOperators(m_mass_scalar);
+  }
+
+  // ------------------------------------------------------------------
+  // Linear spatial operator A so the semi-discrete system reads
+  //   M dU/dt = A U + F(t).
+  // Three physically independent contributions, each gated on its driving
+  // parameter and ACCUMULATED (insertValuesBlocked adds until compress) into
+  // the single operator m_linear_operator:
+  //   wave       -- gravity waves        gated on g*h0 > 0
+  //   advection  -- background velocity  gated on |u_0| > 0
+  //   Coriolis   -- rotation             gated on f != 0
+  // Kept as separate builders so a future IMEX split can target distinct
+  // matrices (wave implicit, advection/Coriolis explicit) without
+  // restructuring the assembly.  Called only for the linear_swe equation set.
+  // ------------------------------------------------------------------
+  void assembleLinearOperator() {
+    assembleLinearWaveOperator();
+    assembleLinearAdvectionOperator();
+    assembleLinearCoriolisOperator();
+    m_linear_operator.compress();
+  }
+
+  // Gravity-wave operator: volume flux-Jacobian terms + central Godunov face
+  // flux with |A(n)| dissipation.  Gated on g*h0 > 0.
+  void assembleLinearWaveOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
 
     const real_t h0 = m_physics.depthConst();
     const real_t g = m_physics.gravity();
+    if (g * h0 <= 0.0) {
+      return;
+    }
+
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
+    constexpr std::size_t h_trial_j = 0;
+    constexpr std::size_t u_trial_j = 1;
+    constexpr std::size_t v_trial_j = 2;
+    constexpr std::size_t h_test_i = 0;
+    constexpr std::size_t u_test_i = 1;
+    constexpr std::size_t v_test_i = 2;
 
     using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
     auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
@@ -254,6 +358,7 @@ class DGAssembly {
         m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
         std::tuple(&wf_face_diag, &wf_face_neigh));
 
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx_swe.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
@@ -284,151 +389,143 @@ class DGAssembly {
             iin, ii);
       }
     }
+  }
 
-    // ------------------------------------------------------------------
-    // Background advection: linear SWE about a constant background velocity
-    // u_0 = (U0, V0). Each of the 3 fields advects with the SAME scalar
-    // velocity u_0, so this is the scalar upwind advection applied to the 3
-    // diagonal blocks (h,h),(u,u),(v,v):
-    //   volume:   int_K (u_0 . grad V_k) U_k
-    //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
-    //   face neigh: +int_e  beta+ U_k V^neigh_k
-    // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
-    // m_linear_operator operator; at u_0 = 0 this block is skipped, so
-    // m_linear_operator is bit-for-bit the pure wave operator.
-    // ------------------------------------------------------------------
+  // ------------------------------------------------------------------
+  // Background advection: linear SWE about a constant background velocity
+  // u_0 = (U0, V0). Each of the 3 fields advects with the SAME scalar
+  // velocity u_0, so this is the scalar upwind advection applied to the 3
+  // diagonal blocks (h,h),(u,u),(v,v):
+  //   volume:   int_K (u_0 . grad V_k) U_k
+  //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
+  //   face neigh: +int_e  beta+ U_k V^neigh_k
+  // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
+  // m_linear_operator operator; at u_0 = 0 this block is skipped, so
+  // m_linear_operator is bit-for-bit the pure wave operator.
+  // ------------------------------------------------------------------
+  void assembleLinearAdvectionOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
     const auto u0 = m_physics.backgroundVelocity();
-    if (u0.norm() > 1e-14) {
-      const auto u0_vec = makeVecConst(u0[0], u0[1]);
-      const auto beta_plus = assemble::dg::createUpwindFlux<dim>(
-          [u0](const Eigen::Vector<real_t, dim>&) { return u0; });
-
-      auto wf_adv_cell =
-          fe::grad_contr_block<h_test_i, h_trial_j>(u0_vec, fe::grad(V), U) +
-          fe::grad_contr_block<u_test_i, u_trial_j>(u0_vec, fe::grad(V), U) +
-          fe::grad_contr_block<v_test_i, v_trial_j>(u0_vec, fe::grad(V), U);
-
-      auto wf_adv_face_diag =
-          -fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, V) -
-          fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, V) -
-          fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, V);
-
-      auto wf_adv_face_neigh =
-          fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, fe::neigh(V)) +
-          fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, fe::neigh(V)) +
-          fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, fe::neigh(V));
-
-      assemble::WeakFormIntegratorSimplexify int_smplx_adv(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_adv_cell),
-          std::tuple(&wf_adv_face_diag, &wf_adv_face_neigh));
-
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-        int_smplx_adv.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
-
-        const auto local_cell = int_smplx_adv.getIntegral(&wf_adv_cell);
-        m_linear_operator.insertValuesBlocked(
-            Eigen::Map<const Eigen::MatrixXd>(
-                local_cell.data(), local_cell.rows(), local_cell.cols()),
-            ii, ii);
-
-        const auto local_face_diag =
-            int_smplx_adv.getIntegral(&wf_adv_face_diag);
-        m_linear_operator.insertValuesBlocked(
-            Eigen::Map<const Eigen::MatrixXd>(
-                local_face_diag.data(), local_face_diag.rows(),
-                local_face_diag.cols()),
-            ii, ii);
-
-        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-        for (index_t ni = 0; ni < n_neighs; ++ni) {
-          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-          const auto iin = cell_to_dof[neigh_cell_id];
-          const auto local_face_neigh =
-              int_smplx_adv.getIntegral(&wf_adv_face_neigh, ni);
-          m_linear_operator.insertValuesBlocked(
-              Eigen::Map<const Eigen::MatrixXd>(
-                  local_face_neigh.data(), local_face_neigh.rows(),
-                  local_face_neigh.cols()),
-              iin, ii);
-        }
-      }
+    if (u0.norm() <= 1e-14) {
+      return;
     }
 
-    // ------------------------------------------------------------------
-    // Coriolis source: S*U = (0, f*v, -f*u)^T.
-    // Weak form against test function Phi = (phi_h, phi_u, phi_v):
-    //   +f * int_K v * phi_u dK   -- block (u_test, v_trial)
-    //   -f * int_K u * phi_v dK   -- block (v_test, u_trial)
-    // Volume-only (no face terms). Accumulated into m_linear_operator, gated on
-    // f != 0. In the nonlinear path Coriolis is absorbed into the PV coupling.
-    // ------------------------------------------------------------------
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
+    constexpr std::size_t h_trial_j = 0;
+    constexpr std::size_t u_trial_j = 1;
+    constexpr std::size_t v_trial_j = 2;
+    constexpr std::size_t h_test_i = 0;
+    constexpr std::size_t u_test_i = 1;
+    constexpr std::size_t v_test_i = 2;
+
+    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
+      return VecExpr(
+          [x, y](const Eigen::Vector<real_t, dim>&) {
+            return Eigen::Vector<real_t, dim>{x, y};
+          },
+          0);
+    };
+    const auto u0_vec = makeVecConst(u0[0], u0[1]);
+    const auto beta_plus = assemble::dg::createUpwindFlux<dim>(
+        [u0](const Eigen::Vector<real_t, dim>&) { return u0; });
+
+    auto wf_adv_cell =
+        fe::grad_contr_block<h_test_i, h_trial_j>(u0_vec, fe::grad(V), U) +
+        fe::grad_contr_block<u_test_i, u_trial_j>(u0_vec, fe::grad(V), U) +
+        fe::grad_contr_block<v_test_i, v_trial_j>(u0_vec, fe::grad(V), U);
+
+    auto wf_adv_face_diag =
+        -fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, V) -
+        fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, V) -
+        fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, V);
+
+    auto wf_adv_face_neigh =
+        fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, fe::neigh(V)) +
+        fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, fe::neigh(V)) +
+        fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, fe::neigh(V));
+
+    assemble::WeakFormIntegratorSimplexify int_smplx_adv(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_adv_cell),
+        std::tuple(&wf_adv_face_diag, &wf_adv_face_neigh));
+
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_adv.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+
+      const auto local_cell = int_smplx_adv.getIntegral(&wf_adv_cell);
+      m_linear_operator.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_cell.data(), local_cell.rows(), local_cell.cols()),
+          ii, ii);
+
+      const auto local_face_diag = int_smplx_adv.getIntegral(&wf_adv_face_diag);
+      m_linear_operator.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_face_diag.data(), local_face_diag.rows(),
+              local_face_diag.cols()),
+          ii, ii);
+
+      const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+      for (index_t ni = 0; ni < n_neighs; ++ni) {
+        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+        const auto iin = cell_to_dof[neigh_cell_id];
+        const auto local_face_neigh =
+            int_smplx_adv.getIntegral(&wf_adv_face_neigh, ni);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_face_neigh.data(), local_face_neigh.rows(),
+                local_face_neigh.cols()),
+            iin, ii);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Coriolis source: S*U = (0, f*v, -f*u)^T.
+  // Weak form against test function Phi = (phi_h, phi_u, phi_v):
+  //   +f * int_K v * phi_u dK   -- block (u_test, v_trial)
+  //   -f * int_K u * phi_v dK   -- block (v_test, u_trial)
+  // Volume-only (no face terms). Accumulated into m_linear_operator, gated on
+  // f != 0. In the nonlinear path Coriolis is absorbed into the PV coupling.
+  // ------------------------------------------------------------------
+  void assembleLinearCoriolisOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
     const real_t f_cor = m_physics.coriolisParameter();
-    if (std::abs(f_cor) > 1e-14) {
-      const fe::FeExpressionConstant<dim> f_coeff(f_cor);
-
-      auto wf_coriolis = fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
-                         fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
-
-      assemble::WeakFormIntegratorSimplexify int_smplx_cor(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
-          std::tuple());
-
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-        int_smplx_cor.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
-        const auto local_cor = int_smplx_cor.getIntegral(&wf_coriolis);
-        m_linear_operator.insertValuesBlocked(
-            Eigen::Map<const Eigen::MatrixXd>(
-                local_cor.data(), local_cor.rows(), local_cor.cols()),
-            ii, ii);
-      }
+    if (std::abs(f_cor) <= 1e-14) {
+      return;
     }
 
-    m_linear_operator.compress();
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
+    constexpr std::size_t u_trial_j = 1;
+    constexpr std::size_t v_trial_j = 2;
+    constexpr std::size_t u_test_i = 1;
+    constexpr std::size_t v_test_i = 2;
 
-    // ------------------------------------------------------------------
-    // Trial-gradient stiffness matrices and scalar mass for vorticity.
-    //
-    // T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on TRIAL)
-    // T_y_{ij} = int_K phi_i * d_y(phi_j) dx
-    // M_s_{ij} = int_K phi_i * phi_j dx
-    //
-    // Assembled via the trial-gradient overload of grad_contr_block:
-    //   grad_contr_block<0,0>(e_x, V_s, grad(U_s))
-    //   --> int_K V_s[0] * (e_x . grad(U_s[0])) dx = int_K phi_i*d_x(phi_j) dx
-    //
-    // computeVorticity solves: M_s * zeta = T_x * v_vel - T_y * u_vel
-    //   using plain vmult (no vmultT needed).
-    //
-    // This avoids the IBP face contamination of the test-gradient form:
-    //   S_x_{ij} = int_K d_x(phi_i)*phi_j dx  via IBP introduces
-    //   face integrals int_{dK} phi_i * u * n ds that pollute cell-local
-    //   L2 projection. T_x = S_x^T is assembled directly without IBP.
-    // ------------------------------------------------------------------
-    {
-      fe::TrialFunction<FeSpaceType, 0, 1> U_s(m_context.fe_space);
-      fe::TestFunction<FeSpaceType, 0, 1> V_s(m_context.fe_space);
-      auto wf_tx = fe::grad_contr_block<0, 0>(e_x_const, V_s, fe::grad(U_s));
-      auto wf_ty = fe::grad_contr_block<0, 0>(e_y_const, V_s, fe::grad(U_s));
-      auto wf_ms = fe::inner(U_s, V_s);
+    const fe::FeExpressionConstant<dim> f_coeff(f_cor);
+    auto wf_coriolis = fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
+                       fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
 
-      assemble::WeakFormIntegratorSimplexify int_grad(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty, &wf_ms));
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-        int_grad.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
-        m_T_x.insertValuesBlocked(int_grad.getIntegral(&wf_tx), ii, ii);
-        m_T_y.insertValuesBlocked(int_grad.getIntegral(&wf_ty), ii, ii);
-        m_mass_scalar.insertValuesBlocked(int_grad.getIntegral(&wf_ms), ii, ii);
-      }
-      m_T_x.compress();
-      m_T_y.compress();
-      m_mass_scalar.compress();
+    assemble::WeakFormIntegratorSimplexify int_smplx_cor(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis), std::tuple());
+
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_cor.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      const auto local_cor = int_smplx_cor.getIntegral(&wf_coriolis);
+      m_linear_operator.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_cor.data(), local_cor.rows(), local_cor.cols()),
+          ii, ii);
     }
-    m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
-    m_scalar_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
-    m_scalar_solver.setOperators(m_mass_scalar);
   }
 
   // Diagnostics for a single solution snapshot
@@ -611,9 +708,36 @@ class DGAssembly {
     } else if (m_physics.equationSet() == "nonlinear_swe") {
       // Nonlinear vector-invariant SWE: per-stage residual evaluation.
       // Each helper accumulates into rhs (does not zero it).
+      // [debug] one-shot per-term norms: on a constant rest state every term
+      // must give ||rhs||_inf ~ 0.  A jump after one term localizes the bug.
+      static bool dbg_first = true;
+      const bool dbg = dbg_first;
+      dbg_first = false;
+      if (dbg) {
+        const auto hb = vulpes::la::extractComponent(u, m_context.dof_handler, 0);
+        const auto ub = vulpes::la::extractComponent(u, m_context.dof_handler, 1);
+        const auto vb = vulpes::la::extractComponent(u, m_context.dof_handler, 2);
+        std::cout << "[evalRHS dbg] ||u||_inf       = "
+                  << u.norm(NORM_INFINITY)
+                  << "  | blocks: h=" << hb.norm(NORM_INFINITY)
+                  << " u=" << ub.norm(NORM_INFINITY)
+                  << " v=" << vb.norm(NORM_INFINITY) << "\n";
+      }
       evalRHSMass(u, rhs);       // dt h  + div(hu)        = 0   (NL-2)
+      if (dbg) {
+        std::cout << "[evalRHS dbg] after Mass      = "
+                  << rhs.norm(NORM_INFINITY) << "\n";
+      }
       evalRHSBernoulli(u, rhs);  // Bernoulli grad in mom        (NL-3)
+      if (dbg) {
+        std::cout << "[evalRHS dbg] after Bernoulli = "
+                  << rhs.norm(NORM_INFINITY) << "\n";
+      }
       evalRHSRotation(u, rhs);   // PV/Coriolis coupling         (NL-4)
+      if (dbg) {
+        std::cout << "[evalRHS dbg] after Rotation  = "
+                  << rhs.norm(NORM_INFINITY) << "\n";
+      }
     } else {
       throw std::runtime_error(
           "Unknown equation set: " + m_physics.equationSet());
@@ -761,25 +885,48 @@ class DGAssembly {
         std::tuple(&wf_face_diag, &wf_face_neigh));
 
     vulpes::la::Vector rhs_h(m_context.dof_handler);
+    rhs_h.zero();  // freshly constructed vectors are NOT zero-initialized;
+                   // insertValues below defaults to ADD_VALUES.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
+    static bool fdbg = true;
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       integrator.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
-      rhs_h.insertValues(integrator.getIntegral(&wf_vol), ii);
-      rhs_h.insertValues(integrator.getIntegral(&wf_face_diag), ii);
+      const auto iv = integrator.getIntegral(&wf_vol);
+      const auto ifd = integrator.getIntegral(&wf_face_diag);
+      if (fdbg && cell_id == 0) {
+        std::cout << "[Mass dbg] cell0 |vol|=" << iv.cwiseAbs().maxCoeff()
+                  << " |facediag|=" << ifd.cwiseAbs().maxCoeff() << "\n";
+      }
+      rhs_h.insertValues(iv, ii);
+      rhs_h.insertValues(ifd, ii);
 
       const auto n_neighs =
           static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        rhs_h.insertValues(integrator.getIntegral(&wf_face_neigh, ni), iin);
+        const auto ifn = integrator.getIntegral(&wf_face_neigh, ni);
+        if (fdbg && cell_id == 0) {
+          std::cout << "[Mass dbg] cell0 neigh " << ni
+                    << " |faceneigh|=" << ifn.cwiseAbs().maxCoeff() << "\n";
+        }
+        rhs_h.insertValues(ifn, iin);
+      }
+      if (fdbg && cell_id == 0) {
+        fdbg = false;
       }
     }
 
     rhs_h.compress();
+    static bool mdbg = true;
+    if (mdbg) {
+      std::cout << "[Mass dbg] ||rhs_h||_inf (pre-scatter) = "
+                << rhs_h.norm(NORM_INFINITY) << "\n";
+      mdbg = false;
+    }
     vulpes::la::addComponent(rhs_h, rhs, 0);
   }
 
@@ -840,6 +987,8 @@ class DGAssembly {
 
     vulpes::la::Vector rhs_u(m_context.dof_handler);
     vulpes::la::Vector rhs_v(m_context.dof_handler);
+    rhs_u.zero();  // not zero-initialized; insertValues uses ADD_VALUES.
+    rhs_v.zero();
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
@@ -922,6 +1071,8 @@ class DGAssembly {
 
     vulpes::la::Vector rhs_u(m_context.dof_handler);
     vulpes::la::Vector rhs_v(m_context.dof_handler);
+    rhs_u.zero();  // not zero-initialized; insertValues uses ADD_VALUES.
+    rhs_v.zero();
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {

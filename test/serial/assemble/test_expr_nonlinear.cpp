@@ -1076,6 +1076,127 @@ void runGradProjProbe(
     }
   }
 
+  // ------------------------------------------------------------------
+  // Test 18 (field_component, constant coeff, N=2): block-diagonal write of a
+  //   scalar coefficient into every field of a vector test function.
+  //   wf = c * field_component(V),  c = 1,  V = TestFunction<FS, 0, 2>.
+  //   field_component(V) selects test block I = d at each rhs iteration, so the
+  //   scalar form int_K c * phi_i is written into BOTH field blocks d in {0,1}
+  //   (equivalently inner(make_vec(c, c), V)). The k_index range of V is
+  //   forwarded so nblocks = 2 and the loop reaches block 1 -- the property
+  //   that distinguishes field_component from a scalar test function.
+  //   Interleaved index = i*2 + d:
+  //     i=0: int_K c phi_0 = 1/8  -> r(0)=r(1)=1/8
+  //     i=1,2: 0
+  // Expected [1/8, 1/8, 0, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector c_vec(dof_handler);
+    fillConstantScalarField(c_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> c_proj(
+        c_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+    auto wf = c_proj * fe::field_component(V);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0) = 1.0 / 8.0;
+    expected(1) = 1.0 / 8.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          18, "18) c * field_component(V) [N=2], c=1 -> [1/8,1/8,0,0,0,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 19 (field_component, non-constant coeff, N=2): same block-diagonal
+  //   write with a spatially varying coefficient, so the linear mode survives.
+  //   wf = q * field_component(V),  q = 1 + phi_1 (DOFs {2,1,0}), N = 2.
+  //   r(i,d) = int_K (1 + phi_1) phi_i, identical across blocks d in {0,1}:
+  //     i=0: int_K (1+phi_1) phi_0 = 1/8 + 0    = 1/8
+  //     i=1: int_K (1+phi_1) phi_1 = 0   + 1/16 = 1/16
+  //     i=2: 0
+  //   Interleaved index = i*2 + d.
+  // Expected [1/8, 1/8, 1/16, 1/16, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector q_vec(dof_handler);
+    fillScalarFieldModes(q_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> q_proj(
+        q_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, dim> V(fe_space);
+    auto wf = q_proj * fe::field_component(V);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0) = 1.0 / 8.0;
+    expected(1) = 1.0 / 8.0;
+    expected(2) = 1.0 / 16.0;
+    expected(3) = 1.0 / 16.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          19,
+          "19) q * field_component(V) [N=2], q=1+phi_1 -> "
+          "[1/8,1/8,1/16,1/16,0,0]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 20 (field_component, N=3): confirms the forwarded k_index range gives
+  //   nblocks = 3, so the rhs loop reaches all three field blocks.
+  //   wf = c * field_component(V3), c = 1, V3 = TestFunction<FS, 0, 3>.
+  //   r(i,d) = int_K c phi_i for d in {0,1,2}; interleaved index = i*3 + d:
+  //     i=0: 1/8 -> r(0)=r(1)=r(2)=1/8
+  //     i=1,2: 0
+  // Expected [1/8, 1/8, 1/8, 0, 0, 0, 0, 0, 0] (size 9).
+  // ------------------------------------------------------------------
+  {
+    constexpr std::size_t n_fields3 = 3;
+    la::Vector c_vec(dof_handler);
+    fillConstantScalarField(c_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> c_proj(
+        c_vec, fe_space, dof_handler);
+    fe::TestFunction<FeSpaceType, 0, n_fields3> V3(fe_space);
+    auto wf = c_proj * fe::field_component(V3);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 9, 1> expected = Eigen::Matrix<real_t, 9, 1>::Zero();
+    expected(0) = 1.0 / 8.0;
+    expected(1) = 1.0 / 8.0;
+    expected(2) = 1.0 / 8.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          20, "20) c * field_component(V3) [N=3], c=1 -> three equal blocks 1/8",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
   printFinalCheckSummary();
 }
 
@@ -1100,6 +1221,9 @@ TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << " 15) (curl(p,q)+k)*proj(q)*phi  [const fields -> k only]\n";
   std::cout << " 16) -(curl(p,q)+k)*proj(p)*phi  [negated, other field]\n";
   std::cout << " 17) curl(p,q)*proj(q)*phi  [nonzero curl, varying proj]\n";
+  std::cout << " 18) c * field_component(V)   [N=2, block-diagonal write]\n";
+  std::cout << " 19) q * field_component(V)   [N=2, varying coeff]\n";
+  std::cout << " 20) c * field_component(V3)  [N=3, block-count propagation]\n";
 
   runGradProjProbe(mesh, dg_order);
 

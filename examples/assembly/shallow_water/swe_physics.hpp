@@ -195,6 +195,14 @@ class ShallowWaterPhysics {
             cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {
+    // Validate equation set: only the linear and nonlinear SWE are supported.
+    // Fail fast on a typo so we never silently run a different model than
+    // requested (cf. the benchmark check in applyBenchmark).
+    if (m_equation_set != "linear_swe" && m_equation_set != "nonlinear_swe") {
+      throw std::invalid_argument(
+          "Unknown equation_set '" + m_equation_set +
+          "'. Valid options: linear_swe, nonlinear_swe.");
+    }
     // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
     // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
     if (m_ic_depth == "plane_wave" && m_equation_set == "nonlinear_swe") {
@@ -402,14 +410,6 @@ class ShallowWaterPhysics {
    */
   ExprFun::OutputType exactStateAtPoint(
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
-    // Special case: linear_adv equation set has a known exact solution
-    // regardless of benchmark (periodic Galilean shift).
-    if (m_equation_set == "linear_adv") {
-      const real_t xo = wrapPeriodic(pt[0] - m_velocity_x * final_time);
-      const real_t yo = wrapPeriodic(pt[1] - m_velocity_y * final_time);
-      return initialConditionAtPoint({xo, yo});
-    }
-
     // Dispatch on benchmark name. SWE exact solutions require linear_swe;
     if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
       // x-mode: h_x = amp*sin(2pi*(x-U0*t))*cos(omega*t)
