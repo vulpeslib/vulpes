@@ -651,11 +651,9 @@ class DGAssembly {
       m_linear_operator.vmultAdd(u, rhs, rhs);
       return;
     } else if (m_physics.equationSet() == "nonlinear_swe") {
-      // Nonlinear vector-invariant SWE: per-stage residual evaluation.
-      // Each helper accumulates into rhs (does not zero it).
-      evalRHSMass(u, rhs);       // dt h  + div(hu)        = 0   (NL-2)
-      evalRHSBernoulli(u, rhs);  // Bernoulli grad in mom        (NL-3)
-      evalRHSRotation(u, rhs);   // PV/Coriolis coupling         (NL-4)
+      // Nonlinear vector-invariant SWE: single-pass residual (NL-2/3/4).
+      const NLProjections proj(u, m_context);
+      evalRHSNonlinear(proj, rhs);
     } else {
       throw std::runtime_error(
           "Unknown equation set: " + m_physics.equationSet());
@@ -700,6 +698,24 @@ class DGAssembly {
  private:
 
   using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
+  using ProjExpr =
+      vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
+
+  // Shared per-RK-stage projections for the nonlinear RHS helpers.
+  // Vector members must be declared before ProjExpr members: ProjExpr stores
+  // a const reference to the vector, so the vector must outlive it.
+  struct NLProjections {
+    vulpes::la::Vector h_vec, u_vec, v_vec;
+    ProjExpr h_proj, u_proj, v_proj;
+
+    NLProjections(const vulpes::la::Vector& u, const DGContext& ctx)
+        : h_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 0)),
+          u_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 1)),
+          v_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 2)),
+          h_proj(h_vec, ctx.fe_space, ctx.dof_handler),
+          u_proj(u_vec, ctx.fe_space, ctx.dof_handler),
+          v_proj(v_vec, ctx.fe_space, ctx.dof_handler) {}
+  };
 
   static VecExpr makeVecConst(real_t x, real_t y) {
     return VecExpr(
@@ -783,126 +799,74 @@ class DGAssembly {
   // -----------------------------------------------------------------------
 
   // NL-2: mass equation  dt h + div(hu) = 0
-  //   Volume: +int_K F . grad(phi_h) dK,  F = (h*u, h*v)
-  //   Face (central): each cell contributes -0.5*F.n*phi_h (diag) and
-  //     +0.5*F.n*neigh(phi_h) (neigh). Summing over both sides of each face
-  //     recovers -0.5*(F^- + F^+).n, the central numerical flux.
-  void evalRHSMass(const vulpes::la::Vector& u, vulpes::la::Vector& rhs) const {
+  // Single-pass nonlinear RHS: NL-2 (mass), NL-3 (Bernoulli), NL-4 (PV/rotation).
+  //
+  // All three contributions share one integrator and one cell loop.
+  //
+  // NL-2  h-eq:  int_K F.grad(phi) - 0.5*(F.n)*phi + 0.5*(F.n)*neigh(phi)
+  //         F = (h*u, h*v), central flux.
+  // NL-3  mom:   int_K B*d_i(phi) - 0.5*B*n_i*phi + 0.5*B*n_i*neigh(phi)
+  //         B = g*h + 0.5*(u^2+v^2), central flux.  Own-side B.
+  // NL-4  mom:   int_K (zeta+f)*v*phi  (u-eq),  -(zeta+f)*u*phi  (v-eq).
+  //         Volume source only; zeta = d_x v - d_y u via local grad_proj.
+  //         Linear limit (zeta->0): recovers the Coriolis operator.
+  //
+  // All scalar weak forms use TestFunction at block 0; results scattered to
+  // global blocks 0/1/2 via addComponent (block constraint -- see plan).
+  void evalRHSNonlinear(
+      const NLProjections& proj, vulpes::la::Vector& rhs) const {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    const auto h_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 0);
-    const auto u_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
-    const auto v_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
-
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
-        h_vec, m_context.fe_space, m_context.dof_handler);
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> u_proj(
-        u_vec, m_context.fe_space, m_context.dof_handler);
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> v_proj(
-        v_vec, m_context.fe_space, m_context.dof_handler);
-
-    auto F = fe::make_vec(h_proj * u_proj, h_proj * v_proj);
-
-    fe::TestFunction<FeSpaceType, 0, 1> phi_h(m_context.fe_space);
-    auto nrm = fe::normal(m_context.fe_space);
+    // Shared constants and geometry.
     const fe::FeExpressionConstant<dim> half(0.5);
-
-    auto wf_vol = fe::inner(F, fe::grad(phi_h));
-    auto wf_face_diag = -(half * fe::inner(F, nrm)) * phi_h;
-    auto wf_face_neigh = (half * fe::inner(F, nrm)) * fe::neigh(phi_h);
-
-    auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
-    assemble::WeakFormIntegratorSimplexify integrator(
-        m_mesh, cell_manager, std::tuple(&wf_vol),
-        std::tuple(&wf_face_diag, &wf_face_neigh));
-
-    vulpes::la::Vector rhs_h(m_context.dof_handler);
-    rhs_h.zero();  // freshly constructed vectors are NOT zero-initialized;
-                   // insertValues below defaults to ADD_VALUES.
-    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      integrator.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-
-      rhs_h.insertValues(integrator.getIntegral(&wf_vol), ii);
-      rhs_h.insertValues(integrator.getIntegral(&wf_face_diag), ii);
-
-      const auto n_neighs =
-          static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
-      for (index_t ni = 0; ni < n_neighs; ++ni) {
-        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-        const auto iin = cell_to_dof[neigh_cell_id];
-        rhs_h.insertValues(integrator.getIntegral(&wf_face_neigh, ni), iin);
-      }
-    }
-
-    rhs_h.compress();
-    vulpes::la::addComponent(rhs_h, rhs, 0);
-  }
-
-  // NL-3: Bernoulli gradient  d_x B, d_y B  in momentum equations.
-  //   B = g*h + 0.5*(u^2 + v^2)
-  //   Volume: +int_K B * d_x(phi_u) dK  and  +int_K B * d_y(phi_v) dK
-  //   Face (central): -0.5*B*n_x*phi_u (diag) / +0.5*B*n_x*neigh(phi_u)
-  //   (neigh),
-  //     same for v.  Own-side B; symmetry recovers central flux -- see NL-2.
-  void evalRHSBernoulli(
-      const vulpes::la::Vector& u, vulpes::la::Vector& rhs) const {
-    namespace fe = vulpes::fe;
-    namespace assemble = vulpes::assemble;
-
-    const auto h_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 0);
-    const auto u_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
-    const auto v_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
-
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
-        h_vec, m_context.fe_space, m_context.dof_handler);
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> u_proj(
-        u_vec, m_context.fe_space, m_context.dof_handler);
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> v_proj(
-        v_vec, m_context.fe_space, m_context.dof_handler);
-
     const fe::FeExpressionConstant<dim> g_const(m_physics.gravity());
-    const fe::FeExpressionConstant<dim> half(0.5);
-    auto B = g_const * h_proj + half * (u_proj * u_proj + v_proj * v_proj);
-
-    // Both momentum equations are assembled as scalar (single-block) rhs
-    // vectors using a [0,1) test function, then scattered to blocks 1 and 2
-    // via addComponent.  The rhs assembly loop iterates the test block index
-    // over [0, nblocks); a test function at block 1 or 2 is unreachable, so
-    // we must assemble each scalar equation at block 0.  See NL-2
-    // (evalRHSMass).
+    const fe::FeExpressionConstant<dim> f_coeff(m_physics.coriolisParameter());
     fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
-
     auto nrm = fe::normal(m_context.fe_space);
     auto nx = fe::spatial_component<0>(nrm);
     auto ny = fe::spatial_component<1>(nrm);
 
-    auto wf_vol_u = B * fe::spatial_component<0>(fe::grad(phi));
-    auto wf_vol_v = B * fe::spatial_component<1>(fe::grad(phi));
-    auto wf_face_diag_u = -(half * B * nx) * phi;
-    auto wf_face_diag_v = -(half * B * ny) * phi;
-    auto wf_face_neigh_u = (half * B * nx) * fe::neigh(phi);
-    auto wf_face_neigh_v = (half * B * ny) * fe::neigh(phi);
+    // NL-2: mass flux F = (h*u, h*v).
+    auto F = fe::make_vec(proj.h_proj * proj.u_proj, proj.h_proj * proj.v_proj);
+    auto wf_vol_h    = fe::inner(F, fe::grad(phi));
+    auto wf_face_dh  = -(half * fe::inner(F, nrm)) * phi;
+    auto wf_face_nh  =  (half * fe::inner(F, nrm)) * fe::neigh(phi);
+
+    // NL-3: Bernoulli B = g*h + 0.5*(u^2+v^2).
+    auto B = g_const * proj.h_proj +
+             half * (proj.u_proj * proj.u_proj + proj.v_proj * proj.v_proj);
+    auto wf_vol_Bu   = B * fe::spatial_component<0>(fe::grad(phi));
+    auto wf_vol_Bv   = B * fe::spatial_component<1>(fe::grad(phi));
+    auto wf_face_dBu = -(half * B * nx) * phi;
+    auto wf_face_dBv = -(half * B * ny) * phi;
+    auto wf_face_nBu =  (half * B * nx) * fe::neigh(phi);
+    auto wf_face_nBv =  (half * B * ny) * fe::neigh(phi);
+
+    // NL-4: PV/rotation. zeta = d_x v - d_y u (local grad_proj).
+    auto grad_u =
+        fe::grad_proj(proj.u_vec, m_context.fe_space, m_context.dof_handler);
+    auto grad_v =
+        fe::grad_proj(proj.v_vec, m_context.fe_space, m_context.dof_handler);
+    auto absvort =
+        (fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u)) +
+        f_coeff;
+    auto wf_vol_Ru =  (absvort * proj.v_proj) * phi;
+    auto wf_vol_Rv = -(absvort * proj.u_proj) * phi;
 
     auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
     assemble::WeakFormIntegratorSimplexify integrator(
-        m_mesh, cell_manager, std::tuple(&wf_vol_u, &wf_vol_v),
+        m_mesh, cell_manager,
+        std::tuple(&wf_vol_h, &wf_vol_Bu, &wf_vol_Bv, &wf_vol_Ru, &wf_vol_Rv),
         std::tuple(
-            &wf_face_diag_u, &wf_face_diag_v, &wf_face_neigh_u,
-            &wf_face_neigh_v));
+            &wf_face_dh,  &wf_face_nh,
+            &wf_face_dBu, &wf_face_dBv, &wf_face_nBu, &wf_face_nBv));
 
+    vulpes::la::Vector rhs_h(m_context.dof_handler);
     vulpes::la::Vector rhs_u(m_context.dof_handler);
     vulpes::la::Vector rhs_v(m_context.dof_handler);
-    rhs_u.zero();  // not zero-initialized; insertValues uses ADD_VALUES.
+    rhs_h.zero();
+    rhs_u.zero();
     rhs_v.zero();
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
@@ -910,95 +874,30 @@ class DGAssembly {
       integrator.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
 
-      rhs_u.insertValues(integrator.getIntegral(&wf_vol_u), ii);
-      rhs_u.insertValues(integrator.getIntegral(&wf_face_diag_u), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_vol_v), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_face_diag_v), ii);
+      rhs_h.insertValues(integrator.getIntegral(&wf_vol_h), ii);
+      rhs_h.insertValues(integrator.getIntegral(&wf_face_dh), ii);
+      rhs_u.insertValues(integrator.getIntegral(&wf_vol_Bu), ii);
+      rhs_u.insertValues(integrator.getIntegral(&wf_face_dBu), ii);
+      rhs_u.insertValues(integrator.getIntegral(&wf_vol_Ru), ii);
+      rhs_v.insertValues(integrator.getIntegral(&wf_vol_Bv), ii);
+      rhs_v.insertValues(integrator.getIntegral(&wf_face_dBv), ii);
+      rhs_v.insertValues(integrator.getIntegral(&wf_vol_Rv), ii);
 
       const auto n_neighs =
           static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        rhs_u.insertValues(integrator.getIntegral(&wf_face_neigh_u, ni), iin);
-        rhs_v.insertValues(integrator.getIntegral(&wf_face_neigh_v, ni), iin);
+        rhs_h.insertValues(integrator.getIntegral(&wf_face_nh,  ni), iin);
+        rhs_u.insertValues(integrator.getIntegral(&wf_face_nBu, ni), iin);
+        rhs_v.insertValues(integrator.getIntegral(&wf_face_nBv, ni), iin);
       }
     }
 
+    rhs_h.compress();
     rhs_u.compress();
     rhs_v.compress();
-    vulpes::la::addComponent(rhs_u, rhs, 1);
-    vulpes::la::addComponent(rhs_v, rhs, 2);
-  }
-
-  // NL-4: PV/rotational coupling  q*(k x hu)  in momentum equations.
-  //   q = (zeta + f) / h,  zeta = d_x v - d_y u.  The h cancels:
-  //   q*hv = (zeta+f)v,  q*hu = (zeta+f)u, so no division is needed.
-  //
-  //   Vector-invariant momentum: d_t u + (zeta+f) k x u + grad B = 0 with
-  //   k x u = (-v, u).  Moving the rotation term to the RHS:
-  //     u-eq RHS: +int_K (zeta+f)*v * phi
-  //     v-eq RHS: -int_K (zeta+f)*u * phi
-  //
-  //   This is a pointwise SOURCE term (not a flux divergence): no integration
-  //   by parts, hence VOLUME-ONLY -- no face integrals.  zeta is evaluated
-  //   locally per cell via grad_proj (plan Option A).  Optional LLF/central
-  //   face stabilization is deferred unless the scheme shows instability.
-  //
-  //   Linear limit (zeta -> 0): reduces to the Coriolis operator C,
-  //   +f*v*phi_u - f*u*phi_v (see assembleOperators).
-  void evalRHSRotation(
-      const vulpes::la::Vector& u, vulpes::la::Vector& rhs) const {
-    namespace fe = vulpes::fe;
-    namespace assemble = vulpes::assemble;
-
-    const auto u_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
-    const auto v_vec =
-        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
-
-    // Velocity values at quadrature points.
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> u_proj(
-        u_vec, m_context.fe_space, m_context.dof_handler);
-    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> v_proj(
-        v_vec, m_context.fe_space, m_context.dof_handler);
-
-    // Relative vorticity zeta = d_x v - d_y u, local per-cell from grad_proj.
-    auto grad_u =
-        fe::grad_proj(u_vec, m_context.fe_space, m_context.dof_handler);
-    auto grad_v =
-        fe::grad_proj(v_vec, m_context.fe_space, m_context.dof_handler);
-    auto zeta =
-        fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u);
-
-    const fe::FeExpressionConstant<dim> f_coeff(m_physics.coriolisParameter());
-    auto absvort = zeta + f_coeff;  // (zeta + f)
-
-    fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
-
-    // Volume-only source.  Scatter rhs_u -> block 1, rhs_v -> block 2.
-    auto wf_vol_u = (absvort * v_proj) * phi;
-    auto wf_vol_v = -(absvort * u_proj) * phi;
-
-    auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
-    assemble::WeakFormIntegratorSimplexify integrator(
-        m_mesh, cell_manager, std::tuple(&wf_vol_u, &wf_vol_v));
-
-    vulpes::la::Vector rhs_u(m_context.dof_handler);
-    vulpes::la::Vector rhs_v(m_context.dof_handler);
-    rhs_u.zero();  // not zero-initialized; insertValues uses ADD_VALUES.
-    rhs_v.zero();
-    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      integrator.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-      rhs_u.insertValues(integrator.getIntegral(&wf_vol_u), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_vol_v), ii);
-    }
-
-    rhs_u.compress();
-    rhs_v.compress();
+    vulpes::la::addComponent(rhs_h, rhs, 0);
     vulpes::la::addComponent(rhs_u, rhs, 1);
     vulpes::la::addComponent(rhs_v, rhs, 2);
   }
