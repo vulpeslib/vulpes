@@ -429,10 +429,10 @@ class ShallowWaterPhysics {
                  m_plane_wave_amplitude *
                      (std::sin(2.0 * kPi * xs) + std::sin(2.0 * kPi * ys)) *
                      cos_wt;
-      state[1] = -m_plane_wave_amplitude * c_inv *
-                 std::cos(2.0 * kPi * xs) * sin_wt;
-      state[2] = -m_plane_wave_amplitude * c_inv *
-                 std::cos(2.0 * kPi * ys) * sin_wt;
+      state[1] =
+          -m_plane_wave_amplitude * c_inv * std::cos(2.0 * kPi * xs) * sin_wt;
+      state[2] =
+          -m_plane_wave_amplitude * c_inv * std::cos(2.0 * kPi * ys) * sin_wt;
       return state;
     }
 

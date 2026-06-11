@@ -77,9 +77,9 @@ struct DGContext {
  * @brief Discontinuous Galerkin (DG) assembly for the shallow water
  * equations.
  *
- * This class assembles the matrices and nonlinear operators for the vector-valued
- * shallow water system using modal DG methods. 
- * The system variables are (h, u, v), representing water height and velocities.
+ * This class assembles the matrices and nonlinear operators for the
+ * vector-valued shallow water system using modal DG methods. The system
+ * variables are (h, u, v), representing water height and velocities.
  *
  */
 class DGAssembly {
@@ -102,7 +102,7 @@ class DGAssembly {
   // ------------------------------------------------------------------
   // Assemble the preassembled operators required by the active equation set:
   //   - "vector" mass matrix M: every integrator + L2 projection;
-  //   - scalar diagnostic matrices: 
+  //   - scalar diagnostic matrices:
   //     (T_x, T_y, M_scalar - for vorticity and projections);
   //   - linear spatial operator A:  only for the linear_swe equation set.
   // The nonlinear_swe path is matrix-free, so it needs nothing beyond the mass
@@ -696,7 +696,6 @@ class DGAssembly {
   }
 
  private:
-
   using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
   using ProjExpr =
       vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
@@ -799,7 +798,8 @@ class DGAssembly {
   // -----------------------------------------------------------------------
 
   // NL-2: mass equation  dt h + div(hu) = 0
-  // Single-pass nonlinear RHS: NL-2 (mass), NL-3 (Bernoulli), NL-4 (PV/rotation).
+  // Single-pass nonlinear RHS: NL-2 (mass), NL-3 (Bernoulli), NL-4
+  // (PV/rotation).
   //
   // All three contributions share one integrator and one cell loop.
   //
@@ -829,19 +829,19 @@ class DGAssembly {
 
     // NL-2: mass flux F = (h*u, h*v).
     auto F = fe::make_vec(proj.h_proj * proj.u_proj, proj.h_proj * proj.v_proj);
-    auto wf_vol_h    = fe::inner(F, fe::grad(phi));
-    auto wf_face_dh  = -(half * fe::inner(F, nrm)) * phi;
-    auto wf_face_nh  =  (half * fe::inner(F, nrm)) * fe::neigh(phi);
+    auto wf_vol_h = fe::inner(F, fe::grad(phi));
+    auto wf_face_dh = -(half * fe::inner(F, nrm)) * phi;
+    auto wf_face_nh = (half * fe::inner(F, nrm)) * fe::neigh(phi);
 
     // NL-3: Bernoulli B = g*h + 0.5*(u^2+v^2).
     auto B = g_const * proj.h_proj +
              half * (proj.u_proj * proj.u_proj + proj.v_proj * proj.v_proj);
-    auto wf_vol_Bu   = B * fe::spatial_component<0>(fe::grad(phi));
-    auto wf_vol_Bv   = B * fe::spatial_component<1>(fe::grad(phi));
+    auto wf_vol_Bu = B * fe::spatial_component<0>(fe::grad(phi));
+    auto wf_vol_Bv = B * fe::spatial_component<1>(fe::grad(phi));
     auto wf_face_dBu = -(half * B * nx) * phi;
     auto wf_face_dBv = -(half * B * ny) * phi;
-    auto wf_face_nBu =  (half * B * nx) * fe::neigh(phi);
-    auto wf_face_nBv =  (half * B * ny) * fe::neigh(phi);
+    auto wf_face_nBu = (half * B * nx) * fe::neigh(phi);
+    auto wf_face_nBv = (half * B * ny) * fe::neigh(phi);
 
     // NL-4: PV/rotation. zeta = d_x v - d_y u (local grad_proj).
     auto grad_u =
@@ -851,7 +851,7 @@ class DGAssembly {
     auto absvort =
         (fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u)) +
         f_coeff;
-    auto wf_vol_Ru =  (absvort * proj.v_proj) * phi;
+    auto wf_vol_Ru = (absvort * proj.v_proj) * phi;
     auto wf_vol_Rv = -(absvort * proj.u_proj) * phi;
 
     auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
@@ -859,8 +859,8 @@ class DGAssembly {
         m_mesh, cell_manager,
         std::tuple(&wf_vol_h, &wf_vol_Bu, &wf_vol_Bv, &wf_vol_Ru, &wf_vol_Rv),
         std::tuple(
-            &wf_face_dh,  &wf_face_nh,
-            &wf_face_dBu, &wf_face_dBv, &wf_face_nBu, &wf_face_nBv));
+            &wf_face_dh, &wf_face_nh, &wf_face_dBu, &wf_face_dBv, &wf_face_nBu,
+            &wf_face_nBv));
 
     vulpes::la::Vector rhs_h(m_context.dof_handler);
     vulpes::la::Vector rhs_u(m_context.dof_handler);
@@ -888,7 +888,7 @@ class DGAssembly {
       for (index_t ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = cell_to_dof[neigh_cell_id];
-        rhs_h.insertValues(integrator.getIntegral(&wf_face_nh,  ni), iin);
+        rhs_h.insertValues(integrator.getIntegral(&wf_face_nh, ni), iin);
         rhs_u.insertValues(integrator.getIntegral(&wf_face_nBu, ni), iin);
         rhs_v.insertValues(integrator.getIntegral(&wf_face_nBv, ni), iin);
       }

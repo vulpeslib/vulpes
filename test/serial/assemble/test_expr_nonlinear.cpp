@@ -1070,8 +1070,7 @@ void runGradProjProbe(
         continue;
       }
       checkCell0AgainstAnalytical(
-          17,
-          "17) curl(p,q)*proj(q)*phi, q=1+phi_1 -> [sqrt(3)/4,sqrt(3)/8,0]",
+          17, "17) curl(p,q)*proj(q)*phi, q=1+phi_1 -> [sqrt(3)/4,sqrt(3)/8,0]",
           integrator.getIntegral(&wf), expected, tol);
     }
   }
@@ -1192,7 +1191,8 @@ void runGradProjProbe(
         continue;
       }
       checkCell0AgainstAnalytical(
-          20, "20) c * field_component(V3) [N=3], c=1 -> three equal blocks 1/8",
+          20,
+          "20) c * field_component(V3) [N=3], c=1 -> three equal blocks 1/8",
           integrator.getIntegral(&wf), expected, tol);
     }
   }
@@ -1236,7 +1236,8 @@ void runGradProjProbe(
         mesh, cell_manager, std::tuple(&wf_vol), std::tuple(&wf_face_neigh));
 
     // constant-mode reference: int_face phi_0^neigh dS = 0.5 * 0.5 = 0.25
-    Eigen::Matrix<real_t, 3, 1> expected_ni = Eigen::Matrix<real_t, 3, 1>::Zero();
+    Eigen::Matrix<real_t, 3, 1> expected_ni =
+        Eigen::Matrix<real_t, 3, 1>::Zero();
     expected_ni(0) = 0.25;
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -1244,11 +1245,10 @@ void runGradProjProbe(
       if (cell_id != 0) {
         continue;
       }
-      const index_t n_neigh =
-          static_cast<index_t>(mesh.getDualMap()[0].size());
+      const index_t n_neigh = static_cast<index_t>(mesh.getDualMap()[0].size());
       for (index_t ni = 0; ni < n_neigh; ++ni) {
-        const Eigen::MatrixXd computed_ni = integrator.getIntegral(
-            &wf_face_neigh, static_cast<int32_t>(ni));
+        const Eigen::MatrixXd computed_ni =
+            integrator.getIntegral(&wf_face_neigh, static_cast<int32_t>(ni));
         // extract constant-mode row only; higher modes vary by face and are
         // not checked
         Eigen::Matrix<real_t, 3, 1> computed_mode0 =
@@ -1256,9 +1256,8 @@ void runGradProjProbe(
         computed_mode0(0) = computed_ni(0, 0);
         checkCell0AgainstAnalytical(
             20 + ni + 1,
-            "2" + std::to_string(ni + 1) +
-                ") c*neigh(phi) face rhs, ni=" + std::to_string(ni) +
-                " const-mode slot = 0.25",
+            "2" + std::to_string(ni + 1) + ") c*neigh(phi) face rhs, ni=" +
+                std::to_string(ni) + " const-mode slot = 0.25",
             computed_mode0, expected_ni, tol);
       }
     }

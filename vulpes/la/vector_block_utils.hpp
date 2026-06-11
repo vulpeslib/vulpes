@@ -66,8 +66,7 @@ inline Vector extractComponent(
       blocked_glob % scalar_glob == 0 &&
       "blocked size not a multiple of scalar size");
   const PetscInt nfields = blocked_glob / scalar_glob;
-  assert(
-      static_cast<PetscInt>(f) < nfields && "Component index out of range");
+  assert(static_cast<PetscInt>(f) < nfields && "Component index out of range");
   // Setting the block size corrects under-specified metadata on the input;
   // it is idempotent when the block size is already nfields.
   PetscCallAbortWorld(VecSetBlockSize(

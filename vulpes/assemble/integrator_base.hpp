@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
@@ -373,8 +374,7 @@ class WeakFormIntegratorBase {
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
     double* data_ptr =
         expr_need_neigh
-            ? &m_face_rhs_neigh(
-                  0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
+            ? &m_face_rhs_neigh(0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
             : &m_face_rhs(0, expr_id);
     return Eigen::Map<Eigen::VectorXd>{data_ptr, n_dof_loc * nblocks};
   }
