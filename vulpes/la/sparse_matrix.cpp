@@ -206,6 +206,7 @@ void SparseMatrix::insertValues(
         idxs_row_col,
     DataLayout orientation,
     InsertMode mode) {
+  assert(loc_mat.outerStride() == loc_mat.rows());
   assert(loc_mat.rows() == idxs_row_col.size());
   assert(loc_mat.cols() == idxs_row_col.size());
   insertValues(
@@ -219,6 +220,7 @@ void SparseMatrix::insertValues(
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,
     InsertMode mode) {
+  assert(loc_mat.outerStride() == loc_mat.rows());
   assert(loc_mat.rows() == idxs_row.size());
   assert(loc_mat.cols() == idxs_col.size());
   assert(idxs_row.size() == idxs_col.size());
@@ -233,6 +235,7 @@ void SparseMatrix::insertValuesBlocked(
         idxs_row_col,
     DataLayout orientation,
     InsertMode mode) {
+  assert(loc_mat.outerStride() == loc_mat.rows());
   assert(loc_mat.rows() / getBlockSize() == idxs_row_col.size());
   assert(loc_mat.cols() / getBlockSize() == idxs_row_col.size());
   insertValuesBlocked(
@@ -246,6 +249,7 @@ void SparseMatrix::insertValuesBlocked(
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,
     InsertMode mode) {
+  assert(loc_mat.outerStride() == loc_mat.rows());
   assert(loc_mat.rows() / getBlockSize() == idxs_row.size());
   assert(loc_mat.cols() / getBlockSize() == idxs_col.size());
   assert(idxs_row.size() == idxs_col.size());

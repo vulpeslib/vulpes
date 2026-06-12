@@ -126,6 +126,7 @@ void Vector::insertValues(
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
+  assert(loc_vec.outerStride() == loc_vec.rows());
   assert(loc_vec.size() == idxs.size());
   insertValues(loc_vec.data(), idxs.data(), idxs.size(), mode);
 }
@@ -135,6 +136,7 @@ void Vector::insertValuesBlocked(
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
+  assert(loc_vec.outerStride() == loc_vec.rows());
   assert(loc_vec.size() / getBlockSize() == idxs.size());
   insertValuesBlocked(loc_vec.data(), idxs.data(), idxs.size(), mode);
 }

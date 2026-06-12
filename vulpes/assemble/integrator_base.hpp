@@ -329,15 +329,16 @@ class WeakFormIntegratorBase {
    */
   Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
       const auto& expr, Eigen::Index expr_id) {
+    static double s_dummy_mat = 0.0;
     const bool expr_need_neigh =
         expr->computeUpdateFlags() & fe::UpdateNeighborValues;
     if (expr_need_neigh && (!m_cell_neigh_info.have_neigh)) {
-      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+      return Eigen::Map<Eigen::MatrixXd>{&s_dummy_mat, 0, 0};
     }
     // the fe expression might want to skip a face
     // e.g. for Dirichlet boundary conditions
     if (!expr->precompute(m_fe_values, m_cell_manager.getCells())) {
-      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+      return Eigen::Map<Eigen::MatrixXd>{&s_dummy_mat, 0, 0};
     }
     double* data_ptr =
         expr_need_neigh
@@ -363,13 +364,14 @@ class WeakFormIntegratorBase {
    */
   Eigen::Map<Eigen::VectorXd> getCurrFaceRhs(
       const auto& expr, Eigen::Index expr_id) {
+    static double s_dummy_vec = 0.0;
     const bool expr_need_neigh =
         expr->computeUpdateFlags() & fe::UpdateNeighborValues;
     if (expr_need_neigh && (!m_cell_neigh_info.have_neigh)) {
-      return Eigen::Map<Eigen::VectorXd>{nullptr, 0};
+      return Eigen::Map<Eigen::VectorXd>{&s_dummy_vec, 0};
     }
     if (!expr->precompute(m_fe_values, m_cell_manager.getCells())) {
-      return Eigen::Map<Eigen::VectorXd>{nullptr, 0};
+      return Eigen::Map<Eigen::VectorXd>{&s_dummy_vec, 0};
     }
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
     double* data_ptr =
