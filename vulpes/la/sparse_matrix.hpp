@@ -196,7 +196,7 @@ class SparseMatrix {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValues(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
           idxs_row_col,
       DataLayout orientation = ColumnMajor,
@@ -213,7 +213,7 @@ class SparseMatrix {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValues(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
@@ -250,7 +250,7 @@ class SparseMatrix {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValuesBlocked(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
           idxs_row_col,
       DataLayout orientation = ColumnMajor,
@@ -268,7 +268,7 @@ class SparseMatrix {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValuesBlocked(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
       DataLayout orientation = ColumnMajor,
