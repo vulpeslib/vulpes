@@ -822,6 +822,7 @@ class DGAssembly {
     const fe::FeExpressionConstant<dim> half(0.5);
     const fe::FeExpressionConstant<dim> g_const(m_physics.gravity());
     const fe::FeExpressionConstant<dim> f_coeff(m_physics.coriolisParameter());
+    const fe::FeExpressionCellConstant<dim> half_c(stabCoeff(proj));
     fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
     auto nrm = fe::normal(m_context.fe_space);
     auto nx = fe::spatial_component<0>(nrm);
@@ -830,18 +831,18 @@ class DGAssembly {
     // NL-2: mass flux F = (h*u, h*v).
     auto F = fe::make_vec(proj.h_proj * proj.u_proj, proj.h_proj * proj.v_proj);
     auto wf_vol_h = fe::inner(F, fe::grad(phi));
-    auto wf_face_dh = -(half * fe::inner(F, nrm)) * phi;
-    auto wf_face_nh = (half * fe::inner(F, nrm)) * fe::neigh(phi);
+    auto wf_face_dh = -(half * fe::inner(F, nrm) + half_c * proj.h_proj) * phi;
+    auto wf_face_nh = (half * fe::inner(F, nrm) + half_c * proj.h_proj) * fe::neigh(phi);
 
     // NL-3: Bernoulli B = g*h + 0.5*(u^2+v^2).
     auto B = g_const * proj.h_proj +
              half * (proj.u_proj * proj.u_proj + proj.v_proj * proj.v_proj);
     auto wf_vol_Bu = B * fe::spatial_component<0>(fe::grad(phi));
     auto wf_vol_Bv = B * fe::spatial_component<1>(fe::grad(phi));
-    auto wf_face_dBu = -(half * B * nx) * phi;
-    auto wf_face_dBv = -(half * B * ny) * phi;
-    auto wf_face_nBu = (half * B * nx) * fe::neigh(phi);
-    auto wf_face_nBv = (half * B * ny) * fe::neigh(phi);
+    auto wf_face_dBu = -(half * B * nx + half_c * proj.u_proj) * phi;
+    auto wf_face_dBv = -(half * B * ny + half_c * proj.v_proj) * phi;
+    auto wf_face_nBu = (half * B * nx + half_c * proj.u_proj) * fe::neigh(phi);
+    auto wf_face_nBv = (half * B * ny + half_c * proj.v_proj) * fe::neigh(phi);
 
     // NL-4: PV/rotation. zeta = d_x v - d_y u (local grad_proj).
     auto grad_u =
@@ -900,6 +901,130 @@ class DGAssembly {
     vulpes::la::addComponent(rhs_h, rhs, 0);
     vulpes::la::addComponent(rhs_u, rhs, 1);
     vulpes::la::addComponent(rhs_v, rhs, 2);
+  }
+
+  // Returns the face stabilization coefficient function for FeExpressionCellConstant.
+  // All methods are handled here:
+  //   central:        returns 0 (no dissipation)
+  //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
+  //   local_rusanov:  returns param * 0.5 * sqrt(g * h_avg)  (cell-varying)
+  //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using cell-average
+  //                   HLL signal speeds s_L=min(un_L-c_L, un_R-c_R),
+  //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than Rusanov
+  //                   for asymmetric flows; reduces to local_rusanov when u_n=0.
+  //   godunov:        throws (not implemented)
+  using StabFn =
+      vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
+  StabFn stabCoeff(const NLProjections& proj) const {
+    const std::string& method = m_physics.stabilizationMethod();
+    const real_t param = m_physics.stabilizationParameter();
+
+    if (method == "godunov") {
+      throw std::runtime_error("Godunov stabilization not yet implemented.");
+    }
+    if (method == "central") {
+      return [](const vulpes::fe::FeValues<dim>&,
+                const vulpes::fe::CellsType<dim>&) { return 0.0; };
+    }
+    if (method == "global_rusanov") {
+      const real_t c_half = 0.5 * param * m_physics.waveSpeed();
+      return [c_half](const vulpes::fe::FeValues<dim>&,
+                      const vulpes::fe::CellsType<dim>&) { return c_half; };
+    }
+    if (method == "local_rusanov") {
+      const auto& h_vec_ref = proj.h_vec;
+      const auto& fe_space_ref = m_context.fe_space;
+      const auto& doh_ref = m_context.dof_handler;
+      const real_t g_val = m_physics.gravity();
+      const real_t half_p = 0.5 * param;
+      return [&h_vec_ref, &fe_space_ref, &doh_ref, g_val,
+              half_p](const vulpes::fe::FeValues<dim>& fv,
+                      const vulpes::fe::CellsType<dim>&) -> double {
+        const auto cell_id = fv.getCellId();
+        const auto dofs = doh_ref.getCellToDof()[cell_id];
+        const auto range = h_vec_ref.getOwnershipRange();
+        const auto data = h_vec_ref.toEigenMap();
+        const auto& basis = fe_space_ref.getBasisFast();
+        const Eigen::Index nqpts = fv.weights().size();
+        double h_sum = 0.0;
+        double w_sum = 0.0;
+        for (Eigen::Index q = 0; q < nqpts; ++q) {
+          const auto ref_pt = fv.qptsRef().col(q);
+          double h_q = 0.0;
+          for (std::size_t k = 0; k < basis.size(); ++k) {
+            h_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+          }
+          h_sum += h_q * fv.weightsRef()[q];
+          w_sum += fv.weightsRef()[q];
+        }
+        return half_p * std::sqrt(g_val * std::max(0.0, h_sum / w_sum));
+      };
+    }
+    if (method == "local_hll") {
+      const auto& h_vec_ref = proj.h_vec;
+      const auto& u_vec_ref = proj.u_vec;
+      const auto& v_vec_ref = proj.v_vec;
+      const auto& fe_space_ref = m_context.fe_space;
+      const auto& doh_ref = m_context.dof_handler;
+      const real_t g_val = m_physics.gravity();
+      return [&h_vec_ref, &u_vec_ref, &v_vec_ref, &fe_space_ref, &doh_ref, g_val,
+              param](const vulpes::fe::FeValues<dim>& fv,
+                     const vulpes::fe::CellsType<dim>&) -> double {
+        const auto range = h_vec_ref.getOwnershipRange();
+        const auto h_data = h_vec_ref.toEigenMap();
+        const auto u_data = u_vec_ref.toEigenMap();
+        const auto v_data = v_vec_ref.toEigenMap();
+        const auto& basis = fe_space_ref.getBasisFast();
+
+        // Weighted average of a field over the face quadrature points of a cell.
+        auto faceAvg = [&](const auto& data,
+                           const auto& dofs,
+                           const auto& qpts_ref,
+                           const auto& wts_ref) -> double {
+          const Eigen::Index nq = wts_ref.size();
+          double sum = 0.0, wsum = 0.0;
+          for (Eigen::Index q = 0; q < nq; ++q) {
+            double val_q = 0.0;
+            const auto ref_pt = qpts_ref.col(q);
+            for (std::size_t k = 0; k < basis.size(); ++k)
+              val_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+            sum += val_q * wts_ref[q];
+            wsum += wts_ref[q];
+          }
+          return sum / wsum;
+        };
+
+        const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+        const auto& qref_L = fv.qptsRef();
+        const auto& wref_L = fv.weightsRef();
+        const double h_L = std::max(0.0, faceAvg(h_data, dofs_L, qref_L, wref_L));
+        const double u_L = faceAvg(u_data, dofs_L, qref_L, wref_L);
+        const double v_L = faceAvg(v_data, dofs_L, qref_L, wref_L);
+
+        double h_R = h_L, u_R = u_L, v_R = v_L;
+        if (fv.hasFaceNeigh()) {
+          const auto& fv_n = fv.neighValues();
+          const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+          const auto& qref_R = fv_n.qptsRef();
+          const auto& wref_R = fv_n.weightsRef();
+          h_R = std::max(0.0, faceAvg(h_data, dofs_R, qref_R, wref_R));
+          u_R = faceAvg(u_data, dofs_R, qref_R, wref_R);
+          v_R = faceAvg(v_data, dofs_R, qref_R, wref_R);
+        }
+
+        const auto& nrm = fv.getFaceNormal();
+        const double c_L = std::sqrt(g_val * h_L);
+        const double c_R = std::sqrt(g_val * h_R);
+        const double un_L = u_L * nrm[0] + v_L * nrm[1];
+        const double un_R = u_R * nrm[0] + v_R * nrm[1];
+
+        const double s_L = std::min(un_L - c_L, un_R - c_R);
+        const double s_R = std::max(un_L + c_L, un_R + c_R);
+        if (s_R <= s_L) return 0.0;
+        return param * std::abs(s_L * s_R) / (s_R - s_L);
+      };
+    }
+    throw std::runtime_error("Unknown stabilization_method: " + method);
   }
 
   const MeshType& m_mesh;

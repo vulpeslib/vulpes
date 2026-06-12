@@ -150,7 +150,8 @@ auto solve(
   std::cout << "Equation set: " << physics.equationSet() << std::endl;
   std::cout << "SWE params: g=" << physics.gravity()
             << ", h0=" << physics.depthConst()
-            << ", c_wave=" << physics.waveSpeed() << std::endl;
+            << ", c_wave=" << physics.waveSpeed()
+            << ", f_cor=" << physics.coriolisParameter() << std::endl;
   std::cout << "Background velocity: (" << physics.velocityX() << ", "
             << physics.velocityY() << ")" << std::endl;
   std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
@@ -394,7 +395,6 @@ int main(int argc, char* argv[]) {
   time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
   time_config.num_snapshots =
       spacetime_settings.value("num_snapshots", time_config.num_snapshots);
-
   physics_config.ic_depth = problem_settings.value(
       "initial_condition_depth", physics_config.ic_depth);
   physics_config.ic_vel =
@@ -421,8 +421,12 @@ int main(int argc, char* argv[]) {
       problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
   physics_config.pulse_center_y =
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
-  physics_config.plane_wave_amplitude = problem_settings.value(
-      "plane_wave_amplitude", physics_config.plane_wave_amplitude);
+  physics_config.wave_amplitude = problem_settings.value(
+      "wave_amplitude", physics_config.wave_amplitude);
+  physics_config.stabilization_method = problem_settings.value(
+      "stabilization_method", physics_config.stabilization_method);
+  physics_config.stabilization_parameter = problem_settings.value(
+      "stabilization_parameter", physics_config.stabilization_parameter);
 
   // Benchmark overrides some parameters
   ShallowWaterPhysics::applyBenchmark(physics_config);

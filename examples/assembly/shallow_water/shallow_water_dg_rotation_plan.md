@@ -4,17 +4,14 @@ Author: Pedro Peixoto <ppeixoto@usp.br>
 
 ---
 
-## Part I: Linear Rotating SWE Solver (reference)
-
-This part documents the completed linear solver: the equations it approximates,
-the DG discretisation, and the benchmark suite.
+## Linear Rotating SWE Solver (reference)
 
 ---
 
 ### 1. Governing Equations
 
-We solve the linearised rotating shallow water equations about a rest state of
-uniform depth `h0`, constant background velocity `u_0 = (U0, V0)`, and constant
+We solve the linearized rotating shallow water equations about a rest state of
+uniform depth `h0`, constant background velocity `U_0 = (u0, v0)`, and constant
 Coriolis parameter `f` (f-plane). The prognostic state is the perturbation
 `U = (h, u, v)^T`. The system is
 
@@ -25,9 +22,9 @@ dU/dt + Ax dU/dx + Ay dU/dy = S U,
 with flux Jacobians
 
 ```
-Ax = | U0  h0   0 |    Ay = | V0   0   h0 |
-     | g   U0   0 |         |  0  V0    0 |
-     | 0    0  U0 |         | g    0   V0 |
+Ax = | u0  h0   0 |    Ay = | v0   0   h0 |
+     | g   u0   0 |         |  0  v0    0 |
+     | 0    0  u0 |         | g    0   v0 |
 ```
 
 and Coriolis source
@@ -45,19 +42,19 @@ The special case `U0 = V0 = 0`, `f = 0` recovers the gravity-wave-only system.
 The Jacobians split into an advection part and a wave part:
 
 ```
-Ax = U0 I + Ax_wave,    Ay = V0 I + Ay_wave.
+Ax = u0 I + Ax_wave,    Ay = v0 I + Ay_wave.
 ```
 
 The normal Jacobian on a face with outward normal `n = (nx, ny)` is
 
 ```
-A(n) = (u_0 . n) I + A_wave(n).
+A(n) = (U_0 . n) I + A_wave(n).
 ```
 
 Two consequences of this structure drive the whole design:
 
-- Advection is a scalar multiple of the identity: `(u_0 . n) I` advects all
-  three components `h, u, v` at the same speed `u_0 . n`. This is scalar
+- Advection is a scalar multiple of the identity: `(U_0 . n) I` advects all
+  three components `h, u, v` at the same speed `U_0 . n`. This is scalar
   upwind advection applied component-wise.
 - Coriolis has no spatial derivative and does not enter the Riemann problem.
   It is a volume source only.
@@ -77,13 +74,9 @@ where each matrix corresponds to one physical effect:
 | Operator  | Physics             | Volume term                              | Face term                      |
 |-----------|---------------------|------------------------------------------|-------------------------------|
 | `A_wave`  | Gravity waves       | `int_K A_wave(nabla) U . V`              | Godunov: central + dissipation |
-| `A_adv`   | Background velocity | `int_K (u_0 . nabla phi) w` (x3 diagonal)| Scalar upwind (x3 diagonal)   |
+| `A_adv`   | Background velocity | `int_K (U_0 . nabla phi) w` (x3 diagonal)| Scalar upwind (x3 diagonal)   |
 | `C`       | Coriolis            | `+f<v,phi_u> - f<u,phi_v>`               | None                          |
 
-The three matrices are assembled separately. The explicit RK4 integrator applies
-their sum via repeated `vmultAdd`; no combined matrix is materialised. This
-keeps an IMEX split (wave + Coriolis implicit, advection explicit) reachable
-without re-assembly.
 
 ---
 
@@ -113,22 +106,22 @@ where `|A_wave(n)|` is assembled from the eigenstructure of `A_wave(n)`
 (eigenvalues +c, -c, 0 with `c = sqrt(g h0)`). The face integrals split into
 a diagonal block (same-cell DOFs) and a neighbour block (adjacent-cell DOFs).
 
-#### 3.2 Advection operator A_adv (active when |u_0| > 0)
+#### 3.2 Advection operator A_adv (active when |U_0| > 0)
 
-The scalar upwind flux for a component `w` with advection speed `u_0 . n` is
+The scalar upwind flux for a component `w` with advection speed `U_0 . n` is
 
 ```
 F_adv(w^-, w^+; n) = beta^+ w^- + beta^- w^+,
-    beta^+ = max(u_0 . n, 0),  beta^- = min(u_0 . n, 0).
+    beta^+ = max(U_0 . n, 0),  beta^- = min(U_0 . n, 0).
 ```
 
 Built via `assemble::dg::createUpwindFlux<dim>(u_0_callable)` applied to each
 of the three diagonal blocks `(h,h), (u,u), (v,v)`.
 
-Volume (same constant `u_0` for all three fields):
+Volume (same constant `U_0` for all three fields):
 
 ```
-wf_adv_cell = int_K w (u_0 . nabla phi)   [for w in {h, u, v}]
+wf_adv_cell = int_K w (U_0 . nabla phi)   [for w in {h, u, v}]
 ```
 
 #### 3.3 Coriolis operator C (active when f != 0)
@@ -151,7 +144,7 @@ All benchmarks run on the periodic unit square `[0,1]^2` with the `linear_swe`
 equation set. The exact solution is used to measure convergence unless noted.
 
 #### `linear_plane_wave`
-Combined x+y gravity wave, `f = 0`, `u_0 = 0` (or non-zero for Galilean shift).
+Combined x+y gravity wave, `f = 0`, `U_0 = 0` (or non-zero for Galilean shift).
 IC: `h = sin(2pi x) + sin(2pi y)`, `u = v = 0`.
 Exact solution at time `t`:
 
@@ -234,11 +227,8 @@ solution (Galilean shift). Tests `A_adv` in isolation.
 
 ---
 
-## Part II: Nonlinear Rotating SWE Solver
+##  Nonlinear Rotating SWE Solver
 
-This part documents the completed nonlinear solver: the equations it
-approximates, the DG discretisation, the assembly structure, and the
-benchmark suite.
 
 ---
 
@@ -278,7 +268,7 @@ the linear solver variables.
 - `d_x B ~ g d_x h'`, the pressure gradient in `A_wave`;
 - `div(h u) ~ h0 div(u)`, the divergence coupling in `A_wave`.
 
-The entire Part I linear solver is the small-amplitude limit of Part II.
+The entire linear solver is the small-amplitude limit of the nonlinear solver.
 
 ---
 
@@ -294,7 +284,7 @@ The entire Part I linear solver is the small-amplitude limit of Part II.
 | Face fluxes         | Godunov + scalar upwind matrices       | state-dependent per-face, same diag/neigh loop |
 | Coriolis            | separate `C` matrix                    | absorbed into PV term `(zeta+f) v`        |
 | Assembly skeleton   | cell/face/diag/neigh loops             | same loops; coefficients become state-dependent |
-| Time integrator     | explicit RK4                           | explicit RK4 (DIRK-IMEX planned, NL-5)    |
+| Time integrator     | explicit RK4                           | explicit RK4                               |
 
 ---
 
