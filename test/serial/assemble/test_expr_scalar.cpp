@@ -1010,8 +1010,7 @@ void runExpressionProbe(
       const auto block_neigh_v_sum = integrator.getIntegral(&wf_neigh_v);
       const double diff_norm = (block_neigh_v_sum - sum_neigh_v_slices).norm();
       recordCheckResult(
-          18,
-          "18) 1 * neigh(v): sum-all-ni == accumulate-per-ni",
+          18, "18) 1 * neigh(v): sum-all-ni == accumulate-per-ni",
           diff_norm < 1e-12 ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
     }
 
