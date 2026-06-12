@@ -21,6 +21,7 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
@@ -673,10 +674,33 @@ class FeExactExpressionFeProjection
 //////////////////////////////////////////////////////////////////////////////
 /**
  * @class FeGradProjectionExpr
- * @brief Class that wraps the projected of a given vector of coefficients on
- * the FE space using the gradient of the basis functions.
- * @note This is used only for computing the projection for the gradient of the
- * exact solution when the H1 semi-norm error is computed.
+ * @brief Physical gradient of a DG field given its DOF coefficient vector.
+ *
+ * Originally introduced to support H1 semi-norm error computation
+ * (int_K |grad(u_h - u_ref)|^2 dK). Also suitable when the gradient of a
+ * projected coefficient field is needed as a composable expression.
+ *
+ * Evaluates grad(u_h)(x_q) = sum_k c_k * grad(phi_k)(x_q) at every
+ * quadrature point using the precomputed physical gradients from
+ * fe_values.getGradEval(). Requires UpdateGradients.
+ *
+ * OutputType is Eigen::Vector<double,Dim>. computeOrder returns order-1
+ * (gradient lowers polynomial degree by one). The expression is a pure
+ * coefficient node (is_bilinear = IsNothing).
+ *
+ * Use the factory fe::grad_proj to construct:
+ * @code
+ *   auto grad_p = fe::grad_proj(p_vec, fe_space, dof_handler);
+ *   // curl of a 2D vector field (d_x(q) - d_y(p)):
+ *   auto curl = fe::spatial_component<0>(fe::grad_proj(q_vec, fe_space,
+ * dof_handler))
+ *             - fe::spatial_component<1>(fe::grad_proj(p_vec, fe_space,
+ * dof_handler));
+ * @endcode
+ *
+ * @tparam Dim            Spatial dimension.
+ * @tparam FeSpaceType    FE space type.
+ * @tparam DofHandlerType DOF handler type.
  */
 
 template <std::size_t Dim, typename FeSpaceType, typename DofHandlerType>
@@ -765,6 +789,26 @@ class FeGradProjectionExpr
   const DofHandlerType& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
 };
+
+/**
+ * @brief Factory for FeGradProjectionExpr: gradient of a DG field.
+ *
+ * @tparam Dim            Spatial dimension (deduced from FeSpaceType).
+ * @tparam FeSpaceType    FE space type.
+ * @tparam DofHandlerType DOF handler type.
+ * @param uh          DOF coefficient vector of the field.
+ * @param fe_space    FE space used to define the basis.
+ * @param dof_handler DOF handler mapping cells to DOF indices.
+ * @return FeGradProjectionExpr evaluating grad(u_h) at every quadrature point.
+ */
+template <typename FeSpaceType, typename DofHandlerType>
+FeGradProjectionExpr<FeSpaceType::dim, FeSpaceType, DofHandlerType> grad_proj(
+    const la::Vector& uh,
+    const FeSpaceType& fe_space,
+    const DofHandlerType& dof_handler) {
+  return FeGradProjectionExpr<FeSpaceType::dim, FeSpaceType, DofHandlerType>(
+      uh, fe_space, dof_handler);
+}
 
 //////////////////////////////////////////////////////////////////////////////
 
