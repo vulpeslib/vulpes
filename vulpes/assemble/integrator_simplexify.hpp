@@ -680,11 +680,9 @@ class ScalarExpressionIntegrator {
       : m_mesh(mesh),
         m_cell_manager(cell_manager),
         m_expression(expression),
-        m_quadrature_order(quadrature_order) {
-    // Cache reference quadrature rule
-    m_qrule_ref = qrule::QuadratureLibrary<Dim, double>::getRule(
-        qrule::QuadratureElemType::Simplex, quadrature_order);
-  }
+        m_quadrature_order(quadrature_order),
+        m_qrule_ref(qrule::QuadratureLibrary<Dim, double>::getRule(
+            qrule::QuadratureElemType::Simplex, quadrature_order)) {}
 
   /**
    * @brief Integrate the scalar expression over the entire domain
