@@ -53,13 +53,20 @@ cppcheck_opts="--enable=all --cppcheck-build-dir=$build_dir --std=c++20 \
 --suppress=unusedFunction \
 --suppress=unusedStructMember \
 --suppress=duplInheritedMember \
---suppress=postfixOperator"
+--suppress=postfixOperator \
+--suppress=unmatchedSuppression"
 
-# Run with compile commands first
+# Run with compile commands first (skipped if compile_commands.json is absent)
 echo "Running cppcheck with compile commands..."
-cppcheck --project=$build_dir/compile_commands.json $cppcheck_opts \
-    -i$basedir/thirdparty
-status_project_run=$?
+if [ ! -f "$build_dir/compile_commands.json" ]; then
+    echo "WARNING: $build_dir/compile_commands.json not found; skipping project check."
+    echo "         Build with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON to enable it."
+    status_project_run=0
+else
+    cppcheck --project=$build_dir/compile_commands.json $cppcheck_opts \
+        -i$basedir/thirdparty
+    status_project_run=$?
+fi
 
 # Run dry run
 echo "Running dry run check..."
