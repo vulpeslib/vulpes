@@ -471,7 +471,9 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
   }
 
   constexpr std::size_t computeOrder() const {
-    return m_fe_space.order() + m_func.computeOrder();
+    const std::size_t basis_order = m_fe_space.order();
+    const std::size_t grad_order = (basis_order > 0) ? (basis_order - 1) : 0;
+    return m_func.computeOrder() + basis_order + grad_order;
   }
 
   decltype(auto) evaluatePoly(

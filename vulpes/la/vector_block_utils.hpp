@@ -69,8 +69,8 @@ inline Vector extractComponent(
   assert(static_cast<PetscInt>(f) < nfields && "Component index out of range");
   // Setting the block size corrects under-specified metadata on the input;
   // it is idempotent when the block size is already nfields.
-  PetscCallAbortWorld(VecSetBlockSize(
-      const_cast<Vector&>(blocked_vec).getPetscVector(), nfields));
+  Vec petsc_vec = blocked_vec.getPetscVector();
+  PetscCallAbortWorld(VecSetBlockSize(petsc_vec, nfields));
   PetscCallAbortWorld(VecStrideGather(
       blocked_vec.getPetscVector(), static_cast<PetscInt>(f),
       comp.getPetscVector(), INSERT_VALUES));
