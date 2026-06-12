@@ -832,7 +832,8 @@ class DGAssembly {
     auto F = fe::make_vec(proj.h_proj * proj.u_proj, proj.h_proj * proj.v_proj);
     auto wf_vol_h = fe::inner(F, fe::grad(phi));
     auto wf_face_dh = -(half * fe::inner(F, nrm) + half_c * proj.h_proj) * phi;
-    auto wf_face_nh = (half * fe::inner(F, nrm) + half_c * proj.h_proj) * fe::neigh(phi);
+    auto wf_face_nh =
+        (half * fe::inner(F, nrm) + half_c * proj.h_proj) * fe::neigh(phi);
 
     // NL-3: Bernoulli B = g*h + 0.5*(u^2+v^2).
     auto B = g_const * proj.h_proj +
@@ -903,18 +904,18 @@ class DGAssembly {
     vulpes::la::addComponent(rhs_v, rhs, 2);
   }
 
-  // Returns the face stabilization coefficient function for FeExpressionCellConstant.
-  // All methods are handled here:
+  // Returns the face stabilization coefficient function for
+  // FeExpressionCellConstant. All methods are handled here:
   //   central:        returns 0 (no dissipation)
   //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
   //   local_rusanov:  returns param * 0.5 * sqrt(g * h_avg)  (cell-varying)
   //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using cell-average
   //                   HLL signal speeds s_L=min(un_L-c_L, un_R-c_R),
-  //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than Rusanov
-  //                   for asymmetric flows; reduces to local_rusanov when u_n=0.
+  //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than
+  //                   Rusanov for asymmetric flows; reduces to local_rusanov
+  //                   when u_n=0.
   //   godunov:        throws (not implemented)
-  using StabFn =
-      vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
+  using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
   StabFn stabCoeff(const NLProjections& proj) const {
     const std::string& method = m_physics.stabilizationMethod();
     const real_t param = m_physics.stabilizationParameter();
@@ -928,8 +929,9 @@ class DGAssembly {
     }
     if (method == "global_rusanov") {
       const real_t c_half = 0.5 * param * m_physics.waveSpeed();
-      return [c_half](const vulpes::fe::FeValues<dim>&,
-                      const vulpes::fe::CellsType<dim>&) { return c_half; };
+      return [c_half](
+                 const vulpes::fe::FeValues<dim>&,
+                 const vulpes::fe::CellsType<dim>&) { return c_half; };
     }
     if (method == "local_rusanov") {
       const auto& h_vec_ref = proj.h_vec;
@@ -937,9 +939,9 @@ class DGAssembly {
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
       const real_t half_p = 0.5 * param;
-      return [&h_vec_ref, &fe_space_ref, &doh_ref, g_val,
-              half_p](const vulpes::fe::FeValues<dim>& fv,
-                      const vulpes::fe::CellsType<dim>&) -> double {
+      return [&h_vec_ref, &fe_space_ref, &doh_ref, g_val, half_p](
+                 const vulpes::fe::FeValues<dim>& fv,
+                 const vulpes::fe::CellsType<dim>&) -> double {
         const auto cell_id = fv.getCellId();
         const auto dofs = doh_ref.getCellToDof()[cell_id];
         const auto range = h_vec_ref.getOwnershipRange();
@@ -967,18 +969,19 @@ class DGAssembly {
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
-      return [&h_vec_ref, &u_vec_ref, &v_vec_ref, &fe_space_ref, &doh_ref, g_val,
-              param](const vulpes::fe::FeValues<dim>& fv,
-                     const vulpes::fe::CellsType<dim>&) -> double {
+      return [&h_vec_ref, &u_vec_ref, &v_vec_ref, &fe_space_ref, &doh_ref,
+              g_val, param](
+                 const vulpes::fe::FeValues<dim>& fv,
+                 const vulpes::fe::CellsType<dim>&) -> double {
         const auto range = h_vec_ref.getOwnershipRange();
         const auto h_data = h_vec_ref.toEigenMap();
         const auto u_data = u_vec_ref.toEigenMap();
         const auto v_data = v_vec_ref.toEigenMap();
         const auto& basis = fe_space_ref.getBasisFast();
 
-        // Weighted average of a field over the face quadrature points of a cell.
-        auto faceAvg = [&](const auto& data,
-                           const auto& dofs,
+        // Weighted average of a field over the face quadrature points of a
+        // cell.
+        auto faceAvg = [&](const auto& data, const auto& dofs,
                            const auto& qpts_ref,
                            const auto& wts_ref) -> double {
           const Eigen::Index nq = wts_ref.size();
@@ -986,8 +989,9 @@ class DGAssembly {
           for (Eigen::Index q = 0; q < nq; ++q) {
             double val_q = 0.0;
             const auto ref_pt = qpts_ref.col(q);
-            for (std::size_t k = 0; k < basis.size(); ++k)
+            for (std::size_t k = 0; k < basis.size(); ++k) {
               val_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+            }
             sum += val_q * wts_ref[q];
             wsum += wts_ref[q];
           }
@@ -997,7 +1001,8 @@ class DGAssembly {
         const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
         const auto& qref_L = fv.qptsRef();
         const auto& wref_L = fv.weightsRef();
-        const double h_L = std::max(0.0, faceAvg(h_data, dofs_L, qref_L, wref_L));
+        const double h_L =
+            std::max(0.0, faceAvg(h_data, dofs_L, qref_L, wref_L));
         const double u_L = faceAvg(u_data, dofs_L, qref_L, wref_L);
         const double v_L = faceAvg(v_data, dofs_L, qref_L, wref_L);
 
@@ -1020,7 +1025,9 @@ class DGAssembly {
 
         const double s_L = std::min(un_L - c_L, un_R - c_R);
         const double s_R = std::max(un_L + c_L, un_R + c_R);
-        if (s_R <= s_L) return 0.0;
+        if (s_R <= s_L) {
+          return 0.0;
+        }
         return param * std::abs(s_L * s_R) / (s_R - s_L);
       };
     }

@@ -423,8 +423,8 @@ int main(int argc, char* argv[]) {
       problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
   physics_config.pulse_center_y =
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
-  physics_config.wave_amplitude = problem_settings.value(
-      "wave_amplitude", physics_config.wave_amplitude);
+  physics_config.wave_amplitude =
+      problem_settings.value("wave_amplitude", physics_config.wave_amplitude);
   physics_config.stabilization_method = problem_settings.value(
       "stabilization_method", physics_config.stabilization_method);
   physics_config.stabilization_parameter = problem_settings.value(

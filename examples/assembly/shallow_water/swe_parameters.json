@@ -1,6 +1,6 @@
 {
   "Mesh information": {
-    "mesh_kind": "voronoi_periodic",
+    "mesh_kind": "rectangle_periodic_quad",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
     "do_convergence": false,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
@@ -14,11 +14,11 @@
   "Space-time discretization": {
     "order": 1,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
-    "T_final": 1.0,
+    "T_final": 5.0,
     "T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 10,
+    "num_snapshots": 60,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {

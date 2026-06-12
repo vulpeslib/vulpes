@@ -538,9 +538,8 @@ inline void exportSnapshots(
         exporter, u_snapshot, dof_handler, cell_manager, "swe",
         {"h", "u", "v"});
 
-    const std::string vtu_name =
-        output_prefix + "_p" + std::to_string(order) + "_" +
-        mesh_label + "_t" + time_label + ".vtu";
+    const std::string vtu_name = output_prefix + "_p" + std::to_string(order) +
+                                 "_" + mesh_label + "_t" + time_label + ".vtu";
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
@@ -804,9 +803,9 @@ inline void exportDiagnostics(
     exporter.attachVertexData("pv", pv_vis);
     exporter.attachVertexData("ke", ke_vis);
 
-    const std::string vtu_name_diag =
-        output_prefix + "_p" + std::to_string(order) + "_" +
-        mesh_label + "_t" + time_label + ".vtu";
+    const std::string vtu_name_diag = output_prefix + "_p" +
+                                      std::to_string(order) + "_" + mesh_label +
+                                      "_t" + time_label + ".vtu";
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
     std::cout << " Exported diagnostics at t=" << t << " to " << file
