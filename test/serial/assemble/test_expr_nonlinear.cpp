@@ -238,7 +238,9 @@ void checkCell0AgainstAnalytical(
 }
 
 using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
-using DofHandlerType = dofs::DofHandler<geometry::Mesh2D<real_t, index_t>>;
+using MeshType = geometry::Mesh2D<real_t, index_t>;
+using DofHandlerType = dofs::DofHandler<MeshType>;
+using CellManagerType = assemble::CellManager<MeshType, FeSpaceType>;
 
 /// \brief Fill a scalar DG vector with explicit modal coefficients
 /// [c0, c1, c2] on every cell, representing the field
@@ -570,26 +572,12 @@ TEST(NonlinearExpressionTest, Rectangular2x2Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
-void runGradProjProbe(
-    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
-  g_test_summary.clear();
-
-  FeSpaceType fe_space(order);
-  assemble::CellManager cell_manager(mesh, fe_space);
-  DofHandlerType dof_handler(mesh);
-  dof_handler.distributeDofs(fe_space);
-
-  std::cout << "\n=== grad_proj / component / perp on mesh, P" << order
-            << " ===\n";
-  std::cout << "Cells: " << mesh.numCells()
-            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
-  std::cout << "\nP1 modal basis physical gradients on cell 0 = [0,0.5]^2:\n";
-  std::cout << "  grad(phi_0) = (0, 0)\n";
-  std::cout << "  grad(phi_1) = (2*sqrt(3), 0)   [x-linear mode]\n";
-  std::cout << "  grad(phi_2) = (0, 2*sqrt(3))   [y-linear mode]\n";
-  std::cout << "For field u_h with modal DOFs {c0, c1, c2}:\n";
-  std::cout << "  grad(u_h) = c1*(2*sqrt(3),0) + c2*(0,2*sqrt(3))\n";
-
+// Tests 6-10: spatial_component of grad_proj and vorticity forms.
+void runSpatialGradAndVorticityTests(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space) {
   constexpr real_t tol = 1e-12;
   const real_t s3 = std::sqrt(3.0);
 
@@ -779,6 +767,16 @@ void runGradProjProbe(
           integrator.getIntegral(&wf), expected, tol);
     }
   }
+}
+
+// Tests 11-14: perp, KE gradient, and spatial_component on test gradients.
+void runPerpKEAndTestGradTests(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space) {
+  constexpr real_t tol = 1e-12;
+  const real_t s3 = std::sqrt(3.0);
 
   // ------------------------------------------------------------------
   // Test 11 (perp): perp(grad_proj(u_h)) . 2-vector V.
@@ -933,6 +931,16 @@ void runGradProjProbe(
           integrator.getIntegral(&wf), expected, tol);
     }
   }
+}
+
+// Tests 15-17: curl scalar (with constant offset) times a projection.
+void runCurlScalarTests(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space) {
+  constexpr real_t tol = 1e-12;
+  const real_t s3 = std::sqrt(3.0);
 
   // ------------------------------------------------------------------
   // Test 15 (2D curl scalar + constant, times a projection):
@@ -1074,6 +1082,15 @@ void runGradProjProbe(
           integrator.getIntegral(&wf), expected, tol);
     }
   }
+}
+
+// Tests 18-22: field_component (N=2 and N=3) and per-neighbor face RHS.
+void runFieldComponentAndFaceTests(
+    const MeshType& mesh,
+    CellManagerType& cell_manager,
+    const DofHandlerType& dof_handler,
+    const FeSpaceType& fe_space) {
+  constexpr real_t tol = 1e-12;
 
   // ------------------------------------------------------------------
   // Test 18 (field_component, constant coeff, N=2): block-diagonal write of a
@@ -1264,6 +1281,31 @@ void runGradProjProbe(
   }
 
   printFinalCheckSummary();
+}
+
+void runGradProjProbe(const MeshType& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  FeSpaceType fe_space(order);
+  CellManagerType cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::cout << "\n=== grad_proj / component / perp on mesh, P" << order
+            << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
+  std::cout << "\nP1 modal basis physical gradients on cell 0 = [0,0.5]^2:\n";
+  std::cout << "  grad(phi_0) = (0, 0)\n";
+  std::cout << "  grad(phi_1) = (2*sqrt(3), 0)   [x-linear mode]\n";
+  std::cout << "  grad(phi_2) = (0, 2*sqrt(3))   [y-linear mode]\n";
+  std::cout << "For field u_h with modal DOFs {c0, c1, c2}:\n";
+  std::cout << "  grad(u_h) = c1*(2*sqrt(3),0) + c2*(0,2*sqrt(3))\n";
+
+  runSpatialGradAndVorticityTests(mesh, cell_manager, dof_handler, fe_space);
+  runPerpKEAndTestGradTests(mesh, cell_manager, dof_handler, fe_space);
+  runCurlScalarTests(mesh, cell_manager, dof_handler, fe_space);
+  runFieldComponentAndFaceTests(mesh, cell_manager, dof_handler, fe_space);
 }
 
 TEST(GradProjExpressionsTest, Rectangular2x2Mesh_P1) {

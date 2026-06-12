@@ -463,20 +463,19 @@ class WeakFormIntegratorBase {
   const auto& getRhsFaceIntegralsNeigh() const { return m_face_rhs_neigh; }
 
   /**
-   * @brief Get the integral (matrix or vector) for the current cell
+   * @brief Get the integral (matrix or vector) for the current cell.
    *
-   * @param wf_ptr Pointer to the finite element expression for which to get the
-   * integral.
-   * @param loc_neigh_id Local id of the neighbor cell across the face being
-   * integrated. Default is 0, only needed if the expression requires neighbor
-   * values.
-   * @return const auto The integral as an Eigen::Map<const Eigen::MatrixXd>. If
-   * the weak form is linear the map has one column.
+   * @param wf_ptr Pointer to the finite element expression.
+   * @param loc_neigh_id Local neighbor index (>= 0) to retrieve a single
+   * per-neighbor slice. Pass the default (-1) to obtain the sum over all
+   * neighbors for neigh-test forms, or the flat result for non-neigh forms.
+   * @return Eigen::MatrixXd containing the requested integral. For linear weak
+   * forms the result has one column; for bilinear forms it is square.
    */
-  const auto getIntegral(auto wf_ptr, index_t loc_neigh_id = 0) const {
+  Eigen::MatrixXd getIntegral(auto wf_ptr, index_t loc_neigh_id = -1) const {
     assert(
         (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
-        (loc_neigh_id == 0));
+        (loc_neigh_id <= 0));
     constexpr bool is_bilinear =
         std::remove_pointer_t<decltype(wf_ptr)>::is_bilinear == fe::IsBilinear;
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
@@ -484,8 +483,21 @@ class WeakFormIntegratorBase {
     const auto ncols = is_bilinear ? nrows : 1;
     const auto slice_neigh_size = nrows * ncols * s_n_face_expr;
     const double* data = m_wf_ptr_table.at(wf_ptr);
+    const bool is_neigh_form =
+        (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) != 0;
+    if (is_neigh_form && loc_neigh_id < 0) {
+      const index_t n_neigh = is_bilinear ? m_face_integrals_neigh.dimension(3)
+                                          : m_face_rhs_neigh.dimension(2);
+      Eigen::MatrixXd result = Eigen::MatrixXd::Zero(nrows, ncols);
+      for (index_t ni = 0; ni < n_neigh; ++ni) {
+        result += Eigen::Map<const Eigen::MatrixXd>{
+            data + ni * slice_neigh_size, nrows, ncols};
+      }
+      return result;
+    }
+    const auto offset = std::max(index_t{0}, loc_neigh_id);
     return Eigen::Map<const Eigen::MatrixXd>{
-        data + loc_neigh_id * slice_neigh_size, nrows, ncols};
+        data + offset * slice_neigh_size, nrows, ncols};
   }
 
  protected:

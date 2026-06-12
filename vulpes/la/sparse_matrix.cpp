@@ -201,7 +201,7 @@ void SparseMatrix::insertValue(
 }
 
 void SparseMatrix::insertValues(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
         idxs_row_col,
     DataLayout orientation,
@@ -214,7 +214,7 @@ void SparseMatrix::insertValues(
 }
 
 void SparseMatrix::insertValues(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,
@@ -228,7 +228,7 @@ void SparseMatrix::insertValues(
 }
 
 void SparseMatrix::insertValuesBlocked(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>&
         idxs_row_col,
     DataLayout orientation,
@@ -241,7 +241,7 @@ void SparseMatrix::insertValuesBlocked(
 }
 
 void SparseMatrix::insertValuesBlocked(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_mat,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_mat,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_row,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs_col,
     DataLayout orientation,

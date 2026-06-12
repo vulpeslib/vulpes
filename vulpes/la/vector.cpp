@@ -122,7 +122,7 @@ void Vector::insertValuesBlocked(
 }
 
 void Vector::insertValues(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_vec,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
@@ -131,7 +131,7 @@ void Vector::insertValues(
 }
 
 void Vector::insertValuesBlocked(
-    const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+    const Eigen::Ref<const Eigen::MatrixXd>& loc_vec,
     const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
     InsertMode mode) {
   assert(loc_vec.cols() == 1);
