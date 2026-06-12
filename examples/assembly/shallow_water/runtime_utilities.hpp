@@ -522,6 +522,8 @@ inline void exportSnapshots(
   }
 
   // Write one VTU file per snapshot with a fixed-width millisecond suffix.
+  std::vector<std::pair<real_t, std::string>> pvd_entries;
+  pvd_entries.reserve(snapshots.size());
   for (std::size_t i = 0; i < snapshots.size(); ++i) {
     const auto& [t, u_snapshot] = snapshots[i];
     const int time_ms = static_cast<int>(std::llround(t * 1000.0));
@@ -536,12 +538,32 @@ inline void exportSnapshots(
         exporter, u_snapshot, dof_handler, cell_manager, "swe",
         {"h", "u", "v"});
 
-    std::string file =
-        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                       mesh_label + "_t" + time_label + ".vtu"))
-            .string();
+    const std::string vtu_name =
+        output_prefix + "_p" + std::to_string(order) + "_" +
+        mesh_label + "_t" + time_label + ".vtu";
+    std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
+    pvd_entries.push_back({t, vtu_name});
+  }
+
+  // Write PVD collection for ParaView time-series animation.
+  {
+    const std::string pvd_path =
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + ".pvd"))
+            .string();
+    std::ofstream pvd(pvd_path);
+    pvd << "<?xml version=\"1.0\"?>\n"
+        << "<VTKFile type=\"Collection\" version=\"0.1\""
+           " byte_order=\"LittleEndian\">\n"
+        << "  <Collection>\n";
+    for (const auto& [t, name] : pvd_entries) {
+      pvd << "    <DataSet timestep=\"" << t
+          << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
+    }
+    pvd << "  </Collection>\n</VTKFile>\n";
+    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 
   const real_t final_time = snapshots.back().first;
@@ -729,6 +751,8 @@ inline void exportDiagnostics(
     tmp /= 10;
   }
 
+  std::vector<std::pair<real_t, std::string>> pvd_entries_diag;
+  pvd_entries_diag.reserve(snapshots.size());
   for (const auto& [t, u] : snapshots) {
     const int time_ms = static_cast<int>(std::llround(t * 1000.0));
     std::ostringstream tss;
@@ -780,13 +804,33 @@ inline void exportDiagnostics(
     exporter.attachVertexData("pv", pv_vis);
     exporter.attachVertexData("ke", ke_vis);
 
-    const std::string file =
-        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                       mesh_label + "_t" + time_label + ".vtu"))
-            .string();
+    const std::string vtu_name_diag =
+        output_prefix + "_p" + std::to_string(order) + "_" +
+        mesh_label + "_t" + time_label + ".vtu";
+    const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
     std::cout << " Exported diagnostics at t=" << t << " to " << file
               << std::endl;
+    pvd_entries_diag.push_back({t, vtu_name_diag});
+  }
+
+  // Write PVD collection for ParaView time-series animation.
+  {
+    const std::string pvd_path =
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + ".pvd"))
+            .string();
+    std::ofstream pvd(pvd_path);
+    pvd << "<?xml version=\"1.0\"?>\n"
+        << "<VTKFile type=\"Collection\" version=\"0.1\""
+           " byte_order=\"LittleEndian\">\n"
+        << "  <Collection>\n";
+    for (const auto& [t, name] : pvd_entries_diag) {
+      pvd << "    <DataSet timestep=\"" << t
+          << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
+    }
+    pvd << "  </Collection>\n</VTKFile>\n";
+    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 }
 

@@ -415,6 +415,8 @@ int main(int argc, char* argv[]) {
       "coriolis_parameter", physics_config.coriolis_parameter);
   physics_config.jet_u0 =
       problem_settings.value("jet_u0", physics_config.jet_u0);
+  physics_config.jet_pert_amp =
+      problem_settings.value("jet_pert_amp", physics_config.jet_pert_amp);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =

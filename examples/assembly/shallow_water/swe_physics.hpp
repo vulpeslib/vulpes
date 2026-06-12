@@ -67,6 +67,11 @@ class ShallowWaterPhysics {
     real_t velocity_x = 0.0;
     real_t velocity_y = 0.0;
     real_t jet_u0 = 0.1;
+    // Amplitude of the depth perturbation for the unstable_jet IC.
+    // Two Gaussians of this height are added to h_bal(y) to trigger instability.
+    // Should be O(h0 * 0.01) -- small enough to be a perturbation, large enough
+    // to trigger instability quickly (default 0.1 matches h0=10).
+    real_t jet_pert_amp = 0.1;
     std::size_t pulse_power = 4;
     real_t pulse_center_x = 0.35;
     real_t pulse_center_y = 0.50;
@@ -168,6 +173,13 @@ class ShallowWaterPhysics {
       cfg.ic_vel = "non_div_rot_stream";
       return;
     }
+    if (cfg.benchmark == "unstable_jet") {
+      announce("ic_depth", cfg.ic_depth, "unstable_jet");
+      announce("ic_vel", cfg.ic_vel, "balanced_jet");
+      cfg.ic_depth = "unstable_jet";
+      cfg.ic_vel = "balanced_jet";
+      return;
+    }
     if (cfg.benchmark == "balanced_jet") {
       announce("ic_depth", cfg.ic_depth, "balanced_jet");
       announce("ic_vel", cfg.ic_vel, "balanced_jet");
@@ -188,7 +200,8 @@ class ShallowWaterPhysics {
         "Unknown benchmark '" + cfg.benchmark +
         "'. Valid benchmarks: none, linear_plane_wave, cosine_pulse, "
         "linear_inertia_gravity_wave, linear_geostrophic_balance, "
-        "zonal_geostrophic_balance, linear_adv_h_const_non_div, balanced_jet.");
+        "zonal_geostrophic_balance, linear_adv_h_const_non_div, "
+        "balanced_jet, unstable_jet.");
   }
 
   /**
@@ -204,6 +217,7 @@ class ShallowWaterPhysics {
         m_velocity_x(cfg.velocity_x),
         m_velocity_y(cfg.velocity_y),
         m_jet_u0(cfg.jet_u0),
+        m_jet_pert_amp(cfg.jet_pert_amp),
         m_pulse_power(cfg.pulse_power),
         m_pulse_center_x(cfg.pulse_center_x),
         m_pulse_center_y(cfg.pulse_center_y),
@@ -383,6 +397,23 @@ class ShallowWaterPhysics {
     } else if (m_ic_depth == "balanced_jet") {
       // Geostrophic balance d_y h = -(f/g)*u_jet; integrate 0->y by quadrature.
       return balancedJetDepthAtY(pt[1]);
+    } else if (m_ic_depth == "unstable_jet") {
+      // Balanced jet depth + two Gaussian bumps to trigger barotropic instability.
+      // Positions (0.25, 0.25) and (0.75, 0.25): symmetric in x, at the jet peak.
+      // k=300 gives Gaussian width ~1/sqrt(k)~0.06; Peixoto & Schreiber use k=1000
+      // which is under-resolved at typical mesh levels.
+      // Distance is computed with periodic wrapping.
+      constexpr real_t k = 300.0;
+      auto pdist2 = [](real_t a, real_t ac) {
+        real_t d = std::abs(a - ac);
+        return std::min(d, 1.0 - d);
+      };
+      const real_t dx1 = pdist2(pt[0], 0.25), dy1 = pdist2(pt[1], 0.25);
+      const real_t dx2 = pdist2(pt[0], 0.75), dy2 = pdist2(pt[1], 0.25);
+      const real_t d1 = dx1 * dx1 + dy1 * dy1;
+      const real_t d2 = dx2 * dx2 + dy2 * dy2;
+      return balancedJetDepthAtY(pt[1]) +
+             m_jet_pert_amp * (std::exp(-k * d1) + std::exp(-k * d2));
     }
     std::cerr << "[error] Unknown ic_depth: " << m_ic_depth << std::endl;
     return 0.0;
@@ -637,6 +668,7 @@ class ShallowWaterPhysics {
   real_t m_velocity_x;
   real_t m_velocity_y;
   real_t m_jet_u0;
+  real_t m_jet_pert_amp;
   std::size_t m_pulse_power;
   real_t m_pulse_center_x;
   real_t m_pulse_center_y;

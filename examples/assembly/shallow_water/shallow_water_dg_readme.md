@@ -393,6 +393,20 @@ IC: $u(y) = U_0\sin^{81}(2\pi y)$, $v = 0$, $h_{\text{bal}}$ from quadrature.
 Also an exact nonlinear steady state. Spurious drift at refinement measures
 discretisation error in geostrophic balance preservation. (Peixoto & Schreiber 2019.)
 
+#### `unstable_jet` (qualitative)
+
+Balanced jet IC perturbed by two Gaussian depth bumps to trigger barotropic
+instability (Peixoto & Schreiber 2019, sec. 6.3):
+
+$$h = h_{\text{bal}}(y) + A\bigl[e^{-k\,d_1} + e^{-k\,d_2}\bigr], \qquad d_i = (\Delta x_i)^2 + (\Delta y_i)^2,$$
+
+where distances are computed with periodic wrapping, bump centres are at
+$(0.25, 0.25)$ and $(0.75, 0.25)$ (symmetric about $x=0.5$ at the jet peak
+latitude), $A$ = `jet_pert_amp`, and $k=300$ (Peixoto & Schreiber use $k=1000$,
+which is under-resolved at typical mesh levels). Velocity IC is the same as
+`balanced_jet`. No exact solution; targets vortex roll-up and shear-layer
+instability visible in vorticity/PV diagnostics.
+
 #### `cosine_pulse` (qualitative)
 
 Cosine-bump depth IC. Visual inspection of wave dispersion, symmetry, and
