@@ -730,6 +730,43 @@ void check_with_analytic(
   }
 }
 
+void runUnslicedFaceChecks(
+    index_t cell_id,
+    auto& integrator,
+    auto& wf_cn_u_v,
+    auto& wf_var_cn_u_v,
+    auto& wf_stream_cn_u_v,
+    std::size_t order,
+    real_t analytic_tolerance,
+    real_t analytic_tolerance_approx,
+    const P1FaceAnalyticData& p1_face_data,
+    const Eigen::Matrix<real_t, 3, 3>& p1_volume_expected,
+    const Eigen::Matrix<real_t, 3, 3>& p1_advec_cell_expected,
+    const Eigen::Matrix<real_t, 3, 3>& p1_var_advec_cell_expected) {
+  if (cell_id != 0) {
+    return;
+  }
+  constexpr index_t ref_edge = 2;
+  constexpr index_t ref_neigh = 1;
+  const auto block_cn_u_v = integrator.getIntegral(&wf_cn_u_v);
+  check_with_analytic(
+      "11) inner(velocity, n) * u * v", block_cn_u_v, order, cell_id, ref_edge,
+      ref_neigh, analytic_tolerance, analytic_tolerance_approx, p1_face_data,
+      p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
+  const auto block_var_cn_u_v = integrator.getIntegral(&wf_var_cn_u_v);
+  check_with_analytic(
+      "12) inner(variable_velocity, n) * u * v", block_var_cn_u_v, order,
+      cell_id, ref_edge, ref_neigh, analytic_tolerance,
+      analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+      p1_advec_cell_expected, p1_var_advec_cell_expected);
+  const auto block_stream_cn_u_v = integrator.getIntegral(&wf_stream_cn_u_v);
+  check_with_analytic(
+      "15) inner(stream_velocity, n) * u * v", block_stream_cn_u_v, order,
+      cell_id, ref_edge, ref_neigh, analytic_tolerance,
+      analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+      p1_advec_cell_expected, p1_var_advec_cell_expected);
+}
+
 void runExpressionProbe(
     const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
   g_test_summary.clear();
@@ -1014,32 +1051,11 @@ void runExpressionProbe(
           diff_norm < 1e-12 ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
     }
 
-    // Tests 11-15 are face integrals too, but they are intentionally kept
-    // outside the ni-loop because these forms are unsliced (no ni argument).
-    // Reference edge: cell 0 edge 2 -> neigh 1.
-    if (cell_id == 0) {
-      constexpr index_t ref_edge = 2;
-      constexpr index_t ref_neigh = 1;
-      const auto block_cn_u_v = integrator.getIntegral(&wf_cn_u_v);
-      check_with_analytic(
-          "11) inner(velocity, n) * u * v", block_cn_u_v, order, cell_id,
-          ref_edge, ref_neigh, analytic_tolerance, analytic_tolerance_approx,
-          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      const auto block_var_cn_u_v = integrator.getIntegral(&wf_var_cn_u_v);
-      check_with_analytic(
-          "12) inner(variable_velocity, n) * u * v", block_var_cn_u_v, order,
-          cell_id, ref_edge, ref_neigh, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-      const auto block_stream_cn_u_v =
-          integrator.getIntegral(&wf_stream_cn_u_v);
-      check_with_analytic(
-          "15) inner(stream_velocity, n) * u * v", block_stream_cn_u_v, order,
-          cell_id, ref_edge, ref_neigh, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-    }
+    // Tests 11-15: unsliced face forms (no ni argument), cell 0 only.
+    runUnslicedFaceChecks(
+        cell_id, integrator, wf_cn_u_v, wf_var_cn_u_v, wf_stream_cn_u_v, order,
+        analytic_tolerance, analytic_tolerance_approx, p1_face_data,
+        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
   }
 
   printFinalCheckSummary();
