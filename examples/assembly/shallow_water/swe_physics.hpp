@@ -52,10 +52,12 @@ class ShallowWaterPhysics {
   /** @brief All physics input parameters in one struct. */
   struct Config {
     // Depth IC: "constant", "cosine_pulse", "plane_wave", "poincare_wave",
-    //           "geostrophic", "balanced_jet"
+    //           "linear_geostrophic_balance", "zonal_geostrophic_balance",
+    //           "balanced_jet"
     std::string ic_depth = "constant";
     // Velocity IC: "constant", "non_div_rot_stream", "zero", "poincare_wave",
-    //              "geostrophic", "balanced_jet"
+    //              "linear_geostrophic_balance", "zonal_geostrophic_balance",
+    //              "balanced_jet"
     std::string ic_vel = "constant";
     std::string equation_set = "linear_swe";
     std::string benchmark = "none";
@@ -95,9 +97,12 @@ class ShallowWaterPhysics {
    * "cosine_pulse"                -- ic_depth=cosine_pulse, ic_vel=constant.
    * "linear_inertia_gravity_wave" -- ic_depth=poincare_wave,
    * ic_vel=poincare_wave. Requires coriolis_parameter != 0. T_final =
-   * 2*pi/omega_P. "geostrophic_steady_state"    -- ic_depth=geostrophic,
-   * ic_vel=geostrophic. Steady state under geostrophic balance;
+   * 2*pi/omega_P. "linear_geostrophic_balance"   -- ic_depth/ic_vel=linear_geostrophic_balance.
+   * Exact steady state for linear_swe only (nonlinear terms unbalanced).
    * Galilean-shifted when u0 != 0. T_final from JSON.
+   * "zonal_geostrophic_balance" -- ic_depth/ic_vel=zonal_geostrophic_balance.
+   * Zonal flow u=jet_u0*sin(2pi*y), v=0; h=h0+(f*jet_u0/(g*2pi))*cos(2pi*y).
+   * Exact steady state for both linear_swe and nonlinear_swe. T_final from JSON.
    * "linear_adv_h_const_non_div"  -- ic_depth=constant,
    * ic_vel=non_div_rot_stream. Also enforces velocity_x == velocity_y
    * (symmetric Galilean shift).
@@ -142,11 +147,18 @@ class ShallowWaterPhysics {
       cfg.ic_vel = "constant";
       return;
     }
-    if (cfg.benchmark == "geostrophic_steady_state") {
-      announce("ic_depth", cfg.ic_depth, "geostrophic");
-      announce("ic_vel", cfg.ic_vel, "geostrophic");
-      cfg.ic_depth = "geostrophic";
-      cfg.ic_vel = "geostrophic";
+    if (cfg.benchmark == "linear_geostrophic_balance") {
+      announce("ic_depth", cfg.ic_depth, "linear_geostrophic_balance");
+      announce("ic_vel", cfg.ic_vel, "linear_geostrophic_balance");
+      cfg.ic_depth = "linear_geostrophic_balance";
+      cfg.ic_vel = "linear_geostrophic_balance";
+      return;
+    }
+    if (cfg.benchmark == "zonal_geostrophic_balance") {
+      announce("ic_depth", cfg.ic_depth, "zonal_geostrophic_balance");
+      announce("ic_vel", cfg.ic_vel, "zonal_geostrophic_balance");
+      cfg.ic_depth = "zonal_geostrophic_balance";
+      cfg.ic_vel = "zonal_geostrophic_balance";
       return;
     }
     if (cfg.benchmark == "linear_adv_h_const_non_div") {
@@ -175,8 +187,8 @@ class ShallowWaterPhysics {
     throw std::invalid_argument(
         "Unknown benchmark '" + cfg.benchmark +
         "'. Valid benchmarks: none, linear_plane_wave, cosine_pulse, "
-        "linear_inertia_gravity_wave, geostrophic_steady_state, "
-        "linear_adv_h_const_non_div, balanced_jet.");
+        "linear_inertia_gravity_wave, linear_geostrophic_balance, "
+        "zonal_geostrophic_balance, linear_adv_h_const_non_div, balanced_jet.");
   }
 
   /**
@@ -352,13 +364,22 @@ class ShallowWaterPhysics {
       const real_t h_amp = m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
       return m_depth_const +
              h_amp * (std::cos(2.0 * kPi * pt[0]) + std::cos(2.0 * kPi * pt[1]));
-    } else if (m_ic_depth == "geostrophic") {
-      // Total depth: h0 + perturbation. Perturbation from geostrophic balance
+    } else if (m_ic_depth == "linear_geostrophic_balance") {
+      // Total depth: h0 + perturbation. Perturbation from linear geostrophic balance
       // g*h_x = f*v, g*h_y = -f*u with stream function psi=(1/2pi)*cos(2pi*x)*cos(2pi*y):
       // h' = -(f/(g*2pi))*cos(2pi*x)*cos(2pi*y)
+      // NOTE: exact steady state for linear_swe only; nonlinear terms are unbalanced.
       return m_depth_const -
              (m_coriolis / (m_gravity * 2.0 * kPi)) *
                  std::cos(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+    } else if (m_ic_depth == "zonal_geostrophic_balance") {
+      // Zonal flow: u = jet_u0*sin(2pi*y), v = 0.
+      // Nonlinear balance dh/dy = -f*u/g integrates to:
+      // h(y) = h0 + (f*jet_u0)/(g*2pi) * cos(2pi*y)
+      // Exact steady state for both linear_swe and nonlinear_swe.
+      return m_depth_const +
+             (m_coriolis * m_jet_u0 / (m_gravity * 2.0 * kPi)) *
+                 std::cos(2.0 * kPi * pt[1]);
     } else if (m_ic_depth == "balanced_jet") {
       // Geostrophic balance d_y h = -(f/g)*u_jet; integrate 0->y by quadrature.
       return balancedJetDepthAtY(pt[1]);
@@ -395,12 +416,16 @@ class ShallowWaterPhysics {
                  (std::cos(2.0 * kPi * pt[0]) + f_ov_w * std::sin(2.0 * kPi * pt[1])),
           m_wave_amplitude *
               (f_ov_w * std::sin(2.0 * kPi * pt[0]) + std::cos(2.0 * kPi * pt[1]));
-    } else if (m_ic_vel == "geostrophic") {
+    } else if (m_ic_vel == "linear_geostrophic_balance") {
       // From stream function psi = (1/2pi)*cos(2pi*x)*cos(2pi*y):
       // u = d(psi)/dy = -cos(2pi*x)*sin(2pi*y)
       // v = -d(psi)/dx = sin(2pi*x)*cos(2pi*y)
       vel << -std::cos(2.0 * kPi * pt[0]) * std::sin(2.0 * kPi * pt[1]),
           std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+    } else if (m_ic_vel == "zonal_geostrophic_balance") {
+      // Zonal flow: u = jet_u0*sin(2pi*y), v = 0.
+      // Balanced by h(y) = h0 + (f*jet_u0/(g*2pi))*cos(2pi*y).
+      vel << m_jet_u0 * std::sin(2.0 * kPi * pt[1]), 0.0;
     } else if (m_ic_vel == "balanced_jet") {
       // Zonal jet u = jet_u0 * sin^81(2*pi*y), v = 0.
       const real_t sy = std::sin(2.0 * kPi * pt[1]);
@@ -481,14 +506,18 @@ class ShallowWaterPhysics {
       return state;
     }
 
-    if (m_benchmark == "geostrophic_steady_state" &&
+    if (m_benchmark == "linear_geostrophic_balance" &&
         m_equation_set == "linear_swe") {
-      // Geostrophic balance makes the state steady. With background velocity
-      // the state is Galilean-shifted (rotating SWE is Galilean-invariant for
-      // constant f and constant background flow).
+      // Linear geostrophic balance is a steady state only for linear_swe.
+      // With background velocity the state is Galilean-shifted.
       const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
       const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
       return initialConditionAtPoint({xs, ys});
+    }
+
+    if (m_benchmark == "zonal_geostrophic_balance") {
+      // Exact steady state for both linear_swe and nonlinear_swe.
+      return initialConditionAtPoint(pt);
     }
 
     if (m_benchmark == "linear_adv_h_const_non_div" &&
