@@ -833,6 +833,12 @@ void runVectorExpressionProbe(
           &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01),
       std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager,
+      std::tuple(&wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
+                 &wf_vector_div),
+      std::tuple<>());
+
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
   constexpr real_t trace_tol = 1e-12;
@@ -873,6 +879,7 @@ void runVectorExpressionProbe(
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_simplexify.integrate(cell_id);
+    int_qfree.integrate(cell_id);
 
     if (cell_id != 0) {
       continue;
@@ -882,20 +889,35 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         1, "1) vector mass: inner(u, v)", mass_simplex, expected_mass_cell0,
         mass_tol);
+    checkCell0AgainstAnalytical(
+        1, "1) [qfree] vector mass: inner(u, v)",
+        int_qfree.getIntegral(&wf_vector_mass), expected_mass_cell0, mass_tol);
 
     const auto symgrad_simplex = int_simplexify.getIntegral(&wf_vector_symgrad);
     checkCell0AgainstAnalytical(
         2, "2) symgrad(u):symgrad(v)", symgrad_simplex, expected_symgrad_cell0,
+        symgrad_tol);
+    checkCell0AgainstAnalytical(
+        2, "2) [qfree] symgrad(u):symgrad(v)",
+        int_qfree.getIntegral(&wf_vector_symgrad), expected_symgrad_cell0,
         symgrad_tol);
 
     const auto trace_simplex = int_simplexify.getIntegral(&wf_vector_trace);
     checkCell0AgainstAnalytical(
         3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
         expected_trace_cell0, trace_tol);
+    checkCell0AgainstAnalytical(
+        3, "3) [qfree] tr(symgrad(u))*tr(symgrad(v))",
+        int_qfree.getIntegral(&wf_vector_trace), expected_trace_cell0,
+        trace_tol);
 
     const auto div_simplex = int_simplexify.getIntegral(&wf_vector_div);
     checkCell0AgainstAnalytical(
         33, "3') div(u)*div(v)", div_simplex, expected_trace_cell0, trace_tol);
+    checkCell0AgainstAnalytical(
+        33, "3') [qfree] div(u)*div(v)",
+        int_qfree.getIntegral(&wf_vector_div), expected_trace_cell0,
+        trace_tol);
 
     // Sum both per-component contributions to form the full 6x6 block.
     const Eigen::MatrixXd advection_vol_combined =
