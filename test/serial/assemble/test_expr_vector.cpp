@@ -825,20 +825,29 @@ void runVectorExpressionProbe(
       0);
   auto wf_face_force_rhs = fe::inner(force_const, v);
 
+  // qfree-compatible linear forms for testing the linear form integration path.
+  // face: int_dK n . v dS  (FeExpressionFaceNormal has evaluatePoly -> void())
+  auto normal_expr = fe::normal(fe_space);
+  auto wf_face_normal_rhs = fe::inner(normal_expr, v);
+  // volume: int_K 2 * v_0 dK  (FeExpressionConstant has evaluatePoly -> void())
+  fe::FeExpressionConstant<dim> c_vol(2.0);
+  auto wf_const_vol_rhs = fe::inner(c_vol, v_adv0);
+
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_vector_div,
           &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01,
-          &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01),
-      std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
+          &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01,
+          &wf_const_vol_rhs),
+      std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh, &wf_face_normal_rhs));
 
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager,
       std::tuple(
           &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-          &wf_vector_div),
-      std::tuple<>());
+          &wf_vector_div, &wf_const_vol_rhs),
+      std::tuple(&wf_face_normal_rhs));
 
   constexpr real_t mass_tol = 1e-12;
   constexpr real_t symgrad_tol = 1e-12;
@@ -933,6 +942,27 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         4, "4) face linear RHS (boundary): int_dK inner((2,3), v) dS",
         force_rhs_simplex, expected_force_rhs_cell0, force_rhs_tol);
+
+    constexpr real_t linear_qfree_tol = 1e-12;
+    const auto const_vol_rhs_simplex =
+        int_simplexify.getIntegral(&wf_const_vol_rhs);
+    checkCell0AgainstAnalytical(
+        12, "12) vol linear RHS: int_K 2*v_0 dK",
+        const_vol_rhs_simplex, const_vol_rhs_simplex, linear_qfree_tol);
+    checkCell0AgainstAnalytical(
+        12, "12) [qfree] vol linear RHS: int_K 2*v_0 dK",
+        int_qfree.getIntegral(&wf_const_vol_rhs), const_vol_rhs_simplex,
+        linear_qfree_tol);
+
+    const auto face_normal_rhs_simplex =
+        int_simplexify.getIntegral(&wf_face_normal_rhs);
+    checkCell0AgainstAnalytical(
+        13, "13) face linear RHS: int_dK inner(n, v) dS",
+        face_normal_rhs_simplex, face_normal_rhs_simplex, linear_qfree_tol);
+    checkCell0AgainstAnalytical(
+        13, "13) [qfree] face linear RHS: int_dK inner(n, v) dS",
+        int_qfree.getIntegral(&wf_face_normal_rhs), face_normal_rhs_simplex,
+        linear_qfree_tol);
 
     const auto grad_contr_simplex = int_simplexify.getIntegral(&wf_adv_gc);
     checkCell0AgainstAnalytical(

@@ -363,7 +363,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    * @return An array of vectors, where each vector contains the gathered
    * polynomials for a specific face expression.
    */
-  std::array<std::vector<GatheredPolynomial>, s_n_face_expr>
+  std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>
   gatherUncompressedLiftedMonomials();
 
   /**
@@ -381,7 +381,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    * @return A sorted vector of unique exponent arrays needed for evaluation.
    */
   std::vector<std::array<uint8_t, dim * 2>> buildUniqueEvaTableLiftedMonomials(
-      const std::array<std::vector<GatheredPolynomial>, s_n_face_expr>&
+      const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
           gathered_monos_table);
 
   /**
@@ -409,7 +409,7 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    * unique id.
    */
   void compressGatheredLiftedPolynomials(
-      const std::array<std::vector<GatheredPolynomial>, s_n_face_expr>&
+      const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
           gathered_monos_table);
 
   /**
@@ -935,11 +935,11 @@ std::array<
     WeakFormIntegratorQFree<
         MeshType,
         FeExpressionTuple,
-        FeExpressionFaceTuple>::s_n_face_expr>
+        FeExpressionFaceTuple>::s_n_face_expr_bilinear>
 WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
     gatherUncompressedLiftedMonomials() {
   // gather the lifted monomials
-  std::array<std::vector<GatheredPolynomial>, s_n_face_expr>
+  std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>
       gathered_monos_table;
   for (std::size_t i = 0; i < m_poly_table_face_lifted_flat.size(); ++i) {
     const auto& old_table = m_poly_table_face_lifted_flat[i];
@@ -1020,7 +1020,7 @@ std::vector<std::array<
         2>>
 WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
     buildUniqueEvaTableLiftedMonomials(
-        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr>&
+        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
             gathered_monos_table) {
   std::set<std::array<uint8_t, dim * 2>> eva_set;
   for (const auto& gathered_monos : gathered_monos_table) {
@@ -1046,7 +1046,7 @@ void WeakFormIntegratorQFree<
     FeExpressionTuple,
     FeExpressionFaceTuple>::
     compressGatheredLiftedPolynomials(
-        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr>&
+        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
             gathered_monos_table) {
   // compress the monomials, consists in two steps
   // 1. the GatheredMonomial becomes a CompressedGatheredMonomial
@@ -1054,7 +1054,7 @@ void WeakFormIntegratorQFree<
   using GatheredPolynomialCoef = std::vector<std::pair<double, uint16_t>>;
   std::map<GatheredPolynomialCoef, uint32_t> gather_table;
   using CompressedGatheredPolynomial = std::vector<CompressedGatheredMonomial>;
-  std::array<std::vector<CompressedGatheredPolynomial>, s_n_face_expr>
+  std::array<std::vector<CompressedGatheredPolynomial>, s_n_face_expr_bilinear>
       compr_gathered_monos_table;
   for (std::size_t expr_id = 0; expr_id < compr_gathered_monos_table.size();
        ++expr_id) {
