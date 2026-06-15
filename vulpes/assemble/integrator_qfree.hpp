@@ -243,6 +243,18 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   /// @brief The number of face expressions.
   static inline constexpr uint32_t s_n_face_expr =
       WeakFormIntegratorBaseType::s_n_face_expr;
+  /// @brief The number of bilinear volume expressions.
+  static inline constexpr uint32_t s_n_expr_bilinear =
+      WeakFormIntegratorBaseType::s_n_expr_bilinear;
+  /// @brief The number of linear (RHS) volume expressions.
+  static inline constexpr uint32_t s_n_expr_linear =
+      WeakFormIntegratorBaseType::s_n_expr_linear;
+  /// @brief The number of bilinear face expressions.
+  static inline constexpr uint32_t s_n_face_expr_bilinear =
+      WeakFormIntegratorBaseType::s_n_face_expr_bilinear;
+  /// @brief The number of linear (RHS) face expressions.
+  static inline constexpr uint32_t s_n_face_expr_linear =
+      WeakFormIntegratorBaseType::s_n_face_expr_linear;
 
   // Aliases for FE and Polynomial types
   using FeType = std::remove_pointer_t<
@@ -486,40 +498,75 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   void integrateFaceCell(const double* eints_data, double nanson);
 
   /// @brief Helper type for storing indices (i * s_n_blocks + bi, j *
-  /// s_n_blocks + bj, k) for the lookup table.
+  /// s_n_blocks + bj, k) for the bilinear lookup table.
   using TypeIJ = std::array<Eigen::Index, 3>;
-  /// @brief A compressed map used as a lookup table for repeated polynomials.
+  /// @brief A compressed map used as a lookup table for repeated bilinear
+  /// polynomials.
   using RepeatingTableIJ = datastructure::CrsMap<TypeIJ, index_t>;
+  /// @brief Helper type for storing indices (i * s_n_blocks + bi, k) for the
+  /// linear (RHS) lookup table -- no trial index.
+  using TypeI = std::array<Eigen::Index, 2>;
+  /// @brief A compressed map used as a lookup table for repeated linear
+  /// polynomials.
+  using RepeatingTableI = datastructure::CrsMap<TypeI, index_t>;
 
   // --- Member Variables ---
 
-  /// @brief Polynomial tables for volume expressions (one per expression).
-  std::array<FlatPolyType, s_n_expr> m_poly_table_flat;
-  /// @brief Unique polynomials for volume expressions, after deduplication.
-  std::array<FlatPolyType, s_n_expr> m_poly_table_flat_nodupes;
-  /// @brief Lookup table to map unique volume polynomials to their matrix
-  /// entries.
-  std::array<RepeatingTableIJ, s_n_expr> m_poly_table_flat_ijs_table;
-
-  /// @brief Polynomial tables for standard face expressions.
-  std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat;
-  /// @brief Unique polynomials for standard face expressions.
-  std::array<FlatPolyType, s_n_face_expr> m_poly_table_face_flat_nodupes;
-  /// @brief Lookup table for standard face polynomials.
-  std::array<RepeatingTableIJ, s_n_face_expr> m_poly_table_face_flat_ijs_table;
-
-  /// @brief Uncompressed polynomial tables for lifted (neighbor-dependent) face
-  /// expressions.
-  std::array<FlatPolyTypeLifted, s_n_face_expr> m_poly_table_face_lifted_flat;
-  /// @brief Compressed and gathered version of `m_poly_table_face_lifted_flat`.
-  std::array<CompressedListGatheredPoly, s_n_face_expr>
-      m_poly_table_face_lifted_gathered;
-  /// @brief Unique polynomials for lifted face expressions, after gathering and
+  // Bilinear (matrix) volume expressions
+  /// @brief Polynomial tables for bilinear volume expressions.
+  std::array<FlatPolyType, s_n_expr_bilinear> m_poly_table_flat;
+  /// @brief Unique polynomials for bilinear volume expressions, after
   /// deduplication.
-  std::array<CompressedListGatheredPoly, s_n_face_expr>
+  std::array<FlatPolyType, s_n_expr_bilinear> m_poly_table_flat_nodupes;
+  /// @brief Lookup table mapping unique bilinear volume polynomials to (row,
+  /// col, k) entries.
+  std::array<RepeatingTableIJ, s_n_expr_bilinear> m_poly_table_flat_ijs_table;
+
+  // Linear (RHS) volume expressions
+  /// @brief Polynomial tables for linear volume expressions.
+  std::array<FlatPolyType, s_n_expr_linear> m_poly_table_flat_linear;
+  /// @brief Unique polynomials for linear volume expressions, after
+  /// deduplication.
+  std::array<FlatPolyType, s_n_expr_linear> m_poly_table_flat_linear_nodupes;
+  /// @brief Lookup table mapping unique linear volume polynomials to (row, k)
+  /// entries.
+  std::array<RepeatingTableI, s_n_expr_linear>
+      m_poly_table_flat_linear_ijs_table;
+
+  // Bilinear (matrix) face expressions
+  /// @brief Polynomial tables for bilinear face expressions (non-lifted).
+  std::array<FlatPolyType, s_n_face_expr_bilinear> m_poly_table_face_flat;
+  /// @brief Unique polynomials for bilinear face expressions.
+  std::array<FlatPolyType, s_n_face_expr_bilinear>
+      m_poly_table_face_flat_nodupes;
+  /// @brief Lookup table for bilinear face polynomials.
+  std::array<RepeatingTableIJ, s_n_face_expr_bilinear>
+      m_poly_table_face_flat_ijs_table;
+
+  // Linear (RHS) face expressions
+  /// @brief Polynomial tables for linear face expressions (non-lifted).
+  std::array<FlatPolyType, s_n_face_expr_linear> m_poly_table_face_flat_linear;
+  /// @brief Unique polynomials for linear face expressions.
+  std::array<FlatPolyType, s_n_face_expr_linear>
+      m_poly_table_face_flat_linear_nodupes;
+  /// @brief Lookup table for linear face polynomials.
+  std::array<RepeatingTableI, s_n_face_expr_linear>
+      m_poly_table_face_flat_linear_ijs_table;
+
+  // Lifted (neighbor-dependent) bilinear face expressions
+  /// @brief Uncompressed polynomial tables for lifted bilinear face
+  /// expressions.
+  std::array<FlatPolyTypeLifted, s_n_face_expr_bilinear>
+      m_poly_table_face_lifted_flat;
+  /// @brief Compressed and gathered version of `m_poly_table_face_lifted_flat`.
+  std::array<CompressedListGatheredPoly, s_n_face_expr_bilinear>
+      m_poly_table_face_lifted_gathered;
+  /// @brief Unique polynomials for lifted bilinear face expressions, after
+  /// gathering and deduplication.
+  std::array<CompressedListGatheredPoly, s_n_face_expr_bilinear>
       m_poly_table_face_lifted_gathered_nodupes;
-  /// @brief Lookup table for lifted face polynomials.
-  std::array<RepeatingTableIJ, s_n_face_expr>
+  /// @brief Lookup table for lifted bilinear face polynomials.
+  std::array<RepeatingTableIJ, s_n_face_expr_bilinear>
       m_poly_table_face_lifted_gathered_ijs_table;
 
   /**
@@ -543,12 +590,18 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
   /// monomials (from `m_eva_idx_table`) for the current face.
   std::vector<double> m_eval_table_ext;
 
-  /// @brief Stores the number of polynomial components for each volume
+  /// @brief Stores the number of polynomial components for each bilinear volume
   /// expression.
-  std::array<Eigen::Index, s_n_expr> m_npoly_comps_volume;
-  /// @brief Stores the number of polynomial components for each face
+  std::array<Eigen::Index, s_n_expr_bilinear> m_npoly_comps_volume;
+  /// @brief Stores the number of polynomial components for each linear volume
   /// expression.
-  std::array<Eigen::Index, s_n_face_expr> m_npoly_comps_face;
+  std::array<Eigen::Index, s_n_expr_linear> m_npoly_comps_volume_linear;
+  /// @brief Stores the number of polynomial components for each bilinear face
+  /// expression.
+  std::array<Eigen::Index, s_n_face_expr_bilinear> m_npoly_comps_face;
+  /// @brief Stores the number of polynomial components for each linear face
+  /// expression.
+  std::array<Eigen::Index, s_n_face_expr_linear> m_npoly_comps_face_linear;
 };
 
 template <
@@ -595,14 +648,15 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
           mesh, cell_manager, fe_expression, fe_expression_face) {
   const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
-  // cache the polynomials of the expressions
-  // they are computed in reference configuration, thus they do not change
-  // to take into account the transformation we split the polynomials
-  // into components that need different transformations
-  // Finally, the coef of the transformation is computed on the fly during
-  // the actual integration.
+  // Cache polynomials for all expressions in reference configuration.
+  // The coefficient from the physical mapping is applied on the fly during
+  // integration via evaluatePolyCoef. Bilinear forms loop over (bj,bi,j,i);
+  // linear (RHS) forms loop over (bi,i) only -- no trial function.
+  const auto [bilinear_exprs, linear_exprs] =
+      internal::split_expression_tuple(fe_expression);
+
   vutils::for_each_idxed(
-      fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
+      bilinear_exprs, [this, n_dof_loc](const auto& expr, std::size_t idx) {
         datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
         std::size_t poly_idx = 0;
         for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
@@ -629,11 +683,38 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
         m_poly_table_flat[idx] = compress(poly_table_tmp);
       });
 
-  // Expressions on the boundary may need the mapping of the neighbour
-  // In these cases the polynomials are lifted in higher dimension,
-  // that is, we add dummy variables representing the coef of the map
   vutils::for_each_idxed(
-      fe_expression_face, [this, n_dof_loc](const auto& expr, std::size_t idx) {
+      linear_exprs, [this, n_dof_loc](const auto& expr, std::size_t idx) {
+        datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
+        std::size_t poly_idx = 0;
+        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+            const Eigen::Matrix<PolyType, 1, -1> poly_comps =
+                expr->evaluatePoly(this->m_fe_values, 0, i, 0, bi)
+                    .unaryExpr([](const auto& p) {
+                      return p.template to<double>();
+                    });
+            m_npoly_comps_volume_linear[idx] = poly_comps.size();
+            for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
+              auto& row = poly_table_tmp.getRow(poly_idx);
+              for (const auto& monomial : poly_comps[k].data()) {
+                row.push_back(monomial);
+              }
+              poly_idx++;
+            }
+          }
+        }
+        m_poly_table_flat_linear[idx] = compress(poly_table_tmp);
+      });
+
+  // Face expressions: bilinear forms may need neighbor mapping (lifted
+  // polynomials); linear forms use local test basis only (non-lifted).
+  const auto [bilinear_face_exprs, linear_face_exprs] =
+      internal::split_expression_tuple(fe_expression_face);
+
+  vutils::for_each_idxed(
+      bilinear_face_exprs,
+      [this, n_dof_loc](const auto& expr, std::size_t idx) {
         using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
             this->m_fe_values, 0, 0, 0, 0))>;
         constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
@@ -675,6 +756,31 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
               poly_table_tmp.template compress<index_t>();
         }
       });
+
+  vutils::for_each_idxed(
+      linear_face_exprs,
+      [this, n_dof_loc](const auto& expr, std::size_t idx) {
+        datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
+        std::size_t poly_idx = 0;
+        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+            const Eigen::Matrix<PolyType, 1, -1> poly_comps =
+                expr->evaluatePoly(this->m_fe_values, 0, i, 0, bi)
+                    .unaryExpr([](const auto& p) {
+                      return p.template to<double>();
+                    });
+            m_npoly_comps_face_linear[idx] = poly_comps.size();
+            for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
+              auto& row = poly_table_tmp.getRow(poly_idx);
+              for (const auto& monomial : poly_comps[k].data()) {
+                row.push_back(monomial);
+              }
+              poly_idx++;
+            }
+          }
+        }
+        m_poly_table_face_flat_linear[idx] = compress(poly_table_tmp);
+      });
   // speed-up polynomial evaluation by gathering common monomials
   gatherLiftedMonomials();
   // often polynomials are repeated in a local matrix
@@ -694,10 +800,9 @@ void WeakFormIntegratorQFree<
     FeExpressionFaceTuple>::buildLookupTables() {
   const Eigen::Index n_dof_loc = this->m_fe_space.getBasis().size();
 
-  // since we have to apply the same procedure to the integrals
-  // in the volume, on the boundary and with the neighbour
-  // we wrap together the datastructures to avoid code duplication
-  const auto tables = std::tuple(
+  // Bilinear (matrix) polynomial tables: slice is (bj,bi,j,i,k).
+  // Apply the same deduplication to volume, face, and lifted-face tables.
+  const auto bilinear_tables = std::tuple(
       std::tuple(
           &m_poly_table_flat,          //
           &m_poly_table_flat_nodupes,  //
@@ -711,7 +816,7 @@ void WeakFormIntegratorQFree<
           &m_poly_table_face_lifted_gathered_nodupes,
           &m_poly_table_face_lifted_gathered_ijs_table));
 
-  vutils::for_each(tables, [n_dof_loc, this](auto tpts) {
+  vutils::for_each(bilinear_tables, [n_dof_loc, this](auto tpts) {
     auto tpt = std::get<0>(tpts);
     auto tpt_nodup = std::get<1>(tpts);
     auto tpt_ijk = std::get<2>(tpts);
@@ -758,6 +863,62 @@ void WeakFormIntegratorQFree<
 
       (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
       (*tpt_ijk)[exi] = table.template compress<index_t>();
+    }
+  });
+
+  // Linear (RHS) polynomial tables: slice is (bi,i,k) -- no trial index.
+  const auto linear_tables = std::tuple(
+      std::tuple(
+          &m_poly_table_flat_linear,
+          &m_poly_table_flat_linear_nodupes,
+          &m_poly_table_flat_linear_ijs_table),
+      std::tuple(
+          &m_poly_table_face_flat_linear,
+          &m_poly_table_face_flat_linear_nodupes,
+          &m_poly_table_face_flat_linear_ijs_table));
+
+  vutils::for_each(linear_tables, [n_dof_loc, this](auto tpts) {
+    auto tpt = std::get<0>(tpts);
+    auto tpt_nodup = std::get<1>(tpts);
+    auto tpt_i = std::get<2>(tpts);
+    for (std::size_t exi = 0; exi < tpt->size(); ++exi) {
+      using MonomialType = std::decay_t<decltype((*tpt)[0][0][0])>;
+      using PolynomialType = std::vector<MonomialType>;
+      const auto npolys = (*tpt)[exi].size();
+      const auto slice_size = n_dof_loc * s_n_blocks;
+      const auto n_k_comps = npolys / slice_size;
+
+      index_t poly_idx = 0;
+      std::vector<index_t> keep_idxs;
+      datastructure::CrsMapUncompressed<TypeI> table;
+      std::map<PolynomialType, std::size_t> unq_polys;
+      // dummy to compute kbi offset in (k, bi) layout
+      Eigen::Tensor<double, 2> dummy(n_k_comps, s_n_blocks);
+      for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+        for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
+          for (Eigen::Index k = 0; k < n_k_comps; ++k) {
+            const auto kbi = &dummy(k, bi) - dummy.data();
+            const TypeI i_entry = {i * s_n_blocks + bi, kbi};
+            PolynomialType poly;
+            for (auto mono : (*tpt)[exi][poly_idx]) {
+              poly.push_back(mono);
+            }
+            std::sort(poly.begin(), poly.end());
+            if (poly.size()) {
+              const auto [it, inserted] =
+                  unq_polys.emplace(poly, unq_polys.size());
+              table.getRow(it->second).push_back(i_entry);
+              if (inserted) {
+                keep_idxs.push_back(poly_idx);
+              }
+            }
+            poly_idx++;
+          }
+        }
+      }
+
+      (*tpt_nodup)[exi] = (*tpt)[exi].slice(keep_idxs);
+      (*tpt_i)[exi] = table.template compress<index_t>();
     }
   });
 }
@@ -969,9 +1130,13 @@ void WeakFormIntegratorQFree<
   Profiler::start("integrate-volume-qfree");
   const double jac_det = this->m_mapping->jacobianDet({});
   std::vector<double> buffer;
+
+  const auto [bilinear_exprs, linear_exprs] =
+      internal::split_expression_tuple(this->m_fe_expression);
+
   vutils::for_each_idxed(
-      this->m_fe_expression, [this, jac_det, aints_data, &buffer](
-                                 const auto& expr, Eigen::Index expr_id) {
+      bilinear_exprs, [this, jac_det, aints_data, &buffer](
+                          const auto& expr, Eigen::Index expr_id) {
         {
           const auto& table = m_poly_table_flat_nodupes[expr_id];
           buffer.resize(table.size());
@@ -1010,6 +1175,46 @@ void WeakFormIntegratorQFree<
           }
         }
       });
+
+  if constexpr (s_n_expr_linear > 0) {
+    vutils::for_each_idxed(
+        linear_exprs, [this, jac_det, aints_data, &buffer](
+                          const auto& expr, Eigen::Index expr_id) {
+          {
+            const auto& table = m_poly_table_flat_linear_nodupes[expr_id];
+            buffer.resize(table.size());
+            for (index_t i = 0; i < table.size(); ++i) {
+              double integral = 0.0;
+              for (const auto mono : table[i]) {
+                integral += mono.coef * aints_data[mono.integr_id];
+              }
+              buffer[i] = integral;
+            }
+          }
+          expr->precompute(this->m_fe_values, this->m_cell_manager.getCells());
+          const auto& table = m_poly_table_flat_linear_ijs_table[expr_id];
+
+          const auto K = m_npoly_comps_volume_linear[expr_id];
+          Eigen::Tensor<double, 2> coefs(K, s_n_blocks);
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            const auto coef = expr->evaluatePolyCoef(
+                *(this->m_mapping), this->m_fe_values, 0, bi);
+            assert(coef.size() == K);
+            assert(coef.rows() == 1);
+            for (Eigen::Index k = 0; k < K; ++k) {
+              coefs(k, bi) = coef(0, k);
+            }
+          }
+
+          for (index_t pid = 0; pid < table.size(); ++pid) {
+            const auto integral = jac_det * buffer[pid];
+            for (const auto ij : table[pid]) {
+              this->m_rhs(ij[0], expr_id) += coefs.data()[ij[1]] * integral;
+            }
+          }
+        });
+  }
+
   Profiler::stop("integrate-volume-qfree");
 }
 
@@ -1082,9 +1287,13 @@ void WeakFormIntegratorQFree<
     FeExpressionFaceTuple>::
     integrateFaceCell(const double* eints_data, double nanson) {
   std::vector<double> buffer;
+  const auto [bilinear_face_exprs, linear_face_exprs] =
+      internal::split_expression_tuple(this->m_fe_expression_face);
+
   vutils::for_each_idxed(
-      this->m_fe_expression_face, [this, nanson, eints_data, &buffer](
-                                      const auto& expr, Eigen::Index expr_id) {
+      bilinear_face_exprs,
+      [this, nanson, eints_data, &buffer](
+          const auto& expr, Eigen::Index expr_id) {
         using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
             this->m_fe_values, 0, 0, 0, 0))>;
         constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
@@ -1160,6 +1369,49 @@ void WeakFormIntegratorQFree<
         }
         Profiler::stop("integrate::integrateFaceCell::eval");
       });
+
+  if constexpr (s_n_face_expr_linear > 0) {
+    vutils::for_each_idxed(
+        linear_face_exprs,
+        [this, nanson, eints_data, &buffer](
+            const auto& expr, Eigen::Index expr_id) {
+          auto curr_rhs = this->getCurrFaceRhs(expr, expr_id);
+          if (!curr_rhs.size()) {
+            return;
+          }
+
+          const auto& table = m_poly_table_face_flat_linear_nodupes[expr_id];
+          buffer.resize(table.size());
+          for (index_t i = 0; i < table.size(); ++i) {
+            double integral = 0.0;
+            for (const auto mono : table[i]) {
+              integral += mono.coef * eints_data[mono.integr_id];
+            }
+            buffer[i] = integral;
+          }
+
+          const auto K = m_npoly_comps_face_linear[expr_id];
+          Eigen::Tensor<double, 2> coefs(K, s_n_blocks);
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            const auto coef = expr->evaluatePolyCoef(
+                *(this->m_mapping), this->m_fe_values, 0, bi);
+            assert(coef.size() == K);
+            assert(coef.rows() == 1);
+            for (Eigen::Index k = 0; k < K; ++k) {
+              coefs(k, bi) = coef(0, k);
+            }
+          }
+
+          const auto& ij_table =
+              m_poly_table_face_flat_linear_ijs_table[expr_id];
+          for (index_t pid = 0; pid < ij_table.size(); ++pid) {
+            const auto integral = nanson * buffer[pid];
+            for (const auto ij : ij_table[pid]) {
+              curr_rhs(ij[0]) += coefs.data()[ij[1]] * integral;
+            }
+          }
+        });
+  }
 }
 
 template <
