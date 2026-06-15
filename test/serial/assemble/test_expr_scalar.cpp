@@ -940,37 +940,31 @@ void runExpressionProbe(
         computeP1VariableAdvectionCellExpectedBlock(
             cell_center[0], cell_center[1]);
 
-    const auto block_u_v = integrator.getIntegral(&wf_u_v);
-    check_with_analytic(
-        "1) u * v", block_u_v, order, cell_id, -1, cell_id, analytic_tolerance,
-        analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-        p1_advec_cell_expected, p1_var_advec_cell_expected);
-    check_with_analytic(
-        "1) [qfree] u * v", int_qfree.getIntegral(&wf_u_v), order, cell_id, -1,
-        cell_id, analytic_tolerance, analytic_tolerance_approx, p1_face_data,
-        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
+    const auto chk = [&](const std::string& label, const auto& block, index_t c,
+                         index_t ni_arg, index_t nc) {
+      check_with_analytic(
+          label, block, order, c, ni_arg, nc, analytic_tolerance,
+          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
+    };
+    const auto chk_trig = [&](const std::string& label, const auto& block,
+                              index_t c, index_t ni_arg, index_t nc) {
+      check_with_analytic(
+          label, block, order, c, ni_arg, nc, analytic_tolerance,
+          analytic_tolerance_approx_trig, p1_face_data, p1_volume_expected,
+          p1_advec_cell_expected, p1_var_advec_cell_expected);
+    };
 
-    const auto block_advec_cell = integrator.getIntegral(&wf_advec_cell);
-    check_with_analytic(
-        "9) u * inner(velocity, grad(v))", block_advec_cell, order, cell_id, -1,
-        cell_id, analytic_tolerance, analytic_tolerance_approx, p1_face_data,
-        p1_volume_expected, p1_advec_cell_expected, p1_var_advec_cell_expected);
-
-    const auto block_var_advec_cell =
-        integrator.getIntegral(&wf_var_advec_cell);
-    check_with_analytic(
-        "10) u * inner(variable_velocity, grad(v))", block_var_advec_cell,
-        order, cell_id, -1, cell_id, analytic_tolerance,
-        analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-        p1_advec_cell_expected, p1_var_advec_cell_expected);
-
-    const auto block_stream_advec_cell =
-        integrator.getIntegral(&wf_stream_advec_cell);
-    check_with_analytic(
-        "16) u * inner(stream_velocity, grad(v))", block_stream_advec_cell,
-        order, cell_id, -1, cell_id, analytic_tolerance,
-        analytic_tolerance_approx_trig, p1_face_data, p1_volume_expected,
-        p1_advec_cell_expected, p1_var_advec_cell_expected);
+    chk("1) u * v", integrator.getIntegral(&wf_u_v), cell_id, -1, cell_id);
+    chk("1) [qfree] u * v", int_qfree.getIntegral(&wf_u_v), cell_id, -1,
+        cell_id);
+    chk("9) u * inner(velocity, grad(v))",
+        integrator.getIntegral(&wf_advec_cell), cell_id, -1, cell_id);
+    chk("10) u * inner(variable_velocity, grad(v))",
+        integrator.getIntegral(&wf_var_advec_cell), cell_id, -1, cell_id);
+    chk_trig(
+        "16) u * inner(stream_velocity, grad(v))",
+        integrator.getIntegral(&wf_stream_advec_cell), cell_id, -1, cell_id);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     Eigen::MatrixXd sum_neigh_v_slices;
@@ -989,90 +983,40 @@ void runExpressionProbe(
       const auto block_upwind_u_neigh_v =
           integrator.getIntegral(&wf_upwind_u_neigh_v, ni);
 
-      check_with_analytic(
-          "2) u * neigh(v)", block_u_neigh_v, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, analytic_tolerance_approx, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      check_with_analytic(
-          "2) [qfree] u * neigh(v)", int_qfree.getIntegral(&wf_u_neigh_v, ni),
-          order, cell_id, ni, neigh_cell_id, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
+      chk("2) u * neigh(v)", block_u_neigh_v, cell_id, ni, neigh_cell_id);
+      chk("2) [qfree] u * neigh(v)", int_qfree.getIntegral(&wf_u_neigh_v, ni),
+          cell_id, ni, neigh_cell_id);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
-        const auto block_neigh_v = integrator.getIntegral(&wf_neigh_v, ni);
-        check_with_analytic(
-            "3) 1 * neigh(v)", block_neigh_v, order, cell_id, ni, neigh_cell_id,
-            analytic_tolerance, analytic_tolerance_approx, p1_face_data,
-            p1_volume_expected, p1_advec_cell_expected,
-            p1_var_advec_cell_expected);
+        chk("3) 1 * neigh(v)", integrator.getIntegral(&wf_neigh_v, ni), cell_id,
+            ni, neigh_cell_id);
       }
-      check_with_analytic(
-          "4) v * neigh(u)", block_v_neigh_u, order, cell_id, ni, neigh_cell_id,
-          analytic_tolerance, analytic_tolerance_approx, p1_face_data,
-          p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      check_with_analytic(
-          "4) [qfree] v * neigh(u)", int_qfree.getIntegral(&wf_v_neigh_u, ni),
-          order, cell_id, ni, neigh_cell_id, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-      check_with_analytic(
-          "5) upwind * v * neigh(u)", block_upwind_v_neigh_u, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      check_with_analytic(
-          "6) upwind * u * neigh(v)", block_upwind_u_neigh_v, order, cell_id,
-          ni, neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      const auto block_n_grad_u_neigh_v =
-          integrator.getIntegral(&wf_n_grad_u_neigh_v, ni);
-      check_with_analytic(
-          "13) inner(n, grad(u)) * neigh(v)", block_n_grad_u_neigh_v, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-      check_with_analytic(
-          "13) [qfree] inner(n, grad(u)) * neigh(v)",
-          int_qfree.getIntegral(&wf_n_grad_u_neigh_v, ni), order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
-      const auto block_n_grad_v_neigh_u =
-          integrator.getIntegral(&wf_n_grad_v_neigh_u, ni);
-      check_with_analytic(
-          "14) inner(n, grad(v)) * neigh(u)", block_n_grad_v_neigh_u, order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance,
-          analytic_tolerance_approx, p1_face_data, p1_volume_expected,
-          p1_advec_cell_expected, p1_var_advec_cell_expected);
-      check_with_analytic(
-          "14) [qfree] inner(n, grad(v)) * neigh(u)",
-          int_qfree.getIntegral(&wf_n_grad_v_neigh_u, ni), order, cell_id, ni,
-          neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-          p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-          p1_var_advec_cell_expected);
+      chk("4) v * neigh(u)", block_v_neigh_u, cell_id, ni, neigh_cell_id);
+      chk("4) [qfree] v * neigh(u)", int_qfree.getIntegral(&wf_v_neigh_u, ni),
+          cell_id, ni, neigh_cell_id);
+      chk("5) upwind * v * neigh(u)", block_upwind_v_neigh_u, cell_id, ni,
+          neigh_cell_id);
+      chk("6) upwind * u * neigh(v)", block_upwind_u_neigh_v, cell_id, ni,
+          neigh_cell_id);
+      chk("13) inner(n, grad(u)) * neigh(v)",
+          integrator.getIntegral(&wf_n_grad_u_neigh_v, ni), cell_id, ni,
+          neigh_cell_id);
+      chk("13) [qfree] inner(n, grad(u)) * neigh(v)",
+          int_qfree.getIntegral(&wf_n_grad_u_neigh_v, ni), cell_id, ni,
+          neigh_cell_id);
+      chk("14) inner(n, grad(v)) * neigh(u)",
+          integrator.getIntegral(&wf_n_grad_v_neigh_u, ni), cell_id, ni,
+          neigh_cell_id);
+      chk("14) [qfree] inner(n, grad(v)) * neigh(u)",
+          int_qfree.getIntegral(&wf_n_grad_v_neigh_u, ni), cell_id, ni,
+          neigh_cell_id);
       if (cell_id == 0 && ni == 2 && neigh_cell_id == 1) {
-        const auto block_upwind_v_u = integrator.getIntegral(&wf_upwind_v_u);
-        check_with_analytic(
-            "7) upwind * v * u", block_upwind_v_u, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-            p1_var_advec_cell_expected);
-        const auto block_upwind_u_v = integrator.getIntegral(&wf_upwind_u_v);
-        check_with_analytic(
-            "8) upwind * u * v", block_upwind_u_v, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-            p1_var_advec_cell_expected);
-        const auto block_upwind_var_u_v =
-            integrator.getIntegral(&wf_upwind_var_u_v);
-        check_with_analytic(
-            "17) upwind_var * u * v", block_upwind_var_u_v, order, cell_id, ni,
-            neigh_cell_id, analytic_tolerance, analytic_tolerance_approx,
-            p1_face_data, p1_volume_expected, p1_advec_cell_expected,
-            p1_var_advec_cell_expected);
+        chk("7) upwind * v * u", integrator.getIntegral(&wf_upwind_v_u),
+            cell_id, ni, neigh_cell_id);
+        chk("8) upwind * u * v", integrator.getIntegral(&wf_upwind_u_v),
+            cell_id, ni, neigh_cell_id);
+        chk("17) upwind_var * u * v",
+            integrator.getIntegral(&wf_upwind_var_u_v), cell_id, ni,
+            neigh_cell_id);
       }
     }
 
