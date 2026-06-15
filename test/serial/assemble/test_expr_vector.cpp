@@ -835,8 +835,9 @@ void runVectorExpressionProbe(
 
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager,
-      std::tuple(&wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-                 &wf_vector_div),
+      std::tuple(
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
+          &wf_vector_div),
       std::tuple<>());
 
   constexpr real_t mass_tol = 1e-12;
@@ -915,9 +916,8 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         33, "3') div(u)*div(v)", div_simplex, expected_trace_cell0, trace_tol);
     checkCell0AgainstAnalytical(
-        33, "3') [qfree] div(u)*div(v)",
-        int_qfree.getIntegral(&wf_vector_div), expected_trace_cell0,
-        trace_tol);
+        33, "3') [qfree] div(u)*div(v)", int_qfree.getIntegral(&wf_vector_div),
+        expected_trace_cell0, trace_tol);
 
     // Sum both per-component contributions to form the full 6x6 block.
     const Eigen::MatrixXd advection_vol_combined =

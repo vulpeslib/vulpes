@@ -891,8 +891,7 @@ void runExpressionProbe(
   // qfree integrator: polynomial bilinear forms only (no FunctionWrapper coefs,
   // no FeExpressionGradContr, no linear forms).
   assemble::WeakFormIntegratorQFree int_qfree(
-      mesh, cell_manager,
-      std::tuple(&wf_u_v),
+      mesh, cell_manager, std::tuple(&wf_u_v),
       std::tuple(
           &wf_u_neigh_v, &wf_v_neigh_u, &wf_n_grad_u_neigh_v,
           &wf_n_grad_v_neigh_u));
@@ -1014,8 +1013,8 @@ void runExpressionProbe(
           p1_volume_expected, p1_advec_cell_expected,
           p1_var_advec_cell_expected);
       check_with_analytic(
-          "4) [qfree] v * neigh(u)", int_qfree.getIntegral(&wf_v_neigh_u, ni), order,
-          cell_id, ni, neigh_cell_id, analytic_tolerance,
+          "4) [qfree] v * neigh(u)", int_qfree.getIntegral(&wf_v_neigh_u, ni),
+          order, cell_id, ni, neigh_cell_id, analytic_tolerance,
           analytic_tolerance_approx, p1_face_data, p1_volume_expected,
           p1_advec_cell_expected, p1_var_advec_cell_expected);
       check_with_analytic(
