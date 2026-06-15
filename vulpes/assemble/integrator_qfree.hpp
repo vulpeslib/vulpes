@@ -605,12 +605,12 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
       fe_expression, [this, n_dof_loc](const auto& expr, std::size_t idx) {
         datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
         std::size_t poly_idx = 0;
-        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-          for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-              for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+        for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                 const Eigen::Matrix<PolyType, 1, -1> poly_comps =
-                    expr->evaluatePoly(this->m_fe_values, i, j, bi, bj)
+                    expr->evaluatePoly(this->m_fe_values, j, i, bj, bi)
                         .unaryExpr([](const auto& p) {
                           return p.template to<double>();
                         });
@@ -642,14 +642,14 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
             std::conditional_t<expr_poly_dim == dim, MonoType, MonoTypeLifted>;
         datastructure::CrsMapUncompressed<MonoTypeCurr> poly_table_tmp;
         std::size_t poly_idx = 0;
-        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-          for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-              for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+        for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+              for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
                 using ExprPolyType = std::conditional_t<
                     expr_poly_dim == dim, PolyType, PolyTypeLifted>;
                 const Eigen::Matrix<ExprPolyType, 1, -1> poly_comps =
-                    expr->evaluatePoly(this->m_fe_values, i, j, bi, bj)
+                    expr->evaluatePoly(this->m_fe_values, j, i, bj, bi)
                         .unaryExpr([](const auto& p) {
                           return p.template to<double>();
                         });
@@ -728,10 +728,10 @@ void WeakFormIntegratorQFree<
       std::map<PolynomialType, std::size_t> unq_polys;
       // dummy just to compute automatically the `kbibj` offset
       Eigen::Tensor<double, 3> dummy(n_k_comps, s_n_blocks, s_n_blocks);
-      for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-        for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
-          for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
-            for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+      for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
+          for (Eigen::Index j = 0; j < n_dof_loc; ++j) {
+            for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
               for (Eigen::Index k = 0; k < n_k_comps; ++k) {
                 const auto kbibj = &dummy(k, bi, bj) - dummy.data();
                 const TypeIJ ij = {
@@ -989,10 +989,10 @@ void WeakFormIntegratorQFree<
         Profiler::start("evaluatePolyCoef+cacheVolume");
         const auto K = m_npoly_comps_volume[expr_id];
         Eigen::Tensor<double, 3> coefs(K, s_n_blocks, s_n_blocks);
-        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-          for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+        for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             const auto coef = expr->evaluatePolyCoef(
-                *(this->m_mapping), this->m_fe_values, bi, bj);
+                *(this->m_mapping), this->m_fe_values, bj, bi);
             assert(coef.size() == K);
             assert(coef.rows() == 1);
             for (Eigen::Index k = 0; k < K; ++k) {
@@ -1127,10 +1127,10 @@ void WeakFormIntegratorQFree<
         Profiler::start("integrate::integrateFaceCell::cache");
         const auto K = m_npoly_comps_face[expr_id];
         Eigen::Tensor<double, 3> coefs(K, s_n_blocks, s_n_blocks);
-        for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
-          for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+        for (Eigen::Index bj = 0; bj < s_n_blocks; ++bj) {
+          for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
             const auto coef = expr->evaluatePolyCoef(
-                *(this->m_mapping), this->m_fe_values, bi, bj);
+                *(this->m_mapping), this->m_fe_values, bj, bi);
             assert(coef.size() == K);
             assert(coef.rows() == 1);
             for (Eigen::Index k = 0; k < K; ++k) {
