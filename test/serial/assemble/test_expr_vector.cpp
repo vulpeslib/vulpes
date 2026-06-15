@@ -35,6 +35,7 @@
 #include <tuple>
 
 #include "vulpes/assemble/cell_manager.hpp"
+#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
@@ -1276,6 +1277,97 @@ TEST(ScaleShiftExpressionsTest, Rectangular2x2Mesh_P1) {
       << "  5) shift(make_vec(h,z), [1,-1]) . V [vector shift, h=1 z=0]\n";
 
   runScaleShiftProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
+void runVectorProjectionProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  // Scalar function to project: f(x,y) = x + y (degree 1, exact in P1).
+  auto scalar_func = fe::FeExpressionFunctionWrapper<dim, 1>(
+      [](const auto& pt) -> double { return pt[0] + pt[1]; }, 1);
+
+  // Component-0 trial/test used to build the scalar mass matrix and linear form.
+  fe::TrialFunction<FeSpaceType, 0, 1> u0(fe_space);
+  fe::TestFunction<FeSpaceType, 0, 1> v0(fe_space);
+  auto wf_mass_comp0 = u0 * v0;
+
+  // Assemble the scalar mass matrix for the L2 projection.
+  const Eigen::Index ndof = static_cast<Eigen::Index>(fe_space.getBasis().size());
+  la::SparseMatrix mass(dof_handler);
+  assemble::WeakFormIntegratorSimplexify int_mass(
+      mesh, cell_manager, std::tuple(&wf_mass_comp0), std::tuple());
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_mass.integrate(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    mass.insertValues(int_mass.getIntegral(&wf_mass_comp0).data(), ii, ii, ndof);
+  }
+  mass.compress();
+
+  const auto proj_dofs = assemble::dg::l2ProjectExpressionScalar(
+      mesh, cell_manager, dof_handler, fe_space, scalar_func, mass);
+  fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> proj_expr(
+      proj_dofs, fe_space, dof_handler);
+
+  auto wf_proj_vol_rhs = fe::inner(proj_expr, v0);
+  auto wf_proj_face_rhs = fe::inner(proj_expr, v0);
+
+  assemble::WeakFormIntegratorSimplexify int_proj_smplx(
+      mesh, cell_manager,
+      std::tuple(&wf_proj_vol_rhs),
+      std::tuple(&wf_proj_face_rhs));
+  assemble::WeakFormIntegratorQFree int_proj_qfree(
+      mesh, cell_manager,
+      std::tuple(&wf_proj_vol_rhs),
+      std::tuple(&wf_proj_face_rhs));
+
+  constexpr real_t tol = 1e-12;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_proj_smplx.integrate(cell_id);
+    int_proj_qfree.integrate(cell_id);
+
+    if (cell_id != 0) {
+      continue;
+    }
+
+    const auto vol_ref = int_proj_smplx.getIntegral(&wf_proj_vol_rhs);
+    checkCell0AgainstAnalytical(
+        14, "14) [qfree] vol linear RHS: int_K (x+y)*v_0 dK (projected)",
+        int_proj_qfree.getIntegral(&wf_proj_vol_rhs), vol_ref, tol);
+
+    const auto face_ref = int_proj_smplx.getIntegral(&wf_proj_face_rhs);
+    checkCell0AgainstAnalytical(
+        15, "15) [qfree] face linear RHS: int_dK (x+y)*v_0 dS (projected)",
+        int_proj_qfree.getIntegral(&wf_proj_face_rhs), face_ref, tol);
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_Projection) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing projection-based qfree vector linear forms on a 2x2 "
+               "rectangular mesh\n";
+  std::cout << "  14) [qfree] vol linear RHS: int_K (x+y)*v_0 dK (projected)\n";
+  std::cout << "  15) [qfree] face linear RHS: int_dK (x+y)*v_0 dS (projected)\n";
+
+  runVectorProjectionProbe(mesh, dg_order);
 
   int total_fail = 0;
   for (const auto& [_, s] : g_test_summary) {

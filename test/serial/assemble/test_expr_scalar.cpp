@@ -1124,6 +1124,101 @@ TEST(ExpressionProbeTest, Periodic3x3Mesh_P1) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
+void runProjectionProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using MeshType = geometry::Mesh2D<real_t, index_t>;
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+  using CellManagerType = assemble::CellManager<MeshType, FeSpaceType>;
+
+  FeSpaceType fe_space(order);
+  CellManagerType cell_manager(mesh, fe_space);
+  dofs::DofHandler dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  fe::TrialFunction u(fe_space);
+  fe::TestFunction v(fe_space);
+
+  // Scalar function to project: f(x,y) = x + y (degree 1, exact in P1).
+  auto scalar_func = fe::FeExpressionFunctionWrapper<dim, 1>(
+      [](const auto& pt) -> double { return pt[0] + pt[1]; }, 1);
+
+  auto wf_mass = u * v;
+
+  // Assemble the scalar mass matrix for use in the L2 projection.
+  const Eigen::Index ndof = static_cast<Eigen::Index>(fe_space.getBasis().size());
+  la::SparseMatrix mass(dof_handler);
+  assemble::WeakFormIntegratorSimplexify int_mass(
+      mesh, cell_manager, std::tuple(&wf_mass), std::tuple());
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_mass.integrate(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    mass.insertValues(int_mass.getIntegral(&wf_mass).data(), ii, ii, ndof);
+  }
+  mass.compress();
+
+  const auto proj_dofs = assemble::dg::l2ProjectExpressionScalar(
+      mesh, cell_manager, dof_handler, fe_space, scalar_func, mass);
+  fe::FeExpressionFeProjection<dim, FeSpaceType, decltype(dof_handler)>
+      proj_expr(proj_dofs, fe_space, dof_handler);
+
+  auto wf_proj_vol_rhs = fe::inner(proj_expr, v);
+  auto wf_proj_face_rhs = fe::inner(proj_expr, v);
+
+  assemble::WeakFormIntegratorSimplexify int_proj_smplx(
+      mesh, cell_manager,
+      std::tuple(&wf_proj_vol_rhs),
+      std::tuple(&wf_proj_face_rhs));
+  assemble::WeakFormIntegratorQFree int_proj_qfree(
+      mesh, cell_manager,
+      std::tuple(&wf_proj_vol_rhs),
+      std::tuple(&wf_proj_face_rhs));
+
+  constexpr real_t tol = 1e-12;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_proj_smplx.integrate(cell_id);
+    int_proj_qfree.integrate(cell_id);
+
+    const double vol_diff =
+        (int_proj_qfree.getIntegral(&wf_proj_vol_rhs) -
+         int_proj_smplx.getIntegral(&wf_proj_vol_rhs))
+            .norm();
+    recordCheckResult(
+        21, "21) [qfree] vol linear RHS: int_K (x+y)*v dK (projected)",
+        vol_diff < tol ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
+
+    const double face_diff =
+        (int_proj_qfree.getIntegral(&wf_proj_face_rhs) -
+         int_proj_smplx.getIntegral(&wf_proj_face_rhs))
+            .norm();
+    recordCheckResult(
+        22, "22) [qfree] face linear RHS: int_dK (x+y)*v dS (projected)",
+        face_diff < tol ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(ExpressionProbeTest, Periodic3x3Mesh_P1_Projection) {
+  const auto mesh = geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {3, 3}, false);
+
+  std::cout << "Testing projection-based qfree linear forms on a periodic 3x3 "
+               "rectangular mesh\n";
+  std::cout << "  21) [qfree] vol linear RHS: int_K (x+y)*v dK (projected)\n";
+  std::cout << "  22) [qfree] face linear RHS: int_dK (x+y)*v dS (projected)\n";
+
+  constexpr index_t dg_order = 1;
+  runProjectionProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail_mismatch + s.fail_transposed + s.fail_sign_flip;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
 }  // namespace vulpes
 
 int main(int argc, char** argv) {
