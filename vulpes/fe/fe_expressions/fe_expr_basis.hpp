@@ -582,6 +582,17 @@ trsymgrad(
       IndexBegin, IndexEnd, Dim, FeSpace, IsTest>{w};
 }
 
+template <
+    std::size_t IndexBegin,
+    std::size_t IndexEnd,
+    std::size_t Dim,
+    typename FeSpace,
+    bool IsTest>
+FeExpressionTraceSymGradFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest> div(
+    const FeExpressionFunc<IndexBegin, IndexEnd, Dim, FeSpace, IsTest>& w) {
+  return trsymgrad(w);
+}
+
 //////////////////////////////////////////////////////////////////////////////
 
 template <
@@ -624,7 +635,9 @@ class FeExpressionNeighborFunc : public FeExpressionBase<
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborValues | UpdateNeighborCell;
+    // UpdateValues is required so that evalAndApplyMapping computes
+    // getShapeEval() on the neighbour FeValues before evaluate() reads it.
+    return UpdateValues | UpdateNeighborValues | UpdateNeighborCell;
   }
   constexpr std::size_t computeOrder() const { return m_w.computeOrder(); }
 

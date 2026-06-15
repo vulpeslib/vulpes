@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
@@ -143,6 +144,7 @@ class WeakFormIntegratorBase {
     }
     m_face_integrals_neigh.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_face_expr, n_max_neigh);
+    m_face_rhs_neigh.resize(n_dof_loc * nblocks, s_n_face_expr, n_max_neigh);
     computeMaxOrder();
     computeUpdateFlags();
     buildWeakFormPointerTable();
@@ -241,6 +243,7 @@ class WeakFormIntegratorBase {
       m_face_rhs.setZero();
     }
     m_face_integrals_neigh.setZero();
+    m_face_rhs_neigh.setZero();
   }
 
   /**
@@ -298,6 +301,10 @@ class WeakFormIntegratorBase {
         Eigen::Map<Eigen::Vector<double, -1>> face_integrals_neigh_map(
             &m_face_integrals_neigh(0, 0, 0, ni), m_face_integrals.size());
         face_integrals_neigh_map /= (scaling * neigh_scaling);
+        Eigen::Map<Eigen::Vector<double, -1>> face_rhs_neigh_map(
+            &m_face_rhs_neigh(0, 0, ni),
+            m_face_rhs_neigh.dimension(0) * m_face_rhs_neigh.dimension(1));
+        face_rhs_neigh_map /= neigh_scaling;
       }
     }
   }
@@ -322,15 +329,16 @@ class WeakFormIntegratorBase {
    */
   Eigen::Map<Eigen::MatrixXd> getCurrFaceIntegral(
       const auto& expr, Eigen::Index expr_id) {
+    static double s_dummy_mat = 0.0;
     const bool expr_need_neigh =
         expr->computeUpdateFlags() & fe::UpdateNeighborValues;
     if (expr_need_neigh && (!m_cell_neigh_info.have_neigh)) {
-      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+      return Eigen::Map<Eigen::MatrixXd>{&s_dummy_mat, 0, 0};
     }
     // the fe expression might want to skip a face
     // e.g. for Dirichlet boundary conditions
     if (!expr->precompute(m_fe_values, m_cell_manager.getCells())) {
-      return Eigen::Map<Eigen::MatrixXd>{nullptr, 0, 0};
+      return Eigen::Map<Eigen::MatrixXd>{&s_dummy_mat, 0, 0};
     }
     double* data_ptr =
         expr_need_neigh
@@ -340,6 +348,37 @@ class WeakFormIntegratorBase {
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
     return Eigen::Map<Eigen::MatrixXd>{
         data_ptr, n_dof_loc * nblocks, n_dof_loc * nblocks};
+  }
+
+  /**
+   * @brief Get a map to the rhs vector for the current face and expression.
+   *
+   * Returns a writable Eigen::Map into the correct per-neighbor slot of
+   * m_face_rhs_neigh (when the expression uses fe::neigh values) or into the
+   * flat m_face_rhs column (otherwise). Returns a null map (size 0) when a
+   * neighbor is required but absent, or when precompute() rejects this face.
+   *
+   * @param expr Pointer to the linear face expression.
+   * @param expr_id Index of this expression in the linear face tuple.
+   * @return Eigen::Map<Eigen::VectorXd> into the appropriate storage.
+   */
+  Eigen::Map<Eigen::VectorXd> getCurrFaceRhs(
+      const auto& expr, Eigen::Index expr_id) {
+    static double s_dummy_vec = 0.0;
+    const bool expr_need_neigh =
+        expr->computeUpdateFlags() & fe::UpdateNeighborValues;
+    if (expr_need_neigh && (!m_cell_neigh_info.have_neigh)) {
+      return Eigen::Map<Eigen::VectorXd>{&s_dummy_vec, 0};
+    }
+    if (!expr->precompute(m_fe_values, m_cell_manager.getCells())) {
+      return Eigen::Map<Eigen::VectorXd>{&s_dummy_vec, 0};
+    }
+    const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
+    double* data_ptr =
+        expr_need_neigh
+            ? &m_face_rhs_neigh(0, expr_id, m_cell_neigh_info.loc_neigh_cell_id)
+            : &m_face_rhs(0, expr_id);
+    return Eigen::Map<Eigen::VectorXd>{data_ptr, n_dof_loc * nblocks};
   }
 
   /**
@@ -396,8 +435,16 @@ class WeakFormIntegratorBase {
     vutils::for_each_idxed(
         non_bilinear_fe_expression_face,
         [this, &check](auto expr_ptr, Eigen::Index expr_id) {
-          check(m_wf_ptr_table.emplace(
-              static_cast<void*>(expr_ptr), &m_face_rhs(0, expr_id)));
+          const bool expr_need_neigh =
+              expr_ptr->computeUpdateFlags() & fe::UpdateNeighborValues;
+          if (expr_need_neigh) {
+            check(m_wf_ptr_table.emplace(
+                static_cast<void*>(expr_ptr),
+                &m_face_rhs_neigh(0, expr_id, 0)));
+          } else {
+            check(m_wf_ptr_table.emplace(
+                static_cast<void*>(expr_ptr), &m_face_rhs(0, expr_id)));
+          }
         });
   }
 
@@ -413,22 +460,24 @@ class WeakFormIntegratorBase {
   /// @brief Get a const reference to the (bilinear) face integrals buffer where
   /// one basis function belongs to the neighboring cell
   const auto& getFaceIntegralsNeigh() const { return m_face_integrals_neigh; }
+  /// @brief Get a const reference to the (linear) face rhs buffer where the
+  /// test function belongs to the neighboring cell
+  const auto& getRhsFaceIntegralsNeigh() const { return m_face_rhs_neigh; }
 
   /**
-   * @brief Get the integral (matrix or vector) for the current cell
+   * @brief Get the integral (matrix or vector) for the current cell.
    *
-   * @param wf_ptr Pointer to the finite element expression for which to get the
-   * integral.
-   * @param loc_neigh_id Local id of the neighbor cell across the face being
-   * integrated. Default is 0, only needed if the expression requires neighbor
-   * values.
-   * @return const auto The integral as an Eigen::Map<const Eigen::MatrixXd>. If
-   * the weak form is linear the map has one column.
+   * @param wf_ptr Pointer to the finite element expression.
+   * @param loc_neigh_id Local neighbor index (>= 0) to retrieve a single
+   * per-neighbor slice. Pass the default (-1) to obtain the sum over all
+   * neighbors for neigh-test forms, or the flat result for non-neigh forms.
+   * @return Eigen::MatrixXd containing the requested integral. For linear weak
+   * forms the result has one column; for bilinear forms it is square.
    */
-  const auto getIntegral(auto wf_ptr, index_t loc_neigh_id = 0) const {
+  Eigen::MatrixXd getIntegral(auto wf_ptr, index_t loc_neigh_id = -1) const {
     assert(
         (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
-        (loc_neigh_id == 0));
+        (loc_neigh_id <= 0));
     constexpr bool is_bilinear =
         std::remove_pointer_t<decltype(wf_ptr)>::is_bilinear == fe::IsBilinear;
     const Eigen::Index n_dof_loc = m_fe_space.getBasis().size();
@@ -436,8 +485,21 @@ class WeakFormIntegratorBase {
     const auto ncols = is_bilinear ? nrows : 1;
     const auto slice_neigh_size = nrows * ncols * s_n_face_expr;
     const double* data = m_wf_ptr_table.at(wf_ptr);
+    const bool is_neigh_form =
+        (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) != 0;
+    if (is_neigh_form && loc_neigh_id < 0) {
+      const index_t n_neigh = is_bilinear ? m_face_integrals_neigh.dimension(3)
+                                          : m_face_rhs_neigh.dimension(2);
+      Eigen::MatrixXd result = Eigen::MatrixXd::Zero(nrows, ncols);
+      for (index_t ni = 0; ni < n_neigh; ++ni) {
+        result += Eigen::Map<const Eigen::MatrixXd>{
+            data + ni * slice_neigh_size, nrows, ncols};
+      }
+      return result;
+    }
+    const auto offset = std::max(index_t{0}, loc_neigh_id);
     return Eigen::Map<const Eigen::MatrixXd>{
-        data + loc_neigh_id * slice_neigh_size, nrows, ncols};
+        data + offset * slice_neigh_size, nrows, ncols};
   }
 
  protected:
@@ -480,6 +542,11 @@ class WeakFormIntegratorBase {
   /// @brief Tensor to store the bilinear face integrals where one basis
   /// function belongs to the neighboring cell
   Eigen::Tensor<double, 4> m_face_integrals_neigh;
+  /// @brief Tensor to store the linear face rhs contributions where the test
+  /// function belongs to the neighboring cell; shape (nrows, s_n_face_expr,
+  /// n_max_neigh) -- dim1 uses s_n_face_expr (total) so getIntegral's
+  /// slice_neigh_size = nrows * 1 * s_n_face_expr matches the tensor stride
+  Eigen::Tensor<double, 3> m_face_rhs_neigh;
 
   /// @brief The FEValues object to cache ids, normals and the evaluation of
   /// shape functions and their derivatives

@@ -23,6 +23,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
@@ -40,6 +41,7 @@
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/la/vector.hpp"
 
 namespace vulpes {
 using real_t = double;
@@ -561,6 +563,89 @@ Eigen::Matrix<real_t, 6, 6> buildExpectedInnerBlockOffDiagCellBlock() {
   return expected;
 }
 
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrTrialCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr(c, v, grad(u)) with c = (1, 1)
+  // ====================================================================
+  //
+  // Trial-gradient form (GradOnTest=false):
+  //   sum_k int_K v_k * (c . grad(u_k)) dK
+  //
+  // This is the adjoint of the test-gradient form used in test 6.
+  // For each diagonal block k the local scalar entry is:
+  //   T_{ij} = int_K phi_i * (c . grad(phi_j)) dK  (gradient on TRIAL index j)
+  //
+  // P1 modal tensor basis physical gradients (h=0.5, cell 0):
+  //   c.grad(phi_0) = 0
+  //   c.grad(phi_1) = 2*sqrt(3)
+  //   c.grad(phi_2) = 2*sqrt(3)
+  //
+  // phi_0 = 1/2 on the physical cell (L2-orthonormal constant mode), |K| = 1/4.
+  // phi_1 and phi_2 are mean-zero over K, so int_K phi_1 = int_K phi_2 = 0.
+  //
+  // Nonzero scalar entries T(test=i, trial=j) = int_K phi_i * c.grad(phi_j) dK:
+  //   T(0, 1) = (1/2) * (1/4) * 2*sqrt(3) = sqrt(3)/4
+  //   T(0, 2) = sqrt(3)/4
+  //
+  // This is the transpose (as a 6x6 matrix) of the test-gradient form from
+  // test 6 (without the leading minus sign).
+  //
+  // Integrator storage (nblocks = 2):
+  //   row = test_basis  * nblocks + test_component
+  //   col = trial_basis * nblocks + trial_component
+  //
+  // Block k=0 (J=I=0): row = i*2+0, col = j*2+0
+  //   (i=0, j=1) -> (row=0, col=2) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=0, col=4) = sqrt(3)/4
+  // Block k=1 (J=I=1): row = i*2+1, col = j*2+1
+  //   (i=0, j=1) -> (row=1, col=3) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=1, col=5) = sqrt(3)/4
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(0, 2) = coeff;
+  expected(0, 4) = coeff;
+  expected(1, 3) = coeff;
+  expected(1, 5) = coeff;
+  return expected;
+}
+
+Eigen::Matrix<real_t, 6, 6> buildExpectedGradContrBlockTrialOffDiagCellBlock() {
+  Eigen::Matrix<real_t, 6, 6> expected = Eigen::Matrix<real_t, 6, 6>::Zero();
+
+  // ====================================================================
+  // Analytical Derivation for grad_contr_block<0,1>(c, v, grad(u)) with c=(1,1)
+  // ====================================================================
+  //
+  // Trial-gradient form (GradOnTest=false), single off-diagonal block:
+  //   int_K v_0 * (c . grad(u_1)) dK
+  //
+  // Only the (I=0, J=1) pair fires in evaluate<J,I>; all other pairs -> void.
+  //
+  // Local scalar entry:
+  //   T_{ij} = int_K phi_i * (c . grad(phi_j)) dK  (gradient on TRIAL index j)
+  //
+  // Nonzero entries:
+  //   j=1: c.grad(phi_1) = 2*sqrt(3), int_K phi_0 * 2*sqrt(3) dK = sqrt(3)/4
+  //   j=2: c.grad(phi_2) = 2*sqrt(3), int_K phi_0 * 2*sqrt(3) dK = sqrt(3)/4
+  //   i=1,2: int_K phi_{1,2} dK = 0   (mean-zero modes)
+  //
+  // Integrator storage: row = i*nblocks + I = i*2+0, col = j*nblocks + J =
+  // j*2+1
+  //   (i=0, j=1) -> (row=0, col=3) = sqrt(3)/4
+  //   (i=0, j=2) -> (row=0, col=5) = sqrt(3)/4
+  //
+  // Note: this is NOT the 6x6-transpose of the test-gradient block (test 7),
+  // because TestComp=0 and TrialComp=1 are fixed -- only the test/trial basis
+  // indices i,j swap, not the component roles.
+
+  constexpr real_t coeff = std::sqrt(3.0) / 4.0;
+  expected(0, 3) = coeff;
+  expected(0, 5) = coeff;
+  return expected;
+}
+
 void printDenseLocalBlock(const std::string& label, const Eigen::MatrixXd& M) {
   std::cout << label << "\n";
   std::cout << std::fixed << std::setprecision(10);
@@ -600,6 +685,30 @@ void checkCell0AgainstAnalytical(
             << " (tol = " << tolerance << ") -> " << outcomeToString(outcome)
             << "\n\n";
 }
+using DofHandlerType = dofs::DofHandler<geometry::Mesh2D<real_t, index_t>>;
+
+void fillScalarFieldModes(
+    la::Vector& vec,
+    const DofHandlerType& dof_handler,
+    const geometry::Mesh2D<real_t, index_t>& mesh,
+    const std::array<real_t, 3>& coeffs) {
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto dof_ids = dof_handler.getCellToDof()[cell_id];
+    for (std::size_t k = 0; k < coeffs.size(); ++k) {
+      vec.setValue(dof_ids[k], coeffs[k]);
+    }
+  }
+  vec.compress();
+}
+
+void fillConstantScalarField(
+    la::Vector& vec,
+    const DofHandlerType& dof_handler,
+    const geometry::Mesh2D<real_t, index_t>& mesh,
+    real_t value) {
+  fillScalarFieldModes(vec, dof_handler, mesh, {2.0 * value, 0.0, 0.0});
+}
+
 }  // namespace
 
 void runVectorExpressionProbe(
@@ -625,6 +734,9 @@ void runVectorExpressionProbe(
   // Trace of symmetric gradient equals divergence for vector fields:
   // tr(symgrad(u)) = div(u).
   auto wf_vector_trace = fe::trsymgrad(u) * fe::trsymgrad(v);
+
+  // Equivalent alias form using div.
+  auto wf_vector_div = fe::div(u) * fe::div(v);
 
   // Advection volume term with constant velocity c = (1, 1).
   // Weak form (adjoint form, gradient on test): -int_K (c . grad(V)) . U dK
@@ -671,6 +783,18 @@ void runVectorExpressionProbe(
   // Produces a single nonzero off-diagonal block in the local matrix.
   auto wf_gc_block_01 = fe::grad_contr_block<0, 1>(c_const, fe::grad(v), u);
 
+  // grad_contr trial-gradient overload: adjoint advection, gradient on TRIAL.
+  //   sum_k int_K v_k * (c . grad(u_k)) dK  with c = (1, 1).
+  // Assembles T_{ij} = int_K phi_i * c.grad(phi_j) dK -- the 6x6 transpose of
+  // the test-gradient diagonal form (wf_adv_gc without the minus sign).
+  auto wf_gc_trial = fe::grad_contr(c_const, v, fe::grad(u));
+
+  // grad_contr_block trial-gradient overload: single off-diagonal block,
+  // gradient on TRIAL.
+  //   int_K v_0 * (c . grad(u_1)) dK  with c = (1, 1).
+  auto wf_gc_block_trial_01 =
+      fe::grad_contr_block<0, 1>(c_const, v, fe::grad(u));
+
   // inner_block: off-diagonal block (test comp k=0, trial comp l=1) with a
   // constant scalar coefficient c(x) = 1.
   //   int_K 1 * u_1 * v_0 dK.
@@ -704,8 +828,9 @@ void runVectorExpressionProbe(
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager,
       std::tuple(
-          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_adv_comp0,
-          &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01, &wf_ib_block_01),
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_vector_div,
+          &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01,
+          &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01),
       std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh));
 
   constexpr real_t mass_tol = 1e-12;
@@ -729,6 +854,9 @@ void runVectorExpressionProbe(
       buildExpectedInnerBlockOffDiagCellBlock();
   const auto expected_face_ib_neigh_cell0 =
       buildExpectedFaceInnerBlockNeighOffDiagCellBlock();
+  const auto expected_gc_trial_cell0 = buildExpectedGradContrTrialCellBlock();
+  const auto expected_gc_block_trial_cell0 =
+      buildExpectedGradContrBlockTrialOffDiagCellBlock();
 
   std::cout << "\n=== Vector expressions on mesh, P" << order << " ===\n";
   std::cout << "Cells: " << mesh.numCells()
@@ -765,6 +893,10 @@ void runVectorExpressionProbe(
         3, "3) tr(symgrad(u))*tr(symgrad(v))", trace_simplex,
         expected_trace_cell0, trace_tol);
 
+    const auto div_simplex = int_simplexify.getIntegral(&wf_vector_div);
+    checkCell0AgainstAnalytical(
+        33, "3') div(u)*div(v)", div_simplex, expected_trace_cell0, trace_tol);
+
     // Sum both per-component contributions to form the full 6x6 block.
     const Eigen::MatrixXd advection_vol_combined =
         int_simplexify.getIntegral(&wf_adv_comp0) +
@@ -794,6 +926,20 @@ void runVectorExpressionProbe(
     checkCell0AgainstAnalytical(
         8, "8) inner_block<0,1>: u_1 * v_0 [c=1]", ib_block_simplex,
         expected_ib_block_cell0, inner_block_tol);
+
+    constexpr real_t gc_trial_tol = 1e-12;
+
+    const auto gc_trial_simplex = int_simplexify.getIntegral(&wf_gc_trial);
+    checkCell0AgainstAnalytical(
+        10, "10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]",
+        gc_trial_simplex, expected_gc_trial_cell0, gc_trial_tol);
+
+    const auto gc_block_trial_simplex =
+        int_simplexify.getIntegral(&wf_gc_block_trial_01);
+    checkCell0AgainstAnalytical(
+        11,
+        "11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) [c=(1,1)]",
+        gc_block_trial_simplex, expected_gc_block_trial_cell0, gc_trial_tol);
 
     // Sum per-neighbour contributions of the face form
     //   fe::inner_block<0,1>(1, U, fe::neigh(V))
@@ -828,6 +974,10 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   std::cout << "  8) inner_block<0,1>: u_1 * v_0 [c=1]\n";
   std::cout
       << "  9) face inner_block<0,1>(1, U, neigh(V)) summed over neighbours\n";
+  std::cout
+      << " 10) grad_contr(c,v,grad(u)): sum_k v_k*(c.grad(u_k)) [c=(1,1)]\n";
+  std::cout << " 11) grad_contr_block<0,1>(c,v,grad(u)): v_0*(c.grad(u_1)) "
+               "[c=(1,1)]\n";
 
   if (!g_enabled_tests.empty()) {
     std::cout << "Enabled tests filter: ";
@@ -843,6 +993,237 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1) {
   }
 
   runVectorExpressionProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
+void runScaleShiftProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  std::cout << "\n=== scale/shift expressions on mesh, P" << order << " ===\n";
+  std::cout << "Cells: " << mesh.numCells()
+            << ", Total scalar DOFs: " << dof_handler.ndofs() << "\n";
+
+  constexpr real_t tol = 1e-12;
+
+  // ------------------------------------------------------------------
+  // Test 1 (scalar scale): 3.0 * h_proj  integrated against scalar V.
+  //   h = 2 (constant) -> 3*h = 6 everywhere.
+  //   r(i=0) = int_K 6 * phi_0 dK = 6 * (1/2) * (1/4) = 3/4.
+  //   r(i=1), r(i=2) = 0  (mean-zero modes).
+  // Expected [3/4, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 2.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
+    auto wf = fe::inner(3.0 * h_proj, v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = 3.0 / 4.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          1, "1) 3.0 * h_proj . v [scalar, h=2]", integrator.getIntegral(&wf),
+          expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 2 (vector scale): 2.0 * make_vec(h_proj, h_proj) against 2-vec V.
+  //   h = 1 -> make_vec = [1, 1] -> scaled to [2, 2].
+  //   Interleaved index = i*2 + c:
+  //     r(0) = int_K 2 * phi_0 dK = 2*(1/2)*(1/4) = 1/4  (slot 0, comp 0)
+  //     r(1) = int_K 2 * phi_0 dK = 1/4                  (slot 1, comp 1)
+  //     r(2..5) = 0.
+  // Expected [1/4, 1/4, 0, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> v(fe_space);
+    auto wf = fe::inner(2.0 * fe::make_vec(h_proj, h_proj), v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0) = 0.25;
+    expected(1) = 0.25;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          2, "2) 2.0 * make_vec(h,h) . V [vector, h=1]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 3 (scalar shift, constant field): (h_proj + 2.0) against scalar V.
+  //   h = 1 (constant) -> h + 2 = 3 everywhere.
+  //   r(0) = int_K 3 * phi_0 dK = 3*(1/2)*(1/4) = 3/8.
+  //   r(1), r(2) = 0.
+  // Expected [3/8, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
+    auto wf = fe::inner(h_proj + 2.0, v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = 3.0 / 8.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          3, "3) (h_proj + 2.0) . v [scalar shift, h=1 const]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 4 (scalar shift, non-constant field): (h_proj + 2.0) against scalar
+  // V with h = 1 + phi_1 (linear in x). The field evaluates to 3 + phi_1,
+  // so the shift adds 2 to every quadrature value pointwise.
+  //   r(0) = int_K (3 + phi_1) phi_0 dK = 3*(1/2)*(1/4) + 0 = 3/8
+  //          (phi_1 orthogonal to phi_0)
+  //   r(1) = int_K (3 + phi_1) phi_1 dK = 0 + int_K phi_1^2 dK = 1/16
+  //          (3 * int_K phi_1 dK = 0, mean-zero mode)
+  //   r(2) = 0  (phi_2 orthogonal to both 1 and phi_1)
+  // Expected [3/8, 1/16, 0].
+  // The 3/8 vs. (3/8 + 1/16) difference between r(0) and r(1) verifies
+  // that the shift acts at each quadrature point and is not absorbed into
+  // the projection DOFs.
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    fillScalarFieldModes(h_vec, dof_handler, mesh, {2.0, 1.0, 0.0});
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, 1> v(fe_space);
+    auto wf = fe::inner(h_proj + 2.0, v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    expected(0) = 3.0 / 8.0;
+    expected(1) = 1.0 / 16.0;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          4, "4) (h_proj + 2.0) . v [scalar shift, h=1+phi_1]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Test 5 (vector shift via fe::shift): shift make_vec(h_proj, z_proj) by a
+  // constant Eigen::Vector2d(1, -1).
+  //   h = 1, z = 0 -> make_vec = [1, 0] -> shifted to [2, -1].
+  //   r(0) = int_K 2  * phi_0 dK = 2*(1/2)*(1/4)  =  1/4
+  //   r(1) = int_K -1 * phi_0 dK = -1*(1/2)*(1/4) = -1/8
+  //   r(2..5) = 0.
+  // Expected [1/4, -1/8, 0, 0, 0, 0].
+  // ------------------------------------------------------------------
+  {
+    la::Vector h_vec(dof_handler);
+    la::Vector z_vec(dof_handler);
+    fillConstantScalarField(h_vec, dof_handler, mesh, 1.0);
+    fillConstantScalarField(z_vec, dof_handler, mesh, 0.0);
+
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> h_proj(
+        h_vec, fe_space, dof_handler);
+    fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> z_proj(
+        z_vec, fe_space, dof_handler);
+
+    fe::TestFunction<FeSpaceType, 0, dim> v(fe_space);
+    Eigen::Vector2d offset(1.0, -1.0);
+    auto wf = fe::inner(fe::shift(fe::make_vec(h_proj, z_proj), offset), v);
+
+    assemble::WeakFormIntegratorSimplexify integrator(
+        mesh, cell_manager, std::tuple(&wf));
+
+    Eigen::Matrix<real_t, 6, 1> expected = Eigen::Matrix<real_t, 6, 1>::Zero();
+    expected(0) = 0.25;
+    expected(1) = -0.125;
+
+    for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator.integrate(cell_id);
+      if (cell_id != 0) {
+        continue;
+      }
+      checkCell0AgainstAnalytical(
+          5, "5) shift(make_vec(h,z), [1,-1]) . V [vector shift]",
+          integrator.getIntegral(&wf), expected, tol);
+    }
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(ScaleShiftExpressionsTest, Rectangular2x2Mesh_P1) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing scale/shift DG expressions:\n";
+  std::cout << "  1) 3.0 * h_proj . v             [scalar scale, h=2]\n";
+  std::cout << "  2) 2.0 * make_vec(h,h) . V      [vector scale, h=1]\n";
+  std::cout << "  3) (h_proj + 2.0) . v            [scalar shift, h=1 const]\n";
+  std::cout << "  4) (h_proj + 2.0) . v            [scalar shift, h=1+phi_1]\n";
+  std::cout
+      << "  5) shift(make_vec(h,z), [1,-1]) . V [vector shift, h=1 z=0]\n";
+
+  runScaleShiftProbe(mesh, dg_order);
 
   int total_fail = 0;
   for (const auto& [_, s] : g_test_summary) {

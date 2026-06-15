@@ -140,7 +140,7 @@ class Vector {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValues(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_vec,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
@@ -153,7 +153,7 @@ class Vector {
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
   void insertValuesBlocked(
-      const Eigen::Map<const Eigen::MatrixXd>& loc_vec,
+      const Eigen::Ref<const Eigen::MatrixXd>& loc_vec,
       const datastructure::CrsMap<PetscInt, PetscInt>::RowView<false>& idxs,
       InsertMode mode = ADD_VALUES);
 
