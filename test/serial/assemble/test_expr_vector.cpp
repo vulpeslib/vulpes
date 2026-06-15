@@ -841,13 +841,14 @@ void runVectorExpressionProbe(
           &wf_adv_comp0, &wf_adv_comp1, &wf_adv_gc, &wf_gc_block_01,
           &wf_ib_block_01, &wf_gc_trial, &wf_gc_block_trial_01,
           &wf_const_vol_rhs),
-      std::tuple(&wf_face_force_rhs, &wf_face_ib_01_neigh, &wf_face_normal_rhs));
+      std::tuple(
+          &wf_face_force_rhs, &wf_face_ib_01_neigh, &wf_face_normal_rhs));
 
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager,
       std::tuple(
-          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace,
-          &wf_vector_div, &wf_const_vol_rhs),
+          &wf_vector_mass, &wf_vector_symgrad, &wf_vector_trace, &wf_vector_div,
+          &wf_const_vol_rhs),
       std::tuple(&wf_face_normal_rhs));
 
   constexpr real_t mass_tol = 1e-12;
@@ -948,8 +949,8 @@ void runVectorExpressionProbe(
     const auto const_vol_rhs_simplex =
         int_simplexify.getIntegral(&wf_const_vol_rhs);
     checkCell0AgainstAnalytical(
-        12, "12) vol linear RHS: int_K 2*v_0 dK",
-        const_vol_rhs_simplex, const_vol_rhs_simplex, linear_qfree_tol);
+        12, "12) vol linear RHS: int_K 2*v_0 dK", const_vol_rhs_simplex,
+        const_vol_rhs_simplex, linear_qfree_tol);
     checkCell0AgainstAnalytical(
         12, "12) [qfree] vol linear RHS: int_K 2*v_0 dK",
         int_qfree.getIntegral(&wf_const_vol_rhs), const_vol_rhs_simplex,
@@ -1300,20 +1301,23 @@ void runVectorProjectionProbe(
   auto scalar_func = fe::FeExpressionFunctionWrapper<dim, 1>(
       [](const auto& pt) -> double { return pt[0] + pt[1]; }, 1);
 
-  // Component-0 trial/test used to build the scalar mass matrix and linear form.
+  // Component-0 trial/test used to build the scalar mass matrix and linear
+  // form.
   fe::TrialFunction<FeSpaceType, 0, 1> u0(fe_space);
   fe::TestFunction<FeSpaceType, 0, 1> v0(fe_space);
   auto wf_mass_comp0 = u0 * v0;
 
   // Assemble the scalar mass matrix for the L2 projection.
-  const Eigen::Index ndof = static_cast<Eigen::Index>(fe_space.getBasis().size());
+  const Eigen::Index ndof =
+      static_cast<Eigen::Index>(fe_space.getBasis().size());
   la::SparseMatrix mass(dof_handler);
   assemble::WeakFormIntegratorSimplexify int_mass(
       mesh, cell_manager, std::tuple(&wf_mass_comp0), std::tuple());
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_mass.integrate(cell_id);
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
-    mass.insertValues(int_mass.getIntegral(&wf_mass_comp0).data(), ii, ii, ndof);
+    mass.insertValues(
+        int_mass.getIntegral(&wf_mass_comp0).data(), ii, ii, ndof);
   }
   mass.compress();
 
@@ -1326,12 +1330,10 @@ void runVectorProjectionProbe(
   auto wf_proj_face_rhs = fe::inner(proj_expr, v0);
 
   assemble::WeakFormIntegratorSimplexify int_proj_smplx(
-      mesh, cell_manager,
-      std::tuple(&wf_proj_vol_rhs),
+      mesh, cell_manager, std::tuple(&wf_proj_vol_rhs),
       std::tuple(&wf_proj_face_rhs));
   assemble::WeakFormIntegratorQFree int_proj_qfree(
-      mesh, cell_manager,
-      std::tuple(&wf_proj_vol_rhs),
+      mesh, cell_manager, std::tuple(&wf_proj_vol_rhs),
       std::tuple(&wf_proj_face_rhs));
 
   constexpr real_t tol = 1e-12;
@@ -1365,7 +1367,8 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_Projection) {
   std::cout << "Testing projection-based qfree vector linear forms on a 2x2 "
                "rectangular mesh\n";
   std::cout << "  14) [qfree] vol linear RHS: int_K (x+y)*v_0 dK (projected)\n";
-  std::cout << "  15) [qfree] face linear RHS: int_dK (x+y)*v_0 dS (projected)\n";
+  std::cout
+      << "  15) [qfree] face linear RHS: int_dK (x+y)*v_0 dS (projected)\n";
 
   runVectorProjectionProbe(mesh, dg_order);
 

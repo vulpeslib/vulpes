@@ -691,9 +691,8 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             const Eigen::Matrix<PolyType, 1, -1> poly_comps =
                 expr->evaluatePoly(this->m_fe_values, 0, i, 0, bi)
-                    .unaryExpr([](const auto& p) {
-                      return p.template to<double>();
-                    });
+                    .unaryExpr(
+                        [](const auto& p) { return p.template to<double>(); });
             m_npoly_comps_volume_linear[idx] = poly_comps.size();
             for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
               auto& row = poly_table_tmp.getRow(poly_idx);
@@ -758,17 +757,15 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
       });
 
   vutils::for_each_idxed(
-      linear_face_exprs,
-      [this, n_dof_loc](const auto& expr, std::size_t idx) {
+      linear_face_exprs, [this, n_dof_loc](const auto& expr, std::size_t idx) {
         datastructure::CrsMapUncompressed<MonoType> poly_table_tmp;
         std::size_t poly_idx = 0;
         for (Eigen::Index bi = 0; bi < s_n_blocks; ++bi) {
           for (Eigen::Index i = 0; i < n_dof_loc; ++i) {
             const Eigen::Matrix<PolyType, 1, -1> poly_comps =
                 expr->evaluatePoly(this->m_fe_values, 0, i, 0, bi)
-                    .unaryExpr([](const auto& p) {
-                      return p.template to<double>();
-                    });
+                    .unaryExpr(
+                        [](const auto& p) { return p.template to<double>(); });
             m_npoly_comps_face_linear[idx] = poly_comps.size();
             for (Eigen::Index k = 0; k < poly_comps.size(); ++k) {
               auto& row = poly_table_tmp.getRow(poly_idx);
@@ -869,8 +866,7 @@ void WeakFormIntegratorQFree<
   // Linear (RHS) polynomial tables: slice is (bi,i,k) -- no trial index.
   const auto linear_tables = std::tuple(
       std::tuple(
-          &m_poly_table_flat_linear,
-          &m_poly_table_flat_linear_nodupes,
+          &m_poly_table_flat_linear, &m_poly_table_flat_linear_nodupes,
           &m_poly_table_flat_linear_ijs_table),
       std::tuple(
           &m_poly_table_face_flat_linear,
@@ -1020,8 +1016,9 @@ std::vector<std::array<
         2>>
 WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
     buildUniqueEvaTableLiftedMonomials(
-        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
-            gathered_monos_table) {
+        const std::array<
+            std::vector<GatheredPolynomial>,
+            s_n_face_expr_bilinear>& gathered_monos_table) {
   std::set<std::array<uint8_t, dim * 2>> eva_set;
   for (const auto& gathered_monos : gathered_monos_table) {
     for (const auto& poly : gathered_monos) {
@@ -1046,8 +1043,9 @@ void WeakFormIntegratorQFree<
     FeExpressionTuple,
     FeExpressionFaceTuple>::
     compressGatheredLiftedPolynomials(
-        const std::array<std::vector<GatheredPolynomial>, s_n_face_expr_bilinear>&
-            gathered_monos_table) {
+        const std::array<
+            std::vector<GatheredPolynomial>,
+            s_n_face_expr_bilinear>& gathered_monos_table) {
   // compress the monomials, consists in two steps
   // 1. the GatheredMonomial becomes a CompressedGatheredMonomial
   // 2. find the unique gather coefficients needed for the compressed monos
@@ -1291,9 +1289,8 @@ void WeakFormIntegratorQFree<
       internal::split_expression_tuple(this->m_fe_expression_face);
 
   vutils::for_each_idxed(
-      bilinear_face_exprs,
-      [this, nanson, eints_data, &buffer](
-          const auto& expr, Eigen::Index expr_id) {
+      bilinear_face_exprs, [this, nanson, eints_data, &buffer](
+                               const auto& expr, Eigen::Index expr_id) {
         using PolyMatType = std::decay_t<decltype(expr->evaluatePoly(
             this->m_fe_values, 0, 0, 0, 0))>;
         constexpr auto expr_poly_dim = PolyMatType::Scalar::dim;
@@ -1372,9 +1369,8 @@ void WeakFormIntegratorQFree<
 
   if constexpr (s_n_face_expr_linear > 0) {
     vutils::for_each_idxed(
-        linear_face_exprs,
-        [this, nanson, eints_data, &buffer](
-            const auto& expr, Eigen::Index expr_id) {
+        linear_face_exprs, [this, nanson, eints_data, &buffer](
+                               const auto& expr, Eigen::Index expr_id) {
           auto curr_rhs = this->getCurrFaceRhs(expr, expr_id);
           if (!curr_rhs.size()) {
             return;

@@ -1043,18 +1043,16 @@ void runExpressionProbe(
 
     // Tests 19-20: qfree vs simplexify cross-check for scalar linear forms.
     {
-      const double vol_diff =
-          (int_qfree.getIntegral(&wf_const_vol_rhs) -
-           integrator.getIntegral(&wf_const_vol_rhs))
-              .norm();
+      const double vol_diff = (int_qfree.getIntegral(&wf_const_vol_rhs) -
+                               integrator.getIntegral(&wf_const_vol_rhs))
+                                  .norm();
       recordCheckResult(
           19, "19) [qfree] vol linear RHS: int_K 2*v dK",
           vol_diff < analytic_tolerance ? CheckOutcome::Pass
                                         : CheckOutcome::FailMismatch);
-      const double face_diff =
-          (int_qfree.getIntegral(&wf_const_face_rhs) -
-           integrator.getIntegral(&wf_const_face_rhs))
-              .norm();
+      const double face_diff = (int_qfree.getIntegral(&wf_const_face_rhs) -
+                                integrator.getIntegral(&wf_const_face_rhs))
+                                   .norm();
       recordCheckResult(
           20, "20) [qfree] face linear RHS: int_dK 3*v dS",
           face_diff < analytic_tolerance ? CheckOutcome::Pass
@@ -1147,7 +1145,8 @@ void runProjectionProbe(
   auto wf_mass = u * v;
 
   // Assemble the scalar mass matrix for use in the L2 projection.
-  const Eigen::Index ndof = static_cast<Eigen::Index>(fe_space.getBasis().size());
+  const Eigen::Index ndof =
+      static_cast<Eigen::Index>(fe_space.getBasis().size());
   la::SparseMatrix mass(dof_handler);
   assemble::WeakFormIntegratorSimplexify int_mass(
       mesh, cell_manager, std::tuple(&wf_mass), std::tuple());
@@ -1167,12 +1166,10 @@ void runProjectionProbe(
   auto wf_proj_face_rhs = fe::inner(proj_expr, v);
 
   assemble::WeakFormIntegratorSimplexify int_proj_smplx(
-      mesh, cell_manager,
-      std::tuple(&wf_proj_vol_rhs),
+      mesh, cell_manager, std::tuple(&wf_proj_vol_rhs),
       std::tuple(&wf_proj_face_rhs));
   assemble::WeakFormIntegratorQFree int_proj_qfree(
-      mesh, cell_manager,
-      std::tuple(&wf_proj_vol_rhs),
+      mesh, cell_manager, std::tuple(&wf_proj_vol_rhs),
       std::tuple(&wf_proj_face_rhs));
 
   constexpr real_t tol = 1e-12;
@@ -1180,18 +1177,16 @@ void runProjectionProbe(
     int_proj_smplx.integrate(cell_id);
     int_proj_qfree.integrate(cell_id);
 
-    const double vol_diff =
-        (int_proj_qfree.getIntegral(&wf_proj_vol_rhs) -
-         int_proj_smplx.getIntegral(&wf_proj_vol_rhs))
-            .norm();
+    const double vol_diff = (int_proj_qfree.getIntegral(&wf_proj_vol_rhs) -
+                             int_proj_smplx.getIntegral(&wf_proj_vol_rhs))
+                                .norm();
     recordCheckResult(
         21, "21) [qfree] vol linear RHS: int_K (x+y)*v dK (projected)",
         vol_diff < tol ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
 
-    const double face_diff =
-        (int_proj_qfree.getIntegral(&wf_proj_face_rhs) -
-         int_proj_smplx.getIntegral(&wf_proj_face_rhs))
-            .norm();
+    const double face_diff = (int_proj_qfree.getIntegral(&wf_proj_face_rhs) -
+                              int_proj_smplx.getIntegral(&wf_proj_face_rhs))
+                                 .norm();
     recordCheckResult(
         22, "22) [qfree] face linear RHS: int_dK (x+y)*v dS (projected)",
         face_diff < tol ? CheckOutcome::Pass : CheckOutcome::FailMismatch);
