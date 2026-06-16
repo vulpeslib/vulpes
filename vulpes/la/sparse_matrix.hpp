@@ -189,7 +189,7 @@ class SparseMatrix {
   /**
    * @brief Insert a sub matrix into the matrix
    *
-   * @param loc_mat Eigen map of the local matrix values
+   * @param loc_mat Eigen reference to the local matrix values
    * @param idxs_row_col Row and column indices (same for both)
    * @param orientation Data layout of the local matrix (ColumnMajor or
    * RowMajor)
@@ -205,7 +205,7 @@ class SparseMatrix {
   /**
    * @brief Insert a sub matrix into the matrix
    *
-   * @param loc_mat Eigen map of the local matrix values
+   * @param loc_mat Eigen reference to the local matrix values
    * @param idxs_row Row indices
    * @param idxs_col Column indices
    * @param orientation Data layout of the local matrix (ColumnMajor or
@@ -242,8 +242,8 @@ class SparseMatrix {
   /**
    * @brief Insert a blocked sub matrix into the matrix
    *
-   * @param loc_mat Eigen map of the local matrix values (it must have size
-   * [block_size * n_loc, block_size * n_loc])
+   * @param loc_mat Eigen reference to the local matrix values (it must have
+   * size [block_size * n_loc, block_size * n_loc])
    * @param idxs_row_col Row and column indices (same for both)
    * @param orientation Data layout of the local matrix (ColumnMajor or
    * RowMajor)
@@ -259,8 +259,8 @@ class SparseMatrix {
   /**
    * @brief Insert a blocked sub matrix into the matrix
    *
-   * @param loc_mat Eigen map of the local matrix values (it must have size
-   * [block_size * n_loc, block_size * n_loc])
+   * @param loc_mat Eigen reference to the local matrix values (it must have
+   * size [block_size * n_loc, block_size * n_loc])
    * @param idxs_row Row indices
    * @param idxs_col Column indices
    * @param orientation Data layout of the local matrix (ColumnMajor or

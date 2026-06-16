@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
@@ -134,8 +135,9 @@ class Vector {
       InsertMode mode = ADD_VALUES);
 
   /**
-   * @brief Insert values from an Eigen map into the vector at specified indices
-   * @param loc_vec Eigen map of the local vector values
+   * @brief Insert values from an Eigen matrix into the vector at specified
+   * indices
+   * @param loc_vec Eigen reference to the local vector values
    * @param idxs Indices where the values should be inserted
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
@@ -145,10 +147,10 @@ class Vector {
       InsertMode mode = ADD_VALUES);
 
   /**
-   * @brief Insert blocked values from an Eigen map into the vector at specified
-   * indices
-   * @param loc_vec Eigen map of the local blocked vector values (should be of
-   * size block_size times the size of idxs)
+   * @brief Insert blocked values from an Eigen matrix into the vector at
+   * specified indices
+   * @param loc_vec Eigen reference to the local blocked vector values (should
+   * be of size block_size times the size of idxs)
    * @param idxs Indices where the blocked values should be inserted
    * @param mode Insertion mode (ADD_VALUES or INSERT_VALUES)
    */
