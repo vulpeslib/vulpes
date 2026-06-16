@@ -714,8 +714,8 @@ class FeExpressionScale
     if constexpr (std::is_same_v<EvalType, void>) {
       return void();
     } else {
-      return std::decay_t<EvalType>{
-          m_c * m_expr.template evaluate<J, I>(fe_values, j, i, q)};
+      return std::decay_t<EvalType>(
+          m_c * m_expr.template evaluate<J, I>(fe_values, j, i, q));
     }
   }
 
@@ -828,8 +828,8 @@ class FeExpressionShift
     if constexpr (std::is_same_v<EvalType, void>) {
       return void();
     } else {
-      return std::decay_t<EvalType>{
-          m_c + m_expr.template evaluate<J, I>(fe_values, j, i, q)};
+      return std::decay_t<EvalType>(
+          m_c + m_expr.template evaluate<J, I>(fe_values, j, i, q));
     }
   }
 
