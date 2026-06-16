@@ -67,6 +67,7 @@
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -660,9 +661,9 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
       mesh, cell_manager,
       std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact, &wf_rhs_const),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
-  // assemble::WeakFormIntegratorQFree int_qfree(
-  //    mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
-  //    std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
+      std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
   la::SparseMatrix A(dof_handler), K(dof_handler), dGA(dof_handler),
       Mprj(dof_handler);
@@ -676,7 +677,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     // Integrate all weak-form terms on the current cell.
     int_smplx.integrate(cell_id);
-    // int_qfree.integrate(cell_id);
+    int_qfree.integrate(cell_id);
 
     // Map local DOFs (cell-based DG) to global indices.
     const auto ii = dof_handler.getCellToDof()[cell_id].data();
@@ -737,26 +738,20 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
     rhs_dir.insertValues(
         int_smplx.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
-    // Validation: compare simplexified vs quadrature-free integrals.
-    // Both methods should produce similar results for the
-    // same integral. If difference exceeds 1e-8 threshold,
-    // warns of potential integration issues.
-    // const auto check = [&](auto wf, index_t nid = 0) {
-    //   const double err = 0 ;
-    //       // (int_smplx.getIntegral(wf, nid) - int_qfree.getIntegral(wf,
-    //       nid))
-    //       //    .cwiseAbs()
-    //       //    .maxCoeff();
-    //   if (err > 1e-8) {
-    //     std::cout << "err: " << err << std::endl;
-    //     std::cout << "WARNING: large integration error in "
-    //               << "assembly!!" << std::endl;
-    //   }
-    // };
-    // check(&wf_stiff);
-    // check(&wf_mass);
-    // check(&wf_IA);
-    // check(&wf_SA);
+    // Compare qfree vs simplexify for all volume and face bilinear forms.
+    const auto check = [&](auto* wf, index_t ni = -1) {
+      const double err =
+          (ni < 0 ? (int_smplx.getIntegral(wf) - int_qfree.getIntegral(wf))
+                  : (int_smplx.getIntegral(wf, ni) -
+                     int_qfree.getIntegral(wf, ni)))
+              .cwiseAbs()
+              .maxCoeff();
+      EXPECT_NEAR(err, 0.0, 1e-14);
+    };
+    check(&wf_stiff);
+    check(&wf_mass);
+    check(&wf_IA);
+    check(&wf_SA);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
@@ -783,8 +778,8 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
       SAn.insertValues(
           int_smplx.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
 
-      // check(&wf_IAn, ni);
-      // check(&wf_SAn, ni);
+      check(&wf_IAn, ni);
+      check(&wf_SAn, ni);
     }
   }
 
