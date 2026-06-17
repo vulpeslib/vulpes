@@ -690,8 +690,28 @@ class DGAssembly {
       return;
     } else if (m_physics.equationSet() == "nonlinear_swe") {
       // Nonlinear vector-invariant SWE: single-pass residual (NL-2/3/4).
-      const NLProjections proj(u, m_context);
-      evalRHSNonlinear(proj, rhs);
+      // First call: build and cache the forms + integrator.
+      // Subsequent calls: copy new field data into stable projection vectors.
+      if (!m_nl_state) {
+        m_nl_state = initNLState(u);
+      } else {
+        m_nl_state->h_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 0));
+        m_nl_state->u_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 1));
+        m_nl_state->v_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 2));
+      }
+      m_nl_state->rhs_h.zero();
+      m_nl_state->rhs_u.zero();
+      m_nl_state->rhs_v.zero();
+      m_nl_state->run(m_nl_state->rhs_h, m_nl_state->rhs_u, m_nl_state->rhs_v);
+      m_nl_state->rhs_h.compress();
+      m_nl_state->rhs_u.compress();
+      m_nl_state->rhs_v.compress();
+      vulpes::la::addComponent(m_nl_state->rhs_h, rhs, 0);
+      vulpes::la::addComponent(m_nl_state->rhs_u, rhs, 1);
+      vulpes::la::addComponent(m_nl_state->rhs_v, rhs, 2);
     } else {
       throw std::runtime_error(
           "Unknown equation set: " + m_physics.equationSet());
@@ -737,21 +757,82 @@ class DGAssembly {
   using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
   using ProjExpr =
       vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
+  using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
+  using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
+  using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;
+  using NrmExpr = vulpes::fe::FeExpressionFaceNormal<dim>;
+  using GradProjExpr =
+      vulpes::fe::FeGradProjectionExpr<dim, FeSpaceType, DofHandlerType>;
 
-  // Shared per-RK-stage projections for the nonlinear RHS helpers.
-  // Vector members must be declared before ProjExpr members: ProjExpr stores
-  // a const reference to the vector, so the vector must outlive it.
-  struct NLProjections {
+  // Cached integrator state for the nonlinear RHS.
+  //
+  // All leaf FE expressions (ProjExpr, ConstExpr, etc.) are immovable: their
+  // constructors are either deleted or store const references to external
+  // objects.  By keeping them as direct struct members inside NLIntegratorState
+  // (which lives on the heap via unique_ptr), their addresses remain stable for
+  // the lifetime of the assembly object.
+  //
+  // Member declaration order matters: every expression that stores a const ref
+  // to a la::Vector or to another expression must be declared AFTER the thing
+  // it references.
+  //
+  // After initNLState() builds and caches the forms + integrator in `run`, each
+  // evalRHS call only needs three VecCopy calls (to update projection data) and
+  // one invocation of `run` (which drives the cell loop).
+  struct NLIntegratorState {
+    // Projection vectors -- updated in-place via la::Vector::copy() each stage.
+    // ProjExpr members below hold const refs to these; copy() keeps those refs
+    // valid (same PETSc Vec object, new data).
     vulpes::la::Vector h_vec, u_vec, v_vec;
+    // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
+    // VecCreate overhead per RK stage).
+    vulpes::la::Vector rhs_h, rhs_u, rhs_v;
+    // Projection expressions (depend on h/u/v_vec -- declared after them).
     ProjExpr h_proj, u_proj, v_proj;
+    // Constant leaf expressions.
+    ConstExpr half, g_const, f_coeff;
+    // Test function and face normal.
+    PhiExpr phi;
+    NrmExpr nrm;
+    // Gradient projections (depend on u/v_vec -- declared after them).
+    GradProjExpr grad_u, grad_v;
+    // Stabilization cell-constant.  Built post-construction because its
+    // capture of h/u/v_vec must target the final heap addresses above.
+    std::unique_ptr<CellConstExpr> half_c;
+    // Type-erased forms holder (keeps form objects alive as long as run is set).
+    std::shared_ptr<void> forms_holder;
+    // Cell-loop closure.  Reads updated projection data via the const refs in
+    // h_proj/u_proj/v_proj and writes directly into rhs_h/u/v.
+    std::function<void(
+        vulpes::la::Vector&,
+        vulpes::la::Vector&,
+        vulpes::la::Vector&)>
+        run;
 
-    NLProjections(const vulpes::la::Vector& u, const DGContext& ctx)
-        : h_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 0)),
-          u_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 1)),
-          v_vec(vulpes::la::extractComponent(u, ctx.dof_handler, 2)),
-          h_proj(h_vec, ctx.fe_space, ctx.dof_handler),
-          u_proj(u_vec, ctx.fe_space, ctx.dof_handler),
-          v_proj(v_vec, ctx.fe_space, ctx.dof_handler) {}
+    NLIntegratorState(
+        vulpes::la::Vector&& h,
+        vulpes::la::Vector&& u,
+        vulpes::la::Vector&& v,
+        const FeSpaceType& fs,
+        const DofHandlerType& doh,
+        double g_val,
+        double f_val)
+        : h_vec(std::move(h)),
+          u_vec(std::move(u)),
+          v_vec(std::move(v)),
+          rhs_h(doh),
+          rhs_u(doh),
+          rhs_v(doh),
+          h_proj(h_vec, fs, doh),
+          u_proj(u_vec, fs, doh),
+          v_proj(v_vec, fs, doh),
+          half(0.5),
+          g_const(g_val),
+          f_coeff(f_val),
+          phi(fs),
+          nrm(),
+          grad_u(u_vec, fs, doh),
+          grad_v(v_vec, fs, doh) {}
   };
 
   // True when the integrator policy allows qfree for naturally-polynomial
@@ -844,111 +925,172 @@ class DGAssembly {
   // NL-2/3/4.
   // -----------------------------------------------------------------------
 
-  // NL-2: mass equation  dt h + div(hu) = 0
-  // Single-pass nonlinear RHS: NL-2 (mass), NL-3 (Bernoulli), NL-4
-  // (PV/rotation).
+  // Build and cache the nonlinear RHS integrator state.
   //
-  // All three contributions share one integrator and one cell loop.
+  // Called once on the first evalRHS invocation.  Constructs all weak forms
+  // referencing the stable leaf expressions in NLIntegratorState, moves them
+  // onto the heap, builds the integrator pointing at those stable addresses,
+  // and stores a type-erased cell-loop closure in state->run.
   //
-  // NL-2  h-eq:  int_K F.grad(phi) - 0.5*(F.n)*phi + 0.5*(F.n)*neigh(phi)
-  //         F = (h*u, h*v), central flux.
-  // NL-3  mom:   int_K B*d_i(phi) - 0.5*B*n_i*phi + 0.5*B*n_i*neigh(phi)
-  //         B = g*h + 0.5*(u^2+v^2), central flux.  Own-side B.
-  // NL-4  mom:   int_K (zeta+f)*v*phi  (u-eq),  -(zeta+f)*u*phi  (v-eq).
-  //         Volume source only; zeta = d_x v - d_y u via local grad_proj.
-  //         Linear limit (zeta->0): recovers the Coriolis operator.
-  //
-  // All scalar weak forms use TestFunction at block 0; results scattered to
-  // global blocks 0/1/2 via addComponent (block constraint -- see plan).
-  void evalRHSNonlinear(
-      const NLProjections& proj, vulpes::la::Vector& rhs) const {
+  // NL-2  h-eq:  int_K F.grad(phi) +/- 0.5*(F.n +/- half_c*h)*{phi, neigh(phi)}
+  //         F = (h*u, h*v).
+  // NL-3  mom:   int_K B*d_i(phi) +/- 0.5*(B*n_i +/- half_c*q_i)*{phi, neigh}
+  //         B = g*h + 0.5*(u^2+v^2).
+  // NL-4  mom:   volume rotation source  +/-(zeta+f)*{v,-u}*phi.
+  //         zeta = d_x v - d_y u via local grad_proj.
+  std::unique_ptr<NLIntegratorState> initNLState(
+      const vulpes::la::Vector& u) const {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    // Shared constants and geometry.
-    const fe::FeExpressionConstant<dim> half(0.5);
-    const fe::FeExpressionConstant<dim> g_const(m_physics.gravity());
-    const fe::FeExpressionConstant<dim> f_coeff(m_physics.coriolisParameter());
-    const fe::FeExpressionCellConstant<dim> half_c(stabCoeff(proj));
-    fe::TestFunction<FeSpaceType, 0, 1> phi(m_context.fe_space);
-    auto nrm = fe::normal(m_context.fe_space);
-    auto nx = fe::spatial_component<0>(nrm);
-    auto ny = fe::spatial_component<1>(nrm);
+    auto state = std::make_unique<NLIntegratorState>(
+        vulpes::la::extractComponent(u, m_context.dof_handler, 0),
+        vulpes::la::extractComponent(u, m_context.dof_handler, 1),
+        vulpes::la::extractComponent(u, m_context.dof_handler, 2),
+        m_context.fe_space,
+        m_context.dof_handler,
+        m_physics.gravity(),
+        m_physics.coriolisParameter());
 
-    // NL-2: mass flux F = (h*u, h*v).
-    auto F = fe::make_vec(proj.h_proj * proj.u_proj, proj.h_proj * proj.v_proj);
-    auto wf_vol_h = fe::inner(F, fe::grad(phi));
-    auto wf_face_dh = -(half * fe::inner(F, nrm) + half_c * proj.h_proj) * phi;
-    auto wf_face_nh =
-        (half * fe::inner(F, nrm) + half_c * proj.h_proj) * fe::neigh(phi);
+    // Build half_c after h/u/v_vec are at their final heap addresses so the
+    // stabilization lambda captures stable references.
+    state->half_c = std::make_unique<CellConstExpr>(
+        stabCoeff(state->h_vec, state->u_vec, state->v_vec));
 
-    // NL-3: Bernoulli B = g*h + 0.5*(u^2+v^2).
-    auto B = g_const * proj.h_proj +
-             half * (proj.u_proj * proj.u_proj + proj.v_proj * proj.v_proj);
-    auto wf_vol_Bu = B * fe::spatial_component<0>(fe::grad(phi));
-    auto wf_vol_Bv = B * fe::spatial_component<1>(fe::grad(phi));
-    auto wf_face_dBu = -(half * B * nx + half_c * proj.u_proj) * phi;
-    auto wf_face_dBv = -(half * B * ny + half_c * proj.v_proj) * phi;
-    auto wf_face_nBu = (half * B * nx + half_c * proj.u_proj) * fe::neigh(phi);
-    auto wf_face_nBv = (half * B * ny + half_c * proj.v_proj) * fe::neigh(phi);
+    // nx, ny: non-leaf, stored by value in forms; hold const state->nrm& inside.
+    auto nx = fe::spatial_component<0>(state->nrm);
+    auto ny = fe::spatial_component<1>(state->nrm);
 
-    // NL-4: PV/rotation. zeta = d_x v - d_y u (local grad_proj).
-    auto grad_u =
-        fe::grad_proj(proj.u_vec, m_context.fe_space, m_context.dof_handler);
-    auto grad_v =
-        fe::grad_proj(proj.v_vec, m_context.fe_space, m_context.dof_handler);
+    // NL-2.
+    // Local weak form variables use lwf_ prefix to avoid -Wchanges-meaning when
+    // FormsHolder struct members below use the clean wf_ names.
+    auto F = fe::make_vec(
+        state->h_proj * state->u_proj, state->h_proj * state->v_proj);
+    auto lwf_vol_h = fe::inner(F, fe::grad(state->phi));
+    auto lwf_face_dh =
+        -(state->half * fe::inner(F, state->nrm) +
+          *state->half_c * state->h_proj) *
+        state->phi;
+    auto lwf_face_nh =
+        (state->half * fe::inner(F, state->nrm) +
+         *state->half_c * state->h_proj) *
+        fe::neigh(state->phi);
+
+    // NL-3.
+    auto B = state->g_const * state->h_proj +
+             state->half *
+                 (state->u_proj * state->u_proj +
+                  state->v_proj * state->v_proj);
+    auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
+    auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
+    auto lwf_face_dBu =
+        -(state->half * B * nx + *state->half_c * state->u_proj) * state->phi;
+    auto lwf_face_dBv =
+        -(state->half * B * ny + *state->half_c * state->v_proj) * state->phi;
+    auto lwf_face_nBu =
+        (state->half * B * nx + *state->half_c * state->u_proj) *
+        fe::neigh(state->phi);
+    auto lwf_face_nBv =
+        (state->half * B * ny + *state->half_c * state->v_proj) *
+        fe::neigh(state->phi);
+
+    // NL-4.
     auto absvort =
-        (fe::spatial_component<0>(grad_v) - fe::spatial_component<1>(grad_u)) +
-        f_coeff;
-    auto wf_vol_Ru = (absvort * proj.v_proj) * phi;
-    auto wf_vol_Rv = -(absvort * proj.u_proj) * phi;
+        (fe::spatial_component<0>(state->grad_v) -
+         fe::spatial_component<1>(state->grad_u)) +
+        state->f_coeff;
+    auto lwf_vol_Ru = (absvort * state->v_proj) * state->phi;
+    auto lwf_vol_Rv = -(absvort * state->u_proj) * state->phi;
 
-    auto& cell_manager = const_cast<CellManagerType&>(m_context.cell_manager);
-    assemble::WeakFormIntegratorSimplexify integrator(
-        m_mesh, cell_manager,
-        std::tuple(&wf_vol_h, &wf_vol_Bu, &wf_vol_Bv, &wf_vol_Ru, &wf_vol_Rv),
-        std::tuple(
-            &wf_face_dh, &wf_face_nh, &wf_face_dBu, &wf_face_dBv, &wf_face_nBu,
-            &wf_face_nBv));
+    // Move forms onto the heap so the integrator can hold stable pointers.
+    // All forms hold refs to state->* members (stable: state is on the heap).
+    // Moving a form copies its internal const-ref members -- refs remain valid.
+    struct FormsHolder {
+      decltype(lwf_vol_h) wf_vol_h;
+      decltype(lwf_vol_Bu) wf_vol_Bu;
+      decltype(lwf_vol_Bv) wf_vol_Bv;
+      decltype(lwf_vol_Ru) wf_vol_Ru;
+      decltype(lwf_vol_Rv) wf_vol_Rv;
+      decltype(lwf_face_dh) wf_face_dh;
+      decltype(lwf_face_nh) wf_face_nh;
+      decltype(lwf_face_dBu) wf_face_dBu;
+      decltype(lwf_face_dBv) wf_face_dBv;
+      decltype(lwf_face_nBu) wf_face_nBu;
+      decltype(lwf_face_nBv) wf_face_nBv;
+    };
+    auto forms = std::make_shared<FormsHolder>(
+        std::move(lwf_vol_h),
+        std::move(lwf_vol_Bu),
+        std::move(lwf_vol_Bv),
+        std::move(lwf_vol_Ru),
+        std::move(lwf_vol_Rv),
+        std::move(lwf_face_dh),
+        std::move(lwf_face_nh),
+        std::move(lwf_face_dBu),
+        std::move(lwf_face_dBv),
+        std::move(lwf_face_nBu),
+        std::move(lwf_face_nBv));
 
-    vulpes::la::Vector rhs_h(m_context.dof_handler);
-    vulpes::la::Vector rhs_u(m_context.dof_handler);
-    vulpes::la::Vector rhs_v(m_context.dof_handler);
-    rhs_h.zero();
-    rhs_u.zero();
-    rhs_v.zero();
-    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    // Build the integrator pointing at stable form addresses inside 'forms'.
+    // NL-4 uses grad_proj which is not qfree-admissible, so simplexify is used
+    // here regardless of the integration_type policy.
+    //
+    // WeakFormIntegratorSimplexify holds a const MeshType& member, making both
+    // copy and move constructors implicitly deleted.  Allocate it directly on
+    // the heap via make_shared (in-place construction, no copy/move needed).
+    // std::function then captures the shared_ptr, making the lambda copyable.
+    auto& cm = const_cast<CellManagerType&>(m_context.cell_manager);
+    auto vol_forms = std::make_tuple(
+        &forms->wf_vol_h,
+        &forms->wf_vol_Bu,
+        &forms->wf_vol_Bv,
+        &forms->wf_vol_Ru,
+        &forms->wf_vol_Rv);
+    auto face_forms = std::make_tuple(
+        &forms->wf_face_dh,
+        &forms->wf_face_nh,
+        &forms->wf_face_dBu,
+        &forms->wf_face_dBv,
+        &forms->wf_face_nBu,
+        &forms->wf_face_nBv);
+    using IntegType = decltype(assemble::WeakFormIntegratorSimplexify(
+        m_mesh, cm, vol_forms, face_forms));
+    auto integ_ptr = std::make_shared<IntegType>(
+        m_mesh, cm, vol_forms, face_forms);
 
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      integrator.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
+    state->forms_holder = forms;
+    state->run = [forms, integ_ptr, this](
+                     vulpes::la::Vector& rhs_h,
+                     vulpes::la::Vector& rhs_u,
+                     vulpes::la::Vector& rhs_v) {
+      auto& integ = *integ_ptr;
+      const auto& c2d = m_context.dof_handler.getCellToDof();
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = c2d[cell_id];
 
-      rhs_h.insertValues(integrator.getIntegral(&wf_vol_h), ii);
-      rhs_h.insertValues(integrator.getIntegral(&wf_face_dh), ii);
-      rhs_u.insertValues(integrator.getIntegral(&wf_vol_Bu), ii);
-      rhs_u.insertValues(integrator.getIntegral(&wf_face_dBu), ii);
-      rhs_u.insertValues(integrator.getIntegral(&wf_vol_Ru), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_vol_Bv), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_face_dBv), ii);
-      rhs_v.insertValues(integrator.getIntegral(&wf_vol_Rv), ii);
+        rhs_h.insertValues(integ.getIntegral(&forms->wf_vol_h), ii);
+        rhs_h.insertValues(integ.getIntegral(&forms->wf_face_dh), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Bu), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_face_dBu), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Ru), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Bv), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_face_dBv), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Rv), ii);
 
-      const auto n_neighs =
-          static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
-      for (index_t ni = 0; ni < n_neighs; ++ni) {
-        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-        const auto iin = cell_to_dof[neigh_cell_id];
-        rhs_h.insertValues(integrator.getIntegral(&wf_face_nh, ni), iin);
-        rhs_u.insertValues(integrator.getIntegral(&wf_face_nBu, ni), iin);
-        rhs_v.insertValues(integrator.getIntegral(&wf_face_nBv, ni), iin);
+        const auto n_neighs =
+            static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = c2d[neigh_cell_id];
+          rhs_h.insertValues(integ.getIntegral(&forms->wf_face_nh, ni), iin);
+          rhs_u.insertValues(integ.getIntegral(&forms->wf_face_nBu, ni), iin);
+          rhs_v.insertValues(integ.getIntegral(&forms->wf_face_nBv, ni), iin);
+        }
       }
-    }
+    };
 
-    rhs_h.compress();
-    rhs_u.compress();
-    rhs_v.compress();
-    vulpes::la::addComponent(rhs_h, rhs, 0);
-    vulpes::la::addComponent(rhs_u, rhs, 1);
-    vulpes::la::addComponent(rhs_v, rhs, 2);
+    return state;
   }
 
   // Returns the face stabilization coefficient function for
@@ -963,7 +1105,10 @@ class DGAssembly {
   //                   when u_n=0.
   //   godunov:        throws (not implemented)
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
-  StabFn stabCoeff(const NLProjections& proj) const {
+  StabFn stabCoeff(
+      const vulpes::la::Vector& h_vec,
+      const vulpes::la::Vector& u_vec,
+      const vulpes::la::Vector& v_vec) const {
     const std::string& method = m_physics.stabilizationMethod();
     const real_t param = m_physics.stabilizationParameter();
 
@@ -981,7 +1126,7 @@ class DGAssembly {
                  const vulpes::fe::CellsType<dim>&) { return c_half; };
     }
     if (method == "local_rusanov") {
-      const auto& h_vec_ref = proj.h_vec;
+      const auto& h_vec_ref = h_vec;
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
@@ -1010,9 +1155,9 @@ class DGAssembly {
       };
     }
     if (method == "local_hll") {
-      const auto& h_vec_ref = proj.h_vec;
-      const auto& u_vec_ref = proj.u_vec;
-      const auto& v_vec_ref = proj.v_vec;
+      const auto& h_vec_ref = h_vec;
+      const auto& u_vec_ref = u_vec;
+      const auto& v_vec_ref = v_vec;
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
@@ -1090,6 +1235,7 @@ class DGAssembly {
   vulpes::la::SparseMatrix m_T_y;
   vulpes::la::SparseMatrix m_mass_scalar;
   vulpes::la::LinearSolver m_scalar_solver;
+  mutable std::unique_ptr<NLIntegratorState> m_nl_state;
 
   // Zero u and v rows of mat so the time integrator only evolves h.
   // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.

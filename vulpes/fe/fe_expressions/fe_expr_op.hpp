@@ -607,6 +607,29 @@ class FeExpressionMakeVec
     return precomputeImpl(fe_values, cells, std::make_index_sequence<N>{});
   }
 
+  // evaluatePoly: stack each scalar component's 1-row polynomial matrix into an
+  // N-row result. Returns void() if any component is not qfree-admissible. When
+  // component column counts differ the shorter rows are zero-padded (Eigen
+  // default-constructs SparsePolynomial elements as the zero polynomial).
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t bi,
+      std::size_t bj) const {
+    return evaluatePolyImpl(
+        fe_values, j, i, bi, bj, std::make_index_sequence<N>{});
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return evaluatePolyCoefImpl(
+        mapping, fe_values, bi, bj, std::make_index_sequence<N>{});
+  }
+
  protected:
   std::tuple<typename std::conditional_t<
       ScalarExprs::is_leaf,
@@ -645,6 +668,56 @@ class FeExpressionMakeVec
       const CellsType<Dim>& cells,
       std::index_sequence<Ks...>) const {
     return (std::get<Ks>(m_exprs).precompute(fe_values, cells) && ...);
+  }
+
+  template <std::size_t... Ks>
+  decltype(auto) evaluatePolyImpl(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t bi,
+      std::size_t bj,
+      std::index_sequence<Ks...>) const {
+    using RowTypes = std::tuple<std::decay_t<decltype(
+        std::get<Ks>(m_exprs).evaluatePoly(fe_values, j, i, bi, bj))>...>;
+    if constexpr (
+        (std::is_same_v<void, std::tuple_element_t<Ks, RowTypes>> || ...)) {
+      return void();
+    } else {
+      auto row_polys = std::make_tuple(
+          std::get<Ks>(m_exprs).evaluatePoly(fe_values, j, i, bi, bj)...);
+      using PolyType = typename std::tuple_element_t<0, RowTypes>::Scalar;
+      const Eigen::Index max_cols =
+          std::max({std::get<Ks>(row_polys).cols()...});
+      Eigen::Matrix<PolyType, static_cast<int>(N), -1> result(
+          static_cast<Eigen::Index>(N), max_cols);
+      ((result.row(static_cast<Eigen::Index>(Ks))
+            .head(std::get<Ks>(row_polys).cols()) =
+                std::get<Ks>(row_polys)),
+       ...);
+      return result;
+    }
+  }
+
+  template <std::size_t... Ks>
+  Eigen::Matrix<double, static_cast<int>(N), -1> evaluatePolyCoefImpl(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj,
+      std::index_sequence<Ks...>) const {
+    auto row_coefs = std::make_tuple(
+        std::get<Ks>(m_exprs).evaluatePolyCoef(mapping, fe_values, bi, bj)...);
+    const Eigen::Index max_cols =
+        std::max({std::get<Ks>(row_coefs).cols()...});
+    Eigen::Matrix<double, static_cast<int>(N), -1> result(
+        static_cast<Eigen::Index>(N), max_cols);
+    result.setZero();
+    ((result.row(static_cast<Eigen::Index>(Ks))
+          .head(std::get<Ks>(row_coefs).cols()) =
+              std::get<Ks>(row_coefs)),
+     ...);
+    return result;
   }
 };
 
