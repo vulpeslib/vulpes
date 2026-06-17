@@ -87,6 +87,13 @@ class ShallowWaterPhysics {
     // (default 1.0).
     std::string stabilization_method = "global_rusanov";
     real_t stabilization_parameter = 1.0;
+    // Integrator backend policy. One of:
+    //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
+    //   "qfree_simplexify" -- qfree for naturally polynomial forms (no
+    //                         projection overhead); simplexify otherwise.
+    //   "qfree_only"       -- prefer qfree everywhere, projecting
+    //                         non-polynomial coefficients when needed.
+    std::string integration_type = "simplexify_only";
   };
 
   /**
@@ -228,6 +235,7 @@ class ShallowWaterPhysics {
         m_wave_amplitude(cfg.wave_amplitude),
         m_stabilization_method(cfg.stabilization_method),
         m_stabilization_parameter(cfg.stabilization_parameter),
+        m_integration_type(cfg.integration_type),
         m_jet_h_profile(buildBalancedJetProfile(
             cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity, cfg.depth_const)),
         m_u_init(makeInitialCondition()),
@@ -239,6 +247,15 @@ class ShallowWaterPhysics {
       throw std::invalid_argument(
           "Unknown equation_set '" + m_equation_set +
           "'. Valid options: linear_swe, nonlinear_swe.");
+    }
+    // Validate integrator policy: only the three documented options are
+    // supported. Fail fast on a typo (cf. equation_set above).
+    if (m_integration_type != "simplexify_only" &&
+        m_integration_type != "qfree_simplexify" &&
+        m_integration_type != "qfree_only") {
+      throw std::invalid_argument(
+          "Unknown integration_type '" + m_integration_type +
+          "'. Valid options: simplexify_only, qfree_simplexify, qfree_only.");
     }
     // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
     // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
@@ -269,6 +286,10 @@ class ShallowWaterPhysics {
     return m_stabilization_method;
   }
   real_t stabilizationParameter() const { return m_stabilization_parameter; }
+
+  /** @brief Integrator backend policy: "simplexify_only", "qfree_simplexify",
+   *  or "qfree_only". */
+  const std::string& integrationType() const { return m_integration_type; }
 
   /** @brief Compact physics-parameter string for output filenames. */
   std::string parametersString() const {
@@ -683,6 +704,7 @@ class ShallowWaterPhysics {
   real_t m_wave_amplitude;
   std::string m_stabilization_method;
   real_t m_stabilization_parameter;
+  std::string m_integration_type;
   // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
   // Stored before m_u_init so it is ready when makeInitialCondition() runs.
   std::vector<real_t> m_jet_h_profile;

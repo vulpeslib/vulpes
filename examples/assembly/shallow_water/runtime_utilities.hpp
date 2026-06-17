@@ -469,6 +469,19 @@ inline void attachComponentFields(
   }
 }
 
+inline void saveParameters(
+    const nlohmann::json& settings,
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::filesystem::path param_file = output_dir / "parameters.json";
+  std::ofstream f(param_file);
+  f << settings.dump(2) << "\n";
+  std::cout << " Saved parameters to " << param_file.string() << std::endl;
+}
+
 template <typename MeshType, typename DGAssemblyType>
 /**
  * @brief Export solution snapshots and final exact/error fields to VTU files.

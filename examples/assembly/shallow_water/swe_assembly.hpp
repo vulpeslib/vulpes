@@ -109,6 +109,11 @@ class DGAssembly {
   // and scalar operators.
   // ------------------------------------------------------------------
   void assembleSystem() {
+    std::cout << "[integration] policy: " << m_physics.integrationType()
+              << (useQfreeNoProjection()
+                      ? " (mass matrices via qfree; other forms via simplexify)"
+                      : " (all forms via simplexify)")
+              << std::endl;
     assembleMass();
     assembleScalarOperators();
     if (m_physics.equationSet() == "linear_swe") {
@@ -130,14 +135,26 @@ class DGAssembly {
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
     auto wf_mass = fe::inner(U, V);
 
-    assemble::WeakFormIntegratorSimplexify int_smplx_mass(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+    // M_ij = int_K phi_j . phi_i is a pure polynomial bilinear form, so it is
+    // qfree-admissible with no coefficient projection. Both qfree policies use
+    // qfree here; simplexify_only keeps Gauss quadrature.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx_mass.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-      const auto local_mass = int_smplx_mass.getIntegral(&wf_mass);
-      m_mass.insertValuesBlocked(local_mass, ii, ii);
+    auto run = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        const auto local_mass = integ.getIntegral(&wf_mass);
+        m_mass.insertValuesBlocked(local_mass, ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+      run(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+      run(integ);
     }
     m_mass.compress();
   }
@@ -172,18 +189,39 @@ class DGAssembly {
     auto wf_ty = fe::grad_contr_block<0, 0>(e_y_const, V_s, fe::grad(U_s));
     auto wf_ms = fe::inner(U_s, V_s);
 
-    assemble::WeakFormIntegratorSimplexify int_grad(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty, &wf_ms));
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+
+    // T_x, T_y use grad_contr_block, which is not qfree-admissible
+    // (evaluatePoly returns void); they always use simplexify.
+    assemble::WeakFormIntegratorSimplexify int_grad(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty));
     for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_grad.integrate(cell_id);
       const auto ii = cell_to_dof[cell_id];
       m_T_x.insertValuesBlocked(int_grad.getIntegral(&wf_tx), ii, ii);
       m_T_y.insertValuesBlocked(int_grad.getIntegral(&wf_ty), ii, ii);
-      m_mass_scalar.insertValuesBlocked(int_grad.getIntegral(&wf_ms), ii, ii);
     }
     m_T_x.compress();
     m_T_y.compress();
+
+    // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
+    // assemble it in its own loop so it can use qfree (no projection overhead).
+    auto run_ms = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        m_mass_scalar.insertValuesBlocked(integ.getIntegral(&wf_ms), ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    }
     m_mass_scalar.compress();
 
     m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
@@ -715,6 +753,15 @@ class DGAssembly {
           u_proj(u_vec, ctx.fe_space, ctx.dof_handler),
           v_proj(v_vec, ctx.fe_space, ctx.dof_handler) {}
   };
+
+  // True when the integrator policy allows qfree for naturally-polynomial
+  // forms (no coefficient projection needed). Both "qfree_simplexify" and
+  // "qfree_only" enable these; "simplexify_only" does not. Forms that would
+  // require a coefficient projection are gated separately (qfree_only only).
+  bool useQfreeNoProjection() const {
+    const std::string& t = m_physics.integrationType();
+    return t == "qfree_simplexify" || t == "qfree_only";
+  }
 
   static VecExpr makeVecConst(real_t x, real_t y) {
     return VecExpr(

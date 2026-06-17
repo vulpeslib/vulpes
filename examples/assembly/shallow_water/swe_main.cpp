@@ -142,7 +142,8 @@ auto solve(
     const geometry::Mesh2D<double, index_t>& mesh,
     const ShallowWaterPhysics& physics,
     const DGConfig& dg_config,
-    const TimeConfig& time_config) {
+    const TimeConfig& time_config,
+    const json& settings) {
   std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
   std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
   std::cout << "Initial condition: " << physics.initialConditionString()
@@ -318,6 +319,7 @@ auto solve(
   std::cout << "Exporting " << snapshots.size() << " snapshots to "
             << dg_config.output_path << "/" << experiment_name << "/ ..."
             << std::endl;
+  utilities::saveParameters(settings, experiment_name, dg_config.output_path);
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
@@ -429,6 +431,8 @@ int main(int argc, char* argv[]) {
       "stabilization_method", physics_config.stabilization_method);
   physics_config.stabilization_parameter = problem_settings.value(
       "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.integration_type = problem_settings.value(
+      "integration_type", physics_config.integration_type);
 
   // Benchmark overrides some parameters
   ShallowWaterPhysics::applyBenchmark(physics_config);
@@ -472,7 +476,7 @@ int main(int argc, char* argv[]) {
                 << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
       const auto [errors, h] =
-          solve(meshes[i], physics, dg_config, time_config);
+          solve(meshes[i], physics, dg_config, time_config, settings);
       L2_errors[i] = errors.errL2;
       L2_errors_integral[i] = errors.errL2_integral;
       h_vec[i] = h;
@@ -481,7 +485,7 @@ int main(int argc, char* argv[]) {
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);
-    solve(meshes[0], physics, dg_config, time_config);
+    solve(meshes[0], physics, dg_config, time_config, settings);
   }
 
   return 0;
