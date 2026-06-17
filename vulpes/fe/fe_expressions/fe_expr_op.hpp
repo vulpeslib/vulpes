@@ -141,9 +141,13 @@ class FeExpressionInner
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
-      return m_v.evaluatePoly(fe_values, j, i, bi, bj).transpose().eval();
+      const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
+      return Eigen::Matrix<typename decltype(pv)::Scalar, 1, -1>{
+          pv.reshaped(1, pv.size())};
     } else if constexpr (std::is_same_v<void, TypeV>) {
-      return m_u.evaluatePoly(fe_values, j, i, bi, bj).transpose().eval();
+      const auto pu = m_u.evaluatePoly(fe_values, j, i, bi, bj);
+      return Eigen::Matrix<typename decltype(pu)::Scalar, 1, -1>{
+          pu.reshaped(1, pu.size())};
     } else {
       const auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, j, i, bi, bj),
