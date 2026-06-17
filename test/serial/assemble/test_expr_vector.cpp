@@ -1379,8 +1379,8 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_Projection) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
-// Tests 16-17: qfree vs simplexify cross-check for inner(make_vec(p,q), grad(phi))
-// and inner(make_vec(p,q), nrm)*phi.
+// Tests 16-17: qfree vs simplexify cross-check for inner(make_vec(p,q),
+// grad(phi)) and inner(make_vec(p,q), nrm)*phi.
 //
 // Projects two scalar functions p(x,y)=x and q(x,y)=y into the DG space, then
 // integrates inner(make_vec(p_proj, q_proj), grad(phi)) (vol) and
@@ -1430,8 +1430,9 @@ void runMakeVecQfreeProbe(
   fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> q_proj(
       py_dofs, fe_space, dof_handler);
 
-  // Vol: int_K inner(make_vec(p,q), grad(phi)) dK  -- tests make_vec evaluatePoly
-  // Face: int_dK inner(make_vec(p,q), nrm)*phi dS  -- tests make_vec evaluatePolyCoef
+  // Vol: int_K inner(make_vec(p,q), grad(phi)) dK  -- tests make_vec
+  // evaluatePoly Face: int_dK inner(make_vec(p,q), nrm)*phi dS  -- tests
+  // make_vec evaluatePolyCoef
   fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
   auto nrm = fe::normal(fe_space);
 
@@ -1453,18 +1454,12 @@ void runMakeVecQfreeProbe(
     }
 
     checkCell0AgainstAnalytical(
-        16,
-        "16) [qfree] vol: int_K inner(make_vec(x,y), grad(phi)) dK",
-        int_qfree.getIntegral(&wf_vol),
-        int_smplx.getIntegral(&wf_vol),
-        tol);
+        16, "16) [qfree] vol: int_K inner(make_vec(x,y), grad(phi)) dK",
+        int_qfree.getIntegral(&wf_vol), int_smplx.getIntegral(&wf_vol), tol);
 
     checkCell0AgainstAnalytical(
-        17,
-        "17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS",
-        int_qfree.getIntegral(&wf_face),
-        int_smplx.getIntegral(&wf_face),
-        tol);
+        17, "17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS",
+        int_qfree.getIntegral(&wf_face), int_smplx.getIntegral(&wf_face), tol);
   }
 
   printFinalCheckSummary();
@@ -1478,8 +1473,7 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_MakeVecQfree) {
   std::cout << "Testing make_vec qfree-admissibility (Phase 2a) on a 2x2 "
                "rectangular mesh\n";
   std::cout << "  16) [qfree] vol: int_K inner(make_vec(x,y), grad(phi)) dK\n";
-  std::cout
-      << "  17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS\n";
+  std::cout << "  17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS\n";
 
   runMakeVecQfreeProbe(mesh, dg_order);
 

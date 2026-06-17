@@ -142,12 +142,20 @@ class FeExpressionInner
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU>) {
       const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
-      return Eigen::Matrix<typename decltype(pv)::Scalar, 1, -1>{
-          pv.reshaped(1, pv.size())};
+      if constexpr (std::decay_t<decltype(pv)>::ColsAtCompileTime == 1) {
+        return pv.transpose().eval();
+      } else {
+        return Eigen::Matrix<typename decltype(pv)::Scalar, 1, -1>{
+            pv.reshaped(1, pv.size())};
+      }
     } else if constexpr (std::is_same_v<void, TypeV>) {
       const auto pu = m_u.evaluatePoly(fe_values, j, i, bi, bj);
-      return Eigen::Matrix<typename decltype(pu)::Scalar, 1, -1>{
-          pu.reshaped(1, pu.size())};
+      if constexpr (std::decay_t<decltype(pu)>::ColsAtCompileTime == 1) {
+        return pu.transpose().eval();
+      } else {
+        return Eigen::Matrix<typename decltype(pu)::Scalar, 1, -1>{
+            pu.reshaped(1, pu.size())};
+      }
     } else {
       const auto [pu, pv] = internal::lift_to_same_space(
           m_u.evaluatePoly(fe_values, j, i, bi, bj),
@@ -682,10 +690,11 @@ class FeExpressionMakeVec
       std::size_t bi,
       std::size_t bj,
       std::index_sequence<Ks...>) const {
-    using RowTypes = std::tuple<std::decay_t<decltype(
-        std::get<Ks>(m_exprs).evaluatePoly(fe_values, j, i, bi, bj))>...>;
-    if constexpr (
-        (std::is_same_v<void, std::tuple_element_t<Ks, RowTypes>> || ...)) {
+    using RowTypes =
+        std::tuple<std::decay_t<decltype(std::get<Ks>(m_exprs).evaluatePoly(
+            fe_values, j, i, bi, bj))>...>;
+    if constexpr ((std::is_same_v<void, std::tuple_element_t<Ks, RowTypes>> ||
+                   ...)) {
       return void();
     } else {
       auto row_polys = std::make_tuple(
@@ -696,8 +705,7 @@ class FeExpressionMakeVec
       Eigen::Matrix<PolyType, static_cast<int>(N), -1> result(
           static_cast<Eigen::Index>(N), max_cols);
       ((result.row(static_cast<Eigen::Index>(Ks))
-            .head(std::get<Ks>(row_polys).cols()) =
-                std::get<Ks>(row_polys)),
+            .head(std::get<Ks>(row_polys).cols()) = std::get<Ks>(row_polys)),
        ...);
       return result;
     }
@@ -712,14 +720,12 @@ class FeExpressionMakeVec
       std::index_sequence<Ks...>) const {
     auto row_coefs = std::make_tuple(
         std::get<Ks>(m_exprs).evaluatePolyCoef(mapping, fe_values, bi, bj)...);
-    const Eigen::Index max_cols =
-        std::max({std::get<Ks>(row_coefs).cols()...});
+    const Eigen::Index max_cols = std::max({std::get<Ks>(row_coefs).cols()...});
     Eigen::Matrix<double, static_cast<int>(N), -1> result(
         static_cast<Eigen::Index>(N), max_cols);
     result.setZero();
     ((result.row(static_cast<Eigen::Index>(Ks))
-          .head(std::get<Ks>(row_coefs).cols()) =
-              std::get<Ks>(row_coefs)),
+          .head(std::get<Ks>(row_coefs).cols()) = std::get<Ks>(row_coefs)),
      ...);
     return result;
   }

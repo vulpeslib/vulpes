@@ -799,14 +799,13 @@ class DGAssembly {
     // Stabilization cell-constant.  Built post-construction because its
     // capture of h/u/v_vec must target the final heap addresses above.
     std::unique_ptr<CellConstExpr> half_c;
-    // Type-erased forms holder (keeps form objects alive as long as run is set).
+    // Type-erased forms holder (keeps form objects alive as long as run is
+    // set).
     std::shared_ptr<void> forms_holder;
     // Cell-loop closure.  Reads updated projection data via the const refs in
     // h_proj/u_proj/v_proj and writes directly into rhs_h/u/v.
     std::function<void(
-        vulpes::la::Vector&,
-        vulpes::la::Vector&,
-        vulpes::la::Vector&)>
+        vulpes::la::Vector&, vulpes::la::Vector&, vulpes::la::Vector&)>
         run;
 
     NLIntegratorState(
@@ -947,9 +946,7 @@ class DGAssembly {
         vulpes::la::extractComponent(u, m_context.dof_handler, 0),
         vulpes::la::extractComponent(u, m_context.dof_handler, 1),
         vulpes::la::extractComponent(u, m_context.dof_handler, 2),
-        m_context.fe_space,
-        m_context.dof_handler,
-        m_physics.gravity(),
+        m_context.fe_space, m_context.dof_handler, m_physics.gravity(),
         m_physics.coriolisParameter());
 
     // Build half_c after h/u/v_vec are at their final heap addresses so the
@@ -957,7 +954,8 @@ class DGAssembly {
     state->half_c = std::make_unique<CellConstExpr>(
         stabCoeff(state->h_vec, state->u_vec, state->v_vec));
 
-    // nx, ny: non-leaf, stored by value in forms; hold const state->nrm& inside.
+    // nx, ny: non-leaf, stored by value in forms; hold const state->nrm&
+    // inside.
     auto nx = fe::spatial_component<0>(state->nrm);
     auto ny = fe::spatial_component<1>(state->nrm);
 
@@ -967,20 +965,17 @@ class DGAssembly {
     auto F = fe::make_vec(
         state->h_proj * state->u_proj, state->h_proj * state->v_proj);
     auto lwf_vol_h = fe::inner(F, fe::grad(state->phi));
-    auto lwf_face_dh =
-        -(state->half * fe::inner(F, state->nrm) +
-          *state->half_c * state->h_proj) *
-        state->phi;
-    auto lwf_face_nh =
-        (state->half * fe::inner(F, state->nrm) +
-         *state->half_c * state->h_proj) *
-        fe::neigh(state->phi);
+    auto lwf_face_dh = -(state->half * fe::inner(F, state->nrm) +
+                         *state->half_c * state->h_proj) *
+                       state->phi;
+    auto lwf_face_nh = (state->half * fe::inner(F, state->nrm) +
+                        *state->half_c * state->h_proj) *
+                       fe::neigh(state->phi);
 
     // NL-3.
     auto B = state->g_const * state->h_proj +
-             state->half *
-                 (state->u_proj * state->u_proj +
-                  state->v_proj * state->v_proj);
+             state->half * (state->u_proj * state->u_proj +
+                            state->v_proj * state->v_proj);
     auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
     auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
     auto lwf_face_dBu =
@@ -995,10 +990,9 @@ class DGAssembly {
         fe::neigh(state->phi);
 
     // NL-4.
-    auto absvort =
-        (fe::spatial_component<0>(state->grad_v) -
-         fe::spatial_component<1>(state->grad_u)) +
-        state->f_coeff;
+    auto absvort = (fe::spatial_component<0>(state->grad_v) -
+                    fe::spatial_component<1>(state->grad_u)) +
+                   state->f_coeff;
     auto lwf_vol_Ru = (absvort * state->v_proj) * state->phi;
     auto lwf_vol_Rv = -(absvort * state->u_proj) * state->phi;
 
@@ -1019,16 +1013,10 @@ class DGAssembly {
       decltype(lwf_face_nBv) wf_face_nBv;
     };
     auto forms = std::make_shared<FormsHolder>(
-        std::move(lwf_vol_h),
-        std::move(lwf_vol_Bu),
-        std::move(lwf_vol_Bv),
-        std::move(lwf_vol_Ru),
-        std::move(lwf_vol_Rv),
-        std::move(lwf_face_dh),
-        std::move(lwf_face_nh),
-        std::move(lwf_face_dBu),
-        std::move(lwf_face_dBv),
-        std::move(lwf_face_nBu),
+        std::move(lwf_vol_h), std::move(lwf_vol_Bu), std::move(lwf_vol_Bv),
+        std::move(lwf_vol_Ru), std::move(lwf_vol_Rv), std::move(lwf_face_dh),
+        std::move(lwf_face_nh), std::move(lwf_face_dBu),
+        std::move(lwf_face_dBv), std::move(lwf_face_nBu),
         std::move(lwf_face_nBv));
 
     // Build the integrator pointing at stable form addresses inside 'forms'.
@@ -1041,27 +1029,19 @@ class DGAssembly {
     // std::function then captures the shared_ptr, making the lambda copyable.
     auto& cm = const_cast<CellManagerType&>(m_context.cell_manager);
     auto vol_forms = std::make_tuple(
-        &forms->wf_vol_h,
-        &forms->wf_vol_Bu,
-        &forms->wf_vol_Bv,
-        &forms->wf_vol_Ru,
-        &forms->wf_vol_Rv);
+        &forms->wf_vol_h, &forms->wf_vol_Bu, &forms->wf_vol_Bv,
+        &forms->wf_vol_Ru, &forms->wf_vol_Rv);
     auto face_forms = std::make_tuple(
-        &forms->wf_face_dh,
-        &forms->wf_face_nh,
-        &forms->wf_face_dBu,
-        &forms->wf_face_dBv,
-        &forms->wf_face_nBu,
-        &forms->wf_face_nBv);
+        &forms->wf_face_dh, &forms->wf_face_nh, &forms->wf_face_dBu,
+        &forms->wf_face_dBv, &forms->wf_face_nBu, &forms->wf_face_nBv);
     using IntegType = decltype(assemble::WeakFormIntegratorSimplexify(
         m_mesh, cm, vol_forms, face_forms));
-    auto integ_ptr = std::make_shared<IntegType>(
-        m_mesh, cm, vol_forms, face_forms);
+    auto integ_ptr =
+        std::make_shared<IntegType>(m_mesh, cm, vol_forms, face_forms);
 
     state->forms_holder = forms;
     state->run = [forms, integ_ptr, this](
-                     vulpes::la::Vector& rhs_h,
-                     vulpes::la::Vector& rhs_u,
+                     vulpes::la::Vector& rhs_h, vulpes::la::Vector& rhs_u,
                      vulpes::la::Vector& rhs_v) {
       auto& integ = *integ_ptr;
       const auto& c2d = m_context.dof_handler.getCellToDof();
