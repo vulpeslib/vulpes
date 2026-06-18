@@ -606,6 +606,8 @@ class DGAssembly {
     real_t mass_ratio;
     real_t decay_percent;
     real_t kinetic_energy;
+    real_t potential_energy;
+    real_t total_energy;
     real_t enstrophy;
     real_t potential_enstrophy;
   };
@@ -657,6 +659,17 @@ class DGAssembly {
         0.5 * (diag.l2_norm_by_field[1] * diag.l2_norm_by_field[1] +
                diag.l2_norm_by_field[2] * diag.l2_norm_by_field[2]);
 
+    // Potential energy: 0.5 * g * int((h0+h)^2) dx
+    // Total energy: KE + PE
+    const real_t g = m_physics.gravity();
+    const real_t h0 = m_physics.depthConst();
+    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
+    auto h_full_expr = h_expr + h0;
+    diag.potential_energy = 0.5 * g * assemble::dg::integrateFeExpression(
+                                          m_mesh, cell_manager_nonconst,
+                                          h_full_expr * h_full_expr);
+    diag.total_energy = diag.kinetic_energy + diag.potential_energy;
+
     // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
     auto zeta = computeVorticity(u);
     ProjExpr zeta_expr(zeta, m_context.fe_space, m_context.dof_handler);
@@ -667,8 +680,6 @@ class DGAssembly {
     // Potential enstrophy: 0.5 * int((zeta+f)^2 / (h0+h)) dx
     // Full depth = h0 + h (h is perturbation for linear SWE, total for nonlinear).
     const real_t f_cor = m_physics.coriolisParameter();
-    const real_t h0 = m_physics.depthConst();
-    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
 
     PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor, h0};
     diag.potential_enstrophy = 0.5 * assemble::dg::integrateFeExpression(

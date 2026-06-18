@@ -248,7 +248,8 @@ auto solve(
       std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
                 << ("Mass[" + name + "]");
     }
-    std::cout << std::setw(15) << "KE" << std::setw(15) << "Enstrophy"
+    std::cout << std::setw(15) << "KE" << std::setw(15) << "PE"
+              << std::setw(15) << "TotalE" << std::setw(15) << "Enstrophy"
               << std::setw(18) << "PotEnstrophy" << std::endl;
   };
 
@@ -263,8 +264,9 @@ auto solve(
                 << diag.mass_by_field[f];
     }
     std::cout << std::setw(15) << diag.kinetic_energy << std::setw(15)
-              << diag.enstrophy << std::setw(18) << diag.potential_enstrophy
-              << std::endl;
+              << diag.potential_energy << std::setw(15) << diag.total_energy
+              << std::setw(15) << diag.enstrophy << std::setw(18)
+              << diag.potential_enstrophy << std::endl;
   };
 
   print_snapshot_header();

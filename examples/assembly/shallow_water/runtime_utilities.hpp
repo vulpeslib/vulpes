@@ -729,7 +729,8 @@ inline void saveDiagnosticsCsv(
 
   std::ofstream f(csv_path);
   f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
-       "kinetic_energy,enstrophy,potential_enstrophy\n";
+       "kinetic_energy,potential_energy,total_energy,"
+       "enstrophy,potential_enstrophy\n";
   f << std::scientific << std::setprecision(12);
   for (const auto& d : diagnostics) {
     f << d.time << ","
@@ -737,8 +738,9 @@ inline void saveDiagnosticsCsv(
       << d.mass_by_field[2] << ","
       << d.l2_norm_by_field[0] << "," << d.l2_norm_by_field[1] << ","
       << d.l2_norm_by_field[2] << ","
-      << d.kinetic_energy << "," << d.enstrophy << ","
-      << d.potential_enstrophy << "\n";
+      << d.kinetic_energy << "," << d.potential_energy << ","
+      << d.total_energy << ","
+      << d.enstrophy << "," << d.potential_enstrophy << "\n";
   }
   std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
 }
