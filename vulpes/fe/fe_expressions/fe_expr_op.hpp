@@ -140,7 +140,11 @@ class FeExpressionInner
         std::decay_t<decltype(m_u.evaluatePoly(fe_values, j, i, bi, bj))>;
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
-    if constexpr (std::is_same_v<void, TypeU>) {
+    if constexpr (std::is_same_v<void, TypeU> && std::is_same_v<void, TypeV>) {
+      // both operands are pure coefficient expressions (e.g. inner(nrm, const_vec)):
+      // the inner product is itself a scalar coefficient; value in evaluatePolyCoef
+      return void();
+    } else if constexpr (std::is_same_v<void, TypeU>) {
       const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
       if constexpr (std::decay_t<decltype(pv)>::ColsAtCompileTime == 1) {
         return pv.transpose().eval();
@@ -185,14 +189,31 @@ class FeExpressionInner
       const auto& fe_values,
       std::size_t bi,
       std::size_t bj) const {
+    // determine whether each operand has a polynomial component
+    using TypeU = std::decay_t<decltype(m_u.evaluatePoly(
+        std::declval<const FeValues<Dim>&>(), std::declval<std::size_t>(),
+        std::declval<std::size_t>(), std::declval<std::size_t>(),
+        std::declval<std::size_t>()))>;
+    using TypeV = std::decay_t<decltype(m_v.evaluatePoly(
+        std::declval<const FeValues<Dim>&>(), std::declval<std::size_t>(),
+        std::declval<std::size_t>(), std::declval<std::size_t>(),
+        std::declval<std::size_t>()))>;
     const auto cu = m_u.evaluatePolyCoef(mapping, fe_values, bi, bj);
     const auto cv = m_v.evaluatePolyCoef(mapping, fe_values, bi, bj);
-    assert(cu.rows() == cv.rows());
-    if ((cu.cols() == cv.cols()) && (cu.cols() == 1)) {
-      return Eigen::Matrix<double, 1, -1>{(cu.cwiseProduct(cv)).transpose()};
+    if constexpr (std::is_same_v<void, TypeU> && std::is_same_v<void, TypeV>) {
+      // both operands are pure coefficients: compute the actual inner product
+      // as a scalar, e.g. inner([nx, ny], [1, 0]) = nx*1 + ny*0 = nx
+      Eigen::Matrix<double, 1, 1> res;
+      res(0, 0) = (cu.array() * cv.array()).sum();
+      return res;
     } else {
-      return Eigen::Matrix<double, 1, -1>{
-          internal::cartesian_hcat(cu, cv).reshaped()};
+      assert(cu.rows() == cv.rows());
+      if ((cu.cols() == cv.cols()) && (cu.cols() == 1)) {
+        return Eigen::Matrix<double, 1, -1>{(cu.cwiseProduct(cv)).transpose()};
+      } else {
+        return Eigen::Matrix<double, 1, -1>{
+            internal::cartesian_hcat(cu, cv).reshaped()};
+      }
     }
   }
 };
@@ -546,9 +567,11 @@ class FeExpressionDifference
       std::size_t i,
       std::size_t bi,
       std::size_t bj) const {
+    // polynomial structure is unchanged by subtraction; negation goes into
+    // evaluatePolyCoef so that SparsePolynomial need not support unary minus
     return internal::hcat(
         m_u.evaluatePoly(fe_values, j, i, bi, bj),
-        -m_v.evaluatePoly(fe_values, j, i, bi, bj));
+        m_v.evaluatePoly(fe_values, j, i, bi, bj));
   }
 
   decltype(auto) evaluatePolyCoef(
@@ -556,9 +579,11 @@ class FeExpressionDifference
       const auto& fe_values,
       std::size_t bi,
       std::size_t bj) const {
+    using VCoefType =
+        std::decay_t<decltype(m_v.evaluatePolyCoef(mapping, fe_values, bi, bj))>;
     return internal::hcat(
         m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
-        m_v.evaluatePolyCoef(mapping, fe_values, bi, bj));
+        VCoefType{-m_v.evaluatePolyCoef(mapping, fe_values, bi, bj)});
   }
 };
 
