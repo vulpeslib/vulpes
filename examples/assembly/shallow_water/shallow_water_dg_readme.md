@@ -163,6 +163,59 @@ Cosine-bump depth IC; no exact solution. Qualitative smoke test for wave dispers
 - L2 error is measured both matrix-based (assembled mass matrix) and
   integration-based (direct Gauss quadrature).
 
+#### Integration back-end policy (`integration_type`)
+
+The JSON parameter `"integration_type"` selects the quadrature strategy used when
+assembling the linear operators. All three values produce bit-identical results:
+
+| Value | Behavior |
+|-------|-----------|
+| `simplexify_only` (default) | Gauss quadrature on simplex sub-triangulation for every form. |
+| `qfree_simplexify` | Quadrature-free (exact polynomial) integration for all polynomial forms; simplexify for the advection face term (upwind flux is not a polynomial). |
+| `qfree_only` | Not yet implemented -- throws `std::runtime_error` at startup (Phase 4: projecting `beta_plus` into the DG space is pending). |
+
+#### Scalar per-block test/trial functions
+
+All linear block forms are expressed using scalar per-block test and trial functions:
+`TestFunction<FS,k,k+1>` (denoted $V_k$) and `TrialFunction<FS,l,l+1>` (denoted $U_l$).
+
+Both the simplexify integrator (compile-time block routing via `evaluate<J,I>`) and
+the qfree integrator (runtime routing via `evaluatePoly(bi,bj)`) handle these the
+same way: the expression returns zero for inactive $(k,l)$ pairs and the scalar
+polynomial for the active pair. The same C++ expression object is therefore used for
+both integrator back-ends with no duplication.
+
+**Re-expression rules used in the code** (replacing `grad_contr_block` and `inner_block`,
+which have no polynomial path):
+
+- `inner_block(c, U, V)` at block $(k,l)$ $\;\longrightarrow\;$ `c * V_k * U_l`
+- `grad_contr_block(A, grad(V), U)` at block $(k,l)$ $\;\longrightarrow\;$ `inner(A, grad(V_k)) * U_l`
+
+#### Coefficient vectors via `make_vec`
+
+Constant coefficient vectors (e.g. $[h_0, 0]$, $[g, 0]$, $[U_0, V_0]$) are encoded as
+
+```cpp
+auto cx_h0 = fe::make_vec(c_h0, c_0);  // [h0, 0]
+```
+
+`FeExpressionMakeVec` exposes `evaluatePoly` by stacking each component's 1-row
+polynomial matrix into an $N$-row result (row $k$ = spatial component $k$), so
+`inner(make_vec(...), grad(phi))` is qfree-admissible without any extra projection.
+
+#### Face normals
+
+Face normal components $n_x$, $n_y$ are extracted as
+
+```cpp
+auto nx = fe::inner(nrm, fe::make_vec(c_1, c_0));  // n . e_x
+auto ny = fe::inner(nrm, fe::make_vec(c_0, c_1));  // n . e_y
+```
+
+Both operands have void `evaluatePoly` (pure coefficients), so `FeExpressionInner`
+uses its both-void branch: `evaluatePoly` returns `void()`, and `evaluatePolyCoef`
+computes the scalar dot product, giving a $1\times 1$ coefficient as expected.
+
 ---
 
 ## Part II: Nonlinear Rotating SWE

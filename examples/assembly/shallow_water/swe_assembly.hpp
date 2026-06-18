@@ -109,9 +109,16 @@ class DGAssembly {
   // and scalar operators.
   // ------------------------------------------------------------------
   void assembleSystem() {
+    if (m_physics.integrationType() == "qfree_only") {
+      throw std::runtime_error(
+          "[integration] qfree_only is not yet implemented: the advection "
+          "face term (beta_plus upwind flux, a FunctionWrapper) requires "
+          "coefficient projection (Phase 4). Use qfree_simplexify or "
+          "simplexify_only.");
+    }
     std::cout << "[integration] policy: " << m_physics.integrationType()
               << (useQfreeNoProjection()
-                      ? " (mass matrices via qfree; other forms via simplexify)"
+                      ? " (qfree for polynomial forms; simplexify for advection face)"
                       : " (all forms via simplexify)")
               << std::endl;
     assembleMass();

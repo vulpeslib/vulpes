@@ -2,9 +2,9 @@
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
-    "do_convergence": false,
+    "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
-    "convergence_levels": 3,
+    "convergence_levels": 5,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
     "mesh_path": "/workspaces/vulpes/test/data/",
     "mesh_path_comment": "Path to mesh files if using 'file' mesh_kind option. Currently not implmented, so it is hard codes to get meshes in vulpes test data directory.",
@@ -14,11 +14,11 @@
   "Space-time discretization": {
     "order": 1,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
-    "T_final": 0.5,
+    "T_final": 0.1,
     "T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 4,
+    "num_snapshots": 10,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
@@ -86,7 +86,7 @@
     "stabilization_method_comment6": "  'godunov'        -- not yet implemented.",
     "stabilization_parameter": 0.1,
     "stabilization_parameter_comment": "Dimensionless multiplier of the characteristic speed for Rusanov stabilization (default 1.0 = full upwinding; <1 reduces dissipation).",
-    "integration_type": "qfree_simplexify",
+    "integration_type": "qfree_only",
     "integration_type_comment1": "Integrator backend policy for the weak forms. Options:",
     "integration_type_comment2": "  'simplexify_only'  -- Gauss quadrature on a simplex subdivision for every form (default; current behaviour).",
     "integration_type_comment3": "  'qfree_simplexify' -- quadrature-free (exact polynomial) integration for forms that are naturally polynomial (no projection overhead, e.g. the mass matrices); simplexify for forms that would need a coefficient projection or are not qfree-admissible.",
