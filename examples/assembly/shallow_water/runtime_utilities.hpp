@@ -706,6 +706,43 @@ inline void exportVelocityFieldWithProjection(
   std::cout << " Exported velocity field to " << file << std::endl;
 }
 
+template <typename DiagnosticType>
+/**
+ * @brief Save scalar diagnostics time series to a CSV file.
+ * @tparam DiagnosticType DGAssembly::Diagnostic struct type.
+ * @param diagnostics Ordered sequence of diagnostics (one per snapshot).
+ * @param experiment_name Used to name the file and subdirectory.
+ * @param output_path Root output directory.
+ *
+ * Columns: time, mass_h, mass_u, mass_v, L2_h, L2_u, L2_v,
+ *          kinetic_energy, enstrophy, potential_enstrophy.
+ */
+inline void saveDiagnosticsCsv(
+    const std::vector<DiagnosticType>& diagnostics,
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::filesystem::path csv_path =
+      output_dir / ("diagnostics_" + experiment_name + ".csv");
+
+  std::ofstream f(csv_path);
+  f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
+       "kinetic_energy,enstrophy,potential_enstrophy\n";
+  f << std::scientific << std::setprecision(12);
+  for (const auto& d : diagnostics) {
+    f << d.time << ","
+      << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
+      << d.mass_by_field[2] << ","
+      << d.l2_norm_by_field[0] << "," << d.l2_norm_by_field[1] << ","
+      << d.l2_norm_by_field[2] << ","
+      << d.kinetic_energy << "," << d.enstrophy << ","
+      << d.potential_enstrophy << "\n";
+  }
+  std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
+}
+
 template <typename MeshType, typename DGAssemblyType>
 /**
  * @brief Export vorticity, potential vorticity, and kinetic energy snapshots.

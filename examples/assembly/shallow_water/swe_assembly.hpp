@@ -605,12 +605,15 @@ class DGAssembly {
     std::array<real_t, NFields> mass_by_field;
     real_t mass_ratio;
     real_t decay_percent;
+    real_t kinetic_energy;
+    real_t enstrophy;
+    real_t potential_enstrophy;
   };
 
   Diagnostic computeDiagnostics(
       const vulpes::la::Vector& u,
       real_t time,
-      const Diagnostic* /*initial*/ = nullptr) const {
+      const Diagnostic* /*initial*/ = nullptr) {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
@@ -625,8 +628,7 @@ class DGAssembly {
     // Mass diagnostic = int domain u dx.
     // Keep one generic path for all NFields by extracting scalar components
     // and integrating each one independently.
-    auto& cell_manager_nonconst =
-        const_cast<CellManagerType&>(m_context.cell_manager);
+    auto& cell_manager_nonconst = m_context.cell_manager;
     const auto comps =
         vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
 
@@ -649,6 +651,29 @@ class DGAssembly {
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
           zero_expr);
     }
+
+    // Kinetic energy: 0.5 * int(u^2 + v^2) dx = 0.5*(||u||^2 + ||v||^2)
+    diag.kinetic_energy =
+        0.5 * (diag.l2_norm_by_field[1] * diag.l2_norm_by_field[1] +
+               diag.l2_norm_by_field[2] * diag.l2_norm_by_field[2]);
+
+    // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
+    auto zeta = computeVorticity(u);
+    ProjExpr zeta_expr(zeta, m_context.fe_space, m_context.dof_handler);
+    diag.enstrophy = 0.5 * assemble::dg::integrateFeExpression(
+                               m_mesh, cell_manager_nonconst,
+                               zeta_expr * zeta_expr);
+
+    // Potential enstrophy: 0.5 * int((zeta+f)^2 / (h0+h)) dx
+    // Full depth = h0 + h (h is perturbation for linear SWE, total for nonlinear).
+    const real_t f_cor = m_physics.coriolisParameter();
+    const real_t h0 = m_physics.depthConst();
+    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
+
+    PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor, h0};
+    diag.potential_enstrophy = 0.5 * assemble::dg::integrateFeExpression(
+                                         m_mesh, cell_manager_nonconst,
+                                         pot_ens_integrand);
 
     return diag;
   }
@@ -841,6 +866,38 @@ class DGAssembly {
  private:
   using ProjExpr =
       vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
+
+  // Integrand for potential enstrophy: (zeta + f)^2 / (h0 + h)
+  struct PotEnstrophyIntegrand {
+    const ProjExpr& zeta_e;
+    const ProjExpr& h_e;
+    real_t f;
+    real_t h0_val;
+
+    vulpes::fe::UpdateFlagsType computeUpdateFlags() const {
+      return zeta_e.computeUpdateFlags() | h_e.computeUpdateFlags();
+    }
+    bool precompute(
+        const vulpes::fe::FeValues<dim>& fv,
+        const vulpes::fe::CellsType<dim>& cells) const {
+      return zeta_e.precompute(fv, cells) && h_e.precompute(fv, cells);
+    }
+    template <std::size_t J = 0, std::size_t I = 0>
+    double evaluate(
+        const vulpes::fe::FeValues<dim>& fv,
+        std::size_t j,
+        std::size_t i,
+        std::size_t q) const {
+      const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
+      const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
+      const double pv_q = zeta_q + f;
+      const double h_full = h0_val + h_q;
+      return (h_full > 1e-12) ? (pv_q * pv_q / h_full) : 0.0;
+    }
+    std::size_t computeOrder() const {
+      return zeta_e.computeOrder() + h_e.computeOrder();
+    }
+  };
   using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
   using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
   using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;

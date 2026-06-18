@@ -236,6 +236,8 @@ auto solve(
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
+  std::vector<shallow_water_example::DGAssembly::Diagnostic> diag_series;
+
   auto print_snapshot_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
 
@@ -246,19 +248,23 @@ auto solve(
       std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
                 << ("Mass[" + name + "]");
     }
-    std::cout << std::endl;
+    std::cout << std::setw(15) << "KE" << std::setw(15) << "Enstrophy"
+              << std::setw(18) << "PotEnstrophy" << std::endl;
   };
 
   auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
                                  const la::Vector& u_snap) {
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
+    diag_series.push_back(diag);
     std::cout << std::setw(8) << snap_id << std::scientific
               << std::setprecision(3) << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
       std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
                 << diag.mass_by_field[f];
     }
-    std::cout << std::endl;
+    std::cout << std::setw(15) << diag.kinetic_energy << std::setw(15)
+              << diag.enstrophy << std::setw(18) << diag.potential_enstrophy
+              << std::endl;
   };
 
   print_snapshot_header();
@@ -328,6 +334,8 @@ auto solve(
       snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
       dg_config.pol_order, experiment_name, "diagnostics",
       dg_config.output_path);
+  utilities::saveDiagnosticsCsv(diag_series, experiment_name,
+                                dg_config.output_path);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
       dg_config.output_path);

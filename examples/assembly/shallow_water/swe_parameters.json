@@ -86,7 +86,7 @@
     "stabilization_method_comment6": "  'godunov'        -- not yet implemented.",
     "stabilization_parameter": 0.1,
     "stabilization_parameter_comment": "Dimensionless multiplier of the characteristic speed for Rusanov stabilization (default 1.0 = full upwinding; <1 reduces dissipation).",
-    "integration_type": "qfree_only",
+    "integration_type": "qfree_simplexify",
     "integration_type_comment1": "Integrator backend policy for the weak forms. Options:",
     "integration_type_comment2": "  'simplexify_only'  -- Gauss quadrature on a simplex subdivision for every form (default; current behaviour).",
     "integration_type_comment3": "  'qfree_simplexify' -- quadrature-free (exact polynomial) integration for forms that are naturally polynomial (no projection overhead, e.g. the mass matrices); simplexify for forms that would need a coefficient projection or are not qfree-admissible.",
