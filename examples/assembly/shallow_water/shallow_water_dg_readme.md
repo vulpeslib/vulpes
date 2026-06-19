@@ -354,15 +354,37 @@ scaled by dimensionless multiplier $p$ = `stabilization_parameter` (default 1.0)
 | `central` | $0$ | No dissipation; unstable for large-amplitude ICs |
 | `global_rusanov` | $\frac{p}{2}\sqrt{gh_0}$ | Constant global wave speed |
 | `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Cell-average depth, varies per cell |
-| `local_hll` | $p\,\dfrac{|s_L s_R|}{s_R - s_L}$ | HLL signal speeds; less dissipative for asymmetric flows |
+| `local_hll` | $p\,\frac{\lvert s_L s_R\rvert}{s_R - s_L}$ | HLL (Harten-Lax-van Leer) signal speeds; less dissipative for asymmetric flows |
 | `godunov` | — | Not yet implemented |
 
-For `local_hll`, signal speeds are computed from cell-average values:
+For `local_hll`, the coefficient derives from the two-wave HLL solver (Harten, Lax & van
+Leer 1983). The HLL flux is
+
+$$F^{\mathrm{HLL}} = \frac{s_R F^- - s_L F^+ + s_L s_R(q^+ - q^-)}{s_R - s_L},$$
+
+Expanding the central part using $\{\{F\}\} = (F^- + F^+)/2$ and $[\![F]\!] = F^+ - F^-$:
+
+$$F^{\mathrm{HLL}} = \{\{F\}\} - \frac{s_R + s_L}{2(s_R - s_L)}[\![F]\!] + \frac{s_L s_R}{s_R - s_L}[\![q]\!],$$
+
+which identifies the diffusion coefficient $\alpha = -s_L s_R/(s_R - s_L) = \lvert s_L s_R\rvert/(s_R - s_L)$
+(positive when $s_L < 0 < s_R$).
+
+**Implementation note.** The code uses the arithmetic-mean central flux $\{\{F\}\}$ (which
+arises naturally from integration by parts) and the HLL diffusion coefficient $\alpha$, but
+drops the middle flux-jump term $\tfrac{s_R+s_L}{2(s_R-s_L)}[\![F]\!]$. That term is
+exactly zero when $s_R + s_L = 0$ (i.e. $\bar{u}_n = 0$, symmetric flow), so the scheme
+is exact HLL for zero background flow and "HLL-inspired diffusion with arithmetic-mean
+central flux" in the general case. This is a standard choice in DG methods.
+
+Signal speeds are estimated from face-adjacent cell averages:
 
 $$s_L = \min\!\bigl(\bar{u}_n^- - c^-,\;\bar{u}_n^+ - c^+\bigr), \qquad s_R = \max\!\bigl(\bar{u}_n^- + c^-,\;\bar{u}_n^+ + c^+\bigr),$$
 
-with $c = \sqrt{g\bar{h}}$ and $\bar{u}_n = \bar{\mathbf{u}}\cdot n$ from cell averages
-at the face. Reduces to `local_rusanov` for symmetric flow ($\bar{u}_n = 0$).
+where $c^\pm = \sqrt{g\bar{h}^\pm}$ are the local gravity-wave speeds and
+$\bar{u}_n^\pm = \bar{\mathbf{u}}^\pm \cdot n$ are the normal velocities from the
+left ($-$) and right ($+$) cell averages at the face. When $\bar{u}_n = 0$
+(symmetric flow), $s_L = -c$ and $s_R = c$, giving
+$\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 
 ---
 
@@ -400,19 +422,27 @@ The mass solve $M^{-1}R$ is applied component-wise using $M_{\text{scalar}}$.
 
 ### 14. Diagnostics
 
-Three scalar fields are exported alongside each solution snapshot.
+`computeDiagnostics` is called once per output snapshot and returns a `Diagnostic`
+struct. All diagnostics are saved to a per-experiment CSV
+(`diagnostics_<name>.csv`) via `saveDiagnosticsCsv`. Columns and formulas:
 
-**Relative vorticity** (global L2 projection):
+| CSV column | Formula | Notes |
+|------------|---------|-------|
+| `mass_h`, `mass_u`, `mass_v` | $\int_\Omega q\,d\Omega$ for $q \in \{h, u, v\}$ | Should be conserved for $h$; $u,v$ monitored for drift |
+| `L2_h`, `L2_u`, `L2_v` | $\|q\|_{L^2}$ for each field | Square root of mass-matrix inner product |
+| `kinetic_energy` | $\mathrm{KE} = \tfrac{1}{2}(\|u\|^2 + \|v\|^2)$ | Computed from $L^2$ norms; no extra quadrature |
+| `potential_energy` | $\mathrm{PE} = \tfrac{1}{2}g\int_\Omega (h_0 + h)^2\,d\Omega$ | Full depth $h_0 + h$ (perturbation $h$ for linear, total for nonlinear) |
+| `total_energy` | $E = \mathrm{KE} + \mathrm{PE}$ | Should be conserved up to numerical dissipation |
+| `enstrophy` | $Z = \tfrac{1}{2}\int_\Omega \zeta^2\,d\Omega$ | $\zeta = \partial_x v - \partial_y u$ projected via $M_s\zeta = T_x v - T_y u$ |
+| `potential_enstrophy` | $Q = \tfrac{1}{2}\int_\Omega \frac{(\zeta+f)^2}{h_0+h}\,d\Omega$ | Conserved invariant of the continuous SWE |
+
+**Vorticity projection** (used for enstrophy and scalar snapshot exports):
 
 $$M_{\text{scalar}}\,\zeta = T_x v - T_y u, \qquad T_{x,ij} = \int_K \phi_i\,\partial_x\phi_j\,dK.$$
 
-**Potential vorticity** (pointwise at submesh vertices):
+**Potential vorticity** (pointwise at submesh vertices, written to VTK snapshots):
 
-$$q = \frac{\zeta + f}{h}.$$
-
-**Kinetic energy** (pointwise):
-
-$$\mathrm{KE} = \tfrac{1}{2}(u^2 + v^2).$$
+$$q = \frac{\zeta + f}{h_0 + h}.$$
 
 ---
 
