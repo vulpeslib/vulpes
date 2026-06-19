@@ -1,4 +1,4 @@
-<img src="logo.png" width="90"> (Discontinuous and VirtUaL Polytopal ElementS method) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with Discontinuous and Virtual Element methods on polytopal meshes.
+<img src="logo.png" width="90"> (a Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with discontinuous finite element methods on polytopal meshes.
 
 ## The research group
 <div id="logo">
