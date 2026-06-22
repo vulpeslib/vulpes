@@ -171,11 +171,11 @@ ProbInfo solveAndComputeError(
     for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
-      mat_A.insertValuesBlocked(int_qfree.getIntegral(&wf_ITn, ni), ii, iin);
+      mat_A.insertValuesBlocked(int_qfree.getIntegral(&wf_ITn, ni), iin, ii);
       mat_A.insertValuesBlocked(
-          int_qfree.getIntegral(&wf_ITn, ni), iin, ii, la::RowMajor);
-      mat_A.insertValuesBlocked(int_qfree.getIntegral(&wf_Sn, ni), ii, iin);
-      mat_AdG.insertValuesBlocked(int_qfree.getIntegral(&wf_Sn, ni), ii, iin);
+          int_qfree.getIntegral(&wf_ITn, ni), ii, iin, la::RowMajor);
+      mat_A.insertValuesBlocked(int_qfree.getIntegral(&wf_Sn, ni), iin, ii);
+      mat_AdG.insertValuesBlocked(int_qfree.getIntegral(&wf_Sn, ni), iin, ii);
     }
   }
 
