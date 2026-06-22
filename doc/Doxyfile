@@ -1325,12 +1325,8 @@ HTML_EXTRA_STYLESHEET  = @VULPES_BASE@/doc/_doxygen/doxygen-awesome.css \
 HTML_EXTRA_FILES       = @VULPES_BASE@/doc/_doxygen/doxygen-awesome-darkmode-toggle.js \
                          @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.js \
                          @VULPES_BASE@/doc/_doxygen/vulpes_logo_notext_32.png \
-<<<<<<< HEAD
                          @VULPES_BASE@/doc/_doxygen/logo.png \
                          @VULPES_BASE@/doc/_doxygen/LOGO_ERC-FLAG_FP.png
-=======
-                         @VULPES_BASE@/doc/logo/LOGO_ERC-FLAG_FP.png 
->>>>>>> 5309e74 (ERC logo fixed)
 
 # The HTML_COLORSTYLE tag can be used to specify if the generated HTML output
 # should be rendered with a dark or light theme.
