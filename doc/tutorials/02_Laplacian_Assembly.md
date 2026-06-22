@@ -5,7 +5,7 @@ Author: Pedro Peixoto <ppeixoto@usp.br>
 This note records:
 
 1. A standard DG (interior penalty) formulation for the Laplacian.
-2. The specific formulation assembled in Vulpes in [examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp](examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp).
+2. The specific formulation assembled in Vulpes in [examples/assembly/laplacian/lap_dg_2d_main.cpp](examples/assembly/laplacian/lap_dg_2d_main.cpp).
 3. Show an example of usage and post-processing.
 
 Reference for notation and DG formulation style: L. Cangiani, Z. Dong,
@@ -137,7 +137,7 @@ A similar analysis can be done for other terms in the bilinear form, for instanc
 
 ## 3) Code notations
 
-From [examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp](examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp), Vulpes assembles the Laplacian with modal DG basis and the manufactured solution
+From [examples/assembly/laplacian/lap_dg_2d_main.cpp](examples/assembly/laplacian/lap_dg_2d_main.cpp), Vulpes assembles the Laplacian with modal DG basis and the manufactured solution
 
 ```math
 u(x,y)=\sin(2\pi x)\sin(2\pi y),
@@ -265,22 +265,58 @@ So the code realizes a standard IPDG/SIPG-style discretization written in a cell
 
 ## 4) How to run the Laplacian convergence test
 
-The convergence example described in this tutorial is implemented in
-`examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp`.
+The 2D convergence example is in
+`examples/assembly/laplacian/lap_dg_2d_main.cpp`.
+A 3D version is in `lap_dg_3d_main.cpp` and an MPI performance benchmark in
+`lap_dg_3d_mpi_main.cpp`.
 
-After building the project, run the executable from the build directory with
+### Parameter files
 
-```bash
-./01_assemble_lapl_dg_2d <order> <nlvls> <mesh_kind>
+Each example reads its parameters from a JSON file.
+The defaults are provided in the source directory:
+
+```text
+examples/assembly/laplacian/lap_2d_parameters.json
+examples/assembly/laplacian/lap_3d_parameters.json
+examples/assembly/laplacian/lap_3d_mpi_parameters.json
 ```
 
-where:
+The 2D parameter file looks like:
 
-- `order` is the DG polynomial degree.
-- `nlvls` is the number of mesh levels in the convergence study.
-- `mesh_kind` selects the mesh family.
+```json
+{
+  "order": 2,
+  "n_lvls": 3,
+  "mesh_kind": "tria",
+  "output_path": "output/laplacian"
+}
+```
 
-The supported mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
+Edit the JSON to change the default run settings.
+
+### Running
+
+From the build directory, pass the JSON file as the first argument:
+
+```bash
+cd build
+./lap_dg_2d_main /path/to/lap_2d_parameters.json
+```
+
+Parameters can also be overridden on the command line after the JSON path.
+Positional order is `order n_lvls mesh_kind`:
+
+```bash
+./lap_dg_2d_main /path/to/lap_2d_parameters.json 1 6 voronoi_periodic
+```
+
+To see all options:
+
+```bash
+./lap_dg_2d_main --help
+```
+
+The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
 ```text
 tria
@@ -296,20 +332,28 @@ rect_sq_periodic
 voronoi_periodic
 ```
 
+The supported 3D mesh families are:
+
+```text
+tet
+hexa  (alias: cart)
+poly
+```
+
 ### Example
 
 For a first-order DG convergence run on the periodic Voronoi mesh sequence:
 
 ```bash
 cd build
-./01_assemble_lapl_dg_2d 1 6 voronoi_periodic
+./lap_dg_2d_main ../examples/assembly/laplacian/lap_2d_parameters.json 1 6 voronoi_periodic
 ```
 
 To save the convergence output to a text file:
 
 ```bash
-cd build
-./01_assemble_lapl_dg_2d 1 6 voronoi_periodic > lap_conv_voronoi_periodic.txt
+./lap_dg_2d_main ../examples/assembly/laplacian/lap_2d_parameters.json 1 6 voronoi_periodic \
+    > lap_conv_voronoi_periodic.txt
 ```
 
 ### Output
@@ -321,27 +365,31 @@ For each mesh in the selected sequence, the code prints:
 - the $L^2$ error computed by direct integration
 - the DG error
 
-If more than one mesh level is used, the code also prints the convergence
-orders at the end of the run.
+At the end of the run a formatted convergence table is printed and saved as a
+CSV to `output/laplacian/convergence_p{order}_{mesh_kind}.csv`.
 
-In addition, the example writes VTK files to `output_vtk/` for mesh and
-solution visualization.
+VTK files for mesh and solution visualization are written to `output/laplacian/`
+with the naming convention:
+
+```text
+lap_2d_p{order}_{mesh_kind}_{mesh_index}_mesh.vtu   -- mesh only
+lap_2d_p{order}_{mesh_kind}_{mesh_index}.vtu        -- solution, exact, error
+```
 
 ## 5) Post-processing visualization in Paraview
 
-You can view just the mesh file in Paraview. For instance `output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
+You can view just the mesh file in Paraview. For instance `output/laplacian/lap_2d_p1_voronoi_periodic_2_mesh.vtu`. This file only contains mesh information, but no solution of the Laplace problem.
 
 <p align="center">
   <img src="figs/Paraview_periodic_voronoi_mesh.png" alt="mesh plot" width="600">
 </p>
 <p align="center">
   Figure: Voronoi periodic mesh used to obtain the solution of the Poisson problem. 
-  File: <code>`output_vtk/Laplacian_DG_2D_Mesh_periodic_meshes_2.vtu`
-</code> 
+  File: <code>output/laplacian/lap_2d_p1_voronoi_periodic_2_mesh.vtu</code>
 </p>
 
-To view the solution, or error, used the respective file with the according DG space used, for instance 
-`output_vtk/Laplacian_DG_2D_P1_voronoi_periodic_2.vtu`. It outputs the numerical solution $u_h$, the projected exact solution, and the error field.
+To view the solution, or error, use the solution file for the corresponding order and mesh, for instance
+`output/laplacian/lap_2d_p1_voronoi_periodic_2.vtu`. It outputs the numerical solution $u_h$, the projected exact solution, and the error field.
 
 **Important remark**: scalar fields are exported from Vulpes in a higher dimension grid, with submeshing, to allow appropriate view of the higher order basis space. So, you will notice the DOF number will not match the actual problem DOF, and the grid will not be the same as the original grid, as it has sub-triangulations.
 
@@ -350,8 +398,7 @@ To view the solution, or error, used the respective file with the according DG s
 </p>
 <p align="center">
   Figure: Numerical solution for the Poisson problem using polyDG with P1 on Voronoi periodic mesh. 
-  File: <code>`output_vtk/Laplacian_DG_2D_P1_voronoi_periodic_2.vtu`
-</code> 
+  File: <code>output/laplacian/lap_2d_p1_voronoi_periodic_2.vtu</code>
 </p>
 
 Note below the submeshing strategy (asking Paraview to show the wireframe), here showing the numerical solution:
@@ -377,7 +424,8 @@ Starting from the example above in Vulpes:
 
 ```bash
 cd build
-./01_assemble_lapl_dg_2d 1 6 voronoi_periodic > lap_conv_voronoi_periodic.txt
+./lap_dg_2d_main ../examples/assembly/laplacian/lap_2d_parameters.json 1 6 voronoi_periodic \
+    > lap_conv_voronoi_periodic.txt
 ```
 
 you can generate the convergence plot, within Vulplots library, with:
@@ -420,9 +468,8 @@ output/lap_conv_voronoi_periodic.csv
 </p>
 
 <p align="center">
-  Figure: Convergence plot for the solution of the Possion Equations with polyDG P1 on periodic Voronoi meshes. 
-  File: <code>output/lap_conv_voronoi_periodic.png
-</code> obtained from <code>vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt</code>.
+  Figure: Convergence plot for the solution of the Poisson equations with polyDG P1 on periodic Voronoi meshes.
+  File: <code>output/lap_conv_voronoi_periodic.png</code> obtained from <code>vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt</code>.
 </p>
 
 
