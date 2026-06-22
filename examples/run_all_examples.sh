@@ -118,11 +118,11 @@ if should_run "fisher"; then
     echo ""
     echo "[Fisher-Kolmogorov]"
     run_example "FK 2D           p2 tria 3lvls" \
-        "$BUILD/11_fisher_kolmogorov" 2 3 tria
+        "$BUILD/fisher_kolmogorov_main" 2 3 tria
     run_example "Modified FK 2D  p2 tria 3lvls" \
-        "$BUILD/12_modified_fisher_kolmogorov" 2 3 tria
+        "$BUILD/modified_fisher_kolmogorov_main" 2 3 tria
     run_example "Modified FK 3D  p2 tet  2lvls" \
-        "$BUILD/13_modified_fisher_kolmogorov_3d" 2 2 tet
+        "$BUILD/modified_fisher_kolmogorov_3d_main" 1 3 tet
 fi
 
 # --- Advection ---
