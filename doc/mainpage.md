@@ -8,7 +8,6 @@
 <br>
 <br>
 
-
 Vulpes is developed at [MOX - Laboratory for Modeling and Scientific Computing](https://mox.polimi.it), Department of Mathematics, Politecnico di Milano, as part of the research activities conducted within the [ERC Synergy Grant NEMESIS](https://erc-nemesis.eu).
 
 The Principal Investigator of the Politecnico di Milano node of the NEMESIS project is [Paola F. Antonietti](https://antonietti.faculty.polimi.it)
