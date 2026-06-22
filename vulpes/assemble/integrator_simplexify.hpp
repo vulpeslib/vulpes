@@ -438,11 +438,19 @@ void WeakFormIntegratorSimplexify<
               (([this, &expr_id, i, q, n_dof_loc](auto&& expr) {
                  [this, expr_id, i, q, expr,
                   n_dof_loc]<std::size_t... d>(std::index_sequence<d...>) {
-                   ((this->m_rhs(i * s_n_blocks + d, expr_id) +=
-                     expr->template evaluate<UNDEF, d>(
-                         this->m_fe_values, -1, i, q) *
-                     this->m_fe_values.weights()[q]),
-                    ...);
+                   (
+                       [&]<std::size_t D>() {
+                         using EvalType =
+                             decltype(expr->template evaluate<UNDEF, D>(
+                                 this->m_fe_values, -1, i, q));
+                         if constexpr (!std::is_same_v<EvalType, void>) {
+                           this->m_rhs(i * s_n_blocks + D, expr_id) +=
+                               expr->template evaluate<UNDEF, D>(
+                                   this->m_fe_values, -1, i, q) *
+                               this->m_fe_values.weights()[q];
+                         }
+                       }.template operator()<d>(),
+                       ...);
                  }(std::make_index_sequence<s_n_blocks>{});
                  expr_id++;
                }(exprs)),
@@ -627,17 +635,21 @@ void WeakFormIntegratorSimplexify<
 
           [&]<std::size_t... d>(std::index_sequence<d...>) {
             (
-                [&]() {
-                  for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
-                    const double dx = this->m_fe_values.weights()[q];
-                    for (uint32_t i = 0; i < n_dof_loc; ++i) {
-                      curr_rhs(i * s_n_blocks + d) +=
-                          expr->template evaluate<UNDEF, d>(
-                              this->m_fe_values, -1, i, q) *
-                          dx;
+                [&]<std::size_t D>() {
+                  using EvalType = decltype(expr->template evaluate<UNDEF, D>(
+                      this->m_fe_values, -1, 0, 0));
+                  if constexpr (!std::is_same_v<EvalType, void>) {
+                    for (uint32_t q = 0; q < n_q_nodes_subsimplex; ++q) {
+                      const double dx = this->m_fe_values.weights()[q];
+                      for (uint32_t i = 0; i < n_dof_loc; ++i) {
+                        curr_rhs(i * s_n_blocks + D) +=
+                            expr->template evaluate<UNDEF, D>(
+                                this->m_fe_values, -1, i, q) *
+                            dx;
+                      }
                     }
                   }
-                }(),
+                }.template operator()<d>(),
                 ...);
           }(std::make_index_sequence<s_n_blocks>{});
         });

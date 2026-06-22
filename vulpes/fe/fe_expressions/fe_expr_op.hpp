@@ -704,12 +704,19 @@ class FeExpressionScale
    * @tparam I Test  component index (compile-time constant).
    */
   template <std::size_t J = 0, std::size_t I = 0>
-  OutputType evaluate(
+  decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    return m_c * m_expr.template evaluate<J, I>(fe_values, j, i, q);
+    using EvalType =
+        decltype(m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    if constexpr (std::is_same_v<EvalType, void>) {
+      return void();
+    } else {
+      return std::decay_t<EvalType>(
+          m_c * m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    }
   }
 
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
@@ -811,12 +818,19 @@ class FeExpressionShift
    * @tparam I Test  component index (compile-time constant).
    */
   template <std::size_t J = 0, std::size_t I = 0>
-  OutputType evaluate(
+  decltype(auto) evaluate(
       const FeValues<Dim>& fe_values,
       std::size_t j,
       std::size_t i,
       std::size_t q) const {
-    return m_c + m_expr.template evaluate<J, I>(fe_values, j, i, q);
+    using EvalType =
+        decltype(m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    if constexpr (std::is_same_v<EvalType, void>) {
+      return void();
+    } else {
+      return std::decay_t<EvalType>(
+          m_c + m_expr.template evaluate<J, I>(fe_values, j, i, q));
+    }
   }
 
   constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }

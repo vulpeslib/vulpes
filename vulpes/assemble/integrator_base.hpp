@@ -471,10 +471,13 @@ class WeakFormIntegratorBase {
    * @param loc_neigh_id Local neighbor index (>= 0) to retrieve a single
    * per-neighbor slice. Pass the default (-1) to obtain the sum over all
    * neighbors for neigh-test forms, or the flat result for non-neigh forms.
-   * @return Eigen::MatrixXd containing the requested integral. For linear weak
-   * forms the result has one column; for bilinear forms it is square.
+   * @return A zero-copy view of the requested integral (for the
+   * non-summed case) or of an internal scratch accumulator (for the summed
+   * case). For linear weak forms the result has one column; for bilinear
+   * forms it is square. Valid only until the next getIntegral/integrate
+   * call on this integrator.
    */
-  Eigen::MatrixXd getIntegral(auto wf_ptr, index_t loc_neigh_id = -1) const {
+  auto getIntegral(auto wf_ptr, index_t loc_neigh_id = -1) const {
     assert(
         (wf_ptr->computeUpdateFlags() & fe::UpdateNeighborValues) ||
         (loc_neigh_id <= 0));
@@ -490,12 +493,18 @@ class WeakFormIntegratorBase {
     if (is_neigh_form && loc_neigh_id < 0) {
       const index_t n_neigh = is_bilinear ? m_face_integrals_neigh.dimension(3)
                                           : m_face_rhs_neigh.dimension(2);
-      Eigen::MatrixXd result = Eigen::MatrixXd::Zero(nrows, ncols);
+      // Accumulate into a scratch buffer keyed by wf_ptr (rather than a
+      // freshly allocated matrix, and rather than one buffer shared by the
+      // whole integrator) so the returned view stays zero-copy at the call
+      // site while two DIFFERENT neigh-summed forms queried on the same
+      // integrator (e.g. compared via a-b) cannot alias one another.
+      Eigen::MatrixXd& scratch = m_neigh_sum_scratch[wf_ptr];
+      scratch.setZero(nrows, ncols);
       for (index_t ni = 0; ni < n_neigh; ++ni) {
-        result += Eigen::Map<const Eigen::MatrixXd>{
+        scratch += Eigen::Map<const Eigen::MatrixXd>{
             data + ni * slice_neigh_size, nrows, ncols};
       }
-      return result;
+      return Eigen::Map<const Eigen::MatrixXd>{scratch.data(), nrows, ncols};
     }
     const auto offset = std::max(index_t{0}, loc_neigh_id);
     return Eigen::Map<const Eigen::MatrixXd>{
@@ -524,6 +533,11 @@ class WeakFormIntegratorBase {
   /// @brief A map from finite element expression pointers to their
   /// corresponding data storage locations
   std::unordered_map<void*, double*> m_wf_ptr_table;
+  /// @brief Scratch buffers reused by getIntegral to accumulate the
+  /// sum-over-neighbors case without a fresh heap allocation per call, keyed
+  /// per weak-form pointer so two different neigh-summed forms queried on
+  /// the same integrator cannot alias each other's result
+  mutable std::unordered_map<void*, Eigen::MatrixXd> m_neigh_sum_scratch;
   /// @brief Update flags indicating which values to update in FEValues for the
   /// volume integrals
   fe::UpdateFlagsType m_update_flags = 0;
