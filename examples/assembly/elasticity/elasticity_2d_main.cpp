@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
@@ -51,89 +52,88 @@ int main(int argc, char* argv[]) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  constexpr std::size_t Dim = 3;
+  constexpr std::size_t Dim = 2;
   //
   mpi::MpiHandle::init(&argc, &argv);
   //
 
-  const index_t order = argc > 1 ? std::atoi(argv[1]) : 1;
+  if (argc < 3) {
+    std::cout << "Usage: " << argv[0] << " <order> <nel>\n"
+              << "  order  Polynomial order >= 1\n"
+              << "  nel    Number of elements per side (Cartesian tria mesh)\n";
+    return 1;
+  }
+
+  const index_t order = std::atoi(argv[1]);
+  const std::string nel = std::string(argv[2]);
 
   std::cout << "order: " << order << std::endl;
+  std::cout << "nel: " << nel << std::endl;
 
   //
-  const std::string path = "/workspaces/vulpes/test/data/mesh/mesh_tet_48.vtu";
-  const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(path);
+  const std::string path = "/workspaces/vulpes/test/data/";
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {std::stoi(nel), std::stoi(nel)}, true);
 
-  std::cout << std::scientific << std::setprecision(4);
+  std::cout << std::scientific << std::setprecision(17);
 
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  const double lambda_par = 1.0;
+  const double lambda_par = 2.0;
   const double mu_par = 1.0;
   fe::FeExpressionConstant<Dim> lambda(lambda_par);
   fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
+  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpression<Dim>(
-      order, 10.0 * (lambda_par + 2 * mu_par) / 2.0);
+  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
   fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
     return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
   });
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> force(
-      [&](const auto& p) {
+      [](const auto& pt) {
         constexpr double pi = M_PI;
-        return Eigen::Vector3d{
-            3 * pi * pi * cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]) *
-                (lambda_par + 2 * mu_par),
-            3 * pi * pi * cos(pi * p[1]) * sin(pi * p[0]) * sin(pi * p[2]) *
-                (lambda_par + 2 * mu_par),
-            3 * pi * pi * cos(pi * p[2]) * sin(pi * p[0]) * sin(pi * p[1]) *
-                (lambda_par + 2 * mu_par)};
+        constexpr double pi2 = M_PI * M_PI;
+        const auto x = pt[0];
+        const auto y = pt[1];
+        return Eigen::Vector2d{
+            2 * pi2 * (2 * std::cos(2 * pi * x) - 1) * std::sin(2 * pi * y),
+            2 * pi2 * std::sin(2 * pi * x) * (1 - 2 * std::cos(2 * pi * y))};
       },
-      7);
+      order);
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
-      [](const auto& p) {
+      [](const auto& pt) {
         constexpr double pi = M_PI;
-        return Eigen::Vector3d{
-            cos(pi * p[0]) * sin(pi * p[1]) * sin(pi * p[2]),
-            sin(pi * p[0]) * cos(pi * p[1]) * sin(pi * p[2]),
-            sin(pi * p[0]) * sin(pi * p[1]) * cos(pi * p[2])};
+        const auto x = pt[0];
+        const auto y = pt[1];
+        return Eigen::Vector2d{
+            -std::sin(pi * x) * std::sin(pi * x) * std::sin(2 * pi * y),
+            std::sin(pi * y) * std::sin(pi * y) * std::sin(2 * pi * x)};
       },
-      7);
-
-  auto n = fe::normal(fe_space);
-
-  const auto S = [&](auto&& w, auto&& t) {
-    return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
-  };
-  const auto IT = [&](auto&& w, auto&& t) {
-    return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
-           lambda * (fe::trsymgrad(w) * fe::inner(t, n));
-  };
+      order);
 
   auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
                   lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
 
-  auto wf_IT = bc * IT(u, v);
-  auto wf_S = S(u, v);
-  auto wf_Sn = -S(u, fe::neigh(v));
-  auto wf_ITn = half * IT(u, fe::neigh(v));
+  auto n = fe::normal(fe_space);
+  auto wf_IT = bc * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(v, n)) +
+                     lambda * (fe::trsymgrad(u) * fe::inner(v, n)));
+  auto wf_S = gamma * (lambda_plus_twice_mu * fe::inner(u, v));
+  auto wf_ITn =
+      half * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(fe::neigh(v), n)) +
+              lambda * (fe::trsymgrad(u) * fe::inner(fe::neigh(v), n)));
 
   auto wf_F = fe::inner(force, v);
-  auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
-  auto wf_F_dir =
-      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-        return !fe_values.hasFaceNeigh();
-      });
   auto wf_u_ex = fe::inner(u_ex, v);
 
   // `ondiag` is not strictly needed, it just makes simplixification integrals
   // faster by signaling to compute only the diagonal blocks of the matrix
   // It has no effect if you employ qfree integration
   auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
+  auto wf_Sn = -(gamma * (lambda_plus_twice_mu * fe::inner(u, fe::neigh(v))));
 
   const Eigen::Index ndof_comp = fe_space.getBasis().size();
 
@@ -148,10 +148,12 @@ int main(int argc, char* argv[]) {
 
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
-      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
+      std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    std::cout << "cell_id" << cell_id << std::endl;
+    // if (cell_id % 100 == 0) {
+    //   std::cout << "cell_id" << cell_id << std::endl;
+    // }
     PROFILE(int_simplexify.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);
@@ -166,14 +168,11 @@ int main(int argc, char* argv[]) {
 
     {
       const auto Mloc = int_simplexify.getIntegral(&wf_mass);
-
       system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
     }
 
     const auto Floc = int_simplexify.getIntegral(&wf_F);
-    const auto Floc_bnd = int_simplexify.getIntegral(&wf_F_dir);
     force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
-    force_vec.insertValuesBlocked(Floc_bnd.data(), ii, ndof_comp);
     const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
     u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
 
@@ -250,24 +249,6 @@ int main(int argc, char* argv[]) {
       dof_handler, solution, u_ex_modal, system_matrix_DG);
   std::cout << "errL2: " << errL2 << std::endl;
   std::cout << "errH1: " << errH1 << std::endl;
-
-  // {
-  //   geometry::MeshExporter exporter(mesh);
-  //   exporter.attachVertexData(
-  //       "force", postprocessing::projectSolution(
-  //                    dof_handler, cell_manager, force_modal));
-  //   exporter.attachVertexData(
-  //       "u_ex",
-  //       postprocessing::projectSolution(dof_handler, cell_manager,
-  //       u_ex_modal));
-  //   exporter.attachVertexData(
-  //       "u",
-  //       postprocessing::projectSolution(dof_handler, cell_manager,
-  //       solution));
-  //   exporter.save("Ela"+nel+".vtu");
-  // }
-
-  Profiler::print();
 
   return 0;
 }

@@ -573,9 +573,7 @@ int main(int argc, char* argv[]) {
 
   if (meshes.size() > 1) {
     postprocessing::printConvergenceTable(
-        h_vec,
-        {{"L2_matrix", L2_errors},
-         {"L2_integral", L2_errors_integral}},
+        h_vec, {{"L2_matrix", L2_errors}, {"L2_integral", L2_errors_integral}},
         "output/advection",
         "convergence_2d_p" + std::to_string(dg_config.pol_order) + "_" +
             dg_config.mesh_kind);

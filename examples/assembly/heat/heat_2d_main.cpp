@@ -29,8 +29,8 @@
 #include <sstream>
 #include <vector>
 
-#include "examples/assembly/heat/heat_common.hpp"
 #include "examples/assembly/heat/heat_assembly.hpp"
+#include "examples/assembly/heat/heat_common.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
@@ -74,7 +74,9 @@ auto getPeriodicMeshes2D(
     index_t n_lvls,
     const std::string& base_path = "/workspaces/vulpes/test/data/") {
   std::vector<Mesh2D> meshes;
-  if (n_lvls > 8) n_lvls = 8;
+  if (n_lvls > 8) {
+    n_lvls = 8;
+  }
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
@@ -103,9 +105,9 @@ ProbInfo solveAndComputeError(
   assembly.assemble();
 
   timeintegration::CrankNicolsonSolver time_stepper(
-      cfg.time_step, 0.0, cfg.final_time,
-      assembly.getStiffnessMatrix(), assembly.getMassMatrix(),
-      assembly.getInitialCondition(), assembly.getForceFunc());
+      cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
+      assembly.getMassMatrix(), assembly.getInitialCondition(),
+      assembly.getForceFunc());
 
   if (cfg.export_vtk) {
     std::filesystem::create_directories(cfg.output_path);
@@ -118,11 +120,10 @@ ProbInfo solveAndComputeError(
     oss << std::scientific << std::setprecision(0) << cfg.time_step;
     geometry::MeshExporterSubmesh sub_exp(mesh, 10);
     sub_exp.attachVertexData(
-        "u_h",
-        postprocessing::projectSolutionSubmesh(
-            sub_exp, assembly.getContext().dof_handler,
-            assembly.getContext().cell_manager,
-            assembly.getInitialCondition()));
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   sub_exp, assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager,
+                   assembly.getInitialCondition()));
     sub_exp.save(
         cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step0.vtu");
   }
@@ -145,16 +146,15 @@ ProbInfo solveAndComputeError(
                              cfg.mesh_kind + "_" + std::to_string(mesh_index);
     std::ostringstream oss;
     oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    const index_t step =
-        std::round(time_stepper.time() / cfg.time_step);
+    const index_t step = std::round(time_stepper.time() / cfg.time_step);
     geometry::MeshExporterSubmesh sub_exp(mesh, 10);
     sub_exp.attachVertexData(
-        "u_h",
-        postprocessing::projectSolutionSubmesh(
-            sub_exp, assembly.getContext().dof_handler,
-            assembly.getContext().cell_manager, uh));
-    sub_exp.save(cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-                 std::to_string(step) + ".vtu");
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   sub_exp, assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager, uh));
+    sub_exp.save(
+        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
+        std::to_string(step) + ".vtu");
   }
 
   double h = 0;
@@ -163,10 +163,7 @@ ProbInfo solveAndComputeError(
   }
 
   return ProbInfo{
-      .errL2 = errL2,
-      .errL2_integral = errL2_int,
-      .errDG = errDG,
-      .h = h};
+      .errL2 = errL2, .errL2_integral = errL2_int, .errDG = errDG, .h = h};
 }
 
 int main(int argc, char** argv) {
@@ -189,10 +186,18 @@ int main(int argc, char** argv) {
   pcout << "  output:     " << cfg.output_path << std::endl;
 
   const auto get_meshes = [&]() {
-    if (cfg.mesh_kind == "tria") return getCartesianMeshes2D(cfg.n_lvls, true);
-    if (cfg.mesh_kind == "quad") return getCartesianMeshes2D(cfg.n_lvls, false);
-    if (cfg.mesh_kind == "poly") return getPolyMeshes2D(cfg.n_lvls);
-    if (cfg.mesh_kind == "periodic") return getPeriodicMeshes2D(cfg.n_lvls);
+    if (cfg.mesh_kind == "tria") {
+      return getCartesianMeshes2D(cfg.n_lvls, true);
+    }
+    if (cfg.mesh_kind == "quad") {
+      return getCartesianMeshes2D(cfg.n_lvls, false);
+    }
+    if (cfg.mesh_kind == "poly") {
+      return getPolyMeshes2D(cfg.n_lvls);
+    }
+    if (cfg.mesh_kind == "periodic") {
+      return getPeriodicMeshes2D(cfg.n_lvls);
+    }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     heat_example::printMeshKindOptions2D();
     std::exit(-1);
@@ -210,10 +215,9 @@ int main(int argc, char** argv) {
     L2_integral_errors.push_back(info.errL2_integral);
     DG_errors.push_back(info.errDG);
     h_vec.push_back(info.h);
-    pcout << "Mesh " << i + 1 << ": h=" << info.h
-          << "  L2=" << info.errL2
-          << "  L2_int=" << info.errL2_integral
-          << "  DG=" << info.errDG << std::endl;
+    pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
+          << "  L2_int=" << info.errL2_integral << "  DG=" << info.errDG
+          << std::endl;
   }
 
   postprocessing::printConvergenceTable(

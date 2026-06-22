@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,8 +19,10 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 
 #include <nlohmann/json.hpp>
@@ -40,6 +42,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/polynomials/monomial.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
@@ -47,72 +50,72 @@
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/expression_parser.hpp"
 #include "vulpes/utils/io.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/profiler.hpp"
 
 using json = nlohmann::json;
+using namespace vulpes;
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t Dim = 2;
+using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
 json parseCmdOptions(int argc, char* argv[]) {
-  std::string filename = "./settings.json";
-  if (argc > 1) {
-    filename = std::string(argv[1]);
-  }
-
-  std::cout << "Using as settings file: " << filename << std::endl;
-
+  std::string filename = "elasticity_tutorial_parameters.json";
+  if (argc > 1) filename = std::string(argv[1]);
+  std::cout << "Using settings file: " << filename << std::endl;
   std::ifstream f(filename);
   if (!f) {
     std::cout << "ERROR: cannot open file " << filename << std::endl;
     std::exit(-1);
   }
-  json settings = json::parse(f);
-  return settings;
+  return json::parse(f);
 }
 
-int main(int argc, char* argv[]) {
-  using namespace vulpes;
-  using real_t = double;
-  using index_t = int32_t;
-  constexpr std::size_t Dim = 2;
-  //
-  mpi::MpiHandle::init(&argc, &argv);
-  // parse file parameters
-  const auto settings = parseCmdOptions(argc, argv);
-  const index_t order = settings["order"];
-  const std::string mesh_path = settings["mesh_path"];
-  vutils::ExpressionParser<Dim> fx(settings["force_x"], "x", "y");
-  vutils::ExpressionParser<Dim> fy(settings["force_y"], "x", "y");
-  vutils::ExpressionParser<Dim> ux(settings["sol_x"], "x", "y");
-  vutils::ExpressionParser<Dim> uy(settings["sol_y"], "x", "y");
-  // read mesh
-  const auto mesh = geometry::mesh2d::read<real_t, index_t>(mesh_path);
-  // define finite element space and functions
+auto getPolyMeshes(index_t n_lvls) {
+  const std::string base = "/workspaces/vulpes/test/data/mesh/";
+  std::vector<Mesh2D> meshes;
+  index_t nel = 8;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+        base + "Mesh_P_" + std::to_string(nel) + ".vtk"));
+    nel *= 2;
+  }
+  return meshes;
+}
+
+struct ProbInfo {
+  double errL2;
+  double errDG;
+  double h;
+};
+
+ProbInfo solveAndComputeError(
+    const Mesh2D& mesh,
+    index_t order,
+    const std::string& output_path,
+    std::size_t mesh_index,
+    bool export_vtk,
+    const fe::FeExpressionFunctionWrapper<Dim, Dim>& force,
+    const fe::FeExpressionFunctionWrapper<Dim, Dim>& u_ex) {
+
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  // define constants
+
   const double lambda_par = 2.0;
   const double mu_par = 1.0;
   fe::FeExpressionConstant<Dim> lambda(lambda_par);
   fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
-  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
   fe::FeExpressionConstant<Dim> half(0.5);
-  // define force and exact solution
-  fe::FeExpressionFunctionWrapper<Dim, Dim> force(
-      [&fx, &fy](const auto& pt) {
-        return Eigen::Vector2d{fx.evaluate(&pt[0]), fy.evaluate(&pt[0])};
-      },
-      order);
-  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
-      [&ux, &uy](const auto& pt) {
-        return Eigen::Vector2d{ux.evaluate(&pt[0]), uy.evaluate(&pt[0])};
-      },
-      order);
-  // define weak forms
-  auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
-                  lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
-  auto n = fe::normal(fe_space);
   auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
+  auto n = fe::normal(fe_space);
+
+  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
+    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+  });
+
   const auto S = [&](auto&& w, auto&& t) {
     return gamma * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
   };
@@ -120,26 +123,21 @@ int main(int argc, char* argv[]) {
     return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
            lambda * (fe::trsymgrad(w) * fe::inner(t, n));
   };
-  auto wf_S = S(u, v);
-  auto wf_Sn = -S(u, fe::neigh(v));
 
-  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
-    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-  });
-  auto wf_IT = bc * IT(u, v);
-  auto wf_ITn = half * IT(u, fe::neigh(v));
-  auto wf_F = fe::inner(force, v);
+  auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
+                  lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
+  auto wf_IT    = bc * IT(u, v);
+  auto wf_S     = S(u, v);
+  auto wf_Sn    = -S(u, fe::neigh(v));
+  auto wf_ITn   = half * IT(u, fe::neigh(v));
+  auto wf_F     = fe::inner(force, v);
   auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
-  auto wf_F_dir =
-      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-        return !fe_values.hasFaceNeigh();
-      });
-  auto wf_u_ex = fe::inner(u_ex, v);
-  // `ondiag` is not strictly needed, it just makes simplixification integrals
-  // faster by signaling to compute only the diagonal blocks of the matrix
-  // It has no effect if you employ qfree integration
-  auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
-  // define classes for assembly
+  auto wf_F_dir = fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+    return !fe_values.hasFaceNeigh();
+  });
+  auto wf_u_ex  = fe::inner(u_ex, v);
+  auto wf_mass  = fe::ondiag<Dim>(fe::inner(u, v));
+
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
   assemble::CellManager cell_manager(mesh, fe_space);
@@ -148,13 +146,13 @@ int main(int argc, char* argv[]) {
   la::SparseMatrix mat_AdG(dof_handler, la::SparseMatrix::Block, Dim);
   la::Vector force_vec(dof_handler, Dim);
   la::Vector u_ex_vec(dof_handler, Dim);
-  // define weak form integrators
+
   assemble::WeakFormIntegratorSimplexify int_simplexify(
       mesh, cell_manager, std::tuple(&wf_F, &wf_u_ex), std::tuple(&wf_F_dir));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
-  std::cout << "Assembling..." << std::endl;
+
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     PROFILE(int_simplexify.integrate(cell_id));
     PROFILE(int_qfree.integrate(cell_id));
@@ -180,72 +178,108 @@ int main(int argc, char* argv[]) {
       mat_AdG.insertValuesBlocked(int_qfree.getIntegral(&wf_Sn, ni), ii, iin);
     }
   }
-  // compress is expensive operation, should mimimize the number of matrices
-  // assembled in this way. on the other hand also summing matrices together
-  // is expensive, so this is our compromise
+
   mat_A.compress();
   mat_M.compress();
   mat_AdG.compress();
   force_vec.compress();
   u_ex_vec.compress();
-  std::cout << "Solving..." << std::endl;
+
   la::Vector solution(dof_handler, Dim);
   la::Vector u_ex_modal(dof_handler, Dim);
-  la::Vector force_modal(dof_handler, Dim);
   {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(mat_A);
     solver.solve(force_vec, solution);
   }
-  std::cout << "Computing errors..." << std::endl;
   {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(mat_M);
     solver.solve(u_ex_vec, u_ex_modal);
   }
+
   const auto errL2 =
       assemble::dg::computeError(dof_handler, solution, u_ex_modal, mat_M);
-  const auto errH1 =
+  const auto errDG =
       assemble::dg::computeError(dof_handler, solution, u_ex_modal, mat_AdG);
-  std::cout << "Error [L2]: " << errL2 << std::endl;
-  std::cout << "Error [dG]: " << errH1 << std::endl;
-  std::cout << "Exporting..." << std::endl;
-  {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-    solver.setOperators(mat_M);
-    solver.solve(force_vec, force_modal);
-  }
-  {
+
+  if (export_vtk) {
+    std::filesystem::create_directories(output_path);
+    const std::string stem = "elasticity_tutorial_p" + std::to_string(order) +
+                             "_poly_" + std::to_string(mesh_index);
+    la::Vector force_modal(dof_handler, Dim);
+    {
+      la::LinearSolver solver(
+          la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+      solver.setOperators(mat_M);
+      solver.solve(force_vec, force_modal);
+    }
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "force", postprocessing::projectSolution(
-                     dof_handler, cell_manager, force_modal));
+        "u_h",
+        postprocessing::projectSolution(dof_handler, cell_manager, solution));
     exporter.attachVertexData(
         "u_ex",
-        postprocessing::projectSolution(dof_handler, cell_manager, u_ex_modal));
-    exporter.attachVertexData(
-        "u",
-        postprocessing::projectSolution(dof_handler, cell_manager, solution));
-    exporter.save("SquareElasticityTest2D.vtu");
+        postprocessing::projectSolution(
+            dof_handler, cell_manager, u_ex_modal));
+    exporter.save(output_path + "/" + stem + ".vtu");
   }
-  {
-    geometry::MeshExporterSubmesh exporter(mesh, 10);
-    exporter.attachVertexData(
-        "force", postprocessing::projectSolutionSubmesh(
-                     exporter, dof_handler, cell_manager, force_modal));
-    exporter.attachVertexData(
-        "u_ex", postprocessing::projectSolutionSubmesh(
-                    exporter, dof_handler, cell_manager, u_ex_modal));
-    exporter.attachVertexData(
-        "u", postprocessing::projectSolutionSubmesh(
-                 exporter, dof_handler, cell_manager, solution));
-    exporter.save("SquareElasticityTest2D_submesh.vtu");
+
+  double h = 0;
+  for (const auto& cell_ptr : cell_manager.getCells())
+    h = std::max(h, cell_ptr->diameter());
+
+  return ProbInfo{.errL2 = errL2, .errDG = errDG, .h = h};
+}
+
+int main(int argc, char* argv[]) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  const auto settings  = parseCmdOptions(argc, argv);
+  const index_t order  = settings["order"];
+  const index_t n_lvls = settings.value("n_lvls", 3);
+  const std::string output_path =
+      settings.value("output_path", "output/elasticity");
+  const bool export_vtk = settings.value("export_vtk", true);
+
+  vutils::ExpressionParser<Dim> fx(settings["force_x"], "x", "y");
+  vutils::ExpressionParser<Dim> fy(settings["force_y"], "x", "y");
+  vutils::ExpressionParser<Dim> ux(settings["sol_x"],   "x", "y");
+  vutils::ExpressionParser<Dim> uy(settings["sol_y"],   "x", "y");
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> force(
+      [&fx, &fy](const auto& pt) {
+        return Eigen::Vector2d{fx.evaluate(&pt[0]), fy.evaluate(&pt[0])};
+      },
+      order);
+  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
+      [&ux, &uy](const auto& pt) {
+        return Eigen::Vector2d{ux.evaluate(&pt[0]), uy.evaluate(&pt[0])};
+      },
+      order);
+
+  const auto meshes = getPolyMeshes(n_lvls);
+
+  std::vector<double> L2_errors, DG_errors, h_vec;
+  std::cout << "Solving with P" << order << std::endl;
+
+  for (std::size_t i = 0; i < meshes.size(); ++i) {
+    const auto info = solveAndComputeError(
+        meshes[i], order, output_path, i, export_vtk, force, u_ex);
+    L2_errors.push_back(info.errL2);
+    DG_errors.push_back(info.errDG);
+    h_vec.push_back(info.h);
+    std::cout << "Mesh " << i + 1 << ": h=" << info.h
+              << "  L2=" << info.errL2
+              << "  DG=" << info.errDG << std::endl;
   }
+
+  postprocessing::printConvergenceTable(
+      h_vec,
+      {{"L2", L2_errors}, {"DG", DG_errors}},
+      output_path,
+      "convergence_2d_p" + std::to_string(order) + "_poly");
 
   Profiler::print();
-
   return 0;
 }

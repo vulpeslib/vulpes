@@ -27,8 +27,8 @@
 #include <iostream>
 #include <vector>
 
-#include "examples/assembly/heat/heat_common.hpp"
 #include "examples/assembly/heat/heat_assembly.hpp"
+#include "examples/assembly/heat/heat_common.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
@@ -78,9 +78,9 @@ ProbInfo solveAndComputeError(
   assembly.assemble();
 
   timeintegration::CrankNicolsonSolver time_stepper(
-      cfg.time_step, 0.0, cfg.final_time,
-      assembly.getStiffnessMatrix(), assembly.getMassMatrix(),
-      assembly.getInitialCondition(), assembly.getForceFunc());
+      cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
+      assembly.getMassMatrix(), assembly.getInitialCondition(),
+      assembly.getForceFunc());
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
@@ -99,10 +99,9 @@ ProbInfo solveAndComputeError(
                              cfg.mesh_kind + "_" + std::to_string(mesh_index);
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
-        "u_h",
-        postprocessing::projectSolution(
-            assembly.getContext().dof_handler,
-            assembly.getContext().cell_manager, uh));
+        "u_h", postprocessing::projectSolution(
+                   assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager, uh));
     exporter.save(cfg.output_path + "/" + stem + ".vtu");
   }
 
@@ -137,10 +136,15 @@ int main(int argc, char** argv) {
   pcout << "  output:     " << cfg.output_path << std::endl;
 
   const auto get_meshes = [&]() {
-    if (cfg.mesh_kind == "tet") return getCartesianMeshes3D(cfg.n_lvls, true);
-    if (cfg.mesh_kind == "hexa" || cfg.mesh_kind == "cart")
+    if (cfg.mesh_kind == "tet") {
+      return getCartesianMeshes3D(cfg.n_lvls, true);
+    }
+    if (cfg.mesh_kind == "hexa" || cfg.mesh_kind == "cart") {
       return getCartesianMeshes3D(cfg.n_lvls, false);
-    if (cfg.mesh_kind == "poly") return getPolyMeshes3D("/workspaces/vulpes/test/data/");
+    }
+    if (cfg.mesh_kind == "poly") {
+      return getPolyMeshes3D("/workspaces/vulpes/test/data/");
+    }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     heat_example::printMeshKindOptions3D();
     std::exit(-1);
@@ -157,15 +161,12 @@ int main(int argc, char** argv) {
     L2_errors.push_back(info.errL2);
     DG_errors.push_back(info.errDG);
     h_vec.push_back(info.h);
-    pcout << "Mesh " << i + 1 << ": h=" << info.h
-          << "  L2=" << info.errL2
+    pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
           << "  DG=" << info.errDG << std::endl;
   }
 
   postprocessing::printConvergenceTable(
-      h_vec,
-      {{"L2_matrix", L2_errors}, {"DG", DG_errors}},
-      cfg.output_path,
+      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}}, cfg.output_path,
       "convergence_3d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
 
   Profiler::print();

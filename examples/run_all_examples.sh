@@ -19,7 +19,7 @@
 #// ----------------------------------------------------------------------
 
 # Author: Pedro Peixoto <ppeixoto@usp.br>
-#
+#// Author: Pedro Peixoto <ppeixoto@usp.br>
 # Usage:
 #   ./examples/run_all_examples.sh [filter...]
 #
@@ -88,7 +88,7 @@ fi
 echo "=========================================="
 echo ""
 echo -e "  \033[1;33mNOTE:\033[0m Examples use their default JSON parameter files."
-echo    "  To change parameters, edit the JSON files in examples/assembly/<name>/."
+echo "  To change parameters, edit the JSON files in examples/assembly/<name>/."
 echo ""
 
 # --- Laplacian ---
@@ -147,7 +147,11 @@ if should_run "elasticity"; then
     echo ""
     echo "[Elasticity]"
     run_example "Elasticity 2D  p2 nel=4" \
-        "$BUILD/01_assemble_ela_dg_2d_global" 2 4
+        "$BUILD/elasticity_2d_main" 2 4
+    run_example "Elasticity 3D  p1" \
+        "$BUILD/elasticity_3d_main" 1
+    run_example "Elasticity tutorial  (JSON)" \
+        "$BUILD/elasticity_tutorial_main" "$EXAMPLES/elasticity/elasticity_tutorial_parameters.json"
 fi
 
 # --- Summary ---

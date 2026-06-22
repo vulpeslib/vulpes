@@ -64,8 +64,7 @@ inline void printMeshKindOptions3D() {
 }
 
 inline void printUsage2D(const char* prog) {
-  std::cout << "Usage: " << prog
-            << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
+  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
             << "  JSON      Path to JSON parameter file (optional).\n"
             << "            Default file tried: heat_2d_parameters.json\n"
             << "  order     Polynomial order >= 1 (default: 2)\n"
@@ -77,8 +76,7 @@ inline void printUsage2D(const char* prog) {
 }
 
 inline void printUsage3D(const char* prog) {
-  std::cout << "Usage: " << prog
-            << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
+  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
             << "  JSON      Path to JSON parameter file (optional).\n"
             << "            Default file tried: heat_3d_parameters.json\n"
             << "  order     Polynomial order >= 1 (default: 2)\n"
@@ -104,9 +102,10 @@ inline bool isHelpFlag(const char* s) {
 // Positional order (after optional JSON path): order  n_lvls  mesh_kind
 // Pass a non-default cfg to supply dimension-specific compiled-in defaults.
 inline HeatConfig parseHeatParameters(
-    int argc, char* argv[], const std::string& default_json,
+    int argc,
+    char* argv[],
+    const std::string& default_json,
     HeatConfig cfg = HeatConfig{}) {
-
   std::string json_path = default_json;
   int cli_start = 1;
   if (argc > 1 && detail::endsWithJson(argv[1])) {
@@ -117,23 +116,42 @@ inline HeatConfig parseHeatParameters(
   std::ifstream f(json_path);
   if (f) {
     const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) cfg.order = j["order"].get<int>();
-    if (j.contains("n_lvls")) cfg.n_lvls = j["n_lvls"].get<int>();
-    if (j.contains("mesh_kind")) cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    if (j.contains("output_path"))
+    if (j.contains("order")) {
+      cfg.order = j["order"].get<int>();
+    }
+    if (j.contains("n_lvls")) {
+      cfg.n_lvls = j["n_lvls"].get<int>();
+    }
+    if (j.contains("mesh_kind")) {
+      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
+    }
+    if (j.contains("output_path")) {
       cfg.output_path = j["output_path"].get<std::string>();
-    if (j.contains("time_step")) cfg.time_step = j["time_step"].get<double>();
-    if (j.contains("final_time")) cfg.final_time = j["final_time"].get<double>();
-    if (j.contains("export_vtk")) cfg.export_vtk = j["export_vtk"].get<bool>();
+    }
+    if (j.contains("time_step")) {
+      cfg.time_step = j["time_step"].get<double>();
+    }
+    if (j.contains("final_time")) {
+      cfg.final_time = j["final_time"].get<double>();
+    }
+    if (j.contains("export_vtk")) {
+      cfg.export_vtk = j["export_vtk"].get<bool>();
+    }
     std::cout << "Parameters loaded from: " << json_path << "\n";
   } else {
     std::cout << "Parameters: JSON not found (" << json_path
               << "), using compiled-in defaults.\n";
   }
 
-  if (argc > cli_start) cfg.order = std::atoi(argv[cli_start]);
-  if (argc > cli_start + 1) cfg.n_lvls = std::atoi(argv[cli_start + 1]);
-  if (argc > cli_start + 2) cfg.mesh_kind = argv[cli_start + 2];
+  if (argc > cli_start) {
+    cfg.order = std::atoi(argv[cli_start]);
+  }
+  if (argc > cli_start + 1) {
+    cfg.n_lvls = std::atoi(argv[cli_start + 1]);
+  }
+  if (argc > cli_start + 2) {
+    cfg.mesh_kind = argv[cli_start + 2];
+  }
 
   return cfg;
 }
