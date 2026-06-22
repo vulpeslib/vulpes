@@ -120,7 +120,7 @@ if should_run "fisher"; then
         "$BUILD/fisher_kolmogorov_main" 2 3 tria
     run_example "Modified FK 2D  p2 tria 3lvls" \
         "$BUILD/modified_fisher_kolmogorov_main" 2 3 tria
-    run_example "Modified FK 3D  p2 tet  2lvls" \
+    run_example "Modified FK 3D  p1 tet  3lvls" \
         "$BUILD/modified_fisher_kolmogorov_3d_main" 1 3 tet
 fi
 
