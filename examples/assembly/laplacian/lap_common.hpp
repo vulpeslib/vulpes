@@ -71,9 +71,9 @@ inline void printMeshKindOptions2D() {
 
 inline void printMeshKindOptions3D() {
   std::cout << "Available 3D mesh kinds:\n"
-            << "  tet  : structured tetrahedral\n"
-            << "  hexa : structured hexahedral\n"
-            << "  poly : tetrahedral from mesh files\n"
+            << "  tet        : structured tetrahedral\n"
+            << "  hexa | cart: structured hexahedral (both names accepted)\n"
+            << "  poly       : tetrahedral from mesh files\n"
             << std::endl;
 }
 
@@ -108,7 +108,8 @@ inline void printUsageMpi(const char* prog) {
       << "  JSON             Path to JSON parameter file (optional).\n"
       << "                   Default file tried: lap_3d_mpi_parameters.json\n"
       << "  order            Polynomial order >= 1 (default: 1)\n"
-      << "  mesh_kind        Mesh type: cart | tet | poly (default: cart)\n"
+      << "  mesh_kind        Mesh type: tet | hexa | cart | poly (default: cart)\n"
+      << "                   hexa and cart are aliases for hexahedral mesh\n"
       << "  nel              Cells per edge (default: 8)\n"
       << "  dof_distrib_type DOF distribution: 0=default, 2=MPI subdomain-wise "
          "(default: 0)\n\n"

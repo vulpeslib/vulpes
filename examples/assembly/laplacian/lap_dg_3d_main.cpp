@@ -242,7 +242,7 @@ int main(int argc, char** argv) {
   const auto get_meshes = [&]() {
     if (mesh_kind == "tet") {
       return getCartesianMeshes3D(nlvls, true);
-    } else if (mesh_kind == "hexa") {
+    } else if (mesh_kind == "hexa" || mesh_kind == "cart") {
       return getCartesianMeshes3D(nlvls, false);
     } else if (mesh_kind == "poly") {
       return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");

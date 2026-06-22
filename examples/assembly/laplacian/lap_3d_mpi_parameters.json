@@ -1,5 +1,5 @@
 {
-  "order": 1,
+  "order": 2,
   "mesh_kind": "cart",
   "nel": 8,
   "dof_distrib_type": 0,

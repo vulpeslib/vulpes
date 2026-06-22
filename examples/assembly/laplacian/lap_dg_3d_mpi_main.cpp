@@ -64,7 +64,7 @@ auto getMesh(const std::string& mesh_type, index_t nel2d) {
     const auto mesh_2d = geometry::mesh2d::read<scalar_t, index_t>(
         path + "/mesh/Mesh_P_" + std::to_string(nel2d) + ".vtu");
     return geometry::Mesh3D<scalar_t, index_t>::extrude(mesh_2d, {0, 1.}, nel);
-  } else if (mesh_type == "cart") {
+  } else if (mesh_type == "cart" || mesh_type == "hexa") {
     return geometry::mesh3d::rect_cuboid<scalar_t, index_t>(
         {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {nel, nel, nel}, false);
   } else if (mesh_type == "tet") {
@@ -93,7 +93,11 @@ int main(int argc, char* argv[]) {
   const auto cfg = lap_example::parseMpiLapParameters(
       argc, argv, "lap_3d_mpi_parameters.json");
 
-  const index_t order = cfg.order;
+  const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
+  if (order != cfg.order) {
+    std::cout << "WARNING: order " << cfg.order
+              << " out of range [1, 16], clamped to 1\n";
+  }
   const std::string& mesh_type = cfg.mesh_kind;
   const index_t nel = cfg.nel;
   const index_t dof_distrib_type = cfg.dof_distrib_type;
