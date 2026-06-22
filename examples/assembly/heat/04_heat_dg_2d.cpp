@@ -447,11 +447,12 @@ int main(int argc, char** argv) {
   const auto L2_conv_orders_integration =
       postprocessing::computeOrder(L2_errors_integral, h_vec);
   const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  pcout << "L2 convergence orders (matrix): " << L2_conv_orders_matrix
-        << std::endl;
-  pcout << "L2 convergence orders (integration): " << L2_conv_orders_integration
-        << std::endl;
-  pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  postprocessing::printConvergenceTable(
+      h_vec,
+      {{"L2_matrix", L2_errors},
+       {"L2_integral", L2_errors_integral},
+       {"DG", DG_errors}},
+      "output/heat", "convergence_p" + std::to_string(order) + "_" + mesh_kind);
 
   // Save results to csv file
   {

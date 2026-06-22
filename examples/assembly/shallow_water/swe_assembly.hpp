@@ -116,11 +116,12 @@ class DGAssembly {
           "coefficient projection (Phase 4). Use qfree_simplexify or "
           "simplexify_only.");
     }
-    std::cout << "[integration] policy: " << m_physics.integrationType()
-              << (useQfreeNoProjection()
-                      ? " (qfree for polynomial forms; simplexify for advection face)"
-                      : " (all forms via simplexify)")
-              << std::endl;
+    std::cout
+        << "[integration] policy: " << m_physics.integrationType()
+        << (useQfreeNoProjection()
+                ? " (qfree for polynomial forms; simplexify for advection face)"
+                : " (all forms via simplexify)")
+        << std::endl;
     assembleMass();
     assembleScalarOperators();
     if (m_physics.equationSet() == "linear_swe") {
@@ -189,9 +190,10 @@ class DGAssembly {
     fe::TrialFunction<FeSpaceType, 0, 1> U_s(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, 1> V_s(m_context.fe_space);
 
-    // T_x_{ij} = int_K phi_i * d_x(phi_j) dK = int_K inner(e_x, grad(phi_j)) * phi_i dK
-    // T_y_{ij} = int_K phi_i * d_y(phi_j) dK = int_K inner(e_y, grad(phi_j)) * phi_i dK
-    // e_x = [1,0], e_y = [0,1] encoded as make_vec of constants for evaluatePoly.
+    // T_x_{ij} = int_K phi_i * d_x(phi_j) dK = int_K inner(e_x, grad(phi_j)) *
+    // phi_i dK T_y_{ij} = int_K phi_i * d_y(phi_j) dK = int_K inner(e_y,
+    // grad(phi_j)) * phi_i dK e_x = [1,0], e_y = [0,1] encoded as make_vec of
+    // constants for evaluatePoly.
     const fe::FeExpressionConstant<dim> c_1(1.0);
     const fe::FeExpressionConstant<dim> c_0(0.0);
     const auto e_x_vec = fe::make_vec(c_1, c_0);  // [1, 0]
@@ -282,12 +284,18 @@ class DGAssembly {
     // Scalar per-block test phi^k_i and trial phi^l_j functions -- same
     // blocked FE space, one block selected per factor.  Both simplexify
     // (evaluate<J,I>) and qfree (evaluatePoly(bi,bj)) route via block index.
-    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
 
     // Row vectors of the SWE flux Jacobians A_x and A_y (nonzero blocks only):
     //   A_x: col(h) = [0, g, 0]^T,  col(u) = [h0, 0, 0]^T
@@ -298,9 +306,9 @@ class DGAssembly {
     const fe::FeExpressionConstant<dim> c_0(0.0);
     const fe::FeExpressionConstant<dim> c_1(1.0);
     const auto cx_h0 = fe::make_vec(c_h0, c_0);  // [h0,  0]
-    const auto cy_h0 = fe::make_vec(c_0,  c_h0); // [ 0, h0]
-    const auto cx_g  = fe::make_vec(c_g,  c_0);  // [ g,  0]
-    const auto cy_g  = fe::make_vec(c_0,  c_g);  // [ 0,  g]
+    const auto cy_h0 = fe::make_vec(c_0, c_h0);  // [ 0, h0]
+    const auto cx_g = fe::make_vec(c_g, c_0);    // [ g,  0]
+    const auto cy_g = fe::make_vec(c_0, c_g);    // [ 0,  g]
 
     // ------------------------------------------------------------------
     // Volume: int_K sum_{k,l} inner(A_{kl}, grad(phi^k_i)) * phi^l_j dK
@@ -310,11 +318,10 @@ class DGAssembly {
     //   (u,h): inner([ g, 0], grad(V_u)) * U_h
     //   (v,h): inner([ 0, g], grad(V_v)) * U_h
     // ------------------------------------------------------------------
-    auto wf_cell =
-        fe::inner(cx_h0, fe::grad(V_h)) * U_u +
-        fe::inner(cy_h0, fe::grad(V_h)) * U_v +
-        fe::inner(cx_g,  fe::grad(V_u)) * U_h +
-        fe::inner(cy_g,  fe::grad(V_v)) * U_h;
+    auto wf_cell = fe::inner(cx_h0, fe::grad(V_h)) * U_u +
+                   fe::inner(cy_h0, fe::grad(V_h)) * U_v +
+                   fe::inner(cx_g, fe::grad(V_u)) * U_h +
+                   fe::inner(cy_g, fe::grad(V_v)) * U_h;
 
     // ------------------------------------------------------------------
     // Face flux: central part of the linear SWE Godunov flux.
@@ -369,27 +376,25 @@ class DGAssembly {
     auto c_D_22 = half_c * ny * ny;  // (v, v)
     // ------------------------------------------------------------------
 
-    auto wf_face_diag =
-        -(c_A_01 * V_h * U_u)   // central  (h,u)
-        - (c_A_02 * V_h * U_v)  // central  (h,v)
-        - (c_A_10 * V_u * U_h)  // central  (u,h)
-        - (c_A_20 * V_v * U_h)  // central  (v,h)
-        - (half_c * V_h * U_h)  // |A(n)|   (h,h)
-        - (c_D_11 * V_u * U_u)  // |A(n)|   (u,u)
-        - (c_D_12 * V_u * U_v)  // |A(n)|   (u,v)
-        - (c_D_12 * V_v * U_u)  // |A(n)|   (v,u)
-        - (c_D_22 * V_v * U_v); // |A(n)|   (v,v)
+    auto wf_face_diag = -(c_A_01 * V_h * U_u)    // central  (h,u)
+                        - (c_A_02 * V_h * U_v)   // central  (h,v)
+                        - (c_A_10 * V_u * U_h)   // central  (u,h)
+                        - (c_A_20 * V_v * U_h)   // central  (v,h)
+                        - (half_c * V_h * U_h)   // |A(n)|   (h,h)
+                        - (c_D_11 * V_u * U_u)   // |A(n)|   (u,u)
+                        - (c_D_12 * V_u * U_v)   // |A(n)|   (u,v)
+                        - (c_D_12 * V_v * U_u)   // |A(n)|   (v,u)
+                        - (c_D_22 * V_v * U_v);  // |A(n)|   (v,v)
 
-    auto wf_face_neigh =
-        c_A_01 * fe::neigh(V_h) * U_u   // central  (h,u)
-        + c_A_02 * fe::neigh(V_h) * U_v  // central  (h,v)
-        + c_A_10 * fe::neigh(V_u) * U_h  // central  (u,h)
-        + c_A_20 * fe::neigh(V_v) * U_h  // central  (v,h)
-        + half_c * fe::neigh(V_h) * U_h  // |A(n)|   (h,h)
-        + c_D_11 * fe::neigh(V_u) * U_u  // |A(n)|   (u,u)
-        + c_D_12 * fe::neigh(V_u) * U_v  // |A(n)|   (u,v)
-        + c_D_12 * fe::neigh(V_v) * U_u  // |A(n)|   (v,u)
-        + c_D_22 * fe::neigh(V_v) * U_v; // |A(n)|   (v,v)
+    auto wf_face_neigh = c_A_01 * fe::neigh(V_h) * U_u     // central  (h,u)
+                         + c_A_02 * fe::neigh(V_h) * U_v   // central  (h,v)
+                         + c_A_10 * fe::neigh(V_u) * U_h   // central  (u,h)
+                         + c_A_20 * fe::neigh(V_v) * U_h   // central  (v,h)
+                         + half_c * fe::neigh(V_h) * U_h   // |A(n)|   (h,h)
+                         + c_D_11 * fe::neigh(V_u) * U_u   // |A(n)|   (u,u)
+                         + c_D_12 * fe::neigh(V_u) * U_v   // |A(n)|   (u,v)
+                         + c_D_12 * fe::neigh(V_v) * U_u   // |A(n)|   (v,u)
+                         + c_D_22 * fe::neigh(V_v) * U_v;  // |A(n)|   (v,v)
 
     auto run = [&](auto& integ) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
@@ -462,21 +467,26 @@ class DGAssembly {
     // u0 = (U0, V0) encoded as make_vec of FeExpressionConstants so
     // inner(u0_vec, grad(V_k)) exposes evaluatePoly for qfree.
     // ------------------------------------------------------------------
-    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
 
     const fe::FeExpressionConstant<dim> c_u0x(u0[0]);
     const fe::FeExpressionConstant<dim> c_u0y(u0[1]);
     const auto u0_vec = fe::make_vec(c_u0x, c_u0y);  // [U0, V0]
 
-    auto wf_adv_cell =
-        fe::inner(u0_vec, fe::grad(V_h)) * U_h +
-        fe::inner(u0_vec, fe::grad(V_u)) * U_u +
-        fe::inner(u0_vec, fe::grad(V_v)) * U_v;
+    auto wf_adv_cell = fe::inner(u0_vec, fe::grad(V_h)) * U_h +
+                       fe::inner(u0_vec, fe::grad(V_u)) * U_u +
+                       fe::inner(u0_vec, fe::grad(V_v)) * U_v;
 
     // ------------------------------------------------------------------
     // Face: beta_plus = max(inner(u0, n), 0) is a FunctionWrapper; not
@@ -564,10 +574,14 @@ class DGAssembly {
     //   +f * int_K phi^v_j * phi^u_i dK   (u-eq, block (u_test, v_trial))
     //   -f * int_K phi^u_j * phi^v_i dK   (v-eq, block (v_test, u_trial))
     // Re-expressed as scalar block pairs: f_coeff * V_k * U_l.
-    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(m_context.fe_space);
-    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
 
     const fe::FeExpressionConstant<dim> f_coeff(f_cor);
     // wf = f * V_u * U_v - f * V_v * U_u
@@ -587,11 +601,13 @@ class DGAssembly {
     };
     if (useQfreeNoProjection()) {
       assemble::WeakFormIntegratorQFree integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis), std::tuple());
+          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+          std::tuple());
       run_cor(integ);
     } else {
       assemble::WeakFormIntegratorSimplexify integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis), std::tuple());
+          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+          std::tuple());
       run_cor(integ);
     }
   }
@@ -665,26 +681,28 @@ class DGAssembly {
     const real_t h0 = m_physics.depthConst();
     ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
     auto h_full_expr = h_expr + h0;
-    diag.potential_energy = 0.5 * g * assemble::dg::integrateFeExpression(
-                                          m_mesh, cell_manager_nonconst,
-                                          h_full_expr * h_full_expr);
+    diag.potential_energy =
+        0.5 * g *
+        assemble::dg::integrateFeExpression(
+            m_mesh, cell_manager_nonconst, h_full_expr * h_full_expr);
     diag.total_energy = diag.kinetic_energy + diag.potential_energy;
 
     // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
     auto zeta = computeVorticity(u);
     ProjExpr zeta_expr(zeta, m_context.fe_space, m_context.dof_handler);
-    diag.enstrophy = 0.5 * assemble::dg::integrateFeExpression(
-                               m_mesh, cell_manager_nonconst,
-                               zeta_expr * zeta_expr);
+    diag.enstrophy =
+        0.5 * assemble::dg::integrateFeExpression(
+                  m_mesh, cell_manager_nonconst, zeta_expr * zeta_expr);
 
     // Potential enstrophy: 0.5 * int((zeta+f)^2 / (h0+h)) dx
-    // Full depth = h0 + h (h is perturbation for linear SWE, total for nonlinear).
+    // Full depth = h0 + h (h is perturbation for linear SWE, total for
+    // nonlinear).
     const real_t f_cor = m_physics.coriolisParameter();
 
     PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor, h0};
-    diag.potential_enstrophy = 0.5 * assemble::dg::integrateFeExpression(
-                                         m_mesh, cell_manager_nonconst,
-                                         pot_ens_integrand);
+    diag.potential_enstrophy =
+        0.5 * assemble::dg::integrateFeExpression(
+                  m_mesh, cell_manager_nonconst, pot_ens_integrand);
 
     return diag;
   }
@@ -994,8 +1012,6 @@ class DGAssembly {
     const std::string& t = m_physics.integrationType();
     return t == "qfree_simplexify" || t == "qfree_only";
   }
-
-
 
   static constexpr std::size_t h_trial_j = 0;
   static constexpr std::size_t u_trial_j = 1;

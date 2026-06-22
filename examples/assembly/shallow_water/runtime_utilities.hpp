@@ -210,51 +210,9 @@ inline void printConvergenceAnalysis(
     const std::vector<double>& l2_errors_integral,
     const std::string& output_path,
     const std::string& conv_name) {
-  const auto l2_conv_orders =
-      vulpes::postprocessing::computeOrder(l2_errors, h_vec);
-  const auto l2_conv_orders_integral =
-      vulpes::postprocessing::computeOrder(l2_errors_integral, h_vec);
-
-  std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-  std::cout << std::setw(12) << "dx" << std::setw(15) << "L2 Error"
-            << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-            << std::setw(10) << "L2I Ord" << std::endl;
-  std::cout << std::string(62, '-') << std::endl;
-
-  for (std::size_t i = 0; i < h_vec.size(); i++) {
-    std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-              << h_vec[i] << std::setw(15) << l2_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << l2_errors_integral[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders_integral[i - 1];
-    }
-    std::cout << std::endl;
-  }
-
-  const std::string csv_path = output_path + "/" + conv_name + "_convergence.csv";
-  std::cout << "\nSaving convergence results to " << csv_path << std::endl;
-  std::ofstream csv(csv_path);
-  csv << "h,L2_error_matrix,L2_error_integral,L2_order_matrix,L2_order_integral\n";
-  for (std::size_t i = 0; i < h_vec.size(); i++) {
-    csv << h_vec[i] << "," << l2_errors[i] << "," << l2_errors_integral[i]
-        << ",";
-    if (i == 0) {
-      csv << ",";
-    } else {
-      csv << l2_conv_orders[i - 1] << "," << l2_conv_orders_integral[i - 1];
-    }
-    csv << "\n";
-  }
+  vulpes::postprocessing::printConvergenceTable(
+      h_vec, {{"L2_matrix", l2_errors}, {"L2_integral", l2_errors_integral}},
+      output_path, conv_name + "_convergence");
 }
 
 // ----------------------------------------------------------------------
@@ -753,14 +711,11 @@ inline void saveDiagnosticsCsv(
        "enstrophy,potential_enstrophy\n";
   f << std::scientific << std::setprecision(12);
   for (const auto& d : diagnostics) {
-    f << d.time << ","
-      << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
-      << d.mass_by_field[2] << ","
-      << d.l2_norm_by_field[0] << "," << d.l2_norm_by_field[1] << ","
-      << d.l2_norm_by_field[2] << ","
-      << d.kinetic_energy << "," << d.potential_energy << ","
-      << d.total_energy << ","
-      << d.enstrophy << "," << d.potential_enstrophy << "\n";
+    f << d.time << "," << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
+      << d.mass_by_field[2] << "," << d.l2_norm_by_field[0] << ","
+      << d.l2_norm_by_field[1] << "," << d.l2_norm_by_field[2] << ","
+      << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
+      << "," << d.enstrophy << "," << d.potential_enstrophy << "\n";
   }
   std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
 }

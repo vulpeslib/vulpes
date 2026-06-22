@@ -637,15 +637,13 @@ int main(int argc, char* argv[]) {
   }
 
   if (meshes.size() > 1) {
-    const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-    const auto L2_conv_orders_int =
-        postprocessing::computeOrder(L2_errors_int, h_vec);
-    const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-    std::cout << "L2 convergence orders (matrix): " << L2_conv_orders
-              << std::endl;
-    std::cout << "L2 convergence orders (integration): " << L2_conv_orders_int
-              << std::endl;
-    std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+    postprocessing::printConvergenceTable(
+        h_vec,
+        {{"L2_matrix", L2_errors},
+         {"L2_integral", L2_errors_int},
+         {"DG", DG_errors}},
+        "output/laplacian",
+        "convergence_p" + std::to_string(order) + "_" + mesh_kind);
   }
 
   return 0;

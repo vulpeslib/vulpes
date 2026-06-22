@@ -78,7 +78,7 @@ struct DGConfig {
   std::size_t mesh_index = 0;
   index_t n_lvls = 6;
   bool do_convergence = true;
-  std::string output_path = "output";
+  std::string output_path = "output/swe";
 };
 
 // Time integration configuration
@@ -248,9 +248,9 @@ auto solve(
       std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
                 << ("Mass[" + name + "]");
     }
-    std::cout << std::setw(15) << "KE" << std::setw(15) << "PE"
-              << std::setw(15) << "TotalE" << std::setw(15) << "Enstrophy"
-              << std::setw(18) << "PotEnstrophy" << std::endl;
+    std::cout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
+              << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
+              << "PotEnstrophy" << std::endl;
   };
 
   auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
@@ -336,8 +336,8 @@ auto solve(
       snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
       dg_config.pol_order, experiment_name, "diagnostics",
       dg_config.output_path);
-  utilities::saveDiagnosticsCsv(diag_series, experiment_name,
-                                dg_config.output_path);
+  utilities::saveDiagnosticsCsv(
+      diag_series, experiment_name, dg_config.output_path);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
       dg_config.output_path);
@@ -497,8 +497,8 @@ int main(int argc, char* argv[]) {
         "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
         dg_config.mesh_kind + "_tf" +
         utilities::formatRealForPath(time_config.final_time, 3);
-    utilities::printConvergenceAnalysis(h_vec, L2_errors, L2_errors_integral,
-                                        dg_config.output_path, conv_name);
+    utilities::printConvergenceAnalysis(
+        h_vec, L2_errors, L2_errors_integral, dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);

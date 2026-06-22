@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
@@ -352,12 +353,10 @@ int main(int argc, char** argv) {
                                 << DG_errors[i] << std::endl;
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  pcout.level(LogLevel::INFO)
-      << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  pcout.level(LogLevel::INFO)
-      << "DG convergence orders: " << DG_conv_orders << std::endl;
+  postprocessing::printConvergenceTable(
+      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}},
+      "output/fisher_kolmogorov",
+      "convergence_p" + std::to_string(order) + "_" + mesh_kind);
 
   // Save results to csv file
   {
