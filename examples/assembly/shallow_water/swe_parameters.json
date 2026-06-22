@@ -18,7 +18,7 @@
     "T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
     "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
-    "num_snapshots": 10,
+    "num_snapshots": 40,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
   "Problem parameters": {
