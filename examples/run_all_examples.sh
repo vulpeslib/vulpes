@@ -99,6 +99,8 @@ if should_run "laplacian"; then
         "$BUILD/lap_dg_2d_main" "$EXAMPLES/laplacian/lap_2d_parameters.json"
     run_example "Laplacian 3D  (JSON)" \
         "$BUILD/lap_dg_3d_main" "$EXAMPLES/laplacian/lap_3d_parameters.json"
+    run_example "Laplacian 3D MPI  4-rank (JSON)" \
+        mpirun -n 4 "$BUILD/lap_dg_3d_mpi_main" "$EXAMPLES/laplacian/lap_3d_mpi_parameters.json"
 fi
 
 # --- Heat ---
