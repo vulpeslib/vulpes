@@ -73,8 +73,8 @@ class FeExpressionFaceNormal
     return void();
   }
   decltype(auto) evaluatePolyCoef(
-      const auto&, const auto&, std::size_t, std::size_t) const {
-    return m_normal;
+      const auto&, const auto& fe_values, std::size_t, std::size_t) const {
+    return fe_values.getFaceNormal();
   }
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
