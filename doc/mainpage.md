@@ -22,10 +22,7 @@ Ilario Mazzieri <ilario.mazzieri@polimi.it><br>
 Stefano Pagani <stefano.pagani@polimi.it><br>
 Pedro Peixoto <ppeixoto@usp.br><br>
 Francesco Rosnati <francesco.rosnati@polimi.it>
-<<<<<<< HEAD
-=======
 
->>>>>>> 5309e74 (ERC logo fixed)
 
 VULPES former developer is:
 
