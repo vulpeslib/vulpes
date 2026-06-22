@@ -1,0 +1,143 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+// Shared configuration utilities for heat equation DG examples.
+// Provides parameter structs and JSON+CLI parsers for 2D and 3D runs.
+
+#ifndef VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
+
+#include <cstdlib>
+#include <fstream>
+#include <iostream>
+#include <string>
+
+#include <nlohmann/json.hpp>
+
+namespace heat_example {
+
+struct HeatConfig {
+  int order = 2;
+  int n_lvls = 3;
+  std::string mesh_kind = "tria";
+  std::string output_path = "output/heat";
+  double time_step = 1e-4;
+  double final_time = 1e-2;
+  bool export_vtk = true;
+};
+
+inline void printMeshKindOptions2D() {
+  std::cout
+      << "Available 2D mesh kinds:\n"
+      << "  tria     : structured triangular (Cartesian split)\n"
+      << "  quad     : structured quadrilateral (Cartesian)\n"
+      << "  poly     : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"
+      << "  periodic : periodic Voronoi meshes from test/data/mesh/\n"
+      << std::endl;
+}
+
+inline void printMeshKindOptions3D() {
+  std::cout << "Available 3D mesh kinds:\n"
+            << "  tet        : structured tetrahedral\n"
+            << "  hexa | cart: structured hexahedral (both names accepted)\n"
+            << "  poly       : polyhedral from mesh files\n"
+            << std::endl;
+}
+
+inline void printUsage2D(const char* prog) {
+  std::cout << "Usage: " << prog
+            << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
+            << "  JSON      Path to JSON parameter file (optional).\n"
+            << "            Default file tried: heat_2d_parameters.json\n"
+            << "  order     Polynomial order >= 1 (default: 2)\n"
+            << "  n_lvls    Number of refinement levels (default: 3)\n"
+            << "  mesh_kind Mesh type (default: tria)\n\n"
+            << "Arguments are applied in order: JSON overrides defaults,\n"
+            << "then positional CLI arguments override JSON values.\n\n";
+  printMeshKindOptions2D();
+}
+
+inline void printUsage3D(const char* prog) {
+  std::cout << "Usage: " << prog
+            << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
+            << "  JSON      Path to JSON parameter file (optional).\n"
+            << "            Default file tried: heat_3d_parameters.json\n"
+            << "  order     Polynomial order >= 1 (default: 2)\n"
+            << "  n_lvls    Number of refinement levels (default: 3)\n"
+            << "  mesh_kind Mesh type (default: tet)\n\n"
+            << "Arguments are applied in order: JSON overrides defaults,\n"
+            << "then positional CLI arguments override JSON values.\n\n";
+  printMeshKindOptions3D();
+}
+
+namespace detail {
+inline bool endsWithJson(const char* s) {
+  const std::string str(s);
+  return str.size() >= 5 && str.compare(str.size() - 5, 5, ".json") == 0;
+}
+inline bool isHelpFlag(const char* s) {
+  const std::string str(s);
+  return str == "-h" || str == "--help";
+}
+}  // namespace detail
+
+// Load HeatConfig from a JSON file, then apply positional CLI overrides.
+// Positional order (after optional JSON path): order  n_lvls  mesh_kind
+// Pass a non-default cfg to supply dimension-specific compiled-in defaults.
+inline HeatConfig parseHeatParameters(
+    int argc, char* argv[], const std::string& default_json,
+    HeatConfig cfg = HeatConfig{}) {
+
+  std::string json_path = default_json;
+  int cli_start = 1;
+  if (argc > 1 && detail::endsWithJson(argv[1])) {
+    json_path = argv[1];
+    cli_start = 2;
+  }
+
+  std::ifstream f(json_path);
+  if (f) {
+    const auto j = nlohmann::json::parse(f);
+    if (j.contains("order")) cfg.order = j["order"].get<int>();
+    if (j.contains("n_lvls")) cfg.n_lvls = j["n_lvls"].get<int>();
+    if (j.contains("mesh_kind")) cfg.mesh_kind = j["mesh_kind"].get<std::string>();
+    if (j.contains("output_path"))
+      cfg.output_path = j["output_path"].get<std::string>();
+    if (j.contains("time_step")) cfg.time_step = j["time_step"].get<double>();
+    if (j.contains("final_time")) cfg.final_time = j["final_time"].get<double>();
+    if (j.contains("export_vtk")) cfg.export_vtk = j["export_vtk"].get<bool>();
+    std::cout << "Parameters loaded from: " << json_path << "\n";
+  } else {
+    std::cout << "Parameters: JSON not found (" << json_path
+              << "), using compiled-in defaults.\n";
+  }
+
+  if (argc > cli_start) cfg.order = std::atoi(argv[cli_start]);
+  if (argc > cli_start + 1) cfg.n_lvls = std::atoi(argv[cli_start + 1]);
+  if (argc > cli_start + 2) cfg.mesh_kind = argv[cli_start + 2];
+
+  return cfg;
+}
+
+}  // namespace heat_example
+
+#endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
