@@ -62,7 +62,9 @@ using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
 json parseCmdOptions(int argc, char* argv[]) {
   std::string filename = "elasticity_tutorial_parameters.json";
-  if (argc > 1) filename = std::string(argv[1]);
+  if (argc > 1) {
+    filename = std::string(argv[1]);
+  }
   std::cout << "Using settings file: " << filename << std::endl;
   std::ifstream f(filename);
   if (!f) {
@@ -98,7 +100,6 @@ ProbInfo solveAndComputeError(
     bool export_vtk,
     const fe::FeExpressionFunctionWrapper<Dim, Dim>& force,
     const fe::FeExpressionFunctionWrapper<Dim, Dim>& u_ex) {
-
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
   FeSpace fe_space(order);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
@@ -126,17 +127,18 @@ ProbInfo solveAndComputeError(
 
   auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
                   lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
-  auto wf_IT    = bc * IT(u, v);
-  auto wf_S     = S(u, v);
-  auto wf_Sn    = -S(u, fe::neigh(v));
-  auto wf_ITn   = half * IT(u, fe::neigh(v));
-  auto wf_F     = fe::inner(force, v);
+  auto wf_IT = bc * IT(u, v);
+  auto wf_S = S(u, v);
+  auto wf_Sn = -S(u, fe::neigh(v));
+  auto wf_ITn = half * IT(u, fe::neigh(v));
+  auto wf_F = fe::inner(force, v);
   auto wf_F_bnd = S(u_ex, v) - IT(v, u_ex);
-  auto wf_F_dir = fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-    return !fe_values.hasFaceNeigh();
-  });
-  auto wf_u_ex  = fe::inner(u_ex, v);
-  auto wf_mass  = fe::ondiag<Dim>(fe::inner(u, v));
+  auto wf_F_dir =
+      fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+        return !fe_values.hasFaceNeigh();
+      });
+  auto wf_u_ex = fe::inner(u_ex, v);
+  auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
 
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
@@ -188,12 +190,14 @@ ProbInfo solveAndComputeError(
   la::Vector solution(dof_handler, Dim);
   la::Vector u_ex_modal(dof_handler, Dim);
   {
-    la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(mat_A);
     solver.solve(force_vec, solution);
   }
   {
-    la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
     solver.setOperators(mat_M);
     solver.solve(u_ex_vec, u_ex_modal);
   }
@@ -220,14 +224,14 @@ ProbInfo solveAndComputeError(
         postprocessing::projectSolution(dof_handler, cell_manager, solution));
     exporter.attachVertexData(
         "u_ex",
-        postprocessing::projectSolution(
-            dof_handler, cell_manager, u_ex_modal));
+        postprocessing::projectSolution(dof_handler, cell_manager, u_ex_modal));
     exporter.save(output_path + "/" + stem + ".vtu");
   }
 
   double h = 0;
-  for (const auto& cell_ptr : cell_manager.getCells())
+  for (const auto& cell_ptr : cell_manager.getCells()) {
     h = std::max(h, cell_ptr->diameter());
+  }
 
   return ProbInfo{.errL2 = errL2, .errDG = errDG, .h = h};
 }
@@ -235,8 +239,8 @@ ProbInfo solveAndComputeError(
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  const auto settings  = parseCmdOptions(argc, argv);
-  const index_t order  = settings["order"];
+  const auto settings = parseCmdOptions(argc, argv);
+  const index_t order = settings["order"];
   const index_t n_lvls = settings.value("n_lvls", 3);
   const std::string output_path =
       settings.value("output_path", "output/elasticity");
@@ -244,8 +248,8 @@ int main(int argc, char* argv[]) {
 
   vutils::ExpressionParser<Dim> fx(settings["force_x"], "x", "y");
   vutils::ExpressionParser<Dim> fy(settings["force_y"], "x", "y");
-  vutils::ExpressionParser<Dim> ux(settings["sol_x"],   "x", "y");
-  vutils::ExpressionParser<Dim> uy(settings["sol_y"],   "x", "y");
+  vutils::ExpressionParser<Dim> ux(settings["sol_x"], "x", "y");
+  vutils::ExpressionParser<Dim> uy(settings["sol_y"], "x", "y");
 
   fe::FeExpressionFunctionWrapper<Dim, Dim> force(
       [&fx, &fy](const auto& pt) {
@@ -269,15 +273,12 @@ int main(int argc, char* argv[]) {
     L2_errors.push_back(info.errL2);
     DG_errors.push_back(info.errDG);
     h_vec.push_back(info.h);
-    std::cout << "Mesh " << i + 1 << ": h=" << info.h
-              << "  L2=" << info.errL2
+    std::cout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
               << "  DG=" << info.errDG << std::endl;
   }
 
   postprocessing::printConvergenceTable(
-      h_vec,
-      {{"L2", L2_errors}, {"DG", DG_errors}},
-      output_path,
+      h_vec, {{"L2", L2_errors}, {"DG", DG_errors}}, output_path,
       "convergence_2d_p" + std::to_string(order) + "_poly");
 
   Profiler::print();

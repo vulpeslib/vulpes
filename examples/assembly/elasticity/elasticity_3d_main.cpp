@@ -57,7 +57,8 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
   //
 
-  if (argc > 1 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
+  if (argc > 1 &&
+      (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
     std::cout << "Usage: " << argv[0] << " [order]\n"
               << "  order  Polynomial order >= 1 (default: 1)\n"
               << "  Mesh: test/data/mesh/mesh_tet_48.vtu (hardcoded)\n";
