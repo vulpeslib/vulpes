@@ -24,6 +24,7 @@
 #include <chrono>
 #include <iostream>
 
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -221,18 +222,22 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
-  if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
-    return -1;
+
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
+    lap_example::printUsage3D(argv[0]);
+    return 0;
   }
 
-  const index_t order = std::atoi(argv[1]);
-  const index_t nlvls = std::atoi(argv[2]);
-  const std::string mesh_kind(argv[3]);
+  const auto cfg =
+      lap_example::parseLapParameters(argc, argv, "lap_3d_parameters.json");
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  const index_t order = cfg.order;
+  const index_t nlvls = cfg.n_lvls;
+  const std::string& mesh_kind = cfg.mesh_kind;
+
+  std::cout << "order: " << order << "\n";
+  std::cout << "nlvls: " << nlvls << "\n";
+  std::cout << "mesh_kind: " << mesh_kind << "\n";
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tet") {
@@ -242,7 +247,8 @@ int main(int argc, char** argv) {
     } else if (mesh_kind == "poly") {
       return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
     } else {
-      std::cout << "ERROR: unknown mesh kind" << std::endl;
+      std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
+      lap_example::printMeshKindOptions3D();
       std::exit(-1);
     }
   };

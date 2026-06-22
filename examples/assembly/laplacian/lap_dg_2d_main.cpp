@@ -65,6 +65,7 @@
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
 #include <vulpes/geometry/agglomeration/parmetis_agglomeration.hpp>
 
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -241,27 +242,6 @@ struct ProbInfo {
   double errDG;
   double h;
 };
-
-void printMeshKindOptions() {
-  std::cout
-      << "Available mesh kinds:\n"
-      << "  tria             : structured cartesian meshes with triangular "
-         "elements\n"
-      << "  sqr              : structured cartesian meshes with square "
-         "elements\n"
-      << "  poly_meshes      : polygonal meshes from mesh/Mesh_P_*.vtk\n"
-      << "  kway_kmeans      : agglomerated via k-means (direct k-way)\n"
-      << "  kway_metis       : agglomerated via ParMETIS (direct k-way)\n"
-      << "  bisect_metis     : ParMETIS bisect refinement sequence\n"
-      << "  bisect_kmeans    : k-means bisect refinement sequence\n"
-      << "  bisect_gnn       : GNN-based bisect refinement sequence\n"
-      << "  rect_tri_periodic: periodic rectangular mesh with triangle "
-         "elements \n"
-      << "  rect_sq_periodic : periodic rectangular mesh with square elements "
-         "\n"
-      << "  voronoi_periodic : periodic Voronoi meshes in mesh/periodic/\n"
-      << std::endl;
-}
 
 ProbInfo solveAndComputeError(
     const auto& mesh,
@@ -526,15 +506,15 @@ ProbInfo solveAndComputeError(
   // Export Solution to VTK files
   {
     std::cout << "Exporting solution..." << std::endl;
-    std::filesystem::create_directories("output_vtk");
+    const std::string vtk_dir = "output/laplacian";
+    std::filesystem::create_directories(vtk_dir);
 
-    // Export mesh only (for post-processing)
+    const std::string stem = "lap_2d_p" + std::to_string(order) + "_" +
+                             mesh_kind + "_" + std::to_string(mesh_index);
+
     geometry::MeshExporter mesh_exporter(mesh);
-    mesh_exporter.save(
-        "output_vtk/Laplacian_DG_2D_Mesh_" + mesh_kind + "_" +
-        std::to_string(mesh_index) + ".vtu");
+    mesh_exporter.save(vtk_dir + "/" + stem + "_mesh.vtu");
 
-    // Compute pointwise error
     la::Vector u_error(x);
     u_error.add(-1.0, u_exact);
 
@@ -548,9 +528,7 @@ ProbInfo solveAndComputeError(
     exporter.attachVertexData(
         "u_error", postprocessing::projectSolutionSubmesh(
                        exporter, dof_handler, cell_manager, u_error));
-    exporter.save(
-        "output_vtk/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
-        mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
+    exporter.save(vtk_dir + "/" + stem + ".vtu");
   }
 
   return ProbInfo{
@@ -565,19 +543,21 @@ ProbInfo solveAndComputeError(
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
-    printMeshKindOptions();
-    return -1;
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
+    lap_example::printUsage2D(argv[0]);
+    return 0;
   }
 
-  const index_t order = std::atoi(argv[1]);
-  const index_t nlvls = std::atoi(argv[2]);
-  const std::string mesh_kind(argv[3]);
-  std::cout << "Selected parameters " << std::endl;
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  const auto cfg =
+      lap_example::parseLapParameters(argc, argv, "lap_2d_parameters.json");
+
+  const index_t order = cfg.order;
+  const index_t nlvls = cfg.n_lvls;
+  const std::string& mesh_kind = cfg.mesh_kind;
+
+  std::cout << "order: " << order << "\n";
+  std::cout << "nlvls: " << nlvls << "\n";
+  std::cout << "mesh_kind: " << mesh_kind << "\n";
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
@@ -603,8 +583,8 @@ int main(int argc, char* argv[]) {
     } else if (mesh_kind == "voronoi_periodic") {
       return getPeriodicMeshes2D(nlvls);
     } else {
-      std::cout << "ERROR: unknown mesh kind" << std::endl;
-      printMeshKindOptions();
+      std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
+      lap_example::printMeshKindOptions2D();
       std::exit(-1);
     }
   };

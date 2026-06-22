@@ -1,0 +1,11 @@
+{
+  "order": 2,
+  "n_lvls": 3,
+  "mesh_kind": "tet",
+  "output_path": "output/laplacian",
+
+  "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, 3=P3). Expected convergence: O(h^(order+1)).",
+  "n_lvls_comment": "Number of refinement levels for convergence study.",
+  "mesh_kind_comment": "Options: 'tet' (structured tetrahedral), 'hexa' (structured hexahedral), 'poly' (tetrahedral from mesh files).",
+  "output_path_comment": "Directory for convergence CSV output."
+}

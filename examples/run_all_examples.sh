@@ -1,14 +1,48 @@
+#// ----------------------------------------------------------------------
+#//
+#// Copyright (C) 2024 - 2026 by the Vulpes authors.
+#// This file is part of Vulpes.
+#//
+#// Vulpes is free software; you can redistribute it and/or modify
+#// it under the terms of the GNU General Public License as published by
+#// the Free Software Foundation, either version 3 of the License, or
+#// (at your option) any later version.
+#//
+#// Vulpes is distributed in the hope that it will be useful,
+#// but WITHOUT ANY WARRANTY; without even the implied warranty of
+#// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+#// General Public License for more details.
+#//
+#// You should have received a copy of the GNU General Public License
+#// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+#//
+#// ----------------------------------------------------------------------
 
- Author: Pedro Peixoto <ppeixoto@usp.br>
-
-#!/bin/bash
-# Run all assembly examples and report pass/fail.
-# Usage: ./examples/run_all_examples.sh [build_dir]
-# Default build_dir: /workspaces/vulpes/build
+# Author: Pedro Peixoto <ppeixoto@usp.br>
+#// Author: Pedro Peixoto <ppeixoto@usp.br>
+#
+# Usage:
+#   ./examples/run_all_examples.sh [filter...]
+#
+# Arguments:
+#   filter  One or more case-insensitive substrings to select example groups.
+#           If omitted, all groups are run.
+#
+# Available groups: laplacian  heat  fisher  advection  swe  elasticity
+#
+# Examples:
+#   ./examples/run_all_examples.sh                  # run all
+#   ./examples/run_all_examples.sh lap              # only Laplacian
+#   ./examples/run_all_examples.sh lap heat         # Laplacian + Heat
+#   ./examples/run_all_examples.sh swe              # only SWE
+#
+# Author: Pedro Peixoto <ppeixoto@usp.br>
 
 set -euo pipefail
 
-BUILD="${1:-/workspaces/vulpes/build}"
+BUILD="/workspaces/vulpes/build"
+FILTERS=("$@")
+
 EXAMPLES="$(cd "$(dirname "$0")" && pwd)/assembly"
 
 GREEN='\033[0;32m'
@@ -18,6 +52,16 @@ NC='\033[0m'
 pass=0
 fail=0
 results=()
+
+# Returns 0 if the group should be run given FILTERS, 1 otherwise.
+should_run() {
+    local group="${1,,}"
+    [ "${#FILTERS[@]}" -eq 0 ] && return 0
+    for f in "${FILTERS[@]}"; do
+        [[ "$group" == *"${f,,}"* ]] && return 0
+    done
+    return 1
+}
 
 run_example() {
     local label="$1"
@@ -39,53 +83,68 @@ echo ""
 echo "=========================================="
 echo "  Vulpes assembly examples"
 echo "  Build: $BUILD"
+if [ "${#FILTERS[@]}" -gt 0 ]; then
+    echo "  Filter: ${FILTERS[*]}"
+fi
 echo "=========================================="
 echo ""
 
 # --- Laplacian ---
-echo "[Laplacian]"
-run_example "Laplacian 2D  p2 tria 3lvls" \
-    "$BUILD/01_assemble_lapl_dg_2d" 2 3 tria
-run_example "Laplacian 3D  p2 tet  3lvls" \
-    "$BUILD/02_assemble_lapl_dg_3d" 2 3 tet
+if should_run "laplacian"; then
+    echo "[Laplacian]"
+    run_example "Laplacian 2D  p2 tria 3lvls" \
+        "$BUILD/lap_dg_2d_main" "$EXAMPLES/laplacian/lap_2d_parameters.json" 2 3 tria
+    run_example "Laplacian 3D  p2 tet  3lvls" \
+        "$BUILD/lap_dg_3d_main" "$EXAMPLES/laplacian/lap_3d_parameters.json" 2 3 tet
+fi
 
 # --- Heat ---
-echo ""
-echo "[Heat]"
-run_example "Heat 2D  p2 tria 3lvls" \
-    "$BUILD/04_heat_dg_2d" 2 3 tria
-run_example "Heat 3D  p2 tet  (JSON)" \
-    "$BUILD/14_heat_3d" "$EXAMPLES/heat/parameters_heat_3d.json"
+if should_run "heat"; then
+    echo ""
+    echo "[Heat]"
+    run_example "Heat 2D  p2 tria 3lvls" \
+        "$BUILD/04_heat_dg_2d" 2 3 tria
+    run_example "Heat 3D  p2 tet  (JSON)" \
+        "$BUILD/14_heat_3d" "$EXAMPLES/heat/parameters_heat_3d.json"
+fi
 
 # --- Fisher-Kolmogorov ---
-echo ""
-echo "[Fisher-Kolmogorov]"
-run_example "FK 2D           p2 tria 3lvls" \
-    "$BUILD/11_fisher_kolmogorov" 2 3 tria
-run_example "Modified FK 2D  p2 tria 3lvls" \
-    "$BUILD/12_modified_fisher_kolmogorov" 2 3 tria
-run_example "Modified FK 3D  p2 tet  2lvls" \
-    "$BUILD/13_modified_fisher_kolmogorov_3d" 2 2 tet
+if should_run "fisher"; then
+    echo ""
+    echo "[Fisher-Kolmogorov]"
+    run_example "FK 2D           p2 tria 3lvls" \
+        "$BUILD/11_fisher_kolmogorov" 2 3 tria
+    run_example "Modified FK 2D  p2 tria 3lvls" \
+        "$BUILD/12_modified_fisher_kolmogorov" 2 3 tria
+    run_example "Modified FK 3D  p2 tet  2lvls" \
+        "$BUILD/13_modified_fisher_kolmogorov_3d" 2 2 tet
+fi
 
 # --- Advection ---
-echo ""
-echo "[Advection]"
-run_example "Advection scalar  (JSON)" \
-    "$BUILD/advection_main" "$EXAMPLES/advection/scalar/advection_parameters.json"
-run_example "Advection vector  (JSON)" \
-    "$BUILD/adv_vec_main" "$EXAMPLES/advection/vector/adv_vec_parameters.json"
+if should_run "advection"; then
+    echo ""
+    echo "[Advection]"
+    run_example "Advection scalar  (JSON)" \
+        "$BUILD/advection_main" "$EXAMPLES/advection/scalar/advection_parameters.json"
+    run_example "Advection vector  (JSON)" \
+        "$BUILD/adv_vec_main" "$EXAMPLES/advection/vector/adv_vec_parameters.json"
+fi
 
 # --- Shallow Water ---
-echo ""
-echo "[Shallow Water]"
-run_example "SWE  (JSON)" \
-    "$BUILD/swe_main" "$EXAMPLES/shallow_water/swe_parameters.json"
+if should_run "swe"; then
+    echo ""
+    echo "[Shallow Water]"
+    run_example "SWE  (JSON)" \
+        "$BUILD/swe_main" "$EXAMPLES/shallow_water/swe_parameters.json"
+fi
 
 # --- Elasticity ---
-echo ""
-echo "[Elasticity]"
-run_example "Elasticity 2D  p2 nel=4" \
-    "$BUILD/01_assemble_ela_dg_2d_global" 2 4
+if should_run "elasticity"; then
+    echo ""
+    echo "[Elasticity]"
+    run_example "Elasticity 2D  p2 nel=4" \
+        "$BUILD/01_assemble_ela_dg_2d_global" 2 4
+fi
 
 # --- Summary ---
 echo ""

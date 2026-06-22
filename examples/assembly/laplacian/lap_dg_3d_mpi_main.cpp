@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
 
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -83,19 +85,24 @@ struct ProbInfo {
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  index_t order = 1;
-  if (argc > 1) {
-    order = std::atoi(argv[1]);
-    if (order < 1 || order > 16) {
-      order = 1;
-    }
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
+    lap_example::printUsageMpi(argv[0]);
+    return 0;
   }
-  std::cout << "Solving with P" << order << std::endl;
 
-  std::string mesh_type = argc > 2 ? argv[2] : "cart";
-  index_t nel = argc > 3 ? std::atoi(argv[3]) : 8;
+  const auto cfg = lap_example::parseMpiLapParameters(
+      argc, argv, "lap_3d_mpi_parameters.json");
 
-  index_t dof_distrib_type = argc > 4 ? std::atoi(argv[4]) : 0;
+  const index_t order = cfg.order;
+  const std::string& mesh_type = cfg.mesh_kind;
+  const index_t nel = cfg.nel;
+  const index_t dof_distrib_type = cfg.dof_distrib_type;
+
+  std::cout << "order: " << order << "\n";
+  std::cout << "mesh_kind: " << mesh_type << "\n";
+  std::cout << "nel: " << nel << "\n";
+  std::cout << "dof_distrib_type: " << dof_distrib_type << "\n";
+  std::cout << "Solving with P" << order << "\n";
 
   Profiler::start("execution");
 
