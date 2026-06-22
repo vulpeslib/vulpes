@@ -3,7 +3,7 @@
 ## The research group
 <div id="logo">
 <img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" style="padding-bottom: 20px;" width="350"> 
-<img src="LOGO_ERC-FLAG_FP.png" style="padding-bottom: 20px;" width="350">
+<img src="LOGO_ERC-FLAG_FP.png" style="padding-bottom: 10px;" width="350">
 </div>
 <br>
 <br>
