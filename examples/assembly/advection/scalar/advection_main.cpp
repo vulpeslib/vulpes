@@ -575,10 +575,9 @@ int main(int argc, char* argv[]) {
     postprocessing::printConvergenceTable(
         h_vec,
         {{"L2_matrix", L2_errors},
-         {"L2_integral", L2_errors_integral},
-         {"DG", DG_errors}},
+         {"L2_integral", L2_errors_integral}},
         "output/advection",
-        "convergence_p" + std::to_string(dg_config.pol_order) + "_" +
+        "convergence_2d_p" + std::to_string(dg_config.pol_order) + "_" +
             dg_config.mesh_kind);
 
     if (forced_constant_velocity_for_convergence) {

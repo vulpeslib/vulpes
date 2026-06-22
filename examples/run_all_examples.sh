@@ -19,7 +19,6 @@
 #// ----------------------------------------------------------------------
 
 # Author: Pedro Peixoto <ppeixoto@usp.br>
-#// Author: Pedro Peixoto <ppeixoto@usp.br>
 #
 # Usage:
 #   ./examples/run_all_examples.sh [filter...]
