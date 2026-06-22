@@ -277,7 +277,7 @@ int main(int argc, char** argv) {
 
   postprocessing::printConvergenceTable(
       h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}}, "output/laplacian",
-      "convergence_p" + std::to_string(order) + "_" + mesh_kind);
+      "convergence_3d_p" + std::to_string(order) + "_" + mesh_kind);
 
   Profiler::print();
 

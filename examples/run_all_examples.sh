@@ -107,10 +107,10 @@ fi
 if should_run "heat"; then
     echo ""
     echo "[Heat]"
-    run_example "Heat 2D  p2 tria 3lvls" \
-        "$BUILD/04_heat_dg_2d" 2 3 tria
-    run_example "Heat 3D  p2 tet  (JSON)" \
-        "$BUILD/14_heat_3d" "$EXAMPLES/heat/parameters_heat_3d.json"
+    run_example "Heat 2D  (JSON)" \
+        "$BUILD/heat_2d_main" "$EXAMPLES/heat/heat_2d_parameters.json"
+    run_example "Heat 3D  (JSON)" \
+        "$BUILD/heat_3d_main" "$EXAMPLES/heat/heat_3d_parameters.json"
 fi
 
 # --- Fisher-Kolmogorov ---

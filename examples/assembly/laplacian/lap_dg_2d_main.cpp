@@ -623,7 +623,7 @@ int main(int argc, char* argv[]) {
          {"L2_integral", L2_errors_int},
          {"DG", DG_errors}},
         "output/laplacian",
-        "convergence_p" + std::to_string(order) + "_" + mesh_kind);
+        "convergence_2d_p" + std::to_string(order) + "_" + mesh_kind);
   }
 
   return 0;
