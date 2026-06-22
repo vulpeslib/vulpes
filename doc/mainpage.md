@@ -20,6 +20,7 @@ Caterina Beatrice Leimer Saglio <caterinabeatrice.leimer@polimi.it><br>
 Ivan Fumagalli <ivan.fumagalli@polimi.it><br>
 Ilario Mazzieri <ilario.mazzieri@polimi.it><br>
 Pedro Peixoto <ppeixoto@usp.br>
+Francesco Rosnati <francesco.rosnati@polimi.it><br>
 
 VULPES former developer is:
 
