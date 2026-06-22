@@ -491,7 +491,14 @@ int main(int argc, char* argv[]) {
       L2_errors_integral[i] = errors.errL2_integral;
       h_vec[i] = h;
     }
-    utilities::printConvergenceAnalysis(h_vec, L2_errors, L2_errors_integral);
+    const std::string conv_name =
+        "swe_" + physics.equationSet() + "_" +
+        physics.initialConditionString() + "_" + physics.parametersString() +
+        "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
+        dg_config.mesh_kind + "_tf" +
+        utilities::formatRealForPath(time_config.final_time, 3);
+    utilities::printConvergenceAnalysis(h_vec, L2_errors, L2_errors_integral,
+                                        dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);

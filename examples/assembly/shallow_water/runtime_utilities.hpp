@@ -196,15 +196,20 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
 }
 
 /**
- * @brief Print convergence errors and estimated orders in tabular form.
+ * @brief Print convergence errors and estimated orders in tabular form,
+ *        and save results to a CSV file in output_path.
  * @param h_vec Mesh sizes.
  * @param l2_errors Matrix-based L2 errors.
  * @param l2_errors_integral Integration-based L2 errors.
+ * @param output_path Directory where the CSV is written.
+ * @param conv_name Base name for the CSV file (no extension).
  */
 inline void printConvergenceAnalysis(
     const std::vector<double>& h_vec,
     const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral) {
+    const std::vector<double>& l2_errors_integral,
+    const std::string& output_path,
+    const std::string& conv_name) {
   const auto l2_conv_orders =
       vulpes::postprocessing::computeOrder(l2_errors, h_vec);
   const auto l2_conv_orders_integral =
@@ -234,6 +239,21 @@ inline void printConvergenceAnalysis(
                 << l2_conv_orders_integral[i - 1];
     }
     std::cout << std::endl;
+  }
+
+  const std::string csv_path = output_path + "/" + conv_name + "_convergence.csv";
+  std::cout << "\nSaving convergence results to " << csv_path << std::endl;
+  std::ofstream csv(csv_path);
+  csv << "h,L2_error_matrix,L2_error_integral,L2_order_matrix,L2_order_integral\n";
+  for (std::size_t i = 0; i < h_vec.size(); i++) {
+    csv << h_vec[i] << "," << l2_errors[i] << "," << l2_errors_integral[i]
+        << ",";
+    if (i == 0) {
+      csv << ",";
+    } else {
+      csv << l2_conv_orders[i - 1] << "," << l2_conv_orders_integral[i - 1];
+    }
+    csv << "\n";
   }
 }
 
