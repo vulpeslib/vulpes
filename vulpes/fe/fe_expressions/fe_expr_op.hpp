@@ -141,8 +141,9 @@ class FeExpressionInner
     using TypeV =
         std::decay_t<decltype(m_v.evaluatePoly(fe_values, j, i, bi, bj))>;
     if constexpr (std::is_same_v<void, TypeU> && std::is_same_v<void, TypeV>) {
-      // both operands are pure coefficient expressions (e.g. inner(nrm, const_vec)):
-      // the inner product is itself a scalar coefficient; value in evaluatePolyCoef
+      // both operands are pure coefficient expressions (e.g. inner(nrm,
+      // const_vec)): the inner product is itself a scalar coefficient; value in
+      // evaluatePolyCoef
       return void();
     } else if constexpr (std::is_same_v<void, TypeU>) {
       const auto pv = m_v.evaluatePoly(fe_values, j, i, bi, bj);
@@ -579,8 +580,8 @@ class FeExpressionDifference
       const auto& fe_values,
       std::size_t bi,
       std::size_t bj) const {
-    using VCoefType =
-        std::decay_t<decltype(m_v.evaluatePolyCoef(mapping, fe_values, bi, bj))>;
+    using VCoefType = std::decay_t<decltype(m_v.evaluatePolyCoef(
+        mapping, fe_values, bi, bj))>;
     return internal::hcat(
         m_u.evaluatePolyCoef(mapping, fe_values, bi, bj),
         VCoefType{-m_v.evaluatePolyCoef(mapping, fe_values, bi, bj)});
