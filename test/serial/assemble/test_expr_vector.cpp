@@ -1379,6 +1379,111 @@ TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_Projection) {
   EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
 }
 
+// Tests 16-17: qfree vs simplexify cross-check for inner(make_vec(p,q),
+// grad(phi)) and inner(make_vec(p,q), nrm)*phi.
+//
+// Projects two scalar functions p(x,y)=x and q(x,y)=y into the DG space, then
+// integrates inner(make_vec(p_proj, q_proj), grad(phi)) (vol) and
+// inner(make_vec(p_proj, q_proj), nrm)*phi (face) with both integrators.
+// The qfree path exercises FeExpressionMakeVec::evaluatePoly /
+// evaluatePolyCoef (Phase 2a).
+void runMakeVecQfreeProbe(
+    const geometry::Mesh2D<real_t, index_t>& mesh, std::size_t order) {
+  g_test_summary.clear();
+
+  using FeSpaceType = fe::FeSpaceModalLegendreDQ<dim>;
+
+  FeSpaceType fe_space(order);
+  assemble::CellManager cell_manager(mesh, fe_space);
+  DofHandlerType dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+
+  // Project p(x,y)=x and q(x,y)=y independently.
+  auto func_x = fe::FeExpressionFunctionWrapper<dim, 1>(
+      [](const auto& pt) -> double { return pt[0]; }, 1);
+  auto func_y = fe::FeExpressionFunctionWrapper<dim, 1>(
+      [](const auto& pt) -> double { return pt[1]; }, 1);
+
+  fe::TrialFunction<FeSpaceType, 0, 1> u0(fe_space);
+  fe::TestFunction<FeSpaceType, 0, 1> v0(fe_space);
+  auto wf_mass = u0 * v0;
+
+  const Eigen::Index ndof =
+      static_cast<Eigen::Index>(fe_space.getBasis().size());
+  la::SparseMatrix mass(dof_handler);
+  assemble::WeakFormIntegratorSimplexify int_mass(
+      mesh, cell_manager, std::tuple(&wf_mass), std::tuple());
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_mass.integrate(cell_id);
+    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    mass.insertValues(int_mass.getIntegral(&wf_mass).data(), ii, ii, ndof);
+  }
+  mass.compress();
+
+  const auto px_dofs = assemble::dg::l2ProjectExpressionScalar(
+      mesh, cell_manager, dof_handler, fe_space, func_x, mass);
+  const auto py_dofs = assemble::dg::l2ProjectExpressionScalar(
+      mesh, cell_manager, dof_handler, fe_space, func_y, mass);
+
+  fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> p_proj(
+      px_dofs, fe_space, dof_handler);
+  fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType> q_proj(
+      py_dofs, fe_space, dof_handler);
+
+  // Vol: int_K inner(make_vec(p,q), grad(phi)) dK  -- tests make_vec
+  // evaluatePoly Face: int_dK inner(make_vec(p,q), nrm)*phi dS  -- tests
+  // make_vec evaluatePolyCoef
+  fe::TestFunction<FeSpaceType, 0, 1> phi(fe_space);
+  auto nrm = fe::normal(fe_space);
+
+  auto wf_vol = fe::inner(fe::make_vec(p_proj, q_proj), fe::grad(phi));
+  auto wf_face = fe::inner(fe::make_vec(p_proj, q_proj), nrm) * phi;
+
+  assemble::WeakFormIntegratorSimplexify int_smplx(
+      mesh, cell_manager, std::tuple(&wf_vol), std::tuple(&wf_face));
+  assemble::WeakFormIntegratorQFree int_qfree(
+      mesh, cell_manager, std::tuple(&wf_vol), std::tuple(&wf_face));
+
+  constexpr real_t tol = 1e-12;
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    int_smplx.integrate(cell_id);
+    int_qfree.integrate(cell_id);
+
+    if (cell_id != 0) {
+      continue;
+    }
+
+    checkCell0AgainstAnalytical(
+        16, "16) [qfree] vol: int_K inner(make_vec(x,y), grad(phi)) dK",
+        int_qfree.getIntegral(&wf_vol), int_smplx.getIntegral(&wf_vol), tol);
+
+    checkCell0AgainstAnalytical(
+        17, "17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS",
+        int_qfree.getIntegral(&wf_face), int_smplx.getIntegral(&wf_face), tol);
+  }
+
+  printFinalCheckSummary();
+}
+
+TEST(VectorExpressionsTest, Rectangular2x2Mesh_P1_MakeVecQfree) {
+  constexpr index_t dg_order = 1;
+  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {2, 2}, false);
+
+  std::cout << "Testing make_vec qfree-admissibility (Phase 2a) on a 2x2 "
+               "rectangular mesh\n";
+  std::cout << "  16) [qfree] vol: int_K inner(make_vec(x,y), grad(phi)) dK\n";
+  std::cout << "  17) [qfree] face: int_dK inner(make_vec(x,y), nrm)*phi dS\n";
+
+  runMakeVecQfreeProbe(mesh, dg_order);
+
+  int total_fail = 0;
+  for (const auto& [_, s] : g_test_summary) {
+    total_fail += s.fail;
+  }
+  EXPECT_EQ(total_fail, 0) << "Analytical checks failed: " << total_fail;
+}
+
 }  // namespace vulpes
 
 int main(int argc, char** argv) {
