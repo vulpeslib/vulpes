@@ -58,9 +58,11 @@ Let $\phi$ be a scalar DG test function on cell $K$.
 
 #### 3.1 Gravity-Wave Operator $A^{\text{wave}}$
 
-Volume (integration by parts on the flux divergence):
+Volume (integration by parts on the flux divergence), **`wf_vol`**:
 
-$$\text{wf\_vol} = -\int_K \bigl[h_0(u\,\partial_x\phi + v\,\partial_y\phi) + g\,h\,\partial_x\phi_u + g\,h\,\partial_y\phi_v\bigr]\,dK.$$
+$$
+-\int_K \bigl[h_0(u\,\partial_x\phi + v\,\partial_y\phi) + g\,h\,\partial_x\phi_u + g\,h\,\partial_y\phi_v\bigr]\,dK.
+$$
 
 Face (Godunov: central + upwind dissipation):
 
@@ -74,15 +76,19 @@ Scalar upwind flux for component $w$:
 
 $$\hat{F}^{\text{adv}}(w^-, w^+; n) = \beta^+ w^- + \beta^- w^+, \qquad \beta^\pm = \tfrac{1}{2}(\mathbf{U}_0\cdot n \pm |\mathbf{U}_0\cdot n|).$$
 
-Volume:
+Volume, **`wf_adv`**:
 
-$$\text{wf\_adv} = \int_K w\,(\mathbf{U}_0 \cdot \nabla\phi)\,dK \quad [w \in \{h, u, v\}].$$
+$$
+\int_K w\,(\mathbf{U}_0 \cdot \nabla\phi)\,dK \quad [w \in \{h, u, v\}].
+$$
 
 #### 3.3 Coriolis Operator $C$ (active when $f \neq 0$)
 
-Volume only, skew-symmetric (energy-conserving):
+Volume only, skew-symmetric (energy-conserving), **`wf_coriolis`**:
 
-$$\text{wf\_coriolis} = +f\int_K v\,\phi_u\,dK \;-\; f\int_K u\,\phi_v\,dK.$$
+$$
++f\int_K v\,\phi_u\,dK \;-\; f\int_K u\,\phi_v\,dK.
+$$
 
 ---
 
@@ -298,7 +304,11 @@ $$\hat{F}\cdot n = \tfrac{1}{2}(F^- + F^+)\cdot n + \alpha\,(h^- - h^+).$$
 
 Assembled weak forms per cell $K$:
 
-$$\text{wf\_vol\_h} = F\cdot\nabla\phi, \qquad \text{wf\_face\_dh} = -\bigl(\tfrac{1}{2}F{\cdot}n + \alpha\,h\bigr)\phi, \qquad \text{wf\_face\_nh} = +\bigl(\tfrac{1}{2}F{\cdot}n + \alpha\,h\bigr)\phi^+.$$
+| Weak form | Expression |
+|-----------|------------|
+| `wf_vol_h` | $F\cdot\nabla\phi$ |
+| `wf_face_dh` | $-\bigl(\tfrac{1}{2}F\cdot n + \alpha\,h\bigr)\phi$ |
+| `wf_face_nh` | $+\bigl(\tfrac{1}{2}F\cdot n + \alpha\,h\bigr)\phi^+$ |
 
 ---
 
@@ -311,11 +321,14 @@ with $B = gh + \frac{1}{2}(u^2+v^2)$.
 
 $$\int_K \partial_i B\,\phi\,dK = -\int_K B\,\partial_i\phi\,dK + \int_{\partial K}\hat{B}\,n_i\,\phi\,dA.$$
 
-Assembled weak forms per cell $K$ ($i \in \{x,y\}$, stabilization $\alpha$ on velocity jumps):
+Assembled weak forms per cell $K$ ($i \in \{x,y\}$, stabilization $\alpha$ on velocity jumps,
+$w = u$ for $x$-eq and $w = v$ for $y$-eq):
 
-$$\text{wf\_vol\_B}i = B\,\partial_i\phi, \qquad \text{wf\_face\_dB}i = -\bigl(\tfrac{1}{2}B\,n_i + \alpha\,w\bigr)\phi, \qquad \text{wf\_face\_nB}i = +\bigl(\tfrac{1}{2}B\,n_i + \alpha\,w\bigr)\phi^+,$$
-
-where $w = u$ for the $x$-equation and $w = v$ for the $y$-equation.
+| Weak form | Expression |
+|-----------|------------|
+| `wf_vol_Bi` | $B\,\partial_i\phi$ |
+| `wf_face_dBi` | $-\bigl(\tfrac{1}{2}B\,n_i + \alpha\,w\bigr)\phi$ |
+| `wf_face_nBi` | $+\bigl(\tfrac{1}{2}B\,n_i + \alpha\,w\bigr)\phi^+$ |
 
 ---
 
@@ -323,7 +336,8 @@ where $w = u$ for the $x$-equation and $w = v$ for the $y$-equation.
 
 Volume-only source (no face term):
 
-$$\text{u-eq:}\;\; +(\zeta+f)v\,\phi, \qquad \text{v-eq:}\;\; -(\zeta+f)u\,\phi.$$
+- **u-eq:** $+(\zeta+f)\,v\,\phi$
+- **v-eq:** $-(\zeta+f)\,u\,\phi$
 
 The depth $h$ in $qhv = \frac{\zeta+f}{h}\cdot hv$ cancels; no division by depth appears.
 
