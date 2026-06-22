@@ -1,9 +1,9 @@
-<img src="logo.png" width="90"> (a Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with discontinuous finite element methods on polytopal meshes.
+<img src="./logo/vulpes_logo_1280.png" width="90"> (a Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with discontinuous finite element methods on polytopal meshes.
 
 ## The research group
 <div id="logo">
 <img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" style="padding-bottom: 20px;" width="350"> 
-<img src="./logo/LOGO_ERC-FLAG_FP.png" style="padding-bottom: 20px;" width="350">
+<img src="./logo/LOGO_ERC-FLAG_FP.png" style="padding-bottom: 10px;" width="350">
 </div>
 <br>
 <br>
@@ -25,8 +25,9 @@ VULPES former developer is:
 
 Matteo Caldana <matteo.caldana@polimi.it><br>
 
-
-We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it>, PI of the University of Milano-Bicocca NEMESIS node, and Franco Dassi <franco.dassi@unimib.it>.
+We also acknowledge the contribution of 
+- ⁠the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it>, PI of the University of Milano-Bicocca NEMESIS node, and Franco Dassi <franco.dassi@unimib.it>.
+- ⁠Emanuele Caruso,  Politecnico di Milano
 
 ## Contribute
 
