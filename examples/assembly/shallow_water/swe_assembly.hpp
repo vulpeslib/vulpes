@@ -681,9 +681,10 @@ class DGAssembly {
     const real_t h0 = m_physics.depthConst();
     ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
     // for linear_swe, h_expr is a perturbation so total depth = h_expr + h0;
-    // for nonlinear_swe, h_expr is already total depth
-    auto h_full_expr =
-        (m_physics.equationSet() == "linear_swe") ? h_expr + h0 : h_expr;
+    // for nonlinear_swe, h_expr is already total depth (add 0 to keep type uniform)
+    const real_t h0_offset =
+        (m_physics.equationSet() == "linear_swe") ? h0 : real_t(0);
+    auto h_full_expr = h_expr + h0_offset;
     diag.potential_energy =
         0.5 * g *
         assemble::dg::integrateFeExpression(
