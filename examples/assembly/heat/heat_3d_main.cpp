@@ -34,6 +34,7 @@
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -143,7 +144,7 @@ int main(int argc, char** argv) {
       return getCartesianMeshes3D(cfg.n_lvls, false);
     }
     if (cfg.mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/");
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     heat_example::printMeshKindOptions3D();

@@ -20,7 +20,9 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <vector>
 
 #include <vulpes/geometry/mesh_exporter.hpp>
@@ -32,9 +34,12 @@ Uncomment the code that you need based on your preferred element type.
 
 int main() {
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/generation/";
+  std::filesystem::create_directories(output_dir);
   // ---------------------------------------------------------------------------
   // example of Polygonal Mesh generation
-  for (int numelems : {16384, 32768, 65536, 131072, 262144}) {
+  // For a convergence study use: {16384, 32768, 65536, 131072, 262144}
+  for (int numelems : {64, 256}) {
     std::cout << "Generating mesh with " << numelems << " elements."
               << std::endl;
     const auto distanceR =
@@ -49,7 +54,8 @@ int main() {
         });
 
     MeshExporter exporter(mesh);
-    exporter.save("Mesh_cube_poly_" + std::to_string(numelems) + ".vtu");
+    exporter.save(
+        output_dir + "Mesh_cube_poly_" + std::to_string(numelems) + ".vtu");
   }
   // ---------------------------------------------------------------------------
   // example of more complex geometry

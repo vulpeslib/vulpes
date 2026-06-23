@@ -45,6 +45,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -70,7 +71,8 @@ int main(int argc, char* argv[]) {
   std::cout << "order: " << order << std::endl;
 
   //
-  const std::string path = "/workspaces/vulpes/test/data/mesh/mesh_tet_48.vtu";
+  const std::string path =
+      vulpes::getVulpesRoot() + "/test/data/mesh/mesh_tet_48.vtu";
   const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(path);
 
   std::cout << std::scientific << std::setprecision(4);

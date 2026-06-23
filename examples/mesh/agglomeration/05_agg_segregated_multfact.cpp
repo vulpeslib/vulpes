@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -30,6 +32,7 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
+#include <vulpes/utils/env.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
 
@@ -37,9 +40,11 @@ int main(int argc, char* argv[]) {
   using namespace vulpes::geometry;
 
   vulpes::mpi::MpiHandle::init(&argc, &argv);
+  const std::string output_dir = "output/agglomeration/";
+  std::filesystem::create_directories(output_dir);
 
   const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/examples/data/Emilia7.vtu", true, true);
+      vulpes::getVulpesRoot() + "/examples/data/Emilia7.vtu", true, true);
 
   ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
@@ -48,7 +53,7 @@ int main(int argc, char* argv[]) {
 
   for (size_t i = 0; i < meshes.size(); ++i) {
     MeshExporter exporter(meshes[i]);
-    exporter.save("Emilia7KMeans_" + std::to_string(i) + ".vtu");
+    exporter.save(output_dir + "Emilia7KMeans_" + std::to_string(i) + ".vtu");
   }
 
   return 0;

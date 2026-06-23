@@ -45,6 +45,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -71,7 +72,7 @@ int main(int argc, char* argv[]) {
   std::cout << "nel: " << nel << std::endl;
 
   //
-  const std::string path = "/workspaces/vulpes/test/data/";
+  const std::string path = vulpes::getVulpesRoot() + "/test/data/";
   const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {std::stoi(nel), std::stoi(nel)}, true);
 

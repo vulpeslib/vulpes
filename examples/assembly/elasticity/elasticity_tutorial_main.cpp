@@ -48,6 +48,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/expression_parser.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
@@ -75,7 +76,7 @@ json parseCmdOptions(int argc, char* argv[]) {
 }
 
 auto getPolyMeshes(index_t n_lvls) {
-  const std::string base = "/workspaces/vulpes/test/data/mesh/";
+  const std::string base = vulpes::getVulpesRoot() + "/test/data/mesh/";
   std::vector<Mesh2D> meshes;
   index_t nel = 8;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {

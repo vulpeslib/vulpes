@@ -6,8 +6,8 @@
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
     "convergence_levels": 3,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
-    "mesh_path": "/workspaces/vulpes/test/data/",
-    "mesh_path_comment": "Path to mesh files if using 'file' mesh_kind option. Currently not implmented, so it is hard codes to get meshes in vulpes test data directory.",
+    "mesh_path": "../test/data/",
+    "mesh_path_comment": "Currently not used (mesh paths are hard coded in main).",
     "output_path": "output/swe",
     "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2')."
   },

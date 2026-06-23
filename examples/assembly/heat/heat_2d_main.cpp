@@ -36,6 +36,7 @@
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -46,14 +47,14 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
-auto getPolyMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<Mesh2D> meshes;
   index_t nel = 8;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+        path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
     nel *= 2;
   }
   return meshes;
@@ -70,9 +71,9 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   return meshes;
 }
 
-auto getPeriodicMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<Mesh2D> meshes;
   if (n_lvls > 8) {
     n_lvls = 8;
@@ -80,12 +81,13 @@ auto getPeriodicMeshes2D(
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
           "_voronoi.vtu"));
     }
   } else {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu"));
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }

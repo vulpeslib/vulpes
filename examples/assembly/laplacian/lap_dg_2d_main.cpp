@@ -89,6 +89,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -97,23 +98,23 @@ using index_t = int32_t;
 using namespace vulpes;
 
 // Pre-saved hierarchical polygonal meshes
-auto getPolyMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   index_t nel = 8;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+        path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
     nel *= 2;
   }
   return meshes;
 }
 
 // Pre-saved hierarchical polygonal meshes with periodic BCs
-auto getPeriodicMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   // Cap n_lvls at 8 to avoid requesting non-existent mesh files
   if (n_lvls > 8) {
@@ -123,13 +124,13 @@ auto getPeriodicMeshes2D(
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
           "_voronoi.vtu"));
     }
   } else {  // A debugging almost squared mesh
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/"
-        "mesh_periodic_almost_squared.vtu"));
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -223,7 +224,7 @@ auto getBisectMeshes(index_t n_lvls, const std::string& agg_type) {
 
   if (agg_type == "bisect_gnn") {
     const std::string model_dir =
-        "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+        vulpes::getVulpesRoot() + "/vulpes/geometry/gnn_models/";
     geometry::GNNAgglomeration<MeshType> gnn_agg(
         model_dir, geometry::SAGEType::Base);
     return gnn_agg.agglomerate(

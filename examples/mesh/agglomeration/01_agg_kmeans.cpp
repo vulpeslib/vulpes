@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -49,6 +51,8 @@ int main(int argc, char* argv[]) {
   const int32_t n_target_agg_cell = std::stoi(argv[2]);
 
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/agglomeration/";
+  std::filesystem::create_directories(output_dir);
 
   //-------------------------------
   // Mesh creation
@@ -56,7 +60,7 @@ int main(int argc, char* argv[]) {
   const int n = std::sqrt(n_initial_cells);
   Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
       {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
-  exportMesh(mesh, "KMeansOriginal.vtu");
+  exportMesh(mesh, output_dir + "KMeansOriginal.vtu");
 
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
 
@@ -65,7 +69,7 @@ int main(int argc, char* argv[]) {
   //----------------
   const auto k_mesh_direct =
       kmeans.agglomerate(mesh, MethodType::DirectKWay, n_target_agg_cell)[0];
-  exportMesh(k_mesh_direct, "KMeansDirectKWay.vtu");
+  exportMesh(k_mesh_direct, output_dir + "KMeansDirectKWay.vtu");
 
   //----------------------
   // Mult fact
@@ -75,7 +79,9 @@ int main(int argc, char* argv[]) {
   const auto k_mesh_mult =
       kmeans.agglomerate(mesh, MethodType::MultFactor, target_h);
   for (size_t i = 0; i < k_mesh_mult.size(); ++i) {
-    exportMesh(k_mesh_mult[i], "KMeansMultFact_" + std::to_string(i) + ".vtu");
+    exportMesh(
+        k_mesh_mult[i],
+        output_dir + "KMeansMultFact_" + std::to_string(i) + ".vtu");
   }
 
   //----------------------
@@ -87,7 +93,8 @@ int main(int argc, char* argv[]) {
       kmeans.agglomerate(mesh, MethodType::BisectNRef, target_lvl);
   for (size_t i = 0; i < k_mesh_bisect.size(); ++i) {
     exportMesh(
-        k_mesh_bisect[i], "KMeansBisectNRef_" + std::to_string(i) + ".vtu");
+        k_mesh_bisect[i],
+        output_dir + "KMeansBisectNRef_" + std::to_string(i) + ".vtu");
   }
 
   return 0;

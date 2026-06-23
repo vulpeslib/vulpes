@@ -6,7 +6,8 @@
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
     "convergence_levels": 3,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
-    "mesh_path": "/workspaces/vulpes/test/data/",
+    "mesh_path": "../test/data/",
+    "mesh_path_comment": "Currently not used (mesh paths are hard coded in main).",
     "output_path": "output_vtk"
   },
   "Space-time discretization": {

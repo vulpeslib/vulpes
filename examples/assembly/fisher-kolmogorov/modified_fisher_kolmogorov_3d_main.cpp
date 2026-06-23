@@ -47,6 +47,7 @@
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/solvermfk.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -323,7 +324,7 @@ int main(int argc, char** argv) {
     } else if (mesh_kind == "hexa" || mesh_kind == "cart") {
       return getCartesianMeshes3D(nlvls, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/mesh/");
     } else {
       pcout.level(LogLevel::ERROR) << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);

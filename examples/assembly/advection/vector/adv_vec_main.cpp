@@ -153,6 +153,7 @@
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 
 using namespace vulpes;
@@ -189,9 +190,9 @@ struct ProblemConfig {
 // Mesh loading
 // ============================================================================
 
-auto getPeriodicMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   if (n_lvls > 8) {
     n_lvls = 8;  // Cap at available meshes
@@ -200,13 +201,13 @@ auto getPeriodicMeshes2D(
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
           "_voronoi.vtu"));
     }
   } else {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/"
-        "mesh_periodic_almost_squared.vtu"));
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }

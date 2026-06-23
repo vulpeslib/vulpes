@@ -49,6 +49,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -60,7 +61,7 @@ using namespace vulpes;
 auto getMesh(const std::string& mesh_type, index_t nel2d) {
   const index_t nel = std::round(std::sqrt(nel2d));
   if (mesh_type == "poly") {
-    const std::string path = "/workspaces/vulpes/test/data/";
+    const std::string path = vulpes::getVulpesRoot() + "/test/data/";
     const auto mesh_2d = geometry::mesh2d::read<scalar_t, index_t>(
         path + "/mesh/Mesh_P_" + std::to_string(nel2d) + ".vtu");
     return geometry::Mesh3D<scalar_t, index_t>::extrude(mesh_2d, {0, 1.}, nel);

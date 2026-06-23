@@ -104,7 +104,7 @@ int main() {
   printCellConnectivity(mesh_open, "Open mesh");
 
   // --- Export ---
-  const std::string output_dir = "/workspaces/vulpes/build/output_vtk/";
+  const std::string output_dir = "output/periodic/";
   std::filesystem::create_directories(output_dir);
   const std::string element_kind = is_triangular ? "tri" : "quad";
   const std::string base =

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,20 +19,26 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <vector>
 
 #include <vulpes/geometry/mesh/mesh_2d.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
+#include <vulpes/utils/env.hpp>
 
 int main() {
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/manipulation/";
+  std::filesystem::create_directories(output_dir);
   const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/examples/data/BrainCoronalNoHoles.vtu", true);
+      vulpes::getVulpesRoot() + "/examples/data/BrainCoronalNoHoles.vtu", true);
 
   const auto new_mesh = mesh2d::intersectCartesianGrid(mesh, 16);
-  exportMesh(new_mesh, "CartesianIntersectionBrainCoronalHoles.vtu");
+  exportMesh(
+      new_mesh, output_dir + "CartesianIntersectionBrainCoronalHoles.vtu");
 
   std::cout << "Starting mesh: " << mesh.numCells() << " " << mesh.nEntity(1)
             << std::endl;

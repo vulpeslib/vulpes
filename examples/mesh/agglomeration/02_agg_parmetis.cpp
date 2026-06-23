@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -46,6 +48,8 @@ int main(int argc, char* argv[]) {
   const int32_t n_target_agg_cell = std::stoi(argv[2]);
 
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/agglomeration/";
+  std::filesystem::create_directories(output_dir);
 
   //-------------------------------
   // Mesh creation
@@ -53,7 +57,7 @@ int main(int argc, char* argv[]) {
   const int n = std::sqrt(n_initial_cells);
   Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
       {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
-  exportMesh(mesh, "ParmetisOriginal.vtu");
+  exportMesh(mesh, output_dir + "ParmetisOriginal.vtu");
 
   //---------------
   // DirectKWay
@@ -63,7 +67,7 @@ int main(int argc, char* argv[]) {
   auto parm_direct_k = parmetis_agg.agglomerate(
       mesh, MethodType::DirectKWay, n_target_agg_cell)[0];
   Profiler::stop("agg");
-  exportMesh(parm_direct_k, "ParmetisDirectKWay.vtu");
+  exportMesh(parm_direct_k, output_dir + "ParmetisDirectKWay.vtu");
 
   //---------------
   // BisectNRef
@@ -76,7 +80,8 @@ int main(int argc, char* argv[]) {
   Profiler::stop("agg");
   for (size_t i = 0; i < parmetis_bisect.size(); ++i) {
     exportMesh(
-        parmetis_bisect[i], "ParmetisBisectNRef_" + std::to_string(i) + ".vtu");
+        parmetis_bisect[i],
+        output_dir + "ParmetisBisectNRef_" + std::to_string(i) + ".vtu");
   }
 
   //---------------
@@ -89,7 +94,9 @@ int main(int argc, char* argv[]) {
       parmetis_agg.agglomerate(mesh, MethodType::MultFactor, target_h);
   Profiler::stop("agg");
   for (size_t i = 0; i < parmetis_mult.size(); ++i) {
-    exportMesh(parmetis_mult[i], "ParmetisFact_" + std::to_string(i) + ".vtu");
+    exportMesh(
+        parmetis_mult[i],
+        output_dir + "ParmetisFact_" + std::to_string(i) + ".vtu");
   }
 
   Profiler::print();
