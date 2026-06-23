@@ -86,8 +86,7 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
     }
   } else {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
-        vulpes::getVulpesRoot() +
-        "/examples/data/mesh_periodic_almost_squared.vtu"));
+        path + "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -222,13 +221,14 @@ int main(int argc, char** argv) {
           << std::endl;
   }
 
-  postprocessing::printConvergenceTable(
-      h_vec,
-      {{"L2_matrix", L2_errors},
-       {"L2_integral", L2_integral_errors},
-       {"DG", DG_errors}},
-      cfg.output_path,
-      "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
+  if (meshes.size() > 1)
+    postprocessing::printConvergenceTable(
+        h_vec,
+        {{"L2_matrix", L2_errors},
+         {"L2_integral", L2_integral_errors},
+         {"DG", DG_errors}},
+        cfg.output_path,
+        "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
 
   Profiler::print();
   return 0;

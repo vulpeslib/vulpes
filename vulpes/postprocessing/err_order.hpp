@@ -129,6 +129,10 @@ inline void printConvergenceTable(
     std::filesystem::create_directories(output_dir);
     const std::string csv_path = output_dir + "/" + filename_stem + ".csv";
     std::ofstream csv(csv_path);
+    if (!csv.is_open()) {
+      std::cerr << "WARNING: could not write " << csv_path << "\n";
+      return;
+    }
     csv << "h";
     for (const auto& [name, errs] : series) {
       csv << "," << name << ",order_" << name;

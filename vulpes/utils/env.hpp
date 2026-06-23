@@ -33,6 +33,9 @@ inline std::string getVulpesRoot() {
   if (env && env[0] != '\0') {
     return std::string(env);
   }
+#ifndef VULPES_SOURCE_DIR
+#error "VULPES_SOURCE_DIR is not defined -- configure via CMake (target_compile_definitions)"
+#endif
   return std::string(VULPES_SOURCE_DIR);
 }
 

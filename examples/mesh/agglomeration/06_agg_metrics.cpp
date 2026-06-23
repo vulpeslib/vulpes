@@ -91,7 +91,7 @@ int main(int argc, char* argv[]) {
   //----------------
   // Metrics computation
   //----------------------
-  std::string filename = "BrainMetrics.csv";
+  std::string filename = output_dir + "BrainMetrics.csv";
   std::ofstream file(filename, std::ostream::app);
 
   file << "CircleRatio,AreaToPerimeterRatio,UniformityFactor,"

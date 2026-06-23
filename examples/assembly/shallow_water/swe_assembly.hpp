@@ -680,7 +680,10 @@ class DGAssembly {
     const real_t g = m_physics.gravity();
     const real_t h0 = m_physics.depthConst();
     ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
-    auto h_full_expr = h_expr + h0;
+    // for linear_swe, h_expr is a perturbation so total depth = h_expr + h0;
+    // for nonlinear_swe, h_expr is already total depth
+    auto h_full_expr =
+        (m_physics.equationSet() == "linear_swe") ? h_expr + h0 : h_expr;
     diag.potential_energy =
         0.5 * g *
         assemble::dg::integrateFeExpression(
@@ -699,7 +702,8 @@ class DGAssembly {
     // nonlinear).
     const real_t f_cor = m_physics.coriolisParameter();
 
-    PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor, h0};
+    PotEnstrophyIntegrand pot_ens_integrand{
+        zeta_expr, h_expr, f_cor, h0, m_physics.equationSet()};
     diag.potential_enstrophy =
         0.5 * assemble::dg::integrateFeExpression(
                   m_mesh, cell_manager_nonconst, pot_ens_integrand);
@@ -902,6 +906,7 @@ class DGAssembly {
     const ProjExpr& h_e;
     real_t f;
     real_t h0_val;
+    std::string equation_set;
 
     vulpes::fe::UpdateFlagsType computeUpdateFlags() const {
       return zeta_e.computeUpdateFlags() | h_e.computeUpdateFlags();
@@ -920,7 +925,9 @@ class DGAssembly {
       const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
       const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
       const double pv_q = zeta_q + f;
-      const double h_full = h0_val + h_q;
+      // for linear_swe h_q is a perturbation; for nonlinear_swe it is total depth
+      const double h_full =
+          (equation_set == "linear_swe") ? h0_val + h_q : h_q;
       return (h_full > 1e-12) ? (pv_q * pv_q / h_full) : 0.0;
     }
     std::size_t computeOrder() const {
