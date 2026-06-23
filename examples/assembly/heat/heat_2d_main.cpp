@@ -221,7 +221,7 @@ int main(int argc, char** argv) {
           << std::endl;
   }
 
-  if (meshes.size() > 1)
+  if (meshes.size() > 1) {
     postprocessing::printConvergenceTable(
         h_vec,
         {{"L2_matrix", L2_errors},
@@ -229,6 +229,7 @@ int main(int argc, char** argv) {
          {"DG", DG_errors}},
         cfg.output_path,
         "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
+  }
 
   Profiler::print();
   return 0;

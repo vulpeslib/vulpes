@@ -925,9 +925,9 @@ class DGAssembly {
       const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
       const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
       const double pv_q = zeta_q + f;
-      // for linear_swe h_q is a perturbation; for nonlinear_swe it is total depth
-      const double h_full =
-          (equation_set == "linear_swe") ? h0_val + h_q : h_q;
+      // for linear_swe h_q is a perturbation; for nonlinear_swe it is total
+      // depth
+      const double h_full = (equation_set == "linear_swe") ? h0_val + h_q : h_q;
       return (h_full > 1e-12) ? (pv_q * pv_q / h_full) : 0.0;
     }
     std::size_t computeOrder() const {
