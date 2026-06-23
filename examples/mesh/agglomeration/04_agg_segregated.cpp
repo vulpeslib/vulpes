@@ -56,12 +56,12 @@ int main(int argc, char* argv[]) {
     ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
 
     const auto par_mesh_direct = parmetis_agg.agglomerate(
-        mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
+        mesh, MethodType::DirectKWay, 310, true, "CellID")[0];
     exportMesh(
         par_mesh_direct, output_dir + "BrainPatchParmetisDirectKWay.vtu");
 
     const auto k_mesh_direct = kmeans.agglomerate(
-        mesh, MethodType::DirectKWay, 3100, true, "CellID")[0];
+        mesh, MethodType::DirectKWay, 310, true, "CellID")[0];
     exportMesh(k_mesh_direct, output_dir + "BrainPatchKMeansDirectKWay.vtu");
   }
 
@@ -75,7 +75,7 @@ int main(int argc, char* argv[]) {
     exportMesh(mesh, output_dir + "BrainPatchHoleParmetis.0.vtu");
 
     ParmetisAgglomeration<Mesh2D<double, int32_t>> parmetis_agg;
-    std::vector<int32_t> agg_sizes = {1000, 500};
+    std::vector<int32_t> agg_sizes = {100, 50};
     for (int32_t agg_id = 0; agg_id < ntags; ++agg_id) {
       auto mesh_tmp = mesh2d::read<double, int32_t>(
           output_dir + "BrainPatchHoleParmetis." + std::to_string(agg_id) +
