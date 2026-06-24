@@ -83,7 +83,7 @@ run_example() {
     local label="$1"
     shift
     printf "  %-50s" "$label ..."
-    if "$@" >/tmp/vulpes_example_out.txt 2>&1; then
+    if (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
         printf "${GREEN}PASS${NC}\n"
         pass=$((pass + 1))
         g_pass["$current_group"]=$((${g_pass["$current_group"]:-0} + 1))
