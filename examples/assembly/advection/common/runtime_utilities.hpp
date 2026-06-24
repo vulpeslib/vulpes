@@ -504,7 +504,7 @@ inline void exportSnapshots(
     const std::string& experiment_name,
     const std::string& output_prefix = "solution_dg") {
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path("output/advection") / experiment_name;
   std::filesystem::create_directories(output_dir);
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
@@ -589,7 +589,7 @@ inline void exportMesh(
     std::size_t mesh_index,
     const std::string& experiment_name) {
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path("output/advection") / experiment_name;
   std::filesystem::create_directories(output_dir);
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
   const std::string mesh_label =
@@ -621,7 +621,7 @@ inline void exportVelocityFieldWithProjection(
   constexpr std::size_t dim = static_cast<std::size_t>(MeshType::self_dim);
 
   const std::filesystem::path output_dir =
-      std::filesystem::path("output_vtk") / experiment_name;
+      std::filesystem::path("output/advection") / experiment_name;
   std::filesystem::create_directories(output_dir);
 
   const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(

@@ -297,7 +297,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Heat2D.vtu");
+    exporter.save("output/fisher_kolmogorov/Heat2D.vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -358,34 +358,6 @@ int main(int argc, char** argv) {
       h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}},
       "output/fisher_kolmogorov",
       "convergence_2d_p" + std::to_string(order) + "_" + mesh_kind);
-
-  // Save results to csv file
-  {
-    const std::string output_path = "output_vtk";
-    std::ofstream logfile(output_path + "/Heat2D_convergence_results.csv");
-    if (!logfile.is_open()) {
-      vulpes::utils::pcout.level(vulpes::utils::LogLevel::ERROR)
-          << "Cannot open file: " << output_path
-          << "/Heat2D_convergence_results.csv" << std::endl;
-    } else {
-      // Wrap the file with pcout_t
-      vulpes::utils::pcout_t err_file(logfile);
-
-      // Write header
-      err_file << "h,L2_error,DG_error\n";
-
-      // Write data
-      for (std::size_t i = 0; i < h_vec.size(); ++i) {
-        err_file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i]
-                 << "\n";
-      }
-
-      // Flush and close
-      err_file.flush();
-      logfile.close();
-    }
-  }
-  // Profiler::print();
 
   return 0;
 }

@@ -410,7 +410,7 @@ auto solve(
       utilities::formatRealForPath(time_config.final_time, 3);
 
   std::cout << "Exporting " << snapshots.size()
-            << " snapshots as individual VTU files in output_vtk/"
+            << " snapshots as individual VTU files in output/advection/"
             << experiment_name << "/ ..." << std::endl;
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,

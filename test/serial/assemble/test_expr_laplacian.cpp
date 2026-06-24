@@ -873,12 +873,12 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
   // Export Solution to VTK files
   {
     std::cout << "Exporting solution..." << std::endl;
-    std::filesystem::create_directories("output_vtk");
+    std::filesystem::create_directories("output/laplacian");
 
     // Export mesh only (for post-processing)
     geometry::MeshExporter mesh_exporter(mesh);
     mesh_exporter.save(
-        "output_vtk/Laplacian_DG_2D_Mesh_" + mesh_kind + "_" +
+        "output/laplacian/Laplacian_DG_2D_Mesh_" + mesh_kind + "_" +
         std::to_string(mesh_index) + ".vtu");
 
     // Compute pointwise error
@@ -896,7 +896,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t mesh_index = 0) {
         "u_error", postprocessing::projectSolutionSubmesh(
                        exporter, dof_handler, cell_manager, u_error));
     exporter.save(
-        "output_vtk/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
+        "output/laplacian/Laplacian_DG_2D_P" + std::to_string(order) + "_" +
         mesh_kind + "_" + std::to_string(mesh_index) + ".vtu");
   }
 

@@ -272,7 +272,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Heat2D.vtu");
+    exporter.save("output/fisher_kolmogorov/Heat2D.vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
@@ -333,17 +333,6 @@ int main(int argc, char** argv) {
       h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}},
       "output/fisher_kolmogorov",
       "convergence_2d_p" + std::to_string(order) + "_" + mesh_kind);
-
-  // Save results to csv file
-  {
-    const std::string output_path = "output_vtk";
-    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-    file << "h,L2_error,DG_error\n";
-    for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
-    }
-    file.close();
-  }
 
   return 0;
 }

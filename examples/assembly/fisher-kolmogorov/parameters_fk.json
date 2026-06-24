@@ -5,7 +5,7 @@
     "type": "vtk",
     "N_elements": 10,
     "mesh_path": "./",
-    "output_path": "output_vtk",
+    "output_path": "output/fisher_kolmogorov",
     "convergence_levels": 25
   },
   "Space-time discretization":
