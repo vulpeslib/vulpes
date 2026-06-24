@@ -16,8 +16,9 @@
 #
 # ----------------------------------------------------------------------
 
-# Author: Matteo Caldana <matteo.caldana@polimi.it> 
+# Author: Matteo Caldana <matteo.caldana@polimi.it>
 # Author: Nicola De March <nicola.demarch@polimi.it>
+# Author: Pedro Peixoto <ppeixoto@usp.br>
 
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
