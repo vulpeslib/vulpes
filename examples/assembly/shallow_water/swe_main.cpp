@@ -61,6 +61,7 @@
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 
 using namespace vulpes;
@@ -78,7 +79,7 @@ struct DGConfig {
   std::size_t mesh_index = 0;
   index_t n_lvls = 6;
   bool do_convergence = true;
-  std::string output_path = "output";
+  std::string output_path = "output/swe";
 };
 
 // Time integration configuration
@@ -92,9 +93,9 @@ struct TimeConfig {
 // Mesh loading
 // ============================================================================
 
-auto getPeriodicMeshes2D(
-    index_t n_lvls,
-    const std::string& base_path = "/workspaces/vulpes/test/data/") {
+auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   if (n_lvls > 8) {
     n_lvls = 8;  // Cap at available meshes
@@ -103,13 +104,12 @@ auto getPeriodicMeshes2D(
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(geometry::mesh2d::read<double, index_t>(
-          base_path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
           "_voronoi.vtu"));
     }
   } else {
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        "/workspaces/vulpes/examples/data/"
-        "mesh_periodic_almost_squared.vtu"));
+        path + "mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -142,7 +142,8 @@ auto solve(
     const geometry::Mesh2D<double, index_t>& mesh,
     const ShallowWaterPhysics& physics,
     const DGConfig& dg_config,
-    const TimeConfig& time_config) {
+    const TimeConfig& time_config,
+    const json& settings) {
   std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
   std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
   std::cout << "Initial condition: " << physics.initialConditionString()
@@ -150,7 +151,8 @@ auto solve(
   std::cout << "Equation set: " << physics.equationSet() << std::endl;
   std::cout << "SWE params: g=" << physics.gravity()
             << ", h0=" << physics.depthConst()
-            << ", c_wave=" << physics.waveSpeed() << std::endl;
+            << ", c_wave=" << physics.waveSpeed()
+            << ", f_cor=" << physics.coriolisParameter() << std::endl;
   std::cout << "Background velocity: (" << physics.velocityX() << ", "
             << physics.velocityY() << ")" << std::endl;
   std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
@@ -161,8 +163,10 @@ auto solve(
 
   std::cout << "Number of fields (h,u,v): " << NFields << std::endl;
 
+  // Max signal speed on a face is |u_0.n| + c, so the CFL bound uses the SUM
+  // of the background advection speed and the gravity wave speed (not the max).
   const real_t vel_magnitude =
-      std::max(physics.velocityMagnitude(), physics.waveSpeed());
+      physics.velocityMagnitude() + physics.waveSpeed();
 
   // config assembly
   shallow_water_example::DGAssembly dg_assembly(
@@ -176,7 +180,6 @@ auto solve(
   dg_assembly.assembleSystem();
 
   auto& M = dg_assembly.massMatrix();
-  auto& A = dg_assembly.advectionMatrix();
   std::cout << "Assembly complete" << std::endl;
 
   // Initial state is obtained through shared DG projection logic.
@@ -209,19 +212,21 @@ auto solve(
             << ", Final time: " << time_config.final_time << std::endl;
   std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
 
-  // Force callback is delegated to the physics object.
-  auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
+  // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
+  // For the current linear SWE this is (A_wave + A_adv + C) * u.
+  // Replace or extend this lambda for nonlinear residuals in future steps.
+  auto rhs_func = [&](const la::Vector& u, real_t t, la::Vector& rhs) {
+    dg_assembly.evalRHS(u, t, rhs);
+  };
 
-  // TODO: use Vulpes time integrator interface instead of custom RK4
-  // class
+  // TODO: use Vulpes time integrator interface instead of custom RK4 class
   RK4Integrator rk4_integrator(
       0.0,                     // initial time
       time_config.final_time,  // final time
       timestep_info.dt,        // step size
       u_current,               // initial condition
       M,                       // mass matrix
-      A,                       // linear operator
-      force_func);
+      rhs_func);               // M dU/dt = f(U, t)
 
   real_t final_time_reached = 0.0;
 
@@ -230,6 +235,8 @@ auto solve(
       utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
+
+  std::vector<shallow_water_example::DGAssembly::Diagnostic> diag_series;
 
   auto print_snapshot_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
@@ -241,19 +248,25 @@ auto solve(
       std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
                 << ("Mass[" + name + "]");
     }
-    std::cout << std::endl;
+    std::cout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
+              << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
+              << "PotEnstrophy" << std::endl;
   };
 
   auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
                                  const la::Vector& u_snap) {
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
+    diag_series.push_back(diag);
     std::cout << std::setw(8) << snap_id << std::scientific
               << std::setprecision(3) << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
       std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
                 << diag.mass_by_field[f];
     }
-    std::cout << std::endl;
+    std::cout << std::setw(15) << diag.kinetic_energy << std::setw(15)
+              << diag.potential_energy << std::setw(15) << diag.total_energy
+              << std::setw(15) << diag.enstrophy << std::setw(18)
+              << diag.potential_enstrophy << std::endl;
   };
 
   print_snapshot_header();
@@ -306,8 +319,7 @@ auto solve(
       mesh, dg_config.mesh_kind, dg_config.mesh_index);
   const std::string experiment_name =
       "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
-      "_"
-      "dg_p" +
+      "_" + physics.parametersString() + "_dg_p" +
       std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
@@ -315,10 +327,17 @@ auto solve(
   std::cout << "Exporting " << snapshots.size() << " snapshots to "
             << dg_config.output_path << "/" << experiment_name << "/ ..."
             << std::endl;
+  utilities::saveParameters(settings, experiment_name, dg_config.output_path);
   utilities::exportSnapshots(
       snapshots, mesh, dg_assembly, u_current, u_exact_final,
       dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "solution_dg", dg_config.output_path);
+      experiment_name, "solution", dg_config.output_path);
+  utilities::exportDiagnostics(
+      snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
+      dg_config.pol_order, experiment_name, "diagnostics",
+      dg_config.output_path);
+  utilities::saveDiagnosticsCsv(
+      diag_series, experiment_name, dg_config.output_path);
   utilities::exportMesh(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
       dg_config.output_path);
@@ -388,9 +407,10 @@ int main(int argc, char* argv[]) {
   time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
   time_config.num_snapshots =
       spacetime_settings.value("num_snapshots", time_config.num_snapshots);
-
-  physics_config.initial_condition = problem_settings.value(
-      "initial_condition", physics_config.initial_condition);
+  physics_config.ic_depth = problem_settings.value(
+      "initial_condition_depth", physics_config.ic_depth);
+  physics_config.ic_vel =
+      problem_settings.value("initial_condition_vel", physics_config.ic_vel);
   physics_config.equation_set =
       problem_settings.value("equation_set", physics_config.equation_set);
   physics_config.benchmark =
@@ -403,14 +423,28 @@ int main(int argc, char* argv[]) {
       problem_settings.value("gravity", physics_config.gravity);
   physics_config.depth_const =
       problem_settings.value("depth_const", physics_config.depth_const);
+  physics_config.coriolis_parameter = problem_settings.value(
+      "coriolis_parameter", physics_config.coriolis_parameter);
+  physics_config.jet_u0 =
+      problem_settings.value("jet_u0", physics_config.jet_u0);
+  physics_config.jet_pert_amp =
+      problem_settings.value("jet_pert_amp", physics_config.jet_pert_amp);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
       problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
   physics_config.pulse_center_y =
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
+  physics_config.wave_amplitude =
+      problem_settings.value("wave_amplitude", physics_config.wave_amplitude);
+  physics_config.stabilization_method = problem_settings.value(
+      "stabilization_method", physics_config.stabilization_method);
+  physics_config.stabilization_parameter = problem_settings.value(
+      "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.integration_type = problem_settings.value(
+      "integration_type", physics_config.integration_type);
 
-  // Benchmark overrides come after all JSON fields are read.
+  // Benchmark overrides some parameters
   ShallowWaterPhysics::applyBenchmark(physics_config);
 
   // Load meshes
@@ -440,11 +474,7 @@ int main(int argc, char* argv[]) {
   ShallowWaterPhysics physics(physics_config);
 
   // Apply benchmark T_final override (T_final formula lives in physics).
-  if (physics.benchmarkFinalTime() > 0.0) {
-    time_config.final_time = physics.benchmarkFinalTime();
-    std::cout << "[Benchmark '" << physics.benchmarkName()
-              << "' active: parameters may have been overwritten]\n";
-  }
+  time_config.final_time = physics.benchmarkFinalTime(time_config.final_time);
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
@@ -456,16 +486,23 @@ int main(int argc, char* argv[]) {
                 << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
       const auto [errors, h] =
-          solve(meshes[i], physics, dg_config, time_config);
+          solve(meshes[i], physics, dg_config, time_config, settings);
       L2_errors[i] = errors.errL2;
       L2_errors_integral[i] = errors.errL2_integral;
       h_vec[i] = h;
     }
-    utilities::printConvergenceAnalysis(h_vec, L2_errors, L2_errors_integral);
+    const std::string conv_name =
+        "swe_" + physics.equationSet() + "_" +
+        physics.initialConditionString() + "_" + physics.parametersString() +
+        "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
+        dg_config.mesh_kind + "_tf" +
+        utilities::formatRealForPath(time_config.final_time, 3);
+    utilities::printConvergenceAnalysis(
+        h_vec, L2_errors, L2_errors_integral, dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);
-    solve(meshes[0], physics, dg_config, time_config);
+    solve(meshes[0], physics, dg_config, time_config, settings);
   }
 
   return 0;

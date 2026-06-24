@@ -34,6 +34,7 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesh_metrics.hpp>
+#include <vulpes/utils/env.hpp>
 #include <vulpes/utils/vmath.hpp>
 
 // Forward declarations
@@ -68,13 +69,13 @@ int main() {
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
 
   // Data directory path
-  const std::string data_dir = "/workspaces/vulpes/test/data/mesh/";
+  const std::string data_dir = vulpes::getVulpesRoot() + "/test/data/mesh/";
 
   // Maximum number of items to print in debug output (vertices, cells, facets)
   const size_t max_debug_items = 10;
 
   // Output directory for exports
-  const std::string output_dir = "/workspaces/vulpes/build/output_vtk/";
+  const std::string output_dir = "output/periodic/";
   std::filesystem::create_directories(output_dir);
 
   //-------------------------------
@@ -89,8 +90,6 @@ int main() {
   // https://github.com/favba/VoronoiMeshes.jl
   const std::string mesh_name = data_dir + "periodic_mesh_voronoi.vtu";
   // const std::string mesh_name = data_dir + "mesh_periodic_p3_voronoi.vtu";
-  // const std::string mesh_name =
-  // "/workspaces/vulpes/examples/data/mesh_periodic_almost_squared.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
   // Alert: when reading the mesh, Vulpes will automatically close the
   // topology!! Closed mesh - eliminate ghosts and close the topology

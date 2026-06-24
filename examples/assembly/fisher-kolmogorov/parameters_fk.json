@@ -4,7 +4,7 @@
     "meshfromfile": true,
     "type": "vtk",
     "N_elements": 10,
-    "mesh_path": "/workspaces/vulpes/build/",
+    "mesh_path": "./",
     "output_path": "output_vtk",
     "convergence_levels": 25
   },

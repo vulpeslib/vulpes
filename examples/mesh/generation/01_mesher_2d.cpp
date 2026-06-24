@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <vector>
 
 #include <vulpes/geometry/mesh_exporter.hpp>
@@ -27,6 +29,8 @@
 
 int main() {
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/generation/";
+  std::filesystem::create_directories(output_dir);
 
   // example of a square with two circular inclusions in the corners
 
@@ -42,13 +46,13 @@ int main() {
 
   // mesh the square without the corners
   const auto [mesh1, centroid1] = polymesher::mesh(distanceFunction1, 1000, {});
-  exportMesh(mesh1, "square_no_corners.vtu");
+  exportMesh(mesh1, output_dir + "square_no_corners.vtu");
   // mesh the lower left corner
   const auto [mesh2, centroid2] = polymesher::mesh(distanceFunction2, 300, {});
-  exportMesh(mesh2, "quarter_circle_LL.vtu");
+  exportMesh(mesh2, output_dir + "quarter_circle_LL.vtu");
   // mesh the upper right corner
   const auto [mesh3, centroid3] = polymesher::mesh(distanceFunction3, 300, {});
-  exportMesh(mesh3, "quarter_circle_UR.vtu");
+  exportMesh(mesh3, output_dir + "quarter_circle_UR.vtu");
 
   // filter and merge the centroids to be only the internal to the domain
   std::vector<Point<double, 2>> centroids;
@@ -73,7 +77,7 @@ int main() {
       centroids, distanceRectangle, {},
       polymesher::PolyMesherParams<double>{
           .max_iter = 1, .clip_to_bnd = false});
-  exportMesh(mesh4, "multi_domain_dull_bnd.vtu");
+  exportMesh(mesh4, output_dir + "multi_domain_dull_bnd.vtu");
 
   // manually put on the circumference the points near the boundary
   // we do this by manual inspection of "multi_domain_dull_bnd.vtu"
@@ -104,7 +108,7 @@ int main() {
     }
   }
 
-  exportMesh(mesh4, "multi_domain_sharp_bnd.vtu");
+  exportMesh(mesh4, output_dir + "multi_domain_sharp_bnd.vtu");
 
   return 0;
 }

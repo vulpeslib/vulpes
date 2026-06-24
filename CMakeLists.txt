@@ -253,7 +253,8 @@ target_include_directories(
 # usefull for assertions and extra checks that can slow down the code in Release
 # mode
 target_compile_definitions(${CMAKE_PROJECT_NAME}
-                           PUBLIC $<$<CONFIG:Debug>:VULPES_DEBUG>)
+                           PUBLIC $<$<CONFIG:Debug>:VULPES_DEBUG>
+                           PUBLIC VULPES_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 
 set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES LINKER_LANGUAGE CXX)
 target_link_libraries(

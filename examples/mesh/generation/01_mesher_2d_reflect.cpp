@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+#include <filesystem>
 
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
@@ -26,6 +29,8 @@
 
 int main() {
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/generation/";
+  std::filesystem::create_directories(output_dir);
 
   const auto distanceRectangle =
       dist2d::RectangleDistance<double>({-1., -1.}, {0, 1.});
@@ -56,7 +61,7 @@ int main() {
 
   const Mesh2D<double, int> final_mesh =
       mesh2d::mergeMeshes(mesh, mesh_reflected);
-  exportMesh(final_mesh, "square500.vtu");
+  exportMesh(final_mesh, output_dir + "square500.vtu");
 
   return 0;
 }

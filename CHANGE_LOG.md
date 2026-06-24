@@ -7,6 +7,8 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Feature:** Examples refactored (Pedro Peixoto 23/06/2026)
+- **Feature:** Nonlinear shallow water example (Pedro Peixoto 23/06/2026)
 - **Feature:** Qfree bugfixes (Pedro Peixoto 22/06/2026)
 - **Feature:** Updates on FEexpressions: bugfixes and added vector expressions (Pedro Peixoto 12/06/2026)
 - **Feature:** Vector advection and shallow water (Pedro Peixoto 03/06/2026)

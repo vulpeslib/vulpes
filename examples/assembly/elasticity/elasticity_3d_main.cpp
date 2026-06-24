@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
@@ -44,6 +45,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -56,12 +58,21 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
   //
 
+  if (argc > 1 &&
+      (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
+    std::cout << "Usage: " << argv[0] << " [order]\n"
+              << "  order  Polynomial order >= 1 (default: 1)\n"
+              << "  Mesh: test/data/mesh/mesh_tet_48.vtu (hardcoded)\n";
+    return 0;
+  }
+
   const index_t order = argc > 1 ? std::atoi(argv[1]) : 1;
 
   std::cout << "order: " << order << std::endl;
 
   //
-  const std::string path = "/workspaces/vulpes/test/data/mesh/mesh_tet_48.vtu";
+  const std::string path =
+      vulpes::getVulpesRoot() + "/test/data/mesh/mesh_tet_48.vtu";
   const auto mesh = geometry::mesh3d::readVTU<real_t, index_t>(path);
 
   std::cout << std::scientific << std::setprecision(4);
@@ -151,7 +162,7 @@ int main(int argc, char* argv[]) {
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn, &wf_F_dir));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    std::cout << "cell_id" << cell_id << std::endl;
+    // std::cout << "cell_id" << cell_id << std::endl;
     PROFILE(int_simplexify.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);

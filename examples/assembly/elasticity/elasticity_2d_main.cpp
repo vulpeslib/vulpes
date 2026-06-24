@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
@@ -44,6 +45,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -56,6 +58,13 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
   //
 
+  if (argc < 3) {
+    std::cout << "Usage: " << argv[0] << " <order> <nel>\n"
+              << "  order  Polynomial order >= 1\n"
+              << "  nel    Number of elements per side (Cartesian tria mesh)\n";
+    return 1;
+  }
+
   const index_t order = std::atoi(argv[1]);
   const std::string nel = std::string(argv[2]);
 
@@ -63,7 +72,7 @@ int main(int argc, char* argv[]) {
   std::cout << "nel: " << nel << std::endl;
 
   //
-  const std::string path = "/workspaces/vulpes/test/data/";
+  const std::string path = vulpes::getVulpesRoot() + "/test/data/";
   const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
       {0.0, 0.0}, {1.0, 1.0}, {std::stoi(nel), std::stoi(nel)}, true);
 
@@ -143,9 +152,9 @@ int main(int argc, char* argv[]) {
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    if (cell_id % 100 == 0) {
-      std::cout << "cell_id" << cell_id << std::endl;
-    }
+    // if (cell_id % 100 == 0) {
+    //   std::cout << "cell_id" << cell_id << std::endl;
+    // }
     PROFILE(int_simplexify.integrate(cell_id));
 
     const auto cell_id_str = std::to_string(cell_id);

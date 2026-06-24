@@ -74,23 +74,12 @@ struct DGContext {
 
 /**
  * @class DGAssembly
- * @brief Discontinuous Galerkin (DG) assembly for the linear shallow water
+ * @brief Discontinuous Galerkin (DG) assembly for the shallow water
  * equations.
  *
- * This class assembles the mass and advection matrices for the vector-valued
- * shallow water system in conservation form using modal DG methods. It supports
- * diagnostics and error computation for solution snapshots. The system
+ * This class assembles the matrices and nonlinear operators for the
+ * vector-valued shallow water system using modal DG methods. The system
  * variables are (h, u, v), representing water height and velocities.
- *
- * Key features:
- * - Assembles block mass and advection matrices for the system.
- * - Provides diagnostics (L2 norm, mass) and error metrics for solutions.
- * - Designed for extensibility to shallow water and similar vector PDEs.
- *
- * Usage:
- *  - Construct with a mesh, physics object, and polynomial order.
- *  - Call assembleSystem() to build matrices.
- *  - Use computeDiagnostics() and computeErrors() for solution analysis.
  *
  */
 class DGAssembly {
@@ -103,74 +92,236 @@ class DGAssembly {
         m_context(mesh, polynomial_order),
         m_physics(physics),
         m_mass(m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
-        m_advection(
-            m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
+        m_linear_operator(
+            m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
+        m_T_x(m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1),
+        m_T_y(m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1),
+        m_mass_scalar(
+            m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1) {}
 
+  // ------------------------------------------------------------------
+  // Assemble the preassembled operators required by the active equation set:
+  //   - "vector" mass matrix M: every integrator + L2 projection;
+  //   - scalar diagnostic matrices:
+  //     (T_x, T_y, M_scalar - for vorticity and projections);
+  //   - linear spatial operator A:  only for the linear_swe equation set.
+  // The nonlinear_swe path is matrix-free, so it needs nothing beyond the mass
+  // and scalar operators.
+  // ------------------------------------------------------------------
   void assembleSystem() {
+    if (m_physics.integrationType() == "qfree_only") {
+      throw std::runtime_error(
+          "[integration] qfree_only is not yet implemented: the advection "
+          "face term (beta_plus upwind flux, a FunctionWrapper) requires "
+          "coefficient projection (Phase 4). Use qfree_simplexify or "
+          "simplexify_only.");
+    }
+    std::cout
+        << "[integration] policy: " << m_physics.integrationType()
+        << (useQfreeNoProjection()
+                ? " (qfree for polynomial forms; simplexify for advection face)"
+                : " (all forms via simplexify)")
+        << std::endl;
+    assembleMass();
+    assembleScalarOperators();
+    if (m_physics.equationSet() == "linear_swe") {
+      assembleLinearOperator();
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Mass matrix: M_ij = int_K phi_j . phi_i dK   (always assembled).
+  // Block-diagonal: each field (h, u, v) has its own scalar mass block.
+  // Reused by time integration and by all L2 projection calls via component
+  // extraction from the blocked operator.
+  // ------------------------------------------------------------------
+  void assembleMass() {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
-    // Vector basis functions for the 3 fields U=(h, u, v)
-    //         in the shallow water equations.
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
-
-    // name the indexes to ensure easier readability
-    constexpr std::size_t h_trial_j = 0;
-    constexpr std::size_t u_trial_j = 1;
-    constexpr std::size_t v_trial_j = 2;
-    constexpr std::size_t h_test_i = 0;
-    constexpr std::size_t u_test_i = 1;
-    constexpr std::size_t v_test_i = 2;
-
-    // ------------------------------------------------------------------
-    // Mass matrix: M_ij = int_K phi_j . phi_i dK
-    // Block-diagonal: each field (h, u, v) has its own scalar mass block.
-    // ------------------------------------------------------------------
     auto wf_mass = fe::inner(U, V);
 
-    // Build M once. This matrix is reused by time integration and by all
-    // L2 projection calls via component extraction from the blocked operator.
-    assemble::WeakFormIntegratorSimplexify int_smplx_mass(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+    // M_ij = int_K phi_j . phi_i is a pure polynomial bilinear form, so it is
+    // qfree-admissible with no coefficient projection. Both qfree policies use
+    // qfree here; simplexify_only keeps Gauss quadrature.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx_mass.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-      const auto local_mass = int_smplx_mass.getIntegral(&wf_mass);
-      m_mass.insertValuesBlocked(local_mass, ii, ii);
+    auto run = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        const auto local_mass = integ.getIntegral(&wf_mass);
+        m_mass.insertValuesBlocked(local_mass, ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+      run(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
+      run(integ);
     }
     m_mass.compress();
+  }
 
-    // Assemble A so the semi-discrete system is M dU/dt = A U + F(t).
+  // ------------------------------------------------------------------
+  // Trial-gradient stiffness matrices and scalar mass for vorticity
+  // (always assembled; used for vorticity diagnostics and per-field
+  // L2 projection in both the linear and nonlinear paths).
+  //
+  // T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on TRIAL)
+  // T_y_{ij} = int_K phi_i * d_y(phi_j) dx
+  // M_s_{ij} = int_K phi_i * phi_j dx       (scalar mass matrix)
+  //
+  // Assembled as inner(e_x, grad(U_s)) * V_s (qfree-admissible):
+  //   int_K inner([1,0], grad(phi_j)) * phi_i dx = int_K d_x(phi_j)*phi_i dx
+  //
+  // computeVorticity solves: M_s * zeta = T_x * v_vel - T_y * u_vel
+  //   using plain vmult.
+  //
+  // ------------------------------------------------------------------
+  void assembleScalarOperators() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    fe::TrialFunction<FeSpaceType, 0, 1> U_s(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, 1> V_s(m_context.fe_space);
+
+    // T_x_{ij} = int_K phi_i * d_x(phi_j) dK = int_K inner(e_x, grad(phi_j)) *
+    // phi_i dK T_y_{ij} = int_K phi_i * d_y(phi_j) dK = int_K inner(e_y,
+    // grad(phi_j)) * phi_i dK e_x = [1,0], e_y = [0,1] encoded as make_vec of
+    // constants for evaluatePoly.
+    const fe::FeExpressionConstant<dim> c_1(1.0);
+    const fe::FeExpressionConstant<dim> c_0(0.0);
+    const auto e_x_vec = fe::make_vec(c_1, c_0);  // [1, 0]
+    const auto e_y_vec = fe::make_vec(c_0, c_1);  // [0, 1]
+    auto wf_tx = fe::inner(e_x_vec, fe::grad(U_s)) * V_s;
+    auto wf_ty = fe::inner(e_y_vec, fe::grad(U_s)) * V_s;
+    auto wf_ms = fe::inner(U_s, V_s);
+
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+
+    auto run_grad = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        m_T_x.insertValuesBlocked(integ.getIntegral(&wf_tx), ii, ii);
+        m_T_y.insertValuesBlocked(integ.getIntegral(&wf_ty), ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty));
+      run_grad(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_tx, &wf_ty));
+      run_grad(integ);
+    }
+    m_T_x.compress();
+    m_T_y.compress();
+
+    // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
+    // assemble it in its own loop so it can use qfree (no projection overhead).
+    auto run_ms = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        m_mass_scalar.insertValuesBlocked(integ.getIntegral(&wf_ms), ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    }
+    m_mass_scalar.compress();
+
+    m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
+    m_scalar_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_scalar_solver.setOperators(m_mass_scalar);
+  }
+
+  // ------------------------------------------------------------------
+  // Linear spatial operator A so the semi-discrete system reads
+  //   M dU/dt = A U + F(t).
+  // Three physically independent contributions, each gated on its driving
+  // parameter and ACCUMULATED (insertValuesBlocked adds until compress) into
+  // the single operator m_linear_operator:
+  //   wave       -- gravity waves        gated on g*h0 > 0
+  //   advection  -- background velocity  gated on |u_0| > 0
+  //   Coriolis   -- rotation             gated on |f| != 0
+  // Kept as separate builders so a future IMEX split can target distinct
+  // matrices (wave implicit, advection/Coriolis explicit) without
+  // restructuring the assembly.  Called only for the linear_swe equation set.
+  // ------------------------------------------------------------------
+  void assembleLinearOperator() {
+    assembleLinearWaveOperator();
+    assembleLinearAdvectionOperator();
+    assembleLinearCoriolisOperator();
+    m_linear_operator.compress();
+  }
+
+  // Gravity-wave operator: volume flux-Jacobian terms + central Godunov face
+  // flux with |A(n)| dissipation.  Gated on g*h0 > 0.
+  void assembleLinearWaveOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
 
     const real_t h0 = m_physics.depthConst();
     const real_t g = m_physics.gravity();
+    if (g * h0 <= 0.0) {
+      return;
+    }
 
-    using VecExpr = vulpes::fe::FeExpressionFunctionWrapper<dim, dim>;
-    auto makeVecConst = [](real_t x, real_t y) -> VecExpr {
-      return VecExpr(
-          [x, y](const Eigen::Vector<real_t, dim>&) {
-            return Eigen::Vector<real_t, dim>{x, y};
-          },
-          0);
-    };
-    const auto cx_h0 = makeVecConst(h0, 0.0);
-    const auto cy_h0 = makeVecConst(0.0, h0);
-    const auto cx_g = makeVecConst(g, 0.0);
-    const auto cy_g = makeVecConst(0.0, g);
+    // Scalar per-block test phi^k_i and trial phi^l_j functions -- same
+    // blocked FE space, one block selected per factor.  Both simplexify
+    // (evaluate<J,I>) and qfree (evaluatePoly(bi,bj)) route via block index.
+    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
+
+    // Row vectors of the SWE flux Jacobians A_x and A_y (nonzero blocks only):
+    //   A_x: col(h) = [0, g, 0]^T,  col(u) = [h0, 0, 0]^T
+    //   A_y: col(h) = [0, 0, g]^T,  col(v) = [h0, 0, 0]^T
+    // Stored as 2-vectors [cx, cy] for inner(c, grad(phi^k_i)).
+    const fe::FeExpressionConstant<dim> c_h0(h0);
+    const fe::FeExpressionConstant<dim> c_g(g);
+    const fe::FeExpressionConstant<dim> c_0(0.0);
+    const fe::FeExpressionConstant<dim> c_1(1.0);
+    const auto cx_h0 = fe::make_vec(c_h0, c_0);  // [h0,  0]
+    const auto cy_h0 = fe::make_vec(c_0, c_h0);  // [ 0, h0]
+    const auto cx_g = fe::make_vec(c_g, c_0);    // [ g,  0]
+    const auto cy_g = fe::make_vec(c_0, c_g);    // [ 0,  g]
 
     // ------------------------------------------------------------------
-    // Volume terms: int_K (A_x d/dx V + A_y d/dy V) . U dK
-    // 4 nonzero blocks of the SWE flux Jacobians A_x, A_y:
-    //   (h, u): [h0, 0] . grad(h_test)   (h, v): [0, h0] . grad(h_test)
-    //   (u, h): [g,  0] . grad(u_test)   (v, h): [0,  g] . grad(v_test)
+    // Volume: int_K sum_{k,l} inner(A_{kl}, grad(phi^k_i)) * phi^l_j dK
+    // Nonzero (test_k, trial_l) blocks of the SWE flux Jacobians:
+    //   (h,u): inner([h0, 0], grad(V_h)) * U_u
+    //   (h,v): inner([ 0,h0], grad(V_h)) * U_v
+    //   (u,h): inner([ g, 0], grad(V_u)) * U_h
+    //   (v,h): inner([ 0, g], grad(V_v)) * U_h
     // ------------------------------------------------------------------
-    auto wf_cell =
-        fe::grad_contr_block<h_test_i, u_trial_j>(cx_h0, fe::grad(V), U) +
-        fe::grad_contr_block<h_test_i, v_trial_j>(cy_h0, fe::grad(V), U) +
-        fe::grad_contr_block<u_test_i, h_trial_j>(cx_g, fe::grad(V), U) +
-        fe::grad_contr_block<v_test_i, h_trial_j>(cy_g, fe::grad(V), U);
+    auto wf_cell = fe::inner(cx_h0, fe::grad(V_h)) * U_u +
+                   fe::inner(cy_h0, fe::grad(V_h)) * U_v +
+                   fe::inner(cx_g, fe::grad(V_u)) * U_h +
+                   fe::inner(cy_g, fe::grad(V_v)) * U_h;
 
     // ------------------------------------------------------------------
     // Face flux: central part of the linear SWE Godunov flux.
@@ -181,29 +332,33 @@ class DGAssembly {
     // A(n) = nx*A_x + ny*A_y has 4 nonzero entries in the (h, u, v) basis:
     //     (0,1) = h0*nx   (0,2) = h0*ny   (1,0) = g*nx   (2,0) = g*ny
     //
-    // Each entry yields one diag + one neigh face weak form, built via
-    // fe::inner_block<k,l> with a scalar coefficient assembled from
-    // fe::normal, scalar constants, and operator*. No new framework code.
+    // Each entry yields one diag + one neigh face weak form as c_{kl}*V_k*U_l,
+    // with scalar coefficient c_{kl} assembled from fe::normal, scalar
+    // constants, and operator*.
     // ------------------------------------------------------------------
     auto nrm = fe::normal(m_context.fe_space);
 
-    const auto e_x_const = makeVecConst(1.0, 0.0);
-    const auto e_y_const = makeVecConst(0.0, 1.0);
-
-    auto nx = fe::inner(nrm, e_x_const);
-    auto ny = fe::inner(nrm, e_y_const);
+    // n_x = n . e_x,  n_y = n . e_y  (outward normal components).
+    // Both nrm and e_x/e_y have void evaluatePoly (pure coefficients);
+    // inner(both-void) returns void() and evaluatePolyCoef computes the
+    // dot-product sum, giving a 1x1 scalar coefficient as expected.
+    const auto e_x_vec = fe::make_vec(c_1, c_0);  // e_x = [1, 0]
+    const auto e_y_vec = fe::make_vec(c_0, c_1);  // e_y = [0, 1]
+    auto nx = fe::inner(nrm, e_x_vec);
+    auto ny = fe::inner(nrm, e_y_vec);
 
     // ------------------------------------------------------------------
-    // Godunov numerical flux:
-    //   F_num = (1/2) A(n) (U^- + U^+)  +  (1/2) |A(n)| (U^- - U^+)
-    //           [----  central  ----]        [---- dissipation ----]
+    // Face flux: F_num = (1/2) A(n)(U^- + U^+) + (1/2)|A(n)|(U^- - U^+)
+    //                    [------- central -------]  [--- dissipation ---]
     //
-    // Sign convention for the weak form on cell K with outward normal n:
-    //   diag:  -coeff * inner_block<k,l>(U, V)         (U^- side, own col)
-    //   neigh: +coeff * inner_block<k,l>(U, neigh(V))  (U^+ side, neigh col)
+    // Sign convention on cell K (outward normal n):
+    //   diag:  -c_{kl} * V_k * U_l          (U^- = own side)
+    //   neigh: +c_{kl} * neigh(V_k) * U_l   (U^+ = neighbor side)
     //
-    // Central -- 4 nonzero entries of
-    //    A(n) = [0, h0*nx, h0*ny; g*nx, 0, 0; g*ny, 0, 0]:
+    // Central part -- scalar coefficients c_{kl} = (1/2) A(n)_{kl},
+    //   A(n) = nx*A_x + ny*A_y:
+    //   (h,u) = (1/2)*h0*nx,  (h,v) = (1/2)*h0*ny
+    //   (u,h) = (1/2)* g*nx,  (v,h) = (1/2)* g*ny
     const fe::FeExpressionConstant<dim> half_h0(0.5 * h0);
     const fe::FeExpressionConstant<dim> half_g(0.5 * g);
     auto c_A_01 = half_h0 * nx;  // (h, u)
@@ -211,10 +366,9 @@ class DGAssembly {
     auto c_A_10 = half_g * nx;   // (u, h)
     auto c_A_20 = half_g * ny;   // (v, h)
 
-    // Dissipation -- 5 nonzero entries of |A(n)| (block-diagonal, even in n):
-    //   (0,0) = c          (1,1) = c*nx^2
-    //   (1,2) = c*nx*ny    (2,1) = c*nx*ny   (shared coefficient)
-    //   (2,2) = c*ny^2
+    // Dissipation part -- (1/2)|A(n)| is block-diagonal, even in n:
+    //   (h,h) = (1/2)*c,    (u,u) = (1/2)*c*nx^2
+    //   (u,v) = (v,u) = (1/2)*c*nx*ny,    (v,v) = (1/2)*c*ny^2
     const real_t c_wave = std::sqrt(g * h0);
     const fe::FeExpressionConstant<dim> half_c(0.5 * c_wave);
     auto c_D_11 = half_c * nx * nx;  // (u, u)
@@ -222,66 +376,240 @@ class DGAssembly {
     auto c_D_22 = half_c * ny * ny;  // (v, v)
     // ------------------------------------------------------------------
 
-    auto wf_face_diag =
-        -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)  // central
-        - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V) -
-        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V) -
-        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V) -
-        fe::inner_block<h_test_i, h_trial_j>(half_c, U, V)  // dissipation
-        - fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V) -
-        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V) -
-        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V) -
-        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);
+    auto wf_face_diag = -(c_A_01 * V_h * U_u)    // central  (h,u)
+                        - (c_A_02 * V_h * U_v)   // central  (h,v)
+                        - (c_A_10 * V_u * U_h)   // central  (u,h)
+                        - (c_A_20 * V_v * U_h)   // central  (v,h)
+                        - (half_c * V_h * U_h)   // |A(n)|   (h,h)
+                        - (c_D_11 * V_u * U_u)   // |A(n)|   (u,u)
+                        - (c_D_12 * V_u * U_v)   // |A(n)|   (u,v)
+                        - (c_D_12 * V_v * U_u)   // |A(n)|   (v,u)
+                        - (c_D_22 * V_v * U_v);  // |A(n)|   (v,v)
 
-    auto wf_face_neigh =
-        fe::inner_block<h_test_i, u_trial_j>(
-            c_A_01, U, fe::neigh(V))  // central
-        + fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V)) +
-        fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V)) +
-        fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V)) +
-        fe::inner_block<h_test_i, h_trial_j>(
-            half_c, U, fe::neigh(V))  // dissipation
-        + fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V)) +
-        fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V)) +
-        fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V)) +
-        fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
+    auto wf_face_neigh = c_A_01 * fe::neigh(V_h) * U_u     // central  (h,u)
+                         + c_A_02 * fe::neigh(V_h) * U_v   // central  (h,v)
+                         + c_A_10 * fe::neigh(V_u) * U_h   // central  (u,h)
+                         + c_A_20 * fe::neigh(V_v) * U_h   // central  (v,h)
+                         + half_c * fe::neigh(V_h) * U_h   // |A(n)|   (h,h)
+                         + c_D_11 * fe::neigh(V_u) * U_u   // |A(n)|   (u,u)
+                         + c_D_12 * fe::neigh(V_u) * U_v   // |A(n)|   (u,v)
+                         + c_D_12 * fe::neigh(V_v) * U_u   // |A(n)|   (v,u)
+                         + c_D_22 * fe::neigh(V_v) * U_v;  // |A(n)|   (v,v)
 
-    assemble::WeakFormIntegratorSimplexify int_smplx_swe(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
-        std::tuple(&wf_face_diag, &wf_face_neigh));
+    auto run = [&](auto& integ) {
+      const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
 
-    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx_swe.integrate(cell_id);
-      const auto ii = cell_to_dof[cell_id];
-
-      const auto local_cell = int_smplx_swe.getIntegral(&wf_cell);
-      m_advection.insertValuesBlocked(
-          Eigen::Map<const Eigen::MatrixXd>(
-              local_cell.data(), local_cell.rows(), local_cell.cols()),
-          ii, ii);
-
-      const auto local_face_diag = int_smplx_swe.getIntegral(&wf_face_diag);
-      m_advection.insertValuesBlocked(
-          Eigen::Map<const Eigen::MatrixXd>(
-              local_face_diag.data(), local_face_diag.rows(),
-              local_face_diag.cols()),
-          ii, ii);
-
-      const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-      for (index_t ni = 0; ni < n_neighs; ++ni) {
-        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-        const auto iin = cell_to_dof[neigh_cell_id];
-        const auto local_face_neigh =
-            int_smplx_swe.getIntegral(&wf_face_neigh, ni);
-        m_advection.insertValuesBlocked(
+        const auto local_cell = integ.getIntegral(&wf_cell);
+        m_linear_operator.insertValuesBlocked(
             Eigen::Map<const Eigen::MatrixXd>(
-                local_face_neigh.data(), local_face_neigh.rows(),
-                local_face_neigh.cols()),
-            iin, ii);
+                local_cell.data(), local_cell.rows(), local_cell.cols()),
+            ii, ii);
+
+        const auto local_face_diag = integ.getIntegral(&wf_face_diag);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_face_diag.data(), local_face_diag.rows(),
+                local_face_diag.cols()),
+            ii, ii);
+
+        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = cell_to_dof[neigh_cell_id];
+          const auto local_face_neigh = integ.getIntegral(&wf_face_neigh, ni);
+          m_linear_operator.insertValuesBlocked(
+              Eigen::Map<const Eigen::MatrixXd>(
+                  local_face_neigh.data(), local_face_neigh.rows(),
+                  local_face_neigh.cols()),
+              iin, ii);
+        }
       }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
+          std::tuple(&wf_face_diag, &wf_face_neigh));
+      run(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
+          std::tuple(&wf_face_diag, &wf_face_neigh));
+      run(integ);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Background advection: linear SWE about a constant background velocity
+  // u_0 = (U0, V0). Each of the 3 fields advects with the SAME scalar
+  // velocity u_0, so this is the scalar upwind advection applied to the 3
+  // diagonal blocks (h,h),(u,u),(v,v):
+  //   volume:   int_K (u_0 . grad V_k) U_k
+  //   face diag:  -int_dK beta+ U_k V_k          beta+ = max(u_0 . n, 0)
+  //   face neigh: +int_e  beta+ U_k V^neigh_k
+  // Assembled only when |u_0| > 0 and accumulated (ADD) into the same
+  // m_linear_operator operator; at u_0 = 0 this block is skipped, so
+  // m_linear_operator is bit-for-bit the pure wave operator.
+  // ------------------------------------------------------------------
+  void assembleLinearAdvectionOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    const auto u0 = m_physics.backgroundVelocity();
+    if (u0.norm() <= 1e-14) {
+      return;
     }
 
-    m_advection.compress();
+    // ------------------------------------------------------------------
+    // Volume: int_K inner(u0, grad(phi^k_i)) * phi^k_j dK  for k = h, u, v.
+    // u0 = (U0, V0) encoded as make_vec of FeExpressionConstants so
+    // inner(u0_vec, grad(V_k)) exposes evaluatePoly for qfree.
+    // ------------------------------------------------------------------
+    fe::TestFunction<FeSpaceType, h_test_i, h_test_i + 1> V_h(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, h_trial_j, h_trial_j + 1> U_h(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
+
+    const fe::FeExpressionConstant<dim> c_u0x(u0[0]);
+    const fe::FeExpressionConstant<dim> c_u0y(u0[1]);
+    const auto u0_vec = fe::make_vec(c_u0x, c_u0y);  // [U0, V0]
+
+    auto wf_adv_cell = fe::inner(u0_vec, fe::grad(V_h)) * U_h +
+                       fe::inner(u0_vec, fe::grad(V_u)) * U_u +
+                       fe::inner(u0_vec, fe::grad(V_v)) * U_v;
+
+    // ------------------------------------------------------------------
+    // Face: beta_plus = max(inner(u0, n), 0) is a FunctionWrapper; not
+    // qfree-admissible. Face assembly always uses simplexify (Phase 4
+    // will project beta_plus for qfree_only).
+    // diag:  -beta_plus * V_k * U_k
+    // neigh: +beta_plus * neigh(V_k) * U_k
+    // ------------------------------------------------------------------
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
+    const auto beta_plus = assemble::dg::createUpwindFlux<dim>(
+        [u0](const Eigen::Vector<real_t, dim>&) { return u0; });
+
+    auto wf_adv_face_diag =
+        -fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, V) -
+        fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, V) -
+        fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, V);
+
+    auto wf_adv_face_neigh =
+        fe::inner_block<h_test_i, h_trial_j>(beta_plus, U, fe::neigh(V)) +
+        fe::inner_block<u_test_i, u_trial_j>(beta_plus, U, fe::neigh(V)) +
+        fe::inner_block<v_test_i, v_trial_j>(beta_plus, U, fe::neigh(V));
+
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+
+    // Volume and face assembled in one integrator pass.
+    // The face beta_plus (FunctionWrapper) is not qfree-admissible, so the
+    // whole operator uses simplexify regardless of integration_type.
+    auto run = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+
+        const auto local_cell = integ.getIntegral(&wf_adv_cell);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_cell.data(), local_cell.rows(), local_cell.cols()),
+            ii, ii);
+
+        const auto local_face_diag = integ.getIntegral(&wf_adv_face_diag);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_face_diag.data(), local_face_diag.rows(),
+                local_face_diag.cols()),
+            ii, ii);
+
+        const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = cell_to_dof[neigh_cell_id];
+          const auto local_face_neigh =
+              integ.getIntegral(&wf_adv_face_neigh, ni);
+          m_linear_operator.insertValuesBlocked(
+              Eigen::Map<const Eigen::MatrixXd>(
+                  local_face_neigh.data(), local_face_neigh.rows(),
+                  local_face_neigh.cols()),
+              iin, ii);
+        }
+      }
+    };
+    assemble::WeakFormIntegratorSimplexify integ(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_adv_cell),
+        std::tuple(&wf_adv_face_diag, &wf_adv_face_neigh));
+    run(integ);
+  }
+
+  // ------------------------------------------------------------------
+  // Coriolis source: S*U = (0, f*v, -f*u)^T.
+  // Weak form against test function Phi = (phi_h, phi_u, phi_v):
+  //   +f * int_K v * phi_u dK   -- block (u_test, v_trial)
+  //   -f * int_K u * phi_v dK   -- block (v_test, u_trial)
+  // Volume-only (no face terms). Accumulated into m_linear_operator, gated on
+  // f != 0. In the nonlinear path Coriolis is absorbed into the PV coupling.
+  // ------------------------------------------------------------------
+  void assembleLinearCoriolisOperator() {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    const real_t f_cor = m_physics.coriolisParameter();
+    if (std::abs(f_cor) <= 1e-14) {
+      return;
+    }
+
+    // Coriolis source S(U) = (0, +f*v, -f*u)^T in weak form:
+    //   +f * int_K phi^v_j * phi^u_i dK   (u-eq, block (u_test, v_trial))
+    //   -f * int_K phi^u_j * phi^v_i dK   (v-eq, block (v_test, u_trial))
+    // Re-expressed as scalar block pairs: f_coeff * V_k * U_l.
+    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
+        m_context.fe_space);
+    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
+        m_context.fe_space);
+    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
+        m_context.fe_space);
+
+    const fe::FeExpressionConstant<dim> f_coeff(f_cor);
+    // wf = f * V_u * U_v - f * V_v * U_u
+    auto wf_coriolis = f_coeff * V_u * U_v - f_coeff * V_v * U_u;
+
+    auto run_cor = [&](auto& integ) {
+      const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        const auto local_cor = integ.getIntegral(&wf_coriolis);
+        m_linear_operator.insertValuesBlocked(
+            Eigen::Map<const Eigen::MatrixXd>(
+                local_cor.data(), local_cor.rows(), local_cor.cols()),
+            ii, ii);
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+          std::tuple());
+      run_cor(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+          std::tuple());
+      run_cor(integ);
+    }
   }
 
   // Diagnostics for a single solution snapshot
@@ -293,12 +621,17 @@ class DGAssembly {
     std::array<real_t, NFields> mass_by_field;
     real_t mass_ratio;
     real_t decay_percent;
+    real_t kinetic_energy;
+    real_t potential_energy;
+    real_t total_energy;
+    real_t enstrophy;
+    real_t potential_enstrophy;
   };
 
   Diagnostic computeDiagnostics(
       const vulpes::la::Vector& u,
       real_t time,
-      const Diagnostic* /*initial*/ = nullptr) const {
+      const Diagnostic* /*initial*/ = nullptr) {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
@@ -313,8 +646,7 @@ class DGAssembly {
     // Mass diagnostic = int domain u dx.
     // Keep one generic path for all NFields by extracting scalar components
     // and integrating each one independently.
-    auto& cell_manager_nonconst =
-        const_cast<CellManagerType&>(m_context.cell_manager);
+    auto& cell_manager_nonconst = m_context.cell_manager;
     const auto comps =
         vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
 
@@ -337,6 +669,46 @@ class DGAssembly {
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
           zero_expr);
     }
+
+    // Kinetic energy: 0.5 * int(u^2 + v^2) dx = 0.5*(||u||^2 + ||v||^2)
+    diag.kinetic_energy =
+        0.5 * (diag.l2_norm_by_field[1] * diag.l2_norm_by_field[1] +
+               diag.l2_norm_by_field[2] * diag.l2_norm_by_field[2]);
+
+    // Potential energy: 0.5 * g * int((h0+h)^2) dx
+    // Total energy: KE + PE
+    const real_t g = m_physics.gravity();
+    const real_t h0 = m_physics.depthConst();
+    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
+    // for linear_swe, h_expr is a perturbation so total depth = h_expr + h0;
+    // for nonlinear_swe, h_expr is already total depth (add 0 to keep type
+    // uniform)
+    const real_t h0_offset =
+        (m_physics.equationSet() == "linear_swe") ? h0 : real_t(0);
+    auto h_full_expr = h_expr + h0_offset;
+    diag.potential_energy =
+        0.5 * g *
+        assemble::dg::integrateFeExpression(
+            m_mesh, cell_manager_nonconst, h_full_expr * h_full_expr);
+    diag.total_energy = diag.kinetic_energy + diag.potential_energy;
+
+    // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
+    auto zeta = computeVorticity(u);
+    ProjExpr zeta_expr(zeta, m_context.fe_space, m_context.dof_handler);
+    diag.enstrophy =
+        0.5 * assemble::dg::integrateFeExpression(
+                  m_mesh, cell_manager_nonconst, zeta_expr * zeta_expr);
+
+    // Potential enstrophy: 0.5 * int((zeta+f)^2 / (h0+h)) dx
+    // Full depth = h0 + h (h is perturbation for linear SWE, total for
+    // nonlinear).
+    const real_t f_cor = m_physics.coriolisParameter();
+
+    PotEnstrophyIntegrand pot_ens_integrand{
+        zeta_expr, h_expr, f_cor, h0, m_physics.equationSet()};
+    diag.potential_enstrophy =
+        0.5 * assemble::dg::integrateFeExpression(
+                  m_mesh, cell_manager_nonconst, pot_ens_integrand);
 
     return diag;
   }
@@ -435,17 +807,228 @@ class DGAssembly {
     return errors;
   }
 
+  // -----------------------------------------------------------------------
+  // evalRHS: compute the DG spatial operator applied to u.
+  //
+  // Fills rhs = L(u)  where  M dU/dt = L(U) is the semidiscrete system.
+  // Convention: SETS the output vector (zeros it first, then accumulates).
+  //
+  // equation_set == "linear_swe" (default):
+  //   rhs = (A_wave + A_adv + C) * u   via preassembled matrix (fast)
+  //
+  // equation_set == "nonlinear_swe":
+  //   rhs = R_mass(u) + R_bern(u) + R_rot(u)  evaluated per-stage
+  //   The linear preassembled matrix is NOT used; the nonlinear operators
+  //   reduce to A_wave + A_adv + C in the small-amplitude limit.
+  //
+  // This is the RHSFunc callable expected by RK4Integrator.
+  // -----------------------------------------------------------------------
+  void evalRHS(
+      const vulpes::la::Vector& u,
+      real_t /*t*/,
+      vulpes::la::Vector& rhs) const {
+    rhs.zero();
+
+    if (m_physics.equationSet() == "linear_swe") {
+      // Linear SWE: single vmultAdd on the preassembled combined operator.
+      m_linear_operator.vmultAdd(u, rhs, rhs);
+      return;
+    } else if (m_physics.equationSet() == "nonlinear_swe") {
+      // Nonlinear vector-invariant SWE: single-pass residual (NL-2/3/4).
+      // First call: build and cache the forms + integrator.
+      // Subsequent calls: copy new field data into stable projection vectors.
+      if (!m_nl_state) {
+        m_nl_state = initNLState(u);
+      } else {
+        m_nl_state->h_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 0));
+        m_nl_state->u_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 1));
+        m_nl_state->v_vec.copy(
+            vulpes::la::extractComponent(u, m_context.dof_handler, 2));
+      }
+      m_nl_state->rhs_h.zero();
+      m_nl_state->rhs_u.zero();
+      m_nl_state->rhs_v.zero();
+      m_nl_state->run(m_nl_state->rhs_h, m_nl_state->rhs_u, m_nl_state->rhs_v);
+      m_nl_state->rhs_h.compress();
+      m_nl_state->rhs_u.compress();
+      m_nl_state->rhs_v.compress();
+      vulpes::la::addComponent(m_nl_state->rhs_h, rhs, 0);
+      vulpes::la::addComponent(m_nl_state->rhs_u, rhs, 1);
+      vulpes::la::addComponent(m_nl_state->rhs_v, rhs, 2);
+    } else {
+      throw std::runtime_error(
+          "Unknown equation set: " + m_physics.equationSet());
+    }
+  }
+
   DGContext& getContext() { return m_context; }
   const DGContext& getContext() const { return m_context; }
   const MeshType& getMesh() const { return m_mesh; }
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
-  vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
+  vulpes::la::SparseMatrix& linearOperator() { return m_linear_operator; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
-  const vulpes::la::SparseMatrix& advectionMatrix() const {
-    return m_advection;
+  const vulpes::la::SparseMatrix& linearOperator() const {
+    return m_linear_operator;
+  }
+  const ShallowWaterPhysics& physics() const { return m_physics; }
+
+  // L2 projection of vorticity zeta = d_x v - d_y u onto the scalar DG space.
+  //
+  // Solves: M_s * zeta = T_x * v_vel - T_y * u_vel
+  //   where T_x_{ij} = int_K phi_i * d_x(phi_j) dx  (gradient on trial).
+  //
+  // T_x, T_y assembled as inner(e_x/y, grad(U_s))*V_s (gradient on trial),
+  // so plain vmult gives the correct RHS with no IBP face terms.
+  vulpes::la::Vector computeVorticity(const vulpes::la::Vector& u) {
+    const auto u_vel =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 1);
+    const auto v_vel =
+        vulpes::la::extractComponent(u, m_context.dof_handler, 2);
+
+    vulpes::la::Vector rhs(m_context.dof_handler);
+    vulpes::la::Vector tmp(m_context.dof_handler);
+    m_T_x.vmult(v_vel, rhs);   // rhs = T_x * v_vel
+    m_T_y.vmult(u_vel, tmp);   // tmp = T_y * u_vel
+    rhs.addScaled(-1.0, tmp);  // rhs = T_x * v_vel - T_y * u_vel
+
+    vulpes::la::Vector zeta(m_context.dof_handler);
+    m_scalar_solver.solve(rhs, zeta);
+    return zeta;
   }
 
  private:
+  using ProjExpr =
+      vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
+
+  // Integrand for potential enstrophy: (zeta + f)^2 / (h0 + h)
+  struct PotEnstrophyIntegrand {
+    const ProjExpr& zeta_e;
+    const ProjExpr& h_e;
+    real_t f;
+    real_t h0_val;
+    std::string equation_set;
+
+    vulpes::fe::UpdateFlagsType computeUpdateFlags() const {
+      return zeta_e.computeUpdateFlags() | h_e.computeUpdateFlags();
+    }
+    bool precompute(
+        const vulpes::fe::FeValues<dim>& fv,
+        const vulpes::fe::CellsType<dim>& cells) const {
+      return zeta_e.precompute(fv, cells) && h_e.precompute(fv, cells);
+    }
+    template <std::size_t J = 0, std::size_t I = 0>
+    double evaluate(
+        const vulpes::fe::FeValues<dim>& fv,
+        std::size_t j,
+        std::size_t i,
+        std::size_t q) const {
+      const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
+      const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
+      const double pv_q = zeta_q + f;
+      // for linear_swe h_q is a perturbation; for nonlinear_swe it is total
+      // depth
+      const double h_full = (equation_set == "linear_swe") ? h0_val + h_q : h_q;
+      return (h_full > 1e-12) ? (pv_q * pv_q / h_full) : 0.0;
+    }
+    std::size_t computeOrder() const {
+      return zeta_e.computeOrder() + h_e.computeOrder();
+    }
+  };
+  using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
+  using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
+  using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;
+  using NrmExpr = vulpes::fe::FeExpressionFaceNormal<dim>;
+  using GradProjExpr =
+      vulpes::fe::FeGradProjectionExpr<dim, FeSpaceType, DofHandlerType>;
+
+  // Cached integrator state for the nonlinear RHS.
+  //
+  // All leaf FE expressions (ProjExpr, ConstExpr, etc.) are immovable: their
+  // constructors are either deleted or store const references to external
+  // objects.  By keeping them as direct struct members inside NLIntegratorState
+  // (which lives on the heap via unique_ptr), their addresses remain stable for
+  // the lifetime of the assembly object.
+  //
+  // Member declaration order matters: every expression that stores a const ref
+  // to a la::Vector or to another expression must be declared AFTER the thing
+  // it references.
+  //
+  // After initNLState() builds and caches the forms + integrator in `run`, each
+  // evalRHS call only needs three VecCopy calls (to update projection data) and
+  // one invocation of `run` (which drives the cell loop).
+  struct NLIntegratorState {
+    // Projection vectors -- updated in-place via la::Vector::copy() each stage.
+    // ProjExpr members below hold const refs to these; copy() keeps those refs
+    // valid (same PETSc Vec object, new data).
+    vulpes::la::Vector h_vec, u_vec, v_vec;
+    // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
+    // VecCreate overhead per RK stage).
+    vulpes::la::Vector rhs_h, rhs_u, rhs_v;
+    // Projection expressions (depend on h/u/v_vec -- declared after them).
+    ProjExpr h_proj, u_proj, v_proj;
+    // Constant leaf expressions.
+    ConstExpr half, g_const, f_coeff;
+    // Test function and face normal.
+    PhiExpr phi;
+    NrmExpr nrm;
+    // Gradient projections (depend on u/v_vec -- declared after them).
+    GradProjExpr grad_u, grad_v;
+    // Stabilization cell-constant.  Built post-construction because its
+    // capture of h/u/v_vec must target the final heap addresses above.
+    std::unique_ptr<CellConstExpr> half_c;
+    // Type-erased forms holder (keeps form objects alive as long as run is
+    // set).
+    std::shared_ptr<void> forms_holder;
+    // Cell-loop closure.  Reads updated projection data via the const refs in
+    // h_proj/u_proj/v_proj and writes directly into rhs_h/u/v.
+    std::function<void(
+        vulpes::la::Vector&, vulpes::la::Vector&, vulpes::la::Vector&)>
+        run;
+
+    NLIntegratorState(
+        vulpes::la::Vector&& h,
+        vulpes::la::Vector&& u,
+        vulpes::la::Vector&& v,
+        const FeSpaceType& fs,
+        const DofHandlerType& doh,
+        double g_val,
+        double f_val)
+        : h_vec(std::move(h)),
+          u_vec(std::move(u)),
+          v_vec(std::move(v)),
+          rhs_h(doh),
+          rhs_u(doh),
+          rhs_v(doh),
+          h_proj(h_vec, fs, doh),
+          u_proj(u_vec, fs, doh),
+          v_proj(v_vec, fs, doh),
+          half(0.5),
+          g_const(g_val),
+          f_coeff(f_val),
+          phi(fs),
+          nrm(),
+          grad_u(u_vec, fs, doh),
+          grad_v(v_vec, fs, doh) {}
+  };
+
+  // True when the integrator policy allows qfree for naturally-polynomial
+  // forms (no coefficient projection needed). Both "qfree_simplexify" and
+  // "qfree_only" enable these; "simplexify_only" does not. Forms that would
+  // require a coefficient projection are gated separately (qfree_only only).
+  bool useQfreeNoProjection() const {
+    const std::string& t = m_physics.integrationType();
+    return t == "qfree_simplexify" || t == "qfree_only";
+  }
+
+  static constexpr std::size_t h_trial_j = 0;
+  static constexpr std::size_t u_trial_j = 1;
+  static constexpr std::size_t v_trial_j = 2;
+  static constexpr std::size_t h_test_i = 0;
+  static constexpr std::size_t u_test_i = 1;
+  static constexpr std::size_t v_test_i = 2;
+
   static Eigen::Matrix<real_t, 3, 3> linearSWEAplus(
       real_t g, real_t h0, real_t nx, real_t ny) {
     Eigen::Matrix<real_t, 3, 3> An;
@@ -505,11 +1088,305 @@ class DGAssembly {
     return Aabs;
   }
 
+  // -----------------------------------------------------------------------
+  // Nonlinear SWE residual helpers (equation_set == "nonlinear_swe").
+  // Each method ACCUMULATES into rhs (does not zero it).
+  // These correspond to the vector-invariant weak form terms; see plan
+  // NL-2/3/4.
+  // -----------------------------------------------------------------------
+
+  // Build and cache the nonlinear RHS integrator state.
+  //
+  // Called once on the first evalRHS invocation.  Constructs all weak forms
+  // referencing the stable leaf expressions in NLIntegratorState, moves them
+  // onto the heap, builds the integrator pointing at those stable addresses,
+  // and stores a type-erased cell-loop closure in state->run.
+  //
+  // NL-2  h-eq:  int_K F.grad(phi) +/- 0.5*(F.n +/- half_c*h)*{phi, neigh(phi)}
+  //         F = (h*u, h*v).
+  // NL-3  mom:   int_K B*d_i(phi) +/- 0.5*(B*n_i +/- half_c*q_i)*{phi, neigh}
+  //         B = g*h + 0.5*(u^2+v^2).
+  // NL-4  mom:   volume rotation source  +/-(zeta+f)*{v,-u}*phi.
+  //         zeta = d_x v - d_y u via local grad_proj.
+  std::unique_ptr<NLIntegratorState> initNLState(
+      const vulpes::la::Vector& u) const {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+
+    auto state = std::make_unique<NLIntegratorState>(
+        vulpes::la::extractComponent(u, m_context.dof_handler, 0),
+        vulpes::la::extractComponent(u, m_context.dof_handler, 1),
+        vulpes::la::extractComponent(u, m_context.dof_handler, 2),
+        m_context.fe_space, m_context.dof_handler, m_physics.gravity(),
+        m_physics.coriolisParameter());
+
+    // Build half_c after h/u/v_vec are at their final heap addresses so the
+    // stabilization lambda captures stable references.
+    state->half_c = std::make_unique<CellConstExpr>(
+        stabCoeff(state->h_vec, state->u_vec, state->v_vec));
+
+    // nx, ny: non-leaf, stored by value in forms; hold const state->nrm&
+    // inside.
+    auto nx = fe::spatial_component<0>(state->nrm);
+    auto ny = fe::spatial_component<1>(state->nrm);
+
+    // NL-2.
+    // Local weak form variables use lwf_ prefix to avoid -Wchanges-meaning when
+    // FormsHolder struct members below use the clean wf_ names.
+    auto F = fe::make_vec(
+        state->h_proj * state->u_proj, state->h_proj * state->v_proj);
+    auto lwf_vol_h = fe::inner(F, fe::grad(state->phi));
+    auto lwf_face_dh = -(state->half * fe::inner(F, state->nrm) +
+                         *state->half_c * state->h_proj) *
+                       state->phi;
+    auto lwf_face_nh = (state->half * fe::inner(F, state->nrm) +
+                        *state->half_c * state->h_proj) *
+                       fe::neigh(state->phi);
+
+    // NL-3.
+    auto B = state->g_const * state->h_proj +
+             state->half * (state->u_proj * state->u_proj +
+                            state->v_proj * state->v_proj);
+    auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
+    auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
+    auto lwf_face_dBu =
+        -(state->half * B * nx + *state->half_c * state->u_proj) * state->phi;
+    auto lwf_face_dBv =
+        -(state->half * B * ny + *state->half_c * state->v_proj) * state->phi;
+    auto lwf_face_nBu =
+        (state->half * B * nx + *state->half_c * state->u_proj) *
+        fe::neigh(state->phi);
+    auto lwf_face_nBv =
+        (state->half * B * ny + *state->half_c * state->v_proj) *
+        fe::neigh(state->phi);
+
+    // NL-4.
+    auto absvort = (fe::spatial_component<0>(state->grad_v) -
+                    fe::spatial_component<1>(state->grad_u)) +
+                   state->f_coeff;
+    auto lwf_vol_Ru = (absvort * state->v_proj) * state->phi;
+    auto lwf_vol_Rv = -(absvort * state->u_proj) * state->phi;
+
+    // Move forms onto the heap so the integrator can hold stable pointers.
+    // All forms hold refs to state->* members (stable: state is on the heap).
+    // Moving a form copies its internal const-ref members -- refs remain valid.
+    struct FormsHolder {
+      decltype(lwf_vol_h) wf_vol_h;
+      decltype(lwf_vol_Bu) wf_vol_Bu;
+      decltype(lwf_vol_Bv) wf_vol_Bv;
+      decltype(lwf_vol_Ru) wf_vol_Ru;
+      decltype(lwf_vol_Rv) wf_vol_Rv;
+      decltype(lwf_face_dh) wf_face_dh;
+      decltype(lwf_face_nh) wf_face_nh;
+      decltype(lwf_face_dBu) wf_face_dBu;
+      decltype(lwf_face_dBv) wf_face_dBv;
+      decltype(lwf_face_nBu) wf_face_nBu;
+      decltype(lwf_face_nBv) wf_face_nBv;
+    };
+    auto forms = std::make_shared<FormsHolder>(
+        std::move(lwf_vol_h), std::move(lwf_vol_Bu), std::move(lwf_vol_Bv),
+        std::move(lwf_vol_Ru), std::move(lwf_vol_Rv), std::move(lwf_face_dh),
+        std::move(lwf_face_nh), std::move(lwf_face_dBu),
+        std::move(lwf_face_dBv), std::move(lwf_face_nBu),
+        std::move(lwf_face_nBv));
+
+    // Build the integrator pointing at stable form addresses inside 'forms'.
+    // NL-4 uses grad_proj which is not qfree-admissible, so simplexify is used
+    // here regardless of the integration_type policy.
+    //
+    // WeakFormIntegratorSimplexify holds a const MeshType& member, making both
+    // copy and move constructors implicitly deleted.  Allocate it directly on
+    // the heap via make_shared (in-place construction, no copy/move needed).
+    // std::function then captures the shared_ptr, making the lambda copyable.
+    auto& cm = const_cast<CellManagerType&>(m_context.cell_manager);
+    auto vol_forms = std::make_tuple(
+        &forms->wf_vol_h, &forms->wf_vol_Bu, &forms->wf_vol_Bv,
+        &forms->wf_vol_Ru, &forms->wf_vol_Rv);
+    auto face_forms = std::make_tuple(
+        &forms->wf_face_dh, &forms->wf_face_nh, &forms->wf_face_dBu,
+        &forms->wf_face_dBv, &forms->wf_face_nBu, &forms->wf_face_nBv);
+    using IntegType = decltype(assemble::WeakFormIntegratorSimplexify(
+        m_mesh, cm, vol_forms, face_forms));
+    auto integ_ptr =
+        std::make_shared<IntegType>(m_mesh, cm, vol_forms, face_forms);
+
+    state->forms_holder = forms;
+    state->run = [forms, integ_ptr, this](
+                     vulpes::la::Vector& rhs_h, vulpes::la::Vector& rhs_u,
+                     vulpes::la::Vector& rhs_v) {
+      auto& integ = *integ_ptr;
+      const auto& c2d = m_context.dof_handler.getCellToDof();
+      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = c2d[cell_id];
+
+        rhs_h.insertValues(integ.getIntegral(&forms->wf_vol_h), ii);
+        rhs_h.insertValues(integ.getIntegral(&forms->wf_face_dh), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Bu), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_face_dBu), ii);
+        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Ru), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Bv), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_face_dBv), ii);
+        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Rv), ii);
+
+        const auto n_neighs =
+            static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
+        for (index_t ni = 0; ni < n_neighs; ++ni) {
+          const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+          const auto iin = c2d[neigh_cell_id];
+          rhs_h.insertValues(integ.getIntegral(&forms->wf_face_nh, ni), iin);
+          rhs_u.insertValues(integ.getIntegral(&forms->wf_face_nBu, ni), iin);
+          rhs_v.insertValues(integ.getIntegral(&forms->wf_face_nBv, ni), iin);
+        }
+      }
+    };
+
+    return state;
+  }
+
+  // Returns the face stabilization coefficient function for
+  // FeExpressionCellConstant. All methods are handled here:
+  //   central:        returns 0 (no dissipation)
+  //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
+  //   local_rusanov:  returns param * 0.5 * sqrt(g * h_avg)  (cell-varying)
+  //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using cell-average
+  //                   HLL signal speeds s_L=min(un_L-c_L, un_R-c_R),
+  //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than
+  //                   Rusanov for asymmetric flows; reduces to local_rusanov
+  //                   when u_n=0.
+  //   godunov:        throws (not implemented)
+  using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
+  StabFn stabCoeff(
+      const vulpes::la::Vector& h_vec,
+      const vulpes::la::Vector& u_vec,
+      const vulpes::la::Vector& v_vec) const {
+    const std::string& method = m_physics.stabilizationMethod();
+    const real_t param = m_physics.stabilizationParameter();
+
+    if (method == "godunov") {
+      throw std::runtime_error("Godunov stabilization not yet implemented.");
+    }
+    if (method == "central") {
+      return [](const vulpes::fe::FeValues<dim>&,
+                const vulpes::fe::CellsType<dim>&) { return 0.0; };
+    }
+    if (method == "global_rusanov") {
+      const real_t c_half = 0.5 * param * m_physics.waveSpeed();
+      return [c_half](
+                 const vulpes::fe::FeValues<dim>&,
+                 const vulpes::fe::CellsType<dim>&) { return c_half; };
+    }
+    if (method == "local_rusanov") {
+      const auto& h_vec_ref = h_vec;
+      const auto& fe_space_ref = m_context.fe_space;
+      const auto& doh_ref = m_context.dof_handler;
+      const real_t g_val = m_physics.gravity();
+      const real_t half_p = 0.5 * param;
+      return [&h_vec_ref, &fe_space_ref, &doh_ref, g_val, half_p](
+                 const vulpes::fe::FeValues<dim>& fv,
+                 const vulpes::fe::CellsType<dim>&) -> double {
+        const auto cell_id = fv.getCellId();
+        const auto dofs = doh_ref.getCellToDof()[cell_id];
+        const auto range = h_vec_ref.getOwnershipRange();
+        const auto data = h_vec_ref.toEigenMap();
+        const auto& basis = fe_space_ref.getBasisFast();
+        const Eigen::Index nqpts = fv.weights().size();
+        double h_sum = 0.0;
+        double w_sum = 0.0;
+        for (Eigen::Index q = 0; q < nqpts; ++q) {
+          const auto ref_pt = fv.qptsRef().col(q);
+          double h_q = 0.0;
+          for (std::size_t k = 0; k < basis.size(); ++k) {
+            h_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+          }
+          h_sum += h_q * fv.weightsRef()[q];
+          w_sum += fv.weightsRef()[q];
+        }
+        return half_p * std::sqrt(g_val * std::max(0.0, h_sum / w_sum));
+      };
+    }
+    if (method == "local_hll") {
+      const auto& h_vec_ref = h_vec;
+      const auto& u_vec_ref = u_vec;
+      const auto& v_vec_ref = v_vec;
+      const auto& fe_space_ref = m_context.fe_space;
+      const auto& doh_ref = m_context.dof_handler;
+      const real_t g_val = m_physics.gravity();
+      return [&h_vec_ref, &u_vec_ref, &v_vec_ref, &fe_space_ref, &doh_ref,
+              g_val, param](
+                 const vulpes::fe::FeValues<dim>& fv,
+                 const vulpes::fe::CellsType<dim>&) -> double {
+        const auto range = h_vec_ref.getOwnershipRange();
+        const auto h_data = h_vec_ref.toEigenMap();
+        const auto u_data = u_vec_ref.toEigenMap();
+        const auto v_data = v_vec_ref.toEigenMap();
+        const auto& basis = fe_space_ref.getBasisFast();
+
+        // Weighted average of a field over the face quadrature points of a
+        // cell.
+        auto faceAvg = [&](const auto& data, const auto& dofs,
+                           const auto& qpts_ref,
+                           const auto& wts_ref) -> double {
+          const Eigen::Index nq = wts_ref.size();
+          double sum = 0.0, wsum = 0.0;
+          for (Eigen::Index q = 0; q < nq; ++q) {
+            double val_q = 0.0;
+            const auto ref_pt = qpts_ref.col(q);
+            for (std::size_t k = 0; k < basis.size(); ++k) {
+              val_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+            }
+            sum += val_q * wts_ref[q];
+            wsum += wts_ref[q];
+          }
+          return sum / wsum;
+        };
+
+        const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+        const auto& qref_L = fv.qptsRef();
+        const auto& wref_L = fv.weightsRef();
+        const double h_L =
+            std::max(0.0, faceAvg(h_data, dofs_L, qref_L, wref_L));
+        const double u_L = faceAvg(u_data, dofs_L, qref_L, wref_L);
+        const double v_L = faceAvg(v_data, dofs_L, qref_L, wref_L);
+
+        double h_R = h_L, u_R = u_L, v_R = v_L;
+        if (fv.hasFaceNeigh()) {
+          const auto& fv_n = fv.neighValues();
+          const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+          const auto& qref_R = fv_n.qptsRef();
+          const auto& wref_R = fv_n.weightsRef();
+          h_R = std::max(0.0, faceAvg(h_data, dofs_R, qref_R, wref_R));
+          u_R = faceAvg(u_data, dofs_R, qref_R, wref_R);
+          v_R = faceAvg(v_data, dofs_R, qref_R, wref_R);
+        }
+
+        const auto& nrm = fv.getFaceNormal();
+        const double c_L = std::sqrt(g_val * h_L);
+        const double c_R = std::sqrt(g_val * h_R);
+        const double un_L = u_L * nrm[0] + v_L * nrm[1];
+        const double un_R = u_R * nrm[0] + v_R * nrm[1];
+
+        const double s_L = std::min(un_L - c_L, un_R - c_R);
+        const double s_R = std::max(un_L + c_L, un_R + c_R);
+        if (s_R <= s_L) {
+          return 0.0;
+        }
+        return param * std::abs(s_L * s_R) / (s_R - s_L);
+      };
+    }
+    throw std::runtime_error("Unknown stabilization_method: " + method);
+  }
+
   const MeshType& m_mesh;
   DGContext m_context;
   const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
-  vulpes::la::SparseMatrix m_advection;
+  vulpes::la::SparseMatrix m_linear_operator;
+  vulpes::la::SparseMatrix m_T_x;
+  vulpes::la::SparseMatrix m_T_y;
+  vulpes::la::SparseMatrix m_mass_scalar;
+  vulpes::la::LinearSolver m_scalar_solver;
+  mutable std::unique_ptr<NLIntegratorState> m_nl_state;
 
   // Zero u and v rows of mat so the time integrator only evolves h.
   // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.

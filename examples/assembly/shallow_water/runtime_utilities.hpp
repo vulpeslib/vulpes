@@ -196,45 +196,23 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
 }
 
 /**
- * @brief Print convergence errors and estimated orders in tabular form.
+ * @brief Print convergence errors and estimated orders in tabular form,
+ *        and save results to a CSV file in output_path.
  * @param h_vec Mesh sizes.
  * @param l2_errors Matrix-based L2 errors.
  * @param l2_errors_integral Integration-based L2 errors.
+ * @param output_path Directory where the CSV is written.
+ * @param conv_name Base name for the CSV file (no extension).
  */
 inline void printConvergenceAnalysis(
     const std::vector<double>& h_vec,
     const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral) {
-  const auto l2_conv_orders =
-      vulpes::postprocessing::computeOrder(l2_errors, h_vec);
-  const auto l2_conv_orders_integral =
-      vulpes::postprocessing::computeOrder(l2_errors_integral, h_vec);
-
-  std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-  std::cout << std::setw(12) << "dx" << std::setw(15) << "L2 Error"
-            << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-            << std::setw(10) << "L2I Ord" << std::endl;
-  std::cout << std::string(62, '-') << std::endl;
-
-  for (std::size_t i = 0; i < h_vec.size(); i++) {
-    std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-              << h_vec[i] << std::setw(15) << l2_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << l2_errors_integral[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders_integral[i - 1];
-    }
-    std::cout << std::endl;
-  }
+    const std::vector<double>& l2_errors_integral,
+    const std::string& output_path,
+    const std::string& conv_name) {
+  vulpes::postprocessing::printConvergenceTable(
+      h_vec, {{"L2_matrix", l2_errors}, {"L2_integral", l2_errors_integral}},
+      output_path, conv_name + "_convergence");
 }
 
 // ----------------------------------------------------------------------
@@ -446,7 +424,8 @@ inline void attachComponentFields(
     const vulpes::la::Vector& vec,
     const DofHandlerType& dof_handler,
     const CellManagerType& cell_manager,
-    const std::string& base_name) {
+    const std::string& base_name,
+    const std::vector<std::string>& field_names = {}) {
   namespace postproc = vulpes::postprocessing;
   const PetscInt bs = vec.getBlockSize();
   if (bs == 1) {
@@ -455,14 +434,30 @@ inline void attachComponentFields(
                        exporter, dof_handler, cell_manager, vec));
   } else {
     for (PetscInt f = 0; f < bs; ++f) {
+      const std::string name =
+          (static_cast<std::size_t>(f) < field_names.size())
+              ? base_name + "_" + field_names[static_cast<std::size_t>(f)]
+              : base_name + "_" + std::to_string(f);
       const auto comp = vulpes::la::extractComponent(
           vec, dof_handler, static_cast<std::size_t>(f));
       exporter.attachVertexData(
-          base_name + "_" + std::to_string(f),
-          postproc::projectSolutionSubmesh(
-              exporter, dof_handler, cell_manager, comp));
+          name, postproc::projectSolutionSubmesh(
+                    exporter, dof_handler, cell_manager, comp));
     }
   }
+}
+
+inline void saveParameters(
+    const nlohmann::json& settings,
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::filesystem::path param_file = output_dir / "parameters.json";
+  std::ofstream f(param_file);
+  f << settings.dump(2) << "\n";
+  std::cout << " Saved parameters to " << param_file.string() << std::endl;
 }
 
 template <typename MeshType, typename DGAssemblyType>
@@ -518,6 +513,8 @@ inline void exportSnapshots(
   }
 
   // Write one VTU file per snapshot with a fixed-width millisecond suffix.
+  std::vector<std::pair<real_t, std::string>> pvd_entries;
+  pvd_entries.reserve(snapshots.size());
   for (std::size_t i = 0; i < snapshots.size(); ++i) {
     const auto& [t, u_snapshot] = snapshots[i];
     const int time_ms = static_cast<int>(std::llround(t * 1000.0));
@@ -529,14 +526,34 @@ inline void exportSnapshots(
 
     vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
     attachComponentFields(
-        exporter, u_snapshot, dof_handler, cell_manager, "huv");
+        exporter, u_snapshot, dof_handler, cell_manager, "swe",
+        {"h", "u", "v"});
 
-    std::string file =
-        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                       mesh_label + "_t" + time_label + ".vtu"))
-            .string();
+    const std::string vtu_name = output_prefix + "_p" + std::to_string(order) +
+                                 "_" + mesh_label + "_t" + time_label + ".vtu";
+    std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
+    pvd_entries.push_back({t, vtu_name});
+  }
+
+  // Write PVD collection for ParaView time-series animation.
+  {
+    const std::string pvd_path =
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + ".pvd"))
+            .string();
+    std::ofstream pvd(pvd_path);
+    pvd << "<?xml version=\"1.0\"?>\n"
+        << "<VTKFile type=\"Collection\" version=\"0.1\""
+           " byte_order=\"LittleEndian\">\n"
+        << "  <Collection>\n";
+    for (const auto& [t, name] : pvd_entries) {
+      pvd << "    <DataSet timestep=\"" << t
+          << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
+    }
+    pvd << "  </Collection>\n</VTKFile>\n";
+    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 
   const real_t final_time = snapshots.back().first;
@@ -551,7 +568,8 @@ inline void exportSnapshots(
 
   vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
   attachComponentFields(
-      exact_exporter, u_exact_final, dof_handler, cell_manager, "huv_exact");
+      exact_exporter, u_exact_final, dof_handler, cell_manager, "swe_exact",
+      {"h", "u", "v"});
   std::string file =
       (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                      mesh_label + "_u_exact_t" + time_label + ".vtu"))
@@ -570,7 +588,8 @@ inline void exportSnapshots(
 
   vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
   attachComponentFields(
-      error_exporter, u_error, dof_handler, cell_manager, "huv_error");
+      error_exporter, u_error, dof_handler, cell_manager, "swe_error",
+      {"h", "u", "v"});
   file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                         mesh_label + "_error_t" + time_label + ".vtu"))
              .string();
@@ -663,6 +682,182 @@ inline void exportVelocityFieldWithProjection(
       (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
   exporter.save(file);
   std::cout << " Exported velocity field to " << file << std::endl;
+}
+
+template <typename DiagnosticType>
+/**
+ * @brief Save scalar diagnostics time series to a CSV file.
+ * @tparam DiagnosticType DGAssembly::Diagnostic struct type.
+ * @param diagnostics Ordered sequence of diagnostics (one per snapshot).
+ * @param experiment_name Used to name the file and subdirectory.
+ * @param output_path Root output directory.
+ *
+ * Columns: time, mass_h, mass_u, mass_v, L2_h, L2_u, L2_v,
+ *          kinetic_energy, enstrophy, potential_enstrophy.
+ */
+inline void saveDiagnosticsCsv(
+    const std::vector<DiagnosticType>& diagnostics,
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::filesystem::path csv_path =
+      output_dir / ("diagnostics_" + experiment_name + ".csv");
+
+  std::ofstream f(csv_path);
+  f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
+       "kinetic_energy,potential_energy,total_energy,"
+       "enstrophy,potential_enstrophy\n";
+  f << std::scientific << std::setprecision(12);
+  for (const auto& d : diagnostics) {
+    f << d.time << "," << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
+      << d.mass_by_field[2] << "," << d.l2_norm_by_field[0] << ","
+      << d.l2_norm_by_field[1] << "," << d.l2_norm_by_field[2] << ","
+      << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
+      << "," << d.enstrophy << "," << d.potential_enstrophy << "\n";
+  }
+  std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
+}
+
+template <typename MeshType, typename DGAssemblyType>
+/**
+ * @brief Export vorticity, potential vorticity, and kinetic energy snapshots.
+ * @tparam MeshType Mesh type.
+ * @tparam DGAssemblyType DG assembly type exposing computeVorticity and
+ * physics.
+ * @param snapshots Time-stamped solution snapshots.
+ * @param mesh Mesh used for export.
+ * @param dg_assembly DG assembly (non-const: computeVorticity updates solver).
+ * @param mesh_kind Mesh kind label.
+ * @param mesh_index Mesh index label.
+ * @param order Polynomial order label.
+ * @param experiment_name Output directory suffix.
+ * @param output_path Output root directory.
+ *
+ * Vorticity (zeta = d_x v - d_y u) is a full-order DG field computed via the
+ * weak gradient projection.  PV = (zeta+f)/(h0+h) and KE = (1/2)(u^2+v^2)
+ * are evaluated pointwise at the visualization submesh vertices.
+ */
+inline void exportDiagnostics(
+    const std::vector<SolutionSnapshot>& snapshots,
+    const MeshType& mesh,
+    DGAssemblyType& dg_assembly,
+    const std::string& mesh_kind,
+    std::size_t mesh_index,
+    std::size_t order,
+    const std::string& experiment_name,
+    const std::string& output_prefix = "diagnostics_dg",
+    const std::string& output_path = "output") {
+  namespace postproc = vulpes::postprocessing;
+
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  const std::string mesh_label =
+      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+
+  const auto& dof_handler = dg_assembly.getContext().dof_handler;
+  const auto& cell_manager = dg_assembly.getContext().cell_manager;
+
+  const real_t f_cor = dg_assembly.physics().coriolisParameter();
+  const real_t h0 = dg_assembly.physics().depthConst();
+
+  int max_time_ms = 0;
+  for (const auto& s : snapshots) {
+    const int tms = static_cast<int>(std::llround(s.first * 1000.0));
+    if (tms > max_time_ms) {
+      max_time_ms = tms;
+    }
+  }
+  std::size_t time_digits = 4;
+  int tmp = max_time_ms;
+  while (tmp >= 10) {
+    ++time_digits;
+    tmp /= 10;
+  }
+
+  std::vector<std::pair<real_t, std::string>> pvd_entries_diag;
+  pvd_entries_diag.reserve(snapshots.size());
+  for (const auto& [t, u] : snapshots) {
+    const int time_ms = static_cast<int>(std::llround(t * 1000.0));
+    std::ostringstream tss;
+    tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
+        << time_ms;
+    const std::string time_label = tss.str();
+
+    // Vorticity as a full-order scalar DG field.
+    auto zeta_dg = dg_assembly.computeVorticity(u);
+
+    // Extract and project h, u_vel, v_vel, zeta to visualization submesh.
+    const auto h_comp = vulpes::la::extractComponent(u, dof_handler, 0);
+    const auto u_comp = vulpes::la::extractComponent(u, dof_handler, 1);
+    const auto v_comp = vulpes::la::extractComponent(u, dof_handler, 2);
+
+    vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+    const auto h_vis = postproc::projectSolutionSubmesh(
+        exporter, dof_handler, cell_manager, h_comp);
+    const auto u_vis = postproc::projectSolutionSubmesh(
+        exporter, dof_handler, cell_manager, u_comp);
+    const auto v_vis = postproc::projectSolutionSubmesh(
+        exporter, dof_handler, cell_manager, v_comp);
+    const auto zeta_vis = postproc::projectSolutionSubmesh(
+        exporter, dof_handler, cell_manager, zeta_dg);
+
+    // PV and KE computed pointwise at each visualization vertex.
+    // Both are built as CrsMaps mirroring the row structure of zeta_vis
+    // (one row per VTK grid block, one scalar value per vertex).
+    const std::size_t n_grids = static_cast<std::size_t>(zeta_vis.size());
+    std::vector<std::vector<real_t>> pv_data(n_grids);
+    std::vector<std::vector<real_t>> ke_data(n_grids);
+    for (std::size_t g = 0; g < n_grids; ++g) {
+      const auto zeta_row = zeta_vis[g];
+      const auto h_row = h_vis[g];
+      const auto u_row = u_vis[g];
+      const auto v_row = v_vis[g];
+      const std::size_t n_pts_g = static_cast<std::size_t>(zeta_row.size());
+      pv_data[g].resize(n_pts_g);
+      ke_data[g].resize(n_pts_g);
+      for (std::size_t i = 0; i < n_pts_g; ++i) {
+        pv_data[g][i] = (zeta_row[i] + f_cor) / (h0 + h_row[i]);
+        ke_data[g][i] = 0.5 * (u_row[i] * u_row[i] + v_row[i] * v_row[i]);
+      }
+    }
+    vulpes::datastructure::CrsMap<real_t, index_t> pv_vis(pv_data);
+    vulpes::datastructure::CrsMap<real_t, index_t> ke_vis(ke_data);
+
+    exporter.attachVertexData("vorticity", zeta_vis);
+    exporter.attachVertexData("pv", pv_vis);
+    exporter.attachVertexData("ke", ke_vis);
+
+    const std::string vtu_name_diag = output_prefix + "_p" +
+                                      std::to_string(order) + "_" + mesh_label +
+                                      "_t" + time_label + ".vtu";
+    const std::string file = (output_dir / vtu_name_diag).string();
+    exporter.save(file);
+    std::cout << " Exported diagnostics at t=" << t << " to " << file
+              << std::endl;
+    pvd_entries_diag.push_back({t, vtu_name_diag});
+  }
+
+  // Write PVD collection for ParaView time-series animation.
+  {
+    const std::string pvd_path =
+        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
+                       mesh_label + ".pvd"))
+            .string();
+    std::ofstream pvd(pvd_path);
+    pvd << "<?xml version=\"1.0\"?>\n"
+        << "<VTKFile type=\"Collection\" version=\"0.1\""
+           " byte_order=\"LittleEndian\">\n"
+        << "  <Collection>\n";
+    for (const auto& [t, name] : pvd_entries_diag) {
+      pvd << "    <DataSet timestep=\"" << t
+          << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
+    }
+    pvd << "  </Collection>\n</VTKFile>\n";
+    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
+  }
 }
 
 }  // namespace utilities

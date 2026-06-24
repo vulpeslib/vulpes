@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -30,11 +32,14 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
+#include <vulpes/utils/env.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
 
 int main(int argc, char* argv[]) {
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/agglomeration/";
+  std::filesystem::create_directories(output_dir);
 
   //-------------------------------
   // Options
@@ -48,7 +53,7 @@ int main(int argc, char* argv[]) {
   const int32_t n_target_agg_cell = std::stoi(argv[2]);
 
   const std::string model_dir =
-      "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+      vulpes::getVulpesRoot() + "/vulpes/geometry/gnn_models/";
 
   //-------------------------------
   // Mesh creation
@@ -56,7 +61,7 @@ int main(int argc, char* argv[]) {
   const int n = std::sqrt(n_initial_cells);
   Mesh2D<double, int32_t> mesh = mesh2d::rectangle<double, int32_t>(
       {-1.0, -1.0}, {1.0, 1.0}, {n, n}, true);
-  exportMesh(mesh, "GNNOriginal.vtu");
+  exportMesh(mesh, output_dir + "GNNOriginal.vtu");
 
   //---------------
   // BisectNRef
@@ -70,7 +75,9 @@ int main(int argc, char* argv[]) {
       gnn_agg.agglomerate(mesh, MethodType::BisectNRef, target_lvl, true);
   Profiler::stop("agg");
   for (size_t i = 0; i < gnn_bisect.size(); ++i) {
-    exportMesh(gnn_bisect[i], "SageBisectNRef_" + std::to_string(i) + ".vtu");
+    exportMesh(
+        gnn_bisect[i],
+        output_dir + "SageBisectNRef_" + std::to_string(i) + ".vtu");
   }
 
   //---------------
@@ -83,7 +90,9 @@ int main(int argc, char* argv[]) {
       gnn_agg.agglomerate(mesh, MethodType::MultFactor, target_h, true);
   Profiler::stop("agg");
   for (size_t i = 0; i < gnn_mult_fact.size(); ++i) {
-    exportMesh(gnn_mult_fact[i], "SageMultFact_" + std::to_string(i) + ".vtu");
+    exportMesh(
+        gnn_mult_fact[i],
+        output_dir + "SageMultFact_" + std::to_string(i) + ".vtu");
   }
 
   Profiler::print();

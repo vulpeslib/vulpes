@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -29,6 +31,7 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
+#include <vulpes/utils/env.hpp>
 #include <vulpes/utils/mpi_wrappers.hpp>
 #include <vulpes/utils/profiler.hpp>
 #include <vulpes/utils/vvutils.hpp>
@@ -46,9 +49,11 @@ double smallestEdge(const auto& mesh) {
 int main() {
   using namespace vulpes;
   using namespace vulpes::geometry;
+  const std::string output_dir = "output/manipulation/";
+  std::filesystem::create_directories(output_dir);
 
   const auto mesh = mesh2d::read<double, int32_t>(
-      "/workspaces/vulpes/examples/data/BrainPatch.vtu", true, true);
+      vulpes::getVulpesRoot() + "/examples/data/BrainPatch.vtu", true, true);
 
   const auto smallest_edge = smallestEdge(mesh);
   std::cout << "Smallest edge: " << smallest_edge << std::endl;
@@ -60,22 +65,22 @@ int main() {
   // extract the subdomains
   const auto mesh0 = mesh.subMesh(indicator.indicesOf(0));
   const auto mesh1 = mesh.subMesh(indicator.indicesOf(1));
-  exportMesh(mesh0, "BrainPatchField0.vtu");
-  exportMesh(mesh1, "BrainPatchField1.vtu");
+  exportMesh(mesh0, output_dir + "BrainPatchField0.vtu");
+  exportMesh(mesh1, output_dir + "BrainPatchField1.vtu");
 
   // intersect the cartesian grids
   const auto grids = mesh2d::internal::buildCartesianBbox(mesh, 128, 1.0);
   auto cart0 = mesh2d::intersectCartesianGrid(mesh0, grids, 0.25);
   cart0.getMeshTags().tags[2]["CellID"].resize(cart0.numCells(), 0);
-  exportMesh(cart0, "CartIntersectBrainPatchField0.vtu");
+  exportMesh(cart0, output_dir + "CartIntersectBrainPatchField0.vtu");
   auto cart1 = mesh2d::intersectCartesianGrid(mesh1, grids, 0.25);
   cart1.getMeshTags().tags[2]["CellID"].resize(cart1.numCells(), 1);
-  exportMesh(cart1, "CartIntersectBrainPatchField1.vtu");
+  exportMesh(cart1, output_dir + "CartIntersectBrainPatchField1.vtu");
 
   // merge the meshes
   auto new_mesh = mesh2d::mergeMeshes(cart0, cart1);
   new_mesh = mesh2d::collapseEdges(new_mesh, 0.1 * smallest_edge);
-  exportMesh(new_mesh, "CartIntersectBrainPatch.vtu");
+  exportMesh(new_mesh, output_dir + "CartIntersectBrainPatch.vtu");
 
   return 0;
 }

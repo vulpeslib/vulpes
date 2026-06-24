@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,7 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <string>
@@ -31,6 +33,7 @@
 #include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesh_metrics.hpp>
+#include <vulpes/utils/env.hpp>
 #include <vulpes/utils/vmath.hpp>
 
 int main(int argc, char* argv[]) {
@@ -40,6 +43,8 @@ int main(int argc, char* argv[]) {
   using namespace vulpes::geometry;
   std::map<std::string, Mesh2D<double, int32_t>> meshes;
   vulpes::mpi::MpiHandle::init(&argc, &argv);
+  const std::string output_dir = "output/agglomeration/";
+  std::filesystem::create_directories(output_dir);
 
   const int32_t n_lvls = 5;
   const int32_t n_direct_k_way = vulpes::vmath::pow(2, n_lvls);
@@ -48,7 +53,7 @@ int main(int argc, char* argv[]) {
   // Mesh loading
   //----------------------------
   const std::string mesh_name =
-      "/workspaces/vulpes/examples/data/BrainCoronalNoHoles.vtu";
+      vulpes::getVulpesRoot() + "/examples/data/BrainCoronalNoHoles.vtu";
   Mesh2D<double, int32_t> mesh = mesh2d::read<double, int32_t>(mesh_name);
 
   //-----------------------------
@@ -56,18 +61,19 @@ int main(int argc, char* argv[]) {
   //-----------------------------
   KMeansAgglomeration<Mesh2D<double, int32_t>> kmeans(KMeansAlgType::Base);
   auto k_mesh = kmeans.agglomerate(mesh, MethodType::BisectNRef, n_lvls).back();
-  exportMesh(k_mesh, "BrainNoHolesKMeansMultFact.vtu");
+  exportMesh(k_mesh, output_dir + "BrainNoHolesKMeansMultFact.vtu");
 
   meshes["Kmeans"] = k_mesh;
   //--------------------------
   // GNNAgglomeration
   //-------------------------
-  std::string models_dir = "/workspaces/vulpes/vulpes/geometry/gnn_models/";
+  std::string models_dir =
+      vulpes::getVulpesRoot() + "/vulpes/geometry/gnn_models/";
 
   GNNAgglomeration<Mesh2D<double, int32_t>> gnn_agg(models_dir, SAGEType::Base);
   auto gnn_mesh =
       gnn_agg.agglomerate(mesh, MethodType::BisectNRef, n_lvls).back();
-  exportMesh(gnn_mesh, "BrainNoHolesGNNMultFact.vtu");
+  exportMesh(gnn_mesh, output_dir + "BrainNoHolesGNNMultFact.vtu");
 
   meshes["Gnn"] = gnn_mesh;
 
@@ -78,14 +84,14 @@ int main(int argc, char* argv[]) {
   auto parm_mesh =
       parmetis_agg.agglomerate(mesh, MethodType::DirectKWay, n_direct_k_way)
           .back();
-  exportMesh(parm_mesh, "BrainNoHolesParmetisMultFact.vtu");
+  exportMesh(parm_mesh, output_dir + "BrainNoHolesParmetisMultFact.vtu");
 
   meshes["Parmetis"] = parm_mesh;
 
   //----------------
   // Metrics computation
   //----------------------
-  std::string filename = "BrainMetrics.csv";
+  std::string filename = output_dir + "BrainMetrics.csv";
   std::ofstream file(filename, std::ostream::app);
 
   file << "CircleRatio,AreaToPerimeterRatio,UniformityFactor,"

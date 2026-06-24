@@ -19,8 +19,8 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
@@ -46,7 +46,8 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
-#include "vulpes/timeintegration/solverfkpp.hpp"
+#include "vulpes/timeintegration/solvermfk.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
@@ -54,25 +55,25 @@
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
-constexpr std::size_t dim = 2;
+constexpr std::size_t dim = 3;
 
-auto getPolyMeshes2D(const std::string& base_path) {
-  std::vector<geometry::Mesh2D<double, index_t>> meshes;
-  for (index_t nel : {8, 16, 32, 64, 128, 256, 512}) {
-    meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        base_path + "/Mesh_P_" + std::to_string(nel) + ".vtk"));
+auto getPolyMeshes3D(const std::string& base_path) {
+  std::vector<geometry::Mesh3D<double, index_t>> meshes;
+  for (index_t nel : {48, 384, 1296, 3072}) {
+    meshes.push_back(geometry::mesh3d::readVTU<double, index_t>(
+        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
 
-auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
-  using MeshType = geometry::Mesh2D<double, index_t>;
+auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
+  using MeshType = geometry::Mesh3D<double, index_t>;
   std::vector<MeshType> meshes;
   index_t n = 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(geometry::mesh2d::rectangle<double, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria));
-    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
+    meshes.push_back(geometry::mesh3d::rect_cuboid<double, index_t>(
+        {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, tet));
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 3.0));
   }
   return meshes;
 }
@@ -84,8 +85,8 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
-  const double time_step = 1e-4;
-  const double final_time = 1e-3;
+  const double time_step = 1e-3;
+  const double final_time = 1e-2;
   double time = 0.0;
 
   const double alpha = 1.0;
@@ -94,6 +95,7 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   fe::FeExpressionConstant<dim> half(0.5);
+
   fe::FeExpressionConstant<dim> alpha_expr(alpha);
 
   auto gamma = assemble::dg::createPenaltyExpression<dim>(order, 10.0);
@@ -101,33 +103,45 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
       });
+
+  // Force for f = dc/dt - Laplace c + alpha c - alpha c^2
   fe::FeExpressionFunctionWrapper<dim> force_expr(
       [&time, &alpha](const auto& pt) {
         constexpr auto pi = M_PI;
         const auto x = pt[0];
         const auto y = pt[1];
-        return -(std::cos(pi * x) * std::cos(pi * y) + 2) * std::exp(-time) +
-               2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
-                   std::exp(-time) -
-               alpha * (std::cos(pi * x) * std::cos(pi * y) + 2) *
+        const auto z = pt[2];
+
+        return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) + 2) *
                    std::exp(-time) +
-               alpha * std::pow(
-                           (std::cos(pi * x) * std::cos(pi * y) + 2) *
-                               std::exp(-time),
-                           2);
+               3 * pi * pi *
+                   (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) *
+                   std::exp(-time) -
+               alpha *
+                   (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) +
+                    2) *
+                   std::exp(-time) +
+               alpha *
+                   std::pow(
+                       (std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z) +
+                        2) *
+                           std::exp(-time),
+                       2);
       },
       order + 2);
 
   fe::FeExpressionFunctionWrapper<dim> u_exact_expr(
       [&time](const auto& pt) {
-        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) + 2) *
+        return (std::cos(M_PI * pt[0]) * std::cos(M_PI * pt[1]) *
+                    std::cos(M_PI * pt[2]) +
+                2) *
                std::exp(-time);
       },
       order);
+
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
-  auto wf_reaction = alpha_expr * u * v;
   auto wf_F = force_expr * v;
   auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
   auto wf_SA = gamma * u * v;
@@ -145,21 +159,19 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dof_handler.distributeDofs(fe_space);
 
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager,
-      std::tuple(&wf_stiff, &wf_mass, &wf_reaction, &wf_F, &wf_rhs_exact),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
 
-  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler),
-      M(dof_handler);
+  la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), rhs_exact(dof_handler);
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
     int_smplx.integrate(cell_id);
+
     const auto ii = dof_handler.getCellToDof()[cell_id];
     A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
     dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
     Mprj.insertValues(int_smplx.getIntegral(&wf_mass), ii, ii);
-    M.insertValues(int_smplx.getIntegral(&wf_reaction), ii, ii);
 
     A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii);
     A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
@@ -185,7 +197,6 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
   dGA.compress();
   rhs.compress();
   Mprj.compress();
-  M.compress();
   rhs_exact.compress();
   pcout << "Finish compressing" << std::endl;
 
@@ -209,30 +220,45 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
     force.compress();
   };
 
-  timeintegration::CrankNicolsonSolverFK time_stepper(
-      time_step, 0.0, final_time, A, Mprj, M, u0, force_eval);
+  timeintegration::CrankNicolsonMFK time_stepper(
+      time_step, 0.0, final_time, A, Mprj, u0, force_eval);
 
   while (time_stepper.time() < time_stepper.finalTime()) {
+    la::Vector nl_reaction(dof_handler);
     la::SparseMatrix nl_quadratic(dof_handler);
+
     la::Vector u_h = time_stepper.getUstar();
+    u_h.abs();
 
     fe::FeExpressionFeProjection<dim, decltype(fe_space), decltype(dof_handler)>
         u_expr(u_h, fe_space, dof_handler);
-    // Assemble Non linear quadratic reaction
+
+    auto wf_nl_reaction = alpha_expr * u_expr * v;
     auto wf_nl_quadratic = alpha_expr * u_expr * u * v;
 
+    assemble::WeakFormIntegratorSimplexify integrator_nl_reaction(
+        mesh, cell_manager, std::tuple(&wf_nl_reaction));
     assemble::WeakFormIntegratorQFree integrator_nl_quadratic(
         mesh, cell_manager, std::tuple(&wf_nl_quadratic));
+
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+      integrator_nl_reaction.integrate(cell_id);
       integrator_nl_quadratic.integrate(cell_id);
+
       const auto ii = dof_handler.getCellToDof()[cell_id];
+      nl_reaction.insertValues(
+          integrator_nl_reaction.getIntegral(&wf_nl_reaction), ii);
       nl_quadratic.insertValues(
           integrator_nl_quadratic.getIntegral(&wf_nl_quadratic), ii);
     }
+    nl_reaction.compress();
     nl_quadratic.compress();
-    time_stepper.step(nl_quadratic);
+
+    time_stepper.step(nl_reaction, nl_quadratic);
   }
-  pcout << "Final time: " << time_stepper.time() << std::endl;
+
+  pcout.level(LogLevel::INFO)
+      << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
 
@@ -263,24 +289,24 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
   // Export Solution
   {
-    pcout << "Exporting solution..." << std::endl;
+    pcout.level(LogLevel::INFO) << "Exporting solution..." << std::endl;
     geometry::MeshExporter exporter(mesh);
     exporter.attachVertexData(
         "u_h", postprocessing::projectSolution(dof_handler, cell_manager, uh));
     exporter.attachVertexData(
         "u_exact",
         postprocessing::projectSolution(dof_handler, cell_manager, u_exact));
-    exporter.save("output_vtk/Heat2D.vtu");
+    exporter.save("output_vtk/Modified_FK_3D.vtu");
   }
 
   return ProbInfo{.errL2 = errL2, .errH1 = errH1, .h = h};
 }
 
 int main(int argc, char** argv) {
-  // launch for example with ./04_heat_trial 3 8 quad
   mpi::MpiHandle::init(&argc, &argv);
   if (argc < 4) {
-    pcout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
+    pcout.level(LogLevel::ERROR)
+        << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
     return -1;
   }
 
@@ -293,14 +319,14 @@ int main(int argc, char** argv) {
   pcout << "mesh_kind: " << mesh_kind << std::endl;
 
   const auto get_meshes = [&]() {
-    if (mesh_kind == "tria") {
-      return getCartesianMeshes2D(nlvls, true);
-    } else if (mesh_kind == "quad") {
-      return getCartesianMeshes2D(nlvls, false);
+    if (mesh_kind == "tet") {
+      return getCartesianMeshes3D(nlvls, true);
+    } else if (mesh_kind == "hexa" || mesh_kind == "cart") {
+      return getCartesianMeshes3D(nlvls, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes2D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/mesh/");
     } else {
-      pcout << "ERROR: unknown mesh kind" << std::endl;
+      pcout.level(LogLevel::ERROR) << "ERROR: unknown mesh kind" << std::endl;
       std::exit(-1);
     }
   };
@@ -327,21 +353,25 @@ int main(int argc, char** argv) {
           << std::endl;
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  pcout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  pcout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  postprocessing::printConvergenceTable(
+      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}},
+      "output/fisher_kolmogorov",
+      "convergence_3d_p" + std::to_string(order) + "_" + mesh_kind);
 
   // Save results to csv file
   {
-    const std::string output_path = "output_vtk";
-    std::ofstream file(output_path + "/Heat2D_convergence_results.csv");
-    file << "h,L2_error,DG_error\n";
-    for (std::size_t i = 0; i < h_vec.size(); ++i) {
-      file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
+    if (mpi::rank() == 0) {
+      const std::string output_path = "output_vtk";
+      std::ofstream file(
+          output_path + "/Modified_FK_3D_convergence_results.csv");
+      file << "h,L2_error,DG_error\n";
+      for (std::size_t i = 0; i < h_vec.size(); ++i) {
+        file << h_vec[i] << "," << L2_errors[i] << "," << DG_errors[i] << "\n";
+      }
+      file.close();
     }
-    file.close();
   }
+  // Profiler::print();
 
   return 0;
 }

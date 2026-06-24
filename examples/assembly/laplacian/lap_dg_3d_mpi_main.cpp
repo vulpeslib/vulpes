@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
 
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -47,6 +49,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -58,11 +61,11 @@ using namespace vulpes;
 auto getMesh(const std::string& mesh_type, index_t nel2d) {
   const index_t nel = std::round(std::sqrt(nel2d));
   if (mesh_type == "poly") {
-    const std::string path = "/workspaces/vulpes/test/data/";
+    const std::string path = vulpes::getVulpesRoot() + "/test/data/";
     const auto mesh_2d = geometry::mesh2d::read<scalar_t, index_t>(
         path + "/mesh/Mesh_P_" + std::to_string(nel2d) + ".vtu");
     return geometry::Mesh3D<scalar_t, index_t>::extrude(mesh_2d, {0, 1.}, nel);
-  } else if (mesh_type == "cart") {
+  } else if (mesh_type == "cart" || mesh_type == "hexa") {
     return geometry::mesh3d::rect_cuboid<scalar_t, index_t>(
         {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {nel, nel, nel}, false);
   } else if (mesh_type == "tet") {
@@ -83,19 +86,28 @@ struct ProbInfo {
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  index_t order = 1;
-  if (argc > 1) {
-    order = std::atoi(argv[1]);
-    if (order < 1 || order > 16) {
-      order = 1;
-    }
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
+    lap_example::printUsageMpi(argv[0]);
+    return 0;
   }
-  std::cout << "Solving with P" << order << std::endl;
 
-  std::string mesh_type = argc > 2 ? argv[2] : "cart";
-  index_t nel = argc > 3 ? std::atoi(argv[3]) : 8;
+  const auto cfg = lap_example::parseMpiLapParameters(
+      argc, argv, "lap_3d_mpi_parameters.json");
 
-  index_t dof_distrib_type = argc > 4 ? std::atoi(argv[4]) : 0;
+  const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
+  if (order != cfg.order) {
+    std::cout << "WARNING: order " << cfg.order
+              << " out of range [1, 16], clamped to 1\n";
+  }
+  const std::string& mesh_type = cfg.mesh_kind;
+  const index_t nel = cfg.nel;
+  const index_t dof_distrib_type = cfg.dof_distrib_type;
+
+  std::cout << "order: " << order << "\n";
+  std::cout << "mesh_kind: " << mesh_type << "\n";
+  std::cout << "nel: " << nel << "\n";
+  std::cout << "dof_distrib_type: " << dof_distrib_type << "\n";
+  std::cout << "Solving with P" << order << "\n";
 
   Profiler::start("execution");
 

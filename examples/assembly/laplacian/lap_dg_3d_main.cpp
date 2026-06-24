@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <chrono>
 #include <iostream>
 
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
@@ -43,6 +45,7 @@
 #include "vulpes/quadrature/qlibrary.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 #include "vulpes/utils/profiler.hpp"
 
@@ -220,28 +223,33 @@ ProbInfo solveAndComputeError(const auto& mesh, std::size_t order) {
 
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
-  if (argc < 4) {
-    std::cout << "ERROR: you must pass order, #lvls, mesh kind" << std::endl;
-    return -1;
+
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
+    lap_example::printUsage3D(argv[0]);
+    return 0;
   }
 
-  const index_t order = std::atoi(argv[1]);
-  const index_t nlvls = std::atoi(argv[2]);
-  const std::string mesh_kind(argv[3]);
+  const auto cfg =
+      lap_example::parseLapParameters(argc, argv, "lap_3d_parameters.json");
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nlvls: " << nlvls << std::endl;
-  std::cout << "mesh_kind: " << mesh_kind << std::endl;
+  const index_t order = cfg.order;
+  const index_t nlvls = cfg.n_lvls;
+  const std::string& mesh_kind = cfg.mesh_kind;
+
+  std::cout << "order: " << order << "\n";
+  std::cout << "nlvls: " << nlvls << "\n";
+  std::cout << "mesh_kind: " << mesh_kind << "\n";
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tet") {
       return getCartesianMeshes3D(nlvls, true);
-    } else if (mesh_kind == "hexa") {
+    } else if (mesh_kind == "hexa" || mesh_kind == "cart") {
       return getCartesianMeshes3D(nlvls, false);
     } else if (mesh_kind == "poly") {
-      return getPolyMeshes3D("/workspaces/vulpes/test/data/mesh/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/mesh/");
     } else {
-      std::cout << "ERROR: unknown mesh kind" << std::endl;
+      std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
+      lap_example::printMeshKindOptions3D();
       std::exit(-1);
     }
   };
@@ -268,10 +276,9 @@ int main(int argc, char** argv) {
               << std::endl;
   }
 
-  const auto L2_conv_orders = postprocessing::computeOrder(L2_errors, h_vec);
-  const auto DG_conv_orders = postprocessing::computeOrder(DG_errors, h_vec);
-  std::cout << "L2 convergence orders: " << L2_conv_orders << std::endl;
-  std::cout << "DG convergence orders: " << DG_conv_orders << std::endl;
+  postprocessing::printConvergenceTable(
+      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}}, "output/laplacian",
+      "convergence_3d_p" + std::to_string(order) + "_" + mesh_kind);
 
   Profiler::print();
 
