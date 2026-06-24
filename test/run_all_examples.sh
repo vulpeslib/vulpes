@@ -21,7 +21,7 @@
 # Author: Pedro Peixoto <ppeixoto@usp.br>
 #// Author: Pedro Peixoto <ppeixoto@usp.br>
 # Usage:
-#   ./examples/run_all_examples.sh [filter...]
+#   ./test/run_all_examples.sh [filter...]
 #
 # Arguments:
 #   filter  One or more case-insensitive substrings to select example groups.
@@ -44,8 +44,10 @@ set -euo pipefail
 
 FILTERS=("$@")
 
-EXAMPLES_DIR="$(cd "$(dirname "$0")" && pwd)"
-BUILD="$(dirname "$EXAMPLES_DIR")/build"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(dirname "$SCRIPT_DIR")"
+BUILD="$REPO_ROOT/build"
+EXAMPLES_DIR="$REPO_ROOT/examples"
 ASSEMBLY="$EXAMPLES_DIR/assembly"
 MESH="$EXAMPLES_DIR/mesh"
 
