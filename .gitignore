@@ -1,6 +1,9 @@
 build
 doc/html
 .vscode
+.cspell
 *.out
 scripts/*
 vulplots
+benchmarks
+.devcontainer/local
