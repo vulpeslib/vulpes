@@ -2,6 +2,7 @@ build
 doc/html
 .vscode
 .cspell
+cspell.json
 *.out
 scripts/*
 vulplots
