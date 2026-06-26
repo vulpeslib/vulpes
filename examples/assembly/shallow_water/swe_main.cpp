@@ -65,6 +65,7 @@
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using namespace vulpes;
 using real_t = double;
@@ -103,24 +104,24 @@ auto solve(
     const DGConfig& dg_config,
     const TimeConfig& time_config,
     const json& settings) {
-  std::cout << "\n=== Shallow Water DG Solver ===" << std::endl;
-  std::cout << "Benchmark: " << physics.benchmarkName() << std::endl;
-  std::cout << "Initial condition: " << physics.initialConditionString()
+  pcout << "\n=== Shallow Water DG Solver ===" << std::endl;
+  pcout << "Benchmark: " << physics.benchmarkName() << std::endl;
+  pcout << "Initial condition: " << physics.initialConditionString()
             << std::endl;
-  std::cout << "Equation set: " << physics.equationSet() << std::endl;
-  std::cout << "SWE params: g=" << physics.gravity()
+  pcout << "Equation set: " << physics.equationSet() << std::endl;
+  pcout << "SWE params: g=" << physics.gravity()
             << ", h0=" << physics.depthConst()
             << ", c_wave=" << physics.waveSpeed()
             << ", f_cor=" << physics.coriolisParameter() << std::endl;
-  std::cout << "Background velocity: (" << physics.velocityX() << ", "
+  pcout << "Background velocity: (" << physics.velocityX() << ", "
             << physics.velocityY() << ")" << std::endl;
-  std::cout << "Polynomial order: " << dg_config.pol_order << std::endl;
-  std::cout << "Mesh kind: " << dg_config.mesh_kind
+  pcout << "Polynomial order: " << dg_config.pol_order << std::endl;
+  pcout << "Mesh kind: " << dg_config.mesh_kind
             << ", index: " << dg_config.mesh_index << std::endl;
-  std::cout << "T_final: " << time_config.final_time
+  pcout << "T_final: " << time_config.final_time
             << ", CFL: " << time_config.CFL << std::endl;
 
-  std::cout << "Number of fields (h,u,v): " << NFields << std::endl;
+  pcout << "Number of fields (h,u,v): " << NFields << std::endl;
 
   // Max signal speed on a face is |u_0.n| + c, so the CFL bound uses the SUM
   // of the background advection speed and the gravity wave speed (not the max).
@@ -133,13 +134,13 @@ auto solve(
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
 
-  std::cout << "Total scalar DOFs: " << dof_handler.ndofs() << std::endl;
+  pcout << "Total scalar DOFs: " << dof_handler.ndofs() << std::endl;
 
-  std::cout << "\nAssembling..." << std::endl;
+  pcout << "\nAssembling..." << std::endl;
   dg_assembly.assembleSystem();
 
   auto& M = dg_assembly.massMatrix();
-  std::cout << "Assembly complete" << std::endl;
+  pcout << "Assembly complete" << std::endl;
 
   // Initial state is obtained through shared DG projection logic.
   // FE expression for initial condition
@@ -166,14 +167,14 @@ auto solve(
           ? timestep_info.dt * vel_magnitude * dg_cfl_factor / h_min
           : timestep_info.dt * dg_cfl_factor / h_min;
 
-  std::cout << "\n=== Time Integration ===" << std::endl;
-  std::cout << "Mesh diameter (max): " << h_max << std::endl;
-  std::cout << "Mesh diameter (min): " << h_min << std::endl;
-  std::cout << "Requested CFL: " << time_config.CFL
+  pcout << "\n=== Time Integration ===" << std::endl;
+  pcout << "Mesh diameter (max): " << h_max << std::endl;
+  pcout << "Mesh diameter (min): " << h_min << std::endl;
+  pcout << "Requested CFL: " << time_config.CFL
             << ", Final CFL used: " << final_cfl_used << std::endl;
-  std::cout << "Time step: " << timestep_info.dt
+  pcout << "Time step: " << timestep_info.dt
             << ", Final time: " << time_config.final_time << std::endl;
-  std::cout << "Number of steps: " << timestep_info.n_steps << std::endl;
+  pcout << "Number of steps: " << timestep_info.n_steps << std::endl;
 
   // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
   // For the current linear SWE this is (A_wave + A_adv + C) * u.
@@ -204,14 +205,14 @@ auto solve(
   auto print_snapshot_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
 
-    std::cout << "\n=== Snapshot Diagnostics ===" << std::endl;
-    std::cout << std::setw(8) << "Snap" << std::setw(12) << "Time";
+    pcout << "\n=== Snapshot Diagnostics ===" << std::endl;
+    pcout << std::setw(8) << "Snap" << std::setw(12) << "Time";
     for (std::size_t f = 0; f < NFields; ++f) {
       const std::string& name = field_names[f];
-      std::cout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
+      pcout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
                 << ("Mass[" + name + "]");
     }
-    std::cout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
+    pcout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
               << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
               << "PotEnstrophy" << std::endl;
   };
@@ -220,13 +221,13 @@ auto solve(
                                  const la::Vector& u_snap) {
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
     diag_series.push_back(diag);
-    std::cout << std::setw(8) << snap_id << std::scientific
+    pcout << std::setw(8) << snap_id << std::scientific
               << std::setprecision(3) << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
-      std::cout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
+      pcout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
                 << diag.mass_by_field[f];
     }
-    std::cout << std::setw(15) << diag.kinetic_energy << std::setw(15)
+    pcout << std::setw(15) << diag.kinetic_energy << std::setw(15)
               << diag.potential_energy << std::setw(15) << diag.total_energy
               << std::setw(15) << diag.enstrophy << std::setw(18)
               << diag.potential_enstrophy << std::endl;
@@ -272,7 +273,7 @@ auto solve(
   final_time_reached = rk4_integrator.getTime();
 
   if (mpi::root()) {
-    std::cout << "Time integration complete (final time: " << final_time_reached
+    pcout << "Time integration complete (final time: " << final_time_reached
               << ")\n" << std::endl;
   }
 
@@ -297,7 +298,7 @@ auto solve(
         utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
         utilities::formatRealForPath(time_config.final_time, 3);
 
-    std::cout << "Exporting " << snapshots.size() << " snapshots to "
+    pcout << "Exporting " << snapshots.size() << " snapshots to "
               << dg_config.output_path << "/" << experiment_name << "/ ..."
               << std::endl;
     utilities::saveParameters(settings, experiment_name, dg_config.output_path);
@@ -322,8 +323,8 @@ auto solve(
               physics.exactStateAtPoint(pt, final_time_reached), f);
         });
 
-    std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-    std::cout << "L2 Error (integration-based): " << errors.errL2_integral
+    pcout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
+    pcout << "L2 Error (integration-based): " << errors.errL2_integral
               << std::endl;
   }
 
@@ -420,7 +421,7 @@ int main(int argc, char* argv[]) {
     using PMesh = shallow_water_example::ParallelMeshType;
     const auto lvl = static_cast<index_t>(dg_config.mesh_index);
     if (mpi::root()) {
-      std::cout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
+      pcout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
                 << dg_config.mesh_kind << ", level=" << lvl << "\n";
     }
     PMesh pmesh([&]() { return utilities::loadSingleMesh(dg_config.mesh_kind, lvl, dg_config.mesh_path); });
@@ -445,7 +446,7 @@ int main(int argc, char* argv[]) {
     meshes = {meshes.back()};
   }
 
-  std::cout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
+  pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
@@ -453,7 +454,7 @@ int main(int argc, char* argv[]) {
 
   if (meshes.size() > 1) {
     for (std::size_t i = 0; i < meshes.size(); i++) {
-      std::cout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
+      pcout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
                 << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
       const auto [errors, h] =

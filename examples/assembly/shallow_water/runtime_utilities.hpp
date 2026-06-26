@@ -48,6 +48,7 @@
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using json = nlohmann::json;
 using real_t = double;
@@ -77,17 +78,17 @@ inline json parseCmdOptions(
     filename = std::string(argv[1]);
   }
 
-  std::cout << "Attempting to read settings from: " << filename << std::endl;
+  pcout << "Attempting to read settings from: " << filename << std::endl;
 
   std::ifstream f(filename);
   if (!f) {
-    std::cout << "WARNING: cannot open parameters file " << filename
+    pcout << "WARNING: cannot open parameters file " << filename
               << std::endl;
     return json();  // Return empty JSON
   }
 
   json settings = json::parse(f);
-  std::cout << "Successfully loaded settings from " << filename << std::endl;
+  pcout << "Successfully loaded settings from " << filename << std::endl;
   return settings;
 }
 
@@ -242,7 +243,7 @@ struct TimeEvolutionProgress {
     const auto old_flags = std::cout.flags();
     const auto old_prec = std::cout.precision();
 
-    std::cout << "  [evolution] step " << step << "/" << total_steps << " ("
+    pcout << "  [evolution] step " << step << "/" << total_steps << " ("
               << std::fixed << std::setprecision(1) << progress
               << "%), t=" << time << std::endl;
 
@@ -389,11 +390,11 @@ inline SnapshotSchedule adjustSnapshotSchedule(
   schedule.interval_steps = interval_steps;
 
   if (warn_on_change && adjusted_snapshots != requested_snapshots) {
-    std::cout << "[warning] Requested num_snapshots=" << requested_snapshots
+    pcout << "[warning] Requested num_snapshots=" << requested_snapshots
               << " is not compatible with n_steps=" << n_steps
               << " for exact requested count with uniform integer-step spacing."
               << std::endl;
-    std::cout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
+    pcout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
               << " using interval_steps=" << schedule.interval_steps
               << " (uniform spacing every " << schedule.interval_steps
               << " steps)." << std::endl;
@@ -459,7 +460,7 @@ inline void saveParameters(
   const std::filesystem::path param_file = output_dir / "parameters.json";
   std::ofstream f(param_file);
   f << settings.dump(2) << "\n";
-  std::cout << " Saved parameters to " << param_file.string() << std::endl;
+  pcout << " Saved parameters to " << param_file.string() << std::endl;
 }
 
 template <typename MeshType, typename DGAssemblyType>
@@ -535,7 +536,7 @@ inline void exportSnapshots(
                                  "_" + mesh_label + "_t" + time_label + ".vtu";
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
-    std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
+    pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
     pvd_entries.push_back({t, vtu_name});
   }
 
@@ -555,7 +556,7 @@ inline void exportSnapshots(
           << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
     }
     pvd << "  </Collection>\n</VTKFile>\n";
-    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
+    pcout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 
   const real_t final_time = snapshots.back().first;
@@ -577,7 +578,7 @@ inline void exportSnapshots(
                      mesh_label + "_u_exact_t" + time_label + ".vtu"))
           .string();
   exact_exporter.save(file);
-  std::cout << " Exported final exact solution at t=" << snapshots.back().first
+  pcout << " Exported final exact solution at t=" << snapshots.back().first
             << " to " << file << std::endl;
 
   // Construct u_error with the same block size as u_final so that
@@ -596,7 +597,7 @@ inline void exportSnapshots(
                         mesh_label + "_error_t" + time_label + ".vtu"))
              .string();
   error_exporter.save(file);
-  std::cout << " Exported final error at t=" << snapshots.back().first << " to "
+  pcout << " Exported final error at t=" << snapshots.back().first << " to "
             << file << std::endl;
 }
 
@@ -623,7 +624,7 @@ inline void exportMesh(
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   std::string file = (output_dir / ("mesh_" + mesh_label + ".vtu")).string();
   mesh_exporter.save(file);
-  std::cout << " Exported mesh to " << file << std::endl;
+  pcout << " Exported mesh to " << file << std::endl;
 }
 
 /**
@@ -683,7 +684,7 @@ inline void exportVelocityFieldWithProjection(
   std::string file =
       (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
   exporter.save(file);
-  std::cout << " Exported velocity field to " << file << std::endl;
+  pcout << " Exported velocity field to " << file << std::endl;
 }
 
 template <typename DiagnosticType>
@@ -719,7 +720,7 @@ inline void saveDiagnosticsCsv(
       << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
       << "," << d.enstrophy << "," << d.potential_enstrophy << "\n";
   }
-  std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
+  pcout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
 }
 
 template <typename MeshType, typename DGAssemblyType>
@@ -837,7 +838,7 @@ inline void exportDiagnostics(
                                       "_t" + time_label + ".vtu";
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
-    std::cout << " Exported diagnostics at t=" << t << " to " << file
+    pcout << " Exported diagnostics at t=" << t << " to " << file
               << std::endl;
     pvd_entries_diag.push_back({t, vtu_name_diag});
   }
@@ -858,7 +859,7 @@ inline void exportDiagnostics(
           << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
     }
     pvd << "  </Collection>\n</VTKFile>\n";
-    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
+    pcout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 }
 
@@ -947,7 +948,7 @@ inline auto loadSingleMesh(
 }
 
 inline void printMeshKindOptions() {
-  std::cout << "Available mesh kinds:\n"
+  pcout << "Available mesh kinds:\n"
             << "  voronoi_periodic        : Voronoi meshes from test/data/mesh/ "
                "(periodic)\n"
             << "  rectangle_periodic_quad : Structured periodic rectangle "

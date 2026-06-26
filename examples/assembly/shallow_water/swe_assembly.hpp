@@ -52,6 +52,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace shallow_water_example {
 
@@ -128,7 +129,7 @@ class DGAssembly {
           "coefficient projection (Phase 4). Use qfree_simplexify or "
           "simplexify_only.");
     }
-    std::cout
+    pcout
         << "[integration] policy: " << m_physics.integrationType()
         << (useQfreeNoProjection()
                 ? " (qfree for polynomial forms; simplexify for advection face)"
@@ -726,16 +727,16 @@ class DGAssembly {
   }
 
   void printDiagnostics(const std::vector<Diagnostic>& diagnostics) const {
-    std::cout << "\n=== Solution Diagnostics ===" << std::endl;
-    std::cout << std::setw(12) << "Time" << std::setw(15) << "L2 Norm"
+    pcout << "\n=== Solution Diagnostics ===" << std::endl;
+    pcout << std::setw(12) << "Time" << std::setw(15) << "L2 Norm"
               << std::setw(15) << "Mass (Int.)" << std::setw(15) << std::endl;
 
     for (const auto& diag : diagnostics) {
-      std::cout << std::scientific << std::setprecision(3) << std::setw(12)
+      pcout << std::scientific << std::setprecision(3) << std::setw(12)
                 << diag.time << std::setw(15) << diag.l2_norm << std::setw(15)
                 << diag.mass << std::endl;
     }
-    std::cout << std::endl;
+    pcout << std::endl;
   }
 
   // Error computation structure
@@ -1428,26 +1429,26 @@ class DGAssembly {
         static_cast<int>(dense.rows()),
         static_cast<int>(NFields) * n_print_cells);
     const char* fn[] = {"h", "u", "v"};
-    std::cout << "\n=== " << label << ": first " << n << " rows x " << n
+    pcout << "\n=== " << label << ": first " << n << " rows x " << n
               << " cols ===\n";
-    std::cout << std::setw(18) << "";
+    pcout << std::setw(18) << "";
     for (int j = 0; j < n; ++j) {
-      std::cout << std::setw(9)
+      pcout << std::setw(9)
                 << (std::to_string(j) + "[" + fn[j % NFields] + "]");
     }
-    std::cout << "\n";
+    pcout << "\n";
     for (int i = 0; i < n; ++i) {
       const std::string lbl =
           "row" + std::to_string(i) + "[" + fn[i % NFields] + ",c" +
           std::to_string(i / static_cast<int>(NFields)) + "]:";
-      std::cout << std::setw(18) << lbl;
+      pcout << std::setw(18) << lbl;
       for (int j = 0; j < n; ++j) {
-        std::cout << std::fixed << std::setprecision(3) << std::setw(9)
+        pcout << std::fixed << std::setprecision(3) << std::setw(9)
                   << dense(i, j);
       }
-      std::cout << "\n";
+      pcout << "\n";
     }
-    std::cout << "\n";
+    pcout << "\n";
   }
 };
 

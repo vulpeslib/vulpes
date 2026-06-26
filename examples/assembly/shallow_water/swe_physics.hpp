@@ -36,6 +36,7 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using real_t = double;
 constexpr std::size_t dim = 2;
@@ -129,14 +130,14 @@ class ShallowWaterPhysics {
     auto announce = [&](const std::string& field, const std::string& from,
                         const std::string& to) {
       if (from != to) {
-        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
       }
     };
     /**
     auto announceReal = [&](const std::string& field, real_t from, real_t to) {
       if (from != to) {
-        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
       }
     };
@@ -320,7 +321,7 @@ class ShallowWaterPhysics {
       new_t_final = 2.0 * kPi / poincareFrequency();
     }
     if (new_t_final != current_t_final) {
-      std::cout << "[benchmark:" << m_benchmark
+      pcout << "[benchmark:" << m_benchmark
                 << "] T_final: " << current_t_final << " -> " << new_t_final
                 << "\n";
     }
@@ -824,9 +825,15 @@ inline vulpes::la::Vector projectStateFromPhysics(
   const auto rhs_blocked =
       vulpes::la::mergeBlockedVector<NFields>(rhs_fields, dof_handler);
 
+  // PCLU on MPIAIJ requires a parallel direct solver (MUMPS/SuperLU_DIST).
+  // The DG mass matrix is block-diagonal (no cross-rank coupling), so
+  // BlockJacobi + default ILU sub-solver gives the exact inverse.
+  const auto pc_type = MeshT::parallel()
+                           ? vulpes::la::LinearSolver::BlockJacobi
+                           : vulpes::la::LinearSolver::LU;
   vulpes::la::Vector projected(dof_handler, NFields);
   vulpes::la::LinearSolver solver(
-      vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
+      vulpes::la::LinearSolver::PrecondOnly, pc_type);
   solver.setOperators(dg_assembly.massMatrix());
   solver.solve(rhs_blocked, projected);
   return projected;
