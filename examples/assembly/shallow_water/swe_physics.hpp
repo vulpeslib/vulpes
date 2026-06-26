@@ -804,24 +804,51 @@ inline vulpes::la::Vector projectStateFromPhysics(
   using FeSpaceType = std::remove_cvref_t<decltype(context.fe_space)>;
   fe::TestFunction<FeSpaceType> v_scalar(context.fe_space);
 
+  PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] projectState: start\n",
+                          vulpes::mpi::rank());
+  PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
+
   std::vector<vulpes::la::Vector> rhs_fields;
   rhs_fields.reserve(NFields);
   for (std::size_t f = 0; f < NFields; ++f) {
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                            "[rank %d] field %zu: making expr\n",
+                            vulpes::mpi::rank(), f);
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
     const auto expr = makeComponentExpression(physics, time, initial, f);
     auto wf_rhs = expr * v_scalar;
 
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                            "[rank %d] field %zu: constructing integrator\n",
+                            vulpes::mpi::rank(), f);
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
     assemble::WeakFormIntegratorSimplexify int_rhs(
         mesh, context.cell_manager, std::tuple(&wf_rhs), std::tuple());
 
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                            "[rank %d] field %zu: constructing vector\n",
+                            vulpes::mpi::rank(), f);
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
     vulpes::la::Vector rhs_f(dof_handler);
     for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+      PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                              "[rank %d] field %zu: integrate cell %zu\n",
+                              vulpes::mpi::rank(), f, cell_id);
+      PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
       int_rhs.integrate(cell_id);
       rhs_f.insertValues(int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
     }
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                            "[rank %d] field %zu: compress\n",
+                            vulpes::mpi::rank(), f);
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
     rhs_f.compress();
     rhs_fields.push_back(std::move(rhs_f));
   }
 
+  PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] mergeBlockedVector\n",
+                          vulpes::mpi::rank());
+  PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
   const auto rhs_blocked =
       vulpes::la::mergeBlockedVector<NFields>(rhs_fields, dof_handler);
 
@@ -831,11 +858,33 @@ inline vulpes::la::Vector projectStateFromPhysics(
   const auto pc_type = MeshT::parallel()
                            ? vulpes::la::LinearSolver::BlockJacobi
                            : vulpes::la::LinearSolver::LU;
+  PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                          "[rank %d] creating projected vector\n",
+                          vulpes::mpi::rank());
+  PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
   vulpes::la::Vector projected(dof_handler, NFields);
-  vulpes::la::LinearSolver solver(
-      vulpes::la::LinearSolver::PrecondOnly, pc_type);
-  solver.setOperators(dg_assembly.massMatrix());
-  solver.solve(rhs_blocked, projected);
+  {
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD,
+                            "[rank %d] constructing solver\n",
+                            vulpes::mpi::rank());
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
+    vulpes::la::LinearSolver solver(
+        vulpes::la::LinearSolver::PrecondOnly, pc_type);
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] setOperators\n",
+                            vulpes::mpi::rank());
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
+    solver.setOperators(dg_assembly.massMatrix());
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] solve\n",
+                            vulpes::mpi::rank());
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
+    solver.solve(rhs_blocked, projected);
+    PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] solve done\n",
+                            vulpes::mpi::rank());
+    PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
+  }  // solver (KSPDestroy) actually fires here
+  PetscSynchronizedPrintf(PETSC_COMM_WORLD, "[rank %d] ~solver done\n",
+                          vulpes::mpi::rank());
+  PetscSynchronizedFlush(PETSC_COMM_WORLD, PETSC_STDOUT);
   return projected;
 }
 
