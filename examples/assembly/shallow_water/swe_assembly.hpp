@@ -47,6 +47,7 @@
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -56,19 +57,26 @@ namespace shallow_water_example {
 
 using index_t = int32_t;
 using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
+using ParallelMeshType = vulpes::geometry::ParallelMesh<MeshType>;
 using FeSpaceType = vulpes::fe::FeSpaceModalLegendreDQ<dim>;
-using CellManagerType = vulpes::assemble::CellManager<MeshType, FeSpaceType>;
-using DofHandlerType = vulpes::dofs::DofHandler<MeshType>;
 
 // Container for DG objects that are shared across assembly and diagnostics.
+template <typename Mesh = MeshType>
 struct DGContext {
+  using CellManagerType = vulpes::assemble::CellManager<Mesh, FeSpaceType>;
+  using DofHandlerType = vulpes::dofs::DofHandler<Mesh>;
+
   FeSpaceType fe_space;
   CellManagerType cell_manager;
   DofHandlerType dof_handler;
 
-  explicit DGContext(const MeshType& mesh, std::size_t order)
+  explicit DGContext(const Mesh& mesh, std::size_t order)
       : fe_space(order), cell_manager(mesh, fe_space), dof_handler(mesh) {
     dof_handler.distributeDofs(fe_space);
+    if constexpr (Mesh::parallel()) {
+      dof_handler.renumberMpiSubdomainWise();
+    }
+    dof_handler.finalize();
   }
 };
 
@@ -82,10 +90,14 @@ struct DGContext {
  * variables are (h, u, v), representing water height and velocities.
  *
  */
+template <typename Mesh = MeshType>
 class DGAssembly {
  public:
+  using CellManagerType = vulpes::assemble::CellManager<Mesh, FeSpaceType>;
+  using DofHandlerType = vulpes::dofs::DofHandler<Mesh>;
+
   DGAssembly(
-      const MeshType& mesh,
+      const Mesh& mesh,
       const ShallowWaterPhysics& physics,
       std::size_t polynomial_order)
       : m_mesh(mesh),
@@ -148,7 +160,7 @@ class DGAssembly {
     // qfree here; simplexify_only keeps Gauss quadrature.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
     auto run = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         const auto local_mass = integ.getIntegral(&wf_mass);
@@ -205,7 +217,7 @@ class DGAssembly {
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
     auto run_grad = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         m_T_x.insertValuesBlocked(integ.getIntegral(&wf_tx), ii, ii);
@@ -227,7 +239,7 @@ class DGAssembly {
     // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
     // assemble it in its own loop so it can use qfree (no projection overhead).
     auto run_ms = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         m_mass_scalar.insertValuesBlocked(integ.getIntegral(&wf_ms), ii, ii);
@@ -398,7 +410,7 @@ class DGAssembly {
 
     auto run = [&](auto& integ) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
 
@@ -516,7 +528,7 @@ class DGAssembly {
     // The face beta_plus (FunctionWrapper) is not qfree-admissible, so the
     // whole operator uses simplexify regardless of integration_type.
     auto run = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
 
@@ -589,7 +601,7 @@ class DGAssembly {
 
     auto run_cor = [&](auto& integ) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         const auto local_cor = integ.getIntegral(&wf_coriolis);
@@ -744,7 +756,7 @@ class DGAssembly {
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-    const std::size_t n_cells = static_cast<std::size_t>(m_mesh.numCells());
+    const std::size_t n_cells = static_cast<std::size_t>(m_mesh.nLocEntity(Mesh::self_dim));
 
     // Build L2 projection of the exact solution using the full blocked mass
     // matrix m_mass directly
@@ -863,9 +875,9 @@ class DGAssembly {
     }
   }
 
-  DGContext& getContext() { return m_context; }
-  const DGContext& getContext() const { return m_context; }
-  const MeshType& getMesh() const { return m_mesh; }
+  DGContext<Mesh>& getContext() { return m_context; }
+  const DGContext<Mesh>& getContext() const { return m_context; }
+  const Mesh& getMesh() const { return m_mesh; }
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
   vulpes::la::SparseMatrix& linearOperator() { return m_linear_operator; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
@@ -1216,7 +1228,7 @@ class DGAssembly {
                      vulpes::la::Vector& rhs_v) {
       auto& integ = *integ_ptr;
       const auto& c2d = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = c2d[cell_id];
 
@@ -1377,8 +1389,8 @@ class DGAssembly {
     throw std::runtime_error("Unknown stabilization_method: " + method);
   }
 
-  const MeshType& m_mesh;
-  DGContext m_context;
+  const Mesh& m_mesh;
+  DGContext<Mesh> m_context;
   const ShallowWaterPhysics& m_physics;
   vulpes::la::SparseMatrix m_mass;
   vulpes::la::SparseMatrix m_linear_operator;

@@ -795,7 +795,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
   auto& dof_handler = context.dof_handler;
   const auto& mesh = dg_assembly.getMesh();
   const auto& cell_to_dof = dof_handler.getCellToDof();
-  const std::size_t n_cells = static_cast<std::size_t>(mesh.numCells());
+  using MeshT = std::remove_cvref_t<decltype(mesh)>;
+  const std::size_t n_cells = static_cast<std::size_t>(mesh.nLocEntity(MeshT::self_dim));
 
   // For each field, assemble scalar RHS: rhs_f[i] = int_K state_f * phi_i dx.
   // Then merge and solve M_blocked * u_proj = rhs_blocked once.

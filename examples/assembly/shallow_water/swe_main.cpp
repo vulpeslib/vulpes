@@ -169,7 +169,7 @@ auto solve(
       physics.velocityMagnitude() + physics.waveSpeed();
 
   // config assembly
-  shallow_water_example::DGAssembly dg_assembly(
+  shallow_water_example::DGAssembly<> dg_assembly(
       mesh, physics, dg_config.pol_order);
 
   auto& dof_handler = dg_assembly.getContext().dof_handler;
@@ -236,7 +236,7 @@ auto solve(
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
-  std::vector<shallow_water_example::DGAssembly::Diagnostic> diag_series;
+  std::vector<shallow_water_example::DGAssembly<>::Diagnostic> diag_series;
 
   auto print_snapshot_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
@@ -342,7 +342,7 @@ auto solve(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
       dg_config.output_path);
 
-  typename shallow_water_example::DGAssembly::ErrorMetrics errors{};
+  typename shallow_water_example::DGAssembly<>::ErrorMetrics errors{};
 
   errors = dg_assembly.computeErrors(
       u_current, [&physics, final_time_reached](
