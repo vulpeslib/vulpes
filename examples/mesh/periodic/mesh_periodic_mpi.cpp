@@ -23,9 +23,10 @@
 // Diagnostic MPI program: verifies that ParallelMesh correctly distributes
 // periodic 2D meshes and exports a VTU for each mesh with per-cell fields:
 //
-//   global_id     global cell index (matches VTK cell index in ParaView)
-//   local_id      local cell index on the owning rank
-//   owning_rank   MPI rank that owns the cell
+//   global_id              global cell index (matches VTK cell index in ParaView)
+//   local_id               local cell index on the owning rank
+//   owning_rank            MPI rank that owns the cell
+//   is_ghost_on_rank_R     1 if rank R holds this cell as a ghost, 0 otherwise
 //
 // Four correctness checks are performed for each mesh:
 //
@@ -153,41 +154,54 @@ bool runTest(PMesh& pmesh, const std::string& label) {
   }
 
   // --- VTU export ---
-  // Each rank builds its owned-cell local→global mapping, then rank 0
-  // gathers everything and exports the full serial mesh annotated with
-  // owning_rank, local_id, and global_id per cell.
+  // Each rank gathers its owned-cell mapping and ghost global IDs, sends
+  // them to rank 0, which exports the full serial mesh with per-cell fields:
+  //   global_id, local_id, owning_rank, is_ghost_on_rank_R (one per rank)
   {
     std::vector<int> gids(local_owned), lids(local_owned);
     for (index_t i = 0; i < local_owned; ++i) {
       gids[i] = static_cast<int>(pmesh.localToGlobal(2)[i]);
       lids[i] = static_cast<int>(i);
     }
+    const index_t n_ghost = pmesh.nGhostEntity(2);
+    std::vector<int> ghost_gids(n_ghost);
+    for (index_t i = 0; i < n_ghost; ++i) {
+      ghost_gids[i] = static_cast<int>(pmesh.localToGlobal(2)[local_owned + i]);
+    }
 
     if (!vulpes::mpi::root()) {
       vulpes::mpi::send(gids, 0);
       vulpes::mpi::send(lids, 0);
+      vulpes::mpi::send(ghost_gids, 0);
     } else {
       const index_t n_global = pmesh.nEntity(2);
+      const int nranks = vulpes::mpi::size();
       std::vector<int> global_id(n_global, -1);
       std::vector<int> local_id(n_global, -1);
       std::vector<int> owning_rank(n_global, -1);
+      std::vector<std::vector<int>> is_ghost(nranks,
+                                             std::vector<int>(n_global, 0));
 
-      // Fill from rank 0's own cells
+      // Fill from rank 0's owned and ghost cells
       for (index_t i = 0; i < local_owned; ++i) {
         global_id[gids[i]] = gids[i];
         local_id[gids[i]] = lids[i];
         owning_rank[gids[i]] = 0;
       }
+      for (int gid : ghost_gids) is_ghost[0][gid] = 1;
+
       // Receive and fill from other ranks
-      for (int r = 1; r < vulpes::mpi::size(); ++r) {
-        std::vector<int> recv_gids, recv_lids;
+      for (int r = 1; r < nranks; ++r) {
+        std::vector<int> recv_gids, recv_lids, recv_ghost_gids;
         vulpes::mpi::recv(recv_gids, r);
         vulpes::mpi::recv(recv_lids, r);
+        vulpes::mpi::recv(recv_ghost_gids, r);
         for (std::size_t k = 0; k < recv_gids.size(); ++k) {
           global_id[recv_gids[k]] = recv_gids[k];
           local_id[recv_gids[k]] = recv_lids[k];
           owning_rank[recv_gids[k]] = r;
         }
+        for (int gid : recv_ghost_gids) is_ghost[r][gid] = 1;
       }
 
       std::string safe_label = label;
@@ -195,14 +209,17 @@ bool runTest(PMesh& pmesh, const std::string& label) {
       const std::string outdir = "output/periodic/";
       std::filesystem::create_directories(outdir);
       const std::string outfile = outdir + safe_label + "_n" +
-                                   std::to_string(vulpes::mpi::size()) +
-                                   "_partition.vtu";
+                                   std::to_string(nranks) + "_partition.vtu";
 
       vulpes::geometry::MeshExporter<SerialMesh> exporter(
           pmesh.getRank0Mesh());
       exporter.attachCellData("global_id", global_id);
       exporter.attachCellData("local_id", local_id);
       exporter.attachCellData("owning_rank", owning_rank);
+      for (int r = 0; r < nranks; ++r) {
+        exporter.attachCellData("is_ghost_on_rank_" + std::to_string(r),
+                                is_ghost[r]);
+      }
       exporter.save(outfile);
       std::cout << "  Exported: " << outfile << "\n";
     }
