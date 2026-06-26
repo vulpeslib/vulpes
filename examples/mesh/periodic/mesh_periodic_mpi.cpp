@@ -21,25 +21,32 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // Diagnostic MPI program: verifies that ParallelMesh correctly distributes
-// periodic 2D meshes. Three checks are performed for each mesh:
+// periodic 2D meshes and exports a VTU for each mesh with per-cell fields:
 //
-//   C1  sum of owned cells across all ranks == global cell count
-//   C2  every rank has ghost cells (meaningful only for nranks > 1)
-//   C3  per-cell neighbour count in the parallel dual map matches the serial mesh
-//   C4  numCells() == nLocEntity(2) + nGhostEntity(2) on every rank
+//   global_id     global cell index (matches VTK cell index in ParaView)
+//   local_id      local cell index on the owning rank
+//   owning_rank   MPI rank that owns the cell
 //
-// C3 is the critical check: a failing C3 means periodic cross-boundary
-// neighbour connections are being lost during the parallel decomposition.
+// Four correctness checks are performed for each mesh:
+//
+//   owned_sum     sum of owned cells across all ranks == global cell count
+//   has_ghosts    every rank has at least one ghost cell (nranks > 1 only)
+//   dual_intact   per-cell neighbour count in the parallel dual map matches
+//                 the serial mesh — the critical check for periodic edges
+//   sizes_match   numCells() == nLocEntity(2) + nGhostEntity(2) on every rank
 //
 // Run with:
 //   mpirun -n 4 ./mesh_periodic_mpi
 
+#include <algorithm>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <string>
 #include <vector>
 
 #include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
@@ -52,7 +59,9 @@ using SerialMesh = vulpes::geometry::Mesh2D<real_t, index_t>;
 using PMesh = vulpes::geometry::ParallelMesh<SerialMesh>;
 
 // Run all four checks on an already-constructed parallel mesh and print
-// a per-rank summary followed by a global check table.
+// a per-rank summary followed by a global check table. Exports a VTU of
+// the full global mesh to output/periodic/<label>_partition.vtu with
+// owning_rank, local_id, and global_id as cell data fields.
 // Returns true (on rank 0) when every check passes; false otherwise.
 bool runTest(PMesh& pmesh, const std::string& label) {
   const index_t local_owned = pmesh.nLocEntity(2);
@@ -60,7 +69,8 @@ bool runTest(PMesh& pmesh, const std::string& label) {
   const index_t local_total = pmesh.numCells();
   const index_t global_cells = pmesh.nEntity(2);
 
-  // C3 — get serial neighbour counts from rank 0 and broadcast to all
+  // dual_intact — get serial neighbour counts from rank 0 and broadcast so
+  // every rank can compare its local dual map against the ground truth.
   std::vector<int> serial_neigh_count;
   if (vulpes::mpi::root()) {
     const auto& serial = pmesh.getRank0Mesh();
@@ -72,22 +82,23 @@ bool runTest(PMesh& pmesh, const std::string& label) {
   }
   vulpes::mpi::bcast(serial_neigh_count, 0);
 
-  // Per-owned-cell check
-  index_t min_neigh = (local_owned > 0) ? std::numeric_limits<index_t>::max() : 0;
+  index_t min_neigh =
+      (local_owned > 0) ? std::numeric_limits<index_t>::max() : 0;
   index_t max_neigh = 0;
-  int c3_local = 1;
+  int dual_intact_local = 1;
   for (index_t cid = 0; cid < local_owned; ++cid) {
     const auto n_neigh = static_cast<index_t>(pmesh.getDualMap()[cid].size());
     const auto global_cid = pmesh.localToGlobal(2)[cid];
     min_neigh = std::min(min_neigh, n_neigh);
     max_neigh = std::max(max_neigh, n_neigh);
     if (n_neigh != static_cast<index_t>(serial_neigh_count[global_cid])) {
-      c3_local = 0;
+      dual_intact_local = 0;
     }
   }
 
-  // C4 local consistency
-  const int c4_local = (local_total == local_owned + local_ghost) ? 1 : 0;
+  // sizes_match — local consistency between owned/ghost counts and numCells()
+  const int sizes_match_local =
+      (local_total == local_owned + local_ghost) ? 1 : 0;
 
   // Barrier-ordered per-rank output
   if (vulpes::mpi::root()) {
@@ -111,33 +122,92 @@ bool runTest(PMesh& pmesh, const std::string& label) {
       vulpes::mpi::reduce(static_cast<int>(local_owned), MPI_SUM, 0);
   const int min_ghost =
       vulpes::mpi::reduce(static_cast<int>(local_ghost), MPI_MIN, 0);
-  const int c3_global = vulpes::mpi::reduce(c3_local, MPI_LAND, 0);
-  const int c4_global = vulpes::mpi::reduce(c4_local, MPI_LAND, 0);
+  const int dual_intact_global =
+      vulpes::mpi::reduce(dual_intact_local, MPI_LAND, 0);
+  const int sizes_match_global =
+      vulpes::mpi::reduce(sizes_match_local, MPI_LAND, 0);
 
   bool all_pass = false;
   if (vulpes::mpi::root()) {
-    const bool c1 = (total_owned == static_cast<int>(global_cells));
-    const bool c2 = (vulpes::mpi::size() == 1) || (min_ghost > 0);
-    const bool c3 = static_cast<bool>(c3_global);
-    const bool c4 = static_cast<bool>(c4_global);
+    const bool owned_sum = (total_owned == static_cast<int>(global_cells));
+    const bool has_ghosts = (vulpes::mpi::size() == 1) || (min_ghost > 0);
+    const bool dual_intact = static_cast<bool>(dual_intact_global);
+    const bool sizes_match = static_cast<bool>(sizes_match_global);
 
-    std::cout << "  C1 sum_owned==" << global_cells << ":  " << total_owned
-              << "  " << (c1 ? "PASS" : "FAIL") << "\n";
+    std::cout << "  owned_sum    sum==" << global_cells << ": " << total_owned
+              << "  " << (owned_sum ? "PASS" : "FAIL") << "\n";
     if (vulpes::mpi::size() == 1) {
-      std::cout << "  C2 ghost>0 on all ranks:  SKIP (single rank)\n";
+      std::cout << "  has_ghosts   SKIP (single rank)\n";
     } else {
-      std::cout << "  C2 ghost>0 on all ranks:  min_ghost=" << min_ghost << "  "
-                << (c2 ? "PASS" : "FAIL") << "\n";
+      std::cout << "  has_ghosts   min_ghost=" << min_ghost << "  "
+                << (has_ghosts ? "PASS" : "FAIL") << "\n";
     }
-    std::cout << "  C3 neigh count matches serial:  " << (c3 ? "PASS" : "FAIL")
-              << "\n";
-    std::cout << "  C4 numCells()==owned+ghost:  " << (c4 ? "PASS" : "FAIL")
-              << "\n";
+    std::cout << "  dual_intact  neigh count matches serial:  "
+              << (dual_intact ? "PASS" : "FAIL") << "\n";
+    std::cout << "  sizes_match  numCells()==owned+ghost:  "
+              << (sizes_match ? "PASS" : "FAIL") << "\n";
 
-    all_pass = c1 && c2 && c3 && c4;
+    all_pass = owned_sum && has_ghosts && dual_intact && sizes_match;
     std::cout << "  => " << (all_pass ? "ALL PASS" : "SOME CHECKS FAILED")
               << "\n";
   }
+
+  // --- VTU export ---
+  // Each rank builds its owned-cell local→global mapping, then rank 0
+  // gathers everything and exports the full serial mesh annotated with
+  // owning_rank, local_id, and global_id per cell.
+  {
+    std::vector<int> gids(local_owned), lids(local_owned);
+    for (index_t i = 0; i < local_owned; ++i) {
+      gids[i] = static_cast<int>(pmesh.localToGlobal(2)[i]);
+      lids[i] = static_cast<int>(i);
+    }
+
+    if (!vulpes::mpi::root()) {
+      vulpes::mpi::send(gids, 0);
+      vulpes::mpi::send(lids, 0);
+    } else {
+      const index_t n_global = pmesh.nEntity(2);
+      std::vector<int> global_id(n_global, -1);
+      std::vector<int> local_id(n_global, -1);
+      std::vector<int> owning_rank(n_global, -1);
+
+      // Fill from rank 0's own cells
+      for (index_t i = 0; i < local_owned; ++i) {
+        global_id[gids[i]] = gids[i];
+        local_id[gids[i]] = lids[i];
+        owning_rank[gids[i]] = 0;
+      }
+      // Receive and fill from other ranks
+      for (int r = 1; r < vulpes::mpi::size(); ++r) {
+        std::vector<int> recv_gids, recv_lids;
+        vulpes::mpi::recv(recv_gids, r);
+        vulpes::mpi::recv(recv_lids, r);
+        for (std::size_t k = 0; k < recv_gids.size(); ++k) {
+          global_id[recv_gids[k]] = recv_gids[k];
+          local_id[recv_gids[k]] = recv_lids[k];
+          owning_rank[recv_gids[k]] = r;
+        }
+      }
+
+      std::string safe_label = label;
+      std::replace(safe_label.begin(), safe_label.end(), ' ', '_');
+      const std::string outdir = "output/periodic/";
+      std::filesystem::create_directories(outdir);
+      const std::string outfile = outdir + safe_label + "_n" +
+                                   std::to_string(vulpes::mpi::size()) +
+                                   "_partition.vtu";
+
+      vulpes::geometry::MeshExporter<SerialMesh> exporter(
+          pmesh.getRank0Mesh());
+      exporter.attachCellData("global_id", global_id);
+      exporter.attachCellData("local_id", local_id);
+      exporter.attachCellData("owning_rank", owning_rank);
+      exporter.save(outfile);
+      std::cout << "  Exported: " << outfile << "\n";
+    }
+  }
+
   return all_pass;
 }
 
@@ -182,7 +252,7 @@ int main(int argc, char* argv[]) {
     PMesh pmesh([&path]() {
       return vulpes::geometry::mesh2d::read<real_t, index_t>(path);
     });
-    const bool ok = runTest(pmesh, "voronoi p0 periodic (20 cells)");
+    const bool ok = runTest(pmesh, "voronoi p0 periodic 20 cells");
     if (vulpes::mpi::root()) overall_pass = overall_pass && ok;
   }
 
