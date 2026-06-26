@@ -194,6 +194,7 @@ class ParallelMesh : public Mesh {
     PROFILE_INTERVAL(buildLocalEntityToCellMaps());
     std::cout << "buildLocalToLocalMaps" << std::endl;
     PROFILE_INTERVAL(buildLocalToLocalMaps());
+    distributePeriodicMetadata();
   }
 
   /**
@@ -405,6 +406,12 @@ class ParallelMesh : public Mesh {
    * numbering scheme.
    */
   void buildLocalToLocalMaps();
+  /**
+   * @brief If the serial mesh had periodic topology, broadcasts the periodic
+   * ghost-vertex metadata from rank 0 and rebuilds it with local vertex IDs so
+   * that Cell2D::getCellVertexesPeriodic works correctly on every rank.
+   */
+  void distributePeriodicMetadata();
   /**
    * @brief Removes references to non-owned cells from the local entity-to-cell
    * maps.
@@ -1033,6 +1040,102 @@ void ParallelMesh<Mesh>::buildLocalToLocalMaps() {
       cid = m_global_numbering[self_dim].at(cid);
     }
   }
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::distributePeriodicMetadata() {
+  // Check if the serial mesh (rank 0) is periodic.
+  // Returns immediately for non-periodic meshes, preserving existing behaviour.
+  // Use int (not bool) because getMpiType<bool> is not defined.
+  int is_periodic = 0;
+  if (mpi::root() && m_rank0_mesh) {
+    const auto& md = m_rank0_mesh->getMetadata();
+    is_periodic =
+        ((md.doubles.count("XPeriod") > 0) && (md.doubles.count("YPeriod") > 0))
+        ? 1 : 0;
+  }
+  mpi::bcast(is_periodic, 0);
+  if (!is_periodic) return;
+
+  // Collect all required data on rank 0, then broadcast.
+  std::vector<double> x_period, y_period, ghost_x, ghost_y;
+  std::vector<index_t> global_n_vtx_vec;
+  std::vector<index_t> serial_cdata, serial_cindices;
+
+  if (mpi::root()) {
+    const auto& md = m_rank0_mesh->getMetadata();
+    x_period         = md.doubles.at("XPeriod");
+    y_period         = md.doubles.at("YPeriod");
+    ghost_x          = md.doubles.at("GhostVertices_x");
+    ghost_y          = md.doubles.at("GhostVertices_y");
+    global_n_vtx_vec = {static_cast<index_t>(md.ints.at("NumVertices").front())};
+
+    // closePeriodicTopology stores connectivity in cell tags;
+    // some VTU round-trips may put it in md.ints — check both.
+    const auto& ct = m_rank0_mesh->getMeshTags().tags[Mesh::CellEnty];
+    if (ct.count("CellToVtxMap_with_ghosts_data")) {
+      serial_cdata.assign(ct.at("CellToVtxMap_with_ghosts_data").begin(),
+                          ct.at("CellToVtxMap_with_ghosts_data").end());
+      serial_cindices.assign(ct.at("CellToVtxMap_with_ghosts_indices").begin(),
+                             ct.at("CellToVtxMap_with_ghosts_indices").end());
+    } else {
+      serial_cdata    = md.ints.at("CellToVtxMap_with_ghosts_data");
+      serial_cindices = md.ints.at("CellToVtxMap_with_ghosts_indices");
+    }
+  }
+
+  mpi::bcast(x_period,         0);
+  mpi::bcast(y_period,         0);
+  mpi::bcast(ghost_x,          0);
+  mpi::bcast(ghost_y,          0);
+  mpi::bcast(global_n_vtx_vec, 0);
+  mpi::bcast(serial_cdata,     0);
+  mpi::bcast(serial_cindices,  0);
+
+  const index_t global_n_vtx = global_n_vtx_vec[0];
+  // All vertices in the local mesh (owned + MPI-ghost) are REAL vertices
+  // (global IDs 0..global_n_vtx-1). Periodic ghost vertices (virtual images
+  // used for cell geometry) are appended after local_n_vtx.
+  const index_t local_n_vtx =
+      static_cast<index_t>(m_local_numbering[0].size());
+
+  // Rebuild CellToVtxMap_with_ghosts with local vertex IDs for this rank.
+  const index_t n_local_cells =
+      static_cast<index_t>(m_local_numbering[self_dim].size());
+  std::vector<index_t> local_cdata;
+  std::vector<index_t> local_cindices;
+  local_cindices.reserve(n_local_cells + 1);
+  local_cindices.push_back(0);
+
+  for (index_t loc_cid = 0; loc_cid < n_local_cells; ++loc_cid) {
+    const index_t glob_cid = m_local_numbering[self_dim][loc_cid];
+    const index_t start    = serial_cindices[glob_cid];
+    const index_t end      = serial_cindices[glob_cid + 1];
+    for (index_t k = start; k < end; ++k) {
+      const index_t vtx = serial_cdata[k];
+      if (vtx < global_n_vtx) {
+        // Real vertex: translate global → local ID.
+        local_cdata.push_back(m_global_numbering[0].at(vtx));
+      } else {
+        // Periodic ghost vertex (virtual copy, not an actual mesh vertex):
+        // offset past all local real vertices so getCellVertexesPeriodic
+        // looks it up in GhostVertices_x/y.
+        local_cdata.push_back(local_n_vtx + (vtx - global_n_vtx));
+      }
+    }
+    local_cindices.push_back(static_cast<index_t>(local_cdata.size()));
+  }
+
+  // Store in the local mesh metadata. getCellVertexesPeriodic prefers
+  // md.ints over cell tags for connectivity, so we write there.
+  auto& md = this->getMetadata();
+  md.doubles["XPeriod"]                       = std::move(x_period);
+  md.doubles["YPeriod"]                       = std::move(y_period);
+  md.doubles["GhostVertices_x"]               = std::move(ghost_x);
+  md.doubles["GhostVertices_y"]               = std::move(ghost_y);
+  md.ints["NumVertices"]                      = {local_n_vtx};
+  md.ints["CellToVtxMap_with_ghosts_data"]    = std::move(local_cdata);
+  md.ints["CellToVtxMap_with_ghosts_indices"] = std::move(local_cindices);
 }
 
 }  // namespace geometry

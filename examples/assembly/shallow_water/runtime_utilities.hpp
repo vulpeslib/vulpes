@@ -40,7 +40,9 @@
 #include <nlohmann/json.hpp>
 
 #include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
@@ -858,6 +860,103 @@ inline void exportDiagnostics(
     pvd << "  </Collection>\n</VTKFile>\n";
     std::cout << " Exported PVD collection to " << pvd_path << std::endl;
   }
+}
+
+// ----------------------------------------------------------------------
+// Mesh Loading
+// ----------------------------------------------------------------------
+
+inline auto getPeriodicMeshes2D(
+    index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
+  std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> meshes;
+  if (n_lvls > 8) n_lvls = 8;
+  if (n_lvls > 0) {
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
+    }
+  } else {
+    meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
+        path + "mesh_periodic_almost_squared.vtu"));
+  }
+  return meshes;
+}
+
+inline auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
+  std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> meshes;
+  if (n_lvls <= 0) {
+    meshes.push_back(
+        vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    return meshes;
+  }
+  for (index_t i = 0; i <= n_lvls; ++i) {
+    const index_t n = static_cast<index_t>(1) << (2 + i);
+    meshes.push_back(
+        vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+  }
+  return meshes;
+}
+
+inline auto getMeshes(
+    const std::string& kind,
+    index_t n_lvls,
+    const std::string& mesh_path = "") {
+  if (kind == "voronoi_periodic") return getPeriodicMeshes2D(n_lvls);
+  if (kind == "rectangle_periodic_quad")
+    return getRectanglePeriodicMeshes2D(n_lvls, false);
+  if (kind == "rectangle_periodic_tri")
+    return getRectanglePeriodicMeshes2D(n_lvls, true);
+  if (kind == "custom") {
+    if (mesh_path.empty())
+      throw std::runtime_error(
+          "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> v;
+    v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
+    return v;
+  }
+  throw std::runtime_error("Unknown mesh kind: " + kind);
+}
+
+inline auto loadSingleMesh(
+    const std::string& kind,
+    index_t level,
+    const std::string& mesh_path = "") {
+  if (kind == "voronoi_periodic")
+    return vulpes::geometry::mesh2d::read<real_t, index_t>(
+        vulpes::getVulpesRoot() + "/test/data/mesh/mesh_periodic_p" +
+        std::to_string(level) + "_voronoi.vtu");
+  if (kind == "custom") {
+    if (mesh_path.empty())
+      throw std::runtime_error(
+          "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    return vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path);
+  }
+  const index_t n = static_cast<index_t>(1) << (2 + level);
+  if (kind == "rectangle_periodic_quad")
+    return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+  if (kind == "rectangle_periodic_tri")
+    return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, true);
+  throw std::runtime_error("Unknown mesh kind: " + kind);
+}
+
+inline void printMeshKindOptions() {
+  std::cout << "Available mesh kinds:\n"
+            << "  voronoi_periodic        : Voronoi meshes from test/data/mesh/ "
+               "(periodic)\n"
+            << "  rectangle_periodic_quad : Structured periodic rectangle "
+               "meshes (quads), 3x3 default or 16..256 levels\n"
+            << "  rectangle_periodic_tri  : Structured periodic rectangle "
+               "meshes (triangles), 3x3 default or 16..256 levels\n"
+            << "  custom                  : Single user-supplied VTU file; "
+               "set mesh_path to the full .vtu path\n"
+            << std::endl;
 }
 
 }  // namespace utilities
