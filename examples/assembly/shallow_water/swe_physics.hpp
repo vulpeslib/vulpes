@@ -799,12 +799,7 @@ inline vulpes::la::Vector projectStateFromPhysics(
   using MeshT = std::remove_cvref_t<decltype(mesh)>;
   const std::size_t n_cells = static_cast<std::size_t>(mesh.nLocEntity(MeshT::self_dim));
 
-  // PCLU on MPIAIJ requires a parallel direct solver (MUMPS/SuperLU_DIST).
-  // The DG mass matrix is block-diagonal (no cross-rank coupling), so
-  // BlockJacobi + default ILU sub-solver gives the exact inverse.
-  const auto pc_type = MeshT::parallel()
-                           ? vulpes::la::LinearSolver::BlockJacobi
-                           : vulpes::la::LinearSolver::LU;
+  const auto pc_type = utilities::massMatrixPC<MeshT>();
 
   // Declare projected before the inner scope so it can be returned
   // without NRVO being required; all temporaries (v_scalar, rhs_fields,

@@ -43,6 +43,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/utils/env.hpp"
+#include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
@@ -55,6 +56,14 @@ using real_t = double;
 using index_t = int32_t;
 
 namespace utilities {
+
+/// Preconditioner for all block-diagonal mass-matrix solves.
+/// MUMPS (direct, parallel-capable) for MPI runs; LU for serial.
+template <typename MeshType>
+constexpr vulpes::la::LinearSolver::PrecondType massMatrixPC() {
+  return MeshType::parallel() ? vulpes::la::LinearSolver::MUMPS
+                              : vulpes::la::LinearSolver::LU;
+}
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 

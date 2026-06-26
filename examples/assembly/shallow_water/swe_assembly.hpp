@@ -258,9 +258,7 @@ class DGAssembly {
     m_mass_scalar.compress();
 
     m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
-    m_scalar_solver.setPreconditioner(
-        Mesh::parallel() ? vulpes::la::LinearSolver::BlockJacobi
-                         : vulpes::la::LinearSolver::LU);
+    m_scalar_solver.setPreconditioner(utilities::massMatrixPC<Mesh>());
     m_scalar_solver.setOperators(m_mass_scalar);
   }
 
@@ -743,8 +741,9 @@ class DGAssembly {
 
   // Error computation structure
   struct ErrorMetrics {
-    real_t errL2;
-    real_t errL2_integral;
+    real_t errL2 = 0.0;
+    real_t errL2_integral = 0.0;
+    std::array<real_t, NFields> errL2_by_field = {};
   };
 
   template <typename ExactComponentFn>
@@ -795,7 +794,7 @@ class DGAssembly {
 
     vulpes::la::Vector u_exact_proj(m_context.dof_handler, NFields);
     vulpes::la::LinearSolver proj_solver(
-        vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
+        vulpes::la::LinearSolver::PrecondOnly, utilities::massMatrixPC<Mesh>());
     proj_solver.setOperators(m_mass);
     proj_solver.solve(rhs_blocked, u_exact_proj);
 
@@ -815,6 +814,7 @@ class DGAssembly {
       const double e = assemble::dg::computeL2Error(
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
           comp_exact);
+      errors.errL2_by_field[f] = e;
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);

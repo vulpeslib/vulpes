@@ -272,29 +272,50 @@ auto solve(
 
   typename shallow_water_example::DGAssembly<Mesh>::ErrorMetrics errors{};
 
+  errors = dg_assembly.computeErrors(
+      u_current, [&physics, final_time_reached](
+                     const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
+        return utilities::extractStateComponent(
+            physics.exactStateAtPoint(pt, final_time_reached), f);
+      });
+  static const char* kFieldNames[] = {"h", "u", "v"};
+  // pcout << "L2 Error (matrix-based, global): " << errors.errL2 << std::endl;
+  pcout << "L2 Error (integration-based, global): " << errors.errL2_integral
+            << std::endl;
+  for (std::size_t f = 0; f < NFields; ++f) {
+    pcout << "L2 Error [" << kFieldNames[f]
+              << "]: " << errors.errL2_by_field[f] << std::endl;
+  }
+
+  const auto& snapshots = snapshot_collector.getSnapshots();
+
+  // Project the exact solution at the actual final time reached.
+  // For benchmarks with an analytical solution this gives the correct
+  // reference; for cases without one, exactStateAtPoint returns zero.
+  const la::Vector u_exact_final = utilities::projectStateFromPhysics(
+      dg_assembly, physics, final_time_reached, false);
+
+  // Export snapshots and mesh using utility functions.
+  const std::string mesh_label = utilities::buildOutputMeshLabel(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index);
+  std::string experiment_name =
+      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
+      "_" + physics.parametersString() + "_dg_p" +
+      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
+      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
+      utilities::formatRealForPath(time_config.final_time, 3);
+
+  // Export settings and diagnostics CSV (parallel-safe — scalar quantities).
+  utilities::saveParameters(settings, experiment_name, dg_config.output_path);
+  utilities::saveDiagnosticsCsv(
+      diag_series, experiment_name, dg_config.output_path);
+
+  // Mesh-based export (snapshots, diagnostics, mesh) only for serial
+  // (MeshExporter doesn't support ParallelMesh with periodic BCs).
   if constexpr (!Mesh::parallel()) {
-    const auto& snapshots = snapshot_collector.getSnapshots();
-
-    // Project the exact solution at the actual final time reached.
-    // For benchmarks with an analytical solution this gives the correct
-    // reference; for cases without one, exactStateAtPoint returns zero.
-    const la::Vector u_exact_final = utilities::projectStateFromPhysics(
-        dg_assembly, physics, final_time_reached, false);
-
-    // Export snapshots and mesh using utility functions.
-    const std::string mesh_label = utilities::buildOutputMeshLabel(
-        mesh, dg_config.mesh_kind, dg_config.mesh_index);
-    const std::string experiment_name =
-        "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
-        "_" + physics.parametersString() + "_dg_p" +
-        std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
-        utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
-        utilities::formatRealForPath(time_config.final_time, 3);
-
     pcout << "Exporting " << snapshots.size() << " snapshots to "
               << dg_config.output_path << "/" << experiment_name << "/ ..."
               << std::endl;
-    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
     utilities::exportSnapshots(
         snapshots, mesh, dg_assembly, u_current, u_exact_final,
         dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
@@ -303,22 +324,9 @@ auto solve(
         snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
         dg_config.pol_order, experiment_name, "diagnostics",
         dg_config.output_path);
-    utilities::saveDiagnosticsCsv(
-        diag_series, experiment_name, dg_config.output_path);
     utilities::exportMesh(
         mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
         dg_config.output_path);
-
-    errors = dg_assembly.computeErrors(
-        u_current, [&physics, final_time_reached](
-                       const Eigen::Vector<real_t, dim>& pt, std::size_t f) {
-          return utilities::extractStateComponent(
-              physics.exactStateAtPoint(pt, final_time_reached), f);
-        });
-
-    pcout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
-    pcout << "L2 Error (integration-based): " << errors.errL2_integral
-              << std::endl;
   }
 
   // Return error metrics along with mesh diameter
