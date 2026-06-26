@@ -424,7 +424,7 @@ For periodic meshes, two concepts are really important:
 - Closed mesh topology: this means the mesh topology has been closed, that are no ghost cells, and the the border cells are directly linked to the their respective periodic neighbor, forming a Torus. In a closed topology, border vertices indexes are fixed and matched with periodicity, but their coordinates has multiple possible values, with respect to periodic shifting. A closed mesh is required for correct Vulpes assembly.
 
 A practical reference is:
-`examples/mesh/periodic/02_periodic_rectangle.cpp`.
+`examples/mesh/periodic/mesh_periodic_rectangle.cpp`.
 
 That example shows this useful pattern:
 
