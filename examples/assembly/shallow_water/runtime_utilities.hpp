@@ -147,7 +147,9 @@ template <typename CellManagerType>
 inline real_t computeMeshDiameter(const CellManagerType& cellManager) {
   real_t h = 0.0;
   for (const auto& cell : cellManager.getCells()) {
-    h = std::max(h, cell->diameter());
+    if (cell) {
+      h = std::max(h, cell->diameter());
+    }
   }
   return h;
 }
@@ -162,7 +164,9 @@ template <typename CellManagerType>
 inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
   real_t h_min = std::numeric_limits<real_t>::max();
   for (const auto& cell : cellManager.getCells()) {
-    h_min = std::min(h_min, cell->diameter());
+    if (cell) {
+      h_min = std::min(h_min, cell->diameter());
+    }
   }
   return h_min;
 }
