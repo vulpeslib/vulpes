@@ -502,22 +502,12 @@ void MeshExporter<MeshDerived>::attachCellData(
   assert(this->m_vtk_grids.size() == 1);
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
   assert(data_view.size() == (Eigen::Index)this->getMeshRef().numCells());
-  auto add = [&](auto& arr) {
-    arr->SetName(label.c_str());
-    for (Eigen::Index i = 0; i < data_view.size(); ++i) {
-      arr->InsertNextValue(data_view[i]);
-    }
-    vtk_unstructured_grid->GetCellData()->AddArray(arr);
-  };
-  if constexpr (std::is_same_v<DataType, double>) {
-    vtkNew<vtkDoubleArray> arr; add(arr);
-  } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) <= 4) {
-    vtkNew<vtkIntArray> arr; add(arr);
-  } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) == 8) {
-    vtkNew<vtkLongLongArray> arr; add(arr);
-  } else {
-    vtkNew<vtkFloatArray> arr; add(arr);
+  vtkNew<vtkFloatArray> scalar;
+  scalar->SetName(label.c_str());
+  for (Eigen::Index i = 0; i < data_view.size(); ++i) {
+    scalar->InsertNextValue(data_view[i]);
   }
+  vtk_unstructured_grid->GetCellData()->AddArray(scalar);
 }
 
 template <typename MeshDerived>
@@ -794,22 +784,12 @@ void MeshExporterSubmesh<MeshDerived>::attachCellData(
   assert(data_view.size() == static_cast<Eigen::Index>(grids.size()));
   for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
     auto grid = grids[grid_id];
-    auto add = [&](auto& arr) {
-      arr->SetName(label.c_str());
-      for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
-        arr->InsertNextValue(data_view[grid_id]);
-      }
-      grid->GetCellData()->AddArray(arr);
-    };
-    if constexpr (std::is_same_v<DataType, double>) {
-      vtkNew<vtkDoubleArray> arr; add(arr);
-    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) <= 4) {
-      vtkNew<vtkIntArray> arr; add(arr);
-    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) == 8) {
-      vtkNew<vtkLongLongArray> arr; add(arr);
-    } else {
-      vtkNew<vtkFloatArray> arr; add(arr);
+    vtkNew<vtkFloatArray> scalar;
+    scalar->SetName(label.c_str());
+    for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
+      scalar->InsertNextValue(data_view[grid_id]);
     }
+    grid->GetCellData()->AddArray(scalar);
   }
 }
 
