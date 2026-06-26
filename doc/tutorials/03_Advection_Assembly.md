@@ -299,7 +299,7 @@ From the build directory:
 ./advection_main ../examples/assembly/advection/scalar/advection_parameters.json
 ```
 
-Output is written under `output_vtk/` and includes solution snapshots, mesh
+Output is written under `output/advection/` and includes solution snapshots, mesh
 export, and velocity export.
 
 <p align="center">
