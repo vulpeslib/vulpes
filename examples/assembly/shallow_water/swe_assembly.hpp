@@ -258,7 +258,9 @@ class DGAssembly {
     m_mass_scalar.compress();
 
     m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
-    m_scalar_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_scalar_solver.setPreconditioner(
+        Mesh::parallel() ? vulpes::la::LinearSolver::BlockJacobi
+                         : vulpes::la::LinearSolver::LU);
     m_scalar_solver.setOperators(m_mass_scalar);
   }
 

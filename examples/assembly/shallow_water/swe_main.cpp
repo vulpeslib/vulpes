@@ -233,40 +233,33 @@ auto solve(
               << diag.potential_enstrophy << std::endl;
   };
 
-  if constexpr (!Mesh::parallel()) {
-    print_snapshot_header();
-    print_snapshot_line(0, 0.0, u_current);
-  }
+  print_snapshot_header();
+  print_snapshot_line(0, 0.0, u_current);
 
   std::size_t step_count = 0;
 
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
     u_current.copy(rk4_integrator.getSolution());
-    // u_current.print();
     rk4_integrator.step();
     ++step_count;
 
     const auto n_before = snapshot_collector.getSnapshots().size();
     snapshot_collector.captureIfDue(
         step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
-    if constexpr (!Mesh::parallel()) {
-      const auto& snapshots_now = snapshot_collector.getSnapshots();
-      if (snapshots_now.size() > n_before) {
-        const auto& [t_snap, u_snap] = snapshots_now.back();
-        print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
-      }
+    const auto& snapshots_now = snapshot_collector.getSnapshots();
+    if (snapshots_now.size() > n_before) {
+      const auto& [t_snap, u_snap] = snapshots_now.back();
+      print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
     }
   }
   const auto n_before_final = snapshot_collector.getSnapshots().size();
   snapshot_collector.ensureFinal(
       rk4_integrator.getTime(), rk4_integrator.getSolution());
-  if constexpr (!Mesh::parallel()) {
-    const auto& snapshots_final = snapshot_collector.getSnapshots();
-    if (snapshots_final.size() > n_before_final) {
-      const auto& [t_snap, u_snap] = snapshots_final.back();
-      print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
-    }
+  const auto& snapshots_final = snapshot_collector.getSnapshots();
+  if (snapshots_final.size() > n_before_final) {
+    const auto& [t_snap, u_snap] = snapshots_final.back();
+    print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
   }
 
   u_current.copy(rk4_integrator.getSolution());

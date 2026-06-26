@@ -84,7 +84,11 @@ double integrateFeExpression(
   // Quadrature order 5 is sufficient for squared expressions of typical orders
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
       integrator(mesh, cell_manager, expression, 5);
-  return integrator.integrate();
+  double result = integrator.integrate();
+  if constexpr (MeshType::parallel()) {
+    MPI_Allreduce(MPI_IN_PLACE, &result, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+  }
+  return result;
 }
 
 /**
