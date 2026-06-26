@@ -212,23 +212,44 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
 }
 
 /**
- * @brief Print convergence errors and estimated orders in tabular form,
- *        and save results to a CSV file in output_path.
- * @param h_vec Mesh sizes.
- * @param l2_errors Matrix-based L2 errors.
- * @param l2_errors_integral Integration-based L2 errors.
+ * @brief Print convergence errors and estimated orders in tabular form for an
+ *        arbitrary set of named error series, and save results to CSV.
+ * @param h_vec Mesh sizes (one per refinement level).
+ * @param series Named error series (e.g. one per field plus a global column);
+ *               each inner vector holds one error value per level.
  * @param output_path Directory where the CSV is written.
  * @param conv_name Base name for the CSV file (no extension).
  */
 inline void printConvergenceAnalysis(
     const std::vector<double>& h_vec,
-    const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral,
+    const std::vector<std::pair<std::string, std::vector<double>>>& series,
     const std::string& output_path,
     const std::string& conv_name) {
   vulpes::postprocessing::printConvergenceTable(
-      h_vec, {{"L2_matrix", l2_errors}, {"L2_integral", l2_errors_integral}},
-      output_path, conv_name + "_convergence");
+      h_vec, series, output_path, conv_name + "_convergence");
+}
+
+/**
+ * @brief Build named L2 convergence series (one per field plus a global column)
+ *        from per-level integration-based errors.
+ * @param l2_by_field l2_by_field[f][level] = integration-based L2 error of
+ *        field f at the given refinement level.
+ * @param l2_global l2_global[level] = global integration-based L2 error.
+ * @param field_names Field labels (e.g. {"h","u","v"}); one per row of
+ *        l2_by_field.
+ */
+inline std::vector<std::pair<std::string, std::vector<double>>>
+makeFieldErrorSeries(
+    const std::vector<std::vector<double>>& l2_by_field,
+    const std::vector<double>& l2_global,
+    const std::vector<std::string>& field_names) {
+  std::vector<std::pair<std::string, std::vector<double>>> series;
+  series.reserve(l2_by_field.size() + 1);
+  for (std::size_t f = 0; f < l2_by_field.size(); ++f) {
+    series.push_back({"L2_" + field_names[f], l2_by_field[f]});
+  }
+  series.push_back({"L2_global", l2_global});
+  return series;
 }
 
 // ----------------------------------------------------------------------

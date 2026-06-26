@@ -415,19 +415,72 @@ int main(int argc, char* argv[]) {
   ShallowWaterPhysics physics(physics_config);
   time_config.final_time = physics.benchmarkFinalTime(time_config.final_time);
 
-  // MPI parallel path: partition a single mesh level across all ranks.
-  // mesh_index selects the refinement level; convergence studies are serial-only.
-  // Export and diagnostics are deferred (TODO in solve<ParallelMeshType>).
+  // MPI parallel path: partition each mesh level across all ranks. Supports
+  // convergence studies (loop over levels) like the serial path; per-level
+  // diagnostics use MPI_Allreduce so errors are global. Each ParallelMesh is
+  // built from a serial mesh loaded on rank 0 by the lambda.
   if (mpi::size() > 1) {
     using PMesh = shallow_water_example::ParallelMeshType;
-    const auto lvl = static_cast<index_t>(dg_config.mesh_index);
-    if (mpi::root()) {
+
+    // Custom meshes and the n_lvls<=0 debug case are single-mesh; otherwise the
+    // refinement sequence spans levels 0..n_lvls (mirrors getMeshes semantics).
+    const bool single_mesh = (dg_config.mesh_kind == "custom") ||
+                             (dg_config.n_lvls <= 0) ||
+                             !dg_config.do_convergence;
+
+    if (single_mesh) {
+      const auto lvl =
+          (dg_config.mesh_kind == "custom" || dg_config.n_lvls <= 0)
+              ? index_t(0)
+              : dg_config.n_lvls;
+      dg_config.mesh_index = static_cast<std::size_t>(lvl);
       pcout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
                 << dg_config.mesh_kind << ", level=" << lvl << "\n";
+      PMesh pmesh([&]() {
+        return utilities::loadSingleMesh(
+            dg_config.mesh_kind, lvl, dg_config.mesh_path);
+      });
+      solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      return 0;
     }
-    PMesh pmesh([&]() { return utilities::loadSingleMesh(dg_config.mesh_kind, lvl, dg_config.mesh_path); });
-    dg_config.mesh_index = static_cast<std::size_t>(lvl);
-    solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+
+    // Convergence study across refinement levels 0..n_lvls.
+    const std::size_t n_meshes = static_cast<std::size_t>(dg_config.n_lvls) + 1;
+    const std::vector<std::string> field_names = {"h", "u", "v"};
+    std::vector<std::vector<double>> L2_by_field(
+        NFields, std::vector<double>(n_meshes));
+    std::vector<double> L2_global(n_meshes);
+    std::vector<double> h_vec(n_meshes);
+    pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
+              << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
+    for (index_t lvl = 0; lvl <= dg_config.n_lvls; ++lvl) {
+      pcout << "\n>>> Processing mesh level " << lvl << " / " << dg_config.n_lvls
+                << std::endl;
+      dg_config.mesh_index = static_cast<std::size_t>(lvl);
+      PMesh pmesh([&]() {
+        return utilities::loadSingleMesh(
+            dg_config.mesh_kind, lvl, dg_config.mesh_path);
+      });
+      const auto [errors, h] =
+          solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      for (std::size_t f = 0; f < NFields; ++f) {
+        L2_by_field[f][lvl] = errors.errL2_by_field[f];
+      }
+      L2_global[lvl] = errors.errL2_integral;
+      h_vec[lvl] = h;
+    }
+    if (mpi::root()) {
+      const std::string conv_name =
+          "swe_" + physics.equationSet() + "_" +
+          physics.initialConditionString() + "_" + physics.parametersString() +
+          "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
+          dg_config.mesh_kind + "_tf" +
+          utilities::formatRealForPath(time_config.final_time, 3);
+      utilities::printConvergenceAnalysis(
+          h_vec,
+          utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+          dg_config.output_path, conv_name);
+    }
     return 0;
   }
 
@@ -449,8 +502,10 @@ int main(int argc, char* argv[]) {
 
   pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
-  std::vector<double> L2_errors(meshes.size());
-  std::vector<double> L2_errors_integral(meshes.size());
+  const std::vector<std::string> field_names = {"h", "u", "v"};
+  std::vector<std::vector<double>> L2_by_field(
+      NFields, std::vector<double>(meshes.size()));
+  std::vector<double> L2_global(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   if (meshes.size() > 1) {
@@ -460,8 +515,10 @@ int main(int argc, char* argv[]) {
       dg_config.mesh_index = i;  // Update mesh index for output naming
       const auto [errors, h] =
           solve(meshes[i], physics, dg_config, time_config, settings);
-      L2_errors[i] = errors.errL2;
-      L2_errors_integral[i] = errors.errL2_integral;
+      for (std::size_t f = 0; f < NFields; ++f) {
+        L2_by_field[f][i] = errors.errL2_by_field[f];
+      }
+      L2_global[i] = errors.errL2_integral;
       h_vec[i] = h;
     }
     const std::string conv_name =
@@ -471,7 +528,9 @@ int main(int argc, char* argv[]) {
         dg_config.mesh_kind + "_tf" +
         utilities::formatRealForPath(time_config.final_time, 3);
     utilities::printConvergenceAnalysis(
-        h_vec, L2_errors, L2_errors_integral, dg_config.output_path, conv_name);
+        h_vec,
+        utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+        dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);
