@@ -641,7 +641,9 @@ void MeshExporter<MeshDerived>::attachCellData(
     vtkNew<vtkFloatArray> arr;
     add(arr);
   }
-  vtk_unstructured_grid->GetCellData()->AddArray(scalar);
+  // This is probably a leftover that needs to be removed
+  // once I am sure i will remove
+ //vtk_unstructured_grid->GetCellData()->AddArray(scalar);
 }
 
 template <typename MeshDerived>
