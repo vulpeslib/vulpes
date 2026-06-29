@@ -201,7 +201,8 @@ find_package(
              IOParallel
              IOParallelXML
              IOXML
-             ParallelCore)
+             ParallelCore
+             ParallelMPI)
 message(STATUS "VTK Include Dirs: ${VTK_INCLUDE_DIRS}")
 message(STATUS "VTK Libraries: ${VTK_LIBRARIES}")
 
