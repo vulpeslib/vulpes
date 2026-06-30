@@ -378,16 +378,29 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     } else {
       assert(false && "NotImplemented");
     }
-    
+
+    const auto& mesh_ref = this->getMeshRef();
+    const auto& vtxs = mesh_ref.getVertexes();
+
+    // Attach vertex Global ID
+    std::vector<index_t> vtx_id;
+    if constexpr (MeshDerived::parallel()) {
+      vtx_id.resize(mesh_ref.nLocEntity(0));
+      const auto& local_to_global =
+        mesh_ref.localToGlobal(0);
+      assert(local_to_global.size() >= vtx_id.size());
+      std::copy_n(local_to_global.begin(), vtx_id.size(), vtx_id.begin());
+    } else {
+      vtx_id.resize(vtxs.size());
+      std::iota(vtx_id.begin(), vtx_id.end(), index_t{0});
+    }
+    attachVertexData("VertexID", vtx_id);
     // Attach vertex tags (dimension 0)
     for (const auto& [tag_name, tag] :
-         this->getMeshRef().getMeshTags().tags[0]) {
-      const auto& mesh = this->getMeshRef();
-      const auto& vtxs = mesh.getVertexes();
+         mesh_ref.getMeshTags().tags[0]) {
       if constexpr (MeshDerived::parallel()) {
         const auto num_exported_vtx =
-            static_cast<std::size_t>(mesh.nLocEntity(0));
-
+            static_cast<std::size_t>(mesh_ref.nLocEntity(0));
         if (tag.size() == num_exported_vtx || tag.size() == vtxs.size()) {
           attachVertexData(tag_name, tag);
         }
@@ -397,17 +410,32 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
         }
       }
     }
-
+    // Attach cell Global ID
+    std::vector<index_t> cell_id;
+    if constexpr (MeshDerived::parallel()) {
+      cell_id.resize(mesh_ref.nOwnedCells());
+      const auto& local_to_global = 
+          mesh_ref.localToGlobal(MeshDerived::self_dim);
+      assert(local_to_global.size() >= cell_id.size());
+      std::copy_n(local_to_global.begin(), cell_id.size(), cell_id.begin());
+    } else {
+      cell_id.resize(mesh_ref.numCells());
+      std::iota(cell_id.begin(), cell_id.end(), index_t{0});
+    }
+    attachCellData("CellID", cell_id);
+    // Attach OwnerRank
+    if constexpr (MeshDerived::parallel()) {
+      std::vector<int> owner_rank(mesh_ref.nOwnedCells(), mpi::rank());
+      attachCellData("OwnerRank", owner_rank);
+    }
     // Attach cell tags (dimension self_dim)
     const auto& cell_tags =
-        this->getMeshRef().getMeshTags().tags[MeshDerived::self_dim];
+        mesh_ref.getMeshTags().tags[MeshDerived::self_dim];
     for (const auto& [tag_name, tag] : cell_tags) {
-      const auto& mesh = this->getMeshRef();
-      const auto num_cells = static_cast<std::size_t>(mesh.numCells());
-
+      const auto num_cells = static_cast<std::size_t>(mesh_ref.numCells());
       if constexpr (MeshDerived::parallel()) {
         const auto num_exported_cells =
-            static_cast<std::size_t>(mesh.nOwnedCells());
+            static_cast<std::size_t>(mesh_ref.nOwnedCells());
 
         if (tag.size() == num_exported_cells || tag.size() == num_cells) {
           attachCellData(tag_name, tag);
@@ -418,8 +446,7 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
         }
       }
     }
-
-    attachMetadata(this->getMeshRef());
+    attachMetadata(mesh_ref);
   };
 
   /**
@@ -840,6 +867,7 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
       assert(false && "NotImplemented");
     }
 
+    // Attach global CellID
     std::vector<index_t> cell_id(this->m_vtk_grids.size());
     if constexpr (MeshDerived::parallel()) {
       const auto& local_to_global =
@@ -850,15 +878,20 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
       std::iota(cell_id.begin(), cell_id.end(), index_t{0});
     }
     attachCellData("CellID", cell_id);
+    // Attach OwnerRank
+    if constexpr (MeshDerived::parallel()) {
+      std::vector<int> owner_rank(
+          this->m_vtk_grids.size(), mpi::rank());
+      attachCellData("OwnerRank", owner_rank);
+    }
+    // Attach cell tags
     for (const auto& [tag_name, tag] :
          this->getMeshRef().getMeshTags().tags[MeshDerived::self_dim]) {
       const auto& mesh = this->getMeshRef();
       const auto num_cells = static_cast<std::size_t>(mesh.numCells());
-
       if constexpr (MeshDerived::parallel()) {
         const auto num_exported_cells =
             static_cast<std::size_t>(mesh.nOwnedCells());
-
         if (tag.size() == num_exported_cells || tag.size() == num_cells) {
           attachCellData(tag_name, tag);
         }
@@ -985,12 +1018,26 @@ void MeshExporterSubmesh<MeshDerived>::attachCellData(
   }
   for (std::size_t grid_id = 0; grid_id < grids.size(); ++grid_id) {
     auto grid = grids[grid_id];
-    vtkNew<vtkFloatArray> scalar;
-    scalar->SetName(label.c_str());
-    for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
-      scalar->InsertNextValue(data_view[grid_id]);
+    auto add = [&](auto& arr) {
+      arr->SetName(label.c_str());
+      for (vtkIdType i = 0; i < grid->GetNumberOfCells(); ++i) {
+        arr->InsertNextValue(data_view[grid_id]);
+      }
+      grid->GetCellData()->AddArray(arr);
+    };
+    if constexpr (std::is_same_v<DataType, double>) {
+      vtkNew<vtkDoubleArray> arr;
+      add(arr);
+    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) <= 4) {
+      vtkNew<vtkIntArray> arr;
+      add(arr);
+    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) == 8) {
+      vtkNew<vtkLongLongArray> arr;
+      add(arr);
+    } else {
+      vtkNew<vtkFloatArray> arr;
+      add(arr);
     }
-    grid->GetCellData()->AddArray(scalar);
   }
 }
 
