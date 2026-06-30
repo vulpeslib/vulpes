@@ -248,7 +248,7 @@ class ShallowWaterPhysics {
         m_Lx(cfg.Lx),
         m_Ly(cfg.Ly),
         m_jet_h_profile(buildBalancedJetProfile(
-            cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity, cfg.depth_const)),
+            cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity, cfg.depth_const, cfg.Ly)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {
     // Validate equation set: only the linear and nonlinear SWE are supported.
@@ -638,11 +638,12 @@ class ShallowWaterPhysics {
   }
 
   // Precompute h_bal at n+1 equally spaced y-points in [0,1] by trapezoidal
-  // integration of d_y h = -(f/g)*u_jet, u_jet = jet_u0*sin^81(2*pi*y).
-  // Total depth: h0 + integral; profile[0] = h0 so h > 0 for nonlinear_swe.
-  // Returns a vector of size n+1; index i maps to y = i/n.
+  // integration of dh/dy_phys = -(f/g)*u_jet. Profile indexed by normalized
+  // y in [0,1]; physical step = Ly/n, so increment includes Ly factor.
+  // Returns a vector of size n+1; index i maps to yn = i/n.
   static std::vector<real_t> buildBalancedJetProfile(
-      real_t jet_u0, real_t f, real_t g, real_t h0, std::size_t n = 1000) {
+      real_t jet_u0, real_t f, real_t g, real_t h0, real_t Ly,
+      std::size_t n = 1000) {
     std::vector<real_t> profile(n + 1, h0);
     if (g == 0.0) {
       return profile;
@@ -656,7 +657,7 @@ class ShallowWaterPhysics {
       const real_t y0 = (i - 1) * dy;
       const real_t y1 = i * dy;
       profile[i] =
-          profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy;
+          profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy * Ly;
     }
     return profile;
   }

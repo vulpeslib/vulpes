@@ -2,9 +2,9 @@
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri', 'custom'. For 'custom', set mesh_path to a .vtu file.",
-    "do_convergence": false,
+    "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. Ignored for mesh_kind='custom' (always single mesh).",
-    "convergence_levels": 7,
+    "convergence_levels": 6,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom'.",
     "mesh_path": "",
     "mesh_path_comment": "Full path to a .vtu mesh file. Only used when mesh_kind='custom'. Example: '/home/user/my_mesh.vtu' or a relative path from the build directory.",
@@ -16,7 +16,7 @@
     "domain_Ly_comment": "Domain length in y: same as Lx (square domain)."
   },
   "Space-time discretization": {
-    "order": 1,
+    "order": 3,
     "order_comment": "Polynomial order for DG basis (0=P0, 1=P1, 2=P2, 3=P3). Expected convergence: O(h^(k+1))",
     "T_final": 864000.0,
     "T_final_comment": "Final simulation time. 864000 s = 10 days (Peixoto & Schreiber 2019). 1 inertial period = 2*pi/f ~ 43082 s ~ 0.5 days.",
@@ -28,8 +28,8 @@
   "Problem parameters": {
     "equation_set": "nonlinear_swe",
     "equation_set_comment": "Equation set to solve: 'linear_swe' or 'nonlinear_swe'.",
-    "benchmark": "unstable_jet",
-    "benchmark_comment": "Sets ic_depth=unstable_jet, ic_vel=balanced_jet. No exact solution (use mass/enstrophy conservation as diagnostics).",
+    "benchmark": "balanced_jet",
+    "benchmark_comment": "Sets ic_depth=unstable_jet, ic_vel=balanced_jet. No exact solution (use mass/enstrophy conservation as diagnostics). Alternative: 'balanced_jet' = jet without perturbation bumps; exact steady state (IC = exact solution for all t), use for convergence testing.",
     "initial_condition_depth": "plane_wave",
     "initial_condition_vel": "zero",
     "gravity": "earth_g",
