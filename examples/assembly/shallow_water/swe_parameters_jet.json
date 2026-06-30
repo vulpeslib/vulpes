@@ -5,7 +5,8 @@
     "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. Ignored for mesh_kind='custom' (always single mesh).",
     "convergence_levels": 6,
-    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom'.",
+    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom'. Max level is 8.",
+    "convergence_levels_resolution_comment": "voronoi_periodic resolutions at Earth scale (Lx~40030 km): lvl6=1280 cells/~1119 km, lvl7=2560 cells/~791 km, lvl8=5120 cells/~559 km. With P3 elements effective spacing ~h/4: lvl7~198 km, lvl8~140 km.",
     "mesh_path": "",
     "mesh_path_comment": "Full path to a .vtu mesh file. Only used when mesh_kind='custom'. Example: '/home/user/my_mesh.vtu' or a relative path from the build directory.",
     "output_path": "output/swe_jet",
@@ -21,7 +22,7 @@
     "T_final": 864000.0,
     "T_final_comment": "Final simulation time. 864000 s = 10 days (Peixoto & Schreiber 2019). 1 inertial period = 2*pi/f ~ 43082 s ~ 0.5 days.",
     "CFL": 0.4,
-    "CFL_comment": "CFL number for time step. Wave speed c=sqrt(g*h0)~313 m/s dominates; at level 7 (~312 km cells) dt~344 s.",
+    "CFL_comment": "CFL number for time step. Wave speed c=sqrt(g*h0)~313 m/s dominates; at level 8 (~559 km cells) dt~714 s. Max available level is 8 (5120 cells). Paper resolution (~52 km) is not reachable with these meshes.",
     "num_snapshots": 100,
     "num_snapshots_comment": "Number of solution snapshots saved (one every ~2.4 h at 10-day run)."
   },
