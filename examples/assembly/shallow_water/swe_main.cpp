@@ -442,6 +442,12 @@ int main(int argc, char* argv[]) {
       pcout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
                 << dg_config.mesh_kind << ", level=" << lvl << "\n";
       PMesh pmesh([&]() {
+        // n_lvls<=0 is the debug-mesh case: route through getMeshes so the
+        // same mesh is chosen as the serial path (e.g. almost_squared / 3x3).
+        if (dg_config.n_lvls <= 0)
+          return utilities::getMeshes(
+              dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path)
+              .back();
         return utilities::loadSingleMesh(
             dg_config.mesh_kind, lvl, dg_config.mesh_path);
       });
