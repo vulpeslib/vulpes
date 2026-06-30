@@ -9,7 +9,11 @@
     "mesh_path": "",
     "mesh_path_comment": "Full path to a .vtu mesh file. Only used when mesh_kind='custom'. Example: '/home/user/my_mesh.vtu' or a relative path from the build directory.",
     "output_path": "output/swe",
-    "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2')."
+    "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2').",
+    "domain_Lx": "0",
+    "domain_Lx_comment": "Physical domain length in x. Supports math expressions. '0' = use mesh as-is (non-dimensional). Available named constants: pi, earth_radius (6371220 m), earth_omega (7.292e-5 rad/s). Example: '2*pi*earth_radius' for Earth-scale. pulse_center_x/y and unstable_jet perturbation positions are always fractions [0,1].",
+    "domain_Ly": "0",
+    "domain_Ly_comment": "Physical domain length in y. Same rules as domain_Lx."
   },
   "Space-time discretization": {
     "order": 1,
@@ -70,7 +74,7 @@
     "jet_u0": 0.1,
     "jet_u0_comment": "Jet amplitude for balanced_jet/unstable_jet: u=jet_u0*sin^81(2*pi*y). Froude=jet_u0/c~0.1.",
     "jet_pert_amp": 0.1,
-    "jet_pert_amp_comment": "Depth perturbation amplitude for unstable_jet: two Gaussians of this height added to h_bal(y). Should be ~1% of h0 (default 0.1 matches h0=10). Positions fixed at (0.25,0.25) and (0.75,0.25); Gaussian decay k=300 (~1/sqrt(k) width).",
+    "jet_pert_amp_comment": "Depth perturbation amplitude for unstable_jet: two Gaussians of this height added to h_bal(y). Should be ~1% of h0. Positions at (0.85,0.75) and (0.15,0.25) [fractions of domain]; Gaussian decay k=1000 (width ~1/sqrt(k)~0.032). Paper-exact: set to 0.01*h0.",
     "pulse_power": 6,
     "pulse_power_comment": "Power of the cosine pulse (only used for ic_depth='cosine_pulse').",
     "pulse_center_x": 0.20,

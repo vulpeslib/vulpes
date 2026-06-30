@@ -371,6 +371,16 @@ int main(int argc, char* argv[]) {
   dg_config.mesh_kind = mesh_settings.value("mesh_kind", dg_config.mesh_kind);
   dg_config.mesh_path = mesh_settings.value("mesh_path", dg_config.mesh_path);
 
+  // Parse domain size expressions (e.g. "2*pi*6371000"); "0" = use mesh as-is.
+  // When 0, rescaleMesh is a no-op and physics uses its default Lx=Ly=1 (non-
+  // dimensional mode). Only override when the user requests a physical domain.
+  const std::string Lx_str = mesh_settings.value("domain_Lx", std::string("0"));
+  const std::string Ly_str = mesh_settings.value("domain_Ly", std::string("0"));
+  const real_t domain_Lx = utilities::parseDomainSizeExpr(Lx_str);
+  const real_t domain_Ly = utilities::parseDomainSizeExpr(Ly_str);
+  if (domain_Lx != 0.0) physics_config.Lx = domain_Lx;
+  if (domain_Ly != 0.0) physics_config.Ly = domain_Ly;
+
   time_config.final_time =
       spacetime_settings.value("T_final", time_config.final_time);
   time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
@@ -388,12 +398,12 @@ int main(int argc, char* argv[]) {
       problem_settings.value("velocity_x", physics_config.velocity_x);
   physics_config.velocity_y =
       problem_settings.value("velocity_y", physics_config.velocity_y);
-  physics_config.gravity =
-      problem_settings.value("gravity", physics_config.gravity);
+  physics_config.gravity = utilities::parseJsonScalar(
+      problem_settings, "gravity", physics_config.gravity);
   physics_config.depth_const =
       problem_settings.value("depth_const", physics_config.depth_const);
-  physics_config.coriolis_parameter = problem_settings.value(
-      "coriolis_parameter", physics_config.coriolis_parameter);
+  physics_config.coriolis_parameter = utilities::parseJsonScalar(
+      problem_settings, "coriolis_parameter", physics_config.coriolis_parameter);
   physics_config.jet_u0 =
       problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.jet_pert_amp =
@@ -444,12 +454,14 @@ int main(int argc, char* argv[]) {
       PMesh pmesh([&]() {
         // n_lvls<=0 is the debug-mesh case: route through getMeshes so the
         // same mesh is chosen as the serial path (e.g. almost_squared / 3x3).
-        if (dg_config.n_lvls <= 0)
-          return utilities::getMeshes(
-              dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path)
-              .back();
-        return utilities::loadSingleMesh(
-            dg_config.mesh_kind, lvl, dg_config.mesh_path);
+        auto mesh = (dg_config.n_lvls <= 0)
+            ? utilities::getMeshes(
+                  dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path)
+                  .back()
+            : utilities::loadSingleMesh(
+                  dg_config.mesh_kind, lvl, dg_config.mesh_path);
+        utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
+        return mesh;
       });
       solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
       return 0;
@@ -469,8 +481,10 @@ int main(int argc, char* argv[]) {
                 << std::endl;
       dg_config.mesh_index = static_cast<std::size_t>(lvl);
       PMesh pmesh([&]() {
-        return utilities::loadSingleMesh(
+        auto mesh = utilities::loadSingleMesh(
             dg_config.mesh_kind, lvl, dg_config.mesh_path);
+        utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
+        return mesh;
       });
       const auto [errors, h] =
           solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
@@ -514,6 +528,9 @@ int main(int argc, char* argv[]) {
     // sequence).
     meshes = {meshes.back()};
   }
+
+  for (auto& mesh : meshes)
+    utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
 
   pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 

@@ -24,6 +24,7 @@
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -36,19 +37,22 @@
 #include <vector>
 
 #include <Eigen/Eigenvalues>
-
+#include <mathpresso/mathpresso.h>
 #include <nlohmann/json.hpp>
 
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
-#include "vulpes/utils/env.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/utils/env.hpp"
+#include "vulpes/utils/expression_parser.hpp"
+
+#include "swe_constants.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using json = nlohmann::json;
@@ -1008,6 +1012,99 @@ inline void printMeshKindOptions() {
             << "  custom                  : Single user-supplied VTU file; "
                "set mesh_path to the full .vtu path\n"
             << std::endl;
+}
+
+// Parse a domain size expression string (may use math constants like pi).
+// Evaluate a constant math expression string using a shared set of named
+// constants:
+//   pi           = 3.14159...
+//   earth_radius = 6371220.0  [m],       WGS84 mean radius
+//   earth_omega  = 7.292e-5   [rad/s],   Earth rotation rate
+//   earth_g      = 9.80616    [m/s^2],   standard gravity
+inline real_t parseScalarExpr(const std::string& expr_str) {
+  mathpresso::Context ctx;
+  ctx.addBuiltIns();
+  ctx.addConstant("pi",           swe_constants::pi);
+  ctx.addConstant("earth_radius", swe_constants::earth_radius);
+  ctx.addConstant("earth_omega",  swe_constants::earth_omega);
+  ctx.addConstant("earth_g",      swe_constants::earth_g);
+  mathpresso::Expression expr;
+  auto err = expr.compile(ctx, expr_str.c_str(), mathpresso::kNoOptions);
+  if (err != mathpresso::kErrorOk)
+    throw std::runtime_error(
+        "parseScalarExpr: failed to parse '" + expr_str + "' (mathpresso error " +
+        std::to_string(err) + ")");
+  double dummy = 0.0;
+  return static_cast<real_t>(expr.evaluate(&dummy));
+}
+
+// Read a JSON field as either a plain number or an expression string, falling
+// back to default_val when the key is absent.
+inline real_t parseJsonScalar(const nlohmann::json& obj,
+                              const std::string& key,
+                              real_t default_val) {
+  if (!obj.contains(key)) return default_val;
+  const auto& v = obj[key];
+  if (v.is_number()) return v.get<real_t>();
+  return parseScalarExpr(v.get<std::string>());
+}
+
+// Returns 0.0 if the field is absent or set to "0", meaning "use mesh as-is".
+inline real_t parseDomainSizeExpr(const std::string& expr_str) {
+  return parseScalarExpr(expr_str);
+}
+
+// Rescale mesh vertex coordinates and periodic metadata to a target domain
+// [0,Lx] x [0,Ly].
+//
+// Three cases:
+//   Lx == 0 (or Ly == 0): no-op; mesh is used as-is (non-dimensional mode).
+//   |Lx - bbox_x| / bbox_x < 1%: mesh already in dimensional units; log and
+//     return without rescaling (avoids double-scaling on reload).
+//   Otherwise: scale vertices by (Lx/bbox_x, Ly/bbox_y) and update the
+//     XPeriod, YPeriod, GhostVertices_x/y metadata so periodic BCs remain
+//     geometrically consistent.
+template <typename MeshType>
+inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
+  if (Lx == 0.0 || Ly == 0.0) return;
+
+  auto& vtxs = mesh.getVertexes();
+  real_t xmin = std::numeric_limits<real_t>::max();
+  real_t xmax = -xmin, ymin = xmin, ymax = -xmin;
+  for (const auto& v : vtxs) {
+    xmin = std::min(xmin, v[0]); xmax = std::max(xmax, v[0]);
+    ymin = std::min(ymin, v[1]); ymax = std::max(ymax, v[1]);
+  }
+  const real_t bbox_x = xmax - xmin;
+  const real_t bbox_y = ymax - ymin;
+  assert(bbox_x > 0.0 && bbox_y > 0.0 && "rescaleMesh: degenerate bounding box");
+
+  constexpr real_t tol = 0.01;
+  if (std::abs(Lx - bbox_x) / bbox_x < tol &&
+      std::abs(Ly - bbox_y) / bbox_y < tol) {
+    pcout << "rescaleMesh: mesh bounding box (" << bbox_x << " x " << bbox_y
+              << ") matches requested domain (" << Lx << " x " << Ly
+              << ") within 1% — no rescaling applied.\n";
+    return;
+  }
+
+  const real_t sx = Lx / bbox_x;
+  const real_t sy = Ly / bbox_y;
+  for (auto& v : vtxs) {
+    v[0] *= sx;
+    v[1] *= sy;
+  }
+
+  auto& md = mesh.getMetadata();
+  for (const auto* key : {"XPeriod", "GhostVertices_x"})
+    if (md.doubles.count(key))
+      for (auto& val : md.doubles.at(key)) val *= sx;
+  for (const auto* key : {"YPeriod", "GhostVertices_y"})
+    if (md.doubles.count(key))
+      for (auto& val : md.doubles.at(key)) val *= sy;
+
+  pcout << "rescaleMesh: scaled mesh from (" << bbox_x << " x " << bbox_y
+            << ") to (" << Lx << " x " << Ly << ").\n";
 }
 
 }  // namespace utilities
