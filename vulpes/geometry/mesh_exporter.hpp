@@ -20,6 +20,7 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -35,6 +36,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <type_traits>
 
 #include <Eigen/Dense>
 
@@ -619,12 +621,26 @@ void MeshExporter<MeshDerived>::attachVertexData(
   } else {
     assert(data.size() == this->getMeshRef().getVertexes().size());
   }
-  vtkNew<vtkIntArray> scalar;
-  scalar->SetName(label.c_str());
-  for (std::size_t i = 0; i < num_values_to_write; ++i) {
-    scalar->InsertNextValue(data[i]);
+
+  auto add = [&](auto& scalar) {
+    scalar->SetName(label.c_str());
+    for (std::size_t i = 0; i < num_values_to_write; ++i) {
+      scalar->InsertNextValue(data[i]);
+    }
+    vtk_unstructured_grid->GetPointData()->AddArray(scalar);
+  };
+
+  if constexpr (std::is_integral_v<index_t> && sizeof(index_t) <= 4) {
+    vtkNew<vtkIntArray> scalar;
+    add(scalar);
+  } else if constexpr (std::is_integral_v<index_t> && sizeof(index_t) == 8) {
+    vtkNew<vtkLongLongArray> scalar;
+    add(scalar);
+  } else {
+    static_assert(
+        std::is_integral_v<index_t>,
+        "MeshExporter vertex integer data requires integral index_t");
   }
-  vtk_unstructured_grid->GetPointData()->AddArray(scalar);
 }
 
 template <typename MeshDerived>
@@ -901,6 +917,7 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
         }
       }
     }
+    // TODO: attachMetadata() is completely missing in MeshExporterSubmesh
   };
 
   /**
