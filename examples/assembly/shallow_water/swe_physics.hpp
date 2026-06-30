@@ -372,6 +372,12 @@ class ShallowWaterPhysics {
   /** @brief Coriolis parameter f (f-plane). */
   real_t coriolisParameter() const { return m_coriolis; }
 
+  /** @brief Domain length in x. */
+  real_t domainLx() const { return m_Lx; }
+
+  /** @brief Domain length in y. */
+  real_t domainLy() const { return m_Ly; }
+
   /** @brief Poincare (inertia-gravity) frequency for wavenumber k=2*pi/Lx.
    *  omega_P = sqrt(g*h0*k^2 + f^2). Equals k*c when f=0. */
   real_t poincareFrequency() const {
@@ -468,12 +474,13 @@ class ShallowWaterPhysics {
       vel << 0.0, 0.0;
     } else if (m_ic_vel == "non_div_rot_stream") {
       // psi(xn,yn) = (1/pi)*sin^2(pi*xn)*sin^2(pi*yn)
-      // u = d(psi)/dyn * (1/Ly), v = -d(psi)/dxn * (1/Lx).
-      // Exactly divergence-free on square domains (Lx=Ly).
+      // u = d(psi)/dy_phys = (1/Ly)*d(psi)/dyn
+      // v = -d(psi)/dx_phys = -(1/Lx)*d(psi)/dxn
+      // Exactly divergence-free on any rectangular domain.
       const real_t sx = std::sin(kPi * xn);
       const real_t sy = std::sin(kPi * yn);
-      vel << (sx * sx) * std::sin(2.0 * kPi * yn),
-          -std::sin(2.0 * kPi * xn) * (sy * sy);
+      vel << (sx * sx) * std::sin(2.0 * kPi * yn) / m_Ly,
+          -std::sin(2.0 * kPi * xn) * (sy * sy) / m_Lx;
     } else if (m_ic_vel == "poincare_wave") {
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;

@@ -278,12 +278,21 @@ auto solve(
         return utilities::extractStateComponent(
             physics.exactStateAtPoint(pt, final_time_reached), f);
       });
+
+  // Normalize by sqrt(Lx*Ly) so errors are RMS values (domain-size-independent
+  // and comparable across dimensional and non-dimensional runs).
+  const real_t domain_norm =
+      std::sqrt(physics.domainLx() * physics.domainLy());
+  errors.errL2 /= domain_norm;
+  errors.errL2_integral /= domain_norm;
+  for (auto& e : errors.errL2_by_field) e /= domain_norm;
+
   static const char* kFieldNames[] = {"h", "u", "v"};
-  // pcout << "L2 Error (matrix-based, global): " << errors.errL2 << std::endl;
-  pcout << "L2 Error (integration-based, global): " << errors.errL2_integral
+  // pcout << "L2 RMS Error (matrix-based, global): " << errors.errL2 << std::endl;
+  pcout << "L2 RMS Error (integration-based, global): " << errors.errL2_integral
             << std::endl;
   for (std::size_t f = 0; f < NFields; ++f) {
-    pcout << "L2 Error [" << kFieldNames[f]
+    pcout << "L2 RMS Error [" << kFieldNames[f]
               << "]: " << errors.errL2_by_field[f] << std::endl;
   }
 
