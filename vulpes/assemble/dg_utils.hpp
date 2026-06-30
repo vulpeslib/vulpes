@@ -36,6 +36,7 @@
 #include <limits>
 #include <tuple>
 #include <vector>
+#include <mpi.h>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"

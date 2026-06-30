@@ -305,10 +305,15 @@ auto solve(
       utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
       utilities::formatRealForPath(time_config.final_time, 3);
 
-  // Export settings and diagnostics CSV (parallel-safe — scalar quantities).
-  utilities::saveParameters(settings, experiment_name, dg_config.output_path);
-  utilities::saveDiagnosticsCsv(
-      diag_series, experiment_name, dg_config.output_path);
+  // Export settings and diagnostics CSV. Values are scalar quantities that are
+  // globally correct on every rank, but only the root rank may write the shared
+  // output paths — otherwise all N ranks open and write the same file
+  // concurrently (interleaved/truncated content + create_directories race).
+  if (mpi::root()) {
+    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
+    utilities::saveDiagnosticsCsv(
+        diag_series, experiment_name, dg_config.output_path);
+  }
 
   // Mesh-based export (snapshots, diagnostics, mesh) only for serial
   // (MeshExporter doesn't support ParallelMesh with periodic BCs).
@@ -488,9 +493,13 @@ int main(int argc, char* argv[]) {
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   try {
     meshes = utilities::getMeshes(dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path);
-  } catch (const std::runtime_error&) {
+  } catch (const utilities::UnknownMeshKindError&) {
     std::cerr << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
     utilities::printMeshKindOptions();
+    return -1;
+  } catch (const std::runtime_error& e) {
+    std::cerr << "ERROR: failed to load mesh '" << dg_config.mesh_kind
+              << "': " << e.what() << "\n";
     return -1;
   }
 

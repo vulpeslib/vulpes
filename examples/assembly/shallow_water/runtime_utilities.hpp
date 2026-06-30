@@ -243,6 +243,8 @@ makeFieldErrorSeries(
     const std::vector<std::vector<double>>& l2_by_field,
     const std::vector<double>& l2_global,
     const std::vector<std::string>& field_names) {
+  assert(l2_by_field.size() == field_names.size() &&
+         "field_names must have one label per row of l2_by_field");
   std::vector<std::pair<std::string, std::vector<double>>> series;
   series.reserve(l2_by_field.size() + 1);
   for (std::size_t f = 0; f < l2_by_field.size(); ++f) {
@@ -937,6 +939,13 @@ inline auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
   return meshes;
 }
 
+// Thrown only for a genuinely unrecognized mesh_kind, so callers can
+// distinguish it from I/O/parse failures of a valid kind (missing mesh_path,
+// file-not-found, bad VTU), which throw plain std::runtime_error.
+struct UnknownMeshKindError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
 inline auto getMeshes(
     const std::string& kind,
     index_t n_lvls,
@@ -954,7 +963,7 @@ inline auto getMeshes(
     v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
     return v;
   }
-  throw std::runtime_error("Unknown mesh kind: " + kind);
+  throw UnknownMeshKindError("Unknown mesh kind: " + kind);
 }
 
 inline auto loadSingleMesh(
@@ -978,7 +987,7 @@ inline auto loadSingleMesh(
   if (kind == "rectangle_periodic_tri")
     return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, true);
-  throw std::runtime_error("Unknown mesh kind: " + kind);
+  throw UnknownMeshKindError("Unknown mesh kind: " + kind);
 }
 
 inline void printMeshKindOptions() {
