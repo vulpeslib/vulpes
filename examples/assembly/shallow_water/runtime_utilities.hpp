@@ -58,11 +58,18 @@ using index_t = int32_t;
 namespace utilities {
 
 /// Preconditioner for all block-diagonal mass-matrix solves.
-/// MUMPS (direct, parallel-capable) for MPI runs; LU for serial.
+/// Parallel: MUMPS when available (direct, parallel-capable); falls back to
+/// BlockJacobi, which is exact for block-diagonal DG mass matrices.
+/// Serial: LU.
 template <typename MeshType>
 constexpr vulpes::la::LinearSolver::PrecondType massMatrixPC() {
-  return MeshType::parallel() ? vulpes::la::LinearSolver::MUMPS
-                              : vulpes::la::LinearSolver::LU;
+  if constexpr (!MeshType::parallel())
+    return vulpes::la::LinearSolver::LU;
+#if defined(PETSC_HAVE_MUMPS)
+  return vulpes::la::LinearSolver::MUMPS;
+#else
+  return vulpes::la::LinearSolver::BlockJacobi;
+#endif
 }
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
