@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<VTKFile type="UnstructuredGrid" version="0.1" byte_order="LittleEndian" header_type="UInt32" compressor="vtkZLibDataCompressor">
+  <UnstructuredGrid>
+    <Piece NumberOfPoints="15"                   NumberOfCells="8"                   >
+      <PointData>
+        <DataArray type="Int32" Name="VertexID" format="appended" RangeMin="0"                    RangeMax="14"                   offset="0"                   />
+      </PointData>
+      <CellData>
+        <DataArray type="Int32" Name="CellID" format="appended" RangeMin="0"                    RangeMax="7"                    offset="76"                  />
+      </CellData>
+      <Points>
+        <DataArray type="Float64" Name="Points" NumberOfComponents="3" format="appended" RangeMin="0"                    RangeMax="2.2360679775"         offset="140"                 />
+      </Points>
+      <Cells>
+        <DataArray type="Int64" Name="connectivity" format="appended" RangeMin=""                     RangeMax=""                     offset="248"                 />
+        <DataArray type="Int64" Name="offsets" format="appended" RangeMin=""                     RangeMax=""                     offset="364"                 />
+        <DataArray type="UInt8" Name="types" format="appended" RangeMin=""                     RangeMax=""                     offset="428"                 />
+      </Cells>
+    </Piece>
+  </UnstructuredGrid>
+  <AppendedData encoding="base64">
+   _AQAAAACAAAA8AAAAJQAAAA==eF4Nw4cNwDAMACBn7/5/bkEiIiKZLVab3eF0uT1en58/CPwAag==AQAAAACAAAAgAAAAHQAAAA==eF5jYGBgYARiJiBmBmIWIGYFYjYgZgdiAAFwAB0=AQAAAACAAABoAQAAPgAAAA==eF5jYCAGPLDHLv4BTRyXOpg4ujyMj24OOh9dHN2cDzjM+YHDnB84zPmBwxwGBwbsACqO4W+oOMIcACkmFtY=AQAAAACAAAAAAQAAQwAAAA==eF5dzEESgCAMBMGICAjq/5/rgZlLcumqrd1E7Dux4pE0v7Cgu4Y99dV8oH/c3ThTX80X+sfdg2/qq/mH/vkBVQAA4Q==AQAAAACAAABAAAAAHgAAAA==eF5jYYAADijNA6UFoLQIlJaA0jJQWgFKAwAPQACRAQAAAACAAAAIAAAACwAAAA==eF5jZ4cAAAEEADk=
+  </AppendedData>
+</VTKFile>

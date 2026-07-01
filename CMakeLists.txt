@@ -315,6 +315,9 @@ include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 # Helper function for test configuration
 function(configure_test_target TARGET_NAME SOURCE_FILES)
   add_executable(${TARGET_NAME} ${SOURCE_FILES})
+  target_compile_definitions(
+    ${TARGET_NAME}
+    PRIVATE VULPES_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output")
   target_include_directories(
     ${TARGET_NAME}
     PUBLIC ${CMAKE_SOURCE_DIR}
@@ -385,6 +388,13 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
+
+  if(TEST_NAME STREQUAL "mpi_test_pvtu_output")
+    add_test(
+      NAME ${TEST_NAME}
+      COMMAND mpiexec --allow-run-as-root -n 2 $<TARGET_FILE:${TEST_NAME}>
+    )
+  endif()
 endforeach()
 
 # Helper function for example configuration
