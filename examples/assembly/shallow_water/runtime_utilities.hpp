@@ -957,6 +957,34 @@ struct UnknownMeshKindError : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 
+inline bool isMeshList(const std::string& mesh_path) {
+  return std::filesystem::path(mesh_path).extension() == ".txt";
+}
+
+// Reads a newline-separated list of VTU mesh paths, ordered coarse to fine
+// (list index == refinement level). Blank lines and lines starting with '#'
+// are skipped. Relative entries are resolved against the list file's own
+// directory, so the list stays valid regardless of the caller's cwd.
+inline auto readMeshList(const std::string& list_path) {
+  std::ifstream in(list_path);
+  if (!in)
+    throw std::runtime_error("Could not open mesh list file: " + list_path);
+  const std::filesystem::path base_dir =
+      std::filesystem::path(list_path).parent_path();
+  std::vector<std::string> paths;
+  std::string line;
+  while (std::getline(in, line)) {
+    const auto first = line.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) continue;
+    const auto last = line.find_last_not_of(" \t\r\n");
+    line = line.substr(first, last - first + 1);
+    if (line.empty() || line[0] == '#') continue;
+    const std::filesystem::path p(line);
+    paths.push_back((p.is_absolute() ? p : base_dir / p).string());
+  }
+  return paths;
+}
+
 inline auto getMeshes(
     const std::string& kind,
     index_t n_lvls,
@@ -971,7 +999,21 @@ inline auto getMeshes(
       throw std::runtime_error(
           "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
     std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> v;
-    v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
+    if (isMeshList(mesh_path)) {
+      const auto paths = readMeshList(mesh_path);
+      if (paths.empty())
+        throw std::runtime_error("Mesh list file is empty: " + mesh_path);
+      // n_lvls caps how far into the (coarse-to-fine) list we go, clamped to
+      // what the list actually has, so convergence_levels can be used to
+      // experiment with fewer/coarser levels without editing the list file.
+      std::size_t max_idx = paths.size() - 1;
+      if (n_lvls >= 0)
+        max_idx = std::min(max_idx, static_cast<std::size_t>(n_lvls));
+      for (std::size_t i = 0; i <= max_idx; ++i)
+        v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(paths[i]));
+    } else {
+      v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
+    }
     return v;
   }
   throw UnknownMeshKindError("Unknown mesh kind: " + kind);
@@ -989,6 +1031,16 @@ inline auto loadSingleMesh(
     if (mesh_path.empty())
       throw std::runtime_error(
           "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    if (isMeshList(mesh_path)) {
+      const auto paths = readMeshList(mesh_path);
+      if (level < 0 || static_cast<std::size_t>(level) >= paths.size())
+        throw std::runtime_error(
+            "mesh_kind='custom' level " + std::to_string(level) +
+            " out of range for mesh list '" + mesh_path + "' (" +
+            std::to_string(paths.size()) + " entries)");
+      return vulpes::geometry::mesh2d::read<real_t, index_t>(
+          paths[static_cast<std::size_t>(level)]);
+    }
     return vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path);
   }
   const index_t n = static_cast<index_t>(1) << (2 + level);
@@ -1009,8 +1061,10 @@ inline void printMeshKindOptions() {
                "meshes (quads), 3x3 default or 16..256 levels\n"
             << "  rectangle_periodic_tri  : Structured periodic rectangle "
                "meshes (triangles), 3x3 default or 16..256 levels\n"
-            << "  custom                  : Single user-supplied VTU file; "
-               "set mesh_path to the full .vtu path\n"
+            << "  custom                  : Single user-supplied VTU file, or "
+               "a .txt file listing VTU paths one per line ordered coarse to "
+               "fine (list index == level, convergence_levels caps how far "
+               "into the list to go); set mesh_path accordingly\n"
             << std::endl;
 }
 

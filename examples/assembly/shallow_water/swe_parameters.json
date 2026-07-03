@@ -1,13 +1,13 @@
 {
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
-    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri', 'custom'. For 'custom', set mesh_path to a .vtu file.",
+    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri', 'custom'. For 'custom', set mesh_path to a .vtu file (single mesh) or a .txt file listing .vtu paths one per line, coarse to fine (enables convergence runs).",
     "do_convergence": true,
-    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. Ignored for mesh_kind='custom' (always single mesh).",
+    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. For mesh_kind='custom' with a .txt mesh_path list, follows the list order instead.",
     "convergence_levels": 3,
-    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom'. Max level is 8 for voronoi_periodic.",
+    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom' with a single .vtu mesh_path (always single mesh); for a .txt list, caps how far into the (coarse-to-fine) list to go, clamped to the list length. Max level is 8 for voronoi_periodic.",
     "mesh_path": "",
-    "mesh_path_comment": "Full path to a .vtu mesh file. Only used when mesh_kind='custom'. Example: '/home/user/my_mesh.vtu' or a relative path from the build directory.",
+    "mesh_path_comment": "Only used when mesh_kind='custom'. Either a full path to a single .vtu mesh file, or a .txt file listing .vtu mesh paths one per line ordered coarse to fine (list index == refinement level; relative entries resolve against the .txt file's directory). Example: '/home/user/my_mesh.vtu' or 'grids/periodic_voronoi_grids_jul2026/regular_voronoi_meshes.txt'.",
     "output_path": "output/swe",
     "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2').",
     "domain_Lx": "0",

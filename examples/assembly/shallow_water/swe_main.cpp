@@ -26,6 +26,7 @@
 //
 // ============================================================================
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <complex>
@@ -446,26 +447,40 @@ int main(int argc, char* argv[]) {
   if (mpi::size() > 1) {
     using PMesh = shallow_water_example::ParallelMeshType;
 
-    // Custom meshes and the n_lvls<=0 debug case are single-mesh; otherwise the
-    // refinement sequence spans levels 0..n_lvls (mirrors getMeshes semantics).
-    const bool single_mesh = (dg_config.mesh_kind == "custom") ||
-                             (dg_config.n_lvls <= 0) ||
+    // For mesh_kind="custom", a .txt mesh_path is a coarse-to-fine mesh list
+    // (like the built-in kinds), with convergence_levels capping how far into
+    // the list to go; a .vtu mesh_path is always single-mesh.
+    const bool custom_is_list =
+        dg_config.mesh_kind == "custom" &&
+        utilities::isMeshList(dg_config.mesh_path);
+    const index_t n_lvls = custom_is_list
+        ? std::min(dg_config.n_lvls,
+                    static_cast<index_t>(
+                        utilities::readMeshList(dg_config.mesh_path).size()) -
+                        1)
+        : dg_config.n_lvls;
+
+    // Single-VTU custom meshes and the n_lvls<=0 debug case are single-mesh;
+    // otherwise the refinement sequence spans levels 0..n_lvls (mirrors
+    // getMeshes semantics).
+    const bool single_mesh = (dg_config.mesh_kind == "custom" && !custom_is_list) ||
+                             (n_lvls <= 0) ||
                              !dg_config.do_convergence;
 
     if (single_mesh) {
       const auto lvl =
-          (dg_config.mesh_kind == "custom" || dg_config.n_lvls <= 0)
+          ((dg_config.mesh_kind == "custom" && !custom_is_list) || n_lvls <= 0)
               ? index_t(0)
-              : dg_config.n_lvls;
+              : n_lvls;
       dg_config.mesh_index = static_cast<std::size_t>(lvl);
       pcout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
                 << dg_config.mesh_kind << ", level=" << lvl << "\n";
       PMesh pmesh([&]() {
         // n_lvls<=0 is the debug-mesh case: route through getMeshes so the
         // same mesh is chosen as the serial path (e.g. almost_squared / 3x3).
-        auto mesh = (dg_config.n_lvls <= 0)
+        auto mesh = (n_lvls <= 0)
             ? utilities::getMeshes(
-                  dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path)
+                  dg_config.mesh_kind, n_lvls, dg_config.mesh_path)
                   .back()
             : utilities::loadSingleMesh(
                   dg_config.mesh_kind, lvl, dg_config.mesh_path);
@@ -477,7 +492,7 @@ int main(int argc, char* argv[]) {
     }
 
     // Convergence study across refinement levels 0..n_lvls.
-    const std::size_t n_meshes = static_cast<std::size_t>(dg_config.n_lvls) + 1;
+    const std::size_t n_meshes = static_cast<std::size_t>(n_lvls) + 1;
     const std::vector<std::string> field_names = {"h", "u", "v"};
     std::vector<std::vector<double>> L2_by_field(
         NFields, std::vector<double>(n_meshes));
@@ -485,8 +500,8 @@ int main(int argc, char* argv[]) {
     std::vector<double> h_vec(n_meshes);
     pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
               << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
-    for (index_t lvl = 0; lvl <= dg_config.n_lvls; ++lvl) {
-      pcout << "\n>>> Processing mesh level " << lvl << " / " << dg_config.n_lvls
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      pcout << "\n>>> Processing mesh level " << lvl << " / " << n_lvls
                 << std::endl;
       dg_config.mesh_index = static_cast<std::size_t>(lvl);
       PMesh pmesh([&]() {
