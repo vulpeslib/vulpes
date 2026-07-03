@@ -307,7 +307,7 @@ auto solve(
 
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
-      mesh, dg_config.mesh_kind, dg_config.mesh_index);
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
   std::string experiment_name =
       "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
       "_" + physics.parametersString() + "_dg_p" +

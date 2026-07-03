@@ -123,12 +123,21 @@ template <typename MeshType>
  * @param mesh Mesh instance.
  * @param mesh_kind Mesh kind string from configuration.
  * @param mesh_index Mesh index used for generic labels.
+ * @param mesh_path mesh_path from configuration; for mesh_kind="custom" its
+ *     stem (the .vtu file's or .txt list's basename without extension)
+ *     replaces the generic "custom" label so different custom mesh sources
+ *     don't collide in the output directory name.
  * @return Human-readable mesh label.
  */
 inline std::string buildOutputMeshLabel(
     const MeshType& mesh,
     const std::string& mesh_kind,
-    std::size_t mesh_index) {
+    std::size_t mesh_index,
+    const std::string& mesh_path = "") {
+  if (mesh_kind == "custom" && !mesh_path.empty()) {
+    const std::string stem = std::filesystem::path(mesh_path).stem().string();
+    return "custom_" + stem + "_" + std::to_string(mesh_index);
+  }
   if (mesh_kind == "rectangle_periodic_quad" ||
       mesh_kind == "rectangle_periodic_tri") {
     const bool is_tri = (mesh_kind == "rectangle_periodic_tri");
