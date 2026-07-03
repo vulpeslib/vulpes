@@ -1111,6 +1111,10 @@ inline real_t parseDomainSizeExpr(const std::string& expr_str) {
 // Rescale mesh vertex coordinates and periodic metadata to a target domain
 // [0,Lx] x [0,Ly].
 //
+// The reference domain size (bbox_x, bbox_y) is taken from the mesh's
+// XPeriod/YPeriod metadata when present (the true periodic box size), else
+// from the vertex coordinate bounding box.
+//
 // Three cases:
 //   Lx == 0 (or Ly == 0): no-op; mesh is used as-is (non-dimensional mode).
 //   |Lx - bbox_x| / bbox_x < 1%: mesh already in dimensional units; log and
@@ -1122,15 +1126,28 @@ template <typename MeshType>
 inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
   if (Lx == 0.0 || Ly == 0.0) return;
 
-  auto& vtxs = mesh.getVertexes();
-  real_t xmin = std::numeric_limits<real_t>::max();
-  real_t xmax = -xmin, ymin = xmin, ymax = -xmin;
-  for (const auto& v : vtxs) {
-    xmin = std::min(xmin, v[0]); xmax = std::max(xmax, v[0]);
-    ymin = std::min(ymin, v[1]); ymax = std::max(ymax, v[1]);
+  // Prefer the mesh's own XPeriod/YPeriod metadata as the true domain size:
+  // Voronoi cell-corner vertices don't generally touch the periodic
+  // boundary, so scanning the vertex coordinates for a bounding box
+  // under-measures the domain (often anisotropically) and would rescale the
+  // mesh into the wrong aspect ratio. Fall back to the vertex-bbox scan only
+  // for meshes without period metadata (e.g. non-periodic custom meshes).
+  const auto& md_in = mesh.getMetadata();
+  real_t bbox_x, bbox_y;
+  if (md_in.doubles.count("XPeriod") && md_in.doubles.count("YPeriod")) {
+    bbox_x = md_in.doubles.at("XPeriod").front();
+    bbox_y = md_in.doubles.at("YPeriod").front();
+  } else {
+    auto& vtxs = mesh.getVertexes();
+    real_t xmin = std::numeric_limits<real_t>::max();
+    real_t xmax = -xmin, ymin = xmin, ymax = -xmin;
+    for (const auto& v : vtxs) {
+      xmin = std::min(xmin, v[0]); xmax = std::max(xmax, v[0]);
+      ymin = std::min(ymin, v[1]); ymax = std::max(ymax, v[1]);
+    }
+    bbox_x = xmax - xmin;
+    bbox_y = ymax - ymin;
   }
-  const real_t bbox_x = xmax - xmin;
-  const real_t bbox_y = ymax - ymin;
   assert(bbox_x > 0.0 && bbox_y > 0.0 && "rescaleMesh: degenerate bounding box");
 
   constexpr real_t tol = 0.01;
@@ -1144,7 +1161,7 @@ inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
 
   const real_t sx = Lx / bbox_x;
   const real_t sy = Ly / bbox_y;
-  for (auto& v : vtxs) {
+  for (auto& v : mesh.getVertexes()) {
     v[0] *= sx;
     v[1] *= sy;
   }
