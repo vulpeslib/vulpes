@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""Shallow-water benchmark sweep: mesh set x polynomial order x stabilization parameter.
+
+All settings live in a config JSON (default: benchmark.json next to this
+script) so a user only edits that file. See benchmark.json for the schema
+and path-resolution conventions.
+
+Usage:
+    python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume]
+
+A full sweep (many combos, each a multi-level convergence run) can take
+hours. Run it detached from the terminal with nohup so it survives a
+disconnected SSH/tmux session, and keep the top-level progress log (each
+run's own output already goes to its own log file under output_root, this
+just captures the sweep's own start/done/summary lines):
+
+    nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
+
+Then check progress with:
+    tail -f benchmark_swe.out
+    tail -f <output_root>/<mesh_set>/logs/<run_id>.log   # a single run's log
+    cat <output_root>/benchmark_manifest.csv             # completed/failed runs
+
+If the sweep is interrupted (session killed, machine reboot, etc.), rerun
+the same command: completed combos are skipped by default (resume=true in
+the config, or force it with --resume / --no-resume on the command line).
+
+Uses only the standard library so nothing needs to be added to the
+devcontainer or the Apptainer image.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import csv
+import itertools
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+
+def load_json(path: Path) -> dict:
+    with open(path) as f:
+        return json.load(f)
+
+
+def set_by_path(d: dict, section: str, key: str, value) -> None:
+    d[section][key] = value
+
+
+class Run:
+    def __init__(self, mesh_set: str, order: int, stab: float):
+        self.mesh_set = mesh_set
+        self.order = order
+        self.stab = stab
+        self.run_id = f"{mesh_set}_p{order}_stab{stab}"
+
+    def __repr__(self):
+        return self.run_id
+
+
+def build_run_json(
+    base_template: dict, mesh_sets: dict, output_root: str, run: Run
+) -> dict:
+    cfg = copy.deepcopy(base_template)
+    set_by_path(cfg, "Mesh information", "mesh_path", mesh_sets[run.mesh_set])
+    set_by_path(
+        cfg, "Mesh information", "output_path", f"{output_root}/{run.mesh_set}"
+    )
+    set_by_path(cfg, "Space-time discretization", "order", run.order)
+    set_by_path(cfg, "Problem parameters", "stabilization_parameter", run.stab)
+    return cfg
+
+
+def build_command(execution: dict, run_cwd: Path, json_path: Path) -> list[str]:
+    mode = execution["mode"]
+    if mode == "local":
+        return [execution["executable"], str(json_path)]
+    if mode == "apptainer":
+        ap = execution["apptainer"]
+        return [
+            ap["apptainer_bin"],
+            "exec",
+            ap["sif_path"],
+            ap["mpirun_bin"],
+            "-n",
+            str(ap["n_procs"]),
+            ap["executable"],
+            str(json_path),
+        ]
+    raise ValueError(f"Unknown execution mode: {mode}")
+
+
+def load_completed_runs(manifest_path: Path) -> set[str]:
+    completed = set()
+    if not manifest_path.exists():
+        return completed
+    with open(manifest_path, newline="") as f:
+        for row in csv.DictReader(f):
+            if row.get("status") == "OK":
+                completed.add(row["run_id"])
+    return completed
+
+
+MANIFEST_FIELDS = [
+    "run_id",
+    "mesh_set",
+    "order",
+    "stabilization_parameter",
+    "status",
+    "returncode",
+    "duration_s",
+    "log_path",
+]
+_manifest_lock = threading.Lock()
+
+
+def append_manifest(manifest_path: Path, row: dict) -> None:
+    is_new = not manifest_path.exists()
+    with _manifest_lock:
+        with open(manifest_path, "a", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
+            if is_new:
+                writer.writeheader()
+            writer.writerow(row)
+
+
+def execute_run(
+    run: Run,
+    cmd: list[str],
+    run_cwd: Path,
+    log_path: Path,
+    threads_per_run: int,
+    manifest_path: Path,
+    dry_run: bool,
+) -> None:
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+
+    if dry_run:
+        print(f"[dry-run] {run.run_id}: cd {run_cwd} && " + " ".join(cmd))
+        return
+
+    env = os.environ.copy()
+    for var in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
+        env[var] = str(threads_per_run)
+
+    print(f"[start] {run.run_id}")
+    start = time.time()
+    with open(log_path, "w") as log_file:
+        log_file.write("$ " + " ".join(cmd) + "\n\n")
+        log_file.flush()
+        proc = subprocess.run(
+            cmd, cwd=run_cwd, env=env, stdout=log_file, stderr=subprocess.STDOUT
+        )
+    duration = time.time() - start
+    status = "OK" if proc.returncode == 0 else "FAIL"
+    print(f"[{status}] {run.run_id} ({duration:.1f}s) -> {log_path}")
+
+    append_manifest(
+        manifest_path,
+        {
+            "run_id": run.run_id,
+            "mesh_set": run.mesh_set,
+            "order": run.order,
+            "stabilization_parameter": run.stab,
+            "status": status,
+            "returncode": proc.returncode,
+            "duration_s": f"{duration:.1f}",
+            "log_path": str(log_path),
+        },
+    )
+
+
+def main() -> int:
+    # Line-buffer stdout even when redirected to a file (nohup ... > out.log),
+    # so `tail -f` shows progress as it happens instead of only on exit.
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[attr-defined]
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "config",
+        nargs="?",
+        default="benchmark.json",
+        help="Path to the benchmark config JSON (default: benchmark.json next to this script).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Print the commands that would run without executing them.",
+    )
+    parser.add_argument(
+        "--resume",
+        dest="resume",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Skip combos already OK in the manifest (--no-resume forces a full "
+        "rerun). Overrides the config file's 'resume' setting.",
+    )
+    args = parser.parse_args()
+
+    script_dir = Path(__file__).resolve().parent
+    config_path = Path(args.config)
+    if not config_path.is_absolute():
+        config_path = script_dir / config_path
+    config = load_json(config_path)
+
+    base_json_path = script_dir / config["base_json"]
+    base_template = load_json(base_json_path)
+
+    run_cwd = (script_dir / config["run_cwd"]).resolve()
+    output_root_str = config["output_root"]
+    output_root_abs = (run_cwd / output_root_str).resolve()
+    output_root_abs.mkdir(parents=True, exist_ok=True)
+
+    execution = config["execution"]
+    jobs = int(execution["jobs"])
+    threads_per_run = int(execution["threads_per_run"])
+    cpu_count = os.cpu_count() or 1
+    if jobs * threads_per_run > cpu_count:
+        print(
+            f"WARNING: jobs({jobs}) * threads_per_run({threads_per_run}) = "
+            f"{jobs * threads_per_run} exceeds available cores "
+            f"({cpu_count}). Runs may oversubscribe the machine."
+        )
+
+    resume = args.resume if args.resume is not None else bool(config.get("resume", True))
+    manifest_path = output_root_abs / "benchmark_manifest.csv"
+    completed = load_completed_runs(manifest_path) if resume else set()
+
+    runs = [
+        Run(mesh_set, order, stab)
+        for mesh_set, order, stab in itertools.product(
+            config["mesh_sets"], config["orders"], config["stabilization_parameters"]
+        )
+    ]
+
+    skipped = [r for r in runs if r.run_id in completed]
+    pending = [r for r in runs if r.run_id not in completed]
+    print(
+        f"Total combos: {len(runs)} | already OK (skipped): {len(skipped)} | "
+        f"to run: {len(pending)}"
+    )
+
+    tasks = []
+    for run in pending:
+        run_json = build_run_json(
+            base_template, config["mesh_sets"], output_root_str, run
+        )
+        config_dir = output_root_abs / run.mesh_set / "_configs"
+        config_dir.mkdir(parents=True, exist_ok=True)
+        run_json_path = config_dir / f"{run.run_id}.json"
+        with open(run_json_path, "w") as f:
+            json.dump(run_json, f, indent=2)
+
+        log_path = output_root_abs / run.mesh_set / "logs" / f"{run.run_id}.log"
+        cmd = build_command(execution, run_cwd, run_json_path)
+        tasks.append((run, cmd, log_path))
+
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = [
+            pool.submit(
+                execute_run,
+                run,
+                cmd,
+                run_cwd,
+                log_path,
+                threads_per_run,
+                manifest_path,
+                args.dry_run,
+            )
+            for run, cmd, log_path in tasks
+        ]
+        for f in futures:
+            f.result()
+
+    if args.dry_run:
+        return 0
+
+    final_completed = load_completed_runs(manifest_path)
+    n_ok = len(final_completed)
+    n_fail = len(runs) - n_ok
+    print(f"\nDone: {n_ok}/{len(runs)} OK, {n_fail} not OK. Manifest: {manifest_path}")
+    return 0 if n_fail == 0 else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
