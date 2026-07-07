@@ -30,8 +30,8 @@ constexpr double pi = 3.14159265358979323846;
 
 // Earth physical constants (WGS84 / standard values)
 constexpr double earth_radius = 6371220.0;  // [m], mean radius
-constexpr double earth_omega  = 7.292e-5;   // [rad/s], rotation rate
-constexpr double earth_g      = 9.80616;    // [m/s^2], standard gravity
+constexpr double earth_omega = 7.292e-5;    // [rad/s], rotation rate
+constexpr double earth_g = 9.80616;         // [m/s^2], standard gravity
 
 }  // namespace swe_constants
 

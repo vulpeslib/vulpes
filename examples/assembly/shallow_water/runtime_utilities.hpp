@@ -23,6 +23,8 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 
+#include <mathpresso/mathpresso.h>
+
 #include <algorithm>
 #include <cassert>
 #include <cmath>
@@ -37,9 +39,10 @@
 #include <vector>
 
 #include <Eigen/Eigenvalues>
-#include <mathpresso/mathpresso.h>
+
 #include <nlohmann/json.hpp>
 
+#include "swe_constants.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
@@ -51,8 +54,6 @@
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/expression_parser.hpp"
-
-#include "swe_constants.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using json = nlohmann::json;
@@ -67,8 +68,9 @@ namespace utilities {
 /// Serial: LU.
 template <typename MeshType>
 constexpr vulpes::la::LinearSolver::PrecondType massMatrixPC() {
-  if constexpr (!MeshType::parallel())
+  if constexpr (!MeshType::parallel()) {
     return vulpes::la::LinearSolver::LU;
+  }
 #if defined(PETSC_HAVE_MUMPS)
   return vulpes::la::LinearSolver::MUMPS;
 #else
@@ -102,8 +104,7 @@ inline json parseCmdOptions(
 
   std::ifstream f(filename);
   if (!f) {
-    pcout << "WARNING: cannot open parameters file " << filename
-              << std::endl;
+    pcout << "WARNING: cannot open parameters file " << filename << std::endl;
     return json();  // Return empty JSON
   }
 
@@ -263,8 +264,9 @@ makeFieldErrorSeries(
     const std::vector<std::vector<double>>& l2_by_field,
     const std::vector<double>& l2_global,
     const std::vector<std::string>& field_names) {
-  assert(l2_by_field.size() == field_names.size() &&
-         "field_names must have one label per row of l2_by_field");
+  assert(
+      l2_by_field.size() == field_names.size() &&
+      "field_names must have one label per row of l2_by_field");
   std::vector<std::pair<std::string, std::vector<double>>> series;
   series.reserve(l2_by_field.size() + 1);
   for (std::size_t f = 0; f < l2_by_field.size(); ++f) {
@@ -300,8 +302,8 @@ struct TimeEvolutionProgress {
     const auto old_prec = std::cout.precision();
 
     pcout << "  [evolution] step " << step << "/" << total_steps << " ("
-              << std::fixed << std::setprecision(1) << progress
-              << "%), t=" << time << std::endl;
+          << std::fixed << std::setprecision(1) << progress << "%), t=" << time
+          << std::endl;
 
     std::cout.flags(old_flags);
     std::cout.precision(old_prec);
@@ -447,13 +449,13 @@ inline SnapshotSchedule adjustSnapshotSchedule(
 
   if (warn_on_change && adjusted_snapshots != requested_snapshots) {
     pcout << "[warning] Requested num_snapshots=" << requested_snapshots
-              << " is not compatible with n_steps=" << n_steps
-              << " for exact requested count with uniform integer-step spacing."
-              << std::endl;
+          << " is not compatible with n_steps=" << n_steps
+          << " for exact requested count with uniform integer-step spacing."
+          << std::endl;
     pcout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
-              << " using interval_steps=" << schedule.interval_steps
-              << " (uniform spacing every " << schedule.interval_steps
-              << " steps)." << std::endl;
+          << " using interval_steps=" << schedule.interval_steps
+          << " (uniform spacing every " << schedule.interval_steps << " steps)."
+          << std::endl;
   }
 
   return schedule;
@@ -635,7 +637,7 @@ inline void exportSnapshots(
           .string();
   exact_exporter.save(file);
   pcout << " Exported final exact solution at t=" << snapshots.back().first
-            << " to " << file << std::endl;
+        << " to " << file << std::endl;
 
   // Construct u_error with the same block size as u_final so that
   // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
@@ -654,7 +656,7 @@ inline void exportSnapshots(
              .string();
   error_exporter.save(file);
   pcout << " Exported final error at t=" << snapshots.back().first << " to "
-            << file << std::endl;
+        << file << std::endl;
 }
 
 template <typename MeshType>
@@ -894,8 +896,7 @@ inline void exportDiagnostics(
                                       "_t" + time_label + ".vtu";
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
-    pcout << " Exported diagnostics at t=" << t << " to " << file
-              << std::endl;
+    pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;
     pvd_entries_diag.push_back({t, vtu_name_diag});
   }
 
@@ -928,7 +929,9 @@ inline auto getPeriodicMeshes2D(
   const std::string path =
       base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> meshes;
-  if (n_lvls > 8) n_lvls = 8;
+  if (n_lvls > 8) {
+    n_lvls = 8;
+  }
   if (n_lvls > 0) {
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
@@ -937,7 +940,8 @@ inline auto getPeriodicMeshes2D(
     }
   } else {
     meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
-        vulpes::getVulpesRoot() + "/examples/data/mesh_periodic_almost_squared.vtu"));
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
@@ -976,18 +980,23 @@ inline bool isMeshList(const std::string& mesh_path) {
 // directory, so the list stays valid regardless of the caller's cwd.
 inline auto readMeshList(const std::string& list_path) {
   std::ifstream in(list_path);
-  if (!in)
+  if (!in) {
     throw std::runtime_error("Could not open mesh list file: " + list_path);
+  }
   const std::filesystem::path base_dir =
       std::filesystem::path(list_path).parent_path();
   std::vector<std::string> paths;
   std::string line;
   while (std::getline(in, line)) {
     const auto first = line.find_first_not_of(" \t\r\n");
-    if (first == std::string::npos) continue;
+    if (first == std::string::npos) {
+      continue;
+    }
     const auto last = line.find_last_not_of(" \t\r\n");
     line = line.substr(first, last - first + 1);
-    if (line.empty() || line[0] == '#') continue;
+    if (line.empty() || line[0] == '#') {
+      continue;
+    }
     const std::filesystem::path p(line);
     paths.push_back((p.is_absolute() ? p : base_dir / p).string());
   }
@@ -998,28 +1007,36 @@ inline auto getMeshes(
     const std::string& kind,
     index_t n_lvls,
     const std::string& mesh_path = "") {
-  if (kind == "voronoi_periodic") return getPeriodicMeshes2D(n_lvls);
-  if (kind == "rectangle_periodic_quad")
+  if (kind == "voronoi_periodic") {
+    return getPeriodicMeshes2D(n_lvls);
+  }
+  if (kind == "rectangle_periodic_quad") {
     return getRectanglePeriodicMeshes2D(n_lvls, false);
-  if (kind == "rectangle_periodic_tri")
+  }
+  if (kind == "rectangle_periodic_tri") {
     return getRectanglePeriodicMeshes2D(n_lvls, true);
+  }
   if (kind == "custom") {
-    if (mesh_path.empty())
+    if (mesh_path.empty()) {
       throw std::runtime_error(
           "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    }
     std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> v;
     if (isMeshList(mesh_path)) {
       const auto paths = readMeshList(mesh_path);
-      if (paths.empty())
+      if (paths.empty()) {
         throw std::runtime_error("Mesh list file is empty: " + mesh_path);
+      }
       // n_lvls caps how far into the (coarse-to-fine) list we go, clamped to
       // what the list actually has, so convergence_levels can be used to
       // experiment with fewer/coarser levels without editing the list file.
       std::size_t max_idx = paths.size() - 1;
-      if (n_lvls >= 0)
+      if (n_lvls >= 0) {
         max_idx = std::min(max_idx, static_cast<std::size_t>(n_lvls));
-      for (std::size_t i = 0; i <= max_idx; ++i)
+      }
+      for (std::size_t i = 0; i <= max_idx; ++i) {
         v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(paths[i]));
+      }
     } else {
       v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
     }
@@ -1029,52 +1046,55 @@ inline auto getMeshes(
 }
 
 inline auto loadSingleMesh(
-    const std::string& kind,
-    index_t level,
-    const std::string& mesh_path = "") {
-  if (kind == "voronoi_periodic")
+    const std::string& kind, index_t level, const std::string& mesh_path = "") {
+  if (kind == "voronoi_periodic") {
     return vulpes::geometry::mesh2d::read<real_t, index_t>(
         vulpes::getVulpesRoot() + "/test/data/mesh/mesh_periodic_p" +
         std::to_string(level) + "_voronoi.vtu");
+  }
   if (kind == "custom") {
-    if (mesh_path.empty())
+    if (mesh_path.empty()) {
       throw std::runtime_error(
           "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    }
     if (isMeshList(mesh_path)) {
       const auto paths = readMeshList(mesh_path);
-      if (level < 0 || static_cast<std::size_t>(level) >= paths.size())
+      if (level < 0 || static_cast<std::size_t>(level) >= paths.size()) {
         throw std::runtime_error(
             "mesh_kind='custom' level " + std::to_string(level) +
             " out of range for mesh list '" + mesh_path + "' (" +
             std::to_string(paths.size()) + " entries)");
+      }
       return vulpes::geometry::mesh2d::read<real_t, index_t>(
           paths[static_cast<std::size_t>(level)]);
     }
     return vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path);
   }
   const index_t n = static_cast<index_t>(1) << (2 + level);
-  if (kind == "rectangle_periodic_quad")
+  if (kind == "rectangle_periodic_quad") {
     return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
-  if (kind == "rectangle_periodic_tri")
+  }
+  if (kind == "rectangle_periodic_tri") {
     return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, true);
+  }
   throw UnknownMeshKindError("Unknown mesh kind: " + kind);
 }
 
 inline void printMeshKindOptions() {
   pcout << "Available mesh kinds:\n"
-            << "  voronoi_periodic        : Voronoi meshes from test/data/mesh/ "
-               "(periodic)\n"
-            << "  rectangle_periodic_quad : Structured periodic rectangle "
-               "meshes (quads), 3x3 default or 16..256 levels\n"
-            << "  rectangle_periodic_tri  : Structured periodic rectangle "
-               "meshes (triangles), 3x3 default or 16..256 levels\n"
-            << "  custom                  : Single user-supplied VTU file, or "
-               "a .txt file listing VTU paths one per line ordered coarse to "
-               "fine (list index == level, convergence_levels caps how far "
-               "into the list to go); set mesh_path accordingly\n"
-            << std::endl;
+        << "  voronoi_periodic        : Voronoi meshes from test/data/mesh/ "
+           "(periodic)\n"
+        << "  rectangle_periodic_quad : Structured periodic rectangle "
+           "meshes (quads), 3x3 default or 16..256 levels\n"
+        << "  rectangle_periodic_tri  : Structured periodic rectangle "
+           "meshes (triangles), 3x3 default or 16..256 levels\n"
+        << "  custom                  : Single user-supplied VTU file, or "
+           "a .txt file listing VTU paths one per line ordered coarse to "
+           "fine (list index == level, convergence_levels caps how far "
+           "into the list to go); set mesh_path accordingly\n"
+        << std::endl;
 }
 
 // Parse a domain size expression string (may use math constants like pi).
@@ -1087,28 +1107,32 @@ inline void printMeshKindOptions() {
 inline real_t parseScalarExpr(const std::string& expr_str) {
   mathpresso::Context ctx;
   ctx.addBuiltIns();
-  ctx.addConstant("pi",           swe_constants::pi);
+  ctx.addConstant("pi", swe_constants::pi);
   ctx.addConstant("earth_radius", swe_constants::earth_radius);
-  ctx.addConstant("earth_omega",  swe_constants::earth_omega);
-  ctx.addConstant("earth_g",      swe_constants::earth_g);
+  ctx.addConstant("earth_omega", swe_constants::earth_omega);
+  ctx.addConstant("earth_g", swe_constants::earth_g);
   mathpresso::Expression expr;
   auto err = expr.compile(ctx, expr_str.c_str(), mathpresso::kNoOptions);
-  if (err != mathpresso::kErrorOk)
+  if (err != mathpresso::kErrorOk) {
     throw std::runtime_error(
-        "parseScalarExpr: failed to parse '" + expr_str + "' (mathpresso error " +
-        std::to_string(err) + ")");
+        "parseScalarExpr: failed to parse '" + expr_str +
+        "' (mathpresso error " + std::to_string(err) + ")");
+  }
   double dummy = 0.0;
   return static_cast<real_t>(expr.evaluate(&dummy));
 }
 
 // Read a JSON field as either a plain number or an expression string, falling
 // back to default_val when the key is absent.
-inline real_t parseJsonScalar(const nlohmann::json& obj,
-                              const std::string& key,
-                              real_t default_val) {
-  if (!obj.contains(key)) return default_val;
+inline real_t parseJsonScalar(
+    const nlohmann::json& obj, const std::string& key, real_t default_val) {
+  if (!obj.contains(key)) {
+    return default_val;
+  }
   const auto& v = obj[key];
-  if (v.is_number()) return v.get<real_t>();
+  if (v.is_number()) {
+    return v.get<real_t>();
+  }
   return parseScalarExpr(v.get<std::string>());
 }
 
@@ -1133,7 +1157,9 @@ inline real_t parseDomainSizeExpr(const std::string& expr_str) {
 //     geometrically consistent.
 template <typename MeshType>
 inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
-  if (Lx == 0.0 || Ly == 0.0) return;
+  if (Lx == 0.0 || Ly == 0.0) {
+    return;
+  }
 
   // Prefer the mesh's own XPeriod/YPeriod metadata as the true domain size:
   // Voronoi cell-corner vertices don't generally touch the periodic
@@ -1151,20 +1177,23 @@ inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
     real_t xmin = std::numeric_limits<real_t>::max();
     real_t xmax = -xmin, ymin = xmin, ymax = -xmin;
     for (const auto& v : vtxs) {
-      xmin = std::min(xmin, v[0]); xmax = std::max(xmax, v[0]);
-      ymin = std::min(ymin, v[1]); ymax = std::max(ymax, v[1]);
+      xmin = std::min(xmin, v[0]);
+      xmax = std::max(xmax, v[0]);
+      ymin = std::min(ymin, v[1]);
+      ymax = std::max(ymax, v[1]);
     }
     bbox_x = xmax - xmin;
     bbox_y = ymax - ymin;
   }
-  assert(bbox_x > 0.0 && bbox_y > 0.0 && "rescaleMesh: degenerate bounding box");
+  assert(
+      bbox_x > 0.0 && bbox_y > 0.0 && "rescaleMesh: degenerate bounding box");
 
   constexpr real_t tol = 0.01;
   if (std::abs(Lx - bbox_x) / bbox_x < tol &&
       std::abs(Ly - bbox_y) / bbox_y < tol) {
     pcout << "rescaleMesh: mesh bounding box (" << bbox_x << " x " << bbox_y
-              << ") matches requested domain (" << Lx << " x " << Ly
-              << ") within 1% — no rescaling applied.\n";
+          << ") matches requested domain (" << Lx << " x " << Ly
+          << ") within 1% — no rescaling applied.\n";
     return;
   }
 
@@ -1176,15 +1205,23 @@ inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
   }
 
   auto& md = mesh.getMetadata();
-  for (const auto* key : {"XPeriod", "GhostVertices_x"})
-    if (md.doubles.count(key))
-      for (auto& val : md.doubles.at(key)) val *= sx;
-  for (const auto* key : {"YPeriod", "GhostVertices_y"})
-    if (md.doubles.count(key))
-      for (auto& val : md.doubles.at(key)) val *= sy;
+  for (const auto* key : {"XPeriod", "GhostVertices_x"}) {
+    if (md.doubles.count(key)) {
+      for (auto& val : md.doubles.at(key)) {
+        val *= sx;
+      }
+    }
+  }
+  for (const auto* key : {"YPeriod", "GhostVertices_y"}) {
+    if (md.doubles.count(key)) {
+      for (auto& val : md.doubles.at(key)) {
+        val *= sy;
+      }
+    }
+  }
 
   pcout << "rescaleMesh: scaled mesh from (" << bbox_x << " x " << bbox_y
-            << ") to (" << Lx << " x " << Ly << ").\n";
+        << ") to (" << Lx << " x " << Ly << ").\n";
 }
 
 }  // namespace utilities

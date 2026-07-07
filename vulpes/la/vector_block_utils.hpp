@@ -116,8 +116,8 @@ inline Vector mergeBlockedVector(
   Vector blocked(dof_handler, static_cast<PetscInt>(NFields));
   // Re-apply block size after VecSetFromOptions, which may not preserve it
   // for VECMPI (mirrors the pattern in addComponent / extractComponent).
-  PetscCallAbortWorld(
-      VecSetBlockSize(blocked.getPetscVector(), static_cast<PetscInt>(NFields)));
+  PetscCallAbortWorld(VecSetBlockSize(
+      blocked.getPetscVector(), static_cast<PetscInt>(NFields)));
 
   for (std::size_t f = 0; f < NFields; ++f) {
     assert(

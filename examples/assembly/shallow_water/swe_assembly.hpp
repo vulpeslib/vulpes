@@ -161,7 +161,8 @@ class DGAssembly {
     // qfree here; simplexify_only keeps Gauss quadrature.
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
     auto run = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         const auto local_mass = integ.getIntegral(&wf_mass);
@@ -218,7 +219,8 @@ class DGAssembly {
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
 
     auto run_grad = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         m_T_x.insertValuesBlocked(integ.getIntegral(&wf_tx), ii, ii);
@@ -240,7 +242,8 @@ class DGAssembly {
     // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
     // assemble it in its own loop so it can use qfree (no projection overhead).
     auto run_ms = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         m_mass_scalar.insertValuesBlocked(integ.getIntegral(&wf_ms), ii, ii);
@@ -411,7 +414,8 @@ class DGAssembly {
 
     auto run = [&](auto& integ) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
 
@@ -529,7 +533,8 @@ class DGAssembly {
     // The face beta_plus (FunctionWrapper) is not qfree-admissible, so the
     // whole operator uses simplexify regardless of integration_type.
     auto run = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
 
@@ -602,7 +607,8 @@ class DGAssembly {
 
     auto run_cor = [&](auto& integ) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
         const auto local_cor = integ.getIntegral(&wf_coriolis);
@@ -729,12 +735,12 @@ class DGAssembly {
   void printDiagnostics(const std::vector<Diagnostic>& diagnostics) const {
     pcout << "\n=== Solution Diagnostics ===" << std::endl;
     pcout << std::setw(12) << "Time" << std::setw(15) << "L2 Norm"
-              << std::setw(15) << "Mass (Int.)" << std::setw(15) << std::endl;
+          << std::setw(15) << "Mass (Int.)" << std::setw(15) << std::endl;
 
     for (const auto& diag : diagnostics) {
       pcout << std::scientific << std::setprecision(3) << std::setw(12)
-                << diag.time << std::setw(15) << diag.l2_norm << std::setw(15)
-                << diag.mass << std::endl;
+            << diag.time << std::setw(15) << diag.l2_norm << std::setw(15)
+            << diag.mass << std::endl;
     }
     pcout << std::endl;
   }
@@ -758,7 +764,8 @@ class DGAssembly {
     auto& cell_manager_nonconst =
         const_cast<CellManagerType&>(m_context.cell_manager);
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-    const std::size_t n_cells = static_cast<std::size_t>(m_mesh.nLocEntity(Mesh::self_dim));
+    const std::size_t n_cells =
+        static_cast<std::size_t>(m_mesh.nLocEntity(Mesh::self_dim));
 
     // Build L2 projection of the exact solution using the full blocked mass
     // matrix m_mass directly
@@ -1231,7 +1238,8 @@ class DGAssembly {
                      vulpes::la::Vector& rhs_v) {
       auto& integ = *integ_ptr;
       const auto& c2d = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim); ++cell_id) {
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = c2d[cell_id];
 
@@ -1432,11 +1440,11 @@ class DGAssembly {
         static_cast<int>(NFields) * n_print_cells);
     const char* fn[] = {"h", "u", "v"};
     pcout << "\n=== " << label << ": first " << n << " rows x " << n
-              << " cols ===\n";
+          << " cols ===\n";
     pcout << std::setw(18) << "";
     for (int j = 0; j < n; ++j) {
       pcout << std::setw(9)
-                << (std::to_string(j) + "[" + fn[j % NFields] + "]");
+            << (std::to_string(j) + "[" + fn[j % NFields] + "]");
     }
     pcout << "\n";
     for (int i = 0; i < n; ++i) {
@@ -1446,7 +1454,7 @@ class DGAssembly {
       pcout << std::setw(18) << lbl;
       for (int j = 0; j < n; ++j) {
         pcout << std::fixed << std::setprecision(3) << std::setw(9)
-                  << dense(i, j);
+              << dense(i, j);
       }
       pcout << "\n";
     }

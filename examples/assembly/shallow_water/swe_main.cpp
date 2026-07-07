@@ -56,7 +56,6 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
-#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -66,6 +65,7 @@
 #include "vulpes/quadrature/qfree.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using namespace vulpes;
@@ -108,19 +108,18 @@ auto solve(
   pcout << "\n=== Shallow Water DG Solver ===" << std::endl;
   pcout << "Benchmark: " << physics.benchmarkName() << std::endl;
   pcout << "Initial condition: " << physics.initialConditionString()
-            << std::endl;
+        << std::endl;
   pcout << "Equation set: " << physics.equationSet() << std::endl;
   pcout << "SWE params: g=" << physics.gravity()
-            << ", h0=" << physics.depthConst()
-            << ", c_wave=" << physics.waveSpeed()
-            << ", f_cor=" << physics.coriolisParameter() << std::endl;
+        << ", h0=" << physics.depthConst() << ", c_wave=" << physics.waveSpeed()
+        << ", f_cor=" << physics.coriolisParameter() << std::endl;
   pcout << "Background velocity: (" << physics.velocityX() << ", "
-            << physics.velocityY() << ")" << std::endl;
+        << physics.velocityY() << ")" << std::endl;
   pcout << "Polynomial order: " << dg_config.pol_order << std::endl;
   pcout << "Mesh kind: " << dg_config.mesh_kind
-            << ", index: " << dg_config.mesh_index << std::endl;
-  pcout << "T_final: " << time_config.final_time
-            << ", CFL: " << time_config.CFL << std::endl;
+        << ", index: " << dg_config.mesh_index << std::endl;
+  pcout << "T_final: " << time_config.final_time << ", CFL: " << time_config.CFL
+        << std::endl;
 
   pcout << "Number of fields (h,u,v): " << NFields << std::endl;
 
@@ -172,9 +171,9 @@ auto solve(
   pcout << "Mesh diameter (max): " << h_max << std::endl;
   pcout << "Mesh diameter (min): " << h_min << std::endl;
   pcout << "Requested CFL: " << time_config.CFL
-            << ", Final CFL used: " << final_cfl_used << std::endl;
+        << ", Final CFL used: " << final_cfl_used << std::endl;
   pcout << "Time step: " << timestep_info.dt
-            << ", Final time: " << time_config.final_time << std::endl;
+        << ", Final time: " << time_config.final_time << std::endl;
   pcout << "Number of steps: " << timestep_info.n_steps << std::endl;
 
   // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
@@ -201,7 +200,8 @@ auto solve(
   utilities::SnapshotCollector snapshot_collector(
       snapshot_schedule, 0.0, u_current);
 
-  std::vector<typename shallow_water_example::DGAssembly<Mesh>::Diagnostic> diag_series;
+  std::vector<typename shallow_water_example::DGAssembly<Mesh>::Diagnostic>
+      diag_series;
 
   auto print_snapshot_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
@@ -211,27 +211,27 @@ auto solve(
     for (std::size_t f = 0; f < NFields; ++f) {
       const std::string& name = field_names[f];
       pcout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
-                << ("Mass[" + name + "]");
+            << ("Mass[" + name + "]");
     }
     pcout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
-              << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
-              << "PotEnstrophy" << std::endl;
+          << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
+          << "PotEnstrophy" << std::endl;
   };
 
   auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
                                  const la::Vector& u_snap) {
     const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
     diag_series.push_back(diag);
-    pcout << std::setw(8) << snap_id << std::scientific
-              << std::setprecision(3) << std::setw(12) << diag.time;
+    pcout << std::setw(8) << snap_id << std::scientific << std::setprecision(3)
+          << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
       pcout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
-                << diag.mass_by_field[f];
+            << diag.mass_by_field[f];
     }
     pcout << std::setw(15) << diag.kinetic_energy << std::setw(15)
-              << diag.potential_energy << std::setw(15) << diag.total_energy
-              << std::setw(15) << diag.enstrophy << std::setw(18)
-              << diag.potential_enstrophy << std::endl;
+          << diag.potential_energy << std::setw(15) << diag.total_energy
+          << std::setw(15) << diag.enstrophy << std::setw(18)
+          << diag.potential_enstrophy << std::endl;
   };
 
   print_snapshot_header();
@@ -268,7 +268,8 @@ auto solve(
 
   if (mpi::root()) {
     pcout << "Time integration complete (final time: " << final_time_reached
-              << ")\n" << std::endl;
+          << ")\n"
+          << std::endl;
   }
 
   typename shallow_water_example::DGAssembly<Mesh>::ErrorMetrics errors{};
@@ -282,19 +283,21 @@ auto solve(
 
   // Normalize by sqrt(Lx*Ly) so errors are RMS values (domain-size-independent
   // and comparable across dimensional and non-dimensional runs).
-  const real_t domain_norm =
-      std::sqrt(physics.domainLx() * physics.domainLy());
+  const real_t domain_norm = std::sqrt(physics.domainLx() * physics.domainLy());
   errors.errL2 /= domain_norm;
   errors.errL2_integral /= domain_norm;
-  for (auto& e : errors.errL2_by_field) e /= domain_norm;
+  for (auto& e : errors.errL2_by_field) {
+    e /= domain_norm;
+  }
 
   static const char* kFieldNames[] = {"h", "u", "v"};
-  // pcout << "L2 RMS Error (matrix-based, global): " << errors.errL2 << std::endl;
+  // pcout << "L2 RMS Error (matrix-based, global): " << errors.errL2 <<
+  // std::endl;
   pcout << "L2 RMS Error (integration-based, global): " << errors.errL2_integral
-            << std::endl;
+        << std::endl;
   for (std::size_t f = 0; f < NFields; ++f) {
     pcout << "L2 RMS Error [" << kFieldNames[f]
-              << "]: " << errors.errL2_by_field[f] << std::endl;
+          << "]: " << errors.errL2_by_field[f] << std::endl;
   }
 
   const auto& snapshots = snapshot_collector.getSnapshots();
@@ -329,8 +332,8 @@ auto solve(
   // (MeshExporter doesn't support ParallelMesh with periodic BCs).
   if constexpr (!Mesh::parallel()) {
     pcout << "Exporting " << snapshots.size() << " snapshots to "
-              << dg_config.output_path << "/" << experiment_name << "/ ..."
-              << std::endl;
+          << dg_config.output_path << "/" << experiment_name << "/ ..."
+          << std::endl;
     utilities::exportSnapshots(
         snapshots, mesh, dg_assembly, u_current, u_exact_final,
         dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
@@ -388,8 +391,12 @@ int main(int argc, char* argv[]) {
   const std::string Ly_str = mesh_settings.value("domain_Ly", std::string("0"));
   const real_t domain_Lx = utilities::parseDomainSizeExpr(Lx_str);
   const real_t domain_Ly = utilities::parseDomainSizeExpr(Ly_str);
-  if (domain_Lx != 0.0) physics_config.Lx = domain_Lx;
-  if (domain_Ly != 0.0) physics_config.Ly = domain_Ly;
+  if (domain_Lx != 0.0) {
+    physics_config.Lx = domain_Lx;
+  }
+  if (domain_Ly != 0.0) {
+    physics_config.Ly = domain_Ly;
+  }
 
   time_config.final_time =
       spacetime_settings.value("T_final", time_config.final_time);
@@ -413,7 +420,8 @@ int main(int argc, char* argv[]) {
   physics_config.depth_const =
       problem_settings.value("depth_const", physics_config.depth_const);
   physics_config.coriolis_parameter = utilities::parseJsonScalar(
-      problem_settings, "coriolis_parameter", physics_config.coriolis_parameter);
+      problem_settings, "coriolis_parameter",
+      physics_config.coriolis_parameter);
   physics_config.jet_u0 =
       problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.jet_pert_amp =
@@ -450,22 +458,23 @@ int main(int argc, char* argv[]) {
     // For mesh_kind="custom", a .txt mesh_path is a coarse-to-fine mesh list
     // (like the built-in kinds), with convergence_levels capping how far into
     // the list to go; a .vtu mesh_path is always single-mesh.
-    const bool custom_is_list =
-        dg_config.mesh_kind == "custom" &&
-        utilities::isMeshList(dg_config.mesh_path);
-    const index_t n_lvls = custom_is_list
-        ? std::min(dg_config.n_lvls,
-                    static_cast<index_t>(
-                        utilities::readMeshList(dg_config.mesh_path).size()) -
-                        1)
-        : dg_config.n_lvls;
+    const bool custom_is_list = dg_config.mesh_kind == "custom" &&
+                                utilities::isMeshList(dg_config.mesh_path);
+    const index_t n_lvls =
+        custom_is_list
+            ? std::min(
+                  dg_config.n_lvls,
+                  static_cast<index_t>(
+                      utilities::readMeshList(dg_config.mesh_path).size()) -
+                      1)
+            : dg_config.n_lvls;
 
     // Single-VTU custom meshes and the n_lvls<=0 debug case are single-mesh;
     // otherwise the refinement sequence spans levels 0..n_lvls (mirrors
     // getMeshes semantics).
-    const bool single_mesh = (dg_config.mesh_kind == "custom" && !custom_is_list) ||
-                             (n_lvls <= 0) ||
-                             !dg_config.do_convergence;
+    const bool single_mesh =
+        (dg_config.mesh_kind == "custom" && !custom_is_list) || (n_lvls <= 0) ||
+        !dg_config.do_convergence;
 
     if (single_mesh) {
       const auto lvl =
@@ -473,17 +482,18 @@ int main(int argc, char* argv[]) {
               ? index_t(0)
               : n_lvls;
       dg_config.mesh_index = static_cast<std::size_t>(lvl);
-      pcout << "MPI mode (" << mpi::size() << " ranks), mesh_kind="
-                << dg_config.mesh_kind << ", level=" << lvl << "\n";
+      pcout << "MPI mode (" << mpi::size()
+            << " ranks), mesh_kind=" << dg_config.mesh_kind << ", level=" << lvl
+            << "\n";
       PMesh pmesh([&]() {
         // n_lvls<=0 is the debug-mesh case: route through getMeshes so the
         // same mesh is chosen as the serial path (e.g. almost_squared / 3x3).
         auto mesh = (n_lvls <= 0)
-            ? utilities::getMeshes(
-                  dg_config.mesh_kind, n_lvls, dg_config.mesh_path)
-                  .back()
-            : utilities::loadSingleMesh(
-                  dg_config.mesh_kind, lvl, dg_config.mesh_path);
+                        ? utilities::getMeshes(
+                              dg_config.mesh_kind, n_lvls, dg_config.mesh_path)
+                              .back()
+                        : utilities::loadSingleMesh(
+                              dg_config.mesh_kind, lvl, dg_config.mesh_path);
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
@@ -499,10 +509,10 @@ int main(int argc, char* argv[]) {
     std::vector<double> L2_global(n_meshes);
     std::vector<double> h_vec(n_meshes);
     pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
-              << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
+          << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       pcout << "\n>>> Processing mesh level " << lvl << " / " << n_lvls
-                << std::endl;
+            << std::endl;
       dg_config.mesh_index = static_cast<std::size_t>(lvl);
       PMesh pmesh([&]() {
         auto mesh = utilities::loadSingleMesh(
@@ -536,7 +546,8 @@ int main(int argc, char* argv[]) {
   // Load meshes
   std::vector<geometry::Mesh2D<double, index_t>> meshes;
   try {
-    meshes = utilities::getMeshes(dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path);
+    meshes = utilities::getMeshes(
+        dg_config.mesh_kind, dg_config.n_lvls, dg_config.mesh_path);
   } catch (const utilities::UnknownMeshKindError&) {
     std::cerr << "ERROR: unknown mesh kind '" << dg_config.mesh_kind << "'\n";
     utilities::printMeshKindOptions();
@@ -553,8 +564,9 @@ int main(int argc, char* argv[]) {
     meshes = {meshes.back()};
   }
 
-  for (auto& mesh : meshes)
+  for (auto& mesh : meshes) {
     utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
+  }
 
   pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
@@ -567,7 +579,7 @@ int main(int argc, char* argv[]) {
   if (meshes.size() > 1) {
     for (std::size_t i = 0; i < meshes.size(); i++) {
       pcout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
-                << std::endl;
+            << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
       const auto [errors, h] =
           solve(meshes[i], physics, dg_config, time_config, settings);

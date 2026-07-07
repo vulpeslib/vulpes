@@ -29,6 +29,8 @@
 #include <utility>
 #include <vector>
 
+#include "runtime_utilities.hpp"
+#include "swe_constants.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/fe/fe_expression.hpp"
@@ -36,9 +38,6 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/utils/pcout.hpp"
-
-#include "runtime_utilities.hpp"
-#include "swe_constants.hpp"
 
 using real_t = double;
 constexpr std::size_t dim = 2;
@@ -138,8 +137,8 @@ class ShallowWaterPhysics {
     auto announce = [&](const std::string& field, const std::string& from,
                         const std::string& to) {
       if (from != to) {
-        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
-                  << from << " -> " << to << "\n";
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": " << from
+              << " -> " << to << "\n";
       }
     };
     /**
@@ -248,7 +247,11 @@ class ShallowWaterPhysics {
         m_Lx(cfg.Lx),
         m_Ly(cfg.Ly),
         m_jet_h_profile(buildBalancedJetProfile(
-            cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity, cfg.depth_const, cfg.Ly)),
+            cfg.jet_u0,
+            cfg.coriolis_parameter,
+            cfg.gravity,
+            cfg.depth_const,
+            cfg.Ly)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {
     // Validate equation set: only the linear and nonlinear SWE are supported.
@@ -331,9 +334,8 @@ class ShallowWaterPhysics {
       new_t_final = 2.0 * kPi / poincareFrequency();
     }
     if (new_t_final != current_t_final) {
-      pcout << "[benchmark:" << m_benchmark
-                << "] T_final: " << current_t_final << " -> " << new_t_final
-                << "\n";
+      pcout << "[benchmark:" << m_benchmark << "] T_final: " << current_t_final
+            << " -> " << new_t_final << "\n";
     }
     return new_t_final;
   }
@@ -421,8 +423,8 @@ class ShallowWaterPhysics {
       const real_t omega_p = poincareFrequency();
       const real_t h_amp =
           m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
-      return m_depth_const + h_amp * (std::cos(2.0 * kPi * xn) +
-                                      std::cos(2.0 * kPi * yn));
+      return m_depth_const +
+             h_amp * (std::cos(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_depth == "linear_geostrophic_balance") {
       // Stream function psi=(Lx/(2*pi))*cos(2*pi*xn)*cos(2*pi*yn):
       // h' = -(f/(g*kx))*cos(2*pi*xn)*cos(2*pi*yn), kx=2*pi/Lx.
@@ -430,8 +432,9 @@ class ShallowWaterPhysics {
                                  std::cos(2.0 * kPi * xn) *
                                  std::cos(2.0 * kPi * yn);
     } else if (m_ic_depth == "zonal_geostrophic_balance") {
-      // u = jet_u0*sin(2*pi*yn), v=0. dh/dy = -(f/g)*u = -(f/g)*jet_u0*sin(2*pi*yn).
-      // Integrating: h = h0 + (f*jet_u0*Ly)/(g*2*pi)*cos(2*pi*yn).
+      // u = jet_u0*sin(2*pi*yn), v=0. dh/dy = -(f/g)*u =
+      // -(f/g)*jet_u0*sin(2*pi*yn). Integrating: h = h0 +
+      // (f*jet_u0*Ly)/(g*2*pi)*cos(2*pi*yn).
       return m_depth_const +
              (m_coriolis * m_jet_u0 * m_Ly / (m_gravity * 2.0 * kPi)) *
                  std::cos(2.0 * kPi * yn);
@@ -484,10 +487,10 @@ class ShallowWaterPhysics {
     } else if (m_ic_vel == "poincare_wave") {
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
-      vel << m_wave_amplitude * (std::cos(2.0 * kPi * xn) +
-                                 f_ov_w * std::sin(2.0 * kPi * yn)),
-          m_wave_amplitude * (f_ov_w * std::sin(2.0 * kPi * xn) +
-                              std::cos(2.0 * kPi * yn));
+      vel << m_wave_amplitude *
+                 (std::cos(2.0 * kPi * xn) + f_ov_w * std::sin(2.0 * kPi * yn)),
+          m_wave_amplitude *
+              (f_ov_w * std::sin(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_vel == "linear_geostrophic_balance") {
       // u = -cos(2*pi*xn)*sin(2*pi*yn)
       // v =  sin(2*pi*xn)*cos(2*pi*yn)
@@ -530,8 +533,10 @@ class ShallowWaterPhysics {
     if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
       // omega = k*c = (2*pi/Lx)*c. Galilean shift normalised: xn = (x-U0*t)/Lx.
       const real_t omega = (2.0 * kPi / m_Lx) * waveSpeed();
-      const real_t xn = wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
-      const real_t yn = wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
+      const real_t xn =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
+      const real_t yn =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
       const real_t cos_wt = std::cos(omega * final_time);
       const real_t sin_wt = std::sin(omega * final_time);
       const real_t c_inv = std::sqrt(m_gravity / m_depth_const);
@@ -553,8 +558,10 @@ class ShallowWaterPhysics {
       const real_t f_ov_w = m_coriolis / omega_p;
       const real_t h_amp =
           m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
-      const real_t xn = wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
-      const real_t yn = wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
+      const real_t xn =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
+      const real_t yn =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
       const real_t phi_x = 2.0 * kPi * xn - omega_p * final_time;
       const real_t phi_y = 2.0 * kPi * yn - omega_p * final_time;
       ExprFun::OutputType state;
@@ -568,9 +575,12 @@ class ShallowWaterPhysics {
 
     if (m_benchmark == "linear_geostrophic_balance" &&
         m_equation_set == "linear_swe") {
-      // Galilean-shifted back to dimensional coords for initialConditionAtPoint.
-      const real_t xs = wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
-      const real_t ys = wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
+      // Galilean-shifted back to dimensional coords for
+      // initialConditionAtPoint.
+      const real_t xs =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
+      const real_t ys =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
       return initialConditionAtPoint({xs, ys});
     }
 
@@ -580,8 +590,10 @@ class ShallowWaterPhysics {
 
     if (m_benchmark == "linear_adv_h_const_non_div" &&
         m_equation_set == "linear_swe") {
-      const real_t xs = wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
-      const real_t ys = wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
+      const real_t xs =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
+      const real_t ys =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
       return initialConditionAtPoint({xs, ys});
     }
 
@@ -649,7 +661,11 @@ class ShallowWaterPhysics {
   // y in [0,1]; physical step = Ly/n, so increment includes Ly factor.
   // Returns a vector of size n+1; index i maps to yn = i/n.
   static std::vector<real_t> buildBalancedJetProfile(
-      real_t jet_u0, real_t f, real_t g, real_t h0, real_t Ly,
+      real_t jet_u0,
+      real_t f,
+      real_t g,
+      real_t h0,
+      real_t Ly,
       std::size_t n = 1000) {
     std::vector<real_t> profile(n + 1, h0);
     if (g == 0.0) {
@@ -669,7 +685,8 @@ class ShallowWaterPhysics {
     return profile;
   }
 
-  // Linearly interpolate h_bal from the precomputed profile at normalized yn in [0,1].
+  // Linearly interpolate h_bal from the precomputed profile at normalized yn in
+  // [0,1].
   real_t balancedJetDepthAtY(real_t yn) const {
     const std::size_t n = m_jet_h_profile.size() - 1;
     const real_t t = yn * static_cast<real_t>(n);
@@ -799,7 +816,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
   const auto& mesh = dg_assembly.getMesh();
   const auto& cell_to_dof = dof_handler.getCellToDof();
   using MeshT = std::remove_cvref_t<decltype(mesh)>;
-  const std::size_t n_cells = static_cast<std::size_t>(mesh.nLocEntity(MeshT::self_dim));
+  const std::size_t n_cells =
+      static_cast<std::size_t>(mesh.nLocEntity(MeshT::self_dim));
 
   const auto pc_type = utilities::massMatrixPC<MeshT>();
 

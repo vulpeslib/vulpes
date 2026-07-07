@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_PARALLEL_MESH_HPP_
 #define VULPES_GEOMETRY_PARALLEL_MESH_HPP_
@@ -1052,10 +1053,13 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
     const auto& md = m_rank0_mesh->getMetadata();
     is_periodic =
         ((md.doubles.count("XPeriod") > 0) && (md.doubles.count("YPeriod") > 0))
-        ? 1 : 0;
+            ? 1
+            : 0;
   }
   mpi::bcast(is_periodic, 0);
-  if (!is_periodic) return;
+  if (!is_periodic) {
+    return;
+  }
 
   // Collect all required data on rank 0, then broadcast.
   std::vector<double> x_period, y_period, ghost_x, ghost_y;
@@ -1064,40 +1068,42 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
 
   if (mpi::root()) {
     const auto& md = m_rank0_mesh->getMetadata();
-    x_period         = md.doubles.at("XPeriod");
-    y_period         = md.doubles.at("YPeriod");
-    ghost_x          = md.doubles.at("GhostVertices_x");
-    ghost_y          = md.doubles.at("GhostVertices_y");
-    global_n_vtx_vec = {static_cast<index_t>(md.ints.at("NumVertices").front())};
+    x_period = md.doubles.at("XPeriod");
+    y_period = md.doubles.at("YPeriod");
+    ghost_x = md.doubles.at("GhostVertices_x");
+    ghost_y = md.doubles.at("GhostVertices_y");
+    global_n_vtx_vec = {
+        static_cast<index_t>(md.ints.at("NumVertices").front())};
 
     // closePeriodicTopology stores connectivity in cell tags;
     // some VTU round-trips may put it in md.ints — check both.
     const auto& ct = m_rank0_mesh->getMeshTags().tags[Mesh::CellEnty];
     if (ct.count("CellToVtxMap_with_ghosts_data")) {
-      serial_cdata.assign(ct.at("CellToVtxMap_with_ghosts_data").begin(),
-                          ct.at("CellToVtxMap_with_ghosts_data").end());
-      serial_cindices.assign(ct.at("CellToVtxMap_with_ghosts_indices").begin(),
-                             ct.at("CellToVtxMap_with_ghosts_indices").end());
+      serial_cdata.assign(
+          ct.at("CellToVtxMap_with_ghosts_data").begin(),
+          ct.at("CellToVtxMap_with_ghosts_data").end());
+      serial_cindices.assign(
+          ct.at("CellToVtxMap_with_ghosts_indices").begin(),
+          ct.at("CellToVtxMap_with_ghosts_indices").end());
     } else {
-      serial_cdata    = md.ints.at("CellToVtxMap_with_ghosts_data");
+      serial_cdata = md.ints.at("CellToVtxMap_with_ghosts_data");
       serial_cindices = md.ints.at("CellToVtxMap_with_ghosts_indices");
     }
   }
 
-  mpi::bcast(x_period,         0);
-  mpi::bcast(y_period,         0);
-  mpi::bcast(ghost_x,          0);
-  mpi::bcast(ghost_y,          0);
+  mpi::bcast(x_period, 0);
+  mpi::bcast(y_period, 0);
+  mpi::bcast(ghost_x, 0);
+  mpi::bcast(ghost_y, 0);
   mpi::bcast(global_n_vtx_vec, 0);
-  mpi::bcast(serial_cdata,     0);
-  mpi::bcast(serial_cindices,  0);
+  mpi::bcast(serial_cdata, 0);
+  mpi::bcast(serial_cindices, 0);
 
   const index_t global_n_vtx = global_n_vtx_vec[0];
   // All vertices in the local mesh (owned + MPI-ghost) are REAL vertices
   // (global IDs 0..global_n_vtx-1). Periodic ghost vertices (virtual images
   // used for cell geometry) are appended after local_n_vtx.
-  const index_t local_n_vtx =
-      static_cast<index_t>(m_local_numbering[0].size());
+  const index_t local_n_vtx = static_cast<index_t>(m_local_numbering[0].size());
 
   // Rebuild CellToVtxMap_with_ghosts with local vertex IDs for this rank.
   const index_t n_local_cells =
@@ -1109,8 +1115,8 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
 
   for (index_t loc_cid = 0; loc_cid < n_local_cells; ++loc_cid) {
     const index_t glob_cid = m_local_numbering[self_dim][loc_cid];
-    const index_t start    = serial_cindices[glob_cid];
-    const index_t end      = serial_cindices[glob_cid + 1];
+    const index_t start = serial_cindices[glob_cid];
+    const index_t end = serial_cindices[glob_cid + 1];
     for (index_t k = start; k < end; ++k) {
       const index_t vtx = serial_cdata[k];
       if (vtx < global_n_vtx) {
@@ -1129,12 +1135,12 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
   // Store in the local mesh metadata. getCellVertexesPeriodic prefers
   // md.ints over cell tags for connectivity, so we write there.
   auto& md = this->getMetadata();
-  md.doubles["XPeriod"]                       = std::move(x_period);
-  md.doubles["YPeriod"]                       = std::move(y_period);
-  md.doubles["GhostVertices_x"]               = std::move(ghost_x);
-  md.doubles["GhostVertices_y"]               = std::move(ghost_y);
-  md.ints["NumVertices"]                      = {local_n_vtx};
-  md.ints["CellToVtxMap_with_ghosts_data"]    = std::move(local_cdata);
+  md.doubles["XPeriod"] = std::move(x_period);
+  md.doubles["YPeriod"] = std::move(y_period);
+  md.doubles["GhostVertices_x"] = std::move(ghost_x);
+  md.doubles["GhostVertices_y"] = std::move(ghost_y);
+  md.ints["NumVertices"] = {local_n_vtx};
+  md.ints["CellToVtxMap_with_ghosts_data"] = std::move(local_cdata);
   md.ints["CellToVtxMap_with_ghosts_indices"] = std::move(local_cindices);
 }
 

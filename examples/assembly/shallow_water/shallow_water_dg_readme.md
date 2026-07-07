@@ -534,7 +534,9 @@ or single `.vtu`), `orders`, `stabilization_parameters`, `output_root`,
 = concurrent runs, `threads_per_run` = `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/
 `OPENBLAS_NUM_THREADS` per run). The `apptainer` mode wraps the same sweep
 for cluster use: `apptainer_bin exec sif_path mpirun_bin -n n_procs
-executable <json>`.
+executable <json>`. `mpirun_bin` may itself carry extra arguments as a single
+string (e.g. `"mpirun --bind-to none"`, split with `shlex`) for
+cluster-specific MPI launcher flags.
 
 **Path conventions.** `base_json` is resolved relative to the script's own
 directory; `mesh_sets`, `output_root`, and the `execution.executable`/
@@ -555,10 +557,14 @@ manifest, so an interrupted sweep can just be rerun.
 
 **Execution.** Combos run concurrently via a thread pool sized by
 `execution.jobs` (`subprocess.run` releases the GIL while waiting, so plain
-threads are sufficient here). The script warns if `jobs * threads_per_run`
-exceeds the machine's core count but does not block. Uses only the Python
-standard library (`json`, `subprocess`, `concurrent.futures`, `csv`, ...) so
-no devcontainer or Apptainer image changes are needed.
+threads are sufficient here). The script warns (without blocking) if
+`jobs * threads_per_run` (times `n_procs` MPI ranks per job in `apptainer`
+mode) exceeds the machine's *physical* core count — read from
+`/proc/cpuinfo`, falling back to the logical (SMT) count if unparseable —
+since this FP-heavy assembly code sees little benefit from SMT siblings.
+Uses only the Python standard library (`json`, `subprocess`,
+`concurrent.futures`, `csv`, ...) so no devcontainer or Apptainer image
+changes are needed.
 
 **Long-running sweeps.** A full sweep can take hours; run it detached so it
 survives a disconnected session:

@@ -23,8 +23,8 @@
 // Diagnostic MPI program: verifies that ParallelMesh correctly distributes
 // periodic 2D meshes and exports a VTU for each mesh with per-cell fields:
 //
-//   global_id              global cell index (matches VTK cell index in ParaView)
-//   local_id               local cell index on the owning rank
+//   global_id              global cell index (matches VTK cell index in
+//   ParaView) local_id               local cell index on the owning rank
 //   owning_rank            MPI rank that owns the cell
 //   is_ghost_on_rank_R     1 if rank R holds this cell as a ghost, 0 otherwise
 //
@@ -110,9 +110,9 @@ bool runTest(PMesh& pmesh, const std::string& label) {
   for (int r = 0; r < vulpes::mpi::size(); ++r) {
     MPI_Barrier(MPI_COMM_WORLD);
     if (vulpes::mpi::rank() == r) {
-      std::cout << "  " << r << "     " << local_owned << "      " << local_ghost
-                << "      " << local_total << "      [" << min_neigh << ".."
-                << max_neigh << "]\n"
+      std::cout << "  " << r << "     " << local_owned << "      "
+                << local_ghost << "      " << local_total << "      ["
+                << min_neigh << ".." << max_neigh << "]\n"
                 << std::flush;
     }
   }
@@ -179,8 +179,8 @@ bool runTest(PMesh& pmesh, const std::string& label) {
       std::vector<int> global_id(n_global, -1);
       std::vector<int> local_id(n_global, -1);
       std::vector<int> owning_rank(n_global, -1);
-      std::vector<std::vector<int>> is_ghost(nranks,
-                                             std::vector<int>(n_global, 0));
+      std::vector<std::vector<int>> is_ghost(
+          nranks, std::vector<int>(n_global, 0));
 
       // Fill from rank 0's owned and ghost cells
       for (index_t i = 0; i < local_owned; ++i) {
@@ -188,7 +188,9 @@ bool runTest(PMesh& pmesh, const std::string& label) {
         local_id[gids[i]] = lids[i];
         owning_rank[gids[i]] = 0;
       }
-      for (int gid : ghost_gids) is_ghost[0][gid] = 1;
+      for (int gid : ghost_gids) {
+        is_ghost[0][gid] = 1;
+      }
 
       // Receive and fill from other ranks
       for (int r = 1; r < nranks; ++r) {
@@ -201,7 +203,9 @@ bool runTest(PMesh& pmesh, const std::string& label) {
           local_id[recv_gids[k]] = recv_lids[k];
           owning_rank[recv_gids[k]] = r;
         }
-        for (int gid : recv_ghost_gids) is_ghost[r][gid] = 1;
+        for (int gid : recv_ghost_gids) {
+          is_ghost[r][gid] = 1;
+        }
       }
 
       std::string safe_label = label;
@@ -209,16 +213,15 @@ bool runTest(PMesh& pmesh, const std::string& label) {
       const std::string outdir = "output/periodic/";
       std::filesystem::create_directories(outdir);
       const std::string outfile = outdir + safe_label + "_n" +
-                                   std::to_string(nranks) + "_partition.vtu";
+                                  std::to_string(nranks) + "_partition.vtu";
 
-      vulpes::geometry::MeshExporter<SerialMesh> exporter(
-          pmesh.getRank0Mesh());
+      vulpes::geometry::MeshExporter<SerialMesh> exporter(pmesh.getRank0Mesh());
       exporter.attachCellData("global_id", global_id);
       exporter.attachCellData("local_id", local_id);
       exporter.attachCellData("owning_rank", owning_rank);
       for (int r = 0; r < nranks; ++r) {
-        exporter.attachCellData("is_ghost_on_rank_" + std::to_string(r),
-                                is_ghost[r]);
+        exporter.attachCellData(
+            "is_ghost_on_rank_" + std::to_string(r), is_ghost[r]);
       }
       exporter.save(outfile);
       std::cout << "  Exported: " << outfile << "\n";
@@ -248,7 +251,9 @@ int main(int argc, char* argv[]) {
           {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
     });
     const bool ok = runTest(pmesh, "rectangle_periodic 4x4 quads");
-    if (vulpes::mpi::root()) overall_pass = overall_pass && ok;
+    if (vulpes::mpi::root()) {
+      overall_pass = overall_pass && ok;
+    }
   }
 
   // Test 2: rectangle_periodic 4x4 triangles
@@ -259,18 +264,23 @@ int main(int argc, char* argv[]) {
           {0.0, 0.0}, {1.0, 1.0}, {n, n}, true);
     });
     const bool ok = runTest(pmesh, "rectangle_periodic 4x4 triangles");
-    if (vulpes::mpi::root()) overall_pass = overall_pass && ok;
+    if (vulpes::mpi::root()) {
+      overall_pass = overall_pass && ok;
+    }
   }
 
-  // Test 3: smallest voronoi periodic mesh (20 cells) — the mesh type used by SWE
+  // Test 3: smallest voronoi periodic mesh (20 cells) — the mesh type used by
+  // SWE
   {
-    const std::string path =
-        vulpes::getVulpesRoot() + "/test/data/mesh/mesh_periodic_p0_voronoi.vtu";
+    const std::string path = vulpes::getVulpesRoot() +
+                             "/test/data/mesh/mesh_periodic_p0_voronoi.vtu";
     PMesh pmesh([&path]() {
       return vulpes::geometry::mesh2d::read<real_t, index_t>(path);
     });
     const bool ok = runTest(pmesh, "voronoi p0 periodic 20 cells");
-    if (vulpes::mpi::root()) overall_pass = overall_pass && ok;
+    if (vulpes::mpi::root()) {
+      overall_pass = overall_pass && ok;
+    }
   }
 
   if (vulpes::mpi::root()) {
