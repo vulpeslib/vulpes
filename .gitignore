@@ -1,10 +1,10 @@
+.vscode
+.devcontainer/local
+*.out
 build
 doc/html
-.vscode
-.cspell
-cspell.json
-*.out
-scripts/*
+scripts
 vulplots
+meshes
 benchmarks
-.devcontainer/local
+
