@@ -1,10 +1,10 @@
 {
   "Mesh information": {
-    "mesh_kind": "custom",
+    "mesh_kind": "voronoi_periodic",
     "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri', 'custom'. For 'custom', set mesh_path to a .vtu file (single mesh) or a .txt file listing .vtu paths one per line, coarse to fine (enables convergence runs).",
     "do_convergence": true,
     "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. For mesh_kind='custom' with a .txt mesh_path list, follows the list order instead.",
-    "convergence_levels": 10,
+    "convergence_levels": 5,
     "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom' with a single .vtu mesh_path (always single mesh); for a .txt list, caps how far into the (coarse-to-fine) list to go, clamped to the list length. Max level is 8.",
     "convergence_levels_resolution_comment": "voronoi_periodic cell diameters at Earth scale (h_min-h_max from code): lvl6~1315-1506 km, lvl7~906-1070 km, lvl8~624-767 km. Levels scale by sqrt(2) per step. With P3 elements effective spacing ~h/4: lvl6~329-377 km, lvl7~227-268 km, lvl8~156-192 km.",
     "mesh_path": "../meshes/periodic_2D/irregular_voronoi_meshes.txt",
