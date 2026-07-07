@@ -37,6 +37,7 @@ import csv
 import itertools
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -48,6 +49,33 @@ from pathlib import Path
 def load_json(path: Path) -> dict:
     with open(path) as f:
         return json.load(f)
+
+
+def physical_core_count() -> int:
+    """Physical (non-SMT) core count from /proc/cpuinfo; falls back to
+    os.cpu_count() (logical count, i.e. no SMT adjustment -- matches this
+    function's absence) if unavailable or unparseable, e.g. non-Linux hosts
+    or VMs missing 'physical id'/'core id' fields. This cluster's FP-heavy
+    assembly code sees little benefit from SMT siblings, so physical cores
+    are the more meaningful ceiling when we can determine them, but an
+    under-confident guess (e.g. blindly halving) would be worse than no
+    adjustment on machines where the fields don't mean what we assume."""
+    logical = os.cpu_count() or 1
+    try:
+        physid_cores: dict[str, set[str]] = {}
+        cur_phys = None
+        with open("/proc/cpuinfo") as f:
+            for line in f:
+                if line.startswith("physical id"):
+                    cur_phys = line.split(":")[1].strip()
+                elif line.startswith("core id") and cur_phys is not None:
+                    physid_cores.setdefault(cur_phys, set()).add(line.split(":")[1].strip())
+        physical = sum(len(v) for v in physid_cores.values())
+        if physical:
+            return physical
+    except Exception:
+        pass
+    return logical
 
 
 def set_by_path(d: dict, section: str, key: str, value) -> None:
@@ -88,7 +116,7 @@ def build_command(execution: dict, run_cwd: Path, json_path: Path) -> list[str]:
             ap["apptainer_bin"],
             "exec",
             ap["sif_path"],
-            ap["mpirun_bin"],
+            *shlex.split(ap["mpirun_bin"]),
             "-n",
             str(ap["n_procs"]),
             ap["executable"],
@@ -221,12 +249,17 @@ def main() -> int:
     execution = config["execution"]
     jobs = int(execution["jobs"])
     threads_per_run = int(execution["threads_per_run"])
-    cpu_count = os.cpu_count() or 1
-    if jobs * threads_per_run > cpu_count:
+    procs_per_job = (
+        int(execution["apptainer"]["n_procs"]) if execution["mode"] == "apptainer" else 1
+    )
+    requested_cores = jobs * procs_per_job * threads_per_run
+    phys_cores = physical_core_count()
+    if requested_cores > phys_cores:
+        procs_note = f" * n_procs({procs_per_job})" if execution["mode"] == "apptainer" else ""
         print(
-            f"WARNING: jobs({jobs}) * threads_per_run({threads_per_run}) = "
-            f"{jobs * threads_per_run} exceeds available cores "
-            f"({cpu_count}). Runs may oversubscribe the machine."
+            f"WARNING: jobs({jobs}){procs_note} * threads_per_run({threads_per_run}) = "
+            f"{requested_cores} exceeds physical cores ({phys_cores}, "
+            f"{os.cpu_count()} logical with SMT). Runs may oversubscribe the machine."
         )
 
     resume = args.resume if args.resume is not None else bool(config.get("resume", True))

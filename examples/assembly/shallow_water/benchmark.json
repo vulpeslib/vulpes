@@ -26,10 +26,10 @@
     "mode": "apptainer",
 
     "_comment_jobs": "Number of combos to run concurrently.",
-    "jobs": 20,
+    "jobs": 16,
 
     "_comment_threads_per_run": "Sets OMP_NUM_THREADS/MKL_NUM_THREADS/OPENBLAS_NUM_THREADS for each run's process (both modes; apptainer inherits the host environment by default). jobs * threads_per_run should not exceed available cores.",
-    "threads_per_run": 4,
+    "threads_per_run": 2,
 
     "_comment_executable": "Used when mode='local'. Relative to run_cwd.",
     "executable": "./swe_main",
@@ -38,7 +38,8 @@
       "_comment": "Used when mode='apptainer'. Mirrors: apptainer_bin exec sif_path mpirun_bin -n n_procs executable <json>",
       "apptainer_bin": "/opt/mox/apptainer/bin/apptainer",
       "sif_path": "../.apptainer/vulpes_apptainer.sif",
-      "mpirun_bin": "mpirun",
+      "_comment_mpirun_bin": "--bind-to none avoids concurrent jobs all pinning to the same first few cores (OpenMPI's default per-rank binding starts from core 0 every time).",
+      "mpirun_bin": "mpirun --bind-to none",
       "n_procs": 4,
       "executable": "./swe_main"
     }
