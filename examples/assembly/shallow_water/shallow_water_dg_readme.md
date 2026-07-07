@@ -346,8 +346,12 @@ by differentiating the DG expansion at quadrature points (no extra linear solve 
 RK stage). For diagnostics, $\zeta$ is globally projected via
 $M_{\text{scalar}}\,\zeta = T_x v - T_y u$ (assembled stiffness matrices).
 
-**Linear limit.** When $\zeta \to 0$: $(\zeta+f)v \to fv$, recovering the
-Coriolis operator $C$ from Part I.
+**Linear limit.** For small-amplitude perturbations ($u,v = O(\epsilon)$ about
+rest), $\zeta = O(\epsilon)$ as well, so $\zeta v = O(\epsilon^2)$ is dropped
+while $fv = O(\epsilon)$ is retained: $(\zeta+f)v \to fv$, recovering the
+Coriolis operator $C$ from Part I. Note vorticity itself need not vanish in
+the linear regime — it is the quadratic term $\zeta v$ that is negligible,
+not $\zeta$.
 
 ---
 
@@ -367,7 +371,7 @@ scaled by dimensionless multiplier $p$ = `stabilization_parameter` (default 1.0)
 |--------|----------|-------|
 | `central` | $0$ | No dissipation; unstable for large-amplitude ICs |
 | `global_rusanov` | $\frac{p}{2}\sqrt{gh_0}$ | Constant global wave speed |
-| `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Cell-average depth, varies per cell |
+| `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Face-trace average of depth, varies per cell |
 | `local_hll` | $p\,\frac{\lvert s_L s_R\rvert}{s_R - s_L}$ | HLL (Harten-Lax-van Leer) signal speeds; less dissipative for asymmetric flows |
 | `godunov` | — | Not yet implemented |
 
@@ -390,13 +394,16 @@ exactly zero when $s_R + s_L = 0$ (i.e. $\bar{u}_n = 0$, symmetric flow), so the
 is exact HLL for zero background flow and "HLL-inspired diffusion with arithmetic-mean
 central flux" in the general case. This is a standard choice in DG methods.
 
-Signal speeds are estimated from face-adjacent cell averages:
+Signal speeds are estimated from face-adjacent trace averages:
 
 $$s_L = \min\!\bigl(\bar{u}_n^- - c^-,\;\bar{u}_n^+ - c^+\bigr), \qquad s_R = \max\!\bigl(\bar{u}_n^- + c^-,\;\bar{u}_n^+ + c^+\bigr),$$
 
 where $c^\pm = \sqrt{g\bar{h}^\pm}$ are the local gravity-wave speeds and
 $\bar{u}_n^\pm = \bar{\mathbf{u}}^\pm \cdot n$ are the normal velocities from the
-left ($-$) and right ($+$) cell averages at the face. When $\bar{u}_n = 0$
+left ($-$) and right ($+$) sides. $\bar{h}^\pm$, $\bar{\mathbf{u}}^\pm$ are quadrature-weighted
+averages of each side's trace along the shared face (not a volume-averaged cell mean) —
+these coincide only for order-0 (piecewise-constant) fields; for $p>0$ they can differ
+from the true bulk cell average. When $\bar{u}_n = 0$
 (symmetric flow), $s_L = -c$ and $s_R = c$, giving
 $\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 
@@ -448,7 +455,7 @@ struct. All diagnostics are saved to a per-experiment CSV
 | `potential_energy` | $\mathrm{PE} = \tfrac{1}{2}g\int_\Omega (h_0 + h)^2\,d\Omega$ | Full depth $h_0 + h$ (perturbation $h$ for linear, total for nonlinear) |
 | `total_energy` | $E = \mathrm{KE} + \mathrm{PE}$ | Should be conserved up to numerical dissipation |
 | `enstrophy` | $Z = \tfrac{1}{2}\int_\Omega \zeta^2\,d\Omega$ | $\zeta = \partial_x v - \partial_y u$ projected via $M_s\zeta = T_x v - T_y u$ |
-| `potential_enstrophy` | $Q = \tfrac{1}{2}\int_\Omega \frac{(\zeta+f)^2}{h_0+h}\,d\Omega$ | Conserved invariant of the continuous SWE |
+| `potential_enstrophy` | $Q = \tfrac{1}{2}\int_\Omega \frac{(\zeta+f)^2}{h_0+h}\,d\Omega$ | Conserved invariant of the continuous SWE; not guaranteed to be conserved discretely, monitored for drift like `total_energy` |
 
 **Vorticity projection** (used for enstrophy and scalar snapshot exports):
 
