@@ -518,6 +518,61 @@ conservation properties under the nonlinear dynamics.
 
 ---
 
+### 16. Benchmark Sweep Script
+
+`benchmark_swe.py` runs `swe_main` over a grid of mesh set x polynomial order x
+stabilization parameter combinations (e.g. 3 mesh sets x orders 1-4 x
+stabilization parameters 0.1-0.5 = 60 runs), each a full convergence sweep
+over its mesh set's levels (`do_convergence=true` in the base JSON already
+loops over all mesh levels in one `swe_main` invocation).
+
+**Config-driven.** All settings live in a JSON (default `benchmark.json` next
+to the script) so day-to-day use only means editing that file: `base_json`
+(starter parameter file to sweep from), `mesh_sets` (name -> `.txt` mesh list
+or single `.vtu`), `orders`, `stabilization_parameters`, `output_root`,
+`resume`, and an `execution` block (`mode: "local"` or `"apptainer"`, `jobs`
+= concurrent runs, `threads_per_run` = `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/
+`OPENBLAS_NUM_THREADS` per run). The `apptainer` mode wraps the same sweep
+for cluster use: `apptainer_bin exec sif_path mpirun_bin -n n_procs
+executable <json>`.
+
+**Path conventions.** `base_json` is resolved relative to the script's own
+directory; `mesh_sets`, `output_root`, and the `execution.executable`/
+`apptainer.*` paths are resolved relative to `run_cwd` (default the `build/`
+directory), matching the convention already used inside the `*.json`
+parameter files themselves (e.g. `mesh_path: "../grids/..."` in
+`swe_parameters_steady.json` assumes a `build/`-rooted working directory,
+per `test/run_all_examples.sh`).
+
+**Per-combo output.** Each combo gets its own generated parameter JSON
+(`output_root/<mesh_set>/_configs/<run_id>.json`), its own log capturing
+everything the run would print to screen
+(`output_root/<mesh_set>/logs/<run_id>.log`), and a row in
+`output_root/benchmark_manifest.csv` (status, return code, duration, log
+path) appended as each run finishes. `resume` (config file or `--resume`/
+`--no-resume` on the command line) skips combos already marked `OK` in the
+manifest, so an interrupted sweep can just be rerun.
+
+**Execution.** Combos run concurrently via a thread pool sized by
+`execution.jobs` (`subprocess.run` releases the GIL while waiting, so plain
+threads are sufficient here). The script warns if `jobs * threads_per_run`
+exceeds the machine's core count but does not block. Uses only the Python
+standard library (`json`, `subprocess`, `concurrent.futures`, `csv`, ...) so
+no devcontainer or Apptainer image changes are needed.
+
+**Long-running sweeps.** A full sweep can take hours; run it detached so it
+survives a disconnected session:
+
+```bash
+nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
+```
+
+then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
+`tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
+`cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
+
+---
+
 ## Literature
 
 **Geophysical / vector-invariant DG:**
