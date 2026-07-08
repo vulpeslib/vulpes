@@ -20,7 +20,6 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-
 #ifndef VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_COMPARE_HPP_
 #define VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_COMPARE_HPP_
 
@@ -77,8 +76,7 @@ inline vtkDataArray* requireCellArray(
 inline vtkDataArray* requirePointArray(
     vtkUnstructuredGrid* grid, const char* name) {
   vtkDataArray* array = grid->GetPointData()->GetArray(name);
-  EXPECT_NE(array, nullptr) << "Missing required point array '" << name
-                             << "'";
+  EXPECT_NE(array, nullptr) << "Missing required point array '" << name << "'";
   if (array != nullptr) {
     EXPECT_EQ(array->GetNumberOfComponents(), 1)
         << "Point array '" << name << "' must be scalar";
@@ -113,8 +111,7 @@ inline vtkSmartPointer<vtkUnstructuredGrid> readGrid(const fs::path& path) {
 
 inline bool pointLess(
     const std::array<double, 3>& lhs, const std::array<double, 3>& rhs) {
-  return std::tie(lhs[0], lhs[1], lhs[2]) <
-         std::tie(rhs[0], rhs[1], rhs[2]);
+  return std::tie(lhs[0], lhs[1], lhs[2]) < std::tie(rhs[0], rhs[1], rhs[2]);
 }
 
 inline bool recordLess(const CellRecord& lhs, const CellRecord& rhs) {
@@ -160,8 +157,8 @@ inline std::vector<CellRecord> canonicalCells(
        ++cell_index) {
     vtkCell* cell = grid->GetCell(cell_index);
     CellRecord record;
-    record.cell_id =
-        static_cast<std::int64_t>(std::llround(cell_ids->GetTuple1(cell_index)));
+    record.cell_id = static_cast<std::int64_t>(
+        std::llround(cell_ids->GetTuple1(cell_index)));
     record.cell_type = cell->GetCellType();
 
     // Pair each point with its field value (0.0 placeholder if none was
@@ -234,13 +231,12 @@ inline void compareGrids(
         << "CellID " << actual_cell.cell_id;
     ASSERT_EQ(actual_cell.points.size(), expected_cell.points.size())
         << "CellID " << actual_cell.cell_id;
-    for (std::size_t point_index = 0;
-         point_index < actual_cell.points.size(); ++point_index) {
+    for (std::size_t point_index = 0; point_index < actual_cell.points.size();
+         ++point_index) {
       for (std::size_t component = 0; component < 3; ++component) {
         EXPECT_NEAR(
             actual_cell.points[point_index][component],
-            expected_cell.points[point_index][component],
-            kCoordinateTolerance)
+            expected_cell.points[point_index][component], kCoordinateTolerance)
             << "CellID " << actual_cell.cell_id << ", point " << point_index
             << ", component " << component;
       }

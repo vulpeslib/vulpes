@@ -18,6 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+
 #ifndef VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
 #define VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
 
@@ -127,8 +129,7 @@ LaplacianDgSolution<MeshType> solveLaplacianDg(
   dof_handler.finalize();
 
   assemble::WeakFormIntegratorSimplexify int_smplx(
-      mesh, cell_manager,
-      std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
@@ -167,8 +168,7 @@ LaplacianDgSolution<MeshType> solveLaplacianDg(
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
       A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
-      A.insertValues(
-          int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
       A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
     }
   }

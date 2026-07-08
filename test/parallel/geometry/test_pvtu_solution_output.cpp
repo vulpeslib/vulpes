@@ -18,6 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+
 #include <gtest/gtest.h>
 #include <mpi.h>
 
@@ -86,8 +88,7 @@ TEST(VtkSolutionOutput, ParallelMatchesSerialSolution) {
     compareSolutionFiles(
         parallel_actual, serial_expected, "u_h", kSolutionFieldTolerance);
     compareSolutionFiles(
-        parallel_actual, serial_expected, "u_exact",
-        kSolutionFieldTolerance);
+        parallel_actual, serial_expected, "u_exact", kSolutionFieldTolerance);
   }
   MPI_Barrier(MPI_COMM_WORLD);
 }

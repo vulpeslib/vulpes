@@ -20,7 +20,6 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-
 #ifndef VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
 #define VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
 

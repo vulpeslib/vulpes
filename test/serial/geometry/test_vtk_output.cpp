@@ -20,7 +20,6 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-
 #include <gtest/gtest.h>
 
 #include <filesystem>
@@ -59,8 +58,7 @@ TEST(VtkOutput, SerialSubmeshMatchesBaseline) {
   const auto mesh = makeMesh();
   geometry::VtuOptions options;
   options.coordinate_precision = geometry::CoordinatePrecision::Float64;
-  geometry::MeshExporterSubmesh exporter(
-      mesh, kMinSubmeshElements, options);
+  geometry::MeshExporterSubmesh exporter(mesh, kMinSubmeshElements, options);
   exporter.save(actual.string());
 
   compareFiles(actual, baseline, false);

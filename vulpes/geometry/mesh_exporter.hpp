@@ -18,9 +18,9 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -33,10 +33,10 @@
 #include <map>
 #include <numeric>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
-#include <type_traits>
 
 #include <Eigen/Dense>
 
@@ -225,7 +225,7 @@ class MeshExporterBase {
    * @param write_options Writer options used for the output files.
    */
   void savePvtu(
-    const std::string& filename, const VtuOptions& write_options) const;
+      const std::string& filename, const VtuOptions& write_options) const;
 
   /**
    * @brief Initializes the mesh for export, modifying if necessary.
@@ -383,8 +383,7 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     const auto& vtxs = mesh_ref.getVertexes();
 
     // Attach vertex tags (dimension 0)
-    for (const auto& [tag_name, tag] :
-         mesh_ref.getMeshTags().tags[0]) {
+    for (const auto& [tag_name, tag] : mesh_ref.getMeshTags().tags[0]) {
       if constexpr (MeshDerived::parallel()) {
         const auto num_exported_vtx =
             static_cast<std::size_t>(mesh_ref.nLocEntity(0));
@@ -401,7 +400,7 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     std::vector<index_t> cell_id;
     if constexpr (MeshDerived::parallel()) {
       cell_id.resize(mesh_ref.nOwnedCells());
-      const auto& local_to_global = 
+      const auto& local_to_global =
           mesh_ref.localToGlobal(MeshDerived::self_dim);
       assert(local_to_global.size() >= cell_id.size());
       std::copy_n(local_to_global.begin(), cell_id.size(), cell_id.begin());
@@ -416,8 +415,7 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
       attachCellData("OwnerRank", owner_rank);
     }
     // Attach cell tags (dimension self_dim)
-    const auto& cell_tags =
-        mesh_ref.getMeshTags().tags[MeshDerived::self_dim];
+    const auto& cell_tags = mesh_ref.getMeshTags().tags[MeshDerived::self_dim];
     for (const auto& [tag_name, tag] : cell_tags) {
       const auto num_cells = static_cast<std::size_t>(mesh_ref.numCells());
       if constexpr (MeshDerived::parallel()) {
@@ -671,7 +669,7 @@ void MeshExporter<MeshDerived>::attachCellData(
   }
   // This is probably a leftover that needs to be removed
   // once I am sure i will remove
- //vtk_unstructured_grid->GetCellData()->AddArray(scalar);
+  // vtk_unstructured_grid->GetCellData()->AddArray(scalar);
 }
 
 template <typename MeshDerived>
@@ -713,12 +711,12 @@ void MeshExporter<MeshDerived>::buildVtkMesh2D() {
   // set vertices
   vtkNew<vtkPoints> points;
   points->SetDataType(this->m_export_options.coordinate_precision);
-  const auto& mesh = this->getMeshRef();
-  const auto& vtxs = mesh.getVertexes();
+  const auto& mesh_ref = this->getMeshRef();
+  const auto& vtxs = mesh_ref.getVertexes();
   if constexpr (MeshDerived::parallel()) {
     // ParallelMesh stores owned/local vertices first, followed by ghost-only
     // vertices. The 2D parallel export writes only the owned/local prefix.
-    for (index_t vtx_id = 0; vtx_id < mesh.nLocEntity(0); ++vtx_id) {
+    for (index_t vtx_id = 0; vtx_id < mesh_ref.nLocEntity(0); ++vtx_id) {
       const auto& point = vtxs[vtx_id];
       points->InsertNextPoint(point[0], point[1], 0.0);
     }
@@ -734,12 +732,12 @@ void MeshExporter<MeshDerived>::buildVtkMesh2D() {
   if constexpr (MeshDerived::parallel()) {
     // ParallelMesh stores owned/local cells first, followed by ghost-only
     // cells. The 2D parallel export writes only the owned/local prefix.
-    num_cells = mesh.nOwnedCells();
+    num_cells = mesh_ref.nOwnedCells();
   } else {
-    num_cells = mesh.numCells();
+    num_cells = mesh_ref.numCells();
   }
   for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
-    const auto cell = mesh.getCellToVtxMap().getRow(cell_id);
+    const auto cell = mesh_ref.getCellToVtxMap().getRow(cell_id);
     vtkNew<vtkPolygon> vtk_cell;
     vtk_cell->GetPointIds()->SetNumberOfIds(cell.size());
     for (index_t i = 0; i < cell.size(); ++i) {
@@ -755,22 +753,22 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
   this->m_vtk_grids.resize(1);
   this->m_vtk_grids[0] = vtkSmartPointer<vtkUnstructuredGrid>::New();
   auto vtk_unstructured_grid = this->m_vtk_grids[0];
-  const auto& mesh = this->getMeshRef();
-  const auto& vtxs = mesh.getVertexes();
+  const auto& mesh_ref = this->getMeshRef();
+  const auto& vtxs = mesh_ref.getVertexes();
   // set points
   vtkNew<vtkPoints> points;
   points->SetDataType(this->m_export_options.coordinate_precision);
   if constexpr (MeshDerived::parallel()) {
     // ParallelMesh stores owned/local vertices first, followed by ghost-only
     // vertices. The 3D parallel export writes only the owned/local prefix.
-    for (index_t vtx_id = 0; vtx_id < mesh.nLocEntity(0); ++vtx_id) {
+    for (index_t vtx_id = 0; vtx_id < mesh_ref.nLocEntity(0); ++vtx_id) {
       const auto& point = vtxs[vtx_id];
       points->InsertNextPoint(point.data());
     }
   } else {
-      for (const auto& point : vtxs) {
-        points->InsertNextPoint(point.data());
-      }    
+    for (const auto& point : vtxs) {
+      points->InsertNextPoint(point.data());
+    }
   }
   vtk_unstructured_grid->SetPoints(points);
   // set cells
@@ -778,27 +776,27 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
   if constexpr (MeshDerived::parallel()) {
     // ParallelMesh stores owned/local cells first, followed by ghost-only
     // cells. The 3D parallel export writes only the owned/local prefix.
-    num_cells = mesh.nOwnedCells();
-  } else { 
-    num_cells = mesh.numCells();
+    num_cells = mesh_ref.nOwnedCells();
+  } else {
+    num_cells = mesh_ref.numCells();
   }
   for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
-    const auto cell = mesh.getCellToVtxMap().getRow(cell_id);
+    const auto cell = mesh_ref.getCellToVtxMap().getRow(cell_id);
     std::vector<vtkIdType> vtk_vtx_ids;
     for (index_t i = 0; i < cell.size(); ++i) {
       vtk_vtx_ids.push_back(cell[i]);
     }
     vtkNew<vtkIdList> faces;
-    const auto& facet_map = mesh.getCellToFacetMap();
+    const auto& facet_map = mesh_ref.getCellToFacetMap();
     const index_t n_faces = facet_map[cell_id].size();
     for (index_t i = 0; i < n_faces; ++i) {
       const index_t face_id = facet_map[cell_id][i];
-      const auto face_vtxs = mesh.getFacetToVtxMap()[face_id];
+      const auto face_vtxs = mesh_ref.getFacetToVtxMap()[face_id];
       const index_t face_size = face_vtxs.size();
       faces->InsertNextId(face_size);
 
       const auto fw_order =
-          (mesh.getFacetToCellMap()[face_id][0] == cell_id);
+          (mesh_ref.getFacetToCellMap()[face_id][0] == cell_id);
       if (fw_order) {
         for (auto vid : face_vtxs) {
           faces->InsertNextId(vid);
@@ -881,18 +879,17 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
     attachCellData("CellID", cell_id);
     // Attach OwnerRank
     if constexpr (MeshDerived::parallel()) {
-      std::vector<int> owner_rank(
-          this->m_vtk_grids.size(), mpi::rank());
+      std::vector<int> owner_rank(this->m_vtk_grids.size(), mpi::rank());
       attachCellData("OwnerRank", owner_rank);
     }
     // Attach cell tags
     for (const auto& [tag_name, tag] :
          this->getMeshRef().getMeshTags().tags[MeshDerived::self_dim]) {
-      const auto& mesh = this->getMeshRef();
-      const auto num_cells = static_cast<std::size_t>(mesh.numCells());
+      const auto& mesh_ref = this->getMeshRef();
+      const auto num_cells = static_cast<std::size_t>(mesh_ref.numCells());
       if constexpr (MeshDerived::parallel()) {
         const auto num_exported_cells =
-            static_cast<std::size_t>(mesh.nOwnedCells());
+            static_cast<std::size_t>(mesh_ref.nOwnedCells());
         if (tag.size() == num_exported_cells || tag.size() == num_cells) {
           attachCellData(tag_name, tag);
         }
@@ -1030,10 +1027,12 @@ void MeshExporterSubmesh<MeshDerived>::attachCellData(
     if constexpr (std::is_same_v<DataType, double>) {
       vtkNew<vtkDoubleArray> arr;
       add(arr);
-    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) <= 4) {
+    } else if constexpr (
+        std::is_integral_v<DataType> && sizeof(DataType) <= 4) {
       vtkNew<vtkIntArray> arr;
       add(arr);
-    } else if constexpr (std::is_integral_v<DataType> && sizeof(DataType) == 8) {
+    } else if constexpr (
+        std::is_integral_v<DataType> && sizeof(DataType) == 8) {
       vtkNew<vtkLongLongArray> arr;
       add(arr);
     } else {
@@ -1205,7 +1204,7 @@ Mesh2D<ScalarType, IndexType> reopenPeriodicMeshForExport(
   // Ensure mesh is closed before reopening
   const auto& md = mesh.getMetadata();
   assert(md.ints.contains("MeshPeriodicTopologyClosed"));
-  assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);  
+  assert(md.ints.at("MeshPeriodicTopologyClosed").front() == 1);
   (void)md;  // Avoid unused variable warning when asserts are disabled
 
   Mesh2D<ScalarType, IndexType> reopened_mesh = mesh;  // Copy the mesh

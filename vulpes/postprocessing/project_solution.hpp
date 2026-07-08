@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,9 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
-
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 // TODO
 /*
@@ -67,7 +66,6 @@ Eigen::MatrixXd projectSolution(
     const dofs::DofHandler<MeshType>& dof_handler,
     const assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const la::Vector& solution) {
-
   static_assert(
       !MeshType::parallel(),
       "projectSolution() on full mesh is not supported for parallel meshes. "
@@ -168,12 +166,10 @@ projectSolutionSubmesh(
   const auto ownership_range = solution.getOwnershipRange();
 
   const auto get_coef = [&](index_t dof_id, PetscInt b) -> double {
-    const PetscInt global_scalar_id =
-        static_cast<PetscInt>(dof_id) * bs + b;
+    const PetscInt global_scalar_id = static_cast<PetscInt>(dof_id) * bs + b;
     assert(global_scalar_id >= ownership_range[0]);
     assert(global_scalar_id < ownership_range[1]);
-    const PetscInt local_scalar_id =
-        global_scalar_id - ownership_range[0];
+    const PetscInt local_scalar_id = global_scalar_id - ownership_range[0];
     assert(local_scalar_id >= 0);
     assert(local_scalar_id < static_cast<PetscInt>(sol_data.size()));
     return static_cast<double>(sol_data[local_scalar_id]);

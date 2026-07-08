@@ -50,9 +50,7 @@ void prepareOutputDirectory(const fs::path& output_dir) {
 }
 
 void compareParallelOutput(
-    const fs::path& actual,
-    const fs::path& baseline,
-    bool full_mesh) {
+    const fs::path& actual, const fs::path& baseline, bool full_mesh) {
   MPI_Barrier(MPI_COMM_WORLD);
   if (mpi::root()) {
     compareFiles(actual, baseline, full_mesh);
@@ -96,8 +94,7 @@ TEST(PvtuOutput, ParallelSubmeshMatchesBaseline) {
   geometry::ParallelMesh<BaselineMesh> mesh([]() { return makeMesh(); });
   geometry::VtuOptions options;
   options.coordinate_precision = geometry::CoordinatePrecision::Float64;
-  geometry::MeshExporterSubmesh exporter(
-      mesh, kMinSubmeshElements, options);
+  geometry::MeshExporterSubmesh exporter(mesh, kMinSubmeshElements, options);
   exporter.save(actual.string());
 
   compareParallelOutput(actual, baseline, false);
