@@ -19,11 +19,13 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: RosNaviGator <borndescalo@gmail.com>
 
 #include <gtest/gtest.h>
 #include <mpi.h>
 
 #include <filesystem>
+#include <string>
 
 #include "test/serial/geometry/vtk_output_compare.hpp"
 #include "test/serial/geometry/vtk_output_test_mesh.hpp"

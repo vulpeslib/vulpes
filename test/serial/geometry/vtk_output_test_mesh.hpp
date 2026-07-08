@@ -20,8 +20,8 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-#ifndef VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
-#define VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
+#ifndef TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
+#define TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
 
 #include <cstddef>
 #include <cstdint>
@@ -43,4 +43,4 @@ inline BaselineMesh makeMesh() {
 
 }  // namespace vulpes::test::vtk_output
 
-#endif  // VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
+#endif  // TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_

@@ -20,8 +20,8 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-#ifndef VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
-#define VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
+#ifndef TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
+#define TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
 
 #include <cmath>
 #include <cstddef>
@@ -195,4 +195,4 @@ LaplacianDgSolution<MeshType> solveLaplacianDg(
 
 }  // namespace vulpes::test::vtk_output
 
-#endif  // VULPES_TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_
+#endif  // TEST_SERIAL_GEOMETRY_VTK_OUTPUT_SOLUTION_HPP_

@@ -18,10 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #include <gtest/gtest.h>
 
 #include <filesystem>
+#include <string>
 
 #include "test/serial/geometry/vtk_output_compare.hpp"
 #include "test/serial/geometry/vtk_output_solution.hpp"
