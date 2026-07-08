@@ -56,6 +56,9 @@ struct CellRecord {
   std::int64_t cell_id = -1;
   int cell_type = -1;
   std::vector<std::array<double, 3>> points;
+  // Populated only when canonicalCells() is given a field_name; aligned 1:1
+  // with `points` (both are sorted jointly by point position).
+  std::vector<double> field_values;
 };
 
 inline vtkDataArray* requireCellArray(
@@ -67,6 +70,20 @@ inline vtkDataArray* requireCellArray(
         << "Cell array '" << name << "' must be scalar";
     EXPECT_EQ(array->GetNumberOfTuples(), grid->GetNumberOfCells())
         << "Cell array '" << name << "' has the wrong tuple count";
+  }
+  return array;
+}
+
+inline vtkDataArray* requirePointArray(
+    vtkUnstructuredGrid* grid, const char* name) {
+  vtkDataArray* array = grid->GetPointData()->GetArray(name);
+  EXPECT_NE(array, nullptr) << "Missing required point array '" << name
+                             << "'";
+  if (array != nullptr) {
+    EXPECT_EQ(array->GetNumberOfComponents(), 1)
+        << "Point array '" << name << "' must be scalar";
+    EXPECT_EQ(array->GetNumberOfTuples(), grid->GetNumberOfPoints())
+        << "Point array '" << name << "' has the wrong tuple count";
   }
   return array;
 }
@@ -123,10 +140,18 @@ inline bool recordLess(const CellRecord& lhs, const CellRecord& rhs) {
   return false;
 }
 
-inline std::vector<CellRecord> canonicalCells(vtkUnstructuredGrid* grid) {
+inline std::vector<CellRecord> canonicalCells(
+    vtkUnstructuredGrid* grid, const char* field_name = nullptr) {
   vtkDataArray* cell_ids = requireCellArray(grid, "CellID");
   if (cell_ids == nullptr) {
     return {};
+  }
+  vtkDataArray* field = nullptr;
+  if (field_name != nullptr) {
+    field = requirePointArray(grid, field_name);
+    if (field == nullptr) {
+      return {};
+    }
   }
 
   std::vector<CellRecord> records;
@@ -139,14 +164,39 @@ inline std::vector<CellRecord> canonicalCells(vtkUnstructuredGrid* grid) {
         static_cast<std::int64_t>(std::llround(cell_ids->GetTuple1(cell_index)));
     record.cell_type = cell->GetCellType();
 
-    record.points.reserve(cell->GetNumberOfPoints());
-    for (vtkIdType point_index = 0; point_index < cell->GetNumberOfPoints();
-         ++point_index) {
+    // Pair each point with its field value (0.0 placeholder if none was
+    // requested) and sort once, jointly, by position -- deriving both
+    // `points` and `field_values` from the same sorted sequence guarantees
+    // they stay aligned regardless of the order cells/points were written
+    // in, rather than relying on two separate sorts producing matching
+    // permutations.
+    const vtkIdType n_pts = cell->GetNumberOfPoints();
+    std::vector<std::pair<std::array<double, 3>, double>> point_field_pairs;
+    point_field_pairs.reserve(n_pts);
+    for (vtkIdType point_index = 0; point_index < n_pts; ++point_index) {
+      const vtkIdType global_pt_id = cell->GetPointId(point_index);
       double point[3];
-      grid->GetPoint(cell->GetPointId(point_index), point);
-      record.points.push_back({point[0], point[1], point[2]});
+      grid->GetPoint(global_pt_id, point);
+      const std::array<double, 3> pt{point[0], point[1], point[2]};
+      const double value =
+          (field != nullptr) ? field->GetTuple1(global_pt_id) : 0.0;
+      point_field_pairs.push_back({pt, value});
     }
-    std::sort(record.points.begin(), record.points.end(), pointLess);
+    std::sort(
+        point_field_pairs.begin(), point_field_pairs.end(),
+        [](const auto& lhs, const auto& rhs) {
+          return pointLess(lhs.first, rhs.first);
+        });
+    record.points.reserve(n_pts);
+    if (field != nullptr) {
+      record.field_values.reserve(n_pts);
+    }
+    for (const auto& [pt, value] : point_field_pairs) {
+      record.points.push_back(pt);
+      if (field != nullptr) {
+        record.field_values.push_back(value);
+      }
+    }
     records.push_back(std::move(record));
   }
   std::sort(records.begin(), records.end(), recordLess);
@@ -205,6 +255,58 @@ inline void compareFiles(
   auto actual = readGrid(actual_path);
   auto expected = readGrid(expected_path);
   compareGrids(actual, expected, full_mesh);
+}
+
+// Compares a named PointData scalar field (e.g. a projected PDE solution)
+// between two grids, matching cells by CellID and points by position (via
+// canonicalCells()) so cell/point order may legitimately differ, as it does
+// between a serial export and a repartitioned parallel export.
+inline void compareSolutionField(
+    vtkUnstructuredGrid* actual,
+    vtkUnstructuredGrid* expected,
+    const char* field_name,
+    double tolerance) {
+  const auto actual_records = canonicalCells(actual, field_name);
+  const auto expected_records = canonicalCells(expected, field_name);
+
+  ASSERT_EQ(actual_records.size(), expected_records.size());
+  for (std::size_t cell_index = 0; cell_index < actual_records.size();
+       ++cell_index) {
+    const auto& actual_cell = actual_records[cell_index];
+    const auto& expected_cell = expected_records[cell_index];
+    ASSERT_EQ(actual_cell.cell_id, expected_cell.cell_id)
+        << "Cell record " << cell_index;
+    ASSERT_EQ(
+        actual_cell.field_values.size(), expected_cell.field_values.size())
+        << "CellID " << actual_cell.cell_id;
+    for (std::size_t point_index = 0;
+         point_index < actual_cell.field_values.size(); ++point_index) {
+      // Confirm the join key (point position) actually lined up before
+      // trusting the field-value comparison below.
+      for (std::size_t component = 0; component < 3; ++component) {
+        EXPECT_NEAR(
+            actual_cell.points[point_index][component],
+            expected_cell.points[point_index][component], tolerance)
+            << "CellID " << actual_cell.cell_id << ", point " << point_index
+            << ": geometry mismatch would misalign field comparison";
+      }
+      EXPECT_NEAR(
+          actual_cell.field_values[point_index],
+          expected_cell.field_values[point_index], tolerance)
+          << "Field '" << field_name << "', CellID " << actual_cell.cell_id
+          << ", point " << point_index;
+    }
+  }
+}
+
+inline void compareSolutionFiles(
+    const fs::path& actual_path,
+    const fs::path& expected_path,
+    const char* field_name,
+    double tolerance) {
+  auto actual = readGrid(actual_path);
+  auto expected = readGrid(expected_path);
+  compareSolutionField(actual, expected, field_name, tolerance);
 }
 
 }  // namespace vulpes::test::vtk_output

@@ -394,8 +394,19 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
       NAME ${TEST_NAME}
       COMMAND mpiexec --allow-run-as-root -n 2 $<TARGET_FILE:${TEST_NAME}>
     )
+  elseif(TEST_NAME STREQUAL "mpi_test_pvtu_solution_output")
+    add_test(
+      NAME ${TEST_NAME}
+      COMMAND mpiexec --allow-run-as-root -n 2 $<TARGET_FILE:${TEST_NAME}>
+    )
   endif()
 endforeach()
+
+# mpi_test_pvtu_solution_output reads the solution file written by the
+# serial test_vtu_solution_output, so it must run after it regardless of
+# ctest scheduling/parallelism.
+set_tests_properties(
+  mpi_test_pvtu_solution_output PROPERTIES DEPENDS test_vtu_solution_output)
 
 # Helper function for example configuration
 function(configure_example_target TARGET_NAME SOURCE_FILES)
