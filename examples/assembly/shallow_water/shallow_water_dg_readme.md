@@ -605,6 +605,16 @@ then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
 - M. Dumbser, V. Casulli, *Staggered semi-implicit spectral DG for the SWE*,
   AMC (2013).
 
+**Aliasing / resolution-dependent stabilization:**
+- G. J. Gassner, D. A. Kopriva, *A comparison of the dispersion and dissipation
+  errors of Gauss and Gauss-Lobatto discontinuous Galerkin spectral element
+  methods*, SIAM J. Sci. Comput. 33(5) (2011). Background for the
+  resolution-dependent instability seen in the `benchmark_swe.py` sweep
+  (Section 16): with a fixed, under-dissipative `stabilization_parameter`
+  (Section 12), refining the mesh resolves more near-grid-scale modes that a
+  weak Rusanov/HLL flux barely damps, so runs that are stable on coarse
+  meshes can blow up on fine ones at the same parameter value.
+
 **Primary application benchmark:**
 - P. S. Peixoto, M. Schreiber, *Semi-Lagrangian Exponential Integration with
   Application to the Rotating SWE*, SIAM J. Sci. Comput. (2019).
