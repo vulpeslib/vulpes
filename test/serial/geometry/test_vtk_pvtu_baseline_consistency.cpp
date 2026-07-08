@@ -18,6 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+
 #include <gtest/gtest.h>
 
 #include <filesystem>

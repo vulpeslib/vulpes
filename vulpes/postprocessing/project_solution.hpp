@@ -25,12 +25,11 @@
 // TODO
 /*
   1) In the projectSolutionSubmesh() we have to add a check: the current
-  implementation only works if in the main it was called...
-    dof_handler.renumberMpiSubdomainWise();
-  In parallel version that should always be done unless you are 
-  debugging
-  2) We should formalize this more, automtically do the renumbering
-  when mesh is parallel.
+  implementation only works if the DoFs are reoredered with:
+  dof_handler.renumberMpiSubdomainWise();
+  In parallel version that fucntion should always be called.
+  2) Even better would be to call dof_handler.renumberMpiSubdomainWise()
+  automatically hen mesh is parallel.
 */
 
 #ifndef VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
