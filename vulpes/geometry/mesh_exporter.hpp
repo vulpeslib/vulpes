@@ -50,7 +50,6 @@
 #include <vtkIdList.h>
 #include <vtkIntArray.h>
 #include <vtkLongLongArray.h>
-// #include <vtkMPICommunicator.h>
 #include <vtkMPIController.h>
 #include <vtkNew.h>
 #include <vtkPointData.h>
@@ -322,7 +321,6 @@ void MeshExporterBase<MeshDerived>::savePvtu(
   // Only rank 0 writes the .pvtu summary file;
   // each rank writes its .vtu piece.
   writer->SetController(vtk_controller);
-  // writer->SetWriteSummaryFile(1);  // it's true by default
   writer->SetFileName(filename.c_str());
   writer->SetInputConnection(merged_grids->GetOutputPort());
   writer->SetNumberOfPieces(mpi::size());
@@ -384,19 +382,6 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     const auto& mesh_ref = this->getMeshRef();
     const auto& vtxs = mesh_ref.getVertexes();
 
-    // Attach vertex Global ID
-    std::vector<index_t> vtx_id;
-    if constexpr (MeshDerived::parallel()) {
-      vtx_id.resize(mesh_ref.nLocEntity(0));
-      const auto& local_to_global =
-        mesh_ref.localToGlobal(0);
-      assert(local_to_global.size() >= vtx_id.size());
-      std::copy_n(local_to_global.begin(), vtx_id.size(), vtx_id.begin());
-    } else {
-      vtx_id.resize(vtxs.size());
-      std::iota(vtx_id.begin(), vtx_id.end(), index_t{0});
-    }
-    attachVertexData("VertexID", vtx_id);
     // Attach vertex tags (dimension 0)
     for (const auto& [tag_name, tag] :
          mesh_ref.getMeshTags().tags[0]) {
