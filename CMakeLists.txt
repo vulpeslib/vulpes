@@ -19,6 +19,7 @@
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 # Author: Nicola De March <nicola.demarch@polimi.it>
 # Author: Pedro Peixoto <ppeixoto@usp.br>
+# Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
@@ -392,12 +393,12 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
   if(TEST_NAME STREQUAL "mpi_test_pvtu_output")
     add_test(
       NAME ${TEST_NAME}
-      COMMAND mpiexec --allow-run-as-root -n 2 $<TARGET_FILE:${TEST_NAME}>
+      COMMAND mpiexec --allow-run-as-root --oversubscribe -n 2 $<TARGET_FILE:${TEST_NAME}>
     )
   elseif(TEST_NAME STREQUAL "mpi_test_pvtu_solution_output")
     add_test(
       NAME ${TEST_NAME}
-      COMMAND mpiexec --allow-run-as-root -n 2 $<TARGET_FILE:${TEST_NAME}>
+      COMMAND mpiexec --allow-run-as-root --oversubscribe -n 2 $<TARGET_FILE:${TEST_NAME}>
     )
   endif()
 endforeach()
