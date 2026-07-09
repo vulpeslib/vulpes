@@ -173,6 +173,8 @@ class Vector {
   PetscInt getBlockSize() const;
   /// @brief Convert the vector to an Eigen map
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
+  /// @brief Convert the locally-owned vector entries to an Eigen map
+  Eigen::Map<const Eigen::VectorXd> toLocalEigenMap() const;
   /// @brief Get local and global sizes of the vector
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   /// @brief Get the underlying PETSc vector (const version)
