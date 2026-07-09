@@ -237,8 +237,6 @@ class MeshExporterBase {
   void initializeMeshForExport() const {
     if constexpr (MeshDerived::self_dim == 2) {
       if constexpr (MeshDerived::parallel()) {
-        // Periodic reopening isn't implemented for ParallelMesh; fail loudly
-        // instead of silently exporting wrong geometry at the boundary.
         assert(
             !mesh2d::isPeriodic(this->m_mesh) &&
             ".pvtu/.vtu export of a periodic ParallelMesh is not supported");
@@ -382,6 +380,22 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     // Initialize mesh for export (may create modified copy for
     // 2D periodic meshes)
     this->initializeMeshForExport();
+
+    // MeshExporter builds a single shared-vertex grid (unlike
+    // MeshExporterSubmesh, which resolves periodicity per-cell via Cell2D),
+    // so a periodic ParallelMesh here would silently export wrong geometry
+    // at the periodic boundary.
+    if constexpr (MeshDerived::self_dim == 2 && MeshDerived::parallel()) {
+      assert(
+          !mesh2d::isPeriodic(mesh) &&
+          ".pvtu/.vtu export of a periodic ParallelMesh is not supported");
+      if (mesh2d::isPeriodic(mesh)) {
+        std::cerr << "MeshExporter: periodic ParallelMesh export is not "
+                      "supported; output geometry will be wrong at "
+                      "periodic boundaries."
+                  << std::endl;
+      }
+    }
 
     // Build VTK mesh based on dimension
     if (MeshDerived::self_dim == 2) {
