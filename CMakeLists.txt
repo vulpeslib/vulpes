@@ -390,12 +390,9 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
 
-  if(TEST_NAME STREQUAL "mpi_test_pvtu_output")
-    add_test(
-      NAME ${TEST_NAME}
-      COMMAND mpiexec --allow-run-as-root --oversubscribe -n 2 $<TARGET_FILE:${TEST_NAME}>
-    )
-  elseif(TEST_NAME STREQUAL "mpi_test_pvtu_solution_output")
+  # pvtu-output tests all require exactly 2 ranks; matched by prefix so new
+  # test/parallel/geometry/test_pvtu_*.cpp files register automatically.
+  if(TEST_NAME MATCHES "^mpi_test_pvtu")
     add_test(
       NAME ${TEST_NAME}
       COMMAND mpiexec --allow-run-as-root --oversubscribe -n 2 $<TARGET_FILE:${TEST_NAME}>
