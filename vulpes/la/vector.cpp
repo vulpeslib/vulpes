@@ -169,7 +169,7 @@ Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
   PetscScalar* x_array;
   PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
-    // TODO: Replace with an RAII view: 
+    // TODO: Replace with an RAII view:
     // currently it does not call VecRestoreArray()
   return Eigen::Map<const Eigen::VectorXd>{x_array, size};
 }
