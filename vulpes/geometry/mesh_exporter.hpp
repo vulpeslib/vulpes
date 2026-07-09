@@ -18,9 +18,9 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -387,12 +387,14 @@ class MeshExporter : public MeshExporterBase<MeshDerived> {
     }
 
     // Build VTK mesh based on dimension
-    if (MeshDerived::self_dim == 2) {
+    if constexpr (MeshDerived::self_dim == 2) {
       buildVtkMesh2D();
-    } else if (MeshDerived::self_dim == 3) {
+    } else if constexpr (MeshDerived::self_dim == 3) {
       buildVtkMesh3D();
     } else {
-      assert(false && "NotImplemented");
+      static_assert(
+          MeshDerived::self_dim == 2 || MeshDerived::self_dim == 3,
+          "Only 2D and 3D meshes are supported.");
     }
 
     const auto& mesh_ref = this->getMeshRef();
@@ -876,12 +878,14 @@ class MeshExporterSubmesh : public MeshExporterBase<MeshDerived> {
     // 2D periodic meshes)
     this->initializeMeshForExport();
 
-    if (MeshDerived::self_dim == 2) {
+    if constexpr (MeshDerived::self_dim == 2) {
       buildVtkMesh2D(min_n_submesh_elem);
-    } else if (MeshDerived::self_dim == 3) {
+    } else if constexpr (MeshDerived::self_dim == 3) {
       buildVtkMesh3D(min_n_submesh_elem);
     } else {
-      assert(false && "NotImplemented");
+      static_assert(
+          MeshDerived::self_dim == 2 || MeshDerived::self_dim == 3,
+          "Only 2D and 3D meshes are supported.");
     }
 
     // Attach global CellID
@@ -1063,111 +1067,105 @@ void MeshExporterSubmesh<MeshDerived>::attachCellData(
 template <typename MeshDerived>
 void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
     std::size_t min_n_submesh_elem) {
-  constexpr auto dim = MeshDerived::self_dim;
-  if constexpr (dim == 2) {
-    const auto& mesh_ref = this->getMeshRef();
-    const index_t num_cells = [&mesh_ref]() -> index_t {
-      // ParallelMesh stores owned/local cells first, followed by ghost-only
-      // cells. The submesh export writes only the owned/local prefix.
-      if constexpr (MeshDerived::parallel()) {
-        return mesh_ref.nOwnedCells();
-      } else {
-        return mesh_ref.numCells();
-      }
-    }();
-    for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
-      this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
-      auto vtk_unstructured_grid = this->m_vtk_grids.back();
-
-      Cell2D<double> cell(
-          mesh_ref, cell_id, CellInitFaces | CellInitMeasure);
-      const auto max_area =
-          cell.measure() / static_cast<double>(min_n_submesh_elem);
-      auto options = Triangulation::s_triangle_default_options;
-      options.maxarea = max_area;
-      options.fixedarea = 1;
-      Triangulation triangulation(cell, options);
-
-      const auto pts = triangulation.getPointList();
-      const auto tria = triangulation.getTriangleList();
-
-      // set vertices
-      vtkNew<vtkPoints> points;
-      if (this->m_export_options.coordinate_precision ==
-          CoordinatePrecision::Float64) {
-        points->SetDataType(VTK_DOUBLE);
-      }
-      for (Eigen::Index i = 0; i < pts.cols(); ++i) {
-        points->InsertNextPoint(pts(0, i), pts(1, i), 0.0);
-      }
-      vtk_unstructured_grid->SetPoints(points);
-
-      // set cells
-      vtkNew<vtkCellArray> cells;
-      for (index_t tri_id = 0; tri_id < tria.cols(); ++tri_id) {
-        vtkNew<vtkTriangle> vtk_cell;
-        for (int32_t d = 0; d < 3; ++d) {
-          vtk_cell->GetPointIds()->SetId(d, tria(d, tri_id));
-        }
-        cells->InsertNextCell(vtk_cell);
-      }
-      vtk_unstructured_grid->SetCells(VTK_TRIANGLE, cells);
+  const auto& mesh_ref = this->getMeshRef();
+  const index_t num_cells = [&mesh_ref]() -> index_t {
+    // ParallelMesh stores owned/local cells first, followed by ghost-only
+    // cells. The submesh export writes only the owned/local prefix.
+    if constexpr (MeshDerived::parallel()) {
+      return mesh_ref.nOwnedCells();
+    } else {
+      return mesh_ref.numCells();
     }
+  }();
+  for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
+    this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
+    auto vtk_unstructured_grid = this->m_vtk_grids.back();
+
+    Cell2D<double> cell(
+        mesh_ref, cell_id, CellInitFaces | CellInitMeasure);
+    const auto max_area =
+        cell.measure() / static_cast<double>(min_n_submesh_elem);
+    auto options = Triangulation::s_triangle_default_options;
+    options.maxarea = max_area;
+    options.fixedarea = 1;
+    Triangulation triangulation(cell, options);
+
+    const auto pts = triangulation.getPointList();
+    const auto tria = triangulation.getTriangleList();
+
+    // set vertices
+    vtkNew<vtkPoints> points;
+    if (this->m_export_options.coordinate_precision ==
+        CoordinatePrecision::Float64) {
+      points->SetDataType(VTK_DOUBLE);
+    }
+    for (Eigen::Index i = 0; i < pts.cols(); ++i) {
+      points->InsertNextPoint(pts(0, i), pts(1, i), 0.0);
+    }
+    vtk_unstructured_grid->SetPoints(points);
+
+    // set cells
+    vtkNew<vtkCellArray> cells;
+    for (index_t tri_id = 0; tri_id < tria.cols(); ++tri_id) {
+      vtkNew<vtkTriangle> vtk_cell;
+      for (int32_t d = 0; d < 3; ++d) {
+        vtk_cell->GetPointIds()->SetId(d, tria(d, tri_id));
+      }
+      cells->InsertNextCell(vtk_cell);
+    }
+    vtk_unstructured_grid->SetCells(VTK_TRIANGLE, cells);
   }
 }
 
 template <typename MeshDerived>
 void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     std::size_t min_n_submesh_elem) {
-  constexpr auto dim = MeshDerived::self_dim;
-  if constexpr (dim == 3) {
-    const auto& mesh_ref = this->getMeshRef();
-    const index_t num_cells = [&mesh_ref]() -> index_t {
-      // ParallelMesh stores owned/local cells first, followed by ghost-only
-      // cells. The submesh export writes only the owned/local prefix.
-      if constexpr (MeshDerived::parallel()) {
-        return mesh_ref.nOwnedCells();
-      } else {
-        return mesh_ref.numCells();
-      }
-    }();
-    for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
-      this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
-      auto vtk_unstructured_grid = this->m_vtk_grids.back();
-      const auto cell_options = CellInitFaces | CellInitMeasure;
-      Cell3D<double, index_t> cell(mesh_ref, cell_id, cell_options);
-      const auto max_volume =
-          cell.measure() / static_cast<double>(min_n_submesh_elem);
-      assert(max_volume > 0);
-      auto options = Tetrahedralization::s_tetgen_default_options;
-      options.maxvolume = max_volume;
-      options.fixedvolume = 1;
-      options.maxvolume_length = std::pow(max_volume, 1. / 3.) / 3.;
-      Tetrahedralization tetrahedralization(cell, false, options);
+  const auto& mesh_ref = this->getMeshRef();
+  const index_t num_cells = [&mesh_ref]() -> index_t {
+    // ParallelMesh stores owned/local cells first, followed by ghost-only
+    // cells. The submesh export writes only the owned/local prefix.
+    if constexpr (MeshDerived::parallel()) {
+      return mesh_ref.nOwnedCells();
+    } else {
+      return mesh_ref.numCells();
+    }
+  }();
+  for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
+    this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
+    auto vtk_unstructured_grid = this->m_vtk_grids.back();
+    const auto cell_options = CellInitFaces | CellInitMeasure;
+    Cell3D<double, index_t> cell(mesh_ref, cell_id, cell_options);
+    const auto max_volume =
+        cell.measure() / static_cast<double>(min_n_submesh_elem);
+    assert(max_volume > 0);
+    auto options = Tetrahedralization::s_tetgen_default_options;
+    options.maxvolume = max_volume;
+    options.fixedvolume = 1;
+    options.maxvolume_length = std::pow(max_volume, 1. / 3.) / 3.;
+    Tetrahedralization tetrahedralization(cell, false, options);
 
-      const auto pts = tetrahedralization.getPointList();
-      const auto tets = tetrahedralization.getTetrahedronList();
+    const auto pts = tetrahedralization.getPointList();
+    const auto tets = tetrahedralization.getTetrahedronList();
 
-      // set points
-      vtkNew<vtkPoints> points;
-      if (this->m_export_options.coordinate_precision ==
-          CoordinatePrecision::Float64) {
-        points->SetDataType(VTK_DOUBLE);
-      }
-      for (Eigen::Index i = 0; i < pts.cols(); ++i) {
-        points->InsertNextPoint(pts(0, i), pts(1, i), pts(2, i));
-      }
-      vtk_unstructured_grid->SetPoints(points);
+    // set points
+    vtkNew<vtkPoints> points;
+    if (this->m_export_options.coordinate_precision ==
+        CoordinatePrecision::Float64) {
+      points->SetDataType(VTK_DOUBLE);
+    }
+    for (Eigen::Index i = 0; i < pts.cols(); ++i) {
+      points->InsertNextPoint(pts(0, i), pts(1, i), pts(2, i));
+    }
+    vtk_unstructured_grid->SetPoints(points);
 
-      // set cells
-      for (index_t tet_id = 0; tet_id < tets.cols(); ++tet_id) {
-        vtkNew<vtkTetra> tetra;
-        for (int32_t d = 0; d < 4; ++d) {
-          tetra->GetPointIds()->SetId(d, tets(d, tet_id));
-        }
-        vtk_unstructured_grid->InsertNextCell(
-            tetra->GetCellType(), tetra->GetPointIds());
+    // set cells
+    for (index_t tet_id = 0; tet_id < tets.cols(); ++tet_id) {
+      vtkNew<vtkTetra> tetra;
+      for (int32_t d = 0; d < 4; ++d) {
+        tetra->GetPointIds()->SetId(d, tets(d, tet_id));
       }
+      vtk_unstructured_grid->InsertNextCell(
+          tetra->GetCellType(), tetra->GetPointIds());
     }
   }
 }
