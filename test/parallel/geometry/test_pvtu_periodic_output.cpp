@@ -130,6 +130,11 @@ TEST(PvtuPeriodicOutput, ParallelFullMeshExportWarnsOnPeriodicMesh) {
   ASSERT_EQ(mpi::size(), kRequiredMpiSize)
       << "Run this test with mpiexec -n " << kRequiredMpiSize;
 
+#ifndef NDEBUG
+  GTEST_SKIP() << "assert() aborts the whole test binary in debug builds; "
+                  "the guard only degrades to a stderr warning in NDEBUG "
+                  "(release) builds, which is what this test checks.";
+#else
   geometry::ParallelMesh<BaselineMesh> mesh(
       []() { return makePeriodicMesh(); });
   geometry::VtuOptions options;
@@ -145,6 +150,7 @@ TEST(PvtuPeriodicOutput, ParallelFullMeshExportWarnsOnPeriodicMesh) {
       << " did not get a warning constructing MeshExporter on a periodic "
          "ParallelMesh. Captured stderr: "
       << stderr_output;
+#endif
 }
 
 }  // namespace vulpes::test::vtk_output
