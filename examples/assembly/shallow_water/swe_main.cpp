@@ -328,20 +328,26 @@ auto solve(
         diag_series, experiment_name, dg_config.output_path);
   }
 
-  // Mesh-based export (snapshots, diagnostics, mesh) only for serial
-  // (MeshExporter doesn't support ParallelMesh with periodic BCs).
+  // Snapshot/diagnostics export uses MeshExporterSubmesh, which resolves
+  // periodicity per-cell via Cell2D and is safe for parallel + periodic
+  // meshes (see test_pvtu_periodic_output.cpp); run it on every rank.
+  pcout << "Exporting " << snapshots.size() << " snapshots to "
+        << dg_config.output_path << "/" << experiment_name << "/ ..."
+        << std::endl;
+  utilities::exportSnapshots(
+      snapshots, mesh, dg_assembly, u_current, u_exact_final,
+      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
+      experiment_name, "solution", dg_config.output_path);
+  utilities::exportDiagnostics(
+      snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
+      dg_config.pol_order, experiment_name, "diagnostics",
+      dg_config.output_path);
+
+  // exportMesh() uses the full/shared-vertex MeshExporter, which has no
+  // periodic-aware geometry resolution for ParallelMesh (mesh_exporter.hpp's
+  // MeshExporter constructor asserts on a periodic ParallelMesh). Keep it
+  // serial-only for now.
   if constexpr (!Mesh::parallel()) {
-    pcout << "Exporting " << snapshots.size() << " snapshots to "
-          << dg_config.output_path << "/" << experiment_name << "/ ..."
-          << std::endl;
-    utilities::exportSnapshots(
-        snapshots, mesh, dg_assembly, u_current, u_exact_final,
-        dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-        experiment_name, "solution", dg_config.output_path);
-    utilities::exportDiagnostics(
-        snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
-        dg_config.pol_order, experiment_name, "diagnostics",
-        dg_config.output_path);
     utilities::exportMesh(
         mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
         dg_config.output_path);

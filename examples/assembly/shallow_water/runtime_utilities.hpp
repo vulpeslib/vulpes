@@ -24,6 +24,7 @@
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 
 #include <mathpresso/mathpresso.h>
+#include <mpi.h>
 
 #include <algorithm>
 #include <cassert>
@@ -54,6 +55,7 @@
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/expression_parser.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using json = nlohmann::json;
@@ -551,9 +553,22 @@ inline void exportSnapshots(
     const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
+  // Only rank 0 creates the shared output directory; other ranks must wait
+  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
+  // below may race against directory creation.
+  if (mpi::root()) {
+    std::filesystem::create_directories(output_dir);
+  }
+  if constexpr (MeshType::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  // MeshExporterSubmesh::save() only produces true parallel output (one
+  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
+  // filename; a .vtu filename in parallel would make every rank race to
+  // write the same file.
+  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -591,15 +606,17 @@ inline void exportSnapshots(
         {"h", "u", "v"});
 
     const std::string vtu_name = output_prefix + "_p" + std::to_string(order) +
-                                 "_" + mesh_label + "_t" + time_label + ".vtu";
+                                 "_" + mesh_label + "_t" + time_label + ext;
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
     pvd_entries.push_back({t, vtu_name});
   }
 
-  // Write PVD collection for ParaView time-series animation.
-  {
+  // Write PVD collection for ParaView time-series animation. Only rank 0
+  // writes it, since the entries (and pvd_entries itself) are identical on
+  // every rank.
+  if (mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))
@@ -633,7 +650,7 @@ inline void exportSnapshots(
       {"h", "u", "v"});
   std::string file =
       (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                     mesh_label + "_u_exact_t" + time_label + ".vtu"))
+                     mesh_label + "_u_exact_t" + time_label + ext))
           .string();
   exact_exporter.save(file);
   pcout << " Exported final exact solution at t=" << snapshots.back().first
@@ -652,7 +669,7 @@ inline void exportSnapshots(
       error_exporter, u_error, dof_handler, cell_manager, "swe_error",
       {"h", "u", "v"});
   file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                        mesh_label + "_error_t" + time_label + ".vtu"))
+                        mesh_label + "_error_t" + time_label + ext))
              .string();
   error_exporter.save(file);
   pcout << " Exported final error at t=" << snapshots.back().first << " to "
@@ -814,9 +831,22 @@ inline void exportDiagnostics(
 
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
+  // Only rank 0 creates the shared output directory; other ranks must wait
+  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
+  // below may race against directory creation.
+  if (mpi::root()) {
+    std::filesystem::create_directories(output_dir);
+  }
+  if constexpr (MeshType::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  // MeshExporterSubmesh::save() only produces true parallel output (one
+  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
+  // filename; a .vtu filename in parallel would make every rank race to
+  // write the same file.
+  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -893,15 +923,17 @@ inline void exportDiagnostics(
 
     const std::string vtu_name_diag = output_prefix + "_p" +
                                       std::to_string(order) + "_" + mesh_label +
-                                      "_t" + time_label + ".vtu";
+                                      "_t" + time_label + ext;
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
     pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;
     pvd_entries_diag.push_back({t, vtu_name_diag});
   }
 
-  // Write PVD collection for ParaView time-series animation.
-  {
+  // Write PVD collection for ParaView time-series animation. Only rank 0
+  // writes it, since the entries (and pvd_entries_diag itself) are
+  // identical on every rank.
+  if (mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))
