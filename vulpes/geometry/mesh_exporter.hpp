@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
@@ -313,9 +314,17 @@ void MeshExporterBase<MeshDerived>::savePvtu(
   }
   merged_grids->MergePointsOff();
   merged_grids->Update();
+
   // VTK MPI controller so the parallel XML writer can coordinate ranks.
-  vtkNew<vtkMPIController> vtk_controller;
-  vtk_controller->Initialize(nullptr, nullptr, 1);
+  // Constructed and initialized once (kept static) and reused across calls
+  // to avoid repeated MPI-init warnings on every save().
+  static vtkNew<vtkMPIController> vtk_controller;
+  static const bool controller_initialized = []() {
+    vtk_controller->Initialize(nullptr, nullptr, 1);
+    return true;
+  }();
+  (void)controller_initialized;
+
   vtkNew<vtkXMLPUnstructuredGridWriter> writer;
   // Set roles of ranks through controller
   // Only rank 0 writes the .pvtu summary file;
