@@ -235,10 +235,23 @@ class MeshExporterBase {
    * use during export.
    */
   void initializeMeshForExport() const {
-    // TODO: currently if mesh parallel all the periodic-mesh code is ignored
-    if constexpr (MeshDerived::self_dim == 2 && !MeshDerived::parallel()) {
-      if (shouldModifyPeriodicMesh(this->m_mesh)) {
-        m_modified_mesh = reopenPeriodicMeshForExport(this->m_mesh);
+    if constexpr (MeshDerived::self_dim == 2) {
+      if constexpr (MeshDerived::parallel()) {
+        // Periodic reopening isn't implemented for ParallelMesh; fail loudly
+        // instead of silently exporting wrong geometry at the boundary.
+        assert(
+            !mesh2d::isPeriodic(this->m_mesh) &&
+            ".pvtu/.vtu export of a periodic ParallelMesh is not supported");
+        if (mesh2d::isPeriodic(this->m_mesh)) {
+          std::cerr << "MeshExporter: periodic ParallelMesh export is not "
+                        "supported; output geometry will be wrong at "
+                        "periodic boundaries."
+                    << std::endl;
+        }
+      } else {
+        if (shouldModifyPeriodicMesh(this->m_mesh)) {
+          m_modified_mesh = reopenPeriodicMeshForExport(this->m_mesh);
+        }
       }
     }
   }
