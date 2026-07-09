@@ -556,7 +556,7 @@ inline void exportSnapshots(
   // Only rank 0 creates the shared output directory; other ranks must wait
   // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
   // below may race against directory creation.
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     std::filesystem::create_directories(output_dir);
   }
   if constexpr (MeshType::parallel()) {
@@ -616,7 +616,7 @@ inline void exportSnapshots(
   // Write PVD collection for ParaView time-series animation. Only rank 0
   // writes it, since the entries (and pvd_entries itself) are identical on
   // every rank.
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))
@@ -834,7 +834,7 @@ inline void exportDiagnostics(
   // Only rank 0 creates the shared output directory; other ranks must wait
   // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
   // below may race against directory creation.
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     std::filesystem::create_directories(output_dir);
   }
   if constexpr (MeshType::parallel()) {
@@ -933,7 +933,7 @@ inline void exportDiagnostics(
   // Write PVD collection for ParaView time-series animation. Only rank 0
   // writes it, since the entries (and pvd_entries_diag itself) are
   // identical on every rank.
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))

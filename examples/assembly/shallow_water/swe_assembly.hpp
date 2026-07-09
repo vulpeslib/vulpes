@@ -759,6 +759,15 @@ class DGAssembly {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
+    // The exact solution (sin/cos in the geostrophic-balance benchmarks) is
+    // transcendental, not polynomial, so its quadrature resolution must not
+    // be tied to the DG order p: passing order=0 here would let it be
+    // dominated (and effectively ignored) by u_h's own order p in every
+    // max()-combined expression below, capping trig-function accuracy at
+    // whatever p happens to be under test. A fixed, order-independent value
+    // comfortably above the tested p range (1-4) avoids that.
+    constexpr std::size_t kExactSolutionQuadratureOrder = 16;
+
     ErrorMetrics errors;
 
     auto& cell_manager_nonconst =
@@ -781,7 +790,7 @@ class DGAssembly {
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact_f(
           [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
               -> real_t { return exact_component_fn(pt, f); },
-          0);
+          kExactSolutionQuadratureOrder);
       auto wf_rhs = comp_exact_f * v_scalar;
 
       assemble::WeakFormIntegratorSimplexify int_rhs(
@@ -817,7 +826,7 @@ class DGAssembly {
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
           [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
               -> real_t { return exact_component_fn(pt, f); },
-          0);
+          kExactSolutionQuadratureOrder);
       const double e = assemble::dg::computeL2Error(
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
           comp_exact);
