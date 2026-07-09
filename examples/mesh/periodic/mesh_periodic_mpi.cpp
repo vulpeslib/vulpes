@@ -33,7 +33,7 @@
 //   owned_sum     sum of owned cells across all ranks == global cell count
 //   has_ghosts    every rank has at least one ghost cell (nranks > 1 only)
 //   dual_intact   per-cell neighbour count in the parallel dual map matches
-//                 the serial mesh — the critical check for periodic edges
+//                 the serial mesh - the critical check for periodic edges
 //   sizes_match   numCells() == nLocEntity(2) + nGhostEntity(2) on every rank
 //
 // Run with:
@@ -70,7 +70,7 @@ bool runTest(PMesh& pmesh, const std::string& label) {
   const index_t local_total = pmesh.numCells();
   const index_t global_cells = pmesh.nEntity(2);
 
-  // dual_intact — get serial neighbour counts from rank 0 and broadcast so
+  // dual_intact - get serial neighbour counts from rank 0 and broadcast so
   // every rank can compare its local dual map against the ground truth.
   std::vector<int> serial_neigh_count;
   if (vulpes::mpi::root()) {
@@ -97,7 +97,7 @@ bool runTest(PMesh& pmesh, const std::string& label) {
     }
   }
 
-  // sizes_match — local consistency between owned/ghost counts and numCells()
+  // sizes_match - local consistency between owned/ghost counts and numCells()
   const int sizes_match_local =
       (local_total == local_owned + local_ghost) ? 1 : 0;
 
@@ -269,7 +269,7 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  // Test 3: smallest voronoi periodic mesh (20 cells) — the mesh type used by
+  // Test 3: smallest voronoi periodic mesh (20 cells) - the mesh type used by
   // SWE
   {
     const std::string path = vulpes::getVulpesRoot() +

@@ -1225,7 +1225,7 @@ inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
       std::abs(Ly - bbox_y) / bbox_y < tol) {
     pcout << "rescaleMesh: mesh bounding box (" << bbox_x << " x " << bbox_y
           << ") matches requested domain (" << Lx << " x " << Ly
-          << ") within 1% — no rescaling applied.\n";
+          << ") within 1% - no rescaling applied.\n";
     return;
   }
 

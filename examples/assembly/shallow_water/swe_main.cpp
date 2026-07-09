@@ -320,7 +320,7 @@ auto solve(
 
   // Export settings and diagnostics CSV. Values are scalar quantities that are
   // globally correct on every rank, but only the root rank may write the shared
-  // output paths — otherwise all N ranks open and write the same file
+  // output paths - otherwise all N ranks open and write the same file
   // concurrently (interleaved/truncated content + create_directories race).
   if (mpi::root()) {
     utilities::saveParameters(settings, experiment_name, dg_config.output_path);
