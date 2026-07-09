@@ -18,7 +18,6 @@
 //
 // ----------------------------------------------------------------------
 
-
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
