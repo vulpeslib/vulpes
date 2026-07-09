@@ -1081,8 +1081,7 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
     this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
     auto vtk_unstructured_grid = this->m_vtk_grids.back();
 
-    Cell2D<double> cell(
-        mesh_ref, cell_id, CellInitFaces | CellInitMeasure);
+    Cell2D<double> cell(mesh_ref, cell_id, CellInitFaces | CellInitMeasure);
     const auto max_area =
         cell.measure() / static_cast<double>(min_n_submesh_elem);
     auto options = Triangulation::s_triangle_default_options;
