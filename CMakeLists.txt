@@ -19,6 +19,7 @@
 # Author: Matteo Caldana <matteo.caldana@polimi.it>
 # Author: Nicola De March <nicola.demarch@polimi.it>
 # Author: Pedro Peixoto <ppeixoto@usp.br>
+# Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
@@ -201,7 +202,8 @@ find_package(
              IOParallel
              IOParallelXML
              IOXML
-             ParallelCore)
+             ParallelCore
+             ParallelMPI)
 message(STATUS "VTK Include Dirs: ${VTK_INCLUDE_DIRS}")
 message(STATUS "VTK Libraries: ${VTK_LIBRARIES}")
 
@@ -314,6 +316,9 @@ include_directories(${gtest_SOURCE_DIR}/include ${gtest_SOURCE_DIR})
 # Helper function for test configuration
 function(configure_test_target TARGET_NAME SOURCE_FILES)
   add_executable(${TARGET_NAME} ${SOURCE_FILES})
+  target_compile_definitions(
+    ${TARGET_NAME}
+    PRIVATE VULPES_TEST_OUTPUT_DIR="${CMAKE_BINARY_DIR}/test_output")
   target_include_directories(
     ${TARGET_NAME}
     PUBLIC ${CMAKE_SOURCE_DIR}
@@ -384,7 +389,23 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
+
+  # pvtu-output tests all require exactly 2 ranks; matched by prefix so new
+  # test/parallel/geometry/test_pvtu_*.cpp files register automatically.
+  if(TEST_NAME MATCHES "^mpi_test_pvtu")
+    add_test(
+      NAME ${TEST_NAME}
+      COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe
+              ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:${TEST_NAME}>
+    )
+  endif()
 endforeach()
+
+# mpi_test_pvtu_solution_output reads the solution file written by the
+# serial test_vtu_solution_output, so it must run after it regardless of
+# ctest scheduling/parallelism.
+set_tests_properties(
+  mpi_test_pvtu_solution_output PROPERTIES DEPENDS test_vtu_solution_output)
 
 # Helper function for example configuration
 function(configure_example_target TARGET_NAME SOURCE_FILES)

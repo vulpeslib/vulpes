@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,7 +18,18 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+
+// TODO
+/*
+  1) In the projectSolutionSubmesh() we have to add a check: the current
+  implementation only works if the DoFs are reoredered with:
+  dof_handler.renumberMpiSubdomainWise();
+  In parallel version that fucntion should always be called.
+  2) Even better would be to call dof_handler.renumberMpiSubdomainWise()
+  automatically hen mesh is parallel.
+*/
 
 #ifndef VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
 #define VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
@@ -34,14 +45,32 @@ namespace vulpes {
 namespace postprocessing {
 
 /**
- *  @brief Evaluate solution (that is, la::Vector with coefficients of the
- * basis, can be either nodal or modal) on vtxs of a mesh.
+ * @brief Evaluate a solution vector on the vertices of a mesh.
+ *
+ * The solution is a la::Vector containing the coefficients of the finite
+ * element basis. The basis can be nodal or modal.
+ *
+ * @tparam MeshType Mesh type.
+ * @tparam FeSpaceType Finite element space type.
+ *
+ * @param dof_handler Cell-to-dof connectivity.
+ * @param cell_manager Mesh and finite element cell data.
+ * @param solution Coefficients of the finite element basis.
+ *
+ * @return Matrix of size block_size x number_of_vertices.
+ *
+ * @warning Full-mesh projection is not supported for parallel meshes.
  */
 template <typename MeshType, typename FeSpaceType>
 Eigen::MatrixXd projectSolution(
     const dofs::DofHandler<MeshType>& dof_handler,
     const assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const la::Vector& solution) {
+  static_assert(
+      !MeshType::parallel(),
+      "projectSolution() on full mesh is not supported for parallel meshes. "
+      "Use projectSolutionSubmesh() instead.");
+
   using index_t = MeshType::index_t;
   using Point = MeshType::SelfPoint;
 
@@ -51,7 +80,9 @@ Eigen::MatrixXd projectSolution(
   const auto& fe_space = cell_manager.getFeSpace();
   const auto& basis = fe_space.getBasisFast();
 
-  // TODO: manage MPI
+  // TODO: manage MPI --> (Francesco) I'd avoid to parallelize
+  // this function cause final step (averaging) is non independent
+  // (on shared vertexes)
   const auto bs = solution.getBlockSize();
   const auto sol_data = solution.toEigenMap();
 
@@ -83,9 +114,28 @@ Eigen::MatrixXd projectSolution(
 }
 
 /**
- *  @brief Evaluate solution (that is, la::Vector with coefficients of the
- * basis, can be either nodal or modal) on vtxs of sub-triangulation of a mesh
- * (for visualization purposes only).
+ * @brief Evaluate a finite element solution on the vertices of the mesh
+ * sub-triangulation used for visualization.
+ *
+ * The solution is a la::Vector containing the coefficients of the finite
+ * element basis. The basis can be nodal or modal. For each original mesh cell,
+ * the solution is evaluated at the vertices of the corresponding VTK subgrid.
+ *
+ * @tparam MeshType Mesh type.
+ * @tparam FeSpaceType Finite element space type.
+ *
+ * @param mesh_exporter Submesh exporter containing the generated VTK subgrids.
+ * @param dof_handler Cell-to-dof connectivity.
+ * @param cell_manager Mesh, mappings, and finite element cell data.
+ * @param solution Coefficients of the finite element basis.
+ *
+ * @return CRS map containing one row per exported cell/subgrid. Each row stores
+ *         the projected values on that subgrid, flattened as
+ *         vertex_id * block_size + component.
+ *
+ * @note In parallel, only owned cells are projected. The function assumes that
+ *       the dofs of owned cells are locally owned by the rank, as expected for
+ *       the DG/modal workflow.
  */
 template <typename MeshType, typename FeSpaceType>
 datastructure::CrsMap<double, typename MeshType::index_t>
@@ -98,14 +148,32 @@ projectSolutionSubmesh(
   using Point = MeshType::SelfPoint;
 
   const auto& mesh = cell_manager.getMesh();
-  const auto n_cells = mesh.numCells();
+  const index_t n_cells = [&]() -> index_t {
+    if constexpr (MeshType::parallel()) {
+      return mesh.nOwnedCells();
+    } else {
+      return mesh.numCells();
+    }
+  }();
   const auto& fe_space = cell_manager.getFeSpace();
   const auto& basis = fe_space.getBasisFast();
   const auto& vtk_grids = mesh_exporter.getVtkGrids();
 
-  // TODO: manage MPI
   const auto bs = solution.getBlockSize();
-  const auto sol_data = solution.toEigenMap();
+  std::vector<PetscScalar> sol_data;
+  solution.getLocalValues(sol_data);
+  // range of global DoF IDs that the rank owns, in serial execution all DoFs
+  const auto ownership_range = solution.getOwnershipRange();
+
+  const auto get_coef = [&](index_t dof_id, PetscInt b) -> double {
+    const PetscInt global_scalar_id = static_cast<PetscInt>(dof_id) * bs + b;
+    assert(global_scalar_id >= ownership_range[0]);
+    assert(global_scalar_id < ownership_range[1]);
+    const PetscInt local_scalar_id = global_scalar_id - ownership_range[0];
+    assert(local_scalar_id >= 0);
+    assert(local_scalar_id < static_cast<PetscInt>(sol_data.size()));
+    return static_cast<double>(sol_data[local_scalar_id]);
+  };
 
   datastructure::CrsMap<double, index_t> solution_on_vtxs;
   solution_on_vtxs.indices().push_back(0);
@@ -128,7 +196,7 @@ projectSolutionSubmesh(
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
-          const double coef = sol_data[dof_ids[fn_id] * bs + b];
+          const double coef = get_coef(dof_ids[fn_id], b);
           cell_vtx_evals[loc_vtx_id * bs + b] += coef * fn_eval;
         }
       }
