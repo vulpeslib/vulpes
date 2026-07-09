@@ -41,6 +41,11 @@ inline BaselineMesh makeMesh() {
       {0.0, 0.0}, {2.0, 1.0}, {4, 2}, false);
 }
 
+inline BaselineMesh makePeriodicMesh() {
+  return geometry::mesh2d::rectangle_periodic<double, int32_t>(
+      {0.0, 0.0}, {2.0, 2.0}, {4, 4}, false);
+}
+
 }  // namespace vulpes::test::vtk_output
 
 #endif  // TEST_SERIAL_GEOMETRY_VTK_OUTPUT_TEST_MESH_HPP_
