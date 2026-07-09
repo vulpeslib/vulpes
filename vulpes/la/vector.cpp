@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #include "vulpes/la/vector.hpp"
 
@@ -169,8 +170,8 @@ Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
   PetscScalar* x_array;
   PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
-    // TODO: Replace with an RAII view:
-    // currently it does not call VecRestoreArray()
+  // TODO: Replace with an RAII view:
+  // currently it does not call VecRestoreArray()
   return Eigen::Map<const Eigen::VectorXd>{x_array, size};
 }
 

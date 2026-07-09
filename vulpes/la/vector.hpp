@@ -21,6 +21,7 @@
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
