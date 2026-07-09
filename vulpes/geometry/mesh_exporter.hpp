@@ -744,14 +744,15 @@ void MeshExporter<MeshDerived>::buildVtkMesh2D() {
   vtk_unstructured_grid->SetPoints(points);
   // set cells
   vtkNew<vtkCellArray> cells;
-  index_t num_cells = 0;
-  if constexpr (MeshDerived::parallel()) {
+  const index_t num_cells = [&mesh_ref]() -> index_t {
     // ParallelMesh stores owned/local cells first, followed by ghost-only
     // cells. The 2D parallel export writes only the owned/local prefix.
-    num_cells = mesh_ref.nOwnedCells();
-  } else {
-    num_cells = mesh_ref.numCells();
-  }
+    if constexpr (MeshDerived::parallel()) {
+      return mesh_ref.nOwnedCells();
+    } else {
+      return mesh_ref.numCells();
+    }
+  }();
   for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
     const auto cell = mesh_ref.getCellToVtxMap().getRow(cell_id);
     vtkNew<vtkPolygon> vtk_cell;
@@ -788,10 +789,9 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
   }
   vtk_unstructured_grid->SetPoints(points);
   // set cells
-  index_t num_cells = 0;
-  // ParallelMesh stores owned/local cells first, followed by ghost-only
-  // cells. The 3D parallel export writes only the owned/local prefix.
   const index_t num_cells = [&mesh_ref]() -> index_t {
+    // ParallelMesh stores owned/local cells first, followed by ghost-only
+    // cells. The 3D parallel export writes only the owned/local prefix.
     if constexpr (MeshDerived::parallel()) {
       return mesh_ref.nOwnedCells();
     } else {
@@ -1065,18 +1065,22 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh2D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
   if constexpr (dim == 2) {
-    index_t num_cells = 0;
-    if constexpr (MeshDerived::parallel()) {
-      num_cells = this->getMeshRef().nOwnedCells();
-    } else {
-      num_cells = this->getMeshRef().numCells();
-    }
+    const auto& mesh_ref = this->getMeshRef();
+    const index_t num_cells = [&mesh_ref]() -> index_t {
+      // ParallelMesh stores owned/local cells first, followed by ghost-only
+      // cells. The submesh export writes only the owned/local prefix.
+      if constexpr (MeshDerived::parallel()) {
+        return mesh_ref.nOwnedCells();
+      } else {
+        return mesh_ref.numCells();
+      }
+    }();
     for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
 
       Cell2D<double> cell(
-          this->getMeshRef(), cell_id, CellInitFaces | CellInitMeasure);
+          mesh_ref, cell_id, CellInitFaces | CellInitMeasure);
       const auto max_area =
           cell.measure() / static_cast<double>(min_n_submesh_elem);
       auto options = Triangulation::s_triangle_default_options;
@@ -1117,17 +1121,21 @@ void MeshExporterSubmesh<MeshDerived>::buildVtkMesh3D(
     std::size_t min_n_submesh_elem) {
   constexpr auto dim = MeshDerived::self_dim;
   if constexpr (dim == 3) {
-    index_t num_cells = 0;
-    if constexpr (MeshDerived::parallel()) {
-      num_cells = this->getMeshRef().nOwnedCells();
-    } else {
-      num_cells = this->getMeshRef().numCells();
-    }
+    const auto& mesh_ref = this->getMeshRef();
+    const index_t num_cells = [&mesh_ref]() -> index_t {
+      // ParallelMesh stores owned/local cells first, followed by ghost-only
+      // cells. The submesh export writes only the owned/local prefix.
+      if constexpr (MeshDerived::parallel()) {
+        return mesh_ref.nOwnedCells();
+      } else {
+        return mesh_ref.numCells();
+      }
+    }();
     for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
       this->m_vtk_grids.push_back(vtkSmartPointer<vtkUnstructuredGrid>::New());
       auto vtk_unstructured_grid = this->m_vtk_grids.back();
       const auto cell_options = CellInitFaces | CellInitMeasure;
-      Cell3D<double, index_t> cell(this->getMeshRef(), cell_id, cell_options);
+      Cell3D<double, index_t> cell(mesh_ref, cell_id, cell_options);
       const auto max_volume =
           cell.measure() / static_cast<double>(min_n_submesh_elem);
       assert(max_volume > 0);
