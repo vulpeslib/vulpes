@@ -1076,7 +1076,7 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
         static_cast<index_t>(md.ints.at("NumVertices").front())};
 
     // closePeriodicTopology stores connectivity in cell tags;
-    // some VTU round-trips may put it in md.ints — check both.
+    // some VTU round-trips may put it in md.ints - check both.
     const auto& ct = m_rank0_mesh->getMeshTags().tags[Mesh::CellEnty];
     if (ct.count("CellToVtxMap_with_ghosts_data")) {
       serial_cdata.assign(
@@ -1120,7 +1120,7 @@ void ParallelMesh<Mesh>::distributePeriodicMetadata() {
     for (index_t k = start; k < end; ++k) {
       const index_t vtx = serial_cdata[k];
       if (vtx < global_n_vtx) {
-        // Real vertex: translate global → local ID.
+        // Real vertex: translate global to local ID.
         local_cdata.push_back(m_global_numbering[0].at(vtx));
       } else {
         // Periodic ghost vertex (virtual copy, not an actual mesh vertex):

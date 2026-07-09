@@ -139,7 +139,8 @@ TEST(PvtuPeriodicOutput, ParallelFullMeshExportWarnsOnPeriodicMesh) {
   geometry::MeshExporter exporter(mesh, options);
   const std::string stderr_output = testing::internal::GetCapturedStderr();
 
-  EXPECT_NE(stderr_output.find("periodic ParallelMesh export"), std::string::npos)
+  EXPECT_NE(
+      stderr_output.find("periodic ParallelMesh export"), std::string::npos)
       << "Rank " << mpi::rank()
       << " did not get a warning constructing MeshExporter on a periodic "
          "ParallelMesh. Captured stderr: "
