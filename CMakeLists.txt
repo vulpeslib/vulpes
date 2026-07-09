@@ -395,7 +395,8 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
   if(TEST_NAME MATCHES "^mpi_test_pvtu")
     add_test(
       NAME ${TEST_NAME}
-      COMMAND mpiexec --allow-run-as-root --oversubscribe -n 2 $<TARGET_FILE:${TEST_NAME}>
+      COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe
+              ${MPIEXEC_NUMPROC_FLAG} 2 $<TARGET_FILE:${TEST_NAME}>
     )
   endif()
 endforeach()
