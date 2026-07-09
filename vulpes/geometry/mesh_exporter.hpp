@@ -789,13 +789,15 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
   vtk_unstructured_grid->SetPoints(points);
   // set cells
   index_t num_cells = 0;
-  if constexpr (MeshDerived::parallel()) {
-    // ParallelMesh stores owned/local cells first, followed by ghost-only
-    // cells. The 3D parallel export writes only the owned/local prefix.
-    num_cells = mesh_ref.nOwnedCells();
-  } else {
-    num_cells = mesh_ref.numCells();
-  }
+  // ParallelMesh stores owned/local cells first, followed by ghost-only
+  // cells. The 3D parallel export writes only the owned/local prefix.
+  const index_t num_cells = [&mesh_ref]() -> index_t {
+    if constexpr (MeshDerived::parallel()) {
+      return mesh_ref.nOwnedCells();
+    } else {
+      return mesh_ref.numCells();
+    }
+  }();
   for (index_t cell_id = 0; cell_id < num_cells; ++cell_id) {
     const auto cell = mesh_ref.getCellToVtxMap().getRow(cell_id);
     std::vector<vtkIdType> vtk_vtx_ids;
