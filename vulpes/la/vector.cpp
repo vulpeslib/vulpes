@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #include "vulpes/la/vector.hpp"
 
@@ -169,7 +170,19 @@ Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
   PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
   PetscScalar* x_array;
   PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
+  // TODO: Replace with an RAII view:
+  // currently it does not call VecRestoreArray()
   return Eigen::Map<const Eigen::VectorXd>{x_array, size};
+}
+
+Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
+  const PetscScalar* x_array;
+  PetscCallAbortWorld(VecGetArrayRead(m_petsc_vector, &x_array));
+  // TODO: This follows the existing toEigenMap() zero-copy pattern.
+  // Again it does not call VecRestoreArrayRead()
+  return Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
 }
 
 std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {

@@ -160,18 +160,19 @@ projectSolutionSubmesh(
   const auto& vtk_grids = mesh_exporter.getVtkGrids();
 
   const auto bs = solution.getBlockSize();
-  std::vector<PetscScalar> sol_data;
-  solution.getLocalValues(sol_data);
+  const auto sol_data = solution.toLocalEigenMap();
   // range of global DoF IDs that the rank owns, in serial execution all DoFs
   const auto ownership_range = solution.getOwnershipRange();
 
+  // helper to read locally-owned coefficient for global
+  // DoF given by dof_id and component b
   const auto get_coef = [&](index_t dof_id, PetscInt b) -> double {
     const PetscInt global_scalar_id = static_cast<PetscInt>(dof_id) * bs + b;
     assert(global_scalar_id >= ownership_range[0]);
     assert(global_scalar_id < ownership_range[1]);
     const PetscInt local_scalar_id = global_scalar_id - ownership_range[0];
     assert(local_scalar_id >= 0);
-    assert(local_scalar_id < static_cast<PetscInt>(sol_data.size()));
+    assert(local_scalar_id < sol_data.size());
     return static_cast<double>(sol_data[local_scalar_id]);
   };
 
