@@ -113,9 +113,12 @@ def build_command(execution: dict, run_cwd: Path, json_path: Path) -> list[str]:
         return [execution["executable"], str(json_path)]
     if mode == "apptainer":
         ap = execution["apptainer"]
+        repo_root = str(run_cwd.parent)
         return [
             ap["apptainer_bin"],
             "exec",
+            "--bind",
+            f"{repo_root}:{repo_root}",
             ap["sif_path"],
             *shlex.split(ap["mpirun_bin"]),
             "-n",
