@@ -150,14 +150,13 @@ _manifest_lock = threading.Lock()
 
 
 def append_manifest(manifest_path: Path, row: dict) -> None:
-    is_new = not manifest_path.exists()
     with _manifest_lock:
+        is_new = not manifest_path.exists()
         with open(manifest_path, "a", newline="") as f:
             writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
             if is_new:
                 writer.writeheader()
             writer.writerow(row)
-
 
 def execute_run(
     run: Run,
