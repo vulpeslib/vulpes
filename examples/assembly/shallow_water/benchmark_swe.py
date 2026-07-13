@@ -97,6 +97,7 @@ def build_run_json(
     base_template: dict, mesh_sets: dict, output_root: str, run: Run
 ) -> dict:
     cfg = copy.deepcopy(base_template)
+    set_by_path(cfg, "Mesh information", "mesh_kind", "custom")
     set_by_path(cfg, "Mesh information", "mesh_path", mesh_sets[run.mesh_set])
     set_by_path(
         cfg, "Mesh information", "output_path", f"{output_root}/{run.mesh_set}"
