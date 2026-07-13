@@ -21,6 +21,7 @@
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
@@ -173,6 +174,8 @@ class Vector {
   PetscInt getBlockSize() const;
   /// @brief Convert the vector to an Eigen map
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
+  /// @brief Convert the locally-owned vector entries to an Eigen map
+  Eigen::Map<const Eigen::VectorXd> toLocalEigenMap() const;
   /// @brief Get local and global sizes of the vector
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   /// @brief Get the underlying PETSc vector (const version)
