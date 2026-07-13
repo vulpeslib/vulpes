@@ -41,6 +41,8 @@
 
 #include <Eigen/Eigenvalues>
 
+#include <vtkSMPTools.h>
+
 #include "examples/assembly/shallow_water/rk4_integrator.hpp"
 #include "examples/assembly/shallow_water/runtime_utilities.hpp"
 #include "examples/assembly/shallow_water/swe_assembly.hpp"
@@ -363,6 +365,17 @@ auto solve(
 
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
+
+  // VTK's SMP backend on this build is TBB, whose global scheduler defaults
+  // to std::thread::hardware_concurrency() threads regardless of any OpenMP
+  // env var (there is no OpenMP parallelism in this codebase). Left uncapped,
+  // every rank spins up ~one TBB worker per physical core on first VTK use
+  // (mesh I/O, diagnostics export), so co-located ranks massively
+  // oversubscribe the node. Force single-threaded VTK: MPI ranks are the
+  // parallelism here, VTK is only touched for brief I/O phases, and any
+  // per-rank core split would still oversubscribe when several mpirun jobs
+  // share the node (as the benchmark sweeps do).
+  vtkSMPTools::Initialize(1);
 
   // Try to parse JSON settings first
   json settings = utilities::parseCmdOptions(argc, argv);

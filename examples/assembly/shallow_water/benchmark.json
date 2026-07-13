@@ -28,8 +28,8 @@
     "_comment_jobs": "Number of combos to run concurrently.",
     "jobs": 16,
 
-    "_comment_threads_per_run": "Sets OMP_NUM_THREADS/MKL_NUM_THREADS/OPENBLAS_NUM_THREADS for each run's process (both modes; apptainer inherits the host environment by default). jobs * threads_per_run should not exceed available cores.",
-    "threads_per_run": 2,
+    "_comment_threads_per_run": "EFFECTIVELY UNUSED for swe_main: it only sets OMP_NUM_THREADS/MKL_NUM_THREADS/OPENBLAS_NUM_THREADS, but swe_main has no OpenMP and its VTK/TBB threading (which ignores these env vars) is capped to 1 thread in swe_main.cpp. Parallelism comes from MPI ranks only: size runs as jobs * n_procs <= available cores. Kept at 1 as a harmless default in case a future executable honors these env vars.",
+    "threads_per_run": 1,
 
     "_comment_executable": "Used when mode='local'. Relative to run_cwd.",
     "executable": "./swe_main",
