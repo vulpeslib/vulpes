@@ -1,0 +1,236 @@
+// ----------------------------------------------------------------------
+//
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// This file is part of Vulpes.
+//
+// Vulpes is free software; you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+//
+// ----------------------------------------------------------------------
+
+// Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
+
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <vector>
+
+#include "examples/assembly/heat/heat_assembly.hpp"
+#include "examples/assembly/heat/heat_common.hpp"
+#include "vulpes/geometry/mesh.hpp"
+#include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/utils/env.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
+#include "vulpes/utils/profiler.hpp"
+
+using namespace vulpes;
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t dim = 2;
+using Mesh2D = geometry::Mesh2D<real_t, index_t>;
+
+auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
+  std::vector<Mesh2D> meshes;
+  index_t nel = 8;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+        path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
+    nel *= 2;
+  }
+  return meshes;
+}
+
+auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
+  std::vector<Mesh2D> meshes;
+  index_t n = 2;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    meshes.push_back(geometry::mesh2d::rectangle<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria));
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
+  }
+  return meshes;
+}
+
+auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
+  std::vector<Mesh2D> meshes;
+  if (n_lvls > 8) {
+    n_lvls = 8;
+  }
+  if (n_lvls > 0) {
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
+    }
+  } else {
+    meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
+        path + "mesh_periodic_almost_squared.vtu"));
+  }
+  return meshes;
+}
+
+struct ProbInfo {
+  double errL2;
+  double errL2_integral;
+  double errDG;
+  double h;
+};
+
+ProbInfo solveAndComputeError(
+    const heat_example::HeatConfig& cfg,
+    const Mesh2D& mesh,
+    std::size_t mesh_index) {
+  HeatDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
+  assembly.assemble();
+
+  timeintegration::CrankNicolsonSolver time_stepper(
+      cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
+      assembly.getMassMatrix(), assembly.getInitialCondition(),
+      assembly.getForceFunc());
+
+  if (cfg.export_vtk) {
+    std::filesystem::create_directories(cfg.output_path);
+    const std::string stem = "heat_2d_p" + std::to_string(cfg.order) + "_" +
+                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
+    geometry::MeshExporter mesh_exp(mesh);
+    mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
+
+    std::ostringstream oss;
+    oss << std::scientific << std::setprecision(0) << cfg.time_step;
+    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
+    sub_exp.attachVertexData(
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   sub_exp, assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager,
+                   assembly.getInitialCondition()));
+    sub_exp.save(
+        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step0.vtu");
+  }
+
+  while (time_stepper.time() < time_stepper.finalTime()) {
+    time_stepper.step();
+  }
+  pcout << "Final time: " << time_stepper.time() << std::endl;
+
+  const auto& uh = time_stepper.getSolution();
+  assembly.setTime(time_stepper.time());
+
+  const auto errL2 = assembly.computeL2ErrorMatrix(uh);
+  const auto errL2_int = assembly.computeL2Error(uh);
+  const auto errDG = assembly.computeDGError(uh);
+
+  if (cfg.export_vtk) {
+    std::filesystem::create_directories(cfg.output_path);
+    const std::string stem = "heat_2d_p" + std::to_string(cfg.order) + "_" +
+                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
+    std::ostringstream oss;
+    oss << std::scientific << std::setprecision(0) << cfg.time_step;
+    const index_t step = std::round(time_stepper.time() / cfg.time_step);
+    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
+    sub_exp.attachVertexData(
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   sub_exp, assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager, uh));
+    sub_exp.save(
+        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
+        std::to_string(step) + ".vtu");
+  }
+
+  double h = 0;
+  for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+    h = std::max(h, cell_ptr->diameter());
+  }
+
+  return ProbInfo{
+      .errL2 = errL2, .errL2_integral = errL2_int, .errDG = errDG, .h = h};
+}
+
+int main(int argc, char** argv) {
+  mpi::MpiHandle::init(&argc, &argv);
+
+  if (argc > 1 && heat_example::detail::isHelpFlag(argv[1])) {
+    heat_example::printUsage2D(argv[0]);
+    return 0;
+  }
+
+  const auto cfg =
+      heat_example::parseHeatParameters(argc, argv, "heat_2d_parameters.json");
+
+  pcout << "Running Heat 2D with parameters:" << std::endl;
+  pcout << "  order:      " << cfg.order << std::endl;
+  pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
+  pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;
+  pcout << "  time_step:  " << cfg.time_step << std::endl;
+  pcout << "  final_time: " << cfg.final_time << std::endl;
+  pcout << "  output:     " << cfg.output_path << std::endl;
+
+  const auto get_meshes = [&]() {
+    if (cfg.mesh_kind == "tria") {
+      return getCartesianMeshes2D(cfg.n_lvls, true);
+    }
+    if (cfg.mesh_kind == "quad") {
+      return getCartesianMeshes2D(cfg.n_lvls, false);
+    }
+    if (cfg.mesh_kind == "poly") {
+      return getPolyMeshes2D(cfg.n_lvls);
+    }
+    if (cfg.mesh_kind == "periodic") {
+      return getPeriodicMeshes2D(cfg.n_lvls);
+    }
+    std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
+    heat_example::printMeshKindOptions2D();
+    std::exit(-1);
+  };
+
+  const auto meshes = get_meshes();
+
+  std::vector<double> L2_errors, L2_integral_errors, DG_errors, h_vec;
+
+  pcout << "Solving with P" << cfg.order << std::endl;
+
+  for (std::size_t i = 0; i < meshes.size(); ++i) {
+    const auto info = solveAndComputeError(cfg, meshes[i], i);
+    L2_errors.push_back(info.errL2);
+    L2_integral_errors.push_back(info.errL2_integral);
+    DG_errors.push_back(info.errDG);
+    h_vec.push_back(info.h);
+    pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
+          << "  L2_int=" << info.errL2_integral << "  DG=" << info.errDG
+          << std::endl;
+  }
+
+  if (meshes.size() > 1) {
+    postprocessing::printConvergenceTable(
+        h_vec,
+        {{"L2_matrix", L2_errors},
+         {"L2_integral", L2_integral_errors},
+         {"DG", DG_errors}},
+        cfg.output_path,
+        "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
+  }
+
+  Profiler::print();
+  return 0;
+}
