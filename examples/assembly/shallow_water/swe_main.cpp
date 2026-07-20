@@ -18,7 +18,6 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // Description: DG shallow water solver on periodic polytopic meshes
@@ -37,7 +36,6 @@
 #include <iostream>
 #include <limits>
 #include <optional>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -80,107 +78,23 @@ using index_t = int32_t;
 // Configuration Structures
 // ============================================================================
 
-// Optional DG values populated while parsing JSON.
+// DG discretization and run configuration
 struct DGConfig {
-  std::optional<std::size_t> pol_order;
-  std::optional<std::string> mesh_kind;
-  std::optional<std::string> mesh_path;
-  std::optional<index_t> n_lvls;
-  std::optional<bool> do_convergence;
-  std::optional<std::string> output_path;
+  std::size_t pol_order = 3;
+  std::string mesh_kind = "voronoi_periodic";
+  std::string mesh_path = "";  // only used when mesh_kind="custom"
+  std::size_t mesh_index = 0;
+  index_t n_lvls = 6;
+  bool do_convergence = true;
+  std::string output_path = "output/swe";
 };
 
-// Fully validated DG values used by the solver.
-struct ResolvedDGConfig {
-  std::size_t pol_order;
-  std::string mesh_kind;
-  std::string mesh_path;
-  std::size_t mesh_index;
-  index_t n_lvls;
-  bool do_convergence;
-  std::string output_path;
-};
-
-// Optional time integration values populated while parsing JSON.
+// Time integration configuration
 struct TimeConfig {
-  std::optional<real_t> final_time;
-  std::optional<real_t> CFL;
-  std::optional<std::size_t> num_snapshots;
+  real_t final_time = 2.0;
+  real_t CFL = 0.3;
+  std::size_t num_snapshots = 4;
 };
-
-// Fully validated time integration values used by the solver.
-struct ResolvedTimeConfig {
-  real_t final_time;
-  real_t CFL;
-  std::size_t num_snapshots;
-};
-
-template <typename T>
-const T& requireConfigValue(
-    const std::optional<T>& value, const std::string& name) {
-  if (!value) {
-    throw std::runtime_error("Missing parameter: " + name);
-  }
-  return *value;
-}
-
-const json& requireConfigSection(
-    const json& settings, const std::string& name) {
-  if (!settings.contains(name)) {
-    throw std::runtime_error("Missing configuration section: " + name);
-  }
-  const auto& section = settings.at(name);
-  if (!section.is_object()) {
-    throw std::runtime_error(
-        "Invalid configuration section: " + name + " (expected an object)");
-  }
-  return section;
-}
-
-template <typename T>
-void readOptionalConfigValue(
-    const json& section,
-    const std::string& key,
-    const std::string& qualified_name,
-    std::optional<T>& value) {
-  if (!section.contains(key)) {
-    return;
-  }
-  try {
-    value = section.at(key).get<T>();
-  } catch (const json::exception& error) {
-    throw std::runtime_error(
-        "Invalid parameter " + qualified_name + ": " + error.what());
-  }
-}
-
-ResolvedDGConfig resolveConfig(const DGConfig& cfg) {
-  return ResolvedDGConfig{
-      .pol_order =
-          requireConfigValue(cfg.pol_order, "Space-time discretization.order"),
-      .mesh_kind =
-          requireConfigValue(cfg.mesh_kind, "Mesh information.mesh_kind"),
-      .mesh_path =
-          requireConfigValue(cfg.mesh_path, "Mesh information.mesh_path"),
-      .mesh_index = 0,
-      .n_lvls =
-          requireConfigValue(cfg.n_lvls, "Mesh information.convergence_levels"),
-      .do_convergence = requireConfigValue(
-          cfg.do_convergence, "Mesh information.do_convergence"),
-      .output_path =
-          requireConfigValue(cfg.output_path, "Mesh information.output_path"),
-  };
-}
-
-ResolvedTimeConfig resolveConfig(const TimeConfig& cfg) {
-  return ResolvedTimeConfig{
-      .final_time = requireConfigValue(
-          cfg.final_time, "Space-time discretization.T_final"),
-      .CFL = requireConfigValue(cfg.CFL, "Space-time discretization.CFL"),
-      .num_snapshots = requireConfigValue(
-          cfg.num_snapshots, "Space-time discretization.num_snapshots"),
-  };
-}
 
 // ============================================================================
 // Main solver
@@ -190,8 +104,8 @@ template <typename Mesh = geometry::Mesh2D<double, index_t>>
 auto solve(
     const Mesh& mesh,
     const ShallowWaterPhysics& physics,
-    const ResolvedDGConfig& dg_config,
-    const ResolvedTimeConfig& time_config,
+    const DGConfig& dg_config,
+    const TimeConfig& time_config,
     const json& settings) {
   pcout << "\n=== Shallow Water DG Solver ===" << std::endl;
   pcout << "Benchmark: " << physics.benchmarkName() << std::endl;
@@ -463,145 +377,95 @@ int main(int argc, char* argv[]) {
   // share the node (as the benchmark sweeps do).
   vtkSMPTools::Initialize(1);
 
-  const json settings = utilities::parseCmdOptions(argc, argv);
+  // Try to parse JSON settings first
+  json settings = utilities::parseCmdOptions(argc, argv);
 
-  DGConfig dg_input;
-  TimeConfig time_input;
-  ShallowWaterPhysics::Config physics_input;
-  std::optional<std::string> domain_Lx_input;
-  std::optional<std::string> domain_Ly_input;
+  // Create configuration objects with defaults
+  DGConfig dg_config;
+  TimeConfig time_config;
+  ShallowWaterPhysics::Config physics_config;
 
-  const auto& mesh_settings =
-      requireConfigSection(settings, "Mesh information");
-  const auto& spacetime_settings =
-      requireConfigSection(settings, "Space-time discretization");
-  const auto& problem_settings =
-      requireConfigSection(settings, "Problem parameters");
+  const auto mesh_settings = settings.value("Mesh information", json::object());
+  const auto spacetime_settings =
+      settings.value("Space-time discretization", json::object());
+  const auto problem_settings =
+      settings.value("Problem parameters", json::object());
 
-  readOptionalConfigValue(
-      mesh_settings, "convergence_levels",
-      "Mesh information.convergence_levels", dg_input.n_lvls);
-  readOptionalConfigValue(
-      mesh_settings, "do_convergence", "Mesh information.do_convergence",
-      dg_input.do_convergence);
-  readOptionalConfigValue(
-      mesh_settings, "output_path", "Mesh information.output_path",
-      dg_input.output_path);
-  readOptionalConfigValue(
-      spacetime_settings, "order", "Space-time discretization.order",
-      dg_input.pol_order);
-  readOptionalConfigValue(
-      mesh_settings, "mesh_kind", "Mesh information.mesh_kind",
-      dg_input.mesh_kind);
-  readOptionalConfigValue(
-      mesh_settings, "mesh_path", "Mesh information.mesh_path",
-      dg_input.mesh_path);
-  readOptionalConfigValue(
-      mesh_settings, "domain_Lx", "Mesh information.domain_Lx",
-      domain_Lx_input);
-  readOptionalConfigValue(
-      mesh_settings, "domain_Ly", "Mesh information.domain_Ly",
-      domain_Ly_input);
+  // Read from JSON, falling back to config defaults when fields are
+  // omitted.
+  dg_config.n_lvls =
+      mesh_settings.value("convergence_levels", dg_config.n_lvls);
+  dg_config.do_convergence =
+      mesh_settings.value("do_convergence", dg_config.do_convergence);
+  dg_config.output_path =
+      mesh_settings.value("output_path", dg_config.output_path);
+  dg_config.pol_order = spacetime_settings.value("order", dg_config.pol_order);
+  dg_config.mesh_kind = mesh_settings.value("mesh_kind", dg_config.mesh_kind);
+  dg_config.mesh_path = mesh_settings.value("mesh_path", dg_config.mesh_path);
 
-  const auto parseDomain = [](const std::optional<std::string>& input,
-                              const std::string& name) {
-    const auto& expression = requireConfigValue(input, name);
-    try {
-      return utilities::parseDomainSizeExpr(expression);
-    } catch (const std::exception& error) {
-      throw std::runtime_error(
-          "Invalid parameter " + name + ": " + error.what());
-    }
-  };
-  const real_t domain_Lx =
-      parseDomain(domain_Lx_input, "Mesh information.domain_Lx");
-  const real_t domain_Ly =
-      parseDomain(domain_Ly_input, "Mesh information.domain_Ly");
-  // A requested size of zero preserves the existing nondimensional domain.
-  physics_input.Lx = domain_Lx == 0.0 ? 1.0 : domain_Lx;
-  physics_input.Ly = domain_Ly == 0.0 ? 1.0 : domain_Ly;
-
-  readOptionalConfigValue(
-      spacetime_settings, "T_final", "Space-time discretization.T_final",
-      time_input.final_time);
-  readOptionalConfigValue(
-      spacetime_settings, "CFL", "Space-time discretization.CFL",
-      time_input.CFL);
-  readOptionalConfigValue(
-      spacetime_settings, "num_snapshots",
-      "Space-time discretization.num_snapshots", time_input.num_snapshots);
-
-  readOptionalConfigValue(
-      problem_settings, "initial_condition_depth",
-      "Problem parameters.initial_condition_depth", physics_input.ic_depth);
-  readOptionalConfigValue(
-      problem_settings, "initial_condition_vel",
-      "Problem parameters.initial_condition_vel", physics_input.ic_vel);
-  readOptionalConfigValue(
-      problem_settings, "equation_set", "Problem parameters.equation_set",
-      physics_input.equation_set);
-  readOptionalConfigValue(
-      problem_settings, "benchmark", "Problem parameters.benchmark",
-      physics_input.benchmark);
-  readOptionalConfigValue(
-      problem_settings, "velocity_x", "Problem parameters.velocity_x",
-      physics_input.velocity_x);
-  readOptionalConfigValue(
-      problem_settings, "velocity_y", "Problem parameters.velocity_y",
-      physics_input.velocity_y);
-  try {
-    physics_input.gravity =
-        utilities::parseJsonScalar(problem_settings, "gravity");
-    physics_input.coriolis_parameter =
-        utilities::parseJsonScalar(problem_settings, "coriolis_parameter");
-  } catch (const std::exception& error) {
-    throw std::runtime_error(
-        "Invalid scalar expression in Problem parameters: " +
-        std::string(error.what()));
+  // Parse domain size expressions (e.g. "2*pi*6371000"); "0" = use mesh as-is.
+  // When 0, rescaleMesh is a no-op and physics uses its default Lx=Ly=1 (non-
+  // dimensional mode). Only override when the user requests a physical domain.
+  const std::string Lx_str = mesh_settings.value("domain_Lx", std::string("0"));
+  const std::string Ly_str = mesh_settings.value("domain_Ly", std::string("0"));
+  const real_t domain_Lx = utilities::parseDomainSizeExpr(Lx_str);
+  const real_t domain_Ly = utilities::parseDomainSizeExpr(Ly_str);
+  if (domain_Lx != 0.0) {
+    physics_config.Lx = domain_Lx;
   }
-  readOptionalConfigValue(
-      problem_settings, "depth_const", "Problem parameters.depth_const",
-      physics_input.depth_const);
-  readOptionalConfigValue(
-      problem_settings, "jet_u0", "Problem parameters.jet_u0",
-      physics_input.jet_u0);
-  readOptionalConfigValue(
-      problem_settings, "jet_pert_amp", "Problem parameters.jet_pert_amp",
-      physics_input.jet_pert_amp);
-  readOptionalConfigValue(
-      problem_settings, "pulse_power", "Problem parameters.pulse_power",
-      physics_input.pulse_power);
-  readOptionalConfigValue(
-      problem_settings, "pulse_center_x", "Problem parameters.pulse_center_x",
-      physics_input.pulse_center_x);
-  readOptionalConfigValue(
-      problem_settings, "pulse_center_y", "Problem parameters.pulse_center_y",
-      physics_input.pulse_center_y);
-  readOptionalConfigValue(
-      problem_settings, "wave_amplitude", "Problem parameters.wave_amplitude",
-      physics_input.wave_amplitude);
-  readOptionalConfigValue(
-      problem_settings, "stabilization_method",
-      "Problem parameters.stabilization_method",
-      physics_input.stabilization_method);
-  readOptionalConfigValue(
-      problem_settings, "stabilization_parameter",
-      "Problem parameters.stabilization_parameter",
-      physics_input.stabilization_parameter);
-  readOptionalConfigValue(
-      problem_settings, "integration_type",
-      "Problem parameters.integration_type", physics_input.integration_type);
+  if (domain_Ly != 0.0) {
+    physics_config.Ly = domain_Ly;
+  }
 
-  // Benchmarks may supply initial-condition fields before they are validated.
-  ShallowWaterPhysics::applyBenchmark(physics_input);
+  time_config.final_time =
+      spacetime_settings.value("T_final", time_config.final_time);
+  time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
+  time_config.num_snapshots =
+      spacetime_settings.value("num_snapshots", time_config.num_snapshots);
+  physics_config.ic_depth = problem_settings.value(
+      "initial_condition_depth", physics_config.ic_depth);
+  physics_config.ic_vel =
+      problem_settings.value("initial_condition_vel", physics_config.ic_vel);
+  physics_config.equation_set =
+      problem_settings.value("equation_set", physics_config.equation_set);
+  physics_config.benchmark =
+      problem_settings.value("benchmark", physics_config.benchmark);
+  physics_config.velocity_x =
+      problem_settings.value("velocity_x", physics_config.velocity_x);
+  physics_config.velocity_y =
+      problem_settings.value("velocity_y", physics_config.velocity_y);
+  physics_config.gravity = utilities::parseJsonScalar(
+      problem_settings, "gravity", physics_config.gravity);
+  physics_config.depth_const =
+      problem_settings.value("depth_const", physics_config.depth_const);
+  physics_config.coriolis_parameter = utilities::parseJsonScalar(
+      problem_settings, "coriolis_parameter",
+      physics_config.coriolis_parameter);
+  physics_config.jet_u0 =
+      problem_settings.value("jet_u0", physics_config.jet_u0);
+  physics_config.jet_pert_amp =
+      problem_settings.value("jet_pert_amp", physics_config.jet_pert_amp);
+  physics_config.pulse_power =
+      problem_settings.value("pulse_power", physics_config.pulse_power);
+  physics_config.pulse_center_x =
+      problem_settings.value("pulse_center_x", physics_config.pulse_center_x);
+  physics_config.pulse_center_y =
+      problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
+  physics_config.wave_amplitude =
+      problem_settings.value("wave_amplitude", physics_config.wave_amplitude);
+  physics_config.stabilization_method = problem_settings.value(
+      "stabilization_method", physics_config.stabilization_method);
+  physics_config.stabilization_parameter = problem_settings.value(
+      "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.integration_type = problem_settings.value(
+      "integration_type", physics_config.integration_type);
 
-  auto dg_config = resolveConfig(dg_input);
-  const auto physics_config = ShallowWaterPhysics::resolveConfig(physics_input);
+  // Benchmark overrides some parameters
+  ShallowWaterPhysics::applyBenchmark(physics_config);
+
+  // Construct physics and apply benchmark T_final override before any dispatch.
   ShallowWaterPhysics physics(physics_config);
-
-  // Derived benchmark final times are applied before T_final is required.
-  time_input.final_time = physics.benchmarkFinalTime(time_input.final_time);
-  const auto time_config = resolveConfig(time_input);
+  time_config.final_time = physics.benchmarkFinalTime(time_config.final_time);
 
   // MPI parallel path: partition each mesh level across all ranks. Supports
   // convergence studies (loop over levels) like the serial path; per-level

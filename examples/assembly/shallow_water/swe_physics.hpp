@@ -18,7 +18,6 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_ADV_VEC_PHYSICS_HPP_
@@ -26,8 +25,6 @@
 
 #include <cmath>
 #include <concepts>
-#include <optional>
-#include <stdexcept>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -53,62 +50,58 @@ constexpr real_t kPi = swe_constants::pi;
 class ShallowWaterPhysics {
   using ExprFun = vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>;
 
-  template <typename T>
-  static const T& requireConfigValue(
-      const std::optional<T>& value, const std::string& name) {
-    if (!value) {
-      throw std::runtime_error("Missing parameter: " + name);
-    }
-    return *value;
-  }
-
  public:
-  /** @brief Optional physics values populated while parsing JSON. */
+  /** @brief All physics input parameters in one struct. */
   struct Config {
-    std::optional<std::string> ic_depth;
-    std::optional<std::string> ic_vel;
-    std::optional<std::string> equation_set;
-    std::optional<std::string> benchmark;
-    std::optional<real_t> gravity;
-    std::optional<real_t> depth_const;
-    std::optional<real_t> coriolis_parameter;
-    std::optional<real_t> velocity_x;
-    std::optional<real_t> velocity_y;
-    std::optional<real_t> jet_u0;
-    std::optional<real_t> jet_pert_amp;
-    std::optional<std::size_t> pulse_power;
-    std::optional<real_t> pulse_center_x;
-    std::optional<real_t> pulse_center_y;
-    std::optional<real_t> wave_amplitude;
-    std::optional<std::string> stabilization_method;
-    std::optional<real_t> stabilization_parameter;
-    std::optional<std::string> integration_type;
-    std::optional<real_t> Lx;
-    std::optional<real_t> Ly;
-  };
-
-  /** @brief Fully validated physics values used by the solver. */
-  struct ResolvedConfig {
-    std::string ic_depth;
-    std::string ic_vel;
-    std::string equation_set;
-    std::string benchmark;
-    real_t gravity;
-    real_t depth_const;
-    real_t coriolis_parameter;
-    real_t velocity_x;
-    real_t velocity_y;
-    real_t jet_u0;
-    real_t jet_pert_amp;
-    std::size_t pulse_power;
-    real_t pulse_center_x;
-    real_t pulse_center_y;
-    real_t wave_amplitude;
-    std::string stabilization_method;
-    real_t stabilization_parameter;
-    std::string integration_type;
-    real_t Lx;
-    real_t Ly;
+    // Depth IC: "constant", "cosine_pulse", "plane_wave", "poincare_wave",
+    //           "linear_geostrophic_balance", "zonal_geostrophic_balance",
+    //           "balanced_jet"
+    std::string ic_depth = "constant";
+    // Velocity IC: "constant", "non_div_rot_stream", "zero", "poincare_wave",
+    //              "linear_geostrophic_balance", "zonal_geostrophic_balance",
+    //              "balanced_jet"
+    std::string ic_vel = "constant";
+    std::string equation_set = "linear_swe";
+    std::string benchmark = "none";
+    real_t gravity = 1.0;
+    real_t depth_const = 1.0;
+    real_t coriolis_parameter = 0.0;
+    real_t velocity_x = 0.0;
+    real_t velocity_y = 0.0;
+    real_t jet_u0 = 0.1;
+    // Amplitude of the depth perturbation for the unstable_jet IC.
+    // Two Gaussians of this height are added to h_bal(y) to trigger
+    // instability. Should be O(h0 * 0.01) -- small enough to be a perturbation,
+    // large enough to trigger instability quickly (default 0.1 matches h0=10).
+    real_t jet_pert_amp = 0.1;
+    std::size_t pulse_power = 4;
+    real_t pulse_center_x = 0.35;
+    real_t pulse_center_y = 0.50;
+    // Amplitude of the plane-wave IC.
+    // h = h0 + amp*(sin(2pi*x)+sin(2pi*y)) for both linear and nonlinear SWE.
+    // Must satisfy amp < h0/2 for nonlinear_swe (otherwise h can reach zero).
+    real_t wave_amplitude = 1.0;
+    // Numerical stabilization for the nonlinear SWE face fluxes.
+    // method: "central" (none), "global_rusanov" (c0=sqrt(g*h0)),
+    //         "local_rusanov" (cell-avg sqrt(g*h)), "godunov" (not
+    //         implemented).
+    // parameter: dimensionless multiplier of the characteristic speed
+    // (default 1.0).
+    std::string stabilization_method = "global_rusanov";
+    real_t stabilization_parameter = 1.0;
+    // Integrator backend policy. One of:
+    //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
+    //   "qfree_simplexify" -- qfree for naturally polynomial forms (no
+    //                         projection overhead); simplexify otherwise.
+    //   "qfree_only"       -- prefer qfree everywhere, projecting
+    //                         non-polynomial coefficients when needed.
+    std::string integration_type = "simplexify_only";
+    // Physical domain size. Set to 0 to use the mesh bounding box as-is
+    // (non-dimensional mode). Non-zero values trigger mesh rescaling and make
+    // all IC formulas dimensional (coordinates in [0,Lx] x [0,Ly]).
+    // Supports expressions, e.g. "2*pi*6371000" for an Earth-scale domain.
+    real_t Lx = 1.0;
+    real_t Ly = 1.0;
   };
 
   /**
@@ -138,134 +131,101 @@ class ShallowWaterPhysics {
    * (symmetric Galilean shift).
    */
   static void applyBenchmark(Config& cfg) {
-    const auto& benchmark =
-        requireConfigValue(cfg.benchmark, "Problem parameters.benchmark");
-    if (benchmark == "none") {
+    if (cfg.benchmark == "none") {
       return;
     }
-    auto announce = [&](const std::string& field,
-                        const std::optional<std::string>& from,
+    auto announce = [&](const std::string& field, const std::string& from,
                         const std::string& to) {
-      if (from && *from != to) {
-        pcout << "[benchmark:" << benchmark << "] " << field << ": " << *from
+      if (from != to) {
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": " << from
               << " -> " << to << "\n";
       }
     };
-    if (benchmark == "linear_plane_wave") {
+    /**
+    auto announceReal = [&](const std::string& field, real_t from, real_t to) {
+      if (from != to) {
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+                  << from << " -> " << to << "\n";
+      }
+    };
+    **/
+    if (cfg.benchmark == "linear_plane_wave") {
       announce("ic_depth", cfg.ic_depth, "plane_wave");
       announce("ic_vel", cfg.ic_vel, "zero");
       cfg.ic_depth = "plane_wave";
       cfg.ic_vel = "zero";
       return;
     }
-    if (benchmark == "linear_inertia_gravity_wave") {
+    if (cfg.benchmark == "linear_inertia_gravity_wave") {
       announce("ic_depth", cfg.ic_depth, "poincare_wave");
       announce("ic_vel", cfg.ic_vel, "poincare_wave");
       cfg.ic_depth = "poincare_wave";
       cfg.ic_vel = "poincare_wave";
       return;
     }
-    if (benchmark == "cosine_pulse") {
+    if (cfg.benchmark == "cosine_pulse") {
       announce("ic_depth", cfg.ic_depth, "cosine_pulse");
       announce("ic_vel", cfg.ic_vel, "constant");
       cfg.ic_depth = "cosine_pulse";
       cfg.ic_vel = "constant";
       return;
     }
-    if (benchmark == "linear_geostrophic_balance") {
+    if (cfg.benchmark == "linear_geostrophic_balance") {
       announce("ic_depth", cfg.ic_depth, "linear_geostrophic_balance");
       announce("ic_vel", cfg.ic_vel, "linear_geostrophic_balance");
       cfg.ic_depth = "linear_geostrophic_balance";
       cfg.ic_vel = "linear_geostrophic_balance";
       return;
     }
-    if (benchmark == "zonal_geostrophic_balance") {
+    if (cfg.benchmark == "zonal_geostrophic_balance") {
       announce("ic_depth", cfg.ic_depth, "zonal_geostrophic_balance");
       announce("ic_vel", cfg.ic_vel, "zonal_geostrophic_balance");
       cfg.ic_depth = "zonal_geostrophic_balance";
       cfg.ic_vel = "zonal_geostrophic_balance";
       return;
     }
-    if (benchmark == "linear_adv_h_const_non_div") {
+    if (cfg.benchmark == "linear_adv_h_const_non_div") {
       announce("ic_depth", cfg.ic_depth, "constant");
       announce("ic_vel", cfg.ic_vel, "non_div_rot_stream");
       cfg.ic_depth = "constant";
       cfg.ic_vel = "non_div_rot_stream";
       return;
     }
-    if (benchmark == "unstable_jet") {
+    if (cfg.benchmark == "unstable_jet") {
       announce("ic_depth", cfg.ic_depth, "unstable_jet");
       announce("ic_vel", cfg.ic_vel, "balanced_jet");
       cfg.ic_depth = "unstable_jet";
       cfg.ic_vel = "balanced_jet";
       return;
     }
-    if (benchmark == "balanced_jet") {
+    if (cfg.benchmark == "balanced_jet") {
       announce("ic_depth", cfg.ic_depth, "balanced_jet");
       announce("ic_vel", cfg.ic_vel, "balanced_jet");
       cfg.ic_depth = "balanced_jet";
       cfg.ic_vel = "balanced_jet";
       // Nondimensional parameters matching Peixoto & Schreiber (2019) regime
-      // on [0,1]^2 are supplied by JSON; this preset only selects the ICs.
+      // on [0,1]^2 (paper uses Earth-scale dimensional values Lx=Ly=2*pi*a,
+      // g=9.80616, f=2*Omega, h0=10 km, jet_u0=50 m/s):
+      //   g=1, h0=1  -> c=1 (Froude ~ jet_u0/c)
+      //   f=4        -> Ro = jet_u0/(f*L_jet) ~ 0.1/(4*0.25) = 0.1
+      //   (geostrophic) jet_u0=0.1 -> h_bal ~ (f/g)*jet_u0*L_jet ~ 0.1*h0
+      //   (linear regime)
+      // Set T_final large enough to observe steady-state drift (e.g.
+      // T_final=5).
       return;
     }
     throw std::invalid_argument(
-        "Unknown benchmark '" + benchmark +
+        "Unknown benchmark '" + cfg.benchmark +
         "'. Valid benchmarks: none, linear_plane_wave, cosine_pulse, "
         "linear_inertia_gravity_wave, linear_geostrophic_balance, "
         "zonal_geostrophic_balance, linear_adv_h_const_non_div, "
         "balanced_jet, unstable_jet.");
   }
 
-  /** @brief Validate all post-benchmark values and construct final config. */
-  static ResolvedConfig resolveConfig(const Config& cfg) {
-    return ResolvedConfig{
-        .ic_depth = requireConfigValue(
-            cfg.ic_depth, "Problem parameters.initial_condition_depth"),
-        .ic_vel = requireConfigValue(
-            cfg.ic_vel, "Problem parameters.initial_condition_vel"),
-        .equation_set = requireConfigValue(
-            cfg.equation_set, "Problem parameters.equation_set"),
-        .benchmark =
-            requireConfigValue(cfg.benchmark, "Problem parameters.benchmark"),
-        .gravity =
-            requireConfigValue(cfg.gravity, "Problem parameters.gravity"),
-        .depth_const = requireConfigValue(
-            cfg.depth_const, "Problem parameters.depth_const"),
-        .coriolis_parameter = requireConfigValue(
-            cfg.coriolis_parameter, "Problem parameters.coriolis_parameter"),
-        .velocity_x =
-            requireConfigValue(cfg.velocity_x, "Problem parameters.velocity_x"),
-        .velocity_y =
-            requireConfigValue(cfg.velocity_y, "Problem parameters.velocity_y"),
-        .jet_u0 = requireConfigValue(cfg.jet_u0, "Problem parameters.jet_u0"),
-        .jet_pert_amp = requireConfigValue(
-            cfg.jet_pert_amp, "Problem parameters.jet_pert_amp"),
-        .pulse_power = requireConfigValue(
-            cfg.pulse_power, "Problem parameters.pulse_power"),
-        .pulse_center_x = requireConfigValue(
-            cfg.pulse_center_x, "Problem parameters.pulse_center_x"),
-        .pulse_center_y = requireConfigValue(
-            cfg.pulse_center_y, "Problem parameters.pulse_center_y"),
-        .wave_amplitude = requireConfigValue(
-            cfg.wave_amplitude, "Problem parameters.wave_amplitude"),
-        .stabilization_method = requireConfigValue(
-            cfg.stabilization_method,
-            "Problem parameters.stabilization_method"),
-        .stabilization_parameter = requireConfigValue(
-            cfg.stabilization_parameter,
-            "Problem parameters.stabilization_parameter"),
-        .integration_type = requireConfigValue(
-            cfg.integration_type, "Problem parameters.integration_type"),
-        .Lx = requireConfigValue(cfg.Lx, "Mesh information.domain_Lx"),
-        .Ly = requireConfigValue(cfg.Ly, "Mesh information.domain_Ly"),
-    };
-  }
-
   /**
-   * @brief Construct from a validated, benchmark-resolved config.
+   * @brief Construct from a (benchmark-resolved) Config.
    */
-  explicit ShallowWaterPhysics(const ResolvedConfig& cfg)
+  explicit ShallowWaterPhysics(const Config& cfg)
       : m_ic_depth(cfg.ic_depth),
         m_ic_vel(cfg.ic_vel),
         m_equation_set(cfg.equation_set),
@@ -363,26 +323,19 @@ class ShallowWaterPhysics {
   std::string benchmarkName() const { return m_benchmark; }
 
   /**
-   * @brief Compute benchmark T_final after parsing optional user input.
-   *
-   * Returns the input unchanged for benchmarks without a derived final time.
+   * @brief Compute benchmark T_final, print if it differs from current_t_final,
+   * and return the new value. Returns current_t_final unchanged if no override.
    */
-  std::optional<real_t> benchmarkFinalTime(
-      const std::optional<real_t>& current_t_final) const {
-    std::optional<real_t> new_t_final = current_t_final;
+  real_t benchmarkFinalTime(real_t current_t_final) const {
+    real_t new_t_final = current_t_final;
     if (m_benchmark == "linear_plane_wave") {
       new_t_final = m_Lx / std::sqrt(m_gravity * m_depth_const);
     } else if (m_benchmark == "linear_inertia_gravity_wave") {
       new_t_final = 2.0 * kPi / poincareFrequency();
     }
-    if (new_t_final && (!current_t_final || *new_t_final != *current_t_final)) {
-      pcout << "[benchmark:" << m_benchmark << "] T_final: ";
-      if (current_t_final) {
-        pcout << *current_t_final;
-      } else {
-        pcout << "<unset>";
-      }
-      pcout << " -> " << *new_t_final << "\n";
+    if (new_t_final != current_t_final) {
+      pcout << "[benchmark:" << m_benchmark << "] T_final: " << current_t_final
+            << " -> " << new_t_final << "\n";
     }
     return new_t_final;
   }
