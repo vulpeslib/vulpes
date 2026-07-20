@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -91,14 +92,13 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
-  const auto cfg = lap_example::parseMpiLapParameters(
-      argc, argv, "lap_3d_mpi_parameters.json");
+  const auto cfg = lap_example::parseMpiLapParameters(argc, argv);
 
-  const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
-  if (order != cfg.order) {
-    std::cout << "WARNING: order " << cfg.order
-              << " out of range [1, 16], clamped to 1\n";
+  if (cfg.order < 1 || cfg.order > 16) {
+    std::cerr << "ERROR: order " << cfg.order << " is outside [1, 16]\n";
+    return EXIT_FAILURE;
   }
+  const index_t order = cfg.order;
   const std::string& mesh_type = cfg.mesh_kind;
   const index_t nel = cfg.nel;
   const index_t dof_distrib_type = cfg.dof_distrib_type;

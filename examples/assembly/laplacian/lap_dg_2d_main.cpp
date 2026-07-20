@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -247,6 +248,7 @@ ProbInfo solveAndComputeError(
     const auto& mesh,
     std::size_t order,
     const std::string& mesh_kind,
+    const std::string& output_path,
     std::size_t mesh_index = 0) {
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
@@ -506,7 +508,7 @@ ProbInfo solveAndComputeError(
   // Export Solution to VTK files
   {
     std::cout << "Exporting solution..." << std::endl;
-    const std::string vtk_dir = "output/laplacian";
+    const std::string& vtk_dir = output_path;
     std::filesystem::create_directories(vtk_dir);
 
     const std::string stem = "lap_2d_p" + std::to_string(order) + "_" +
@@ -548,8 +550,7 @@ int main(int argc, char* argv[]) {
     return 0;
   }
 
-  const auto cfg =
-      lap_example::parseLapParameters(argc, argv, "lap_2d_parameters.json");
+  const auto cfg = lap_example::parseLapParameters(argc, argv);
 
   const index_t order = cfg.order;
   const index_t nlvls = cfg.n_lvls;
@@ -600,7 +601,8 @@ int main(int argc, char* argv[]) {
   std::cout << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
-    const auto info = solveAndComputeError(meshes[i], order, mesh_kind, i);
+    const auto info =
+        solveAndComputeError(meshes[i], order, mesh_kind, cfg.output_path, i);
 
     L2_errors[i] = info.errL2;
     L2_errors_int[i] = info.errL2int;
@@ -622,7 +624,7 @@ int main(int argc, char* argv[]) {
         {{"L2_matrix", L2_errors},
          {"L2_integral", L2_errors_int},
          {"DG", DG_errors}},
-        "output/laplacian",
+        cfg.output_path,
         "convergence_2d_p" + std::to_string(order) + "_" + mesh_kind);
   }
 

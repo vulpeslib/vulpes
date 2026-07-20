@@ -69,24 +69,31 @@ Expected L2 convergence rate: $O(h^{p+1})$.
 | `heat_common.hpp` | `HeatConfig` struct, JSON+CLI parser, usage printers |
 | `heat_2d_main.cpp` | 2D convergence driver |
 | `heat_3d_main.cpp` | 3D convergence driver |
-| `heat_2d_parameters.json` | Default parameters for 2D run |
-| `heat_3d_parameters.json` | Default parameters for 3D run |
+| `heat_2d_parameters.json` | Example parameters for a 2D run |
+| `heat_3d_parameters.json` | Example parameters for a 3D run |
 
 ---
 
 ## 5. Running
 
+A complete JSON file or every positional CLI parameter must be supplied. The
+programs do not search for a parameter file automatically.
+
 ### 2D
 
 ```bash
-# Default parameters from heat_2d_parameters.json
-./heat_2d_main
+# Shipped example JSON (path supplied explicitly)
+./heat_2d_main ../examples/assembly/heat/heat_2d_parameters.json
 
 # Custom JSON
 ./heat_2d_main path/to/params.json
 
-# JSON + positional overrides: order  n_lvls  mesh_kind
-./heat_2d_main heat_2d_parameters.json 3 4 tria
+# CLI parameters without JSON
+# order n_lvls mesh_kind output_path time_step final_time export_vtk
+./heat_2d_main 3 4 tria output/heat 1e-4 1e-2 true
+
+# JSON + positional overrides
+./heat_2d_main path/to/params.json 3 4 tria
 
 # Help and mesh-kind list
 ./heat_2d_main --help
@@ -95,8 +102,9 @@ Expected L2 convergence rate: $O(h^{p+1})$.
 ### 3D
 
 ```bash
-./heat_3d_main
-./heat_3d_main heat_3d_parameters.json 2 3 tet
+./heat_3d_main ../examples/assembly/heat/heat_3d_parameters.json
+./heat_3d_main 2 3 tet output/heat 1e-3 1e-2 true
+./heat_3d_main path/to/params.json 2 3 tet
 ./heat_3d_main --help
 ```
 
@@ -104,7 +112,7 @@ Expected L2 convergence rate: $O(h^{p+1})$.
 
 ## 6. Parameters (JSON)
 
-| Key | Type | Default (2D / 3D) | Description |
+| Key | Type | Example value (2D / 3D) | Description |
 |-----|------|-------------------|-------------|
 | `order` | int | 2 | Polynomial order $p$ |
 | `n_lvls` | int | 3 | Refinement levels for convergence study |
@@ -114,7 +122,9 @@ Expected L2 convergence rate: $O(h^{p+1})$.
 | `final_time` | double | `1e-2` | Simulation end time |
 | `export_vtk` | bool | `true` | Export VTK snapshots at $t=0$ and $t=T$ |
 
-Positional CLI arguments override JSON values in order: `order`, `n_lvls`, `mesh_kind`.
+Positional CLI arguments override JSON values in order: `order`, `n_lvls`,
+`mesh_kind`, `output_path`, `time_step`, `final_time`, `export_vtk`.
+Without JSON, all seven values are required.
 
 ---
 

@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
@@ -34,7 +35,9 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -90,29 +93,31 @@ using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
  * @brief Parse runtime settings from a JSON file.
  * @param argc Program argument count.
  * @param argv Program argument vector.
- * @param default_filename Fallback JSON file path when no JSON arg is passed.
- * @return Parsed settings, or empty JSON if the file cannot be opened.
+ * @return Parsed settings.
  */
-inline json parseCmdOptions(
-    int argc,
-    char* argv[],
-    const std::string& default_filename = "./parameters.json") {
-  std::string filename = default_filename;
-  if (argc > 1 && std::string(argv[1]).find(".json") != std::string::npos) {
-    filename = std::string(argv[1]);
+inline json parseCmdOptions(int argc, char* argv[]) {
+  if (argc <= 1) {
+    throw std::runtime_error(
+        "Missing required JSON path. Usage: " + std::string(argv[0]) +
+        " <config.json>");
   }
+  const std::string filename = argv[1];
 
   pcout << "Attempting to read settings from: " << filename << std::endl;
 
   std::ifstream f(filename);
   if (!f) {
-    pcout << "WARNING: cannot open parameters file " << filename << std::endl;
-    return json();  // Return empty JSON
+    throw std::runtime_error("Cannot open parameters file: " + filename);
   }
 
-  json settings = json::parse(f);
-  pcout << "Successfully loaded settings from " << filename << std::endl;
-  return settings;
+  try {
+    json settings = json::parse(f);
+    pcout << "Successfully loaded settings from " << filename << std::endl;
+    return settings;
+  } catch (const json::exception& error) {
+    throw std::runtime_error(
+        "Invalid JSON in parameters file " + filename + ": " + error.what());
+  }
 }
 
 // ----------------------------------------------------------------------
@@ -1154,12 +1159,11 @@ inline real_t parseScalarExpr(const std::string& expr_str) {
   return static_cast<real_t>(expr.evaluate(&dummy));
 }
 
-// Read a JSON field as either a plain number or an expression string, falling
-// back to default_val when the key is absent.
-inline real_t parseJsonScalar(
-    const nlohmann::json& obj, const std::string& key, real_t default_val) {
+// Read an optional JSON field as either a plain number or an expression string.
+inline std::optional<real_t> parseJsonScalar(
+    const nlohmann::json& obj, const std::string& key) {
   if (!obj.contains(key)) {
-    return default_val;
+    return std::nullopt;
   }
   const auto& v = obj[key];
   if (v.is_number()) {
