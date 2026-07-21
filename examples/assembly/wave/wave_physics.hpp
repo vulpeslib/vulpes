@@ -21,7 +21,7 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// Manufactured exact solutions and forcing terms for heat equation DG examples.
+// Manufactured exact solutions and forcing terms for wave equation DG examples.
 // Templated on spatial dimension so that 2D and 3D share one file.
 //
 // Dim == 2, non-periodic:
@@ -31,8 +31,8 @@
 // Dim == 3 (always non-periodic, zero-flux Neumann/Dirichlet on unit cube):
 //   u(x,y,z,t) = cos(pi*x) * cos(pi*y) * cos(pi*z) * exp(-t)
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_HEAT_PHYSICS_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_HEAT_PHYSICS_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
 
 #include <cmath>
 
@@ -41,8 +41,8 @@
 using namespace vulpes;
 
 template <std::size_t Dim>
-struct HeatPhysics {
-  // Forcing term: f = -u_t + delta(u)
+struct WavePhysics {
+  // Forcing term: f = -u_tt + delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
@@ -104,4 +104,4 @@ struct HeatPhysics {
   }
 };
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_PHYSICS_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
