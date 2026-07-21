@@ -167,16 +167,10 @@ class WaveDgAssembly {
       solver_mass.solve(rhs_exact, m_u0);
     }
 
-    //numerical central difference to compute the initial velocity ut(0) = u_t(t=0)
     {
-      //const double dt_fd = 1e-6;
-      //auto u_fd = Physics::force(m_order, dt_fd, is_periodic);
-      //auto u_bd = Physics::force(m_order, -dt_fd, is_periodic);
-      //  auto ut0_expr = fe::FeExpressionFunctionWrapper<Dim>(
-      //  [u_fd, u_bd, dt_fd](const auto& pt) {
-      //    return (u_fd(pt) - u_bd(pt)) / (2.0 * dt_fd);
-      //  },
-      //  m_order);
+
+      auto ut0_expr = Physics::exactVelocity(m_order, m_time, is_periodic, true);
+
       auto wf_ut0 = ut0_expr * v;
       assemble::WeakFormIntegratorSimplexify int_smplx_ut0(
           m_mesh, m_context.cell_manager, std::tuple(&wf_ut0), std::tuple<>());

@@ -65,7 +65,7 @@ struct WavePhysics {
 
   // Exact solution u(x, t)
   static auto exactSolution(
-      const std::size_t order, const double time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
         [time, is_periodic](const auto& pt) {
           constexpr auto pi = M_PI;
@@ -82,7 +82,7 @@ struct WavePhysics {
   }
 
   static auto exactVelocity(
-      const std::size_t order, const double time, const bool is_periodic, const bool use_exact=false, const double dt=1e-6) {
+      const std::size_t order, const double& time, const bool is_periodic, const bool use_exact=false, const double dt=1e-6) {
         // Two options: either input the velocity function or compute it via time discretization
 
         // Idea: to use time discretization compute here a functionwrapper with the solution and evaluate it below
