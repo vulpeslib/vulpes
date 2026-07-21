@@ -82,7 +82,8 @@ class WaveDgAssembly {
         m_A(m_context.dof_handler),
         m_dGA(m_context.dof_handler),
         m_Mprj(m_context.dof_handler),
-        m_u0(m_context.dof_handler) {}
+        m_u0(m_context.dof_handler),
+        m_v0(m_context.dof_handler) {}
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
@@ -164,12 +165,48 @@ class WaveDgAssembly {
       solver_mass.setOperators(m_Mprj);
       solver_mass.solve(rhs_exact, m_u0);
     }
+
+    //numerical central difference to compute the initial velocity ut(0) = u_t(t=0)
+    {
+      const double dt_fd = 1e-6;
+      auto u_fd = Physics::force(m_order, dt_fd, is_periodic);
+      auto u_bd = Physics::force(m_order, -dt_fd, is_periodic);
+        auto ut0_expr = fe::FeExpressionFunctionWrapper<Dim>(
+        [u_fd, u_bd, dt_fd](const auto& pt) {
+          return (u_fd(pt) - u_bd(pt)) / (2.0 * dt_fd);
+        },
+        m_order);
+      auto wf_ut0 = ut0_expr * v;
+      assemble::WeakFormIntegratorSimplexify int_smplx_ut0(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ut0), std::tuple<>());
+
+      //Getting rhs for initial velocity
+      la::Vector rhs_ut0(m_context.dof_handler);
+      for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+        int_smplx_ut0.integrate(cell_id);
+        const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+        rhs_ut0.insertValues(int_smplx_ut0.getIntegral(&wf_ut0), ii);
+      }
+      rhs_ut0.compress();
+
+      //Solve M*v0 = rhs_ut0
+      {
+        la::LinearSolver solver_mass(
+            la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+        solver_mass.setOperators(m_Mprj);
+        solver_mass.solve(rhs_ut0, m_v0);
+      }
+    }
+
   }
+
+
 
   const la::SparseMatrix& getStiffnessMatrix() const { return m_A; }
   const la::SparseMatrix& getDgStiffnessMatrix() const { return m_dGA; }
   const la::SparseMatrix& getMassMatrix() const { return m_Mprj; }
   const la::Vector& getInitialCondition() const { return m_u0; }
+  const la::Vector& getInitialVelocity() const { return m_v0; }
 
   ForceFunc getForceFunc() const {
     return [this](WaveReal time, la::Vector& force) {
@@ -272,6 +309,7 @@ class WaveDgAssembly {
   la::SparseMatrix m_dGA;
   la::SparseMatrix m_Mprj;
   la::Vector m_u0;
+  la::Vector m_v0;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
