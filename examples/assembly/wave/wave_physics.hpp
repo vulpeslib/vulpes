@@ -81,25 +81,45 @@ struct WavePhysics {
         order);
   }
 
-  static auto initialVelocity(
-      const std::size_t order, const bool is_periodic, const bool use_exact) {
-        // Two options: either input the initial velocity or compute it via time discretization
+  static auto exactVelocity(
+      const std::size_t order, const double time, const bool is_periodic, const bool use_exact=false, const double dt=1e-6) {
+        // Two options: either input the velocity function or compute it via time discretization
 
         // Idea: to use time discretization compute here a functionwrapper with the solution and evaluate it below
-      
-        return fe::FeExpressionFunctionWrapper<Dim>(// Only exact now
-          [is_periodic](const auto& pt){
-            constexpr auto pi = M_PI;
-            if constexpr (Dim == 2){
-              const auto x = pt[0];
-              const auto y = pt[1];
-              if (is_periodic){
-                return -std::sqrt(2.0) * std::sin(x + y); // t = 0
-              }
-            }
-            std::exit(-1); // Other options not implemented yet!
-          },
+
+        fe::FeExpressionFunctionWrapper<Dim> v0_expr;
+
+        if(!use_exact){// Since exactSolution is used, this implementation is actually independent of BC
+
+          // Setup functions for the monolateral second-order scheme. Time evaluation happens here
+          const auto u_ex_0 = exactSolution(order, time + 0., is_periodic);
+          const auto u_ex_dt = exactSolution(order, time + dt, is_periodic);
+          const auto u_ex_2dt = exactSolution(order, time + 2.*dt, is_periodic);
+
+          // Build the approximate initial velocity
+          v0_expr = fe::FeExpressionFunctionWrapper<Dim>(
+            [u_ex_0, u_ex_dt, u_ex_2dt, dt](const auto& pt){
+              return (-3 * u_ex_0(pt) + 4 * u_ex_dt(pt) - u_ex_2dt(pt)) / (2. * dt);
+            }, 
           order);
+
+        } else {// Manually input the initial velocity
+
+          v0_expr = fe::FeExpressionFunctionWrapper<Dim>(
+            [time, is_periodic](const auto& pt){
+              if constexpr (Dim == 2){
+                const auto x = pt[0];
+                const auto y = pt[1];
+                if (is_periodic){
+                  return std::sqrt(2.0) * std::sin(x + y - std::sqrt(2.0) * time);
+                }
+              }
+              std::exit(-1); // Other options not implemented yet!
+            },
+          order);
+        }
+    
+        return v0_expr;
       }  
 };
 
