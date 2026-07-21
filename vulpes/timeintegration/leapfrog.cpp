@@ -108,7 +108,7 @@ void LeapfrogSolver::step() {
   // --- Step 2 --- //
 
   // Build w_{n+1} - reuse as temporary storage old vectors
-  m_u_old.add(1.,m_u)
+  m_u_old.add(1.,m_u);
   m_lin_op.vmult(m_u_old, m_u_old); // I = L (u_old + u)
   m_w.add(m_time_step * 0.5, m_u_old);
 

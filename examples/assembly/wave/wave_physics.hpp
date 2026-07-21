@@ -40,9 +40,9 @@
 
 using namespace vulpes;
 
-template <std::size_t Dim>
+template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
-  // Forcing term: f = -u_tt + delta(u)
+  // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
@@ -52,30 +52,14 @@ struct WavePhysics {
             const auto x = pt[0];
             const auto y = pt[1];
             if (is_periodic) {
-              // u = sin(2*pi*x)*sin(2*pi*y)*exp(-t)
-              // f = (8*pi^2 - 1) * sin(2*pi*x)*sin(2*pi*y)*exp(-t)
-              return (8.0 * pi * pi - 1.0) * std::sin(2 * pi * x) *
-                     std::sin(2 * pi * y) * std::exp(-time);
-            } else {
-              // u = (cos(pi*x)*cos(pi*y) + 2)*exp(-t)
-              // f = -(cos*cos + 2)*exp(-t) + 2*pi^2*cos*cos*exp(-t)
-              return -(std::cos(pi * x) * std::cos(pi * y) + 2) *
-                         std::exp(-time) +
-                     2 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
-                         std::exp(-time);
+              // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
+              // f = 0
+             return 0.0;
             }
-          } else {
-            // Dim == 3: u = cos(pi*x)*cos(pi*y)*cos(pi*z)*exp(-t)
-            // f = (-1 + 3*pi^2) * cos*cos*cos * exp(-t)
-            const auto x = pt[0];
-            const auto y = pt[1];
-            const auto z = pt[2];
-            return -(std::cos(pi * x) * std::cos(pi * y) * std::cos(pi * z)) *
-                       std::exp(-time) +
-                   3 * pi * pi * std::cos(pi * x) * std::cos(pi * y) *
-                       std::cos(pi * z) * std::exp(-time);
           }
+          std::exit(-1); // Other options not implemented yet!
         },
+          
         order + 2);
   }
 
@@ -89,19 +73,34 @@ struct WavePhysics {
             const auto x = pt[0];
             const auto y = pt[1];
             if (is_periodic) {
-              return std::sin(2 * pi * x) * std::sin(2 * pi * y) *
-                     std::exp(-time);
-            } else {
-              return (std::cos(pi * x) * std::cos(pi * y) + 2) *
-                     std::exp(-time);
+              return std::cos(x + y - std::sqrt(2.0) * time);
             }
-          } else {
-            return std::cos(pi * pt[0]) * std::cos(pi * pt[1]) *
-                   std::cos(pi * pt[2]) * std::exp(-time);
           }
+          std::exit(-1); // Other options not implemented yet!
         },
         order);
   }
+
+  static auto initialVelocity(
+      const std::size_t order, const bool is_periodic, const bool use_exact) {
+        // Two options: either input the initial velocity or compute it via time discretization
+
+        // Idea: to use time discretization compute here a functionwrapper with the solution and evaluate it below
+      
+        return fe::FeExpressionFunctionWrapper<Dim>(// Only exact now
+          [is_periodic](const auto& pt){
+            constexpr auto pi = M_PI;
+            if constexpr (Dim == 2){
+              const auto x = pt[0];
+              const auto y = pt[1];
+              if (is_periodic){
+                return -std::sqrt(2.0) * std::sin(x + y); // t = 0
+              }
+            }
+            std::exit(-1); // Other options not implemented yet!
+          },
+          order);
+      }  
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
