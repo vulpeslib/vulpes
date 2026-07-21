@@ -44,7 +44,7 @@ namespace io {
 /// @param result The SparseMatrix to load the data into
 /// @param filename The path to the binary file containing the matrix data
 
-void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
+inline void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
   Mat temp_mat;
   PetscViewer viewer;
 
@@ -118,7 +118,7 @@ inline void loadVectorFromFile(
  * @throws std::runtime_error if the file cannot be opened or has inconsistent
  * row lengths
  */
-Eigen::MatrixXd readCSVToEigenMatrix(
+inline Eigen::MatrixXd readCSVToEigenMatrix(
     const std::string& filename, char delimiter = ',') {
   std::ifstream file(filename);
   if (!file.is_open()) {

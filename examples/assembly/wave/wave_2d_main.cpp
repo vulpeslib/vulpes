@@ -108,7 +108,7 @@ ProbInfo solveAndComputeError(
   timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog
       cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
       assembly.getMassMatrix(), assembly.getInitialCondition(),
-      assembly.getForceFunc());
+      assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
     std::filesystem::create_directories(cfg.output_path);

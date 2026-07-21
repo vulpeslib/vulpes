@@ -87,25 +87,24 @@ struct WavePhysics {
 
         // Idea: to use time discretization compute here a functionwrapper with the solution and evaluate it below
 
-        fe::FeExpressionFunctionWrapper<Dim> v0_expr;
-
         if(!use_exact){// Since exactSolution is used, this implementation is actually independent of BC
 
-          // Setup functions for the monolateral second-order scheme. Time evaluation happens here
-          const auto u_ex_0 = exactSolution(order, time + 0., is_periodic);
-          const auto u_ex_dt = exactSolution(order, time + dt, is_periodic);
-          const auto u_ex_2dt = exactSolution(order, time + 2.*dt, is_periodic);
+          
 
           // Build the approximate initial velocity
-          v0_expr = fe::FeExpressionFunctionWrapper<Dim>(
-            [u_ex_0, u_ex_dt, u_ex_2dt, dt](const auto& pt){
+          return fe::FeExpressionFunctionWrapper<Dim>(
+            [dt](const auto& pt){
+              // Setup functions for the monolateral second-order scheme. Time evaluation happens here
+              const auto u_ex_0 = exactSolution(order, time + 0., is_periodic);
+              const auto u_ex_dt = exactSolution(order, time + dt, is_periodic);
+              const auto u_ex_2dt = exactSolution(order, time + 2.*dt, is_periodic);
               return (-3 * u_ex_0(pt) + 4 * u_ex_dt(pt) - u_ex_2dt(pt)) / (2. * dt);
             }, 
           order);
 
         } else {// Manually input the initial velocity
 
-          v0_expr = fe::FeExpressionFunctionWrapper<Dim>(
+          return fe::FeExpressionFunctionWrapper<Dim>(
             [time, is_periodic](const auto& pt){
               if constexpr (Dim == 2){
                 const auto x = pt[0];
@@ -118,8 +117,6 @@ struct WavePhysics {
             },
           order);
         }
-    
-        return v0_expr;
       }  
 };
 
