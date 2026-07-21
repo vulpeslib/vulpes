@@ -102,7 +102,7 @@ ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
-  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
+  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed);
   assembly.assemble();
 
   timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog

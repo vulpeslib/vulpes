@@ -74,11 +74,12 @@ class WaveDgAssembly {
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  WaveDgAssembly(const MeshType& mesh, const std::size_t order)
+  WaveDgAssembly(const MeshType& mesh, const std::size_t order, double c)
       : m_time(0.0),
         m_mesh(mesh),
         m_context(mesh, order),
         m_order(order),
+        m_c(c),
         m_A(m_context.dof_handler),
         m_dGA(m_context.dof_handler),
         m_Mprj(m_context.dof_handler),
@@ -107,7 +108,7 @@ class WaveDgAssembly {
     auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic);
 
     auto n = fe::normal(m_context.fe_space);
-    auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
+    auto wf_stiff = m_c * m_c * fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
     auto wf_F = force_expr * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
@@ -310,6 +311,7 @@ class WaveDgAssembly {
   la::SparseMatrix m_Mprj;
   la::Vector m_u0;
   la::Vector m_v0;
+  double m_c;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_

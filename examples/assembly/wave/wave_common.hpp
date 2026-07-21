@@ -42,6 +42,7 @@ struct WaveConfig {
   std::string output_path = "output/wave";
   double time_step = 1e-4;
   double final_time = 1e-2;
+  double c_propagation_speed = 1.0;
   bool export_vtk = true;
 };
 
@@ -133,6 +134,9 @@ inline WaveConfig parseWaveParameters(
     }
     if (j.contains("final_time")) {
       cfg.final_time = j["final_time"].get<double>();
+    }
+    if (j.contains("c_propagation_speed")) {
+      cfg.c_propagation_speed = j["c_propagation_speed"].get<double>();
     }
     if (j.contains("export_vtk")) {
       cfg.export_vtk = j["export_vtk"].get<bool>();
