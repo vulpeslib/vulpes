@@ -83,41 +83,21 @@ struct WavePhysics {
 
   static auto exactVelocity(
       const std::size_t order, const double& time, const bool is_periodic, const bool use_exact=false, const double dt=1e-6) {
-        // Two options: either input the velocity function or compute it via time discretization
+        // Manually input the initial velocity
 
-        // Idea: to use time discretization compute here a functionwrapper with the solution and evaluate it below
-
-        if(!use_exact){// Since exactSolution is used, this implementation is actually independent of BC
-
-          
-
-          // Build the approximate initial velocity
-          return fe::FeExpressionFunctionWrapper<Dim>(
-            [dt](const auto& pt){
-              // Setup functions for the monolateral second-order scheme. Time evaluation happens here
-              const auto u_ex_0 = exactSolution(order, time + 0., is_periodic);
-              const auto u_ex_dt = exactSolution(order, time + dt, is_periodic);
-              const auto u_ex_2dt = exactSolution(order, time + 2.*dt, is_periodic);
-              return (-3 * u_ex_0(pt) + 4 * u_ex_dt(pt) - u_ex_2dt(pt)) / (2. * dt);
-            }, 
+        return fe::FeExpressionFunctionWrapper<Dim>(
+          [time, is_periodic](const auto& pt){
+            if constexpr (Dim == 2){
+              const auto x = pt[0];
+              const auto y = pt[1];
+            if (is_periodic){
+              return std::sqrt(2.0) * std::sin(x + y - std::sqrt(2.0) * time);
+             }
+           }
+          std::exit(-1); // Other options not implemented yet!
+        },
           order);
-
-        } else {// Manually input the initial velocity
-
-          return fe::FeExpressionFunctionWrapper<Dim>(
-            [time, is_periodic](const auto& pt){
-              if constexpr (Dim == 2){
-                const auto x = pt[0];
-                const auto y = pt[1];
-                if (is_periodic){
-                  return std::sqrt(2.0) * std::sin(x + y - std::sqrt(2.0) * time);
-                }
-              }
-              std::exit(-1); // Other options not implemented yet!
-            },
-          order);
-        }
-      }  
+        }  
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
