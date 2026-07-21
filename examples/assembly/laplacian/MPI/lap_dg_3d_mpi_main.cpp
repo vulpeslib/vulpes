@@ -18,14 +18,38 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+
+// ========== WEAK FORM FORMULATION ==========
+// Problem: DG Method for Laplacian problem with Exact Solution
+// Domain: [0,1]^3 with Dirichlet boundary conditions
+// Mesh: Distributed tetrahedral or hexahedral cells
+// FE Space: Discontinuous Galerkin with modal Legendre basis
+// on bounding box
+//
+// Exact Solution: u(x,y,z) = sin(2*pi*x)*sin(2*pi*y)*sin(2*pi*z)
+// Forcing Term: f(x,y,z) = 12*pi^2*sin(2*pi*x)*sin(2*pi*y)*sin(2*pi*z)
+//
+// Bilinear/linear forms: same structure as the 2D example, see
+// lap_dg_2d_mpi_main.cpp in this directory for the full weak-form
+// derivation.
+// ========================================
+//
+// This is a single-run example (one mesh per run), not a convergence
+// study. See README.md in this directory for why, and for the list of
+// known limitations/TODOs (ParMETIS agglomeration, distributed
+// agglomerated mesh pipeline, MPI-reduced integral/jump errors, periodic
+// meshes).
+// ========================================
 
 #include <chrono>
+#include <filesystem>
 #include <iostream>
+#include <string>
 
-#include "examples/assembly/laplacian/lap_common.hpp"
+#include "examples/assembly/laplacian/MPI/lap_mpi_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -58,65 +82,97 @@ constexpr std::size_t dim = 3;
 using scalar_t = double;
 using index_t = int32_t;
 using namespace vulpes;
+using MeshType = geometry::Mesh3D<scalar_t, index_t>;
 
-auto getMesh(const std::string& mesh_type, index_t nel2d) {
-  const index_t nel = std::round(std::sqrt(nel2d));
-  if (mesh_type == "poly") {
-    const std::string path = vulpes::getVulpesRoot() + "/test/data/";
-    const auto mesh_2d = geometry::mesh2d::read<scalar_t, index_t>(
-        path + "/mesh/Mesh_P_" + std::to_string(nel2d) + ".vtu");
-    return geometry::Mesh3D<scalar_t, index_t>::extrude(mesh_2d, {0, 1.}, nel);
-  } else if (mesh_type == "cart" || mesh_type == "hexa") {
-    return geometry::mesh3d::rect_cuboid<scalar_t, index_t>(
-        {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {nel, nel, nel}, false);
-  } else if (mesh_type == "tet") {
+// Builds the single mesh requested by cfg.mesh_kind. Only called on rank 0
+// (ParallelMesh's generator lambda is rank-0-only), which is safe: none of
+// the kinds below involve MPI collective calls. ParMETIS-agglomerated
+// meshes are not implemented yet, see README.md.
+MeshType getMesh(const lap_mpi_example::Lap3DMpiConfig& cfg) {
+  const std::string& mesh_kind = cfg.mesh_kind;
+  const index_t nel = cfg.nel;
+
+  if (mesh_kind == "load_file") {
+    if (cfg.mesh_file.empty()) {
+      std::cout << "ERROR: mesh_kind='load_file' requires a non-empty "
+                   "'mesh_file'.\n";
+      lap_mpi_example::abortMpi();
+    }
+    if (!std::filesystem::exists(cfg.mesh_file)) {
+      std::cout << "ERROR: mesh_file '" << cfg.mesh_file
+                << "' does not exist.\n";
+      lap_mpi_example::abortMpi();
+    }
+    std::cout << "WARNING: mesh_kind='load_file' ignores 'nel' (nel=" << nel
+              << ").\n";
+    std::cout << "Reading mesh from: " << cfg.mesh_file << "\n";
+    return geometry::mesh3d::readVTU<scalar_t, index_t>(cfg.mesh_file);
+  }
+
+  if (mesh_kind == "tet") {
     return geometry::mesh3d::rect_cuboid<scalar_t, index_t>(
         {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {nel, nel, nel}, true);
-  } else {
-    std::cout << "ERROR: unknown mesh type " << mesh_type << std::endl;
-    std::exit(-1);
   }
+  if (mesh_kind == "hexa" || mesh_kind == "cart") {
+    return geometry::mesh3d::rect_cuboid<scalar_t, index_t>(
+        {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {nel, nel, nel}, false);
+  }
+  if (mesh_kind == "poly") {
+    // Pre-tetrahedralized meshes, selected by nel. One of: 48, 384, 1296,
+    // 3072 (see test/data/mesh/mesh_tet_<nel>p.vtu).
+    const std::string path = vulpes::getVulpesRoot() + "/test/data/mesh/" +
+                             "mesh_tet_" + std::to_string(nel) + "p.vtu";
+    if (!std::filesystem::exists(path)) {
+      std::cout << "ERROR: mesh file '" << path << "' does not exist.\n";
+      lap_mpi_example::abortMpi();
+    }
+    return geometry::mesh3d::readVTU<scalar_t, index_t>(path);
+  }
+
+  std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
+  lap_mpi_example::printMeshKindOptions3DMpi();
+  lap_mpi_example::abortMpi();
 }
 
 struct ProbInfo {
   double errL2;
   double errH1;
-  double h;
 };
 
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
-    lap_example::printUsageMpi(argv[0]);
+  if (argc > 1 && lap_mpi_example::detail::isHelpFlag(argv[1])) {
+    lap_mpi_example::printUsage3DMpi(argv[0]);
     return 0;
   }
 
-  const auto cfg = lap_example::parseMpiLapParameters(argc, argv);
+  const auto cfg = lap_mpi_example::parseLap3DMpiParameters(
+      argc, argv, "lap_3d_mpi_parameters.json");
 
-  if (cfg.order < 1 || cfg.order > 16) {
-    std::cerr << "ERROR: order " << cfg.order << " is outside [1, 16]\n";
-    return EXIT_FAILURE;
+  const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
+  if (order != cfg.order) {
+    std::cout << "WARNING: order " << cfg.order
+              << " out of range [1, 16], clamped to 1\n";
   }
-  const index_t order = cfg.order;
-  const std::string& mesh_type = cfg.mesh_kind;
+  const std::string& mesh_kind = cfg.mesh_kind;
   const index_t nel = cfg.nel;
   const index_t dof_distrib_type = cfg.dof_distrib_type;
 
   std::cout << "order: " << order << "\n";
-  std::cout << "mesh_kind: " << mesh_type << "\n";
+  std::cout << "mesh_kind: " << mesh_kind << "\n";
   std::cout << "nel: " << nel << "\n";
   std::cout << "dof_distrib_type: " << dof_distrib_type << "\n";
+  std::cout << "output_path: " << cfg.output_path << "\n";
   std::cout << "Solving with P" << order << "\n";
 
   Profiler::start("execution");
 
-  std::cout << "Init parallel mesh" << std::endl;
-  using MeshType = geometry::Mesh3D<scalar_t, index_t>;
-  geometry::ParallelMesh<MeshType> mesh(
-      [&]() { return getMesh(mesh_type, nel); });
+  std::cout << "Init parallel 3D mesh" << std::endl;
+  geometry::ParallelMesh<MeshType> mesh([&]() { return getMesh(cfg); });
 
-  std::cout << "num cells: " << mesh.numCells() << std::endl;
+  std::cout << "owned cells: " << mesh.nOwnedCells() << std::endl;
+  std::cout << "global cells: " << mesh.nEntity(dim) << std::endl;
 
   std::cout << "Creating FE space and weak forms" << std::endl;
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
@@ -140,6 +196,7 @@ int main(int argc, char* argv[]) {
                std::sin(2 * M_PI * pt[2]);
       },
       order);
+
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
   auto wf_mass = u * v;
@@ -161,9 +218,24 @@ int main(int argc, char* argv[]) {
   dofs::DofHandler dof_handler(mesh);
   std::cout << "Distributing dofs" << std::endl;
   dof_handler.distributeDofs(fe_space);
+
   if (dof_distrib_type == 2) {
     dof_handler.renumberMpiSubdomainWise();
+  } else if (dof_distrib_type == 0) {
+    if (mpi::root()) {
+      std::cout
+          << "WARNING: dof_distrib_type=0 leaves the default DoF numbering. "
+          << "Assembly and solve can work through PETSc communication, but "
+          << "local-only submesh projection requires owned-cell coefficients "
+          << "to be locally owned and may fail. For MPI-DG export, prefer "
+          << "dof_distrib_type=2.\n";
+    }
+  } else {
+    std::cout << "ERROR: unsupported dof_distrib_type " << dof_distrib_type
+              << ". Supported values are 0 and 2.\n";
+    lap_mpi_example::abortMpi();
   }
+
   dof_handler.finalize();
 
   std::cout << "Init integrators" << std::endl;
@@ -179,7 +251,7 @@ int main(int argc, char* argv[]) {
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
   std::cout << "Start assembly" << std::endl;
-  for (index_t cell_id = 0; cell_id < mesh.nLocEntity(dim); ++cell_id) {
+  for (index_t cell_id = 0; cell_id < mesh.nOwnedCells(); ++cell_id) {
     Profiler::startInterval("integration");
     int_qfree.integrate(cell_id);
     int_smplx.integrate(cell_id);
@@ -212,6 +284,7 @@ int main(int argc, char* argv[]) {
     Profiler::stopInterval("insertion");
   }
   std::cout << "End assembly" << std::endl;
+
   Profiler::startInterval("compress");
   A.compress();
   dGA.compress();
@@ -219,6 +292,57 @@ int main(int argc, char* argv[]) {
   Mprj.compress();
   rhs_exact.compress();
   Profiler::stopInterval("compress");
+
+  std::cout << "Solve linear system" << std::endl;
+  la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BlockJacobi);
+  solver.setTolerances(1e-10, 1e-12, PETSC_DEFAULT, 10000);
+  solver.setOperators(A);
+  solver.solve(rhs, x);
+  solver.printConvergenceInfo();
+
+  la::Vector residual_vec(dof_handler);
+  A.vmult(x, residual_vec);
+  residual_vec.add(-1.0, rhs);
+  const double residual = residual_vec.norm();
+  std::cout << "residual: " << residual << std::endl;
+
+  la::Vector u_exact(dof_handler);
+  la::LinearSolver solver_mass(
+      la::LinearSolver::CG, la::LinearSolver::BlockJacobi);
+  solver_mass.setTolerances(1e-12, 1e-14, PETSC_DEFAULT, 10000);
+  solver_mass.setOperators(Mprj);
+  solver_mass.solve(rhs_exact, u_exact);
+
+  const ProbInfo info{
+      .errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj),
+      .errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA)};
+
+  std::cout << "L2 Error (matrix-based): " << info.errL2 << std::endl;
+  std::cout << "H1 Semi-error (matrix-based): " << info.errH1 << std::endl;
+
+  std::cout << "Exporting solution..." << std::endl;
+  if (mpi::root()) {
+    std::filesystem::create_directories(cfg.output_path);
+  }
+  MPI_Barrier(MPI_COMM_WORLD);
+
+  const std::string stem = "lap_3d_mpi_p" + std::to_string(order) + "_" +
+                           mesh_kind + "_nel" + std::to_string(nel);
+
+  la::Vector u_error(x);
+  u_error.add(-1.0, u_exact);
+
+  geometry::MeshExporterSubmesh exporter(mesh, 10);
+  exporter.attachVertexData(
+      "u_h", postprocessing::projectSolutionSubmesh(
+                 exporter, dof_handler, cell_manager, x));
+  exporter.attachVertexData(
+      "u_exact", postprocessing::projectSolutionSubmesh(
+                     exporter, dof_handler, cell_manager, u_exact));
+  exporter.attachVertexData(
+      "u_error", postprocessing::projectSolutionSubmesh(
+                     exporter, dof_handler, cell_manager, u_error));
+  exporter.save(cfg.output_path + "/" + stem + ".pvtu");
 
   MPI_Barrier(MPI_COMM_WORLD);
   Profiler::stop("execution");

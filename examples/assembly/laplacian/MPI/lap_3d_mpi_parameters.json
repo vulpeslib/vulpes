@@ -1,0 +1,20 @@
+{
+  "order": 2,
+  "mesh_kind": "tet",
+  "nel": 4,
+  "dof_distrib_type": 2,
+  "mesh_file": "",
+  "output_path": "output/laplacian/",
+
+  "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, 3=P3).",
+  "mesh_kind_comment1": "Options: 'tet', 'hexa', 'cart' (alias for 'hexa'), 'poly', 'load_file'.",
+  "mesh_kind_comment2": "NOT yet supported: ParMETIS agglomerated meshes. See README.md.",
+  "nel_comment1": "Meaning depends on mesh_kind: cells per edge for 'tet'/'hexa'/'cart';",
+  "nel_comment2": "file selector for 'poly' (test/data/mesh/mesh_tet_<nel>p.vtu, one of 48, 384, 1296, 3072);",
+  "nel_comment3": "ignored (with a warning) for 'load_file'.",
+  "dof_distrib_type_comment1": "DOF distribution strategy: 0 = default, 2 = MPI subdomain-wise renumbering.",
+  "dof_distrib_type_comment2": "For MPI-DG export, 2 is the recommended production setting because local submesh projection requires owned-cell coefficients to be locally owned.",
+  "mesh_file_comment": "Path to a 3D .vtu mesh file, only used when mesh_kind='load_file'.",
+  "output_path_comment": "Directory for the exported .pvtu/.vtu solution files."
+}
+

@@ -267,8 +267,8 @@ So the code realizes a standard IPDG/SIPG-style discretization written in a cell
 
 The 2D convergence example is in
 `examples/assembly/laplacian/lap_dg_2d_main.cpp`.
-A 3D version is in `lap_dg_3d_main.cpp` and an MPI performance benchmark in
-`lap_dg_3d_mpi_main.cpp`.
+A 3D sequential version is in `lap_dg_3d_main.cpp`. Single-run 2D and 3D
+MPI examples are in `examples/assembly/laplacian/MPI/`.
 
 ### Parameter files
 
@@ -278,7 +278,8 @@ Example parameter files are provided in the source directory:
 ```text
 examples/assembly/laplacian/lap_2d_parameters.json
 examples/assembly/laplacian/lap_3d_parameters.json
-examples/assembly/laplacian/lap_3d_mpi_parameters.json
+examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
 ```
 
 The 2D parameter file looks like:
@@ -320,6 +321,19 @@ To see all options:
 ```bash
 ./lap_dg_2d_main --help
 ```
+
+The MPI examples are single-mesh solves rather than convergence studies. Run
+them through an MPI launcher and pass the corresponding configuration explicitly:
+
+```bash
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+mpirun -n 4 ./lap_dg_3d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
+```
+
+See `examples/assembly/laplacian/MPI/README.md` for supported distributed
+mesh kinds, parameters, output, and current limitations.
 
 The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
