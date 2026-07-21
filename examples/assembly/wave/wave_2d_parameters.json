@@ -5,6 +5,7 @@
   "output_path": "output/wave",
   "time_step": 1e-4,
   "final_time": 1e-2,
+  "c_propagation_speed": 1.0,
   "export_vtk": true,
 
   "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, ...). Expected convergence: O(h^(order+1)) in L2.",
