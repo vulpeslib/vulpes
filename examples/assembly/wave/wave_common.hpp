@@ -20,11 +20,11 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// Shared configuration utilities for heat equation DG examples.
+// Shared configuration utilities for wave equation DG examples.
 // Provides parameter structs and JSON+CLI parsers for 2D and 3D runs.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
 
 #include <cstdlib>
 #include <fstream>
@@ -33,13 +33,13 @@
 
 #include <nlohmann/json.hpp>
 
-namespace heat_example {
+namespace wave_example {
 
-struct HeatConfig {
+struct WaveConfig {
   int order = 2;
   int n_lvls = 3;
   std::string mesh_kind = "tria";
-  std::string output_path = "output/heat";
+  std::string output_path = "output/wave";
   double time_step = 1e-4;
   double final_time = 1e-2;
   bool export_vtk = true;
@@ -66,7 +66,7 @@ inline void printMeshKindOptions3D() {
 inline void printUsage2D(const char* prog) {
   std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
             << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: heat_2d_parameters.json\n"
+            << "            Default file tried: wave_2d_parameters.json\n"
             << "  order     Polynomial order >= 1 (default: 2)\n"
             << "  n_lvls    Number of refinement levels (default: 3)\n"
             << "  mesh_kind Mesh type (default: tria)\n\n"
@@ -78,7 +78,7 @@ inline void printUsage2D(const char* prog) {
 inline void printUsage3D(const char* prog) {
   std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
             << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: heat_3d_parameters.json\n"
+            << "            Default file tried: wave_3d_parameters.json\n"
             << "  order     Polynomial order >= 1 (default: 2)\n"
             << "  n_lvls    Number of refinement levels (default: 3)\n"
             << "  mesh_kind Mesh type (default: tet)\n\n"
@@ -98,14 +98,14 @@ inline bool isHelpFlag(const char* s) {
 }
 }  // namespace detail
 
-// Load HeatConfig from a JSON file, then apply positional CLI overrides.
+// Load WaveConfig from a JSON file, then apply positional CLI overrides.
 // Positional order (after optional JSON path): order  n_lvls  mesh_kind
 // Pass a non-default cfg to supply dimension-specific compiled-in defaults.
-inline HeatConfig parseHeatParameters(
+inline WaveConfig parseWaveParameters(
     int argc,
     char* argv[],
     const std::string& default_json,
-    HeatConfig cfg = HeatConfig{}) {
+    WaveConfig cfg = WaveConfig{}) {
   std::string json_path = default_json;
   int cli_start = 1;
   if (argc > 1 && detail::endsWithJson(argv[1])) {
@@ -156,6 +156,6 @@ inline HeatConfig parseHeatParameters(
   return cfg;
 }
 
-}  // namespace heat_example
+}  // namespace wave_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_COMMON_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_

@@ -21,18 +21,18 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// DG assembly class for the heat equation, generic in dimension and mesh type.
+// DG assembly class for the wave equation, generic in dimension and mesh type.
 // VTK export and convergence output are handled by the calling main file.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_HEAT_HEAT_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_HEAT_HEAT_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
 
 #include <cmath>
 #include <cstdint>
 #include <iostream>
 #include <tuple>
 
-#include "heat_physics.hpp"
+#include "wave_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -44,7 +44,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/simplex.hpp"
-#include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/timeintegration/leapfrog.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using namespace vulpes;
@@ -66,15 +66,15 @@ struct DGContext {
 };
 
 template <std::size_t Dim, typename MeshType>
-class HeatDgAssembly {
+class WaveDgAssembly {
  public:
-  using HeatReal = double;
-  using HeatIndex = int32_t;
-  using Physics = HeatPhysics<Dim>;
+  using WaveReal = double;
+  using WaveIndex = int32_t;
+  using Physics = WavePhysics<Dim>;
   using Context = DGContext<Dim, MeshType>;
-  using ForceFunc = timeintegration::CrankNicolsonSolver::ForceFunc;
+  using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  HeatDgAssembly(const MeshType& mesh, const std::size_t order)
+  WaveDgAssembly(const MeshType& mesh, const std::size_t order)
       : m_time(0.0),
         m_mesh(mesh),
         m_context(mesh, order),
@@ -127,7 +127,7 @@ class HeatDgAssembly {
 
     la::Vector rhs_exact(m_context.dof_handler);
 
-    for (HeatIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx.integrate(cell_id);
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
@@ -140,7 +140,7 @@ class HeatDgAssembly {
       rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
 
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-      for (HeatIndex ni = 0; ni < n_neighs; ++ni) {
+      for (WaveIndex ni = 0; ni < n_neighs; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
         const auto iin = m_context.dof_handler.getCellToDof()[neigh_cell_id];
         m_A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
@@ -172,7 +172,7 @@ class HeatDgAssembly {
   const la::Vector& getInitialCondition() const { return m_u0; }
 
   ForceFunc getForceFunc() const {
-    return [this](HeatReal time, la::Vector& force) {
+    return [this](WaveReal time, la::Vector& force) {
       evaluateForce(time, force);
     };
   }
@@ -216,7 +216,7 @@ class HeatDgAssembly {
         m_mesh, m_context.cell_manager, std::tuple(&wf), std::tuple<>());
 
     la::Vector rhs(m_context.dof_handler);
-    for (HeatIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx.integrate(cell_id);
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       rhs.insertValues(int_smplx.getIntegral(&wf), ii);
@@ -231,7 +231,7 @@ class HeatDgAssembly {
     return result;
   }
 
-  void evaluateForce(HeatReal time, la::Vector& force) const {
+  void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);
     fe::FeExpressionConstant<Dim> half(0.5);
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
@@ -254,7 +254,7 @@ class HeatDgAssembly {
         std::tuple(&wf_F_dirichlet));
 
     force.zero();
-    for (HeatIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx.integrate(cell_id);
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       force.insertValues(int_smplx.getIntegral(&wf_F), ii);
@@ -274,4 +274,4 @@ class HeatDgAssembly {
   la::Vector m_u0;
 };
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_HEAT_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_

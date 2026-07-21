@@ -29,13 +29,13 @@
 #include <sstream>
 #include <vector>
 
-#include "examples/assembly/heat/heat_assembly.hpp"
-#include "examples/assembly/heat/heat_common.hpp"
+#include "examples/assembly/wave/wave_assembly.hpp"
+#include "examples/assembly/wave/wave_common.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/timeintegration/leapfrog.hpp" // Leapfrog time integration for the wave equation
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
@@ -99,20 +99,20 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(
-    const heat_example::HeatConfig& cfg,
+    const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
-  HeatDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
+  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
   assembly.assemble();
 
-  timeintegration::CrankNicolsonSolver time_stepper(
+  timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog
       cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
       assembly.getMassMatrix(), assembly.getInitialCondition(),
       assembly.getForceFunc());
 
   if (cfg.export_vtk) {
     std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "heat_2d_p" + std::to_string(cfg.order) + "_" +
+    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
                              cfg.mesh_kind + "_" + std::to_string(mesh_index);
     geometry::MeshExporter mesh_exp(mesh);
     mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
@@ -143,7 +143,7 @@ ProbInfo solveAndComputeError(
 
   if (cfg.export_vtk) {
     std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "heat_2d_p" + std::to_string(cfg.order) + "_" +
+    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
                              cfg.mesh_kind + "_" + std::to_string(mesh_index);
     std::ostringstream oss;
     oss << std::scientific << std::setprecision(0) << cfg.time_step;
@@ -170,15 +170,15 @@ ProbInfo solveAndComputeError(
 int main(int argc, char** argv) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  if (argc > 1 && heat_example::detail::isHelpFlag(argv[1])) {
-    heat_example::printUsage2D(argv[0]);
+  if (argc > 1 && wave_example::detail::isHelpFlag(argv[1])) {
+    wave_example::printUsage2D(argv[0]);
     return 0;
   }
 
   const auto cfg =
-      heat_example::parseHeatParameters(argc, argv, "heat_2d_parameters.json");
+      wave_example::parseWaveParameters(argc, argv, "wave_2d_parameters.json");
 
-  pcout << "Running Heat 2D with parameters:" << std::endl;
+  pcout << "Running Wave 2D with parameters:" << std::endl;
   pcout << "  order:      " << cfg.order << std::endl;
   pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
   pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;
@@ -200,7 +200,7 @@ int main(int argc, char** argv) {
       return getPeriodicMeshes2D(cfg.n_lvls);
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
-    heat_example::printMeshKindOptions2D();
+    wave_example::printMeshKindOptions2D();
     std::exit(-1);
   };
 
