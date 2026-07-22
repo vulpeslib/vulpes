@@ -120,23 +120,34 @@ ProbInfo solveAndComputeError(
     std::filesystem::create_directories(cfg.output_path);
     const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
                              cfg.mesh_kind + "_" + std::to_string(mesh_index);
+    std::ostringstream oss;
+    oss << std::scientific << std::setprecision(0) << cfg.time_step;
+
     geometry::MeshExporter mesh_exp(mesh);
     mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 
-    std::ostringstream oss;
-    oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    sub_exp.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   sub_exp, assembly.getContext().dof_handler,
-                   assembly.getContext().cell_manager,
-                   assembly.getInitialCondition()));
-    sub_exp.save(
-        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step0.vtu");
-  }
+    const auto save_snapshot = [&](index_t step, const la::Vector& solution) {
+      geometry::MeshExporterSubmesh sub_exp(mesh, 10);
+      sub_exp.attachVertexData(
+          "u_h", postprocessing::projectSolutionSubmesh(
+                     sub_exp, assembly.getContext().dof_handler,
+                     assembly.getContext().cell_manager, solution));
+      sub_exp.save(cfg.output_path + "/" + stem + "_dt" + oss.str() +
+                   "_step" + std::to_string(step) + ".vtu");
+    };
 
-  while (time_stepper.time() < time_stepper.finalTime()) {
-    time_stepper.step();
+    save_snapshot(0, assembly.getInitialCondition());
+
+    index_t step = 0;
+    while (time_stepper.time() < time_stepper.finalTime()) {
+      time_stepper.step();
+      ++step;
+      save_snapshot(step, time_stepper.getSolution());
+    }
+  } else {
+    while (time_stepper.time() < time_stepper.finalTime()) {
+      time_stepper.step();
+    }
   }
   pcout << "Final time: " << time_stepper.time() << std::endl;
 
@@ -146,23 +157,6 @@ ProbInfo solveAndComputeError(
   const auto errL2 = assembly.computeL2ErrorMatrix(uh);
   const auto errL2_int = assembly.computeL2Error(uh);
   const auto errDG = assembly.computeDGError(uh);
-
-  if (cfg.export_vtk) {
-    std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
-    std::ostringstream oss;
-    oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    const index_t step = std::round(time_stepper.time() / cfg.time_step);
-    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    sub_exp.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   sub_exp, assembly.getContext().dof_handler,
-                   assembly.getContext().cell_manager, uh));
-    sub_exp.save(
-        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-        std::to_string(step) + ".vtu");
-  }
 
   double h = 0;
   for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
@@ -192,7 +186,6 @@ int main(int argc, char** argv) {
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
   pcout << "  propagation speed: " << cfg.c_propagation_speed << std::endl;
-
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tria") {
       return getCartesianMeshes2D(cfg.n_lvls, true);

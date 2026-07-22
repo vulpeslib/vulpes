@@ -112,7 +112,7 @@ Expected L2 convergence rate: $O(h^{p+1})$.
 | `output_path` | string | `output/heat` | Directory for CSV and VTK output |
 | `time_step` | double | `1e-4` / `1e-3` | Crank-Nicolson time step |
 | `final_time` | double | `1e-2` | Simulation end time |
-| `export_vtk` | bool | `true` | Export VTK snapshots at $t=0$ and $t=T$ |
+| `export_vtk` | bool | `true` | Export VTK snapshots at every time step, including $t=0$ and $t=T$ |
 
 Positional CLI arguments override JSON values in order: `order`, `n_lvls`, `mesh_kind`.
 
@@ -121,5 +121,5 @@ Positional CLI arguments override JSON values in order: `order`, `n_lvls`, `mesh
 ## 7. Output
 
 - `output/heat/convergence_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
-- `output/heat/heat_2d_p{order}_{mesh_kind}_{index}*.vtu` -- solution snapshots (2D)
+- `output/heat/heat_2d_p{order}_{mesh_kind}_{index}*.vtu` -- solution snapshots at every time step (2D)
 - `output/heat/heat_3d_p{order}_{mesh_kind}_{index}.vtu` -- solution snapshot at final time (3D)

@@ -3,8 +3,8 @@
   "n_lvls": 3,
   "mesh_kind": "periodic",
   "output_path": "output/wave",
-  "time_step": 1e-4,
-  "final_time": 1e-2,
+  "time_step": 1e-3,
+  "final_time": 1e-1,
   "c_propagation_speed": 1.0,
   "export_vtk": true,
 
@@ -14,5 +14,5 @@
   "output_path_comment": "Directory for convergence CSV and VTK output files.",
   "time_step_comment": "Time step size for leapfrog time integration.",
   "final_time_comment": "Simulation end time.",
-  "export_vtk_comment": "If true, export VTK solution snapshots at t=0 and t=final_time."
+  "export_vtk_comment": "If true, export VTK solution snapshots at every time step, including t=0 and t=final_time."
 }

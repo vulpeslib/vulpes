@@ -41,26 +41,46 @@
 
 using namespace vulpes;
 
+
+unsigned test_case = 4; //Choose among differet test cases (1,2,3,4)
+
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
+  
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
         [&time, is_periodic](const auto& pt) {
-          //constexpr auto pi = M_PI;
+          constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
-            //const auto x = pt[0];
-            //const auto y = pt[1];
+            const auto x = pt[0];
+            const auto y = pt[1];
+
             if (is_periodic) {
               // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
               // f = 0
-             return 0.0;
+              switch (test_case) {
+                case 1:
+                  return 0.0;
+                case 2:
+                  return 4*pi*pi * std::cos(2*pi*x) * std::cos(2*pi*y) * std::cos(2*pi*time);
+                case 3:
+                  return -8*pi*pi * std::sin(2*pi * (x + y - 2.0*time));
+                case 4: {
+                  double term_t = 2.0 * (std::sin(2*pi*x) + std::cos(4*pi*y));
+                  double term_space = 4*pi*pi * (1.0 + time*time) * (std::sin(2*pi*x) + 4.0*std::cos(4*pi*y));
+                  return term_t + term_space; 
+                }
+                default:
+                  std::exit(-1);
+              }
+
             }
           }
           std::exit(-1); // Other options not implemented yet!
         },
-          
+        
         order + 2);
   }
 
@@ -74,7 +94,18 @@ struct WavePhysics {
             const auto x = pt[0];
             const auto y = pt[1];
             if (is_periodic) {
-              return std::cos(2*pi*(x + y - std::sqrt(2.0) * time));
+              switch (test_case) {
+                case 1:
+                  return std::cos(2*pi*(x + y - std::sqrt(2.0) * time));
+                case 2:
+                  return std::cos(2*pi*x) * std::cos(2*pi*y) * std::cos(2*pi*time);
+                case 3:
+                  return std::sin(2*pi * (x + y - 2.0*time));
+                case 4:
+                  return (std::sin(2*pi*x) + std::cos(4*pi*y)) * (1.0 + time*time);
+                default:
+                  std::exit(-1);
+              }
             }
           }
           std::exit(-1); // Other options not implemented yet!
@@ -93,7 +124,18 @@ struct WavePhysics {
               const auto y = pt[1];
               constexpr auto pi = M_PI;
             if (is_periodic){
-              return 2 * pi * std::sqrt(2.0) * std::sin(2*pi*(x + y - std::sqrt(2.0) * time));
+              switch (test_case) {
+                case 1:
+                  return 2 * pi * std::sqrt(2.0) * std::sin(2*pi*(x + y - std::sqrt(2.0) * time));
+                case 2:
+                  return -2*pi * std::cos(2*pi*x) * std::cos(2*pi*y) * std::sin(2*pi*time);
+                case 3:
+                  return -4*pi * std::cos(2*pi * (x + y - 2.0*time));
+                case 4:
+                  return 2.0 * (std::sin(2*pi*x) + std::cos(4*pi*y)) * time;
+                default:
+                  std::exit(-1);
+              }
              }
            }
           std::exit(-1); // Other options not implemented yet!
