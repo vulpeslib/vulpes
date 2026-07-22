@@ -42,7 +42,7 @@
 using namespace vulpes;
 
 
-unsigned test_case = 4; //Choose among differet test cases (1,2,3,4)
+unsigned test_case = 2; //Choose among differet test cases (1,2,3,4)
 
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {

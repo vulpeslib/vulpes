@@ -163,11 +163,12 @@ ProbInfo solveAndComputeError(
   pcout << "Final time: " << time_stepper.time() << std::endl;
 
   const auto& uh = time_stepper.getSolution();
+  const auto& vh = time_stepper.getVelocity();
   assembly.setTime(time_stepper.time());
 
   const auto errL2 = assembly.computeL2ErrorMatrix(uh);
   const auto errL2_int = assembly.computeL2Error(uh);
-  const auto errDG = assembly.computeDGError(uh);
+  const auto errDG = assembly.computeEnergyError(uh,vh);
 
   if (cfg.export_vtk && !cfg.export_intermediate_steps) {// Avoid saving the final step twice
     exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);

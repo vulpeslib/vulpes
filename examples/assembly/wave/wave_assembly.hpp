@@ -224,6 +224,24 @@ class WaveDgAssembly {
         m_context.dof_handler, uh, u_exact, m_dGA);
   }
 
+  // Energy norm error: sqrt( (vh - v_exact)^T M (vh - v_exact) +
+  //                           (uh - u_exact)^T dGA (uh - u_exact) )
+  auto computeEnergyError(const la::Vector& uh, const la::Vector& vh) const {
+    const auto u_exact = projectExact(m_time);
+    const auto v_exact = projectExactVelocity(m_time);  // o una proiezione simile
+
+    const double vel_err = std::sqrt(
+        assemble::dg::computeError(
+            m_context.dof_handler, vh, v_exact, m_Mprj));
+
+    const double spatial_err = std::sqrt(
+        assemble::dg::computeError(
+            m_context.dof_handler, uh, u_exact, m_dGA));
+
+    return std::sqrt(vel_err * vel_err + spatial_err * spatial_err);
+  }
+
+
  private:
   bool isPeriodic() const {
     if constexpr (Dim == 2) {
@@ -256,6 +274,31 @@ class WaveDgAssembly {
     solver.solve(rhs, result);
     return result;
   }
+
+  la::Vector projectExactVelocity(double time) const {
+    auto v_exact_expr = Physics::exactVelocity(m_order, time, isPeriodic());
+    fe::TestFunction v(m_context.fe_space);
+    auto wf = v_exact_expr * v;
+
+    assemble::WeakFormIntegratorSimplexify int_smplx(
+        m_mesh, m_context.cell_manager, std::tuple(&wf), std::tuple<>());
+
+    la::Vector rhs(m_context.dof_handler);
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx.integrate(cell_id);
+      const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+      rhs.insertValues(int_smplx.getIntegral(&wf), ii);
+    }
+    rhs.compress();
+
+    la::Vector result(m_context.dof_handler);
+    la::LinearSolver solver(
+        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+    solver.setOperators(m_Mprj);
+    solver.solve(rhs, result);
+    return result;
+  }
+
 
   void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);

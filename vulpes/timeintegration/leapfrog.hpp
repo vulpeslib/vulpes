@@ -61,6 +61,11 @@ class LeapfrogSolver {
   void step();
   auto& getSolver() { return m_solver; }
   const la::Vector& getSolution() const { return m_u; };
+  la::Vector getVelocity() {
+    la::Vector m_v(m_w);
+    m_solver.solve(m_w, m_v);
+    return m_v;
+  }
   real_t time() const { return m_time; }
   real_t finalTime() const { return m_final_time; }
 
