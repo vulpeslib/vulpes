@@ -91,6 +91,39 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
   return meshes;
 }
 
+// Export the mesh to VTK format for visualization
+void exportMeshVTK(const Mesh2D& mesh, const wave_example::WaveConfig& cfg, std::size_t mesh_index) {
+    std::filesystem::create_directories(cfg.output_path);
+    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
+                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
+    geometry::MeshExporter mesh_exp(mesh);
+    mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
+}
+
+// Export the solution to VTK format for visualization (usable at each time step)
+void exportSolutionVTK(const timeintegration::LeapfrogSolver& time_stepper, 
+  const WaveDgAssembly<dim, Mesh2D>& assembly, 
+  const Mesh2D& mesh, const wave_example::WaveConfig& cfg, std::size_t mesh_index){
+
+    const auto& uh = time_stepper.getSolution(); // No need to pass uh, it can be obtained here 
+ 
+    std::filesystem::create_directories(cfg.output_path);
+    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
+                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
+    std::ostringstream oss;
+    oss << std::scientific << std::setprecision(0) << cfg.time_step;
+    const index_t step = std::round(time_stepper.time() / cfg.time_step);
+    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
+    sub_exp.attachVertexData(
+        "u_h", postprocessing::projectSolutionSubmesh(
+                   sub_exp, assembly.getContext().dof_handler,
+                   assembly.getContext().cell_manager, uh));
+    sub_exp.save(
+        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
+        std::to_string(step) + ".vtu");
+
+}
+
 struct ProbInfo {
   double errL2;
   double errL2_integral;
@@ -117,26 +150,15 @@ ProbInfo solveAndComputeError(
       assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
-    std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
-    geometry::MeshExporter mesh_exp(mesh);
-    mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
-
-    std::ostringstream oss;
-    oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    sub_exp.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   sub_exp, assembly.getContext().dof_handler,
-                   assembly.getContext().cell_manager,
-                   assembly.getInitialCondition()));
-    sub_exp.save(
-        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step0.vtu");
+    exportMeshVTK(mesh, cfg, mesh_index);
+    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
   }
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
+    if(cfg.export_vtk && cfg.export_intermediate_steps) {
+      exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
+    }
   }
   pcout << "Final time: " << time_stepper.time() << std::endl;
 
@@ -147,21 +169,8 @@ ProbInfo solveAndComputeError(
   const auto errL2_int = assembly.computeL2Error(uh);
   const auto errDG = assembly.computeDGError(uh);
 
-  if (cfg.export_vtk) {
-    std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
-    std::ostringstream oss;
-    oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    const index_t step = std::round(time_stepper.time() / cfg.time_step);
-    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    sub_exp.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   sub_exp, assembly.getContext().dof_handler,
-                   assembly.getContext().cell_manager, uh));
-    sub_exp.save(
-        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-        std::to_string(step) + ".vtu");
+  if (cfg.export_vtk && !cfg.export_intermediate_steps) {// Avoid saving the final step twice
+    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
   }
 
   double h = 0;
