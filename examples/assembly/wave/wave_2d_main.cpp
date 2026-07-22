@@ -109,7 +109,7 @@ ProbInfo solveAndComputeError(
   la::SparseMatrix scaled_stiff(
     assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
   scaled_stiff.addScaledMatrix(
-    assembly.getStiffnessMatrix(), c2 - 1.0);
+    assembly.getStiffnessMatrix(), -c2 - 1.0); // Build the scaled stiffness matrix for the leapfrog solver
 
   timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog
       cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
