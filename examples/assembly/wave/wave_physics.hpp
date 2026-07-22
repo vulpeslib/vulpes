@@ -48,10 +48,10 @@ struct WavePhysics {
       const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
         [&time, is_periodic](const auto& pt) {
-          constexpr auto pi = M_PI;
+          //constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
-            const auto x = pt[0];
-            const auto y = pt[1];
+            //const auto x = pt[0];
+            //const auto y = pt[1];
             if (is_periodic) {
               // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
               // f = 0
@@ -74,7 +74,7 @@ struct WavePhysics {
             const auto x = pt[0];
             const auto y = pt[1];
             if (is_periodic) {
-              return std::cos(x + y - std::sqrt(2.0) * time);
+              return std::cos(2*pi*(x + y - std::sqrt(2.0) * time));
             }
           }
           std::exit(-1); // Other options not implemented yet!
@@ -83,7 +83,7 @@ struct WavePhysics {
   }
 
   static auto exactVelocity(
-      const std::size_t order, const double& time, const bool is_periodic, const bool use_exact=true, const double dt=1e-6) {
+      const std::size_t order, const double& time, const bool is_periodic) {
         // Manually input the initial velocity
 
         return fe::FeExpressionFunctionWrapper<Dim>(
@@ -91,8 +91,9 @@ struct WavePhysics {
             if constexpr (Dim == 2){
               const auto x = pt[0];
               const auto y = pt[1];
+              constexpr auto pi = M_PI;
             if (is_periodic){
-              return std::sqrt(2.0) * std::sin(x + y - std::sqrt(2.0) * time);
+              return 2 * pi * std::sqrt(2.0) * std::sin(2*pi*(x + y - std::sqrt(2.0) * time));
              }
            }
           std::exit(-1); // Other options not implemented yet!
