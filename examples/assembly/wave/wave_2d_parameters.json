@@ -7,6 +7,7 @@
   "final_time": 1e-1,
   "c_propagation_speed": 1.0,
   "export_vtk": true,
+  "export_intermediate_steps": true,
 
   "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, ...). Expected convergence: O(h^(order+1)) in L2.",
   "n_lvls_comment": "Number of mesh refinement levels for the convergence study.",
@@ -14,5 +15,6 @@
   "output_path_comment": "Directory for convergence CSV and VTK output files.",
   "time_step_comment": "Time step size for leapfrog time integration.",
   "final_time_comment": "Simulation end time.",
-  "export_vtk_comment": "If true, export VTK solution snapshots at every time step, including t=0 and t=final_time."
+  "export_vtk_comment": "If true, export VTK solution snapshots at t=0 and t=final_time.",
+  "export_intermidiate_steps_comment": "If true, export intermediate steps togheter with initial and final. Requires 'export_vtk' to be true"
 }
