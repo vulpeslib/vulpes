@@ -35,6 +35,7 @@
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
 
 #include <cmath>
+#include <cstdlib>
 
 #include "vulpes/fe/fe_expression.hpp"
 
@@ -45,59 +46,62 @@ struct WavePhysics {
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic) {
+    using PointType = Eigen::Matrix<double, Dim, 1>;
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [&time, is_periodic](const auto& pt) {
-          constexpr auto pi = M_PI;
+        [&time, is_periodic](const PointType& pt) -> double {
+          (void)pt;
+          (void)time;
           if constexpr (Dim == 2) {
-            const auto x = pt[0];
-            const auto y = pt[1];
             if (is_periodic) {
               // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
               // f = 0
-             return 0.0;
+              return 0.0;
             }
           }
-          std::exit(-1); // Other options not implemented yet!
+          std::exit(-1);  // Other options not implemented yet!
         },
-          
         order + 2);
   }
 
   // Exact solution u(x, t)
   static auto exactSolution(
       const std::size_t order, const double& time, const bool is_periodic) {
+    using PointType = Eigen::Matrix<double, Dim, 1>;
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic](const auto& pt) {
-          constexpr auto pi = M_PI;
+        [time, is_periodic](const PointType& pt) -> double {
           if constexpr (Dim == 2) {
             const auto x = pt[0];
             const auto y = pt[1];
+            (void)pt;
             if (is_periodic) {
               return std::cos(x + y - std::sqrt(2.0) * time);
             }
           }
-          std::exit(-1); // Other options not implemented yet!
+          std::exit(-1);  // Other options not implemented yet!
         },
         order);
   }
 
   static auto exactVelocity(
-      const std::size_t order, const double& time, const bool is_periodic, const bool use_exact=false, const double dt=1e-6) {
-        // Manually input the initial velocity
-
-        return fe::FeExpressionFunctionWrapper<Dim>(
-          [time, is_periodic](const auto& pt){
-            if constexpr (Dim == 2){
-              const auto x = pt[0];
-              const auto y = pt[1];
-            if (is_periodic){
+      const std::size_t order, const double& time, const bool is_periodic,
+      [[maybe_unused]] const bool use_exact = true,
+      [[maybe_unused]] const double dt = 1e-6) {
+    using PointType = Eigen::Matrix<double, Dim, 1>;
+    // Manually input the initial velocity
+    return fe::FeExpressionFunctionWrapper<Dim>(
+        [time, is_periodic](const PointType& pt) -> double {
+          if constexpr (Dim == 2) {
+            const auto x = pt[0];
+            const auto y = pt[1];
+            (void)pt;
+            if (is_periodic) {
               return std::sqrt(2.0) * std::sin(x + y - std::sqrt(2.0) * time);
-             }
-           }
-          std::exit(-1); // Other options not implemented yet!
+            }
+          }
+          std::exit(-1);  // Other options not implemented yet!
         },
-          order);
-        }  
+        order);
+  }
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_

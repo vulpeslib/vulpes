@@ -79,12 +79,12 @@ class WaveDgAssembly {
         m_mesh(mesh),
         m_context(mesh, order),
         m_order(order),
-        m_c(c),
         m_A(m_context.dof_handler),
         m_dGA(m_context.dof_handler),
         m_Mprj(m_context.dof_handler),
         m_u0(m_context.dof_handler),
-        m_v0(m_context.dof_handler) {}
+        m_v0(m_context.dof_handler),
+        m_c(c) {}
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
@@ -103,34 +103,45 @@ class WaveDgAssembly {
         [](const auto& fe_values, const auto&) {
           return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
         });
-
+    
+    // Fetch expressions for forcing term, exact solution, and exact velocity
     auto force_expr = Physics::force(m_order, time, is_periodic);
-    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic);
+    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic); // Used also for Dirichlet BCs
+    auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic);
    
+    // Components for DG integrals
     auto n = fe::normal(m_context.fe_space);
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
-    auto wf_F = force_expr * v;
+    auto wf_F = force_expr * v; // Forcing term
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
     auto wf_SA = gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
+    
+    // Build rhs constributions from Neumann and Dirichlet BCs
     auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
     auto wf_F_dirichlet =
         fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
           return !fe_values.hasFaceNeigh();
         });
-    auto wf_rhs_exact = u_exact_expr * v;
-
+    
+    // Use L2 scalar product to project the initial conditions 
+    auto wf_u_proj = u_exact_expr * v;
+    auto wf_v_proj = v_exact_expr * v;
+    
+    // Construct the integrator
     assemble::WeakFormIntegratorSimplexify int_smplx(
-        m_mesh, m_context.cell_manager,
-        std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
-        std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
-
-    la::Vector rhs_exact(m_context.dof_handler);
+        m_mesh, m_context.cell_manager, // Mesh and DG space info
+        std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj), // Volume integrals
+        std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet)); // Face integrals
+    
+    // Build the rhs for the initial conditions
+    la::Vector rhs_u0(m_context.dof_handler);
+    la::Vector rhs_v0(m_context.dof_handler);
 
     for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx.integrate(cell_id);
+      int_smplx.integrate(cell_id); // Compute integrals for this cell
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
       m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
@@ -139,7 +150,10 @@ class WaveDgAssembly {
       m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
       m_dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
       m_A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
-      rhs_exact.insertValues(int_smplx.getIntegral(&wf_rhs_exact), ii);
+
+      // Projection of initial conditions
+      rhs_u0.insertValues(int_smplx.getIntegral(&wf_u_proj), ii);
+      rhs_v0.insertValues(int_smplx.getIntegral(&wf_v_proj), ii);
 
       const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
       for (WaveIndex ni = 0; ni < n_neighs; ++ni) {
@@ -156,43 +170,20 @@ class WaveDgAssembly {
     m_A.compress();
     m_dGA.compress();
     m_Mprj.compress();
-    rhs_exact.compress();
+    rhs_u0.compress();
+    rhs_v0.compress();
     pcout << "Finish compressing" << std::endl;
 
+
+    // Obtain L2 projections
     m_time = 0.0;
     {
       la::LinearSolver solver_mass(
           la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
       solver_mass.setOperators(m_Mprj);
-      solver_mass.solve(rhs_exact, m_u0);
+      solver_mass.solve(rhs_u0, m_u0);
+      solver_mass.solve(rhs_v0, m_v0);
     }
-
-    {
-
-      auto ut0_expr = Physics::exactVelocity(m_order, m_time, is_periodic, true);
-
-      auto wf_ut0 = ut0_expr * v;
-      assemble::WeakFormIntegratorSimplexify int_smplx_ut0(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_ut0), std::tuple<>());
-
-      //Getting rhs for initial velocity
-      la::Vector rhs_ut0(m_context.dof_handler);
-      for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-        int_smplx_ut0.integrate(cell_id);
-        const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-        rhs_ut0.insertValues(int_smplx_ut0.getIntegral(&wf_ut0), ii);
-      }
-      rhs_ut0.compress();
-
-      //Solve M*v0 = rhs_ut0
-      {
-        la::LinearSolver solver_mass(
-            la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-        solver_mass.setOperators(m_Mprj);
-        solver_mass.solve(rhs_ut0, m_v0);
-      }
-    }
-
   }
 
 
