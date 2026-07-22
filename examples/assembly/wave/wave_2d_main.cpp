@@ -191,6 +191,7 @@ int main(int argc, char** argv) {
   pcout << "  time_step:  " << cfg.time_step << std::endl;
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
+  pcout << "  propagation speed: " << cfg.c_propagation_speed << std::endl;
 
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tria") {
@@ -225,6 +226,11 @@ int main(int argc, char** argv) {
     pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
           << "  L2_int=" << info.errL2_integral << "  DG=" << info.errDG
           << std::endl;
+    const auto cflcond = (cfg.c_propagation_speed * cfg.time_step) / info.h;
+    pcout << " CFL number: " << cflcond << std::endl;
+    if(cflcond > 1.0) {
+      pcout << "WARNING: CFL condition violated (CFL=" << cflcond << " is larger than 1)\n";
+    }
   }
 
   if (meshes.size() > 1) {

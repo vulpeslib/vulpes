@@ -82,7 +82,9 @@ void LeapfrogSolver::assembleStaticSystem() {
   m_solver.setOperators(m_LHS);
 
   // Initialize w0 from v0
-  m_LHS.vmult(m_w, m_w);
+  la::Vector tmp_w(m_w);
+  m_LHS.vmult(m_w, tmp_w);
+  m_w.copy(tmp_w);
 
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
@@ -108,9 +110,10 @@ void LeapfrogSolver::step() {
   // --- Step 2 --- //
 
   // Build w_{n+1} - reuse as temporary storage old vectors
-  m_u_old.add(1.,m_u);
-  m_lin_op.vmult(m_u_old, m_u_old); // I = L (u_old + u)
-  m_w.add(m_time_step * 0.5, m_u_old);
+  m_u_old.add(1., m_u);
+  la::Vector tmp(m_u_old);
+  m_lin_op.vmult(m_u_old, tmp);  // tmp = L (u_old + u) -> don't use same vector for input and output
+  m_w.add(m_time_step * 0.5, tmp);
 
   m_w.add(m_time_step * 0.5, *m_f_old); // II = I + 0.5 * h * F_old
   m_force_func(next_time, *m_f_new); // F_new
