@@ -104,9 +104,15 @@ ProbInfo solveAndComputeError(
     std::size_t mesh_index) {
   WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed);
   assembly.assemble();
+  
+  const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
+  la::SparseMatrix scaled_stiff(
+    assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
+  scaled_stiff.addScaledMatrix(
+    assembly.getStiffnessMatrix(), c2 - 1.0);
 
   timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog
-      cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
+      cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
       assembly.getMassMatrix(), assembly.getInitialCondition(),
       assembly.getInitialVelocity(), assembly.getForceFunc());
 

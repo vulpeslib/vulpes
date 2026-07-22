@@ -106,9 +106,9 @@ class WaveDgAssembly {
 
     auto force_expr = Physics::force(m_order, time, is_periodic);
     auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic);
-
+   
     auto n = fe::normal(m_context.fe_space);
-    auto wf_stiff = m_c * m_c * fe::inner(fe::grad(u), fe::grad(v));
+    auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
     auto wf_F = force_expr * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
@@ -202,6 +202,7 @@ class WaveDgAssembly {
   const la::SparseMatrix& getMassMatrix() const { return m_Mprj; }
   const la::Vector& getInitialCondition() const { return m_u0; }
   const la::Vector& getInitialVelocity() const { return m_v0; }
+  const double& getWaveSpeed() const { return m_c; }
 
   ForceFunc getForceFunc() const {
     return [this](WaveReal time, la::Vector& force) {
