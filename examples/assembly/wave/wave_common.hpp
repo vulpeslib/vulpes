@@ -27,11 +27,14 @@
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
 
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <string>
 
 #include <nlohmann/json.hpp>
+
+#include "vulpes/utils/env.hpp"
 
 namespace wave_example {
 
@@ -98,6 +101,39 @@ inline bool isHelpFlag(const char* s) {
   const std::string str(s);
   return str == "-h" || str == "--help";
 }
+
+inline std::string resolveJsonPath(const std::string& json_path) {
+  if (json_path.empty()) {
+    return json_path;
+  }
+
+  const std::filesystem::path input_path(json_path);
+  if (input_path.is_absolute()) {
+    return input_path.string();
+  }
+
+  const std::filesystem::path cwd_candidate =
+      std::filesystem::current_path() / input_path;
+  if (std::ifstream(cwd_candidate)) {
+    return cwd_candidate.string();
+  }
+
+  const std::filesystem::path repo_root = vulpes::getVulpesRoot();
+  const std::filesystem::path repo_candidate = repo_root / input_path;
+  if (std::ifstream(repo_candidate)) {
+    return repo_candidate.string();
+  }
+
+  if (!input_path.has_parent_path()) {
+    const std::filesystem::path example_candidate =
+        repo_root / "examples/assembly/wave" / input_path.filename();
+    if (std::ifstream(example_candidate)) {
+      return example_candidate.string();
+    }
+  }
+
+  return json_path;
+}
 }  // namespace detail
 
 // Load WaveConfig from a JSON file, then apply positional CLI overrides.
@@ -114,6 +150,8 @@ inline WaveConfig parseWaveParameters(
     json_path = argv[1];
     cli_start = 2;
   }
+
+  json_path = detail::resolveJsonPath(json_path);
 
   std::ifstream f(json_path);
   if (f) {

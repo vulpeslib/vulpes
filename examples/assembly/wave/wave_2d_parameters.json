@@ -1,10 +1,10 @@
 {
-  "order": 2,
-  "n_lvls": 3,
+  "order": 1,
+  "n_lvls": 2,
   "mesh_kind": "periodic",
   "output_path": "output/wave",
   "time_step": 1e-3,
-  "final_time": 1e-1,
+  "final_time": 1,
   "c_propagation_speed": 1.0,
   "export_vtk": true,
   "export_intermediate_steps": true,
