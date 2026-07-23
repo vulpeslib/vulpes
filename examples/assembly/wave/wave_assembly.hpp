@@ -230,13 +230,13 @@ class WaveDgAssembly {
     const auto u_exact = projectExact(m_time);
     const auto v_exact = projectExactVelocity(m_time);  // o una proiezione simile
 
-    const double vel_err = std::sqrt(
+    const double vel_err = 
         assemble::dg::computeError(
-            m_context.dof_handler, vh, v_exact, m_Mprj));
+            m_context.dof_handler, vh, v_exact, m_Mprj);
 
-    const double spatial_err = std::sqrt(
+    const double spatial_err = 
         assemble::dg::computeError(
-            m_context.dof_handler, uh, u_exact, m_dGA));
+            m_context.dof_handler, uh, u_exact, m_dGA);
 
     return std::sqrt(vel_err * vel_err + spatial_err * spatial_err);
   }
