@@ -26,14 +26,6 @@
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 // Manufactured exact solutions and forcing terms for wave equation DG examples.
-// Templated on spatial dimension so that 2D and 3D share one file.
-//
-// Dim == 2, non-periodic:
-//   u(x,y,t) = (cos(pi*x)*cos(pi*y) + 2) * exp(-t)
-// Dim == 2, biperiodic:
-//   u(x,y,t) = sin(2*pi*x) * sin(2*pi*y) * exp(-t)
-// Dim == 3 (always non-periodic, zero-flux Neumann/Dirichlet on unit cube):
-//   u(x,y,z,t) = cos(pi*x) * cos(pi*y) * cos(pi*z) * exp(-t)
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
