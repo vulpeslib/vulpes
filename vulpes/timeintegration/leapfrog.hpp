@@ -18,6 +18,11 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
+
 // Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>

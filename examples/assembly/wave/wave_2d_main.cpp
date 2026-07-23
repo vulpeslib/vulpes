@@ -23,6 +23,10 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
+
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
