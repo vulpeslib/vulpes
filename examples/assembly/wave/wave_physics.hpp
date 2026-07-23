@@ -38,7 +38,7 @@
 using namespace vulpes;
 
 
-unsigned test_case = 2; //Choose among differet test cases (1,2,3,4)
+unsigned test_case = 5; //Choose among differet test cases (1,2,3,4)
 
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
@@ -67,6 +67,9 @@ struct WavePhysics {
                   double term_t = 2.0 * (std::sin(2*pi*x) + std::cos(4*pi*y));
                   double term_space = 4*pi*pi * (1.0 + time*time) * (std::sin(2*pi*x) + 4.0*std::cos(4*pi*y));
                   return term_t + term_space; 
+                }
+                case 5:{
+                  return 16.0 * pi * pi * (std::cos(2*pi*x) * std::sin(4*pi*y) * std::cos(2*pi*time) + std::sin(4*pi*x) * std::cos(2*pi*y) * std::sin(2*pi*time));
                 }
                 default:
                   std::exit(-1);
@@ -99,6 +102,8 @@ struct WavePhysics {
                   return std::sin(2*pi * (x + y - 2.0*time));
                 case 4:
                   return (std::sin(2*pi*x) + std::cos(4*pi*y)) * (1.0 + time*time);
+                case 5:
+                  return std::cos(2*pi*x) * std::sin(4*pi*y) * std::cos(2*pi*time) + std::sin(4*pi*x) * std::cos(2*pi*y) * std::sin(2*pi*time);
                 default:
                   std::exit(-1);
               }
@@ -129,6 +134,8 @@ struct WavePhysics {
                   return -4*pi * std::cos(2*pi * (x + y - 2.0*time));
                 case 4:
                   return 2.0 * (std::sin(2*pi*x) + std::cos(4*pi*y)) * time;
+                case 5:
+                  return -2*pi * std::cos(2*pi*x) * std::sin(4*pi*y) * std::sin(2*pi*time) +  2*pi * std::sin(4*pi*x) * std::cos(2*pi*y) * std::cos(2*pi*time);
                 default:
                   std::exit(-1);
               }

@@ -54,7 +54,7 @@ Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
 
  ## 3. Manufactured Solutions
 
- The manufactured solutions (exact solution and forcing `f`) used in tests are defined in `wave_physics.hpp` (see `examples/assembly/wave`). In every test case the wave propagation speed c = 1. The file exposes several periodic 2D test cases selectable via the `test_case` parameter (1..4). The exact solutions `u_{exact}(x,y,t)` implemented in `WavePhysics::exactSolution` for the periodic 2D tests are:
+ The manufactured solutions (exact solution and forcing `f`) used in tests are defined in `wave_physics.hpp` (see `examples/assembly/wave`). In every test case the wave propagation speed c = 1. The file exposes several periodic 2D test cases selectable via the `test_case` parameter (1..5). The exact solutions `u_{exact}(x,y,t)` implemented in `WavePhysics::exactSolution` for the periodic 2D tests are:
 
  - Test case 1 (periodic):
 
@@ -71,6 +71,10 @@ Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
  - Test case 4 (periodic):
 
  $$u_{exact}(x,y,t) = \bigl(\sin(2\pi x) + \cos(4\pi y)\bigr)\,(1 + t^2)$$
+
+ - Test case 5 (periodic):
+
+ $$u_{exact}(x,y,t) = \cos(2\pi x)\,\sin(4\pi y)\,\cos(2\pi t) + \sin(4\pi x)\,\cos(2\pi y)\,\sin(2\pi t)$$
 
  Use these expressions when `mesh_kind = "periodic"` (biperiodic meshes). The corresponding exact temporal derivative / velocity fields are provided by `WavePhysics::exactVelocity`, and forcing functions `f` are available via `WavePhysics::force`.
 

@@ -1,6 +1,6 @@
 {
-  "order": 1,
-  "n_lvls": 2,
+  "order": 2,
+  "n_lvls": 3,
   "mesh_kind": "periodic",
   "output_path": "output/wave",
   "time_step": 1e-3,
