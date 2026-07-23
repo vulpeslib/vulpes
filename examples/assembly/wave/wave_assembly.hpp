@@ -21,6 +21,10 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
+
 // DG assembly class for the wave equation, generic in dimension and mesh type.
 // VTK export and convergence output are handled by the calling main file.
 

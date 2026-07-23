@@ -21,6 +21,10 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
+
 // Manufactured exact solutions and forcing terms for wave equation DG examples.
 // Templated on spatial dimension so that 2D and 3D share one file.
 //

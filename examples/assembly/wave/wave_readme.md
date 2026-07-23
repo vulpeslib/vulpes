@@ -1,23 +1,36 @@
-# Heat Equation on Polytopal DG Meshes
+ # Wave Equation (2D, DG + Leapfrog)
 
-Author: Francesco Daniele, Matteo Caldana, Nicola De March, Pedro Peixoto
+ Author: Francesco Daniele, Matteo Caldana, Nicola De March, Pedro Peixoto
 
----
+ Numerical Analysis for Partial Differential Equations Project: "Waves and their Boundaries"
 
-## 1. Governing Equations
+ Students: Francesco Barrale, Andrea Cassarà, Samuele Vincenzo Angelone.
+ 
+ Tutors: Pedro Peixoto, Paola Francesca Antonietti
 
-We solve the heat (diffusion) equation on the unit domain $[0,1]^d$, $d \in \{2,3\}$:
+ ---
 
-$$\partial_t u - \Delta u = f, \qquad (x,t) \in \Omega \times (0, T],$$
+ ## 1. Governing Equation
 
-with Dirichlet boundary condition $u = u_{\text{exact}}$ on $\partial\Omega$ and
-initial condition $u(\cdot, 0) = u_{\text{exact}}(\cdot, 0)$.
+ This README describes the 2D wave case on the unit domain $[0,1]^2$.
 
----
+ We solve the wave equation with propagation speed $c$:
 
-## 2. DG Weak Form (SIPG)
+ $$\partial_{tt} u - c^2\,\Delta u = f(x,t), \qquad (x,t) \in \Omega \times (0,T],$$
 
-Symmetric Interior Penalty Galerkin (SIPG) discretization.
+ with initial conditions:
+
+ $$u(x,0) = u_{\text{exact}}(x,0), \qquad \partial_t u(x,0) = v_{\text{exact}}(x,0),$$
+
+ and with biperiodic boundary conditions (periodicity in both $x$ and $y$) when requested by the `mesh_kind = "periodic"` parameter.
+
+ **Note:** the repository provides only the 2D case for this example; the 3D case is not supported here.
+
+ ---
+
+ ## 2. DG Weak Form
+
+ Symmetric Interior Penalty Galerkin (SIPG) discretization.
 On each cell $K$ with test function $v$:
 
 **Volume:**
@@ -35,91 +48,97 @@ $$- \int_{\partial K \cap \partial\Omega} \bigl[(n \cdot \nabla u)\,v - \gamma\,
 
 Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
 
-**Time integration:** Crank-Nicolson (theta-method, theta = 0.5).
+ **Time integration:** time integration is performed with the Leapfrog method, suitable for the wave equation (an explicit second-order time-stepping scheme). The time solver used is `timeintegration::LeapfrogSolver`.
 
----
+ ---
 
-## 3. Manufactured Solutions
+ ## 3. Manufactured Solutions
 
-### 2D, non-periodic
+ The manufactured solutions (exact solution and forcing `f`) used in tests are defined in `wave_physics.hpp` (see `examples/assembly/wave`). In every test case the wave propagation speed c = 1. The file exposes several periodic 2D test cases selectable via the `test_case` parameter (1..4). The exact solutions `u_{exact}(x,y,t)` implemented in `WavePhysics::exactSolution` for the periodic 2D tests are:
 
-$$u(x,y,t) = (\cos(\pi x)\cos(\pi y) + 2)\,e^{-t}, \qquad
-  f = (-1 + 2\pi^2)\cos(\pi x)\cos(\pi y)\,e^{-t} - 2\,e^{-t}$$
+ - Test case 1 (periodic):
 
-### 2D, doubly-periodic (biperiodic Voronoi meshes)
+ $$u_{exact}(x,y,t) = \cos\bigl(2\pi\,(x + y - \sqrt{2}\,t)\bigr)$$
 
-$$u(x,y,t) = \sin(2\pi x)\sin(2\pi y)\,e^{-t}, \qquad
-  f = (8\pi^2 - 1)\sin(2\pi x)\sin(2\pi y)\,e^{-t}$$
+ - Test case 2 (periodic):
 
-### 3D, non-periodic
+ $$u_{exact}(x,y,t) = \cos(2\pi x)\,\cos(2\pi y)\,\cos(2\pi t)$$
 
-$$u(x,y,z,t) = \cos(\pi x)\cos(\pi y)\cos(\pi z)\,e^{-t}, \qquad
-  f = (-1 + 3\pi^2)\cos(\pi x)\cos(\pi y)\cos(\pi z)\,e^{-t}$$
+ - Test case 3 (periodic):
 
-Expected L2 convergence rate: $O(h^{p+1})$.
+ $$u_{exact}(x,y,t) = \sin\bigl(2\pi\,(x + y - 2\,t)\bigr)$$
 
----
+ - Test case 4 (periodic):
 
-## 4. Files
+ $$u_{exact}(x,y,t) = \bigl(\sin(2\pi x) + \cos(4\pi y)\bigr)\,(1 + t^2)$$
 
-| File | Purpose |
-|------|---------|
-| `heat_physics.hpp` | Manufactured exact solutions and forcing terms (dim-generic template) |
-| `heat_assembly.hpp` | SIPG assembly class, dim-generic template; no VTK coupling |
-| `heat_common.hpp` | `HeatConfig` struct, JSON+CLI parser, usage printers |
-| `heat_2d_main.cpp` | 2D convergence driver |
-| `heat_3d_main.cpp` | 3D convergence driver |
-| `heat_2d_parameters.json` | Default parameters for 2D run |
-| `heat_3d_parameters.json` | Default parameters for 3D run |
+ Use these expressions when `mesh_kind = "periodic"` (biperiodic meshes). The corresponding exact temporal derivative / velocity fields are provided by `WavePhysics::exactVelocity`, and forcing functions `f` are available via `WavePhysics::force`.
 
----
+ For non-periodic or other configurations the physics module currently exits (not implemented) — consult `wave_physics.hpp` for implementation details and available test cases.
 
-## 5. Running
+ ---
 
-### 2D
+ ## 4. Files (folder `examples/assembly/wave`)
 
-```bash
-# Default parameters from heat_2d_parameters.json
-./heat_2d_main
+ | File | Purpose |
+ |------|---------|
+ | `wave_physics.hpp` | Manufactured solutions and forcing terms for the wave problem |
+ | `wave_assembly.hpp` | DG assembly class for the wave (builds mass, DG stiffness, projection helpers) |
+ | `wave_common.hpp` | `WaveConfig` struct, JSON+CLI parser, help/usage |
+ | `wave_2d_main.cpp` | 2D driver for convergence studies and output |
+ | `wave_2d_parameters.json` | Default parameters for the 2D example |
+ | `wave_readme.md` | This file (example-specific documentation for the wave case) |
 
-# Custom JSON
-./heat_2d_main path/to/params.json
+ ---
 
-# JSON + positional overrides: order  n_lvls  mesh_kind
-./heat_2d_main heat_2d_parameters.json 3 4 tria
+ ## 5. Running
 
-# Help and mesh-kind list
-./heat_2d_main --help
-```
+ ### 2D (default)
 
-### 3D
+ ```bash
+ # Run with default parameters from wave_2d_parameters.json
+ ./wave_2d_main
 
-```bash
-./heat_3d_main
-./heat_3d_main heat_3d_parameters.json 2 3 tet
-./heat_3d_main --help
-```
+ # Run with a custom JSON
+ ./wave_2d_main path/to/wave_2d_parameters.json
 
----
+ # JSON + positional overrides: order  n_lvls  mesh_kind
+ ./wave_2d_main wave_2d_parameters.json 3 4 tria
 
-## 6. Parameters (JSON)
+ # Help and mesh-kind list
+ ./wave_2d_main --help
+ ```
 
-| Key | Type | Default (2D / 3D) | Description |
-|-----|------|-------------------|-------------|
-| `order` | int | 2 | Polynomial order $p$ |
-| `n_lvls` | int | 3 | Refinement levels for convergence study |
-| `mesh_kind` | string | `tria` / `tet` | Mesh type (see --help) |
-| `output_path` | string | `output/heat` | Directory for CSV and VTK output |
-| `time_step` | double | `1e-4` / `1e-3` | Crank-Nicolson time step |
-| `final_time` | double | `1e-2` | Simulation end time |
-| `export_vtk` | bool | `true` | Export VTK snapshots at every time step, including $t=0$ and $t=T$ |
+ **Supported mesh kinds:** `tria`, `quad`, `poly`, `periodic` (the `periodic` option enables biperiodic meshes).
 
-Positional CLI arguments override JSON values in order: `order`, `n_lvls`, `mesh_kind`.
+ ---
 
----
+ ## 6. Parameters (JSON)
 
-## 7. Output
+ The file `wave_2d_parameters.json` contains the main parameters used by the driver. Relevant keys are:
 
-- `output/heat/convergence_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
-- `output/heat/heat_2d_p{order}_{mesh_kind}_{index}*.vtu` -- solution snapshots at every time step (2D)
-- `output/heat/heat_3d_p{order}_{mesh_kind}_{index}.vtu` -- solution snapshot at final time (3D)
+ | Key | Type | Default (example) | Description |
+ |-----|------|-------------------|-------------|
+ | `order` | int | 3 | Polynomial order $p$ of the DG basis |
+ | `n_lvls` | int | 3 | Number of refinement levels for the convergence study |
+ | `mesh_kind` | string | `periodic` | Mesh type: `tria`, `quad`, `poly`, `periodic` |
+ | `output_path` | string | `output/wave` | Directory for CSV and VTK output |
+ | `time_step` | double | `1e-5` | Time step used by the leapfrog solver |
+ | `final_time` | double | `1e-3` | Final simulation time |
+ | `c_propagation_speed` | double | `1.0` | Propagation speed $c$ in the wave equation |
+ | `export_vtk` | bool | `false` | If true, export VTK snapshots at t=0 and t=final_time |
+ | `export_intermediate_steps` | bool | `false` | If true, save intermediate snapshots at configured intervals |
+
+ Positional CLI arguments override the JSON in order: `order`, `n_lvls`, `mesh_kind`.
+
+ ---
+
+ ## 7. Output
+
+ - `output/wave/convergence_2d_p{order}_{mesh_kind}.csv` -- convergence table (h, L2 errors, energy errors, convergence orders)
+ - `output/wave/wave_2d_p{order}_{mesh_kind}_{index}_dt{dt}_step{step}.vtu` -- VTK snapshot files (naming follows `exportSolutionVTK` in the driver)
+ - any log/Profiler output printed to stdout
+
+ ---
+
+
