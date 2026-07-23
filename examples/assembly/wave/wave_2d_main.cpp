@@ -154,11 +154,16 @@ ProbInfo solveAndComputeError(
     exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
   }
 
+  unsigned counter = 0;
+  unsigned save_each = 10; // Save a solution each number of steps
+
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
-    if(cfg.export_vtk && cfg.export_intermediate_steps) {
+
+    if((counter % save_each == 0) && cfg.export_vtk && cfg.export_intermediate_steps) {
       exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
     }
+    counter++;
   }
   pcout << "Final time: " << time_stepper.time() << std::endl;
 
