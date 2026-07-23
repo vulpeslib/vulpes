@@ -78,7 +78,7 @@ class WaveDgAssembly {
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  WaveDgAssembly(const MeshType& mesh, const std::size_t order, double c)
+  WaveDgAssembly(const MeshType& mesh, const std::size_t order, const double c)
       : m_time(0.0),
         m_mesh(mesh),
         m_context(mesh, order),
@@ -346,7 +346,7 @@ class WaveDgAssembly {
   la::SparseMatrix m_Mprj;
   la::Vector m_u0;
   la::Vector m_v0;
-  double m_c;
+  const double m_c;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
