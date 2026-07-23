@@ -127,7 +127,7 @@ void exportSolutionVTK(const timeintegration::LeapfrogSolver& time_stepper,
 struct ProbInfo {
   double errL2;
   double errL2_integral;
-  double errDG;
+  double errEnergy;
   double h;
 };
 
@@ -144,7 +144,7 @@ ProbInfo solveAndComputeError(
   scaled_stiff.addScaledMatrix(
     assembly.getStiffnessMatrix(), -c2 - 1.0); // Build the scaled stiffness matrix for the leapfrog solver
 
-  timeintegration::LeapfrogSolver time_stepper( //Qui c'era crank-nicolson, ma ho messo leapfrog
+  timeintegration::LeapfrogSolver time_stepper( //Leapfrog time integration for the wave equation
       cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
       assembly.getMassMatrix(), assembly.getInitialCondition(),
       assembly.getInitialVelocity(), assembly.getForceFunc());
@@ -168,7 +168,7 @@ ProbInfo solveAndComputeError(
 
   const auto errL2 = assembly.computeL2ErrorMatrix(uh);
   const auto errL2_int = assembly.computeL2Error(uh);
-  const auto errDG = assembly.computeEnergyError(uh,vh);
+  const auto errEnergy = assembly.computeEnergyError(uh,vh);
 
   if (cfg.export_vtk && !cfg.export_intermediate_steps) {// Avoid saving the final step twice
     exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
@@ -180,7 +180,7 @@ ProbInfo solveAndComputeError(
   }
 
   return ProbInfo{
-      .errL2 = errL2, .errL2_integral = errL2_int, .errDG = errDG, .h = h};
+      .errL2 = errL2, .errL2_integral = errL2_int, .errEnergy = errEnergy, .h = h};
 }
 
 int main(int argc, char** argv) {
@@ -222,7 +222,7 @@ int main(int argc, char** argv) {
 
   const auto meshes = get_meshes();
 
-  std::vector<double> L2_errors, L2_integral_errors, DG_errors, h_vec;
+  std::vector<double> L2_errors, L2_integral_errors, Energy_errors, h_vec;
 
   pcout << "Solving with P" << cfg.order << std::endl;
 
@@ -230,10 +230,10 @@ int main(int argc, char** argv) {
     const auto info = solveAndComputeError(cfg, meshes[i], i);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
-    DG_errors.push_back(info.errDG);
+    Energy_errors.push_back(info.errEnergy);
     h_vec.push_back(info.h);
     pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
-          << "  L2_int=" << info.errL2_integral << "  DG=" << info.errDG
+          << "  L2_int=" << info.errL2_integral << "  Energy=" << info.errEnergy
           << std::endl;
     const auto cflcond = (cfg.c_propagation_speed * cfg.time_step) / info.h;
     pcout << " CFL number: " << cflcond << std::endl;
@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
         h_vec,
         {{"L2_matrix", L2_errors},
          {"L2_integral", L2_integral_errors},
-         {"DG", DG_errors}},
+         {"Energy", Energy_errors}},
         cfg.output_path,
         "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
   }
