@@ -262,6 +262,12 @@ class ShallowWaterPhysics {
           "Unknown equation_set '" + m_equation_set +
           "'. Valid options: linear_swe, nonlinear_swe.");
     }
+
+    if (m_Lx <= 0.0 || m_Ly <= 0.0) {
+      throw std::invalid_argument(
+          "ShallowWaterPhysics: Lx and Ly must be strictly positive (got Lx=" +
+          std::to_string(m_Lx) + ", Ly=" + std::to_string(m_Ly) + ").");
+    }
     // Validate integrator policy: only the three documented options are
     // supported. Fail fast on a typo (cf. equation_set above).
     if (m_integration_type != "simplexify_only" &&

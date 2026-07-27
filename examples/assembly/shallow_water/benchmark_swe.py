@@ -209,6 +209,17 @@ def execute_run(
 
 
 def main() -> int:
+    # argparse.BooleanOptionalAction (--resume/--no-resume below) needs 3.9+;
+    # fail with a clear message instead of a cryptic AttributeError on older
+    # cluster-default Pythons.
+    if sys.version_info < (3, 9):
+        print(
+            f"benchmark_swe.py requires Python 3.9+, found "
+            f"{sys.version.split()[0]}.",
+            file=sys.stderr,
+        )
+        return 1
+
     # Line-buffer stdout even when redirected to a file (nohup ... > out.log),
     # so `tail -f` shows progress as it happens instead of only on exit.
     sys.stdout.reconfigure(line_buffering=True)  # type: ignore[attr-defined]

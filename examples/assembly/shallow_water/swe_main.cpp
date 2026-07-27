@@ -410,6 +410,15 @@ int main(int argc, char* argv[]) {
   const std::string Ly_str = mesh_settings.value("domain_Ly", std::string("0"));
   const real_t domain_Lx = utilities::parseDomainSizeExpr(Lx_str);
   const real_t domain_Ly = utilities::parseDomainSizeExpr(Ly_str);
+
+  if ((domain_Lx == 0.0) != (domain_Ly == 0.0)) {
+    throw std::invalid_argument(
+        "domain_Lx and domain_Ly must either both be '0' (non-dimensional "
+        "mesh-as-is) or both be non-zero (dimensional domain). Got "
+        "domain_Lx='" +
+        Lx_str + "' -> " + std::to_string(domain_Lx) + ", domain_Ly='" +
+        Ly_str + "' -> " + std::to_string(domain_Ly) + ".");
+  }
   if (domain_Lx != 0.0) {
     physics_config.Lx = domain_Lx;
   }
