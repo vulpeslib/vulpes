@@ -89,7 +89,7 @@ $$
 where $u^{\mathrm{up}}$ is the value from the upwind side of the face, with $u'$ the value at the neighbour cell $K'$. This can be written as
 
 $$
-\widehat{f}(u,u';n) = w_K(x)u + w_{K'}(x)u',
+\widehat{f}(u,u';n) = w_K(x)u - w_{K'}(x)u',
 $$
 
 where
@@ -105,9 +105,9 @@ A direct way is to simply define the boundary term with respect to the flux as
 
 $$
 \int_{\partial K} (c\cdot n) u v\,ds = \int_{\partial K} \widehat{f}(u,u';n) v\,ds = \\
-= \int_{\partial K} (w_K(x)u + w_{K'}(x)u') v\,ds \\
-= \int_{\partial K} (w_K(x)uv + w_{K'}(x)u'v )\,ds \\
-= \int_{\partial K} w_K(x)uv\,ds + \int_{\partial K} w_{K'}(x)u'v\,ds
+= \int_{\partial K} (w_K(x)u - w_{K'}(x)u') v\,ds \\
+= \int_{\partial K} (w_K(x)uv - w_{K'}(x)u'v )\,ds \\
+= \int_{\partial K} w_K(x)uv\,ds - \int_{\partial K} w_{K'}(x)u'v\,ds
 $$
 
 that is, in the loop for a cell edge, we must evaluate these 2 integrals, where one refers to the actual cell value, and the other to the neighbour value. Here we note that we need the $w_{K'}$, which is of the neighbour cell. But since the normals are negative of each other, $n=-n'$, we have that 
@@ -120,7 +120,7 @@ This leads to the final scheme, defining this term as
 
 $$
 \int_{\partial K} (c\cdot n) u v\,ds 
-= \int_{\partial K} \max(c(x)\cdot n,0) uv -  \sum_{e\subset \partial K} \int_e \min(c(x)\cdot n,0) u'v
+= \int_{\partial K} \max(c(x)\cdot n,0) uv +  \sum_{e\subset \partial K} \int_e \min(c(x)\cdot n,0) u'v
 $$
 
 where we explicitly highlight that there will be contributions of different neighbour edges.
@@ -138,7 +138,7 @@ $$
 and using
 
 $$
-\widehat f(u^K,u^{K'};n_K)=w_K u^K + w_{K'}u^{K'},
+\widehat f(u^K,u^{K'};n_K)=w_K u^K - w_{K'}u^{K'},
 $$
 
 we get
@@ -147,7 +147,7 @@ $$
 \int_K u_t v\,dx
 = \int_K u\, c\cdot\nabla v\,dx
 - \int_{\partial K} w_K u^K v^K\,ds
-- \sum_{e\subset\partial K}\int_e w_{K'} u^{K'} v^K\,ds.
++ \sum_{e\subset\partial K}\int_e w_{K'} u^{K'} v^K\,ds.
 $$
 
 Now sum over all cells and relabel the dummy pair $(K,K')\leftrightarrow(K',K)$ in the last double sum. Since each interior face appears once from each side, this gives the equivalent identity
