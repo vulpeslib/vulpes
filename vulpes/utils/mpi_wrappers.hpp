@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
@@ -34,6 +35,7 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/threading.hpp"
 
 namespace vulpes {
 namespace mpi {
@@ -555,6 +557,8 @@ class MpiHandle {
       std::cout << "Error during MPI_Init()!" << std::endl;
       std::exit(-1);
     }
+    // configure threads before Petsc init
+    vutils::configureThreading();
     PetscCall(PetscInitialize(argc, argv, nullptr, nullptr));
     singleton();
     return 0;
