@@ -30,17 +30,19 @@
 #include <vector>
 
 #include "runtime_utilities.hpp"
+#include "swe_constants.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using real_t = double;
 constexpr std::size_t dim = 2;
 constexpr std::size_t NFields = 3;
-constexpr real_t kPi = 3.14159265358979323846;
+constexpr real_t kPi = swe_constants::pi;
 
 /**
  * @brief Physics model for periodic 2D linearized shallow-water state.
@@ -94,6 +96,12 @@ class ShallowWaterPhysics {
     //   "qfree_only"       -- prefer qfree everywhere, projecting
     //                         non-polynomial coefficients when needed.
     std::string integration_type = "simplexify_only";
+    // Physical domain size. Set to 0 to use the mesh bounding box as-is
+    // (non-dimensional mode). Non-zero values trigger mesh rescaling and make
+    // all IC formulas dimensional (coordinates in [0,Lx] x [0,Ly]).
+    // Supports expressions, e.g. "2*pi*6371000" for an Earth-scale domain.
+    real_t Lx = 1.0;
+    real_t Ly = 1.0;
   };
 
   /**
@@ -129,14 +137,14 @@ class ShallowWaterPhysics {
     auto announce = [&](const std::string& field, const std::string& from,
                         const std::string& to) {
       if (from != to) {
-        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
-                  << from << " -> " << to << "\n";
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": " << from
+              << " -> " << to << "\n";
       }
     };
     /**
     auto announceReal = [&](const std::string& field, real_t from, real_t to) {
       if (from != to) {
-        std::cout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
+        pcout << "[benchmark:" << cfg.benchmark << "] " << field << ": "
                   << from << " -> " << to << "\n";
       }
     };
@@ -236,8 +244,14 @@ class ShallowWaterPhysics {
         m_stabilization_method(cfg.stabilization_method),
         m_stabilization_parameter(cfg.stabilization_parameter),
         m_integration_type(cfg.integration_type),
+        m_Lx(cfg.Lx),
+        m_Ly(cfg.Ly),
         m_jet_h_profile(buildBalancedJetProfile(
-            cfg.jet_u0, cfg.coriolis_parameter, cfg.gravity, cfg.depth_const)),
+            cfg.jet_u0,
+            cfg.coriolis_parameter,
+            cfg.gravity,
+            cfg.depth_const,
+            cfg.Ly)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {
     // Validate equation set: only the linear and nonlinear SWE are supported.
@@ -247,6 +261,12 @@ class ShallowWaterPhysics {
       throw std::invalid_argument(
           "Unknown equation_set '" + m_equation_set +
           "'. Valid options: linear_swe, nonlinear_swe.");
+    }
+
+    if (m_Lx <= 0.0 || m_Ly <= 0.0) {
+      throw std::invalid_argument(
+          "ShallowWaterPhysics: Lx and Ly must be strictly positive (got Lx=" +
+          std::to_string(m_Lx) + ", Ly=" + std::to_string(m_Ly) + ").");
     }
     // Validate integrator policy: only the three documented options are
     // supported. Fail fast on a typo (cf. equation_set above).
@@ -315,14 +335,13 @@ class ShallowWaterPhysics {
   real_t benchmarkFinalTime(real_t current_t_final) const {
     real_t new_t_final = current_t_final;
     if (m_benchmark == "linear_plane_wave") {
-      new_t_final = 1.0 / std::sqrt(m_gravity * m_depth_const);
+      new_t_final = m_Lx / std::sqrt(m_gravity * m_depth_const);
     } else if (m_benchmark == "linear_inertia_gravity_wave") {
       new_t_final = 2.0 * kPi / poincareFrequency();
     }
     if (new_t_final != current_t_final) {
-      std::cout << "[benchmark:" << m_benchmark
-                << "] T_final: " << current_t_final << " -> " << new_t_final
-                << "\n";
+      pcout << "[benchmark:" << m_benchmark << "] T_final: " << current_t_final
+            << " -> " << new_t_final << "\n";
     }
     return new_t_final;
   }
@@ -361,10 +380,16 @@ class ShallowWaterPhysics {
   /** @brief Coriolis parameter f (f-plane). */
   real_t coriolisParameter() const { return m_coriolis; }
 
-  /** @brief Poincare (inertia-gravity) frequency for wave number k=2*pi.
-   *  omega_P = sqrt(g*h0*(2*pi)^2 + f^2). Equals 2*pi*c when f=0. */
+  /** @brief Domain length in x. */
+  real_t domainLx() const { return m_Lx; }
+
+  /** @brief Domain length in y. */
+  real_t domainLy() const { return m_Ly; }
+
+  /** @brief Poincare (inertia-gravity) frequency for wavenumber k=2*pi/Lx.
+   *  omega_P = sqrt(g*h0*k^2 + f^2). Equals k*c when f=0. */
   real_t poincareFrequency() const {
-    const real_t ck = 2.0 * kPi * waveSpeed();
+    const real_t ck = (2.0 * kPi / m_Lx) * waveSpeed();
     return std::sqrt(ck * ck + m_coriolis * m_coriolis);
   }
 
@@ -384,62 +409,60 @@ class ShallowWaterPhysics {
   }
 
   real_t depthAtPoint(const Eigen::Vector<real_t, dim>& pt) const {
+    // Normalized coordinates in [0,1]^2; all IC formulas use these so that
+    // dimensional (Lx,Ly != 1) and non-dimensional (Lx=Ly=1) are identical.
+    const real_t xn = pt[0] / m_Lx;
+    const real_t yn = pt[1] / m_Ly;
     if (m_ic_depth == "constant") {
       return m_depth_const;
     } else if (m_ic_depth == "cosine_pulse") {
-      return m_depth_const + shiftedCosinePulse(pt);
+      return m_depth_const + shiftedCosinePulse(xn, yn);
     } else if (m_ic_depth == "plane_wave") {
-      // Total depth: h0 + amp*(sin(2pi*x) + sin(2pi*y)).
-      // The h0 mode is a steady state of both linear and nonlinear SWE
-      // (zero velocity => div(hu)=0 => d_t h = 0 for the constant part).
+      // Total depth: h0 + amp*(sin(2pi*xn) + sin(2pi*yn)).
       // Must satisfy amp < h0/2 so h stays positive (checked in constructor
       // for nonlinear_swe).
-      return m_depth_const + m_wave_amplitude * (std::sin(2.0 * kPi * pt[0]) +
-                                                 std::sin(2.0 * kPi * pt[1]));
+      return m_depth_const + m_wave_amplitude * (std::sin(2.0 * kPi * xn) +
+                                                 std::sin(2.0 * kPi * yn));
     } else if (m_ic_depth == "poincare_wave") {
-      // Total depth: h0 + perturbation. Perturbation at t=0:
-      // h'(x,y,0) = amp * (h0*k/omega_P)*(cos(k*x) + cos(k*y))
-      // Scaled by wave_amplitude so the regime matches the plane_wave test.
+      // h'(x,y,0) = amp * (h0*k/omega_P)*(cos(k*xn*Lx) + cos(k*yn*Ly))
+      // with k=2*pi/Lx; k*xn*Lx = 2*pi*xn.
       const real_t omega_p = poincareFrequency();
       const real_t h_amp =
           m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
-      return m_depth_const + h_amp * (std::cos(2.0 * kPi * pt[0]) +
-                                      std::cos(2.0 * kPi * pt[1]));
+      return m_depth_const +
+             h_amp * (std::cos(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_depth == "linear_geostrophic_balance") {
-      // Total depth: h0 + perturbation. Perturbation from linear geostrophic
-      // balance g*h_x = f*v, g*h_y = -f*u with stream function
-      // psi=(1/2pi)*cos(2pi*x)*cos(2pi*y): h' =
-      // -(f/(g*2pi))*cos(2pi*x)*cos(2pi*y) NOTE: exact steady state for
-      // linear_swe only; nonlinear terms are unbalanced.
-      return m_depth_const - (m_coriolis / (m_gravity * 2.0 * kPi)) *
-                                 std::cos(2.0 * kPi * pt[0]) *
-                                 std::cos(2.0 * kPi * pt[1]);
+      // Stream function psi=(Lx/(2*pi))*cos(2*pi*xn)*cos(2*pi*yn):
+      // h' = -(f/(g*kx))*cos(2*pi*xn)*cos(2*pi*yn), kx=2*pi/Lx.
+      return m_depth_const - (m_coriolis * m_Lx / (m_gravity * 2.0 * kPi)) *
+                                 std::cos(2.0 * kPi * xn) *
+                                 std::cos(2.0 * kPi * yn);
     } else if (m_ic_depth == "zonal_geostrophic_balance") {
-      // Zonal flow: u = jet_u0*sin(2pi*y), v = 0.
-      // Nonlinear balance dh/dy = -f*u/g integrates to:
-      // h(y) = h0 + (f*jet_u0)/(g*2pi) * cos(2pi*y)
-      // Exact steady state for both linear_swe and nonlinear_swe.
-      return m_depth_const + (m_coriolis * m_jet_u0 / (m_gravity * 2.0 * kPi)) *
-                                 std::cos(2.0 * kPi * pt[1]);
+      // u = jet_u0*sin(2*pi*yn), v=0. dh/dy = -(f/g)*u =
+      // -(f/g)*jet_u0*sin(2*pi*yn). Integrating: h = h0 +
+      // (f*jet_u0*Ly)/(g*2*pi)*cos(2*pi*yn).
+      return m_depth_const +
+             (m_coriolis * m_jet_u0 * m_Ly / (m_gravity * 2.0 * kPi)) *
+                 std::cos(2.0 * kPi * yn);
     } else if (m_ic_depth == "balanced_jet") {
       // Geostrophic balance d_y h = -(f/g)*u_jet; integrate 0->y by quadrature.
-      return balancedJetDepthAtY(pt[1]);
+      return balancedJetDepthAtY(yn);
     } else if (m_ic_depth == "unstable_jet") {
       // Balanced jet depth + two Gaussian bumps to trigger barotropic
-      // instability. Positions (0.25, 0.25) and (0.75, 0.25): symmetric in x,
-      // at the jet peak. k=300 gives Gaussian width ~1/sqrt(k)~0.06; Peixoto &
-      // Schreiber use k=1000 which is under-resolved at typical mesh levels.
-      // Distance is computed with periodic wrapping.
-      constexpr real_t k = 300.0;
+      // instability. Follows Peixoto & Schreiber (2019) eq.(44):
+      //   eta_p = jet_pert_amp * [exp(-k*d1) + exp(-k*d2)]
+      // with periodic distance d_i in normalized coords, p1=(0.85,0.75),
+      // p2=(0.15,0.25), k=1000. Set jet_pert_amp=0.01*h0.
+      constexpr real_t k = 1000.0;
       auto pdist2 = [](real_t a, real_t ac) {
         real_t d = std::abs(a - ac);
         return std::min(d, 1.0 - d);
       };
-      const real_t dx1 = pdist2(pt[0], 0.25), dy1 = pdist2(pt[1], 0.25);
-      const real_t dx2 = pdist2(pt[0], 0.75), dy2 = pdist2(pt[1], 0.25);
+      const real_t dx1 = pdist2(xn, 0.85), dy1 = pdist2(yn, 0.75);
+      const real_t dx2 = pdist2(xn, 0.15), dy2 = pdist2(yn, 0.25);
       const real_t d1 = dx1 * dx1 + dy1 * dy1;
       const real_t d2 = dx2 * dx2 + dy2 * dy2;
-      return balancedJetDepthAtY(pt[1]) +
+      return balancedJetDepthAtY(yn) +
              m_jet_pert_amp * (std::exp(-k * d1) + std::exp(-k * d2));
     }
     std::cerr << "[error] Unknown ic_depth: " << m_ic_depth << std::endl;
@@ -449,45 +472,42 @@ class ShallowWaterPhysics {
   /** @brief Velocity field at one point.  **/
   Eigen::Vector<real_t, dim> velocityAtPoint(
       const Eigen::Vector<real_t, dim>& pt) const {
+    // Normalized coordinates; all IC formulas use xn,yn so dimensional and
+    // non-dimensional cases share the same expressions.
+    const real_t xn = pt[0] / m_Lx;
+    const real_t yn = pt[1] / m_Ly;
     Eigen::Vector<real_t, dim> vel;
     if (m_ic_vel == "constant") {
       vel << m_velocity_x, m_velocity_y;
     } else if (m_ic_vel == "zero") {
-      // Zero perturbation velocity; background advection enters only through
-      // the advection operator, not the prognostic state.
       vel << 0.0, 0.0;
     } else if (m_ic_vel == "non_div_rot_stream") {
-      // psi(x,y) = (1/pi)*sin^2(pi*x)*sin^2(pi*y)
-      // u =  d(psi)/dy = sin^2(pi*x)*sin(2*pi*y)
-      // v = -d(psi)/dx = -sin(2*pi*x)*sin^2(pi*y)
-      const real_t sx = std::sin(kPi * pt[0]);
-      const real_t sy = std::sin(kPi * pt[1]);
-      vel << (sx * sx) * std::sin(2.0 * kPi * pt[1]),
-          -std::sin(2.0 * kPi * pt[0]) * (sy * sy);
+      // psi(xn,yn) = (1/pi)*sin^2(pi*xn)*sin^2(pi*yn)
+      // u = d(psi)/dy_phys = (1/Ly)*d(psi)/dyn
+      // v = -d(psi)/dx_phys = -(1/Lx)*d(psi)/dxn
+      // Exactly divergence-free on any rectangular domain.
+      const real_t sx = std::sin(kPi * xn);
+      const real_t sy = std::sin(kPi * yn);
+      vel << (sx * sx) * std::sin(2.0 * kPi * yn) / m_Ly,
+          -std::sin(2.0 * kPi * xn) * (sy * sy) / m_Lx;
     } else if (m_ic_vel == "poincare_wave") {
-      // Sum of x-mode and y-mode Poincare waves at t=0, scaled by
-      // wave_amplitude. x-mode: u_x = amp*cos(k*x),            v_x =
-      // amp*(f/omega_P)*sin(k*x) y-mode: u_y = amp*(f/omega_P)*sin(k*y), v_y =
-      // amp*cos(k*y)
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
-      vel << m_wave_amplitude * (std::cos(2.0 * kPi * pt[0]) +
-                                 f_ov_w * std::sin(2.0 * kPi * pt[1])),
-          m_wave_amplitude * (f_ov_w * std::sin(2.0 * kPi * pt[0]) +
-                              std::cos(2.0 * kPi * pt[1]));
+      vel << m_wave_amplitude *
+                 (std::cos(2.0 * kPi * xn) + f_ov_w * std::sin(2.0 * kPi * yn)),
+          m_wave_amplitude *
+              (f_ov_w * std::sin(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_vel == "linear_geostrophic_balance") {
-      // From stream function psi = (1/2pi)*cos(2pi*x)*cos(2pi*y):
-      // u = d(psi)/dy = -cos(2pi*x)*sin(2pi*y)
-      // v = -d(psi)/dx = sin(2pi*x)*cos(2pi*y)
-      vel << -std::cos(2.0 * kPi * pt[0]) * std::sin(2.0 * kPi * pt[1]),
-          std::sin(2.0 * kPi * pt[0]) * std::cos(2.0 * kPi * pt[1]);
+      // u = -cos(2*pi*xn)*sin(2*pi*yn)
+      // v =  sin(2*pi*xn)*cos(2*pi*yn)
+      // Consistent with h' = -(f*Lx/(g*2*pi))*cos(2*pi*xn)*cos(2*pi*yn)
+      // via geostrophic balance on square domains (Lx=Ly).
+      vel << -std::cos(2.0 * kPi * xn) * std::sin(2.0 * kPi * yn),
+          std::sin(2.0 * kPi * xn) * std::cos(2.0 * kPi * yn);
     } else if (m_ic_vel == "zonal_geostrophic_balance") {
-      // Zonal flow: u = jet_u0*sin(2pi*y), v = 0.
-      // Balanced by h(y) = h0 + (f*jet_u0/(g*2pi))*cos(2pi*y).
-      vel << m_jet_u0 * std::sin(2.0 * kPi * pt[1]), 0.0;
+      vel << m_jet_u0 * std::sin(2.0 * kPi * yn), 0.0;
     } else if (m_ic_vel == "balanced_jet") {
-      // Zonal jet u = jet_u0 * sin^81(2*pi*y), v = 0.
-      const real_t sy = std::sin(2.0 * kPi * pt[1]);
+      const real_t sy = std::sin(2.0 * kPi * yn);
       vel << m_jet_u0 * std::pow(sy, 81), 0.0;
     } else {
       std::cerr << "[error] Unknown ic_vel: " << m_ic_vel << std::endl;
@@ -517,45 +537,39 @@ class ShallowWaterPhysics {
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
     // Dispatch on benchmark name. SWE exact solutions require linear_swe;
     if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
-      // x-mode: h_x = amp*sin(2pi*(x-U0*t))*cos(omega*t)
-      //         u_x = -amp*sqrt(g/h0)*cos(2pi*(x-U0*t))*sin(omega*t)
-      // y-mode: h_y = amp*sin(2pi*(y-V0*t))*cos(omega*t)
-      //         v_y = -amp*sqrt(g/h0)*cos(2pi*(y-V0*t))*sin(omega*t)
-      // Scaled by m_wave_amplitude so exact solution matches IC.
-      const real_t omega = 2.0 * kPi * waveSpeed();
-      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
-      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      // omega = k*c = (2*pi/Lx)*c. Galilean shift normalised: xn = (x-U0*t)/Lx.
+      const real_t omega = (2.0 * kPi / m_Lx) * waveSpeed();
+      const real_t xn =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
+      const real_t yn =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
       const real_t cos_wt = std::cos(omega * final_time);
       const real_t sin_wt = std::sin(omega * final_time);
       const real_t c_inv = std::sqrt(m_gravity / m_depth_const);
       ExprFun::OutputType state;
-      // h0 is a steady state; the wave perturbation evolves as a plane wave.
       state[0] = m_depth_const +
                  m_wave_amplitude *
-                     (std::sin(2.0 * kPi * xs) + std::sin(2.0 * kPi * ys)) *
+                     (std::sin(2.0 * kPi * xn) + std::sin(2.0 * kPi * yn)) *
                      cos_wt;
-      state[1] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * xs) * sin_wt;
-      state[2] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * ys) * sin_wt;
+      state[1] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * xn) * sin_wt;
+      state[2] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * yn) * sin_wt;
       return state;
     }
 
     if (m_benchmark == "linear_inertia_gravity_wave" &&
         m_equation_set == "linear_swe") {
-      // Sum of x-mode and y-mode Poincare waves, each Galilean-shifted.
-      // x-mode: phi_x = k*(x-U0*t) - omega_P*t
-      //   h_x = (h0*k/omega_P)*cos(phi_x)
-      //   u_x = cos(phi_x),  v_x = (f/omega_P)*sin(phi_x)
-      // y-mode: phi_y = k*(y-V0*t) - omega_P*t
-      //   h_y = (h0*k/omega_P)*cos(phi_y)
-      //   u_y = (f/omega_P)*sin(phi_y),  v_y = cos(phi_y)
-      const real_t k = 2.0 * kPi;
+      // k = 2*pi/Lx (dimensional wavenumber). Galilean shift normalised.
+      // phi_x = 2*pi*xn - omega_P*t  (k * x_dim = 2*pi*xn).
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
-      const real_t h_amp = m_wave_amplitude * m_depth_const * k / omega_p;
-      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
-      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
-      const real_t phi_x = k * xs - omega_p * final_time;
-      const real_t phi_y = k * ys - omega_p * final_time;
+      const real_t h_amp =
+          m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
+      const real_t xn =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
+      const real_t yn =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
+      const real_t phi_x = 2.0 * kPi * xn - omega_p * final_time;
+      const real_t phi_y = 2.0 * kPi * yn - omega_p * final_time;
       ExprFun::OutputType state;
       state[0] = h_amp * (std::cos(phi_x) + std::cos(phi_y));
       state[1] =
@@ -567,23 +581,25 @@ class ShallowWaterPhysics {
 
     if (m_benchmark == "linear_geostrophic_balance" &&
         m_equation_set == "linear_swe") {
-      // Linear geostrophic balance is a steady state only for linear_swe.
-      // With background velocity the state is Galilean-shifted.
-      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
-      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      // Galilean-shifted back to dimensional coords for
+      // initialConditionAtPoint.
+      const real_t xs =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
+      const real_t ys =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
       return initialConditionAtPoint({xs, ys});
     }
 
     if (m_benchmark == "zonal_geostrophic_balance") {
-      // Exact steady state for both linear_swe and nonlinear_swe.
       return initialConditionAtPoint(pt);
     }
 
     if (m_benchmark == "linear_adv_h_const_non_div" &&
         m_equation_set == "linear_swe") {
-      // h constant + div-free velocity => pure scalar advection on u,v.
-      const real_t xs = wrapPeriodic(pt[0] - m_velocity_x * final_time);
-      const real_t ys = wrapPeriodic(pt[1] - m_velocity_y * final_time);
+      const real_t xs =
+          wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
+      const real_t ys =
+          wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly) * m_Ly;
       return initialConditionAtPoint({xs, ys});
     }
 
@@ -626,13 +642,15 @@ class ShallowWaterPhysics {
  private:
   static real_t wrapPeriodic(real_t x) { return x - std::floor(x); }
 
-  static real_t wrappedDistance(real_t x, real_t center) {
-    return wrapPeriodic(x - center + 0.5);
+  // Periodic distance from normalized coord xn to center (both in [0,1]).
+  static real_t wrappedDistance(real_t xn, real_t center) {
+    return wrapPeriodic(xn - center + 0.5);
   }
 
-  real_t shiftedCosinePulse(const Eigen::Vector<real_t, dim>& pt) const {
-    const real_t x_shifted = wrappedDistance(pt[0], m_pulse_center_x);
-    const real_t y_shifted = wrappedDistance(pt[1], m_pulse_center_y);
+  // xn, yn are normalized coordinates in [0,1]; pulse_center_x/y are fractions.
+  real_t shiftedCosinePulse(real_t xn, real_t yn) const {
+    const real_t x_shifted = wrappedDistance(xn, m_pulse_center_x);
+    const real_t y_shifted = wrappedDistance(yn, m_pulse_center_y);
     return cosinePulse(x_shifted, y_shifted);
   }
 
@@ -645,11 +663,16 @@ class ShallowWaterPhysics {
   }
 
   // Precompute h_bal at n+1 equally spaced y-points in [0,1] by trapezoidal
-  // integration of d_y h = -(f/g)*u_jet, u_jet = jet_u0*sin^81(2*pi*y).
-  // Total depth: h0 + integral; profile[0] = h0 so h > 0 for nonlinear_swe.
-  // Returns a vector of size n+1; index i maps to y = i/n.
+  // integration of dh/dy_phys = -(f/g)*u_jet. Profile indexed by normalized
+  // y in [0,1]; physical step = Ly/n, so increment includes Ly factor.
+  // Returns a vector of size n+1; index i maps to yn = i/n.
   static std::vector<real_t> buildBalancedJetProfile(
-      real_t jet_u0, real_t f, real_t g, real_t h0, std::size_t n = 1000) {
+      real_t jet_u0,
+      real_t f,
+      real_t g,
+      real_t h0,
+      real_t Ly,
+      std::size_t n = 1000) {
     std::vector<real_t> profile(n + 1, h0);
     if (g == 0.0) {
       return profile;
@@ -663,15 +686,16 @@ class ShallowWaterPhysics {
       const real_t y0 = (i - 1) * dy;
       const real_t y1 = i * dy;
       profile[i] =
-          profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy;
+          profile[i - 1] - (f / g) * 0.5 * (u_jet(y0) + u_jet(y1)) * dy * Ly;
     }
     return profile;
   }
 
-  // Linearly interpolate h_bal from the precomputed profile at any y in [0,1].
-  real_t balancedJetDepthAtY(real_t y) const {
+  // Linearly interpolate h_bal from the precomputed profile at normalized yn in
+  // [0,1].
+  real_t balancedJetDepthAtY(real_t yn) const {
     const std::size_t n = m_jet_h_profile.size() - 1;
-    const real_t t = y * static_cast<real_t>(n);
+    const real_t t = yn * static_cast<real_t>(n);
     const auto i = static_cast<std::size_t>(t);
     if (i >= n) {
       return m_jet_h_profile[n];
@@ -705,6 +729,8 @@ class ShallowWaterPhysics {
   std::string m_stabilization_method;
   real_t m_stabilization_parameter;
   std::string m_integration_type;
+  real_t m_Lx;
+  real_t m_Ly;
   // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
   // Stored before m_u_init so it is ready when makeInitialCondition() runs.
   std::vector<real_t> m_jet_h_profile;
@@ -795,39 +821,43 @@ inline vulpes::la::Vector projectStateFromPhysics(
   auto& dof_handler = context.dof_handler;
   const auto& mesh = dg_assembly.getMesh();
   const auto& cell_to_dof = dof_handler.getCellToDof();
-  const std::size_t n_cells = static_cast<std::size_t>(mesh.numCells());
+  using MeshT = std::remove_cvref_t<decltype(mesh)>;
+  const std::size_t n_cells =
+      static_cast<std::size_t>(mesh.nLocEntity(MeshT::self_dim));
 
-  // For each field, assemble scalar RHS: rhs_f[i] = int_K state_f * phi_i dx.
-  // Then merge and solve M_blocked * u_proj = rhs_blocked once.
-  using FeSpaceType = std::remove_cvref_t<decltype(context.fe_space)>;
-  fe::TestFunction<FeSpaceType> v_scalar(context.fe_space);
+  const auto pc_type = utilities::massMatrixPC<MeshT>();
 
-  std::vector<vulpes::la::Vector> rhs_fields;
-  rhs_fields.reserve(NFields);
-  for (std::size_t f = 0; f < NFields; ++f) {
-    const auto expr = makeComponentExpression(physics, time, initial, f);
-    auto wf_rhs = expr * v_scalar;
-
-    assemble::WeakFormIntegratorSimplexify int_rhs(
-        mesh, context.cell_manager, std::tuple(&wf_rhs), std::tuple());
-
-    vulpes::la::Vector rhs_f(dof_handler);
-    for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
-      int_rhs.integrate(cell_id);
-      rhs_f.insertValues(int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
-    }
-    rhs_f.compress();
-    rhs_fields.push_back(std::move(rhs_f));
-  }
-
-  const auto rhs_blocked =
-      vulpes::la::mergeBlockedVector<NFields>(rhs_fields, dof_handler);
-
+  // Declare projected before the inner scope so it can be returned
+  // without NRVO being required; all temporaries (v_scalar, rhs_fields,
+  // rhs_blocked, solver) are destroyed inside the scope before the return.
   vulpes::la::Vector projected(dof_handler, NFields);
-  vulpes::la::LinearSolver solver(
-      vulpes::la::LinearSolver::PrecondOnly, vulpes::la::LinearSolver::LU);
-  solver.setOperators(dg_assembly.massMatrix());
-  solver.solve(rhs_blocked, projected);
+  {
+    using FeSpaceType = std::remove_cvref_t<decltype(context.fe_space)>;
+    fe::TestFunction<FeSpaceType> v_scalar(context.fe_space);
+
+    std::vector<vulpes::la::Vector> rhs_fields;
+    rhs_fields.reserve(NFields);
+    for (std::size_t f = 0; f < NFields; ++f) {
+      const auto expr = makeComponentExpression(physics, time, initial, f);
+      auto wf_rhs = expr * v_scalar;
+      assemble::WeakFormIntegratorSimplexify int_rhs(
+          mesh, context.cell_manager, std::tuple(&wf_rhs), std::tuple());
+      vulpes::la::Vector rhs_f(dof_handler);
+      for (std::size_t cell_id = 0; cell_id < n_cells; ++cell_id) {
+        int_rhs.integrate(cell_id);
+        rhs_f.insertValues(int_rhs.getIntegral(&wf_rhs), cell_to_dof[cell_id]);
+      }
+      rhs_f.compress();
+      rhs_fields.push_back(std::move(rhs_f));
+    }
+
+    const auto rhs_blocked =
+        vulpes::la::mergeBlockedVector<NFields>(rhs_fields, dof_handler);
+    vulpes::la::LinearSolver solver(
+        vulpes::la::LinearSolver::PrecondOnly, pc_type);
+    solver.setOperators(dg_assembly.massMatrix());
+    solver.solve(rhs_blocked, projected);
+  }
   return projected;
 }
 

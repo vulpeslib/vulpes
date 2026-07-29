@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // Shared configuration utilities for heat equation DG examples.
@@ -29,6 +30,8 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 #include <nlohmann/json.hpp>
@@ -36,13 +39,39 @@
 namespace heat_example {
 
 struct HeatConfig {
-  int order = 2;
-  int n_lvls = 3;
-  std::string mesh_kind = "tria";
+  std::optional<int> order;
+  std::optional<int> n_lvls;
+  std::optional<std::string> mesh_kind;
   std::string output_path = "output/heat";
-  double time_step = 1e-4;
+  std::optional<double> time_step;
   double final_time = 1e-2;
   bool export_vtk = true;
+};
+
+struct HeatConfigResolved {
+  HeatConfigResolved(
+      int order_value,
+      int n_lvls_value,
+      const std::string& mesh_kind_value,
+      const std::string& output_path_value,
+      double time_step_value,
+      double final_time_value,
+      bool export_vtk_value)
+      : order(order_value),
+        n_lvls(n_lvls_value),
+        mesh_kind(mesh_kind_value),
+        output_path(output_path_value),
+        time_step(time_step_value),
+        final_time(final_time_value),
+        export_vtk(export_vtk_value) {}
+
+  int order;
+  int n_lvls;
+  std::string mesh_kind;
+  std::string output_path;
+  double time_step;
+  double final_time;
+  bool export_vtk;
 };
 
 inline void printMeshKindOptions2D() {
@@ -64,96 +93,198 @@ inline void printMeshKindOptions3D() {
 }
 
 inline void printUsage2D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: heat_2d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tria)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
+  std::cout
+      << "Usage: " << prog
+      << " JSON [order] [n_lvls] [mesh_kind] [output_path] [time_step] "
+         "[final_time] [export_vtk]\n"
+      << "   or: " << prog
+      << " order n_lvls mesh_kind [output_path] [time_step] [final_time] "
+         "[export_vtk]\n\n"
+      << "  JSON        Path to a JSON parameter file.\n"
+      << "  order       Polynomial order >= 1\n"
+      << "  n_lvls      Number of refinement levels\n"
+      << "  mesh_kind   Mesh type\n"
+      << "  output_path Output directory (default: output/heat)\n"
+      << "  time_step   Crank-Nicolson time step\n"
+      << "  final_time  Simulation end time (default: 1e-2)\n"
+      << "  export_vtk  true | false | 1 | 0 (default: true)\n\n"
+      << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
+         "after\n"
+      << "JSON override values loaded from the file. No JSON file is searched\n"
+      << "for automatically.\n\n";
   printMeshKindOptions2D();
 }
 
 inline void printUsage3D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: heat_3d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tet)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
+  std::cout
+      << "Usage: " << prog
+      << " JSON [order] [n_lvls] [mesh_kind] [output_path] [time_step] "
+         "[final_time] [export_vtk]\n"
+      << "   or: " << prog
+      << " order n_lvls mesh_kind [output_path] [time_step] [final_time] "
+         "[export_vtk]\n\n"
+      << "  JSON        Path to a JSON parameter file.\n"
+      << "  order       Polynomial order >= 1\n"
+      << "  n_lvls      Number of refinement levels\n"
+      << "  mesh_kind   Mesh type\n"
+      << "  output_path Output directory (default: output/heat)\n"
+      << "  time_step   Crank-Nicolson time step\n"
+      << "  final_time  Simulation end time (default: 1e-2)\n"
+      << "  export_vtk  true | false | 1 | 0 (default: true)\n\n"
+      << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
+         "after\n"
+      << "JSON override values loaded from the file. No JSON file is searched\n"
+      << "for automatically.\n\n";
   printMeshKindOptions3D();
 }
 
 namespace detail {
+[[noreturn]] inline void fail(const std::string& message) {
+  std::cerr << "ERROR: " << message << "\n";
+  std::exit(EXIT_FAILURE);
+}
+
 inline bool endsWithJson(const char* s) {
   const std::string str(s);
   return str.size() >= 5 && str.compare(str.size() - 5, 5, ".json") == 0;
 }
+
 inline bool isHelpFlag(const char* s) {
   const std::string str(s);
   return str == "-h" || str == "--help";
 }
+
+inline bool parseBool(const char* value) {
+  const std::string str(value);
+  if (str == "true" || str == "1") {
+    return true;
+  }
+  if (str == "false" || str == "0") {
+    return false;
+  }
+  fail("export_vtk must be one of: true, false, 1, 0.");
+}
+
+inline nlohmann::json loadJson(const std::string& path) {
+  std::ifstream file(path);
+  if (!file) {
+    fail("unable to open JSON parameter file: " + path);
+  }
+  try {
+    return nlohmann::json::parse(file);
+  } catch (const nlohmann::json::exception& error) {
+    fail("unable to parse JSON parameter file '" + path + "': " + error.what());
+  }
+}
+
 }  // namespace detail
 
-// Load HeatConfig from a JSON file, then apply positional CLI overrides.
-// Positional order (after optional JSON path): order  n_lvls  mesh_kind
-// Pass a non-default cfg to supply dimension-specific compiled-in defaults.
-inline HeatConfig parseHeatParameters(
-    int argc,
-    char* argv[],
-    const std::string& default_json,
-    HeatConfig cfg = HeatConfig{}) {
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
+inline HeatConfigResolved resolveHeatConfig(const HeatConfig& cfg) {
+  if (!cfg.order.has_value()) {
+    throw std::runtime_error("Missing parameter: order");
+  }
+  if (!cfg.n_lvls.has_value()) {
+    throw std::runtime_error("Missing parameter: n_lvls");
+  }
+  if (!cfg.mesh_kind.has_value()) {
+    throw std::runtime_error("Missing parameter: mesh_kind");
+  }
+  if (!cfg.time_step.has_value()) {
+    throw std::runtime_error("Missing parameter: time_step");
   }
 
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
-    }
-    if (j.contains("n_lvls")) {
-      cfg.n_lvls = j["n_lvls"].get<int>();
-    }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    if (j.contains("time_step")) {
-      cfg.time_step = j["time_step"].get<double>();
-    }
-    if (j.contains("final_time")) {
-      cfg.final_time = j["final_time"].get<double>();
-    }
-    if (j.contains("export_vtk")) {
-      cfg.export_vtk = j["export_vtk"].get<bool>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
+  return HeatConfigResolved{*cfg.order,      *cfg.n_lvls,    *cfg.mesh_kind,
+                            cfg.output_path, *cfg.time_step, cfg.final_time,
+                            cfg.export_vtk};
+}
+
+// Load HeatConfig from an explicit JSON path or from CLI values.
+// CLI order: order  n_lvls  mesh_kind  [output_path]  [time_step]
+// [final_time]  [export_vtk]
+inline HeatConfigResolved parseHeatParameters(
+    int argc, char* argv[], HeatConfig cfg) {
+  if (argc <= 1) {
+    detail::fail(
+        "no parameters provided; pass a JSON path or every required CLI "
+        "parameter.");
   }
 
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.n_lvls = std::atoi(argv[cli_start + 1]);
-  }
-  if (argc > cli_start + 2) {
-    cfg.mesh_kind = argv[cli_start + 2];
+  if (!detail::endsWithJson(argv[1])) {
+    if (argc < 4 || argc > 8) {
+      detail::fail(
+          "CLI mode requires: order n_lvls mesh_kind [output_path] "
+          "[time_step] [final_time] [export_vtk].");
+    }
+    cfg.order = std::atoi(argv[1]);
+    cfg.n_lvls = std::atoi(argv[2]);
+    cfg.mesh_kind = argv[3];
+    if (argc > 4) {
+      cfg.output_path = argv[4];
+    }
+    if (argc > 5) {
+      cfg.time_step = std::atof(argv[5]);
+    }
+    if (argc > 6) {
+      cfg.final_time = std::atof(argv[6]);
+    }
+    if (argc > 7) {
+      cfg.export_vtk = detail::parseBool(argv[7]);
+    }
+    return resolveHeatConfig(cfg);
   }
 
-  return cfg;
+  if (argc > 9) {
+    detail::fail("too many arguments after the JSON path.");
+  }
+
+  const std::string json_path = argv[1];
+  const auto json = detail::loadJson(json_path);
+  if (json.contains("order")) {
+    cfg.order = json["order"].get<int>();
+  }
+  if (json.contains("n_lvls")) {
+    cfg.n_lvls = json["n_lvls"].get<int>();
+  }
+  if (json.contains("mesh_kind")) {
+    cfg.mesh_kind = json["mesh_kind"].get<std::string>();
+  }
+  if (json.contains("output_path")) {
+    cfg.output_path = json["output_path"].get<std::string>();
+  }
+  if (json.contains("time_step")) {
+    cfg.time_step = json["time_step"].get<double>();
+  }
+  if (json.contains("final_time")) {
+    cfg.final_time = json["final_time"].get<double>();
+  }
+  if (json.contains("export_vtk")) {
+    cfg.export_vtk = json["export_vtk"].get<bool>();
+  }
+
+  if (argc > 2) {
+    cfg.order = std::atoi(argv[2]);
+  }
+  if (argc > 3) {
+    cfg.n_lvls = std::atoi(argv[3]);
+  }
+  if (argc > 4) {
+    cfg.mesh_kind = argv[4];
+  }
+  if (argc > 5) {
+    cfg.output_path = argv[5];
+  }
+  if (argc > 6) {
+    cfg.time_step = std::atof(argv[6]);
+  }
+  if (argc > 7) {
+    cfg.final_time = std::atof(argv[7]);
+  }
+  if (argc > 8) {
+    cfg.export_vtk = detail::parseBool(argv[8]);
+  }
+
+  std::cout << "Parameters loaded from: " << json_path << "\n";
+  return resolveHeatConfig(cfg);
 }
 
 }  // namespace heat_example

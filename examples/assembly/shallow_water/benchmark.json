@@ -1,0 +1,47 @@
+{
+  "_comment_base_json": "Starter parameter file to sweep from. Path is relative to THIS file's directory (examples/assembly/shallow_water/).",
+  "base_json": "swe_parameters_steady.json",
+
+  "_comment_mesh_sets": "Name -> mesh list .txt (or single .vtu) passed as 'mesh_path'. Paths are relative to run_cwd below (matching the convention already used inside the *.json parameter files themselves), NOT to this file.",
+  "mesh_sets": {
+    "regular": "../meshes/periodic_2D/regular_voronoi_meshes.txt",
+    "refined": "../meshes/periodic_2D/refined_voronoi_meshes.txt",
+    "irregular": "../meshes/periodic_2D/irregular_voronoi_meshes.txt"
+  },
+
+  "orders": [1, 2, 3, 4],
+  "stabilization_parameters": [0.1, 0.2, 0.3, 0.4, 0.5],
+
+  "_comment_run_cwd": "Working directory the executable is launched from. mesh_sets, output_root, and execution.executable/apptainer.* paths are all relative to this (default: the build/ directory, matching test/run_all_examples.sh convention).",
+  "run_cwd": "../../../build",
+
+  "_comment_output_root": "Base output directory (relative to run_cwd). Each combo gets output_root/<mesh_set>/ with a distinct experiment_name (already encodes order + stabilization_parameter + mesh label).",
+  "output_root": "output/benchmark_swe",
+
+  "_comment_resume": "If true, skip combos already marked OK in <output_root>/benchmark_manifest.csv.",
+  "resume": true,
+
+  "execution": {
+    "_comment_mode": "'local' runs the executable directly; 'apptainer' wraps it for cluster runs (see execution.apptainer below).",
+    "mode": "apptainer",
+
+    "_comment_jobs": "Number of combos to run concurrently.",
+    "jobs": 16,
+
+    "_comment_threads_per_run": "EFFECTIVELY UNUSED for swe_main: it only sets OMP_NUM_THREADS/MKL_NUM_THREADS/OPENBLAS_NUM_THREADS, but swe_main has no OpenMP and its VTK/TBB threading (which ignores these env vars) is capped to 1 thread in swe_main.cpp. Parallelism comes from MPI ranks only: size runs as jobs * n_procs <= available cores. Kept at 1 as a harmless default in case a future executable honors these env vars.",
+    "threads_per_run": 1,
+
+    "_comment_executable": "Used when mode='local'. Relative to run_cwd.",
+    "executable": "./swe_main",
+
+    "apptainer": {
+      "_comment": "Used when mode='apptainer'. Mirrors: apptainer_bin exec sif_path mpirun_bin -n n_procs executable <json>",
+      "apptainer_bin": "/opt/mox/apptainer/bin/apptainer",
+      "sif_path": "../.apptainer/vulpes_apptainer.sif",
+      "_comment_mpirun_bin": "--bind-to none avoids concurrent jobs all pinning to the same first few cores (OpenMPI's default per-rank binding starts from core 0 every time).",
+      "mpirun_bin": "mpirun --bind-to none",
+      "n_procs": 4,
+      "executable": "./swe_main"
+    }
+  }
+}

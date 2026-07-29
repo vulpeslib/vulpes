@@ -346,8 +346,12 @@ by differentiating the DG expansion at quadrature points (no extra linear solve 
 RK stage). For diagnostics, $\zeta$ is globally projected via
 $M_{\text{scalar}}\,\zeta = T_x v - T_y u$ (assembled stiffness matrices).
 
-**Linear limit.** When $\zeta \to 0$: $(\zeta+f)v \to fv$, recovering the
-Coriolis operator $C$ from Part I.
+**Linear limit.** For small-amplitude perturbations ($u,v = O(\epsilon)$ about
+rest), $\zeta = O(\epsilon)$ as well, so $\zeta v = O(\epsilon^2)$ is dropped
+while $fv = O(\epsilon)$ is retained: $(\zeta+f)v \to fv$, recovering the
+Coriolis operator $C$ from Part I. Note vorticity itself need not vanish in
+the linear regime — it is the quadratic term $\zeta v$ that is negligible,
+not $\zeta$.
 
 ---
 
@@ -367,7 +371,7 @@ scaled by dimensionless multiplier $p$ = `stabilization_parameter` (default 1.0)
 |--------|----------|-------|
 | `central` | $0$ | No dissipation; unstable for large-amplitude ICs |
 | `global_rusanov` | $\frac{p}{2}\sqrt{gh_0}$ | Constant global wave speed |
-| `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Cell-average depth, varies per cell |
+| `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Face-trace average of depth, varies per cell |
 | `local_hll` | $p\,\frac{\lvert s_L s_R\rvert}{s_R - s_L}$ | HLL (Harten-Lax-van Leer) signal speeds; less dissipative for asymmetric flows |
 | `godunov` | — | Not yet implemented |
 
@@ -390,13 +394,16 @@ exactly zero when $s_R + s_L = 0$ (i.e. $\bar{u}_n = 0$, symmetric flow), so the
 is exact HLL for zero background flow and "HLL-inspired diffusion with arithmetic-mean
 central flux" in the general case. This is a standard choice in DG methods.
 
-Signal speeds are estimated from face-adjacent cell averages:
+Signal speeds are estimated from face-adjacent trace averages:
 
 $$s_L = \min\!\bigl(\bar{u}_n^- - c^-,\;\bar{u}_n^+ - c^+\bigr), \qquad s_R = \max\!\bigl(\bar{u}_n^- + c^-,\;\bar{u}_n^+ + c^+\bigr),$$
 
 where $c^\pm = \sqrt{g\bar{h}^\pm}$ are the local gravity-wave speeds and
 $\bar{u}_n^\pm = \bar{\mathbf{u}}^\pm \cdot n$ are the normal velocities from the
-left ($-$) and right ($+$) cell averages at the face. When $\bar{u}_n = 0$
+left ($-$) and right ($+$) sides. $\bar{h}^\pm$, $\bar{\mathbf{u}}^\pm$ are quadrature-weighted
+averages of each side's trace along the shared face (not a volume-averaged cell mean) —
+these coincide only for order-0 (piecewise-constant) fields; for $p>0$ they can differ
+from the true bulk cell average. When $\bar{u}_n = 0$
 (symmetric flow), $s_L = -c$ and $s_R = c$, giving
 $\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 
@@ -448,7 +455,7 @@ struct. All diagnostics are saved to a per-experiment CSV
 | `potential_energy` | $\mathrm{PE} = \tfrac{1}{2}g\int_\Omega (h_0 + h)^2\,d\Omega$ | Full depth $h_0 + h$ (perturbation $h$ for linear, total for nonlinear) |
 | `total_energy` | $E = \mathrm{KE} + \mathrm{PE}$ | Should be conserved up to numerical dissipation |
 | `enstrophy` | $Z = \tfrac{1}{2}\int_\Omega \zeta^2\,d\Omega$ | $\zeta = \partial_x v - \partial_y u$ projected via $M_s\zeta = T_x v - T_y u$ |
-| `potential_enstrophy` | $Q = \tfrac{1}{2}\int_\Omega \frac{(\zeta+f)^2}{h_0+h}\,d\Omega$ | Conserved invariant of the continuous SWE |
+| `potential_enstrophy` | $Q = \tfrac{1}{2}\int_\Omega \frac{(\zeta+f)^2}{h_0+h}\,d\Omega$ | Conserved invariant of the continuous SWE; not guaranteed to be conserved discretely, monitored for drift like `total_energy` |
 
 **Vorticity projection** (used for enstrophy and scalar snapshot exports):
 
@@ -511,6 +518,67 @@ conservation properties under the nonlinear dynamics.
 
 ---
 
+### 16. Benchmark Sweep Script
+
+`benchmark_swe.py` runs `swe_main` over a grid of mesh set x polynomial order x
+stabilization parameter combinations (e.g. 3 mesh sets x orders 1-4 x
+stabilization parameters 0.1-0.5 = 60 runs), each a full convergence sweep
+over its mesh set's levels (`do_convergence=true` in the base JSON already
+loops over all mesh levels in one `swe_main` invocation).
+
+**Config-driven.** All settings live in a JSON (default `benchmark.json` next
+to the script) so day-to-day use only means editing that file: `base_json`
+(starter parameter file to sweep from), `mesh_sets` (name -> `.txt` mesh list
+or single `.vtu`), `orders`, `stabilization_parameters`, `output_root`,
+`resume`, and an `execution` block (`mode: "local"` or `"apptainer"`, `jobs`
+= concurrent runs, `threads_per_run` = `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/
+`OPENBLAS_NUM_THREADS` per run). The `apptainer` mode wraps the same sweep
+for cluster use: `apptainer_bin exec sif_path mpirun_bin -n n_procs
+executable <json>`. `mpirun_bin` may itself carry extra arguments as a single
+string (e.g. `"mpirun --bind-to none"`, split with `shlex`) for
+cluster-specific MPI launcher flags.
+
+**Path conventions.** `base_json` is resolved relative to the script's own
+directory; `mesh_sets`, `output_root`, and the `execution.executable`/
+`apptainer.*` paths are resolved relative to `run_cwd` (default the `build/`
+directory), matching the convention already used inside the `*.json`
+parameter files themselves (e.g. `mesh_path: "../grids/..."` in
+`swe_parameters_steady.json` assumes a `build/`-rooted working directory,
+per `test/run_all_examples.sh`).
+
+**Per-combo output.** Each combo gets its own generated parameter JSON
+(`output_root/<mesh_set>/_configs/<run_id>.json`), its own log capturing
+everything the run would print to screen
+(`output_root/<mesh_set>/logs/<run_id>.log`), and a row in
+`output_root/benchmark_manifest.csv` (status, return code, duration, log
+path) appended as each run finishes. `resume` (config file or `--resume`/
+`--no-resume` on the command line) skips combos already marked `OK` in the
+manifest, so an interrupted sweep can just be rerun.
+
+**Execution.** Combos run concurrently via a thread pool sized by
+`execution.jobs` (`subprocess.run` releases the GIL while waiting, so plain
+threads are sufficient here). The script warns (without blocking) if
+`jobs * threads_per_run` (times `n_procs` MPI ranks per job in `apptainer`
+mode) exceeds the machine's *physical* core count — read from
+`/proc/cpuinfo`, falling back to the logical (SMT) count if unparseable —
+since this FP-heavy assembly code sees little benefit from SMT siblings.
+Uses only the Python standard library (`json`, `subprocess`,
+`concurrent.futures`, `csv`, ...) so no devcontainer or Apptainer image
+changes are needed.
+
+**Long-running sweeps.** A full sweep can take hours; run it detached so it
+survives a disconnected session:
+
+```bash
+nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
+```
+
+then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
+`tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
+`cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
+
+---
+
 ## Literature
 
 **Geophysical / vector-invariant DG:**
@@ -536,6 +604,16 @@ conservation properties under the nonlinear dynamics.
 **Semi-implicit / IMEX:**
 - M. Dumbser, V. Casulli, *Staggered semi-implicit spectral DG for the SWE*,
   AMC (2013).
+
+**Aliasing / resolution-dependent stabilization:**
+- G. J. Gassner, D. A. Kopriva, *A comparison of the dispersion and dissipation
+  errors of Gauss and Gauss-Lobatto discontinuous Galerkin spectral element
+  methods*, SIAM J. Sci. Comput. 33(5) (2011). Background for the
+  resolution-dependent instability seen in the `benchmark_swe.py` sweep
+  (Section 16): with a fixed, under-dissipative `stabilization_parameter`
+  (Section 12), refining the mesh resolves more near-grid-scale modes that a
+  weak Rusanov/HLL flux barely damps, so runs that are stable on coarse
+  meshes can blow up on fine ones at the same parameter value.
 
 **Primary application benchmark:**
 - P. S. Peixoto, M. Schreiber, *Semi-Lagrangian Exponential Integration with

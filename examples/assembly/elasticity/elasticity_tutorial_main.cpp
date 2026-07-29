@@ -18,12 +18,14 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 #include <nlohmann/json.hpp>
 
@@ -62,17 +64,35 @@ constexpr std::size_t Dim = 2;
 using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
 json parseCmdOptions(int argc, char* argv[]) {
-  std::string filename = "elasticity_tutorial_parameters.json";
-  if (argc > 1) {
-    filename = std::string(argv[1]);
+  if (argc <= 1) {
+    throw std::runtime_error(
+        "Missing required JSON path. Usage: " + std::string(argv[0]) +
+        " <config.json>");
   }
+  const std::string filename = argv[1];
   std::cout << "Using settings file: " << filename << std::endl;
   std::ifstream f(filename);
   if (!f) {
-    std::cout << "ERROR: cannot open file " << filename << std::endl;
-    std::exit(-1);
+    throw std::runtime_error("Cannot open settings file: " + filename);
   }
-  return json::parse(f);
+  try {
+    return json::parse(f);
+  } catch (const json::exception& error) {
+    throw std::runtime_error(
+        "Invalid JSON in settings file " + filename + ": " + error.what());
+  }
+}
+
+template <typename T>
+T getRequiredSetting(const json& settings, const std::string& key) {
+  if (!settings.contains(key)) {
+    throw std::runtime_error("Missing parameter: " + key);
+  }
+  try {
+    return settings.at(key).get<T>();
+  } catch (const json::exception& error) {
+    throw std::runtime_error("Invalid parameter " + key + ": " + error.what());
+  }
 }
 
 auto getPolyMeshes(index_t n_lvls) {
@@ -242,10 +262,10 @@ int main(int argc, char* argv[]) {
 
   const auto settings = parseCmdOptions(argc, argv);
   const index_t order = settings["order"];
-  const index_t n_lvls = settings.value("n_lvls", 3);
+  const index_t n_lvls = getRequiredSetting<index_t>(settings, "n_lvls");
   const std::string output_path =
-      settings.value("output_path", "output/elasticity");
-  const bool export_vtk = settings.value("export_vtk", true);
+      getRequiredSetting<std::string>(settings, "output_path");
+  const bool export_vtk = getRequiredSetting<bool>(settings, "export_vtk");
 
   vutils::ExpressionParser<Dim> fx(settings["force_x"], "x", "y");
   vutils::ExpressionParser<Dim> fy(settings["force_y"], "x", "y");

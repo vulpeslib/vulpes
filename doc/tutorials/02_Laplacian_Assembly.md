@@ -267,18 +267,19 @@ So the code realizes a standard IPDG/SIPG-style discretization written in a cell
 
 The 2D convergence example is in
 `examples/assembly/laplacian/lap_dg_2d_main.cpp`.
-A 3D version is in `lap_dg_3d_main.cpp` and an MPI performance benchmark in
-`lap_dg_3d_mpi_main.cpp`.
+A 3D sequential version is in `lap_dg_3d_main.cpp`. Single-run 2D and 3D
+MPI examples are in `examples/assembly/laplacian/MPI/`.
 
 ### Parameter files
 
-Each example reads its parameters from a JSON file.
-The defaults are provided in the source directory:
+Each example can read its parameters from a JSON file.
+Example parameter files are provided in the source directory:
 
 ```text
 examples/assembly/laplacian/lap_2d_parameters.json
 examples/assembly/laplacian/lap_3d_parameters.json
-examples/assembly/laplacian/lap_3d_mpi_parameters.json
+examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
 ```
 
 The 2D parameter file looks like:
@@ -292,9 +293,12 @@ The 2D parameter file looks like:
 }
 ```
 
-Edit the JSON to change the default run settings.
+Copy or edit one of these files to define a run.
 
 ### Running
+
+A complete JSON file or every positional CLI parameter must be supplied. The
+programs do not search for a parameter file automatically.
 
 From the build directory, pass the JSON file as the first argument:
 
@@ -303,10 +307,12 @@ cd build
 ./lap_dg_2d_main /path/to/lap_2d_parameters.json
 ```
 
-Parameters can also be overridden on the command line after the JSON path.
-Positional order is `order n_lvls mesh_kind`:
+Parameters can also be supplied directly on the command line, or used to
+override values after a JSON path. Positional order is
+`order n_lvls mesh_kind output_path`; all four are required without JSON:
 
 ```bash
+./lap_dg_2d_main 1 6 voronoi_periodic output/laplacian
 ./lap_dg_2d_main /path/to/lap_2d_parameters.json 1 6 voronoi_periodic
 ```
 
@@ -315,6 +321,19 @@ To see all options:
 ```bash
 ./lap_dg_2d_main --help
 ```
+
+The MPI examples are single-mesh solves rather than convergence studies. Run
+them through an MPI launcher and pass the corresponding configuration explicitly:
+
+```bash
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+mpirun -n 4 ./lap_dg_3d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
+```
+
+See `examples/assembly/laplacian/MPI/README.md` for supported distributed
+mesh kinds, parameters, output, and current limitations.
 
 The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 

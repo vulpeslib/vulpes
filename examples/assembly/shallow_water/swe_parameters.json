@@ -1,15 +1,19 @@
 {
   "Mesh information": {
     "mesh_kind": "voronoi_periodic",
-    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri'",
+    "mesh_kind_comment": "Options: 'voronoi_periodic', 'rectangle_periodic_quad', 'rectangle_periodic_tri', 'custom'. For 'custom', set mesh_path to a .vtu file (single mesh) or a .txt file listing .vtu paths one per line, coarse to fine (enables convergence runs).",
     "do_convergence": true,
-    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence.",
+    "do_convergence_comment": "If true, run all mesh levels for convergence; if false, run only the finest/highest mesh from the selected level sequence. For mesh_kind='custom' with a .txt mesh_path list, follows the list order instead.",
     "convergence_levels": 3,
-    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false).",
-    "mesh_path": "../test/data/",
-    "mesh_path_comment": "Currently not used (mesh paths are hard coded in main).",
+    "convergence_levels_comment": "0 = single 3x3 debug mesh; >0 defines the refinement sequence depth (and finest mesh if do_convergence=false). Ignored for mesh_kind='custom' with a single .vtu mesh_path (always single mesh); for a .txt list, caps how far into the (coarse-to-fine) list to go, clamped to the list length. Max level is 8 for voronoi_periodic.",
+    "mesh_path": "",
+    "mesh_path_comment": "Only used when mesh_kind='custom'. Either a full path to a single .vtu mesh file, or a .txt file listing .vtu mesh paths one per line ordered coarse to fine (list index == refinement level; relative entries resolve against the .txt file's directory). Example: '/home/user/my_mesh.vtu' or 'grids/periodic_voronoi_grids_jul2026/regular_voronoi_meshes.txt'.",
     "output_path": "output/swe",
-    "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2')."
+    "output_path_comment": "Base directory for output files. Final output will be in output_path/experiment_name/ where experiment_name is derived from the settings (e.g. 'swe_cosine_pulse_linear_swe_order2').",
+    "domain_Lx": "0",
+    "domain_Lx_comment": "Physical domain length in x. Supports math expressions. '0' = use mesh as-is (non-dimensional). Available named constants: pi, earth_radius (6371220 m), earth_omega (7.292e-5 rad/s). Example: '2*pi*earth_radius' for Earth-scale. pulse_center_x/y and unstable_jet perturbation positions are always fractions [0,1].",
+    "domain_Ly": "0",
+    "domain_Ly_comment": "Physical domain length in y. Same rules as domain_Lx."
   },
   "Space-time discretization": {
     "order": 1,
@@ -17,7 +21,7 @@
     "T_final": 0.02,
     "T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
-    "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
+    "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|.",
     "num_snapshots": 10,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
   },
@@ -70,7 +74,7 @@
     "jet_u0": 0.1,
     "jet_u0_comment": "Jet amplitude for balanced_jet/unstable_jet: u=jet_u0*sin^81(2*pi*y). Froude=jet_u0/c~0.1.",
     "jet_pert_amp": 0.1,
-    "jet_pert_amp_comment": "Depth perturbation amplitude for unstable_jet: two Gaussians of this height added to h_bal(y). Should be ~1% of h0 (default 0.1 matches h0=10). Positions fixed at (0.25,0.25) and (0.75,0.25); Gaussian decay k=300 (~1/sqrt(k) width).",
+    "jet_pert_amp_comment": "Depth perturbation amplitude for unstable_jet: two Gaussians of this height added to h_bal(y). Should be ~1% of h0. Positions at (0.85,0.75) and (0.15,0.25) [fractions of domain]; Gaussian decay k=1000 (width ~1/sqrt(k)~0.032). Paper-exact: set to 0.01*h0.",
     "pulse_power": 6,
     "pulse_power_comment": "Power of the cosine pulse (only used for ic_depth='cosine_pulse').",
     "pulse_center_x": 0.20,

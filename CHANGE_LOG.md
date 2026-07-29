@@ -7,6 +7,9 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Examples:** Added MPI laplacian examples in a separate directory examples/laplacian/MPI (Francesco Rosnati 21/07).
+- **Bug fix:** Removed compiled defaults of laplacian, heat, elastic examples (Francesco Rosnati 20/07).
+- **Feature** Nonlinear rotating shallow water equations implemented with MPI (Pedro Peixoto 13/07).
 - **Bug fix:** vtkMPIController in savePvtu() re-initialized on every save(), producing repeated MPI warnings; now constructed/initialized once (static) and reused. (Francesco Rosnati 09/07/2026)
 - **Fix:** Replaced runtime dimension checks with `if constexpr`/`static_assert` in mesh_exporter.hpp's 2D/3D build paths, for both the mesh and submesh exporters. (Francesco Rosnati 09/07/2026)
 - **Fix:** `num_cells` in `MeshExporter::buildVtkMesh3D()` is now computed once into a `const`, as requested in PR review. (Francesco Rosnati 09/07/2026)
