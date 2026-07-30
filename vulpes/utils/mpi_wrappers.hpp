@@ -557,9 +557,13 @@ class MpiHandle {
       std::cout << "Error during MPI_Init()!" << std::endl;
       std::exit(-1);
     }
-    // configure threads before Petsc init
-    vutils::configureThreading();
+    // Configure VTK before any VTK parallel operation.
+    vutils::configureVtkThreading();
+    // Initialize PETSc
     PetscCall(PetscInitialize(argc, argv, nullptr, nullptr));
+    // PETSc has now loaded and initialized its BLAS backend.
+    vutils::checkOpenBlasThreading();
+    // initialize the Mpi singleton.
     singleton();
     return 0;
   }

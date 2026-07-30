@@ -23,10 +23,55 @@
 #ifndef VULPES_UTILS_THREADING_HPP_
 #define VULPES_UTILS_THREADING_HPP_
 
+/**
+ * @file threading.hpp
+ * @brief Thread configuration and runtime validation utilities.
+ */
+
 namespace vulpes {
 namespace vutils {
 
-void configureThreading();
+/**
+ * @brief Configure the VTK SMP thread budget.
+ *
+ * The thread budget is read from the `OMP_NUM_THREADS` environment variable.
+ * The value must be a positive integer representable as an `int`.
+ *
+ * If `OMP_NUM_THREADS` is absent or invalid, Vulpes configures VTK to use one
+ * thread per MPI process and emits a warning.
+ *
+ * @note Call this function after MPI initialization and before any VTK
+ *       parallel operation.
+ * @note This function configures VTK only. It does not configure PETSc,
+ *       OpenMP, or the BLAS implementation.
+ */
+void configureVtkThreading();
+
+/**
+ * @brief Validate the active OpenBLAS thread count.
+ *
+ * The function compares the number of threads reported by OpenBLAS with the
+ * requested thread budget:
+ *
+ * - `OPENBLAS_NUM_THREADS` is used when it contains a valid positive integer;
+ * - otherwise, if `OPENBLAS_NUM_THREADS` is absent, a valid
+ *   `OMP_NUM_THREADS` value is used as the expected budget;
+ * - if `OPENBLAS_NUM_THREADS` is present but invalid, no expected OpenBLAS
+ *   budget can be inferred.
+ *
+ * OpenBLAS is inspected dynamically through `libopenblas.so.0` and
+ * `openblas_get_num_threads()`. Diagnostic warnings are emitted if OpenBLAS
+ * cannot be inspected or if its active thread count differs from the expected
+ * value.
+ *
+ * @note Call this function after `PetscInitialize()`, when PETSc's BLAS
+ *       backend is available in the process.
+ * @note This function is diagnostic only. It does not modify the OpenBLAS
+ *       thread count.
+ * @note If PETSc uses another BLAS implementation, OpenBLAS validation is
+ *       unavailable and a warning is emitted.
+ */
+void checkOpenBlasThreading();
 
 }  // namespace vutils
 }  // namespace vulpes

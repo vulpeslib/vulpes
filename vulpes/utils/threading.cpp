@@ -56,25 +56,29 @@ bool parseThreadCount(const char* value_string, int& value) {
   return true;
 }
 
-ThreadSetting readOmpThreadBudget() {
+ThreadSetting readOmpThreadBudget(bool emit_warning) {
   const char* omp_num_threads = std::getenv("OMP_NUM_THREADS");
   if (nullptr == omp_num_threads) {
-    pcout.level(LogLevel::INFO)
-        << "WARNING: OMP_NUM_THREADS is not set. Vulpes is falling back to "
-           "one thread per process for VTK. Set OMP_NUM_THREADS before "
-           "launching the program to select the intended thread budget. "
-           "You can also set OMP_NUM_THREADS and OPENBLAS_NUM_THREADS to "
-           "independent values."
-        << std::endl;
+    if (emit_warning) {
+      pcout.level(LogLevel::INFO)
+          << "WARNING: OMP_NUM_THREADS is not set. Vulpes is falling back to "
+             "one thread per process for VTK. Set OMP_NUM_THREADS before "
+             "launching the program to select the intended thread budget. "
+             "You can also set OMP_NUM_THREADS and OPENBLAS_NUM_THREADS to "
+             "independent values."
+          << std::endl;
+    }
     return {1, false, false};
   }
   int num_threads = 0;
   if (!parseThreadCount(omp_num_threads, num_threads)) {
-    pcout.level(LogLevel::INFO)
-        << "WARNING: OMP_NUM_THREADS=\"" << omp_num_threads
-        << "\" is not a valid positive integer. Vulpes is falling back to "
-           "one thread per process for VTK."
-        << std::endl;
+    if (emit_warning) {
+      pcout.level(LogLevel::INFO)
+          << "WARNING: OMP_NUM_THREADS=\"" << omp_num_threads
+          << "\" is not a valid positive integer. Vulpes is falling back to "
+             "one thread per process for VTK."
+          << std::endl;
+    }
     return {1, true, false};
   }
   return {num_threads, true, true};
@@ -97,7 +101,7 @@ ThreadSetting readOpenBlasThreadBudget() {
   return {num_threads, true, true};
 }
 
-void checkOpenBlasThreading(
+void checkOpenBlasThreadingImpl(
     const ThreadSetting& omp_thread_budget,
     const ThreadSetting& openblas_thread_budget) {
   // OpenBLAS is expected to be linked transitively through PETSc.
@@ -163,13 +167,17 @@ void checkOpenBlasThreading(
 
 }  // namespace
 
-void configureThreading() {
-  const ThreadSetting omp_thread_budget = readOmpThreadBudget();
-  const ThreadSetting openblas_thread_budget = readOpenBlasThreadBudget();
-  // Set VTK threading with OMP_NUM_THREADS or fallback
+void configureVtkThreading() {
+  const ThreadSetting omp_thread_budget = readOmpThreadBudget(true);
   vtkSMPTools::Initialize(omp_thread_budget.num_threads);
-  // Check that openblas threading follows intended configuration
-  checkOpenBlasThreading(omp_thread_budget, openblas_thread_budget);
+}
+
+void checkOpenBlasThreading() {
+  // OMP warnings were already produced during VTK configuration.
+  const ThreadSetting omp_thread_budget = readOmpThreadBudget(false);
+  const ThreadSetting openblas_thread_budget = readOpenBlasThreadBudget();
+
+  checkOpenBlasThreadingImpl(omp_thread_budget, openblas_thread_budget);
 }
 
 }  // namespace vutils
