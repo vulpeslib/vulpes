@@ -36,6 +36,11 @@
 #include <nlohmann/json.hpp>
 
 // NOLINTBEGIN
+/**
+ * @def PROFILE
+ * @brief Time a single execution of `func` under the label `#func` using
+ *        Profiler::start()/stop().
+ */
 #define PROFILE(func)       \
   do {                      \
     Profiler::start(#func); \
@@ -43,6 +48,11 @@
     Profiler::stop(#func);  \
   } while (0)
 
+/**
+ * @def PROFILE_INTERVAL
+ * @brief Time a single execution of `func` under the label `#func` using
+ *        Profiler::startInterval()/stopInterval().
+ */
 #define PROFILE_INTERVAL(func)      \
   do {                              \
     Profiler::startInterval(#func); \
@@ -151,11 +161,16 @@ class Profiler {
 
   using time_point = std::chrono::high_resolution_clock::time_point;
   using TimeCounter = std::pair<std::size_t, std::size_t>;
+  /// Cumulative {total_duration_ns, call_count} recorded per label via
+  /// start()/stop().
   static std::unordered_map<std::string, TimeCounter> time_map;
+  /// Pending start time recorded per label via start(), consumed by stop().
   static std::unordered_map<std::string, time_point> start_times;
 
+  /// Interval end timestamps recorded per label via stopInterval().
   static std::unordered_map<std::string, std::vector<time_point>>
       stop_time_intervals;
+  /// Interval start timestamps recorded per label via startInterval().
   static std::unordered_map<std::string, std::vector<time_point>>
       start_time_intervals;
 };

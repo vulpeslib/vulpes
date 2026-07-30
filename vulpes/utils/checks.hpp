@@ -26,6 +26,8 @@
 namespace vulpes {
 namespace vutils {
 namespace internal {
+// Unused on purpose: its static_assert body runs at compile time regardless
+// of whether the function is ever called.
 static void checks();
 }
 }  // namespace vutils

@@ -35,6 +35,8 @@ namespace vulpes {
 
 namespace vvutils {
 namespace internal {
+// Trait: true for std::vector, std::set, and std::array; enables the
+// generic operator<< below for these container types.
 template <typename T>
 struct is_printable_container : std::false_type {};
 
@@ -49,6 +51,18 @@ struct is_printable_container<std::array<T, N>> : std::true_type {};
 }  // namespace internal
 }  // namespace vvutils
 
+/**
+ * @brief Print a container's elements to a stream, separated and wrapped by
+ *        the given strings.
+ * @tparam Container Any type exposing begin()/end() over streamable
+ *         elements.
+ * @param os Output stream to write to.
+ * @param container The container whose elements are printed.
+ * @param separator String inserted between consecutive elements.
+ * @param postpend String appended after the last element.
+ * @param prepend String written before the first element.
+ * @return `os`, for chaining.
+ */
 template <typename Container>
 std::ostream& print(
     std::ostream& os,
@@ -73,6 +87,13 @@ std::ostream& print(
   return os;
 }
 
+/**
+ * @brief Stream a std::vector, std::set, or std::array via print().
+ * @tparam Container A std::vector, std::set, or std::array.
+ * @param os Output stream to write to.
+ * @param container The container to print.
+ * @return `os`, for chaining.
+ */
 template <typename Container>
 typename std::enable_if<
     vvutils::internal::is_printable_container<Container>::value,
@@ -82,6 +103,16 @@ operator<<(std::ostream& os, const Container& container) {
 }
 
 namespace vutils {
+/**
+ * @brief Build a new vector by selecting elements of `source` at the given
+ *        indices.
+ * @tparam T Element type.
+ * @tparam IndexType Integral index type.
+ * @param source The vector to select elements from.
+ * @param indices Indices into `source`, in the desired output order.
+ * @return A new vector containing `source[indices[0]], source[indices[1]],
+ *         ...`.
+ */
 template <typename T, typename IndexType>
 std::vector<T> slice(
     const std::vector<T>& source, const std::vector<IndexType>& indices) {
@@ -93,11 +124,20 @@ std::vector<T> slice(
   return result;
 }
 
+// Implementation helper for for_each(): applies func to every tuple
+// element.
 template <typename Tuple, typename Func, std::size_t... Is>
 void for_each_impl(Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
   (func(std::get<Is>(tuple)), ...);  // Fold expression (C++17)
 }
 
+/**
+ * @brief Apply `func` to every element of `tuple`, in order.
+ * @tparam Tuple Any std::tuple-like type.
+ * @tparam Func Callable invocable with each element of `tuple`.
+ * @param tuple The tuple to iterate over.
+ * @param func The callable applied to each element.
+ */
 template <typename Tuple, typename Func>
 void for_each(Tuple&& tuple, Func&& func) {
   for_each_impl(
@@ -105,12 +145,22 @@ void for_each(Tuple&& tuple, Func&& func) {
       std::make_index_sequence<std::tuple_size<std::decay_t<Tuple>>::value>{});
 }
 
+// Implementation helper for for_each_idxed(): applies func to every tuple
+// element together with its index.
 template <typename Tuple, typename Func, std::size_t... Is>
 void for_each_impl_idxed(
     Tuple&& tuple, Func&& func, std::index_sequence<Is...>) {
   (func(std::get<Is>(tuple), Is), ...);  // Fold expression (C++17)
 }
 
+/**
+ * @brief Apply `func` to every element of `tuple` together with its index.
+ * @tparam Tuple Any std::tuple-like type.
+ * @tparam Func Callable invocable with each element of `tuple` and its
+ *         std::size_t index.
+ * @param tuple The tuple to iterate over.
+ * @param func The callable applied to each (element, index) pair.
+ */
 template <typename Tuple, typename Func>
 void for_each_idxed(Tuple&& tuple, Func&& func) {
   for_each_impl_idxed(

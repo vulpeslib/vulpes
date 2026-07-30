@@ -97,6 +97,16 @@ struct evaluator<EigenVulpes::SymMat<CrossId, ArgType>>
 
 namespace EigenVulpes {
 
+/**
+ * @brief Eigen expression representing a rank-1-derived symmetric matrix.
+ *
+ * Given a column vector `arg`, `SymMat<CrossId, ArgType>` is a square Eigen
+ * expression where row/column `CrossId` holds `arg`'s coefficients (halved
+ * off the diagonal) and all other entries are zero.
+ *
+ * @tparam CrossId Row/column index that carries the vector's coefficients.
+ * @tparam ArgType Eigen type of the underlying column vector.
+ */
 template <Eigen::Index CrossId, class ArgType>
 class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
  public:
@@ -116,6 +126,13 @@ class SymMat : public Eigen::MatrixBase<SymMat<CrossId, ArgType>> {
   ArgTypeNested m_arg;
 };
 
+/**
+ * @brief Build a SymMat expression from a column vector.
+ * @tparam CrossId Row/column index that carries the vector's coefficients.
+ * @tparam ArgType Eigen type of the underlying column vector.
+ * @param arg The column vector to wrap.
+ * @return A SymMat<CrossId, ArgType> expression over `arg`.
+ */
 template <Eigen::Index CrossId, class ArgType>
 SymMat<CrossId, ArgType> makeSymMat(const Eigen::MatrixBase<ArgType>& arg) {
   return SymMat<CrossId, ArgType>(arg.derived());
@@ -186,6 +203,16 @@ struct evaluator<EigenVulpes::RowMat<RowId, ArgType>>
 
 namespace EigenVulpes {
 
+/**
+ * @brief Eigen expression representing a vector inserted as one matrix row.
+ *
+ * Given a column vector `arg`, `RowMat<RowId, ArgType>` is a square Eigen
+ * expression where row `RowId` holds `arg`'s coefficients and all other
+ * entries are zero.
+ *
+ * @tparam RowId Row index that carries the vector's coefficients.
+ * @tparam ArgType Eigen type of the underlying column vector.
+ */
 template <Eigen::Index RowId, class ArgType>
 class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
  public:
@@ -205,6 +232,13 @@ class RowMat : public Eigen::MatrixBase<RowMat<RowId, ArgType>> {
   ArgTypeNested m_arg;
 };
 
+/**
+ * @brief Build a RowMat expression from a column vector.
+ * @tparam RowId Row index that carries the vector's coefficients.
+ * @tparam ArgType Eigen type of the underlying column vector.
+ * @param arg The column vector to wrap.
+ * @return A RowMat<RowId, ArgType> expression over `arg`.
+ */
 template <Eigen::Index RowId, class ArgType>
 RowMat<RowId, ArgType> makeRowMat(const Eigen::MatrixBase<ArgType>& arg) {
   return RowMat<RowId, ArgType>(arg.derived());
@@ -267,6 +301,18 @@ struct evaluator<EigenVulpes::OneComponentVector<Idx, Scalar_, Size_>>
 }  // namespace Eigen
 
 namespace EigenVulpes {
+/**
+ * @brief Eigen expression for a vector with a single non-zero component.
+ *
+ * `OneComponentVector<Idx, Scalar_, Size_>` is a `Size_`-length column
+ * vector that is zero everywhere except at index `Idx`, which holds a
+ * configurable value.
+ *
+ * @tparam Idx Index of the non-zero component (must satisfy
+ *         `0 <= Idx < Size_`).
+ * @tparam Scalar_ Scalar type of the vector.
+ * @tparam Size_ Length of the vector.
+ */
 template <Eigen::Index Idx, typename Scalar_, Eigen::Index Size_>
 class OneComponentVector
     : public Eigen::MatrixBase<OneComponentVector<Idx, Scalar_, Size_>> {
@@ -299,6 +345,12 @@ class OneComponentVector
 ///////////////////////////////////////////////////////////////////////////////
 
 namespace EigenVulpes {
+/**
+ * @brief View a dense Eigen matrix/vector as a mutable Eigen::Map.
+ * @tparam Derived Concrete Eigen type of `mat`.
+ * @param mat The matrix/vector to map (must not be a temporary).
+ * @return An Eigen::Map sharing storage with `mat`.
+ */
 template <typename Derived>
 auto toMap(Eigen::MatrixBase<Derived>& mat) {
   return Eigen::Map<Eigen::Matrix<
@@ -307,6 +359,12 @@ auto toMap(Eigen::MatrixBase<Derived>& mat) {
       mat.derived().data(), mat.rows(), mat.cols());
 }
 
+/**
+ * @brief View a dense Eigen matrix/vector as a read-only Eigen::Map.
+ * @tparam Derived Concrete Eigen type of `mat`.
+ * @param mat The matrix/vector to map.
+ * @return A const Eigen::Map sharing storage with `mat`.
+ */
 template <typename Derived>
 auto toConstMap(const Eigen::MatrixBase<Derived>& mat) {
   return Eigen::Map<const Eigen::Matrix<
@@ -315,6 +373,18 @@ auto toConstMap(const Eigen::MatrixBase<Derived>& mat) {
       mat.derived().data(), mat.rows(), mat.cols());
 }
 
+/**
+ * @brief Compare two dense matrices for approximate equality.
+ *
+ * Matrices are considered equal if their dimensions match and the norm of
+ * their difference is within `tolerance` of the second matrix's norm. On
+ * mismatch, a diagnostic message is printed to stdout.
+ *
+ * @param mat1 First matrix.
+ * @param mat2 Second (reference) matrix.
+ * @param tolerance Relative tolerance applied to `mat2`'s norm.
+ * @return true if the matrices match in size and are numerically close.
+ */
 inline bool compareEigenMatrices(
     const Eigen::MatrixXd& mat1,
     const Eigen::MatrixXd& mat2,
@@ -340,6 +410,18 @@ inline bool compareEigenMatrices(
   return result;
 }
 
+/**
+ * @brief Compare two dense vectors for approximate equality.
+ *
+ * Vectors are considered equal if their sizes match and the norm of their
+ * difference is within `tolerance` of the second vector's norm. On mismatch,
+ * a diagnostic message is printed to stdout.
+ *
+ * @param vec1 First vector.
+ * @param vec2 Second (reference) vector.
+ * @param tolerance Relative tolerance applied to `vec2`'s norm.
+ * @return true if the vectors match in size and are numerically close.
+ */
 inline bool compareEigenVectors(
     const Eigen::VectorXd& vec1,
     const Eigen::VectorXd& vec2,

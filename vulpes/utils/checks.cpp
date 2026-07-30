@@ -29,6 +29,8 @@
 namespace vulpes {
 namespace vutils {
 namespace internal {
+// Compile-time sanity check: code elsewhere assumes int and int32_t are the
+// same type.
 static void checks() {
   static_assert(std::is_same_v<int, int32_t>);
 }

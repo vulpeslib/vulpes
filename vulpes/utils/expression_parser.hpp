@@ -31,23 +31,63 @@
 namespace vulpes {
 namespace vutils {
 
+/**
+ * @brief Compiles and evaluates a scalar math expression at runtime.
+ *
+ * Wraps mathpresso to compile a textual expression referencing exactly `N`
+ * named double variables, then evaluate it repeatedly against raw data
+ * buffers without re-parsing.
+ *
+ * @tparam N Number of variables the expression depends on.
+ */
 template <size_t N>
 class ExpressionParser {
  public:
+  /**
+   * @brief Compile an expression given as a C string.
+   * @tparam Args Pack of variable names (convertible to `std::string_view`),
+   *         must contain exactly `N` names.
+   * @param expression The math expression to compile.
+   * @param args Names of the `N` variables referenced by `expression`, in
+   *        the order they appear in the `data` buffer passed to evaluate().
+   * @throws std::runtime_error if compilation fails.
+   */
   template <typename... Args>
   explicit ExpressionParser(const char* expression, Args&&... args) {
     init(expression, args...);
   }
+  /**
+   * @brief Compile an expression given as a std::string.
+   * @tparam Args Pack of variable names (convertible to `std::string_view`),
+   *         must contain exactly `N` names.
+   * @param expression The math expression to compile.
+   * @param args Names of the `N` variables referenced by `expression`, in
+   *        the order they appear in the `data` buffer passed to evaluate().
+   * @throws std::runtime_error if compilation fails.
+   */
   template <typename... Args>
   explicit ExpressionParser(const std::string& expression, Args&&... args) {
     init(expression.c_str(), args...);
   }
 
+  /**
+   * @brief Evaluate the compiled expression against a data buffer.
+   * @param data Pointer to `N` contiguous doubles, one per variable, in the
+   *        order given to the constructor.
+   * @return The expression's numeric result.
+   */
   double evaluate(const double* data) const {
     return m_expr.evaluate(const_cast<double*>(data));
   }
 
  private:
+  /**
+   * @brief Register variables and compile the expression.
+   * @tparam Args Pack of variable names, must contain exactly `N` names.
+   * @param expression The math expression to compile.
+   * @param args Names of the `N` variables referenced by `expression`.
+   * @throws std::runtime_error if compilation fails.
+   */
   template <typename... Args>
   void init(const char* expression, Args&&... args) {
     static_assert(
