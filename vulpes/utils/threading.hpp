@@ -58,6 +58,10 @@ void configureVtkThreading();
  *   `OMP_NUM_THREADS` value is used as the expected budget;
  * - if `OPENBLAS_NUM_THREADS` is present but invalid, no expected OpenBLAS
  *   budget can be inferred.
+ * - if neither `OPENBLAS_NUM_THREADS` nor `OMP_NUM_THREADS` is set, no
+ *   expected budget can be inferred either; a stronger warning is emitted
+ *   since OpenBLAS's actual thread count is then unpredictable and may
+ *   silently oversubscribe the machine under MPI.
  *
  * OpenBLAS is inspected dynamically through `libopenblas.so.0` and
  * `openblas_get_num_threads()`. Diagnostic warnings are emitted if OpenBLAS

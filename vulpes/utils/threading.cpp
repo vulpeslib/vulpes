@@ -61,11 +61,14 @@ ThreadSetting readOmpThreadBudget(bool emit_warning) {
   if (nullptr == omp_num_threads) {
     if (emit_warning) {
       pcout.level(LogLevel::INFO)
-          << "WARNING: OMP_NUM_THREADS is not set. Vulpes is falling back to "
-             "one thread per process for VTK. Set OMP_NUM_THREADS before "
-             "launching the program to select the intended thread budget. "
-             "You can also set OMP_NUM_THREADS and OPENBLAS_NUM_THREADS to "
-             "independent values."
+          << "WARNING: OMP_NUM_THREADS is not set.\n"
+             "  Set it before launching to choose the VTK/OpenMP thread "
+             "budget, e.g.:\n"
+             "    env OMP_NUM_THREADS=<N> ./<program>\n"
+             "  or, in the current shell:\n"
+             "    export OMP_NUM_THREADS=<N>\n"
+             "\n"
+             "  Vulpes is falling back to one thread per process for VTK.\n"
           << std::endl;
     }
     return {1, false, false};
@@ -149,19 +152,36 @@ void checkOpenBlasThreadingImpl(
     dlclose(handle);
     return;
   }
-  if (omp_thread_budget.is_valid &&
-      omp_thread_budget.num_threads != current_num_threads) {
-    pcout.level(LogLevel::INFO)
-        << "WARNING: OpenBLAS is configured to use " << current_num_threads
-        << " threads, while OMP_NUM_THREADS is set to "
-        << omp_thread_budget.num_threads
-        << ". OpenBLAS may have been compiled with pthreads and may not "
-           "follow OMP_NUM_THREADS. Set OPENBLAS_NUM_THREADS="
-        << omp_thread_budget.num_threads
-        << " before launching the program if OpenBLAS should use the same "
-           "thread budget."
-        << std::endl;
+  if (omp_thread_budget.is_valid) {
+    if (omp_thread_budget.num_threads != current_num_threads) {
+      pcout.level(LogLevel::INFO)
+          << "WARNING: OpenBLAS is configured to use " << current_num_threads
+          << " threads, while OMP_NUM_THREADS is set to "
+          << omp_thread_budget.num_threads
+          << ". OpenBLAS may have been compiled with pthreads and may not "
+             "follow OMP_NUM_THREADS. Set OPENBLAS_NUM_THREADS="
+          << omp_thread_budget.num_threads
+          << " before launching the program if OpenBLAS should use the same "
+             "thread budget."
+          << std::endl;
+    }
+    dlclose(handle);
+    return;
   }
+  pcout.level(LogLevel::INFO)
+      << "=====================================================\n"
+         "WARNING: neither OPENBLAS_NUM_THREADS nor OMP_NUM_THREADS is "
+         "set.\n"
+         "  OpenBLAS's thread count is NOT controlled by Vulpes here and "
+         "is UNPREDICTABLE:\n it currently reports "
+      << current_num_threads
+      << " threads, chosen by OpenBLAS itself (commonly all visible "
+         "cores). \n  -- unrelated to the one-thread VTK fallback reported "
+         "above.\n"
+         "  Set OPENBLAS_NUM_THREADS explicitly before launching to fix "
+         "the BLAS thread budget.\n"
+         "=====================================================\n"
+      << std::endl;
   dlclose(handle);
 }
 
