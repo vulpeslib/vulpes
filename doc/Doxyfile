@@ -941,6 +941,7 @@ WARN_LOGFILE           =
 
 INPUT                  = @VULPES_BASE@/doc/mainpage.md \
                          @VULPES_BASE@/doc/developers-guide \
+                         @VULPES_BASE@/doc/tutorials \
                          @VULPES_BASE@/vulpes/
 
 # This tag can be used to specify the character encoding of the source files

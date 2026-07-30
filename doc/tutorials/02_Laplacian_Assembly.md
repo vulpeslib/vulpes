@@ -322,18 +322,8 @@ To see all options:
 ./lap_dg_2d_main --help
 ```
 
-The MPI examples are single-mesh solves rather than convergence studies. Run
-them through an MPI launcher and pass the corresponding configuration explicitly:
-
-```bash
-mpirun -n 4 ./lap_dg_2d_mpi_main \
-  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
-mpirun -n 4 ./lap_dg_3d_mpi_main \
-  ../examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
-```
-
-See `examples/assembly/laplacian/MPI/README.md` for supported distributed
-mesh kinds, parameters, output, and current limitations.
+For distributed assembly and execution, see
+[MPI Laplacian Assembly](05_MPI_Laplacian.md).
 
 The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
