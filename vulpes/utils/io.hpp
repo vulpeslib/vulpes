@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -44,7 +45,8 @@ namespace io {
 /// @param result The SparseMatrix to load the data into
 /// @param filename The path to the binary file containing the matrix data
 
-inline void loadMatrixFromFile(la::SparseMatrix& result, const std::string& filename) {
+inline void loadMatrixFromFile(
+    la::SparseMatrix& result, const std::string& filename) {
   Mat temp_mat;
   PetscViewer viewer;
 

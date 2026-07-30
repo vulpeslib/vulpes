@@ -18,10 +18,10 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
-
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
@@ -36,7 +36,6 @@
 #include <iostream>
 #include <tuple>
 
-#include "wave_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -50,6 +49,7 @@
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/leapfrog.hpp"
 #include "vulpes/utils/pcout.hpp"
+#include "wave_physics.hpp"
 
 using namespace vulpes;
 
@@ -107,47 +107,48 @@ class WaveDgAssembly {
         [](const auto& fe_values, const auto&) {
           return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
         });
-    
+
     // Fetch expressions for forcing term, exact solution, and exact velocity
     auto force_expr = Physics::force(m_order, time, is_periodic);
-    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic); // Used also for Dirichlet BCs
+    auto u_exact_expr = Physics::exactSolution(
+        m_order, time, is_periodic);  // Used also for Dirichlet BCs
     auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic);
-   
+
     // Components for DG integrals
     auto n = fe::normal(m_context.fe_space);
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
-    auto wf_F = force_expr * v; // Forcing term
+    auto wf_F = force_expr * v;  // Forcing term
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
     auto wf_SA = gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
-    
+
     // Build rhs constributions from Neumann and Dirichlet BCs
     auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
     auto wf_F_dirichlet =
         fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
           return !fe_values.hasFaceNeigh();
         });
-    
-    // Use L2 scalar product to project the initial conditions 
+
+    // Use L2 scalar product to project the initial conditions
     auto wf_u_proj = u_exact_expr * v;
     auto wf_v_proj = v_exact_expr * v;
-    
+
     // Construct the integrator
     assemble::WeakFormIntegratorSimplexify int_smplx(
-        m_mesh, m_context.cell_manager, // Mesh and DG space info
+        m_mesh, m_context.cell_manager,  // Mesh and DG space info
         std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj, &wf_v_proj),
         // Volume integrals
         std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
     // Face integrals
-    
+
     // Build the rhs for the initial conditions
     la::Vector rhs_u0(m_context.dof_handler);
     la::Vector rhs_v0(m_context.dof_handler);
 
     for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx.integrate(cell_id); // Compute integrals for this cell
+      int_smplx.integrate(cell_id);  // Compute integrals for this cell
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
       m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
@@ -180,7 +181,6 @@ class WaveDgAssembly {
     rhs_v0.compress();
     pcout << "Finish compressing" << std::endl;
 
-
     // Obtain L2 projections
     m_time = 0.0;
     {
@@ -191,8 +191,6 @@ class WaveDgAssembly {
       solver_mass.solve(rhs_v0, m_v0);
     }
   }
-
-
 
   const la::SparseMatrix& getStiffnessMatrix() const { return m_A; }
   const la::SparseMatrix& getDgStiffnessMatrix() const { return m_dGA; }
@@ -232,19 +230,17 @@ class WaveDgAssembly {
   //                           (uh - u_exact)^T dGA (uh - u_exact) )
   auto computeEnergyError(const la::Vector& uh, const la::Vector& vh) const {
     const auto u_exact = projectExact(m_time);
-    const auto v_exact = projectExactVelocity(m_time);  // o una proiezione simile
+    const auto v_exact =
+        projectExactVelocity(m_time);  // o una proiezione simile
 
-    const double vel_err = 
-        assemble::dg::computeError(
-            m_context.dof_handler, vh, v_exact, m_Mprj);
+    const double vel_err =
+        assemble::dg::computeError(m_context.dof_handler, vh, v_exact, m_Mprj);
 
-    const double spatial_err = 
-        assemble::dg::computeError(
-            m_context.dof_handler, uh, u_exact, m_dGA);
+    const double spatial_err =
+        assemble::dg::computeError(m_context.dof_handler, uh, u_exact, m_dGA);
 
     return std::sqrt(vel_err * vel_err + spatial_err * spatial_err);
   }
-
 
  private:
   bool isPeriodic() const {
@@ -302,7 +298,6 @@ class WaveDgAssembly {
     solver.solve(rhs, result);
     return result;
   }
-
 
   void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);

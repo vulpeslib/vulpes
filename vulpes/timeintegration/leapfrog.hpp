@@ -18,12 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
-
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
@@ -47,7 +47,7 @@ namespace timeintegration {
 
 class LeapfrogSolver {
  public:
-  //Setup types
+  // Setup types
   using real_t = PetscScalar;
   using ForceFunc = std::function<void(real_t, la::Vector&)>;
 
@@ -76,7 +76,7 @@ class LeapfrogSolver {
 
  private:
   void assembleStaticSystem();
-  
+
   // Time discretization parameters
   real_t m_intial_time;
   real_t m_time_step;
