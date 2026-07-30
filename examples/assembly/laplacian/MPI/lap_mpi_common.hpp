@@ -20,10 +20,12 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-// Shared configuration utilities for the MPI Laplacian DG examples.
-// Self-contained: does not depend on examples/assembly/laplacian/
-// lap_common.hpp (which is sequential-only) or any other file outside this
-// directory, beyond normal Vulpes library headers.
+// MPI-specific execution details for the MPI Laplacian DG examples.
+// Configuration parsing (JSON + CLI) is shared with the sequential
+// Laplacian examples via examples/assembly/laplacian/lap_common.hpp
+// (LapMpiConfigResolved / parseMpiLapParameters / printUsageMpi). This file
+// only keeps what genuinely differs under MPI: aborting the whole job on
+// error, and the dimension-specific mesh-kind option lists.
 //
 // The MPI examples are single-run solves (one mesh per run), not
 // convergence studies: the coarsest mesh in a convergence hierarchy caps
@@ -35,12 +37,9 @@
 #define VULPES_EXAMPLES_LAPLACIAN_MPI_LAP_MPI_COMMON_HPP_
 
 #include <cstdlib>
-#include <fstream>
 #include <iostream>
-#include <string>
 
-#include <nlohmann/json.hpp>
-
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 
 namespace lap_mpi_example {
@@ -49,26 +48,6 @@ namespace lap_mpi_example {
   MPI_Abort(MPI_COMM_WORLD, EXIT_FAILURE);
   std::abort();
 }
-
-// Config for the single-run 2D MPI Laplacian example.
-struct Lap2DMpiConfig {
-  int order = 2;
-  int nel = 8;
-  int dof_distrib_type = 2;
-  std::string mesh_kind = "tria";
-  std::string mesh_file = "";
-  std::string output_path = "output/laplacian";
-};
-
-// Config for the single-run 3D MPI Laplacian example.
-struct Lap3DMpiConfig {
-  int order = 2;
-  int nel = 4;
-  int dof_distrib_type = 2;
-  std::string mesh_kind = "tet";
-  std::string mesh_file = "";
-  std::string output_path = "output/laplacian/";
-};
 
 inline void printMeshKindOptions2DMpi() {
   std::cout
@@ -115,176 +94,13 @@ inline void printMeshKindOptions3DMpi() {
 }
 
 inline void printUsage2DMpi(const char* prog) {
-  std::cout
-      << "Usage: " << prog
-      << " [JSON] [order] [mesh_kind] [nel] [dof_distrib_type] "
-         "[mesh_file]\n\n"
-      << "  JSON             Path to JSON parameter file (optional).\n"
-      << "                   Default file tried: lap_2d_mpi_parameters.json\n"
-      << "  order            Polynomial order >= 1 (default: 2)\n"
-      << "  mesh_kind        Mesh type (default: tria)\n"
-      << "  nel              Mesh size/selector, meaning depends on "
-         "mesh_kind (default: 8)\n"
-      << "  dof_distrib_type DOF distribution: 0=default, 2=MPI "
-         "subdomain-wise (default: 2)\n"
-      << "  mesh_file        Path to a mesh file, only used when "
-         "mesh_kind=load_file\n\n"
-      << "This is a single-run example: it solves on exactly one mesh, it "
-         "is not a convergence study.\n\n"
-      << "Arguments are applied in order: JSON overrides defaults,\n"
-      << "then positional CLI arguments override JSON values.\n\n";
+  lap_example::printUsageMpi(prog);
   printMeshKindOptions2DMpi();
 }
 
 inline void printUsage3DMpi(const char* prog) {
-  std::cout
-      << "Usage: " << prog
-      << " [JSON] [order] [mesh_kind] [nel] [dof_distrib_type] "
-         "[mesh_file]\n\n"
-      << "  JSON             Path to JSON parameter file (optional).\n"
-      << "                   Default file tried: lap_3d_mpi_parameters.json\n"
-      << "  order            Polynomial order >= 1 (default: 2)\n"
-      << "  mesh_kind        Mesh type (default: tet)\n"
-      << "  nel              Mesh size/selector, meaning depends on "
-         "mesh_kind (default: 4)\n"
-      << "  dof_distrib_type DOF distribution: 0=default, 2=MPI "
-         "subdomain-wise (default: 2)\n"
-      << "  mesh_file        Path to a mesh file, only used when "
-         "mesh_kind=load_file\n\n"
-      << "This is a single-run example: it solves on exactly one mesh, it "
-         "is not a convergence study.\n\n"
-      << "Arguments are applied in order: JSON overrides defaults,\n"
-      << "then positional CLI arguments override JSON values.\n\n";
+  lap_example::printUsageMpi(prog);
   printMeshKindOptions3DMpi();
-}
-
-namespace detail {
-inline bool endsWithJson(const char* s) {
-  const std::string str(s);
-  return str.size() >= 5 && str.compare(str.size() - 5, 5, ".json") == 0;
-}
-inline bool isHelpFlag(const char* s) {
-  const std::string str(s);
-  return str == "-h" || str == "--help";
-}
-}  // namespace detail
-
-// Load Lap2DMpiConfig from a JSON file, then apply positional CLI overrides.
-// Positional order: order  mesh_kind  nel  dof_distrib_type  mesh_file
-inline Lap2DMpiConfig parseLap2DMpiParameters(
-    int argc, char* argv[], const std::string& default_json) {
-  Lap2DMpiConfig cfg;
-
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
-  }
-
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
-    }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    }
-    if (j.contains("nel")) {
-      cfg.nel = j["nel"].get<int>();
-    }
-    if (j.contains("dof_distrib_type")) {
-      cfg.dof_distrib_type = j["dof_distrib_type"].get<int>();
-    }
-    if (j.contains("mesh_file")) {
-      cfg.mesh_file = j["mesh_file"].get<std::string>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
-  }
-
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.mesh_kind = argv[cli_start + 1];
-  }
-  if (argc > cli_start + 2) {
-    cfg.nel = std::atoi(argv[cli_start + 2]);
-  }
-  if (argc > cli_start + 3) {
-    cfg.dof_distrib_type = std::atoi(argv[cli_start + 3]);
-  }
-  if (argc > cli_start + 4) {
-    cfg.mesh_file = argv[cli_start + 4];
-  }
-
-  return cfg;
-}
-
-// Load Lap3DMpiConfig from a JSON file, then apply positional CLI overrides.
-// Positional order: order  mesh_kind  nel  dof_distrib_type  mesh_file
-inline Lap3DMpiConfig parseLap3DMpiParameters(
-    int argc, char* argv[], const std::string& default_json) {
-  Lap3DMpiConfig cfg;
-
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
-  }
-
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
-    }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    }
-    if (j.contains("nel")) {
-      cfg.nel = j["nel"].get<int>();
-    }
-    if (j.contains("dof_distrib_type")) {
-      cfg.dof_distrib_type = j["dof_distrib_type"].get<int>();
-    }
-    if (j.contains("mesh_file")) {
-      cfg.mesh_file = j["mesh_file"].get<std::string>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
-  }
-
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.mesh_kind = argv[cli_start + 1];
-  }
-  if (argc > cli_start + 2) {
-    cfg.nel = std::atoi(argv[cli_start + 2]);
-  }
-  if (argc > cli_start + 3) {
-    cfg.dof_distrib_type = std::atoi(argv[cli_start + 3]);
-  }
-  if (argc > cli_start + 4) {
-    cfg.mesh_file = argv[cli_start + 4];
-  }
-
-  return cfg;
 }
 
 }  // namespace lap_mpi_example

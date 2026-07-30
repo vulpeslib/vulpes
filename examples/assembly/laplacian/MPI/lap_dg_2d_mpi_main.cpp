@@ -69,6 +69,7 @@
 #include <vulpes/geometry/agglomeration/kmeans_agglomeration.hpp>
 
 #include "examples/assembly/laplacian/MPI/lap_mpi_common.hpp"
+#include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_gauss.hpp"
@@ -107,7 +108,7 @@ using MeshType = geometry::Mesh2D<scalar_t, index_t>;
 // (ParallelMesh's generator lambda is rank-0-only), which is safe: none of
 // the kinds below involve MPI collective calls. 'kway_metis'/'bisect_metis'
 // and periodic kinds are not implemented yet, see README.md.
-MeshType getMesh(const lap_mpi_example::Lap2DMpiConfig& cfg) {
+MeshType getMesh(const lap_example::LapMpiConfigResolved& cfg) {
   const std::string& mesh_kind = cfg.mesh_kind;
   const index_t nel = cfg.nel;
 
@@ -194,13 +195,12 @@ struct ProbInfo {
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
-  if (argc > 1 && lap_mpi_example::detail::isHelpFlag(argv[1])) {
+  if (argc > 1 && lap_example::detail::isHelpFlag(argv[1])) {
     lap_mpi_example::printUsage2DMpi(argv[0]);
     return 0;
   }
 
-  const auto cfg = lap_mpi_example::parseLap2DMpiParameters(
-      argc, argv, "lap_2d_mpi_parameters.json");
+  const auto cfg = lap_example::parseMpiLapParameters(argc, argv);
 
   const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
   if (order != cfg.order) {

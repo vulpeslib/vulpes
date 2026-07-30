@@ -2,9 +2,11 @@
 
 `lap_dg_2d_mpi_main.cpp` and `lap_dg_3d_mpi_main.cpp` are the MPI-parallel
 counterparts of the standard (sequential) Laplacian DG assembly examples
-one level up in `examples/assembly/laplacian/`. This directory is fully
-self-contained: it has its own `lap_mpi_common.hpp` for config/CLI parsing
-and does not depend on anything sequential-only from the parent directory.
+one level up in `examples/assembly/laplacian/`. Configuration parsing
+(JSON + CLI) is shared with those sequential examples via
+`lap_common.hpp`; `lap_mpi_common.hpp` in this directory only adds what is
+genuinely MPI-specific: aborting the whole job on error, and the
+dimension-specific mesh-kind option lists.
 
 ## Single-run, not a convergence study
 
@@ -28,17 +30,59 @@ compare against a single MPI run at matching parameters as a sanity check.
 
 ## Running
 
+Configuration parsing is shared with the sequential Laplacian examples
+(`examples/assembly/laplacian/lap_common.hpp`): there is no automatic
+search for a default JSON file and no silent fallback to compiled-in
+defaults. Exactly two invocation modes are valid:
+
+**1. JSON, optionally with positional overrides:**
+
 ```sh
-mpirun -n <P> ./lap_dg_2d_mpi_main [JSON] [order] [mesh_kind] [nel] [dof_distrib_type] [mesh_file]
-mpirun -n <P> ./lap_dg_3d_mpi_main [JSON] [order] [mesh_kind] [nel] [dof_distrib_type] [mesh_file]
+mpirun -n <P> ./lap_dg_2d_mpi_main JSON [order] [mesh_kind] [nel] [dof_distrib_type] [mesh_file] [output_path]
 ```
 
-`-h`/`--help` prints full usage and the mesh-kind list.
+The JSON path is loaded explicitly; the program fails with a clear error
+if it cannot be opened or parsed. Any positional arguments after it
+override the corresponding JSON values, in the order shown above.
 
-Parameters are resolved in this order: compiled-in defaults, then the JSON
-file (`lap_2d_mpi_parameters.json` / `lap_3d_mpi_parameters.json` by
-default, or an explicit path as the first CLI argument if it ends in
-`.json`), then positional CLI arguments override the JSON values.
+**2. Positional only, no JSON:**
+
+```sh
+mpirun -n <P> ./lap_dg_2d_mpi_main order mesh_kind nel dof_distrib_type [mesh_file] [output_path]
+```
+
+`order`, `mesh_kind`, `nel`, and `dof_distrib_type` are mandatory in this
+mode; missing any of them is a hard failure with a usage message, not a
+silent default. `mesh_file` and `output_path` are genuinely optional
+(defaults: empty / `output/laplacian`).
+
+The same two modes apply to `lap_dg_3d_mpi_main`. `-h`/`--help` prints
+full usage and the mesh-kind list.
+
+### Examples
+
+JSON only:
+
+```bash
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+```
+
+JSON with a positional override (`order` bumped to 3):
+
+```bash
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json 3
+```
+
+Positional only, no JSON file:
+
+```bash
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_2d_mpi_main 2 tria 8 2
+```
 
 ### Fields
 
@@ -106,23 +150,10 @@ inside PETSc. Rank count and thread count are configured independently:
   PETSc's `-blas_num_threads` option can steer later BLAS calls, but it
   may be too late to prevent that pre-`main()` thread creation.
 
-### Examples
-
-Same thread budget for VTK and OpenBLAS:
-
-```bash
-OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 \
-  mpirun -n 4 ./lap_dg_2d_mpi_main \
-  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
-```
-
-Independent budgets (4 VTK/OpenMP threads, 1 OpenBLAS thread, per rank):
-
-```bash
-OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 \
-  mpirun -n 4 ./lap_dg_2d_mpi_main \
-  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
-```
+See the `OMP_NUM_THREADS`/`OPENBLAS_NUM_THREADS` prefixes in the Running
+examples above — the two variables can be set independently, e.g.
+`OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1` for more VTK/OpenMP threads
+than BLAS threads per rank.
 
 For a persistent default (e.g. one thread per rank), the devcontainer
 `Dockerfile` and the Apptainer definition in the
