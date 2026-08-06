@@ -164,7 +164,16 @@ QuadratureLibrary<Dim, FloatType>::makeRule(
     case Simplex: {
       assert(Dim > 0);
       if constexpr (Dim == 1) {
-        qrule_mpf = gmpGaussLegendreQuadrature(order, s_gmp_precision);
+        // `order` means polynomial degree here, matching the Dim==2/3
+        // branches below (getTriangleTabledQuadrature/
+        // getTetrahedronTabledQuadrature both take a degree) and every
+        // caller, which sizes `order` from FE expression degrees
+        // (WeakFormIntegratorSimplexify::computeMaxOrder()) uniformly for
+        // both the cell rule and the (Dim-1) face rule. gmpGaussLegendreQuadrature
+        // itself takes a point count n, exact to degree 2n-1 (see its
+        // docstring in gauss.hpp) -- convert degree to the minimal exact n.
+        const std::size_t n_pts = order / 2 + 1;
+        qrule_mpf = gmpGaussLegendreQuadrature(n_pts, s_gmp_precision);
       } else {
         bool tabled = false;
         if constexpr (Dim == 2) {
