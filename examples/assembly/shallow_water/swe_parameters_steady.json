@@ -64,7 +64,7 @@
     "pulse_center_x_comment": "x-coordinate of the pulse center in [0,1]^2 domain.",
     "pulse_center_y": 0.50,
     "pulse_center_y_comment": "y-coordinate of the pulse center in [0,1]^2 domain.",
-    "stabilization_method": "local_rusanov",
+    "stabilization_method": "local_hll",
     "stabilization_method_comment1": "Face flux stabilization for nonlinear_swe. Options:",
     "stabilization_method_comment2": "  'central'        -- no dissipation (unstable for large-amplitude initial conditions).",
     "stabilization_method_comment3": "  'global_rusanov' -- Rusanov/LLF with constant speed c0=sqrt(g*h0), scaled by stabilization_parameter.",
