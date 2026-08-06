@@ -1503,23 +1503,6 @@ class DGAssembly {
   vulpes::la::LinearSolver m_scalar_solver;
   mutable std::unique_ptr<NLIntegratorState> m_nl_state;
 
-  // Zero u and v rows of mat so the time integrator only evolves h.
-  // DOF layout is interleaved: h=3i, u=3i+1, v=3i+2.
-  vulpes::la::SparseMatrix& zeroVelocityRows(vulpes::la::SparseMatrix& mat) {
-    const PetscInt n_scalar =
-        static_cast<PetscInt>(m_context.dof_handler.ndofs());
-    std::vector<PetscInt> uv_rows;
-    uv_rows.reserve(2 * n_scalar);
-    for (PetscInt i = 0; i < n_scalar; ++i) {
-      uv_rows.push_back(static_cast<PetscInt>(NFields) * i + 1);
-      uv_rows.push_back(static_cast<PetscInt>(NFields) * i + 2);
-    }
-    PetscCallAbortWorld(MatZeroRows(
-        mat.getPetscMatrix(), static_cast<PetscInt>(uv_rows.size()),
-        uv_rows.data(), 0.0, nullptr, nullptr));
-    return mat;
-  }
-
   // Print the first n_print_cells block-rows and columns of a matrix,
   // with field labels (h/u/v) and cell indices for easy inspection.
   static void printSubblock(
