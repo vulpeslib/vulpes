@@ -877,9 +877,7 @@ class DGAssembly {
             vulpes::la::extractComponent(u, m_context.dof_handler, 1));
         m_nl_state->v_vec.copy(
             vulpes::la::extractComponent(u, m_context.dof_handler, 2));
-        m_nl_state->h_vec.updateGhosts();
-        m_nl_state->u_vec.updateGhosts();
-        m_nl_state->v_vec.updateGhosts();
+        m_nl_state->refreshGhosted(m_physics.stabilizationMethod());
       }
       m_nl_state->rhs_h.zero();
       m_nl_state->rhs_u.zero();
@@ -1006,6 +1004,15 @@ class DGAssembly {
     // face term via the antisymmetric own/neighbour insert) is unaffected --
     // a ghosted Vector's owned portion behaves identically to a plain one.
     vulpes::la::Vector h_vec, u_vec, v_vec;
+    // Ghost-aware local-form caches for h/u/v, refreshed once per stage by
+    // refreshGhosted() below (called from DGAssembly::initNLState and
+    // DGAssembly::evalRHS) rather than once per face -- stabCoeff's
+    // local_rusanov/local_hll lambdas read these directly instead of each
+    // calling Vector::toLocalGhostedEigenVector() (a copy) themselves,
+    // which made every face pay an O(local dof count) copy instead of
+    // O(1) (caught by independent review). Populated only when the active
+    // stabilization method needs a two-sided read; empty otherwise.
+    Eigen::VectorXd h_ghosted, u_ghosted, v_ghosted;
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
@@ -1057,9 +1064,25 @@ class DGAssembly {
       h_vec.copy(h);
       u_vec.copy(u);
       v_vec.copy(v);
+    }
+
+    // Refresh h_vec/u_vec/v_vec's ghost padding and, if the active
+    // stabilization method needs a two-sided face read, the cached
+    // local-form snapshots (h_ghosted/u_ghosted/v_ghosted) stabCoeff's
+    // local_rusanov/local_hll lambdas read. Call once per stage, after
+    // h_vec/u_vec/v_vec hold the new state -- never per face.
+    void refreshGhosted(const std::string& stabilization_method) {
       h_vec.updateGhosts();
       u_vec.updateGhosts();
       v_vec.updateGhosts();
+      if (stabilization_method == "local_rusanov" ||
+          stabilization_method == "local_hll") {
+        h_ghosted = h_vec.toLocalGhostedEigenVector();
+      }
+      if (stabilization_method == "local_hll") {
+        u_ghosted = u_vec.toLocalGhostedEigenVector();
+        v_ghosted = v_vec.toLocalGhostedEigenVector();
+      }
     }
   };
 
@@ -1170,10 +1193,15 @@ class DGAssembly {
         m_context.fe_space, m_context.dof_handler, m_physics.gravity(),
         m_physics.coriolisParameter());
 
-    // Build half_c after h/u/v_vec are at their final heap addresses so the
-    // stabilization lambda captures stable references.
+    // Populate the ghosted caches before stabCoeff() below, which builds a
+    // lambda capturing references into them.
+    state->refreshGhosted(m_physics.stabilizationMethod());
+
+    // Build half_c after h/u/v_vec (and h/u/v_ghosted) are at their final
+    // heap addresses so the stabilization lambda captures stable
+    // references.
     state->half_c = std::make_unique<CellConstExpr>(
-        stabCoeff(state->h_vec, state->u_vec, state->v_vec));
+        stabCoeff(state->h_ghosted, state->u_ghosted, state->v_ghosted));
 
     // nx, ny: non-leaf, stored by value in forms; hold const state->nrm&
     // inside.
@@ -1299,7 +1327,8 @@ class DGAssembly {
   // FeExpressionCellConstant. All methods are handled here:
   //   central:        returns 0 (no dissipation)
   //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
-  //   local_rusanov:  returns param * 0.5 * sqrt(g * h_avg)  (cell-varying)
+  //   local_rusanov:  returns param * 0.5 * sqrt(g * avg(h_own, h_neigh))
+  //                   (face-varying, genuinely two-sided -- see eq:rusanov)
   //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using cell-average
   //                   HLL signal speeds s_L=min(un_L-c_L, un_R-c_R),
   //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than
@@ -1307,10 +1336,18 @@ class DGAssembly {
   //                   when u_n=0.
   //   godunov:        throws (not implemented)
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
+  // h_ghosted/u_ghosted/v_ghosted: the ghost-aware local-form snapshots
+  // (NLIntegratorState::refreshGhosted()), refreshed once per stage by the
+  // caller -- NOT the raw h_vec/u_vec/v_vec. local_rusanov/local_hll below
+  // read them directly (O(1) per face); nothing here should call
+  // Vector::toLocalGhostedEigenVector() itself, since that is a copy and
+  // doing it per face regressed local_rusanov's cost from O(1) to O(local
+  // dof count) per face (caught by independent review; see the comment on
+  // NLIntegratorState::h_ghosted).
   StabFn stabCoeff(
-      const vulpes::la::Vector& h_vec,
-      const vulpes::la::Vector& u_vec,
-      const vulpes::la::Vector& v_vec) const {
+      const Eigen::VectorXd& h_ghosted,
+      const Eigen::VectorXd& u_ghosted,
+      const Eigen::VectorXd& v_ghosted) const {
     const std::string& method = m_physics.stabilizationMethod();
     const real_t param = m_physics.stabilizationParameter();
 
@@ -1328,61 +1365,82 @@ class DGAssembly {
                  const vulpes::fe::CellsType<dim>&) { return c_half; };
     }
     if (method == "local_rusanov") {
-      const auto& h_vec_ref = h_vec;
+      const auto& h_data = h_ghosted;
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
       const real_t half_p = 0.5 * param;
-      return [&h_vec_ref, &fe_space_ref, &doh_ref, g_val, half_p](
+      return [&h_data, &fe_space_ref, &doh_ref, g_val, half_p](
                  const vulpes::fe::FeValues<dim>& fv,
                  const vulpes::fe::CellsType<dim>&) -> double {
-        const auto cell_id = fv.getCellId();
-        const auto dofs = doh_ref.getCellToDof()[cell_id];
-        const auto range = h_vec_ref.getOwnershipRange();
-        const auto data = h_vec_ref.toEigenMap();
+        // Genuinely two-sided alpha, matching eq:rusanov:
+        // alpha = (beta/2)*sqrt(g*avg(h)), avg(h) = 0.5*(h_own+h_neigh) --
+        // depths are averaged *before* the sqrt (Jensen's inequality makes
+        // this different from averaging the two one-sided sqrt(g*h)
+        // values; eq:rusanov specifies the former). Previously this used
+        // only the own cell's h (h_neigh = h_own by construction), an
+        // asymmetric alpha not provably dissipative for the momentum
+        // penalty. Reads the neighbour's h via the ghost-vector API, same
+        // as local_hll below -- h_data is NLIntegratorState::h_ghosted,
+        // refreshed once per stage (see refreshGhosted()), not recomputed
+        // here.
         const auto& basis = fe_space_ref.getBasisFast();
-        const Eigen::Index nqpts = fv.weights().size();
-        double h_sum = 0.0;
-        double w_sum = 0.0;
-        for (Eigen::Index q = 0; q < nqpts; ++q) {
-          const auto ref_pt = fv.qptsRef().col(q);
-          double h_q = 0.0;
-          for (std::size_t k = 0; k < basis.size(); ++k) {
-            h_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+
+        auto faceAvg = [&](const auto& dofs, const auto& qpts_ref,
+                           const auto& wts_ref) -> double {
+          const Eigen::Index nq = wts_ref.size();
+          double sum = 0.0, wsum = 0.0;
+          for (Eigen::Index q = 0; q < nq; ++q) {
+            double val_q = 0.0;
+            const auto ref_pt = qpts_ref.col(q);
+            for (std::size_t k = 0; k < basis.size(); ++k) {
+              val_q += h_data[doh_ref.localGhostedIndex(dofs[k])] *
+                       basis[k].evaluate(ref_pt);
+            }
+            sum += val_q * wts_ref[q];
+            wsum += wts_ref[q];
           }
-          h_sum += h_q * fv.weightsRef()[q];
-          w_sum += fv.weightsRef()[q];
+          return sum / wsum;
+        };
+
+        const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+        const double h_L = faceAvg(dofs_L, fv.qptsRef(), fv.weightsRef());
+
+        double h_R = h_L;
+        if (fv.hasFaceNeigh()) {
+          const auto& fv_n = fv.neighValues();
+          const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+          h_R = faceAvg(dofs_R, fv_n.qptsRef(), fv_n.weightsRef());
         }
-        return half_p * std::sqrt(g_val * std::max(0.0, h_sum / w_sum));
+
+        return half_p * std::sqrt(g_val * std::max(0.0, 0.5 * (h_L + h_R)));
       };
     }
     if (method == "local_hll") {
-      const auto& h_vec_ref = h_vec;
-      const auto& u_vec_ref = u_vec;
-      const auto& v_vec_ref = v_vec;
+      const auto& h_data = h_ghosted;
+      const auto& u_data = u_ghosted;
+      const auto& v_data = v_ghosted;
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
-      return [&h_vec_ref, &u_vec_ref, &v_vec_ref, &fe_space_ref, &doh_ref,
-              g_val, param](
+      return [&h_data, &u_data, &v_data, &fe_space_ref, &doh_ref, g_val,
+              param](
                  const vulpes::fe::FeValues<dim>& fv,
                  const vulpes::fe::CellsType<dim>&) -> double {
         // Ghost-aware local form: [owned dofs][this rank's ghost dofs],
         // safe to index via DofHandler::localGhostedIndex() for a dof
         // belonging to either the owning cell or a genuine neighbour cell
         // across an MPI partition boundary. The previous direct
-        // h_vec_ref.toEigenMap() + dofs[k]-range[0] arithmetic here read
-        // out of bounds and crashed at a real partition boundary under
-        // MPI (see swe_short_term_plan.md item A2; reproduced live).
+        // toEigenMap() + dofs[k]-range[0] arithmetic here read out of
+        // bounds and crashed at a real partition boundary under MPI (see
+        // swe_short_term_plan.md item A2; reproduced live).
         //
-        // NOTE: recomputed (a copy, see Vector::toLocalGhostedEigenVector())
-        // on every call, i.e. every face, every stage. If local_hll becomes
-        // a production stabilization method this should be cached once per
-        // stage instead (alongside h_vec/u_vec/v_vec's updateGhosts() calls
-        // in evalRHS), not recomputed per face.
-        const auto h_data = h_vec_ref.toLocalGhostedEigenVector();
-        const auto u_data = u_vec_ref.toLocalGhostedEigenVector();
-        const auto v_data = v_vec_ref.toLocalGhostedEigenVector();
+        // h_data/u_data/v_data are NLIntegratorState::h_ghosted/u_ghosted/
+        // v_ghosted, refreshed once per stage by refreshGhosted() -- not
+        // recomputed per face (that per-face-copy version regressed
+        // local_rusanov's cost from O(1) to O(local dof count) per face
+        // when both methods shared this pattern; caught by independent
+        // review).
         const auto& basis = fe_space_ref.getBasisFast();
 
         // Weighted average of a field over the face quadrature points of a
