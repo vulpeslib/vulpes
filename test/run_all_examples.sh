@@ -100,6 +100,34 @@ run_example() {
     fi
 }
 
+# Same as run_example, but also fails on nan/inf anywhere in the output.
+# run_example only checks the exit code, which misses a silently-wrong
+# (non-crashing) result -- e.g. a decomposition-dependent MPI bug that
+# corrupts a value without crashing the process.
+run_example_check_finite() {
+    local label="$1"
+    shift
+    printf "  %-50s" "$label ..."
+    local ok=1
+    if ! (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
+        ok=0
+    elif grep -qiE '\bnan\b|\binf\b' /tmp/vulpes_example_out.txt; then
+        ok=0
+    fi
+    if [ "$ok" -eq 1 ]; then
+        printf "${GREEN}PASS${NC}\n"
+        pass=$((pass + 1))
+        g_pass["$current_group"]=$((${g_pass["$current_group"]:-0} + 1))
+        results+=("PASS  [$current_group]  $label")
+    else
+        printf "${RED}FAIL${NC}\n"
+        fail=$((fail + 1))
+        g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
+        results+=("FAIL  [$current_group]  $label")
+        tail -10 /tmp/vulpes_example_out.txt | sed 's/^/        /'
+    fi
+}
+
 echo ""
 echo "=========================================="
 echo "  Vulpes examples"
@@ -171,6 +199,9 @@ if should_run "swe"; then
     echo "[Shallow Water]"
     run_example "SWE  (JSON)" \
         "$BUILD/swe_main" "$ASSEMBLY/shallow_water/swe_parameters.json"
+    run_example_check_finite "SWE MPI  4-rank (JSON)" \
+        mpirun --oversubscribe -n 4 "$BUILD/swe_main" \
+        "$ASSEMBLY/shallow_water/swe_parameters.json"
 fi
 
 # --- Elasticity ---
