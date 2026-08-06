@@ -19,8 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/vector.hpp"
 
@@ -183,6 +184,36 @@ Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
   // TODO: This follows the existing toEigenMap() zero-copy pattern.
   // Again it does not call VecRestoreArrayRead()
   return Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
+}
+
+void Vector::updateGhosts() {
+  PetscCallAbortWorld(
+      VecGhostUpdateBegin(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+  PetscCallAbortWorld(
+      VecGhostUpdateEnd(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+}
+
+Eigen::VectorXd Vector::toLocalGhostedEigenVector() const {
+  // Deliberately NOT the same zero-copy-view pattern as toEigenMap()/
+  // toLocalEigenMap() above: VecGhostGetLocalForm() hands out a separate,
+  // reference-counted PETSc object (unlike those two, which read directly
+  // off m_petsc_vector), and its documented contract requires a matching
+  // VecGhostRestoreLocalForm(). Copying out is the simplest way to honour
+  // that contract without tying the returned value's lifetime to a
+  // PETSc handle the caller doesn't otherwise manage; the ghost segment
+  // this reads is small (this rank's ghost dofs only), so the extra copy
+  // is not a meaningful cost.
+  Vec local_form;
+  PetscCallAbortWorld(VecGhostGetLocalForm(m_petsc_vector, &local_form));
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(local_form, &local_size));
+  PetscScalar* x_array;
+  PetscCallAbortWorld(VecGetArray(local_form, &x_array));
+  Eigen::VectorXd result =
+      Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
+  PetscCallAbortWorld(VecRestoreArray(local_form, &x_array));
+  PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &local_form));
+  return result;
 }
 
 std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {
