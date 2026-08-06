@@ -193,6 +193,10 @@ auto solve(
       u_current,               // initial condition
       M,                       // mass matrix
       rhs_func);               // M dU/dt = f(U, t)
+  // RK4Integrator's constructor hardcodes LU, which PETSc auto-resolves to
+  // MUMPS on MPIAIJ when available but fails outright without it. Override
+  // with the same MUMPS/BlockJacobi/LU policy used for the other mass solves.
+  rk4_integrator.getSolver().setPreconditioner(utilities::massMatrixPC<Mesh>());
 
   real_t final_time_reached = 0.0;
 
