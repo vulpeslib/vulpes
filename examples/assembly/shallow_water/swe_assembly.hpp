@@ -877,6 +877,9 @@ class DGAssembly {
             vulpes::la::extractComponent(u, m_context.dof_handler, 1));
         m_nl_state->v_vec.copy(
             vulpes::la::extractComponent(u, m_context.dof_handler, 2));
+        m_nl_state->h_vec.updateGhosts();
+        m_nl_state->u_vec.updateGhosts();
+        m_nl_state->v_vec.updateGhosts();
       }
       m_nl_state->rhs_h.zero();
       m_nl_state->rhs_u.zero();
@@ -990,9 +993,18 @@ class DGAssembly {
   // evalRHS call only needs three VecCopy calls (to update projection data) and
   // one invocation of `run` (which drives the cell loop).
   struct NLIntegratorState {
-    // Projection vectors -- updated in-place via la::Vector::copy() each stage.
-    // ProjExpr members below hold const refs to these; copy() keeps those refs
-    // valid (same PETSc Vec object, new data).
+    // Projection vectors -- updated in-place via la::Vector::copy() each stage,
+    // followed by updateGhosts() (see evalRHS). ProjExpr members below hold
+    // const refs to these; copy() keeps those refs valid (same PETSc Vec
+    // object, new data). Ghost-aware (la::Vector::createGhosted()): a face
+    // stabilization method that needs a genuine neighbour-cell read (e.g.
+    // local_hll) can do so safely via toLocalGhostedEigenVector() +
+    // DofHandler::localGhostedIndex(), instead of the ownership-range
+    // arithmetic that crashes at a partition boundary under MPI (see
+    // swe_short_term_plan.md item A2). Everything that only ever reads its
+    // own cell (h_proj/u_proj/v_proj, grad_u/grad_v, and any *_proj-based
+    // face term via the antisymmetric own/neighbour insert) is unaffected --
+    // a ghosted Vector's owned portion behaves identically to a plain one.
     vulpes::la::Vector h_vec, u_vec, v_vec;
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
@@ -1019,16 +1031,16 @@ class DGAssembly {
         run;
 
     NLIntegratorState(
-        vulpes::la::Vector&& h,
-        vulpes::la::Vector&& u,
-        vulpes::la::Vector&& v,
+        const vulpes::la::Vector& h,
+        const vulpes::la::Vector& u,
+        const vulpes::la::Vector& v,
         const FeSpaceType& fs,
         const DofHandlerType& doh,
         double g_val,
         double f_val)
-        : h_vec(std::move(h)),
-          u_vec(std::move(u)),
-          v_vec(std::move(v)),
+        : h_vec(vulpes::la::Vector::createGhosted(doh)),
+          u_vec(vulpes::la::Vector::createGhosted(doh)),
+          v_vec(vulpes::la::Vector::createGhosted(doh)),
           rhs_h(doh),
           rhs_u(doh),
           rhs_v(doh),
@@ -1041,7 +1053,14 @@ class DGAssembly {
           phi(fs),
           nrm(),
           grad_u(u_vec, fs, doh),
-          grad_v(v_vec, fs, doh) {}
+          grad_v(v_vec, fs, doh) {
+      h_vec.copy(h);
+      u_vec.copy(u);
+      v_vec.copy(v);
+      h_vec.updateGhosts();
+      u_vec.updateGhosts();
+      v_vec.updateGhosts();
+    }
   };
 
   // True when the integrator policy allows qfree for naturally-polynomial
@@ -1348,10 +1367,22 @@ class DGAssembly {
               g_val, param](
                  const vulpes::fe::FeValues<dim>& fv,
                  const vulpes::fe::CellsType<dim>&) -> double {
-        const auto range = h_vec_ref.getOwnershipRange();
-        const auto h_data = h_vec_ref.toEigenMap();
-        const auto u_data = u_vec_ref.toEigenMap();
-        const auto v_data = v_vec_ref.toEigenMap();
+        // Ghost-aware local form: [owned dofs][this rank's ghost dofs],
+        // safe to index via DofHandler::localGhostedIndex() for a dof
+        // belonging to either the owning cell or a genuine neighbour cell
+        // across an MPI partition boundary. The previous direct
+        // h_vec_ref.toEigenMap() + dofs[k]-range[0] arithmetic here read
+        // out of bounds and crashed at a real partition boundary under
+        // MPI (see swe_short_term_plan.md item A2; reproduced live).
+        //
+        // NOTE: recomputed (a copy, see Vector::toLocalGhostedEigenVector())
+        // on every call, i.e. every face, every stage. If local_hll becomes
+        // a production stabilization method this should be cached once per
+        // stage instead (alongside h_vec/u_vec/v_vec's updateGhosts() calls
+        // in evalRHS), not recomputed per face.
+        const auto h_data = h_vec_ref.toLocalGhostedEigenVector();
+        const auto u_data = u_vec_ref.toLocalGhostedEigenVector();
+        const auto v_data = v_vec_ref.toLocalGhostedEigenVector();
         const auto& basis = fe_space_ref.getBasisFast();
 
         // Weighted average of a field over the face quadrature points of a
@@ -1365,7 +1396,8 @@ class DGAssembly {
             double val_q = 0.0;
             const auto ref_pt = qpts_ref.col(q);
             for (std::size_t k = 0; k < basis.size(); ++k) {
-              val_q += data[dofs[k] - range[0]] * basis[k].evaluate(ref_pt);
+              val_q += data[doh_ref.localGhostedIndex(dofs[k])] *
+                       basis[k].evaluate(ref_pt);
             }
             sum += val_q * wts_ref[q];
             wsum += wts_ref[q];
