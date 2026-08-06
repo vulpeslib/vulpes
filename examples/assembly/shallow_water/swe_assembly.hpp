@@ -780,7 +780,7 @@ class DGAssembly {
     // matrix m_mass directly
     //
     // For each field f, assemble scalar RHS: rhs_f[i] = int_K u_exact_f*phi_i
-    // dx then merge into a blocked RHS and solve M_blocked * u_proj =
+    // dx then merge into a blocked RHS and solve M_blocked * u_exact_proj =
     // rhs_blocked.
     fe::TestFunction<FeSpaceType> v_scalar(m_context.fe_space);
     std::vector<vulpes::la::Vector> rhs_fields;
@@ -1000,24 +1000,21 @@ class DGAssembly {
     // DofHandler::localGhostedIndex(), instead of the ownership-range
     // arithmetic that crashes at a partition boundary under MPI (see
     // swe_short_term_plan.md item A2). Everything that only ever reads its
-    // own cell (h_proj/u_proj/v_proj, grad_u/grad_v, and any *_proj-based
+    // own cell (h_fe/u_fe/v_fe, grad_u/grad_v, and any *_fe-based
     // face term via the antisymmetric own/neighbour insert) is unaffected --
     // a ghosted Vector's owned portion behaves identically to a plain one.
     vulpes::la::Vector h_vec, u_vec, v_vec;
     // Ghost-aware local-form caches for h/u/v, refreshed once per stage by
     // refreshGhosted() below (called from DGAssembly::initNLState and
-    // DGAssembly::evalRHS) rather than once per face -- stabCoeff's
-    // local_rusanov/local_hll lambdas read these directly instead of each
-    // calling Vector::toLocalGhostedEigenVector() (a copy) themselves,
-    // which made every face pay an O(local dof count) copy instead of
-    // O(1) (caught by independent review). Populated only when the active
-    // stabilization method needs a two-sided read; empty otherwise.
+    // DGAssembly::evalRHS) -- stabCoeff's
+    // local_rusanov/local_hll lambdas read these directly. Populated only when
+    // the active stabilization method needs a two-sided read; empty otherwise.
     Eigen::VectorXd h_ghosted, u_ghosted, v_ghosted;
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
     // Projection expressions (depend on h/u/v_vec -- declared after them).
-    ProjExpr h_proj, u_proj, v_proj;
+    ProjExpr h_fe, u_fe, v_fe;
     // Constant leaf expressions.
     ConstExpr half, g_const, f_coeff;
     // Test function and face normal.
@@ -1032,7 +1029,7 @@ class DGAssembly {
     // set).
     std::shared_ptr<void> forms_holder;
     // Cell-loop closure.  Reads updated projection data via the const refs in
-    // h_proj/u_proj/v_proj and writes directly into rhs_h/u/v.
+    // h_fe/u_fe/v_fe and writes directly into rhs_h/u/v.
     std::function<void(
         vulpes::la::Vector&, vulpes::la::Vector&, vulpes::la::Vector&)>
         run;
@@ -1051,9 +1048,9 @@ class DGAssembly {
           rhs_h(doh),
           rhs_u(doh),
           rhs_v(doh),
-          h_proj(h_vec, fs, doh),
-          u_proj(u_vec, fs, doh),
-          v_proj(v_vec, fs, doh),
+          h_fe(h_vec, fs, doh),
+          u_fe(u_vec, fs, doh),
+          v_fe(v_vec, fs, doh),
           half(0.5),
           g_const(g_val),
           f_coeff(f_val),
@@ -1180,7 +1177,7 @@ class DGAssembly {
   // NL-3  mom:   int_K B*d_i(phi) +/- 0.5*(B*n_i +/- half_c*q_i)*{phi, neigh}
   //         B = g*h + 0.5*(u^2+v^2).
   // NL-4  mom:   volume rotation source  +/-(zeta+f)*{v,-u}*phi.
-  //         zeta = d_x v - d_y u via local grad_proj.
+  //         zeta = d_x v - d_y u via grad_u/grad_v (GradProjExpr).
   std::unique_ptr<NLIntegratorState> initNLState(
       const vulpes::la::Vector& u) const {
     namespace fe = vulpes::fe;
@@ -1211,39 +1208,36 @@ class DGAssembly {
     // NL-2.
     // Local weak form variables use lwf_ prefix to avoid -Wchanges-meaning when
     // FormsHolder struct members below use the clean wf_ names.
-    auto F = fe::make_vec(
-        state->h_proj * state->u_proj, state->h_proj * state->v_proj);
+    auto F = fe::make_vec(state->h_fe * state->u_fe, state->h_fe * state->v_fe);
     auto lwf_vol_h = fe::inner(F, fe::grad(state->phi));
     auto lwf_face_dh = -(state->half * fe::inner(F, state->nrm) +
-                         *state->half_c * state->h_proj) *
+                         *state->half_c * state->h_fe) *
                        state->phi;
     auto lwf_face_nh = (state->half * fe::inner(F, state->nrm) +
-                        *state->half_c * state->h_proj) *
+                        *state->half_c * state->h_fe) *
                        fe::neigh(state->phi);
 
     // NL-3.
-    auto B = state->g_const * state->h_proj +
-             state->half * (state->u_proj * state->u_proj +
-                            state->v_proj * state->v_proj);
+    auto B =
+        state->g_const * state->h_fe +
+        state->half * (state->u_fe * state->u_fe + state->v_fe * state->v_fe);
     auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
     auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
     auto lwf_face_dBu =
-        -(state->half * B * nx + *state->half_c * state->u_proj) * state->phi;
+        -(state->half * B * nx + *state->half_c * state->u_fe) * state->phi;
     auto lwf_face_dBv =
-        -(state->half * B * ny + *state->half_c * state->v_proj) * state->phi;
-    auto lwf_face_nBu =
-        (state->half * B * nx + *state->half_c * state->u_proj) *
-        fe::neigh(state->phi);
-    auto lwf_face_nBv =
-        (state->half * B * ny + *state->half_c * state->v_proj) *
-        fe::neigh(state->phi);
+        -(state->half * B * ny + *state->half_c * state->v_fe) * state->phi;
+    auto lwf_face_nBu = (state->half * B * nx + *state->half_c * state->u_fe) *
+                        fe::neigh(state->phi);
+    auto lwf_face_nBv = (state->half * B * ny + *state->half_c * state->v_fe) *
+                        fe::neigh(state->phi);
 
     // NL-4.
     auto absvort = (fe::spatial_component<0>(state->grad_v) -
                     fe::spatial_component<1>(state->grad_u)) +
                    state->f_coeff;
-    auto lwf_vol_Ru = (absvort * state->v_proj) * state->phi;
-    auto lwf_vol_Rv = -(absvort * state->u_proj) * state->phi;
+    auto lwf_vol_Ru = (absvort * state->v_fe) * state->phi;
+    auto lwf_vol_Rv = -(absvort * state->u_fe) * state->phi;
 
     // Move forms onto the heap so the integrator can hold stable pointers.
     // All forms hold refs to state->* members (stable: state is on the heap).
@@ -1269,8 +1263,8 @@ class DGAssembly {
         std::move(lwf_face_nBv));
 
     // Build the integrator pointing at stable form addresses inside 'forms'.
-    // NL-4 uses grad_proj which is not qfree-admissible, so simplexify is used
-    // here regardless of the integration_type policy.
+    // NL-4 uses grad_u/grad_v (GradProjExpr) which is not qfree-admissible,
+    // so simplexify is used here regardless of the integration_type policy.
     //
     // WeakFormIntegratorSimplexify holds a const MeshType& member, making both
     // copy and move constructors implicitly deleted.  Allocate it directly on
@@ -1423,8 +1417,7 @@ class DGAssembly {
       const auto& fe_space_ref = m_context.fe_space;
       const auto& doh_ref = m_context.dof_handler;
       const real_t g_val = m_physics.gravity();
-      return [&h_data, &u_data, &v_data, &fe_space_ref, &doh_ref, g_val,
-              param](
+      return [&h_data, &u_data, &v_data, &fe_space_ref, &doh_ref, g_val, param](
                  const vulpes::fe::FeValues<dim>& fv,
                  const vulpes::fe::CellsType<dim>&) -> double {
         // Ghost-aware local form: [owned dofs][this rank's ghost dofs],

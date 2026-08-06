@@ -416,11 +416,11 @@ $\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 ```cpp
 struct NLProjections {
     la::Vector h_vec, u_vec, v_vec;   // scalar DOF vectors (declared first)
-    ProjExpr   h_proj, u_proj, v_proj; // hold const& to the vectors above
+    ProjExpr   h_fe, u_fe, v_fe;       // hold const& to the vectors above
 
     NLProjections(const la::Vector& u, const DGContext& ctx)
         : h_vec(la::extractComponent(u, ctx.dof_handler, 0)), ...
-          h_proj(h_vec, ctx.fe_space, ctx.dof_handler), ...
+          h_fe(h_vec, ctx.fe_space, ctx.dof_handler), ...
 };
 ```
 
