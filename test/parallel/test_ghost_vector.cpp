@@ -20,7 +20,6 @@
 
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-
 // Test for the general-purpose ghost-dof exchange mechanism:
 // DofHandler::getGhostDofs()/ghostDofLocalIndex()/nOwnedDofs()/
 // localGhostedIndex(), and la::Vector::createGhosted()/updateGhosts()/
