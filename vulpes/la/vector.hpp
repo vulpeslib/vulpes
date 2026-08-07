@@ -127,6 +127,7 @@ class Vector {
     PetscCallAbortWorld(VecCreateGhost(
         PETSC_COMM_WORLD, n_owned, n_glob, n_ghost, ghost_dofs.data(),
         &m_petsc_vector));
+    m_is_ghosted = true;
   }
 
   /// @brief Copy the contents of another vector
@@ -296,6 +297,7 @@ class Vector {
   void setupVector();
 
   Vec m_petsc_vector;
+  bool m_is_ghosted = false;
 };
 
 double dot(const Vector& a, const Vector& b);
