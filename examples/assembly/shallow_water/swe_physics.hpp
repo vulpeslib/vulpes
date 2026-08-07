@@ -89,7 +89,8 @@ class ShallowWaterPhysics {
     // (default 1.0).
     std::string stabilization_method = "global_rusanov";
     real_t stabilization_parameter = 1.0;
-    // Where the momentum penalty acts. One of:
+    // Where the momentum penalty acts. Applies to "nonlinear_swe" only;
+    // "linear_swe" uses the pre-assembled operator and ignores this. One of:
     //   "cartesian" -- alpha*[[u_i]], componentwise (default, unchanged).
     //   "normal"    -- alpha*[[u.n]]*n_i, tangential jump left undamped.
     // "normal" preserves discrete linear geostrophic balance for beta > 0,
@@ -371,8 +372,12 @@ class ShallowWaterPhysics {
                            : m_vorticity_reconstruction == "weak_curl_upwind"
                                ? "wcu"
                                : m_vorticity_reconstruction;
-    // Appended only when non-default, so existing output paths are unchanged.
-    const std::string pf = m_penalty_form == "normal" ? "_pen_norm" : "";
+    // Appended only when non-default and actually in effect, so existing
+    // output paths -- and every linear_swe path -- are unchanged.
+    const std::string pf =
+        (m_penalty_form == "normal" && m_equation_set == "nonlinear_swe")
+            ? "_pen_norm"
+            : "";
     return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_f" + f(m_coriolis) +
            "_u" + f(m_velocity_x) + "_v" + f(m_velocity_y) + "_stab_" + sm +
            "_" + f(m_stabilization_parameter) + "_zeta_" + zm + pf;
