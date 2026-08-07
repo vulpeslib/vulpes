@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_QUADRATURE_QLIBRARY_HPP_
 #define VULPES_QUADRATURE_QLIBRARY_HPP_
@@ -169,9 +170,10 @@ QuadratureLibrary<Dim, FloatType>::makeRule(
         // getTetrahedronTabledQuadrature both take a degree) and every
         // caller, which sizes `order` from FE expression degrees
         // (WeakFormIntegratorSimplexify::computeMaxOrder()) uniformly for
-        // both the cell rule and the (Dim-1) face rule. gmpGaussLegendreQuadrature
-        // itself takes a point count n, exact to degree 2n-1 (see its
-        // docstring in gauss.hpp) -- convert degree to the minimal exact n.
+        // both the cell rule and the (Dim-1) face rule.
+        // gmpGaussLegendreQuadrature itself takes a point count n, exact to
+        // degree 2n-1 (see its docstring in gauss.hpp) -- convert degree to the
+        // minimal exact n.
         const std::size_t n_pts = order / 2 + 1;
         qrule_mpf = gmpGaussLegendreQuadrature(n_pts, s_gmp_precision);
       } else {

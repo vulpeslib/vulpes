@@ -341,10 +341,22 @@ Volume-only source (no face term):
 
 The depth $h$ in $qhv = \frac{\zeta+f}{h}\cdot hv$ cancels; no division by depth appears.
 
-**Vorticity.** $\zeta = \partial_x v - \partial_y u$ is evaluated locally per cell
-by differentiating the DG expansion at quadrature points (no extra linear solve per
-RK stage). For diagnostics, $\zeta$ is globally projected via
-$M_{\text{scalar}}\,\zeta = T_x v - T_y u$ (assembled stiffness matrices).
+**Vorticity reconstruction.** How $\zeta$ is built for this residual term is
+selectable via `vorticity_reconstruction` in the JSON parameter file (default
+`pointwise`); it does **not** affect the diagnostic $\zeta$ used for
+`enstrophy`/`potential_enstrophy` (§14), which always uses the strong-form $L^2$
+projection below, regardless of this option — so those columns stay directly
+comparable across all three choices.
+
+| Option | $\zeta$ | Notes |
+|--------|---------|-------|
+| `pointwise` (default) | $\partial_x v - \partial_y u$, evaluated locally per cell by differentiating the DG expansion at quadrature points | No extra linear solve per RK stage; bit-identical to the pre-option behaviour |
+| `l2_projected` | $M_s\,\zeta = T_x v - T_y u$ (assembled stiffness matrices), solved per cell every RK stage via a cached dense per-cell mass inverse (no PETSc solve — $M_s$ is exactly block-diagonal per cell) | Same strong-form projection as the diagnostic $\zeta$, but recomputed every stage instead of only at snapshots |
+| `weak_curl_upwind` | Average-trace weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\text{upwind}}\!\cdot\mathbf t\rangle_{\partial K}$, with the face average replaced by an upwind pick (own side on outflow, neighbour on inflow, by face-averaged normal velocity), solved the same cached-per-cell way | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
+
+All three are implemented in `swe_assembly.hpp`: `reconstructZeta()` dispatches
+per stage; `curlUpwindCoeff()` (mirrors `stabCoeff()`'s structure) computes the
+upwind face coefficient for `weak_curl_upwind`.
 
 **Linear limit.** For small-amplitude perturbations ($u,v = O(\epsilon)$ about
 rest), $\zeta = O(\epsilon)$ as well, so $\zeta v = O(\epsilon^2)$ is dropped
@@ -417,12 +429,19 @@ $\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 struct NLProjections {
     la::Vector h_vec, u_vec, v_vec;   // scalar DOF vectors (declared first)
     ProjExpr   h_fe, u_fe, v_fe;       // hold const& to the vectors above
+    la::Vector zeta_vec;               // reconstructed vorticity (see §11)
+    ProjExpr   zeta_fe;                 // holds const& to zeta_vec
 
     NLProjections(const la::Vector& u, const DGContext& ctx)
         : h_vec(la::extractComponent(u, ctx.dof_handler, 0)), ...
           h_fe(h_vec, ctx.fe_space, ctx.dof_handler), ...
+          zeta_fe(zeta_vec, ctx.fe_space, ctx.dof_handler)
 };
 ```
+
+`zeta_vec`/`zeta_fe` are only populated (by `reconstructZeta()`, once per RK
+stage) when `vorticity_reconstruction != "pointwise"`; the pointwise option
+reads `grad_u`/`grad_v` directly instead (§11) and never touches them.
 
 **Single integrator pass.** All 11 weak forms (5 volume + 6 face) are registered
 with one `WeakFormIntegratorSimplexify` for a single traversal of cells and faces.
@@ -446,6 +465,12 @@ The mass solve $M^{-1}R$ is applied component-wise using $M_{\text{scalar}}$.
 `computeDiagnostics` is called once per output snapshot and returns a `Diagnostic`
 struct. All diagnostics are saved to a per-experiment CSV
 (`diagnostics_<name>.csv`) via `saveDiagnosticsCsv`. Columns and formulas:
+
+**Note:** `enstrophy` and `potential_enstrophy` below always use the strong-form
+$L^2$-projected $\zeta$ (`computeVorticity`), independent of the
+`vorticity_reconstruction` option driving the residual's rotational term (§11) —
+so these columns are directly comparable across all three residual choices in
+every run, not a readout of whichever reconstruction happens to be active.
 
 | CSV column | Formula | Notes |
 |------------|---------|-------|

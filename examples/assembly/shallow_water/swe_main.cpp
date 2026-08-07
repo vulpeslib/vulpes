@@ -186,17 +186,25 @@ auto solve(
   };
 
   // TODO: use Vulpes time integrator interface instead of custom RK4 class
+  //
+  // Preconditioner is passed in at construction (not set on the solver
+  // afterward): RK4Integrator's constructor calls setOperators(), which
+  // triggers PETSc's synchronous KSPSetUp() before control returns here, so
+  // a post-construction override would arrive too late on a build where the
+  // constructor's own default (LU) can't factorize the matrix as given.
+  // massMatrixPC<Mesh>() picks MUMPS/BlockJacobi/LU the same way as the
+  // other mass solves in this file.
   RK4Integrator rk4_integrator(
-      0.0,                     // initial time
-      time_config.final_time,  // final time
-      timestep_info.dt,        // step size
-      u_current,               // initial condition
-      M,                       // mass matrix
-      rhs_func);               // M dU/dt = f(U, t)
-  // RK4Integrator's constructor hardcodes LU, which PETSc auto-resolves to
-  // MUMPS on MPIAIJ when available but fails outright without it. Override
-  // with the same MUMPS/BlockJacobi/LU policy used for the other mass solves.
-  rk4_integrator.getSolver().setPreconditioner(utilities::massMatrixPC<Mesh>());
+      0.0,                               // initial time
+      time_config.final_time,            // final time
+      timestep_info.dt,                  // step size
+      u_current,                         // initial condition
+      M,                                 // mass matrix
+      rhs_func,                          // M dU/dt = f(U, t)
+      nullptr,                           // L_exp (unused by the nonlinear path)
+      nullptr,                           // L_imp (unused by the nonlinear path)
+      RK4Integrator::ForceFunc{},        // no time-only forcing
+      utilities::massMatrixPC<Mesh>());  // preconditioner
 
   real_t final_time_reached = 0.0;
 
@@ -221,7 +229,7 @@ auto solve(
     }
     pcout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
           << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
-          << "PotEnstrophy" << std::endl;
+          << "PotEnstrophy" << std::setw(15) << "IntVort" << std::endl;
   };
 
   auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
@@ -237,7 +245,8 @@ auto solve(
     pcout << std::setw(15) << diag.kinetic_energy << std::setw(15)
           << diag.potential_energy << std::setw(15) << diag.total_energy
           << std::setw(15) << diag.enstrophy << std::setw(18)
-          << diag.potential_enstrophy << std::endl;
+          << diag.potential_enstrophy << std::setw(15)
+          << diag.vorticity_integral << std::endl;
   };
 
   print_snapshot_header();
@@ -470,6 +479,8 @@ int main(int argc, char* argv[]) {
       "stabilization_method", physics_config.stabilization_method);
   physics_config.stabilization_parameter = problem_settings.value(
       "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.vorticity_reconstruction = problem_settings.value(
+      "vorticity_reconstruction", physics_config.vorticity_reconstruction);
   physics_config.integration_type = problem_settings.value(
       "integration_type", physics_config.integration_type);
 

@@ -90,6 +90,11 @@ class RK4Integrator {
   // the interface is reserved for a future IMEX switch without signature
   // change.
   // -----------------------------------------------------------------------
+  // preconditioner: applied before setOperators() below triggers PETSc's
+  // synchronous KSPSetUp(), so it must be passed in here rather than set via
+  // getSolver().setPreconditioner(...) after construction -- by then
+  // KSPSetUp() has already run (and, for a preconditioner that can't
+  // factorize the matrix as given, already aborted the process).
   RK4Integrator(
       real_t initial_time,
       real_t final_time,
@@ -99,7 +104,9 @@ class RK4Integrator {
       RHSFunc nonlinear_rhs,
       const vulpes::la::SparseMatrix* L_exp = nullptr,
       const vulpes::la::SparseMatrix* L_imp = nullptr,
-      ForceFunc force_func = {})
+      ForceFunc force_func = {},
+      vulpes::la::LinearSolver::PrecondType preconditioner =
+          vulpes::la::LinearSolver::LU)
       : m_initial_time(initial_time),
         m_final_time(final_time),
         m_step_size(step_size),
@@ -124,7 +131,7 @@ class RK4Integrator {
         m_k3(initial_condition),
         m_k4(initial_condition) {
     m_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
-    m_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_solver.setPreconditioner(preconditioner);
     m_solver.setOperators(m_mass_matrix);
   }
 

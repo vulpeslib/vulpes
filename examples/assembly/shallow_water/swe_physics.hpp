@@ -89,6 +89,19 @@ class ShallowWaterPhysics {
     // (default 1.0).
     std::string stabilization_method = "global_rusanov";
     real_t stabilization_parameter = 1.0;
+    // Vorticity reconstruction used by the residual's rotational term (NL-4,
+    // (zeta+f)*u^perp). Does NOT affect the diagnostic vorticity used for
+    // enstrophy/potential enstrophy, which always uses the strong-form L2
+    // projection (see DGAssembly::computeVorticity). One of:
+    //   "pointwise"        -- differentiate the modal expansion directly via
+    //                         GradProjExpr (default, current behaviour).
+    //   "l2_projected"     -- strong-form L2 projection zeta = M_s^-1(T_x v -
+    //                         T_y u), recomputed every RK stage.
+    //   "weak_curl_upwind" -- average-trace weak curl (eq:weakcurl) with the
+    //                         face average replaced by an upwind pick;
+    //                         introduces dissipation into the zeta
+    //                         reconstruction.
+    std::string vorticity_reconstruction = "pointwise";
     // Integrator backend policy. One of:
     //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
     //   "qfree_simplexify" -- qfree for naturally polynomial forms (no
@@ -243,6 +256,7 @@ class ShallowWaterPhysics {
         m_wave_amplitude(cfg.wave_amplitude),
         m_stabilization_method(cfg.stabilization_method),
         m_stabilization_parameter(cfg.stabilization_parameter),
+        m_vorticity_reconstruction(cfg.vorticity_reconstruction),
         m_integration_type(cfg.integration_type),
         m_Lx(cfg.Lx),
         m_Ly(cfg.Ly),
@@ -277,6 +291,15 @@ class ShallowWaterPhysics {
           "Unknown integration_type '" + m_integration_type +
           "'. Valid options: simplexify_only, qfree_simplexify, qfree_only.");
     }
+    // Validate vorticity reconstruction: only the three documented options
+    // are supported. Fail fast on a typo (cf. integration_type above).
+    if (m_vorticity_reconstruction != "pointwise" &&
+        m_vorticity_reconstruction != "l2_projected" &&
+        m_vorticity_reconstruction != "weak_curl_upwind") {
+      throw std::invalid_argument(
+          "Unknown vorticity_reconstruction '" + m_vorticity_reconstruction +
+          "'. Valid options: pointwise, l2_projected, weak_curl_upwind.");
+    }
     // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
     // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
     if (m_ic_depth == "plane_wave" && m_equation_set == "nonlinear_swe") {
@@ -307,6 +330,12 @@ class ShallowWaterPhysics {
   }
   real_t stabilizationParameter() const { return m_stabilization_parameter; }
 
+  /** @brief Vorticity reconstruction driving NL-4's rotational term:
+   *  "pointwise", "l2_projected", or "weak_curl_upwind". */
+  const std::string& vorticityReconstruction() const {
+    return m_vorticity_reconstruction;
+  }
+
   /** @brief Integrator backend policy: "simplexify_only", "qfree_simplexify",
    *  or "qfree_only". */
   const std::string& integrationType() const { return m_integration_type; }
@@ -320,9 +349,15 @@ class ShallowWaterPhysics {
                            : m_stabilization_method == "local_hll"
                                ? "lhll"
                                : m_stabilization_method;
+    const std::string zm = m_vorticity_reconstruction == "pointwise" ? "pwz"
+                           : m_vorticity_reconstruction == "l2_projected"
+                               ? "l2z"
+                           : m_vorticity_reconstruction == "weak_curl_upwind"
+                               ? "wcu"
+                               : m_vorticity_reconstruction;
     return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_f" + f(m_coriolis) +
            "_u" + f(m_velocity_x) + "_v" + f(m_velocity_y) + "_stab_" + sm +
-           "_" + f(m_stabilization_parameter);
+           "_" + f(m_stabilization_parameter) + "_zeta_" + zm;
   }
 
   /** @brief active benchmark name ("none" if running from raw JSON params). */
@@ -728,6 +763,7 @@ class ShallowWaterPhysics {
   real_t m_wave_amplitude;
   std::string m_stabilization_method;
   real_t m_stabilization_parameter;
+  std::string m_vorticity_reconstruction;
   std::string m_integration_type;
   real_t m_Lx;
   real_t m_Ly;

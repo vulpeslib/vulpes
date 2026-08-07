@@ -771,7 +771,7 @@ template <typename DiagnosticType>
  * @param output_path Root output directory.
  *
  * Columns: time, mass_h, mass_u, mass_v, L2_h, L2_u, L2_v,
- *          kinetic_energy, enstrophy, potential_enstrophy.
+ *          kinetic_energy, enstrophy, potential_enstrophy, vorticity_integral.
  */
 inline void saveDiagnosticsCsv(
     const std::vector<DiagnosticType>& diagnostics,
@@ -786,14 +786,15 @@ inline void saveDiagnosticsCsv(
   std::ofstream f(csv_path);
   f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
        "kinetic_energy,potential_energy,total_energy,"
-       "enstrophy,potential_enstrophy\n";
+       "enstrophy,potential_enstrophy,vorticity_integral\n";
   f << std::scientific << std::setprecision(12);
   for (const auto& d : diagnostics) {
     f << d.time << "," << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
       << d.mass_by_field[2] << "," << d.l2_norm_by_field[0] << ","
       << d.l2_norm_by_field[1] << "," << d.l2_norm_by_field[2] << ","
       << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
-      << "," << d.enstrophy << "," << d.potential_enstrophy << "\n";
+      << "," << d.enstrophy << "," << d.potential_enstrophy << ","
+      << d.vorticity_integral << "\n";
   }
   pcout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
 }

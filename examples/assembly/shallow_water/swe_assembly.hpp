@@ -217,14 +217,56 @@ class DGAssembly {
     auto wf_ms = fe::inner(U_s, V_s);
 
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    const index_t n_loc_cells = m_mesh.nLocEntity(Mesh::self_dim);
 
-    auto run_grad = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
-           ++cell_id) {
+    // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
+    // assemble it in its own loop so it can use qfree (no projection overhead).
+    // Also cache each cell's dense local block inverse: M_s is exactly
+    // block-diagonal per cell (wf_ms has no face term, no fe::neigh(...)), so
+    // this lets vorticity_reconstruction's per-stage reconstruction (NL-4)
+    // invert it via cheap per-cell dense algebra instead of a PETSc solve
+    // every RK stage. One-time cost, computed here alongside m_mass_scalar
+    // since integ.getIntegral(&wf_ms) already produces this block per cell.
+    m_mass_scalar_inv_local.resize(n_loc_cells);
+    auto run_ms = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < n_loc_cells; ++cell_id) {
         integ.integrate(cell_id);
         const auto ii = cell_to_dof[cell_id];
-        m_T_x.insertValuesBlocked(integ.getIntegral(&wf_tx), ii, ii);
-        m_T_y.insertValuesBlocked(integ.getIntegral(&wf_ty), ii, ii);
+        const auto local_ms = integ.getIntegral(&wf_ms);
+        m_mass_scalar.insertValuesBlocked(local_ms, ii, ii);
+        m_mass_scalar_inv_local[cell_id] = local_ms.inverse();
+      }
+    };
+    if (useQfreeNoProjection()) {
+      assemble::WeakFormIntegratorQFree integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    } else {
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
+      run_ms(integ);
+    }
+    m_mass_scalar.compress();
+
+    // Cache the combined per-cell reduction operators
+    // m_zeta_reduce_v[K] = M_s_K^-1 * Tx_K, m_zeta_reduce_u[K] = -M_s_K^-1 *
+    // Ty_K so that vorticity_reconstruction=="l2_projected" can reproduce
+    // computeVorticity()'s M_s*zeta = T_x*v - T_y*u exactly, restricted to
+    // cell K, via a single per-cell dense matvec each RK stage (no global
+    // sparse mat-vec, no global solve). Depends on m_mass_scalar_inv_local
+    // above, hence computed after it.
+    m_zeta_reduce_u.resize(n_loc_cells);
+    m_zeta_reduce_v.resize(n_loc_cells);
+    auto run_grad = [&](auto& integ) {
+      for (index_t cell_id = 0; cell_id < n_loc_cells; ++cell_id) {
+        integ.integrate(cell_id);
+        const auto ii = cell_to_dof[cell_id];
+        const auto local_tx = integ.getIntegral(&wf_tx);
+        const auto local_ty = integ.getIntegral(&wf_ty);
+        m_T_x.insertValuesBlocked(local_tx, ii, ii);
+        m_T_y.insertValuesBlocked(local_ty, ii, ii);
+        m_zeta_reduce_v[cell_id] = m_mass_scalar_inv_local[cell_id] * local_tx;
+        m_zeta_reduce_u[cell_id] = -m_mass_scalar_inv_local[cell_id] * local_ty;
       }
     };
     if (useQfreeNoProjection()) {
@@ -238,27 +280,6 @@ class DGAssembly {
     }
     m_T_x.compress();
     m_T_y.compress();
-
-    // Scalar mass M_s = int_K phi_i phi_j is a pure polynomial bilinear form;
-    // assemble it in its own loop so it can use qfree (no projection overhead).
-    auto run_ms = [&](auto& integ) {
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
-           ++cell_id) {
-        integ.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
-        m_mass_scalar.insertValuesBlocked(integ.getIntegral(&wf_ms), ii, ii);
-      }
-    };
-    if (useQfreeNoProjection()) {
-      assemble::WeakFormIntegratorQFree integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
-      run_ms(integ);
-    } else {
-      assemble::WeakFormIntegratorSimplexify integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_ms));
-      run_ms(integ);
-    }
-    m_mass_scalar.compress();
 
     m_scalar_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
     m_scalar_solver.setPreconditioner(utilities::massMatrixPC<Mesh>());
@@ -645,6 +666,7 @@ class DGAssembly {
     real_t total_energy;
     real_t enstrophy;
     real_t potential_enstrophy;
+    real_t vorticity_integral;
   };
 
   Diagnostic computeDiagnostics(
@@ -728,6 +750,8 @@ class DGAssembly {
     diag.potential_enstrophy =
         0.5 * assemble::dg::integrateFeExpression(
                   m_mesh, cell_manager_nonconst, pot_ens_integrand);
+
+    diag.vorticity_integral = computeZetaIntegral(u);
 
     return diag;
   }
@@ -877,8 +901,11 @@ class DGAssembly {
             vulpes::la::extractComponent(u, m_context.dof_handler, 1));
         m_nl_state->v_vec.copy(
             vulpes::la::extractComponent(u, m_context.dof_handler, 2));
-        m_nl_state->refreshGhosted(m_physics.stabilizationMethod());
+        m_nl_state->refreshGhosted(
+            m_physics.stabilizationMethod(),
+            m_physics.vorticityReconstruction());
       }
+      reconstructZeta(*m_nl_state);
       m_nl_state->rhs_h.zero();
       m_nl_state->rhs_u.zero();
       m_nl_state->rhs_v.zero();
@@ -970,6 +997,8 @@ class DGAssembly {
   };
   using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
   using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
+  using NeedNeighValuesConstExpr =
+      vulpes::fe::FeExpressionCellConstantNeedNeighValues<dim>;
   using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;
   using NrmExpr = vulpes::fe::FeExpressionFaceNormal<dim>;
   using GradProjExpr =
@@ -1012,9 +1041,21 @@ class DGAssembly {
     mutable index_t stab_cache_cell = 0;
     mutable index_t stab_cache_face = 0;
     mutable double stab_cache_val = 0.0;
+    // Per-face memoization for the weak_curl_upwind coefficient (see
+    // curlUpwindCoeff). Kept independent of stab_cache_* on purpose: this
+    // avoids coupling weak_curl_upwind's correctness to whatever caching
+    // stabCoeff happens to be doing for an unrelated flux choice.
+    mutable bool curl_cache_valid = false;
+    mutable index_t curl_cache_cell = 0;
+    mutable index_t curl_cache_face = 0;
+    mutable double curl_cache_val = 0.0;
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
+    // Reconstructed vorticity (vorticity_reconstruction != "pointwise"),
+    // populated per stage by DGAssembly::reconstructZeta(). Own-cell data
+    // only (no ghost padding needed: only NL-4, a volume form, reads it).
+    vulpes::la::Vector zeta_vec;
     // Projection expressions (depend on h/u/v_vec -- declared after them).
     ProjExpr h_fe, u_fe, v_fe;
     // Constant leaf expressions.
@@ -1024,9 +1065,17 @@ class DGAssembly {
     NrmExpr nrm;
     // Gradient projections (depend on u/v_vec -- declared after them).
     GradProjExpr grad_u, grad_v;
+    // Reconstructed-vorticity projection (depends on zeta_vec -- declared
+    // after it). Used by NL-4 in place of grad_u/grad_v when
+    // vorticity_reconstruction != "pointwise".
+    ProjExpr zeta_fe;
     // Stabilization cell-constant.  Built post-construction because its
     // capture of h/u/v_vec must target the final heap addresses above.
     std::unique_ptr<CellConstExpr> half_c;
+    // weak_curl_upwind's per-face upwind coefficient (see curlUpwindCoeff).
+    // Built post-construction, only when vorticity_reconstruction ==
+    // "weak_curl_upwind", for the same reason as half_c above.
+    std::unique_ptr<NeedNeighValuesConstExpr> zeta_face_c;
     // Type-erased forms holder (keeps form objects alive as long as run is
     // set).
     std::shared_ptr<void> forms_holder;
@@ -1035,6 +1084,13 @@ class DGAssembly {
     std::function<void(
         vulpes::la::Vector&, vulpes::la::Vector&, vulpes::la::Vector&)>
         run;
+    // weak_curl_upwind's zeta-reconstruction forms holder + cell-loop
+    // closure, built only for that option (see DGAssembly::initZetaForms).
+    // zeta_run assembles the per-cell RHS of eq:weakcurl and immediately
+    // applies the cached per-cell mass inverse (no global PETSc solve) --
+    // see DGAssembly::reconstructZeta.
+    std::shared_ptr<void> zeta_forms_holder;
+    std::function<void(vulpes::la::Vector&)> zeta_run;
 
     NLIntegratorState(
         const vulpes::la::Vector& h,
@@ -1050,6 +1106,7 @@ class DGAssembly {
           rhs_h(doh),
           rhs_u(doh),
           rhs_v(doh),
+          zeta_vec(doh),
           h_fe(h_vec, fs, doh),
           u_fe(u_vec, fs, doh),
           v_fe(v_vec, fs, doh),
@@ -1059,18 +1116,22 @@ class DGAssembly {
           phi(fs),
           nrm(),
           grad_u(u_vec, fs, doh),
-          grad_v(v_vec, fs, doh) {
+          grad_v(v_vec, fs, doh),
+          zeta_fe(zeta_vec, fs, doh) {
       h_vec.copy(h);
       u_vec.copy(u);
       v_vec.copy(v);
     }
 
     // Refresh h_vec/u_vec/v_vec's ghost padding and, if the active
-    // stabilization method needs a two-sided face read, the cached
-    // local-form snapshots (h_ghosted/u_ghosted/v_ghosted) stabCoeff's
-    // local_rusanov/local_hll lambdas read. Call once per stage, after
+    // stabilization method or vorticity reconstruction needs a two-sided
+    // face read, the cached local-form snapshots
+    // (h_ghosted/u_ghosted/v_ghosted) stabCoeff's local_rusanov/local_hll
+    // lambdas and curlUpwindCoeff read. Call once per stage, after
     // h_vec/u_vec/v_vec hold the new state -- never per face.
-    void refreshGhosted(const std::string& stabilization_method) {
+    void refreshGhosted(
+        const std::string& stabilization_method,
+        const std::string& vorticity_reconstruction) {
       h_vec.updateGhosts();
       u_vec.updateGhosts();
       v_vec.updateGhosts();
@@ -1078,11 +1139,13 @@ class DGAssembly {
           stabilization_method == "local_hll") {
         h_ghosted = h_vec.toLocalGhostedEigenVector();
       }
-      if (stabilization_method == "local_hll") {
+      if (stabilization_method == "local_hll" ||
+          vorticity_reconstruction == "weak_curl_upwind") {
         u_ghosted = u_vec.toLocalGhostedEigenVector();
         v_ghosted = v_vec.toLocalGhostedEigenVector();
       }
       stab_cache_valid = false;
+      curl_cache_valid = false;
     }
   };
 
@@ -1168,6 +1231,66 @@ class DGAssembly {
   // NL-2/3/4.
   // -----------------------------------------------------------------------
 
+  // Recompute state->zeta_vec for vorticity_reconstruction != "pointwise".
+  // No-op for "pointwise" (grad_u/grad_v are read directly by NL-4 instead).
+  // Call once per stage, after refreshGhosted() (weak_curl_upwind needs
+  // u_ghosted/v_ghosted already refreshed).
+  void reconstructZeta(NLIntegratorState& state) const {
+    const std::string& vr = m_physics.vorticityReconstruction();
+    if (vr == "pointwise") {
+      return;
+    }
+    state.zeta_vec.zero();
+    if (vr == "l2_projected") {
+      const auto& doh = m_context.dof_handler;
+      const auto& cell_to_dof = doh.getCellToDof();
+      const auto u_local_all = state.u_vec.toLocalEigenMap();
+      const auto v_local_all = state.v_vec.toLocalEigenMap();
+      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+           ++cell_id) {
+        const auto ii = cell_to_dof[cell_id];
+        const auto n_loc = static_cast<Eigen::Index>(ii.size());
+        Eigen::VectorXd u_local(n_loc), v_local(n_loc);
+        for (Eigen::Index k = 0; k < n_loc; ++k) {
+          const index_t li = doh.localGhostedIndex(ii[k]);
+          u_local[k] = u_local_all[li];
+          v_local[k] = v_local_all[li];
+        }
+        const Eigen::VectorXd zeta_local = m_zeta_reduce_v[cell_id] * v_local +
+                                           m_zeta_reduce_u[cell_id] * u_local;
+        state.zeta_vec.insertValues(zeta_local, ii);
+      }
+    } else if (vr == "weak_curl_upwind") {
+      state.zeta_run(state.zeta_vec);
+    } else {
+      throw std::runtime_error("Unknown vorticity_reconstruction: " + vr);
+    }
+    state.zeta_vec.compress();
+  }
+
+  // int_Omega zeta_h dOmega, using whichever vorticity_reconstruction is
+  // currently active (unlike enstrophy/potential_enstrophy, which always use
+  // computeVorticity's fixed strong-form projection). Diagnostic-only, called
+  // once per snapshot (not the RK stage hot path).
+  real_t computeZetaIntegral(const vulpes::la::Vector& u) {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
+    if (m_physics.equationSet() != "nonlinear_swe") {
+      return 0.0;
+    }
+    auto tmp_state = initNLState(u);
+    auto& cell_manager_nonconst = m_context.cell_manager;
+    if (m_physics.vorticityReconstruction() == "pointwise") {
+      auto zeta_expr = fe::spatial_component<0>(tmp_state->grad_v) -
+                       fe::spatial_component<1>(tmp_state->grad_u);
+      return assemble::dg::integrateFeExpression(
+          m_mesh, cell_manager_nonconst, zeta_expr);
+    }
+    reconstructZeta(*tmp_state);
+    return assemble::dg::integrateFeExpression(
+        m_mesh, cell_manager_nonconst, tmp_state->zeta_fe);
+  }
+
   // Build and cache the nonlinear RHS integrator state.
   //
   // Called once on the first evalRHS invocation.  Constructs all weak forms
@@ -1180,7 +1303,19 @@ class DGAssembly {
   // NL-3  mom:   int_K B*d_i(phi) +/- 0.5*(B*n_i +/- half_c*q_i)*{phi, neigh}
   //         B = g*h + 0.5*(u^2+v^2).
   // NL-4  mom:   volume rotation source  +/-(zeta+f)*{v,-u}*phi.
-  //         zeta = d_x v - d_y u via grad_u/grad_v (GradProjExpr).
+  //         zeta = d_x v - d_y u via grad_u/grad_v (GradProjExpr) when
+  //         vorticity_reconstruction=="pointwise", or via zeta_fe (see
+  //         reconstructZeta) otherwise.
+  //
+  // NL-4's absvort term is the only piece that differs between "pointwise"
+  // and the two reconstructed options ("l2_projected"/"weak_curl_upwind"
+  // both read the same zeta_fe leaf, differing only in how reconstructZeta
+  // fills the data behind it -- see there). So finalizeNLForms below is
+  // instantiated at exactly two ZetaSource values, not three, keeping the
+  // ~120-line NL-2/3/4 form/integrator/run-closure construction written
+  // once per shape rather than duplicated three times.
+  enum class ZetaSource { Pointwise, Reconstructed };
+
   std::unique_ptr<NLIntegratorState> initNLState(
       const vulpes::la::Vector& u) const {
     namespace fe = vulpes::fe;
@@ -1195,12 +1330,87 @@ class DGAssembly {
 
     // Populate the ghosted caches before stabCoeff() below, which builds a
     // lambda capturing references into them.
-    state->refreshGhosted(m_physics.stabilizationMethod());
+    state->refreshGhosted(
+        m_physics.stabilizationMethod(), m_physics.vorticityReconstruction());
 
     // Build half_c after h/u/v_vec (and h/u/v_ghosted) are at their final
     // heap addresses so the stabilization lambda captures stable
     // references.
     state->half_c = std::make_unique<CellConstExpr>(stabCoeff(*state));
+
+    // weak_curl_upwind: build the zeta-reconstruction forms + a dedicated
+    // per-cell RHS-assembly closure (state->zeta_run). Genuinely separate
+    // from the main NL-2/3/4 pass below: zeta must be fully known (RHS
+    // assembled + per-cell mass-inverse applied, see reconstructZeta) before
+    // NL-4 can consume it as a coefficient within the same stage -- a real
+    // data dependency, not a structural choice.
+    //
+    // eq:weakcurl: (zeta_h,phi_h)_K = -(u_h,grad_perp(phi_h))_K +
+    //   <phi_h, u^upwind.t>_dK, grad_perp(phi) = (-d_y(phi), d_x(phi)),
+    //   t = (-n_y, n_x) (own outward normal rotated +90deg). Own-only face
+    //   form (each cell reconstructs its own zeta independently) -- no
+    //   neigh(phi) anywhere, so no accumulation into neighbour dofs.
+    if (m_physics.vorticityReconstruction() == "weak_curl_upwind") {
+      state->zeta_face_c =
+          std::make_unique<NeedNeighValuesConstExpr>(curlUpwindCoeff(*state));
+
+      auto lwf_vol_zeta =
+          state->u_fe * fe::spatial_component<1>(fe::grad(state->phi)) -
+          state->v_fe * fe::spatial_component<0>(fe::grad(state->phi));
+      auto lwf_face_zeta = (*state->zeta_face_c) * state->phi;
+
+      struct ZetaFormsHolder {
+        decltype(lwf_vol_zeta) wf_vol_zeta;
+        decltype(lwf_face_zeta) wf_face_zeta;
+      };
+      auto zforms = std::make_shared<ZetaFormsHolder>(
+          std::move(lwf_vol_zeta), std::move(lwf_face_zeta));
+
+      auto& cm_zeta = const_cast<CellManagerType&>(m_context.cell_manager);
+      auto zeta_vol_forms = std::make_tuple(&zforms->wf_vol_zeta);
+      auto zeta_face_forms = std::make_tuple(&zforms->wf_face_zeta);
+      using ZetaIntegType = decltype(assemble::WeakFormIntegratorSimplexify(
+          m_mesh, cm_zeta, zeta_vol_forms, zeta_face_forms));
+      auto zeta_integ_ptr = std::make_shared<ZetaIntegType>(
+          m_mesh, cm_zeta, zeta_vol_forms, zeta_face_forms);
+
+      state->zeta_forms_holder = zforms;
+      // No global solve: apply the cached per-cell mass inverse
+      // (m_mass_scalar_inv_local, from assembleScalarOperators()) directly
+      // to this cell's RHS. See reconstructZeta for the caller.
+      state->zeta_run = [zforms, zeta_integ_ptr,
+                         this](vulpes::la::Vector& zeta_vec) {
+        auto& integ = *zeta_integ_ptr;
+        const auto& c2d = m_context.dof_handler.getCellToDof();
+        for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+             ++cell_id) {
+          integ.integrate(cell_id);
+          const auto ii = c2d[cell_id];
+          const Eigen::VectorXd rhs_local =
+              integ.getIntegral(&zforms->wf_vol_zeta) +
+              integ.getIntegral(&zforms->wf_face_zeta);
+          const Eigen::VectorXd zeta_local =
+              m_mass_scalar_inv_local[cell_id] * rhs_local;
+          zeta_vec.insertValues(zeta_local, ii);
+        }
+      };
+    }
+
+    if (m_physics.vorticityReconstruction() == "pointwise") {
+      return finalizeNLForms<ZetaSource::Pointwise>(std::move(state));
+    }
+    return finalizeNLForms<ZetaSource::Reconstructed>(std::move(state));
+  }
+
+  // NL-2/NL-3/NL-4 form construction, integrator setup, and the cell-loop
+  // run closure -- split out of initNLState so the two ZetaSource shapes
+  // (see initNLState's comment) are written once and compiled twice, rather
+  // than duplicating this ~120-line block by hand.
+  template <ZetaSource Source>
+  std::unique_ptr<NLIntegratorState> finalizeNLForms(
+      std::unique_ptr<NLIntegratorState> state) const {
+    namespace fe = vulpes::fe;
+    namespace assemble = vulpes::assemble;
 
     // nx, ny: non-leaf, stored by value in forms; hold const state->nrm&
     // inside.
@@ -1234,10 +1444,21 @@ class DGAssembly {
     auto lwf_face_nBv = (state->half * B * ny + *state->half_c * state->v_fe) *
                         fe::neigh(state->phi);
 
-    // NL-4.
-    auto absvort = (fe::spatial_component<0>(state->grad_v) -
-                    fe::spatial_component<1>(state->grad_u)) +
-                   state->f_coeff;
+    // NL-4. zeta source is the only thing that differs between the two
+    // ZetaSource instantiations: pointwise differentiation via
+    // grad_u/grad_v (GradProjExpr), or the reconstructed zeta_fe leaf
+    // (ProjExpr, filled per stage by reconstructZeta -- shared by
+    // "l2_projected" and "weak_curl_upwind", which differ only in how that
+    // data is computed, not in this form).
+    auto absvort = [&] {
+      if constexpr (Source == ZetaSource::Pointwise) {
+        return (fe::spatial_component<0>(state->grad_v) -
+                fe::spatial_component<1>(state->grad_u)) +
+               state->f_coeff;
+      } else {
+        return state->zeta_fe + state->f_coeff;
+      }
+    }();
     auto lwf_vol_Ru = (absvort * state->v_fe) * state->phi;
     auto lwf_vol_Rv = -(absvort * state->u_fe) * state->phi;
 
@@ -1265,8 +1486,14 @@ class DGAssembly {
         std::move(lwf_face_nBv));
 
     // Build the integrator pointing at stable form addresses inside 'forms'.
-    // NL-4 uses grad_u/grad_v (GradProjExpr) which is not qfree-admissible,
-    // so simplexify is used here regardless of the integration_type policy.
+    // Under ZetaSource::Pointwise, NL-4 uses grad_u/grad_v (GradProjExpr),
+    // which is not qfree-admissible, so simplexify is used here regardless
+    // of the integration_type policy. Under ZetaSource::Reconstructed every
+    // leaf touched (zeta_fe, u_fe/v_fe, zeta_face_c) *is* qfree-admissible
+    // (confirmed via their evaluatePoly/evaluatePolyCoef) -- a real
+    // follow-up opportunity to gate this on useQfreeNoProjection() for that
+    // branch, not implemented now to keep this change's surface area
+    // minimal.
     //
     // WeakFormIntegratorSimplexify holds a const MeshType& member, making both
     // copy and move constructors implicitly deleted.  Allocate it directly on
@@ -1332,6 +1559,32 @@ class DGAssembly {
   //                   when u_n=0.
   //   godunov:        throws (not implemented)
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
+
+  // Quadrature-weighted average of a nodal field's face trace, read from
+  // ghosted data by dof index. Uses FeValues' precomputed shape values, not
+  // basis[k].evaluate(). Shared by stabCoeff's local_rusanov/local_hll
+  // branches and curlUpwindCoeff -- all three need this same two-sided,
+  // ghost-aware face read; keeping one copy means a future fix to the
+  // averaging only has to happen once.
+  static double faceAvg(
+      const Eigen::VectorXd& data,
+      const DofHandlerType& doh,
+      const auto& dofs,
+      const auto& shape_eval,
+      const auto& wts_ref) {
+    const Eigen::Index nq = wts_ref.size();
+    double sum = 0.0, wsum = 0.0;
+    for (Eigen::Index q = 0; q < nq; ++q) {
+      double val_q = 0.0;
+      for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
+        val_q += data[doh.localGhostedIndex(dofs[k])] * shape_eval(k, q);
+      }
+      sum += val_q * wts_ref[q];
+      wsum += wts_ref[q];
+    }
+    return sum / wsum;
+  }
+
   // Takes the whole state (const ref; cache fields are `mutable`) so
   // local_rusanov/local_hll can reach state.stab_cache_* as well as
   // h/u/v_ghosted. Never call Vector::toLocalGhostedEigenVector() here --
@@ -1367,31 +1620,16 @@ class DGAssembly {
           return state.stab_cache_val;
         }
 
-        // Uses FeValues' precomputed shape values, not basis[k].evaluate().
-        auto faceAvg = [&](const auto& dofs, const auto& shape_eval,
-                           const auto& wts_ref) -> double {
-          const Eigen::Index nq = wts_ref.size();
-          double sum = 0.0, wsum = 0.0;
-          for (Eigen::Index q = 0; q < nq; ++q) {
-            double val_q = 0.0;
-            for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
-              val_q += h_data[doh_ref.localGhostedIndex(dofs[k])] *
-                       shape_eval(k, q);
-            }
-            sum += val_q * wts_ref[q];
-            wsum += wts_ref[q];
-          }
-          return sum / wsum;
-        };
-
         const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
-        const double h_L = faceAvg(dofs_L, fv.getShapeEval(), fv.weightsRef());
+        const double h_L = faceAvg(
+            h_data, doh_ref, dofs_L, fv.getShapeEval(), fv.weightsRef());
 
         double h_R = h_L;
         if (fv.hasFaceNeigh()) {
           const auto& fv_n = fv.neighValues();
           const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
-          h_R = faceAvg(dofs_R, fv_n.getShapeEval(), fv_n.weightsRef());
+          h_R = faceAvg(
+              h_data, doh_ref, dofs_R, fv_n.getShapeEval(), fv_n.weightsRef());
         }
 
         const double result =
@@ -1418,31 +1656,13 @@ class DGAssembly {
           return state.stab_cache_val;
         }
 
-        // Uses FeValues' precomputed shape values, not basis[k].evaluate().
-        auto faceAvg = [&](const auto& data, const auto& dofs,
-                           const auto& shape_eval,
-                           const auto& wts_ref) -> double {
-          const Eigen::Index nq = wts_ref.size();
-          double sum = 0.0, wsum = 0.0;
-          for (Eigen::Index q = 0; q < nq; ++q) {
-            double val_q = 0.0;
-            for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
-              val_q += data[doh_ref.localGhostedIndex(dofs[k])] *
-                       shape_eval(k, q);
-            }
-            sum += val_q * wts_ref[q];
-            wsum += wts_ref[q];
-          }
-          return sum / wsum;
-        };
-
         const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
         const auto& shape_L = fv.getShapeEval();
         const auto& wref_L = fv.weightsRef();
         const double h_L =
-            std::max(0.0, faceAvg(h_data, dofs_L, shape_L, wref_L));
-        const double u_L = faceAvg(u_data, dofs_L, shape_L, wref_L);
-        const double v_L = faceAvg(v_data, dofs_L, shape_L, wref_L);
+            std::max(0.0, faceAvg(h_data, doh_ref, dofs_L, shape_L, wref_L));
+        const double u_L = faceAvg(u_data, doh_ref, dofs_L, shape_L, wref_L);
+        const double v_L = faceAvg(v_data, doh_ref, dofs_L, shape_L, wref_L);
 
         double h_R = h_L, u_R = u_L, v_R = v_L;
         if (fv.hasFaceNeigh()) {
@@ -1450,9 +1670,10 @@ class DGAssembly {
           const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
           const auto& shape_R = fv_n.getShapeEval();
           const auto& wref_R = fv_n.weightsRef();
-          h_R = std::max(0.0, faceAvg(h_data, dofs_R, shape_R, wref_R));
-          u_R = faceAvg(u_data, dofs_R, shape_R, wref_R);
-          v_R = faceAvg(v_data, dofs_R, shape_R, wref_R);
+          h_R =
+              std::max(0.0, faceAvg(h_data, doh_ref, dofs_R, shape_R, wref_R));
+          u_R = faceAvg(u_data, doh_ref, dofs_R, shape_R, wref_R);
+          v_R = faceAvg(v_data, doh_ref, dofs_R, shape_R, wref_R);
         }
 
         const auto& nrm = fv.getFaceNormal();
@@ -1475,6 +1696,63 @@ class DGAssembly {
     throw std::runtime_error("Unknown stabilization_method: " + method);
   }
 
+  // Per-face upwind coefficient for weak_curl_upwind's face term: the
+  // tangential velocity u^upwind . t, where the upwind side is picked from
+  // the face-averaged normal velocity un_avg (own outward normal) -- own
+  // side on outflow (un_avg >= 0), neighbour side on inflow, own side at a
+  // boundary (fv.hasFaceNeigh() == false). Mirrors stabCoeff's local_hll
+  // structure (own/neigh faceAvg via ghosted data), but returns a
+  // reconstruction input rather than a dissipation coefficient. Cached per
+  // (cell,face) in state.curl_cache_* -- see NLIntegratorState::refreshGhosted.
+  //
+  // Self-consistency: a face is visited once from each side with
+  // n_R = -n_L, hence un_R = -un_L, so exactly one side reports outflow and
+  // both ends up dotting the *same* upstream cell's velocity against their
+  // own oppositely-signed tangent -- the antisymmetric structure that makes
+  // the average-trace version of eq:weakcurl integrate to int_Omega zeta = 0.
+  StabFn curlUpwindCoeff(const NLIntegratorState& state) const {
+    const auto& u_data = state.u_ghosted;
+    const auto& v_data = state.v_ghosted;
+    const auto& doh_ref = m_context.dof_handler;
+    return [&state, &u_data, &v_data, &doh_ref](
+               const vulpes::fe::FeValues<dim>& fv,
+               const vulpes::fe::CellsType<dim>&) -> double {
+      if (state.curl_cache_valid && state.curl_cache_cell == fv.getCellId() &&
+          state.curl_cache_face == fv.getFaceId()) {
+        return state.curl_cache_val;
+      }
+
+      const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+      const auto& shape_L = fv.getShapeEval();
+      const auto& wref_L = fv.weightsRef();
+      const double u_L = faceAvg(u_data, doh_ref, dofs_L, shape_L, wref_L);
+      const double v_L = faceAvg(v_data, doh_ref, dofs_L, shape_L, wref_L);
+
+      double u_R = u_L, v_R = v_L;
+      if (fv.hasFaceNeigh()) {
+        const auto& fv_n = fv.neighValues();
+        const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+        const auto& shape_R = fv_n.getShapeEval();
+        const auto& wref_R = fv_n.weightsRef();
+        u_R = faceAvg(u_data, doh_ref, dofs_R, shape_R, wref_R);
+        v_R = faceAvg(v_data, doh_ref, dofs_R, shape_R, wref_R);
+      }
+
+      const auto& nrm = fv.getFaceNormal();
+      const double un_avg =
+          0.5 * (u_L + u_R) * nrm[0] + 0.5 * (v_L + v_R) * nrm[1];
+      const double u_up = (un_avg >= 0.0) ? u_L : u_R;
+      const double v_up = (un_avg >= 0.0) ? v_L : v_R;
+      // Own tangent t = (-n_y, n_x): u^upwind . t.
+      const double result = -u_up * nrm[1] + v_up * nrm[0];
+      state.curl_cache_valid = true;
+      state.curl_cache_cell = fv.getCellId();
+      state.curl_cache_face = fv.getFaceId();
+      state.curl_cache_val = result;
+      return result;
+    };
+  }
+
   const Mesh& m_mesh;
   DGContext<Mesh> m_context;
   const ShallowWaterPhysics& m_physics;
@@ -1484,6 +1762,13 @@ class DGAssembly {
   vulpes::la::SparseMatrix m_T_y;
   vulpes::la::SparseMatrix m_mass_scalar;
   vulpes::la::LinearSolver m_scalar_solver;
+  // Per-cell dense caches for vorticity_reconstruction (see
+  // assembleScalarOperators()): the inverse of M_s's cell-K diagonal block,
+  // and the combined T_x/T_y-mass-inverse reduction operators used by the
+  // "l2_projected" option. Computed once; static for the whole run since
+  // they depend only on mesh geometry.
+  std::vector<Eigen::MatrixXd> m_mass_scalar_inv_local;
+  std::vector<Eigen::MatrixXd> m_zeta_reduce_u, m_zeta_reduce_v;
   mutable std::unique_ptr<NLIntegratorState> m_nl_state;
 
   // Print the first n_print_cells block-rows and columns of a matrix,
