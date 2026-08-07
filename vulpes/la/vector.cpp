@@ -187,6 +187,7 @@ Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
 }
 
 void Vector::updateGhosts() {
+  assert(m_is_ghosted && "updateGhosts() requires a Vector built via createGhosted()");
   PetscCallAbortWorld(
       VecGhostUpdateBegin(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
   PetscCallAbortWorld(
@@ -203,6 +204,10 @@ Eigen::VectorXd Vector::toLocalGhostedEigenVector() const {
   // PETSc handle the caller doesn't otherwise manage. Note this copies the
   // full local form (owned dofs + ghost padding), not just the ghost
   // segment -- use toLocalEigenMap() instead if ghosts aren't needed.
+  assert(
+      m_is_ghosted &&
+      "toLocalGhostedEigenVector() requires a Vector built via "
+      "createGhosted()");
   Vec local_form;
   PetscCallAbortWorld(VecGhostGetLocalForm(m_petsc_vector, &local_form));
   PetscInt local_size;
@@ -315,7 +320,7 @@ PetscScalar Vector::sum() const {
   return sum;
 }
 
-Vector::Vector(const Vector& other) {
+Vector::Vector(const Vector& other) : m_is_ghosted(other.m_is_ghosted) {
   PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
   PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }

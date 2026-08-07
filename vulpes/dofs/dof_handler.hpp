@@ -1251,15 +1251,14 @@ void DofHandler<MeshType>::buildGhostDofs() {
     // owned range, listing them as ghosts too would be redundant.
     const auto lo = static_cast<index_t>(m_all_dof_offset[mpi::rank()]);
     const auto hi = static_cast<index_t>(m_all_dof_offset[mpi::rank() + 1]);
-    boost::unordered_flat_set<index_t> seen;
     for (index_t cell_id = n_owned; cell_id < n_owned + n_ghost; ++cell_id) {
       for (const auto dof_id : m_cell_to_dof[cell_id]) {
         if (dof_id >= lo && dof_id < hi) {
           continue;
         }
-        if (seen.insert(dof_id).second) {
-          m_ghost_dof_to_local.emplace(
-              dof_id, static_cast<index_t>(m_ghost_dofs.size()));
+        const auto [it, inserted] = m_ghost_dof_to_local.emplace(
+            dof_id, static_cast<index_t>(m_ghost_dofs.size()));
+        if (inserted) {
           m_ghost_dofs.push_back(dof_id);
         }
       }
