@@ -1316,6 +1316,12 @@ class DGAssembly {
   // once per shape rather than duplicated three times.
   enum class ZetaSource { Pointwise, Reconstructed };
 
+  // Face penalty in the momentum equation. Cartesian: alpha*[[u_i]] (Rusanov
+  // as written in the paper). Normal: alpha*[[u.n]]*n_i, which leaves the
+  // tangential velocity jump undamped and so preserves discrete linear
+  // geostrophic balance for beta > 0. Experimental.
+  enum class PenaltyForm { Cartesian, Normal };
+
   std::unique_ptr<NLIntegratorState> initNLState(
       const vulpes::la::Vector& u) const {
     namespace fe = vulpes::fe;
@@ -1396,17 +1402,28 @@ class DGAssembly {
       };
     }
 
-    if (m_physics.vorticityReconstruction() == "pointwise") {
-      return finalizeNLForms<ZetaSource::Pointwise>(std::move(state));
+    const bool pw = m_physics.vorticityReconstruction() == "pointwise";
+    if (m_physics.penaltyForm() == "normal") {
+      if (pw) {
+        return finalizeNLForms<ZetaSource::Pointwise, PenaltyForm::Normal>(
+            std::move(state));
+      }
+      return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Normal>(
+          std::move(state));
     }
-    return finalizeNLForms<ZetaSource::Reconstructed>(std::move(state));
+    if (pw) {
+      return finalizeNLForms<ZetaSource::Pointwise, PenaltyForm::Cartesian>(
+          std::move(state));
+    }
+    return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Cartesian>(
+        std::move(state));
   }
 
   // NL-2/NL-3/NL-4 form construction, integrator setup, and the cell-loop
   // run closure -- split out of initNLState so the two ZetaSource shapes
   // (see initNLState's comment) are written once and compiled twice, rather
   // than duplicating this ~120-line block by hand.
-  template <ZetaSource Source>
+  template <ZetaSource Source, PenaltyForm Penalty>
   std::unique_ptr<NLIntegratorState> finalizeNLForms(
       std::unique_ptr<NLIntegratorState> state) const {
     namespace fe = vulpes::fe;
@@ -1435,14 +1452,34 @@ class DGAssembly {
         state->half * (state->u_fe * state->u_fe + state->v_fe * state->v_fe);
     auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
     auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
-    auto lwf_face_dBu =
-        -(state->half * B * nx + *state->half_c * state->u_fe) * state->phi;
-    auto lwf_face_dBv =
-        -(state->half * B * ny + *state->half_c * state->v_fe) * state->phi;
-    auto lwf_face_nBu = (state->half * B * nx + *state->half_c * state->u_fe) *
-                        fe::neigh(state->phi);
-    auto lwf_face_nBv = (state->half * B * ny + *state->half_c * state->v_fe) *
-                        fe::neigh(state->phi);
+    // Momentum penalty. Both branches return an expression, never the bare
+    // u_fe/v_fe leaf: FeExpressionFeProjection is neither copyable nor
+    // movable, so the lambda could not return it by value.
+    // (u.n)*n_i is invariant under n -> -n, exactly like u_i, so it drops
+    // into the existing own/neigh sign pattern unchanged.
+    auto pen_u = [&] {
+      if constexpr (Penalty == PenaltyForm::Normal) {
+        return *state->half_c *
+               ((state->u_fe * nx + state->v_fe * ny) * nx);
+      } else {
+        return *state->half_c * state->u_fe;
+      }
+    }();
+    auto pen_v = [&] {
+      if constexpr (Penalty == PenaltyForm::Normal) {
+        return *state->half_c *
+               ((state->u_fe * nx + state->v_fe * ny) * ny);
+      } else {
+        return *state->half_c * state->v_fe;
+      }
+    }();
+
+    auto lwf_face_dBu = -(state->half * B * nx + pen_u) * state->phi;
+    auto lwf_face_dBv = -(state->half * B * ny + pen_v) * state->phi;
+    auto lwf_face_nBu =
+        (state->half * B * nx + pen_u) * fe::neigh(state->phi);
+    auto lwf_face_nBv =
+        (state->half * B * ny + pen_v) * fe::neigh(state->phi);
 
     // NL-4. zeta source is the only thing that differs between the two
     // ZetaSource instantiations: pointwise differentiation via

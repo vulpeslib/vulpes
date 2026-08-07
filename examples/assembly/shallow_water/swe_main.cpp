@@ -479,6 +479,8 @@ int main(int argc, char* argv[]) {
       "stabilization_method", physics_config.stabilization_method);
   physics_config.stabilization_parameter = problem_settings.value(
       "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.penalty_form =
+      problem_settings.value("penalty_form", physics_config.penalty_form);
   physics_config.vorticity_reconstruction = problem_settings.value(
       "vorticity_reconstruction", physics_config.vorticity_reconstruction);
   physics_config.integration_type = problem_settings.value(
