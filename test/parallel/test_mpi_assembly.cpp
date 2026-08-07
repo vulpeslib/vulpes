@@ -263,6 +263,16 @@ void assemble() {
 }
 }  // namespace internal
 
+// BUG (tracked on branch bugfix/mpi-blocked-matrix-insert): this test
+// currently fails, but NOT because parallel assembly is wrong. The
+// checked-in golden file test/data/MpiAssembleTest_LaplacianDG3D_
+// SameAsSerial_ser_sys.m is stale: regenerating it fresh (run this binary
+// at -np 1 with internal::assemble<false>() decommented below) and diffing
+// against a genuine 2-rank run shows max abs diff ~1e-12, i.e. plain
+// Plain/insertValues assembly across a partition boundary is correct.
+// The golden file needs regenerating (or the test needs to stop comparing
+// against a checked-in file and generate its own reference in-process, as
+// done in test_mpi_assembly_blocked.cpp) before this can be trusted again.
 TEST(MpiAssembleTest, LaplacianDG3D_SameAsSerial) {
   // generate reference data with one mpi proc by decommenting
   // internal::assemble<false>();
