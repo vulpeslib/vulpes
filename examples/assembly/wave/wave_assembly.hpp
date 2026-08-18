@@ -110,18 +110,13 @@ class WaveDgAssembly {
         });
 
     // Fetch expressions for forcing term, exact solution, and exact velocity
-<<<<<<< HEAD
     auto force_expr = Physics::force(m_order, time, is_periodic, m_test_number);
-    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic, m_test_number); // Used also for Dirichlet BCs
-    auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic, m_test_number);
-   
-=======
-    auto force_expr = Physics::force(m_order, time, is_periodic);
-    auto u_exact_expr = Physics::exactSolution(
-        m_order, time, is_periodic);  // Used also for Dirichlet BCs
-    auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic);
+    auto u_exact_expr =
+        Physics::exactSolution(
+            m_order, time, is_periodic, m_test_number);  // Used also for Dirichlet BCs
+    auto v_exact_expr =
+        Physics::exactVelocity(m_order, time, is_periodic, m_test_number);
 
->>>>>>> 32f57d3d89e1ae2b4f92a98a108c8d6cc4942697
     // Components for DG integrals
     auto n = fe::normal(m_context.fe_space);
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));

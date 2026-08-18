@@ -34,6 +34,7 @@
 #include <cstdlib>
 
 #include "vulpes/fe/fe_expression.hpp"
+#include "examples/assembly/wave/wave_test_cases.hpp"
 
 using namespace vulpes;
 
@@ -44,134 +45,74 @@ struct WavePhysics {
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
+    
+    const auto test_case = test_cases::get_test_case(test_number);
+    // Check if dimensions and BC match the test case
+
+    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary conditions." << std::endl;
+      std::exit(-1);
+    }
+    
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [&time, is_periodic, test_number](const auto& pt) {
-          constexpr auto pi = M_PI;
-          if constexpr (Dim == 2) {
+        [&time, test_case](const auto& pt) {
+          if constexpr (Dim == 2) {// Only 2D implemented for now
             const auto x = pt[0];
             const auto y = pt[1];
 
-            if (is_periodic) {
-              // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
-              // f = 0
-              switch (test_number) {
-                case 1:
-                  return 0.0;
-                case 2:
-                  return 4 * pi * pi * std::cos(2 * pi * x) *
-                         std::cos(2 * pi * y) * std::cos(2 * pi * time);
-                case 3:
-                  return -8 * pi * pi * std::sin(2 * pi * (x + y - 2.0 * time));
-                case 4: {
-                  double term_t =
-                      2.0 * (std::sin(2 * pi * x) + std::cos(4 * pi * y));
-                  double term_space =
-                      4 * pi * pi * (1.0 + time * time) *
-                      (std::sin(2 * pi * x) + 4.0 * std::cos(4 * pi * y));
-                  return term_t + term_space;
-                }
-                case 5: {
-                  return 16.0 * pi * pi *
-                         (std::cos(2 * pi * x) * std::sin(4 * pi * y) *
-                              std::cos(2 * pi * time) +
-                          std::sin(4 * pi * x) * std::cos(2 * pi * y) *
-                              std::sin(2 * pi * time));
-                }
-                default:
-                  std::exit(-1);
-              }
-            }
+            return test_case.forcing_term(x, y, time);
           }
-          std::exit(-1);  // Other options not implemented yet!
         },
-
         order + 2);
   }
 
   // Exact solution u(x, t)
   static auto exactSolution(
-      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
+      const std::size_t order,
+      const double& time,
+      const bool is_periodic,
+      unsigned test_number) {
+    const auto test_case = test_cases::get_test_case(test_number);
+
+    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+                << std::endl;
+      std::exit(-1);
+    }
+
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic, test_number](const auto& pt) {
-          constexpr auto pi = M_PI;
+        [time, test_case](const auto& pt) {
           if constexpr (Dim == 2) {
             const auto x = pt[0];
             const auto y = pt[1];
-            if (is_periodic) {
-              switch (test_number) {
-                case 1:
-                  return std::cos(2 * pi * (x + y - std::sqrt(2.0) * time));
-                case 2:
-                  return std::cos(2 * pi * x) * std::cos(2 * pi * y) *
-                         std::cos(2 * pi * time);
-                case 3:
-                  return std::sin(2 * pi * (x + y - 2.0 * time));
-                case 4:
-                  return (std::sin(2 * pi * x) + std::cos(4 * pi * y)) *
-                         (1.0 + time * time);
-                case 5:
-                  return std::cos(2 * pi * x) * std::sin(4 * pi * y) *
-                             std::cos(2 * pi * time) +
-                         std::sin(4 * pi * x) * std::cos(2 * pi * y) *
-                             std::sin(2 * pi * time);
-                default:
-                  std::exit(-1);
-              }
-            }
+            return test_case.exact_solution(x, y, time);
           }
-          std::exit(-1);  // Other options not implemented yet!
+          std::exit(-1);
         },
         order);
   }
 
   static auto exactVelocity(
-<<<<<<< HEAD
-      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) { // Exact velocity u_t(x, t)
-        // Manually input the initial velocity
+      const std::size_t order,
+      const double& time,
+      const bool is_periodic,
+      unsigned test_number) {  // Exact velocity u_t(x, t)
+    const auto test_case = test_cases::get_test_case(test_number);
 
-        return fe::FeExpressionFunctionWrapper<Dim>(
-          [time, is_periodic, test_number](const auto& pt){
-            if constexpr (Dim == 2){
-              const auto x = pt[0];
-              const auto y = pt[1];
-              constexpr auto pi = M_PI;
-            if (is_periodic){
-              switch (test_number) {
-=======
-      const std::size_t order, const double& time, const bool is_periodic) {
-    // Manually input the initial velocity
+    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+                << std::endl;
+      std::exit(-1);
+    }
 
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic](const auto& pt) {
+        [time, test_case](const auto& pt) {
           if constexpr (Dim == 2) {
             const auto x = pt[0];
             const auto y = pt[1];
-            constexpr auto pi = M_PI;
-            if (is_periodic) {
-              switch (test_case) {
->>>>>>> 32f57d3d89e1ae2b4f92a98a108c8d6cc4942697
-                case 1:
-                  return 2 * pi * std::sqrt(2.0) *
-                         std::sin(2 * pi * (x + y - std::sqrt(2.0) * time));
-                case 2:
-                  return -2 * pi * std::cos(2 * pi * x) * std::cos(2 * pi * y) *
-                         std::sin(2 * pi * time);
-                case 3:
-                  return -4 * pi * std::cos(2 * pi * (x + y - 2.0 * time));
-                case 4:
-                  return 2.0 * (std::sin(2 * pi * x) + std::cos(4 * pi * y)) *
-                         time;
-                case 5:
-                  return -2 * pi * std::cos(2 * pi * x) * std::sin(4 * pi * y) *
-                             std::sin(2 * pi * time) +
-                         2 * pi * std::sin(4 * pi * x) * std::cos(2 * pi * y) *
-                             std::cos(2 * pi * time);
-                default:
-                  std::exit(-1);
-              }
-            }
+            return test_case.exact_velocity(x, y, time);
           }
-          std::exit(-1);  // Other options not implemented yet!
+          std::exit(-1);
         },
         order);
   }

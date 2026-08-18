@@ -146,12 +146,8 @@ ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
-<<<<<<< HEAD
-  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed, cfg.test_number);
-=======
   WaveDgAssembly<dim, Mesh2D> assembly(
-      mesh, cfg.order, cfg.c_propagation_speed);
->>>>>>> 32f57d3d89e1ae2b4f92a98a108c8d6cc4942697
+      mesh, cfg.order, cfg.c_propagation_speed, cfg.test_number);
   assembly.assemble();
 
   const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
