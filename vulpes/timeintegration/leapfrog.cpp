@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,12 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
-
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
@@ -72,8 +72,9 @@ void LeapfrogSolver::assembleStaticSystem() {
   // step 1: M u_{n+1} = (M + 0.5 * h^2 L) u_{n} + h w{n} + (h^2 / 2) F_{n}
   // --> LHS u = RHS u_old + h w_old + forcing
 
-  // step 2: w_{n+1} = w_{n} + 0.5 * h L (u_{n} + u_{n+1}) + 0.5 * h (F_{n} + F_{n+1})
-  // --> w = w_old + 0.5 * h L (u_old + u) + forcing 
+  // step 2: w_{n+1} = w_{n} + 0.5 * h L (u_{n} + u_{n+1}) + 0.5 * h (F_{n} +
+  // F_{n+1})
+  // --> w = w_old + 0.5 * h L (u_old + u) + forcing
 
   // m_LHS.addScaledMatrix(m_lin_op, m_time_step * 0.5, pattern);
   m_RHS.addScaledMatrix(m_lin_op, m_time_step * m_time_step * 0.5, pattern);
@@ -105,9 +106,10 @@ void LeapfrogSolver::step() {
   // --- Step 1 --- //
 
   // Build rhs_u
-  m_RHS.vmult(m_u_old, m_rhs_u); // I = RHS u_old
-  m_rhs_u.add(m_time_step, m_w); // II = I + h w_old
-  m_rhs_u.add(m_time_step * m_time_step * 0.5, *m_f_old); // III = II + (h^2 / 2) F_{n}
+  m_RHS.vmult(m_u_old, m_rhs_u);  // I = RHS u_old
+  m_rhs_u.add(m_time_step, m_w);  // II = I + h w_old
+  m_rhs_u.add(
+      m_time_step * m_time_step * 0.5, *m_f_old);  // III = II + (h^2 / 2) F_{n}
 
   // Solve for u_{n+1}
   m_solver.solve(m_rhs_u, m_u);
@@ -117,13 +119,14 @@ void LeapfrogSolver::step() {
   // Build w_{n+1} - reuse as temporary storage old vectors
   m_u_old.add(1., m_u);
   la::Vector tmp(m_u_old);
-  m_lin_op.vmult(m_u_old, tmp);  // tmp = L (u_old + u) -> don't use same vector for input and output
+  m_lin_op.vmult(m_u_old, tmp);  // tmp = L (u_old + u) -> don't use same vector
+                                 // for input and output
   m_w.add(m_time_step * 0.5, tmp);
 
-  m_w.add(m_time_step * 0.5, *m_f_old); // II = I + 0.5 * h * F_old
-  m_force_func(next_time, *m_f_new); // F_new
-  m_w.add(m_time_step * 0.5, *m_f_new); // III = II + 0.5 * h * F_new = W_{n+1}
-  
+  m_w.add(m_time_step * 0.5, *m_f_old);  // II = I + 0.5 * h * F_old
+  m_force_func(next_time, *m_f_new);     // F_new
+  m_w.add(m_time_step * 0.5, *m_f_new);  // III = II + 0.5 * h * F_new = W_{n+1}
+
   // Prepare next iteration
   m_u_old.copy(m_u);
   std::swap(m_f_new, m_f_old);

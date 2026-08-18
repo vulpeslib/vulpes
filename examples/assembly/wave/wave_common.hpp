@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // Shared configuration utilities for wave equation DG examples.
@@ -185,7 +186,8 @@ inline WaveConfig parseWaveParameters(
       cfg.export_vtk = j["export_vtk"].get<bool>();
     }
     if (j.contains("export_intermediate_steps")) {
-      cfg.export_intermediate_steps = j["export_intermediate_steps"].get<bool>();
+      cfg.export_intermediate_steps =
+          j["export_intermediate_steps"].get<bool>();
     }
     std::cout << "Parameters loaded from: " << json_path << "\n";
   } else {

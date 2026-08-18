@@ -18,12 +18,12 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
-
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
@@ -39,7 +39,7 @@
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/timeintegration/leapfrog.hpp" // Leapfrog time integration for the wave equation
+#include "vulpes/timeintegration/leapfrog.hpp"  // Leapfrog time integration for the wave equation
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
@@ -96,36 +96,43 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 }
 
 // Export the mesh to VTK format for visualization
-void exportMeshVTK(const Mesh2D& mesh, const wave_example::WaveConfig& cfg, std::size_t mesh_index) {
-    std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
-    geometry::MeshExporter mesh_exp(mesh);
-    mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
+void exportMeshVTK(
+    const Mesh2D& mesh,
+    const wave_example::WaveConfig& cfg,
+    std::size_t mesh_index) {
+  std::filesystem::create_directories(cfg.output_path);
+  const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
+                           cfg.mesh_kind + "_" + std::to_string(mesh_index);
+  geometry::MeshExporter mesh_exp(mesh);
+  mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 }
 
-// Export the solution to VTK format for visualization (usable at each time step)
-void exportSolutionVTK(const timeintegration::LeapfrogSolver& time_stepper, 
-  const WaveDgAssembly<dim, Mesh2D>& assembly, 
-  const Mesh2D& mesh, const wave_example::WaveConfig& cfg, std::size_t mesh_index){
+// Export the solution to VTK format for visualization (usable at each time
+// step)
+void exportSolutionVTK(
+    const timeintegration::LeapfrogSolver& time_stepper,
+    const WaveDgAssembly<dim, Mesh2D>& assembly,
+    const Mesh2D& mesh,
+    const wave_example::WaveConfig& cfg,
+    std::size_t mesh_index) {
+  const auto& uh =
+      time_stepper
+          .getSolution();  // No need to pass uh, it can be obtained here
 
-    const auto& uh = time_stepper.getSolution(); // No need to pass uh, it can be obtained here 
- 
-    std::filesystem::create_directories(cfg.output_path);
-    const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                             cfg.mesh_kind + "_" + std::to_string(mesh_index);
-    std::ostringstream oss;
-    oss << std::scientific << std::setprecision(0) << cfg.time_step;
-    const index_t step = std::round(time_stepper.time() / cfg.time_step);
-    geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    sub_exp.attachVertexData(
-        "u_h", postprocessing::projectSolutionSubmesh(
-                   sub_exp, assembly.getContext().dof_handler,
-                   assembly.getContext().cell_manager, uh));
-    sub_exp.save(
-        cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-        std::to_string(step) + ".vtu");
-
+  std::filesystem::create_directories(cfg.output_path);
+  const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
+                           cfg.mesh_kind + "_" + std::to_string(mesh_index);
+  std::ostringstream oss;
+  oss << std::scientific << std::setprecision(0) << cfg.time_step;
+  const index_t step = std::round(time_stepper.time() / cfg.time_step);
+  geometry::MeshExporterSubmesh sub_exp(mesh, 10);
+  sub_exp.attachVertexData(
+      "u_h", postprocessing::projectSolutionSubmesh(
+                 sub_exp, assembly.getContext().dof_handler,
+                 assembly.getContext().cell_manager, uh));
+  sub_exp.save(
+      cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
+      std::to_string(step) + ".vtu");
 }
 
 struct ProbInfo {
@@ -139,19 +146,25 @@ ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
+<<<<<<< HEAD
   WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed, cfg.test_number);
+=======
+  WaveDgAssembly<dim, Mesh2D> assembly(
+      mesh, cfg.order, cfg.c_propagation_speed);
+>>>>>>> 32f57d3d89e1ae2b4f92a98a108c8d6cc4942697
   assembly.assemble();
-  
-  const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
-  la::SparseMatrix scaled_stiff(
-    assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
-  scaled_stiff.addScaledMatrix(
-    assembly.getStiffnessMatrix(), -c2 - 1.0); // Build the scaled stiffness matrix for the leapfrog solver
 
-  timeintegration::LeapfrogSolver time_stepper( //Leapfrog time integration for the wave equation
-      cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
-      assembly.getMassMatrix(), assembly.getInitialCondition(),
-      assembly.getInitialVelocity(), assembly.getForceFunc());
+  const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
+  la::SparseMatrix scaled_stiff(assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
+  scaled_stiff.addScaledMatrix(
+      assembly.getStiffnessMatrix(),
+      -c2 - 1.0);  // Build the scaled stiffness matrix for the leapfrog solver
+
+  timeintegration::LeapfrogSolver
+      time_stepper(  // Leapfrog time integration for the wave equation
+          cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
+          assembly.getMassMatrix(), assembly.getInitialCondition(),
+          assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
     exportMeshVTK(mesh, cfg, mesh_index);
@@ -159,12 +172,13 @@ ProbInfo solveAndComputeError(
   }
 
   unsigned counter = 0;
-  unsigned save_each = 10; // Save a solution each number of steps
+  unsigned save_each = 10;  // Save a solution each number of steps
 
   while (time_stepper.time() < time_stepper.finalTime()) {
     time_stepper.step();
 
-    if((counter % save_each == 0) && cfg.export_vtk && cfg.export_intermediate_steps) {
+    if ((counter % save_each == 0) && cfg.export_vtk &&
+        cfg.export_intermediate_steps) {
       exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
     }
     counter++;
@@ -177,9 +191,10 @@ ProbInfo solveAndComputeError(
 
   const auto errL2 = assembly.computeL2ErrorMatrix(uh);
   const auto errL2_int = assembly.computeL2Error(uh);
-  const auto errEnergy = assembly.computeEnergyError(uh,vh);
+  const auto errEnergy = assembly.computeEnergyError(uh, vh);
 
-  if (cfg.export_vtk && !cfg.export_intermediate_steps) {// Avoid saving the final step twice
+  if (cfg.export_vtk &&
+      !cfg.export_intermediate_steps) {  // Avoid saving the final step twice
     exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
   }
 
@@ -189,7 +204,10 @@ ProbInfo solveAndComputeError(
   }
 
   return ProbInfo{
-      .errL2 = errL2, .errL2_integral = errL2_int, .errEnergy = errEnergy, .h = h};
+      .errL2 = errL2,
+      .errL2_integral = errL2_int,
+      .errEnergy = errEnergy,
+      .h = h};
 }
 
 int main(int argc, char** argv) {
@@ -247,8 +265,9 @@ int main(int argc, char** argv) {
           << std::endl;
     const auto cflcond = (cfg.c_propagation_speed * cfg.time_step) / info.h;
     pcout << " CFL number: " << cflcond << std::endl;
-    if(cflcond > 1.0) {
-      pcout << "WARNING: CFL condition violated (CFL=" << cflcond << " is larger than 1)\n";
+    if (cflcond > 1.0) {
+      pcout << "WARNING: CFL condition violated (CFL=" << cflcond
+            << " is larger than 1)\n";
     }
   }
 
