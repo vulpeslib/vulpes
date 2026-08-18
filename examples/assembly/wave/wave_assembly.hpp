@@ -78,7 +78,7 @@ class WaveDgAssembly {
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  WaveDgAssembly(const MeshType& mesh, const std::size_t order, const double c)
+  WaveDgAssembly(const MeshType& mesh, const std::size_t order, const double c, unsigned test_number = 5)
       : m_time(0.0),
         m_mesh(mesh),
         m_context(mesh, order),
@@ -88,7 +88,8 @@ class WaveDgAssembly {
         m_Mprj(m_context.dof_handler),
         m_u0(m_context.dof_handler),
         m_v0(m_context.dof_handler),
-        m_c(c) {}
+        m_c(c),
+        m_test_number(test_number) {}
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
@@ -109,9 +110,9 @@ class WaveDgAssembly {
         });
     
     // Fetch expressions for forcing term, exact solution, and exact velocity
-    auto force_expr = Physics::force(m_order, time, is_periodic);
-    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic); // Used also for Dirichlet BCs
-    auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic);
+    auto force_expr = Physics::force(m_order, time, is_periodic, m_test_number);
+    auto u_exact_expr = Physics::exactSolution(m_order, time, is_periodic, m_test_number); // Used also for Dirichlet BCs
+    auto v_exact_expr = Physics::exactVelocity(m_order, time, is_periodic, m_test_number);
    
     // Components for DG integrals
     auto n = fe::normal(m_context.fe_space);
@@ -211,7 +212,7 @@ class WaveDgAssembly {
   auto computeL2Error(const la::Vector& uh) const {
     return assemble::dg::computeL2Error(
         m_mesh, m_context.cell_manager, m_context.dof_handler, uh,
-        Physics::exactSolution(m_order, m_time, isPeriodic()));
+        Physics::exactSolution(m_order, m_time, isPeriodic(), m_test_number));
   }
 
   // Matrix-based L2 error: (uh - u_exact)^T M (uh - u_exact)
@@ -256,7 +257,7 @@ class WaveDgAssembly {
   }
 
   la::Vector projectExact(double time) const {
-    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic());
+    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic(),m_test_number);
     fe::TestFunction v(m_context.fe_space);
     auto wf = u_exact_expr * v;
 
@@ -280,7 +281,7 @@ class WaveDgAssembly {
   }
 
   la::Vector projectExactVelocity(double time) const {
-    auto v_exact_expr = Physics::exactVelocity(m_order, time, isPeriodic());
+    auto v_exact_expr = Physics::exactVelocity(m_order, time, isPeriodic(), m_test_number);
     fe::TestFunction v(m_context.fe_space);
     auto wf = v_exact_expr * v;
 
@@ -312,8 +313,8 @@ class WaveDgAssembly {
         [](const auto& fe_values, const auto&) {
           return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
         });
-    auto force_expr = Physics::force(m_order, time, isPeriodic());
-    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic());
+    auto force_expr = Physics::force(m_order, time, isPeriodic(), m_test_number);
+    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
     auto n = fe::normal(m_context.fe_space);
     auto wf_F = force_expr * v;
     auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
@@ -347,6 +348,7 @@ class WaveDgAssembly {
   la::Vector m_u0;
   la::Vector m_v0;
   const double m_c;
+  unsigned m_test_number;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_

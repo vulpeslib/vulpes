@@ -38,16 +38,16 @@
 using namespace vulpes;
 
 
-unsigned test_case = 5; //Choose among differet test cases (1,2,3,4)
+//unsigned test_case = 5; Choose among differet test cases (1,2,3,4)
 
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
   
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
-      const std::size_t order, const double& time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [&time, is_periodic](const auto& pt) {
+        [&time, is_periodic, test_number](const auto& pt) {
           constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
             const auto x = pt[0];
@@ -56,7 +56,7 @@ struct WavePhysics {
             if (is_periodic) {
               // u = cos(x + y - sqrt(2)*t) --> c = 1 only!
               // f = 0
-              switch (test_case) {
+              switch (test_number) {
                 case 1:
                   return 0.0;
                 case 2:
@@ -85,15 +85,15 @@ struct WavePhysics {
 
   // Exact solution u(x, t)
   static auto exactSolution(
-      const std::size_t order, const double& time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic](const auto& pt) {
+        [time, is_periodic, test_number](const auto& pt) {
           constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
             const auto x = pt[0];
             const auto y = pt[1];
             if (is_periodic) {
-              switch (test_case) {
+              switch (test_number) {
                 case 1:
                   return std::cos(2*pi*(x + y - std::sqrt(2.0) * time));
                 case 2:
@@ -115,17 +115,17 @@ struct WavePhysics {
   }
 
   static auto exactVelocity(
-      const std::size_t order, const double& time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) { // Exact velocity u_t(x, t)
         // Manually input the initial velocity
 
         return fe::FeExpressionFunctionWrapper<Dim>(
-          [time, is_periodic](const auto& pt){
+          [time, is_periodic, test_number](const auto& pt){
             if constexpr (Dim == 2){
               const auto x = pt[0];
               const auto y = pt[1];
               constexpr auto pi = M_PI;
             if (is_periodic){
-              switch (test_case) {
+              switch (test_number) {
                 case 1:
                   return 2 * pi * std::sqrt(2.0) * std::sin(2*pi*(x + y - std::sqrt(2.0) * time));
                 case 2:

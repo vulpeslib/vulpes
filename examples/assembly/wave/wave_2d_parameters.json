@@ -1,6 +1,7 @@
 {
+  "test_number": 4,
   "order": 2,
-  "n_lvls": 3,
+  "n_lvls": 1,
   "mesh_kind": "periodic",
   "output_path": "output/wave",
   "time_step": 1e-3,

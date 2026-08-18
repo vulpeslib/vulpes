@@ -139,7 +139,7 @@ ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
-  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed);
+  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order,cfg.c_propagation_speed, cfg.test_number);
   assembly.assemble();
   
   const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
@@ -204,6 +204,7 @@ int main(int argc, char** argv) {
       wave_example::parseWaveParameters(argc, argv, "wave_2d_parameters.json");
 
   pcout << "Running Wave 2D with parameters:" << std::endl;
+  pcout << "  test_number: " << cfg.test_number << std::endl;
   pcout << "  order:      " << cfg.order << std::endl;
   pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
   pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;

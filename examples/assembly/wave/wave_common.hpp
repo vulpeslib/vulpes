@@ -39,6 +39,7 @@
 namespace wave_example {
 
 struct WaveConfig {
+  unsigned test_number=2;
   int order = 2;
   int n_lvls = 3;
   std::string mesh_kind = "tria";
@@ -156,6 +157,9 @@ inline WaveConfig parseWaveParameters(
   std::ifstream f(json_path);
   if (f) {
     const auto j = nlohmann::json::parse(f);
+    if (j.contains("test_number")) {
+      cfg.test_number = j["test_number"].get<unsigned>();
+    }
     if (j.contains("order")) {
       cfg.order = j["order"].get<int>();
     }
