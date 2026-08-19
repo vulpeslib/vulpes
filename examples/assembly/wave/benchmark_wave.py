@@ -215,13 +215,18 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
     reference_x0 = np.mean(initial_x_values)
     reference_y0 = np.mean(initial_error_values)
     reference_x = np.geomspace(df["h"].min(), df["h"].max(), 100)
-    for slope in range(minimum_order, maximum_order + 2):
+    reference_linestyles = ["--", "-.", ":", (0, (3, 1, 1, 1)), (0, (5, 2)), (0, (1, 2)), "solid"]
+    for slope_idx, slope in enumerate(range(minimum_order, maximum_order + 2)):
+        offset_scale = 1.0 + 0.35 * (slope_idx + 1)
+        shifted_x0 = reference_x0 * offset_scale
+        shifted_y0 = reference_y0 * offset_scale
+        linestyle = reference_linestyles[slope_idx % len(reference_linestyles)]
         plt.plot(
             reference_x,
-            reference_y0 * (reference_x / reference_x0) ** slope,
-            linestyle="--" if slope == minimum_order else ":",
+            shifted_y0 * (reference_x / shifted_x0) ** slope,
+            linestyle=linestyle,
             color="black",
-                label=fr"$h^{{-{slope}}}$",
+            label=fr"$h^{{-{slope}}}$",
         )
 
     plt.xscale("log")
@@ -273,11 +278,15 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
     reference_x0 = np.mean(initial_x_values)
     reference_y0 = np.mean(initial_error_values)
     reference_x = np.geomspace(df["time_step"].min(), df["time_step"].max(), 100)
-    for slope, linestyle in ((1, "--"), (2, "-.")):
+    reference_linestyles = ["--", "-.", ":", (0, (3, 1, 1, 1)), (0, (5, 2))]
+    for slope_idx, (slope, linestyle) in enumerate(((1, "--"), (2, "-."))):
+        offset_scale = 1.0 + 0.35 * (slope_idx + 1)
+        shifted_x0 = reference_x0 * offset_scale
+        shifted_y0 = reference_y0 * offset_scale
         plt.plot(
             reference_x,
-            reference_y0 * (reference_x / reference_x0) ** slope,
-            linestyle,
+            shifted_y0 * (reference_x / shifted_x0) ** slope,
+            linestyle=reference_linestyles[slope_idx % len(reference_linestyles)],
             color="black",
             label=f"Reference slope {slope}",
         )
