@@ -13,6 +13,17 @@ import sys
 import subprocess
 import csv
 import re
+import numpy as np
+
+postprocessing_enabled = True
+
+try:
+    import pandas as pd
+    import matplotlib.pyplot as plt
+except ImportError as e:
+    print("Required libraries for postprocessing are not installed. Please install pandas and matplotlib.")
+    postprocessing_enabled = False
+
 from datetime import datetime
 from pathlib import Path
 
@@ -62,8 +73,7 @@ def build_json_file(config, run, timestamp):
         json.dump(new_file, f, indent=4)
 
 def organize_runs(config):
-    runs = [Run(mesh, order, n_lvls, time_step, test_case) for mesh, order, n_lvls, time_step, test_case in itertools.product(config['meshes'], config['orders'], config['n_lvls'], config['time_steps'], config['test_numbers'])]
-    return runs
+    return [Run(mesh, order, n_lvls, time_step, test_case) for mesh, order, n_lvls, time_step, test_case in itertools.product(config['meshes'], config['orders'], config['n_lvls'], config['time_steps'], config['test_numbers'])]
 
 def execute_run(config, run, timestamp):
     
@@ -75,11 +85,12 @@ def execute_run(config, run, timestamp):
     
     # execute the command
     command = [str(exe_path), str(json_path)]
-    print(f"Executing command: {' '.join(command)}")
+    print(f"Executing run: {repr(run)}")
     output = subprocess.run(command, capture_output=True, text=True)
 
     # print the output and errors
-    # print(f"Command output: {output.stdout}")
+    if not config["hide_output"]:
+        print(f"Command output: {output.stdout}")
 
     if output.stderr:
         print(f"Command errors: {output.stderr}", file=sys.stderr)
@@ -111,6 +122,10 @@ def save_results(csv_file, run, output, returncode):
                 **pending_mesh,
                 "CFL": cfl_match.group("CFL"),
                 "time_step": run.time_step,
+                "order": run.order,
+                "test_number": run.test_case,
+                "mesh": run.mesh,
+                "mesh_level": pending_mesh["mesh"],
                 "run": repr(run),
                 "returncode": returncode,
             })
@@ -118,8 +133,11 @@ def save_results(csv_file, run, output, returncode):
 
     fieldnames = [
         "run",
+        "test_number",
+        "order",
         "time_step",
         "mesh",
+        "mesh_level",
         "h",
         "L2",
         "L2_int",
@@ -127,6 +145,7 @@ def save_results(csv_file, run, output, returncode):
         "CFL",
         "returncode",
     ]
+
     is_new = not csv_file.exists()
     with csv_file.open("a", newline="") as file:
         writer = csv.DictWriter(file, fieldnames=fieldnames)
@@ -135,6 +154,152 @@ def save_results(csv_file, run, output, returncode):
         writer.writerows(rows)
 
 
+def perform_computation(config, runs, timestamp):
+
+    run_dir = Path(config["output_path"]) / timestamp
+
+    for run in runs:
+        build_json_file(config, run, timestamp)
+        output, stderr, returncode = execute_run(config, run, timestamp)
+        save_results(run_dir / "results.csv", run, output, returncode)
+
+def analyze_results(csv_file):
+
+    # build dataframe from csv file
+    df = pd.read_csv(csv_file)
+    postprocessing_dir = csv_file.parent / "postprocessing"
+    postprocessing_dir.mkdir(parents=True, exist_ok=True)
+
+    # show content
+    print(df)
+
+    # group by test case
+    test_case_groups = df.groupby("test_number")
+
+    for test_case, group in test_case_groups:
+        print(f"Analyzing test case: {test_case}")
+        # print(group)
+
+        # --- space convergence analysis ---
+        space_convergence_analysis(test_case, group, postprocessing_dir)
+
+        # --- time convergence analysis ---
+        time_convergence_analysis(test_case, group, postprocessing_dir)
+
+def space_convergence_analysis(test_case, df, postprocessing_dir):
+    valid_plot = False
+    initial_x_values = []
+    initial_error_values = []
+    plt.figure()
+    order_time_step_groups = df.groupby(["order", "time_step"])
+
+    for (order, time_step), group in order_time_step_groups:
+        ordered_group = group.sort_values("h")
+        if len(ordered_group) > 1:
+            valid_plot = True
+            initial_x_values.append(ordered_group["h"].iloc[0])
+            initial_error_values.append(ordered_group["L2"].iloc[0])
+            plt.plot(
+                ordered_group["h"],
+                ordered_group["L2"],
+                marker="o",
+                label=f"order={order}, time_step={time_step}",
+            )
+
+    if not valid_plot:
+        print(f"Not enough data points to plot space convergence for test case {test_case}.")
+        return
+
+    minimum_order = int(df["order"].min())
+    maximum_order = int(df["order"].max())
+    reference_x0 = np.mean(initial_x_values)
+    reference_y0 = np.mean(initial_error_values)
+    reference_x = np.geomspace(df["h"].min(), df["h"].max(), 100)
+    for slope in range(minimum_order, maximum_order + 2):
+        plt.plot(
+            reference_x,
+            reference_y0 * (reference_x / reference_x0) ** slope,
+            linestyle="--" if slope == minimum_order else ":",
+            color="black",
+                label=fr"$h^{{-{slope}}}$",
+        )
+
+    plt.xscale("log")
+    plt.yscale("log")
+    plt.xlabel("h")
+    plt.ylabel("L2 Error")
+    plt.title(f"Space Convergence Analysis - Test Case {test_case}")
+    plt.legend()
+    plt.grid(True, which="both", linestyle="--", alpha=0.5)
+    
+    # save the plot
+    plot_path = postprocessing_dir / f"space_convergence_test_{test_case}.png"
+    plt.savefig(plot_path, dpi=150, bbox_inches="tight")
+    plt.close()
+
+    print(f"Saved plot: {plot_path}")
+        
+def time_convergence_analysis(test_case, df, postprocessing_dir):
+    
+    valid_plot = False
+    initial_x_values = []
+    initial_error_values = []
+    plt.figure()
+
+    order_h_groups = df.groupby(["order", "h"])
+
+    for (order, h_value), group in order_h_groups:
+
+        # Sort the group by time_step to ensure the plot is correct
+        ordered_group = group.sort_values("time_step")
+
+        # Check if there are at least two points to plot for this h_value
+        if len(ordered_group) > 1:
+            valid_plot = True
+            initial_x_values.append(ordered_group["time_step"].iloc[0])
+            initial_error_values.append(ordered_group["L2"].iloc[0])
+            plt.plot(
+                ordered_group["time_step"],
+                ordered_group["L2"],
+                marker="o",
+                label=f"order={order}, h={h_value}",
+            )
+
+    if not valid_plot:
+        print(f"Not enough data points to plot time convergence for test case {test_case}.")
+        return
+
+    # Add reference lines for slopes 1 and 2 for each order.
+    reference_x0 = np.mean(initial_x_values)
+    reference_y0 = np.mean(initial_error_values)
+    reference_x = np.geomspace(df["time_step"].min(), df["time_step"].max(), 100)
+    for slope, linestyle in ((1, "--"), (2, "-.")):
+        plt.plot(
+            reference_x,
+            reference_y0 * (reference_x / reference_x0) ** slope,
+            linestyle,
+            color="black",
+            label=f"Reference slope {slope}",
+        )
+
+    # plot settings
+    plt.xscale("log")
+    plt.yscale("log")
+    plt.xlabel("Time Step")
+    plt.ylabel("L2 Error")
+    plt.title(f"Time Convergence Analysis - Test Case {test_case}")
+    plt.legend()
+    plt.grid(True, which="both", linestyle="--", alpha=0.5)
+    
+    # save the plot
+    plot_path = postprocessing_dir / f"time_convergence_test_{test_case}.png"
+    plt.savefig(plot_path, dpi=150, bbox_inches="tight")
+    plt.close()
+
+    print(f"Saved plot: {plot_path}")
+
+    return
+    
 def main():
 
     script_dir = Path(__file__).resolve().parent
@@ -153,14 +318,17 @@ def main():
     run_dir.mkdir(parents=True, exist_ok=True)
 
     # organize the runs
+    print("Organizing runs...")
     runs = organize_runs(config)
 
     # build the json files for each run
-    for run in runs:
-        print(f"Created run: {repr(run)}")
-        build_json_file(config, run, timestamp)
-        output, stderr, returncode = execute_run(config, run, timestamp)
-        save_results(run_dir / "results.csv", run, output, returncode)
+    print("Performing computations...")
+    perform_computation(config, runs, timestamp)
+
+    # postprocessing
+    if postprocessing_enabled:
+        print("Starting postprocessing...")
+        analyze_results(run_dir / "results.csv")
 
 
 if __name__ == "__main__":
