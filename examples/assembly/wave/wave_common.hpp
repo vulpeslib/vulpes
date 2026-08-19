@@ -50,6 +50,7 @@ struct WaveConfig {
   double c_propagation_speed = 1.0;
   bool export_vtk = true;
   bool export_intermediate_steps = false;
+  bool only_final = false;
 };
 
 inline void printMeshKindOptions2D() {
@@ -188,6 +189,9 @@ inline WaveConfig parseWaveParameters(
     if (j.contains("export_intermediate_steps")) {
       cfg.export_intermediate_steps =
           j["export_intermediate_steps"].get<bool>();
+    }
+    if (j.contains("only_final")) {
+      cfg.only_final = j["only_final"].get<bool>();
     }
     std::cout << "Parameters loaded from: " << json_path << "\n";
   } else {

@@ -251,6 +251,9 @@ int main(int argc, char** argv) {
   pcout << "Solving with P" << cfg.order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); ++i) {
+    if(cfg.only_final && i != meshes.size() - 1) {
+      continue;  // Skip all but the last mesh if only_final is true
+    }
     const auto info = solveAndComputeError(cfg, meshes[i], i);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
@@ -267,7 +270,7 @@ int main(int argc, char** argv) {
     }
   }
 
-  if (meshes.size() > 1) {
+  if (meshes.size() > 1 && !cfg.only_final) {
     postprocessing::printConvergenceTable(
         h_vec,
         {{"L2_matrix", L2_errors},

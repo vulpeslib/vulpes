@@ -20,6 +20,7 @@ struct test_case {
   scalar_function forcing_term;
   bool periodic = true;
   unsigned dim = 2;
+  double c_propagation_speed = 1.0;
 };
 
 inline const test_case& get_test_case(unsigned id) {
