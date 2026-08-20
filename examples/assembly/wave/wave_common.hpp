@@ -46,11 +46,13 @@ struct WaveConfig {
   std::string mesh_kind = "tria";
   std::string output_path = "output/wave";
   double time_step = 1e-4;
+  double cfl_number = 0.5;
   double final_time = 1e-2;
   double c_propagation_speed = 1.0;
   bool export_vtk = true;
   bool export_intermediate_steps = false;
   bool only_final = false;
+  bool use_cfl = false;
 };
 
 inline void printMeshKindOptions2D() {
@@ -180,6 +182,9 @@ inline WaveConfig parseWaveParameters(
     if (j.contains("final_time")) {
       cfg.final_time = j["final_time"].get<double>();
     }
+    if (j.contains("cfl_number")) {
+      cfg.cfl_number = j["cfl_number"].get<double>();
+    }
     if (j.contains("c_propagation_speed")) {
       cfg.c_propagation_speed = j["c_propagation_speed"].get<double>();
     }
@@ -192,6 +197,9 @@ inline WaveConfig parseWaveParameters(
     }
     if (j.contains("only_final")) {
       cfg.only_final = j["only_final"].get<bool>();
+    }
+    if (j.contains("use_cfl")) {
+      cfg.use_cfl = j["use_cfl"].get<bool>();
     }
     std::cout << "Parameters loaded from: " << json_path << "\n";
   } else {

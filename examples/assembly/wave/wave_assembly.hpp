@@ -140,11 +140,16 @@ class WaveDgAssembly {
 
     // Construct the integrator
     assemble::WeakFormIntegratorSimplexify int_smplx(
-        m_mesh, m_context.cell_manager,  // Mesh and DG space info
-        std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj, &wf_v_proj),
+        // Mesh and DG space info
+        m_mesh, m_context.cell_manager,  
+
         // Volume integrals
-        std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
-    // Face integrals
+        std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj, &wf_v_proj),
+        
+        // Face integrals
+        std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet)
+      );
+    
 
     // Build the rhs for the initial conditions
     la::Vector rhs_u0(m_context.dof_handler);

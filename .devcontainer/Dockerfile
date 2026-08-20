@@ -42,4 +42,4 @@ RUN apt-get update && apt-get upgrade -y && \
     rm -rf /var/lib/apt/lists/*
 
 # 4. Installazione pacchetti Python
-RUN pip3 install cmakelang --break-system-packages
+RUN pip3 install cmakelang pandas matplotlib --break-system-packages

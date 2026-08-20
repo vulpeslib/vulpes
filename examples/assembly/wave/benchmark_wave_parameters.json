@@ -1,9 +1,10 @@
 {
     "meshes": ["periodic"],
-    "orders": [1, 2],
+    "orders": [1, 2, 3],
     "time_steps": [1e-3],
-    "n_lvls": [1, 2, 3], 
+    "n_lvls": [2], 
     "test_numbers": [4],
+    "cfl_numbers": [],
 
     "output_path": "../../../build/output/wave/",
     "base_json": "wave_2d_parameters.json",
@@ -11,13 +12,13 @@
 
     "hide_output": true,
 
-    "_comment_mesh": "Selected mesh for the multirun",
+    "_comment_mesh": "Selected mesh for the multirun - not sure to keep this option",
     "_comment_orders": "Sequence of polynomial orders for the multirun",
-    "_comment_cfl_numbers": "Sequence of CFL numbers for the multirun",
+    "_comment_cfl_numbers": "Sequence of CFL numbers for the multirun. Runs will be performed with the 'use_cfl' option",
     "_comment_n_lvs": "Sequence of mesh refinement levels for the multirun. Every run will be performed with the 'only_final' option",
     "_comment_test_numbers": "Sequence of test cases for the multirun. Caution! Only one test case at the time for now",
     "_comment_config_path": "Directory for configuration json files",
     "_comment_base_json": "Base json file for the multirun",
     "_comment_exe_path": "Path to the executable for the multirun",
-    "_comment_hide_output": "If true, the output of the executable will be hidden"
+    "_comment_hide_output": "If true, the output of the executable will be hidden" 
 }

@@ -133,13 +133,45 @@ void exportSolutionVTK(
   sub_exp.save(
       cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
       std::to_string(step) + ".vtu");
+
 }
+
+double getCFLnumber(
+    const WaveDgAssembly<dim, Mesh2D>& assembly,
+    const wave_example::WaveConfig& cfg) {
+
+  if (cfg.use_cfl){
+    return cfg.cfl_number;
+  }else{
+    double h = 0;
+    for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+      h = std::max(h, cell_ptr->diameter());
+    }
+    return cfg.time_step * cfg.c_propagation_speed * (cfg.order * cfg.order) / h;
+  }
+}
+
+double getTimeStep(
+    const WaveDgAssembly<dim, Mesh2D>& assembly,
+    const wave_example::WaveConfig& cfg) {
+
+    if (cfg.use_cfl){
+      double h = 0;
+      for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+        h = std::max(h, cell_ptr->diameter());
+      }
+      return cfg.cfl_number * h / (cfg.c_propagation_speed * cfg.order * cfg.order);
+    } else return cfg.time_step;
+}
+
 
 struct ProbInfo {
   double errL2;
   double errL2_integral;
   double errEnergy;
   double h;
+  double cfl;
+  double dt;
 };
 
 ProbInfo solveAndComputeError(
@@ -156,9 +188,12 @@ ProbInfo solveAndComputeError(
       assembly.getStiffnessMatrix(),
       -c2 - 1.0);  // Build the scaled stiffness matrix for the leapfrog solver
 
+
+  const double time_step = getTimeStep(assembly, cfg);
+    
   timeintegration::LeapfrogSolver
       time_stepper(  // Leapfrog time integration for the wave equation
-          cfg.time_step, 0.0, cfg.final_time, scaled_stiff,
+          time_step, 0.0, cfg.final_time, scaled_stiff,
           assembly.getMassMatrix(), assembly.getInitialCondition(),
           assembly.getInitialVelocity(), assembly.getForceFunc());
 
@@ -203,7 +238,9 @@ ProbInfo solveAndComputeError(
       .errL2 = errL2,
       .errL2_integral = errL2_int,
       .errEnergy = errEnergy,
-      .h = h};
+      .h = h,
+      .cfl = getCFLnumber(assembly, cfg),
+      .dt = time_step};
 }
 
 int main(int argc, char** argv) {
@@ -222,10 +259,15 @@ int main(int argc, char** argv) {
   pcout << "  order:      " << cfg.order << std::endl;
   pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
   pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;
-  pcout << "  time_step:  " << cfg.time_step << std::endl;
+  if(cfg.use_cfl) {
+    pcout << "  CFL number: " << cfg.cfl_number << std::endl;
+  } else {
+    pcout << "  time_step:  " << cfg.time_step << std::endl;
+  }
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
   pcout << "  propagation speed: " << cfg.c_propagation_speed << std::endl;
+
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tria") {
       return getCartesianMeshes2D(cfg.n_lvls, true);
@@ -251,21 +293,31 @@ int main(int argc, char** argv) {
   pcout << "Solving with P" << cfg.order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); ++i) {
+    
+    // Skip intermediate meshes if only the final mesh is requested
     if(cfg.only_final && i != meshes.size() - 1) {
-      continue;  // Skip all but the last mesh if only_final is true
+      continue;  
     }
+
+    // Solve the problem and compute errors for the current mesh
     const auto info = solveAndComputeError(cfg, meshes[i], i);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
     Energy_errors.push_back(info.errEnergy);
     h_vec.push_back(info.h);
+
+    // Show computed errors
     pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
           << "  L2_int=" << info.errL2_integral << "  Energy=" << info.errEnergy
           << std::endl;
-    const auto cflcond = (cfg.c_propagation_speed * cfg.time_step) / info.h;
-    pcout << " CFL number: " << cflcond << std::endl;
-    if (cflcond > 1.0) {
-      pcout << "WARNING: CFL condition violated (CFL=" << cflcond
+
+    // Show timestep and CFL number
+    pcout << " Time step: " << info.dt << std::endl;
+    pcout << " CFL number: " << info.cfl << std::endl;
+
+    // Show warning if CFL condition is violated
+    if (info.cfl > 1.0) {
+      pcout << "WARNING: CFL condition violated (CFL=" << info.cfl
             << " is larger than 1)\n";
     }
   }
