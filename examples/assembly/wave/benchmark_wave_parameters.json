@@ -1,16 +1,17 @@
 {
     "meshes": ["periodic"],
     "orders": [1, 2, 3],
-    "time_steps": [1e-3],
-    "n_lvls": [2], 
-    "test_numbers": [4],
-    "cfl_numbers": [],
+    "time_steps": [],
+    "n_lvls": [1, 2, 3], 
+    "test_numbers": [3, 4],
+    "cfl_numbers": [0.1, 0.05, 0.025],
 
     "output_path": "../../../build/output/wave/",
     "base_json": "wave_2d_parameters.json",
     "exe_path": "../../../build/wave_2d_main",
 
     "hide_output": true,
+    "max_parallel_jobs": 10,
 
     "_comment_mesh": "Selected mesh for the multirun - not sure to keep this option",
     "_comment_orders": "Sequence of polynomial orders for the multirun",
@@ -20,5 +21,6 @@
     "_comment_config_path": "Directory for configuration json files",
     "_comment_base_json": "Base json file for the multirun",
     "_comment_exe_path": "Path to the executable for the multirun",
-    "_comment_hide_output": "If true, the output of the executable will be hidden" 
+    "_comment_hide_output": "If true, the output of the executable will be hidden",
+    "_comment_max_parallel_jobs": "Maximum number of parallel jobs to run"
 }

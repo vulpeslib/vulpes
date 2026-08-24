@@ -14,6 +14,11 @@ import subprocess
 import csv
 import re
 import numpy as np
+import threading
+
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
+from pathlib import Path
 
 postprocessing_enabled = True
 NON_VALID_NUMBER = -1.0  # a number that is not valid for time_step or cfl_number
@@ -25,8 +30,14 @@ except ImportError as e:
     print("Required libraries for postprocessing are not installed. Please install pandas and matplotlib.")
     postprocessing_enabled = False
 
-from datetime import datetime
-from pathlib import Path
+# Parallelism
+csv_lock = threading.Lock()
+
+def save_results_thread_safe(csv_file, run, output, returncode):
+    """Avvolge save_results con un Lock per la sicurezza con i thread."""
+    with csv_lock:
+        save_results(csv_file, run, output, returncode)
+
 
 class Run:
     def __init__(self, mesh, order, n_lvls, time_step, cfl_number, test_case):
@@ -41,7 +52,13 @@ class Run:
         # self.output_settings = output_settings
 
     def __repr__(self):
-        return f"run_case_{self.test_case}_mesh_{self.mesh}_order_{self.order}_n_lvls_{self.n_lvls}_time_step_{self.time_step}"
+
+        if self.time_step != NON_VALID_NUMBER:
+            id = f"run_case_{self.test_case}_mesh_{self.mesh}_order_{self.order}_n_lvls_{self.n_lvls}_time_step_{self.time_step}"
+        else:
+            id = f"run_case_{self.test_case}_mesh_{self.mesh}_order_{self.order}_n_lvls_{self.n_lvls}_CFL_{self.cfl_number}"
+
+        return id
 
     
 def open_json_file(file_path):
@@ -88,8 +105,11 @@ def organize_runs(config):
 
     if len(runs) == 0:
         raise ValueError("No runs were generated. Please check the configuration parameters.")
+    else:
+        print(f"{len(runs)} scheduled runs, with a number {config["max_parallel_jobs"]} of parallel jobs.")
 
-    return time_runs + cfl_runs
+
+    return runs
 
 def execute_run(config, run, timestamp):
     
@@ -101,7 +121,6 @@ def execute_run(config, run, timestamp):
     
     # execute the command
     command = [str(exe_path), str(json_path)]
-    print(f"Executing run: {repr(run)}")
     output = subprocess.run(command, capture_output=True, text=True)
 
     # print the output and errors
@@ -186,13 +205,34 @@ def save_results(csv_file, run, output, returncode):
         writer.writerows(rows)
 
 
+def perform_single_run(config, run, timestamp, total_runs, run_index):
+    print(f"Executing run {run_index:02d} / {total_runs:02d}: {repr(run)}")
+    
+    output, stderr, returncode = execute_run(config, run, timestamp)
+    
+    run_dir = Path(config["output_path"]) / timestamp
+    save_results_thread_safe(run_dir / "results.csv", run, output, returncode)
+    
+    return run
+
+
 def perform_computation(config, runs, timestamp):
 
-    run_dir = Path(config["output_path"]) / timestamp
+    max_workers = config.get("max_parallel_jobs", None)
+    total_runs = len(runs)
 
-    for run in runs:
-        output, stderr, returncode = execute_run(config, run, timestamp)
-        save_results(run_dir / "results.csv", run, output, returncode)
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        futures = [
+            executor.submit(perform_single_run, config, run, timestamp, total_runs, i + 1)
+            for i, run in enumerate(runs)
+        ]
+
+        for future in as_completed(futures):
+            try:
+                future.result()
+            except Exception as e:
+                print(f"Error during execution: {e}", file=sys.stderr)
 
 def analyze_results(csv_file):
 
@@ -209,13 +249,15 @@ def analyze_results(csv_file):
 
     for test_case, group in test_case_groups:
         print(f"Analyzing test case: {test_case}")
-        # print(group)
 
         # --- space convergence analysis ---
         space_convergence_analysis(test_case, group, postprocessing_dir)
 
         # --- time convergence analysis ---
         time_convergence_analysis(test_case, group, postprocessing_dir)
+
+        # --- space-time convergence analysis ---
+        space_time_convergence_analysis(test_case, group, postprocessing_dir)
 
 
 def format_value_for_filename(value):
@@ -226,6 +268,18 @@ def apply_unique_legend():
     unique = dict(zip(labels, handles))
     plt.legend(unique.values(), unique.keys())
 
+def compute_convergence_rates(x_values, y_values):
+   
+    x_values = list(x_values)
+    y_values = list(y_values)
+
+    rates = ["n.a."]
+    for i in range(1, len(x_values)):
+        rate = np.log(y_values[i] / y_values[i - 1]) / np.log(x_values[i] / x_values[i - 1])
+        rates.append(rate)
+
+    return rates
+
 def space_convergence_analysis(test_case, df, postprocessing_dir):
     # sort the orders and setup plots
     orders = sorted(df["order"].unique())
@@ -234,7 +288,7 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
 
     for order in orders:
         # gather data for this order and timestep
-        order_df = df[df["order"] == order]
+        order_df = df[df["order"] == order] 
         order_time_step_groups = order_df.groupby("time_step")
 
         # prepare plotting
@@ -316,6 +370,17 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
                 # save picture
                 print(f"Saved plot: {plot_path}")
 
+                # print convergence table with per-row convergence rates
+                # (computed in the order rows are printed, i.e. the first
+                # printed row is "n.a." and each other row's rate is
+                # relative to the row printed just above it)
+                display_group = ordered_group.iloc[::-1].copy()
+                display_group["L2_rate"] = compute_convergence_rates(display_group["h"], display_group["L2"])
+                display_group["Energy_rate"] = compute_convergence_rates(display_group["h"], display_group["Energy"])
+
+                print(f"\nSpace convergence table for test case {test_case}, order {order}, time_step {time_step}:")
+                print(display_group[["run", "h", "L2", "L2_rate", "Energy", "Energy_rate"]])
+
         if not valid_plot:
             plt.close()
             print(
@@ -334,7 +399,7 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
     saved_any = False
 
     for order in orders:
-        order_df = df[df["order"] == order]
+        order_df = df[(df["order"] == order) & (~df["run"].str.contains("CFL"))]  # Exclude CFL runs for time convergence analysis
         order_h_groups = order_df.groupby("h")
 
         valid_plot = False
@@ -401,6 +466,17 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
                 saved_any = True
                 print(f"Saved plot: {plot_path}")
 
+                # print convergence table with per-row convergence rates
+                # (computed in the order rows are printed, i.e. the first
+                # printed row is "n.a." and each other row's rate is
+                # relative to the row printed just above it)
+                display_group = ordered_group.iloc[::-1].copy()
+                display_group["L2_rate"] = compute_convergence_rates(display_group["time_step"], display_group["L2"])
+                display_group["Energy_rate"] = compute_convergence_rates(display_group["time_step"], display_group["Energy"])
+
+                print(f"\nTime convergence table for test case {test_case}, order {order}, h {h_value}:")
+                print(display_group[["run", "time_step", "L2", "L2_rate", "Energy", "Energy_rate"]])
+
         if not valid_plot:
             plt.close()
             print(
@@ -414,8 +490,150 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
         print(f"Not enough data points to plot time convergence for test case {test_case}.")
 
     return
+
+def space_time_convergence_analysis(test_case, df, postprocessing_dir):
+    orders = sorted(df["order"].unique())
+
+    reference_linestyles = [
+        "--",
+        "-.",
+        ":",
+        (0, (3, 1, 1, 1)),
+        (0, (5, 2)),
+        (0, (1, 2)),
+        "solid",
+    ]
+
+    saved_any = False
+
+    for order in orders:
+        order_df = df[(df["order"] == order)& (~df["run"].str.contains("time_step"))]  # Exclude time_step runs for CFL convergence analysis
+        order_CFL_groups = order_df.groupby("CFL")
+
+        valid_plot = False
+
+        for CFL, group in order_CFL_groups:
+            ordered_group = group.sort_values("h")
+
+            if len(ordered_group) < 2:
+                continue
+
+            valid_plot = True
+            saved_any = True
+
+            plt.figure()
+
+            plt.plot(
+                ordered_group["h"],
+                ordered_group["L2"],
+                marker="o",
+                label="L2 Error",
+            )
+
+            plt.plot(
+                ordered_group["h"],
+                ordered_group["Energy"],
+                marker="s",
+                label="Energy Error",
+            )
+
+            reference_slopes = [1, 2, 3]
+
+            reference_x = np.geomspace(
+                ordered_group["h"].min(),
+                ordered_group["h"].max(),
+                100,
+            )
+
+            reference_x0 = ordered_group["h"].iloc[0]
+            reference_y0 = ordered_group["L2"].iloc[0]
+
+            for slope_idx, slope in enumerate(reference_slopes):
+                offset_scale = 1.0 + 0.35 * (slope_idx + 1)
+
+                shifted_x0 = reference_x0 * offset_scale
+                shifted_y0 = reference_y0 * offset_scale
+
+                linestyle = reference_linestyles[
+                    slope_idx % len(reference_linestyles)
+                ]
+
+                plt.plot(
+                    reference_x,
+                    shifted_y0 * (reference_x / shifted_x0) ** slope,
+                    linestyle=linestyle,
+                    color="black",
+                    label=fr"$h^{{{slope}}}$",
+                )
+
+            plt.xscale("log")
+            plt.yscale("log")
+
+            plt.xlabel("h")
+            plt.ylabel("Error")
+
+            plt.title(
+                f"Space-Time Convergence - "
+                f"Test Case {test_case}, "
+                f"Order {order}, "
+                f"CFL={CFL}"
+            )
+
+            apply_unique_legend()
+
+            plt.grid(
+                True,
+                which="both",
+                linestyle="--",
+                alpha=0.5,
+            )
+
+            safe_CFL = format_value_for_filename(CFL)
+
+            plot_path = postprocessing_dir / (
+                f"space_time_convergence_"
+                f"test_{test_case}_"
+                f"order_{order}_"
+                f"CFL_{safe_CFL}.png"
+            )
+
+            plt.savefig(
+                plot_path,
+                dpi=150,
+                bbox_inches="tight",
+            )
+
+            plt.close()
+
+            print(f"Saved plot: {plot_path}")
+            # print convergence table with per-row convergence rates
+            # (computed in the order rows are printed, i.e. the first
+            # printed row is "n.a." and each other row's rate is
+            # relative to the row printed just above it)
+            display_group = ordered_group.iloc[::-1].copy()
+            display_group["L2_rate"] = compute_convergence_rates(display_group["h"], display_group["L2"])
+            display_group["Energy_rate"] = compute_convergence_rates(display_group["h"], display_group["Energy"])
+
+            print(f"\nSpace - time convergence table for test case {test_case}, order {order}, CFL {CFL}:")
+            print(display_group[["run", "h", "L2", "L2_rate", "Energy", "Energy_rate"]])
+
+
+        if not valid_plot:
+            print(
+                f"Not enough data points to plot "
+                f"space-time convergence for test case "
+                f"{test_case}, order {order}."
+            )
+
+    if not saved_any:
+        print(
+            f"Not enough data points to plot "
+            f"space-time convergence for test case {test_case}."
+        )
     
 def main():
+    # record the start time of the script
+    start_time = datetime.now()
 
     # find current script directory
     script_dir = Path(__file__).resolve().parent
@@ -431,7 +649,8 @@ def main():
     config["exe_path"] = str((script_dir / config["exe_path"]).resolve())
 
     # create a timestamp for the run and a directory to store all output
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_UTC")
+    
+    timestamp = start_time.strftime("%Y%m%d_%H%M%S_UTC")
     run_dir = Path(config["output_path"]) / timestamp
     run_dir.mkdir(parents=True, exist_ok=True)
 
@@ -452,7 +671,9 @@ def main():
         print("Starting postprocessing...")
         analyze_results(run_dir / "results.csv")
 
+    end_time = datetime.now()
+    print(f"\nTotal execution time: {end_time - start_time}")
+
 
 if __name__ == "__main__":
     sys.exit(main())
-
