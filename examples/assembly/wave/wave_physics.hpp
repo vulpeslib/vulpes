@@ -46,6 +46,35 @@ struct WavePhysics {
     return bc_type == test_cases::BcType::Periodic;
   }
 
+  static test_cases::BcType boundaryConditionType(unsigned test_number) {
+    const auto test_case = test_cases::get_test_case(test_number);
+    return test_case.bc_type;
+  }
+
+  static auto neumannBc(
+      const std::size_t order,
+      const double& time,
+      const bool is_periodic,
+      unsigned test_number) {
+    const auto test_case = test_cases::get_test_case(test_number);
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+                << std::endl;
+      std::exit(-1);
+    }
+
+    return fe::FeExpressionFunctionWrapper<Dim>(
+        [&time, test_case](const auto& pt) {
+          if constexpr (Dim == 2) {
+            const auto x = pt[0];
+            const auto y = pt[1];
+            return test_case.neumann_bc(x, y, time);
+          }
+          std::exit(-1);
+        },
+        order + 2);
+  }
+
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
