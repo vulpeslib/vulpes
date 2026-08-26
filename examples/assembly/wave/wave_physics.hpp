@@ -47,10 +47,9 @@ struct WavePhysics {
       const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
     
     const auto test_case = test_cases::get_test_case(test_number);
-    // Check if dimensions and BC match the test case
-
     if (Dim != test_case.dim || is_periodic != test_case.periodic) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary conditions." << std::endl;
+      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+                << std::endl;
       std::exit(-1);
     }
     
