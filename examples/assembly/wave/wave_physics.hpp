@@ -42,12 +42,16 @@ using namespace vulpes;
 
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
+  static bool isPeriodicBc(test_cases::BcType bc_type) {
+    return bc_type == test_cases::BcType::Periodic;
+  }
+
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
       const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
     
     const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);
@@ -73,7 +77,7 @@ struct WavePhysics {
       unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);
@@ -98,7 +102,7 @@ struct WavePhysics {
       unsigned test_number) {  // Exact velocity u_t(x, t)
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != test_case.periodic) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);

@@ -11,6 +11,12 @@ namespace test_cases {
 
 using scalar_function = std::function<double(double, double, double)>;
 
+enum class BcType {
+  Periodic,
+  Dirichlet,
+  Neumann,
+};
+
 struct test_case {
   unsigned id;
   std::string name;
@@ -18,7 +24,8 @@ struct test_case {
   scalar_function exact_solution;
   scalar_function exact_velocity;
   scalar_function forcing_term;
-  bool periodic = true;
+  scalar_function neumann_bc = [](double, double, double) { return 0.0; };
+  BcType bc_type = BcType::Periodic;
   unsigned dim = 2;
   double c_propagation_speed = 1.0;
 };
@@ -37,7 +44,9 @@ inline const test_case& get_test_case(unsigned id) {
          return 2.0 * pi * std::sqrt(2.0) *
                 std::sin(2.0 * pi * (x + y - std::sqrt(2.0) * t));
        },
-       [](double, double, double) { return 0.0; }},
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; },
+       BcType::Periodic},
 
       {2,
        "standing wave",
@@ -56,7 +65,9 @@ inline const test_case& get_test_case(unsigned id) {
          constexpr double pi = M_PI;
          return 4.0 * pi * pi * std::cos(2.0 * pi * x) *
                 std::cos(2.0 * pi * y) * std::cos(2.0 * pi * t);
-       }},
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Periodic},
 
       {3,
        "phase-shifted wave",
@@ -72,7 +83,9 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          constexpr double pi = M_PI;
          return -8.0 * pi * pi * std::sin(2.0 * pi * (x + y - 2.0 * t));
-       }},
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Periodic},
 
       {4,
        "space-time mixed mode",
@@ -94,7 +107,9 @@ inline const test_case& get_test_case(unsigned id) {
                                   (std::sin(2.0 * pi * x) +
                                    4.0 * std::cos(4.0 * pi * y));
          return term_t + term_space;
-       }},
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Periodic},
 
       {5,
        "mixed standing/travelling mode",
@@ -120,8 +135,10 @@ inline const test_case& get_test_case(unsigned id) {
                      std::cos(2.0 * pi * t) +
                  std::sin(4.0 * pi * x) * std::cos(2.0 * pi * y) *
                      std::sin(2.0 * pi * t));
-       }},
-      
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Periodic},
+
       {6,
        "space-time mixed mode (Non-homogeneous Dirichlet BC)",
        "Trigonometric spatial terms with non-zero boundary terms and a quadratic time factor.",
@@ -141,27 +158,81 @@ inline const test_case& get_test_case(unsigned id) {
          const double term_space = 4.0 * pi * pi * (1.0 + t * t) *
                                       (std::sin(2.0 * pi * x) + 4.0 * std::cos(4.0 * pi * y));
          return term_t + term_space;
-      },
-       false},
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Dirichlet},
+
       {7,
-        "Homogeneous Dirichlet test case",
-        "Product of sine terms (zero on boundaries) and a quadratic time factor.",
+       "Homogeneous Dirichlet test case",
+       "Product of sine terms (zero on boundaries) and a quadratic time factor.",
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         return std::sin(pi * x) * std::sin(pi * y) * (1.0 + t * t);
+       },
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         return 2.0 * std::sin(pi * x) * std::sin(pi * y) * t;
+       },
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         const double spatial = std::sin(pi * x) * std::sin(pi * y);
+         const double term_t = 2.0 * spatial;
+         const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
+         return term_t + term_space;
+       },
+       [](double, double, double) { return 0.0; },
+       BcType::Dirichlet},
+      {8,
+        "Homogeneous Neumann test case",
+        "Product of cosine terms (zero normal derivative on boundaries) and a quadratic time factor.",
         [](double x, double y, double t) {
           constexpr double pi = M_PI;
-          return std::sin(pi * x) * std::sin(pi * y) * (1.0 + t * t);
+          return std::cos(pi * x) * std::cos(pi * y) * (1.0 + t * t);
         },
         [](double x, double y, double t) {
           constexpr double pi = M_PI;
-          return 2.0 * std::sin(pi * x) * std::sin(pi * y) * t;
+          return 2.0 * std::cos(pi * x) * std::cos(pi * y) * t;
         },
         [](double x, double y, double t) {
           constexpr double pi = M_PI;
-          const double spatial = std::sin(pi * x) * std::sin(pi * y);
+          const double spatial = std::cos(pi * x) * std::cos(pi * y);
           const double term_t = 2.0 * spatial;
           const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
           return term_t + term_space;
         },
-        false}};
+        [](double, double, double) { return 0.0; },
+        BcType::Neumann},
+      {9,
+        "Non-homogeneous Neumann test case",
+        "Polynomial-trigonometric spatial terms with non-zero normal derivative and quadratic time factor.",
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          return (std::cos(pi * x) + std::cos(pi * y) + x * x + y * y) * (1.0 + t * t);
+        },
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          return 2.0 * (std::cos(pi * x) + std::cos(pi * y) + x * x + y * y) * t;
+        },
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          const double spatial_base = std::cos(pi * x) + std::cos(pi * y) + x * x + y * y;
+          const double term_t = 2.0 * spatial_base;
+          const double laplacian = (pi * pi * (std::cos(pi * x) + std::cos(pi * y)) - 4.0) * (1.0 + t * t);
+          return term_t + laplacian;
+        },
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+            const double du_dx = (-pi * std::sin(pi * x) + 2.0 * x) * (1.0 + t * t);
+            const double du_dy = (-pi * std::sin(pi * y) + 2.0 * y) * (1.0 + t * t);
+            constexpr double eps = 1e-12;
+
+            if (std::abs(x - 1.0) < eps) return du_dx;   // n = (1, 0)
+            if (std::abs(x - 0.0) < eps) return -du_dx;   // n = (-1, 0)
+            if (std::abs(y - 1.0) < eps) return du_dy;    // n = (0, 1)
+            if (std::abs(y - 0.0) < eps) return -du_dy;   // n = (0, -1)
+          return 0.0;
+        },
+        BcType::Neumann}};
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1
 }
