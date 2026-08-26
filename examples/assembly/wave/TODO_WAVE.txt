@@ -1,0 +1,9 @@
+TO DO
+
+README
+Dirichlet BC
+Neumann BC
+Mixed BC
+Improve convergence plots
+Bring c parameter inside test cases
+Errors in vtk files
