@@ -145,4 +145,51 @@ Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
 
  ---
 
+ ## 8. Benchmark
+
+ The file `benchmark_wave.py` contains a python script that can be used to start runs with different combinations of parameters. In detail, it uses inputs from `benchmark_wave_parameters.json` to build .json files which will be used to start the solver on a specified case with given parameters. Multiruns are built using a cartesian product of the parameters, and therefore the solver is run with all possible combinations of them. Here is the list of keys in the `benchmark_wave_parameters.json` file:
+
+
+ | Key | Type  | Description |
+ |-----|-------|-------------|
+ | `meshes` | list of str | List of meshes. Will probably be removed in later versions |
+ | `orders` | list of int | List of orders used for the runs |
+ | `time_steps` | list of double | List of time steps |
+ | ` n_lvls ` | list of int | List of refinement levels. Notice that each run is execute with the `only_final` option, so this selects the only refinement for a specific run |
+ | `test_numbers` | list of int | List of test cases from `wave_test_cases.hpp`. Notice that some test cases require a specific mesh, and therefore should not be mixed with the others
+ | `cfl_numbers` | list of double | List of CFL numbers |
+ | `output_path` | str | Directory for the output files.
+ | `base_json` | str | Directory for the base json file that will be overwritten with new parameters. All values unspecified by the multirun will remain the same as the one in this .json file
+ | `exe_path` | str | Path to the compiled `wave_2d_main` executable
+ | `hide_output` | bool | If false, the python script will print on terminal the `stdout` produced by the solver. True by default
+ | `max_parallel_jobs` | int | Number of parallel call to the solver. Each job will handle one run
+
+ All paths are relative to the position of the `benchmark_wave.py` file. To run the python script simply use this command while in the `wave` dir 
+ ```bash
+python3 benchmark_wave.py
+ ```   
+
+### Output
+Each multirun will create a folder in the selected `output_path` whose name is a timestamp generated when the multirun is started. Inside that folder is possible to find:
+- A `_config` folder containing the generated .json files
+- A `results.csv` containing all relevant info about a completed run
+- A `postrprocessing` folder containing .png files with plots from convergence analysis, if at least one was done    
+
+### Example of use
+```json
+    "meshes": ["periodic"],
+    "orders": [1, 2, 3],
+    "time_steps": [],
+    "n_lvls": [1, 2, 3], 
+    "test_numbers": [3, 4],
+    "cfl_numbers": [0.1, 0.05, 0.025],
+```
+Starting a run with these parameters in `benchmark_wave_parameters.json` will launch a total of $3 \cdot 3 \cdot 2 \cdot 3 = 54$ runs whose parameters are a combination of all the listed ones. One major detail is that `cfl_numbers` and `time_step` can't be combined: that means a multirun containing both lists will create two sets of combinations, one using `use_cfl` as true and another with this parameter set to false. In our example, an empty list for `time_steps` means that no run will be started by manually setting the time step. If instead we suppose to insert three values in the time step list we would get double (not three times as many!) runs, to a total of 108
+
+
+ ---
+
+
+
+
 
