@@ -15,6 +15,7 @@ enum class BcType {
   Periodic,
   Dirichlet,
   Neumann,
+  Mixed
 };
 
 struct test_case {

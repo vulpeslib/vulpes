@@ -111,8 +111,7 @@ class WaveDgAssembly {
           return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
         });
 
-    // Fetch expressions for forcing term, exact solution, and exact velocity
-    auto force_expr = Physics::force(m_order, time, is_periodic, m_test_number);
+    // Fetch expressions for exact solution and exact velocity
     auto u_exact_expr =
         Physics::exactSolution(
             m_order, time, is_periodic, m_test_number);  // Used also for Dirichlet BCs
@@ -123,18 +122,10 @@ class WaveDgAssembly {
     auto n = fe::normal(m_context.fe_space);
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
-    auto wf_F = force_expr * v;  // Forcing term
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
     auto wf_SA = gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
-
-    // Build rhs contributions from boundary conditions
-    auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-    auto wf_F_dirichlet =
-        fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-          return !fe_values.hasFaceNeigh();
-        });
 
     // Use L2 scalar product to project the initial conditions
     auto wf_u_proj = u_exact_expr * v;
@@ -144,77 +135,42 @@ class WaveDgAssembly {
     la::Vector rhs_u0(m_context.dof_handler);
     la::Vector rhs_v0(m_context.dof_handler);
 
-    switch (bc_type) {
-      case test_cases::BcType::Periodic: {
-        assemble::WeakFormIntegratorSimplexify int_smplx(
-            m_mesh, m_context.cell_manager,
-            std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj, &wf_v_proj),
-            std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
+    if (bc_type == test_cases::BcType::Neumann ||
+        bc_type == test_cases::BcType::Mixed) {
+      std::cerr << "Boundary condition is not implemented yet in wave assembly."
+                << std::endl;
+      std::exit(-1);
+    }
 
-        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-          int_smplx.integrate(cell_id);  // Compute integrals for this cell
-          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-          m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
-          m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
-          m_Mprj.insertValues(int_smplx.getIntegral(&wf_mass), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
-          m_dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
+    assemble::WeakFormIntegratorSimplexify int_smplx(
+        m_mesh, m_context.cell_manager,
+        std::tuple(&wf_stiff, &wf_mass, &wf_u_proj, &wf_v_proj),
+        std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-          rhs_u0.insertValues(int_smplx.getIntegral(&wf_u_proj), ii);
-          rhs_v0.insertValues(int_smplx.getIntegral(&wf_v_proj), ii);
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx.integrate(cell_id);  // Compute integrals for this cell
+      const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+      m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
+      m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
+      m_Mprj.insertValues(int_smplx.getIntegral(&wf_mass), ii, ii);
+      m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii);
+      m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
+      m_dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
+      m_A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
 
-          const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-          for (WaveIndex ni = 0; ni < n_neighs; ++ni) {
-            const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-            const auto iin = m_context.dof_handler.getCellToDof()[neigh_cell_id];
-            m_A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
-            m_A.insertValues(
-                int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
-            m_A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
-            m_dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
-          }
-        }
-        break;
+      rhs_u0.insertValues(int_smplx.getIntegral(&wf_u_proj), ii);
+      rhs_v0.insertValues(int_smplx.getIntegral(&wf_v_proj), ii);
+
+      const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
+      for (WaveIndex ni = 0; ni < n_neighs; ++ni) {
+        const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
+        const auto iin = m_context.dof_handler.getCellToDof()[neigh_cell_id];
+        m_A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
+        m_A.insertValues(
+            int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
+        m_A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
+        m_dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
       }
-      case test_cases::BcType::Dirichlet: {
-        assemble::WeakFormIntegratorSimplexify int_smplx(
-            m_mesh, m_context.cell_manager,
-            std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_proj, &wf_v_proj),
-            std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
-
-        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-          int_smplx.integrate(cell_id);  // Compute integrals for this cell
-          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-          m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
-          m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
-          m_Mprj.insertValues(int_smplx.getIntegral(&wf_mass), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
-          m_dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
-          m_A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
-
-          rhs_u0.insertValues(int_smplx.getIntegral(&wf_u_proj), ii);
-          rhs_v0.insertValues(int_smplx.getIntegral(&wf_v_proj), ii);
-
-          const auto n_neighs = m_mesh.getDualMap()[cell_id].size();
-          for (WaveIndex ni = 0; ni < n_neighs; ++ni) {
-            const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
-            const auto iin = m_context.dof_handler.getCellToDof()[neigh_cell_id];
-            m_A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
-            m_A.insertValues(
-                int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
-            m_A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
-            m_dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
-          }
-        }
-        break;
-      }
-      case test_cases::BcType::Neumann:
-        std::cerr << "Neumann boundary conditions are not implemented yet in wave assembly."
-                  << std::endl;
-        std::exit(-1);
     }
     pcout << "Finish assembly" << std::endl;
     m_A.compress();
@@ -344,23 +300,10 @@ class WaveDgAssembly {
 
   void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);
-    fe::FeExpressionConstant<Dim> half(0.5);
-    auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-    fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
-        [](const auto& fe_values, const auto&) {
-          return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-        });
     const auto test_case = test_cases::get_test_case(m_test_number);
     const auto bc_type = test_case.bc_type;
     auto force_expr = Physics::force(m_order, time, isPeriodic(), m_test_number);
-    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
-    auto n = fe::normal(m_context.fe_space);
     auto wf_F = force_expr * v;
-    auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-    auto wf_F_dirichlet =
-        fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-          return !fe_values.hasFaceNeigh();
-        });
 
     force.zero();
     switch (bc_type) {
@@ -375,6 +318,17 @@ class WaveDgAssembly {
         break;
       }
       case test_cases::BcType::Dirichlet: {
+        auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
+        auto u_exact_expr =
+            Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
+        auto n = fe::normal(m_context.fe_space);
+        auto wf_F_bnd =
+            u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+        auto wf_F_dirichlet =
+            fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
+              return !fe_values.hasFaceNeigh();
+            });
+
         assemble::WeakFormIntegratorSimplexify int_smplx(
             m_mesh, m_context.cell_manager, std::tuple(&wf_F),
             std::tuple(&wf_F_dirichlet));
@@ -386,10 +340,16 @@ class WaveDgAssembly {
         }
         break;
       }
-      case test_cases::BcType::Neumann:
+      case test_cases::BcType::Neumann: {
         std::cerr << "Neumann boundary conditions are not implemented yet in wave force evaluation."
                   << std::endl;
         std::exit(-1);
+      }
+      case test_cases::BcType::Mixed: {
+        std::cerr << "Mixed boundary conditions are not implemented yet in wave force evaluation."
+                  << std::endl;
+        std::exit(-1);
+      }
     }
     force.compress();
   }
