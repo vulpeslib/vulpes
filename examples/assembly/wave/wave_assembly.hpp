@@ -34,6 +34,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <tuple>
 
 #include "vulpes/assemble/cell_manager.hpp"
@@ -52,6 +53,12 @@
 #include "wave_physics.hpp"
 
 using namespace vulpes;
+
+enum class FaceType {
+  Dirichlet,
+  Neumann,
+  Interior
+};
 
 template <std::size_t Dim, typename MeshType>
 struct DGContext {
@@ -353,6 +360,73 @@ class WaveDgAssembly {
     }
     force.compress();
   }
+
+  FaceType getFaceType(WaveIndex cell_id, WaveIndex face_id) const {
+    const auto neigh_info =
+        m_context.cell_manager.findCellNeigh(cell_id, face_id);
+    if (neigh_info.have_neigh) {
+      return FaceType::Interior;
+    }
+
+    const auto facet_id = m_mesh.getCellToFacetMap()[cell_id][face_id];
+    const auto& facet_vertices = m_mesh.getFacetToVtxMap()[facet_id];
+    const auto& vertexes = m_mesh.getVertexes();
+
+    Eigen::Vector<double, 2> face_center = Eigen::Vector<double, 2>::Zero();
+    for (const auto vertex_id : facet_vertices) {
+      face_center += vertexes[vertex_id];
+    }
+    face_center /= facet_vertices.size();
+
+    double x_min = vertexes.front()[0];
+    double x_max = x_min;
+    double y_min = vertexes.front()[1];
+    double y_max = y_min;
+    for (const auto& vertex : vertexes) {
+      x_min = std::min(x_min, vertex[0]);
+      x_max = std::max(x_max, vertex[0]);
+      y_min = std::min(y_min, vertex[1]);
+      y_max = std::max(y_max, vertex[1]);
+    }
+
+    const double tolerance =
+        100.0 * std::numeric_limits<double>::epsilon() *
+        std::max({1.0, x_max - x_min, y_max - y_min});
+    std::size_t side = 0;
+    if (std::abs(face_center[1] - y_min) <= tolerance) {
+      side = 0;  // bottom
+    } else if (std::abs(face_center[0] - x_max) <= tolerance) {
+      side = 1;  // right
+    } else if (std::abs(face_center[1] - y_max) <= tolerance) {
+      side = 2;  // top
+    } else if (std::abs(face_center[0] - x_min) <= tolerance) {
+      side = 3;  // left
+    } else {
+      std::cerr << "Unable to identify boundary side for facet " << facet_id
+                << "." << std::endl;
+      std::exit(-1);
+    }
+
+    const auto& boundary_conditions =
+        test_cases::get_test_case(m_test_number).face_type;
+    if (boundary_conditions.size() != 4) {
+      std::cerr << "A 2D square boundary-condition string must have size 4."
+                << std::endl;
+      std::exit(-1);
+    }
+
+    switch (boundary_conditions[side]) {
+      case 'd':
+        return FaceType::Dirichlet;
+      case 'n':
+        return FaceType::Neumann;
+      default:
+        std::cerr << "Invalid boundary-condition character. Use d, n."
+                  << std::endl;
+        std::exit(-1);
+    }
+  }
+
 
   double m_time;
   const MeshType& m_mesh;
