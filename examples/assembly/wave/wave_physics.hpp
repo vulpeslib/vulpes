@@ -57,7 +57,7 @@ struct WavePhysics {
     return test_case.face_type;
   }
 
-  static auto neumannBc(
+  static auto get_boundary_condition(
       const std::size_t order,
       const double& time,
       const bool is_periodic,

@@ -158,7 +158,11 @@ inline const test_case& get_test_case(unsigned id) {
                                       (std::sin(2.0 * pi * x) + 4.0 * std::cos(4.0 * pi * y));
          return term_t + term_space;
        },
-       [](double, double, double) { return 0.0; },
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         return (std::sin(2.0 * pi * x) + std::cos(4.0 * pi * y) + x + 2.0 * y) *
+                (1.0 + t * t);
+       },
        "dddd"},
 
       {7,
@@ -179,7 +183,10 @@ inline const test_case& get_test_case(unsigned id) {
          const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
          return term_t + term_space;
        },
-       [](double, double, double) { return 0.0; },
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         return (std::sin(pi * x) + std::sin(pi * y)) * (1.0 + t * t);
+       },
        "dddd"},
       {8,
         "Homogeneous Neumann test case",

@@ -350,7 +350,7 @@ class WaveDgAssembly {
       case BcType::Dirichlet: {
         auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
         auto u_exact_expr =
-            Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
+            Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
         auto n = fe::normal(m_context.fe_space);
         auto wf_F_bnd =
             u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
@@ -372,7 +372,7 @@ class WaveDgAssembly {
       }
       case BcType::Neumann: {
         
-        auto g_neumann = Physics::neumannBc(m_order, time, isPeriodic(), m_test_number);
+        auto g_neumann = Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
         auto wf_F_neumann =
             fe::skip<Dim>(g_neumann * v, [](const auto& fe_values, const auto&) {
               return !fe_values.hasFaceNeigh();
