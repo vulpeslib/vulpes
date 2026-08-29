@@ -113,9 +113,17 @@ class WaveDgAssembly {
     fe::TestFunction v(m_context.fe_space);
     fe::FeExpressionConstant<Dim> half(0.5);
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
+    
+    // Fix for Neumann BC: don't penalize the normal derivative jump at Neumann boundaries
+    const bool is_neumann_bc = (bc_type == test_cases::BcType::Neumann);
     fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
-        [](const auto& fe_values, const auto&) {
-          return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+        [is_neumann_bc](const auto& fe_values, const auto&) {
+          if (fe_values.hasFaceNeigh()) {
+            return -0.5;  // Interior face
+          } else {
+            // Boundary face: for Neumann BC, don't penalize; for Dirichlet, apply penalty
+            return is_neumann_bc ? 0.0 : -1.0;
+          }
         });
 
     // Fetch expressions for exact solution and exact velocity
@@ -130,7 +138,16 @@ class WaveDgAssembly {
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
-    auto wf_SA = gamma * u * v;
+    
+    // For Neumann BC, the penalty term wf_SA should only apply on interior faces
+    // Create a multiplicative factor: 1.0 on interior faces, 0.0 on Neumann boundaries
+    fe::FeExpressionCellConstantNeedNeigh<Dim> penalty_factor(
+        [is_neumann_bc](const auto& fe_values, const auto&) {
+          if (!is_neumann_bc) return 1.0;  // Dirichlet: keep penalty everywhere
+          return fe_values.hasFaceNeigh() ? 1.0 : 0.0;  // Neumann: no penalty at boundary
+        });
+    
+    auto wf_SA = penalty_factor * gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
 
@@ -142,9 +159,8 @@ class WaveDgAssembly {
     la::Vector rhs_u0(m_context.dof_handler);
     la::Vector rhs_v0(m_context.dof_handler);
 
-    if (bc_type == test_cases::BcType::Neumann ||
-        bc_type == test_cases::BcType::Mixed) {
-      std::cerr << "Boundary condition is not implemented yet in wave assembly."
+    if (bc_type == test_cases::BcType::Mixed) {
+      std::cerr << "Mixed boundary conditions are not implemented yet in wave assembly."
                 << std::endl;
       std::exit(-1);
     }
@@ -348,9 +364,24 @@ class WaveDgAssembly {
         break;
       }
       case test_cases::BcType::Neumann: {
-        std::cerr << "Neumann boundary conditions are not implemented yet in wave force evaluation."
-                  << std::endl;
-        std::exit(-1);
+        
+        auto g_neumann = Physics::neumannBc(m_order, time, isPeriodic(), m_test_number);
+        auto wf_F_neumann =
+            fe::skip<Dim>(g_neumann * v, [](const auto& fe_values, const auto&) {
+              return !fe_values.hasFaceNeigh();
+            });
+
+        assemble::WeakFormIntegratorSimplexify int_smplx(
+            m_mesh, m_context.cell_manager,
+            std::tuple(&wf_F),
+            std::tuple(&wf_F_neumann));
+        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+          int_smplx.integrate(cell_id);
+          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+          force.insertValues(int_smplx.getIntegral(&wf_F), ii);
+          force.insertValues(int_smplx.getIntegral(&wf_F_neumann), ii);
+        }
+        break;
       }
       case test_cases::BcType::Mixed: {
         std::cerr << "Mixed boundary conditions are not implemented yet in wave force evaluation."
