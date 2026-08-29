@@ -60,6 +60,13 @@ enum class FaceType {
   Interior
 };
 
+enum class BcType {
+  Periodic,
+  Dirichlet,
+  Neumann,
+  Mixed
+};
+
 template <std::size_t Dim, typename MeshType>
 struct DGContext {
   using FeSpaceType = fe::FeSpaceModalLegendreDQ<Dim>;
@@ -107,7 +114,7 @@ class WaveDgAssembly {
     double time = 0.0;
     const bool is_periodic = isPeriodic();
     const auto test_case = test_cases::get_test_case(m_test_number);
-    const auto bc_type = test_case.bc_type;
+    const auto bc_type = getBcType(test_case.face_type);
 
     fe::TrialFunction u(m_context.fe_space);
     fe::TestFunction v(m_context.fe_space);
@@ -115,7 +122,7 @@ class WaveDgAssembly {
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
     
     // Fix for Neumann BC: don't penalize the normal derivative jump at Neumann boundaries
-    const bool is_neumann_bc = (bc_type == test_cases::BcType::Neumann);
+    const bool is_neumann_bc = (bc_type == BcType::Neumann);
     fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
         [is_neumann_bc](const auto& fe_values, const auto&) {
           if (fe_values.hasFaceNeigh()) {
@@ -159,7 +166,7 @@ class WaveDgAssembly {
     la::Vector rhs_u0(m_context.dof_handler);
     la::Vector rhs_v0(m_context.dof_handler);
 
-    if (bc_type == test_cases::BcType::Mixed) {
+    if (bc_type == BcType::Mixed) {
       std::cerr << "Mixed boundary conditions are not implemented yet in wave assembly."
                 << std::endl;
       std::exit(-1);
@@ -324,13 +331,13 @@ class WaveDgAssembly {
   void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);
     const auto test_case = test_cases::get_test_case(m_test_number);
-    const auto bc_type = test_case.bc_type;
+    const auto bc_type = getBcType(test_case.face_type);
     auto force_expr = Physics::force(m_order, time, isPeriodic(), m_test_number);
     auto wf_F = force_expr * v;
 
     force.zero();
     switch (bc_type) {
-      case test_cases::BcType::Periodic: {
+      case BcType::Periodic: {
         assemble::WeakFormIntegratorSimplexify int_smplx(
             m_mesh, m_context.cell_manager, std::tuple(&wf_F), std::tuple<>());
         for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
@@ -340,7 +347,7 @@ class WaveDgAssembly {
         }
         break;
       }
-      case test_cases::BcType::Dirichlet: {
+      case BcType::Dirichlet: {
         auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
         auto u_exact_expr =
             Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
@@ -363,7 +370,7 @@ class WaveDgAssembly {
         }
         break;
       }
-      case test_cases::BcType::Neumann: {
+      case BcType::Neumann: {
         
         auto g_neumann = Physics::neumannBc(m_order, time, isPeriodic(), m_test_number);
         auto wf_F_neumann =
@@ -383,7 +390,7 @@ class WaveDgAssembly {
         }
         break;
       }
-      case test_cases::BcType::Mixed: {
+      case BcType::Mixed: {
         std::cerr << "Mixed boundary conditions are not implemented yet in wave force evaluation."
                   << std::endl;
         std::exit(-1);
@@ -455,6 +462,24 @@ class WaveDgAssembly {
         std::cerr << "Invalid boundary-condition character. Use d, n."
                   << std::endl;
         std::exit(-1);
+    }
+  }
+
+  BcType getBcType(const std::string& face_type) const {
+    if (face_type.size() != 4) {
+      std::cerr << "A 2D square boundary-condition string must have size 4."
+                << std::endl;
+      std::exit(-1);
+    }
+
+    if (face_type == "pppp") {
+      return BcType::Periodic;
+    } else if (face_type == "dddd") {
+      return BcType::Dirichlet;
+    } else if (face_type == "nnnn") {
+      return BcType::Neumann;
+    } else {
+      return BcType::Mixed;
     }
   }
 

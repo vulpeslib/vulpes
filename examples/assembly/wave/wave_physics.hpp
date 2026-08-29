@@ -42,13 +42,19 @@ using namespace vulpes;
 
 template <std::size_t Dim> // Only 2D actually
 struct WavePhysics {
-  static bool isPeriodicBc(test_cases::BcType bc_type) {
-    return bc_type == test_cases::BcType::Periodic;
+
+  std::string get_face_type_string(unsigned test_number) {
+    const auto test_case = test_cases::get_test_case(test_number);
+    return test_case.face_type;
   }
 
-  static test_cases::BcType boundaryConditionType(unsigned test_number) {
+  static bool isPeriodicBc(const std::string& face_type) {
+    return face_type == "pppp";
+  }
+
+  static std::string boundaryConditionType(unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
-    return test_case.bc_type;
+    return test_case.face_type;
   }
 
   static auto neumannBc(
@@ -57,7 +63,7 @@ struct WavePhysics {
       const bool is_periodic,
       unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);
@@ -68,7 +74,7 @@ struct WavePhysics {
           if constexpr (Dim == 2) {
             const auto x = pt[0];
             const auto y = pt[1];
-            return test_case.neumann_bc(x, y, time);
+            return test_case.bc(x, y, time);
           }
           std::exit(-1);
         },
@@ -80,7 +86,7 @@ struct WavePhysics {
       const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
     
     const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);
@@ -106,7 +112,7 @@ struct WavePhysics {
       unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);
@@ -131,7 +137,7 @@ struct WavePhysics {
       unsigned test_number) {  // Exact velocity u_t(x, t)
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.bc_type)) {
+    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
                 << std::endl;
       std::exit(-1);

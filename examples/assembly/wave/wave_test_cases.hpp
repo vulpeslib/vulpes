@@ -11,13 +11,6 @@ namespace test_cases {
 
 using scalar_function = std::function<double(double, double, double)>;
 
-enum class BcType {
-  Periodic,
-  Dirichlet,
-  Neumann,
-  Mixed
-};
-
 struct test_case {
   unsigned id;
   std::string name;
@@ -25,8 +18,7 @@ struct test_case {
   scalar_function exact_solution;
   scalar_function exact_velocity;
   scalar_function forcing_term;
-  scalar_function neumann_bc = [](double, double, double) { return 0.0; };
-  BcType bc_type = BcType::Periodic;
+  scalar_function bc = [](double, double, double) { return 0.0; };
   std::string face_type = "pppp"; // A string indicating the type of boundary conditions on each face 
                                   // (p = periodic, d = Dirichlet, n = Neumann -> 
                                   // pppp means all faces are periodic,
@@ -53,7 +45,6 @@ inline const test_case& get_test_case(unsigned id) {
        },
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; },
-       BcType::Periodic,
        "pppp"},
 
       {2,
@@ -75,7 +66,6 @@ inline const test_case& get_test_case(unsigned id) {
                 std::cos(2.0 * pi * y) * std::cos(2.0 * pi * t);
        },
        [](double, double, double) { return 0.0; },
-       BcType::Periodic,
        "pppp"},
 
       {3,
@@ -94,7 +84,6 @@ inline const test_case& get_test_case(unsigned id) {
          return -8.0 * pi * pi * std::sin(2.0 * pi * (x + y - 2.0 * t));
        },
        [](double, double, double) { return 0.0; },
-       BcType::Periodic,
        "pppp"},
 
       {4,
@@ -119,7 +108,6 @@ inline const test_case& get_test_case(unsigned id) {
          return term_t + term_space;
        },
        [](double, double, double) { return 0.0; },
-       BcType::Periodic,
        "pppp"},
 
       {5,
@@ -148,7 +136,6 @@ inline const test_case& get_test_case(unsigned id) {
                      std::sin(2.0 * pi * t));
        },
        [](double, double, double) { return 0.0; },
-       BcType::Periodic,
        "pppp"},
 
       {6,
@@ -172,7 +159,6 @@ inline const test_case& get_test_case(unsigned id) {
          return term_t + term_space;
        },
        [](double, double, double) { return 0.0; },
-       BcType::Dirichlet,
        "dddd"},
 
       {7,
@@ -194,7 +180,6 @@ inline const test_case& get_test_case(unsigned id) {
          return term_t + term_space;
        },
        [](double, double, double) { return 0.0; },
-       BcType::Dirichlet,
        "dddd"},
       {8,
         "Homogeneous Neumann test case",
@@ -215,7 +200,6 @@ inline const test_case& get_test_case(unsigned id) {
           return term_t + term_space;
         },
         [](double, double, double) { return 0.0; },
-        BcType::Neumann,
         "nnnn"},
       {9,
         "Non-homogeneous Neumann test case",
@@ -247,7 +231,6 @@ inline const test_case& get_test_case(unsigned id) {
             if (std::abs(y - 0.0) < eps) return -du_dy;   // n = (0, -1)
           return 0.0;
         },
-        BcType::Neumann,
         "nnnn"}};
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1
