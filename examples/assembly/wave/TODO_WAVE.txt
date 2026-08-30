@@ -1,9 +1,7 @@
 TO DO
 
 README
-Dirichlet BC
-Neumann BC
-Mixed BC
+Mixed BC -> manca periodic
 Improve convergence plots
 Bring c parameter inside test cases
 Errors in vtk files
