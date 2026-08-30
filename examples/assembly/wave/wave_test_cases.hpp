@@ -238,7 +238,27 @@ inline const test_case& get_test_case(unsigned id) {
             if (std::abs(y - 0.0) < eps) return -du_dy;   // n = (0, -1)
           return 0.0;
         },
-        "nnnn"}};
+        "nnnn"},
+      {10,
+        "Mixed Dirichlet/Neumann test case",
+        "Zero boundary data with Dirichlet on x-faces and Neumann on y-faces.",
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          return std::sin(pi * x) * std::cos(pi * y) * (1.0 + t * t);
+        },
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          return 2.0 * std::sin(pi * x) * std::cos(pi * y) * t;
+        },
+        [](double x, double y, double t) {
+          constexpr double pi = M_PI;
+          const double spatial = std::sin(pi * x) * std::cos(pi * y);
+          const double term_t = 2.0 * spatial;
+          const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
+          return term_t + term_space;
+        },
+        [](double, double, double) { return 0.0; },
+        "ndnd"}};
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1
 }

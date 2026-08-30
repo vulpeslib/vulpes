@@ -121,16 +121,21 @@ class WaveDgAssembly {
     fe::FeExpressionConstant<Dim> half(0.5);
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
     
-    // Fix for Neumann BC: don't penalize the normal derivative jump at Neumann boundaries
+    // For Neumann boundary faces the DG flux penalty must vanish. In the mixed
+    // case, the boundary type is checked face-by-face.
     const bool is_neumann_bc = (bc_type == BcType::Neumann);
     fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
-        [is_neumann_bc](const auto& fe_values, const auto&) {
+        [this, bc_type, is_neumann_bc](const auto& fe_values, const auto&) {
           if (fe_values.hasFaceNeigh()) {
             return -0.5;  // Interior face
-          } else {
-            // Boundary face: for Neumann BC, don't penalize; for Dirichlet, apply penalty
-            return is_neumann_bc ? 0.0 : -1.0;
           }
+          if (bc_type == BcType::Mixed) {
+            return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+                           FaceType::Dirichlet
+                       ? -1.0
+                       : 0.0;
+          }
+          return is_neumann_bc ? 0.0 : -1.0;
         });
 
     // Fetch expressions for exact solution and exact velocity
@@ -146,12 +151,19 @@ class WaveDgAssembly {
     auto wf_mass = u * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
     
-    // For Neumann BC, the penalty term wf_SA should only apply on interior faces
-    // Create a multiplicative factor: 1.0 on interior faces, 0.0 on Neumann boundaries
+    // For mixed BCs the penalty acts only on interior and Dirichlet faces.
     fe::FeExpressionCellConstantNeedNeigh<Dim> penalty_factor(
-        [is_neumann_bc](const auto& fe_values, const auto&) {
-          if (!is_neumann_bc) return 1.0;  // Dirichlet: keep penalty everywhere
-          return fe_values.hasFaceNeigh() ? 1.0 : 0.0;  // Neumann: no penalty at boundary
+        [this, bc_type, is_neumann_bc](const auto& fe_values, const auto&) {
+          if (fe_values.hasFaceNeigh()) {
+            return 1.0;
+          }
+          if (bc_type == BcType::Mixed) {
+            return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+                           FaceType::Dirichlet
+                       ? 1.0
+                       : 0.0;
+          }
+          return is_neumann_bc ? 0.0 : 1.0;
         });
     
     auto wf_SA = penalty_factor * gamma * u * v;
@@ -165,12 +177,6 @@ class WaveDgAssembly {
     // Build the rhs for the initial conditions
     la::Vector rhs_u0(m_context.dof_handler);
     la::Vector rhs_v0(m_context.dof_handler);
-
-    if (bc_type == BcType::Mixed) {
-      std::cerr << "Mixed boundary conditions are not implemented yet in wave assembly."
-                << std::endl;
-      std::exit(-1);
-    }
 
     assemble::WeakFormIntegratorSimplexify int_smplx(
         m_mesh, m_context.cell_manager,
@@ -391,9 +397,45 @@ class WaveDgAssembly {
         break;
       }
       case BcType::Mixed: {
-        std::cerr << "Mixed boundary conditions are not implemented yet in wave force evaluation."
-                  << std::endl;
-        std::exit(-1);
+        auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
+        auto u_exact_expr =
+            Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
+        auto g_neumann = Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
+        auto n = fe::normal(m_context.fe_space);
+
+        auto wf_F_dirichlet_bnd =
+            u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+        auto wf_F_dirichlet = fe::skip<Dim>(wf_F_dirichlet_bnd,
+            [this](const auto& fe_values, const auto&) {
+              if (fe_values.hasFaceNeigh()) {
+                return false;
+              }
+              return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+                     FaceType::Dirichlet;
+            });
+
+        auto wf_F_neumann_bnd = g_neumann * v;
+        auto wf_F_neumann = fe::skip<Dim>(wf_F_neumann_bnd,
+            [this](const auto& fe_values, const auto&) {
+              if (fe_values.hasFaceNeigh()) {
+                return false;
+              }
+              return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+                     FaceType::Neumann;
+            });
+
+        assemble::WeakFormIntegratorSimplexify int_smplx(
+            m_mesh, m_context.cell_manager,
+            std::tuple(&wf_F),
+            std::tuple(&wf_F_dirichlet, &wf_F_neumann));
+        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+          int_smplx.integrate(cell_id);
+          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+          force.insertValues(int_smplx.getIntegral(&wf_F), ii);
+          force.insertValues(int_smplx.getIntegral(&wf_F_dirichlet), ii);
+          force.insertValues(int_smplx.getIntegral(&wf_F_neumann), ii);
+        }
+        break;
       }
     }
     force.compress();
