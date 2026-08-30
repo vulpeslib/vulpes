@@ -184,8 +184,7 @@ inline const test_case& get_test_case(unsigned id) {
          return term_t + term_space;
        },
        [](double x, double y, double t) {
-         constexpr double pi = M_PI;
-         return (std::sin(pi * x) + std::sin(pi * y)) * (1.0 + t * t);
+         return 0.0*x + 0.0*y + 0.0*t;  // Homogeneous Dirichlet BCs
        },
        "dddd"},
       {8,
@@ -258,7 +257,52 @@ inline const test_case& get_test_case(unsigned id) {
           return term_t + term_space;
         },
         [](double, double, double) { return 0.0; },
-        "ndnd"}};
+        "ndnd"},
+
+      {11,
+        "Smooth polynomial mode (Dirichlet BC)",
+        "Low-gradient polynomial test case for wave equation with bounded derivatives.",
+        // exact_solution: u(x, y, t) = (x^2 + y^2) * (1.0 + t)
+        [](double x, double y, double t) {
+            return (x * x + y * y) * (1.0 + t);
+        },
+        // exact_velocity: du/dt = x^2 + y^2
+        [](double x, double y, double t) {
+            return x * x + y * y;
+        },
+        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
+        [](double x, double y, double t) {
+            return -4.0 * (1.0 + t);
+        },
+        // bc: uguale alla soluzione esatta sulle frontiere Dirichlet
+        [](double x, double y, double t) {
+            return (x * x + y * y) * (1.0 + t);
+        },
+        "dddd"},
+
+        {12,
+          "Smooth exponential-trigonometric mode (Dirichlet BC)",
+          "Non-polynomial test case with bounded exponential spatial growth and unit frequency time variation.",
+          // exact_solution: u(x, y, t) = exp(0.5 * x) * cos(y) * cos(t)
+          [](double x, double y, double t) {
+              return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
+          },
+          // exact_velocity: du/dt = -exp(0.5 * x) * cos(y) * sin(t)
+          [](double x, double y, double t) {
+              return -std::exp(0.5 * x) * std::cos(y) * std::sin(t);
+          },
+          // forcing_term: d2u/dt2 - laplacian(u) = -0.25 * exp(0.5 * x) * cos(y) * cos(t)
+          [](double x, double y, double t) {
+              return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
+          },
+          // bc: pari alla soluzione esatta
+          [](double x, double y, double t) {
+              return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
+          },
+          "dddd"}
+          
+      
+      };
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1
 }
