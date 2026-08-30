@@ -299,7 +299,48 @@ inline const test_case& get_test_case(unsigned id) {
           [](double x, double y, double t) {
               return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
           },
-          "dddd"}
+          "dddd"},
+
+          {13,
+            "Mixed Non-Homogeneous Neumann-Dirichlet Mode (ndnd)",
+            "Non-polynomial test case with non-homogeneous mixed Neumann and Dirichlet boundary conditions.",
+            // exact_solution: u(x, y, t) = exp(0.5 * x) * cos(y) * cos(t)
+            [](double x, double y, double t) {
+                return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
+            },
+            // exact_velocity: du/dt
+            [](double x, double y, double t) {
+                return -std::exp(0.5 * x) * std::cos(y) * std::sin(t);
+            },
+            // forcing_term: d2u/dt2 - laplacian(u) = -0.25 * exp(0.5 * x) * cos(y) * cos(t)
+            [](double x, double y, double t) {
+                return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
+            },
+            // bc: g(x, y, t) per facce ordinate (bottom, right, top, left)
+            [](double x, double y, double t) {
+                constexpr double tol = 1e-6;
+                
+                // Face 0: Bottom (y = 0) -> Neumann: -du/dy
+                if (std::abs(y - 0.0) < tol) {
+                    return std::exp(0.5 * x) * std::sin(0.0) * std::cos(t); // Fa 0.0
+                }
+                // Face 1: Right (x = 1) -> Dirichlet: u(1, y, t)
+                if (std::abs(x - 1.0) < tol) {
+                    return std::exp(0.5 * 1.0) * std::cos(y) * std::cos(t);
+                }
+                // Face 2: Top (y = 1) -> Neumann: du/dy
+                if (std::abs(y - 1.0) < tol) {
+                    return -std::exp(0.5 * x) * std::sin(1.0) * std::cos(t);
+                }
+                // Face 3: Left (x = 0) -> Dirichlet: u(0, y, t)
+                if (std::abs(x - 0.0) < tol) {
+                    return std::exp(0.5 * 0.0) * std::cos(y) * std::cos(t);
+                }
+
+                return 0.0;
+            },
+            "ndnd"
+        }
           
       
       };
