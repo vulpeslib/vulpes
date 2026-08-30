@@ -288,7 +288,7 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
 
     for order in orders:
         # gather data for this order and timestep
-        order_df = df[df["order"] == order] 
+        order_df = df[(df["order"] == order) & (~df["run"].str.contains("CFL"))] 
         order_time_step_groups = order_df.groupby("time_step")
 
         # prepare plotting

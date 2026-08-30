@@ -1,9 +1,9 @@
 {
-    "meshes": ["periodic"],
+    "meshes": ["tria"],
     "orders": [1, 2, 3],
     "time_steps": [],
     "n_lvls": [1, 2, 3], 
-    "test_numbers": [3, 4],
+    "test_numbers": [6],
     "cfl_numbers": [0.1, 0.05, 0.025],
 
     "output_path": "../../../build/output/wave/",
