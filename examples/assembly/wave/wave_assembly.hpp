@@ -36,6 +36,7 @@
 #include <iostream>
 #include <limits>
 #include <tuple>
+#include <unordered_map>
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
@@ -92,23 +93,155 @@ class WaveDgAssembly {
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  WaveDgAssembly(const MeshType& mesh, const std::size_t order, const double c, unsigned test_number = 5)
-      : m_time(0.0),
-        m_mesh(mesh),
-        m_context(mesh, order),
-        m_order(order),
-        m_A(m_context.dof_handler),
-        m_dGA(m_context.dof_handler),
-        m_Mprj(m_context.dof_handler),
-        m_u0(m_context.dof_handler),
-        m_v0(m_context.dof_handler),
-        m_c(c),
-        m_test_number(test_number) {}
+  WaveDgAssembly(const MeshType& mesh,
+               const std::size_t order,
+               const double c,
+               unsigned test_number)
+    : m_time(0.0),
+      m_mesh(enforcePeriodicBoundaryConditions(mesh, test_number)),
+      m_context(m_mesh, order),
+      m_order(order),
+      m_A(m_context.dof_handler),
+      m_dGA(m_context.dof_handler),
+      m_Mprj(m_context.dof_handler),
+      m_u0(m_context.dof_handler),
+      m_v0(m_context.dof_handler),
+      m_c(c),
+      m_test_number(test_number) {}
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
 
   void setTime(double t) { m_time = t; }
+
+  MeshType enforcePeriodicBoundaryConditions(const MeshType& mesh,
+                                            unsigned test_number) {
+    // NOTE: this function will probably be refactored for optimization purposes
+
+    // Fetch the test case details
+    const auto& test_case = test_cases::get_test_case(test_number);
+    const bool bottom = test_case.face_type[0] == 'p';
+    const bool right = test_case.face_type[1] == 'p';
+    const bool top = test_case.face_type[2] == 'p';
+    const bool left = test_case.face_type[3] == 'p';
+
+    const bool vertical = bottom && top;
+    const bool horizontal = left && right;
+    const bool vertical_only = vertical && !horizontal;
+    const bool horizontal_only = horizontal && !vertical;
+    const bool biperiodic = vertical && horizontal;
+
+    if (!vertical_only && !horizontal_only && !biperiodic) {
+      if (bottom || right || top || left) {
+        std::cerr << "Warning: Inconsistent periodic boundary conditions specified for test case "
+                  << test_number << ". No periodicity will be enforced."
+                  << std::endl;
+        std::exit(-1);
+      }
+      return mesh;
+    }
+
+    // The custom manual remap is only valid for a single periodic axis.
+    // For a fully two-directional periodic mesh, the library's periodic topology
+    // closure is the safe approach; here we keep the manual path limited to the
+    // vertical-only or horizontal-only cases requested by the user.
+    if (biperiodic) {
+      return mesh;
+    }
+
+    const auto vertices = mesh.getVertexes();
+    const auto cell_to_vtx = mesh.getCellToVtxMap();
+    const double tol = 1e-12;
+    std::map<int, int> merge_map;
+
+    const double x_min = 0.0;
+    const double x_max = 1.0;
+    const double y_min = 0.0;
+    const double y_max = 1.0;
+
+    if (vertical_only) {
+      std::map<double, int> top_by_x;
+      for (int vid = 0; vid < static_cast<int>(vertices.size()); ++vid) {
+        const auto& p = vertices[vid];
+        if (std::abs(p[1] - y_max) < tol) {
+          top_by_x[p[0]] = vid;
+        }
+      }
+
+      for (int vid = 0; vid < static_cast<int>(vertices.size()); ++vid) {
+        const auto& p = vertices[vid];
+        if (std::abs(p[1] - y_min) < tol) {
+          auto it = top_by_x.lower_bound(p[0]);
+          if (it != top_by_x.end()) {
+            merge_map[it->second] = vid;
+          }
+        }
+      }
+    }
+
+    if (horizontal_only) {
+      std::map<double, int> right_by_y;
+      for (int vid = 0; vid < static_cast<int>(vertices.size()); ++vid) {
+        const auto& p = vertices[vid];
+        if (std::abs(p[0] - x_max) < tol) {
+          right_by_y[p[1]] = vid;
+        }
+      }
+
+      for (int vid = 0; vid < static_cast<int>(vertices.size()); ++vid) {
+        const auto& p = vertices[vid];
+        if (std::abs(p[0] - x_min) < tol) {
+          auto it = right_by_y.lower_bound(p[1]);
+          if (it != right_by_y.end()) {
+            merge_map[it->second] = vid;
+          }
+        }
+      }
+    }
+
+    std::vector<bool> keep(vertices.size(), true);
+    for (const auto& [from, to] : merge_map) {
+      keep[from] = false;
+    }
+
+    std::vector<typename MeshType::SelfPoint> new_vertices;
+    std::unordered_map<int, int> old_to_new;
+    int new_id = 0;
+
+    for (int vid = 0; vid < static_cast<int>(vertices.size()); ++vid) {
+      if (keep[vid]) {
+        old_to_new[vid] = new_id;
+        new_vertices.push_back(vertices[vid]);
+        ++new_id;
+      }
+    }
+
+    for (const auto& [from, to] : merge_map) {
+      const int resolved_from = from;
+      const int resolved_to = to;
+      const auto it = old_to_new.find(resolved_to);
+      if (it != old_to_new.end()) {
+        old_to_new[resolved_from] = it->second;
+      }
+    }
+
+    datastructure::CrsMapUncompressed<typename MeshType::index_t> new_cell_to_vtx;
+    new_cell_to_vtx.resize(cell_to_vtx.size());
+
+    for (int cid = 0; cid < static_cast<int>(cell_to_vtx.size()); ++cid) {
+      const auto row = cell_to_vtx.getRow(cid);
+      for (int k = 0; k < row.size(); ++k) {
+        const int old_vid = row[k];
+        const int resolved_vid = merge_map.count(old_vid) ? merge_map.at(old_vid) : old_vid;
+        const int new_vid = old_to_new.at(resolved_vid);
+        new_cell_to_vtx.getRow(cid).push_back(new_vid);
+      }
+    }
+
+    return MeshType(
+        new_vertices,
+        new_cell_to_vtx.template compress<typename MeshType::index_t>());
+  }
 
   void assemble() {
     double time = 0.0;
@@ -481,7 +614,7 @@ class WaveDgAssembly {
 
 
   double m_time;
-  const MeshType& m_mesh;
+  MeshType m_mesh;
   Context m_context;
   const std::size_t m_order;
 
