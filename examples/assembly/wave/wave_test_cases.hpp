@@ -340,7 +340,63 @@ inline const test_case& get_test_case(unsigned id) {
                 return 0.0;
             },
             "ndnd"
-        }
+        },
+
+        {
+    .id = 1,
+    .name = "wave_2d_mixed_bc",
+    .description = "Equazione delle onde in 2D su [0,1]x[0,1] con BC: "
+                   "Sinistra=Neumann, Destra=Dirichlet, Sotto/Sopra=Periodiche",
+                   
+    // Soluzione esatta: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) * cos(omega * t)
+    // dove omega = c * sqrt((pi/2)^2 + (2*pi)^2)
+    .exact_solution = [](double x, double y, double t) {
+        constexpr double c = 1.0;
+        const double omega = c * std::sqrt(M_PI * M_PI / 4.0 + 4.0 * M_PI * M_PI);
+        return std::cos(M_PI_2 * x) * std::sin(2.0 * M_PI * y) * std::cos(omega * t);
+    },
+
+    // Velocità esatta (derivata temporale di u): du/dt
+    .exact_velocity = [](double x, double y, double t) {
+        constexpr double c = 1.0;
+        const double omega = c * std::sqrt(M_PI * M_PI / 4.0 + 4.0 * M_PI * M_PI);
+        return -omega * std::cos(M_PI_2 * x) * std::sin(2.0 * M_PI * y) * std::sin(omega * t);
+    },
+
+    // Termine forzante f(x, y, t) = 0 poiché la soluzione soddisfa l'equazione omogenea
+    .forcing_term = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Valore per la condizione di Dirichlet omogenea sulla faccia destra (x=1)
+    .bc = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Ordine facce: Sotto (p), Destra (d), Sopra (p), Sinistra (n)
+    .face_type = "pdpn", 
+    .dim = 2,
+    .c_propagation_speed = 1.0
+  },
+
+      {15,
+       "x-periodic wave with Neumann y-boundaries",
+       "Manufactured wave periodic in x with homogeneous Neumann conditions in y.",
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         const double omega = pi * std::sqrt(5.0);
+         return std::sin(2.0 * pi * x) * std::cos(pi * y) *
+                std::cos(omega * t);
+       },
+       [](double x, double y, double t) {
+         constexpr double pi = M_PI;
+         const double omega = pi * std::sqrt(5.0);
+         return -omega * std::sin(2.0 * pi * x) * std::cos(pi * y) *
+                std::sin(omega * t);
+       },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; },
+       "npnp"},
           
       
       };

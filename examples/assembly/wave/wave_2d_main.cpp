@@ -75,6 +75,17 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   return meshes;
 }
 
+auto getCartesianMeshesPeriodic2D(index_t n_lvls, bool tria, bool x_periodic, bool y_periodic) {
+  std::vector<Mesh2D> meshes;
+  index_t n = 3;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    meshes.push_back(geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic));
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
+  }
+  return meshes;
+}
+
 auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
   const std::string path =
       base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
@@ -130,6 +141,8 @@ void exportSolutionVTK(
       "u_h", postprocessing::projectSolutionSubmesh(
                  sub_exp, assembly.getContext().dof_handler,
                  assembly.getContext().cell_manager, uh));
+
+                 
   sub_exp.save(
       cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
       std::to_string(step) + ".vtu");
@@ -280,6 +293,12 @@ int main(int argc, char** argv) {
     }
     if (cfg.mesh_kind == "periodic") {
       return getPeriodicMeshes2D(cfg.n_lvls);
+    }
+    if (cfg.mesh_kind == "periodic_y"){
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, true);
+    }
+    if (cfg.mesh_kind == "periodic_x"){
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, false);
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();

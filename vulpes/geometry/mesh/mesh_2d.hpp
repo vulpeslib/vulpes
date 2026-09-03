@@ -457,6 +457,15 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
     const Point<IndexType, 2>& n_divisions,
     bool tria_elements = false);
 
+template <typename FloatType, typename IndexType>
+Mesh2D<FloatType, IndexType> rectangle_periodicV2(
+    const Point<FloatType, 2>& corner_a,
+    const Point<FloatType, 2>& corner_b,
+    const Point<IndexType, 2>& n_divisions,
+    bool tria_elements = false,
+    bool x_periodic = true, // Periodicity on x
+    bool y_periodic = true); // Periodicity on y
+
 /**
  * @brief Remove edges smaller than a given tolerance.
  * @param mesh The mesh.
@@ -532,6 +541,35 @@ extern template Mesh2D<double, uint64_t> rectangle_periodic<double, uint64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
+    bool);
+
+extern template Mesh2D<double, int32_t> rectangle_periodicV2<double, int32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int32_t, 2>&,
+    bool,
+    bool,
+    bool);
+extern template Mesh2D<double, uint32_t> rectangle_periodicV2<double, uint32_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint32_t, 2>&,
+    bool,
+    bool,
+    bool);
+extern template Mesh2D<double, int64_t> rectangle_periodicV2<double, int64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<int64_t, 2>&,
+    bool,
+    bool,
+    bool);
+extern template Mesh2D<double, uint64_t> rectangle_periodicV2<double, uint64_t>(
+    const Point<double, 2>&,
+    const Point<double, 2>&,
+    const Point<uint64_t, 2>&,
+    bool,
+    bool,
     bool);
 
 // Bi-Periodic Grid Utilities

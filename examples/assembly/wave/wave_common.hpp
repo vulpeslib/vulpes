@@ -61,6 +61,8 @@ inline void printMeshKindOptions2D() {
       << "  tria     : structured triangular (Cartesian split)\n"
       << "  quad     : structured quadrilateral (Cartesian)\n"
       << "  poly     : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"
+      << "  periodic_x : structured triangular mesh periodic in x\n"
+      << "  periodic_y : structured triangular mesh periodic in y\n"
       << "  periodic : periodic Voronoi meshes from test/data/mesh/\n"
       << std::endl;
 }

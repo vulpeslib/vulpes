@@ -49,7 +49,11 @@ struct WavePhysics {
   }
 
   static bool isPeriodicBc(const std::string& face_type) {
-    return face_type == "pppp";
+    const bool vertical = face_type.size() >= 3 && face_type[0] == 'p' &&
+                          face_type[2] == 'p';
+    const bool horizontal = face_type.size() >= 4 && face_type[1] == 'p' &&
+                            face_type[3] == 'p';
+    return vertical || horizontal;
   }
 
   static std::string boundaryConditionType(unsigned test_number) {

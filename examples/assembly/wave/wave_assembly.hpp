@@ -118,6 +118,14 @@ class WaveDgAssembly {
                                             unsigned test_number) {
     // NOTE: this function will probably be refactored for optimization purposes
 
+    // This function is useless...
+
+    if constexpr (Dim == 2) {
+      if (geometry::mesh2d::isPeriodic(mesh)) {
+        return mesh;
+      }
+    }
+
     // Fetch the test case details
     const auto& test_case = test_cases::get_test_case(test_number);
     const bool bottom = test_case.face_type[0] == 'p';
@@ -172,7 +180,7 @@ class WaveDgAssembly {
         const auto& p = vertices[vid];
         if (std::abs(p[1] - y_min) < tol) {
           auto it = top_by_x.lower_bound(p[0]);
-          if (it != top_by_x.end()) {
+          if (it != top_by_x.end() && std::abs(it->first - p[0]) < tol) {
             merge_map[it->second] = vid;
           }
         }
@@ -192,7 +200,7 @@ class WaveDgAssembly {
         const auto& p = vertices[vid];
         if (std::abs(p[0] - x_min) < tol) {
           auto it = right_by_y.lower_bound(p[1]);
-          if (it != right_by_y.end()) {
+          if (it != right_by_y.end() && std::abs(it->first - p[1]) < tol) {
             merge_map[it->second] = vid;
           }
         }
@@ -238,9 +246,11 @@ class WaveDgAssembly {
       }
     }
 
-    return MeshType(
+    MeshType remapped_mesh(
         new_vertices,
         new_cell_to_vtx.template compress<typename MeshType::index_t>());
+    remapped_mesh.getMetadata() = mesh.getMetadata();
+    return remapped_mesh;
   }
 
   void assemble() {
