@@ -137,15 +137,51 @@ void exportSolutionVTK(
   oss << std::scientific << std::setprecision(0) << cfg.time_step;
   const index_t step = std::round(time_stepper.time() / cfg.time_step);
   geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-  sub_exp.attachVertexData(
-      "u_h", postprocessing::projectSolutionSubmesh(
-                 sub_exp, assembly.getContext().dof_handler,
-                 assembly.getContext().cell_manager, uh));
+    const auto numerical_solution = postprocessing::projectSolutionSubmesh(
+      sub_exp, assembly.getContext().dof_handler,
+      assembly.getContext().cell_manager, uh);
+    sub_exp.attachVertexData("u_h", numerical_solution);
 
-                 
+    std::ostringstream step_oss;
+    step_oss << std::setfill('0') << std::setw(4) << step;
+
+    // Add exact solution for comparison
+    datastructure::CrsMap<double, index_t> exact_solution;
+    exact_solution.indices().push_back(0);
+    for (const auto& vtk_grid : sub_exp.getVtkGrids()) {
+      vtkPoints* points = vtk_grid->GetPoints();
+      std::vector<double> cell_values(points->GetNumberOfPoints());
+      for (vtkIdType point_id = 0; point_id < points->GetNumberOfPoints();
+           ++point_id) {
+        double point[3];
+        points->GetPoint(point_id, point);
+        cell_values[point_id] =
+            assembly.evaluateExactSolution(point[0], point[1], time_stepper.time());
+      }
+      exact_solution.pushBack(cell_values);
+    }
+    sub_exp.attachVertexData("u_exact", exact_solution);
+
+    // Error as well
+    datastructure::CrsMap<double, index_t> error;
+    error.indices().push_back(0);
+    for (index_t cell_id = 0; cell_id < exact_solution.size(); ++cell_id) {
+      std::vector<double> cell_error(exact_solution[cell_id].size());
+      for (index_t point_id = 0;
+           point_id < static_cast<index_t>(cell_error.size()); ++point_id) {
+        cell_error[point_id] =
+            numerical_solution[cell_id][point_id] - exact_solution[cell_id][point_id];
+      }
+      error.pushBack(cell_error);
+    }
+    sub_exp.attachVertexData("u_error", error);
+
+  geometry::VtuOptions vtk_options;
+  vtk_options.data_mode = geometry::DataMode::Ascii;
   sub_exp.save(
       cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-      std::to_string(step) + ".vtu");
+      step_oss.str() +
+      ".vtu", vtk_options);
 
 }
 
@@ -299,6 +335,9 @@ int main(int argc, char** argv) {
     }
     if (cfg.mesh_kind == "periodic_x"){
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, false);
+    }
+    if (cfg.mesh_kind == "periodic_xy"){
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, true);
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();

@@ -63,6 +63,7 @@ inline void printMeshKindOptions2D() {
       << "  poly     : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"
       << "  periodic_x : structured triangular mesh periodic in x\n"
       << "  periodic_y : structured triangular mesh periodic in y\n"
+      << "  periodic_xy: structured triangular mesh periodic in x and y\n"
       << "  periodic : periodic Voronoi meshes from test/data/mesh/\n"
       << std::endl;
 }

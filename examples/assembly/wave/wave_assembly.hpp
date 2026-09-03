@@ -378,6 +378,10 @@ class WaveDgAssembly {
   const la::Vector& getInitialVelocity() const { return m_v0; }
   const double& getWaveSpeed() const { return m_c; }
 
+  double evaluateExactSolution(double x, double y, double time) const {
+    return test_cases::get_test_case(m_test_number).exact_solution(x, y, time);
+  }
+
   ForceFunc getForceFunc() const {
     return [this](WaveReal time, la::Vector& force) {
       evaluateForce(time, force);
