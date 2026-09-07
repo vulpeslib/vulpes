@@ -380,7 +380,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
 
        // Ordine facce: Sotto (p), Destra (d), Sopra (p), Sinistra (n)
-       .face_type = "pdpn", .mesh_kind = "periodic", .dim = 2,
+       .face_type = "pdpn", .mesh_kind = "periodic_y", .dim = 2,
        .c_propagation_speed = 1.0},
 
       {15, "x-periodic wave with Neumann y-boundaries",
@@ -398,7 +398,7 @@ inline const test_case& get_test_case(unsigned id) {
                 std::sin(omega * t);
        },
        [](double, double, double) { return 0.0; },
-       [](double, double, double) { return 0.0; }, "npnp", "periodic"},
+       [](double, double, double) { return 0.0; }, "npnp", "periodic_x"},
 
   };
 
