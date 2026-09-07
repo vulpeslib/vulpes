@@ -22,8 +22,6 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
-// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
-// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 // Manufactured exact solutions and forcing terms for wave equation DG examples.
 
@@ -33,26 +31,25 @@
 #include <cmath>
 #include <cstdlib>
 
-#include "vulpes/fe/fe_expression.hpp"
 #include "examples/assembly/wave/wave_test_cases.hpp"
+#include "vulpes/fe/fe_expression.hpp"
 
 using namespace vulpes;
 
-//unsigned test_case = 5; Choose among differet test cases (1,2,3,4)
+// unsigned test_case = 5; Choose among differet test cases (1,2,3,4)
 
-template <std::size_t Dim> // Only 2D actually
+template <std::size_t Dim>  // Only 2D actually
 struct WavePhysics {
-
   std::string get_face_type_string(unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
     return test_case.face_type;
   }
 
   static bool isPeriodicBc(const std::string& face_type) {
-    const bool vertical = face_type.size() >= 3 && face_type[0] == 'p' &&
-                          face_type[2] == 'p';
-    const bool horizontal = face_type.size() >= 4 && face_type[1] == 'p' &&
-                            face_type[3] == 'p';
+    const bool vertical =
+        face_type.size() >= 3 && face_type[0] == 'p' && face_type[2] == 'p';
+    const bool horizontal =
+        face_type.size() >= 4 && face_type[1] == 'p' && face_type[3] == 'p';
     return vertical || horizontal;
   }
 
@@ -67,8 +64,10 @@ struct WavePhysics {
       const bool is_periodic,
       unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+    if (Dim != test_case.dim ||
+        is_periodic != isPeriodicBc(test_case.face_type)) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary "
+                   "conditions."
                 << std::endl;
       std::exit(-1);
     }
@@ -87,18 +86,22 @@ struct WavePhysics {
 
   // Forcing term: f = -u_tt + c^2 * delta(u)
   static auto force(
-      const std::size_t order, const double& time, const bool is_periodic, unsigned test_number) {
-    
+      const std::size_t order,
+      const double& time,
+      const bool is_periodic,
+      unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+    if (Dim != test_case.dim ||
+        is_periodic != isPeriodicBc(test_case.face_type)) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary "
+                   "conditions."
                 << std::endl;
       std::exit(-1);
     }
-    
+
     return fe::FeExpressionFunctionWrapper<Dim>(
         [&time, test_case](const auto& pt) {
-          if constexpr (Dim == 2) {// Only 2D implemented for now
+          if constexpr (Dim == 2) {  // Only 2D implemented for now
             const auto x = pt[0];
             const auto y = pt[1];
 
@@ -116,8 +119,10 @@ struct WavePhysics {
       unsigned test_number) {
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+    if (Dim != test_case.dim ||
+        is_periodic != isPeriodicBc(test_case.face_type)) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary "
+                   "conditions."
                 << std::endl;
       std::exit(-1);
     }
@@ -141,8 +146,10 @@ struct WavePhysics {
       unsigned test_number) {  // Exact velocity u_t(x, t)
     const auto test_case = test_cases::get_test_case(test_number);
 
-    if (Dim != test_case.dim || is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary conditions."
+    if (Dim != test_case.dim ||
+        is_periodic != isPeriodicBc(test_case.face_type)) {
+      std::cerr << "Invalid test case for the specified dimensions or boundary "
+                   "conditions."
                 << std::endl;
       std::exit(-1);
     }

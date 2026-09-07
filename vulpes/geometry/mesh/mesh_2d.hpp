@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -463,8 +464,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
     bool tria_elements = false,
-    bool x_periodic = true, // Periodicity on x
-    bool y_periodic = true); // Periodicity on y
+    bool x_periodic = true,   // Periodicity on x
+    bool y_periodic = true);  // Periodicity on y
 
 /**
  * @brief Remove edges smaller than a given tolerance.

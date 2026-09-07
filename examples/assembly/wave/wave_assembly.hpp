@@ -22,8 +22,6 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
-// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
-// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 // DG assembly class for the wave equation, generic in dimension and mesh type.
 // VTK export and convergence output are handled by the calling main file.
@@ -55,18 +53,9 @@
 
 using namespace vulpes;
 
-enum class FaceType {
-  Dirichlet,
-  Neumann,
-  Interior
-};
+enum class FaceType { Dirichlet, Neumann, Interior };
 
-enum class BcType {
-  Periodic,
-  Dirichlet,
-  Neumann,
-  Mixed
-};
+enum class BcType { Periodic, Dirichlet, Neumann, Mixed };
 
 template <std::size_t Dim, typename MeshType>
 struct DGContext {
@@ -93,29 +82,30 @@ class WaveDgAssembly {
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
 
-  WaveDgAssembly(const MeshType& mesh,
-               const std::size_t order,
-               const double c,
-               unsigned test_number)
-    : m_time(0.0),
-      m_mesh(enforcePeriodicBoundaryConditions(mesh, test_number)),
-      m_context(m_mesh, order),
-      m_order(order),
-      m_A(m_context.dof_handler),
-      m_dGA(m_context.dof_handler),
-      m_Mprj(m_context.dof_handler),
-      m_u0(m_context.dof_handler),
-      m_v0(m_context.dof_handler),
-      m_c(c),
-      m_test_number(test_number) {}
+  WaveDgAssembly(
+      const MeshType& mesh,
+      const std::size_t order,
+      const double c,
+      unsigned test_number)
+      : m_time(0.0),
+        m_mesh(enforcePeriodicBoundaryConditions(mesh, test_number)),
+        m_context(m_mesh, order),
+        m_order(order),
+        m_A(m_context.dof_handler),
+        m_dGA(m_context.dof_handler),
+        m_Mprj(m_context.dof_handler),
+        m_u0(m_context.dof_handler),
+        m_v0(m_context.dof_handler),
+        m_c(c),
+        m_test_number(test_number) {}
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
 
   void setTime(double t) { m_time = t; }
 
-  MeshType enforcePeriodicBoundaryConditions(const MeshType& mesh,
-                                            unsigned test_number) {
+  MeshType enforcePeriodicBoundaryConditions(
+      const MeshType& mesh, unsigned test_number) {
     // NOTE: this function will probably be refactored for optimization purposes
 
     // This function is useless...
@@ -141,7 +131,8 @@ class WaveDgAssembly {
 
     if (!vertical_only && !horizontal_only && !biperiodic) {
       if (bottom || right || top || left) {
-        std::cerr << "Warning: Inconsistent periodic boundary conditions specified for test case "
+        std::cerr << "Warning: Inconsistent periodic boundary conditions "
+                     "specified for test case "
                   << test_number << ". No periodicity will be enforced."
                   << std::endl;
         std::exit(-1);
@@ -150,9 +141,10 @@ class WaveDgAssembly {
     }
 
     // The custom manual remap is only valid for a single periodic axis.
-    // For a fully two-directional periodic mesh, the library's periodic topology
-    // closure is the safe approach; here we keep the manual path limited to the
-    // vertical-only or horizontal-only cases requested by the user.
+    // For a fully two-directional periodic mesh, the library's periodic
+    // topology closure is the safe approach; here we keep the manual path
+    // limited to the vertical-only or horizontal-only cases requested by the
+    // user.
     if (biperiodic) {
       return mesh;
     }
@@ -233,14 +225,16 @@ class WaveDgAssembly {
       }
     }
 
-    datastructure::CrsMapUncompressed<typename MeshType::index_t> new_cell_to_vtx;
+    datastructure::CrsMapUncompressed<typename MeshType::index_t>
+        new_cell_to_vtx;
     new_cell_to_vtx.resize(cell_to_vtx.size());
 
     for (int cid = 0; cid < static_cast<int>(cell_to_vtx.size()); ++cid) {
       const auto row = cell_to_vtx.getRow(cid);
       for (int k = 0; k < row.size(); ++k) {
         const int old_vid = row[k];
-        const int resolved_vid = merge_map.count(old_vid) ? merge_map.at(old_vid) : old_vid;
+        const int resolved_vid =
+            merge_map.count(old_vid) ? merge_map.at(old_vid) : old_vid;
         const int new_vid = old_to_new.at(resolved_vid);
         new_cell_to_vtx.getRow(cid).push_back(new_vid);
       }
@@ -263,29 +257,28 @@ class WaveDgAssembly {
     fe::TestFunction v(m_context.fe_space);
     fe::FeExpressionConstant<Dim> half(0.5);
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-    
+
     // For Neumann boundary faces the DG flux penalty must vanish. In the mixed
     // case, the boundary type is checked face-by-face.
-    //const bool is_neumann_bc = (bc_type == BcType::Neumann);
+    // const bool is_neumann_bc = (bc_type == BcType::Neumann);
     fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
         [this, bc_type](const auto& fe_values, const auto&) {
           if (fe_values.hasFaceNeigh()) {
             return -0.5;  // Interior face
-          }
-          else {
-            return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+          } else {
+            return this->getFaceType(
+                       fe_values.getCellId(), fe_values.getFaceId()) ==
                            FaceType::Dirichlet
                        ? -1.0
                        : 0.0;
           }
-          //return is_neumann_bc ? 0.0 : -1.0;
-          
+          // return is_neumann_bc ? 0.0 : -1.0;
         });
 
     // Fetch expressions for exact solution and exact velocity
-    auto u_exact_expr =
-        Physics::exactSolution(
-            m_order, time, is_periodic, m_test_number);  // Used also for Dirichlet BCs
+    auto u_exact_expr = Physics::exactSolution(
+        m_order, time, is_periodic,
+        m_test_number);  // Used also for Dirichlet BCs
     auto v_exact_expr =
         Physics::exactVelocity(m_order, time, is_periodic, m_test_number);
 
@@ -294,22 +287,22 @@ class WaveDgAssembly {
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
-    
+
     // For mixed BCs the penalty acts only on interior and Dirichlet faces.
     fe::FeExpressionCellConstantNeedNeigh<Dim> penalty_factor(
         [this, bc_type](const auto& fe_values, const auto&) {
           if (fe_values.hasFaceNeigh()) {
             return 1.0;
-          }
-          else {
-            return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+          } else {
+            return this->getFaceType(
+                       fe_values.getCellId(), fe_values.getFaceId()) ==
                            FaceType::Dirichlet
                        ? 1.0
                        : 0.0;
           }
-          //return is_neumann_bc ? 0.0 : 1.0;
+          // return is_neumann_bc ? 0.0 : 1.0;
         });
-    
+
     auto wf_SA = penalty_factor * gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
@@ -435,7 +428,8 @@ class WaveDgAssembly {
   }
 
   la::Vector projectExact(double time) const {
-    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic(),m_test_number);
+    auto u_exact_expr =
+        Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
     fe::TestFunction v(m_context.fe_space);
     auto wf = u_exact_expr * v;
 
@@ -459,7 +453,8 @@ class WaveDgAssembly {
   }
 
   la::Vector projectExactVelocity(double time) const {
-    auto v_exact_expr = Physics::exactVelocity(m_order, time, isPeriodic(), m_test_number);
+    auto v_exact_expr =
+        Physics::exactVelocity(m_order, time, isPeriodic(), m_test_number);
     fe::TestFunction v(m_context.fe_space);
     auto wf = v_exact_expr * v;
 
@@ -486,7 +481,8 @@ class WaveDgAssembly {
     fe::TestFunction v(m_context.fe_space);
     const auto test_case = test_cases::get_test_case(m_test_number);
     const auto bc_type = getBcType(test_case.face_type);
-    auto force_expr = Physics::force(m_order, time, isPeriodic(), m_test_number);
+    auto force_expr =
+        Physics::force(m_order, time, isPeriodic(), m_test_number);
     auto wf_F = force_expr * v;
 
     force.zero();
@@ -503,35 +499,37 @@ class WaveDgAssembly {
       }
       case BcType::Mixed: {
         auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-        auto u_exact_expr =
-            Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
-        auto g_neumann = Physics::get_boundary_condition(m_order, time, isPeriodic(), m_test_number);
+        auto u_exact_expr = Physics::get_boundary_condition(
+            m_order, time, isPeriodic(), m_test_number);
+        auto g_neumann = Physics::get_boundary_condition(
+            m_order, time, isPeriodic(), m_test_number);
         auto n = fe::normal(m_context.fe_space);
 
         auto wf_F_dirichlet_bnd =
             u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-        auto wf_F_dirichlet = fe::skip<Dim>(wf_F_dirichlet_bnd,
-            [this](const auto& fe_values, const auto&) {
+        auto wf_F_dirichlet = fe::skip<Dim>(
+            wf_F_dirichlet_bnd, [this](const auto& fe_values, const auto&) {
               if (fe_values.hasFaceNeigh()) {
                 return false;
               }
-              return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+              return this->getFaceType(
+                         fe_values.getCellId(), fe_values.getFaceId()) ==
                      FaceType::Dirichlet;
             });
 
         auto wf_F_neumann_bnd = g_neumann * v;
-        auto wf_F_neumann = fe::skip<Dim>(wf_F_neumann_bnd,
-            [this](const auto& fe_values, const auto&) {
+        auto wf_F_neumann = fe::skip<Dim>(
+            wf_F_neumann_bnd, [this](const auto& fe_values, const auto&) {
               if (fe_values.hasFaceNeigh()) {
                 return false;
               }
-              return this->getFaceType(fe_values.getCellId(), fe_values.getFaceId()) ==
+              return this->getFaceType(
+                         fe_values.getCellId(), fe_values.getFaceId()) ==
                      FaceType::Neumann;
             });
 
         assemble::WeakFormIntegratorSimplexify int_smplx(
-            m_mesh, m_context.cell_manager,
-            std::tuple(&wf_F),
+            m_mesh, m_context.cell_manager, std::tuple(&wf_F),
             std::tuple(&wf_F_dirichlet, &wf_F_neumann));
         for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
           int_smplx.integrate(cell_id);
@@ -574,9 +572,8 @@ class WaveDgAssembly {
       y_max = std::max(y_max, vertex[1]);
     }
 
-    const double tolerance =
-        100.0 * std::numeric_limits<double>::epsilon() *
-        std::max({1.0, x_max - x_min, y_max - y_min});
+    const double tolerance = 100.0 * std::numeric_limits<double>::epsilon() *
+                             std::max({1.0, x_max - x_min, y_max - y_min});
     std::size_t side = 0;
     if (std::abs(face_center[1] - y_min) <= tolerance) {
       side = 0;  // bottom
@@ -625,7 +622,6 @@ class WaveDgAssembly {
       return BcType::Mixed;
     }
   }
-
 
   double m_time;
   MeshType m_mesh;

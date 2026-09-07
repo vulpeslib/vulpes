@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -150,8 +151,8 @@ void Mesh2D<FloatType, IndexType>::
         if (it->second[wrong_orientation] == static_cast<IndexType>(-1)) {
           it->second[wrong_orientation] = cell_id;
         } else {
-          assert(it->second[1 - wrong_orientation] ==
-                 static_cast<IndexType>(-1));
+          assert(
+              it->second[1 - wrong_orientation] == static_cast<IndexType>(-1));
           it->second[1 - wrong_orientation] = cell_id;
         }
       } else {
@@ -1594,12 +1595,13 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
     const Point<FloatType, 2>& corner_a,
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
-    bool tria_elements, bool x_periodic, bool y_periodic) {
-
-  // maybe reuse rectangle() to generate the base mesh and then add ghost vertices and cells
-  // Datastructure to hold cell indices
+    bool tria_elements,
+    bool x_periodic,
+    bool y_periodic) {
+  // maybe reuse rectangle() to generate the base mesh and then add ghost
+  // vertices and cells Datastructure to hold cell indices
   datastructure::CrsMapUncompressed<IndexType> cell_indices;
-  
+
   // Geometry parameters
   const IndexType nx = n_divisions[0];
   const IndexType ny = n_divisions[1];
@@ -1682,8 +1684,12 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
   // Attach periodic metadata expected by periodic mesh utilities.
   auto& metadata = mesh.getMetadata();
 
-  if (x_periodic) metadata.doubles["XPeriod"] = {corner_b[0] - corner_a[0]};
-  if (y_periodic) metadata.doubles["YPeriod"] = {corner_b[1] - corner_a[1]};
+  if (x_periodic) {
+    metadata.doubles["XPeriod"] = {corner_b[0] - corner_a[0]};
+  }
+  if (y_periodic) {
+    metadata.doubles["YPeriod"] = {corner_b[1] - corner_a[1]};
+  }
   metadata.ints["NumVertices"] = {n_base_vtx};
   metadata.ints["NumCells"] = {static_cast<IndexType>(mesh.numCells())};
   metadata.ints["NumEdges"] = {
@@ -1703,12 +1709,14 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
   auto& point_tags =
       mesh.getMeshTags().tags[Mesh2D<FloatType, IndexType>::VtxEnty];
 
-  // Each vertex has an index, which we use to map ghost vertices to their original counterparts
+  // Each vertex has an index, which we use to map ghost vertices to their
+  // original counterparts
   auto& index_tag = point_tags["Index"];
   index_tag.resize(vertices.size());
 
   // Identity on base vertices.
-  // The first n_base_vtx vertices are the original vertices, so we set their index tags to their own indices.
+  // The first n_base_vtx vertices are the original vertices, so we set their
+  // index tags to their own indices.
   for (IndexType vid = 0; vid < n_base_vtx; ++vid) {
     index_tag[vid] = vid;
   }
@@ -1717,7 +1725,9 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
   // - top ghosts map to bottom counterparts
   // - right ghosts map to left counterparts
   // - top-right corner maps to bottom-left (single ghost corner)
-  // Remap the ghost vertex to its original counterpart. Notice that we don't need to check for x_periodic and y_periodic here, because isGhost already takes care of that.
+  // Remap the ghost vertex to its original counterpart. Notice that we don't
+  // need to check for x_periodic and y_periodic here, because isGhost already
+  // takes care of that.
   for (IndexType i = 0; i <= nx; ++i) {
     for (IndexType j = 0; j <= ny; ++j) {
       // Skip non-ghost vertices - why no iteration on ghost nodes only then?
@@ -1728,9 +1738,11 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
       // Get the new index of the ghost vertex
       const IndexType gid = old_to_new[oldId(i, j)];
 
-      // Find the old index of the original vertex that this ghost vertex corresponds to
+      // Find the old index of the original vertex that this ghost vertex
+      // corresponds to
       IndexType orig_old = 0;
-      if (i == nx && j == ny && x_periodic && y_periodic) {// Only biperiodic case
+      if (i == nx && j == ny && x_periodic &&
+          y_periodic) {  // Only biperiodic case
         orig_old = oldId(0, 0);
       } else if (j == ny && y_periodic) {
         orig_old = oldId(i, 0);
@@ -1741,7 +1753,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
       // Get the new index of the original vertex
       const IndexType orig_new = old_to_new[orig_old];
 
-      // Set the index tag of the ghost vertex to the new index of the original vertex
+      // Set the index tag of the ghost vertex to the new index of the original
+      // vertex
       index_tag[gid] = orig_new;
 
       // Store the ghost node for metadata (so id, x, y)
@@ -1758,32 +1771,28 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
 
   return closePeriodicTopology(mesh);
 }
-template Mesh2D<double, int32_t>
-rectangle_periodicV2<double, int32_t>(
+template Mesh2D<double, int32_t> rectangle_periodicV2<double, int32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int32_t, 2>&,
     bool,
     bool,
     bool);
-    template Mesh2D<double, uint32_t>
-rectangle_periodicV2<double, uint32_t>(
+template Mesh2D<double, uint32_t> rectangle_periodicV2<double, uint32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint32_t, 2>&,
     bool,
     bool,
     bool);
-    template Mesh2D<double, int64_t>
-rectangle_periodicV2<double, int64_t>(
+template Mesh2D<double, int64_t> rectangle_periodicV2<double, int64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int64_t, 2>&,
     bool,
     bool,
     bool);
-    template Mesh2D<double, uint64_t>
-rectangle_periodicV2<double, uint64_t>(
+template Mesh2D<double, uint64_t> rectangle_periodicV2<double, uint64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
@@ -1791,7 +1800,6 @@ rectangle_periodicV2<double, uint64_t>(
     bool,
     bool);
 // =================================================================================
-
 
 template Mesh2D<double, int32_t> rectangle_periodic<double, int32_t>(
     const Point<double, 2>&,
@@ -1841,9 +1849,10 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
   // Check if the mesh is periodic
   if (!isPeriodic(mesh)) {
     // Add warning that the mesh is not periodic
-    std::cerr << "Warning: Mesh is not periodic in neither directions. No changes "
-                 "made to topology."
-              << std::endl;
+    std::cerr
+        << "Warning: Mesh is not periodic in neither directions. No changes "
+           "made to topology."
+        << std::endl;
     return mesh;  // No changes needed for non-periodic meshes
   }
 
@@ -1862,14 +1871,14 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
       !md.ints.at("NumPeriodicGhosts").empty());
   const IndexType n_periodic_ghosts = md.ints.at("NumPeriodicGhosts").front();
   FloatType x_period, y_period;
-  assert(md.doubles.contains("XPeriod") && !md.doubles.at("XPeriod").empty() || md.doubles.contains("YPeriod") && !md.doubles.at("YPeriod").empty());
-  if(md.doubles.contains("XPeriod") && !md.doubles.at("XPeriod").empty()){
-    x_period =
-      static_cast<FloatType>(md.doubles.at("XPeriod").front());
-  } 
+  assert(
+      md.doubles.contains("XPeriod") && !md.doubles.at("XPeriod").empty() ||
+      md.doubles.contains("YPeriod") && !md.doubles.at("YPeriod").empty());
+  if (md.doubles.contains("XPeriod") && !md.doubles.at("XPeriod").empty()) {
+    x_period = static_cast<FloatType>(md.doubles.at("XPeriod").front());
+  }
   if (md.doubles.contains("YPeriod") && !md.doubles.at("YPeriod").empty()) {
-    y_period =
-      static_cast<FloatType>(md.doubles.at("YPeriod").front());
+    y_period = static_cast<FloatType>(md.doubles.at("YPeriod").front());
   }
   (void)n_cells;
   (void)n_vertices;
@@ -1940,8 +1949,8 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
       remapped_vtx.push_back(original_vid);
     }
 
-  out_row.assign(remapped_vtx.begin(), remapped_vtx.end());
-    }
+    out_row.assign(remapped_vtx.begin(), remapped_vtx.end());
+  }
 
   // Transfer tags: keep cell tags, but also preserve the original
   // (with ghosts) compressed cell->vertex map inside the cell-dimension

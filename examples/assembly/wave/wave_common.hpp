@@ -40,7 +40,7 @@
 namespace wave_example {
 
 struct WaveConfig {
-  unsigned test_number=2;
+  unsigned test_number = 2;
   int order = 2;
   int n_lvls = 3;
   std::string mesh_kind = "tria";

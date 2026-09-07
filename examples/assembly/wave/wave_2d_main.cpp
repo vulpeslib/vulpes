@@ -24,8 +24,6 @@
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
-// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
-// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 #include <filesystem>
 #include <iomanip>
@@ -75,7 +73,8 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
   return meshes;
 }
 
-auto getCartesianMeshesPeriodic2D(index_t n_lvls, bool tria, bool x_periodic, bool y_periodic) {
+auto getCartesianMeshesPeriodic2D(
+    index_t n_lvls, bool tria, bool x_periodic, bool y_periodic) {
   std::vector<Mesh2D> meshes;
   index_t n = 3;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
@@ -137,82 +136,82 @@ void exportSolutionVTK(
   oss << std::scientific << std::setprecision(0) << cfg.time_step;
   const index_t step = std::round(time_stepper.time() / cfg.time_step);
   geometry::MeshExporterSubmesh sub_exp(mesh, 10);
-    const auto numerical_solution = postprocessing::projectSolutionSubmesh(
+  const auto numerical_solution = postprocessing::projectSolutionSubmesh(
       sub_exp, assembly.getContext().dof_handler,
       assembly.getContext().cell_manager, uh);
-    sub_exp.attachVertexData("u_h", numerical_solution);
+  sub_exp.attachVertexData("u_h", numerical_solution);
 
-    std::ostringstream step_oss;
-    step_oss << std::setfill('0') << std::setw(4) << step;
+  std::ostringstream step_oss;
+  step_oss << std::setfill('0') << std::setw(4) << step;
 
-    // Add exact solution for comparison
-    datastructure::CrsMap<double, index_t> exact_solution;
-    exact_solution.indices().push_back(0);
-    for (const auto& vtk_grid : sub_exp.getVtkGrids()) {
-      vtkPoints* points = vtk_grid->GetPoints();
-      std::vector<double> cell_values(points->GetNumberOfPoints());
-      for (vtkIdType point_id = 0; point_id < points->GetNumberOfPoints();
-           ++point_id) {
-        double point[3];
-        points->GetPoint(point_id, point);
-        cell_values[point_id] =
-            assembly.evaluateExactSolution(point[0], point[1], time_stepper.time());
-      }
-      exact_solution.pushBack(cell_values);
+  // Add exact solution for comparison
+  datastructure::CrsMap<double, index_t> exact_solution;
+  exact_solution.indices().push_back(0);
+  for (const auto& vtk_grid : sub_exp.getVtkGrids()) {
+    vtkPoints* points = vtk_grid->GetPoints();
+    std::vector<double> cell_values(points->GetNumberOfPoints());
+    for (vtkIdType point_id = 0; point_id < points->GetNumberOfPoints();
+         ++point_id) {
+      double point[3];
+      points->GetPoint(point_id, point);
+      cell_values[point_id] = assembly.evaluateExactSolution(
+          point[0], point[1], time_stepper.time());
     }
-    sub_exp.attachVertexData("u_exact", exact_solution);
+    exact_solution.pushBack(cell_values);
+  }
+  sub_exp.attachVertexData("u_exact", exact_solution);
 
-    // Error as well
-    datastructure::CrsMap<double, index_t> error;
-    error.indices().push_back(0);
-    for (index_t cell_id = 0; cell_id < exact_solution.size(); ++cell_id) {
-      std::vector<double> cell_error(exact_solution[cell_id].size());
-      for (index_t point_id = 0;
-           point_id < static_cast<index_t>(cell_error.size()); ++point_id) {
-        cell_error[point_id] =
-            numerical_solution[cell_id][point_id] - exact_solution[cell_id][point_id];
-      }
-      error.pushBack(cell_error);
+  // Error as well
+  datastructure::CrsMap<double, index_t> error;
+  error.indices().push_back(0);
+  for (index_t cell_id = 0; cell_id < exact_solution.size(); ++cell_id) {
+    std::vector<double> cell_error(exact_solution[cell_id].size());
+    for (index_t point_id = 0;
+         point_id < static_cast<index_t>(cell_error.size()); ++point_id) {
+      cell_error[point_id] = numerical_solution[cell_id][point_id] -
+                             exact_solution[cell_id][point_id];
     }
-    sub_exp.attachVertexData("u_error", error);
+    error.pushBack(cell_error);
+  }
+  sub_exp.attachVertexData("u_error", error);
 
   geometry::VtuOptions vtk_options;
   vtk_options.data_mode = geometry::DataMode::Ascii;
   sub_exp.save(
       cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
-      step_oss.str() +
-      ".vtu", vtk_options);
-
+          step_oss.str() + ".vtu",
+      vtk_options);
 }
 
 double getCFLnumber(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
-
-  if (cfg.use_cfl){
+  if (cfg.use_cfl) {
     return cfg.cfl_number;
-  }else{
+  } else {
     double h = 0;
     for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
       h = std::max(h, cell_ptr->diameter());
     }
-    return cfg.time_step * cfg.c_propagation_speed * (cfg.order * cfg.order) / h;
+    return cfg.time_step * cfg.c_propagation_speed * (cfg.order * cfg.order) /
+           h;
   }
 }
 
 double getTimeStep(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
-
-    if (cfg.use_cfl){
-      double h = 0;
-      for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
-        h = std::max(h, cell_ptr->diameter());
-      }
-      return cfg.cfl_number * h / (cfg.c_propagation_speed * cfg.order * cfg.order);
-    } else return cfg.time_step;
+  if (cfg.use_cfl) {
+    double h = 0;
+    for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+      h = std::max(h, cell_ptr->diameter());
+    }
+    return cfg.cfl_number * h /
+           (cfg.c_propagation_speed * cfg.order * cfg.order);
+  } else {
+    return cfg.time_step;
+  }
 }
-
 
 struct ProbInfo {
   double errL2;
@@ -237,9 +236,8 @@ ProbInfo solveAndComputeError(
       assembly.getStiffnessMatrix(),
       -c2 - 1.0);  // Build the scaled stiffness matrix for the leapfrog solver
 
-
   const double time_step = getTimeStep(assembly, cfg);
-    
+
   timeintegration::LeapfrogSolver
       time_stepper(  // Leapfrog time integration for the wave equation
           time_step, 0.0, cfg.final_time, scaled_stiff,
@@ -308,7 +306,7 @@ int main(int argc, char** argv) {
   pcout << "  order:      " << cfg.order << std::endl;
   pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
   pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;
-  if(cfg.use_cfl) {
+  if (cfg.use_cfl) {
     pcout << "  CFL number: " << cfg.cfl_number << std::endl;
   } else {
     pcout << "  time_step:  " << cfg.time_step << std::endl;
@@ -330,13 +328,13 @@ int main(int argc, char** argv) {
     if (cfg.mesh_kind == "periodic") {
       return getPeriodicMeshes2D(cfg.n_lvls);
     }
-    if (cfg.mesh_kind == "periodic_y"){
+    if (cfg.mesh_kind == "periodic_y") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, true);
     }
-    if (cfg.mesh_kind == "periodic_x"){
+    if (cfg.mesh_kind == "periodic_x") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, false);
     }
-    if (cfg.mesh_kind == "periodic_xy"){
+    if (cfg.mesh_kind == "periodic_xy") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, true);
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
@@ -351,10 +349,9 @@ int main(int argc, char** argv) {
   pcout << "Solving with P" << cfg.order << std::endl;
 
   for (std::size_t i = 0; i < meshes.size(); ++i) {
-    
     // Skip intermediate meshes if only the final mesh is requested
-    if(cfg.only_final && i != meshes.size() - 1) {
-      continue;  
+    if (cfg.only_final && i != meshes.size() - 1) {
+      continue;
     }
 
     // Solve the problem and compute errors for the current mesh
