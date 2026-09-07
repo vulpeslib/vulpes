@@ -22,7 +22,65 @@
 
  $$u(x,0) = u_{\text{exact}}(x,0), \qquad \partial_t u(x,0) = v_{\text{exact}}(x,0),$$
 
- and with biperiodic boundary conditions (periodicity in both $x$ and $y$) when requested by the `mesh_kind = "periodic"` parameter.
+ and with boundary conditions prescribed on the boundary $\partial\Omega$.
+
+ ### 1.1 Dirichlet boundary conditions
+
+ On a Dirichlet boundary $\Gamma_D \subseteq \partial\Omega$, the value of
+ the solution is prescribed:
+
+ $$u = g_D(x,t) \qquad \text{on } \Gamma_D \times (0,T].$$
+
+ In the homogeneous case, $g_D = 0$.
+
+ ### 1.2 Neumann boundary conditions
+
+ On a Neumann boundary $\Gamma_N \subseteq \partial\Omega$, the normal
+ derivative is prescribed:
+
+ $$c^2\frac{\partial u}{\partial n} = g_N(x,t) \qquad \text{on } \Gamma_N \times (0,T],$$
+
+ where $n$ is the outward unit normal. The homogeneous Neumann
+ condition is obtained with $g_N = 0$.
+
+ ### 1.3 Biperiodic boundary conditions
+
+ For a biperiodic domain $\Omega = [0,1]^2$, opposite faces are identified.
+ The solution and its normal flux match across each pair of opposite faces:
+
+ $$u(0,y,t) = u(1,y,t), \qquad
+   \partial_x u(0,y,t) = \partial_x u(1,y,t),$$
+
+ $$u(x,0,t) = u(x,1,t), \qquad
+   \partial_y u(x,0,t) = \partial_y u(x,1,t).$$
+
+ In practice, the periodic mesh connects opposite faces, so they are treated
+ as interior faces by the DG assembly and no boundary penalty is added.
+
+ ### 1.4 Mixed boundary conditions
+
+ Mixed boundary conditions assign different types to disjoint portions of the
+ boundary:
+
+ $$\partial\Omega = \Gamma_D \cup \Gamma_N \cup \Gamma_P,$$
+
+ where Dirichlet, Neumann and periodic conditions are applied on $\Gamma_D$,
+ $\Gamma_N$ and $\Gamma_P$, respectively. The implementation determines the
+ condition face by face. For example, `ndnd` means Neumann on the bottom and
+ top faces and Dirichlet on the right and left faces; in the order bottom,
+ right, top, left.
+
+ The boundary-face encoding used by the wave example is:
+
+ | Character | Boundary condition |
+ |-----------|--------------------|
+ | `d` | Dirichlet |
+ | `n` | Neumann |
+ | `p` | Periodic |
+
+ Thus, `dddd`, `nnnn` and `pppp` describe fully Dirichlet, fully Neumann and
+ biperiodic configurations, respectively. For periodic directions, the
+ opposite faces must be specified consistently.
 
  **Note:** the repository provides only the 2D case for this example; the 3D case is not supported here.
 
@@ -30,25 +88,145 @@
 
  ## 2. DG Weak Form
 
- Symmetric Interior Penalty Galerkin (SIPG) discretization.
-On each cell $K$ with test function $v$:
+ The spatial discretization uses the symmetric interior penalty Galerkin
+ (SIPG) method. Let $\mathcal{T}_h$ be the mesh and let
 
-**Volume:**
+ $$V_h = \{v_h \in L^2(\Omega):
+ v_h|_K \in \mathbb{P}_p(K)\ \text{for every } K \in \mathcal{T}_h\}$$
 
-$$a(u,v) = \int_K \nabla u \cdot \nabla v \, dK$$
+ be the discontinuous finite element space. The unknown is represented by the
+ vector $U_h(t)$ of the degrees of freedom of $u_h(t)$. The semi-discrete
+ problem is
 
-**Interior faces** (normal $n$ outward from $K$, neighbor cell $K^+$):
+ $$M\,\ddot{U}_h(t) + c^2 A_{\mathrm{DG}} U_h(t) = f_h(t).$$
 
-$$- \int_{\partial K \cap \partial K^+} \bigl[\tfrac{1}{2}(n \cdot \nabla u)\,v + \tfrac{1}{2}(n \cdot \nabla u^+)\,v - \gamma\,u\,v + \gamma\,u^+\,v\bigr] \, dA$$
+ Here $M$ is the mass matrix, $A_{\mathrm{DG}}$ is the SIPG matrix for the
+ spatial operator $-\Delta$, and $f_h(t)$ is the discrete load vector containing
+ the volume forcing and the non-homogeneous boundary data. In variational form,
+ for every $v_h \in V_h$,
 
-**Dirichlet boundary faces:**
+ $$m(\ddot u_h,v_h) + c^2 a_{\mathrm{DG}}(u_h,v_h)
+ = f_h(v_h;t),$$
 
-$$- \int_{\partial K \cap \partial\Omega} \bigl[(n \cdot \nabla u)\,v - \gamma\,u\,v\bigr] \, dA
-  + \int_{\partial K \cap \partial\Omega} u_{\text{exact}}\,(\gamma\,v - n \cdot \nabla v) \, dA$$
+ where $m$ is the mass bilinear form, $a_{\mathrm{DG}}$ is assembled from cell
+ and face contributions, and $f_h(v_h;t)$ is the action of the load vector
+ $f_h(t)$ on the test function.
 
-Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
+ ### 2.1 Meaning of the terms
 
- **Time integration:** time integration is performed with the Leapfrog method, suitable for the wave equation (an explicit second-order time-stepping scheme). The time solver used is `timeintegration::LeapfrogSolver`.
+ The mass bilinear form is
+
+ $$m(u_h,v_h) = \sum_{K\in\mathcal{T}_h}
+ \int_K u_h v_h\,dK.$$
+
+ It multiplies the acceleration and gives the matrix $M$. The volume part of
+ the spatial bilinear form is
+
+ $$a_{\mathrm{vol}}(u_h,v_h) = \sum_{K\in\mathcal{T}_h}
+ \int_K \nabla u_h\cdot\nabla v_h\,dK.$$
+
+ It is the element-wise contribution of $-\Delta u_h$. Since the finite
+ element functions are discontinuous across element interfaces, additional
+ face terms are needed to couple neighboring cells and to impose boundary
+ conditions weakly.
+
+ For an interior face $e=K^-\cap K^+$, let $n^-$ and $n^+$ be the outward
+ normals and define
+
+ $$\{\!\{\nabla u\}\!\} = \tfrac12(\nabla u^-+\nabla u^+),
+ \qquad [\![u]\!] = u^-n^-+u^+n^+.$$
+
+ The SIPG interface contribution is
+
+ $$a_{\mathrm{int}}(u_h,v_h) = -\int_e
+ \{\!\{\nabla u_h\}\!\}\cdot[\![v_h]\!]\,dA
+ -\int_e \{\!\{\nabla v_h\}\!\}\cdot[\![u_h]\!]\,dA
+ +\int_e \gamma[\![u_h]\!]\cdot[\![v_h]\!]\,dA.$$
+
+ The first two terms are the consistency terms. The last term is the penalty
+ term: it controls jumps of the discrete solution and provides stability.
+
+ ### 2.2 Boundary-condition contributions
+
+ The boundary terms depend on the type of each face. The same face-by-face
+ classification is used for mixed configurations.
+
+ **Dirichlet faces.** On $\Gamma_D$, $u=g_D$, the SIPG contribution is
+
+ $$a_D(u_h,v_h) = \int_{\Gamma_D}
+ \left(-\partial_n u_h\,v_h - \partial_n v_h\,u_h
+ + \gamma u_hv_h\right)\,dA,$$
+
+ and the prescribed data contribute
+
+ $$f_D(v_h;t) = \int_{\Gamma_D}
+ g_D\left(\gamma v_h-\partial_n v_h\right)\,dA.$$
+
+ Thus Dirichlet data are imposed weakly; no degrees of freedom are directly
+ eliminated. For homogeneous Dirichlet data, $g_D=0$ and the right-hand-side
+ contribution vanishes.
+
+ **Neumann faces.** On $\Gamma_N$, the normal flux is prescribed. Writing the
+ data in the same units as the boundary term in the weak formulation,
+ $g_N=c^2\partial_n u$, the contribution is only
+
+ $$f_N(v_h;t) = \int_{\Gamma_N} g_N v_h\,dA.$$
+
+ No Dirichlet consistency or penalty term is added on a Neumann face. For
+ homogeneous Neumann data, $g_N=0$.
+
+ **Biperiodic faces.** Opposite boundary faces are identified by the periodic
+ mesh. They are treated as interior faces, so the jump, average and penalty
+ terms are those of $a_{\mathrm{int}}$ and no external boundary term is added.
+
+ **Mixed faces.** If the boundary is decomposed as
+
+ $$\partial\Omega = \Gamma_D\cup\Gamma_N\cup\Gamma_P,$$
+
+ the contribution on each face is selected according to whether that face
+ belongs to $\Gamma_D$, $\Gamma_N$ or the periodic pairing $\Gamma_P$.
+ Consequently, the global right-hand side is
+
+ $$f_h(v_h;t) = \sum_{K\in\mathcal{T}_h}\int_K f v_h\,dK
+ + f_D(v_h;t)+f_N(v_h;t).$$
+
+ The penalty coefficient used by the example is
+
+ $$\gamma = \gamma_0\frac{p^2}{h_K}, \qquad \gamma_0=10,$$
+
+ and is active on interior and Dirichlet faces only.
+
+ ### 2.3 Initial conditions and time discretization
+
+ The initial displacement and velocity are projected onto $V_h$ using the
+ mass matrix:
+
+ $$M U_h^0 = \left(\int_\Omega u_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx\right)_i,$$
+ $$M V_h^0 = \left(\int_\Omega v_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx\right)_i.$$
+
+ With $V_h=\dot U_h$, the semi-discrete system can be written as
+
+ $$M\dot V_h = L U_h + f_h(t), \qquad L=-c^2A_{\mathrm{DG}}.$$
+
+ The code passes this operator $L$ to `timeintegration::LeapfrogSolver`.
+ For a time step $\Delta t$, denote by $U^n$, $V^n$ and $f_h^n$ the numerical
+ displacement, velocity and load vector at $t_n$. The first Leapfrog equation
+ computes $U^{n+1}$ from
+
+ $$M U^{n+1} =
+ \left(M+\frac{\Delta t^2}{2}L\right)U^n
+ +\Delta t\,M V^n +\frac{\Delta t^2}{2}f_h^n.$$
+
+ The velocity is then updated by the centered rule
+
+ $$V^{n+1} = V^n + \frac{\Delta t}{2}L(U^n+U^{n+1})
+ +\frac{\Delta t}{2}(f_h^n+f_h^{n+1}).$$
+
+ The method is explicit with respect to the spatial operator in the update
+ conceptually, but because the mass matrix is not diagonal in the modal DG
+ representation, each displacement step requires the linear solve with $M$.
+ It is second-order accurate in time and uses the forcing at both endpoints of
+ the time interval.
 
  ---
 
@@ -129,7 +307,6 @@ Penalty coefficient: $\gamma = \gamma_0 \cdot p^2 / h_K$ with $\gamma_0 = 10$.
  | `output_path` | string | `output/wave` | Directory for CSV and VTK output |
  | `time_step` | double | `1e-5` | Time step used by the leapfrog solver |
  | `final_time` | double | `1e-3` | Final simulation time |
- | `c_propagation_speed` | double | `1.0` | Propagation speed $c$ in the wave equation |
  | `export_vtk` | bool | `false` | If true, export VTK snapshots at t=0 and t=final_time |
  | `export_intermediate_steps` | bool | `false` | If true, save intermediate snapshots at configured intervals |
 

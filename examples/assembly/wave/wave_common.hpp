@@ -48,7 +48,6 @@ struct WaveConfig {
   double time_step = 1e-4;
   double cfl_number = 0.5;
   double final_time = 1e-2;
-  double c_propagation_speed = 1.0;
   bool export_vtk = true;
   bool export_intermediate_steps = false;
   bool only_final = false;
@@ -187,9 +186,6 @@ inline WaveConfig parseWaveParameters(
     }
     if (j.contains("cfl_number")) {
       cfg.cfl_number = j["cfl_number"].get<double>();
-    }
-    if (j.contains("c_propagation_speed")) {
-      cfg.c_propagation_speed = j["c_propagation_speed"].get<double>();
     }
     if (j.contains("export_vtk")) {
       cfg.export_vtk = j["export_vtk"].get<bool>();

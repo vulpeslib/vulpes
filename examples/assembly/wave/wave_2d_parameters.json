@@ -1,12 +1,11 @@
 {
-  "test_number": 10,
+  "test_number": 12,
   "order": 3,
   "n_lvls": 3,
   "mesh_kind": "tria",
   "output_path": "output/wave",
   "time_step": 1e-3,
   "final_time": 0.5,
-  "c_propagation_speed": 1.0,
   "export_vtk": true,
   "export_intermediate_steps": true,
   "only_final": false,

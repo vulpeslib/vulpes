@@ -1,6 +1,3 @@
-
- Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
-
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
 
@@ -275,9 +272,9 @@ inline const test_case& get_test_case(unsigned id) {
        // exact_solution: u(x, y, t) = (x^2 + y^2) * (1.0 + t)
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        // exact_velocity: du/dt = x^2 + y^2
-       [](double x, double y, double t) { return x * x + y * y; },
+      [](double x, double y, double) { return x * x + y * y; },
        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
-       [](double x, double y, double t) { return -4.0 * (1.0 + t); },
+      [](double, double, double t) { return -4.0 * (1.0 + t); },
        // bc: uguale alla soluzione esatta sulle frontiere Dirichlet
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        "dddd"},
@@ -345,7 +342,7 @@ inline const test_case& get_test_case(unsigned id) {
        },
        "ndnd"},
 
-      {.id = 1,
+      {.id = 14,
        .name = "wave_2d_mixed_bc",
        .description =
            "Equazione delle onde in 2D su [0,1]x[0,1] con BC: "

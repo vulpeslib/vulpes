@@ -1,7 +1,6 @@
 TO DO
 
 README: DG formulation con descrizione delle BC, Leapfrog, Test cases, Files con descrizione, Running, Json parameters, output, --help
-Mixed BC -> manca periodic
-Improve convergence plots
+
 Bring c parameter inside test cases
 Errors in vtk files

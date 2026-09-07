@@ -55,7 +55,7 @@ using namespace vulpes;
 
 enum class FaceType { Dirichlet, Neumann, Interior };
 
-enum class BcType { Periodic, Dirichlet, Neumann, Mixed };
+enum class BcType { Periodic, Mixed };
 
 template <std::size_t Dim, typename MeshType>
 struct DGContext {

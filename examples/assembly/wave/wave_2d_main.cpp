@@ -186,6 +186,7 @@ void exportSolutionVTK(
 double getCFLnumber(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
+  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     return cfg.cfl_number;
   } else {
@@ -193,21 +194,20 @@ double getCFLnumber(
     for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
       h = std::max(h, cell_ptr->diameter());
     }
-    return cfg.time_step * cfg.c_propagation_speed * (cfg.order * cfg.order) /
-           h;
+    return cfg.time_step * c * (cfg.order * cfg.order) / h;
   }
 }
 
 double getTimeStep(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
+  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     double h = 0;
     for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
       h = std::max(h, cell_ptr->diameter());
     }
-    return cfg.cfl_number * h /
-           (cfg.c_propagation_speed * cfg.order * cfg.order);
+    return cfg.cfl_number * h / (c * cfg.order * cfg.order);
   } else {
     return cfg.time_step;
   }
@@ -227,7 +227,9 @@ ProbInfo solveAndComputeError(
     const Mesh2D& mesh,
     std::size_t mesh_index) {
   WaveDgAssembly<dim, Mesh2D> assembly(
-      mesh, cfg.order, cfg.c_propagation_speed, cfg.test_number);
+      mesh, cfg.order,
+      test_cases::get_test_case(cfg.test_number).c_propagation_speed,
+      cfg.test_number);
   assembly.assemble();
 
   const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
@@ -313,7 +315,9 @@ int main(int argc, char** argv) {
   }
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
-  pcout << "  propagation speed: " << cfg.c_propagation_speed << std::endl;
+    pcout << "  propagation speed: "
+      << test_cases::get_test_case(cfg.test_number).c_propagation_speed
+      << std::endl;
 
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tria") {
