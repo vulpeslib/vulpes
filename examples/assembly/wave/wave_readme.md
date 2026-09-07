@@ -453,61 +453,136 @@
 
  | File | Purpose |
  |------|---------|
- | `wave_physics.hpp` | Manufactured solutions and forcing terms for the wave problem |
- | `wave_assembly.hpp` | DG assembly class for the wave (builds mass, DG stiffness, projection helpers) |
- | `wave_common.hpp` | `WaveConfig` struct, JSON+CLI parser, help/usage |
- | `wave_2d_main.cpp` | 2D driver for convergence studies and output |
- | `wave_2d_parameters.json` | Default parameters for the 2D example |
- | `wave_readme.md` | This file (example-specific documentation for the wave case) |
+ | `wave_2d_main.cpp` | Program entry point for the 2D simulation. It reads the configuration, creates the selected mesh, assembles the DG system, advances the solution with Leapfrog, computes errors and writes convergence results. It can also export the mesh, numerical solution, exact solution and pointwise error as VTK files. |
+ | `wave_assembly.hpp` | Defines the class that assembles the DG discretization. It creates the finite-element space and degrees of freedom, builds the mass and SIPG matrices, handles boundary faces, projects the initial displacement and velocity, and supplies the forcing and error calculations used by the driver. |
+ | `wave_physics.hpp` | Adapts a selected manufactured test case to the finite-element expressions used by the solver. It provides the exact displacement, exact velocity, forcing term, boundary data and boundary-condition type. |
+ | `wave_test_cases.hpp` | Contains the complete list of manufactured test cases. For each case it defines $u_{\mathrm{ex}}$, $v_{\mathrm{ex}}$, $f$, the boundary-data function, the boundary type on each face, the spatial dimension and the wave speed. |
+ | `wave_common.hpp` | Contains the configuration and command-line support shared by the wave programs. It defines `WaveConfig`, reads values from JSON, applies command-line overrides, locates the parameter file and prints the available options. |
+ | `wave_2d_parameters.json` | Parameter file used by the 2D executable. It selects the test case, DG order, mesh and refinement levels, time step or CFL mode, final time, output directory and VTK export settings. The `*_comment` fields explain the meaning of these options. |
+ | `benchmark_wave.py` | Runs a collection of simulations automatically. It combines the requested meshes, polynomial orders, refinement levels, test cases and time-stepping values, creates a JSON file for each run, executes runs in parallel, collects the results in a CSV file and creates convergence plots when the required Python packages are installed. |
+ | `benchmark_wave_parameters.json` | Configuration file for `benchmark_wave.py`. It specifies which meshes, orders, refinement levels, test cases and CFL values to use, as well as the base parameter file, executable path, output directory and number of parallel jobs. |
+ | `wave_readme.md` | Documentation for the complete wave example. It describes the equation, DG formulation, boundary conditions, manufactured solutions, available files, run commands, parameters, output files and benchmark script. |
+ | `TODO_WAVE.txt` | Short list of pending work for the wave example, including documentation updates, moving the wave speed into the test-case data and investigating VTK output errors. |
+
+ The directory may also contain generated or local-only directories:
+
+ | Directory | Purpose |
+ |-----------|---------|
+ | `output/` | Output directory created by simulations and benchmarks. It contains convergence tables, run-specific configuration files, logs and VTK files. |
+ | `__pycache__/` | Local Python bytecode cache created automatically when `benchmark_wave.py` is run. It is not an input to the wave solver. |
 
  ---
 
  ## 5. Running
 
- ### 2D (default)
+ Run the executable from the `build` directory:
 
  ```bash
- # Run with default parameters from wave_2d_parameters.json
+ cd build
  ./wave_2d_main
-
- # Run with a custom JSON
- ./wave_2d_main path/to/wave_2d_parameters.json
-
- # JSON + positional overrides: order  n_lvls  mesh_kind
- ./wave_2d_main wave_2d_parameters.json 3 4 tria
-
- # Help and mesh-kind list
- ./wave_2d_main --help
  ```
 
- **Supported mesh kinds:** `tria`, `quad`, `poly`, `periodic` (the `periodic` option enables biperiodic meshes).
+ The executable reads its parameters from the JSON configuration described in
+ the next chapter.
 
  ---
 
  ## 6. Parameters (JSON)
 
- The file `wave_2d_parameters.json` contains the main parameters used by the driver. Relevant keys are:
+ The file `wave_2d_parameters.json` contains the parameters used by
+ `wave_2d_main`. The values in the JSON file are loaded first. Positional
+ command-line arguments, when provided, override `order`, `n_lvls` and
+ `mesh_kind` in that order.
 
  | Key | Type | Default (example) | Description |
  |-----|------|-------------------|-------------|
- | `order` | int | 3 | Polynomial order $p$ of the DG basis |
- | `n_lvls` | int | 3 | Number of refinement levels for the convergence study |
- | `mesh_kind` | string | `periodic` | Mesh type: `tria`, `quad`, `poly`, `periodic` |
- | `output_path` | string | `output/wave` | Directory for CSV and VTK output |
- | `time_step` | double | `1e-5` | Time step used by the leapfrog solver |
- | `final_time` | double | `1e-3` | Final simulation time |
- | `export_vtk` | bool | `false` | If true, export VTK snapshots at t=0 and t=final_time |
- | `export_intermediate_steps` | bool | `false` | If true, save intermediate snapshots at configured intervals |
+ | `test_number` | int | `12` | Manufactured solution selected from `wave_test_cases.hpp`. |
+ | `order` | int | `3` | Polynomial order $p$ of the DG basis. |
+ | `n_lvls` | int | `3` | Number of mesh levels used in the convergence study. |
+ | `mesh_kind` | string | `tria` | Mesh type: `tria`, `quad`, `poly`, `periodic`, `periodic_x`, `periodic_y` or `periodic_xy`. |
+ | `output_path` | string | `output/wave` | Directory where convergence tables and VTK files are written. |
+ | `time_step` | double | `1e-3` | Time step used when `use_cfl` is `false`. |
+ | `cfl_number` | double | `0.1` | CFL number used to compute the time step when `use_cfl` is `true`. |
+ | `use_cfl` | bool | `false` | If `true`, compute the time step from `cfl_number`; otherwise use `time_step`. |
+ | `final_time` | double | `0.5` | Final simulation time. |
+ | `export_vtk` | bool | `true` | If `true`, export the mesh and solution data in VTK format. |
+ | `export_intermediate_steps` | bool | `true` | If `true`, also export intermediate solution snapshots during the simulation. It requires `export_vtk` to be `true`. |
+ | `only_final` | bool | `false` | If `true`, run only on the finest mesh and do not compute a convergence table. |
 
- Positional CLI arguments override the JSON in order: `order`, `n_lvls`, `mesh_kind`.
+ A complete example is:
+
+ ```json
+ {
+   "test_number": 12,
+   "order": 3,
+   "n_lvls": 3,
+   "mesh_kind": "tria",
+   "output_path": "output/wave",
+   "time_step": 1e-3,
+   "cfl_number": 0.1,
+   "use_cfl": false,
+   "final_time": 0.5,
+   "export_vtk": true,
+   "export_intermediate_steps": true,
+   "only_final": false
+ }
+ ```
+
+ The positional command-line overrides are:
+
+ ```text
+ [order] [n_lvls] [mesh_kind]
+ ```
+
+ For example, `./wave_2d_main wave_2d_parameters.json 2 4 quad` uses order
+ `2`, four mesh levels and quadrilateral meshes, while keeping the other JSON
+ values unchanged.
 
  ---
 
  ## 7. Output
 
- - `output/wave/convergence_2d_p{order}_{mesh_kind}.csv` -- convergence table (h, L2 errors, energy errors, convergence orders)
- - `output/wave/wave_2d_p{order}_{mesh_kind}_{index}_dt{dt}_step{step}.vtu` -- VTK snapshot files (naming follows `exportSolutionVTK` in the driver)
- - any log/Profiler output printed to stdout
+ The output directory is selected with `output_path` in the JSON file. The
+ program creates it automatically when VTK export is enabled.
+
+ ### 7.1 Convergence table
+
+ When `only_final` is `false` and more than one mesh level is used, the driver
+ writes:
+
+ ```text
+ output/wave/convergence_2d_p{order}_{mesh_kind}.csv
+ ```
+
+ The table contains the mesh size `h`, the matrix-based L2 error, the
+ quadrature-based L2 error, the energy error and the corresponding convergence
+ orders.
+
+ ### 7.2 VTK files
+
+ When `export_vtk` is `true`, the driver writes the mesh and solution data in
+ VTK format. The mesh file is:
+
+ ```text
+ output/wave/wave_2d_p{order}_{mesh_kind}_{index}_mesh.vtu
+ ```
+
+ Solution snapshots use the following name:
+
+ ```text
+ output/wave/wave_2d_p{order}_{mesh_kind}_{index}_dt{dt}_step{step}.vtu
+ ```
+
+ Each solution file contains the numerical solution `u_h`, the exact solution
+ `u_exact` and their pointwise difference `u_error`. A snapshot is written at
+ the initial time and at the final time. If `export_intermediate_steps` is
+ `true`, additional snapshots are written during the simulation.
+
+ ### 7.3 Terminal output
+
+ The program prints the selected parameters, the final time, the propagation
+ speed, the mesh size, the L2 and energy errors, the time step and the CFL
+ number. It also prints profiler information when the run finishes.
 
  ---
 
@@ -552,6 +627,18 @@ Each multirun will create a folder in the selected `output_path` whose name is a
 ```
 Starting a run with these parameters in `benchmark_wave_parameters.json` will launch a total of $3 \cdot 3 \cdot 2 \cdot 3 = 54$ runs whose parameters are a combination of all the listed ones. One major detail is that `cfl_numbers` and `time_step` can't be combined: that means a multirun containing both lists will create two sets of combinations, one using `use_cfl` as true and another with this parameter set to false. In our example, an empty list for `time_steps` means that no run will be started by manually setting the time step. If instead we suppose to insert three values in the time step list we would get double (not three times as many!) runs, to a total of 108
 
+## 9. Help
+
+From the `build` directory, run:
+
+```bash
+./wave_2d_main --help
+```
+
+The command does not start the simulation. It prints the command syntax, the
+available positional arguments and the supported 2D mesh kinds:
+`tria`, `quad`, `poly`, `periodic_x`, `periodic_y`, `periodic_xy` and
+`periodic`.
 
  ---
 
