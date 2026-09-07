@@ -423,9 +423,8 @@
 
  ### 3.14 Test case 14
 
- $$\omega=\sqrt{\frac{\pi^2}{4}+4\pi^2},$$
-
- $$u_{\mathrm{ex}}(x,y,t)=\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y)\cos(\omega t).$$
+ $$u_{\mathrm{ex}}(x,y,t)=\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y)\cos(\omega t),
+ \qquad \omega=\sqrt{\frac{\pi^2}{4}+4\pi^2}.$$
 
  $$v_{\mathrm{ex}}(x,y,t)=-\omega\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y)\sin(\omega t).$$
 
@@ -437,9 +436,8 @@
 
  ### 3.15 Test case 15
 
- $$\omega=\pi\sqrt{5},$$
-
- $$u_{\mathrm{ex}}(x,y,t)=\sin(2\pi x)\cos(\pi y)\cos(\omega t).$$
+ $$u_{\mathrm{ex}}(x,y,t)=\sin(2\pi x)\cos(\pi y)\cos(\omega t),
+ \qquad \omega=\pi\sqrt{5}.$$
 
  $$v_{\mathrm{ex}}(x,y,t)=-\omega\sin(2\pi x)\cos(\pi y)\sin(\omega t).$$
 
