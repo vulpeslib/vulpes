@@ -1598,8 +1598,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
     bool tria_elements,
     bool x_periodic,
     bool y_periodic) {
-  // maybe reuse rectangle() to generate the base mesh and then add ghost
-  // vertices and cells Datastructure to hold cell indices
+
+  const bool is_periodic = x_periodic || y_periodic;
   datastructure::CrsMapUncompressed<IndexType> cell_indices;
 
   // Geometry parameters
@@ -1634,22 +1634,25 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
   // Reorder vertices so non-ghost vertices are first and ghosts are appended.
   // old_to_new maps old indeces to new indeces
   std::vector<IndexType> old_to_new(n_all_vtx, -1);
+  
   IndexType next_base = 0;
   for (IndexType i = 0; i <= nx; ++i) {
     for (IndexType j = 0; j <= ny; ++j) {
       if (!isGhost(i, j)) {
-        old_to_new[oldId(i, j)] = next_base++;
+        // If mesh is non periodic, there are no ghost nodes and the mapping is an identity
+        old_to_new[oldId(i, j)] = is_periodic? next_base++: oldId(i, j);
       }
     }
   }
 
   const IndexType n_base_vtx = next_base;
-
+  
   // Now add the ghost vertices
   IndexType next_ghost = n_base_vtx;
   for (IndexType i = 0; i <= nx; ++i) {
     for (IndexType j = 0; j <= ny; ++j) {
       if (isGhost(i, j)) {
+        // Map ghost vertices to their new indices
         old_to_new[oldId(i, j)] = next_ghost++;
       }
     }
@@ -1680,6 +1683,11 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
   }
 
   Mesh2D<FloatType, IndexType> mesh{vertices, cell_indices};
+  
+  // No need for anything else if non periodic
+  if(!is_periodic) {
+    return mesh;
+  }
 
   // Attach periodic metadata expected by periodic mesh utilities.
   auto& metadata = mesh.getMetadata();
@@ -1771,6 +1779,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodicV2(
 
   return closePeriodicTopology(mesh);
 }
+
+
 template Mesh2D<double, int32_t> rectangle_periodicV2<double, int32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,

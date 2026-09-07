@@ -76,7 +76,8 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
 auto getCartesianMeshesPeriodic2D(
     index_t n_lvls, bool tria, bool x_periodic, bool y_periodic) {
   std::vector<Mesh2D> meshes;
-  index_t n = 3;
+  // Periodic or biperiodic meshes can't handle less than 3 divisions in each direction!
+  index_t n = x_periodic || y_periodic ? 3 : 2; 
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic));
@@ -329,10 +330,10 @@ int main(int argc, char** argv) {
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "tria") {
-      return getCartesianMeshes2D(cfg.n_lvls, true);
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, false);
     }
     if (mesh_kind == "quad") {
-      return getCartesianMeshes2D(cfg.n_lvls, false);
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, false, false);
     }
     if (mesh_kind == "poly") {
       return getPolyMeshes2D(cfg.n_lvls);
@@ -341,13 +342,13 @@ int main(int argc, char** argv) {
       return getPeriodicMeshes2D(cfg.n_lvls);
     }
     if (mesh_kind == "periodic_y") {
-      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, true);
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, false, true);
     }
     if (mesh_kind == "periodic_x") {
-      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, false);
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, true, false);
     }
     if (mesh_kind == "periodic_xy") {
-      return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, true);
+      return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, true, true);
     }
     std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();
