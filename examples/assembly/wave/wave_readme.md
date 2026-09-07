@@ -167,10 +167,11 @@
  contribution vanishes.
 
  **Neumann faces.** On $\Gamma_N$, the normal flux is prescribed. Writing the
- data in the same units as the boundary term in the weak formulation,
- $g_N=c^2\partial_n u$, the contribution is only
+ data exposed by the wave test cases as the normal derivative,
+ $g_N=\partial_n u$, the contribution in the semi-discrete equation is
+ only
 
- $$f_N(v_h;t) = \int_{\Gamma_N} g_N v_h\,dA.$$
+ $$f_N(v_h;t) = \int_{\Gamma_N} c^2 g_N v_h\,dA.$$
 
  No Dirichlet consistency or penalty term is added on a Neumann face. For
  homogeneous Neumann data, $g_N=0$.

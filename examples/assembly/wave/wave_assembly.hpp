@@ -504,9 +504,11 @@ class WaveDgAssembly {
         auto g_neumann = Physics::get_boundary_condition(
             m_order, time, isPeriodic(), m_test_number);
         auto n = fe::normal(m_context.fe_space);
+        const fe::FeExpressionConstant<Dim> c_squared(m_c * m_c);
 
         auto wf_F_dirichlet_bnd =
-            u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
+          c_squared *
+          (u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))));
         auto wf_F_dirichlet = fe::skip<Dim>(
             wf_F_dirichlet_bnd, [this](const auto& fe_values, const auto&) {
               if (fe_values.hasFaceNeigh()) {
@@ -517,7 +519,7 @@ class WaveDgAssembly {
                      FaceType::Dirichlet;
             });
 
-        auto wf_F_neumann_bnd = g_neumann * v;
+        auto wf_F_neumann_bnd = c_squared * g_neumann * v;
         auto wf_F_neumann = fe::skip<Dim>(
             wf_F_neumann_bnd, [this](const auto& fe_values, const auto&) {
               if (fe_values.hasFaceNeigh()) {
