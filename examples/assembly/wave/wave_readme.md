@@ -233,31 +233,221 @@
 
  ## 3. Manufactured Solutions
 
- The manufactured solutions (exact solution and forcing `f`) used in tests are defined in `wave_physics.hpp` (see `examples/assembly/wave`). In every test case the wave propagation speed c = 1. The file exposes several periodic 2D test cases selectable via the `test_case` parameter (1..5). The exact solutions `u_{exact}(x,y,t)` implemented in `WavePhysics::exactSolution` for the periodic 2D tests are:
+ ### 3.1 Test case 1
 
- - Test case 1 (periodic):
+ $$u_{\mathrm{ex}}(x,y,t)=\cos\bigl(2\pi(x+y-\sqrt{2}\,t)\bigr).$$
 
- $$u_{exact}(x,y,t) = \cos\bigl(2\pi\,(x + y - \sqrt{2}\,t)\bigr)$$
+ $$v_{\mathrm{ex}}(x,y,t)=2\pi\sqrt{2}\,\sin\bigl(2\pi(x+y-\sqrt{2}\,t)\bigr).$$
 
- - Test case 2 (periodic):
+ $$f(x,y,t)=0.$$
 
- $$u_{exact}(x,y,t) = \cos(2\pi x)\,\cos(2\pi y)\,\cos(2\pi t)$$
+ $$\mathrm{BC}=\texttt{pppp}.$$
 
- - Test case 3 (periodic):
+ $$u_0(x,y)=\cos\bigl(2\pi(x+y)\bigr), \qquad
+ v_0(x,y)=2\pi\sqrt{2}\,\sin\bigl(2\pi(x+y)\bigr).$$
 
- $$u_{exact}(x,y,t) = \sin\bigl(2\pi\,(x + y - 2\,t)\bigr)$$
+ ### 3.2 Test case 2
 
- - Test case 4 (periodic):
+ $$u_{\mathrm{ex}}(x,y,t)=\cos(2\pi x)\cos(2\pi y)\cos(2\pi t).$$
 
- $$u_{exact}(x,y,t) = \bigl(\sin(2\pi x) + \cos(4\pi y)\bigr)\,(1 + t^2)$$
+ $$v_{\mathrm{ex}}(x,y,t)=-2\pi\cos(2\pi x)\cos(2\pi y)\sin(2\pi t).$$
 
- - Test case 5 (periodic):
+ $$f(x,y,t)=4\pi^2\cos(2\pi x)\cos(2\pi y)\cos(2\pi t).$$
 
- $$u_{exact}(x,y,t) = \cos(2\pi x)\,\sin(4\pi y)\,\cos(2\pi t) + \sin(4\pi x)\,\cos(2\pi y)\,\sin(2\pi t)$$
+ $$\mathrm{BC}=\texttt{pppp}.$$
 
- Use these expressions when `mesh_kind = "periodic"` (biperiodic meshes). The corresponding exact temporal derivative / velocity fields are provided by `WavePhysics::exactVelocity`, and forcing functions `f` are available via `WavePhysics::force`.
+ $$u_0(x,y)=\cos(2\pi x)\cos(2\pi y), \qquad v_0(x,y)=0.$$
 
- For non-periodic or other configurations the physics module currently exits (not implemented) — consult `wave_physics.hpp` for implementation details and available test cases.
+ ### 3.3 Test case 3
+
+ $$u_{\mathrm{ex}}(x,y,t)=\sin\bigl(2\pi(x+y-2t)\bigr).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-4\pi\cos\bigl(2\pi(x+y-2t)\bigr).$$
+
+ $$f(x,y,t)=-8\pi^2\sin\bigl(2\pi(x+y-2t)\bigr).$$
+
+ $$\mathrm{BC}=\texttt{pppp}.$$
+
+ $$u_0(x,y)=\sin\bigl(2\pi(x+y)\bigr), \qquad
+ v_0(x,y)=-4\pi\cos\bigl(2\pi(x+y)\bigr).$$
+
+ ### 3.4 Test case 4
+
+ $$u_{\mathrm{ex}}(x,y,t)=\bigl(\sin(2\pi x)+\cos(4\pi y)\bigr)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\bigl(\sin(2\pi x)+\cos(4\pi y)\bigr).$$
+
+ $$f(x,y,t)=2\bigl(\sin(2\pi x)+\cos(4\pi y)\bigr)
+ +4\pi^2(1+t^2)\bigl(\sin(2\pi x)+4\cos(4\pi y)\bigr).$$
+
+ $$\mathrm{BC}=\texttt{pppp}.$$
+
+ $$u_0(x,y)=\sin(2\pi x)+\cos(4\pi y), \qquad v_0(x,y)=0.$$
+
+ ### 3.5 Test case 5
+
+ $$u_{\mathrm{ex}}(x,y,t)=\cos(2\pi x)\sin(4\pi y)\cos(2\pi t)
+ +\sin(4\pi x)\cos(2\pi y)\sin(2\pi t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-2\pi\cos(2\pi x)\sin(4\pi y)\sin(2\pi t)
+ +2\pi\sin(4\pi x)\cos(2\pi y)\cos(2\pi t).$$
+
+ $$f(x,y,t)=16\pi^2\bigl(\cos(2\pi x)\sin(4\pi y)\cos(2\pi t)
+ +\sin(4\pi x)\cos(2\pi y)\sin(2\pi t)\bigr).$$
+
+ $$\mathrm{BC}=\texttt{pppp}.$$
+
+ $$u_0(x,y)=\cos(2\pi x)\sin(4\pi y), \qquad
+ v_0(x,y)=2\pi\sin(4\pi x)\cos(2\pi y).$$
+
+ ### 3.6 Test case 6
+
+ $$u_{\mathrm{ex}}(x,y,t)=\bigl(\sin(2\pi x)+\cos(4\pi y)+x+2y\bigr)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\bigl(\sin(2\pi x)+\cos(4\pi y)+x+2y\bigr).$$
+
+ $$f(x,y,t)=2\bigl(\sin(2\pi x)+\cos(4\pi y)+x+2y\bigr)
+ +4\pi^2(1+t^2)\bigl(\sin(2\pi x)+4\cos(4\pi y)\bigr).$$
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad
+ g_D(x,y,t)=\bigl(\sin(2\pi x)+\cos(4\pi y)+x+2y\bigr)(1+t^2).$$
+
+ $$u_0(x,y)=\sin(2\pi x)+\cos(4\pi y)+x+2y, \qquad v_0(x,y)=0.$$
+
+ ### 3.7 Test case 7
+
+ $$u_{\mathrm{ex}}(x,y,t)=\sin(\pi x)\sin(\pi y)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\sin(\pi x)\sin(\pi y).$$
+
+ $$f(x,y,t)=2\sin(\pi x)\sin(\pi y)
+ +2\pi^2(1+t^2)\sin(\pi x)\sin(\pi y).$$
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_D(x,y,t)=0.$$
+
+ $$u_0(x,y)=\sin(\pi x)\sin(\pi y), \qquad v_0(x,y)=0.$$
+
+ ### 3.8 Test case 8
+
+ $$u_{\mathrm{ex}}(x,y,t)=\cos(\pi x)\cos(\pi y)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\cos(\pi x)\cos(\pi y).$$
+
+ $$f(x,y,t)=2\cos(\pi x)\cos(\pi y)
+ +2\pi^2(1+t^2)\cos(\pi x)\cos(\pi y).$$
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad g_N(x,y,t)=0.$$
+
+ $$u_0(x,y)=\cos(\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
+
+ ### 3.9 Test case 9
+
+ $$u_{\mathrm{ex}}(x,y,t)=\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr).$$
+
+ $$f(x,y,t)=2\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr)
+ +\bigl(\pi^2(\cos(\pi x)+\cos(\pi y))-4\bigr)(1+t^2).$$
+
+ $$\mathrm{BC}=\texttt{nnnn},$$
+
+ $$g_N(x,y,t)=\begin{cases}
+ (-\pi\sin(\pi x)+2x)(1+t^2), & x=1,\\
+ -(-\pi\sin(\pi x)+2x)(1+t^2), & x=0,\\
+ (-\pi\sin(\pi y)+2y)(1+t^2), & y=1,\\
+ -(-\pi\sin(\pi y)+2y)(1+t^2), & y=0,\\
+ 0, & \text{otherwise.}
+ \end{cases}$$
+
+ $$u_0(x,y)=\cos(\pi x)+\cos(\pi y)+x^2+y^2, \qquad v_0(x,y)=0.$$
+
+ ### 3.10 Test case 10
+
+ $$u_{\mathrm{ex}}(x,y,t)=\sin(\pi x)\cos(\pi y)(1+t^2).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\sin(\pi x)\cos(\pi y).$$
+
+ $$f(x,y,t)=2\sin(\pi x)\cos(\pi y)
+ +2\pi^2(1+t^2)\sin(\pi x)\cos(\pi y).$$
+
+ $$\mathrm{BC}=\texttt{ndnd}, \qquad g_D(x,y,t)=0, \qquad g_N(x,y,t)=0.$$
+
+ $$u_0(x,y)=\sin(\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
+
+ ### 3.11 Test case 11
+
+ $$u_{\mathrm{ex}}(x,y,t)=(x^2+y^2)(1+t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=x^2+y^2.$$
+
+ $$f(x,y,t)=-4(1+t).$$
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_D(x,y,t)=(x^2+y^2)(1+t).$$
+
+ $$u_0(x,y)=x^2+y^2, \qquad v_0(x,y)=x^2+y^2.$$
+
+ ### 3.12 Test case 12
+
+ $$u_{\mathrm{ex}}(x,y,t)=e^{x/2}\cos(y)\cos(t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-e^{x/2}\cos(y)\sin(t).$$
+
+ $$f(x,y,t)=-\frac14e^{x/2}\cos(y)\cos(t).$$
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_D(x,y,t)=e^{x/2}\cos(y)\cos(t).$$
+
+ $$u_0(x,y)=e^{x/2}\cos(y), \qquad v_0(x,y)=0.$$
+
+ ### 3.13 Test case 13
+
+ $$u_{\mathrm{ex}}(x,y,t)=e^{x/2}\cos(y)\cos(t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-e^{x/2}\cos(y)\sin(t).$$
+
+ $$f(x,y,t)=-\frac14e^{x/2}\cos(y)\cos(t).$$
+
+ $$\mathrm{BC}=\texttt{ndnd},$$
+
+ $$g_N(x,y,t)=\begin{cases}
+ 0, & y=0,\\
+ -e^{1/2}\cos(y)\cos(t), & y=1,\\
+ 0, & \text{otherwise,}
+ \end{cases}$$
+
+ $$g_D(x,y,t)=\begin{cases}
+ e^{1/2}\cos(y)\cos(t), & x=1,\\
+ \cos(y)\cos(t), & x=0.
+ \end{cases}$$
+
+ $$u_0(x,y)=e^{x/2}\cos(y), \qquad v_0(x,y)=0.$$
+
+ ### 3.14 Test case 14
+
+ $$\omega=\sqrt{\frac{\pi^2}{4}+4\pi^2},$$
+
+ $$u_{\mathrm{ex}}(x,y,t)=\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y)\cos(\omega t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-\omega\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y)\sin(\omega t).$$
+
+ $$f(x,y,t)=0.$$
+
+ $$\mathrm{BC}=\texttt{pdpn}, \qquad g_D(x,y,t)=0, \qquad g_N(x,y,t)=0.$$
+
+ $$u_0(x,y)=\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y), \qquad v_0(x,y)=0.$$
+
+ ### 3.15 Test case 15
+
+ $$\omega=\pi\sqrt{5},$$
+
+ $$u_{\mathrm{ex}}(x,y,t)=\sin(2\pi x)\cos(\pi y)\cos(\omega t).$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-\omega\sin(2\pi x)\cos(\pi y)\sin(\omega t).$$
+
+ $$f(x,y,t)=0.$$
+
+ $$\mathrm{BC}=\texttt{npnp}, \qquad g_N(x,y,t)=0.$$
+
+ $$u_0(x,y)=\sin(2\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
 
  ---
 
