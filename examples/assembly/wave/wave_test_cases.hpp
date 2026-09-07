@@ -26,8 +26,10 @@ struct test_case {
                // nnnn means all faces are Neumann,
                // ndnd means mixed Neumann and Dirichlet: in order bottom face,
                // right face, top face, left face)
+  std::string mesh_kind = "tria";
   unsigned dim = 2;
   double c_propagation_speed = 1.0;
+  
 };
 
 inline const test_case& get_test_case(unsigned id) {
@@ -43,7 +45,7 @@ inline const test_case& get_test_case(unsigned id) {
                 std::sin(2.0 * pi * (x + y - std::sqrt(2.0) * t));
        },
        [](double, double, double) { return 0.0; },
-       [](double, double, double) { return 0.0; }, "pppp"},
+       [](double, double, double) { return 0.0; }, "pppp", "periodic"},
 
       {2, "standing wave", "Standing wave mode with non-zero forcing term.",
        [](double x, double y, double t) {
@@ -61,7 +63,7 @@ inline const test_case& get_test_case(unsigned id) {
          return 4.0 * pi * pi * std::cos(2.0 * pi * x) *
                 std::cos(2.0 * pi * y) * std::cos(2.0 * pi * t);
        },
-       [](double, double, double) { return 0.0; }, "pppp"},
+       [](double, double, double) { return 0.0; }, "pppp", "periodic"},
 
       {3, "phase-shifted wave",
        "Wave with a linear phase shift and a non-zero forcing term.",
@@ -77,7 +79,7 @@ inline const test_case& get_test_case(unsigned id) {
          constexpr double pi = M_PI;
          return -8.0 * pi * pi * std::sin(2.0 * pi * (x + y - 2.0 * t));
        },
-       [](double, double, double) { return 0.0; }, "pppp"},
+       [](double, double, double) { return 0.0; }, "pppp", "periodic"},
 
       {4, "space-time mixed mode",
        "Product of trigonometric spatial terms and a quadratic time factor.",
@@ -99,7 +101,7 @@ inline const test_case& get_test_case(unsigned id) {
              (std::sin(2.0 * pi * x) + 4.0 * std::cos(4.0 * pi * y));
          return term_t + term_space;
        },
-       [](double, double, double) { return 0.0; }, "pppp"},
+       [](double, double, double) { return 0.0; }, "pppp", "periodic"},
 
       {5, "mixed standing/travelling mode",
        "Combination of two spatial modes producing a nontrivial forcing term.",
@@ -125,7 +127,7 @@ inline const test_case& get_test_case(unsigned id) {
                  std::sin(4.0 * pi * x) * std::cos(2.0 * pi * y) *
                      std::sin(2.0 * pi * t));
        },
-       [](double, double, double) { return 0.0; }, "pppp"},
+       [](double, double, double) { return 0.0; }, "pppp", "periodic"},
 
       {6, "space-time mixed mode (Non-homogeneous Dirichlet BC)",
        "Trigonometric spatial terms with non-zero boundary terms and a "
@@ -159,7 +161,7 @@ inline const test_case& get_test_case(unsigned id) {
                  2.0 * y) *
                 (1.0 + t * t);
        },
-       "dddd"},
+       "dddd", "tria"},
 
       {7, "Homogeneous Dirichlet test case",
        "Product of sine terms (zero on boundaries) and a quadratic time "
@@ -182,7 +184,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return 0.0 * x + 0.0 * y + 0.0 * t;  // Homogeneous Dirichlet BCs
        },
-       "dddd"},
+       "dddd", "tria"},
       {8, "Homogeneous Neumann test case",
        "Product of cosine terms (zero normal derivative on boundaries) and a "
        "quadratic time factor.",
@@ -201,7 +203,7 @@ inline const test_case& get_test_case(unsigned id) {
          const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
          return term_t + term_space;
        },
-       [](double, double, double) { return 0.0; }, "nnnn"},
+       [](double, double, double) { return 0.0; }, "nnnn", "tria"},
       {9, "Non-homogeneous Neumann test case",
        "Polynomial-trigonometric spatial terms with non-zero normal derivative "
        "and quadratic time factor.",
@@ -246,7 +248,7 @@ inline const test_case& get_test_case(unsigned id) {
          }
          return 0.0;
        },
-       "nnnn"},
+       "nnnn", "tria"},
       {10, "Mixed Dirichlet/Neumann test case",
        "Zero boundary data with Dirichlet on x-faces and Neumann on y-faces.",
        [](double x, double y, double t) {
@@ -264,7 +266,7 @@ inline const test_case& get_test_case(unsigned id) {
          const double term_space = 2.0 * pi * pi * (1.0 + t * t) * spatial;
          return term_t + term_space;
        },
-       [](double, double, double) { return 0.0; }, "ndnd"},
+       [](double, double, double) { return 0.0; }, "ndnd", "tria"},
 
       {11, "Smooth polynomial mode (Dirichlet BC)",
        "Low-gradient polynomial test case for wave equation with bounded "
@@ -277,7 +279,7 @@ inline const test_case& get_test_case(unsigned id) {
       [](double, double, double t) { return -4.0 * (1.0 + t); },
        // bc: uguale alla soluzione esatta sulle frontiere Dirichlet
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
-       "dddd"},
+       "dddd", "tria"},
 
       {12, "Smooth exponential-trigonometric mode (Dirichlet BC)",
        "Non-polynomial test case with bounded exponential spatial growth and "
@@ -299,7 +301,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
-       "dddd"},
+       "dddd", "tria"},
 
       {13, "Mixed Non-Homogeneous Neumann-Dirichlet Mode (ndnd)",
        "Non-polynomial test case with non-homogeneous mixed Neumann and "
@@ -340,7 +342,7 @@ inline const test_case& get_test_case(unsigned id) {
 
          return 0.0;
        },
-       "ndnd"},
+       "ndnd", "tria"},
 
       {.id = 14,
        .name = "wave_2d_mixed_bc",
@@ -378,8 +380,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
 
        // Ordine facce: Sotto (p), Destra (d), Sopra (p), Sinistra (n)
-       .face_type = "pdpn",
-       .dim = 2,
+       .face_type = "pdpn", .mesh_kind = "periodic", .dim = 2,
        .c_propagation_speed = 1.0},
 
       {15, "x-periodic wave with Neumann y-boundaries",
@@ -397,7 +398,7 @@ inline const test_case& get_test_case(unsigned id) {
                 std::sin(omega * t);
        },
        [](double, double, double) { return 0.0; },
-       [](double, double, double) { return 0.0; }, "npnp"},
+       [](double, double, double) { return 0.0; }, "npnp", "periodic"},
 
   };
 

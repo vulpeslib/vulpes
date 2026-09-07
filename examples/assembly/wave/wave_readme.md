@@ -499,7 +499,7 @@
  | `test_number` | int | `12` | Manufactured solution selected from `wave_test_cases.hpp`. |
  | `order` | int | `3` | Polynomial order $p$ of the DG basis. |
  | `n_lvls` | int | `3` | Number of mesh levels used in the convergence study. |
- | `mesh_kind` | string | `tria` | Mesh type: `tria`, `quad`, `poly`, `periodic`, `periodic_x`, `periodic_y` or `periodic_xy`. |
+ | `mesh_kind` | string | `tria` | Mesh type: `default` (use the test case mesh), `tria`, `quad`, `periodic`. |
  | `output_path` | string | `output/wave` | Directory where convergence tables and VTK files are written. |
  | `time_step` | double | `1e-3` | Time step used when `use_cfl` is `false`. |
  | `cfl_number` | double | `0.1` | CFL number used to compute the time step when `use_cfl` is `true`. |
@@ -516,7 +516,7 @@
    "test_number": 12,
    "order": 3,
    "n_lvls": 3,
-   "mesh_kind": "tria",
+   "mesh_kind": "default",
    "output_path": "output/wave",
    "time_step": 1e-3,
    "cfl_number": 0.1,

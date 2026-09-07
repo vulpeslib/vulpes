@@ -64,6 +64,7 @@ inline void printMeshKindOptions2D() {
       << "  periodic_y : structured triangular mesh periodic in y\n"
       << "  periodic_xy: structured triangular mesh periodic in x and y\n"
       << "  periodic : periodic Voronoi meshes from test/data/mesh/\n"
+      << "  default  : use the mesh kind defined by the test case\n"
       << std::endl;
 }
 

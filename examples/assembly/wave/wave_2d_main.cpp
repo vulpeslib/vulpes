@@ -109,10 +109,11 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 void exportMeshVTK(
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
+    const std::string& mesh_kind,
     std::size_t mesh_index) {
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                           cfg.mesh_kind + "_" + std::to_string(mesh_index);
+                           mesh_kind + "_" + std::to_string(mesh_index);
   geometry::MeshExporter mesh_exp(mesh);
   mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 }
@@ -124,6 +125,7 @@ void exportSolutionVTK(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
+    const std::string& mesh_kind,
     std::size_t mesh_index) {
   const auto& uh =
       time_stepper
@@ -131,7 +133,7 @@ void exportSolutionVTK(
 
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                           cfg.mesh_kind + "_" + std::to_string(mesh_index);
+                           mesh_kind + "_" + std::to_string(mesh_index);
   std::ostringstream oss;
   oss << std::scientific << std::setprecision(0) << cfg.time_step;
   const index_t step = std::round(time_stepper.time() / cfg.time_step);
@@ -225,7 +227,8 @@ struct ProbInfo {
 ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
-    std::size_t mesh_index) {
+  const std::string& mesh_kind,
+  std::size_t mesh_index) {
   WaveDgAssembly<dim, Mesh2D> assembly(
       mesh, cfg.order,
       test_cases::get_test_case(cfg.test_number).c_propagation_speed,
@@ -247,8 +250,9 @@ ProbInfo solveAndComputeError(
           assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
-    exportMeshVTK(mesh, cfg, mesh_index);
-    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
+    exportMeshVTK(mesh, cfg, mesh_kind, mesh_index);
+    exportSolutionVTK(
+        time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
   }
 
   unsigned counter = 0;
@@ -259,7 +263,8 @@ ProbInfo solveAndComputeError(
 
     if ((counter % save_each == 0) && cfg.export_vtk &&
         cfg.export_intermediate_steps) {
-      exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
+        exportSolutionVTK(
+          time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
     }
     counter++;
   }
@@ -275,7 +280,8 @@ ProbInfo solveAndComputeError(
 
   if (cfg.export_vtk &&
       !cfg.export_intermediate_steps) {  // Avoid saving the final step twice
-    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_index);
+    exportSolutionVTK(
+      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
   }
 
   double h = 0;
@@ -302,12 +308,15 @@ int main(int argc, char** argv) {
 
   const auto cfg =
       wave_example::parseWaveParameters(argc, argv, "wave_2d_parameters.json");
+  const auto& selected_test_case = test_cases::get_test_case(cfg.test_number);
+  const std::string mesh_kind =
+      cfg.mesh_kind == "default" ? selected_test_case.mesh_kind : cfg.mesh_kind;
 
   pcout << "Running Wave 2D with parameters:" << std::endl;
   pcout << "  test_number: " << cfg.test_number << std::endl;
   pcout << "  order:      " << cfg.order << std::endl;
   pcout << "  n_lvls:     " << cfg.n_lvls << std::endl;
-  pcout << "  mesh_kind:  " << cfg.mesh_kind << std::endl;
+  pcout << "  mesh_kind:  " << mesh_kind << std::endl;
   if (cfg.use_cfl) {
     pcout << "  CFL number: " << cfg.cfl_number << std::endl;
   } else {
@@ -315,33 +324,33 @@ int main(int argc, char** argv) {
   }
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
-    pcout << "  propagation speed: "
-      << test_cases::get_test_case(cfg.test_number).c_propagation_speed
+  pcout << "  propagation speed: "
+      << selected_test_case.c_propagation_speed
       << std::endl;
 
   const auto get_meshes = [&]() {
-    if (cfg.mesh_kind == "tria") {
+    if (mesh_kind == "tria") {
       return getCartesianMeshes2D(cfg.n_lvls, true);
     }
-    if (cfg.mesh_kind == "quad") {
+    if (mesh_kind == "quad") {
       return getCartesianMeshes2D(cfg.n_lvls, false);
     }
-    if (cfg.mesh_kind == "poly") {
+    if (mesh_kind == "poly") {
       return getPolyMeshes2D(cfg.n_lvls);
     }
-    if (cfg.mesh_kind == "periodic") {
+    if (mesh_kind == "periodic") {
       return getPeriodicMeshes2D(cfg.n_lvls);
     }
-    if (cfg.mesh_kind == "periodic_y") {
+    if (mesh_kind == "periodic_y") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, true);
     }
-    if (cfg.mesh_kind == "periodic_x") {
+    if (mesh_kind == "periodic_x") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, false);
     }
-    if (cfg.mesh_kind == "periodic_xy") {
+    if (mesh_kind == "periodic_xy") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, true, true);
     }
-    std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
+    std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();
     std::exit(-1);
   };
@@ -359,7 +368,7 @@ int main(int argc, char** argv) {
     }
 
     // Solve the problem and compute errors for the current mesh
-    const auto info = solveAndComputeError(cfg, meshes[i], i);
+    const auto info = solveAndComputeError(cfg, meshes[i], mesh_kind, i);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
     Energy_errors.push_back(info.errEnergy);
@@ -388,7 +397,7 @@ int main(int argc, char** argv) {
          {"L2_integral", L2_integral_errors},
          {"Energy", Energy_errors}},
         cfg.output_path,
-        "convergence_2d_p" + std::to_string(cfg.order) + "_" + cfg.mesh_kind);
+        "convergence_2d_p" + std::to_string(cfg.order) + "_" + mesh_kind);
   }
 
   Profiler::print();
