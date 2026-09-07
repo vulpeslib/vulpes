@@ -109,11 +109,11 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 void exportMeshVTK(
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
-    const std::string& mesh_kind,
-    std::size_t mesh_index) {
+    const std::string& mesh_kind) {
   std::filesystem::create_directories(cfg.output_path);
-  const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                           mesh_kind + "_" + std::to_string(mesh_index);
+  const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
+                           "_" + mesh_kind + "_p" +
+                           std::to_string(cfg.order);
   geometry::MeshExporter mesh_exp(mesh);
   mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 }
@@ -125,15 +125,15 @@ void exportSolutionVTK(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
-    const std::string& mesh_kind,
-    std::size_t mesh_index) {
+    const std::string& mesh_kind) {
   const auto& uh =
       time_stepper
           .getSolution();  // No need to pass uh, it can be obtained here
 
   std::filesystem::create_directories(cfg.output_path);
-  const std::string stem = "wave_2d_p" + std::to_string(cfg.order) + "_" +
-                           mesh_kind + "_" + std::to_string(mesh_index);
+  const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
+                           "_" + mesh_kind + "_p" +
+                           std::to_string(cfg.order);
   std::ostringstream oss;
   oss << std::scientific << std::setprecision(0) << cfg.time_step;
   const index_t step = std::round(time_stepper.time() / cfg.time_step);
@@ -227,8 +227,7 @@ struct ProbInfo {
 ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
-  const std::string& mesh_kind,
-  std::size_t mesh_index) {
+  const std::string& mesh_kind) {
   WaveDgAssembly<dim, Mesh2D> assembly(
       mesh, cfg.order,
       test_cases::get_test_case(cfg.test_number).c_propagation_speed,
@@ -250,9 +249,9 @@ ProbInfo solveAndComputeError(
           assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
-    exportMeshVTK(mesh, cfg, mesh_kind, mesh_index);
+    exportMeshVTK(mesh, cfg, mesh_kind);
     exportSolutionVTK(
-        time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
+      time_stepper, assembly, mesh, cfg, mesh_kind);
   }
 
   unsigned counter = 0;
@@ -264,7 +263,7 @@ ProbInfo solveAndComputeError(
     if ((counter % save_each == 0) && cfg.export_vtk &&
         cfg.export_intermediate_steps) {
         exportSolutionVTK(
-          time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
+          time_stepper, assembly, mesh, cfg, mesh_kind);
     }
     counter++;
   }
@@ -281,7 +280,7 @@ ProbInfo solveAndComputeError(
   if (cfg.export_vtk &&
       !cfg.export_intermediate_steps) {  // Avoid saving the final step twice
     exportSolutionVTK(
-      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_index);
+      time_stepper, assembly, mesh, cfg, mesh_kind);
   }
 
   double h = 0;
@@ -368,7 +367,7 @@ int main(int argc, char** argv) {
     }
 
     // Solve the problem and compute errors for the current mesh
-    const auto info = solveAndComputeError(cfg, meshes[i], mesh_kind, i);
+    const auto info = solveAndComputeError(cfg, meshes[i], mesh_kind);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
     Energy_errors.push_back(info.errEnergy);
