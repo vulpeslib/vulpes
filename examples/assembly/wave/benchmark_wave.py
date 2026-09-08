@@ -293,8 +293,6 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
 
         # prepare plotting
         valid_plot = False
-        initial_x_values = []
-        initial_error_values = []
         plt.figure()
 
         for time_step, group in order_time_step_groups:
@@ -306,29 +304,28 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
             if len(ordered_group) > 1:
                 valid_plot = True
                 
-                initial_x_values.append(ordered_group["h"].iloc[0])
-                initial_error_values.append(ordered_group["L2"].iloc[0])
+                normalized_h = ordered_group["h"] / ordered_group["h"].iloc[0]
+                normalized_l2 = ordered_group["L2"] / ordered_group["L2"].iloc[0]
+                normalized_energy = ordered_group["Energy"] / ordered_group["Energy"].iloc[0]
 
                 # L2 norm error
                 plt.plot(
-                    ordered_group["h"],
-                    ordered_group["L2"],
+                    normalized_h,
+                    normalized_l2,
                     marker="o",
                     label="L2 Error",
                 )
 
                 # Energy norm error
                 plt.plot(
-                    ordered_group["h"],
-                    ordered_group["Energy"],
+                    normalized_h,
+                    normalized_energy,
                     marker="s",
                     label="Energy Error",
                 )
 
                 # reference slopes for convergence rates
-                reference_x0 = np.mean(initial_x_values)
-                reference_y0 = np.mean(initial_error_values)
-                reference_x = np.geomspace(ordered_group["h"].min(), ordered_group["h"].max(), 100)
+                reference_x = np.geomspace(normalized_h.min(), normalized_h.max(), 100)
                 order_int = int(order)
                 reference_slopes = list(range(order_int - 1, order_int + 2))
                 if order_int == 1:
@@ -336,12 +333,10 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
 
                 for slope_idx, slope in enumerate(reference_slopes):
                     offset_scale = 1.0 + 0.35 * (slope_idx + 1)
-                    shifted_x0 = reference_x0 * offset_scale
-                    shifted_y0 = reference_y0 * offset_scale
                     linestyle = reference_linestyles[slope_idx % len(reference_linestyles)]
                     plt.plot(
                         reference_x,
-                        shifted_y0 * (reference_x / shifted_x0) ** slope,
+                        offset_scale * reference_x ** slope,
                         linestyle=linestyle,
                         color="black",
                         label=fr"$h^{{{slope}}}$",
@@ -350,8 +345,8 @@ def space_convergence_analysis(test_case, df, postprocessing_dir):
                 # plot settings
                 plt.xscale("log")
                 plt.yscale("log")
-                plt.xlabel("h")
-                plt.ylabel("Error")
+                plt.xlabel("h / h0")
+                plt.ylabel("Error / Error0")
                 plt.title(
                     f"Space Convergence - Test Case {test_case}, Order {order}, time_step={time_step}"
                 )
@@ -403,8 +398,6 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
         order_h_groups = order_df.groupby("h")
 
         valid_plot = False
-        initial_x_values = []
-        initial_error_values = []
         plt.figure()
 
         for h_value, group in order_h_groups:
@@ -412,35 +405,32 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
 
             if len(ordered_group) > 1:
                 valid_plot = True
-                initial_x_values.append(ordered_group["time_step"].iloc[0])
-                initial_error_values.append(ordered_group["L2"].iloc[0])
+                normalized_time_step = ordered_group["time_step"] / ordered_group["time_step"].iloc[0]
+                normalized_l2 = ordered_group["L2"] / ordered_group["L2"].iloc[0]
+                normalized_energy = ordered_group["Energy"] / ordered_group["Energy"].iloc[0]
                 plt.plot(
-                    ordered_group["time_step"],
-                    ordered_group["L2"],
+                    normalized_time_step,
+                    normalized_l2,
                     marker="o",
                     label="L2 Error",
                 )
                 plt.plot(
-                    ordered_group["time_step"],
-                    ordered_group["Energy"],
+                    normalized_time_step,
+                    normalized_energy,
                     marker="s",
                     label="Energy Error",
                 )
 
-                reference_x0 = np.mean(initial_x_values)
-                reference_y0 = np.mean(initial_error_values)
                 reference_x = np.geomspace(
-                    ordered_group["time_step"].min(), ordered_group["time_step"].max(), 100
+                    normalized_time_step.min(), normalized_time_step.max(), 100
                 )
                 reference_slopes = [1, 2, 3]
 
                 for slope_idx, slope in enumerate(reference_slopes):
                     offset_scale = 1.0 + 0.35 * (slope_idx + 1)
-                    shifted_x0 = reference_x0 * offset_scale
-                    shifted_y0 = reference_y0 * offset_scale
                     plt.plot(
                         reference_x,
-                        shifted_y0 * (reference_x / shifted_x0) ** slope,
+                        offset_scale * reference_x ** slope,
                         linestyle=reference_linestyles[slope_idx % len(reference_linestyles)],
                         color="black",
                         label=f"Reference slope {slope}",
@@ -448,8 +438,8 @@ def time_convergence_analysis(test_case, df, postprocessing_dir):
 
                 plt.xscale("log")
                 plt.yscale("log")
-                plt.xlabel("Time Step")
-                plt.ylabel("Error")
+                plt.xlabel("Time Step / Time Step0")
+                plt.ylabel("Error / Error0")
                 plt.title(
                     f"Time Convergence - Test Case {test_case}, Order {order}, h={h_value}"
                 )
@@ -524,15 +514,15 @@ def space_time_convergence_analysis(test_case, df, postprocessing_dir):
             plt.figure()
 
             plt.plot(
-                ordered_group["h"],
-                ordered_group["L2"],
+                ordered_group["h"] / ordered_group["h"].iloc[0],
+                ordered_group["L2"] / ordered_group["L2"].iloc[0],
                 marker="o",
                 label="L2 Error",
             )
 
             plt.plot(
-                ordered_group["h"],
-                ordered_group["Energy"],
+                ordered_group["h"] / ordered_group["h"].iloc[0],
+                ordered_group["Energy"] / ordered_group["Energy"].iloc[0],
                 marker="s",
                 label="Energy Error",
             )
@@ -540,19 +530,13 @@ def space_time_convergence_analysis(test_case, df, postprocessing_dir):
             reference_slopes = [1, 2, 3]
 
             reference_x = np.geomspace(
-                ordered_group["h"].min(),
-                ordered_group["h"].max(),
+                (ordered_group["h"] / ordered_group["h"].iloc[0]).min(),
+                (ordered_group["h"] / ordered_group["h"].iloc[0]).max(),
                 100,
             )
 
-            reference_x0 = ordered_group["h"].iloc[0]
-            reference_y0 = ordered_group["L2"].iloc[0]
-
             for slope_idx, slope in enumerate(reference_slopes):
                 offset_scale = 1.0 + 0.35 * (slope_idx + 1)
-
-                shifted_x0 = reference_x0 * offset_scale
-                shifted_y0 = reference_y0 * offset_scale
 
                 linestyle = reference_linestyles[
                     slope_idx % len(reference_linestyles)
@@ -560,7 +544,7 @@ def space_time_convergence_analysis(test_case, df, postprocessing_dir):
 
                 plt.plot(
                     reference_x,
-                    shifted_y0 * (reference_x / shifted_x0) ** slope,
+                    offset_scale * reference_x ** slope,
                     linestyle=linestyle,
                     color="black",
                     label=fr"$h^{{{slope}}}$",
@@ -569,8 +553,8 @@ def space_time_convergence_analysis(test_case, df, postprocessing_dir):
             plt.xscale("log")
             plt.yscale("log")
 
-            plt.xlabel("h")
-            plt.ylabel("Error")
+            plt.xlabel("h / h0")
+            plt.ylabel("Error / Error0")
 
             plt.title(
                 f"Space-Time Convergence - "
