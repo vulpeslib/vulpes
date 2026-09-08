@@ -28,6 +28,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <vector>
 
@@ -186,6 +187,15 @@ void exportSolutionVTK(
       vtk_options);
 }
 
+double getMinMeshDiameter(
+    const WaveDgAssembly<dim, Mesh2D>& assembly) {
+  double h_min = std::numeric_limits<double>::max();
+  for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+    h_min = std::min(h_min, cell_ptr->diameter());
+  }
+  return h_min;
+}
+
 double getCFLnumber(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
@@ -193,10 +203,7 @@ double getCFLnumber(
   if (cfg.use_cfl) {
     return cfg.cfl_number;
   } else {
-    double h = 0;
-    for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
-      h = std::max(h, cell_ptr->diameter());
-    }
+    const double h = getMinMeshDiameter(assembly);
     return cfg.time_step * c * (cfg.order * cfg.order) / h;
   }
 }
@@ -206,10 +213,7 @@ double getTimeStep(
     const wave_example::WaveConfig& cfg) {
   const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
-    double h = 0;
-    for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
-      h = std::max(h, cell_ptr->diameter());
-    }
+    const double h = getMinMeshDiameter(assembly);
     return cfg.cfl_number * h / (c * cfg.order * cfg.order);
   } else {
     return cfg.time_step;
@@ -221,6 +225,7 @@ struct ProbInfo {
   double errL2_integral;
   double errEnergy;
   double h;
+  double h_min;
   double cfl;
   double dt;
 };
@@ -294,6 +299,7 @@ ProbInfo solveAndComputeError(
       .errL2_integral = errL2_int,
       .errEnergy = errEnergy,
       .h = h,
+      .h_min = getMinMeshDiameter(assembly),
       .cfl = getCFLnumber(assembly, cfg),
       .dt = time_step};
 }
@@ -375,9 +381,10 @@ int main(int argc, char** argv) {
     h_vec.push_back(info.h);
 
     // Show computed errors
-    pcout << "Mesh " << i + 1 << ": h=" << info.h << "  L2=" << info.errL2
-          << "  L2_int=" << info.errL2_integral << "  Energy=" << info.errEnergy
-          << std::endl;
+        pcout << "Mesh " << i + 1 << ": h=" << info.h
+          << "  h_min(CFL)=" << info.h_min << "  L2=" << info.errL2
+          << "  L2_int=" << info.errL2_integral
+          << "  Energy=" << info.errEnergy << std::endl;
 
     // Show timestep and CFL number
     pcout << " Time step: " << info.dt << std::endl;
