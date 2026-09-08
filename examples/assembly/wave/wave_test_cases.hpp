@@ -400,6 +400,47 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; }, "npnp", "periodic_x"},
 
+       {
+    .id = 16,
+    .name = "wave_2d_disk_dirichlet",
+    .description = "Equazione delle onde 2D sul disco unitario con BC Dirichlet omogenee e simmetria radiale",
+    
+    // Soluzione esatta: u(x, y, t) = J_0(alpha * r) * cos(c * alpha * t)
+    .exact_solution = [](double x, double y, double t) {
+        constexpr double c = 1.0;
+        constexpr double alpha = 2.404825557695773; // Prima radice di J_0(x) = 0
+        const double r = std::sqrt(x * x + y * y);
+        
+        // std::cyl_bessel_j richiede C++17 (<cmath>)
+        return std::cyl_bessel_j(0, alpha * r) * std::cos(c * alpha * t);
+    },
+
+    // Velocità esatta du/dt = -c * alpha * J_0(alpha * r) * sin(c * alpha * t)
+    .exact_velocity = [](double x, double y, double t) {
+        constexpr double c = 1.0;
+        constexpr double alpha = 2.404825557695773;
+        const double r = std::sqrt(x * x + y * y);
+        
+        return -c * alpha * std::cyl_bessel_j(0, alpha * r) * std::sin(c * alpha * t);
+    },
+
+    // Termine forzante omogeneo f(x, y, t) = 0
+    .forcing_term = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Condizione di Dirichlet omogenea sul bordo r = 1
+    .bc = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Notazione per le condizioni al contorno: tutte le facce/bordi sono Dirichlet ('d')
+    .face_type = "dddd", 
+    .mesh_kind = "circle",
+    .dim = 2,
+    .c_propagation_speed = 1.0
+}
+
   };
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1

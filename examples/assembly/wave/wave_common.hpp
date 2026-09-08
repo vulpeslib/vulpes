@@ -57,6 +57,7 @@ struct WaveConfig {
 inline void printMeshKindOptions2D() {
   std::cout
       << "Available 2D mesh kinds:\n"
+      << "  circle   : non-periodic circular meshes\n"
       << "  tria     : structured triangular (Cartesian split)\n"
       << "  quad     : structured quadrilateral (Cartesian)\n"
       << "  poly     : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"

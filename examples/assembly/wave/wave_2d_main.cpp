@@ -36,6 +36,7 @@
 #include "examples/assembly/wave/wave_common.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/geometry/mesher.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/timeintegration/leapfrog.hpp"  // Leapfrog time integration for the wave equation
@@ -43,6 +44,7 @@
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
+
 
 using namespace vulpes;
 using real_t = double;
@@ -59,6 +61,19 @@ auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
         path + "mesh/Mesh_P_" + std::to_string(nel) + ".vtk"));
     nel *= 2;
+  }
+  return meshes;
+}
+
+auto getCircularMeshes2D(index_t n_lvls) {
+  std::vector<Mesh2D> meshes;
+  index_t n = 16;
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    const auto circle =
+        geometry::dist2d::CircleDistance<real_t>({0.0, 0.0}, 1.0);
+    const auto [mesh, centroids] = geometry::polymesher::mesh(circle, n, {});
+    meshes.push_back(mesh);
+    n *= 2;
   }
   return meshes;
 }
@@ -111,11 +126,13 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 void exportMeshVTK(
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
-    const std::string& mesh_kind) {
+  const std::string& mesh_kind,
+  std::size_t mesh_level) {
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
                            "_" + mesh_kind + "_p" +
-                           std::to_string(cfg.order);
+                           std::to_string(cfg.order) + "_mesh" +
+                           std::to_string(mesh_level);
   geometry::MeshExporter mesh_exp(mesh);
   mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 }
@@ -127,7 +144,8 @@ void exportSolutionVTK(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
-    const std::string& mesh_kind) {
+    const std::string& mesh_kind,
+    std::size_t mesh_level) {
   const auto& uh =
       time_stepper
           .getSolution();  // No need to pass uh, it can be obtained here
@@ -135,7 +153,8 @@ void exportSolutionVTK(
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
                            "_" + mesh_kind + "_p" +
-                           std::to_string(cfg.order);
+                           std::to_string(cfg.order) + "_mesh" +
+                           std::to_string(mesh_level);
   std::ostringstream oss;
   oss << std::scientific << std::setprecision(0) << cfg.time_step;
   const index_t step = std::round(time_stepper.time() / cfg.time_step);
@@ -233,7 +252,8 @@ struct ProbInfo {
 ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
-  const std::string& mesh_kind) {
+  const std::string& mesh_kind,
+  std::size_t mesh_level) {
   WaveDgAssembly<dim, Mesh2D> assembly(
       mesh, cfg.order,
       test_cases::get_test_case(cfg.test_number).c_propagation_speed,
@@ -255,9 +275,9 @@ ProbInfo solveAndComputeError(
           assembly.getInitialVelocity(), assembly.getForceFunc());
 
   if (cfg.export_vtk) {
-    exportMeshVTK(mesh, cfg, mesh_kind);
+    exportMeshVTK(mesh, cfg, mesh_kind, mesh_level);
     exportSolutionVTK(
-      time_stepper, assembly, mesh, cfg, mesh_kind);
+      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
   }
 
   unsigned counter = 0;
@@ -269,7 +289,7 @@ ProbInfo solveAndComputeError(
     if ((counter % save_each == 0) && cfg.export_vtk &&
         cfg.export_intermediate_steps) {
         exportSolutionVTK(
-          time_stepper, assembly, mesh, cfg, mesh_kind);
+          time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
     }
     counter++;
   }
@@ -286,7 +306,7 @@ ProbInfo solveAndComputeError(
   if (cfg.export_vtk &&
       !cfg.export_intermediate_steps) {  // Avoid saving the final step twice
     exportSolutionVTK(
-      time_stepper, assembly, mesh, cfg, mesh_kind);
+      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
   }
 
   double h = 0;
@@ -335,6 +355,9 @@ int main(int argc, char** argv) {
       << std::endl;
 
   const auto get_meshes = [&]() {
+    if (mesh_kind == "circle") {
+      return getCircularMeshes2D(cfg.n_lvls);
+    }
     if (mesh_kind == "tria") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, true, false, false);
     }
@@ -374,7 +397,7 @@ int main(int argc, char** argv) {
     }
 
     // Solve the problem and compute errors for the current mesh
-    const auto info = solveAndComputeError(cfg, meshes[i], mesh_kind);
+    const auto info = solveAndComputeError(cfg, meshes[i], mesh_kind, i);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
     Energy_errors.push_back(info.errEnergy);

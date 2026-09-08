@@ -413,6 +413,20 @@ class WaveDgAssembly {
     const auto& facet_vertices = m_mesh.getFacetToVtxMap()[facet_id];
     const auto& vertexes = m_mesh.getVertexes();
 
+    const auto& boundary_conditions =
+        test_cases::get_test_case(m_test_number).face_type;
+    if (boundary_conditions.size() == 4 &&
+        boundary_conditions[0] == boundary_conditions[1] &&
+        boundary_conditions[1] == boundary_conditions[2] &&
+        boundary_conditions[2] == boundary_conditions[3]) {
+      if (boundary_conditions[0] == 'd') {
+        return FaceType::Dirichlet;
+      }
+      if (boundary_conditions[0] == 'n') {
+        return FaceType::Neumann;
+      }
+    }
+
     Eigen::Vector<double, 2> face_center = Eigen::Vector<double, 2>::Zero();
     for (const auto vertex_id : facet_vertices) {
       face_center += vertexes[vertex_id];
@@ -447,8 +461,6 @@ class WaveDgAssembly {
       std::exit(-1);
     }
 
-    const auto& boundary_conditions =
-        test_cases::get_test_case(m_test_number).face_type;
     if (boundary_conditions.size() != 4) {
       std::cerr << "A 2D square boundary-condition string must have size 4."
                 << std::endl;
