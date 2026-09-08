@@ -1,10 +1,10 @@
 {
     "meshes": ["default"],
     "orders": [2],
-    "time_steps": [0.001],
-    "n_lvls": [2,3,4], 
-    "test_numbers": [5],
-    "cfl_numbers": [],
+    "time_steps": [],
+    "n_lvls": [1,2], 
+    "test_numbers": [1],
+    "cfl_numbers": [0.2,0.1],
 
     "output_path": "../../../build/output/wave/",
     "base_json": "wave_2d_parameters.json",

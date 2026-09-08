@@ -139,6 +139,7 @@ def save_results(csv_file, run, output, returncode):
     # regex patterns to extract data from the output
     mesh_pattern = re.compile(
         r"Mesh\s+(?P<mesh>\d+):\s+h=(?P<h>\S+)\s+"
+        r"(?:h_min\(CFL\)=\S+\s+)?"
         r"L2=(?P<L2>\S+)\s+L2_int=(?P<L2_int>\S+)\s+"
         r"Energy=(?P<Energy>\S+)"
     )

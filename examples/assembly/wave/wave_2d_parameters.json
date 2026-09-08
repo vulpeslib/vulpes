@@ -5,7 +5,7 @@
   "mesh_kind": "default",
   "output_path": "output/wave",
   "time_step": 1e-3,
-  "final_time": 3,
+  "final_time": 0.1,
   "export_vtk": true,
   "export_intermediate_steps": true,
   "only_final": false,
