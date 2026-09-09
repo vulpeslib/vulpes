@@ -52,6 +52,40 @@ using index_t = int32_t;
 constexpr std::size_t dim = 2;
 using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
+double getMinMeshDiameter(
+    const WaveDgAssembly<dim, Mesh2D>& assembly) {
+  double h_min = std::numeric_limits<double>::max();
+  for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
+    h_min = std::min(h_min, cell_ptr->diameter());
+  }
+  return h_min;
+}
+
+double getCFLnumber(
+    const WaveDgAssembly<dim, Mesh2D>& assembly,
+    const wave_example::WaveConfig& cfg) {
+  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+  if (cfg.use_cfl) {
+    return cfg.cfl_number;
+  } else {
+    const double h = getMinMeshDiameter(assembly);
+    return cfg.time_step * c * (cfg.order * cfg.order) / h;
+  }
+}
+
+double getTimeStep(
+    const WaveDgAssembly<dim, Mesh2D>& assembly,
+    const wave_example::WaveConfig& cfg) {
+  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+  if (cfg.use_cfl) {
+    const double h = getMinMeshDiameter(assembly);
+    return cfg.cfl_number * h / (c * cfg.order * cfg.order);
+  } else {
+    return cfg.time_step;
+  }
+}
+
+
 auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
   const std::string path =
       base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
@@ -156,8 +190,13 @@ void exportSolutionVTK(
                            std::to_string(cfg.order) + "_mesh" +
                            std::to_string(mesh_level);
   std::ostringstream oss;
-  oss << std::scientific << std::setprecision(0) << cfg.time_step;
-  const index_t step = std::round(time_stepper.time() / cfg.time_step);
+  if (cfg.use_cfl) {
+    oss << std::scientific << std::setprecision(0)
+        << cfg.cfl_number;
+  } else {
+    oss << std::scientific << std::setprecision(0) << cfg.time_step;
+  }
+  const index_t step = std::round(time_stepper.time() / getTimeStep(assembly, cfg));
   geometry::MeshExporterSubmesh sub_exp(mesh, 10);
   const auto numerical_solution = postprocessing::projectSolutionSubmesh(
       sub_exp, assembly.getContext().dof_handler,
@@ -201,42 +240,9 @@ void exportSolutionVTK(
   geometry::VtuOptions vtk_options;
   vtk_options.data_mode = geometry::DataMode::Ascii;
   sub_exp.save(
-      cfg.output_path + "/" + stem + "_dt" + oss.str() + "_step" +
+      cfg.output_path + "/" + stem + (cfg.use_cfl ? "_cfl" : "_dt") + oss.str() + "_step" +
           step_oss.str() + ".vtu",
       vtk_options);
-}
-
-double getMinMeshDiameter(
-    const WaveDgAssembly<dim, Mesh2D>& assembly) {
-  double h_min = std::numeric_limits<double>::max();
-  for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
-    h_min = std::min(h_min, cell_ptr->diameter());
-  }
-  return h_min;
-}
-
-double getCFLnumber(
-    const WaveDgAssembly<dim, Mesh2D>& assembly,
-    const wave_example::WaveConfig& cfg) {
-  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
-  if (cfg.use_cfl) {
-    return cfg.cfl_number;
-  } else {
-    const double h = getMinMeshDiameter(assembly);
-    return cfg.time_step * c * (cfg.order * cfg.order) / h;
-  }
-}
-
-double getTimeStep(
-    const WaveDgAssembly<dim, Mesh2D>& assembly,
-    const wave_example::WaveConfig& cfg) {
-  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
-  if (cfg.use_cfl) {
-    const double h = getMinMeshDiameter(assembly);
-    return cfg.cfl_number * h / (c * cfg.order * cfg.order);
-  } else {
-    return cfg.time_step;
-  }
 }
 
 struct ProbInfo {
