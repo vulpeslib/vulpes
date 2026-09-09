@@ -3,7 +3,7 @@
     "orders": [2],
     "time_steps": [],
     "n_lvls": [2], 
-    "test_numbers": [1,2,3],
+    "test_numbers": [],
     "cfl_numbers": [0.1],
 
     "output_path": "../../../build/output/wave/",

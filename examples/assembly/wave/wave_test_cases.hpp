@@ -586,7 +586,7 @@ inline const test_case& get_test_case(unsigned id) {
   },
 
    {
-    .id = 25,
+    .id = 23,
     .name = "wave_2d_gaussian_disk",
     .description = "Propagazione di un impulso gaussiano centrato nell'origine in un disco "
                    "unitario [R=1]. Parete rigida (Dirichlet omogenea) sul bordo circolare.",
@@ -626,7 +626,12 @@ inline const test_case& get_test_case(unsigned id) {
     }
   };
 
-  return test_cases.at(id - 1);  // Assuming id matches the index + 1
+  for(const auto& test_case: test_cases) {
+    if (test_case.id == id) {
+      return test_case;
+    }
+  }
+  throw std::invalid_argument("Test case not found");
 }
 
 }  // namespace test_cases
