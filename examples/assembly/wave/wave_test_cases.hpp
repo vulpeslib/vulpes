@@ -546,7 +546,44 @@ inline const test_case& get_test_case(unsigned id) {
         "circle",
         2,
         1.0
-      }
+      },
+
+     {
+    .id = 22,
+    .name = "wave_2d_standing_waves_simulation",
+    .description = "Simulazione di onde stazionarie prodotte da oscillazione al bordo sinistro (x=0). "
+                   "Pareti rigide (Dirichlet = 0) su destra, sopra e sotto. Stato iniziale a riposo.",
+    
+    // Soluzione e velocità esatta impostate a nullptr / dummy (non note a priori analiticamente)
+    .exact_solution = [](double, double, double) { return 0.0; },
+    .exact_velocity = [](double, double, double) { return 0.0; },
+
+    // Nessun termine forzante interno al dominio (f = 0)
+    .forcing_term = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Condizioni al contorno sui 4 bordi:
+    // - Sinistra (x = 0): Oscillazione armonica sin(2*pi*y) * sin(omega*t)
+    // - Altri bordi (x=1, y=0, y=1): Dirichlet Omogeneo (0.0)
+    .bc = [](double x, double y, double t) {
+        constexpr double omega = 4.0 * M_PI; // Pulsazione dell'oscillatore di bordo
+        
+        // Bordo sinistro (x = 0)
+        if (std::abs(x) < 1e-6) {
+            return std::sin(2.0 * M_PI * y) * std::sin(omega * t);
+        }
+        
+        // Bordo destro (x = 1), sotto (y = 0), sopra (y = 1)
+        return 0.0;
+    },
+
+    // Ordine facce: Sotto (d), Destra (d), Sopra (d), Sinistra (d)
+    .face_type = "dddd", 
+    .mesh_kind = "tria",
+    .dim = 2,
+    .c_propagation_speed = 1.0
+  }
 
   };
 
