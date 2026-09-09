@@ -519,6 +519,33 @@ inline const test_case& get_test_case(unsigned id) {
         "tria",
         2,
         1.0
+      },
+
+      {21,
+        "vibrating_drumhead",
+        "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel function J0). Zero forcing.",
+        // u(r, t) = J0(k01 * r) * cos(omega * t), con J0(k01) = 0 per soddisfare Dirichlet al bordo r = 1.
+        [](double x, double y, double t) {
+          constexpr double k01 = 2.404825557695773; // Primo zero della funzione di Bessel J0
+          constexpr double c = 1.0;
+          const double omega = c * k01;
+          const double r = std::sqrt(x * x + y * y);
+          return std::cyl_bessel_j(0, k01 * r) * std::cos(omega * t);
+        },
+        // du/dt = -omega * J0(k01 * r) * sin(omega * t)
+        [](double x, double y, double t) {
+          constexpr double k01 = 2.404825557695773;
+          constexpr double c = 1.0;
+          const double omega = c * k01;
+          const double r = std::sqrt(x * x + y * y);
+          return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
+        },
+        [](double, double, double) { return 0.0; }, // Forzante nulla (f = 0)
+        [](double, double, double) { return 0.0; }, // Dirichlet omogenea al bordo r = 1
+        "dddd",
+        "circle",
+        2,
+        1.0
       }
 
   };
