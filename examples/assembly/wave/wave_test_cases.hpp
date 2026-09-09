@@ -431,6 +431,95 @@ inline const test_case& get_test_case(unsigned id) {
        "circle",
        2,
        1.0},
+       {17,
+        "Dam Break: Gaussian",
+        "Gaussian initial perturbation with zero velocity, zero forcing, and Dirichlet boundary conditions.",
+        [](double x, double y, double t) {
+          if (t == 0.0) {
+            constexpr double x0 = 0.5;
+            constexpr double y0 = 0.5;
+            constexpr double sigma = 0.05;
+            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
+          }
+          return 0.0; // u esatta posta a 0 per t > 0
+        },
+        [](double, double, double) {
+          return 0.0; // v0 (velocità iniziale nulla)
+        },
+        [](double, double, double) {
+          return 0.0; // forzante nulla
+        },
+        [](double, double, double) {
+          return 0.0; // BC di Dirichlet omogenea
+        },
+        "dddd",       // Tutte le facce Dirichlet (ordine: bottom, right, top, left)
+        "tria",
+        2,
+        1.0
+      },
+
+      {18,
+        "two_peaks_interference",
+        "Two initial Gaussian peaks generating an interference pattern.",
+        [](double x, double y, double t) {
+          if (t == 0.0) {
+            constexpr double sigma = 0.04;
+            double g1 = std::exp(-((x - 0.35)*(x - 0.35) + (y - 0.5)*(y - 0.5)) / (2.0 * sigma * sigma));
+            double g2 = std::exp(-((x - 0.65)*(x - 0.65) + (y - 0.5)*(y - 0.5)) / (2.0 * sigma * sigma));
+            return g1 + g2;
+          }
+          return 0.0;
+        },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; },
+        "dddd",
+        "tria",
+        2,
+        1.0
+      },
+
+      {19,
+        "gaussian_peak_neumann",
+        "Gaussian peak with homogeneous Neumann boundary conditions (reflective walls).",
+        [](double x, double y, double t) {
+          if (t == 0.0) {
+            constexpr double x0 = 0.5;
+            constexpr double y0 = 0.5;
+            constexpr double sigma = 0.05;
+            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
+          }
+          return 0.0;
+        },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; }, // Neumann omogenea: derivata normale nulla
+        "nnnn",       // Tutte le facce Neumann (bottom, right, top, left)
+        "tria",
+        2,
+        1.0
+      },
+
+      {20,
+        "mixed_sloshing",
+        "Gaussian wave guided between Neumann walls and Dirichlet ends (dndn).",
+        [](double x, double y, double t) {
+          if (t == 0.0) {
+            constexpr double x0 = 0.2;
+            constexpr double y0 = 0.5;
+            constexpr double sigma = 0.06;
+            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
+          }
+          return 0.0;
+        },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; },
+        [](double, double, double) { return 0.0; },
+        "dndn",       // Order: bottom(d), right(n), top(d), left(n)
+        "tria",
+        2,
+        1.0
+      }
 
   };
 

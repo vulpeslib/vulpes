@@ -1,14 +1,14 @@
 {
-  "test_number": 15,
+  "test_number": 17,
   "order": 3,
-  "n_lvls": 3,
+  "n_lvls": 8,
   "mesh_kind": "default",
   "output_path": "output/wave",
   "time_step": 1e-3,
-  "final_time": 0.1,
+  "final_time": 2,
   "export_vtk": true,
   "export_intermediate_steps": true,
-  "only_final": false,
+  "only_final": true,
   "cfl_number": 0.1,
   "use_cfl": true,
 
