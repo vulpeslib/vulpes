@@ -631,7 +631,7 @@ inline const test_case& get_test_case(unsigned id) {
       return test_case;
     }
   }
-  throw std::invalid_argument("Test case not found");
+  throw std::invalid_argument("Test case " + std::to_string(id) + " not found");
 }
 
 }  // namespace test_cases
