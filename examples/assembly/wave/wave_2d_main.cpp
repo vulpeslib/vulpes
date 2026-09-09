@@ -107,7 +107,7 @@ auto getCircularMeshes2D(index_t n_lvls) {
         geometry::dist2d::CircleDistance<real_t>({0.0, 0.0}, 1.0);
     const auto [mesh, centroids] = geometry::polymesher::mesh(circle, n, {});
     meshes.push_back(mesh);
-    n *= 2;
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
   return meshes;
 }

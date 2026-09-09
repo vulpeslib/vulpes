@@ -1,9 +1,9 @@
 {
     "meshes": ["default"],
-    "orders": [2],
+    "orders": [3],
     "time_steps": [],
-    "n_lvls": [2], 
-    "test_numbers": [20, 21, 22],
+    "n_lvls": [7], 
+    "test_numbers": [17, 18, 19, 20, 21, 22],
     "cfl_numbers": [0.1],
 
     "output_path": "../../../build/output/wave/",
