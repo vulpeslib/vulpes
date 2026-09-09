@@ -583,8 +583,47 @@ inline const test_case& get_test_case(unsigned id) {
     .mesh_kind = "tria",
     .dim = 2,
     .c_propagation_speed = 1.0
-  }
+  },
 
+   {
+    .id = 25,
+    .name = "wave_2d_gaussian_disk",
+    .description = "Propagazione di un impulso gaussiano centrato nell'origine in un disco "
+                   "unitario [R=1]. Parete rigida (Dirichlet omogenea) sul bordo circolare.",
+                   
+    // Posizione iniziale u(x,y,0) = exp(-sigma * (x^2 + y^2))
+    // (Per t > 0 la soluzione esatta non è nota in forma chiusa)
+    .exact_solution = [](double x, double y, double t) {
+        if (std::abs(t) < 1e-12) {
+            constexpr double sigma = 40.0; // Controlla la larghezza della gaussiana
+            const double r2 = x * x + y * y;
+            return std::exp(-sigma * r2);
+        }
+        return 0.0; // Dummy per t > 0
+    },
+
+    // Velocità iniziale du/dt(x,y,0) = 0 (impulso inizialmente fermo)
+    .exact_velocity = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Nessun termine forzante interno (f = 0)
+    .forcing_term = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Condizione di Dirichlet omogenea sul bordo circolare (r = 1)
+    .bc = [](double, double, double) { 
+        return 0.0; 
+    },
+
+    // Notazione per le condizioni al contorno: bordo interamente Dirichlet ('d')
+    .face_type = "dddd", 
+    .mesh_kind = "circle", 
+    .dim = 2,
+    .c_propagation_speed = 1.0
+
+    }
   };
 
   return test_cases.at(id - 1);  // Assuming id matches the index + 1
