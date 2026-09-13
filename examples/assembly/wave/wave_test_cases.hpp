@@ -1,3 +1,4 @@
+
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
 
@@ -29,7 +30,6 @@ struct test_case {
   std::string mesh_kind = "tria";
   unsigned dim = 2;
   double c_propagation_speed = 1.0;
-  
 };
 
 inline const test_case& get_test_case(unsigned id) {
@@ -274,9 +274,9 @@ inline const test_case& get_test_case(unsigned id) {
        // exact_solution: u(x, y, t) = (x^2 + y^2) * (1.0 + t)
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        // exact_velocity: du/dt = x^2 + y^2
-      [](double x, double y, double) { return x * x + y * y; },
+       [](double x, double y, double) { return x * x + y * y; },
        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
-      [](double, double, double t) { return -4.0 * (1.0 + t); },
+       [](double, double, double t) { return -4.0 * (1.0 + t); },
        // bc: uguale alla soluzione esatta sulle frontiere Dirichlet
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        "dddd", "tria"},
@@ -380,7 +380,9 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
 
        // Ordine facce: Sotto (p), Destra (d), Sopra (p), Sinistra (n)
-       .face_type = "pdpn", .mesh_kind = "periodic_y", .dim = 2,
+       .face_type = "pdpn",
+       .mesh_kind = "periodic_y",
+       .dim = 2,
        .c_propagation_speed = 1.0},
 
       {15, "x-periodic wave with Neumann y-boundaries",
@@ -400,9 +402,9 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; }, "npnp", "periodic_x"},
 
-      {16,
-       "manufactured wave on unit disk",
-       "Smooth radially symmetric manufactured solution on the unit disk with homogeneous Dirichlet boundary conditions.",
+      {16, "manufactured wave on unit disk",
+       "Smooth radially symmetric manufactured solution on the unit disk with "
+       "homogeneous Dirichlet boundary conditions.",
        // u(x, y, t) = (1 - r^2)^2 cos(omega t), r^2 = x^2 + y^2.
        [](double x, double y, double t) {
          constexpr double omega = 2.0 * M_PI;
@@ -423,210 +425,199 @@ inline const test_case& get_test_case(unsigned id) {
          const double r2 = x * x + y * y;
          const double spatial = (1.0 - r2) * (1.0 - r2);
          const double laplacian = -8.0 + 16.0 * r2;
-         return (-omega * omega * spatial - laplacian) *
-                std::cos(omega * t);
+         return (-omega * omega * spatial - laplacian) * std::cos(omega * t);
+       },
+       [](double, double, double) { return 0.0; }, "dddd", "circle", 2, 1.0},
+      {17, "Dam Break: Gaussian",
+       "Gaussian initial perturbation with zero velocity, zero forcing, and "
+       "Dirichlet boundary conditions.",
+       [](double x, double y, double t) {
+         if (t == 0.0) {
+           constexpr double x0 = 0.5;
+           constexpr double y0 = 0.5;
+           constexpr double sigma = 0.05;
+           return std::exp(
+               -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
+               (2.0 * sigma * sigma));
+         }
+         return 0.0;  // u esatta posta a 0 per t > 0
+       },
+       [](double, double, double) {
+         return 0.0;  // v0 (velocità iniziale nulla)
+       },
+       [](double, double, double) {
+         return 0.0;  // forzante nulla
+       },
+       [](double, double, double) {
+         return 0.0;  // BC di Dirichlet omogenea
+       },
+       "dddd",  // Tutte le facce Dirichlet (ordine: bottom, right, top, left)
+       "tria", 2, 1.0},
+
+      {18, "two_peaks_interference",
+       "Two initial Gaussian peaks generating an interference pattern.",
+       [](double x, double y, double t) {
+         if (t == 0.0) {
+           constexpr double sigma = 0.04;
+           double g1 = std::exp(
+               -((x - 0.35) * (x - 0.35) + (y - 0.5) * (y - 0.5)) /
+               (2.0 * sigma * sigma));
+           double g2 = std::exp(
+               -((x - 0.65) * (x - 0.65) + (y - 0.5) * (y - 0.5)) /
+               (2.0 * sigma * sigma));
+           return g1 + g2;
+         }
+         return 0.0;
        },
        [](double, double, double) { return 0.0; },
-       "dddd",
-       "circle",
-       2,
-       1.0},
-       {17,
-        "Dam Break: Gaussian",
-        "Gaussian initial perturbation with zero velocity, zero forcing, and Dirichlet boundary conditions.",
-        [](double x, double y, double t) {
-          if (t == 0.0) {
-            constexpr double x0 = 0.5;
-            constexpr double y0 = 0.5;
-            constexpr double sigma = 0.05;
-            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
-          }
-          return 0.0; // u esatta posta a 0 per t > 0
-        },
-        [](double, double, double) {
-          return 0.0; // v0 (velocità iniziale nulla)
-        },
-        [](double, double, double) {
-          return 0.0; // forzante nulla
-        },
-        [](double, double, double) {
-          return 0.0; // BC di Dirichlet omogenea
-        },
-        "dddd",       // Tutte le facce Dirichlet (ordine: bottom, right, top, left)
-        "tria",
-        2,
-        1.0
-      },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; }, "dddd", "tria", 2, 1.0},
 
-      {18,
-        "two_peaks_interference",
-        "Two initial Gaussian peaks generating an interference pattern.",
-        [](double x, double y, double t) {
-          if (t == 0.0) {
-            constexpr double sigma = 0.04;
-            double g1 = std::exp(-((x - 0.35)*(x - 0.35) + (y - 0.5)*(y - 0.5)) / (2.0 * sigma * sigma));
-            double g2 = std::exp(-((x - 0.65)*(x - 0.65) + (y - 0.5)*(y - 0.5)) / (2.0 * sigma * sigma));
-            return g1 + g2;
-          }
-          return 0.0;
-        },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; },
-        "dddd",
-        "tria",
-        2,
-        1.0
-      },
+      {19, "gaussian_peak_neumann",
+       "Gaussian peak with homogeneous Neumann boundary conditions (reflective "
+       "walls).",
+       [](double x, double y, double t) {
+         if (t == 0.0) {
+           constexpr double x0 = 0.5;
+           constexpr double y0 = 0.5;
+           constexpr double sigma = 0.05;
+           return std::exp(
+               -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
+               (2.0 * sigma * sigma));
+         }
+         return 0.0;
+       },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) {
+         return 0.0;
+       },       // Neumann omogenea: derivata normale nulla
+       "nnnn",  // Tutte le facce Neumann (bottom, right, top, left)
+       "tria", 2, 1.0},
 
-      {19,
-        "gaussian_peak_neumann",
-        "Gaussian peak with homogeneous Neumann boundary conditions (reflective walls).",
-        [](double x, double y, double t) {
-          if (t == 0.0) {
-            constexpr double x0 = 0.5;
-            constexpr double y0 = 0.5;
-            constexpr double sigma = 0.05;
-            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
-          }
-          return 0.0;
-        },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; }, // Neumann omogenea: derivata normale nulla
-        "nnnn",       // Tutte le facce Neumann (bottom, right, top, left)
-        "tria",
-        2,
-        1.0
-      },
+      {20, "mixed_sloshing",
+       "Gaussian wave guided between Neumann walls and Dirichlet ends (dndn).",
+       [](double x, double y, double t) {
+         if (t == 0.0) {
+           constexpr double x0 = 0.2;
+           constexpr double y0 = 0.5;
+           constexpr double sigma = 0.06;
+           return std::exp(
+               -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
+               (2.0 * sigma * sigma));
+         }
+         return 0.0;
+       },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; },
+       [](double, double, double) { return 0.0; },
+       "dndn",  // Order: bottom(d), right(n), top(d), left(n)
+       "tria", 2, 1.0},
 
-      {20,
-        "mixed_sloshing",
-        "Gaussian wave guided between Neumann walls and Dirichlet ends (dndn).",
-        [](double x, double y, double t) {
-          if (t == 0.0) {
-            constexpr double x0 = 0.2;
-            constexpr double y0 = 0.5;
-            constexpr double sigma = 0.06;
-            return std::exp(-((x - x0) * (x - x0) + (y - y0) * (y - y0)) / (2.0 * sigma * sigma));
-          }
-          return 0.0;
-        },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; },
-        [](double, double, double) { return 0.0; },
-        "dndn",       // Order: bottom(d), right(n), top(d), left(n)
-        "tria",
-        2,
-        1.0
-      },
+      {21, "vibrating_drumhead",
+       "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel "
+       "function J0). Zero forcing.",
+       // u(r, t) = J0(k01 * r) * cos(omega * t), con J0(k01) = 0 per soddisfare
+       // Dirichlet al bordo r = 1.
+       [](double x, double y, double t) {
+         constexpr double k01 =
+             2.404825557695773;  // Primo zero della funzione di Bessel J0
+         constexpr double c = 1.0;
+         const double omega = c * k01;
+         const double r = std::sqrt(x * x + y * y);
+         return std::cyl_bessel_j(0, k01 * r) * std::cos(omega * t);
+       },
+       // du/dt = -omega * J0(k01 * r) * sin(omega * t)
+       [](double x, double y, double t) {
+         constexpr double k01 = 2.404825557695773;
+         constexpr double c = 1.0;
+         const double omega = c * k01;
+         const double r = std::sqrt(x * x + y * y);
+         return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
+       },
+       [](double, double, double) { return 0.0; },  // Forzante nulla (f = 0)
+       [](double, double, double) {
+         return 0.0;
+       },  // Dirichlet omogenea al bordo r = 1
+       "dddd", "circle", 2, 1.0},
 
-      {21,
-        "vibrating_drumhead",
-        "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel function J0). Zero forcing.",
-        // u(r, t) = J0(k01 * r) * cos(omega * t), con J0(k01) = 0 per soddisfare Dirichlet al bordo r = 1.
-        [](double x, double y, double t) {
-          constexpr double k01 = 2.404825557695773; // Primo zero della funzione di Bessel J0
-          constexpr double c = 1.0;
-          const double omega = c * k01;
-          const double r = std::sqrt(x * x + y * y);
-          return std::cyl_bessel_j(0, k01 * r) * std::cos(omega * t);
-        },
-        // du/dt = -omega * J0(k01 * r) * sin(omega * t)
-        [](double x, double y, double t) {
-          constexpr double k01 = 2.404825557695773;
-          constexpr double c = 1.0;
-          const double omega = c * k01;
-          const double r = std::sqrt(x * x + y * y);
-          return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
-        },
-        [](double, double, double) { return 0.0; }, // Forzante nulla (f = 0)
-        [](double, double, double) { return 0.0; }, // Dirichlet omogenea al bordo r = 1
-        "dddd",
-        "circle",
-        2,
-        1.0
-      },
+      {.id = 22,
+       .name = "wave_2d_standing_waves_simulation",
+       .description = "Simulazione di onde stazionarie prodotte da "
+                      "oscillazione al bordo sinistro (x=0). "
+                      "Pareti rigide (Dirichlet = 0) su destra, sopra e sotto. "
+                      "Stato iniziale a riposo.",
 
-     {
-    .id = 22,
-    .name = "wave_2d_standing_waves_simulation",
-    .description = "Simulazione di onde stazionarie prodotte da oscillazione al bordo sinistro (x=0). "
-                   "Pareti rigide (Dirichlet = 0) su destra, sopra e sotto. Stato iniziale a riposo.",
-    
-    // Soluzione e velocità esatta impostate a nullptr / dummy (non note a priori analiticamente)
-    .exact_solution = [](double, double, double) { return 0.0; },
-    .exact_velocity = [](double, double, double) { return 0.0; },
+       // Soluzione e velocità esatta impostate a nullptr / dummy (non note a
+       // priori analiticamente)
+       .exact_solution = [](double, double, double) { return 0.0; },
+       .exact_velocity = [](double, double, double) { return 0.0; },
 
-    // Nessun termine forzante interno al dominio (f = 0)
-    .forcing_term = [](double, double, double) { 
-        return 0.0; 
-    },
+       // Nessun termine forzante interno al dominio (f = 0)
+       .forcing_term = [](double, double, double) { return 0.0; },
 
-    // Condizioni al contorno sui 4 bordi:
-    // - Sinistra (x = 0): Oscillazione armonica sin(2*pi*y) * sin(omega*t)
-    // - Altri bordi (x=1, y=0, y=1): Dirichlet Omogeneo (0.0)
-    .bc = [](double x, double y, double t) {
-        constexpr double omega = 4.0 * M_PI; // Pulsazione dell'oscillatore di bordo
-        
-        // Bordo sinistro (x = 0)
-        if (std::abs(x) < 1e-6) {
-            return std::sin(2.0 * M_PI * y) * std::sin(omega * t);
-        }
-        
-        // Bordo destro (x = 1), sotto (y = 0), sopra (y = 1)
-        return 0.0;
-    },
+       // Condizioni al contorno sui 4 bordi:
+       // - Sinistra (x = 0): Oscillazione armonica sin(2*pi*y) * sin(omega*t)
+       // - Altri bordi (x=1, y=0, y=1): Dirichlet Omogeneo (0.0)
+       .bc =
+           [](double x, double y, double t) {
+             constexpr double omega =
+                 4.0 * M_PI;  // Pulsazione dell'oscillatore di bordo
 
-    // Ordine facce: Sotto (d), Destra (d), Sopra (d), Sinistra (d)
-    .face_type = "dddd", 
-    .mesh_kind = "tria",
-    .dim = 2,
-    .c_propagation_speed = 1.0
-  },
+             // Bordo sinistro (x = 0)
+             if (std::abs(x) < 1e-6) {
+               return std::sin(2.0 * M_PI * y) * std::sin(omega * t);
+             }
 
-   {
-    .id = 23,
-    .name = "wave_2d_gaussian_disk",
-    .description = "Propagazione di un impulso gaussiano centrato nell'origine in un disco "
-                   "unitario [R=1]. Parete rigida (Dirichlet omogenea) sul bordo circolare.",
-                   
-    // Posizione iniziale u(x,y,0) = exp(-sigma * (x^2 + y^2))
-    // (Per t > 0 la soluzione esatta non è nota in forma chiusa)
-    .exact_solution = [](double x, double y, double t) {
-        if (std::abs(t) < 1e-12) {
-            constexpr double sigma = 40.0; // Controlla la larghezza della gaussiana
-            const double r2 = x * x + y * y;
-            return std::exp(-sigma * r2);
-        }
-        return 0.0; // Dummy per t > 0
-    },
+             // Bordo destro (x = 1), sotto (y = 0), sopra (y = 1)
+             return 0.0;
+           },
 
-    // Velocità iniziale du/dt(x,y,0) = 0 (impulso inizialmente fermo)
-    .exact_velocity = [](double, double, double) { 
-        return 0.0; 
-    },
+       // Ordine facce: Sotto (d), Destra (d), Sopra (d), Sinistra (d)
+       .face_type = "dddd",
+       .mesh_kind = "tria",
+       .dim = 2,
+       .c_propagation_speed = 1.0},
 
-    // Nessun termine forzante interno (f = 0)
-    .forcing_term = [](double, double, double) { 
-        return 0.0; 
-    },
+      {.id = 23,
+       .name = "wave_2d_gaussian_disk",
+       .description = "Propagazione di un impulso gaussiano centrato "
+                      "nell'origine in un disco "
+                      "unitario [R=1]. Parete rigida (Dirichlet omogenea) sul "
+                      "bordo circolare.",
 
-    // Condizione di Dirichlet omogenea sul bordo circolare (r = 1)
-    .bc = [](double, double, double) { 
-        return 0.0; 
-    },
+       // Posizione iniziale u(x,y,0) = exp(-sigma * (x^2 + y^2))
+       // (Per t > 0 la soluzione esatta non è nota in forma chiusa)
+       .exact_solution =
+           [](double x, double y, double t) {
+             if (std::abs(t) < 1e-12) {
+               constexpr double sigma =
+                   40.0;  // Controlla la larghezza della gaussiana
+               const double r2 = x * x + y * y;
+               return std::exp(-sigma * r2);
+             }
+             return 0.0;  // Dummy per t > 0
+           },
 
-    // Notazione per le condizioni al contorno: bordo interamente Dirichlet ('d')
-    .face_type = "dddd", 
-    .mesh_kind = "circle", 
-    .dim = 2,
-    .c_propagation_speed = 1.0
+       // Velocità iniziale du/dt(x,y,0) = 0 (impulso inizialmente fermo)
+       .exact_velocity = [](double, double, double) { return 0.0; },
 
-    }
-  };
+       // Nessun termine forzante interno (f = 0)
+       .forcing_term = [](double, double, double) { return 0.0; },
 
-  for(const auto& test_case: test_cases) {
+       // Condizione di Dirichlet omogenea sul bordo circolare (r = 1)
+       .bc = [](double, double, double) { return 0.0; },
+
+       // Notazione per le condizioni al contorno: bordo interamente Dirichlet
+       // ('d')
+       .face_type = "dddd",
+       .mesh_kind = "circle",
+       .dim = 2,
+       .c_propagation_speed = 1.0
+
+      }};
+
+  for (const auto& test_case : test_cases) {
     if (test_case.id == id) {
       return test_case;
     }

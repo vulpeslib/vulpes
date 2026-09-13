@@ -263,8 +263,7 @@ class WaveDgAssembly {
   //                           (uh - u_exact)^T dGA (uh - u_exact) )
   auto computeEnergyError(const la::Vector& uh, const la::Vector& vh) const {
     const auto u_exact = projectExact(m_time);
-    const auto v_exact =
-        projectExactVelocity(m_time); 
+    const auto v_exact = projectExactVelocity(m_time);
     const double vel_err =
         assemble::dg::computeError(m_context.dof_handler, vh, v_exact, m_Mprj);
 
@@ -363,8 +362,8 @@ class WaveDgAssembly {
         const fe::FeExpressionConstant<Dim> c_squared(m_c * m_c);
 
         auto wf_F_dirichlet_bnd =
-          c_squared *
-          (u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))));
+            c_squared *
+            (u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))));
         auto wf_F_dirichlet = fe::skip<Dim>(
             wf_F_dirichlet_bnd, [this](const auto& fe_values, const auto&) {
               if (fe_values.hasFaceNeigh()) {

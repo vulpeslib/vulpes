@@ -45,15 +45,13 @@
 #include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
 
-
 using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 constexpr std::size_t dim = 2;
 using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 
-double getMinMeshDiameter(
-    const WaveDgAssembly<dim, Mesh2D>& assembly) {
+double getMinMeshDiameter(const WaveDgAssembly<dim, Mesh2D>& assembly) {
   double h_min = std::numeric_limits<double>::max();
   for (const auto& cell_ptr : assembly.getContext().cell_manager.getCells()) {
     h_min = std::min(h_min, cell_ptr->diameter());
@@ -64,7 +62,8 @@ double getMinMeshDiameter(
 double getCFLnumber(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
-  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+  const double c =
+      test_cases::get_test_case(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     return cfg.cfl_number;
   } else {
@@ -76,7 +75,8 @@ double getCFLnumber(
 double getTimeStep(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
-  const double c = test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+  const double c =
+      test_cases::get_test_case(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     const double h = getMinMeshDiameter(assembly);
     return cfg.cfl_number * h / (c * cfg.order * cfg.order);
@@ -84,7 +84,6 @@ double getTimeStep(
     return cfg.time_step;
   }
 }
-
 
 auto getPolyMeshes2D(index_t n_lvls, const std::string& base_path = "") {
   const std::string path =
@@ -126,8 +125,9 @@ auto getCartesianMeshes2D(index_t n_lvls, bool tria) {
 auto getCartesianMeshesPeriodic2D(
     index_t n_lvls, bool tria, bool x_periodic, bool y_periodic) {
   std::vector<Mesh2D> meshes;
-  // Periodic or biperiodic meshes can't handle less than 3 divisions in each direction!
-  index_t n = x_periodic || y_periodic ? 3 : 2; 
+  // Periodic or biperiodic meshes can't handle less than 3 divisions in each
+  // direction!
+  index_t n = x_periodic || y_periodic ? 3 : 2;
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic));
@@ -160,13 +160,12 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 void exportMeshVTK(
     const Mesh2D& mesh,
     const wave_example::WaveConfig& cfg,
-  const std::string& mesh_kind,
-  std::size_t mesh_level) {
+    const std::string& mesh_kind,
+    std::size_t mesh_level) {
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
-                           "_" + mesh_kind + "_p" +
-                           std::to_string(cfg.order) + "_mesh" +
-                           std::to_string(mesh_level);
+                           "_" + mesh_kind + "_p" + std::to_string(cfg.order) +
+                           "_mesh" + std::to_string(mesh_level);
   geometry::MeshExporter mesh_exp(mesh);
   mesh_exp.save(cfg.output_path + "/" + stem + "_mesh.vtu");
 }
@@ -186,17 +185,16 @@ void exportSolutionVTK(
 
   std::filesystem::create_directories(cfg.output_path);
   const std::string stem = "wave_2d_test" + std::to_string(cfg.test_number) +
-                           "_" + mesh_kind + "_p" +
-                           std::to_string(cfg.order) + "_mesh" +
-                           std::to_string(mesh_level);
+                           "_" + mesh_kind + "_p" + std::to_string(cfg.order) +
+                           "_mesh" + std::to_string(mesh_level);
   std::ostringstream oss;
   if (cfg.use_cfl) {
-    oss << std::scientific << std::setprecision(0)
-        << cfg.cfl_number;
+    oss << std::scientific << std::setprecision(0) << cfg.cfl_number;
   } else {
     oss << std::scientific << std::setprecision(0) << cfg.time_step;
   }
-  const index_t step = std::round(time_stepper.time() / getTimeStep(assembly, cfg));
+  const index_t step =
+      std::round(time_stepper.time() / getTimeStep(assembly, cfg));
   geometry::MeshExporterSubmesh sub_exp(mesh, 10);
   const auto numerical_solution = postprocessing::projectSolutionSubmesh(
       sub_exp, assembly.getContext().dof_handler,
@@ -240,8 +238,8 @@ void exportSolutionVTK(
   geometry::VtuOptions vtk_options;
   vtk_options.data_mode = geometry::DataMode::Ascii;
   sub_exp.save(
-      cfg.output_path + "/" + stem + (cfg.use_cfl ? "_cfl" : "_dt") + oss.str() + "_step" +
-          step_oss.str() + ".vtu",
+      cfg.output_path + "/" + stem + (cfg.use_cfl ? "_cfl" : "_dt") +
+          oss.str() + "_step" + step_oss.str() + ".vtu",
       vtk_options);
 }
 
@@ -258,8 +256,8 @@ struct ProbInfo {
 ProbInfo solveAndComputeError(
     const wave_example::WaveConfig& cfg,
     const Mesh2D& mesh,
-  const std::string& mesh_kind,
-  std::size_t mesh_level) {
+    const std::string& mesh_kind,
+    std::size_t mesh_level) {
   WaveDgAssembly<dim, Mesh2D> assembly(
       mesh, cfg.order,
       test_cases::get_test_case(cfg.test_number).c_propagation_speed,
@@ -282,8 +280,7 @@ ProbInfo solveAndComputeError(
 
   if (cfg.export_vtk) {
     exportMeshVTK(mesh, cfg, mesh_kind, mesh_level);
-    exportSolutionVTK(
-      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
+    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
   }
 
   unsigned counter = 0;
@@ -294,7 +291,7 @@ ProbInfo solveAndComputeError(
 
     if ((counter % save_each == 0) && cfg.export_vtk &&
         cfg.export_intermediate_steps) {
-        exportSolutionVTK(
+      exportSolutionVTK(
           time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
     }
     counter++;
@@ -311,8 +308,7 @@ ProbInfo solveAndComputeError(
 
   if (cfg.export_vtk &&
       !cfg.export_intermediate_steps) {  // Avoid saving the final step twice
-    exportSolutionVTK(
-      time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
+    exportSolutionVTK(time_stepper, assembly, mesh, cfg, mesh_kind, mesh_level);
   }
 
   double h = 0;
@@ -356,9 +352,8 @@ int main(int argc, char** argv) {
   }
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
-  pcout << "  propagation speed: "
-      << selected_test_case.c_propagation_speed
-      << std::endl;
+  pcout << "  propagation speed: " << selected_test_case.c_propagation_speed
+        << std::endl;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "circle") {
@@ -410,10 +405,10 @@ int main(int argc, char** argv) {
     h_vec.push_back(info.h);
 
     // Show computed errors
-        pcout << "Mesh " << i + 1 << ": h=" << info.h
+    pcout << "Mesh " << i + 1 << ": h=" << info.h
           << "  h_min(CFL)=" << info.h_min << "  L2=" << info.errL2
-          << "  L2_int=" << info.errL2_integral
-          << "  Energy=" << info.errEnergy << std::endl;
+          << "  L2_int=" << info.errL2_integral << "  Energy=" << info.errEnergy
+          << std::endl;
 
     // Show timestep and CFL number
     pcout << " Time step: " << info.dt << std::endl;

@@ -36,12 +36,14 @@
  ### 1.2 Neumann boundary conditions
 
  On a Neumann boundary $\Gamma_N \subseteq \partial\Omega$, the normal
- derivative is prescribed:
+ derivative is prescribed. The wave example uses the normal derivative as
+ boundary data:
 
- $$c^2\frac{\partial u}{\partial n} = g_N(x,t) \qquad \text{on } \Gamma_N \times (0,T],$$
+ $$\frac{\partial u}{\partial n} = g_N(x,t) \qquad \text{on } \Gamma_N \times (0,T].$$
 
  where $n$ is the outward unit normal. The homogeneous Neumann
- condition is obtained with $g_N = 0$.
+ condition is obtained with $g_N = 0$. Thus, the corresponding physical
+ flux in the weak form is $c^2 g_N$.
 
  ### 1.3 Biperiodic boundary conditions
 
@@ -112,6 +114,19 @@
  and face contributions, and $f_h(v_h;t)$ is the action of the load vector
  $f_h(t)$ on the test function.
 
+ More explicitly, the SIPG bilinear form is decomposed as
+
+ $$a_{\mathrm{DG}}(u_h,v_h) = a_{\mathrm{vol}}(u_h,v_h)
+ + \sum_{e\in\mathcal{E}_h^{\mathrm{int}}}a_{\mathrm{int},e}(u_h,v_h)
+ + \sum_{e\in\mathcal{E}_h^D}a_{D,e}(u_h,v_h).$$
+
+ Here $\mathcal{E}_h^{\mathrm{int}}$ contains ordinary interior faces and
+ periodic face pairings, while $\mathcal{E}_h^D$ contains Dirichlet boundary
+ faces. Neumann faces do not contribute to $a_{\mathrm{DG}}$: they enter only
+ through the load functional. Consequently, $a_{\mathrm{DG}}$ contains the
+ spatial operator and the penalty terms, but not the factor $c^2$; that factor
+ multiplies the complete bilinear form in the semi-discrete equation.
+
  ### 2.1 Meaning of the terms
 
  The mass bilinear form is
@@ -159,7 +174,7 @@
 
  and the prescribed data contribute
 
- $$f_D(v_h;t) = \int_{\Gamma_D}
+ $$f_D(v_h;t) = c^2\int_{\Gamma_D}
  g_D\left(\gamma v_h-\partial_n v_h\right)\,dA.$$
 
  Thus Dirichlet data are imposed weakly; no degrees of freedom are directly
@@ -171,7 +186,7 @@
  $g_N=\partial_n u$, the contribution in the semi-discrete equation is
  only
 
- $$f_N(v_h;t) = \int_{\Gamma_N} c^2 g_N v_h\,dA.$$
+ $$f_N(v_h;t) = c^2\int_{\Gamma_N} g_N v_h\,dA.$$
 
  No Dirichlet consistency or penalty term is added on a Neumann face. For
  homogeneous Neumann data, $g_N=0$.
@@ -190,6 +205,15 @@
 
  $$f_h(v_h;t) = \sum_{K\in\mathcal{T}_h}\int_K f v_h\,dK
  + f_D(v_h;t)+f_N(v_h;t).$$
+
+ Thus, with the convention used by the test cases,
+
+ $$f_h(v_h;t) = \sum_{K\in\mathcal{T}_h}\int_K f v_h\,dK
+ + c^2\int_{\Gamma_D}g_D\left(\gamma v_h-\partial_n v_h\right)\,dA
+ + c^2\int_{\Gamma_N}g_Nv_h\,dA.$$
+
+ The volume forcing is not multiplied by $c^2$: it is already the physical
+ forcing $f=u_{tt}-c^2\Delta u$ associated with the manufactured solution.
 
  The penalty coefficient used by the example is
 
@@ -218,10 +242,16 @@
  \left(M+\frac{\Delta t^2}{2}L\right)U^n
  +\Delta t\,M V^n +\frac{\Delta t^2}{2}f_h^n.$$
 
- The velocity is then updated by the centered rule
+ The solver stores the momentum-like vector $W_h=M V_h$. It is updated by
+ the centered rule
 
- $$V^{n+1} = V^n + \frac{\Delta t}{2}L(U^n+U^{n+1})
- +\frac{\Delta t}{2}(f_h^n+f_h^{n+1}).$$
+ $$M V^{n+1} = M V^n + \frac{\Delta t}{2}
+ \left[L(U^n+U^{n+1})+f_h^n+f_h^{n+1}\right].$$
+
+ Equivalently, the update for the velocity itself is
+
+ $$V^{n+1} = V^n + \frac{\Delta t}{2}M^{-1}
+ \left[L(U^n+U^{n+1})+f_h^n+f_h^{n+1}\right].$$
 
  The method is explicit with respect to the spatial operator in the update
  conceptually, but because the mass matrix is not diagonal in the modal DG
@@ -447,9 +477,131 @@
 
  $$u_0(x,y)=\sin(2\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
 
+ ### 3.16 Test case 16
+
+ This case is defined on the unit disk with homogeneous Dirichlet boundary
+ conditions. Let $r^2=x^2+y^2$ and $s(x,y)=(1-r^2)^2$. The manufactured
+ solution is
+
+ $$u_{\mathrm{ex}}(x,y,t)=s(x,y)\cos(2\pi t),$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=-2\pi s(x,y)\sin(2\pi t),$$
+
+ with $\Delta s=-8+16r^2$ and
+
+ $$f(x,y,t)=\left[-4\pi^2s(x,y)-\Delta s(x,y)\right]\cos(2\pi t).$$
+
+ The configuration is
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{circle},
+ \qquad g_D=0,$$
+
+ and the initial data are
+
+ $$u_0(x,y)=s(x,y), \qquad v_0(x,y)=0.$$
+
  ---
 
- ## 4. Files (folder `examples/assembly/wave`)
+ ## 4. Applications
+
+ Test cases 17--23 are application-oriented simulations. Their initial data
+ or boundary data define the experiment, rather than a manufactured solution
+ with a known closed-form evolution. For these cases, the exact solution
+ stored by the code is either only meaningful at $t=0$ or is a dummy function;
+ therefore the reported solution errors should not be interpreted as exact
+ discretization errors, except for test case 21.
+
+ ### 4.1 Test case 17: Dam break with a Gaussian pulse
+
+ A Gaussian displacement is initially placed at the centre of a square
+ domain:
+
+ $$u(x,y,0)=\exp\left(-\frac{(x-0.5)^2+(y-0.5)^2}{2(0.05)^2}\right),
+ \qquad v(x,y,0)=0.$$
+
+ The forcing is zero and homogeneous Dirichlet conditions are imposed:
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
+
+ ### 4.2 Test case 18: Two-peak interference
+
+ Two initially stationary Gaussian pulses are placed at $(0.35,0.5)$ and
+ $(0.65,0.5)$, with width parameter $\sigma=0.04$:
+
+ $$u(x,y,0)=\sum_{x_0\in\{0.35,0.65\}}
+ \exp\left(-\frac{(x-x_0)^2+(y-0.5)^2}{2\sigma^2}\right),
+ \qquad v(x,y,0)=0.$$
+
+ The forcing is zero, with homogeneous Dirichlet boundaries on a triangular
+ mesh:
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
+
+ ### 4.3 Test case 19: Gaussian pulse with reflecting walls
+
+ A stationary Gaussian pulse with $\sigma=0.05$ is centred at $(0.5,0.5)$:
+
+ $$u(x,y,0)=\exp\left(-\frac{(x-0.5)^2+(y-0.5)^2}{2(0.05)^2}\right),
+ \qquad v(x,y,0)=0.$$
+
+ The forcing is zero and homogeneous Neumann conditions model reflecting
+ walls:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
+
+ ### 4.4 Test case 20: Mixed sloshing configuration
+
+ A stationary Gaussian pulse with $\sigma=0.06$ is centred at $(0.2,0.5)$:
+
+ $$u(x,y,0)=\exp\left(-\frac{(x-0.2)^2+(y-0.5)^2}{2(0.06)^2}\right),
+ \qquad v(x,y,0)=0.$$
+
+ The bottom and top boundaries are Dirichlet, while the right and left
+ boundaries are Neumann. In the face order bottom, right, top, left,
+
+ $$\mathrm{BC}=\texttt{dndn}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
+
+ ### 4.5 Test case 21: Vibrating circular drumhead
+
+ This case uses the axisymmetric fundamental mode of a circular drumhead:
+
+ $$u_{\mathrm{ex}}(r,t)=J_0(k_{01}r)\cos(k_{01}t),
+ \qquad k_{01}=2.404825557695773,$$
+
+ where $J_0$ is the Bessel function of the first kind and $k_{01}$ is its
+ first positive zero. The boundary is homogeneous Dirichlet:
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{circle},
+ \qquad f=0.$$
+
+ This is the only application case in this section with a known exact
+ time-dependent solution and meaningful exact-solution errors.
+
+ ### 4.6 Test case 22: Boundary-driven standing waves
+
+ The wave is generated by a time-dependent displacement on the left boundary:
+
+ $$g_D(0,y,t)=\sin(2\pi y)\sin(4\pi t).$$
+
+ The other three boundaries are homogeneous Dirichlet, the interior forcing is
+ zero, and the initial state is at rest:
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{tria},
+ \qquad u_0=0, \quad v_0=0.$$
+
+ ### 4.7 Test case 23: Gaussian pulse in a disk
+
+ A Gaussian displacement is initially centred at the origin of the unit disk:
+
+ $$u(x,y,0)=\exp\left(-40(x^2+y^2)\right), \qquad v(x,y,0)=0.$$
+
+ The forcing is zero and the circular boundary is homogeneous Dirichlet:
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{circle}.$$
+
+ ---
+
+ ## 5. Files (folder `examples/assembly/wave`)
 
  | File | Purpose |
  |------|---------|
@@ -473,7 +625,7 @@
 
  ---
 
- ## 5. Running
+ ## 6. Running
 
  Run the executable from the `build` directory:
 
@@ -487,7 +639,7 @@
 
  ---
 
- ## 6. Parameters (JSON)
+ ## 7. Parameters (JSON)
 
  The file `wave_2d_parameters.json` contains the parameters used by
  `wave_2d_main`. The values in the JSON file are loaded first. Positional
@@ -540,12 +692,12 @@
 
  ---
 
- ## 7. Output
+ ## 8. Output
 
  The output directory is selected with `output_path` in the JSON file. The
  program creates it automatically when VTK export is enabled.
 
- ### 7.1 Convergence table
+ ### 8.1 Convergence table
 
  When `only_final` is `false` and more than one mesh level is used, the driver
  writes:
@@ -558,7 +710,7 @@
  quadrature-based L2 error, the energy error and the corresponding convergence
  orders.
 
- ### 7.2 VTK files
+ ### 8.2 VTK files
 
  When `export_vtk` is `true`, the driver writes the mesh and solution data in
  VTK format. The mesh file is:
@@ -578,7 +730,7 @@
  the initial time and at the final time. If `export_intermediate_steps` is
  `true`, additional snapshots are written during the simulation.
 
- ### 7.3 Terminal output
+ ### 8.3 Terminal output
 
  The program prints the selected parameters, the final time, the propagation
  speed, the mesh size, the L2 and energy errors, the time step and the CFL
@@ -586,7 +738,7 @@
 
  ---
 
- ## 8. Benchmark
+ ## 9. Benchmark
 
  The file `benchmark_wave.py` contains a python script that can be used to start runs with different combinations of parameters. In detail, it uses inputs from `benchmark_wave_parameters.json` to build .json files which will be used to start the solver on a specified case with given parameters. Multiruns are built using a cartesian product of the parameters, and therefore the solver is run with all possible combinations of them. Here is the list of keys in the `benchmark_wave_parameters.json` file:
 
@@ -610,13 +762,13 @@
 python3 benchmark_wave.py
  ```   
 
-### Output
+### 9.1 Output
 Each multirun will create a folder in the selected `output_path` whose name is a timestamp generated when the multirun is started. Inside that folder is possible to find:
 - A `_config` folder containing the generated .json files
 - A `results.csv` containing all relevant info about a completed run
 - A `postrprocessing` folder containing .png files with plots from convergence analysis, if at least one was done    
 
-### Example of use
+### 9.2 Example of use
 ```json
     "meshes": ["periodic"],
     "orders": [1, 2, 3],
@@ -627,7 +779,7 @@ Each multirun will create a folder in the selected `output_path` whose name is a
 ```
 Starting a run with these parameters in `benchmark_wave_parameters.json` will launch a total of $3 \cdot 3 \cdot 2 \cdot 3 = 54$ runs whose parameters are a combination of all the listed ones. One major detail is that `cfl_numbers` and `time_step` can't be combined: that means a multirun containing both lists will create two sets of combinations, one using `use_cfl` as true and another with this parameter set to false. In our example, an empty list for `time_steps` means that no run will be started by manually setting the time step. If instead we suppose to insert three values in the time step list we would get double (not three times as many!) runs, to a total of 108
 
-## 9. Help
+## 10. Help
 
 From the `build` directory, run:
 
