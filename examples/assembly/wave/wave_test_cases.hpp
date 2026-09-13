@@ -277,7 +277,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double) { return x * x + y * y; },
        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
        [](double, double, double t) { return -4.0 * (1.0 + t); },
-       // bc: uguale alla soluzione esatta sulle frontiere Dirichlet
+      // bc: equal to the exact solution on Dirichlet boundaries
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        "dddd", "tria"},
 
@@ -297,7 +297,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
-       // bc: pari alla soluzione esatta
+      // bc: equal to the exact solution
        [](double x, double y, double t) {
          return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
@@ -319,13 +319,13 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
-       // bc: g(x, y, t) per facce ordinate (bottom, right, top, left)
+      // bc: g(x, y, t) for ordered faces (bottom, right, top, left)
        [](double x, double y, double t) {
          constexpr double tol = 1e-6;
 
          // Face 0: Bottom (y = 0) -> Neumann: -du/dy
          if (std::abs(y - 0.0) < tol) {
-           return std::exp(0.5 * x) * std::sin(0.0) * std::cos(t);  // Fa 0.0
+           return std::exp(0.5 * x) * std::sin(0.0) * std::cos(t);  // Gives 0.0
          }
          // Face 1: Right (x = 1) -> Dirichlet: u(1, y, t)
          if (std::abs(x - 1.0) < tol) {
@@ -350,8 +350,8 @@ inline const test_case& get_test_case(unsigned id) {
            "Equazione delle onde in 2D su [0,1]x[0,1] con BC: "
            "Sinistra=Neumann, Destra=Dirichlet, Sotto/Sopra=Periodiche",
 
-       // Soluzione esatta: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) *
-       // cos(omega * t) dove omega = c * sqrt((pi/2)^2 + (2*pi)^2)
+      // Exact solution: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) *
+      // cos(omega * t), where omega = c * sqrt((pi/2)^2 + (2*pi)^2)
        .exact_solution =
            [](double x, double y, double t) {
              constexpr double c = 1.0;
@@ -361,7 +361,7 @@ inline const test_case& get_test_case(unsigned id) {
                     std::cos(omega * t);
            },
 
-       // Velocità esatta (derivata temporale di u): du/dt
+      // Exact velocity (time derivative of u): du/dt
        .exact_velocity =
            [](double x, double y, double t) {
              constexpr double c = 1.0;
@@ -371,15 +371,15 @@ inline const test_case& get_test_case(unsigned id) {
                     std::sin(omega * t);
            },
 
-       // Termine forzante f(x, y, t) = 0 poiché la soluzione soddisfa
-       // l'equazione omogenea
+      // Forcing term f(x, y, t) = 0 because the solution satisfies
+      // the homogeneous equation
        .forcing_term = [](double, double, double) { return 0.0; },
 
-       // Valore per la condizione di Dirichlet omogenea sulla faccia destra
-       // (x=1)
+      // Value for the homogeneous Dirichlet condition on the right face
+      // (x=1)
        .bc = [](double, double, double) { return 0.0; },
 
-       // Ordine facce: Sotto (p), Destra (d), Sopra (p), Sinistra (n)
+      // Face order: Bottom (p), right (d), top (p), left (n)
        .face_type = "pdpn",
        .mesh_kind = "periodic_y",
        .dim = 2,
@@ -440,18 +440,18 @@ inline const test_case& get_test_case(unsigned id) {
                -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
                (2.0 * sigma * sigma));
          }
-         return 0.0;  // u esatta posta a 0 per t > 0
+         return 0.0;  // Set the exact solution to 0 for t > 0
        },
        [](double, double, double) {
-         return 0.0;  // v0 (velocità iniziale nulla)
+         return 0.0;  // v0 (zero initial velocity)
        },
        [](double, double, double) {
-         return 0.0;  // forzante nulla
+         return 0.0;  // zero forcing
        },
        [](double, double, double) {
-         return 0.0;  // BC di Dirichlet omogenea
+         return 0.0;  // homogeneous Dirichlet BC
        },
-       "dddd",  // Tutte le facce Dirichlet (ordine: bottom, right, top, left)
+      "dddd",  // All faces are Dirichlet (order: bottom, right, top, left)
        "tria", 2, 1.0},
 
       {18, "two_peaks_interference",
@@ -491,8 +491,8 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) {
          return 0.0;
-       },       // Neumann omogenea: derivata normale nulla
-       "nnnn",  // Tutte le facce Neumann (bottom, right, top, left)
+      },       // Homogeneous Neumann: zero normal derivative
+      "nnnn",  // All faces are Neumann (bottom, right, top, left)
        "tria", 2, 1.0},
 
       {20, "mixed_sloshing",
@@ -517,11 +517,11 @@ inline const test_case& get_test_case(unsigned id) {
       {21, "vibrating_drumhead",
        "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel "
        "function J0). Zero forcing.",
-       // u(r, t) = J0(k01 * r) * cos(omega * t), con J0(k01) = 0 per soddisfare
-       // Dirichlet al bordo r = 1.
+      // u(r, t) = J0(k01 * r) * cos(omega * t), where J0(k01) = 0 to satisfy
+      // the Dirichlet condition at the boundary r = 1.
        [](double x, double y, double t) {
          constexpr double k01 =
-             2.404825557695773;  // Primo zero della funzione di Bessel J0
+             2.404825557695773;  // First zero of the Bessel function J0
          constexpr double c = 1.0;
          const double omega = c * k01;
          const double r = std::sqrt(x * x + y * y);
@@ -535,10 +535,10 @@ inline const test_case& get_test_case(unsigned id) {
          const double r = std::sqrt(x * x + y * y);
          return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
        },
-       [](double, double, double) { return 0.0; },  // Forzante nulla (f = 0)
+      [](double, double, double) { return 0.0; },  // Zero forcing (f = 0)
        [](double, double, double) {
          return 0.0;
-       },  // Dirichlet omogenea al bordo r = 1
+      },  // Homogeneous Dirichlet condition at the boundary r = 1
        "dddd", "circle", 2, 1.0},
 
       {.id = 22,
@@ -548,32 +548,32 @@ inline const test_case& get_test_case(unsigned id) {
                       "Pareti rigide (Dirichlet = 0) su destra, sopra e sotto. "
                       "Stato iniziale a riposo.",
 
-       // Soluzione e velocità esatta impostate a nullptr / dummy (non note a
-       // priori analiticamente)
+      // Exact solution and velocity are set to nullptr / dummy (not known
+      // analytically in advance)
        .exact_solution = [](double, double, double) { return 0.0; },
        .exact_velocity = [](double, double, double) { return 0.0; },
 
-       // Nessun termine forzante interno al dominio (f = 0)
+      // No forcing term inside the domain (f = 0)
        .forcing_term = [](double, double, double) { return 0.0; },
 
-       // Condizioni al contorno sui 4 bordi:
-       // - Sinistra (x = 0): Oscillazione armonica sin(2*pi*y) * sin(omega*t)
-       // - Altri bordi (x=1, y=0, y=1): Dirichlet Omogeneo (0.0)
+      // Boundary conditions on the four edges:
+      // - Left (x = 0): Harmonic oscillation sin(2*pi*y) * sin(omega*t)
+      // - Other edges (x=1, y=0, y=1): Homogeneous Dirichlet (0.0)
        .bc =
            [](double x, double y, double t) {
              constexpr double omega =
-                 4.0 * M_PI;  // Pulsazione dell'oscillatore di bordo
+                 4.0 * M_PI;  // Angular frequency of the boundary oscillator
 
-             // Bordo sinistro (x = 0)
+             // Left boundary (x = 0)
              if (std::abs(x) < 1e-6) {
                return std::sin(2.0 * M_PI * y) * std::sin(omega * t);
              }
 
-             // Bordo destro (x = 1), sotto (y = 0), sopra (y = 1)
+             // Right boundary (x = 1), bottom (y = 0), top (y = 1)
              return 0.0;
            },
 
-       // Ordine facce: Sotto (d), Destra (d), Sopra (d), Sinistra (d)
+      // Face order: Bottom (d), right (d), top (d), left (d)
        .face_type = "dddd",
        .mesh_kind = "tria",
        .dim = 2,
@@ -586,36 +586,68 @@ inline const test_case& get_test_case(unsigned id) {
                       "unitario [R=1]. Parete rigida (Dirichlet omogenea) sul "
                       "bordo circolare.",
 
-       // Posizione iniziale u(x,y,0) = exp(-sigma * (x^2 + y^2))
-       // (Per t > 0 la soluzione esatta non è nota in forma chiusa)
+      // Initial position u(x,y,0) = exp(-sigma * (x^2 + y^2))
+      // (For t > 0, the exact solution is not known in closed form)
        .exact_solution =
            [](double x, double y, double t) {
              if (std::abs(t) < 1e-12) {
                constexpr double sigma =
-                   40.0;  // Controlla la larghezza della gaussiana
+                   40.0;  // Controls the width of the Gaussian
                const double r2 = x * x + y * y;
                return std::exp(-sigma * r2);
              }
-             return 0.0;  // Dummy per t > 0
+             return 0.0;  // Dummy for t > 0
            },
 
-       // Velocità iniziale du/dt(x,y,0) = 0 (impulso inizialmente fermo)
+      // Initial velocity du/dt(x,y,0) = 0 (initially stationary pulse)
        .exact_velocity = [](double, double, double) { return 0.0; },
 
-       // Nessun termine forzante interno (f = 0)
+      // No forcing term inside the domain (f = 0)
        .forcing_term = [](double, double, double) { return 0.0; },
 
-       // Condizione di Dirichlet omogenea sul bordo circolare (r = 1)
+      // Homogeneous Dirichlet condition on the circular boundary (r = 1)
        .bc = [](double, double, double) { return 0.0; },
 
-       // Notazione per le condizioni al contorno: bordo interamente Dirichlet
-       // ('d')
+      // Boundary-condition notation: entirely Dirichlet boundary ('d')
        .face_type = "dddd",
        .mesh_kind = "circle",
        .dim = 2,
        .c_propagation_speed = 1.0
 
-      }};
+      },
+
+      {.id = 23,
+        .name = "dam_break_simulation",
+        .description = "Simulazione di un dam break 2D: rilascio di un gradino d'acqua iniziale "
+                      "in un bacino chiuso con pareti rigide. "
+                      "Stato iniziale a riposo con discontinuità geometrica a x = 0.5.",
+
+        // Configure the initial profile through exact_solution at time t = 0
+        .exact_solution = [](double x, double, double t) {
+            if (t < 1e-6) {
+                // Initial step: higher on the left (x <= 0.5), lower on the right
+                return (x <= 0.5) ? 1.0 : 0.0;
+            }
+            return 0.0; // Analytical solution is unknown for t > 0 in this simulation
+        },
+
+        // Zero initial velocity (fluid initially at rest)
+        .exact_velocity = [](double, double, double) { return 0.0; },
+
+        // No forcing term inside the domain (f = 0)
+        .forcing_term = [](double, double, double) { return 0.0; },
+
+        // Boundary conditions: closed rigid walls (homogeneous Neumann -> zero normal flux)
+        .bc = [](double, double, double) { return 0.0; },
+
+        // Face order: Bottom (n), right (n), top (n), left (n)
+        .face_type = "nnnn",
+        .mesh_kind = "tria",
+        .dim = 2,
+        .c_propagation_speed = 1.0
+    }
+
+    };
 
   for (const auto& test_case : test_cases) {
     if (test_case.id == id) {
