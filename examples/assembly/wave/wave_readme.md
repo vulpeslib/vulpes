@@ -504,7 +504,7 @@
 
  ## 4. Applications
 
- Test cases 17--23 are application-oriented simulations. Their initial data
+ Test cases 17--24 are application-oriented simulations. Their initial data
  or boundary data define the experiment, rather than a manufactured solution
  with a known closed-form evolution. For these cases, the exact solution
  stored by the code is either only meaningful at $t=0$ or is a dummy function;
@@ -598,6 +598,22 @@
  The forcing is zero and the circular boundary is homogeneous Dirichlet:
 
  $$\mathrm{BC}=\texttt{dddd}, \qquad \texttt{mesh\_kind}=\texttt{circle}.$$
+
+ ### 4.8 Test case 24: Dam break simulation
+
+ The initial displacement is a step profile, with unit height for x<=0.25 and zero height elsewhere:
+
+ $$u(x,y,0)=
+ \begin{cases}
+ 1, & x\leq 0.125,\\
+ 0, & x>0.125,
+ \end{cases}
+ \qquad v(x,y,0)=0.$$
+
+ The forcing is zero. All four boundaries are closed with homogeneous
+ Neumann conditions, and the simulation uses a triangular mesh:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
 
  ---
 
