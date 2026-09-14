@@ -392,7 +392,12 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
 
   # pvtu-output tests all require exactly 2 ranks; matched by prefix so new
   # test/parallel/geometry/test_pvtu_*.cpp files register automatically.
-  if(TEST_NAME MATCHES "^mpi_test_pvtu")
+  # mpi_test_ghost_vector also passes at 2 ranks; added explicitly rather
+  # than broadening the match, since that would also pick up
+  # mpi_test_mpi_assembly/mpi_test_dae_imex, which fail at 2 ranks
+  # pre-existing and unrelated to this branch.
+  if(TEST_NAME MATCHES "^mpi_test_pvtu" OR TEST_NAME STREQUAL
+                                            "mpi_test_ghost_vector")
     add_test(
       NAME ${TEST_NAME}
       COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe

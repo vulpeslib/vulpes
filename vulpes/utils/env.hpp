@@ -25,9 +25,9 @@
 
 namespace vulpes {
 
-// Returns the vulpes repository root directory.
-// Priority: VULPES_ROOT env var (if set and non-empty), then the path baked
-// in at CMake configure time via VULPES_SOURCE_DIR.
+/// Returns the vulpes repository root directory.
+/// Priority: VULPES_ROOT env var (if set and non-empty), then the path baked
+/// in at CMake configure time via VULPES_SOURCE_DIR.
 inline std::string getVulpesRoot() {
   const char* env = std::getenv("VULPES_ROOT");
   if (env && env[0] != '\0') {

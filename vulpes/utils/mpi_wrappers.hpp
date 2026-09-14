@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
@@ -34,12 +35,20 @@
 
 #include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/utils/profiler.hpp"
+#include "vulpes/utils/threading.hpp"
 
 namespace vulpes {
 namespace mpi {
 
+/// Default MPI message tag used by all wrappers in this file.
 static inline constexpr int s_default_tag = 0;
 
+/**
+ * @brief Map a C++ arithmetic type to its corresponding MPI_Datatype.
+ * @tparam T Arithmetic type to map (must be one of the supported built-in
+ *         integer/floating-point types).
+ * @return The MPI_Datatype corresponding to `T`.
+ */
 template <typename T>
 MPI_Datatype getMpiType() {
   if constexpr (std::is_same_v<T, unsigned char>) {
@@ -125,6 +134,14 @@ inline static bool root() {
 // send
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Send `count` contiguous values of type T to a destination rank.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data Pointer to the first element to send.
+ * @param count Number of elements to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void send(
     const T* data,
@@ -137,6 +154,13 @@ void send(
   Profiler::stopInterval("MPI-send");
 }
 
+/**
+ * @brief Send a single value of type T to a destination rank.
+ * @tparam T Value type (must be supported by getMpiType).
+ * @param data The value to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void send(
     const T& data, int destination, MPI_Comm communicator = MPI_COMM_WORLD) {
@@ -145,6 +169,13 @@ void send(
   Profiler::stopInterval("MPI-send");
 }
 
+/**
+ * @brief Send a std::vector<T>, prefixed with its size.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data The vector to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void send(
     const std::vector<T>& data,
@@ -161,6 +192,14 @@ void send(
   Profiler::stopInterval("MPI-send");
 }
 
+/**
+ * @brief Send a std::vector<std::array<T, N>>, prefixed with its size.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @tparam N Length of each array.
+ * @param data The vector of fixed-size arrays to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T, std::size_t N>
 void send(
     const std::vector<std::array<T, N>>& data,
@@ -179,6 +218,17 @@ void send(
   Profiler::stopInterval("MPI-send");
 }
 
+/**
+ * @brief Send a std::vector of fixed-size Eigen matrices, prefixed with its
+ *        size.
+ * @tparam T Scalar type of the matrices (must be supported by getMpiType).
+ * @tparam N Compile-time number of rows.
+ * @tparam M Compile-time number of columns.
+ * @tparam Options Eigen storage options.
+ * @param data The vector of matrices to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T, int N, int M, int Options>
 void send(
     const std::vector<Eigen::Matrix<T, N, M, Options>>& data,
@@ -198,6 +248,15 @@ void send(
   Profiler::stopInterval("MPI-send");
 }
 
+/**
+ * @brief Send a CrsMap by sending its data and indices in sequence.
+ * @tparam DataType Element type stored in the map.
+ * @tparam IndexType Index type used by the map.
+ * @tparam RowSize Compile-time row size of the map (dynamic if `-1`).
+ * @param map The CrsMap to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
 template <
     typename DataType,
     typename IndexType,
@@ -214,6 +273,16 @@ void send(
 // recv
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Receive `count` contiguous values of type T from a source rank.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data Pointer to the buffer to receive into (must hold `count`
+ *        elements).
+ * @param count Number of elements to receive.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
 template <typename T>
 void recv(
     T* data,
@@ -228,6 +297,14 @@ void recv(
   Profiler::stopInterval("MPI-recv");
 }
 
+/**
+ * @brief Receive a single value of type T from a source rank.
+ * @tparam T Value type (must be supported by getMpiType).
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ * @return The received value.
+ */
 template <typename T>
 T recv(
     int source,
@@ -238,6 +315,15 @@ T recv(
   return data;
 }
 
+/**
+ * @brief Receive a std::vector<T> previously sent with send(), resizing
+ *        `data` to the transmitted size.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data Vector to receive into; resized to match the sender's size.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
 template <typename T>
 void recv(
     std::vector<T>& data,
@@ -256,6 +342,16 @@ void recv(
   Profiler::stopInterval("MPI-recv");
 }
 
+/**
+ * @brief Receive a std::vector<std::array<T, N>> previously sent with
+ *        send(), resizing `data` to the transmitted size.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @tparam N Length of each array.
+ * @param data Vector to receive into; resized to match the sender's size.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
 template <typename T, std::size_t N>
 void recv(
     std::vector<std::array<T, N>>& data,
@@ -276,6 +372,18 @@ void recv(
   Profiler::stopInterval("MPI-recv");
 }
 
+/**
+ * @brief Receive a std::vector of fixed-size Eigen matrices previously sent
+ *        with send(), resizing `data` to the transmitted size.
+ * @tparam T Scalar type of the matrices (must be supported by getMpiType).
+ * @tparam N Compile-time number of rows.
+ * @tparam M Compile-time number of columns.
+ * @tparam Options Eigen storage options.
+ * @param data Vector to receive into; resized to match the sender's size.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
 template <typename T, int N, int M, int Options>
 void recv(
     std::vector<Eigen::Matrix<T, N, M, Options>>& data,
@@ -297,6 +405,16 @@ void recv(
   Profiler::stopInterval("MPI-recv");
 }
 
+/**
+ * @brief Receive a CrsMap by receiving its data and indices in sequence.
+ * @tparam DataType Element type stored in the map.
+ * @tparam IndexType Index type used by the map.
+ * @tparam RowSize Compile-time row size of the map (dynamic if `-1`).
+ * @param map The CrsMap to receive into.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
 template <
     typename DataType,
     typename IndexType,
@@ -316,6 +434,14 @@ void recv(
 // bcast
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Broadcast `count` contiguous values of type T from `root`.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data Buffer to broadcast from (root) / into (other ranks).
+ * @param count Number of elements to broadcast.
+ * @param root Rank broadcasting the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void bcast(
     T* data, int count, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
@@ -324,11 +450,27 @@ void bcast(
   Profiler::stopInterval("MPI-bcast");
 }
 
+/**
+ * @brief Broadcast a single value of type T from `root`.
+ * @tparam T Value type (must be supported by getMpiType).
+ * @param data Value to broadcast from (root) / into (other ranks).
+ * @param root Rank broadcasting the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void bcast(T& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
   bcast(&data, 1, root, communicator);
 }
 
+/**
+ * @brief Broadcast a std::vector<T> from `root`, resizing `data` on the
+ *        other ranks to match the root's size.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param data Vector to broadcast from (root) / resize and fill (other
+ *        ranks).
+ * @param root Rank broadcasting the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void bcast(
     std::vector<T>& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
@@ -343,6 +485,18 @@ void bcast(
   Profiler::stopInterval("MPI-bcast");
 }
 
+/**
+ * @brief Broadcast a dynamically-sized Eigen matrix from `root`, resizing
+ *        `data` on the other ranks to match the root's shape.
+ * @tparam T Scalar type of the matrix (must be supported by getMpiType).
+ * @tparam N Compile-time number of rows.
+ * @tparam M Compile-time number of columns.
+ * @tparam Options Eigen storage options.
+ * @param data Matrix to broadcast from (root) / resize and fill (other
+ *        ranks).
+ * @param root Rank broadcasting the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T, int N, int M, int Options>
 void bcast(
     Eigen::Matrix<T, N, M, Options>& data,
@@ -367,6 +521,17 @@ void bcast(
 // reduce
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Reduce `count` contiguous values of type T onto `root`.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data Buffer of values to reduce, one per process.
+ * @param recv_data Buffer receiving the reduced result (valid on `root`
+ *        only).
+ * @param count Number of elements to reduce.
+ * @param op MPI reduction operator (e.g. MPI_SUM).
+ * @param root Rank receiving the reduced result.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void reduce(
     const T* send_data,
@@ -381,6 +546,15 @@ void reduce(
   Profiler::stopInterval("MPI-reduce");
 }
 
+/**
+ * @brief Reduce a single value of type T onto `root`.
+ * @tparam T Value type (must be supported by getMpiType).
+ * @param send_data This process's contribution to the reduction.
+ * @param op MPI reduction operator (e.g. MPI_SUM).
+ * @param root Rank receiving the reduced result.
+ * @param communicator MPI communicator to use.
+ * @return The reduced result on `root`; unspecified on other ranks.
+ */
 template <typename T>
 T reduce(
     const T& send_data,
@@ -399,6 +573,17 @@ T reduce(
 // utils
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Split `count` elements into near-equal contiguous chunks, one per
+ *        rank in the current communicator.
+ * @param count Total number of elements to split (assumed known identically
+ *        by every rank).
+ * @param stride Number of scalars per element (e.g. vector component
+ *        count).
+ * @return A pair {displacements, counts}, both of size `mpi::size()`,
+ *         giving each rank's chunk offset and length (already multiplied by
+ *         `stride`), suitable for MPI_*v calls.
+ */
 // assume everyone knows count
 inline auto computeChuncks(int32_t count, int32_t stride = 1) {
   const int32_t comm_size = mpi::size();
@@ -422,6 +607,18 @@ inline auto computeChuncks(int32_t count, int32_t stride = 1) {
 // gather
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Gather `send_count` contiguous values of type T from every rank
+ *        into `recv_data` on `root`.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data This rank's contribution.
+ * @param send_count Number of elements this rank sends.
+ * @param recv_data Buffer receiving the concatenated results (valid on
+ *        `root` only), must hold `send_count * mpi::size()` elements.
+ * @param recv_count Number of elements to receive from each rank.
+ * @param root Rank receiving the gathered data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void gather(
     const T* send_data,
@@ -437,6 +634,17 @@ void gather(
   Profiler::stopInterval("MPI-gather");
 }
 
+/**
+ * @brief Gather a std::vector<T> of equal size from every rank into
+ *        `recv_data` on `root`.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data This rank's contribution.
+ * @param recv_data Buffer receiving the concatenated results (valid on
+ *        `root` only); its pre-existing size determines the per-rank chunk
+ *        size (`recv_data.size() / mpi::size()`).
+ * @param root Rank receiving the gathered data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void gather(
     const std::vector<T>& send_data,
@@ -452,6 +660,19 @@ void gather(
   Profiler::stopInterval("MPI-gather");
 }
 
+/**
+ * @brief Gather variable-length contiguous values of type T from every rank
+ *        into `recv_data` on `root`.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data This rank's contribution.
+ * @param send_count Number of elements this rank sends.
+ * @param recv_data Buffer receiving the concatenated results (valid on
+ *        `root` only).
+ * @param recv_count Per-rank element counts (valid on `root` only).
+ * @param displs Per-rank offsets into `recv_data` (valid on `root` only).
+ * @param root Rank receiving the gathered data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void gatherv(
     const T* send_data,
@@ -472,6 +693,18 @@ void gatherv(
 // scatter
 ///////////////////////////////////////////////////////////////////////////////
 
+/**
+ * @brief Scatter `recv_count` contiguous values of type T from `root` to
+ *        every rank.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data Buffer on `root` holding `recv_count * mpi::size()`
+ *        elements to distribute (unused on other ranks).
+ * @param send_count Number of elements `root` sends to each rank.
+ * @param recv_data Buffer receiving this rank's chunk.
+ * @param recv_count Number of elements this rank receives.
+ * @param root Rank distributing the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void scatter(
     const T* send_data,
@@ -487,6 +720,17 @@ void scatter(
   Profiler::stopInterval("MPI-scatter");
 }
 
+/**
+ * @brief Scatter a std::vector<T> from `root` into equal-size chunks on
+ *        every rank.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data Vector on `root` to distribute (unused on other ranks);
+ *        its size must be a multiple of `mpi::size()`.
+ * @param recv_data Buffer receiving this rank's chunk; its pre-existing
+ *        size determines the chunk length.
+ * @param root Rank distributing the data.
+ * @param communicator MPI communicator to use.
+ */
 template <typename T>
 void scatter(
     const std::vector<T>& send_data,
@@ -502,6 +746,22 @@ void scatter(
   Profiler::stopInterval("MPI-scatter");
 }
 
+/**
+ * @brief Scatter variable-length contiguous values of type T from `root` to
+ *        every rank.
+ * @tparam T Element type (must be supported by getMpiType).
+ * @param send_data Buffer on `root` holding the data to distribute (unused
+ *        on other ranks).
+ * @param send_counts Per-rank element counts (valid on `root` only).
+ * @param displacements Per-rank offsets into `send_data` (valid on `root`
+ *        only).
+ * @param recv_data Buffer receiving this rank's chunk.
+ * @param recv_count Number of elements this rank receives.
+ * @param root Rank distributing the data.
+ * @param mpi_comm MPI communicator to use.
+ * @param send_t MPI datatype of the sent elements.
+ * @param recv_t MPI datatype of the received elements.
+ */
 template <typename T>
 void scatterv(
     const T* send_data,
@@ -555,7 +815,13 @@ class MpiHandle {
       std::cout << "Error during MPI_Init()!" << std::endl;
       std::exit(-1);
     }
+    // Configure VTK before any VTK parallel operation.
+    vutils::configureVtkThreading();
+    // Initialize PETSc
     PetscCall(PetscInitialize(argc, argv, nullptr, nullptr));
+    // PETSc has now loaded and initialized its BLAS backend.
+    vutils::checkOpenBlasThreading();
+    // initialize the Mpi singleton.
     singleton();
     return 0;
   }

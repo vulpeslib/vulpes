@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,10 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-
-#ifndef VULPES_FE_FE_SPACES_HPP_
-#define VULPES_FE_FE_SPACES_HPP_
 
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 
@@ -298,5 +296,3 @@ Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
 }  // namespace internal
 }  // namespace fe
 }  // namespace vulpes
-
-#endif  // VULPES_FE_FE_SPACES_HPP_

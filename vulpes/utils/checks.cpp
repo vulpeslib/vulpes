@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,10 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-
-#ifndef VULPES_UTILS_VVUTILS_HPP_
-#define VULPES_UTILS_VVUTILS_HPP_
 
 #include "vulpes/utils/checks.hpp"
 
@@ -31,11 +29,11 @@
 namespace vulpes {
 namespace vutils {
 namespace internal {
+// Compile-time sanity check: code elsewhere assumes int and int32_t are the
+// same type.
 static void checks() {
   static_assert(std::is_same_v<int, int32_t>);
 }
 }  // namespace internal
 }  // namespace vutils
 }  // namespace vulpes
-
-#endif  // VULPES_UTILS_VVUTILS_HPP_

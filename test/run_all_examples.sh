@@ -18,8 +18,9 @@
 #//
 #// ----------------------------------------------------------------------
 
-# Author: Pedro Peixoto <ppeixoto@usp.br>
+#// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 #// Author: Pedro Peixoto <ppeixoto@usp.br>
+
 # Usage:
 #   ./test/run_all_examples.sh [filter...]
 #
@@ -33,12 +34,12 @@
 #              (use 'mesh' to run all mesh groups at once)
 #
 # Examples:
-#   ./examples/run_all_examples.sh                  # run all
-#   ./examples/run_all_examples.sh lap              # only Laplacian
-#   ./examples/run_all_examples.sh lap heat         # Laplacian + Heat
-#   ./examples/run_all_examples.sh swe              # only SWE
-#   ./examples/run_all_examples.sh mesh             # all mesh examples
-#   ./examples/run_all_examples.sh agg              # only agglomeration
+#   ./test/run_all_examples.sh                  # run all
+#   ./test/run_all_examples.sh lap              # only Laplacian
+#   ./test/run_all_examples.sh lap heat         # Laplacian + Heat
+#   ./test/run_all_examples.sh swe              # only SWE
+#   ./test/run_all_examples.sh mesh             # all mesh examples
+#   ./test/run_all_examples.sh agg              # only agglomeration
 
 set -euo pipefail
 
@@ -108,8 +109,8 @@ if [ "${#FILTERS[@]}" -gt 0 ]; then
 fi
 echo "=========================================="
 echo ""
-echo -e "  \033[1;33mNOTE:\033[0m Assembly examples use their default JSON parameter files."
-echo "  To change parameters, edit the JSON files in examples/assembly/<name>/."
+echo -e "  \033[1;33mNOTE:\033[0m Assembly examples are passed their repository JSON parameter files."
+echo "  MPI Laplacian configurations are under examples/assembly/laplacian/MPI/."
 echo ""
 
 # --- Laplacian ---
@@ -120,8 +121,12 @@ if should_run "laplacian"; then
         "$BUILD/lap_dg_2d_main" "$ASSEMBLY/laplacian/lap_2d_parameters.json"
     run_example "Laplacian 3D  (JSON)" \
         "$BUILD/lap_dg_3d_main" "$ASSEMBLY/laplacian/lap_3d_parameters.json"
+    run_example "Laplacian 2D MPI  4-rank (JSON)" \
+        mpirun --oversubscribe -n 4 "$BUILD/lap_dg_2d_mpi_main" \
+        "$ASSEMBLY/laplacian/MPI/lap_2d_mpi_parameters.json"
     run_example "Laplacian 3D MPI  4-rank (JSON)" \
-        mpirun -n 4 "$BUILD/lap_dg_3d_mpi_main" "$ASSEMBLY/laplacian/lap_3d_mpi_parameters.json"
+        mpirun --oversubscribe -n 4 "$BUILD/lap_dg_3d_mpi_main" \
+        "$ASSEMBLY/laplacian/MPI/lap_3d_mpi_parameters.json"
 fi
 
 # --- Heat ---

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_UTILS_CHECKS_HPP_
@@ -26,8 +27,10 @@
 namespace vulpes {
 namespace vutils {
 namespace internal {
+// Unused on purpose: its static_assert body runs at compile time regardless
+// of whether the function is ever called.
 static void checks();
-}
+}  // namespace internal
 }  // namespace vutils
 }  // namespace vulpes
 

@@ -158,6 +158,8 @@ pip3 install cmakelang --break-system-packages
     export PATH=/usr/local/bin:$PATH
     export OMPI_ALLOW_RUN_AS_ROOT=1
     export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+    export OMP_NUM_THREADS=1
+    export OPENBLAS_NUM_THREADS=1
 
 %labels
     Author "Nicola De March"

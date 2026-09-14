@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -229,8 +230,7 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  const auto cfg =
-      lap_example::parseLapParameters(argc, argv, "lap_3d_parameters.json");
+  const auto cfg = lap_example::parseLapParameters(argc, argv);
 
   const index_t order = cfg.order;
   const index_t nlvls = cfg.n_lvls;
@@ -277,7 +277,7 @@ int main(int argc, char** argv) {
   }
 
   postprocessing::printConvergenceTable(
-      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}}, "output/laplacian",
+      h_vec, {{"L2_matrix", L2_errors}, {"DG", DG_errors}}, cfg.output_path,
       "convergence_3d_p" + std::to_string(order) + "_" + mesh_kind);
 
   Profiler::print();

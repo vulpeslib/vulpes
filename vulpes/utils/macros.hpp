@@ -23,9 +23,21 @@
 #ifndef VULPES_UTILS_MACROS_HPP_
 #define VULPES_UTILS_MACROS_HPP_
 
+/**
+ * @def VULPES_ALWAYS_INLINE
+ * @brief Force the compiler to inline the annotated function.
+ */
 #define VULPES_ALWAYS_INLINE __attribute__((always_inline))
 
+/**
+ * @def VULPES_LIKELY
+ * @brief Branch hint: `x` is expected to evaluate to true.
+ */
 #define VULPES_LIKELY(x) (__builtin_expect(!!(x), 1))
+/**
+ * @def VULPES_UNLIKELY
+ * @brief Branch hint: `x` is expected to evaluate to false.
+ */
 #define VULPES_UNLIKELY(x) (__builtin_expect(!!(x), 0))
 
 #endif  // VULPES_UTILS_MACROS_HPP_

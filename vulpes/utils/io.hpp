@@ -20,6 +20,7 @@
 
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -50,63 +51,67 @@ inline void loadMatrixFromFile(
   Mat temp_mat;
   PetscViewer viewer;
 
-  // 1. Usa il viewer binario (fondamentale per MatLoad)
+  // 1. Use the binary viewer (required for MatLoad)
   PetscCallAbortWorld(PetscViewerBinaryOpen(
       PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
 
-  // 2. Carica la matrice (MatLoad chiama internamente MatAssemblyBegin/End su
+  // 2. Load the matrix (MatLoad internally calls MatAssemblyBegin/End on
   // temp_mat)
   PetscCallAbortWorld(MatCreate(PETSC_COMM_WORLD, &temp_mat));
   PetscCallAbortWorld(MatLoad(temp_mat, viewer));
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 
-  // 3. Ottieni la matrice interna
+  // 3. Get the internal matrix
   Mat internal_mat = result.getPetscMatrix();
 
-  // 4. CORREZIONE: Assicurati che internal_mat sia assemblata prima di MatCopy
-  // Anche se e vuota o nuova, PETSc deve sapere che la fase di inserimento e
-  // chiusa
+  // 4. FIX: Make sure internal_mat is assembled before MatCopy
+  // Even if it is empty or new, PETSc must know that the insertion phase is
+  // closed
   PetscCallAbortWorld(MatAssemblyBegin(internal_mat, MAT_FINAL_ASSEMBLY));
   PetscCallAbortWorld(MatAssemblyEnd(internal_mat, MAT_FINAL_ASSEMBLY));
 
-  // 5. Copia i dati
-  // Se result e temp_mat hanno block size differenti, PETSc lo gestira grazie a
-  // .info
+  // 5. Copy the data
+  // If result and temp_mat have different block sizes, PETSc will handle it
+  // via .info
   PetscCallAbortWorld(
       MatCopy(temp_mat, internal_mat, DIFFERENT_NONZERO_PATTERN));
 
-  // 6. Pulizia
+  // 6. Cleanup
   PetscCallAbortWorld(MatDestroy(&temp_mat));
 }
+
+/// @brief Load a PETSc vector from a binary file and copy it into a Vector
+/// @param result The Vector to load the data into
+/// @param filename The path to the binary file containing the vector data
 
 inline void loadVectorFromFile(
     la::Vector& result, const std::string& filename) {
   Vec temp_vec;
   PetscViewer viewer;
 
-  // 1. Usa il viewer binario (fondamentale per VecLoad)
+  // 1. Use the binary viewer (required for VecLoad)
   PetscCallAbortWorld(PetscViewerBinaryOpen(
       PETSC_COMM_WORLD, filename.c_str(), FILE_MODE_READ, &viewer));
 
-  // 2. Carica il vettore (VecLoad chiama internamente VecAssemblyBegin/End su
+  // 2. Load the vector (VecLoad internally calls VecAssemblyBegin/End on
   // temp_vec)
   PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &temp_vec));
   PetscCallAbortWorld(VecLoad(temp_vec, viewer));
   PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 
-  // 3. Ottieni il vettore interno
+  // 3. Get the internal vector
   Vec internal_vec = result.getPetscVector();
 
-  // 4. CORREZIONE: Assicurati che internal_vec sia assemblato prima di VecCopy
-  // Anche se e vuoto o nuovo, PETSc deve sapere che la fase di inserimento e
-  // chiusa
+  // 4. FIX: Make sure internal_vec is assembled before VecCopy
+  // Even if it is empty or new, PETSc must know that the insertion phase is
+  // closed
   PetscCallAbortWorld(VecAssemblyBegin(internal_vec));
   PetscCallAbortWorld(VecAssemblyEnd(internal_vec));
 
-  // 5. Copia i dati
+  // 5. Copy the data
   PetscCallAbortWorld(VecCopy(temp_vec, internal_vec));
 
-  // 6. Pulizia
+  // 6. Cleanup
   PetscCallAbortWorld(VecDestroy(&temp_vec));
 }
 

@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // Shared configuration utilities for Laplacian DG examples.
@@ -29,27 +30,68 @@
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
 namespace lap_example {
 
-// Shared config for 2D and 3D convergence runs.
 struct LapConfig {
-  int order = 2;
-  int n_lvls = 3;
-  std::string mesh_kind = "tria";
+  std::optional<int> order;
+  std::optional<int> n_lvls;
+  std::optional<std::string> mesh_kind;
   std::string output_path = "output/laplacian";
 };
 
-// Config for the 3D MPI performance benchmark.
+struct LapConfigResolved {
+  LapConfigResolved(
+      int order_value,
+      int n_lvls_value,
+      const std::string& mesh_kind_value,
+      const std::string& output_path_value)
+      : order(order_value),
+        n_lvls(n_lvls_value),
+        mesh_kind(mesh_kind_value),
+        output_path(output_path_value) {}
+
+  int order;
+  int n_lvls;
+  std::string mesh_kind;
+  std::string output_path;
+};
+
 struct LapMpiConfig {
-  int order = 1;
-  std::string mesh_kind = "cart";
-  int nel = 8;
-  int dof_distrib_type = 0;
+  std::optional<int> order;
+  std::optional<std::string> mesh_kind;
+  std::optional<int> nel;
+  std::optional<int> dof_distrib_type;
+  std::string mesh_file = "";
   std::string output_path = "output/laplacian";
+};
+
+struct LapMpiConfigResolved {
+  LapMpiConfigResolved(
+      int order_value,
+      const std::string& mesh_kind_value,
+      int nel_value,
+      int dof_distrib_type_value,
+      const std::string& mesh_file_value,
+      const std::string& output_path_value)
+      : order(order_value),
+        mesh_kind(mesh_kind_value),
+        nel(nel_value),
+        dof_distrib_type(dof_distrib_type_value),
+        mesh_file(mesh_file_value),
+        output_path(output_path_value) {}
+
+  int order;
+  std::string mesh_kind;
+  int nel;
+  int dof_distrib_type;
+  std::string mesh_file;
+  std::string output_path;
 };
 
 inline void printMeshKindOptions2D() {
@@ -78,157 +120,260 @@ inline void printMeshKindOptions3D() {
 }
 
 inline void printUsage2D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: lap_2d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tria)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
+  std::cout
+      << "Usage: " << prog
+      << " JSON [order] [n_lvls] [mesh_kind] [output_path]\n"
+      << "   or: " << prog << " order n_lvls mesh_kind [output_path]\n\n"
+      << "  JSON        Path to a JSON parameter file.\n"
+      << "  order       Polynomial order >= 1\n"
+      << "  n_lvls      Number of refinement levels\n"
+      << "  mesh_kind   Mesh type\n"
+      << "  output_path Output directory (default: output/laplacian)\n\n"
+      << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
+         "after\n"
+      << "JSON override values loaded from the file. No JSON file is searched\n"
+      << "for automatically.\n\n";
   printMeshKindOptions2D();
 }
 
 inline void printUsage3D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: lap_3d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tet)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
+  std::cout
+      << "Usage: " << prog
+      << " JSON [order] [n_lvls] [mesh_kind] [output_path]\n"
+      << "   or: " << prog << " order n_lvls mesh_kind [output_path]\n\n"
+      << "  JSON        Path to a JSON parameter file.\n"
+      << "  order       Polynomial order >= 1\n"
+      << "  n_lvls      Number of refinement levels\n"
+      << "  mesh_kind   Mesh type\n"
+      << "  output_path Output directory (default: output/laplacian)\n\n"
+      << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
+         "after\n"
+      << "JSON override values loaded from the file. No JSON file is searched\n"
+      << "for automatically.\n\n";
   printMeshKindOptions3D();
 }
 
 inline void printUsageMpi(const char* prog) {
   std::cout
       << "Usage: " << prog
-      << " [JSON] [order] [mesh_kind] [nel] [dof_distrib_type]\n\n"
-      << "  JSON             Path to JSON parameter file (optional).\n"
-      << "                   Default file tried: lap_3d_mpi_parameters.json\n"
-      << "  order            Polynomial order >= 1 (default: 1)\n"
-      << "  mesh_kind        Mesh type: tet | hexa | cart | poly (default: "
-         "cart)\n"
-      << "                   hexa and cart are aliases for hexahedral mesh\n"
-      << "  nel              Cells per edge (default: 8)\n"
-      << "  dof_distrib_type DOF distribution: 0=default, 2=MPI subdomain-wise "
-         "(default: 0)\n\n"
-      << "Arguments are applied in order: JSON overrides defaults,\n"
-      << "then positional CLI arguments override JSON values.\n\n";
+      << " JSON [order] [mesh_kind] [nel] [dof_distrib_type] [mesh_file] "
+         "[output_path]\n"
+      << "   or: " << prog
+      << " order mesh_kind nel dof_distrib_type [mesh_file] [output_path]\n\n"
+      << "  JSON             Path to a JSON parameter file.\n"
+      << "  order            Polynomial order >= 1\n"
+      << "  mesh_kind        Mesh type (dimension-specific, see below)\n"
+      << "  nel              Mesh size/selector; meaning depends on "
+         "mesh_kind\n"
+      << "  dof_distrib_type DOF distribution: 0=standard, 2=MPI "
+         "subdomain-wise\n"
+      << "  mesh_file        Path to a mesh file, only used when "
+         "mesh_kind=load_file (default: none)\n"
+      << "  output_path      Output directory (default: output/laplacian)\n\n"
+      << "CLI-only mode requires order, mesh_kind, nel, and dof_distrib_type.\n"
+      << "Arguments after JSON override values loaded from the file. No JSON\n"
+      << "file is searched for automatically.\n";
 }
 
 namespace detail {
+[[noreturn]] inline void fail(const std::string& message) {
+  std::cerr << "ERROR: " << message << "\n";
+  std::exit(EXIT_FAILURE);
+}
+
 inline bool endsWithJson(const char* s) {
   const std::string str(s);
   return str.size() >= 5 && str.compare(str.size() - 5, 5, ".json") == 0;
 }
+
 inline bool isHelpFlag(const char* s) {
   const std::string str(s);
   return str == "-h" || str == "--help";
 }
-}  // namespace detail
 
-// Load LapConfig from a JSON file, then apply positional CLI overrides.
-// Positional order: order  n_lvls  mesh_kind
-// If argv[1] ends in ".json", it is used as the JSON path and positional
-// args shift accordingly; otherwise default_json is tried.
-inline LapConfig parseLapParameters(
-    int argc, char* argv[], const std::string& default_json) {
-  LapConfig cfg;
-
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
+inline nlohmann::json loadJson(const std::string& path) {
+  std::ifstream file(path);
+  if (!file) {
+    fail("unable to open JSON parameter file: " + path);
   }
-
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
-    }
-    if (j.contains("n_lvls")) {
-      cfg.n_lvls = j["n_lvls"].get<int>();
-    }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
+  try {
+    return nlohmann::json::parse(file);
+  } catch (const nlohmann::json::exception& error) {
+    fail("unable to parse JSON parameter file '" + path + "': " + error.what());
   }
-
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.n_lvls = std::atoi(argv[cli_start + 1]);
-  }
-  if (argc > cli_start + 2) {
-    cfg.mesh_kind = argv[cli_start + 2];
-  }
-
-  return cfg;
 }
 
-// Load LapMpiConfig from a JSON file, then apply positional CLI overrides.
-// Positional order: order  mesh_kind  nel  dof_distrib_type
-inline LapMpiConfig parseMpiLapParameters(
-    int argc, char* argv[], const std::string& default_json) {
+}  // namespace detail
+
+inline LapConfigResolved resolveLapConfig(const LapConfig& cfg) {
+  if (!cfg.order.has_value()) {
+    throw std::runtime_error("Missing parameter: order");
+  }
+  if (!cfg.n_lvls.has_value()) {
+    throw std::runtime_error("Missing parameter: n_lvls");
+  }
+  if (!cfg.mesh_kind.has_value()) {
+    throw std::runtime_error("Missing parameter: mesh_kind");
+  }
+
+  return LapConfigResolved{
+      *cfg.order, *cfg.n_lvls, *cfg.mesh_kind, cfg.output_path};
+}
+
+// Load LapConfig from an explicit JSON path or from CLI values.
+// CLI order: order  n_lvls  mesh_kind  [output_path]
+inline LapConfigResolved parseLapParameters(int argc, char* argv[]) {
+  if (argc <= 1) {
+    detail::fail(
+        "no parameters provided; pass a JSON path or every required CLI "
+        "parameter.");
+  }
+
+  LapConfig cfg;
+  if (!detail::endsWithJson(argv[1])) {
+    if (argc < 4 || argc > 5) {
+      detail::fail("CLI mode requires: order n_lvls mesh_kind [output_path].");
+    }
+    cfg.order = std::atoi(argv[1]);
+    cfg.n_lvls = std::atoi(argv[2]);
+    cfg.mesh_kind = argv[3];
+    if (argc > 4) {
+      cfg.output_path = argv[4];
+    }
+    return resolveLapConfig(cfg);
+  }
+
+  if (argc > 6) {
+    detail::fail("too many arguments after the JSON path.");
+  }
+
+  const std::string json_path = argv[1];
+  const auto json = detail::loadJson(json_path);
+  if (json.contains("order")) {
+    cfg.order = json["order"].get<int>();
+  }
+  if (json.contains("n_lvls")) {
+    cfg.n_lvls = json["n_lvls"].get<int>();
+  }
+  if (json.contains("mesh_kind")) {
+    cfg.mesh_kind = json["mesh_kind"].get<std::string>();
+  }
+  if (json.contains("output_path")) {
+    cfg.output_path = json["output_path"].get<std::string>();
+  }
+
+  if (argc > 2) {
+    cfg.order = std::atoi(argv[2]);
+  }
+  if (argc > 3) {
+    cfg.n_lvls = std::atoi(argv[3]);
+  }
+  if (argc > 4) {
+    cfg.mesh_kind = argv[4];
+  }
+  if (argc > 5) {
+    cfg.output_path = argv[5];
+  }
+
+  std::cout << "Parameters loaded from: " << json_path << "\n";
+  return resolveLapConfig(cfg);
+}
+
+inline LapMpiConfigResolved resolveMpiLapConfig(const LapMpiConfig& cfg) {
+  if (!cfg.order.has_value()) {
+    throw std::runtime_error("Missing parameter: order");
+  }
+  if (!cfg.mesh_kind.has_value()) {
+    throw std::runtime_error("Missing parameter: mesh_kind");
+  }
+  if (!cfg.nel.has_value()) {
+    throw std::runtime_error("Missing parameter: nel");
+  }
+  if (!cfg.dof_distrib_type.has_value()) {
+    throw std::runtime_error("Missing parameter: dof_distrib_type");
+  }
+
+  return LapMpiConfigResolved{*cfg.order,    *cfg.mesh_kind,
+                              *cfg.nel,      *cfg.dof_distrib_type,
+                              cfg.mesh_file, cfg.output_path};
+}
+
+// Load LapMpiConfig from an explicit JSON path or from CLI values.
+// CLI order: order  mesh_kind  nel  dof_distrib_type  [mesh_file]
+// [output_path]
+inline LapMpiConfigResolved parseMpiLapParameters(int argc, char* argv[]) {
+  if (argc <= 1) {
+    detail::fail(
+        "no parameters provided; pass a JSON path or every required CLI "
+        "parameter.");
+  }
+
   LapMpiConfig cfg;
-
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
-  }
-
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
+  if (!detail::endsWithJson(argv[1])) {
+    if (argc < 5 || argc > 7) {
+      detail::fail(
+          "CLI mode requires: order mesh_kind nel dof_distrib_type "
+          "[mesh_file] [output_path].");
     }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
+    cfg.order = std::atoi(argv[1]);
+    cfg.mesh_kind = argv[2];
+    cfg.nel = std::atoi(argv[3]);
+    cfg.dof_distrib_type = std::atoi(argv[4]);
+    if (argc > 5) {
+      cfg.mesh_file = argv[5];
     }
-    if (j.contains("nel")) {
-      cfg.nel = j["nel"].get<int>();
+    if (argc > 6) {
+      cfg.output_path = argv[6];
     }
-    if (j.contains("dof_distrib_type")) {
-      cfg.dof_distrib_type = j["dof_distrib_type"].get<int>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
+    return resolveMpiLapConfig(cfg);
   }
 
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.mesh_kind = argv[cli_start + 1];
-  }
-  if (argc > cli_start + 2) {
-    cfg.nel = std::atoi(argv[cli_start + 2]);
-  }
-  if (argc > cli_start + 3) {
-    cfg.dof_distrib_type = std::atoi(argv[cli_start + 3]);
+  if (argc > 8) {
+    detail::fail("too many arguments after the JSON path.");
   }
 
-  return cfg;
+  const std::string json_path = argv[1];
+  const auto json = detail::loadJson(json_path);
+  if (json.contains("order")) {
+    cfg.order = json["order"].get<int>();
+  }
+  if (json.contains("mesh_kind")) {
+    cfg.mesh_kind = json["mesh_kind"].get<std::string>();
+  }
+  if (json.contains("nel")) {
+    cfg.nel = json["nel"].get<int>();
+  }
+  if (json.contains("dof_distrib_type")) {
+    cfg.dof_distrib_type = json["dof_distrib_type"].get<int>();
+  }
+  if (json.contains("mesh_file")) {
+    cfg.mesh_file = json["mesh_file"].get<std::string>();
+  }
+  if (json.contains("output_path")) {
+    cfg.output_path = json["output_path"].get<std::string>();
+  }
+
+  if (argc > 2) {
+    cfg.order = std::atoi(argv[2]);
+  }
+  if (argc > 3) {
+    cfg.mesh_kind = argv[3];
+  }
+  if (argc > 4) {
+    cfg.nel = std::atoi(argv[4]);
+  }
+  if (argc > 5) {
+    cfg.dof_distrib_type = std::atoi(argv[5]);
+  }
+  if (argc > 6) {
+    cfg.mesh_file = argv[6];
+  }
+  if (argc > 7) {
+    cfg.output_path = argv[7];
+  }
+
+  std::cout << "Parameters loaded from: " << json_path << "\n";
+  return resolveMpiLapConfig(cfg);
 }
 
 }  // namespace lap_example

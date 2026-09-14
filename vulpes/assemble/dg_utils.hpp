@@ -27,6 +27,8 @@
 #ifndef VULPES_ASSEMBLE_DG_UTILS_HPP_
 #define VULPES_ASSEMBLE_DG_UTILS_HPP_
 
+#include <mpi.h>
+
 #include <algorithm>
 #include <array>
 #include <cassert>
@@ -73,18 +75,26 @@ inline double computeDGError(double errH1int, double errJump) {
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
- * but evaluates expressions directly as scalars.
+ * but evaluates expressions directly as scalars. Quadrature order is derived
+ * from expression.computeOrder() (same +1 convention as
+ * WeakFormIntegratorBase::computeMaxOrder), so it stays exact regardless of
+ * the FE space's polynomial order instead of assuming a fixed degree.
  */
 template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
     const MeshType& mesh,
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const ExprType& expression) {
-  // Create and use the scalar expression integrator
-  // Quadrature order 5 is sufficient for squared expressions of typical orders
+  const uint32_t quadrature_order =
+      1 + static_cast<uint32_t>(expression.computeOrder());
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
-      integrator(mesh, cell_manager, expression, 5);
-  return integrator.integrate();
+      integrator(mesh, cell_manager, expression, quadrature_order);
+  double result = integrator.integrate();
+  if constexpr (MeshType::parallel()) {
+    MPI_Allreduce(
+        MPI_IN_PLACE, &result, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+  }
+  return result;
 }
 
 /**

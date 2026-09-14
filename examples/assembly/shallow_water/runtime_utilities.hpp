@@ -23,7 +23,11 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_RUNTIME_UTILITIES_HPP_
 
+#include <mathpresso/mathpresso.h>
+#include <mpi.h>
+
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -39,19 +43,42 @@
 
 #include <nlohmann/json.hpp>
 
+#include "swe_constants.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
+#include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
+#include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
+#include "vulpes/utils/env.hpp"
+#include "vulpes/utils/expression_parser.hpp"
+#include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 using json = nlohmann::json;
 using real_t = double;
 using index_t = int32_t;
 
 namespace utilities {
+
+/// Preconditioner for all block-diagonal mass-matrix solves.
+/// Parallel: MUMPS when available (direct, parallel-capable); falls back to
+/// BlockJacobi, which is exact for block-diagonal DG mass matrices.
+/// Serial: LU.
+template <typename MeshType>
+constexpr vulpes::la::LinearSolver::PrecondType massMatrixPC() {
+  if constexpr (!MeshType::parallel()) {
+    return vulpes::la::LinearSolver::LU;
+  }
+#if defined(PETSC_HAVE_MUMPS)
+  return vulpes::la::LinearSolver::MUMPS;
+#else
+  return vulpes::la::LinearSolver::BlockJacobi;
+#endif
+}
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 
@@ -75,17 +102,16 @@ inline json parseCmdOptions(
     filename = std::string(argv[1]);
   }
 
-  std::cout << "Attempting to read settings from: " << filename << std::endl;
+  pcout << "Attempting to read settings from: " << filename << std::endl;
 
   std::ifstream f(filename);
   if (!f) {
-    std::cout << "WARNING: cannot open parameters file " << filename
-              << std::endl;
+    pcout << "WARNING: cannot open parameters file " << filename << std::endl;
     return json();  // Return empty JSON
   }
 
   json settings = json::parse(f);
-  std::cout << "Successfully loaded settings from " << filename << std::endl;
+  pcout << "Successfully loaded settings from " << filename << std::endl;
   return settings;
 }
 
@@ -100,12 +126,21 @@ template <typename MeshType>
  * @param mesh Mesh instance.
  * @param mesh_kind Mesh kind string from configuration.
  * @param mesh_index Mesh index used for generic labels.
+ * @param mesh_path mesh_path from configuration; for mesh_kind="custom" its
+ *     stem (the .vtu file's or .txt list's basename without extension)
+ *     replaces the generic "custom" label so different custom mesh sources
+ *     don't collide in the output directory name.
  * @return Human-readable mesh label.
  */
 inline std::string buildOutputMeshLabel(
     const MeshType& mesh,
     const std::string& mesh_kind,
-    std::size_t mesh_index) {
+    std::size_t mesh_index,
+    const std::string& mesh_path = "") {
+  if (mesh_kind == "custom" && !mesh_path.empty()) {
+    const std::string stem = std::filesystem::path(mesh_path).stem().string();
+    return "custom_" + stem + "_" + std::to_string(mesh_index);
+  }
   if (mesh_kind == "rectangle_periodic_quad" ||
       mesh_kind == "rectangle_periodic_tri") {
     const bool is_tri = (mesh_kind == "rectangle_periodic_tri");
@@ -144,7 +179,9 @@ template <typename CellManagerType>
 inline real_t computeMeshDiameter(const CellManagerType& cellManager) {
   real_t h = 0.0;
   for (const auto& cell : cellManager.getCells()) {
-    h = std::max(h, cell->diameter());
+    if (cell) {
+      h = std::max(h, cell->diameter());
+    }
   }
   return h;
 }
@@ -159,7 +196,9 @@ template <typename CellManagerType>
 inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
   real_t h_min = std::numeric_limits<real_t>::max();
   for (const auto& cell : cellManager.getCells()) {
-    h_min = std::min(h_min, cell->diameter());
+    if (cell) {
+      h_min = std::min(h_min, cell->diameter());
+    }
   }
   return h_min;
 }
@@ -196,23 +235,47 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
 }
 
 /**
- * @brief Print convergence errors and estimated orders in tabular form,
- *        and save results to a CSV file in output_path.
- * @param h_vec Mesh sizes.
- * @param l2_errors Matrix-based L2 errors.
- * @param l2_errors_integral Integration-based L2 errors.
+ * @brief Print convergence errors and estimated orders in tabular form for an
+ *        arbitrary set of named error series, and save results to CSV.
+ * @param h_vec Mesh sizes (one per refinement level).
+ * @param series Named error series (e.g. one per field plus a global column);
+ *               each inner vector holds one error value per level.
  * @param output_path Directory where the CSV is written.
  * @param conv_name Base name for the CSV file (no extension).
  */
 inline void printConvergenceAnalysis(
     const std::vector<double>& h_vec,
-    const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral,
+    const std::vector<std::pair<std::string, std::vector<double>>>& series,
     const std::string& output_path,
     const std::string& conv_name) {
   vulpes::postprocessing::printConvergenceTable(
-      h_vec, {{"L2_matrix", l2_errors}, {"L2_integral", l2_errors_integral}},
-      output_path, conv_name + "_convergence");
+      h_vec, series, output_path, conv_name + "_convergence");
+}
+
+/**
+ * @brief Build named L2 convergence series (one per field plus a global column)
+ *        from per-level integration-based errors.
+ * @param l2_by_field l2_by_field[f][level] = integration-based L2 error of
+ *        field f at the given refinement level.
+ * @param l2_global l2_global[level] = global integration-based L2 error.
+ * @param field_names Field labels (e.g. {"h","u","v"}); one per row of
+ *        l2_by_field.
+ */
+inline std::vector<std::pair<std::string, std::vector<double>>>
+makeFieldErrorSeries(
+    const std::vector<std::vector<double>>& l2_by_field,
+    const std::vector<double>& l2_global,
+    const std::vector<std::string>& field_names) {
+  assert(
+      l2_by_field.size() == field_names.size() &&
+      "field_names must have one label per row of l2_by_field");
+  std::vector<std::pair<std::string, std::vector<double>>> series;
+  series.reserve(l2_by_field.size() + 1);
+  for (std::size_t f = 0; f < l2_by_field.size(); ++f) {
+    series.push_back({"L2_" + field_names[f], l2_by_field[f]});
+  }
+  series.push_back({"L2_global", l2_global});
+  return series;
 }
 
 // ----------------------------------------------------------------------
@@ -240,9 +303,9 @@ struct TimeEvolutionProgress {
     const auto old_flags = std::cout.flags();
     const auto old_prec = std::cout.precision();
 
-    std::cout << "  [evolution] step " << step << "/" << total_steps << " ("
-              << std::fixed << std::setprecision(1) << progress
-              << "%), t=" << time << std::endl;
+    pcout << "  [evolution] step " << step << "/" << total_steps << " ("
+          << std::fixed << std::setprecision(1) << progress << "%), t=" << time
+          << std::endl;
 
     std::cout.flags(old_flags);
     std::cout.precision(old_prec);
@@ -387,14 +450,14 @@ inline SnapshotSchedule adjustSnapshotSchedule(
   schedule.interval_steps = interval_steps;
 
   if (warn_on_change && adjusted_snapshots != requested_snapshots) {
-    std::cout << "[warning] Requested num_snapshots=" << requested_snapshots
-              << " is not compatible with n_steps=" << n_steps
-              << " for exact requested count with uniform integer-step spacing."
-              << std::endl;
-    std::cout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
-              << " using interval_steps=" << schedule.interval_steps
-              << " (uniform spacing every " << schedule.interval_steps
-              << " steps)." << std::endl;
+    pcout << "[warning] Requested num_snapshots=" << requested_snapshots
+          << " is not compatible with n_steps=" << n_steps
+          << " for exact requested count with uniform integer-step spacing."
+          << std::endl;
+    pcout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
+          << " using interval_steps=" << schedule.interval_steps
+          << " (uniform spacing every " << schedule.interval_steps << " steps)."
+          << std::endl;
   }
 
   return schedule;
@@ -457,7 +520,7 @@ inline void saveParameters(
   const std::filesystem::path param_file = output_dir / "parameters.json";
   std::ofstream f(param_file);
   f << settings.dump(2) << "\n";
-  std::cout << " Saved parameters to " << param_file.string() << std::endl;
+  pcout << " Saved parameters to " << param_file.string() << std::endl;
 }
 
 template <typename MeshType, typename DGAssemblyType>
@@ -490,9 +553,22 @@ inline void exportSnapshots(
     const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
+  // Only rank 0 creates the shared output directory; other ranks must wait
+  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
+  // below may race against directory creation.
+  if (vulpes::mpi::root()) {
+    std::filesystem::create_directories(output_dir);
+  }
+  if constexpr (MeshType::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  // MeshExporterSubmesh::save() only produces true parallel output (one
+  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
+  // filename; a .vtu filename in parallel would make every rank race to
+  // write the same file.
+  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -530,15 +606,17 @@ inline void exportSnapshots(
         {"h", "u", "v"});
 
     const std::string vtu_name = output_prefix + "_p" + std::to_string(order) +
-                                 "_" + mesh_label + "_t" + time_label + ".vtu";
+                                 "_" + mesh_label + "_t" + time_label + ext;
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
-    std::cout << " Exported snapshot at t=" << t << " to " << file << std::endl;
+    pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
     pvd_entries.push_back({t, vtu_name});
   }
 
-  // Write PVD collection for ParaView time-series animation.
-  {
+  // Write PVD collection for ParaView time-series animation. Only rank 0
+  // writes it, since the entries (and pvd_entries itself) are identical on
+  // every rank.
+  if (vulpes::mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))
@@ -553,7 +631,7 @@ inline void exportSnapshots(
           << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
     }
     pvd << "  </Collection>\n</VTKFile>\n";
-    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
+    pcout << " Exported PVD collection to " << pvd_path << std::endl;
   }
 
   const real_t final_time = snapshots.back().first;
@@ -572,11 +650,11 @@ inline void exportSnapshots(
       {"h", "u", "v"});
   std::string file =
       (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                     mesh_label + "_u_exact_t" + time_label + ".vtu"))
+                     mesh_label + "_u_exact_t" + time_label + ext))
           .string();
   exact_exporter.save(file);
-  std::cout << " Exported final exact solution at t=" << snapshots.back().first
-            << " to " << file << std::endl;
+  pcout << " Exported final exact solution at t=" << snapshots.back().first
+        << " to " << file << std::endl;
 
   // Construct u_error with the same block size as u_final so that
   // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
@@ -591,11 +669,11 @@ inline void exportSnapshots(
       error_exporter, u_error, dof_handler, cell_manager, "swe_error",
       {"h", "u", "v"});
   file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                        mesh_label + "_error_t" + time_label + ".vtu"))
+                        mesh_label + "_error_t" + time_label + ext))
              .string();
   error_exporter.save(file);
-  std::cout << " Exported final error at t=" << snapshots.back().first << " to "
-            << file << std::endl;
+  pcout << " Exported final error at t=" << snapshots.back().first << " to "
+        << file << std::endl;
 }
 
 template <typename MeshType>
@@ -621,7 +699,7 @@ inline void exportMesh(
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   std::string file = (output_dir / ("mesh_" + mesh_label + ".vtu")).string();
   mesh_exporter.save(file);
-  std::cout << " Exported mesh to " << file << std::endl;
+  pcout << " Exported mesh to " << file << std::endl;
 }
 
 /**
@@ -681,7 +759,7 @@ inline void exportVelocityFieldWithProjection(
   std::string file =
       (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
   exporter.save(file);
-  std::cout << " Exported velocity field to " << file << std::endl;
+  pcout << " Exported velocity field to " << file << std::endl;
 }
 
 template <typename DiagnosticType>
@@ -717,7 +795,7 @@ inline void saveDiagnosticsCsv(
       << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
       << "," << d.enstrophy << "," << d.potential_enstrophy << "\n";
   }
-  std::cout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
+  pcout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
 }
 
 template <typename MeshType, typename DGAssemblyType>
@@ -753,9 +831,22 @@ inline void exportDiagnostics(
 
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
+  // Only rank 0 creates the shared output directory; other ranks must wait
+  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
+  // below may race against directory creation.
+  if (vulpes::mpi::root()) {
+    std::filesystem::create_directories(output_dir);
+  }
+  if constexpr (MeshType::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
   const std::string mesh_label =
       buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
+  // MeshExporterSubmesh::save() only produces true parallel output (one
+  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
+  // filename; a .vtu filename in parallel would make every rank race to
+  // write the same file.
+  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -832,16 +923,17 @@ inline void exportDiagnostics(
 
     const std::string vtu_name_diag = output_prefix + "_p" +
                                       std::to_string(order) + "_" + mesh_label +
-                                      "_t" + time_label + ".vtu";
+                                      "_t" + time_label + ext;
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
-    std::cout << " Exported diagnostics at t=" << t << " to " << file
-              << std::endl;
+    pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;
     pvd_entries_diag.push_back({t, vtu_name_diag});
   }
 
-  // Write PVD collection for ParaView time-series animation.
-  {
+  // Write PVD collection for ParaView time-series animation. Only rank 0
+  // writes it, since the entries (and pvd_entries_diag itself) are
+  // identical on every rank.
+  if (vulpes::mpi::root()) {
     const std::string pvd_path =
         (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
                        mesh_label + ".pvd"))
@@ -856,8 +948,312 @@ inline void exportDiagnostics(
           << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
     }
     pvd << "  </Collection>\n</VTKFile>\n";
-    std::cout << " Exported PVD collection to " << pvd_path << std::endl;
+    pcout << " Exported PVD collection to " << pvd_path << std::endl;
   }
+}
+
+// ----------------------------------------------------------------------
+// Mesh Loading
+// ----------------------------------------------------------------------
+
+inline auto getPeriodicMeshes2D(
+    index_t n_lvls, const std::string& base_path = "") {
+  const std::string path =
+      base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
+  std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> meshes;
+  if (n_lvls > 8) {
+    n_lvls = 8;
+  }
+  if (n_lvls > 0) {
+    for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
+      meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
+          path + "mesh/mesh_periodic_p" + std::to_string(lvl) +
+          "_voronoi.vtu"));
+    }
+  } else {
+    meshes.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
+  }
+  return meshes;
+}
+
+inline auto getRectanglePeriodicMeshes2D(index_t n_lvls, bool tria_elements) {
+  std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> meshes;
+  if (n_lvls <= 0) {
+    meshes.push_back(
+        vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {3, 3}, tria_elements));
+    return meshes;
+  }
+  for (index_t i = 0; i <= n_lvls; ++i) {
+    const index_t n = static_cast<index_t>(1) << (2 + i);
+    meshes.push_back(
+        vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria_elements));
+  }
+  return meshes;
+}
+
+// Thrown only for a genuinely unrecognized mesh_kind, so callers can
+// distinguish it from I/O/parse failures of a valid kind (missing mesh_path,
+// file-not-found, bad VTU), which throw plain std::runtime_error.
+struct UnknownMeshKindError : std::runtime_error {
+  using std::runtime_error::runtime_error;
+};
+
+inline bool isMeshList(const std::string& mesh_path) {
+  return std::filesystem::path(mesh_path).extension() == ".txt";
+}
+
+// Reads a newline-separated list of VTU mesh paths, ordered coarse to fine
+// (list index == refinement level). Blank lines and lines starting with '#'
+// are skipped. Relative entries are resolved against the list file's own
+// directory, so the list stays valid regardless of the caller's cwd.
+inline auto readMeshList(const std::string& list_path) {
+  std::ifstream in(list_path);
+  if (!in) {
+    throw std::runtime_error("Could not open mesh list file: " + list_path);
+  }
+  const std::filesystem::path base_dir =
+      std::filesystem::path(list_path).parent_path();
+  std::vector<std::string> paths;
+  std::string line;
+  while (std::getline(in, line)) {
+    const auto first = line.find_first_not_of(" \t\r\n");
+    if (first == std::string::npos) {
+      continue;
+    }
+    const auto last = line.find_last_not_of(" \t\r\n");
+    line = line.substr(first, last - first + 1);
+    if (line.empty() || line[0] == '#') {
+      continue;
+    }
+    const std::filesystem::path p(line);
+    paths.push_back((p.is_absolute() ? p : base_dir / p).string());
+  }
+  return paths;
+}
+
+inline auto getMeshes(
+    const std::string& kind,
+    index_t n_lvls,
+    const std::string& mesh_path = "") {
+  if (kind == "voronoi_periodic") {
+    return getPeriodicMeshes2D(n_lvls);
+  }
+  if (kind == "rectangle_periodic_quad") {
+    return getRectanglePeriodicMeshes2D(n_lvls, false);
+  }
+  if (kind == "rectangle_periodic_tri") {
+    return getRectanglePeriodicMeshes2D(n_lvls, true);
+  }
+  if (kind == "custom") {
+    if (mesh_path.empty()) {
+      throw std::runtime_error(
+          "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    }
+    std::vector<vulpes::geometry::Mesh2D<real_t, index_t>> v;
+    if (isMeshList(mesh_path)) {
+      const auto paths = readMeshList(mesh_path);
+      if (paths.empty()) {
+        throw std::runtime_error("Mesh list file is empty: " + mesh_path);
+      }
+      // n_lvls caps how far into the (coarse-to-fine) list we go, clamped to
+      // what the list actually has, so convergence_levels can be used to
+      // experiment with fewer/coarser levels without editing the list file.
+      std::size_t max_idx = paths.size() - 1;
+      if (n_lvls >= 0) {
+        max_idx = std::min(max_idx, static_cast<std::size_t>(n_lvls));
+      }
+      for (std::size_t i = 0; i <= max_idx; ++i) {
+        v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(paths[i]));
+      }
+    } else {
+      v.push_back(vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path));
+    }
+    return v;
+  }
+  throw UnknownMeshKindError("Unknown mesh kind: " + kind);
+}
+
+inline auto loadSingleMesh(
+    const std::string& kind, index_t level, const std::string& mesh_path = "") {
+  if (kind == "voronoi_periodic") {
+    return vulpes::geometry::mesh2d::read<real_t, index_t>(
+        vulpes::getVulpesRoot() + "/test/data/mesh/mesh_periodic_p" +
+        std::to_string(level) + "_voronoi.vtu");
+  }
+  if (kind == "custom") {
+    if (mesh_path.empty()) {
+      throw std::runtime_error(
+          "mesh_kind='custom' requires a non-empty mesh_path in the JSON");
+    }
+    if (isMeshList(mesh_path)) {
+      const auto paths = readMeshList(mesh_path);
+      if (level < 0 || static_cast<std::size_t>(level) >= paths.size()) {
+        throw std::runtime_error(
+            "mesh_kind='custom' level " + std::to_string(level) +
+            " out of range for mesh list '" + mesh_path + "' (" +
+            std::to_string(paths.size()) + " entries)");
+      }
+      return vulpes::geometry::mesh2d::read<real_t, index_t>(
+          paths[static_cast<std::size_t>(level)]);
+    }
+    return vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path);
+  }
+  const index_t n = static_cast<index_t>(1) << (2 + level);
+  if (kind == "rectangle_periodic_quad") {
+    return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+  }
+  if (kind == "rectangle_periodic_tri") {
+    return vulpes::geometry::mesh2d::rectangle_periodic<real_t, index_t>(
+        {0.0, 0.0}, {1.0, 1.0}, {n, n}, true);
+  }
+  throw UnknownMeshKindError("Unknown mesh kind: " + kind);
+}
+
+inline void printMeshKindOptions() {
+  pcout << "Available mesh kinds:\n"
+        << "  voronoi_periodic        : Voronoi meshes from test/data/mesh/ "
+           "(periodic)\n"
+        << "  rectangle_periodic_quad : Structured periodic rectangle "
+           "meshes (quads), 3x3 default or 16..256 levels\n"
+        << "  rectangle_periodic_tri  : Structured periodic rectangle "
+           "meshes (triangles), 3x3 default or 16..256 levels\n"
+        << "  custom                  : Single user-supplied VTU file, or "
+           "a .txt file listing VTU paths one per line ordered coarse to "
+           "fine (list index == level, convergence_levels caps how far "
+           "into the list to go); set mesh_path accordingly\n"
+        << std::endl;
+}
+
+// Parse a domain size expression string (may use math constants like pi).
+// Evaluate a constant math expression string using a shared set of named
+// constants:
+//   pi           = 3.14159...
+//   earth_radius = 6371220.0  [m],       WGS84 mean radius
+//   earth_omega  = 7.292e-5   [rad/s],   Earth rotation rate
+//   earth_g      = 9.80616    [m/s^2],   standard gravity
+inline real_t parseScalarExpr(const std::string& expr_str) {
+  mathpresso::Context ctx;
+  ctx.addBuiltIns();
+  ctx.addConstant("pi", swe_constants::pi);
+  ctx.addConstant("earth_radius", swe_constants::earth_radius);
+  ctx.addConstant("earth_omega", swe_constants::earth_omega);
+  ctx.addConstant("earth_g", swe_constants::earth_g);
+  mathpresso::Expression expr;
+  auto err = expr.compile(ctx, expr_str.c_str(), mathpresso::kNoOptions);
+  if (err != mathpresso::kErrorOk) {
+    throw std::runtime_error(
+        "parseScalarExpr: failed to parse '" + expr_str +
+        "' (mathpresso error " + std::to_string(err) + ")");
+  }
+  double dummy = 0.0;
+  return static_cast<real_t>(expr.evaluate(&dummy));
+}
+
+// Read a JSON field as either a plain number or an expression string, falling
+// back to default_val when the key is absent.
+inline real_t parseJsonScalar(
+    const nlohmann::json& obj, const std::string& key, real_t default_val) {
+  if (!obj.contains(key)) {
+    return default_val;
+  }
+  const auto& v = obj[key];
+  if (v.is_number()) {
+    return v.get<real_t>();
+  }
+  return parseScalarExpr(v.get<std::string>());
+}
+
+// Returns 0.0 if the field is absent or set to "0", meaning "use mesh as-is".
+inline real_t parseDomainSizeExpr(const std::string& expr_str) {
+  return parseScalarExpr(expr_str);
+}
+
+// Rescale mesh vertex coordinates and periodic metadata to a target domain
+// [0,Lx] x [0,Ly].
+//
+// The reference domain size (bbox_x, bbox_y) is taken from the mesh's
+// XPeriod/YPeriod metadata when present (the true periodic box size), else
+// from the vertex coordinate bounding box.
+//
+// Three cases:
+//   Lx == 0 (or Ly == 0): no-op; mesh is used as-is (non-dimensional mode).
+//   |Lx - bbox_x| / bbox_x < 1%: mesh already in dimensional units; log and
+//     return without rescaling (avoids double-scaling on reload).
+//   Otherwise: scale vertices by (Lx/bbox_x, Ly/bbox_y) and update the
+//     XPeriod, YPeriod, GhostVertices_x/y metadata so periodic BCs remain
+//     geometrically consistent.
+template <typename MeshType>
+inline void rescaleMesh(MeshType& mesh, real_t Lx, real_t Ly) {
+  if (Lx == 0.0 || Ly == 0.0) {
+    return;
+  }
+
+  // Prefer the mesh's own XPeriod/YPeriod metadata as the true domain size:
+  // Voronoi cell-corner vertices don't generally touch the periodic
+  // boundary, so scanning the vertex coordinates for a bounding box
+  // under-measures the domain (often anisotropically) and would rescale the
+  // mesh into the wrong aspect ratio. Fall back to the vertex-bbox scan only
+  // for meshes without period metadata (e.g. non-periodic custom meshes).
+  const auto& md_in = mesh.getMetadata();
+  real_t bbox_x, bbox_y;
+  if (md_in.doubles.count("XPeriod") && md_in.doubles.count("YPeriod")) {
+    bbox_x = md_in.doubles.at("XPeriod").front();
+    bbox_y = md_in.doubles.at("YPeriod").front();
+  } else {
+    auto& vtxs = mesh.getVertexes();
+    real_t xmin = std::numeric_limits<real_t>::max();
+    real_t xmax = -xmin, ymin = xmin, ymax = -xmin;
+    for (const auto& v : vtxs) {
+      xmin = std::min(xmin, v[0]);
+      xmax = std::max(xmax, v[0]);
+      ymin = std::min(ymin, v[1]);
+      ymax = std::max(ymax, v[1]);
+    }
+    bbox_x = xmax - xmin;
+    bbox_y = ymax - ymin;
+  }
+  assert(
+      bbox_x > 0.0 && bbox_y > 0.0 && "rescaleMesh: degenerate bounding box");
+
+  constexpr real_t tol = 0.01;
+  if (std::abs(Lx - bbox_x) / bbox_x < tol &&
+      std::abs(Ly - bbox_y) / bbox_y < tol) {
+    pcout << "rescaleMesh: mesh bounding box (" << bbox_x << " x " << bbox_y
+          << ") matches requested domain (" << Lx << " x " << Ly
+          << ") within 1% - no rescaling applied.\n";
+    return;
+  }
+
+  const real_t sx = Lx / bbox_x;
+  const real_t sy = Ly / bbox_y;
+  for (auto& v : mesh.getVertexes()) {
+    v[0] *= sx;
+    v[1] *= sy;
+  }
+
+  auto& md = mesh.getMetadata();
+  for (const auto* key : {"XPeriod", "GhostVertices_x"}) {
+    if (md.doubles.count(key)) {
+      for (auto& val : md.doubles.at(key)) {
+        val *= sx;
+      }
+    }
+  }
+  for (const auto* key : {"YPeriod", "GhostVertices_y"}) {
+    if (md.doubles.count(key)) {
+      for (auto& val : md.doubles.at(key)) {
+        val *= sy;
+      }
+    }
+  }
+
+  pcout << "rescaleMesh: scaled mesh from (" << bbox_x << " x " << bbox_y
+        << ") to (" << Lx << " x " << Ly << ").\n";
 }
 
 }  // namespace utilities

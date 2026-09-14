@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_DOFS_DOF_HANDLER_HPP_
 #define VULPES_DOFS_DOF_HANDLER_HPP_
@@ -130,6 +131,71 @@ class DofHandler {
   const auto& getGlobToLocNumbering() const { return m_global_to_local_dof; }
   const auto& getLocToGlobNumbering() const { return m_local_to_global_dof; }
   bool hasRenumbering() const { return m_has_renumbering; }
+
+  /**
+   * @brief Global dof indices of dofs living on this rank's ghost cells,
+   * i.e. dofs owned by another rank but needed locally for face terms
+   * (e.g. by la::Vector::createGhosted()). Deduplicated, in a stable order
+   * fixed by the ghost cells' local ids. Empty for a serial mesh.
+   *
+   * @note Only valid after finalize() (and after renumberMpiSubdomainWise(),
+   * if used) -- matches the same precondition as getCellToDof(), which this
+   * is built from.
+   */
+  const std::vector<index_t>& getGhostDofs() const { return m_ghost_dofs; }
+
+  /**
+   * @brief Position of a ghost dof's global id within getGhostDofs(), i.e.
+   * its offset within a Vector::createGhosted() vector's ghost padding.
+   *
+   * @note Throws std::out_of_range if dof_id is not one of this rank's
+   * ghost dofs (a member of getGhostDofs()) -- unconditionally, matching
+   * the existing m_global_to_local_dof.at(...) convention elsewhere in this
+   * class, not gated behind NDEBUG the way an assert() would be. A caller
+   * passing a bad dof_id here is exactly the class of error (silently
+   * reading another rank's memory) this class exists to make loud instead.
+   */
+  index_t ghostDofLocalIndex(index_t dof_id) const {
+    return m_ghost_dof_to_local.at(dof_id);
+  }
+
+  /**
+   * @brief Number of dofs owned by this rank (all of them, for a serial
+   * mesh).
+   */
+  index_t nOwnedDofs() const {
+    if constexpr (parallel) {
+      return static_cast<index_t>(
+          m_all_dof_offset[mpi::rank() + 1] - m_all_dof_offset[mpi::rank()]);
+    } else {
+      return static_cast<index_t>(ndofsGlobal());
+    }
+  }
+
+  /**
+   * @brief Local index, within a Vector built by
+   * la::Vector::createGhosted() from this DofHandler, of the given global
+   * dof id -- whichever of owned or ghost it is. Owned dofs map to
+   * [0, nOwnedDofs()); this rank's ghost dofs map to
+   * [nOwnedDofs(), nOwnedDofs() + getGhostDofs().size()), in getGhostDofs()
+   * order. This is the single accessor consumer code should use instead of
+   * hand-rolling ownership-range arithmetic (see the note on
+   * la::Vector::toLocalGhostedEigenVector()).
+   *
+   * @note dof_id must be owned by this rank or one of its ghost dofs.
+   */
+  index_t localGhostedIndex(index_t dof_id) const {
+    if constexpr (parallel) {
+      const auto lo = static_cast<index_t>(m_all_dof_offset[mpi::rank()]);
+      const auto hi = static_cast<index_t>(m_all_dof_offset[mpi::rank() + 1]);
+      if (dof_id >= lo && dof_id < hi) {
+        return dof_id - lo;
+      }
+      return nOwnedDofs() + ghostDofLocalIndex(dof_id);
+    } else {
+      return dof_id;
+    }
+  }
 
   void finalize();
 
@@ -247,6 +313,14 @@ class DofHandler {
    * pattern quicker
    */
   void invertDofToCellMappingAndCompress(auto& dof_to_cell);
+
+  /**
+   * @brief Builds m_ghost_dofs/m_ghost_dof_to_local from this rank's ghost
+   * cells (mesh-level) and m_cell_to_dof (already in global numbering).
+   * Called once, from finalize(), after m_cell_to_dof's global-numbering
+   * conversion. No-op for a serial mesh.
+   */
+  void buildGhostDofs();
 
   /**
    * @brief Computes the total number of DoFs.
@@ -416,6 +490,18 @@ class DofHandler {
    * these are shared dofs that belong also to owned cells
    */
   std::vector<index_t> m_partition_bnd_dofs;
+
+  /**
+   * global dof indices of this rank's ghost-cell dofs, deduplicated, stable
+   * order -- see getGhostDofs(). Built once by buildGhostDofs(), called
+   * from finalize().
+   */
+  std::vector<index_t> m_ghost_dofs;
+  /**
+   * global dof id -> its position within m_ghost_dofs -- see
+   * ghostDofLocalIndex().
+   */
+  boost::unordered_flat_map<index_t, index_t> m_ghost_dof_to_local;
 
   ////////////////////////////////////////////////////////////////////////////
   // parallel data, rank 0 only
@@ -1144,6 +1230,37 @@ void DofHandler<MeshType>::finalize() {
     if constexpr (MeshType::parallel()) {
       for (auto& loc_dof : m_cell_to_dof.data()) {
         loc_dof = m_local_to_global_dof[loc_dof];
+      }
+    }
+  }
+
+  buildGhostDofs();
+}
+
+template <typename MeshType>
+void DofHandler<MeshType>::buildGhostDofs() {
+  m_ghost_dofs.clear();
+  m_ghost_dof_to_local.clear();
+  if constexpr (MeshType::parallel()) {
+    const auto n_owned = m_mesh.nLocEntity(MeshType::self_dim);
+    const auto n_ghost = m_mesh.nGhostEntity(MeshType::self_dim);
+    // A dof on a ghost cell can, at a shared partition boundary, also be
+    // one of this rank's *owned* dofs (renumberMpiSubdomainWise() assigns
+    // such shared dofs to a single canonical owner, which may be this
+    // rank). Exclude those: they are already directly readable via the
+    // owned range, listing them as ghosts too would be redundant.
+    const auto lo = static_cast<index_t>(m_all_dof_offset[mpi::rank()]);
+    const auto hi = static_cast<index_t>(m_all_dof_offset[mpi::rank() + 1]);
+    for (index_t cell_id = n_owned; cell_id < n_owned + n_ghost; ++cell_id) {
+      for (const auto dof_id : m_cell_to_dof[cell_id]) {
+        if (dof_id >= lo && dof_id < hi) {
+          continue;
+        }
+        const auto [it, inserted] = m_ghost_dof_to_local.emplace(
+            dof_id, static_cast<index_t>(m_ghost_dofs.size()));
+        if (inserted) {
+          m_ghost_dofs.push_back(dof_id);
+        }
       }
     }
   }

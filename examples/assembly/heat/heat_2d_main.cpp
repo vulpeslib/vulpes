@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -99,7 +100,7 @@ struct ProbInfo {
 };
 
 ProbInfo solveAndComputeError(
-    const heat_example::HeatConfig& cfg,
+    const heat_example::HeatConfigResolved& cfg,
     const Mesh2D& mesh,
     std::size_t mesh_index) {
   HeatDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
@@ -175,8 +176,9 @@ int main(int argc, char** argv) {
     return 0;
   }
 
-  const auto cfg =
-      heat_example::parseHeatParameters(argc, argv, "heat_2d_parameters.json");
+  heat_example::HeatConfig config;
+  config.time_step = 1e-4;
+  const auto cfg = heat_example::parseHeatParameters(argc, argv, config);
 
   pcout << "Running Heat 2D with parameters:" << std::endl;
   pcout << "  order:      " << cfg.order << std::endl;
