@@ -181,6 +181,8 @@ template <typename FloatType>
 class PolygonDistance
     : public DistanceExpression<FloatType, 2, PolygonDistance<FloatType>> {
  public:
+  static constexpr size_t max_edges = 2000;
+
   /**
    * @brief A flag indicating that this is a leaf node in a composite
    * expression. Indeed we give an explicit formula to compute the distance.
@@ -189,9 +191,10 @@ class PolygonDistance
   /**
    * @brief Get the size of the distance buffer for this distance function.
    *
-   * @return The size of the buffer (2 for the polygon and 1 for self).
+  * @return The size of the buffer (one entry per possible edge plus one for
+  * the polygon distance).
    */
-  static constexpr size_t size() { return 2; }
+  static constexpr size_t size() { return max_edges + 1; }
 
   /**
    * @brief Constructor for the polygon distance function.
@@ -204,6 +207,9 @@ class PolygonDistance
       : m_vertices(vertices) {
     if (m_vertices.size() < 3) {
       throw std::invalid_argument("A polygon must have at least three vertices");
+    }
+    if (m_vertices.size() > max_edges) {
+      throw std::invalid_argument("Polygon has too many edges");
     }
   }
 
@@ -218,9 +224,22 @@ class PolygonDistance
       const Point<FloatType, 2>& point, FloatType* distance_buffer) const {
     // Find the minimum Euclidean distance from the point to the polygon edges.
     const FloatType infinity = std::numeric_limits<FloatType>::max();
+    const size_t n_edges = m_vertices.size();
     FloatType min_distance = infinity;
     bool point_on_boundary = false;
     bool point_inside = false;
+
+    // Determine the vertex ordering so every edge distance points outward.
+    FloatType signed_area = 0.;
+    for (size_t i = 0; i < n_edges; ++i) {
+      const auto& start = m_vertices[i];
+      const auto& end = m_vertices[(i + 1) % n_edges];
+      signed_area += start[0] * end[1] - end[0] * start[1];
+    }
+    const FloatType outward_sign = signed_area > 0. ? -1. : 1.;
+
+    // Unused edge slots must not be considered by Polymesher.
+    std::fill(distance_buffer, distance_buffer + max_edges, infinity);
 
     // Process every edge, including the closing edge from the last vertex to
     // the first one.
@@ -249,6 +268,15 @@ class PolygonDistance
           std::sqrt(diff_x * diff_x + diff_y * diff_y);
       min_distance = std::min(min_distance, edge_distance);
 
+      // Store the signed distance to the supporting line of this edge. These
+      // values provide Polymesher with a stable normal for each reflection.
+      const FloatType cross =
+          dx * (point[1] - start[1]) - dy * (point[0] - start[0]);
+      distance_buffer[i] = edge_length_squared > 0.
+                               ? outward_sign * cross /
+                                     std::sqrt(edge_length_squared)
+                               : infinity;
+
         // Use a scale-aware tolerance to classify points very close to an edge
         // as boundary points despite floating-point roundoff.
       const FloatType scale = std::max(
@@ -273,8 +301,7 @@ class PolygonDistance
     // Inside and boundary points are negative; outside points are positive.
     const FloatType signed_distance =
         point_on_boundary || point_inside ? -min_distance : min_distance;
-    distance_buffer[0] = signed_distance;
-    distance_buffer[1] = signed_distance;
+    distance_buffer[max_edges] = signed_distance;
   }
 
   /**

@@ -648,7 +648,75 @@ inline const test_case& get_test_case(unsigned id) {
         .mesh_kind = "tria",
         .dim = 2,
         .c_propagation_speed = 1.0
-    }
+      },
+
+        {.id = 25,
+         .name = "polygonal_mesh_visualization",
+         .description =
+           "Zero solution test case used to inspect a polygonal mesh in "
+           "ParaView.",
+         .exact_solution = [](double, double, double) { return 0.0; },
+         .exact_velocity = [](double, double, double) { return 0.0; },
+         .forcing_term = [](double, double, double) { return 0.0; },
+         .bc = [](double, double, double) { return 0.0; },
+         .face_type = "dddd",
+         .mesh_kind = "polygonal",
+         .vertices_file =
+           "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
+         .dim = 2,
+         .c_propagation_speed = 1.0
+      },
+
+        {.id = 26,
+         .name = "pentagon_mesh_visualization",
+         .description =
+           "Zero solution test case used to inspect a simple pentagonal mesh "
+           "in ParaView.",
+         .exact_solution = [](double, double, double) { return 0.0; },
+         .exact_velocity = [](double, double, double) { return 0.0; },
+         .forcing_term = [](double, double, double) { return 0.0; },
+         .bc = [](double, double, double) { return 0.0; },
+         .face_type = "dddd",
+         .mesh_kind = "polygonal",
+         .vertices_file =
+           "examples/assembly/wave/vertices_files/Pentagon_vertices.geojson",
+         .dim = 2,
+         .c_propagation_speed = 1.0
+        },
+
+          {.id = 27,
+           .name = "concave_polygon_mesh_visualization",
+           .description =
+             "Zero solution test case used to inspect a concave polygonal mesh "
+             "in ParaView.",
+           .exact_solution = [](double, double, double) { return 0.0; },
+           .exact_velocity = [](double, double, double) { return 0.0; },
+           .forcing_term = [](double, double, double) { return 0.0; },
+           .bc = [](double, double, double) { return 0.0; },
+           .face_type = "dddd",
+           .mesh_kind = "polygonal",
+           .vertices_file =
+             "examples/assembly/wave/vertices_files/Concave_L_vertices.geojson",
+           .dim = 2,
+           .c_propagation_speed = 1.0
+          },
+
+            {.id = 28,
+             .name = "complex_concave_mesh_visualization",
+             .description =
+               "Zero solution test case used to inspect a more complex concave "
+               "polygonal mesh in ParaView.",
+             .exact_solution = [](double, double, double) { return 0.0; },
+             .exact_velocity = [](double, double, double) { return 0.0; },
+             .forcing_term = [](double, double, double) { return 0.0; },
+             .bc = [](double, double, double) { return 0.0; },
+             .face_type = "dddd",
+             .mesh_kind = "polygonal",
+             .vertices_file =
+               "examples/assembly/wave/vertices_files/Concave_C_vertices.geojson",
+             .dim = 2,
+             .c_propagation_speed = 1.0
+      }
 
     };
 

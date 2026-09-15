@@ -1,2 +1,9 @@
 TO DO:
 
+NEL MAIN: constexpr size_t sampling_stride = 10;
+ ---> 1 ogni 10 vertici viene usato per costruire la mesh. ---> INSERIRE COME NUOVO PARAMETRO IN TEST CASES
+
+
+ IN geometry --> mesher.hpp ho modificato :
+ const size_t max_iter = 20;
+ Forse è meglio mettere max_iter come parametro in test cases

@@ -162,9 +162,17 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
 auto readVerticesFromFile(const std::string& mesh_path) {
   using json = nlohmann::json;
 
-  std::ifstream file(mesh_path);
+  std::filesystem::path resolved_path(mesh_path);
+  if (resolved_path.is_relative() &&
+      !std::filesystem::exists(resolved_path)) {
+    resolved_path = std::filesystem::path(vulpes::getVulpesRoot()) /
+                    resolved_path;
+  }
+
+  std::ifstream file(resolved_path);
   if (!file.is_open()) {
-    std::cerr << "ERROR: Could not open the file: " << mesh_path << std::endl;
+    std::cerr << "ERROR: Could not open the file: " << resolved_path
+              << std::endl;
     return std::vector<geometry::Point<real_t, 2>>{};
   }
 
@@ -200,6 +208,21 @@ auto readVerticesFromFile(const std::string& mesh_path) {
     if (vertices.size() > 1 && vertices.front()[0] == vertices.back()[0] &&
         vertices.front()[1] == vertices.back()[1]) {
       vertices.pop_back();
+    }
+
+    // Reduce only very detailed boundaries; keep small test polygons intact.
+    constexpr size_t sampling_stride = 15;
+    if (vertices.size() > 100) {
+      std::vector<geometry::Point<real_t, 2>> sampled_vertices;
+      sampled_vertices.reserve(vertices.size() / sampling_stride + 1);
+      for (size_t i = 0; i < vertices.size(); i += sampling_stride) {
+        sampled_vertices.push_back(vertices[i]);
+      }
+      if (sampled_vertices.back()[0] != vertices.back()[0] ||
+          sampled_vertices.back()[1] != vertices.back()[1]) {
+        sampled_vertices.push_back(vertices.back());
+      }
+      vertices = std::move(sampled_vertices);
     }
     return vertices;
   } catch (const json::exception& error) {
@@ -256,7 +279,8 @@ auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path) {
   auto normalized_vertices = NormalizeVertices(vertices);
 
   std::vector<Mesh2D> meshes;
-  index_t n = 100;
+  index_t n = std::max<index_t>(
+      100, static_cast<index_t>(normalized_vertices.size()));
   const geometry::dist2d::PolygonDistance<real_t> polygon(normalized_vertices);
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     const auto [mesh, centroids] = geometry::polymesher::mesh(polygon, n, {});

@@ -1,7 +1,7 @@
 {
-  "test_number": 15,
-  "order": 3,
-  "n_lvls": 4,
+  "test_number": 25,
+  "order": 2,
+  "n_lvls": 2,
   "mesh_kind": "default",
   "output_path": "output/wave",
   "time_step": 1e-3,

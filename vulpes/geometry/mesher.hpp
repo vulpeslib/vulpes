@@ -53,7 +53,7 @@ struct PolyMesherParams {
   const FloatType toll = 1e-4;
   const FloatType finite_difference_h = 1e-8;  // \epsilon
   const FloatType reflection_relax = 0.85;     // \eta
-  const size_t max_iter = 200;
+  const size_t max_iter = 15;
   const FloatType clipping_relax = 0.3;
   const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
   const bool clip_to_bnd = true;
