@@ -26,11 +26,14 @@
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 #include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <vector>
+
+#include <nlohmann/json.hpp>
 
 #include "examples/assembly/wave/wave_assembly.hpp"
 #include "examples/assembly/wave/wave_common.hpp"
@@ -153,6 +156,114 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
     meshes.push_back(geometry::mesh2d::read<real_t, index_t>(
         path + "mesh_periodic_almost_squared.vtu"));
   }
+  return meshes;
+}
+
+auto readVerticesFromFile(const std::string& mesh_path) {
+  using json = nlohmann::json;
+
+  std::ifstream file(mesh_path);
+  if (!file.is_open()) {
+    std::cerr << "ERROR: Could not open the file: " << mesh_path << std::endl;
+    return std::vector<geometry::Point<real_t, 2>>{};
+  }
+
+  try {
+    const auto document = json::parse(file);
+    const auto& features = document.at("features");
+    if (features.empty()) {
+      std::cerr << "ERROR: GeoJSON contains no features." << std::endl;
+      return std::vector<geometry::Point<real_t, 2>>{};
+    }
+
+    const auto& geojson_geometry = features.at(0).at("geometry");
+    if (geojson_geometry.at("type") != "Polygon") {
+      std::cerr << "ERROR: Only GeoJSON Polygon geometries are supported."
+                << std::endl;
+      return std::vector<geometry::Point<real_t, 2>>{};
+    }
+
+    const auto& ring = geojson_geometry.at("coordinates").at(0);
+    std::vector<geometry::Point<real_t, 2>> vertices;
+    vertices.reserve(ring.size());
+    for (const auto& coordinate : ring) {
+      if (!coordinate.is_array() || coordinate.size() < 2) {
+        std::cerr << "ERROR: Invalid coordinate in GeoJSON polygon."
+                  << std::endl;
+        return std::vector<geometry::Point<real_t, 2>>{};
+      }
+      vertices.push_back({coordinate.at(0).get<real_t>(),
+                          coordinate.at(1).get<real_t>()});
+    }
+
+    // GeoJSON normally repeats the first coordinate at the end of a ring.
+    if (vertices.size() > 1 && vertices.front()[0] == vertices.back()[0] &&
+        vertices.front()[1] == vertices.back()[1]) {
+      vertices.pop_back();
+    }
+    return vertices;
+  } catch (const json::exception& error) {
+    std::cerr << "ERROR: Invalid GeoJSON file: " << error.what() << std::endl;
+    return std::vector<geometry::Point<real_t, 2>>{};
+  }
+}
+
+std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
+    const std::vector<geometry::Point<real_t, 2>>& vertices) {
+  if (vertices.empty()) {
+    return {};
+  }
+
+  geometry::Point<real_t, 2> lower = vertices.front();
+  geometry::Point<real_t, 2> upper = vertices.front();
+  for (const auto& vertex : vertices) {
+    lower[0] = std::min(lower[0], vertex[0]);
+    lower[1] = std::min(lower[1], vertex[1]);
+    upper[0] = std::max(upper[0], vertex[0]);
+    upper[1] = std::max(upper[1], vertex[1]);
+  }
+
+  // Use one scale for both coordinates to preserve the polygon geometry.
+  const real_t scale = std::max(upper[0] - lower[0], upper[1] - lower[1]);
+  if (scale <= 0.0) {
+    return {};
+  }
+
+  std::vector<geometry::Point<real_t, 2>> normalized_vertices;
+  normalized_vertices.reserve(vertices.size());
+  for (const auto& vertex : vertices) {
+    normalized_vertices.push_back(
+        {(vertex[0] - lower[0]) / scale, (vertex[1] - lower[1]) / scale});
+  }
+  return normalized_vertices;
+}
+
+auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path) {
+  if (mesh_path.empty()) {
+    std::cout << "ERROR: mesh path is empty. Please provide a valid path to the "
+                 "polygonal mesh."
+              << std::endl;
+    return std::vector<Mesh2D>{};
+  }
+
+  auto vertices = readVerticesFromFile(mesh_path);
+  if (vertices.empty()) {
+    std::cout << "ERROR: failed to read vertices from the provided mesh path."
+              << std::endl;
+    return std::vector<Mesh2D>{};
+  }
+
+  auto normalized_vertices = NormalizeVertices(vertices);
+
+  std::vector<Mesh2D> meshes;
+  index_t n = 100;
+  const geometry::dist2d::PolygonDistance<real_t> polygon(normalized_vertices);
+  for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
+    const auto [mesh, centroids] = geometry::polymesher::mesh(polygon, n, {});
+    meshes.push_back(mesh);
+    n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
+  }
+
   return meshes;
 }
 
@@ -354,6 +465,8 @@ int main(int argc, char** argv) {
   pcout << "  output:     " << cfg.output_path << std::endl;
   pcout << "  propagation speed: " << selected_test_case.c_propagation_speed
         << std::endl;
+  
+  auto mesh_path = selected_test_case.vertices_file;
 
   const auto get_meshes = [&]() {
     if (mesh_kind == "circle") {
@@ -379,6 +492,9 @@ int main(int argc, char** argv) {
     }
     if (mesh_kind == "periodic_xy") {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, true, true);
+    }
+    if (mesh_kind == "polygonal") {
+      return getPolygonalMesh(cfg.n_lvls, mesh_path);
     }
     std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();
