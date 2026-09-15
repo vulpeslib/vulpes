@@ -28,6 +28,7 @@ struct test_case {
                // ndnd means mixed Neumann and Dirichlet: in order bottom face,
                // right face, top face, left face)
   std::string mesh_kind = "tria";
+  std::string vertices_file = "NOT_USED";
   unsigned dim = 2;
   double c_propagation_speed = 1.0;
 };
@@ -427,7 +428,8 @@ inline const test_case& get_test_case(unsigned id) {
          const double laplacian = -8.0 + 16.0 * r2;
          return (-omega * omega * spatial - laplacian) * std::cos(omega * t);
        },
-       [](double, double, double) { return 0.0; }, "dddd", "circle", 2, 1.0},
+      [](double, double, double) { return 0.0; }, "dddd", "circle",
+      "NOT_USED", 2, 1.0},
       {17, "Dam Break: Gaussian",
        "Gaussian initial perturbation with zero velocity, zero forcing, and "
        "Dirichlet boundary conditions.",
@@ -452,7 +454,7 @@ inline const test_case& get_test_case(unsigned id) {
          return 0.0;  // homogeneous Dirichlet BC
        },
       "dddd",  // All faces are Dirichlet (order: bottom, right, top, left)
-       "tria", 2, 1.0},
+      "tria", "NOT_USED", 2, 1.0},
 
       {18, "two_peaks_interference",
        "Two initial Gaussian peaks generating an interference pattern.",
@@ -471,7 +473,8 @@ inline const test_case& get_test_case(unsigned id) {
        },
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; },
-       [](double, double, double) { return 0.0; }, "dddd", "tria", 2, 1.0},
+      [](double, double, double) { return 0.0; }, "dddd", "tria",
+      "NOT_USED", 2, 1.0},
 
       {19, "gaussian_peak_neumann",
        "Gaussian peak with homogeneous Neumann boundary conditions (reflective "
@@ -493,7 +496,7 @@ inline const test_case& get_test_case(unsigned id) {
          return 0.0;
       },       // Homogeneous Neumann: zero normal derivative
       "nnnn",  // All faces are Neumann (bottom, right, top, left)
-       "tria", 2, 1.0},
+      "tria", "NOT_USED", 2, 1.0},
 
       {20, "mixed_sloshing",
        "Gaussian wave guided between Neumann walls and Dirichlet ends (dndn).",
@@ -512,7 +515,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; },
        "dndn",  // Order: bottom(d), right(n), top(d), left(n)
-       "tria", 2, 1.0},
+      "tria", "NOT_USED", 2, 1.0},
 
       {21, "vibrating_drumhead",
        "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel "
@@ -539,7 +542,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) {
          return 0.0;
       },  // Homogeneous Dirichlet condition at the boundary r = 1
-       "dddd", "circle", 2, 1.0},
+      "dddd", "circle", "NOT_USED", 2, 1.0},
 
       {.id = 22,
        .name = "wave_2d_standing_waves_simulation",
