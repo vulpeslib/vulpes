@@ -25,8 +25,12 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
+#include <stdexcept>
+#include <vector>
 
 #include <Eigen/Dense>
 
@@ -169,6 +173,133 @@ class RectangleDistance
   const Point<FloatType, 2> m_corner_a;  ///< One corner of the rectangle.
   const Point<FloatType, 2> m_corner_b;  ///< Opposite corner of the rectangle.
 };
+
+
+
+
+template <typename FloatType>
+class PolygonDistance
+    : public DistanceExpression<FloatType, 2, PolygonDistance<FloatType>> {
+ public:
+  /**
+   * @brief A flag indicating that this is a leaf node in a composite
+   * expression. Indeed we give an explicit formula to compute the distance.
+   */
+  static constexpr bool is_leaf = true;
+  /**
+   * @brief Get the size of the distance buffer for this distance function.
+   *
+   * @return The size of the buffer (2 for the polygon and 1 for self).
+   */
+  static constexpr size_t size() { return 2; }
+
+  /**
+   * @brief Constructor for the polygon distance function.
+   *
+   * @param corner_a lower left corner.
+   * @param corner_b upper right corner.
+   */
+  PolygonDistance(
+      const std::vector<Point<FloatType, 2>>& vertices)
+      : m_vertices(vertices) {
+    if (m_vertices.size() < 3) {
+      throw std::invalid_argument("A polygon must have at least three vertices");
+    }
+  }
+
+  /**
+   * @brief Compute the signed distance between a point and the polygon.
+   *
+   * @param point The point for which the distance is to be computed.
+   * @param distance_buffer The buffer where the computed distances will be
+   * stored.
+   */
+  void operator()(
+      const Point<FloatType, 2>& point, FloatType* distance_buffer) const {
+    // Find the minimum Euclidean distance from the point to the polygon edges.
+    const FloatType infinity = std::numeric_limits<FloatType>::max();
+    FloatType min_distance = infinity;
+    bool point_on_boundary = false;
+    bool point_inside = false;
+
+    // Process every edge, including the closing edge from the last vertex to
+    // the first one.
+    for (size_t i = 0; i < m_vertices.size(); ++i) {
+      const auto& start = m_vertices[i];
+      const auto& end = m_vertices[(i + 1) % m_vertices.size()];
+      const FloatType dx = end[0] - start[0];
+      const FloatType dy = end[1] - start[1];
+      const FloatType edge_length_squared = dx * dx + dy * dy;
+
+      // Project the point onto the edge and clamp the projection to the
+      // segment endpoints.
+      FloatType projection = 0.;
+      if (edge_length_squared > 0.) {
+        projection = ((point[0] - start[0]) * dx +
+                      (point[1] - start[1]) * dy) /
+                     edge_length_squared;
+        projection = std::clamp(projection, FloatType(0.), FloatType(1.));
+      }
+
+      const FloatType closest_x = start[0] + projection * dx;
+      const FloatType closest_y = start[1] + projection * dy;
+      const FloatType diff_x = point[0] - closest_x;
+      const FloatType diff_y = point[1] - closest_y;
+      const FloatType edge_distance =
+          std::sqrt(diff_x * diff_x + diff_y * diff_y);
+      min_distance = std::min(min_distance, edge_distance);
+
+        // Use a scale-aware tolerance to classify points very close to an edge
+        // as boundary points despite floating-point roundoff.
+      const FloatType scale = std::max(
+          {FloatType(1.), std::abs(point[0]), std::abs(point[1]),
+           std::abs(start[0]), std::abs(start[1]), std::abs(end[0]),
+           std::abs(end[1])});
+      if (edge_distance <= std::sqrt(std::numeric_limits<FloatType>::epsilon()) *
+                                scale) {
+        point_on_boundary = true;
+      }
+
+      // Ray casting: each crossing of the horizontal ray toggles the
+      // inside/outside state. An odd number of crossings means inside.
+      if ((start[1] > point[1]) != (end[1] > point[1]) &&
+          point[0] < (end[0] - start[0]) * (point[1] - start[1]) /
+                              (end[1] - start[1]) +
+                          start[0]) {
+        point_inside = !point_inside;
+      }
+    }
+
+    // Inside and boundary points are negative; outside points are positive.
+    const FloatType signed_distance =
+        point_on_boundary || point_inside ? -min_distance : min_distance;
+    distance_buffer[0] = signed_distance;
+    distance_buffer[1] = signed_distance;
+  }
+
+  /**
+   * @brief Get the bounding box of the polygon.
+   *
+   * @return The bounding box as an array of two points.
+   */
+  std::array<Point<FloatType, 2>, 2> bbox() const {
+    Point<FloatType, 2> lower = m_vertices.front();
+    Point<FloatType, 2> upper = m_vertices.front();
+    for (const auto& vertex : m_vertices) {
+      lower[0] = std::min(lower[0], vertex[0]);
+      lower[1] = std::min(lower[1], vertex[1]);
+      upper[0] = std::max(upper[0], vertex[0]);
+      upper[1] = std::max(upper[1], vertex[1]);
+    }
+    return {lower, upper};
+  }
+
+ private:
+  const std::vector<Point<FloatType, 2>> m_vertices;  ///< The vertices of the polygon.
+};
+
+
+
 
 /**
  * @brief Signed distance function for a circle in 2D space.
