@@ -260,6 +260,9 @@ def analyze_results(csv_file):
         # --- space-time convergence analysis ---
         space_time_convergence_analysis(test_case, group, postprocessing_dir)
 
+        # --- order convergence analysis ---
+        order_convergence_analysis(test_case, group, postprocessing_dir)
+
 
 def format_value_for_filename(value):
     return str(value).replace(".", "p").replace("-", "m")
@@ -277,6 +280,17 @@ def compute_convergence_rates(x_values, y_values):
     rates = ["n.a."]
     for i in range(1, len(x_values)):
         rate = np.log(y_values[i] / y_values[i - 1]) / np.log(x_values[i] / x_values[i - 1])
+        rates.append(rate)
+
+    return rates
+
+def compute_order_convergence_rates(orders, errors):
+    orders = list(orders)
+    errors = list(errors)
+
+    rates = ["n.a."]
+    for i in range(1, len(orders)):
+        rate = np.log(errors[i] / errors[i - 1]) / (orders[i] - orders[i - 1])
         rates.append(rate)
 
     return rates
@@ -616,6 +630,94 @@ def space_time_convergence_analysis(test_case, df, postprocessing_dir):
             f"space-time convergence for test case {test_case}."
         )
     
+def order_convergence_analysis(test_case, df, postprocessing_dir):
+    # group by refinement in space and time
+    refinement_groups = df.groupby(["h", "time_step"])
+
+    saved_any = False
+
+    for (h, time_step), group in refinement_groups:
+        # sort by order
+        ordered_group = group.sort_values("order")
+
+        if len(ordered_group) < 2:
+            continue
+
+        saved_any = True
+        plt.figure()
+
+        plt.plot(
+            ordered_group["order"],
+            ordered_group["L2"] / ordered_group["L2"].iloc[0],
+            marker="o",
+            label="L2 Error",
+        )
+
+        plt.plot(
+            ordered_group["order"],
+            ordered_group["Energy"] / ordered_group["Energy"].iloc[0],
+            marker="s",
+            label="Energy Error",
+        )
+
+        # Unit-slope reference on a semilogarithmic plot.
+        reference_order = ordered_group["order"].to_numpy()
+        reference_error_base10 = 10.0 ** (reference_order[0] - reference_order)
+        plt.plot(
+            reference_order,
+            reference_error_base10,
+            linestyle="--",
+            color="black",
+            label="10^-p",
+        )
+
+        reference_error_base_e = np.exp(reference_order[0] - reference_order)
+        plt.plot(
+            reference_order,
+            reference_error_base_e,
+            linestyle="-.",
+            color="black",
+            label="e^-p",
+        )
+
+        plt.yscale("log")
+        plt.xlabel("Order")
+        plt.ylabel("Error / Error0")
+        plt.title(
+            f"Order Convergence - Test Case {test_case}, h={h}, time_step={time_step}"
+        )
+        apply_unique_legend()
+        plt.grid(True, which="both", linestyle="--", alpha=0.5)
+
+        safe_h = format_value_for_filename(h)
+        safe_time_step = format_value_for_filename(time_step)
+        plot_path = postprocessing_dir / (
+            f"order_convergence_test_{test_case}_h_{safe_h}_time_step_{safe_time_step}.png"
+        )
+        plt.savefig(plot_path, dpi=150, bbox_inches="tight")
+        plt.close()
+
+        print(f"Saved plot: {plot_path}")
+
+        # Print the table from the lowest to the highest order.
+        display_group = ordered_group.copy()
+        display_group["L2_rate"] = compute_order_convergence_rates(
+            display_group["order"], display_group["L2"]
+        )
+        display_group["Energy_rate"] = compute_order_convergence_rates(
+            display_group["order"], display_group["Energy"]
+        )
+
+        print(
+            f"\nOrder convergence table for test case {test_case}, "
+            f"h {h}, time_step {time_step}:"
+        )
+        print(
+            display_group[
+                ["run", "order", "L2", "L2_rate", "Energy", "Energy_rate"]
+            ]
+        )
+
 def main():
     # record the start time of the script
     start_time = datetime.now()
