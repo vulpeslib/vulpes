@@ -159,7 +159,7 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
   return meshes;
 }
 
-auto readVerticesFromFile(const std::string& mesh_path) {
+auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) {
   using json = nlohmann::json;
 
   std::filesystem::path resolved_path(mesh_path);
@@ -211,7 +211,7 @@ auto readVerticesFromFile(const std::string& mesh_path) {
     }
 
     // Reduce only very detailed boundaries; keep small test polygons intact.
-    constexpr size_t sampling_stride = 15;
+    //constexpr size_t sampling_stride = 15;
     if (vertices.size() > 100) {
       std::vector<geometry::Point<real_t, 2>> sampled_vertices;
       sampled_vertices.reserve(vertices.size() / sampling_stride + 1);
@@ -261,7 +261,7 @@ std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
   return normalized_vertices;
 }
 
-auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path) {
+auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path, size_t sampling_stride, size_t max_iter) {
   if (mesh_path.empty()) {
     std::cout << "ERROR: mesh path is empty. Please provide a valid path to the "
                  "polygonal mesh."
@@ -269,7 +269,7 @@ auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path) {
     return std::vector<Mesh2D>{};
   }
 
-  auto vertices = readVerticesFromFile(mesh_path);
+  auto vertices = readVerticesFromFile(mesh_path, sampling_stride);
   if (vertices.empty()) {
     std::cout << "ERROR: failed to read vertices from the provided mesh path."
               << std::endl;
@@ -283,7 +283,8 @@ auto getPolygonalMesh(index_t n_lvls, const std::string& mesh_path) {
       100, static_cast<index_t>(normalized_vertices.size()));
   const geometry::dist2d::PolygonDistance<real_t> polygon(normalized_vertices);
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    const auto [mesh, centroids] = geometry::polymesher::mesh(polygon, n, {});
+    const auto [mesh, centroids] = geometry::polymesher::mesh(polygon, n, {}, geometry::polymesher::PolyMesherParams<real_t>{
+            .max_iter = max_iter});
     meshes.push_back(mesh);
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -518,7 +519,7 @@ int main(int argc, char** argv) {
       return getCartesianMeshesPeriodic2D(cfg.n_lvls, false, true, true);
     }
     if (mesh_kind == "polygonal") {
-      return getPolygonalMesh(cfg.n_lvls, mesh_path);
+      return getPolygonalMesh(cfg.n_lvls, mesh_path, test_cases::get_test_case(cfg.test_number).sampling_stride,test_cases::get_test_case(cfg.test_number).max_iter);
     }
     std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();

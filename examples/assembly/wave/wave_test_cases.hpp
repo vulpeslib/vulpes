@@ -31,6 +31,8 @@ struct test_case {
   std::string vertices_file = "NOT_USED";
   unsigned dim = 2;
   double c_propagation_speed = 1.0;
+  size_t sampling_stride = 1;
+  const size_t max_iter = 200;
 };
 
 inline const test_case& get_test_case(unsigned id) {
@@ -655,16 +657,28 @@ inline const test_case& get_test_case(unsigned id) {
          .description =
            "Zero solution test case used to inspect a polygonal mesh in "
            "ParaView.",
-         .exact_solution = [](double, double, double) { return 0.0; },
+         .exact_solution = [](double x, double y, double t) { 
+            if (t == 0.0) {
+              constexpr double x0 = 0.04;
+              constexpr double y0 = 0.06;
+              constexpr double sigma = 0.01; 
+              return 0.3*std::exp(
+                  -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
+                  (2.0 * sigma * sigma)
+              );
+            }   
+         return 0.0; },
          .exact_velocity = [](double, double, double) { return 0.0; },
          .forcing_term = [](double, double, double) { return 0.0; },
          .bc = [](double, double, double) { return 0.0; },
-         .face_type = "dddd",
+         .face_type = "nnnn",
          .mesh_kind = "polygonal",
          .vertices_file =
            "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
          .dim = 2,
-         .c_propagation_speed = 1.0
+         .c_propagation_speed = 1.0,
+         .sampling_stride = 15,
+         .max_iter = 15
       },
 
         {.id = 26,
@@ -717,6 +731,7 @@ inline const test_case& get_test_case(unsigned id) {
              .dim = 2,
              .c_propagation_speed = 1.0
       }
+ 
 
     };
 

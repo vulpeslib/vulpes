@@ -1,0 +1,14 @@
+
+wave_2d_main:5747 terminated with signal 6 at PC=722dcb1019bc SP=7ffd71d1e710.  Backtrace:
+/lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x11c) [0x722dcb1019bc]
+/lib/x86_64-linux-gnu/libc.so.6(gsignal+0x1e) [0x722dcb0a279e]
+/lib/x86_64-linux-gnu/libc.so.6(abort+0x2c) [0x722dcb0858cd]
+/lib/x86_64-linux-gnu/libstdc++.so.6(+0xab05f) [0x722dcb32705f]
+/lib/x86_64-linux-gnu/libstdc++.so.6(+0xc10aa) [0x722dcb33d0aa]
+/lib/x86_64-linux-gnu/libstdc++.so.6(_ZSt10unexpectedv+0x0) [0x722dcb326a9e]
+/lib/x86_64-linux-gnu/libstdc++.so.6(+0xc1361) [0x722dcb33d361]
+/workspaces/vulpes/build/wave_2d_main(+0xd57e0) [0x628fed9707e0]
+/workspaces/vulpes/build/wave_2d_main(+0xca575) [0x628fed965575]
+/lib/x86_64-linux-gnu/libc.so.6(+0x2a578) [0x722dcb087578]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b) [0x722dcb08763b]
+/workspaces/vulpes/build/wave_2d_main(+0xc6fc5) [0x628fed961fc5]
