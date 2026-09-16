@@ -1,0 +1,18 @@
+
+wave_2d_main:14804 terminated with signal 6 at PC=7abcfe3019bc SP=7ffe6c9d0330.  Backtrace:
+/lib/x86_64-linux-gnu/libc.so.6(pthread_kill+0x11c) [0x7abcfe3019bc]
+/lib/x86_64-linux-gnu/libc.so.6(gsignal+0x1e) [0x7abcfe2a279e]
+/lib/x86_64-linux-gnu/libc.so.6(abort+0x2c) [0x7abcfe2858cd]
+/lib/x86_64-linux-gnu/libc.so.6(__assert_perror_fail+0x0) [0x7abcfe285830]
+/workspaces/vulpes/build/libvulpes.so(_ZN6vulpes8geometry8MeshBaseIdiLi2ELi2ENS0_6Mesh2DIdiEEE14buildDualGraphEv+0x276) [0x7abd19524c94]
+/workspaces/vulpes/build/libvulpes.so(_ZN6vulpes8geometry6Mesh2DIdiE9buildMeshEv+0x34) [0x7abd194f587c]
+/workspaces/vulpes/build/libvulpes.so(_ZN6vulpes8geometry6Mesh2DIdiEC1ERKSt6vectorIN5Eigen6MatrixIdLi2ELi1ELi0ELi2ELi1EEESaIS6_EERKNS_13datastructure18CrsMapUncompressedIiLm16EEE+0x89) [0x7abd194f5259]
+./build/wave_2d_main(+0x12aca9) [0x63a63a8b0ca9]
+./build/wave_2d_main(+0x103a7a) [0x63a63a889a7a]
+./build/wave_2d_main(+0xe9ce0) [0x63a63a86fce0]
+./build/wave_2d_main(+0xca6a4) [0x63a63a8506a4]
+./build/wave_2d_main(+0xcc7a7) [0x63a63a8527a7]
+./build/wave_2d_main(+0xccdf0) [0x63a63a852df0]
+/lib/x86_64-linux-gnu/libc.so.6(+0x2a578) [0x7abcfe287578]
+/lib/x86_64-linux-gnu/libc.so.6(__libc_start_main+0x8b) [0x7abcfe28763b]
+./build/wave_2d_main(+0xc8085) [0x63a63a84e085]
