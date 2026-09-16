@@ -95,15 +95,13 @@
     "__penalty_form_comment2": "  'cartesian' -- alpha*[[u_i]] componentwise, as in the Rusanov/HLL fluxes above. Default.",
     "__penalty_form_comment3": "  'normal'    -- alpha*[[u.n]]*n_i; the tangential velocity jump is left undamped, which preserves discrete linear geostrophic balance for stabilization_parameter > 0.",
     "__penalty_form_comment4": "Applies to equation_set 'nonlinear_swe' only; 'linear_swe' uses the pre-assembled operator and ignores this key entirely. EXPERIMENTAL: 'normal' loses the sign-definiteness of the nonlinear energy budget whenever the mean tangential velocity is nonzero. The depth-equation penalty is unchanged either way.",
-    "vorticity_reconstruction": "pointwise",
+    "vorticity_reconstruction": "elementwise",
     "__vorticity_reconstruction_comment1": "Vorticity reconstruction used by the residual's rotational term (NL-4). Does not affect diagnostic enstrophy/potential enstrophy, which always use the strong-form L2 projection. Options:",
-    "__vorticity_reconstruction_comment2": "  'pointwise'        -- differentiate the modal expansion directly (default, current behaviour).",
-    "__vorticity_reconstruction_comment3": "  'l2_projected'     -- strong-form L2 projection, recomputed every RK stage.",
-    "__vorticity_reconstruction_comment4": "  'weak_curl_upwind' -- average-trace weak curl with an upwind face pick instead of an average; introduces dissipation into the vorticity reconstruction.",
+    "__vorticity_reconstruction_comment2": "  'elementwise'      -- differentiate the modal expansion directly, per element (default, current behaviour).",
+    "__vorticity_reconstruction_comment3": "  'weak_curl_upwind' -- average-trace weak curl with an upwind face pick instead of an average; introduces dissipation into the vorticity reconstruction.",
     "integration_type": "qfree_simplexify",
     "__integration_type_comment1": "Integrator backend policy for the weak forms. Options:",
     "__integration_type_comment2": "  'simplexify_only'  -- Gauss quadrature on a simplex subdivision for every form (default; current behaviour).",
-    "__integration_type_comment3": "  'qfree_simplexify' -- quadrature-free (exact polynomial) integration for forms that are naturally polynomial (no projection overhead, e.g. the mass matrices); simplexify for forms that would need a coefficient projection or are not qfree-admissible.",
-    "__integration_type_comment4": "  'qfree_only'       -- prefer qfree everywhere, projecting non-polynomial coefficients into the DG space when needed (accepts the extra projection cost); falls back to simplexify only where qfree is impossible. See swe_qfree_integration_plan.md."
+    "__integration_type_comment3": "  'qfree_simplexify' -- quadrature-free (exact polynomial) integration for forms that are naturally polynomial (no projection overhead, e.g. the mass matrices); simplexify for forms that would need a coefficient projection or are not qfree-admissible."
   }
 }

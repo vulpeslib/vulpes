@@ -101,21 +101,18 @@ class ShallowWaterPhysics {
     // (zeta+f)*u^perp). Does NOT affect the diagnostic vorticity used for
     // enstrophy/potential enstrophy, which always uses the strong-form L2
     // projection (see DGAssembly::computeVorticity). One of:
-    //   "pointwise"        -- differentiate the modal expansion directly via
-    //                         GradProjExpr (default, current behaviour).
-    //   "l2_projected"     -- strong-form L2 projection zeta = M_s^-1(T_x v -
-    //                         T_y u), recomputed every RK stage.
+    //   "elementwise"      -- differentiate the modal expansion directly via
+    //                         GradProjExpr, per element (default, current
+    //                         behaviour).
     //   "weak_curl_upwind" -- average-trace weak curl (eq:weakcurl) with the
     //                         face average replaced by an upwind pick;
     //                         introduces dissipation into the zeta
     //                         reconstruction.
-    std::string vorticity_reconstruction = "pointwise";
+    std::string vorticity_reconstruction = "elementwise";
     // Integrator backend policy. One of:
     //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
     //   "qfree_simplexify" -- qfree for naturally polynomial forms (no
     //                         projection overhead); simplexify otherwise.
-    //   "qfree_only"       -- prefer qfree everywhere, projecting
-    //                         non-polynomial coefficients when needed.
     std::string integration_type = "simplexify_only";
     // Physical domain size. Set to 0 to use the mesh bounding box as-is
     // (non-dimensional mode). Non-zero values trigger mesh rescaling and make
@@ -291,23 +288,21 @@ class ShallowWaterPhysics {
           "ShallowWaterPhysics: Lx and Ly must be strictly positive (got Lx=" +
           std::to_string(m_Lx) + ", Ly=" + std::to_string(m_Ly) + ").");
     }
-    // Validate integrator policy: only the three documented options are
+    // Validate integrator policy: only the two documented options are
     // supported. Fail fast on a typo (cf. equation_set above).
     if (m_integration_type != "simplexify_only" &&
-        m_integration_type != "qfree_simplexify" &&
-        m_integration_type != "qfree_only") {
+        m_integration_type != "qfree_simplexify") {
       throw std::invalid_argument(
           "Unknown integration_type '" + m_integration_type +
-          "'. Valid options: simplexify_only, qfree_simplexify, qfree_only.");
+          "'. Valid options: simplexify_only, qfree_simplexify.");
     }
-    // Validate vorticity reconstruction: only the three documented options
+    // Validate vorticity reconstruction: only the two documented options
     // are supported. Fail fast on a typo (cf. integration_type above).
-    if (m_vorticity_reconstruction != "pointwise" &&
-        m_vorticity_reconstruction != "l2_projected" &&
+    if (m_vorticity_reconstruction != "elementwise" &&
         m_vorticity_reconstruction != "weak_curl_upwind") {
       throw std::invalid_argument(
           "Unknown vorticity_reconstruction '" + m_vorticity_reconstruction +
-          "'. Valid options: pointwise, l2_projected, weak_curl_upwind.");
+          "'. Valid options: elementwise, weak_curl_upwind.");
     }
     if (m_penalty_form != "cartesian" && m_penalty_form != "normal") {
       throw std::invalid_argument(
@@ -348,13 +343,13 @@ class ShallowWaterPhysics {
   const std::string& penaltyForm() const { return m_penalty_form; }
 
   /** @brief Vorticity reconstruction driving NL-4's rotational term:
-   *  "pointwise", "l2_projected", or "weak_curl_upwind". */
+   *  "elementwise" or "weak_curl_upwind". */
   const std::string& vorticityReconstruction() const {
     return m_vorticity_reconstruction;
   }
 
-  /** @brief Integrator backend policy: "simplexify_only", "qfree_simplexify",
-   *  or "qfree_only". */
+  /** @brief Integrator backend policy: "simplexify_only" or
+   *  "qfree_simplexify". */
   const std::string& integrationType() const { return m_integration_type; }
 
   /** @brief Compact physics-parameter string for output filenames. */
@@ -366,9 +361,7 @@ class ShallowWaterPhysics {
                            : m_stabilization_method == "local_hll"
                                ? "lhll"
                                : m_stabilization_method;
-    const std::string zm = m_vorticity_reconstruction == "pointwise" ? "pwz"
-                           : m_vorticity_reconstruction == "l2_projected"
-                               ? "l2z"
+    const std::string zm = m_vorticity_reconstruction == "elementwise" ? "elz"
                            : m_vorticity_reconstruction == "weak_curl_upwind"
                                ? "wcu"
                                : m_vorticity_reconstruction;

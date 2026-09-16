@@ -172,13 +172,12 @@ Cosine-bump depth IC; no exact solution. Qualitative smoke test for wave dispers
 #### Integration back-end policy (`integration_type`)
 
 The JSON parameter `"integration_type"` selects the quadrature strategy used when
-assembling the linear operators. All three values produce bit-identical results:
+assembling the linear operators. Both values produce bit-identical results:
 
 | Value | Behavior |
 |-------|-----------|
 | `simplexify_only` (default) | Gauss quadrature on simplex sub-triangulation for every form. |
 | `qfree_simplexify` | Quadrature-free (exact polynomial) integration for all polynomial forms; simplexify for the advection face term (upwind flux is not a polynomial). |
-| `qfree_only` | Not yet implemented -- throws `std::runtime_error` at startup (Phase 4: projecting `beta_plus` into the DG space is pending). |
 
 #### Scalar per-block test/trial functions
 
@@ -343,18 +342,17 @@ The depth $h$ in $qhv = \frac{\zeta+f}{h}\cdot hv$ cancels; no division by depth
 
 **Vorticity reconstruction.** How $\zeta$ is built for this residual term is
 selectable via `vorticity_reconstruction` in the JSON parameter file (default
-`pointwise`); it does **not** affect the diagnostic $\zeta$ used for
+`elementwise`); it does **not** affect the diagnostic $\zeta$ used for
 `enstrophy`/`potential_enstrophy` (§14), which always uses the strong-form $L^2$
 projection below, regardless of this option — so those columns stay directly
-comparable across all three choices.
+comparable across both choices.
 
 | Option | $\zeta$ | Notes |
 |--------|---------|-------|
-| `pointwise` (default) | $\partial_x v - \partial_y u$, evaluated locally per cell by differentiating the DG expansion at quadrature points | No extra linear solve per RK stage; bit-identical to the pre-option behaviour |
-| `l2_projected` | $M_s\,\zeta = T_x v - T_y u$ (assembled stiffness matrices), solved per cell every RK stage via a cached dense per-cell mass inverse (no PETSc solve — $M_s$ is exactly block-diagonal per cell) | Same strong-form projection as the diagnostic $\zeta$, but recomputed every stage instead of only at snapshots |
-| `weak_curl_upwind` | Average-trace weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\text{upwind}}\!\cdot\mathbf t\rangle_{\partial K}$, with the face average replaced by an upwind pick (own side on outflow, neighbour on inflow, by face-averaged normal velocity), solved the same cached-per-cell way | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
+| `elementwise` (default) | $\partial_x v - \partial_y u$, evaluated locally per element by differentiating the DG expansion at quadrature points | No extra linear solve per RK stage; bit-identical to the pre-option behaviour |
+| `weak_curl_upwind` | Average-trace weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\text{upwind}}\!\cdot\mathbf t\rangle_{\partial K}$, with the face average replaced by an upwind pick (own side on outflow, neighbour on inflow, by face-averaged normal velocity), solved via a cached dense per-cell mass inverse (no PETSc solve — $M_s$ is exactly block-diagonal per cell) | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
 
-All three are implemented in `swe_assembly.hpp`: `reconstructZeta()` dispatches
+Both are implemented in `swe_assembly.hpp`: `reconstructZeta()` dispatches
 per stage; `curlUpwindCoeff()` (mirrors `stabCoeff()`'s structure) computes the
 upwind face coefficient for `weak_curl_upwind`.
 
@@ -440,8 +438,8 @@ struct NLProjections {
 ```
 
 `zeta_vec`/`zeta_fe` are only populated (by `reconstructZeta()`, once per RK
-stage) when `vorticity_reconstruction != "pointwise"`; the pointwise option
-reads `grad_u`/`grad_v` directly instead (§11) and never touches them.
+stage) when `vorticity_reconstruction != "elementwise"`; the elementwise
+option reads `grad_u`/`grad_v` directly instead (§11) and never touches them.
 
 **Single integrator pass.** All 11 weak forms (5 volume + 6 face) are registered
 with one `WeakFormIntegratorSimplexify` for a single traversal of cells and faces.

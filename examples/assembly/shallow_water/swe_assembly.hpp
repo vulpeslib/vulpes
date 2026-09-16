@@ -122,13 +122,6 @@ class DGAssembly {
   // and scalar operators.
   // ------------------------------------------------------------------
   void assembleSystem() {
-    if (m_physics.integrationType() == "qfree_only") {
-      throw std::runtime_error(
-          "[integration] qfree_only is not yet implemented: the advection "
-          "face term (beta_plus upwind flux, a FunctionWrapper) requires "
-          "coefficient projection (Phase 4). Use qfree_simplexify or "
-          "simplexify_only.");
-    }
     pcout
         << "[integration] policy: " << m_physics.integrationType()
         << (useQfreeNoProjection()
@@ -248,15 +241,6 @@ class DGAssembly {
     }
     m_mass_scalar.compress();
 
-    // Cache the combined per-cell reduction operators
-    // m_zeta_reduce_v[K] = M_s_K^-1 * Tx_K, m_zeta_reduce_u[K] = -M_s_K^-1 *
-    // Ty_K so that vorticity_reconstruction=="l2_projected" can reproduce
-    // computeVorticity()'s M_s*zeta = T_x*v - T_y*u exactly, restricted to
-    // cell K, via a single per-cell dense matvec each RK stage (no global
-    // sparse mat-vec, no global solve). Depends on m_mass_scalar_inv_local
-    // above, hence computed after it.
-    m_zeta_reduce_u.resize(n_loc_cells);
-    m_zeta_reduce_v.resize(n_loc_cells);
     auto run_grad = [&](auto& integ) {
       for (index_t cell_id = 0; cell_id < n_loc_cells; ++cell_id) {
         integ.integrate(cell_id);
@@ -265,8 +249,6 @@ class DGAssembly {
         const auto local_ty = integ.getIntegral(&wf_ty);
         m_T_x.insertValuesBlocked(local_tx, ii, ii);
         m_T_y.insertValuesBlocked(local_ty, ii, ii);
-        m_zeta_reduce_v[cell_id] = m_mass_scalar_inv_local[cell_id] * local_tx;
-        m_zeta_reduce_u[cell_id] = -m_mass_scalar_inv_local[cell_id] * local_ty;
       }
     };
     if (useQfreeNoProjection()) {
@@ -528,8 +510,7 @@ class DGAssembly {
 
     // ------------------------------------------------------------------
     // Face: beta_plus = max(inner(u0, n), 0) is a FunctionWrapper; not
-    // qfree-admissible. Face assembly always uses simplexify (Phase 4
-    // will project beta_plus for qfree_only).
+    // qfree-admissible. Face assembly always uses simplexify.
     // diag:  -beta_plus * V_k * U_k
     // neigh: +beta_plus * neigh(V_k) * U_k
     // ------------------------------------------------------------------
@@ -1052,7 +1033,7 @@ class DGAssembly {
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
-    // Reconstructed vorticity (vorticity_reconstruction != "pointwise"),
+    // Reconstructed vorticity (vorticity_reconstruction != "elementwise"),
     // populated per stage by DGAssembly::reconstructZeta(). Own-cell data
     // only (no ghost padding needed: only NL-4, a volume form, reads it).
     vulpes::la::Vector zeta_vec;
@@ -1067,7 +1048,7 @@ class DGAssembly {
     GradProjExpr grad_u, grad_v;
     // Reconstructed-vorticity projection (depends on zeta_vec -- declared
     // after it). Used by NL-4 in place of grad_u/grad_v when
-    // vorticity_reconstruction != "pointwise".
+    // vorticity_reconstruction != "elementwise".
     ProjExpr zeta_fe;
     // Stabilization cell-constant.  Built post-construction because its
     // capture of h/u/v_vec must target the final heap addresses above.
@@ -1150,12 +1131,9 @@ class DGAssembly {
   };
 
   // True when the integrator policy allows qfree for naturally-polynomial
-  // forms (no coefficient projection needed). Both "qfree_simplexify" and
-  // "qfree_only" enable these; "simplexify_only" does not. Forms that would
-  // require a coefficient projection are gated separately (qfree_only only).
+  // forms (no coefficient projection needed); "simplexify_only" does not.
   bool useQfreeNoProjection() const {
-    const std::string& t = m_physics.integrationType();
-    return t == "qfree_simplexify" || t == "qfree_only";
+    return m_physics.integrationType() == "qfree_simplexify";
   }
 
   static constexpr std::size_t h_trial_j = 0;
@@ -1231,36 +1209,17 @@ class DGAssembly {
   // NL-2/3/4.
   // -----------------------------------------------------------------------
 
-  // Recompute state->zeta_vec for vorticity_reconstruction != "pointwise".
-  // No-op for "pointwise" (grad_u/grad_v are read directly by NL-4 instead).
-  // Call once per stage, after refreshGhosted() (weak_curl_upwind needs
-  // u_ghosted/v_ghosted already refreshed).
+  // Recompute state->zeta_vec for vorticity_reconstruction != "elementwise".
+  // No-op for "elementwise" (grad_u/grad_v are read directly by NL-4
+  // instead). Call once per stage, after refreshGhosted() (weak_curl_upwind
+  // needs u_ghosted/v_ghosted already refreshed).
   void reconstructZeta(NLIntegratorState& state) const {
     const std::string& vr = m_physics.vorticityReconstruction();
-    if (vr == "pointwise") {
+    if (vr == "elementwise") {
       return;
     }
     state.zeta_vec.zero();
-    if (vr == "l2_projected") {
-      const auto& doh = m_context.dof_handler;
-      const auto& cell_to_dof = doh.getCellToDof();
-      const auto u_local_all = state.u_vec.toLocalEigenMap();
-      const auto v_local_all = state.v_vec.toLocalEigenMap();
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
-           ++cell_id) {
-        const auto ii = cell_to_dof[cell_id];
-        const auto n_loc = static_cast<Eigen::Index>(ii.size());
-        Eigen::VectorXd u_local(n_loc), v_local(n_loc);
-        for (Eigen::Index k = 0; k < n_loc; ++k) {
-          const index_t li = doh.localGhostedIndex(ii[k]);
-          u_local[k] = u_local_all[li];
-          v_local[k] = v_local_all[li];
-        }
-        const Eigen::VectorXd zeta_local = m_zeta_reduce_v[cell_id] * v_local +
-                                           m_zeta_reduce_u[cell_id] * u_local;
-        state.zeta_vec.insertValues(zeta_local, ii);
-      }
-    } else if (vr == "weak_curl_upwind") {
+    if (vr == "weak_curl_upwind") {
       state.zeta_run(state.zeta_vec);
     } else {
       throw std::runtime_error("Unknown vorticity_reconstruction: " + vr);
@@ -1280,7 +1239,7 @@ class DGAssembly {
     }
     auto tmp_state = initNLState(u);
     auto& cell_manager_nonconst = m_context.cell_manager;
-    if (m_physics.vorticityReconstruction() == "pointwise") {
+    if (m_physics.vorticityReconstruction() == "elementwise") {
       auto zeta_expr = fe::spatial_component<0>(tmp_state->grad_v) -
                        fe::spatial_component<1>(tmp_state->grad_u);
       return assemble::dg::integrateFeExpression(
@@ -1304,17 +1263,16 @@ class DGAssembly {
   //         B = g*h + 0.5*(u^2+v^2).
   // NL-4  mom:   volume rotation source  +/-(zeta+f)*{v,-u}*phi.
   //         zeta = d_x v - d_y u via grad_u/grad_v (GradProjExpr) when
-  //         vorticity_reconstruction=="pointwise", or via zeta_fe (see
+  //         vorticity_reconstruction=="elementwise", or via zeta_fe (see
   //         reconstructZeta) otherwise.
   //
-  // NL-4's absvort term is the only piece that differs between "pointwise"
-  // and the two reconstructed options ("l2_projected"/"weak_curl_upwind"
-  // both read the same zeta_fe leaf, differing only in how reconstructZeta
-  // fills the data behind it -- see there). So finalizeNLForms below is
-  // instantiated at exactly two ZetaSource values, not three, keeping the
-  // ~120-line NL-2/3/4 form/integrator/run-closure construction written
-  // once per shape rather than duplicated three times.
-  enum class ZetaSource { Pointwise, Reconstructed };
+  // NL-4's absvort term is the only piece that differs between "elementwise"
+  // and "weak_curl_upwind" (the latter reads the zeta_fe leaf that
+  // reconstructZeta fills -- see there). finalizeNLForms below is
+  // instantiated at exactly the two ZetaSource values, keeping the ~120-line
+  // NL-2/3/4 form/integrator/run-closure construction written once per shape
+  // rather than duplicated by hand.
+  enum class ZetaSource { Elementwise, Reconstructed };
 
   // Face penalty in the momentum equation. Cartesian: alpha*[[u_i]] (Rusanov
   // as written in the paper). Normal: alpha*[[u.n]]*n_i, which leaves the
@@ -1402,17 +1360,17 @@ class DGAssembly {
       };
     }
 
-    const bool pw = m_physics.vorticityReconstruction() == "pointwise";
+    const bool ew = m_physics.vorticityReconstruction() == "elementwise";
     if (m_physics.penaltyForm() == "normal") {
-      if (pw) {
-        return finalizeNLForms<ZetaSource::Pointwise, PenaltyForm::Normal>(
+      if (ew) {
+        return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Normal>(
             std::move(state));
       }
       return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Normal>(
           std::move(state));
     }
-    if (pw) {
-      return finalizeNLForms<ZetaSource::Pointwise, PenaltyForm::Cartesian>(
+    if (ew) {
+      return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Cartesian>(
           std::move(state));
     }
     return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Cartesian>(
@@ -1482,13 +1440,12 @@ class DGAssembly {
         (state->half * B * ny + pen_v) * fe::neigh(state->phi);
 
     // NL-4. zeta source is the only thing that differs between the two
-    // ZetaSource instantiations: pointwise differentiation via
+    // ZetaSource instantiations: elementwise differentiation via
     // grad_u/grad_v (GradProjExpr), or the reconstructed zeta_fe leaf
-    // (ProjExpr, filled per stage by reconstructZeta -- shared by
-    // "l2_projected" and "weak_curl_upwind", which differ only in how that
-    // data is computed, not in this form).
+    // (ProjExpr, filled per stage by reconstructZeta -- "weak_curl_upwind"
+    // only, for now).
     auto absvort = [&] {
-      if constexpr (Source == ZetaSource::Pointwise) {
+      if constexpr (Source == ZetaSource::Elementwise) {
         return (fe::spatial_component<0>(state->grad_v) -
                 fe::spatial_component<1>(state->grad_u)) +
                state->f_coeff;
@@ -1523,7 +1480,7 @@ class DGAssembly {
         std::move(lwf_face_nBv));
 
     // Build the integrator pointing at stable form addresses inside 'forms'.
-    // Under ZetaSource::Pointwise, NL-4 uses grad_u/grad_v (GradProjExpr),
+    // Under ZetaSource::Elementwise, NL-4 uses grad_u/grad_v (GradProjExpr),
     // which is not qfree-admissible, so simplexify is used here regardless
     // of the integration_type policy. Under ZetaSource::Reconstructed every
     // leaf touched (zeta_fe, u_fe/v_fe, zeta_face_c) *is* qfree-admissible
@@ -1810,13 +1767,11 @@ class DGAssembly {
   vulpes::la::SparseMatrix m_T_y;
   vulpes::la::SparseMatrix m_mass_scalar;
   vulpes::la::LinearSolver m_scalar_solver;
-  // Per-cell dense caches for vorticity_reconstruction (see
-  // assembleScalarOperators()): the inverse of M_s's cell-K diagonal block,
-  // and the combined T_x/T_y-mass-inverse reduction operators used by the
-  // "l2_projected" option. Computed once; static for the whole run since
-  // they depend only on mesh geometry.
+  // Per-cell inverse of M_s's cell-K diagonal block (see
+  // assembleScalarOperators()), used by weak_curl_upwind's per-stage zeta
+  // reconstruction (see initNLState's zeta_run). Computed once; static for
+  // the whole run since it depends only on mesh geometry.
   std::vector<Eigen::MatrixXd> m_mass_scalar_inv_local;
-  std::vector<Eigen::MatrixXd> m_zeta_reduce_u, m_zeta_reduce_v;
   mutable std::unique_ptr<NLIntegratorState> m_nl_state;
 
   // Print the first n_print_cells block-rows and columns of a matrix,
