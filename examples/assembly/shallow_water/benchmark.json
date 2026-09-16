@@ -2,15 +2,22 @@
   "_comment_base_json": "Starter parameter file to sweep from. Path is relative to THIS file's directory (examples/assembly/shallow_water/).",
   "base_json": "swe_parameters_steady.json",
 
-  "_comment_mesh_sets": "Name -> mesh list .txt (or single .vtu) passed as 'mesh_path'. Paths are relative to run_cwd below (matching the convention already used inside the *.json parameter files themselves), NOT to this file.",
+  "_comment_mesh_sets": "Name -> mesh list .txt (or single .vtu) passed as 'mesh_path'. Paths are relative to run_cwd below (matching the convention already used inside the *.json parameter files themselves), NOT to this file. Each family lives in its own subfolder of the meshes repo (see meshes/README.md): regular/refined are 64..65536-cell refinement ladders, circular_refined is the same ladder with a locally-refined circular region, global_distortion is fixed-resolution (nc~11600) with increasing per-cell distortion d=0.0..0.3 instead of a refinement ladder.",
   "mesh_sets": {
-    "regular": "../meshes/periodic_2D/regular_voronoi_meshes.txt",
-    "refined": "../meshes/periodic_2D/refined_voronoi_meshes.txt",
-    "irregular": "../meshes/periodic_2D/irregular_voronoi_meshes.txt"
+    "regular": "../meshes/periodic_2D/regular/regular_voronoi_meshes.txt",
+    "refined": "../meshes/periodic_2D/refined/refined_voronoi_meshes.txt",
+    "circular_refined": "../meshes/periodic_2D/circular_refined/circular_refined_voronoi_meshes.txt",
+    "global_distortion": "../meshes/periodic_2D/global_distortion/global_distortion_voronoi_meshes.txt"
   },
 
   "orders": [1, 2, 3, 4],
-  "stabilization_parameters": [0.1, 0.2, 0.3, 0.4, 0.5],
+  "stabilization_parameters": [0.3, 0.5, 0.7],
+
+  "_comment_penalty_forms": "Momentum face penalty form (Problem parameters/penalty_form). Options: 'cartesian' (componentwise) or 'normal' (normal-only, preserves discrete geostrophic balance). Omit this key to keep base_json's single value unswept.",
+  "penalty_forms": ["cartesian", "normal"],
+
+  "_comment_vorticity_reconstructions": "Vorticity reconstruction for the rotational term (Problem parameters/vorticity_reconstruction). Options: 'elementwise' or 'weak_curl_upwind'. Omit this key to keep base_json's single value unswept.",
+  "vorticity_reconstructions": ["elementwise", "weak_curl_upwind"],
 
   "_comment_run_cwd": "Working directory the executable is launched from. mesh_sets, output_root, and execution.executable/apptainer.* paths are all relative to this (default: the build/ directory, matching test/run_all_examples.sh convention).",
   "run_cwd": "../../../build",

@@ -83,11 +83,22 @@ def set_by_path(d: dict, section: str, key: str, value) -> None:
 
 
 class Run:
-    def __init__(self, mesh_set: str, order: int, stab: float):
+    def __init__(
+        self,
+        mesh_set: str,
+        order: int,
+        stab: float,
+        penalty_form: str,
+        vorticity_reconstruction: str,
+    ):
         self.mesh_set = mesh_set
         self.order = order
         self.stab = stab
-        self.run_id = f"{mesh_set}_p{order}_stab{stab}"
+        self.penalty_form = penalty_form
+        self.vorticity_reconstruction = vorticity_reconstruction
+        self.run_id = (
+            f"{mesh_set}_p{order}_stab{stab}_{penalty_form}_{vorticity_reconstruction}"
+        )
 
     def __repr__(self):
         return self.run_id
@@ -104,6 +115,13 @@ def build_run_json(
     )
     set_by_path(cfg, "Space-time discretization", "order", run.order)
     set_by_path(cfg, "Problem parameters", "stabilization_parameter", run.stab)
+    set_by_path(cfg, "Problem parameters", "penalty_form", run.penalty_form)
+    set_by_path(
+        cfg,
+        "Problem parameters",
+        "vorticity_reconstruction",
+        run.vorticity_reconstruction,
+    )
     return cfg
 
 
@@ -145,6 +163,8 @@ MANIFEST_FIELDS = [
     "mesh_set",
     "order",
     "stabilization_parameter",
+    "penalty_form",
+    "vorticity_reconstruction",
     "status",
     "returncode",
     "duration_s",
@@ -200,6 +220,8 @@ def execute_run(
             "mesh_set": run.mesh_set,
             "order": run.order,
             "stabilization_parameter": run.stab,
+            "penalty_form": run.penalty_form,
+            "vorticity_reconstruction": run.vorticity_reconstruction,
             "status": status,
             "returncode": proc.returncode,
             "duration_s": f"{duration:.1f}",
@@ -280,10 +302,22 @@ def main() -> int:
     manifest_path = output_root_abs / "benchmark_manifest.csv"
     completed = load_completed_runs(manifest_path) if resume else set()
 
+    penalty_forms = config.get(
+        "penalty_forms",
+        [base_template.get("Problem parameters", {}).get("penalty_form", "cartesian")],
+    )
+    vorticity_reconstructions = config.get(
+        "vorticity_reconstructions",
+        [base_template.get("Problem parameters", {}).get("vorticity_reconstruction", "elementwise")],
+    )
     runs = [
-        Run(mesh_set, order, stab)
-        for mesh_set, order, stab in itertools.product(
-            config["mesh_sets"], config["orders"], config["stabilization_parameters"]
+        Run(mesh_set, order, stab, penalty_form, vorticity_reconstruction)
+        for mesh_set, order, stab, penalty_form, vorticity_reconstruction in itertools.product(
+            config["mesh_sets"],
+            config["orders"],
+            config["stabilization_parameters"],
+            penalty_forms,
+            vorticity_reconstructions,
         )
     ]
 
