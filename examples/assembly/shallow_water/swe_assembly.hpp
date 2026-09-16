@@ -1778,8 +1778,19 @@ class DGAssembly {
       const auto& nrm = fv.getFaceNormal();
       const double un_avg =
           0.5 * (u_L + u_R) * nrm[0] + 0.5 * (v_L + v_R) * nrm[1];
-      const double u_up = (un_avg >= 0.0) ? u_L : u_R;
-      const double v_up = (un_avg >= 0.0) ? v_L : v_R;
+      // At an exact tie (un_avg == 0, e.g. flow tangent to this face), both
+      // sides see it since n_R = -n_L makes un_avg_R = -un_avg_L exactly.
+      // Break the tie on cell id, which both sides observe identically
+      // (unlike un_avg's sign, it isn't flipped between the two visits), so
+      // exactly one side is "own-is-upwind" and the other defers -- keeping
+      // both dotting the same cell's velocity as in the non-tie case.
+      bool own_is_upwind = un_avg > 0.0;
+      if (un_avg == 0.0) {
+        own_is_upwind = !fv.hasFaceNeigh() ||
+                         fv.getCellId() <= fv.neighValues().getCellId();
+      }
+      const double u_up = own_is_upwind ? u_L : u_R;
+      const double v_up = own_is_upwind ? v_L : v_R;
       // Own tangent t = (-n_y, n_x): u^upwind . t.
       const double result = -u_up * nrm[1] + v_up * nrm[0];
       state.curl_cache_valid = true;
