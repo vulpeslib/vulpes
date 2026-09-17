@@ -310,6 +310,13 @@ def main() -> int:
         "vorticity_reconstructions",
         [base_template.get("Problem parameters", {}).get("vorticity_reconstruction", "elementwise")],
     )
+    # Specific (penalty_form, vorticity_reconstruction) pairs to drop from the
+    # cross-product, e.g. combinations already known to be unusable (see
+    # swe-penalty-vorticity-valid-pairings memory: normal+elementwise diverges).
+    excluded_pv_pairs = {
+        (pair["penalty_form"], pair["vorticity_reconstruction"])
+        for pair in config.get("exclude_combos", [])
+    }
     runs = [
         Run(mesh_set, order, stab, penalty_form, vorticity_reconstruction)
         for mesh_set, order, stab, penalty_form, vorticity_reconstruction in itertools.product(
@@ -319,6 +326,7 @@ def main() -> int:
             penalty_forms,
             vorticity_reconstructions,
         )
+        if (penalty_form, vorticity_reconstruction) not in excluded_pv_pairs
     ]
 
     skipped = [r for r in runs if r.run_id in completed]
