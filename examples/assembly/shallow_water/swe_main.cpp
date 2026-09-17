@@ -252,13 +252,39 @@ auto solve(
   print_snapshot_header();
   print_snapshot_line(0, 0.0, u_current);
 
+  // Divergence bail-out
+  auto hasNonFinite = [&](const la::Vector& v) {
+    const bool local_bad = !v.toLocalEigenMap().allFinite();
+    if constexpr (Mesh::parallel()) {
+      int local_flag = local_bad ? 1 : 0;
+      int global_flag = 0;
+      MPI_Allreduce(
+          &local_flag, &global_flag, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+      return global_flag != 0;
+    }
+    return local_bad;
+  };
+
+  constexpr real_t kDivergenceGrowthFactor = 1e5;
+  const real_t initial_total_energy = std::abs(diag_series.front().total_energy);
+  const real_t initial_enstrophy = std::abs(diag_series.front().enstrophy);
+
   std::size_t step_count = 0;
+  bool diverged = false;
 
   // Time stepping
   while (rk4_integrator.getTime() < time_config.final_time) {
     u_current.copy(rk4_integrator.getSolution());
     rk4_integrator.step();
     ++step_count;
+
+    if (hasNonFinite(rk4_integrator.getSolution())) {
+      pcout << "\nWARNING: non-finite solution detected at step " << step_count
+            << " (t=" << rk4_integrator.getTime()
+            << ") -- stopping time integration early." << std::endl;
+      diverged = true;
+      break;
+    }
 
     const auto n_before = snapshot_collector.getSnapshots().size();
     snapshot_collector.captureIfDue(
@@ -267,7 +293,31 @@ auto solve(
     if (snapshots_now.size() > n_before) {
       const auto& [t_snap, u_snap] = snapshots_now.back();
       print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
+
+      const auto& diag = diag_series.back();
+      const bool energy_diverged =
+          initial_total_energy > 0.0 &&
+          std::abs(diag.total_energy) >
+              kDivergenceGrowthFactor * initial_total_energy;
+      const bool enstrophy_diverged =
+          initial_enstrophy > 0.0 &&
+          std::abs(diag.enstrophy) > kDivergenceGrowthFactor * initial_enstrophy;
+      if (energy_diverged || enstrophy_diverged) {
+        pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
+              << (energy_diverged && enstrophy_diverged ? " and " : "")
+              << (enstrophy_diverged ? "enstrophy" : "")
+              << " exceeded " << kDivergenceGrowthFactor
+              << "x its initial value at t=" << t_snap
+              << " -- stopping time integration early." << std::endl;
+        diverged = true;
+        break;
+      }
     }
+  }
+  if (diverged) {
+    pcout << "Run diverged; snapshot/diagnostics export below reflects only "
+             "the steps completed before the bail-out."
+          << std::endl;
   }
   const auto n_before_final = snapshot_collector.getSnapshots().size();
   snapshot_collector.ensureFinal(
