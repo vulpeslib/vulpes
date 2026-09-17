@@ -376,12 +376,10 @@ auto solve(
   // Export snapshots and mesh using utility functions.
   const std::string mesh_label = utilities::buildOutputMeshLabel(
       mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
-  std::string experiment_name =
-      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
-      "_" + physics.parametersString() + "_dg_p" +
-      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
-      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
-      utilities::formatRealForPath(time_config.final_time, 3);
+  std::string experiment_name = utilities::buildSweRunName(
+      physics.equationSet(), physics.initialConditionString(),
+      physics.parametersString(), dg_config.pol_order, mesh_label,
+      time_config.final_time, settings, timestep_info.dt);
 
   // Export settings and diagnostics CSV. Values are scalar quantities that are
   // globally correct on every rank, but only the root rank may write the shared
@@ -400,22 +398,17 @@ auto solve(
         << dg_config.output_path << "/" << experiment_name << "/ ..."
         << std::endl;
   utilities::exportSnapshots(
-      snapshots, mesh, dg_assembly, u_current, u_exact_final,
-      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "solution", dg_config.output_path);
-  utilities::exportDiagnostics(
-      snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
-      dg_config.pol_order, experiment_name, "diagnostics",
+      snapshots, mesh, dg_assembly, u_current, u_exact_final, experiment_name,
       dg_config.output_path);
+  utilities::exportDiagnostics(
+      snapshots, mesh, dg_assembly, experiment_name, dg_config.output_path);
 
   // exportMesh() uses the full/shared-vertex MeshExporter, which has no
   // periodic-aware geometry resolution for ParallelMesh (mesh_exporter.hpp's
   // MeshExporter constructor asserts on a periodic ParallelMesh). Keep it
   // serial-only for now.
   if constexpr (!Mesh::parallel()) {
-    utilities::exportMesh(
-        mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
-        dg_config.output_path);
+    utilities::exportMesh(mesh, experiment_name, dg_config.output_path);
   }
 
   // Return error metrics along with mesh diameter
@@ -624,12 +617,10 @@ int main(int argc, char* argv[]) {
       h_vec[lvl] = h;
     }
     if (mpi::root()) {
-      const std::string conv_name =
-          "swe_" + physics.equationSet() + "_" +
-          physics.initialConditionString() + "_" + physics.parametersString() +
-          "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
-          dg_config.mesh_kind + "_tf" +
-          utilities::formatRealForPath(time_config.final_time, 3);
+      const std::string conv_name = utilities::buildSweRunName(
+          physics.equationSet(), physics.initialConditionString(),
+          physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
+          time_config.final_time, settings);
       utilities::printConvergenceAnalysis(
           h_vec,
           utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
@@ -684,12 +675,10 @@ int main(int argc, char* argv[]) {
       L2_global[i] = errors.errL2_integral;
       h_vec[i] = h;
     }
-    const std::string conv_name =
-        "swe_" + physics.equationSet() + "_" +
-        physics.initialConditionString() + "_" + physics.parametersString() +
-        "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
-        dg_config.mesh_kind + "_tf" +
-        utilities::formatRealForPath(time_config.final_time, 3);
+    const std::string conv_name = utilities::buildSweRunName(
+        physics.equationSet(), physics.initialConditionString(),
+        physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
+        time_config.final_time, settings);
     utilities::printConvergenceAnalysis(
         h_vec,
         utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
