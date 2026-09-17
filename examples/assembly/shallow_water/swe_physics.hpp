@@ -97,6 +97,15 @@ class ShallowWaterPhysics {
     // at the cost of the nonlinear energy budget's sign-definiteness.
     // Experimental; does not affect the depth-equation penalty.
     std::string penalty_form = "cartesian";
+    // If true, both equations' face penalties are built from the *other*
+    // equation's variable jump instead of their own: depth eq. penalized by
+    // [[B_h]] (Bernoulli), momentum eq. by [[F_h]] (mass flux), each
+    // rescaled (alpha/g and alpha/avg(h) respectively) to match units.
+    // Combines with penalty_form: true+cartesian = "cross" alone;
+    // true+normal = "cross+normal", which additionally preserves discrete
+    // linear geostrophic balance for beta > 0. Applies to "nonlinear_swe"
+    // only.
+    bool cross_penalization = false;
     // Vorticity reconstruction used by the residual's rotational term (NL-4,
     // (zeta+f)*u^perp). Does NOT affect the diagnostic vorticity used for
     // enstrophy/potential enstrophy, which always uses the strong-form L2
@@ -109,6 +118,13 @@ class ShallowWaterPhysics {
     //                         introduces dissipation into the zeta
     //                         reconstruction.
     std::string vorticity_reconstruction = "elementwise";
+    // Strength of the upwind correction in "weak_curl_upwind" (ignored
+    // otherwise): u^gamma.t = avg(u_h.t) + (gamma/2)*sign(avg(u_h).n)*
+    // [[u_h.t]]. gamma=1 (default) matches prior behaviour exactly; gamma=0
+    // is the pure average-trace weak curl; gamma>1 gives extra tangential
+    // damping, useful with the normal-only or cross-normal momentum
+    // penalty, which otherwise leaves the tangential jump undamped.
+    real_t vorticity_upwind_strength = 1.0;
     // Integrator backend policy. One of:
     //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
     //   "qfree_simplexify" -- qfree for naturally polynomial forms (no
@@ -262,7 +278,9 @@ class ShallowWaterPhysics {
         m_stabilization_method(cfg.stabilization_method),
         m_stabilization_parameter(cfg.stabilization_parameter),
         m_penalty_form(cfg.penalty_form),
+        m_cross_penalization(cfg.cross_penalization),
         m_vorticity_reconstruction(cfg.vorticity_reconstruction),
+        m_vorticity_upwind_strength(cfg.vorticity_upwind_strength),
         m_integration_type(cfg.integration_type),
         m_Lx(cfg.Lx),
         m_Ly(cfg.Ly),
@@ -342,10 +360,20 @@ class ShallowWaterPhysics {
   /** @brief Momentum face penalty: "cartesian" or "normal". */
   const std::string& penaltyForm() const { return m_penalty_form; }
 
+  /** @brief Whether the face penalties use the cross (energy-conjugate)
+   *  variable jump instead of each equation's own variable. */
+  bool crossPenalization() const { return m_cross_penalization; }
+
   /** @brief Vorticity reconstruction driving NL-4's rotational term:
    *  "elementwise" or "weak_curl_upwind". */
   const std::string& vorticityReconstruction() const {
     return m_vorticity_reconstruction;
+  }
+
+  /** @brief Strength (gamma) of "weak_curl_upwind"'s upwind correction;
+   *  ignored for "elementwise". */
+  real_t vorticityUpwindStrength() const {
+    return m_vorticity_upwind_strength;
   }
 
   /** @brief Integrator backend policy: "simplexify_only" or
@@ -361,16 +389,28 @@ class ShallowWaterPhysics {
                            : m_stabilization_method == "local_hll"
                                ? "lhll"
                                : m_stabilization_method;
-    const std::string zm = m_vorticity_reconstruction == "elementwise" ? "elz"
-                           : m_vorticity_reconstruction == "weak_curl_upwind"
-                               ? "wcu"
-                               : m_vorticity_reconstruction;
+    // Appended only for weak_curl_upwind at a non-default strength, so a
+    // gamma sweep gets distinguishable output paths instead of colliding.
+    const std::string gm =
+        (m_vorticity_reconstruction == "weak_curl_upwind" &&
+         m_vorticity_upwind_strength != 1.0)
+            ? "_g" + f(m_vorticity_upwind_strength)
+            : "";
+    const std::string zm = (m_vorticity_reconstruction == "elementwise"
+                                 ? "elz"
+                             : m_vorticity_reconstruction == "weak_curl_upwind"
+                                 ? "wcu"
+                                 : m_vorticity_reconstruction) +
+                            gm;
     // Appended only when non-default and actually in effect, so existing
     // output paths -- and every linear_swe path -- are unchanged.
     const std::string pf =
         (m_penalty_form == "normal" && m_equation_set == "nonlinear_swe")
             ? "_pen_norm"
             : "";
+    const std::string cf =
+        (m_cross_penalization && m_equation_set == "nonlinear_swe") ? "_cross"
+                                                                     : "";
 
     // g/h/f/u/v match this repo's Earth-scale benchmark convention (see
     // swe_parameters_steady.json / swe_parameters_jet.json) in nearly every
@@ -408,7 +448,7 @@ class ShallowWaterPhysics {
       }
       result += token;
     }
-    return result + pf;
+    return result + pf + cf;
   }
 
   /** @brief active benchmark name ("none" if running from raw JSON params). */
@@ -815,7 +855,9 @@ class ShallowWaterPhysics {
   std::string m_stabilization_method;
   real_t m_stabilization_parameter;
   std::string m_penalty_form;
+  bool m_cross_penalization;
   std::string m_vorticity_reconstruction;
+  real_t m_vorticity_upwind_strength;
   std::string m_integration_type;
   real_t m_Lx;
   real_t m_Ly;

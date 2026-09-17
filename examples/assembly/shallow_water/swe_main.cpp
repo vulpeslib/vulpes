@@ -524,8 +524,12 @@ int main(int argc, char* argv[]) {
       "stabilization_parameter", physics_config.stabilization_parameter);
   physics_config.penalty_form =
       problem_settings.value("penalty_form", physics_config.penalty_form);
+  physics_config.cross_penalization = problem_settings.value(
+      "cross_penalization", physics_config.cross_penalization);
   physics_config.vorticity_reconstruction = problem_settings.value(
       "vorticity_reconstruction", physics_config.vorticity_reconstruction);
+  physics_config.vorticity_upwind_strength = problem_settings.value(
+      "vorticity_upwind_strength", physics_config.vorticity_upwind_strength);
   physics_config.integration_type = problem_settings.value(
       "integration_type", physics_config.integration_type);
 

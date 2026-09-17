@@ -90,14 +90,19 @@ class Run:
         stab: float,
         penalty_form: str,
         vorticity_reconstruction: str,
+        cross_penalization: bool,
+        vorticity_upwind_strength: float,
     ):
         self.mesh_set = mesh_set
         self.order = order
         self.stab = stab
         self.penalty_form = penalty_form
         self.vorticity_reconstruction = vorticity_reconstruction
+        self.cross_penalization = cross_penalization
+        self.vorticity_upwind_strength = vorticity_upwind_strength
         self.run_id = (
             f"{mesh_set}_p{order}_stab{stab}_{penalty_form}_{vorticity_reconstruction}"
+            f"_cross{int(cross_penalization)}_g{vorticity_upwind_strength}"
         )
 
     def __repr__(self):
@@ -121,6 +126,15 @@ def build_run_json(
         "Problem parameters",
         "vorticity_reconstruction",
         run.vorticity_reconstruction,
+    )
+    set_by_path(
+        cfg, "Problem parameters", "cross_penalization", run.cross_penalization
+    )
+    set_by_path(
+        cfg,
+        "Problem parameters",
+        "vorticity_upwind_strength",
+        run.vorticity_upwind_strength,
     )
     return cfg
 
@@ -165,6 +179,8 @@ MANIFEST_FIELDS = [
     "stabilization_parameter",
     "penalty_form",
     "vorticity_reconstruction",
+    "cross_penalization",
+    "vorticity_upwind_strength",
     "status",
     "returncode",
     "duration_s",
@@ -222,6 +238,8 @@ def execute_run(
             "stabilization_parameter": run.stab,
             "penalty_form": run.penalty_form,
             "vorticity_reconstruction": run.vorticity_reconstruction,
+            "cross_penalization": run.cross_penalization,
+            "vorticity_upwind_strength": run.vorticity_upwind_strength,
             "status": status,
             "returncode": proc.returncode,
             "duration_s": f"{duration:.1f}",
@@ -310,23 +328,48 @@ def main() -> int:
         "vorticity_reconstructions",
         [base_template.get("Problem parameters", {}).get("vorticity_reconstruction", "elementwise")],
     )
+    cross_penalizations = config.get(
+        "cross_penalizations",
+        [base_template.get("Problem parameters", {}).get("cross_penalization", False)],
+    )
+    vorticity_upwind_strengths = config.get(
+        "vorticity_upwind_strengths",
+        [base_template.get("Problem parameters", {}).get("vorticity_upwind_strength", 1.0)],
+    )
     # Specific (penalty_form, vorticity_reconstruction) pairs to drop from the
-    # cross-product, e.g. combinations already known to be unusable (see
-    # swe-penalty-vorticity-valid-pairings memory: normal+elementwise diverges).
+    # cross-product, e.g. combinations already known to be unusable (e.g.
+    # normal+elementwise diverges).
     excluded_pv_pairs = {
         (pair["penalty_form"], pair["vorticity_reconstruction"])
         for pair in config.get("exclude_combos", [])
     }
+    # gamma only matters for vorticity_reconstruction="weak_curl_upwind";
+    # drop redundant (elementwise, gamma) combos, keeping just the first
+    # (canonical) gamma value there.
+    canonical_gamma = vorticity_upwind_strengths[0]
     runs = [
-        Run(mesh_set, order, stab, penalty_form, vorticity_reconstruction)
-        for mesh_set, order, stab, penalty_form, vorticity_reconstruction in itertools.product(
+        Run(
+            mesh_set,
+            order,
+            stab,
+            penalty_form,
+            vorticity_reconstruction,
+            cross_penalization,
+            vorticity_upwind_strength,
+        )
+        for mesh_set, order, stab, penalty_form, vorticity_reconstruction,
+            cross_penalization, vorticity_upwind_strength in itertools.product(
             config["mesh_sets"],
             config["orders"],
             config["stabilization_parameters"],
             penalty_forms,
             vorticity_reconstructions,
+            cross_penalizations,
+            vorticity_upwind_strengths,
         )
         if (penalty_form, vorticity_reconstruction) not in excluded_pv_pairs
+        and (vorticity_reconstruction != "elementwise"
+             or vorticity_upwind_strength == canonical_gamma)
     ]
 
     skipped = [r for r in runs if r.run_id in completed]
