@@ -284,36 +284,6 @@ auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) 
   }
 }
 
-std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
-    const std::vector<geometry::Point<real_t, 2>>& vertices) {
-  if (vertices.empty()) {
-    return {};
-  }
-
-  geometry::Point<real_t, 2> lower = vertices.front();
-  geometry::Point<real_t, 2> upper = vertices.front();
-  for (const auto& vertex : vertices) {
-    lower[0] = std::min(lower[0], vertex[0]);
-    lower[1] = std::min(lower[1], vertex[1]);
-    upper[0] = std::max(upper[0], vertex[0]);
-    upper[1] = std::max(upper[1], vertex[1]);
-  }
-
-  // Use one scale for both coordinates to preserve the polygon geometry.
-  const real_t scale = std::max(upper[0] - lower[0], upper[1] - lower[1]);
-  if (scale <= 0.0) {
-    return {};
-  }
-
-  std::vector<geometry::Point<real_t, 2>> normalized_vertices;
-  normalized_vertices.reserve(vertices.size());
-  for (const auto& vertex : vertices) {
-    normalized_vertices.push_back(
-        {(vertex[0] - lower[0]) / scale, (vertex[1] - lower[1]) / scale});
-  }
-  return normalized_vertices;
-}
-
 auto getPolygonalMesh(
   index_t n_lvls,
   const std::string& mesh_path,
@@ -334,12 +304,10 @@ auto getPolygonalMesh(
     return std::vector<Mesh2D>{};
   }
 
-  auto normalized_vertices = NormalizeVertices(vertices);
-
   std::vector<Mesh2D> meshes;
   index_t n = std::max<index_t>(
-      100, static_cast<index_t>(normalized_vertices.size()));
-  const geometry::dist2d::PolygonDistance<real_t> polygon(normalized_vertices);
+      100, static_cast<index_t>(vertices.size()));
+  const geometry::dist2d::PolygonDistance<real_t> polygon(vertices);
   if (only_final) {
     for (index_t lvl = 1; lvl < n_lvls; ++lvl) {
       n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));

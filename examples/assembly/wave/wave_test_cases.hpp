@@ -678,7 +678,7 @@ inline const test_case& get_test_case(unsigned id) {
          .dim = 2,
          .c_propagation_speed = 1.0,
          .sampling_stride = 20,
-         .max_iter = 100
+         .max_iter = 300
       },
 
         {.id = 26,
