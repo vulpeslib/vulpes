@@ -29,13 +29,16 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -128,8 +131,8 @@ template <typename MeshType>
  * @param mesh_index Mesh index used for generic labels.
  * @param mesh_path mesh_path from configuration; for mesh_kind="custom" its
  *     stem (the .vtu file's or .txt list's basename without extension)
- *     replaces the generic "custom" label so different custom mesh sources
- *     don't collide in the output directory name.
+ *     is used as the label so different custom mesh sources don't collide
+ *     in the output directory name.
  * @return Human-readable mesh label.
  */
 inline std::string buildOutputMeshLabel(
@@ -139,7 +142,7 @@ inline std::string buildOutputMeshLabel(
     const std::string& mesh_path = "") {
   if (mesh_kind == "custom" && !mesh_path.empty()) {
     const std::string stem = std::filesystem::path(mesh_path).stem().string();
-    return "custom_" + stem + "_" + std::to_string(mesh_index);
+    return stem + "_" + std::to_string(mesh_index);
   }
   if (mesh_kind == "rectangle_periodic_quad" ||
       mesh_kind == "rectangle_periodic_tri") {
@@ -214,24 +217,107 @@ inline real_t computeMinMeshDiameter(const CellManagerType& cellManager) {
  * @return Compact decimal string.
  */
 inline std::string formatRealForPath(real_t value, int precision = 3) {
-  std::ostringstream oss;
-  oss << std::fixed << std::setprecision(precision) << value;
-  std::string s = oss.str();
+  auto renderFixed = [](real_t v, int prec) {
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(prec) << v;
+    std::string s = oss.str();
+    // Keep path strings compact: remove trailing zeros and dangling dot.
+    if (s.find('.') != std::string::npos) {
+      while (!s.empty() && s.back() == '0') {
+        s.pop_back();
+      }
+      if (!s.empty() && s.back() == '.') {
+        s.pop_back();
+      }
+    }
+    return s;
+  };
 
-  // Keep path strings compact: remove trailing zeros and dangling decimal dot.
-  if (s.find('.') != std::string::npos) {
-    while (!s.empty() && s.back() == '0') {
-      s.pop_back();
-    }
-    if (!s.empty() && s.back() == '.') {
-      s.pop_back();
-    }
+  std::string s = renderFixed(value, precision);
+
+  // A genuinely non-zero value can still round to "0"/"-0" at fixed-point
+  // precision (e.g. a Coriolis parameter ~1e-4 with precision=3), which is
+  // indistinguishable from an actual zero and silently loses information.
+  // Fall back to significant-digit formatting so it stays distinguishable.
+  if ((s == "0" || s == "-0") && value != 0.0) {
+    std::ostringstream oss;
+    oss << std::defaultfloat << std::setprecision(precision) << value;
+    s = oss.str();
+    return s;
   }
 
   if (s == "-0") {
     return "0";
   }
   return s;
+}
+
+/**
+ * @brief Portable 64-bit FNV-1a hash of a string, as lowercase hex truncated
+ *   to hex_digits characters.
+ *
+ * Used to fingerprint the full run settings so two runs whose output name
+ * would otherwise collide (e.g. a parameter not currently encoded in the
+ * name differs) still land in distinct directories. std::hash is
+ * deliberately avoided: its exact algorithm is implementation-defined, so
+ * the same settings could hash differently across compilers/platforms.
+ */
+inline std::string shortHashHex(const std::string& s, int hex_digits = 8) {
+  std::uint64_t h = 0xcbf29ce484222325ULL;  // FNV offset basis
+  for (unsigned char c : s) {
+    h ^= c;
+    h *= 0x100000001b3ULL;  // FNV prime
+  }
+  std::ostringstream oss;
+  oss << std::hex << std::setfill('0') << std::setw(16) << h;
+  std::string full = oss.str();
+  hex_digits = std::clamp(hex_digits, 1, 16);
+  return full.substr(0, static_cast<std::size_t>(hex_digits));
+}
+
+/**
+ * @brief Build the full SWE run name shared by every output-naming call
+ *   site (single-run export, MPI and non-MPI convergence summaries), so the
+ *   two convergence code paths cannot drift out of sync with each other.
+ * @param equation_set physics.equationSet() ("nonlinear_swe"/"linear_swe");
+ *   its trailing "_swe" is stripped here to avoid "swe_nonlinear_swe_...".
+ * @param initial_condition physics.initialConditionString().
+ * @param params_string physics.parametersString().
+ * @param pol_order DG polynomial order.
+ * @param mesh_label_or_kind Resolved per-level mesh label for a single run,
+ *   or the raw mesh_kind for a convergence summary spanning many levels.
+ * @param final_time Final simulation time.
+ * @param settings Full run configuration, hashed (not printed) to give the
+ *   name a collision-resistant suffix.
+ * @param dt_opt Timestep; omitted (std::nullopt) for convergence summaries,
+ *   which span multiple mesh levels/dt values.
+ */
+inline std::string buildSweRunName(
+    const std::string& equation_set,
+    const std::string& initial_condition,
+    const std::string& params_string,
+    std::size_t pol_order,
+    const std::string& mesh_label_or_kind,
+    real_t final_time,
+    const json& settings,
+    std::optional<real_t> dt_opt = std::nullopt) {
+  std::string eq = equation_set;
+  static constexpr std::string_view kSweSuffix = "_swe";
+  if (eq.size() > kSweSuffix.size() &&
+      eq.compare(
+          eq.size() - kSweSuffix.size(), kSweSuffix.size(), kSweSuffix) == 0) {
+    eq.resize(eq.size() - kSweSuffix.size());
+  }
+
+  std::string name = "swe_" + eq + "_" + initial_condition + "_" +
+                     params_string + "_dg_p" + std::to_string(pol_order) +
+                     "_" + mesh_label_or_kind;
+  if (dt_opt.has_value()) {
+    name += "_dt" + formatRealForPath(*dt_opt, 6);
+  }
+  name += "_tf" + formatRealForPath(final_time, 3);
+  name += "_id" + shortHashHex(settings.dump());
+  return name;
 }
 
 /**
@@ -533,11 +619,9 @@ template <typename MeshType, typename DGAssemblyType>
  * @param dg_assembly DG assembly providing projection context.
  * @param u_final Final numerical solution.
  * @param u_exact_final Final exact/reference solution.
- * @param mesh_kind Mesh kind label.
- * @param mesh_index Mesh index label.
- * @param order Polynomial order label.
- * @param experiment_name Output directory suffix.
- * @param output_prefix Output filename prefix.
+ * @param experiment_name Output directory and filename prefix; already
+ *   encodes mesh/order, so every exported file stays unambiguous even if
+ *   copied out of its directory.
  */
 inline void exportSnapshots(
     const std::vector<SolutionSnapshot>& snapshots,
@@ -545,11 +629,7 @@ inline void exportSnapshots(
     const DGAssemblyType& dg_assembly,
     const vulpes::la::Vector& u_final,
     const vulpes::la::Vector& u_exact_final,
-    const std::string& mesh_kind,
-    std::size_t mesh_index,
-    std::size_t order,
     const std::string& experiment_name,
-    const std::string& output_prefix = "solution_dg",
     const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
@@ -562,8 +642,6 @@ inline void exportSnapshots(
   if constexpr (MeshType::parallel()) {
     MPI_Barrier(MPI_COMM_WORLD);
   }
-  const std::string mesh_label =
-      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   // MeshExporterSubmesh::save() only produces true parallel output (one
   // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
   // filename; a .vtu filename in parallel would make every rank race to
@@ -605,8 +683,8 @@ inline void exportSnapshots(
         exporter, u_snapshot, dof_handler, cell_manager, "swe",
         {"h", "u", "v"});
 
-    const std::string vtu_name = output_prefix + "_p" + std::to_string(order) +
-                                 "_" + mesh_label + "_t" + time_label + ext;
+    const std::string vtu_name =
+        experiment_name + "_sol_t" + time_label + ext;
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
@@ -618,9 +696,7 @@ inline void exportSnapshots(
   // every rank.
   if (vulpes::mpi::root()) {
     const std::string pvd_path =
-        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                       mesh_label + ".pvd"))
-            .string();
+        (output_dir / (experiment_name + "_sol.pvd")).string();
     std::ofstream pvd(pvd_path);
     pvd << "<?xml version=\"1.0\"?>\n"
         << "<VTKFile type=\"Collection\" version=\"0.1\""
@@ -649,8 +725,7 @@ inline void exportSnapshots(
       exact_exporter, u_exact_final, dof_handler, cell_manager, "swe_exact",
       {"h", "u", "v"});
   std::string file =
-      (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                     mesh_label + "_u_exact_t" + time_label + ext))
+      (output_dir / (experiment_name + "_sol_exact_t" + time_label + ext))
           .string();
   exact_exporter.save(file);
   pcout << " Exported final exact solution at t=" << snapshots.back().first
@@ -668,8 +743,7 @@ inline void exportSnapshots(
   attachComponentFields(
       error_exporter, u_error, dof_handler, cell_manager, "swe_error",
       {"h", "u", "v"});
-  file = (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                        mesh_label + "_error_t" + time_label + ext))
+  file = (output_dir / (experiment_name + "_sol_error_t" + time_label + ext))
              .string();
   error_exporter.save(file);
   pcout << " Exported final error at t=" << snapshots.back().first << " to "
@@ -681,23 +755,18 @@ template <typename MeshType>
  * @brief Export the mesh geometry as a VTU file.
  * @tparam MeshType Mesh type.
  * @param mesh Mesh instance.
- * @param mesh_kind Mesh kind label.
- * @param mesh_index Mesh index label.
- * @param experiment_name Output directory suffix.
+ * @param experiment_name Output directory and filename prefix.
  */
 inline void exportMesh(
     const MeshType& mesh,
-    const std::string& mesh_kind,
-    std::size_t mesh_index,
     const std::string& experiment_name,
     const std::string& output_path = "output") {
   const std::filesystem::path output_dir =
       std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
-  const std::string mesh_label =
-      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
-  std::string file = (output_dir / ("mesh_" + mesh_label + ".vtu")).string();
+  std::string file =
+      (output_dir / (experiment_name + "_mesh.vtu")).string();
   mesh_exporter.save(file);
   pcout << " Exported mesh to " << file << std::endl;
 }
@@ -781,7 +850,7 @@ inline void saveDiagnosticsCsv(
       std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
   const std::filesystem::path csv_path =
-      output_dir / ("diagnostics_" + experiment_name + ".csv");
+      output_dir / (experiment_name + "_diagnostics.csv");
 
   std::ofstream f(csv_path);
   f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
@@ -808,10 +877,7 @@ template <typename MeshType, typename DGAssemblyType>
  * @param snapshots Time-stamped solution snapshots.
  * @param mesh Mesh used for export.
  * @param dg_assembly DG assembly (non-const: computeVorticity updates solver).
- * @param mesh_kind Mesh kind label.
- * @param mesh_index Mesh index label.
- * @param order Polynomial order label.
- * @param experiment_name Output directory suffix.
+ * @param experiment_name Output directory and filename prefix.
  * @param output_path Output root directory.
  *
  * Vorticity (zeta = d_x v - d_y u) is a full-order DG field computed via the
@@ -822,11 +888,7 @@ inline void exportDiagnostics(
     const std::vector<SolutionSnapshot>& snapshots,
     const MeshType& mesh,
     DGAssemblyType& dg_assembly,
-    const std::string& mesh_kind,
-    std::size_t mesh_index,
-    std::size_t order,
     const std::string& experiment_name,
-    const std::string& output_prefix = "diagnostics_dg",
     const std::string& output_path = "output") {
   namespace postproc = vulpes::postprocessing;
 
@@ -841,8 +903,6 @@ inline void exportDiagnostics(
   if constexpr (MeshType::parallel()) {
     MPI_Barrier(MPI_COMM_WORLD);
   }
-  const std::string mesh_label =
-      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
   // MeshExporterSubmesh::save() only produces true parallel output (one
   // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
   // filename; a .vtu filename in parallel would make every rank race to
@@ -922,9 +982,8 @@ inline void exportDiagnostics(
     exporter.attachVertexData("pv", pv_vis);
     exporter.attachVertexData("ke", ke_vis);
 
-    const std::string vtu_name_diag = output_prefix + "_p" +
-                                      std::to_string(order) + "_" + mesh_label +
-                                      "_t" + time_label + ext;
+    const std::string vtu_name_diag =
+        experiment_name + "_diag_t" + time_label + ext;
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
     pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;
@@ -936,9 +995,7 @@ inline void exportDiagnostics(
   // identical on every rank.
   if (vulpes::mpi::root()) {
     const std::string pvd_path =
-        (output_dir / (output_prefix + "_p" + std::to_string(order) + "_" +
-                       mesh_label + ".pvd"))
-            .string();
+        (output_dir / (experiment_name + "_diag.pvd")).string();
     std::ofstream pvd(pvd_path);
     pvd << "<?xml version=\"1.0\"?>\n"
         << "<VTKFile type=\"Collection\" version=\"0.1\""

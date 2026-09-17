@@ -371,9 +371,44 @@ class ShallowWaterPhysics {
         (m_penalty_form == "normal" && m_equation_set == "nonlinear_swe")
             ? "_pen_norm"
             : "";
-    return "g" + f(m_gravity) + "_h" + f(m_depth_const) + "_f" + f(m_coriolis) +
-           "_u" + f(m_velocity_x) + "_v" + f(m_velocity_y) + "_stab_" + sm +
-           "_" + f(m_stabilization_parameter) + "_zeta_" + zm + pf;
+
+    // g/h/f/u/v match this repo's Earth-scale benchmark convention (see
+    // swe_parameters_steady.json / swe_parameters_jet.json) in nearly every
+    // run; only show a token when a run actually deviates from it, so a
+    // routine discretization/mesh sweep doesn't carry 5 unchanging tokens
+    // in every output name.
+    constexpr real_t kDefaultGravity = swe_constants::earth_g;
+    constexpr real_t kDefaultDepth = 10000.0;
+    constexpr real_t kDefaultCoriolis = 2.0 * swe_constants::earth_omega;
+    constexpr real_t kDefaultVelocity = 0.0;
+
+    std::vector<std::string> tokens;
+    if (m_gravity != kDefaultGravity) {
+      tokens.push_back("g" + f(m_gravity));
+    }
+    if (m_depth_const != kDefaultDepth) {
+      tokens.push_back("h" + f(m_depth_const));
+    }
+    if (m_coriolis != kDefaultCoriolis) {
+      tokens.push_back("f" + f(m_coriolis));
+    }
+    if (m_velocity_x != kDefaultVelocity) {
+      tokens.push_back("u" + f(m_velocity_x));
+    }
+    if (m_velocity_y != kDefaultVelocity) {
+      tokens.push_back("v" + f(m_velocity_y));
+    }
+    tokens.push_back("stab_" + sm + "_" + f(m_stabilization_parameter));
+    tokens.push_back("zeta_" + zm);
+
+    std::string result;
+    for (const auto& token : tokens) {
+      if (!result.empty()) {
+        result += "_";
+      }
+      result += token;
+    }
+    return result + pf;
   }
 
   /** @brief active benchmark name ("none" if running from raw JSON params). */
