@@ -659,9 +659,11 @@ inline const test_case& get_test_case(unsigned id) {
            "ParaView.",
          .exact_solution = [](double x, double y, double t) { 
             if (t == 0.0) {
-              constexpr double x0 = 0.04;
-              constexpr double y0 = 0.06;
-              constexpr double sigma = 0.01; 
+                // Preserve the position and width used by the normalized case,
+                // expressed in metres after the GeoJSON conversion.
+                constexpr double x0 = 1017.54238176;
+                constexpr double y0 = 2367.05786276;
+                constexpr double sigma = 394.50964379;
               return 0.1*std::exp(
                   -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
                   (2.0 * sigma * sigma)
@@ -676,9 +678,9 @@ inline const test_case& get_test_case(unsigned id) {
          .vertices_file =
            "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
          .dim = 2,
-         .c_propagation_speed = 1.0,
+         .c_propagation_speed = std::sqrt(9.81 * 161.0),
          .sampling_stride = 20,
-         .max_iter = 300
+         .max_iter = 50
       },
 
         {.id = 26,

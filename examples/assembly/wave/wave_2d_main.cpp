@@ -245,22 +245,52 @@ auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) 
     }
 
     const auto& ring = geojson_geometry.at("coordinates").at(0);
-    std::vector<geometry::Point<real_t, 2>> vertices;
-    vertices.reserve(ring.size());
+    std::vector<geometry::Point<real_t, 2>> source_vertices;
+    source_vertices.reserve(ring.size());
+    const auto crs_name = document.value("crs", nlohmann::json::object())
+                              .value("properties", nlohmann::json::object())
+                              .value("name", "");
+    const bool is_epsg4326 = crs_name.find("4326") != std::string::npos;
+
     for (const auto& coordinate : ring) {
       if (!coordinate.is_array() || coordinate.size() < 2) {
         std::cerr << "ERROR: Invalid coordinate in GeoJSON polygon."
                   << std::endl;
         return std::vector<geometry::Point<real_t, 2>>{};
       }
-      vertices.push_back({coordinate.at(0).get<real_t>(),
-                          coordinate.at(1).get<real_t>()});
+      source_vertices.push_back({coordinate.at(0).get<real_t>(),
+                                 coordinate.at(1).get<real_t>()});
     }
 
     // GeoJSON normally repeats the first coordinate at the end of a ring.
-    if (vertices.size() > 1 && vertices.front()[0] == vertices.back()[0] &&
-        vertices.front()[1] == vertices.back()[1]) {
-      vertices.pop_back();
+    if (source_vertices.size() > 1 &&
+        source_vertices.front()[0] == source_vertices.back()[0] &&
+        source_vertices.front()[1] == source_vertices.back()[1]) {
+      source_vertices.pop_back();
+    }
+
+    std::vector<geometry::Point<real_t, 2>> vertices;
+    vertices.reserve(source_vertices.size());
+    if (is_epsg4326) {
+      real_t reference_longitude = 0.0;
+      real_t reference_latitude = 0.0;
+      for (const auto& vertex : source_vertices) {
+        reference_longitude += vertex[0];
+        reference_latitude += vertex[1];
+      }
+      reference_longitude /= source_vertices.size();
+      reference_latitude /= source_vertices.size();
+
+      const real_t meters_per_degree_latitude = 110540.0;
+      const real_t meters_per_degree_longitude =
+          111320.0 * std::cos(reference_latitude * M_PI / 180.0);
+      for (const auto& vertex : source_vertices) {
+        vertices.push_back(
+            {(vertex[0] - reference_longitude) * meters_per_degree_longitude,
+             (vertex[1] - reference_latitude) * meters_per_degree_latitude});
+      }
+    } else {
+      vertices = std::move(source_vertices);
     }
 
     // Reduce only very detailed boundaries; keep small test polygons intact.
