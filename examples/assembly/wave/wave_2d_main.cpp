@@ -245,22 +245,52 @@ auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) 
     }
 
     const auto& ring = geojson_geometry.at("coordinates").at(0);
-    std::vector<geometry::Point<real_t, 2>> vertices;
-    vertices.reserve(ring.size());
+    std::vector<geometry::Point<real_t, 2>> source_vertices;
+    source_vertices.reserve(ring.size());
+    const auto crs_name = document.value("crs", nlohmann::json::object())
+                              .value("properties", nlohmann::json::object())
+                              .value("name", "");
+    const bool is_epsg4326 = crs_name.find("4326") != std::string::npos;
+
     for (const auto& coordinate : ring) {
       if (!coordinate.is_array() || coordinate.size() < 2) {
         std::cerr << "ERROR: Invalid coordinate in GeoJSON polygon."
                   << std::endl;
         return std::vector<geometry::Point<real_t, 2>>{};
       }
-      vertices.push_back({coordinate.at(0).get<real_t>(),
-                          coordinate.at(1).get<real_t>()});
+      source_vertices.push_back({coordinate.at(0).get<real_t>(),
+                                 coordinate.at(1).get<real_t>()});
     }
 
     // GeoJSON normally repeats the first coordinate at the end of a ring.
-    if (vertices.size() > 1 && vertices.front()[0] == vertices.back()[0] &&
-        vertices.front()[1] == vertices.back()[1]) {
-      vertices.pop_back();
+    if (source_vertices.size() > 1 &&
+        source_vertices.front()[0] == source_vertices.back()[0] &&
+        source_vertices.front()[1] == source_vertices.back()[1]) {
+      source_vertices.pop_back();
+    }
+
+    std::vector<geometry::Point<real_t, 2>> vertices;
+    vertices.reserve(source_vertices.size());
+    if (is_epsg4326) {
+      real_t reference_longitude = 0.0;
+      real_t reference_latitude = 0.0;
+      for (const auto& vertex : source_vertices) {
+        reference_longitude += vertex[0];
+        reference_latitude += vertex[1];
+      }
+      reference_longitude /= source_vertices.size();
+      reference_latitude /= source_vertices.size();
+
+      const real_t meters_per_degree_latitude = 110540.0;
+      const real_t meters_per_degree_longitude =
+          111320.0 * std::cos(reference_latitude * M_PI / 180.0);
+      for (const auto& vertex : source_vertices) {
+        vertices.push_back(
+            {(vertex[0] - reference_longitude) * meters_per_degree_longitude,
+             (vertex[1] - reference_latitude) * meters_per_degree_latitude});
+      }
+    } else {
+      vertices = std::move(source_vertices);
     }
 
     // Reduce only very detailed boundaries; keep small test polygons intact.
@@ -291,27 +321,18 @@ std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
   }
 
   geometry::Point<real_t, 2> lower = vertices.front();
-  geometry::Point<real_t, 2> upper = vertices.front();
   for (const auto& vertex : vertices) {
     lower[0] = std::min(lower[0], vertex[0]);
     lower[1] = std::min(lower[1], vertex[1]);
-    upper[0] = std::max(upper[0], vertex[0]);
-    upper[1] = std::max(upper[1], vertex[1]);
   }
 
-  // Use one scale for both coordinates to preserve the polygon geometry.
-  const real_t scale = std::max(upper[0] - lower[0], upper[1] - lower[1]);
-  if (scale <= 0.0) {
-    return {};
-  }
-
-  std::vector<geometry::Point<real_t, 2>> normalized_vertices;
-  normalized_vertices.reserve(vertices.size());
+  std::vector<geometry::Point<real_t, 2>> translated_vertices;
+  translated_vertices.reserve(vertices.size());
   for (const auto& vertex : vertices) {
-    normalized_vertices.push_back(
-        {(vertex[0] - lower[0]) / scale, (vertex[1] - lower[1]) / scale});
+    translated_vertices.push_back(
+        {vertex[0] - lower[0], vertex[1] - lower[1]});
   }
-  return normalized_vertices;
+  return translated_vertices;
 }
 
 auto getPolygonalMesh(
@@ -334,12 +355,12 @@ auto getPolygonalMesh(
     return std::vector<Mesh2D>{};
   }
 
-  auto normalized_vertices = NormalizeVertices(vertices);
+    auto translated_vertices = NormalizeVertices(vertices);
 
   std::vector<Mesh2D> meshes;
   index_t n = std::max<index_t>(
-      100, static_cast<index_t>(normalized_vertices.size()));
-  const geometry::dist2d::PolygonDistance<real_t> polygon(normalized_vertices);
+      100, static_cast<index_t>(translated_vertices.size()));
+    const geometry::dist2d::PolygonDistance<real_t> polygon(translated_vertices);
   if (only_final) {
     for (index_t lvl = 1; lvl < n_lvls; ++lvl) {
       n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));

@@ -659,9 +659,11 @@ inline const test_case& get_test_case(unsigned id) {
            "ParaView.",
          .exact_solution = [](double x, double y, double t) { 
             if (t == 0.0) {
-              constexpr double x0 = 0.04;
-              constexpr double y0 = 0.06;
-              constexpr double sigma = 0.01; 
+                // Preserve the position and width used by the normalized case,
+                // expressed in metres after the GeoJSON conversion.
+                constexpr double x0 = 1800.0;
+                constexpr double y0 = 3000.0;
+                constexpr double sigma = 400.0;
               return 0.1*std::exp(
                   -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
                   (2.0 * sigma * sigma)
@@ -676,7 +678,7 @@ inline const test_case& get_test_case(unsigned id) {
          .vertices_file =
            "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
          .dim = 2,
-         .c_propagation_speed = 1.0,
+         .c_propagation_speed = std::sqrt(9.81 * 161.0),
          .sampling_stride = 20,
          .max_iter = 100
       },
@@ -730,7 +732,79 @@ inline const test_case& get_test_case(unsigned id) {
                "examples/assembly/wave/vertices_files/Concave_C_vertices.geojson",
              .dim = 2,
              .c_propagation_speed = 1.0
-      }
+      },
+
+      {.id = 29,
+       .name = "quadrilateral standing wave with Dirichlet boundaries",
+       .description =
+           "Standing wave on the unit square with homogeneous Dirichlet "
+           "boundaries and propagation speed c=2.",
+       .exact_solution = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * M_PI * std::sqrt(2.0);
+         return std::sin(M_PI * x) * std::sin(M_PI * y) *
+                std::cos(omega * t);
+       },
+       .exact_velocity = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * M_PI * std::sqrt(2.0);
+         return -omega * std::sin(M_PI * x) * std::sin(M_PI * y) *
+                std::sin(omega * t);
+       },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "dddd",
+       .mesh_kind = "quad",
+       .dim = 2,
+       .c_propagation_speed = 2.0},
+
+      {.id = 30,
+       .name = "quadrilateral standing wave with Neumann boundaries",
+       .description =
+           "Standing wave on the unit square with homogeneous Neumann "
+           "boundaries and propagation speed c=2.",
+       .exact_solution = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * M_PI * std::sqrt(2.0);
+         return std::cos(M_PI * x) * std::cos(M_PI * y) *
+                std::cos(omega * t);
+       },
+       .exact_velocity = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * M_PI * std::sqrt(2.0);
+         return -omega * std::cos(M_PI * x) * std::cos(M_PI * y) *
+                std::sin(omega * t);
+       },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "nnnn",
+       .mesh_kind = "quad",
+       .dim = 2,
+       .c_propagation_speed = 2.0},
+
+      {.id = 31,
+       .name = "quadrilateral standing wave with periodic boundaries",
+       .description =
+           "Standing wave on the unit square with periodic boundaries and "
+           "propagation speed c=2.",
+       .exact_solution = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
+         return std::cos(2.0 * M_PI * x) * std::cos(2.0 * M_PI * y) *
+                std::cos(omega * t);
+       },
+       .exact_velocity = [](double x, double y, double t) {
+         constexpr double c = 2.0;
+         const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
+         return -omega * std::cos(2.0 * M_PI * x) *
+                std::cos(2.0 * M_PI * y) * std::sin(omega * t);
+       },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "pppp",
+       .mesh_kind = "periodic",
+       .dim = 2,
+       .c_propagation_speed = 2.0}
  
 
     };
@@ -746,3 +820,4 @@ inline const test_case& get_test_case(unsigned id) {
 }  // namespace test_cases
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
+
