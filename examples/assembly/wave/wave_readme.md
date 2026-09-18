@@ -82,7 +82,7 @@
 
  Thus, `dddd`, `nnnn` and `pppp` describe fully Dirichlet, fully Neumann and
  biperiodic configurations, respectively. For periodic directions, the
- opposite faces must be specified consistently.
+ opposite faces must be specified consistently. For circular or polygonal meshes it is only possible to choose either `nnnn` or `dddd`
 
  **Note:** the repository provides only the 2D case for this example; the 3D case is not supported here.
 
