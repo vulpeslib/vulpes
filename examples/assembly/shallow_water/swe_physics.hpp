@@ -94,8 +94,8 @@ class ShallowWaterPhysics {
     //   "cartesian" -- alpha*[[u_i]], componentwise (default, unchanged).
     //   "normal"    -- alpha*[[u.n]]*n_i, tangential jump left undamped.
     // "normal" preserves discrete linear geostrophic balance for beta > 0,
-    // at the cost of the nonlinear energy budget's sign-definiteness.
-    // Experimental; does not affect the depth-equation penalty.
+    // at the cost of the nonlinear energy budget's sign-definiteness. Does
+    // not affect the depth-equation penalty.
     std::string penalty_form = "cartesian";
     // If true, both equations' face penalties are built from the *other*
     // equation's variable jump instead of their own: depth eq. penalized by

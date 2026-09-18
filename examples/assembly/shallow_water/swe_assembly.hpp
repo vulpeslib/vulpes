@@ -1292,7 +1292,7 @@ class DGAssembly {
   // Face penalty in the momentum equation. Cartesian: alpha*[[u_i]] (Rusanov
   // as written in the paper). Normal: alpha*[[u.n]]*n_i, which leaves the
   // tangential velocity jump undamped and so preserves discrete linear
-  // geostrophic balance for beta > 0. Experimental.
+  // geostrophic balance for beta > 0.
   enum class PenaltyForm { Cartesian, Normal };
 
   std::unique_ptr<NLIntegratorState> initNLState(
@@ -1319,14 +1319,9 @@ class DGAssembly {
     auto alpha_fn = stabCoeff(*state);
     state->half_c = std::make_unique<CellConstExpr>(alpha_fn);
 
-    // Crossed penalization: pre-divide alpha by g (a global constant) and
-    // by the face-averaged depth (face-varying) inside plain std::function
-    // composition, since vulpes::fe's expression templates define
-    // operator+/-/* but no operator/ -- dividing already-built
-    // CellConstExpr objects would not compile. h_floor guards the
-    // denominator only against a literal division by exactly 0.0; the
-    // penalty term this coefficient multiplies stays bounded as avg(h)->0
-    // regardless, so this is cheap defensive coding, not a real fix.
+    // Pre-divide alpha by g and by face-averaged depth in plain
+    // std::function composition -- vulpes::fe expressions have no
+    // operator/. h_floor just avoids a literal /0.0.
     if (m_physics.crossPenalization()) {
       auto depth_avg_fn = faceAvgDepthCoeff(*state);
       const double g_val = m_physics.gravity();
@@ -1405,9 +1400,7 @@ class DGAssembly {
     }
 
     // 2x2x2 = 8 branches written out explicitly (ZetaSource x PenaltyForm x
-    // Crossed), matching this codebase's own convention of keeping each
-    // instantiation's compile-time template arguments visible at the call
-    // site rather than introducing a generic dispatch table.
+    // Crossed).
     const bool ew = m_physics.vorticityReconstruction() == "elementwise";
     const bool crossed = m_physics.crossPenalization();
     if (m_physics.penaltyForm() == "normal") {
@@ -1461,10 +1454,8 @@ class DGAssembly {
     // Local weak form variables use lwf_ prefix to avoid -Wchanges-meaning when
     // FormsHolder struct members below use the clean wf_ names.
     auto F = fe::make_vec(state->h_fe * state->u_fe, state->h_fe * state->v_fe);
-    // NL-3's B, moved ahead of NL-2's face terms (which used to be built
-    // first) so the depth-equation's crossed penalty (pen_h below) can
-    // reference it too -- nothing between the old and new position depends
-    // on the previous ordering.
+    // NL-3's B, built ahead of NL-2's face terms so the depth-equation's
+    // crossed penalty (pen_h below) can reference it too.
     auto B =
         state->g_const * state->h_fe +
         state->half * (state->u_fe * state->u_fe + state->v_fe * state->v_fe);
@@ -1496,14 +1487,12 @@ class DGAssembly {
     // into the existing own/neigh sign pattern unchanged; same for
     // (F.n)*n_i.
     //
-    // Fx/Fy are deliberately rebuilt here as direct products (h_fe*u_fe,
-    // h_fe*v_fe), NOT as fe::spatial_component<i>(F) reusing the F built
-    // above: fe::spatial_component<i>() on a make_vec(...) causes silent,
-    // non-deterministic corruption once the result is further combined in
-    // a sum-then-product (as the Normal case below needs) and multiplied
-    // by a CellConstExpr. Confirmed by repeated-run testing, not just a
-    // single pass -- do not reintroduce spatial_component(F) here without
-    // re-verifying at nonzero beta across several repeated runs.
+    // Fx/Fy are direct products (h_fe*u_fe, h_fe*v_fe), not
+    // fe::spatial_component<i>(F) reusing F built above:
+    // fe::spatial_component<i>() on a make_vec(...) is broken once the
+    // result is further combined in a sum-then-product (as the Normal case
+    // below needs) and multiplied by a CellConstExpr -- causes silent,
+    // non-deterministic corruption.
     auto pen_u = [&] {
       if constexpr (Crossed) {
         auto Fx = state->h_fe * state->u_fe;
@@ -1658,7 +1647,6 @@ class DGAssembly {
   //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than
   //                   Rusanov for asymmetric flows; reduces to local_rusanov
   //                   when u_n=0.
-  //   godunov:        throws (not implemented)
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
 
   // Quadrature-weighted average of a nodal field's face trace, read from
@@ -1686,22 +1674,10 @@ class DGAssembly {
     return sum / wsum;
   }
 
-  // Two-sided facewise h_L, h_R (own/neighbour traces of h via faceAvg,
-  // each std::max(0.0, ...) guarded individually). Shared by stabCoeff's
-  // local_rusanov (which averages them) and local_hll (which uses them
-  // separately for signal speeds), and by the crossed penalty's
-  // depth-average coefficient (faceAvgDepthCoeff below, which averages them
-  // the same way local_rusanov does).
-  //
-  // Deliberate behaviour change vs. local_rusanov's own prior inline logic:
-  // local_hll already guarded h_L/h_R individually before this refactor;
-  // local_rusanov did not (it only clamped the *average* right before the
-  // final sqrt). This helper adopts local_hll's more conservative,
-  // individually-guarded behaviour for both call sites -- a genuinely
-  // negative per-side depth average was already producing a clamped,
-  // physically-meaningless result one line later in local_rusanov, so this
-  // is low-risk, but it is a real, deliberate change to local_rusanov's
-  // behaviour, not a side-effect-free extraction.
+  // Two-sided facewise h_L, h_R (own/neighbour traces of h via faceAvg),
+  // each std::max(0.0, ...) guarded individually. Shared by stabCoeff's
+  // local_rusanov/local_hll and by the crossed penalty's depth-average
+  // coefficient (faceAvgDepthCoeff below).
   std::pair<double, double> faceTwoSidedDepth(
       const NLIntegratorState& state,
       const vulpes::fe::FeValues<dim>& fv) const {
