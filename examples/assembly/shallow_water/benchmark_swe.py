@@ -330,7 +330,7 @@ def main() -> int:
     )
     cross_penalizations = config.get(
         "cross_penalizations",
-        [base_template.get("Problem parameters", {}).get("cross_penalization", False)],
+        [base_template.get("Problem parameters", {}).get("cross_penalization", True)],
     )
     vorticity_upwind_strengths = config.get(
         "vorticity_upwind_strengths",

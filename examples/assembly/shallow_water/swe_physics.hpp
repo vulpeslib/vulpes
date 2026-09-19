@@ -91,21 +91,19 @@ class ShallowWaterPhysics {
     real_t stabilization_parameter = 1.0;
     // Where the momentum penalty acts. Applies to "nonlinear_swe" only;
     // "linear_swe" uses the pre-assembled operator and ignores this. One of:
-    //   "cartesian" -- alpha*[[u_i]], componentwise (default, unchanged).
-    //   "normal"    -- alpha*[[u.n]]*n_i, tangential jump left undamped.
-    // "normal" preserves discrete linear geostrophic balance for beta > 0,
-    // at the cost of the nonlinear energy budget's sign-definiteness. Does
-    // not affect the depth-equation penalty.
+    //   "cartesian" -- componentwise jump [[F_i]] (default).
+    //   "normal"    -- normal component [[F.n]]*n_i, tangential jump left
+    //                  undamped; preserves discrete linear geostrophic
+    //                  balance for beta > 0.
+    // With cross_penalization=false the jumps are [[u_i]] and [[u.n]]*n_i.
+    // Does not affect the depth-equation penalty.
     std::string penalty_form = "cartesian";
-    // If true, both equations' face penalties are built from the *other*
-    // equation's variable jump instead of their own: depth eq. penalized by
-    // [[B_h]] (Bernoulli), momentum eq. by [[F_h]] (mass flux), each
-    // rescaled (alpha/g and alpha/avg(h) respectively) to match units.
-    // Combines with penalty_form: true+cartesian = "cross" alone;
-    // true+normal = "cross+normal", which additionally preserves discrete
-    // linear geostrophic balance for beta > 0. Applies to "nonlinear_swe"
-    // only.
-    bool cross_penalization = false;
+    // Energy-conjugate penalization: the depth flux is penalized by
+    // (alpha/g)[[B_h]] (B_h = dE/dh) and the momentum flux by
+    // (alpha/avg(h))[[F_h]] (F_h = h u = dE/du), or by its normal component
+    // with penalty_form "normal". false: same-variable penalties
+    // alpha[[h]], alpha[[u_i]]. Applies to "nonlinear_swe" only.
+    bool cross_penalization = true;
     // Vorticity reconstruction used by the residual's rotational term (NL-4,
     // (zeta+f)*u^perp). Does NOT affect the diagnostic vorticity used for
     // enstrophy/potential enstrophy, which always uses the strong-form L2
@@ -120,10 +118,9 @@ class ShallowWaterPhysics {
     std::string vorticity_reconstruction = "elementwise";
     // Strength of the upwind correction in "weak_curl_upwind" (ignored
     // otherwise): u^gamma.t = avg(u_h.t) + (gamma/2)*sign(avg(u_h).n)*
-    // [[u_h.t]]. gamma=1 (default) matches prior behaviour exactly; gamma=0
-    // is the pure average-trace weak curl; gamma>1 gives extra tangential
-    // damping, useful with the normal-only or cross-normal momentum
-    // penalty, which otherwise leaves the tangential jump undamped.
+    // [[u_h.t]]. gamma=1 is the upwind trace, gamma=0 the average trace;
+    // gamma>1 gives extra tangential damping, useful with penalty_form
+    // "normal", which leaves the tangential jump undamped.
     real_t vorticity_upwind_strength = 1.0;
     // Integrator backend policy. One of:
     //   "simplexify_only"  -- Gauss quadrature for every weak form (default).
