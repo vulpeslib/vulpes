@@ -542,6 +542,51 @@
 
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
 
+
+  ### 3.19 Test case 29: Quadrilateral standing wave with Dirichlet boundaries 
+
+
+ $$u_{\mathrm{ex}}(x, y, t) = \sin(\pi x) \sin(\pi y) \cos(\omega t),
+ \qquad \omega=2\pi\sqrt{2},
+  \qquad c=2$$
+
+ $$v(x, y, t) = -\omega \sin(\pi x) \sin(\pi y) \sin(\omega t)$$
+
+ $$f(x,y,t)=0.$$
+
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_d(x,y,t)=0, \qquad \texttt{mesh\_kind}=\texttt{quad}.$$
+
+ $$u_0(x,y)=\sin(\pi x) \sin(\pi y), \qquad v_0(x,y)=0.$$
+
+   ### 3.20 Test case 30: Quadrilateral standing wave with Neumann boundaries 
+
+
+$$u_{\mathrm{ex}}(x, y, t) = \cos(\pi x) \cos(\pi y) \cos(\omega t),
+\qquad \omega = 2\pi\sqrt{2},
+\qquad c = 2$$
+
+$$v(x, y, t) = -\omega \cos(\pi x) \cos(\pi y) \sin(\omega t)$$
+
+$$f(x,y,t) = 0$$
+
+$$\mathrm{BC} = \texttt{nnnn}, \qquad g_n(x,y,t) = 0, \qquad \texttt{mesh\_kind}=\texttt{quad}$$
+
+$$u_0(x,y) = \cos(\pi x) \cos(\pi y), \qquad v_0(x,y) = 0$$
+
+   ### 3.21 Test case 31: Quadrilateral standing wave with periodic boundaries 
+
+
+$$u_{\mathrm{ex}}(x, y, t) = \cos(2\pi x) \cos(2\pi y) \cos(\omega t),
+\qquad \omega = 4\pi\sqrt{2},
+\qquad c = 2$$
+
+$$v(x, y, t) = -\omega \cos(2\pi x) \cos(2\pi y) \sin(\omega t)$$
+
+$$f(x,y,t) = 0$$
+
+$$\mathrm{BC} = \texttt{pppp}, \qquad \texttt{mesh\_kind}=\texttt{periodic}$$
+
+$$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  ---
 
  ## 4. Applications
