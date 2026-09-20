@@ -226,8 +226,8 @@
  The initial displacement and velocity are projected onto $V_h$ using the
  mass matrix:
 
- $$M U_h^0 = \left(\int_\Omega u_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx\right)_i,$$
- $$M V_h^0 = \left(\int_\Omega v_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx\right)_i.$$
+ $$[M U_h^0]_i = \int_\Omega u_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx,$$
+ $$[M V_h^0]_i = \int_\Omega v_{\mathrm{exact}}(x,0)\,\phi_i(x)\,dx.$$
 
  With $V_h=\dot U_h$, the semi-discrete system can be written as
 
@@ -500,6 +500,48 @@
 
  $$u_0(x,y)=s(x,y), \qquad v_0(x,y)=0.$$
 
+  ### 3.17 Test case 26: Pentagon mesh
+
+ The mesh is a pentagon, this test has the only purpose of visualizing it and check its generation is correct, the solution, velocity and force are 0:
+
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$f(x,y,t)\equiv0.$$
+
+
+ All four boundaries are closed with homogeneous
+ dirichlet conditions, and the simulation uses a poligonal mesh:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+
+   ### 3.18 Test case 27: Concave mesh
+
+ The mesh is a concave polygon, the solution, velocity and force are 0:
+
+
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$f(x,y,t)\equiv0.$$
+
+ The forcing is zero. All four boundaries are closed with homogeneous
+ dirichlet conditions, and the simulation uses a poligonal mesh:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+
+   ### 3.18 Test case 28: Complex concave mesh
+
+ The mesh is still a concave polygon, more complex than Test case 27, the solution, velocity and force are 0:
+
+
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
+ $$f(x,y,t)\equiv0.$$
+
+ The forcing is zero. All four boundaries are closed with homogeneous
+ dirichlet conditions, and the simulation uses a poligonal mesh:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+
  ---
 
  ## 4. Applications
@@ -614,6 +656,28 @@
  Neumann conditions, and the simulation uses a triangular mesh:
 
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
+
+
+  ### 4.9 Test case 25: Lake como simulation
+
+ The mesh is shaped like Lake Como, the initial displacement is a gaussian centered in Como:
+
+ $$u(x,y,0)=0.1 \cdot \exp\left( -\frac{(x - x_0)^2 + (y - y_0)^2}{2\sigma^2} \right)
+ \qquad v(x,y,0)=0.$$
+ where:
+ * $x_0 = 1800$
+* $y_0 = 3000$
+* $\sigma = 400$
+ 
+
+
+ The forcing is zero. All four boundaries are closed with homogeneous
+ Neumann conditions, and the simulation uses a poligonal mesh:
+
+ $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+
+
+ 
 
  ---
 
