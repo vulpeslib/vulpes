@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #ifndef VULPES_GEOMETRY_DISTANCE_HPP_
@@ -174,9 +175,6 @@ class RectangleDistance
   const Point<FloatType, 2> m_corner_b;  ///< Opposite corner of the rectangle.
 };
 
-
-
-
 template <typename FloatType>
 class PolygonDistance
     : public DistanceExpression<FloatType, 2, PolygonDistance<FloatType>> {
@@ -191,8 +189,8 @@ class PolygonDistance
   /**
    * @brief Get the size of the distance buffer for this distance function.
    *
-  * @return The size of the buffer (one entry per possible edge plus one for
-  * the polygon distance).
+   * @return The size of the buffer (one entry per possible edge plus one for
+   * the polygon distance).
    */
   static constexpr size_t size() { return max_edges + 1; }
 
@@ -202,11 +200,11 @@ class PolygonDistance
    * @param corner_a lower left corner.
    * @param corner_b upper right corner.
    */
-  PolygonDistance(
-      const std::vector<Point<FloatType, 2>>& vertices)
+  PolygonDistance(const std::vector<Point<FloatType, 2>>& vertices)
       : m_vertices(vertices) {
     if (m_vertices.size() < 3) {
-      throw std::invalid_argument("A polygon must have at least three vertices");
+      throw std::invalid_argument(
+          "A polygon must have at least three vertices");
     }
     if (m_vertices.size() > max_edges) {
       throw std::invalid_argument("Polygon has too many edges");
@@ -254,8 +252,7 @@ class PolygonDistance
       // segment endpoints.
       FloatType projection = 0.;
       if (edge_length_squared > 0.) {
-        projection = ((point[0] - start[0]) * dx +
-                      (point[1] - start[1]) * dy) /
+        projection = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) /
                      edge_length_squared;
         projection = std::clamp(projection, FloatType(0.), FloatType(1.));
       }
@@ -272,19 +269,19 @@ class PolygonDistance
       // values provide Polymesher with a stable normal for each reflection.
       const FloatType cross =
           dx * (point[1] - start[1]) - dy * (point[0] - start[0]);
-      distance_buffer[i] = edge_length_squared > 0.
-                               ? outward_sign * cross /
-                                     std::sqrt(edge_length_squared)
-                               : infinity;
+      distance_buffer[i] =
+          edge_length_squared > 0.
+              ? outward_sign * cross / std::sqrt(edge_length_squared)
+              : infinity;
 
-        // Use a scale-aware tolerance to classify points very close to an edge
-        // as boundary points despite floating-point roundoff.
+      // Use a scale-aware tolerance to classify points very close to an edge
+      // as boundary points despite floating-point roundoff.
       const FloatType scale = std::max(
           {FloatType(1.), std::abs(point[0]), std::abs(point[1]),
            std::abs(start[0]), std::abs(start[1]), std::abs(end[0]),
            std::abs(end[1])});
-      if (edge_distance <= std::sqrt(std::numeric_limits<FloatType>::epsilon()) *
-                                scale) {
+      if (edge_distance <=
+          std::sqrt(std::numeric_limits<FloatType>::epsilon()) * scale) {
         point_on_boundary = true;
       }
 
@@ -292,8 +289,8 @@ class PolygonDistance
       // inside/outside state. An odd number of crossings means inside.
       if ((start[1] > point[1]) != (end[1] > point[1]) &&
           point[0] < (end[0] - start[0]) * (point[1] - start[1]) /
-                              (end[1] - start[1]) +
-                          start[0]) {
+                             (end[1] - start[1]) +
+                         start[0]) {
         point_inside = !point_inside;
       }
     }
@@ -322,11 +319,9 @@ class PolygonDistance
   }
 
  private:
-  const std::vector<Point<FloatType, 2>> m_vertices;  ///< The vertices of the polygon.
+  const std::vector<Point<FloatType, 2>>
+      m_vertices;  ///< The vertices of the polygon.
 };
-
-
-
 
 /**
  * @brief Signed distance function for a circle in 2D space.

@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>

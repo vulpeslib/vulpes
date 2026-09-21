@@ -1,3 +1,6 @@
+// Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Samuele Vincenzo Angelone <samuele.vincenzo.angelone@mail.polimi.it>
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
@@ -280,7 +283,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double) { return x * x + y * y; },
        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
        [](double, double, double t) { return -4.0 * (1.0 + t); },
-      // bc: equal to the exact solution on Dirichlet boundaries
+       // bc: equal to the exact solution on Dirichlet boundaries
        [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
        "dddd", "tria"},
 
@@ -300,7 +303,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
-      // bc: equal to the exact solution
+       // bc: equal to the exact solution
        [](double x, double y, double t) {
          return std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
@@ -322,7 +325,7 @@ inline const test_case& get_test_case(unsigned id) {
        [](double x, double y, double t) {
          return -0.25 * std::exp(0.5 * x) * std::cos(y) * std::cos(t);
        },
-      // bc: g(x, y, t) for ordered faces (bottom, right, top, left)
+       // bc: g(x, y, t) for ordered faces (bottom, right, top, left)
        [](double x, double y, double t) {
          constexpr double tol = 1e-6;
 
@@ -349,12 +352,11 @@ inline const test_case& get_test_case(unsigned id) {
 
       {.id = 14,
        .name = "wave_2d_mixed_bc",
-       .description =
-           "2D wave equation on [0,1]x[0,1] with BCs: "
-           "Left=Neumann, Right=Dirichlet, Bottom/Top=Periodic",
+       .description = "2D wave equation on [0,1]x[0,1] with BCs: "
+                      "Left=Neumann, Right=Dirichlet, Bottom/Top=Periodic",
 
-      // Exact solution: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) *
-      // cos(omega * t), where omega = c * sqrt((pi/2)^2 + (2*pi)^2)
+       // Exact solution: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) *
+       // cos(omega * t), where omega = c * sqrt((pi/2)^2 + (2*pi)^2)
        .exact_solution =
            [](double x, double y, double t) {
              constexpr double c = 1.0;
@@ -364,7 +366,7 @@ inline const test_case& get_test_case(unsigned id) {
                     std::cos(omega * t);
            },
 
-      // Exact velocity (time derivative of u): du/dt
+       // Exact velocity (time derivative of u): du/dt
        .exact_velocity =
            [](double x, double y, double t) {
              constexpr double c = 1.0;
@@ -374,15 +376,15 @@ inline const test_case& get_test_case(unsigned id) {
                     std::sin(omega * t);
            },
 
-      // Forcing term f(x, y, t) = 0 because the solution satisfies
-      // the homogeneous equation
+       // Forcing term f(x, y, t) = 0 because the solution satisfies
+       // the homogeneous equation
        .forcing_term = [](double, double, double) { return 0.0; },
 
-      // Value for the homogeneous Dirichlet condition on the right face
-      // (x=1)
+       // Value for the homogeneous Dirichlet condition on the right face
+       // (x=1)
        .bc = [](double, double, double) { return 0.0; },
 
-      // Face order: Bottom (p), right (d), top (p), left (n)
+       // Face order: Bottom (p), right (d), top (p), left (n)
        .face_type = "pdpn",
        .mesh_kind = "periodic_y",
        .dim = 2,
@@ -430,8 +432,8 @@ inline const test_case& get_test_case(unsigned id) {
          const double laplacian = -8.0 + 16.0 * r2;
          return (-omega * omega * spatial - laplacian) * std::cos(omega * t);
        },
-      [](double, double, double) { return 0.0; }, "dddd", "circle",
-      "NOT_USED", 2, 1.0},
+       [](double, double, double) { return 0.0; }, "dddd", "circle", "NOT_USED",
+       2, 1.0},
       {17, "Dam Break: Gaussian",
        "Gaussian initial perturbation with zero velocity, zero forcing, and "
        "Dirichlet boundary conditions.",
@@ -455,8 +457,8 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) {
          return 0.0;  // homogeneous Dirichlet BC
        },
-      "dddd",  // All faces are Dirichlet (order: bottom, right, top, left)
-      "tria", "NOT_USED", 2, 1.0},
+       "dddd",  // All faces are Dirichlet (order: bottom, right, top, left)
+       "tria", "NOT_USED", 2, 1.0},
 
       {18, "two_peaks_interference",
        "Two initial Gaussian peaks generating an interference pattern.",
@@ -475,8 +477,8 @@ inline const test_case& get_test_case(unsigned id) {
        },
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; },
-      [](double, double, double) { return 0.0; }, "dddd", "tria",
-      "NOT_USED", 2, 1.0},
+       [](double, double, double) { return 0.0; }, "dddd", "tria", "NOT_USED",
+       2, 1.0},
 
       {19, "gaussian_peak_neumann",
        "Gaussian peak with homogeneous Neumann boundary conditions (reflective "
@@ -496,9 +498,9 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) {
          return 0.0;
-      },       // Homogeneous Neumann: zero normal derivative
-      "nnnn",  // All faces are Neumann (bottom, right, top, left)
-      "tria", "NOT_USED", 2, 1.0},
+       },       // Homogeneous Neumann: zero normal derivative
+       "nnnn",  // All faces are Neumann (bottom, right, top, left)
+       "tria", "NOT_USED", 2, 1.0},
 
       {20, "mixed_sloshing",
        "Gaussian wave guided between Neumann walls and Dirichlet ends (dndn).",
@@ -517,13 +519,13 @@ inline const test_case& get_test_case(unsigned id) {
        [](double, double, double) { return 0.0; },
        [](double, double, double) { return 0.0; },
        "dndn",  // Order: bottom(d), right(n), top(d), left(n)
-      "tria", "NOT_USED", 2, 1.0},
+       "tria", "NOT_USED", 2, 1.0},
 
       {21, "vibrating_drumhead",
        "Fundamental axisymmetric vibration mode of a circular drumhead (Bessel "
        "function J0). Zero forcing.",
-      // u(r, t) = J0(k01 * r) * cos(omega * t), where J0(k01) = 0 to satisfy
-      // the Dirichlet condition at the boundary r = 1.
+       // u(r, t) = J0(k01 * r) * cos(omega * t), where J0(k01) = 0 to satisfy
+       // the Dirichlet condition at the boundary r = 1.
        [](double x, double y, double t) {
          constexpr double k01 =
              2.404825557695773;  // First zero of the Bessel function J0
@@ -540,30 +542,31 @@ inline const test_case& get_test_case(unsigned id) {
          const double r = std::sqrt(x * x + y * y);
          return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
        },
-      [](double, double, double) { return 0.0; },  // Zero forcing (f = 0)
+       [](double, double, double) { return 0.0; },  // Zero forcing (f = 0)
        [](double, double, double) {
          return 0.0;
-      },  // Homogeneous Dirichlet condition at the boundary r = 1
-      "dddd", "circle", "NOT_USED", 2, 1.0},
+       },  // Homogeneous Dirichlet condition at the boundary r = 1
+       "dddd", "circle", "NOT_USED", 2, 1.0},
 
       {.id = 22,
        .name = "wave_2d_standing_waves_simulation",
-      .description = "Simulation of standing waves generated by "
+       .description =
+           "Simulation of standing waves generated by "
            "oscillation at the left boundary (x=0). "
            "Rigid walls (Dirichlet = 0) on the right, top and bottom. "
            "Initial state at rest.",
 
-      // Exact solution and velocity are set to nullptr / dummy (not known
-      // analytically in advance)
+       // Exact solution and velocity are set to nullptr / dummy (not known
+       // analytically in advance)
        .exact_solution = [](double, double, double) { return 0.0; },
        .exact_velocity = [](double, double, double) { return 0.0; },
 
-      // No forcing term inside the domain (f = 0)
+       // No forcing term inside the domain (f = 0)
        .forcing_term = [](double, double, double) { return 0.0; },
 
-      // Boundary conditions on the four edges:
-      // - Left (x = 0): Harmonic oscillation sin(2*pi*y) * sin(omega*t)
-      // - Other edges (x=1, y=0, y=1): Homogeneous Dirichlet (0.0)
+       // Boundary conditions on the four edges:
+       // - Left (x = 0): Harmonic oscillation sin(2*pi*y) * sin(omega*t)
+       // - Other edges (x=1, y=0, y=1): Homogeneous Dirichlet (0.0)
        .bc =
            [](double x, double y, double t) {
              constexpr double omega =
@@ -578,7 +581,7 @@ inline const test_case& get_test_case(unsigned id) {
              return 0.0;
            },
 
-      // Face order: Bottom (d), right (d), top (d), left (d)
+       // Face order: Bottom (d), right (d), top (d), left (d)
        .face_type = "dddd",
        .mesh_kind = "tria",
        .dim = 2,
@@ -586,13 +589,13 @@ inline const test_case& get_test_case(unsigned id) {
 
       {.id = 23,
        .name = "wave_2d_gaussian_disk",
-      .description = "Propagation of a Gaussian pulse centered "
-           "at the origin in a unit disk "
-           "[R=1]. Rigid wall (homogeneous Dirichlet) on the "
-           "circular boundary.",
+       .description = "Propagation of a Gaussian pulse centered "
+                      "at the origin in a unit disk "
+                      "[R=1]. Rigid wall (homogeneous Dirichlet) on the "
+                      "circular boundary.",
 
-      // Initial position u(x,y,0) = exp(-sigma * (x^2 + y^2))
-      // (For t > 0, the exact solution is not known in closed form)
+       // Initial position u(x,y,0) = exp(-sigma * (x^2 + y^2))
+       // (For t > 0, the exact solution is not known in closed form)
        .exact_solution =
            [](double x, double y, double t) {
              if (std::abs(t) < 1e-12) {
@@ -604,16 +607,16 @@ inline const test_case& get_test_case(unsigned id) {
              return 0.0;  // Dummy for t > 0
            },
 
-      // Initial velocity du/dt(x,y,0) = 0 (initially stationary pulse)
+       // Initial velocity du/dt(x,y,0) = 0 (initially stationary pulse)
        .exact_velocity = [](double, double, double) { return 0.0; },
 
-      // No forcing term inside the domain (f = 0)
+       // No forcing term inside the domain (f = 0)
        .forcing_term = [](double, double, double) { return 0.0; },
 
-      // Homogeneous Dirichlet condition on the circular boundary (r = 1)
+       // Homogeneous Dirichlet condition on the circular boundary (r = 1)
        .bc = [](double, double, double) { return 0.0; },
 
-      // Boundary-condition notation: entirely Dirichlet boundary ('d')
+       // Boundary-condition notation: entirely Dirichlet boundary ('d')
        .face_type = "dddd",
        .mesh_kind = "circle",
        .dim = 2,
@@ -622,135 +625,138 @@ inline const test_case& get_test_case(unsigned id) {
       },
 
       {.id = 24,
-        .name = "dam_break_simulation",
-      .description = "2D dam-break simulation: release of an initial water step "
-              "in a closed basin with rigid walls. "
-              "Initial state at rest with a geometric discontinuity at x = 0.125.",
+       .name = "dam_break_simulation",
+       .description =
+           "2D dam-break simulation: release of an initial water step "
+           "in a closed basin with rigid walls. "
+           "Initial state at rest with a geometric discontinuity at x = 0.125.",
 
-        // Configure the initial profile through exact_solution at time t = 0
-        .exact_solution = [](double x, double, double t) {
-            if (t < 1e-6) {
-                // Initial step: higher on the left (x <= 0.125), lower on the right
-                return (x <= 0.125) ? 1.0 : 0.0;
-            }
-            return 0.0; // Analytical solution is unknown for t > 0 in this simulation
-        },
+       // Configure the initial profile through exact_solution at time t = 0
+       .exact_solution =
+           [](double x, double, double t) {
+             if (t < 1e-6) {
+               // Initial step: higher on the left (x <= 0.125), lower on the
+               // right
+               return (x <= 0.125) ? 1.0 : 0.0;
+             }
+             return 0.0;  // Analytical solution is unknown for t > 0 in this
+                          // simulation
+           },
 
-        // Zero initial velocity (fluid initially at rest)
-        .exact_velocity = [](double, double, double) { return 0.0; },
+       // Zero initial velocity (fluid initially at rest)
+       .exact_velocity = [](double, double, double) { return 0.0; },
 
-        // No forcing term inside the domain (f = 0)
-        .forcing_term = [](double, double, double) { return 0.0; },
+       // No forcing term inside the domain (f = 0)
+       .forcing_term = [](double, double, double) { return 0.0; },
 
-        // Boundary conditions: closed rigid walls (homogeneous Neumann -> zero normal flux)
-        .bc = [](double, double, double) { return 0.0; },
+       // Boundary conditions: closed rigid walls (homogeneous Neumann -> zero
+       // normal flux)
+       .bc = [](double, double, double) { return 0.0; },
 
-        // Face order: Bottom (n), right (n), top (n), left (n)
-        .face_type = "nnnn",
-        .mesh_kind = "tria",
-        .dim = 2,
-        .c_propagation_speed = 1.0
-      },
+       // Face order: Bottom (n), right (n), top (n), left (n)
+       .face_type = "nnnn",
+       .mesh_kind = "tria",
+       .dim = 2,
+       .c_propagation_speed = 1.0},
 
-        {.id = 25,
-         .name = "polygonal_mesh_visualization",
-         .description =
+      {.id = 25,
+       .name = "polygonal_mesh_visualization",
+       .description =
            "Zero solution test case used to inspect a polygonal mesh in "
            "ParaView.",
-         .exact_solution = [](double x, double y, double t) { 
-            if (t == 0.0) {
-                // Preserve the position and width used by the normalized case,
-                // expressed in metres after the GeoJSON conversion.
-                constexpr double x0 = 1800.0;
-                constexpr double y0 = 3000.0;
-                constexpr double sigma = 400.0;
-              return 0.1*std::exp(
-                  -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
-                  (2.0 * sigma * sigma)
-              );
-            }   
-         return 0.0; },
-         .exact_velocity = [](double, double, double) { return 0.0; },
-         .forcing_term = [](double, double, double) { return 0.0; },
-         .bc = [](double, double, double) { return 0.0; },
-         .face_type = "nnnn",
-         .mesh_kind = "polygonal",
-         .vertices_file =
+       .exact_solution =
+           [](double x, double y, double t) {
+             if (t == 0.0) {
+               // Preserve the position and width used by the normalized case,
+               // expressed in metres after the GeoJSON conversion.
+               constexpr double x0 = 1800.0;
+               constexpr double y0 = 3000.0;
+               constexpr double sigma = 400.0;
+               return 0.1 * std::exp(
+                                -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
+                                (2.0 * sigma * sigma));
+             }
+             return 0.0;
+           },
+       .exact_velocity = [](double, double, double) { return 0.0; },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "nnnn",
+       .mesh_kind = "polygonal",
+       .vertices_file =
            "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
-         .dim = 2,
-         .c_propagation_speed = std::sqrt(9.81 * 161.0),
-         .sampling_stride = 20,
-         .max_iter = 100
-      },
+       .dim = 2,
+       .c_propagation_speed = std::sqrt(9.81 * 161.0),
+       .sampling_stride = 20,
+       .max_iter = 100},
 
-        {.id = 26,
-         .name = "pentagon_mesh_visualization",
-         .description =
+      {.id = 26,
+       .name = "pentagon_mesh_visualization",
+       .description =
            "Zero solution test case used to inspect a simple pentagonal mesh "
            "in ParaView.",
-         .exact_solution = [](double, double, double) { return 0.0; },
-         .exact_velocity = [](double, double, double) { return 0.0; },
-         .forcing_term = [](double, double, double) { return 0.0; },
-         .bc = [](double, double, double) { return 0.0; },
-         .face_type = "dddd",
-         .mesh_kind = "polygonal",
-         .vertices_file =
+       .exact_solution = [](double, double, double) { return 0.0; },
+       .exact_velocity = [](double, double, double) { return 0.0; },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "dddd",
+       .mesh_kind = "polygonal",
+       .vertices_file =
            "examples/assembly/wave/vertices_files/Pentagon_vertices.geojson",
-         .dim = 2,
-         .c_propagation_speed = 1.0
-        },
+       .dim = 2,
+       .c_propagation_speed = 1.0},
 
-          {.id = 27,
-           .name = "concave_polygon_mesh_visualization",
-           .description =
-             "Zero solution test case used to inspect a concave polygonal mesh "
-             "in ParaView.",
-           .exact_solution = [](double, double, double) { return 0.0; },
-           .exact_velocity = [](double, double, double) { return 0.0; },
-           .forcing_term = [](double, double, double) { return 0.0; },
-           .bc = [](double, double, double) { return 0.0; },
-           .face_type = "dddd",
-           .mesh_kind = "polygonal",
-           .vertices_file =
-             "examples/assembly/wave/vertices_files/Concave_L_vertices.geojson",
-           .dim = 2,
-           .c_propagation_speed = 1.0
-          },
+      {.id = 27,
+       .name = "concave_polygon_mesh_visualization",
+       .description =
+           "Zero solution test case used to inspect a concave polygonal mesh "
+           "in ParaView.",
+       .exact_solution = [](double, double, double) { return 0.0; },
+       .exact_velocity = [](double, double, double) { return 0.0; },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "dddd",
+       .mesh_kind = "polygonal",
+       .vertices_file =
+           "examples/assembly/wave/vertices_files/Concave_L_vertices.geojson",
+       .dim = 2,
+       .c_propagation_speed = 1.0},
 
-            {.id = 28,
-             .name = "complex_concave_mesh_visualization",
-             .description =
-               "Zero solution test case used to inspect a more complex concave "
-               "polygonal mesh in ParaView.",
-             .exact_solution = [](double, double, double) { return 0.0; },
-             .exact_velocity = [](double, double, double) { return 0.0; },
-             .forcing_term = [](double, double, double) { return 0.0; },
-             .bc = [](double, double, double) { return 0.0; },
-             .face_type = "dddd",
-             .mesh_kind = "polygonal",
-             .vertices_file =
-               "examples/assembly/wave/vertices_files/Concave_C_vertices.geojson",
-             .dim = 2,
-             .c_propagation_speed = 1.0
-      },
+      {.id = 28,
+       .name = "complex_concave_mesh_visualization",
+       .description =
+           "Zero solution test case used to inspect a more complex concave "
+           "polygonal mesh in ParaView.",
+       .exact_solution = [](double, double, double) { return 0.0; },
+       .exact_velocity = [](double, double, double) { return 0.0; },
+       .forcing_term = [](double, double, double) { return 0.0; },
+       .bc = [](double, double, double) { return 0.0; },
+       .face_type = "dddd",
+       .mesh_kind = "polygonal",
+       .vertices_file =
+           "examples/assembly/wave/vertices_files/Concave_C_vertices.geojson",
+       .dim = 2,
+       .c_propagation_speed = 1.0},
 
       {.id = 29,
        .name = "quadrilateral standing wave with Dirichlet boundaries",
        .description =
            "Standing wave on the unit square with homogeneous Dirichlet "
            "boundaries and propagation speed c=2.",
-       .exact_solution = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * M_PI * std::sqrt(2.0);
-         return std::sin(M_PI * x) * std::sin(M_PI * y) *
-                std::cos(omega * t);
-       },
-       .exact_velocity = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * M_PI * std::sqrt(2.0);
-         return -omega * std::sin(M_PI * x) * std::sin(M_PI * y) *
-                std::sin(omega * t);
-       },
+       .exact_solution =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * M_PI * std::sqrt(2.0);
+             return std::sin(M_PI * x) * std::sin(M_PI * y) *
+                    std::cos(omega * t);
+           },
+       .exact_velocity =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * M_PI * std::sqrt(2.0);
+             return -omega * std::sin(M_PI * x) * std::sin(M_PI * y) *
+                    std::sin(omega * t);
+           },
        .forcing_term = [](double, double, double) { return 0.0; },
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "dddd",
@@ -763,18 +769,20 @@ inline const test_case& get_test_case(unsigned id) {
        .description =
            "Standing wave on the unit square with homogeneous Neumann "
            "boundaries and propagation speed c=2.",
-       .exact_solution = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * M_PI * std::sqrt(2.0);
-         return std::cos(M_PI * x) * std::cos(M_PI * y) *
-                std::cos(omega * t);
-       },
-       .exact_velocity = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * M_PI * std::sqrt(2.0);
-         return -omega * std::cos(M_PI * x) * std::cos(M_PI * y) *
-                std::sin(omega * t);
-       },
+       .exact_solution =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * M_PI * std::sqrt(2.0);
+             return std::cos(M_PI * x) * std::cos(M_PI * y) *
+                    std::cos(omega * t);
+           },
+       .exact_velocity =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * M_PI * std::sqrt(2.0);
+             return -omega * std::cos(M_PI * x) * std::cos(M_PI * y) *
+                    std::sin(omega * t);
+           },
        .forcing_term = [](double, double, double) { return 0.0; },
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "nnnn",
@@ -787,27 +795,28 @@ inline const test_case& get_test_case(unsigned id) {
        .description =
            "Standing wave on the unit square with periodic boundaries and "
            "propagation speed c=2.",
-       .exact_solution = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
-         return std::cos(2.0 * M_PI * x) * std::cos(2.0 * M_PI * y) *
-                std::cos(omega * t);
-       },
-       .exact_velocity = [](double x, double y, double t) {
-         constexpr double c = 2.0;
-         const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
-         return -omega * std::cos(2.0 * M_PI * x) *
-                std::cos(2.0 * M_PI * y) * std::sin(omega * t);
-       },
+       .exact_solution =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
+             return std::cos(2.0 * M_PI * x) * std::cos(2.0 * M_PI * y) *
+                    std::cos(omega * t);
+           },
+       .exact_velocity =
+           [](double x, double y, double t) {
+             constexpr double c = 2.0;
+             const double omega = c * 2.0 * M_PI * std::sqrt(2.0);
+             return -omega * std::cos(2.0 * M_PI * x) *
+                    std::cos(2.0 * M_PI * y) * std::sin(omega * t);
+           },
        .forcing_term = [](double, double, double) { return 0.0; },
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "pppp",
        .mesh_kind = "periodic",
        .dim = 2,
        .c_propagation_speed = 2.0}
- 
 
-    };
+  };
 
   for (const auto& test_case : test_cases) {
     if (test_case.id == id) {
@@ -820,4 +829,3 @@ inline const test_case& get_test_case(unsigned id) {
 }  // namespace test_cases
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
-

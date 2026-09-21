@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
@@ -89,9 +90,9 @@ double getTimeStep(
 }
 
 auto getPolyMeshes2D(
-  index_t n_lvls,
-  const std::string& base_path = "",
-  bool only_final = false) {
+    index_t n_lvls,
+    const std::string& base_path = "",
+    bool only_final = false) {
   const std::string path =
       base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<Mesh2D> meshes;
@@ -114,8 +115,7 @@ auto getPolyMeshes2D(
 auto getCircularMeshes2D(index_t n_lvls, bool only_final = false) {
   std::vector<Mesh2D> meshes;
   index_t n = 16;
-  const index_t first_level =
-      only_final && n_lvls > 0 ? n_lvls - 1 : 0;
+  const index_t first_level = only_final && n_lvls > 0 ? n_lvls - 1 : 0;
   for (index_t lvl = 0; lvl < first_level; ++lvl) {
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -135,12 +135,10 @@ auto getCircularMeshes2D(index_t n_lvls, bool only_final = false) {
   return meshes;
 }
 
-auto getCartesianMeshes2D(
-    index_t n_lvls, bool tria, bool only_final = false) {
+auto getCartesianMeshes2D(index_t n_lvls, bool tria, bool only_final = false) {
   std::vector<Mesh2D> meshes;
   index_t n = 2;
-  const index_t first_level =
-      only_final && n_lvls > 0 ? n_lvls - 1 : 0;
+  const index_t first_level = only_final && n_lvls > 0 ? n_lvls - 1 : 0;
   for (index_t lvl = 0; lvl < first_level; ++lvl) {
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -157,24 +155,23 @@ auto getCartesianMeshes2D(
 }
 
 auto getCartesianMeshesPeriodic2D(
-  index_t n_lvls,
-  bool tria,
-  bool x_periodic,
-  bool y_periodic,
-  bool only_final = false) {
+    index_t n_lvls,
+    bool tria,
+    bool x_periodic,
+    bool y_periodic,
+    bool only_final = false) {
   std::vector<Mesh2D> meshes;
   // Periodic or biperiodic meshes can't handle less than 3 divisions in each
   // direction!
   index_t n = x_periodic || y_periodic ? 3 : 2;
-  const index_t first_level =
-      only_final && n_lvls > 0 ? n_lvls - 1 : 0;
+  const index_t first_level = only_final && n_lvls > 0 ? n_lvls - 1 : 0;
   for (index_t lvl = 0; lvl < first_level; ++lvl) {
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
   if (only_final) {
     return std::vector<Mesh2D>{
-      geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
-        {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic)};
+        geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
+            {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic)};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     meshes.push_back(geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
@@ -185,9 +182,9 @@ auto getCartesianMeshesPeriodic2D(
 }
 
 auto getPeriodicMeshes2D(
-  index_t n_lvls,
-  const std::string& base_path = "",
-  bool only_final = false) {
+    index_t n_lvls,
+    const std::string& base_path = "",
+    bool only_final = false) {
   const std::string path =
       base_path.empty() ? vulpes::getVulpesRoot() + "/test/data/" : base_path;
   std::vector<Mesh2D> meshes;
@@ -212,14 +209,14 @@ auto getPeriodicMeshes2D(
   return meshes;
 }
 
-auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) {
+auto readVerticesFromFile(
+    const std::string& mesh_path, size_t sampling_stride) {
   using json = nlohmann::json;
 
   std::filesystem::path resolved_path(mesh_path);
-  if (resolved_path.is_relative() &&
-      !std::filesystem::exists(resolved_path)) {
-    resolved_path = std::filesystem::path(vulpes::getVulpesRoot()) /
-                    resolved_path;
+  if (resolved_path.is_relative() && !std::filesystem::exists(resolved_path)) {
+    resolved_path =
+        std::filesystem::path(vulpes::getVulpesRoot()) / resolved_path;
   }
 
   std::ifstream file(resolved_path);
@@ -258,8 +255,8 @@ auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) 
                   << std::endl;
         return std::vector<geometry::Point<real_t, 2>>{};
       }
-      source_vertices.push_back({coordinate.at(0).get<real_t>(),
-                                 coordinate.at(1).get<real_t>()});
+      source_vertices.push_back(
+          {coordinate.at(0).get<real_t>(), coordinate.at(1).get<real_t>()});
     }
 
     // GeoJSON normally repeats the first coordinate at the end of a ring.
@@ -294,7 +291,7 @@ auto readVerticesFromFile(const std::string& mesh_path, size_t sampling_stride) 
     }
 
     // Reduce only very detailed boundaries; keep small test polygons intact.
-    //constexpr size_t sampling_stride = 15;
+    // constexpr size_t sampling_stride = 15;
     if (vertices.size() > 100) {
       std::vector<geometry::Point<real_t, 2>> sampled_vertices;
       sampled_vertices.reserve(vertices.size() / sampling_stride + 1);
@@ -329,22 +326,22 @@ std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
   std::vector<geometry::Point<real_t, 2>> translated_vertices;
   translated_vertices.reserve(vertices.size());
   for (const auto& vertex : vertices) {
-    translated_vertices.push_back(
-        {vertex[0] - lower[0], vertex[1] - lower[1]});
+    translated_vertices.push_back({vertex[0] - lower[0], vertex[1] - lower[1]});
   }
   return translated_vertices;
 }
 
 auto getPolygonalMesh(
-  index_t n_lvls,
-  const std::string& mesh_path,
-  size_t sampling_stride,
-  size_t max_iter,
-  bool only_final = false) {
+    index_t n_lvls,
+    const std::string& mesh_path,
+    size_t sampling_stride,
+    size_t max_iter,
+    bool only_final = false) {
   if (mesh_path.empty()) {
-    std::cout << "ERROR: mesh path is empty. Please provide a valid path to the "
-                 "polygonal mesh."
-              << std::endl;
+    std::cout
+        << "ERROR: mesh path is empty. Please provide a valid path to the "
+           "polygonal mesh."
+        << std::endl;
     return std::vector<Mesh2D>{};
   }
 
@@ -355,24 +352,25 @@ auto getPolygonalMesh(
     return std::vector<Mesh2D>{};
   }
 
-    auto translated_vertices = NormalizeVertices(vertices);
+  auto translated_vertices = NormalizeVertices(vertices);
 
   std::vector<Mesh2D> meshes;
-  index_t n = std::max<index_t>(
-      100, static_cast<index_t>(translated_vertices.size()));
-    const geometry::dist2d::PolygonDistance<real_t> polygon(translated_vertices);
+  index_t n =
+      std::max<index_t>(100, static_cast<index_t>(translated_vertices.size()));
+  const geometry::dist2d::PolygonDistance<real_t> polygon(translated_vertices);
   if (only_final) {
     for (index_t lvl = 1; lvl < n_lvls; ++lvl) {
       n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
     }
     const auto [mesh, centroids] = geometry::polymesher::mesh(
-        polygon, n, {}, geometry::polymesher::PolyMesherParams<real_t>{
-                       .max_iter = max_iter});
+        polygon, n, {},
+        geometry::polymesher::PolyMesherParams<real_t>{.max_iter = max_iter});
     return std::vector<Mesh2D>{mesh};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    const auto [mesh, centroids] = geometry::polymesher::mesh(polygon, n, {}, geometry::polymesher::PolyMesherParams<real_t>{
-            .max_iter = max_iter});
+    const auto [mesh, centroids] = geometry::polymesher::mesh(
+        polygon, n, {},
+        geometry::polymesher::PolyMesherParams<real_t>{.max_iter = max_iter});
     meshes.push_back(mesh);
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -578,7 +576,7 @@ int main(int argc, char** argv) {
   pcout << "  output:     " << cfg.output_path << std::endl;
   pcout << "  propagation speed: " << selected_test_case.c_propagation_speed
         << std::endl;
-  
+
   auto mesh_path = selected_test_case.vertices_file;
 
   const auto get_meshes = [&]() {
@@ -615,8 +613,7 @@ int main(int argc, char** argv) {
       return getPolygonalMesh(
           cfg.n_lvls, mesh_path,
           test_cases::get_test_case(cfg.test_number).sampling_stride,
-          test_cases::get_test_case(cfg.test_number).max_iter,
-          cfg.only_final);
+          test_cases::get_test_case(cfg.test_number).max_iter, cfg.only_final);
     }
     std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();
@@ -637,14 +634,14 @@ int main(int argc, char** argv) {
 
     // Solve the problem and compute errors for the current mesh
     const std::size_t mesh_level =
-      cfg.only_final
-        ? (mesh_kind == "periodic"
-             ? static_cast<std::size_t>(cfg.n_lvls)
-             : (cfg.n_lvls > 0 ? static_cast<std::size_t>(cfg.n_lvls - 1)
-                     : 0))
-        : i;
+        cfg.only_final
+            ? (mesh_kind == "periodic"
+                   ? static_cast<std::size_t>(cfg.n_lvls)
+                   : (cfg.n_lvls > 0 ? static_cast<std::size_t>(cfg.n_lvls - 1)
+                                     : 0))
+            : i;
     const auto info =
-      solveAndComputeError(cfg, meshes[i], mesh_kind, mesh_level);
+        solveAndComputeError(cfg, meshes[i], mesh_kind, mesh_level);
     L2_errors.push_back(info.errL2);
     L2_integral_errors.push_back(info.errL2_integral);
     Energy_errors.push_back(info.errEnergy);
