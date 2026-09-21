@@ -55,11 +55,11 @@ class ShallowWaterPhysics {
   struct Config {
     // Depth IC: "constant", "cosine_pulse", "plane_wave", "poincare_wave",
     //           "linear_geostrophic_balance", "zonal_geostrophic_balance",
-    //           "balanced_jet"
+    //           "balanced_jet", "stationary_vortex"
     std::string ic_depth = "constant";
     // Velocity IC: "constant", "non_div_rot_stream", "zero", "poincare_wave",
     //              "linear_geostrophic_balance", "zonal_geostrophic_balance",
-    //              "balanced_jet"
+    //              "balanced_jet", "stationary_vortex"
     std::string ic_vel = "constant";
     std::string equation_set = "linear_swe";
     std::string benchmark = "none";
@@ -74,6 +74,11 @@ class ShallowWaterPhysics {
     // instability. Should be O(h0 * 0.01) -- small enough to be a perturbation,
     // large enough to trigger instability quickly (default 0.1 matches h0=10).
     real_t jet_pert_amp = 0.1;
+    // Peak azimuthal speed of the stationary_vortex benchmark [m/s].
+    real_t vortex_u0 = 40.0;
+    // Vortex core radius as a fraction of Lx: R = vortex_radius_fraction*Lx.
+    // Keep small (default 0.08) so periodic images are negligible.
+    real_t vortex_radius_fraction = 0.08;
     std::size_t pulse_power = 4;
     real_t pulse_center_x = 0.35;
     real_t pulse_center_y = 0.50;
@@ -160,6 +165,10 @@ class ShallowWaterPhysics {
    * "linear_adv_h_const_non_div"  -- ic_depth=constant,
    * ic_vel=non_div_rot_stream. Also enforces velocity_x == velocity_y
    * (symmetric Galilean shift).
+   * "stationary_vortex"           -- ic_depth/ic_vel=stationary_vortex.
+   * Radially symmetric vortex in gradient-wind balance (vortex_u0,
+   * vortex_radius_fraction). Exact steady state for nonlinear_swe. T_final
+   * from JSON.
    */
   static void applyBenchmark(Config& cfg) {
     if (cfg.benchmark == "none") {
@@ -222,6 +231,13 @@ class ShallowWaterPhysics {
       cfg.ic_vel = "non_div_rot_stream";
       return;
     }
+    if (cfg.benchmark == "stationary_vortex") {
+      announce("ic_depth", cfg.ic_depth, "stationary_vortex");
+      announce("ic_vel", cfg.ic_vel, "stationary_vortex");
+      cfg.ic_depth = "stationary_vortex";
+      cfg.ic_vel = "stationary_vortex";
+      return;
+    }
     if (cfg.benchmark == "unstable_jet") {
       announce("ic_depth", cfg.ic_depth, "unstable_jet");
       announce("ic_vel", cfg.ic_vel, "balanced_jet");
@@ -250,7 +266,7 @@ class ShallowWaterPhysics {
         "'. Valid benchmarks: none, linear_plane_wave, cosine_pulse, "
         "linear_inertia_gravity_wave, linear_geostrophic_balance, "
         "zonal_geostrophic_balance, linear_adv_h_const_non_div, "
-        "balanced_jet, unstable_jet.");
+        "balanced_jet, unstable_jet, stationary_vortex.");
   }
 
   /**
@@ -267,6 +283,8 @@ class ShallowWaterPhysics {
         m_velocity_y(cfg.velocity_y),
         m_jet_u0(cfg.jet_u0),
         m_jet_pert_amp(cfg.jet_pert_amp),
+        m_vortex_u0(cfg.vortex_u0),
+        m_vortex_radius_fraction(cfg.vortex_radius_fraction),
         m_pulse_power(cfg.pulse_power),
         m_pulse_center_x(cfg.pulse_center_x),
         m_pulse_center_y(cfg.pulse_center_y),
@@ -570,6 +588,8 @@ class ShallowWaterPhysics {
     } else if (m_ic_depth == "balanced_jet") {
       // Geostrophic balance d_y h = -(f/g)*u_jet; integrate 0->y by quadrature.
       return balancedJetDepthAtY(yn);
+    } else if (m_ic_depth == "stationary_vortex") {
+      return stationaryVortexDepthAtPoint(pt);
     } else if (m_ic_depth == "unstable_jet") {
       // Balanced jet depth + two Gaussian bumps to trigger barotropic
       // instability. Follows Peixoto & Schreiber (2019) eq.(44):
@@ -632,6 +652,8 @@ class ShallowWaterPhysics {
     } else if (m_ic_vel == "balanced_jet") {
       const real_t sy = std::sin(2.0 * kPi * yn);
       vel << m_jet_u0 * std::pow(sy, 81), 0.0;
+    } else if (m_ic_vel == "stationary_vortex") {
+      vel = stationaryVortexVelocityAtPoint(pt);
     } else {
       std::cerr << "[error] Unknown ic_vel: " << m_ic_vel << std::endl;
     }
@@ -731,6 +753,11 @@ class ShallowWaterPhysics {
       return initialConditionAtPoint(pt);
     }
 
+    if (m_benchmark == "stationary_vortex") {
+      // Gradient-wind balance => exact steady state; exact = IC for all t.
+      return initialConditionAtPoint(pt);
+    }
+
     // "none", "cosine_pulse", or any other benchmark: return IC as reference.
     return initialConditionAtPoint(pt);
   }
@@ -827,6 +854,56 @@ class ShallowWaterPhysics {
     return m_jet_h_profile[i] * (1.0 - frac) + m_jet_h_profile[i + 1] * frac;
   }
 
+  // Vortex core radius in physical units: R = vortex_radius_fraction*Lx.
+  real_t vortexRadius() const { return m_vortex_radius_fraction * m_Lx; }
+
+  // Azimuthal speed u_theta(r) = U*(r/R)*exp((1-(r/R)^2)/2), r in physical
+  // units. Max U at r=R, Gaussian decay away from the core.
+  real_t vortexAzimuthalSpeed(real_t r) const {
+    const real_t R = vortexRadius();
+    if (R <= 0.0) {
+      return 0.0;
+    }
+    const real_t rr = r / R;
+    return m_vortex_u0 * rr * std::exp((1.0 - rr * rr) / 2.0);
+  }
+
+  // Gradient-wind balance depth: g*dh/dr = f*u_theta + u_theta^2/r,
+  // integrated from r=infinity (h=h0) inward in closed form.
+  real_t stationaryVortexDepthAtPoint(
+      const Eigen::Vector<real_t, dim>& pt) const {
+    const real_t R = vortexRadius();
+    if (R <= 0.0) {
+      return m_depth_const;
+    }
+    const real_t dx = pt[0] - 0.5 * m_Lx;
+    const real_t dy = pt[1] - 0.5 * m_Ly;
+    const real_t rr2 = (dx * dx + dy * dy) / (R * R);
+    const real_t euler_e = std::exp(1.0);
+    return m_depth_const -
+           (m_coriolis * m_vortex_u0 * R / m_gravity) *
+               std::exp((1.0 - rr2) / 2.0) -
+           (m_vortex_u0 * m_vortex_u0 * euler_e / (2.0 * m_gravity)) *
+               std::exp(-rr2);
+  }
+
+  // Cartesian velocity of the cyclonic vortex: u=-u_theta*(y-yc)/r,
+  // v=u_theta*(x-xc)/r; zero at r=0.
+  Eigen::Vector<real_t, dim> stationaryVortexVelocityAtPoint(
+      const Eigen::Vector<real_t, dim>& pt) const {
+    const real_t dx = pt[0] - 0.5 * m_Lx;
+    const real_t dy = pt[1] - 0.5 * m_Ly;
+    const real_t r = std::sqrt(dx * dx + dy * dy);
+    Eigen::Vector<real_t, dim> vel;
+    if (r < 1e-14) {
+      vel << 0.0, 0.0;
+      return vel;
+    }
+    const real_t u_theta = vortexAzimuthalSpeed(r);
+    vel << -u_theta * dy / r, u_theta * dx / r;
+    return vel;
+  }
+
   real_t cosinePulse(real_t x, real_t y) const {
     const real_t cos_factor_x = (1.0 - std::cos(2.0 * kPi * x)) / 2.0;
     const real_t cos_factor_y = (1.0 - std::cos(2.0 * kPi * y)) / 2.0;
@@ -844,6 +921,8 @@ class ShallowWaterPhysics {
   real_t m_velocity_y;
   real_t m_jet_u0;
   real_t m_jet_pert_amp;
+  real_t m_vortex_u0;
+  real_t m_vortex_radius_fraction;
   std::size_t m_pulse_power;
   real_t m_pulse_center_x;
   real_t m_pulse_center_y;

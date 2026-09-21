@@ -510,6 +510,10 @@ int main(int argc, char* argv[]) {
       problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.jet_pert_amp =
       problem_settings.value("jet_pert_amp", physics_config.jet_pert_amp);
+  physics_config.vortex_u0 =
+      problem_settings.value("vortex_u0", physics_config.vortex_u0);
+  physics_config.vortex_radius_fraction = problem_settings.value(
+      "vortex_radius_fraction", physics_config.vortex_radius_fraction);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
