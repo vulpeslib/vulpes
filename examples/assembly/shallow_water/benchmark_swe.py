@@ -92,6 +92,7 @@ class Run:
         vorticity_reconstruction: str,
         cross_penalization: bool,
         vorticity_upwind_strength: float,
+        mesh_level: int,
     ):
         self.mesh_set = mesh_set
         self.order = order
@@ -100,9 +101,10 @@ class Run:
         self.vorticity_reconstruction = vorticity_reconstruction
         self.cross_penalization = cross_penalization
         self.vorticity_upwind_strength = vorticity_upwind_strength
+        self.mesh_level = mesh_level
         self.run_id = (
             f"{mesh_set}_p{order}_stab{stab}_{penalty_form}_{vorticity_reconstruction}"
-            f"_cross{int(cross_penalization)}_g{vorticity_upwind_strength}"
+            f"_cross{int(cross_penalization)}_g{vorticity_upwind_strength}_lvl{mesh_level}"
         )
 
     def __repr__(self):
@@ -110,7 +112,11 @@ class Run:
 
 
 def build_run_json(
-    base_template: dict, mesh_sets: dict, output_root: str, run: Run
+    base_template: dict,
+    mesh_sets: dict,
+    output_root: str,
+    run: Run,
+    do_convergence: bool,
 ) -> dict:
     cfg = copy.deepcopy(base_template)
     set_by_path(cfg, "Mesh information", "mesh_kind", "custom")
@@ -118,6 +124,8 @@ def build_run_json(
     set_by_path(
         cfg, "Mesh information", "output_path", f"{output_root}/{run.mesh_set}"
     )
+    set_by_path(cfg, "Mesh information", "do_convergence", do_convergence)
+    set_by_path(cfg, "Mesh information", "convergence_levels", run.mesh_level)
     set_by_path(cfg, "Space-time discretization", "order", run.order)
     set_by_path(cfg, "Problem parameters", "stabilization_parameter", run.stab)
     set_by_path(cfg, "Problem parameters", "penalty_form", run.penalty_form)
@@ -175,6 +183,7 @@ def load_completed_runs(manifest_path: Path) -> set[str]:
 MANIFEST_FIELDS = [
     "run_id",
     "mesh_set",
+    "mesh_level",
     "order",
     "stabilization_parameter",
     "penalty_form",
@@ -234,6 +243,7 @@ def execute_run(
         {
             "run_id": run.run_id,
             "mesh_set": run.mesh_set,
+            "mesh_level": run.mesh_level,
             "order": run.order,
             "stabilization_parameter": run.stab,
             "penalty_form": run.penalty_form,
@@ -336,6 +346,20 @@ def main() -> int:
         "vorticity_upwind_strengths",
         [base_template.get("Problem parameters", {}).get("vorticity_upwind_strength", 1.0)],
     )
+    # Mesh refinement level(s) to run. Written into Mesh information/
+    # convergence_levels per run; default keeps base_json's own value (old
+    # configs without this key are unaffected).
+    mesh_levels = config.get(
+        "mesh_levels",
+        [base_template.get("Mesh information", {}).get("convergence_levels")],
+    )
+    # Whether each run does a full 0..level convergence sequence or a single
+    # case at that level; scalar (not swept), written into Mesh information/
+    # do_convergence for every run. Default keeps base_json's own value.
+    do_convergence = config.get(
+        "do_convergence",
+        base_template.get("Mesh information", {}).get("do_convergence"),
+    )
     # Specific (penalty_form, vorticity_reconstruction) pairs to drop from the
     # cross-product, e.g. combinations already known to be unusable (e.g.
     # normal+elementwise diverges).
@@ -356,9 +380,10 @@ def main() -> int:
             vorticity_reconstruction,
             cross_penalization,
             vorticity_upwind_strength,
+            mesh_level,
         )
         for mesh_set, order, stab, penalty_form, vorticity_reconstruction,
-            cross_penalization, vorticity_upwind_strength in itertools.product(
+            cross_penalization, vorticity_upwind_strength, mesh_level in itertools.product(
             config["mesh_sets"],
             config["orders"],
             config["stabilization_parameters"],
@@ -366,6 +391,7 @@ def main() -> int:
             vorticity_reconstructions,
             cross_penalizations,
             vorticity_upwind_strengths,
+            mesh_levels,
         )
         if (penalty_form, vorticity_reconstruction) not in excluded_pv_pairs
         and (vorticity_reconstruction != "elementwise"
@@ -382,7 +408,7 @@ def main() -> int:
     tasks = []
     for run in pending:
         run_json = build_run_json(
-            base_template, config["mesh_sets"], output_root_str, run
+            base_template, config["mesh_sets"], output_root_str, run, do_convergence
         )
         config_dir = output_root_abs / run.mesh_set / "_configs"
         config_dir.mkdir(parents=True, exist_ok=True)
