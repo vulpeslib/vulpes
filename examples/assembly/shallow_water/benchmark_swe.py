@@ -3,10 +3,20 @@
 
 All settings live in a config JSON (default: benchmark.json next to this
 script) so a user only edits that file. See benchmark.json for the schema
-and path-resolution conventions.
+and path-resolution conventions: base_json, run_cwd and output_root all
+resolve relative to the CONFIG file's own directory (not this script's), so
+a config can live anywhere, e.g. under a separate sweep workspace. A config
+key "parameter_overrides" (section -> key -> value) is applied to the base
+parameter file before any per-run sweep values; omit it to leave the base
+file as is.
 
 Usage:
     python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume]
+
+A config need not live next to this script; run it from wherever the config
+sits, e.g. from a sibling sweep-configs directory:
+
+    python3 /path/to/benchmark_swe.py configs/steady.json --dry-run
 
 A full sweep (many combos, each a multi-level convergence run) can take
 hours. Run it detached from the terminal with nohup so it survives a
@@ -80,6 +90,16 @@ def physical_core_count() -> int:
 
 def set_by_path(d: dict, section: str, key: str, value) -> None:
     d[section][key] = value
+
+
+def apply_parameter_overrides(base_template: dict, overrides: dict) -> None:
+    """Apply config["parameter_overrides"] (section -> key -> value) to the
+    base template in place, creating sections as needed. Runs once before
+    any per-run sweep values are set."""
+    for section, keys in overrides.items():
+        base_template.setdefault(section, {})
+        for key, value in keys.items():
+            set_by_path(base_template, section, key, value)
 
 
 class Run:
@@ -278,8 +298,9 @@ def main() -> int:
     parser.add_argument(
         "config",
         nargs="?",
-        default="benchmark.json",
-        help="Path to the benchmark config JSON (default: benchmark.json next to this script).",
+        default=None,
+        help="Path to the benchmark config JSON (default: benchmark.json next to this "
+        "script; an explicit path is resolved relative to the current directory).",
     )
     parser.add_argument(
         "--dry-run",
@@ -297,17 +318,23 @@ def main() -> int:
     args = parser.parse_args()
 
     script_dir = Path(__file__).resolve().parent
-    config_path = Path(args.config)
-    if not config_path.is_absolute():
-        config_path = script_dir / config_path
+    # No config given: default to benchmark.json next to the script. An
+    # explicit path resolves relative to the current directory (Path.resolve()
+    # default), so a config can be run from wherever it lives.
+    config_path = (script_dir / "benchmark.json") if args.config is None else Path(args.config)
+    config_path = config_path.resolve()
     config = load_json(config_path)
+    # base_json, run_cwd and output_root are resolved relative to the
+    # config file's own directory, not this script's, so a config can live
+    # anywhere (e.g. a separate sweep workspace).
+    config_root = config_path.parent
 
-    base_json_path = script_dir / config["base_json"]
+    base_json_path = config_root / config["base_json"]
     base_template = load_json(base_json_path)
+    apply_parameter_overrides(base_template, config.get("parameter_overrides", {}))
 
-    run_cwd = (script_dir / config["run_cwd"]).resolve()
-    output_root_str = config["output_root"]
-    output_root_abs = (run_cwd / output_root_str).resolve()
+    run_cwd = (config_root / config["run_cwd"]).resolve()
+    output_root_abs = (config_root / config["output_root"]).resolve()
     output_root_abs.mkdir(parents=True, exist_ok=True)
 
     execution = config["execution"]
@@ -346,17 +373,19 @@ def main() -> int:
         "vorticity_upwind_strengths",
         [base_template.get("Problem parameters", {}).get("vorticity_upwind_strength", 1.0)],
     )
-    # Mesh refinement level(s) to run. Written into Mesh information/
-    # convergence_levels per run; default keeps base_json's own value (old
-    # configs without this key are unaffected).
-    mesh_levels = config.get(
+    # Mesh refinement level(s) to run, config-level default (per-mesh_set
+    # override below). Written into Mesh information/convergence_levels per
+    # run; default keeps base_json's own value (old configs without this key
+    # are unaffected).
+    default_mesh_levels = config.get(
         "mesh_levels",
         [base_template.get("Mesh information", {}).get("convergence_levels")],
     )
     # Whether each run does a full 0..level convergence sequence or a single
-    # case at that level; scalar (not swept), written into Mesh information/
-    # do_convergence for every run. Default keeps base_json's own value.
-    do_convergence = config.get(
+    # case at that level, config-level default (per-mesh_set override
+    # below); not swept, written into Mesh information/do_convergence.
+    # Default keeps base_json's own value.
+    default_do_convergence = config.get(
         "do_convergence",
         base_template.get("Mesh information", {}).get("do_convergence"),
     )
@@ -371,32 +400,45 @@ def main() -> int:
     # drop redundant (elementwise, gamma) combos, keeping just the first
     # (canonical) gamma value there.
     canonical_gamma = vorticity_upwind_strengths[0]
-    runs = [
-        Run(
-            mesh_set,
-            order,
-            stab,
-            penalty_form,
-            vorticity_reconstruction,
-            cross_penalization,
-            vorticity_upwind_strength,
-            mesh_level,
+
+    # mesh_sets entries are either a path string, or an object overriding
+    # path/mesh_levels/do_convergence/stabilization_parameters/orders for
+    # that one set; keys absent from the object fall back to the
+    # config-level value above.
+    mesh_paths: dict[str, str] = {}
+    do_convergence_by_set: dict[str, bool] = {}
+    runs: list[Run] = []
+    for mesh_set, spec in config["mesh_sets"].items():
+        overrides = spec if isinstance(spec, dict) else {}
+        mesh_paths[mesh_set] = overrides["path"] if overrides else spec
+        do_convergence_by_set[mesh_set] = overrides.get(
+            "do_convergence", default_do_convergence
         )
-        for mesh_set, order, stab, penalty_form, vorticity_reconstruction,
+        for order, stab, penalty_form, vorticity_reconstruction, \
             cross_penalization, vorticity_upwind_strength, mesh_level in itertools.product(
-            config["mesh_sets"],
-            config["orders"],
-            config["stabilization_parameters"],
+            overrides.get("orders", config["orders"]),
+            overrides.get("stabilization_parameters", config["stabilization_parameters"]),
             penalty_forms,
             vorticity_reconstructions,
             cross_penalizations,
             vorticity_upwind_strengths,
-            mesh_levels,
-        )
-        if (penalty_form, vorticity_reconstruction) not in excluded_pv_pairs
-        and (vorticity_reconstruction != "elementwise"
-             or vorticity_upwind_strength == canonical_gamma)
-    ]
+            overrides.get("mesh_levels", default_mesh_levels),
+        ):
+            if (penalty_form, vorticity_reconstruction) in excluded_pv_pairs:
+                continue
+            if (vorticity_reconstruction == "elementwise"
+                    and vorticity_upwind_strength != canonical_gamma):
+                continue
+            runs.append(Run(
+                mesh_set,
+                order,
+                stab,
+                penalty_form,
+                vorticity_reconstruction,
+                cross_penalization,
+                vorticity_upwind_strength,
+                mesh_level,
+            ))
 
     skipped = [r for r in runs if r.run_id in completed]
     pending = [r for r in runs if r.run_id not in completed]
@@ -408,7 +450,8 @@ def main() -> int:
     tasks = []
     for run in pending:
         run_json = build_run_json(
-            base_template, config["mesh_sets"], output_root_str, run, do_convergence
+            base_template, mesh_paths, str(output_root_abs), run,
+            do_convergence_by_set[run.mesh_set],
         )
         config_dir = output_root_abs / run.mesh_set / "_configs"
         config_dir.mkdir(parents=True, exist_ok=True)

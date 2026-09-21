@@ -589,7 +589,28 @@ int main(int argc, char* argv[]) {
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
-      solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      const auto [errors, h] =
+          solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      if (mpi::root()) {
+        // Single-level error table, same file and columns as a convergence
+        // study.
+        const std::vector<std::string> field_names = {"h", "u", "v"};
+        std::vector<std::vector<double>> L2_by_field(
+            NFields, std::vector<double>(1));
+        for (std::size_t f = 0; f < NFields; ++f) {
+          L2_by_field[f][0] = errors.errL2_by_field[f];
+        }
+        const std::string conv_name = utilities::buildSweRunName(
+            physics.equationSet(), physics.initialConditionString(),
+            physics.parametersString(), dg_config.pol_order,
+            dg_config.mesh_kind, time_config.final_time, settings);
+        utilities::printConvergenceAnalysis(
+            std::vector<double>{h},
+            utilities::makeFieldErrorSeries(
+                L2_by_field, std::vector<double>{errors.errL2_integral},
+                field_names),
+            dg_config.output_path, conv_name);
+      }
       return 0;
     }
 

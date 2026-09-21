@@ -609,6 +609,20 @@ inline void saveParameters(
   pcout << " Saved parameters to " << param_file.string() << std::endl;
 }
 
+/**
+ * @brief Strips dots from a name for use in a VTK output filename.
+ *
+ * vtkXMLPUnstructuredGridWriter derives each piece file's name by
+ * truncating the .pvtu filename at its first dot, so a stem with dots
+ * (e.g. from a stabilization or dt value) collapses distinct snapshots
+ * onto the same piece files.
+ */
+inline std::string vtkSafeStem(const std::string& name) {
+  std::string safe = name;
+  std::replace(safe.begin(), safe.end(), '.', 'p');
+  return safe;
+}
+
 template <typename MeshType, typename DGAssemblyType>
 /**
  * @brief Export solution snapshots and final exact/error fields to VTU files.
@@ -647,6 +661,7 @@ inline void exportSnapshots(
   // filename; a .vtu filename in parallel would make every rank race to
   // write the same file.
   const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
+  const std::string vtk_stem = vtkSafeStem(experiment_name);
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -683,8 +698,7 @@ inline void exportSnapshots(
         exporter, u_snapshot, dof_handler, cell_manager, "swe",
         {"h", "u", "v"});
 
-    const std::string vtu_name =
-        experiment_name + "_sol_t" + time_label + ext;
+    const std::string vtu_name = vtk_stem + "_sol_t" + time_label + ext;
     std::string file = (output_dir / vtu_name).string();
     exporter.save(file);
     pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
@@ -725,8 +739,7 @@ inline void exportSnapshots(
       exact_exporter, u_exact_final, dof_handler, cell_manager, "swe_exact",
       {"h", "u", "v"});
   std::string file =
-      (output_dir / (experiment_name + "_sol_exact_t" + time_label + ext))
-          .string();
+      (output_dir / (vtk_stem + "_sol_exact_t" + time_label + ext)).string();
   exact_exporter.save(file);
   pcout << " Exported final exact solution at t=" << snapshots.back().first
         << " to " << file << std::endl;
@@ -743,8 +756,7 @@ inline void exportSnapshots(
   attachComponentFields(
       error_exporter, u_error, dof_handler, cell_manager, "swe_error",
       {"h", "u", "v"});
-  file = (output_dir / (experiment_name + "_sol_error_t" + time_label + ext))
-             .string();
+  file = (output_dir / (vtk_stem + "_sol_error_t" + time_label + ext)).string();
   error_exporter.save(file);
   pcout << " Exported final error at t=" << snapshots.back().first << " to "
         << file << std::endl;
@@ -908,6 +920,7 @@ inline void exportDiagnostics(
   // filename; a .vtu filename in parallel would make every rank race to
   // write the same file.
   const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
+  const std::string vtk_stem = vtkSafeStem(experiment_name);
 
   const auto& dof_handler = dg_assembly.getContext().dof_handler;
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
@@ -982,8 +995,7 @@ inline void exportDiagnostics(
     exporter.attachVertexData("pv", pv_vis);
     exporter.attachVertexData("ke", ke_vis);
 
-    const std::string vtu_name_diag =
-        experiment_name + "_diag_t" + time_label + ext;
+    const std::string vtu_name_diag = vtk_stem + "_diag_t" + time_label + ext;
     const std::string file = (output_dir / vtu_name_diag).string();
     exporter.save(file);
     pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;

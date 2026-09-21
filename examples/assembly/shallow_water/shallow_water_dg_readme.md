@@ -552,22 +552,29 @@ loops over all mesh levels in one `swe_main` invocation).
 **Config-driven.** All settings live in a JSON (default `benchmark.json` next
 to the script) so day-to-day use only means editing that file: `base_json`
 (starter parameter file to sweep from), `mesh_sets` (name -> `.txt` mesh list
-or single `.vtu`), `orders`, `stabilization_parameters`, `output_root`,
-`resume`, and an `execution` block (`mode: "local"` or `"apptainer"`, `jobs`
-= concurrent runs, `threads_per_run` = `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/
-`OPENBLAS_NUM_THREADS` per run). The `apptainer` mode wraps the same sweep
-for cluster use: `apptainer_bin exec sif_path mpirun_bin -n n_procs
-executable <json>`. `mpirun_bin` may itself carry extra arguments as a single
-string (e.g. `"mpirun --bind-to none"`, split with `shlex`) for
-cluster-specific MPI launcher flags.
+or single `.vtu`, or an object overriding
+`mesh_levels`/`do_convergence`/`stabilization_parameters`/`orders` for that
+one set), `orders`, `stabilization_parameters`, `output_root`, `resume`,
+`parameter_overrides` (optional `section -> key -> value` applied to
+`base_json` before any per-run sweep values), and an `execution` block
+(`mode: "local"` or `"apptainer"`, `jobs` = concurrent runs, `threads_per_run`
+= `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/`OPENBLAS_NUM_THREADS` per run). The
+`apptainer` mode wraps the same sweep for cluster use: `apptainer_bin exec
+sif_path mpirun_bin -n n_procs executable <json>`. `mpirun_bin` may itself
+carry extra arguments as a single string (e.g. `"mpirun --bind-to none"`,
+split with `shlex`) for cluster-specific MPI launcher flags.
 
-**Path conventions.** `base_json` is resolved relative to the script's own
-directory; `mesh_sets`, `output_root`, and the `execution.executable`/
-`apptainer.*` paths are resolved relative to `run_cwd` (default the `build/`
-directory), matching the convention already used inside the `*.json`
-parameter files themselves (e.g. `mesh_path: "../grids/..."` in
-`swe_parameters_steady.json` assumes a `build/`-rooted working directory,
-per `test/run_all_examples.sh`).
+**Path conventions.** `base_json`, `run_cwd` and `output_root` are all
+resolved relative to the CONFIG file's own directory, not the script's, so a
+config can live anywhere (e.g. a separate sweep workspace outside this
+folder) while still finding a tracked base parameter file here via a `../..`
+path. `mesh_sets` and the `execution.executable`/`apptainer.*` paths are
+resolved relative to `run_cwd` (default the `build/` directory), matching
+the convention already used inside the `*.json` parameter files themselves
+(e.g. `mesh_path: "../grids/..."` in `swe_parameters_steady.json` assumes a
+`build/`-rooted working directory, per `test/run_all_examples.sh`). Each
+run's generated config gets the resolved absolute `output_path` written in,
+so it is correct regardless of `run_cwd`.
 
 **Per-combo output.** Each combo gets its own generated parameter JSON
 (`output_root/<mesh_set>/_configs/<run_id>.json`), its own log capturing
@@ -599,6 +606,15 @@ nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
 then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
 `tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
 `cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
+
+A config need not live next to the script: the paper sweep configs under
+`benchmarks/configs/` at the repo root (see `benchmarks/README.md`) are run
+from inside `benchmarks/` instead:
+
+```bash
+cd benchmarks
+nohup python3 ../examples/assembly/shallow_water/benchmark_swe.py configs/steady.json > logs/steady.out 2>&1 &
+```
 
 ---
 

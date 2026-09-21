@@ -29,7 +29,7 @@
   "Problem parameters": {
     "equation_set": "nonlinear_swe",
     "__equation_set_comment": "Equation set to solve: 'linear_swe' or 'nonlinear_swe'.",
-    "benchmark": "balanced_jet",
+    "benchmark": "unstable_jet",
     "__benchmark_comment1": " 'unstable_jet' = balanced jet + Gaussian bumps to trigger barotropic instability.",
     "__benchmark_comment2": " 'balanced_jet' = jet without perturbation bumps; exact steady state (IC = exact solution for all t). ",
     "__benchmark_comment3": "  See swe_parameters.json for the full benchmark list.",
