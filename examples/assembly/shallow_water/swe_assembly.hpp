@@ -385,38 +385,56 @@ class DGAssembly {
     auto c_A_10 = half_g * nx;   // (u, h)
     auto c_A_20 = half_g * ny;   // (v, h)
 
-    // Dissipation part -- (1/2)|A(n)| is block-diagonal, even in n:
-    //   (h,h) = (1/2)*c,    (u,u) = (1/2)*c*nx^2
-    //   (u,v) = (v,u) = (1/2)*c*nx*ny,    (v,v) = (1/2)*c*ny^2
+    // Dissipation coefficient alpha: rest-state limit of the nonlinear
+    // path's stabCoeff() (global_rusanov, local_rusanov and local_hll all
+    // reduce to stabilization_parameter*c/2 at u=0, h=h0, since the linear
+    // operator IS that rest-state linearization); central gives alpha=0.
+    // With penalty_form "normal" and stabilization_parameter=1 the penalty
+    // is exactly (1/2)|A(n)| of the linearized flux: (h,h)=c/2,
+    // (u,u)=c/2*nx^2, (u,v)=(v,u)=c/2*nx*ny, (v,v)=c/2*ny^2 (block-diagonal,
+    // even in n; the zero eigenvalue of A(n) on u.t leaves the tangential
+    // jump undamped).
     const real_t c_wave = std::sqrt(g * h0);
-    const fe::FeExpressionConstant<dim> half_c(0.5 * c_wave);
-    auto c_D_11 = half_c * nx * nx;  // (u, u)
-    auto c_D_12 = half_c * nx * ny;  // (u, v) and (v, u) -- shared
-    auto c_D_22 = half_c * ny * ny;  // (v, v)
+    const std::string& stab_method = m_physics.stabilizationMethod();
+    real_t alpha = 0.0;
+    if (stab_method == "central") {
+      alpha = 0.0;
+    } else if (stab_method == "global_rusanov" ||
+               stab_method == "local_rusanov" || stab_method == "local_hll") {
+      alpha = m_physics.stabilizationParameter() * c_wave * 0.5;
+    } else if (stab_method == "godunov") {
+      throw std::runtime_error("Godunov stabilization not yet implemented.");
+    } else {
+      throw std::runtime_error("Unknown stabilization_method: " + stab_method);
+    }
+    const fe::FeExpressionConstant<dim> c_alpha(alpha);
+
+    // Momentum penalty shape, matching the nonlinear path's penalty_form:
+    //   "normal"    -- alpha*(n tensor n)[[u]], tangential jump undamped.
+    //   "cartesian" -- alpha*[[u]] componentwise.
+    const bool normal_form = m_physics.penaltyForm() == "normal";
     // ------------------------------------------------------------------
 
-    auto wf_face_diag = -(c_A_01 * V_h * U_u)    // central  (h,u)
-                        - (c_A_02 * V_h * U_v)   // central  (h,v)
-                        - (c_A_10 * V_u * U_h)   // central  (u,h)
-                        - (c_A_20 * V_v * U_h)   // central  (v,h)
-                        - (half_c * V_h * U_h)   // |A(n)|   (h,h)
-                        - (c_D_11 * V_u * U_u)   // |A(n)|   (u,u)
-                        - (c_D_12 * V_u * U_v)   // |A(n)|   (u,v)
-                        - (c_D_12 * V_v * U_u)   // |A(n)|   (v,u)
-                        - (c_D_22 * V_v * U_v);  // |A(n)|   (v,v)
+    // Face forms are built with fe::inner_block on the full (NFields-)
+    // blocked U, V, not as products of single-field TestFunction/
+    // TrialFunction slices: a block pair that never touches field index 0
+    // (h) -- e.g. (u,u) or (u,v) -- lands at the wrong offset in the
+    // assembled matrix when built as V_u*U_v-style products (confirmed by a
+    // skew-symmetry check of M^{-1}*L on a debug mesh: spurious (u,u)/(v,v)
+    // diagonal entries). inner_block is immune to this and, since it needs
+    // the FunctionWrapper-based upwind-style coefficients used elsewhere in
+    // this file, is only qfree-admissible through Simplexify; assembled
+    // once, so this costs nothing during time-stepping. wf_face_diag/
+    // wf_face_neigh differ in type between the two penalty_form branches
+    // below, so each builds its own forms and calls this closure.
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
 
-    auto wf_face_neigh = c_A_01 * fe::neigh(V_h) * U_u     // central  (h,u)
-                         + c_A_02 * fe::neigh(V_h) * U_v   // central  (h,v)
-                         + c_A_10 * fe::neigh(V_u) * U_h   // central  (u,h)
-                         + c_A_20 * fe::neigh(V_v) * U_h   // central  (v,h)
-                         + half_c * fe::neigh(V_h) * U_h   // |A(n)|   (h,h)
-                         + c_D_11 * fe::neigh(V_u) * U_u   // |A(n)|   (u,u)
-                         + c_D_12 * fe::neigh(V_u) * U_v   // |A(n)|   (u,v)
-                         + c_D_12 * fe::neigh(V_v) * U_u   // |A(n)|   (v,u)
-                         + c_D_22 * fe::neigh(V_v) * U_v;  // |A(n)|   (v,v)
-
-    auto run = [&](auto& integ) {
+    auto assemble_and_run = [&](auto& wf_face_diag, auto& wf_face_neigh) {
       const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+      assemble::WeakFormIntegratorSimplexify integ(
+          m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
+          std::tuple(&wf_face_diag, &wf_face_neigh));
       for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
            ++cell_id) {
         integ.integrate(cell_id);
@@ -440,24 +458,54 @@ class DGAssembly {
           const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
           const auto iin = cell_to_dof[neigh_cell_id];
           const auto local_face_neigh = integ.getIntegral(&wf_face_neigh, ni);
-          m_linear_operator.insertValuesBlocked(
-              Eigen::Map<const Eigen::MatrixXd>(
-                  local_face_neigh.data(), local_face_neigh.rows(),
-                  local_face_neigh.cols()),
-              iin, ii);
+          insertFaceNeighBlocked(local_face_neigh, iin, ii);
         }
       }
     };
-    if (useQfreeNoProjection()) {
-      assemble::WeakFormIntegratorQFree integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
-          std::tuple(&wf_face_diag, &wf_face_neigh));
-      run(integ);
+
+    if (normal_form) {
+      auto c_D_11 = c_alpha * nx * nx;  // (u, u)
+      auto c_D_12 = c_alpha * nx * ny;  // (u, v) and (v, u) -- shared
+      auto c_D_22 = c_alpha * ny * ny;  // (v, v)
+      auto wf_face_diag =
+          -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)    // (h,u)
+          - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)   // (h,v)
+          - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)   // (u,h)
+          - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)   // (v,h)
+          - fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, V)  // (h,h)
+          - fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, V)   // (u,u)
+          - fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, V)   // (u,v)
+          - fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, V)   // (v,u)
+          - fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, V);  // (v,v)
+      auto wf_face_neigh =
+          fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V)) +
+          fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V)) +
+          fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, u_trial_j>(c_D_11, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, v_trial_j>(c_D_12, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, u_trial_j>(c_D_12, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, v_trial_j>(c_D_22, U, fe::neigh(V));
+      assemble_and_run(wf_face_diag, wf_face_neigh);
     } else {
-      assemble::WeakFormIntegratorSimplexify integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_cell),
-          std::tuple(&wf_face_diag, &wf_face_neigh));
-      run(integ);
+      auto wf_face_diag =
+          -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)    // (h,u)
+          - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)   // (h,v)
+          - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)   // (u,h)
+          - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)   // (v,h)
+          - fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, V)  // (h,h)
+          - fe::inner_block<u_test_i, u_trial_j>(c_alpha, U, V)  // (u,u)
+          - fe::inner_block<v_test_i, v_trial_j>(c_alpha, U, V);  // (v,v)
+      auto wf_face_neigh =
+          fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V)) +
+          fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, fe::neigh(V)) +
+          fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, fe::neigh(V)) +
+          fe::inner_block<u_test_i, u_trial_j>(c_alpha, U, fe::neigh(V)) +
+          fe::inner_block<v_test_i, v_trial_j>(c_alpha, U, fe::neigh(V));
+      assemble_and_run(wf_face_diag, wf_face_neigh);
     }
   }
 
@@ -559,11 +607,7 @@ class DGAssembly {
           const auto iin = cell_to_dof[neigh_cell_id];
           const auto local_face_neigh =
               integ.getIntegral(&wf_adv_face_neigh, ni);
-          m_linear_operator.insertValuesBlocked(
-              Eigen::Map<const Eigen::MatrixXd>(
-                  local_face_neigh.data(), local_face_neigh.rows(),
-                  local_face_neigh.cols()),
-              iin, ii);
+          insertFaceNeighBlocked(local_face_neigh, iin, ii);
         }
       }
     };
@@ -593,43 +637,36 @@ class DGAssembly {
     // Coriolis source S(U) = (0, +f*v, -f*u)^T in weak form:
     //   +f * int_K phi^v_j * phi^u_i dK   (u-eq, block (u_test, v_trial))
     //   -f * int_K phi^u_j * phi^v_i dK   (v-eq, block (v_test, u_trial))
-    // Re-expressed as scalar block pairs: f_coeff * V_k * U_l.
-    fe::TestFunction<FeSpaceType, u_test_i, u_test_i + 1> V_u(
-        m_context.fe_space);
-    fe::TestFunction<FeSpaceType, v_test_i, v_test_i + 1> V_v(
-        m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, u_trial_j, u_trial_j + 1> U_u(
-        m_context.fe_space);
-    fe::TrialFunction<FeSpaceType, v_trial_j, v_trial_j + 1> U_v(
-        m_context.fe_space);
+    // Built with fe::inner_block on the full (NFields-)blocked U, V, not as
+    // a product of single-field TestFunction/TrialFunction slices: neither
+    // block pair here touches field index 0 (h), and that combination lands
+    // at the wrong offset in the assembled matrix when built as V_u*U_v-
+    // style products (confirmed by a skew-symmetry check of M^{-1}*L on a
+    // debug mesh: spurious (u,u) diagonal entries, one per cell).
+    fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
+    fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
 
     const fe::FeExpressionConstant<dim> f_coeff(f_cor);
-    // wf = f * V_u * U_v - f * V_v * U_u
-    auto wf_coriolis = f_coeff * V_u * U_v - f_coeff * V_v * U_u;
+    auto wf_coriolis = fe::inner_block<u_test_i, v_trial_j>(f_coeff, U, V) -
+                       fe::inner_block<v_test_i, u_trial_j>(f_coeff, U, V);
 
-    auto run_cor = [&](auto& integ) {
-      const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
-      for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
-           ++cell_id) {
-        integ.integrate(cell_id);
-        const auto ii = cell_to_dof[cell_id];
-        const auto local_cor = integ.getIntegral(&wf_coriolis);
-        m_linear_operator.insertValuesBlocked(
-            Eigen::Map<const Eigen::MatrixXd>(
-                local_cor.data(), local_cor.rows(), local_cor.cols()),
-            ii, ii);
-      }
-    };
-    if (useQfreeNoProjection()) {
-      assemble::WeakFormIntegratorQFree integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
-          std::tuple());
-      run_cor(integ);
-    } else {
-      assemble::WeakFormIntegratorSimplexify integ(
-          m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
-          std::tuple());
-      run_cor(integ);
+    // Always Simplexify, independent of integration_type: see the comment
+    // in assembleLinearWaveOperator's assemble_and_run for why qfree is
+    // unsafe for this matrix (assembled once, so this costs nothing during
+    // time-stepping).
+    assemble::WeakFormIntegratorSimplexify integ(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
+        std::tuple());
+    const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
+    for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
+         ++cell_id) {
+      integ.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      const auto local_cor = integ.getIntegral(&wf_coriolis);
+      m_linear_operator.insertValuesBlocked(
+          Eigen::Map<const Eigen::MatrixXd>(
+              local_cor.data(), local_cor.rows(), local_cor.cols()),
+          ii, ii);
     }
   }
 
@@ -697,21 +734,15 @@ class DGAssembly {
         0.5 * (diag.l2_norm_by_field[1] * diag.l2_norm_by_field[1] +
                diag.l2_norm_by_field[2] * diag.l2_norm_by_field[2]);
 
-    // Potential energy: 0.5 * g * int((h0+h)^2) dx
+    // Potential energy: 0.5 * g * int(h^2) dx. h is total depth for both
+    // equation sets (see swe_physics.hpp depthAtPoint).
     // Total energy: KE + PE
     const real_t g = m_physics.gravity();
-    const real_t h0 = m_physics.depthConst();
     ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
-    // for linear_swe, h_expr is a perturbation so total depth = h_expr + h0;
-    // for nonlinear_swe, h_expr is already total depth (add 0 to keep type
-    // uniform)
-    const real_t h0_offset =
-        (m_physics.equationSet() == "linear_swe") ? h0 : real_t(0);
-    auto h_full_expr = h_expr + h0_offset;
     diag.potential_energy =
         0.5 * g *
         assemble::dg::integrateFeExpression(
-            m_mesh, cell_manager_nonconst, h_full_expr * h_full_expr);
+            m_mesh, cell_manager_nonconst, h_expr * h_expr);
     diag.total_energy = diag.kinetic_energy + diag.potential_energy;
 
     // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
@@ -721,13 +752,10 @@ class DGAssembly {
         0.5 * assemble::dg::integrateFeExpression(
                   m_mesh, cell_manager_nonconst, zeta_expr * zeta_expr);
 
-    // Potential enstrophy: 0.5 * int((zeta+f)^2 / (h0+h)) dx
-    // Full depth = h0 + h (h is perturbation for linear SWE, total for
-    // nonlinear).
+    // Potential enstrophy: 0.5 * int((zeta+f)^2 / h) dx, h total depth.
     const real_t f_cor = m_physics.coriolisParameter();
 
-    PotEnstrophyIntegrand pot_ens_integrand{
-        zeta_expr, h_expr, f_cor, h0, m_physics.equationSet()};
+    PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor};
     diag.potential_enstrophy =
         0.5 * assemble::dg::integrateFeExpression(
                   m_mesh, cell_manager_nonconst, pot_ens_integrand);
@@ -939,16 +967,41 @@ class DGAssembly {
   }
 
  private:
+  // Insert a face-neighbour contribution into m_linear_operator one
+  // (mode, mode) block pair at a time instead of one call spanning every
+  // mode of the cell pair. PETSc's MatSetValuesBlocked on a MPIBAIJ matrix
+  // silently corrupts a subset of entries -- a sign flip on specific
+  // (row mode, col mode) pairs -- when a single call spans multiple block
+  // rows/cols and the target row is off-process; per-block calls avoid it.
+  // Confirmed by comparing the assembled operator to a serial run of the
+  // same mesh: per-block insertion matches to roundoff, the batched call
+  // does not. Local (same-rank) targets are unaffected but go through the
+  // same path for simplicity -- assembly runs once, so the extra calls cost
+  // nothing at runtime.
+  template <typename RowViewT>
+  void insertFaceNeighBlocked(
+      const Eigen::MatrixXd& local_face_neigh,
+      const RowViewT& iin,
+      const RowViewT& ii) {
+    for (index_t bi = 0; bi < iin.size(); ++bi) {
+      for (index_t bj = 0; bj < ii.size(); ++bj) {
+        const Eigen::MatrixXd sub = local_face_neigh.block(
+            bi * NFields, bj * NFields, NFields, NFields);
+        const index_t row = iin[bi];
+        const index_t col = ii[bj];
+        m_linear_operator.insertValuesBlocked(sub.data(), &row, &col, 1);
+      }
+    }
+  }
+
   using ProjExpr =
       vulpes::fe::FeExpressionFeProjection<dim, FeSpaceType, DofHandlerType>;
 
-  // Integrand for potential enstrophy: (zeta + f)^2 / (h0 + h)
+  // Integrand for potential enstrophy: (zeta + f)^2 / h, h total depth.
   struct PotEnstrophyIntegrand {
     const ProjExpr& zeta_e;
     const ProjExpr& h_e;
     real_t f;
-    real_t h0_val;
-    std::string equation_set;
 
     vulpes::fe::UpdateFlagsType computeUpdateFlags() const {
       return zeta_e.computeUpdateFlags() | h_e.computeUpdateFlags();
@@ -967,10 +1020,7 @@ class DGAssembly {
       const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
       const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
       const double pv_q = zeta_q + f;
-      // for linear_swe h_q is a perturbation; for nonlinear_swe it is total
-      // depth
-      const double h_full = (equation_set == "linear_swe") ? h0_val + h_q : h_q;
-      return (h_full > 1e-12) ? (pv_q * pv_q / h_full) : 0.0;
+      return (h_q > 1e-12) ? (pv_q * pv_q / h_q) : 0.0;
     }
     std::size_t computeOrder() const {
       return zeta_e.computeOrder() + h_e.computeOrder();

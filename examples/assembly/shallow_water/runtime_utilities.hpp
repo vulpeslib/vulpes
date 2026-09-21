@@ -893,7 +893,8 @@ template <typename MeshType, typename DGAssemblyType>
  * @param output_path Output root directory.
  *
  * Vorticity (zeta = d_x v - d_y u) is a full-order DG field computed via the
- * weak gradient projection.  PV = (zeta+f)/(h0+h) and KE = (1/2)(u^2+v^2)
+ * weak gradient projection.  PV = (zeta+f)/h (h total depth) and
+ * KE = (1/2)(u^2+v^2)
  * are evaluated pointwise at the visualization submesh vertices.
  */
 inline void exportDiagnostics(
@@ -926,7 +927,6 @@ inline void exportDiagnostics(
   const auto& cell_manager = dg_assembly.getContext().cell_manager;
 
   const real_t f_cor = dg_assembly.physics().coriolisParameter();
-  const real_t h0 = dg_assembly.physics().depthConst();
 
   int max_time_ms = 0;
   for (const auto& s : snapshots) {
@@ -984,7 +984,7 @@ inline void exportDiagnostics(
       pv_data[g].resize(n_pts_g);
       ke_data[g].resize(n_pts_g);
       for (std::size_t i = 0; i < n_pts_g; ++i) {
-        pv_data[g][i] = (zeta_row[i] + f_cor) / (h0 + h_row[i]);
+        pv_data[g][i] = (zeta_row[i] + f_cor) / h_row[i];
         ke_data[g][i] = 0.5 * (u_row[i] * u_row[i] + v_row[i] * v_row[i]);
       }
     }

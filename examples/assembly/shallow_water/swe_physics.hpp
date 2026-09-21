@@ -86,22 +86,24 @@ class ShallowWaterPhysics {
     // h = h0 + amp*(sin(2pi*x)+sin(2pi*y)) for both linear and nonlinear SWE.
     // Must satisfy amp < h0/2 for nonlinear_swe (otherwise h can reach zero).
     real_t wave_amplitude = 1.0;
-    // Numerical stabilization for the nonlinear SWE face fluxes.
+    // Numerical stabilization for the SWE face fluxes (both equation sets).
     // method: "central" (none), "global_rusanov" (c0=sqrt(g*h0)),
     //         "local_rusanov" (cell-avg sqrt(g*h)), "godunov" (not
     //         implemented).
     // parameter: dimensionless multiplier of the characteristic speed
-    // (default 1.0).
+    // (default 1.0). linear_swe uses the rest-state limit of these methods,
+    // alpha = stabilization_parameter*c/2 with c=sqrt(g*h0) (all three
+    // dissipative methods coincide there); "central" gives alpha=0.
     std::string stabilization_method = "global_rusanov";
     real_t stabilization_parameter = 1.0;
-    // Where the momentum penalty acts. Applies to "nonlinear_swe" only;
-    // "linear_swe" uses the pre-assembled operator and ignores this. One of:
+    // Where the momentum penalty acts (both equation sets). One of:
     //   "cartesian" -- componentwise jump [[F_i]] (default).
     //   "normal"    -- normal component [[F.n]]*n_i, tangential jump left
     //                  undamped; preserves discrete linear geostrophic
     //                  balance for beta > 0.
-    // With cross_penalization=false the jumps are [[u_i]] and [[u.n]]*n_i.
-    // Does not affect the depth-equation penalty.
+    // With cross_penalization=false (or for linear_swe, always) the jumps
+    // are [[u_i]] and [[u.n]]*n_i. Does not affect the depth-equation
+    // penalty, which is always alpha[[h]].
     std::string penalty_form = "cartesian";
     // Energy-conjugate penalization: the depth flux is penalized by
     // (alpha/g)[[B_h]] (B_h = dE/dh) and the momentum flux by
@@ -355,6 +357,27 @@ class ShallowWaterPhysics {
             "or increase depth_const.");
       }
     }
+    // Small-amplitude reference: under nonlinear_swe, these benchmarks'
+    // exact solution is still the linear_swe solution (see exactStateAtPoint).
+    if (m_equation_set == "nonlinear_swe" &&
+        (m_benchmark == "linear_plane_wave" ||
+         m_benchmark == "linear_inertia_gravity_wave" ||
+         m_benchmark == "linear_geostrophic_balance" ||
+         m_benchmark == "linear_adv_h_const_non_div")) {
+      pcout << "[benchmark:" << m_benchmark
+            << "] equation_set=nonlinear_swe: error is reported against the "
+               "linear_swe exact solution (small-amplitude reference)."
+            << std::endl;
+    }
+    // stationary_vortex is a nonlinear gradient-wind steady state; under
+    // linear_swe it has no exact solution, so exactStateAtPoint falls back
+    // to the IC and the reported error is not a true convergence measure.
+    if (m_equation_set == "linear_swe" && m_benchmark == "stationary_vortex") {
+      pcout << "[warning] benchmark stationary_vortex has no exact solution "
+               "for equation_set=linear_swe; error is reported against the "
+               "initial condition."
+            << std::endl;
+    }
   }
 
   /** @brief Human-readable IC label used for output filenames and prints. */
@@ -417,12 +440,10 @@ class ShallowWaterPhysics {
                                  ? "wcu"
                                  : m_vorticity_reconstruction) +
                             gm;
-    // Appended only when non-default and actually in effect, so existing
-    // output paths -- and every linear_swe path -- are unchanged.
-    const std::string pf =
-        (m_penalty_form == "normal" && m_equation_set == "nonlinear_swe")
-            ? "_pen_norm"
-            : "";
+    // penalty_form now affects both equation sets (see
+    // assembleLinearWaveOperator); cross_penalization applies to
+    // nonlinear_swe only, so its token stays gated.
+    const std::string pf = (m_penalty_form == "normal") ? "_pen_norm" : "";
     const std::string cf =
         (m_cross_penalization && m_equation_set == "nonlinear_swe") ? "_cross"
                                                                      : "";
@@ -680,29 +701,43 @@ class ShallowWaterPhysics {
    */
   ExprFun::OutputType exactStateAtPoint(
       const Eigen::Vector<real_t, dim>& pt, real_t final_time) const {
-    // Dispatch on benchmark name. SWE exact solutions require linear_swe;
-    if (m_benchmark == "linear_plane_wave" && m_equation_set == "linear_swe") {
-      // omega = k*c = (2*pi/Lx)*c. Galilean shift normalised: xn = (x-U0*t)/Lx.
-      const real_t omega = (2.0 * kPi / m_Lx) * waveSpeed();
+    // Dispatch on benchmark name. The linear-benchmark exact solutions below
+    // are also used as a small-amplitude reference when equation_set is
+    // nonlinear_swe (see ShallowWaterPhysics constructor for the log note).
+    if (m_benchmark == "linear_plane_wave") {
+      // Geostrophic-adjustment solution of each sinusoid (f-plane, f may be
+      // nonzero): k = 2*pi/Lx, c^2 = g*h0, omega^2 = c^2*k^2 + f^2 (=
+      // poincareFrequency()^2). Reduces to the pure f=0 gravity wave (sum of
+      // two standing waves) when f=0. Galilean shift via xn, yn as elsewhere.
+      const real_t k = 2.0 * kPi / m_Lx;
+      const real_t omega = poincareFrequency();
+      const real_t omega2 = omega * omega;
+      const real_t c2 = m_gravity * m_depth_const;
       const real_t xn =
           wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
       const real_t yn =
           wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
+      const real_t phi_x = 2.0 * kPi * xn;
+      const real_t phi_y = 2.0 * kPi * yn;
       const real_t cos_wt = std::cos(omega * final_time);
       const real_t sin_wt = std::sin(omega * final_time);
-      const real_t c_inv = std::sqrt(m_gravity / m_depth_const);
+      const real_t f2 = m_coriolis * m_coriolis;
+      const real_t h_ratio = f2 / omega2 + (c2 * k * k / omega2) * cos_wt;
+      const real_t gk_ov_w = m_gravity * k / omega;
+      const real_t fgk_ov_w2 = m_coriolis * m_gravity * k / omega2;
       ExprFun::OutputType state;
-      state[0] = m_depth_const +
-                 m_wave_amplitude *
-                     (std::sin(2.0 * kPi * xn) + std::sin(2.0 * kPi * yn)) *
-                     cos_wt;
-      state[1] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * xn) * sin_wt;
-      state[2] = -m_wave_amplitude * c_inv * std::cos(2.0 * kPi * yn) * sin_wt;
+      state[0] = m_depth_const + m_wave_amplitude * h_ratio *
+                                      (std::sin(phi_x) + std::sin(phi_y));
+      state[1] = -m_wave_amplitude * gk_ov_w * std::cos(phi_x) * sin_wt -
+                 m_wave_amplitude * fgk_ov_w2 * std::cos(phi_y) *
+                     (1.0 - cos_wt);
+      state[2] = -m_wave_amplitude * gk_ov_w * std::cos(phi_y) * sin_wt +
+                 m_wave_amplitude * fgk_ov_w2 * std::cos(phi_x) *
+                     (1.0 - cos_wt);
       return state;
     }
 
-    if (m_benchmark == "linear_inertia_gravity_wave" &&
-        m_equation_set == "linear_swe") {
+    if (m_benchmark == "linear_inertia_gravity_wave") {
       // k = 2*pi/Lx (dimensional wavenumber). Galilean shift normalised.
       // phi_x = 2*pi*xn - omega_P*t  (k * x_dim = 2*pi*xn).
       const real_t omega_p = poincareFrequency();
@@ -716,7 +751,7 @@ class ShallowWaterPhysics {
       const real_t phi_x = 2.0 * kPi * xn - omega_p * final_time;
       const real_t phi_y = 2.0 * kPi * yn - omega_p * final_time;
       ExprFun::OutputType state;
-      state[0] = h_amp * (std::cos(phi_x) + std::cos(phi_y));
+      state[0] = m_depth_const + h_amp * (std::cos(phi_x) + std::cos(phi_y));
       state[1] =
           m_wave_amplitude * (std::cos(phi_x) + f_ov_w * std::sin(phi_y));
       state[2] =
@@ -724,8 +759,7 @@ class ShallowWaterPhysics {
       return state;
     }
 
-    if (m_benchmark == "linear_geostrophic_balance" &&
-        m_equation_set == "linear_swe") {
+    if (m_benchmark == "linear_geostrophic_balance") {
       // Galilean-shifted back to dimensional coords for
       // initialConditionAtPoint.
       const real_t xs =
@@ -739,8 +773,7 @@ class ShallowWaterPhysics {
       return initialConditionAtPoint(pt);
     }
 
-    if (m_benchmark == "linear_adv_h_const_non_div" &&
-        m_equation_set == "linear_swe") {
+    if (m_benchmark == "linear_adv_h_const_non_div") {
       const real_t xs =
           wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx) * m_Lx;
       const real_t ys =
