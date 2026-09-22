@@ -21,6 +21,7 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
@@ -60,7 +61,7 @@ namespace dg {
  * @return
  */
 inline double computeDGError(double errH1int, double errJump) {
-  return std::sqrt(errH1int * errH1int + errJump * errJump);
+  return std::sqrt(std::max(0.0, errH1int * errH1int + errJump * errJump));
 }
 
 /**
@@ -85,10 +86,9 @@ double integrateFeExpression(
     const MeshType& mesh,
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const ExprType& expression) {
-  const uint32_t quadrature_order =
-      1 + static_cast<uint32_t>(expression.computeOrder());
+  const uint32_t quad_order = static_cast<uint32_t>(expression.computeOrder());
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
-      integrator(mesh, cell_manager, expression, quadrature_order);
+      integrator(mesh, cell_manager, expression, 2 * quad_order + 1);
   double result = integrator.integrate();
   if constexpr (MeshType::parallel()) {
     MPI_Allreduce(
@@ -201,7 +201,7 @@ double computeJumpError(
     const la::SparseMatrix& matrix) {
   la::Vector temp(dof_handler, u_h.getBlockSize());
   matrix.vmult(u_h, temp);  // temp = matrix * u_h
-  return std::sqrt(la::dot(u_h, temp));
+  return std::sqrt(std::max(0.0, la::dot(u_h, temp)));
 }
 
 /**
