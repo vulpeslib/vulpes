@@ -11,7 +11,7 @@ parameter file before any per-run sweep values; omit it to leave the base
 file as is.
 
 Usage:
-    python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume]
+    python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume] [--orders N ...]
 
 A config need not live next to this script; run it from wherever the config
 sits, e.g. from a sibling sweep-configs directory:
@@ -315,6 +315,21 @@ def main() -> int:
         help="Skip combos already OK in the manifest (--no-resume forces a full "
         "rerun). Overrides the config file's 'resume' setting.",
     )
+    parser.add_argument(
+        "--orders",
+        type=int,
+        nargs="+",
+        default=None,
+        help="Run only these polynomial orders out of the config's, e.g. "
+        "'--orders 1 2 3' for a fast first pass; a later run without the flag "
+        "resumes with the rest.",
+    )
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=None,
+        help="Number of runs in parallel. Overrides the config's execution.jobs.",
+    )
     args = parser.parse_args()
 
     script_dir = Path(__file__).resolve().parent
@@ -338,7 +353,7 @@ def main() -> int:
     output_root_abs.mkdir(parents=True, exist_ok=True)
 
     execution = config["execution"]
-    jobs = int(execution["jobs"])
+    jobs = args.jobs if args.jobs is not None else int(execution["jobs"])
     threads_per_run = int(execution["threads_per_run"])
     procs_per_job = (
         int(execution["apptainer"]["n_procs"]) if execution["mode"] == "apptainer" else 1
@@ -414,9 +429,12 @@ def main() -> int:
         do_convergence_by_set[mesh_set] = overrides.get(
             "do_convergence", default_do_convergence
         )
+        set_orders = overrides.get("orders", config["orders"])
+        if args.orders is not None:
+            set_orders = [p for p in set_orders if p in args.orders]
         for order, stab, penalty_form, vorticity_reconstruction, \
             cross_penalization, vorticity_upwind_strength, mesh_level in itertools.product(
-            overrides.get("orders", config["orders"]),
+            set_orders,
             overrides.get("stabilization_parameters", config["stabilization_parameters"]),
             penalty_forms,
             vorticity_reconstructions,
@@ -484,7 +502,7 @@ def main() -> int:
         return 0
 
     final_completed = load_completed_runs(manifest_path)
-    n_ok = len(final_completed)
+    n_ok = sum(r.run_id in final_completed for r in runs)
     n_fail = len(runs) - n_ok
     print(f"\nDone: {n_ok}/{len(runs)} OK, {n_fail} not OK. Manifest: {manifest_path}")
     return 0 if n_fail == 0 else 1
