@@ -685,6 +685,7 @@ class DGAssembly {
     real_t enstrophy;
     real_t potential_enstrophy;
     real_t vorticity_integral;
+    real_t available_energy;
   };
 
   Diagnostic computeDiagnostics(
@@ -729,21 +730,47 @@ class DGAssembly {
           zero_expr);
     }
 
-    // Kinetic energy: 0.5 * int(u^2 + v^2) dx = 0.5*(||u||^2 + ||v||^2)
-    diag.kinetic_energy =
-        0.5 * (diag.l2_norm_by_field[1] * diag.l2_norm_by_field[1] +
-               diag.l2_norm_by_field[2] * diag.l2_norm_by_field[2]);
+    // h is the field-0 projection (total depth): needed by kinetic energy
+    // below, so build it here rather than after.
+    const real_t g = m_physics.gravity();
+    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
+
+    // Kinetic energy. nonlinear_swe: 0.5*int(h*(u^2+v^2)), the physical
+    // depth-weighted energy. linear_swe: 0.5*H*int(u^2+v^2) with the constant
+    // mean depth H, matching the linear invariant 0.5*int(H|u|^2+g*eta'^2)
+    // so it stays exactly conserved (using the total depth would break it).
+    ProjExpr u_expr(comps[1], m_context.fe_space, m_context.dof_handler);
+    ProjExpr v_expr(comps[2], m_context.fe_space, m_context.dof_handler);
+    const auto speed_sq = u_expr * u_expr + v_expr * v_expr;
+    if (m_physics.equationSet() == "linear_swe") {
+      diag.kinetic_energy =
+          0.5 * m_physics.depthConst() *
+          assemble::dg::integrateFeExpression(
+              m_mesh, cell_manager_nonconst, speed_sq);
+    } else {
+      diag.kinetic_energy =
+          0.5 * assemble::dg::integrateFeExpression(
+                    m_mesh, cell_manager_nonconst, h_expr * speed_sq);
+    }
 
     // Potential energy: 0.5 * g * int(h^2) dx. h is total depth for both
     // equation sets (see swe_physics.hpp depthAtPoint).
     // Total energy: KE + PE
-    const real_t g = m_physics.gravity();
-    ProjExpr h_expr(comps[0], m_context.fe_space, m_context.dof_handler);
-    diag.potential_energy =
-        0.5 * g *
-        assemble::dg::integrateFeExpression(
-            m_mesh, cell_manager_nonconst, h_expr * h_expr);
+    const real_t h2_integral = assemble::dg::integrateFeExpression(
+        m_mesh, cell_manager_nonconst, h_expr * h_expr);
+    diag.potential_energy = 0.5 * g * h2_integral;
     diag.total_energy = diag.kinetic_energy + diag.potential_energy;
+
+    // Available energy: energy above the state of rest with the same mass.
+    // The bracket, int(h^2) - (int h)^2/|Omega|, is non-negative by
+    // Cauchy-Schwarz and is the potential energy in excess of a flat
+    // free surface holding the same mass.
+    const real_t area = m_physics.domainArea();
+    diag.available_energy =
+        diag.kinetic_energy +
+        0.5 * g *
+            (h2_integral -
+             diag.mass_by_field[0] * diag.mass_by_field[0] / area);
 
     // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
     auto zeta = computeVorticity(u);

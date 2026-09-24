@@ -548,6 +548,9 @@ class ShallowWaterPhysics {
   /** @brief Domain length in y. */
   real_t domainLy() const { return m_Ly; }
 
+  /** @brief Domain area Lx*Ly. */
+  real_t domainArea() const { return m_Lx * m_Ly; }
+
   /** @brief Poincare (inertia-gravity) frequency for wavenumber k=2*pi/Lx.
    *  omega_P = sqrt(g*h0*k^2 + f^2). Equals k*c when f=0. */
   real_t poincareFrequency() const {
