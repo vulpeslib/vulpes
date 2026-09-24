@@ -22,12 +22,9 @@
   "_comment_run_cwd": "Working directory the executable is launched from, relative to THIS file's directory. mesh_sets and execution.executable/apptainer.* paths are relative to run_cwd (default: the build/ directory, matching test/run_all_examples.sh convention).",
   "run_cwd": "../../../build",
 
-  "_comment_output_root": "Base output directory, relative to THIS file's directory (NOT run_cwd), so a config's output always lands next to it regardless of where it is run from. Each combo gets output_root/<mesh_set>/ with a distinct experiment_name (already encodes order + stabilization_parameter + mesh label); the resolved absolute path is written into each run's generated config.",
-  "output_root": "../../../build/output/benchmark_swe",
-
   "_comment_parameter_overrides": "Optional: section -> key -> value applied to base_json before any per-run sweep values, e.g. {\"Space-time discretization\": {\"num_snapshots\": 50}}. Omit to leave base_json as is.",
 
-  "_comment_resume": "If true, skip combos already marked OK in <output_root>/benchmark_manifest.csv.",
+  "_comment_resume": "If true, skip combos already marked OK in <output root>/<config name>/benchmark_manifest.csv.",
   "resume": true,
 
   "execution": {

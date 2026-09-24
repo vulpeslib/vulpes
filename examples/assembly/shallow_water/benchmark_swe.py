@@ -3,9 +3,14 @@
 
 All settings live in a config JSON (default: benchmark.json next to this
 script) so a user only edits that file. See benchmark.json for the schema
-and path-resolution conventions: base_json, run_cwd and output_root all
-resolve relative to the CONFIG file's own directory (not this script's), so
-a config can live anywhere, e.g. under a separate sweep workspace. A config
+and path-resolution conventions: base_json and run_cwd resolve relative to
+the CONFIG file's own directory (not this script's), so a config can live
+anywhere, e.g. under a separate sweep workspace.
+
+Output goes to <output root>/<config name>/, where the output root is given
+by --output-root or the VULPES_OUTPUT_ROOT environment variable (the run
+refuses to start without one). It is chosen per machine, never by the
+config, so heavy output never lands in the source tree. A config
 key "parameter_overrides" (section -> key -> value) is applied to the base
 parameter file before any per-run sweep values; omit it to leave the base
 file as is.
@@ -21,15 +26,15 @@ sits, e.g. from a sibling sweep-configs directory:
 A full sweep (many combos, each a multi-level convergence run) can take
 hours. Run it detached from the terminal with nohup so it survives a
 disconnected SSH/tmux session, and keep the top-level progress log (each
-run's own output already goes to its own log file under output_root, this
+run's own output already goes to its own log file under the output root, this
 just captures the sweep's own start/done/summary lines):
 
     nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
 
 Then check progress with:
     tail -f benchmark_swe.out
-    tail -f <output_root>/<mesh_set>/logs/<run_id>.log   # a single run's log
-    cat <output_root>/benchmark_manifest.csv             # completed/failed runs
+    tail -f <output root>/<config name>/<mesh_set>/logs/<run_id>.log   # a single run's log
+    cat <output root>/<config name>/benchmark_manifest.csv             # completed/failed runs
 
 If the sweep is interrupted (session killed, machine reboot, etc.), rerun
 the same command: completed combos are skipped by default (resume=true in
@@ -167,7 +172,9 @@ def build_run_json(
     return cfg
 
 
-def build_command(execution: dict, run_cwd: Path, json_path: Path) -> list[str]:
+def build_command(
+    execution: dict, run_cwd: Path, json_path: Path, output_root: Path
+) -> list[str]:
     mode = execution["mode"]
     if mode == "local":
         return [execution["executable"], str(json_path)]
@@ -179,6 +186,8 @@ def build_command(execution: dict, run_cwd: Path, json_path: Path) -> list[str]:
             "exec",
             "--bind",
             f"{repo_root}:{repo_root}",
+            "--bind",
+            f"{output_root}:{output_root}",
             ap["sif_path"],
             *shlex.split(ap["mpirun_bin"]),
             "-n",
@@ -330,7 +339,18 @@ def main() -> int:
         default=None,
         help="Number of runs in parallel. Overrides the config's execution.jobs.",
     )
+    parser.add_argument(
+        "--output-root",
+        default=os.environ.get("VULPES_OUTPUT_ROOT"),
+        help="Directory receiving <config name>/ with all output (default: the "
+        "VULPES_OUTPUT_ROOT environment variable).",
+    )
     args = parser.parse_args()
+    if not args.output_root:
+        parser.error(
+            "no output root: pass --output-root or set VULPES_OUTPUT_ROOT "
+            "(for example by sourcing benchmarks/env.sh)"
+        )
 
     script_dir = Path(__file__).resolve().parent
     # No config given: default to benchmark.json next to the script. An
@@ -339,9 +359,9 @@ def main() -> int:
     config_path = (script_dir / "benchmark.json") if args.config is None else Path(args.config)
     config_path = config_path.resolve()
     config = load_json(config_path)
-    # base_json, run_cwd and output_root are resolved relative to the
-    # config file's own directory, not this script's, so a config can live
-    # anywhere (e.g. a separate sweep workspace).
+    # base_json and run_cwd are resolved relative to the config file's own
+    # directory, not this script's, so a config can live anywhere (e.g. a
+    # separate sweep workspace); the output root is chosen per machine.
     config_root = config_path.parent
 
     base_json_path = config_root / config["base_json"]
@@ -349,7 +369,7 @@ def main() -> int:
     apply_parameter_overrides(base_template, config.get("parameter_overrides", {}))
 
     run_cwd = (config_root / config["run_cwd"]).resolve()
-    output_root_abs = (config_root / config["output_root"]).resolve()
+    output_root_abs = (Path(args.output_root) / config_path.stem).resolve()
     output_root_abs.mkdir(parents=True, exist_ok=True)
 
     execution = config["execution"]
@@ -478,7 +498,7 @@ def main() -> int:
             json.dump(run_json, f, indent=2)
 
         log_path = output_root_abs / run.mesh_set / "logs" / f"{run.run_id}.log"
-        cmd = build_command(execution, run_cwd, run_json_path)
+        cmd = build_command(execution, run_cwd, run_json_path, output_root_abs)
         tasks.append((run, cmd, log_path))
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
