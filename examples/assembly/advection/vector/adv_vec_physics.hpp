@@ -29,6 +29,7 @@
 #include <utility>
 #include <vector>
 
+#include "examples/assembly/advection/common/runtime_utilities.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/la/vector.hpp"
@@ -52,7 +53,7 @@ class AdvectionPhysics {
 
  public:
   /**
-   * @brief Construct advection physics parameters and cached FE expressions.
+   * @brief Construct advection physics parameters.
    */
   AdvectionPhysics(
       real_t velocity_x,
@@ -62,9 +63,7 @@ class AdvectionPhysics {
       : m_velocity_x(velocity_x),
         m_velocity_y(velocity_y),
         m_pulse_power(pulse_power),
-        m_variable_velocity(variable_velocity),
-        m_u_init(makeInitialCondition()),
-        m_u_exact(makeExactSolution()) {}
+        m_variable_velocity(variable_velocity) {}
 
   /** @brief X component of the constant background velocity. */
   real_t velocityX() const { return m_velocity_x; }
@@ -117,11 +116,17 @@ class AdvectionPhysics {
     return vel;
   }
 
-  /** @brief Initial condition FE expression (cached). */
-  const auto& initialCondition() const { return m_u_init; }
-
-  /** @brief Exact solution FE expression at t=0 (cached). */
-  const auto& exactSolution() const { return m_u_exact; }
+  /** @brief Initial condition FE expression for DG order fe_order. */
+  vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> initialCondition(
+      std::size_t fe_order) const {
+    using FuncT =
+        typename vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>::FuncT;
+    FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
+      return this->initialStateAtPoint(pt);
+    };
+    return vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>(
+        wrapper, utilities::referenceFunctionOrder(fe_order));
+  }
 
   /**
    * @brief Evaluate initial state vector/scalar at one point.
@@ -156,7 +161,7 @@ class AdvectionPhysics {
    * u(x,t) = u_0((x - c*t) mod 1, (y - c*t) mod 1) on [0,1]^2
    */
   vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> exactSolutionAtTime(
-      real_t final_time) const {
+      real_t final_time, std::size_t fe_order) const {
     using FuncT =
         typename vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>::FuncT;
     FuncT advected_pulse_time =
@@ -164,19 +169,22 @@ class AdvectionPhysics {
           return this->exactStateAtPoint(pt, final_time);
         };
     return vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>(
-        advected_pulse_time, 0);
+        advected_pulse_time, utilities::referenceFunctionOrder(fe_order));
   }
 
   /**
    * @brief Build FE expression of the velocity field.
    */
-  vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
+  vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression(
+      std::size_t fe_order) const {
     using FuncT =
         typename vulpes::fe::FeExpressionFunctionWrapper<dim, dim>::FuncT;
     FuncT velocity = [this](const Eigen::Vector<real_t, dim>& pt) {
       return this->velocityAtPoint(pt);
     };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(velocity, 0);
+    return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(
+        velocity,
+        m_variable_velocity ? utilities::velocityFunctionOrder(fe_order) : 0);
   }
 
   /**
@@ -216,26 +224,6 @@ class AdvectionPhysics {
     }
   }
 
-  vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> makeInitialCondition()
-      const {
-    using FuncT =
-        typename vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>::FuncT;
-    FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
-      return this->initialStateAtPoint(pt);
-    };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>(wrapper, 0);
-  }
-
-  vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> makeExactSolution()
-      const {
-    using FuncT =
-        typename vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>::FuncT;
-    FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
-      return this->exactStateAtPoint(pt, 0.0);
-    };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim, NFields>(wrapper, 0);
-  }
-
   real_t cosinePulse(real_t x, real_t y) const {
     const real_t cos_factor_x = (1.0 - std::cos(2.0 * kPi * x)) / 2.0;
     const real_t cos_factor_y = (1.0 - std::cos(2.0 * kPi * y)) / 2.0;
@@ -247,8 +235,6 @@ class AdvectionPhysics {
   real_t m_velocity_y;
   std::size_t m_pulse_power;
   bool m_variable_velocity;
-  vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> m_u_init;
-  vulpes::fe::FeExpressionFunctionWrapper<dim, NFields> m_u_exact;
 };
 
 namespace utilities {
@@ -259,7 +245,7 @@ namespace utilities {
 template <typename PhysicsType>
 concept PhysicsAssemblyModel = requires(const PhysicsType& physics) {
   physics.velocityAtPoint(Eigen::Vector<double, 2>{});
-  physics.velocityExpression();
+  physics.velocityExpression(std::size_t{});
 };
 
 /**
@@ -272,8 +258,8 @@ concept PhysicsTimeModel =
                                              double t,
                                              const Eigen::Vector<double, 2>& pt,
                                              vulpes::la::Vector& f) {
-      physics.initialCondition();
-      physics.exactSolutionAtTime(t);
+      physics.initialCondition(std::size_t{});
+      physics.exactSolutionAtTime(t, std::size_t{});
       physics.initialStateAtPoint(pt);
       physics.exactStateAtPoint(pt, t);
       physics.force(t, f);
@@ -301,7 +287,8 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
     const PhysicsType& physics,
     real_t time,
     bool initial,
-    std::size_t component) {
+    std::size_t component,
+    std::size_t fe_order) {
   static_assert(
       PhysicsTimeModel<PhysicsType>,
       "PhysicsType must satisfy PhysicsTimeModel interface");
@@ -313,7 +300,8 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
                                : physics.exactStateAtPoint(pt, time);
     return extractStateComponent<NFields>(state, component);
   };
-  return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
+  return vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      wrapper, utilities::referenceFunctionOrder(fe_order));
 }
 
 /**
@@ -333,16 +321,16 @@ inline vulpes::la::Vector projectStateFromPhysics(
       PhysicsTimeModel<PhysicsType>,
       "PhysicsType must satisfy PhysicsTimeModel interface");
 
+  auto& context = dg_assembly.getContext();
+  const std::size_t fe_order = context.fe_space.order();
   if (initial) {
-    const auto& state_expr = physics.initialCondition();
-    auto& context = dg_assembly.getContext();
+    const auto state_expr = physics.initialCondition(fe_order);
     return vulpes::assemble::dg::l2ProjectExpressionScalar(
         dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
         context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
   }
 
-  auto state_expr = physics.exactSolutionAtTime(time);
-  auto& context = dg_assembly.getContext();
+  const auto state_expr = physics.exactSolutionAtTime(time, fe_order);
   return vulpes::assemble::dg::l2ProjectExpressionScalar(
       dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
       context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
@@ -373,8 +361,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
   scalar_comps.reserve(NFields);
   auto& context = dg_assembly.getContext();
   for (std::size_t f = 0; f < NFields; ++f) {
-    const auto expr =
-        makeComponentExpression<NFields>(physics, time, initial, f);
+    const auto expr = makeComponentExpression<NFields>(
+        physics, time, initial, f, context.fe_space.order());
     scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
         dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
         context.fe_space, expr, dg_assembly.massMatrix(), f));

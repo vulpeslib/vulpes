@@ -25,6 +25,7 @@
 
 #include <cmath>
 
+#include "examples/assembly/advection/common/runtime_utilities.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/la/vector.hpp"
 
@@ -45,9 +46,7 @@ class AdvectionPhysics {
       : m_velocity_x(velocity_x),
         m_velocity_y(velocity_y),
         m_pulse_power(pulse_power),
-        m_variable_velocity(variable_velocity),
-        m_u_init(makeInitialCondition()),
-        m_u_exact(makeExactSolution()) {}
+        m_variable_velocity(variable_velocity) {}
 
   // Physics accessors: velocity and solution expressions
   real_t velocityX() const { return m_velocity_x; }
@@ -91,18 +90,36 @@ class AdvectionPhysics {
     return vel;
   }
 
-  const auto& initialCondition() const { return m_u_init; }
-  const auto& exactSolution() const { return m_u_exact; }
+  // FE expressions for DG order fe_order.
+  vulpes::fe::FeExpressionFunctionWrapper<dim> initialCondition(
+      std::size_t fe_order) const {
+    auto wrapper = [this](const auto& pt) {
+      if (this->m_variable_velocity) {
+        // Use an off-center periodic pulse to avoid the steady-state relation
+        // u0 = f(psi) for the rotational streamfunction case.
+        const real_t x_center = 0.35;
+        const real_t y_center = 0.50;
+        const real_t x_shifted =
+            (pt[0] - x_center + 0.5) - std::floor(pt[0] - x_center + 0.5);
+        const real_t y_shifted =
+            (pt[1] - y_center + 0.5) - std::floor(pt[1] - y_center + 0.5);
+        return this->cosinePulse(x_shifted, y_shifted);
+      }
+      return this->cosinePulse(pt[0], pt[1]);
+    };
+    return vulpes::fe::FeExpressionFunctionWrapper<dim>(
+        wrapper, utilities::referenceFunctionOrder(fe_order));
+  }
 
   // Return exact solution at a specific time (accounting for advection)
   // For periodic advection u_t + c.grad(u) = 0, the exact solution is
   // u(x,t) = u_0((x - c*t) mod 1, (y - c*t) mod 1) on [0,1]^2
   vulpes::fe::FeExpressionFunctionWrapper<dim> exactSolutionAtTime(
-      real_t final_time) const {
+      real_t final_time, std::size_t fe_order) const {
     // For variable velocity, exact solution is not available analytically;
     // return a fresh copy of the initial condition as a placeholder.
     if (m_variable_velocity) {
-      return makeInitialCondition();
+      return initialCondition(fe_order);
     }
 
     real_t cx = m_velocity_x;
@@ -118,12 +135,15 @@ class AdvectionPhysics {
       y_origin = y_origin - std::floor(y_origin);
       return this->cosinePulse(x_origin, y_origin);
     };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim>(advected_pulse_time, 0);
+    return vulpes::fe::FeExpressionFunctionWrapper<dim>(
+        advected_pulse_time, utilities::referenceFunctionOrder(fe_order));
   }
 
-  vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
+  vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression(
+      std::size_t fe_order) const {
     return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(
-        [this](const auto& pt) { return this->velocityAtPoint(pt); }, 0);
+        [this](const auto& pt) { return this->velocityAtPoint(pt); },
+        m_variable_velocity ? utilities::velocityFunctionOrder(fe_order) : 0);
   }
 
   void force(real_t /*t*/, vulpes::la::Vector& f) const {
@@ -132,40 +152,6 @@ class AdvectionPhysics {
   }
 
  private:
-  vulpes::fe::FeExpressionFunctionWrapper<dim> makeInitialCondition() const {
-    auto wrapper = [this](const auto& pt) {
-      if (this->m_variable_velocity) {
-        // Use an off-center periodic pulse to avoid the steady-state relation
-        // u0 = f(psi) for the rotational streamfunction case.
-        const real_t x_center = 0.35;
-        const real_t y_center = 0.50;
-        const real_t x_shifted =
-            (pt[0] - x_center + 0.5) - std::floor(pt[0] - x_center + 0.5);
-        const real_t y_shifted =
-            (pt[1] - y_center + 0.5) - std::floor(pt[1] - y_center + 0.5);
-        return this->cosinePulse(x_shifted, y_shifted);
-      }
-      return this->cosinePulse(pt[0], pt[1]);
-    };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
-  }
-
-  vulpes::fe::FeExpressionFunctionWrapper<dim> makeExactSolution() const {
-    auto wrapper = [this](const auto& pt) {
-      if (this->m_variable_velocity) {
-        const real_t x_center = 0.35;
-        const real_t y_center = 0.50;
-        const real_t x_shifted =
-            (pt[0] - x_center + 0.5) - std::floor(pt[0] - x_center + 0.5);
-        const real_t y_shifted =
-            (pt[1] - y_center + 0.5) - std::floor(pt[1] - y_center + 0.5);
-        return this->cosinePulse(x_shifted, y_shifted);
-      }
-      return this->cosinePulse(pt[0], pt[1]);
-    };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
-  }
-
   real_t cosinePulse(real_t x, real_t y) const {
     const real_t cos_factor_x = (1.0 - std::cos(2.0 * kPi * x)) / 2.0;
     const real_t cos_factor_y = (1.0 - std::cos(2.0 * kPi * y)) / 2.0;
@@ -177,8 +163,6 @@ class AdvectionPhysics {
   real_t m_velocity_y;
   std::size_t m_pulse_power;
   bool m_variable_velocity;
-  vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_init;
-  vulpes::fe::FeExpressionFunctionWrapper<dim> m_u_exact;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_ADVECTION_SCALAR_ADVECTION_PHYSICS_HPP_

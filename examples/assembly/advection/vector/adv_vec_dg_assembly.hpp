@@ -77,9 +77,10 @@ class DGAssembly {
   static_assert(
       requires(const PhysicsType& physics) {
         physics.velocityAtPoint(Eigen::Vector<double, 2>{});
-        physics.velocityExpression();
+        physics.velocityExpression(std::size_t{});
       },
-      "PhysicsType must provide velocityAtPoint(pt) and velocityExpression()");
+      "PhysicsType must provide velocityAtPoint(pt) and "
+      "velocityExpression(fe_order)");
 
  public:
   DGAssembly(
@@ -123,7 +124,7 @@ class DGAssembly {
           m_mass, f, *m_mass_scalar_by_field[f]);
     }
 
-    auto velocity = m_physics.velocityExpression();
+    auto velocity = m_physics.velocityExpression(m_context.fe_space.order());
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
@@ -261,16 +262,17 @@ class DGAssembly {
     const auto comps = vulpes::la::extractAllComponents<NFields>(
         u_computed, m_context.dof_handler);
 
+    const std::size_t fe_order = m_context.fe_space.order();
     double sum_sq = 0.0;
     for (std::size_t f = 0; f < NFields; ++f) {
       // Wrap per-component exact value into a scalar FE expression.
       vulpes::fe::FeExpressionFunctionWrapper<dim> comp_exact(
           [&exact_component_fn, f](const Eigen::Vector<real_t, dim>& pt)
               -> real_t { return exact_component_fn(pt, f); },
-          0);
+          utilities::referenceFunctionOrder(fe_order));
       const double e = assemble::dg::computeL2Error(
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
-          comp_exact);
+          comp_exact, utilities::errorNormQuadratureDegree(fe_order));
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);

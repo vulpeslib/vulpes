@@ -263,7 +263,7 @@ auto solveAdvection(
 
   // Initial state is obtained through shared DG projection logic.
   // FE expression for initial condition
-  const auto& u_init = physics.initialCondition();
+  const auto u_init = physics.initialCondition(dg_config.pol_order);
   la::Vector u_current = dg_assembly.projectExpression(u_init);
 
   // Compute mesh characteristic sizes and CFL-based time step.
@@ -356,7 +356,7 @@ auto solveAdvection(
   // The exact solution is advected by the velocity field, so we need to
   // evaluate it at final_time_reached.
   const auto u_exact_final_expr =
-      physics.exactSolutionAtTime(final_time_reached);
+      physics.exactSolutionAtTime(final_time_reached, dg_config.pol_order);
   const la::Vector u_exact_final = [&]() -> la::Vector {
     if (!physics.isVariableVelocity()) {
       return dg_assembly.projectExpression(u_exact_final_expr);

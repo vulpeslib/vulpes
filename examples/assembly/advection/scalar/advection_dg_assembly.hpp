@@ -97,7 +97,7 @@ class DGAssembly {
     }
     m_mass.compress();
 
-    auto velocity = m_physics.velocityExpression();
+    auto velocity = m_physics.velocityExpression(m_context.fe_space.order());
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
@@ -276,7 +276,8 @@ class DGAssembly {
         const_cast<CellManagerType&>(m_context.cell_manager);
     errors.errL2_integral = assemble::dg::computeL2Error(
         m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
-        u_exact_expr);
+        u_exact_expr,
+        utilities::errorNormQuadratureDegree(m_context.fe_space.order()));
 
     errors.errDG = assemble::dg::computeError(
         m_context.dof_handler, u_computed, u_exact_projected, m_advection);
