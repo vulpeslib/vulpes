@@ -23,6 +23,9 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_SWE_CONSTANTS_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_SHALLOW_WATER_SWE_CONSTANTS_HPP_
 
+#include <cstddef>
+#include <cstdint>
+
 namespace swe_constants {
 
 // Mathematical
@@ -32,6 +35,17 @@ constexpr double pi = 3.14159265358979323846;
 constexpr double earth_radius = 6371220.0;  // [m], mean radius
 constexpr double earth_omega = 7.292e-5;    // [rad/s], rotation rate
 constexpr double earth_g = 9.80616;         // [m/s^2], standard gravity
+
+// Declared order of the non-polynomial initial condition and exact solution
+// for DG order p.
+constexpr std::size_t referenceFunctionOrder(std::size_t p) {
+  return p + 3;
+}
+
+// Quadrature degree of the integral error norms against those functions.
+constexpr uint32_t errorNormQuadratureDegree(std::size_t p) {
+  return static_cast<uint32_t>(1 + 2 * referenceFunctionOrder(p));
+}
 
 }  // namespace swe_constants
 
