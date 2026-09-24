@@ -37,6 +37,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -73,6 +74,8 @@ inline double computeDGError(double errH1int, double errJump) {
  * @param cell_manager The cell manager containing mesh and FE space information
  * @param expression The scalar FE expression to integrate (e.g., f(x), (u_h -
  * u_exact)^2)
+ * @param quad_degree Polynomial degree integrated exactly by the simplex rule;
+ * defaults to 2 * expression.computeOrder() + 1
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
@@ -85,10 +88,13 @@ template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
     const MeshType& mesh,
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
-    const ExprType& expression) {
+    const ExprType& expression,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
   const uint32_t quad_order = static_cast<uint32_t>(expression.computeOrder());
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
-      integrator(mesh, cell_manager, expression, 2 * quad_order + 1);
+      integrator(
+          mesh, cell_manager, expression,
+          quad_degree.value_or(2 * quad_order + 1));
   double result = integrator.integrate();
   if constexpr (MeshType::parallel()) {
     MPI_Allreduce(
@@ -109,6 +115,7 @@ double integrateFeExpression(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param u_exact_expr The exact solution as an FE expression
+ * @param quad_degree Quadrature degree passed to integrateFeExpression
  * @return The L2 error: sqrt(integral_Omega (u_h - u_exact)^2 dx)
  * @note This integrates the squared difference between the numerical solution
  *       and the exact expression, then returns the square root to get the L2
@@ -124,7 +131,8 @@ double computeL2Error(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const DofHandlerType& dof_handler,
     const la::Vector& u_h,
-    const ExprType& u_exact_expr) {
+    const ExprType& u_exact_expr,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
   // Create the numerical solution as an FE expression
   fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
@@ -138,7 +146,7 @@ double computeL2Error(
 
   // Integrate the squared difference over the domain
   double l2_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));
