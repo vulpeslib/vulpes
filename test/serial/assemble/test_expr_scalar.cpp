@@ -803,7 +803,7 @@ void runExpressionProbe(
         vel << pt[0], pt[1];
         return vel;
       },
-      0);
+      1);
   auto stream_velocity = fe::FeExpressionFunctionWrapper<dim, dim>(
       [](const auto& pt) {
         const real_t pi = std::acos(-1.0);
@@ -812,7 +812,7 @@ void runExpressionProbe(
             pi * std::cos(pi * pt[0]) * std::cos(pi * pt[1]);
         return vel;
       },
-      0);
+      order + 2);
   auto n = fe::normal(fe_space);
   auto upwind = assemble::dg::createUpwindFlux<dim>([](const auto&) {
     Eigen::Vector<real_t, dim> vel;
