@@ -607,9 +607,9 @@ then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
 `tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
 `cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
 
-A config need not live next to the script: the paper sweep configs under
-`benchmarks/configs/` at the repo root (see `benchmarks/README.md`) are run
-from inside `benchmarks/` instead:
+A config need not live next to the script. Sweep configs kept in a
+`benchmarks/configs/` folder at the repo root (ignored by git) are run from
+inside `benchmarks/` instead:
 
 ```bash
 cd benchmarks
