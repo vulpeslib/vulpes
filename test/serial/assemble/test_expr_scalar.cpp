@@ -903,9 +903,9 @@ void runExpressionProbe(
 
   constexpr real_t analytic_tolerance = 1e-12;
   constexpr real_t analytic_tolerance_approx = 1e-4;
-  // Gauss quadrature on transcendental (sin/cos) integrands introduces O(h^5)
-  // error (~1e-3 for h=1/3); use a looser tolerance for those checks.
-  constexpr real_t analytic_tolerance_approx_trig = 1e-3;
+  // Trigonometric integrands are not integrated exactly; with the velocity
+  // declared of order + 2 the error is about 5e-6 on this mesh.
+  constexpr real_t analytic_tolerance_approx_trig = 5e-5;
   const auto p1_face_data = computeP1FaceAnalyticData();
   const auto p1_volume_expected = computeP1VolumeExpectedBlock();
   const auto p1_advec_cell_expected =
