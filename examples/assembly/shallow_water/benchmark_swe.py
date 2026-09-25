@@ -198,15 +198,28 @@ def build_command(
     raise ValueError(f"Unknown execution mode: {mode}")
 
 
-def load_completed_runs(manifest_path: Path) -> set[str]:
-    completed = set()
+# swe_main exit codes: 0 = OK, EXIT_DIVERGED = diverged (still a finished
+# run, just stopped early), anything else = FAIL. Mirrors kExitDiverged in
+# swe_main.cpp.
+EXIT_DIVERGED = 3
+
+
+def load_manifest_statuses(manifest_path: Path) -> dict[str, set[str]]:
+    """run_id -> set of statuses seen across all its manifest rows."""
+    statuses: dict[str, set[str]] = {}
     if not manifest_path.exists():
-        return completed
+        return statuses
     with open(manifest_path, newline="") as f:
         for row in csv.DictReader(f):
-            if row.get("status") == "OK":
-                completed.add(row["run_id"])
-    return completed
+            statuses.setdefault(row["run_id"], set()).add(row.get("status", "FAIL"))
+    return statuses
+
+
+def load_completed_runs(manifest_path: Path) -> set[str]:
+    """Run ids finished (OK or DIVERGED): resume treats a diverged run the
+    same as OK, since rerunning it would just reproduce the same blow-up."""
+    statuses = load_manifest_statuses(manifest_path)
+    return {run_id for run_id, s in statuses.items() if s & {"OK", "DIVERGED"}}
 
 
 MANIFEST_FIELDS = [
@@ -264,7 +277,12 @@ def execute_run(
             cmd, cwd=run_cwd, env=env, stdout=log_file, stderr=subprocess.STDOUT
         )
     duration = time.time() - start
-    status = "OK" if proc.returncode == 0 else "FAIL"
+    if proc.returncode == 0:
+        status = "OK"
+    elif proc.returncode == EXIT_DIVERGED:
+        status = "DIVERGED"
+    else:
+        status = "FAIL"
     print(f"[{status}] {run.run_id} ({duration:.1f}s) -> {log_path}")
 
     append_manifest(
@@ -542,10 +560,18 @@ def main() -> int:
     if args.dry_run:
         return 0
 
-    final_completed = load_completed_runs(manifest_path)
-    n_ok = sum(r.run_id in final_completed for r in runs)
-    n_fail = len(runs) - n_ok
-    print(f"\nDone: {n_ok}/{len(runs)} OK, {n_fail} not OK. Manifest: {manifest_path}")
+    final_statuses = load_manifest_statuses(manifest_path)
+    n_ok = sum("OK" in final_statuses.get(r.run_id, ()) for r in runs)
+    n_diverged = sum(
+        "OK" not in final_statuses.get(r.run_id, ())
+        and "DIVERGED" in final_statuses.get(r.run_id, ())
+        for r in runs
+    )
+    n_fail = len(runs) - n_ok - n_diverged
+    print(
+        f"\nDone: {n_ok}/{len(runs)} OK, {n_diverged} diverged, {n_fail} failed. "
+        f"Manifest: {manifest_path}"
+    )
     return 0 if n_fail == 0 else 1
 
 

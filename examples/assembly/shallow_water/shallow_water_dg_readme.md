@@ -583,9 +583,13 @@ so it is correct regardless of `run_cwd`.
 everything the run would print to screen
 (`<output root>/<config name>/<mesh_set>/logs/<run_id>.log`), and a row in
 `<output root>/<config name>/benchmark_manifest.csv` (status, return code, duration, log
-path) appended as each run finishes. `resume` (config file or `--resume`/
-`--no-resume` on the command line) skips combos already marked `OK` in the
-manifest, so an interrupted sweep can just be rerun.
+path) appended as each run finishes. Status is `OK` (exit code 0), `DIVERGED`
+(exit code 3: a non-finite solution or `total_energy`/`enstrophy` growing past
+`kDivergenceGrowthFactor` times its initial value; still a complete, usable
+run, just stopped before its requested final time) or `FAIL` (any other exit
+code). `resume` (config file or `--resume`/`--no-resume` on the command
+line) skips combos already marked `OK` or `DIVERGED` in the manifest, so an
+interrupted sweep can just be rerun.
 
 **Execution.** Combos run concurrently via a thread pool sized by
 `execution.jobs` (`subprocess.run` releases the GIL while waiting, so plain

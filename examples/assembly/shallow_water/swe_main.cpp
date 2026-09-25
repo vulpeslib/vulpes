@@ -74,6 +74,10 @@ using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 
+// Exit code when any solved mesh level diverged (non-finite solution, or
+// energy/enstrophy blow-up); distinguishes that outcome from a crash/error.
+constexpr int kExitDiverged = 3;
+
 // ============================================================================
 // Configuration Structures
 // ============================================================================
@@ -95,6 +99,14 @@ struct TimeConfig {
   real_t CFL = 0.3;
   std::size_t num_snapshots = 4;
 };
+
+// Enstrophy divergence-check floor: the enstrophy Z=int(zeta^2) of a velocity
+// U=sqrt(2*E0/(h0*A)) spread over a domain of length sqrt(A) is 2*E0/(h0*A);
+// halved here since this code's enstrophy diagnostic is 0.5*int(zeta^2).
+// Keeps the check well-posed when the initial enstrophy is zero or roundoff.
+real_t enstrophyFloor(real_t E0, real_t h0, real_t A) {
+  return E0 / (h0 * A);
+}
 
 // ============================================================================
 // Main solver
@@ -269,6 +281,10 @@ auto solve(
   const real_t initial_total_energy =
       std::abs(diag_series.front().total_energy);
   const real_t initial_enstrophy = std::abs(diag_series.front().enstrophy);
+  const real_t enstrophy_reference = std::max(
+      initial_enstrophy,
+      enstrophyFloor(
+          initial_total_energy, physics.depthConst(), physics.domainArea()));
 
   std::size_t step_count = 0;
   bool diverged = false;
@@ -301,9 +317,9 @@ auto solve(
           std::abs(diag.total_energy) >
               kDivergenceGrowthFactor * initial_total_energy;
       const bool enstrophy_diverged =
-          initial_enstrophy > 0.0 &&
+          enstrophy_reference > 0.0 &&
           std::abs(diag.enstrophy) >
-              kDivergenceGrowthFactor * initial_enstrophy;
+              kDivergenceGrowthFactor * enstrophy_reference;
       if (energy_diverged || enstrophy_diverged) {
         pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
               << (energy_diverged && enstrophy_diverged ? " and " : "")
@@ -413,8 +429,8 @@ auto solve(
     utilities::exportMesh(mesh, experiment_name, dg_config.output_path);
   }
 
-  // Return error metrics along with mesh diameter
-  return std::make_tuple(errors, h_max);
+  // Return error metrics, mesh diameter, and whether this level diverged.
+  return std::make_tuple(errors, h_max, diverged);
 }
 
 // ============================================================================
@@ -595,7 +611,7 @@ int main(int argc, char* argv[]) {
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
-      const auto [errors, h] =
+      const auto [errors, h, diverged] =
           solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
       if (mpi::root()) {
         // Single-level error table, same file and columns as a convergence
@@ -617,7 +633,7 @@ int main(int argc, char* argv[]) {
                 field_names),
             dg_config.output_path, conv_name);
       }
-      return 0;
+      return diverged ? kExitDiverged : 0;
     }
 
     // Convergence study across refinement levels 0..n_lvls.
@@ -629,6 +645,7 @@ int main(int argc, char* argv[]) {
     std::vector<double> h_vec(n_meshes);
     pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
           << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
+    bool any_diverged = false;
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       pcout << "\n>>> Processing mesh level " << lvl << " / " << n_lvls
             << std::endl;
@@ -639,8 +656,9 @@ int main(int argc, char* argv[]) {
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
-      const auto [errors, h] =
+      const auto [errors, h, diverged] =
           solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      any_diverged |= diverged;
       for (std::size_t f = 0; f < NFields; ++f) {
         L2_by_field[f][lvl] = errors.errL2_by_field[f];
       }
@@ -657,7 +675,7 @@ int main(int argc, char* argv[]) {
           utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
           dg_config.output_path, conv_name);
     }
-    return 0;
+    return any_diverged ? kExitDiverged : 0;
   }
 
   // Load meshes
@@ -693,13 +711,15 @@ int main(int argc, char* argv[]) {
   std::vector<double> L2_global(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
+  bool any_diverged = false;
   if (meshes.size() > 1) {
     for (std::size_t i = 0; i < meshes.size(); i++) {
       pcout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
             << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
-      const auto [errors, h] =
+      const auto [errors, h, diverged] =
           solve(meshes[i], physics, dg_config, time_config, settings);
+      any_diverged |= diverged;
       for (std::size_t f = 0; f < NFields; ++f) {
         L2_by_field[f][i] = errors.errL2_by_field[f];
       }
@@ -717,8 +737,9 @@ int main(int argc, char* argv[]) {
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);
-    solve(meshes[0], physics, dg_config, time_config, settings);
+    any_diverged = std::get<2>(
+        solve(meshes[0], physics, dg_config, time_config, settings));
   }
 
-  return 0;
+  return any_diverged ? kExitDiverged : 0;
 }
