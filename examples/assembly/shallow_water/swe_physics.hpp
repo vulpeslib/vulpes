@@ -554,6 +554,12 @@ class ShallowWaterPhysics {
     return std::sqrt(ck * ck + m_coriolis * m_coriolis);
   }
 
+  /** @brief Poincare-wave depth amplitude amp*h0*k/omega_P, k=2*pi/Lx. */
+  real_t poincareDepthAmplitude() const {
+    return m_wave_amplitude * m_depth_const * (2.0 * kPi / m_Lx) /
+           poincareFrequency();
+  }
+
   /** @brief Initial condition at a given point. */
   ExprFun::OutputType initialConditionAtPoint(
       const Eigen::Vector<real_t, dim>& pt) const {
@@ -587,9 +593,7 @@ class ShallowWaterPhysics {
     } else if (m_ic_depth == "poincare_wave") {
       // h'(x,y,0) = amp * (h0*k/omega_P)*(cos(k*xn*Lx) + cos(k*yn*Ly))
       // with k=2*pi/Lx; k*xn*Lx = 2*pi*xn.
-      const real_t omega_p = poincareFrequency();
-      const real_t h_amp =
-          m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
+      const real_t h_amp = poincareDepthAmplitude();
       return m_depth_const +
              h_amp * (std::cos(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_depth == "linear_geostrophic_balance") {
@@ -657,7 +661,7 @@ class ShallowWaterPhysics {
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
       vel << m_wave_amplitude *
-                 (std::cos(2.0 * kPi * xn) + f_ov_w * std::sin(2.0 * kPi * yn)),
+                 (std::cos(2.0 * kPi * xn) - f_ov_w * std::sin(2.0 * kPi * yn)),
           m_wave_amplitude *
               (f_ov_w * std::sin(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
     } else if (m_ic_vel == "linear_geostrophic_balance") {
@@ -741,8 +745,7 @@ class ShallowWaterPhysics {
       // phi_x = 2*pi*xn - omega_P*t  (k * x_dim = 2*pi*xn).
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
-      const real_t h_amp =
-          m_wave_amplitude * m_depth_const * 2.0 * kPi / omega_p;
+      const real_t h_amp = poincareDepthAmplitude();
       const real_t xn =
           wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
       const real_t yn =
@@ -752,7 +755,7 @@ class ShallowWaterPhysics {
       ExprFun::OutputType state;
       state[0] = m_depth_const + h_amp * (std::cos(phi_x) + std::cos(phi_y));
       state[1] =
-          m_wave_amplitude * (std::cos(phi_x) + f_ov_w * std::sin(phi_y));
+          m_wave_amplitude * (std::cos(phi_x) - f_ov_w * std::sin(phi_y));
       state[2] =
           m_wave_amplitude * (f_ov_w * std::sin(phi_x) + std::cos(phi_y));
       return state;
