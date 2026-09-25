@@ -984,7 +984,9 @@ inline void exportDiagnostics(
       pv_data[g].resize(n_pts_g);
       ke_data[g].resize(n_pts_g);
       for (std::size_t i = 0; i < n_pts_g; ++i) {
-        pv_data[g][i] = (zeta_row[i] + f_cor) / h_row[i];
+        pv_data[g][i] = (h_row[i] > swe_constants::depth_floor)
+                            ? (zeta_row[i] + f_cor) / h_row[i]
+                            : 0.0;
         ke_data[g][i] = 0.5 * (u_row[i] * u_row[i] + v_row[i] * v_row[i]);
       }
     }

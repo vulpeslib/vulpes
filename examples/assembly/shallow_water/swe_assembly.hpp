@@ -1037,7 +1037,7 @@ class DGAssembly {
       const double zeta_q = zeta_e.template evaluate<J, I>(fv, j, i, q);
       const double h_q = h_e.template evaluate<J, I>(fv, j, i, q);
       const double pv_q = zeta_q + f;
-      return (h_q > 1e-12) ? (pv_q * pv_q / h_q) : 0.0;
+      return (h_q > swe_constants::depth_floor) ? (pv_q * pv_q / h_q) : 0.0;
     }
     std::size_t computeOrder() const {
       return zeta_e.computeOrder() + h_e.computeOrder();
