@@ -79,10 +79,12 @@ inline double computeDGError(double errH1int, double errJump) {
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
- * but evaluates expressions directly as scalars. Quadrature order is derived
- * from expression.computeOrder() (same +1 convention as
- * WeakFormIntegratorBase::computeMaxOrder), so it stays exact regardless of
- * the FE space's polynomial order instead of assuming a fixed degree.
+ * but evaluates expressions directly as scalars.
+ * @note The default doubles an order that already counts products, so it
+ * over-integrates, and above degree 20 it falls back to Grundmann-Moeller
+ * rules. Recommended default: 1 + expression.computeOrder(), as in
+ * WeakFormIntegratorBase::computeMaxOrder, with non-polynomial functions
+ * declared of an order above the FE degree (e.g. p + 3).
  */
 template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
@@ -164,6 +166,7 @@ double computeL2Error(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param grad_u_exact_expr The exact solution gradient as an FE expression
+ * @param quad_degree Quadrature degree passed to integrateFeExpression
  * @return The H1 semi-norm error: sqrt(integral_Omega |grad(u_h) -
  * grad(u_exact)|^2 dx)
  */
@@ -177,7 +180,8 @@ double computeH1SemiError(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const DofHandlerType& dof_handler,
     const la::Vector& u_h,
-    const ExprType& grad_u_exact_expr) {
+    const ExprType& grad_u_exact_expr,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
 
   fe::FeGradProjectionExpr<Dim, FeSpaceType, DofHandlerType> grad_uh_expr(
@@ -187,7 +191,7 @@ double computeH1SemiError(
   auto diff_squared = fe::inner(diff_expr, diff_expr);
 
   double h1_semi_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
 
   return std::sqrt(std::max(0.0, h1_semi_error_squared));
 }
