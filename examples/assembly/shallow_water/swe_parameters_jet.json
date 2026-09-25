@@ -22,7 +22,7 @@
     "T_final": 864000.0,
     "__T_final_comment": "Final simulation time. 864000 s = 10 days (Peixoto & Schreiber 2019). 1 inertial period = 2*pi/f ~ 43082 s ~ 0.5 days.",
     "CFL": 0.4,
-    "__CFL_comment": "CFL number for time step. Wave speed c=sqrt(g*h0)~313 m/s dominates; at level 8 (~559 km cells) dt~714 s. Max available level is 8 (5120 cells). Paper resolution (~52 km) is not reachable with these meshes.",
+    "__CFL_comment": "CFL number for time step. Wave speed c=sqrt(g*h0)~313 m/s dominates; at level 8 (~559 km cells) dt~714 s. Max available level is 8 (5120 cells). The ~52 km resolution of Peixoto & Schreiber (2019) is not reachable with these meshes.",
     "num_snapshots": 100,
     "__num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (may be adjusted by code to match time steps). One every ~2.4 h at the 10-day run."
   },

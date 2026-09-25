@@ -528,9 +528,8 @@ instability (Peixoto & Schreiber 2019, sec. 6.3):
 $$h = h_{\text{bal}}(y) + A\bigl[e^{-k\,d_1} + e^{-k\,d_2}\bigr], \qquad d_i = (\Delta x_i)^2 + (\Delta y_i)^2,$$
 
 where distances are computed with periodic wrapping, bump centres are at
-$(0.25, 0.25)$ and $(0.75, 0.25)$ (symmetric about $x=0.5$ at the jet peak
-latitude), $A$ = `jet_pert_amp`, and $k=300$ (Peixoto & Schreiber use $k=1000$,
-which is under-resolved at typical mesh levels). Velocity IC is the same as
+$(0.85, 0.75)$ and $(0.15, 0.25)$, $A$ = `jet_pert_amp`, and $k=1000$, as in
+Peixoto & Schreiber (2019, eq. 44). Velocity IC is the same as
 `balanced_jet`. No exact solution; targets vortex roll-up and shear-layer
 instability visible in vorticity/PV diagnostics.
 
@@ -554,7 +553,7 @@ to the script) so day-to-day use only means editing that file: `base_json`
 (starter parameter file to sweep from), `mesh_sets` (name -> `.txt` mesh list
 or single `.vtu`, or an object overriding
 `mesh_levels`/`do_convergence`/`stabilization_parameters`/`orders` for that
-one set), `orders`, `stabilization_parameters`, `output_root`, `resume`,
+one set), `orders`, `stabilization_parameters`, `resume`,
 `parameter_overrides` (optional `section -> key -> value` applied to
 `base_json` before any per-run sweep values), and an `execution` block
 (`mode: "local"` or `"apptainer"`, `jobs` = concurrent runs, `threads_per_run`
@@ -564,23 +563,26 @@ sif_path mpirun_bin -n n_procs executable <json>`. `mpirun_bin` may itself
 carry extra arguments as a single string (e.g. `"mpirun --bind-to none"`,
 split with `shlex`) for cluster-specific MPI launcher flags.
 
-**Path conventions.** `base_json`, `run_cwd` and `output_root` are all
+**Path conventions.** Runs write under `<output root>/<config name>/`, where
+the output root comes from `--output-root` or the `VULPES_OUTPUT_ROOT`
+environment variable (the script refuses to run without one) and the config
+name is the config file's name without `.json`. `base_json` and `run_cwd` are
 resolved relative to the CONFIG file's own directory, not the script's, so a
 config can live anywhere (e.g. a separate sweep workspace outside this
 folder) while still finding a tracked base parameter file here via a `../..`
 path. `mesh_sets` and the `execution.executable`/`apptainer.*` paths are
 resolved relative to `run_cwd` (default the `build/` directory), matching
 the convention already used inside the `*.json` parameter files themselves
-(e.g. `mesh_path: "../grids/..."` in `swe_parameters_steady.json` assumes a
-`build/`-rooted working directory, per `test/run_all_examples.sh`). Each
+(a relative `mesh_path` such as `"../meshes/..."` assumes a `build/`-rooted
+working directory, as in `test/run_all_examples.sh`). Each
 run's generated config gets the resolved absolute `output_path` written in,
 so it is correct regardless of `run_cwd`.
 
 **Per-combo output.** Each combo gets its own generated parameter JSON
-(`output_root/<mesh_set>/_configs/<run_id>.json`), its own log capturing
+(`<output root>/<config name>/<mesh_set>/_configs/<run_id>.json`), its own log capturing
 everything the run would print to screen
-(`output_root/<mesh_set>/logs/<run_id>.log`), and a row in
-`output_root/benchmark_manifest.csv` (status, return code, duration, log
+(`<output root>/<config name>/<mesh_set>/logs/<run_id>.log`), and a row in
+`<output root>/<config name>/benchmark_manifest.csv` (status, return code, duration, log
 path) appended as each run finishes. `resume` (config file or `--resume`/
 `--no-resume` on the command line) skips combos already marked `OK` in the
 manifest, so an interrupted sweep can just be rerun.
@@ -600,12 +602,12 @@ changes are needed.
 survives a disconnected session:
 
 ```bash
-nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
+nohup python3 benchmark_swe.py benchmark.json --output-root <dir> > benchmark_swe.out 2>&1 &
 ```
 
 then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
-`tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
-`cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
+`tail -f <output root>/<config name>/<mesh_set>/logs/<run_id>.log` (a single run), or
+`cat <output root>/<config name>/benchmark_manifest.csv` (completed/failed runs).
 
 A config need not live next to the script. Sweep configs kept in a
 `benchmarks/configs/` folder at the repo root (ignored by git) are run from

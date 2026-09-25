@@ -253,7 +253,7 @@ class ShallowWaterPhysics {
       cfg.ic_depth = "balanced_jet";
       cfg.ic_vel = "balanced_jet";
       // Nondimensional parameters matching Peixoto & Schreiber (2019) regime
-      // on [0,1]^2 (paper uses Earth-scale dimensional values Lx=Ly=2*pi*a,
+      // on [0,1]^2 (the reference uses Earth-scale values Lx=Ly=2*pi*a,
       // g=9.80616, f=2*Omega, h0=10 km, jet_u0=50 m/s):
       //   g=1, h0=1  -> c=1 (Froude ~ jet_u0/c)
       //   f=4        -> Ro = jet_u0/(f*L_jet) ~ 0.1/(4*0.25) = 0.1

@@ -1352,10 +1352,10 @@ class DGAssembly {
   // rather than duplicated by hand.
   enum class ZetaSource { Elementwise, Reconstructed };
 
-  // Face penalty in the momentum equation. Cartesian: alpha*[[u_i]] (Rusanov
-  // as written in the paper). Normal: alpha*[[u.n]]*n_i, which leaves the
-  // tangential velocity jump undamped and so preserves discrete linear
-  // geostrophic balance for beta > 0.
+  // Face penalty in the momentum equation. Cartesian: alpha*[[u_i]], the
+  // Rusanov penalty on each component. Normal: alpha*[[u.n]]*n_i, which
+  // leaves the tangential velocity jump undamped and so preserves discrete
+  // linear geostrophic balance for beta > 0.
   enum class PenaltyForm { Cartesian, Normal };
 
   std::unique_ptr<NLIntegratorState> initNLState(
