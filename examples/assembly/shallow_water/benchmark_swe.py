@@ -16,7 +16,7 @@ parameter file before any per-run sweep values; omit it to leave the base
 file as is.
 
 Usage:
-    python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume] [--orders N ...]
+    python3 benchmark_swe.py [config.json] [--dry-run] [--resume | --no-resume] [--orders N ...] [--shard I/N]
 
 A config need not live next to this script; run it from wherever the config
 sits, e.g. from a sibling sweep-configs directory:
@@ -345,12 +345,29 @@ def main() -> int:
         help="Directory receiving <config name>/ with all output (default: the "
         "VULPES_OUTPUT_ROOT environment variable).",
     )
+    parser.add_argument(
+        "--shard",
+        metavar="I/N",
+        default=None,
+        help="Run only every N-th combo, starting at index I (0 <= I < N), of "
+        "those the config and --orders select, so N drivers (e.g. one per node) "
+        "share one config without overlap.",
+    )
     args = parser.parse_args()
     if not args.output_root:
         parser.error(
             "no output root: pass --output-root or set VULPES_OUTPUT_ROOT "
             "(for example by sourcing benchmarks/env.sh)"
         )
+    shard = None
+    if args.shard is not None:
+        try:
+            shard_index, shard_count = (int(x) for x in args.shard.split("/"))
+        except ValueError:
+            parser.error("--shard expects I/N, e.g. 0/3")
+        if not 0 <= shard_index < shard_count:
+            parser.error("--shard needs 0 <= I < N")
+        shard = (shard_index, shard_count)
 
     script_dir = Path(__file__).resolve().parent
     # No config given: default to benchmark.json next to the script. An
@@ -478,10 +495,14 @@ def main() -> int:
                 mesh_level,
             ))
 
+    # Sharding precedes the resume filter, so shards stay disjoint across restarts.
+    if shard is not None:
+        runs = runs[shard[0]::shard[1]]
     skipped = [r for r in runs if r.run_id in completed]
     pending = [r for r in runs if r.run_id not in completed]
+    shard_note = f" (shard {shard[0]}/{shard[1]})" if shard is not None else ""
     print(
-        f"Total combos: {len(runs)} | already OK (skipped): {len(skipped)} | "
+        f"Total combos{shard_note}: {len(runs)} | already OK (skipped): {len(skipped)} | "
         f"to run: {len(pending)}"
     )
 
