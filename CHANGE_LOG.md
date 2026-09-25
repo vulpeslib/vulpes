@@ -7,6 +7,7 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Bug fix:** Fix quadrature order for the non-polynomial initial condition, exact solution and velocity (was 0, i.e. constant); `integrateFeExpression`, `computeL2Error` and `computeH1SemiError` now accept an optional quadrature degree for avoid overintegration. (Pedro Peixoto 24/09/2026)
 - **Documentation** Added doxygen comments to `vulpes/utils` + refactored with doxygen `threading.hpp` + fixed MPI docs (Francesco Rosnati 30/07/2026)
 - **Bug fix:** Removed two header-guards left for some copy-paste error in `checks.cpp` and `fe_lagrange_simplex.cpp` (Francesco Rosnati 29/07/2026)
 - **New Feature:** Added threading checks for VTK and BLAS (Francesco Rosnati 29/07/2026)
