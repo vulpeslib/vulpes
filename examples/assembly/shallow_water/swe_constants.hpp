@@ -36,8 +36,8 @@ constexpr double earth_radius = 6371220.0;  // [m], mean radius
 constexpr double earth_omega = 7.292e-5;    // [rad/s], rotation rate
 constexpr double earth_g = 9.80616;         // [m/s^2], standard gravity
 
-// Declared order of the non-polynomial initial condition and exact solution
-// for DG order p.
+// Declared order of non-polynomial reference functions (initial condition,
+// exact solution) for DG order p.
 constexpr std::size_t referenceFunctionOrder(std::size_t p) {
   return p + 3;
 }

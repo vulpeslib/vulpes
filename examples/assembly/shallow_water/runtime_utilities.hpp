@@ -730,16 +730,12 @@ inline void exportVelocityFieldWithProjection(
       std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
 
-  auto& context = dg_assembly.getContext();
-  const std::size_t velocity_order =
-      swe_constants::referenceFunctionOrder(context.fe_space.order());
   const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; },
-      velocity_order);
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
   const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; },
-      velocity_order);
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
 
+  auto& context = dg_assembly.getContext();
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
       context.fe_space, cx_velocity_expr, dg_assembly.massMatrix(), 0);

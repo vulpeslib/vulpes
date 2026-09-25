@@ -761,6 +761,8 @@ class DGAssembly {
 
     const std::size_t exact_order =
         swe_constants::referenceFunctionOrder(m_context.fe_space.order());
+    const uint32_t norm_degree =
+        swe_constants::errorNormQuadratureDegree(m_context.fe_space.order());
 
     ErrorMetrics errors;
 
@@ -823,8 +825,7 @@ class DGAssembly {
           exact_order);
       const double e = assemble::dg::computeL2Error(
           m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
-          comp_exact,
-          swe_constants::errorNormQuadratureDegree(m_context.fe_space.order()));
+          comp_exact, norm_degree);
       errors.errL2_by_field[f] = e;
       sum_sq += e * e;
     }
