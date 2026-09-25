@@ -55,6 +55,22 @@ namespace utilities {
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 
+// Declared order of non-polynomial reference functions (initial condition,
+// exact solution, projected velocity) for DG order p.
+constexpr std::size_t referenceFunctionOrder(std::size_t p) {
+  return p + 3;
+}
+
+// Declared order of the non-polynomial advection velocity.
+constexpr std::size_t velocityFunctionOrder(std::size_t p) {
+  return p + 2;
+}
+
+// Quadrature degree of the integral error norms against the exact solution.
+constexpr uint32_t errorNormQuadratureDegree(std::size_t p) {
+  return static_cast<uint32_t>(1 + 2 * referenceFunctionOrder(p));
+}
+
 // ----------------------------------------------------------------------
 // Input / Argument Utilities
 // ----------------------------------------------------------------------
@@ -624,12 +640,16 @@ inline void exportVelocityFieldWithProjection(
       std::filesystem::path("output/advection") / experiment_name;
   std::filesystem::create_directories(output_dir);
 
-  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
-  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
-
   auto& context = dg_assembly.getContext();
+  const std::size_t velocity_order =
+      utilities::referenceFunctionOrder(context.fe_space.order());
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; },
+      velocity_order);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; },
+      velocity_order);
+
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       mesh, context.cell_manager, context.dof_handler, context.fe_space,
       cx_velocity_expr, dg_assembly.massMatrix(), 0);

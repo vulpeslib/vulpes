@@ -21,6 +21,7 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
@@ -36,6 +37,7 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <optional>
 #include <tuple>
 #include <vector>
 
@@ -60,7 +62,7 @@ namespace dg {
  * @return
  */
 inline double computeDGError(double errH1int, double errJump) {
-  return std::sqrt(errH1int * errH1int + errJump * errJump);
+  return std::sqrt(std::max(0.0, errH1int * errH1int + errJump * errJump));
 }
 
 /**
@@ -72,23 +74,29 @@ inline double computeDGError(double errH1int, double errJump) {
  * @param cell_manager The cell manager containing mesh and FE space information
  * @param expression The scalar FE expression to integrate (e.g., f(x), (u_h -
  * u_exact)^2)
+ * @param quad_degree Polynomial degree integrated exactly by the simplex rule;
+ * defaults to 2 * expression.computeOrder() + 1
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
- * but evaluates expressions directly as scalars. Quadrature order is derived
- * from expression.computeOrder() (same +1 convention as
- * WeakFormIntegratorBase::computeMaxOrder), so it stays exact regardless of
- * the FE space's polynomial order instead of assuming a fixed degree.
+ * but evaluates expressions directly as scalars.
+ * @note The default doubles an order that already counts products, so it
+ * over-integrates, and above degree 20 it falls back to Grundmann-Moeller
+ * rules. Recommended default: 1 + expression.computeOrder(), as in
+ * WeakFormIntegratorBase::computeMaxOrder, with non-polynomial functions
+ * declared of an order above the FE degree (e.g. p + 3).
  */
 template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
     const MeshType& mesh,
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
-    const ExprType& expression) {
-  const uint32_t quadrature_order =
-      1 + static_cast<uint32_t>(expression.computeOrder());
+    const ExprType& expression,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
+  const uint32_t quad_order = static_cast<uint32_t>(expression.computeOrder());
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
-      integrator(mesh, cell_manager, expression, quadrature_order);
+      integrator(
+          mesh, cell_manager, expression,
+          quad_degree.value_or(2 * quad_order + 1));
   double result = integrator.integrate();
   if constexpr (MeshType::parallel()) {
     MPI_Allreduce(
@@ -109,6 +117,7 @@ double integrateFeExpression(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param u_exact_expr The exact solution as an FE expression
+ * @param quad_degree Quadrature degree passed to integrateFeExpression
  * @return The L2 error: sqrt(integral_Omega (u_h - u_exact)^2 dx)
  * @note This integrates the squared difference between the numerical solution
  *       and the exact expression, then returns the square root to get the L2
@@ -124,7 +133,8 @@ double computeL2Error(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const DofHandlerType& dof_handler,
     const la::Vector& u_h,
-    const ExprType& u_exact_expr) {
+    const ExprType& u_exact_expr,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
   // Create the numerical solution as an FE expression
   fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
@@ -138,7 +148,7 @@ double computeL2Error(
 
   // Integrate the squared difference over the domain
   double l2_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));
@@ -156,6 +166,7 @@ double computeL2Error(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param grad_u_exact_expr The exact solution gradient as an FE expression
+ * @param quad_degree Quadrature degree passed to integrateFeExpression
  * @return The H1 semi-norm error: sqrt(integral_Omega |grad(u_h) -
  * grad(u_exact)|^2 dx)
  */
@@ -169,7 +180,8 @@ double computeH1SemiError(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const DofHandlerType& dof_handler,
     const la::Vector& u_h,
-    const ExprType& grad_u_exact_expr) {
+    const ExprType& grad_u_exact_expr,
+    std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
 
   fe::FeGradProjectionExpr<Dim, FeSpaceType, DofHandlerType> grad_uh_expr(
@@ -179,7 +191,7 @@ double computeH1SemiError(
   auto diff_squared = fe::inner(diff_expr, diff_expr);
 
   double h1_semi_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
 
   return std::sqrt(std::max(0.0, h1_semi_error_squared));
 }
@@ -201,7 +213,7 @@ double computeJumpError(
     const la::SparseMatrix& matrix) {
   la::Vector temp(dof_handler, u_h.getBlockSize());
   matrix.vmult(u_h, temp);  // temp = matrix * u_h
-  return std::sqrt(la::dot(u_h, temp));
+  return std::sqrt(std::max(0.0, la::dot(u_h, temp)));
 }
 
 /**
