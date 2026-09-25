@@ -1,52 +1,72 @@
 {
-  "_comment_base_json": "Starter parameter file to sweep from. Path is relative to THIS file's directory (examples/assembly/shallow_water/).",
+  "_comment": "Zonal balance over 6 h: convergence over levels 0-3 on the regular and refined families for p1-p3, single cases at distortion levels 0 and 6 for p2, three penalty/vorticity schemes (24 runs, about 5 min on one 48-core node).",
+  "_comment_usage": "python3 benchmark_swe.py benchmark.json [--dry-run] [--orders N ...] [--jobs N] [--shard I/N] [--no-resume] [--output-root DIR]. Output goes to <output root>/<config name>/, with the output root taken from --output-root or VULPES_OUTPUT_ROOT.",
+
+  "_comment_base_json": "Parameter file every run starts from, relative to this file's directory.",
   "base_json": "swe_parameters_steady.json",
 
-  "_comment_mesh_sets": "Name -> mesh list .txt (or single .vtu) passed as 'mesh_path'. Paths are relative to run_cwd below (matching the convention already used inside the *.json parameter files themselves), NOT to this file. Each family lives in its own subfolder of the meshes repo (see meshes/README.md): regular/refined are 64..65536-cell refinement ladders, circular_refined is the same ladder with a locally-refined circular region, global_distortion is fixed-resolution (nc~11600) with increasing per-cell distortion d=0.0..0.3 instead of a refinement ladder.",
-  "mesh_sets": {
-    "regular": "../meshes/periodic_2D/regular/regular_voronoi_meshes.txt",
-    "refined": "../meshes/periodic_2D/refined/refined_voronoi_meshes.txt",
-    "circular_refined": "../meshes/periodic_2D/circular_refined/circular_refined_voronoi_meshes.txt",
-    "global_distortion": "../meshes/periodic_2D/global_distortion/global_distortion_voronoi_meshes.txt"
+  "_comment_parameter_overrides": "Section -> key -> value, applied to base_json before the swept values.",
+  "parameter_overrides": {
+    "Space-time discretization": {
+      "T_final": 21600.0,
+      "num_snapshots": 10
+    }
   },
 
-  "orders": [1, 2, 3, 4],
-  "stabilization_parameters": [0.3, 0.5, 0.7],
+  "_comment_mesh_sets": "Name -> mesh list (.txt) or single mesh (.vtu), relative to run_cwd. An object form sets path and overrides mesh_levels, do_convergence, orders or stabilization_parameters for that set.",
+  "mesh_sets": {
+    "regular": "../meshes/periodic_2D/regular/regular_voronoi_meshes.txt",
+    "refined": {
+      "path": "../meshes/periodic_2D/refined/refined_voronoi_meshes.txt",
+      "mesh_levels": [3]
+    },
+    "global_distortion": {
+      "path": "../meshes/periodic_2D/global_distortion/global_distortion_voronoi_meshes.txt",
+      "do_convergence": false,
+      "mesh_levels": [0, 6],
+      "orders": [2]
+    }
+  },
 
-  "_comment_penalty_forms": "Momentum face penalty form (Problem parameters/penalty_form). Options: 'cartesian' (componentwise) or 'normal' (normal-only, preserves discrete geostrophic balance). Omit this key to keep base_json's single value unswept.",
+  "_comment_mesh_levels": "Default level list. A convergence set runs levels 0..L as one run, and a single-case set runs each level as its own run (default: base_json's convergence_levels).",
+  "mesh_levels": [3],
+  "_comment_do_convergence": "Default for mesh sets without their own value (default: base_json's).",
+  "do_convergence": true,
+
+  "_comment_sweep": "Swept values, every combination being one run. A key left out keeps base_json's single value.",
+  "orders": [1, 2, 3],
+  "stabilization_parameters": [0.5],
   "penalty_forms": ["cartesian", "normal"],
-
-  "_comment_vorticity_reconstructions": "Vorticity reconstruction for the rotational term (Problem parameters/vorticity_reconstruction). Options: 'elementwise' or 'weak_curl_upwind'. Omit this key to keep base_json's single value unswept.",
   "vorticity_reconstructions": ["elementwise", "weak_curl_upwind"],
+  "cross_penalizations": [true],
+  "_comment_vorticity_upwind_strengths": "Gamma of weak_curl_upwind, of which elementwise runs use only the first value.",
+  "vorticity_upwind_strengths": [1.0],
 
-  "_comment_run_cwd": "Working directory the executable is launched from, relative to THIS file's directory. mesh_sets and execution.executable/apptainer.* paths are relative to run_cwd (default: the build/ directory, matching test/run_all_examples.sh convention).",
+  "_comment_exclude_combos": "Penalty/vorticity pairs dropped from the sweep (normal with elementwise diverges).",
+  "exclude_combos": [
+    {"penalty_form": "normal", "vorticity_reconstruction": "elementwise"}
+  ],
+
+  "_comment_run_cwd": "Directory the executable runs in, relative to this file's directory. Mesh, executable and sif paths are relative to it.",
   "run_cwd": "../../../build",
 
-  "_comment_parameter_overrides": "Optional: section -> key -> value applied to base_json before any per-run sweep values, e.g. {\"Space-time discretization\": {\"num_snapshots\": 50}}. Omit to leave base_json as is.",
-
-  "_comment_resume": "If true, skip combos already marked OK in <output root>/<config name>/benchmark_manifest.csv.",
+  "_comment_resume": "Skip runs already OK in <output root>/<config name>/benchmark_manifest.csv.",
   "resume": true,
 
   "execution": {
-    "_comment_mode": "'local' runs the executable directly; 'apptainer' wraps it for cluster runs (see execution.apptainer below).",
+    "_comment_mode": "'local' runs the executable directly (devcontainer), while 'apptainer' runs it with MPI inside the container.",
     "mode": "apptainer",
-
-    "_comment_jobs": "Number of combos to run concurrently.",
-    "jobs": 16,
-
-    "_comment_threads_per_run": "EFFECTIVELY UNUSED for swe_main: it only sets OMP_NUM_THREADS/MKL_NUM_THREADS/OPENBLAS_NUM_THREADS, but swe_main has no OpenMP and its VTK/TBB threading (which ignores these env vars) is capped to 1 thread in swe_main.cpp. Parallelism comes from MPI ranks only: size runs as jobs * n_procs <= available cores. Kept at 1 as a harmless default in case a future executable honors these env vars.",
+    "_comment_jobs": "Runs in parallel, with jobs x n_procs at most the number of physical cores.",
+    "jobs": 6,
+    "_comment_threads_per_run": "OMP/BLAS threads per run. swe_main parallelizes with MPI ranks only, so keep 1.",
     "threads_per_run": 1,
-
-    "_comment_executable": "Used when mode='local'. Relative to run_cwd.",
     "executable": "./swe_main",
-
     "apptainer": {
-      "_comment": "Used when mode='apptainer'. Mirrors: apptainer_bin exec sif_path mpirun_bin -n n_procs executable <json>",
       "apptainer_bin": "/opt/mox/apptainer/bin/apptainer",
       "sif_path": "../.apptainer/vulpes_apptainer.sif",
-      "_comment_mpirun_bin": "--bind-to none avoids concurrent jobs all pinning to the same first few cores (OpenMPI's default per-rank binding starts from core 0 every time).",
+      "_comment_mpirun_bin": "--bind-to none keeps concurrent runs from pinning to the same cores.",
       "mpirun_bin": "mpirun --bind-to none",
-      "n_procs": 4,
+      "n_procs": 8,
       "executable": "./swe_main"
     }
   }
