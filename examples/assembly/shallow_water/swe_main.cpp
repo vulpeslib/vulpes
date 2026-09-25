@@ -266,7 +266,8 @@ auto solve(
   };
 
   constexpr real_t kDivergenceGrowthFactor = 1e5;
-  const real_t initial_total_energy = std::abs(diag_series.front().total_energy);
+  const real_t initial_total_energy =
+      std::abs(diag_series.front().total_energy);
   const real_t initial_enstrophy = std::abs(diag_series.front().enstrophy);
 
   std::size_t step_count = 0;
@@ -301,12 +302,13 @@ auto solve(
               kDivergenceGrowthFactor * initial_total_energy;
       const bool enstrophy_diverged =
           initial_enstrophy > 0.0 &&
-          std::abs(diag.enstrophy) > kDivergenceGrowthFactor * initial_enstrophy;
+          std::abs(diag.enstrophy) >
+              kDivergenceGrowthFactor * initial_enstrophy;
       if (energy_diverged || enstrophy_diverged) {
         pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
               << (energy_diverged && enstrophy_diverged ? " and " : "")
-              << (enstrophy_diverged ? "enstrophy" : "")
-              << " exceeded " << kDivergenceGrowthFactor
+              << (enstrophy_diverged ? "enstrophy" : "") << " exceeded "
+              << kDivergenceGrowthFactor
               << "x its initial value at t=" << t_snap
               << " -- stopping time integration early." << std::endl;
         diverged = true;

@@ -410,9 +410,7 @@ class ShallowWaterPhysics {
 
   /** @brief Strength (gamma) of "weak_curl_upwind"'s upwind correction;
    *  ignored for "elementwise". */
-  real_t vorticityUpwindStrength() const {
-    return m_vorticity_upwind_strength;
-  }
+  real_t vorticityUpwindStrength() const { return m_vorticity_upwind_strength; }
 
   /** @brief Integrator backend policy: "simplexify_only" or
    *  "qfree_simplexify". */
@@ -429,24 +427,22 @@ class ShallowWaterPhysics {
                                : m_stabilization_method;
     // Appended only for weak_curl_upwind at a non-default strength, so a
     // gamma sweep gets distinguishable output paths instead of colliding.
-    const std::string gm =
-        (m_vorticity_reconstruction == "weak_curl_upwind" &&
-         m_vorticity_upwind_strength != 1.0)
-            ? "_g" + f(m_vorticity_upwind_strength)
-            : "";
-    const std::string zm = (m_vorticity_reconstruction == "elementwise"
-                                 ? "elz"
-                             : m_vorticity_reconstruction == "weak_curl_upwind"
-                                 ? "wcu"
-                                 : m_vorticity_reconstruction) +
-                            gm;
+    const std::string gm = (m_vorticity_reconstruction == "weak_curl_upwind" &&
+                            m_vorticity_upwind_strength != 1.0)
+                               ? "_g" + f(m_vorticity_upwind_strength)
+                               : "";
+    const std::string zm = (m_vorticity_reconstruction == "elementwise" ? "elz"
+                            : m_vorticity_reconstruction == "weak_curl_upwind"
+                                ? "wcu"
+                                : m_vorticity_reconstruction) +
+                           gm;
     // penalty_form now affects both equation sets (see
     // assembleLinearWaveOperator); cross_penalization applies to
     // nonlinear_swe only, so its token stays gated.
     const std::string pf = (m_penalty_form == "normal") ? "_pen_norm" : "";
     const std::string cf =
         (m_cross_penalization && m_equation_set == "nonlinear_swe") ? "_cross"
-                                                                     : "";
+                                                                    : "";
 
     // g/h/f/u/v match this repo's Earth-scale benchmark convention (see
     // swe_parameters_steady.json / swe_parameters_jet.json) in nearly every
@@ -730,13 +726,13 @@ class ShallowWaterPhysics {
       const real_t fgk_ov_w2 = m_coriolis * m_gravity * k / omega2;
       ExprFun::OutputType state;
       state[0] = m_depth_const + m_wave_amplitude * h_ratio *
-                                      (std::sin(phi_x) + std::sin(phi_y));
-      state[1] = -m_wave_amplitude * gk_ov_w * std::cos(phi_x) * sin_wt -
-                 m_wave_amplitude * fgk_ov_w2 * std::cos(phi_y) *
-                     (1.0 - cos_wt);
-      state[2] = -m_wave_amplitude * gk_ov_w * std::cos(phi_y) * sin_wt +
-                 m_wave_amplitude * fgk_ov_w2 * std::cos(phi_x) *
-                     (1.0 - cos_wt);
+                                     (std::sin(phi_x) + std::sin(phi_y));
+      state[1] =
+          -m_wave_amplitude * gk_ov_w * std::cos(phi_x) * sin_wt -
+          m_wave_amplitude * fgk_ov_w2 * std::cos(phi_y) * (1.0 - cos_wt);
+      state[2] =
+          -m_wave_amplitude * gk_ov_w * std::cos(phi_y) * sin_wt +
+          m_wave_amplitude * fgk_ov_w2 * std::cos(phi_x) * (1.0 - cos_wt);
       return state;
     }
 

@@ -399,8 +399,9 @@ class DGAssembly {
     real_t alpha = 0.0;
     if (stab_method == "central") {
       alpha = 0.0;
-    } else if (stab_method == "global_rusanov" ||
-               stab_method == "local_rusanov" || stab_method == "local_hll") {
+    } else if (
+        stab_method == "global_rusanov" || stab_method == "local_rusanov" ||
+        stab_method == "local_hll") {
       alpha = m_physics.stabilizationParameter() * c_wave * 0.5;
     } else if (stab_method == "godunov") {
       throw std::runtime_error("Godunov stabilization not yet implemented.");
@@ -490,12 +491,12 @@ class DGAssembly {
       assemble_and_run(wf_face_diag, wf_face_neigh);
     } else {
       auto wf_face_diag =
-          -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)    // (h,u)
-          - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)   // (h,v)
-          - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)   // (u,h)
-          - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)   // (v,h)
-          - fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, V)  // (h,h)
-          - fe::inner_block<u_test_i, u_trial_j>(c_alpha, U, V)  // (u,u)
+          -fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, V)     // (h,u)
+          - fe::inner_block<h_test_i, v_trial_j>(c_A_02, U, V)    // (h,v)
+          - fe::inner_block<u_test_i, h_trial_j>(c_A_10, U, V)    // (u,h)
+          - fe::inner_block<v_test_i, h_trial_j>(c_A_20, U, V)    // (v,h)
+          - fe::inner_block<h_test_i, h_trial_j>(c_alpha, U, V)   // (h,h)
+          - fe::inner_block<u_test_i, u_trial_j>(c_alpha, U, V)   // (u,u)
           - fe::inner_block<v_test_i, v_trial_j>(c_alpha, U, V);  // (v,v)
       auto wf_face_neigh =
           fe::inner_block<h_test_i, u_trial_j>(c_A_01, U, fe::neigh(V)) +
@@ -655,8 +656,7 @@ class DGAssembly {
     // unsafe for this matrix (assembled once, so this costs nothing during
     // time-stepping).
     assemble::WeakFormIntegratorSimplexify integ(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis),
-        std::tuple());
+        m_mesh, m_context.cell_manager, std::tuple(&wf_coriolis), std::tuple());
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
     for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
          ++cell_id) {
@@ -743,10 +743,9 @@ class DGAssembly {
     ProjExpr v_expr(comps[2], m_context.fe_space, m_context.dof_handler);
     const auto speed_sq = u_expr * u_expr + v_expr * v_expr;
     if (m_physics.equationSet() == "linear_swe") {
-      diag.kinetic_energy =
-          0.5 * m_physics.depthConst() *
-          assemble::dg::integrateFeExpression(
-              m_mesh, cell_manager_nonconst, speed_sq);
+      diag.kinetic_energy = 0.5 * m_physics.depthConst() *
+                            assemble::dg::integrateFeExpression(
+                                m_mesh, cell_manager_nonconst, speed_sq);
     } else {
       diag.kinetic_energy =
           0.5 * assemble::dg::integrateFeExpression(
@@ -938,8 +937,8 @@ class DGAssembly {
         m_nl_state->v_vec.copy(
             vulpes::la::extractComponent(u, m_context.dof_handler, 2));
         m_nl_state->refreshGhosted(
-            m_physics.stabilizationMethod(), m_physics.vorticityReconstruction(),
-            m_physics.crossPenalization());
+            m_physics.stabilizationMethod(),
+            m_physics.vorticityReconstruction(), m_physics.crossPenalization());
       }
       reconstructZeta(*m_nl_state);
       m_nl_state->rhs_h.zero();
@@ -1405,8 +1404,9 @@ class DGAssembly {
       constexpr double h_floor = 1e-8;
 
       state->cross_depth_coeff = std::make_unique<CellConstExpr>(
-          [alpha_fn, g_val](const vulpes::fe::FeValues<dim>& fv,
-                             const vulpes::fe::CellsType<dim>& cells) {
+          [alpha_fn, g_val](
+              const vulpes::fe::FeValues<dim>& fv,
+              const vulpes::fe::CellsType<dim>& cells) {
             return alpha_fn(fv, cells) / g_val;
           });
       state->cross_mom_coeff = std::make_unique<CellConstExpr>(
@@ -1483,33 +1483,41 @@ class DGAssembly {
     if (m_physics.penaltyForm() == "normal") {
       if (crossed) {
         if (ew) {
-          return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Normal,
-                                  true>(std::move(state));
+          return finalizeNLForms<
+              ZetaSource::Elementwise, PenaltyForm::Normal, true>(
+              std::move(state));
         }
-        return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Normal,
-                                true>(std::move(state));
+        return finalizeNLForms<
+            ZetaSource::Reconstructed, PenaltyForm::Normal, true>(
+            std::move(state));
       }
       if (ew) {
-        return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Normal,
-                                false>(std::move(state));
+        return finalizeNLForms<
+            ZetaSource::Elementwise, PenaltyForm::Normal, false>(
+            std::move(state));
       }
-      return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Normal,
-                              false>(std::move(state));
+      return finalizeNLForms<
+          ZetaSource::Reconstructed, PenaltyForm::Normal, false>(
+          std::move(state));
     }
     if (crossed) {
       if (ew) {
-        return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Cartesian,
-                                true>(std::move(state));
+        return finalizeNLForms<
+            ZetaSource::Elementwise, PenaltyForm::Cartesian, true>(
+            std::move(state));
       }
-      return finalizeNLForms<ZetaSource::Reconstructed,
-                              PenaltyForm::Cartesian, true>(std::move(state));
+      return finalizeNLForms<
+          ZetaSource::Reconstructed, PenaltyForm::Cartesian, true>(
+          std::move(state));
     }
     if (ew) {
-      return finalizeNLForms<ZetaSource::Elementwise, PenaltyForm::Cartesian,
-                              false>(std::move(state));
+      return finalizeNLForms<
+          ZetaSource::Elementwise, PenaltyForm::Cartesian, false>(
+          std::move(state));
     }
-    return finalizeNLForms<ZetaSource::Reconstructed, PenaltyForm::Cartesian,
-                            false>(std::move(state));
+    return finalizeNLForms<
+        ZetaSource::Reconstructed, PenaltyForm::Cartesian, false>(
+        std::move(state));
   }
 
   // NL-2/NL-3/NL-4 form construction, integrator setup, and the cell-loop
@@ -1582,8 +1590,7 @@ class DGAssembly {
           return (*state->cross_mom_coeff) * Fx;
         }
       } else if constexpr (Penalty == PenaltyForm::Normal) {
-        return *state->half_c *
-               ((state->u_fe * nx + state->v_fe * ny) * nx);
+        return *state->half_c * ((state->u_fe * nx + state->v_fe * ny) * nx);
       } else {
         return *state->half_c * state->u_fe;
       }
@@ -1598,8 +1605,7 @@ class DGAssembly {
           return (*state->cross_mom_coeff) * Fy;
         }
       } else if constexpr (Penalty == PenaltyForm::Normal) {
-        return *state->half_c *
-               ((state->u_fe * nx + state->v_fe * ny) * ny);
+        return *state->half_c * ((state->u_fe * nx + state->v_fe * ny) * ny);
       } else {
         return *state->half_c * state->v_fe;
       }
@@ -1607,10 +1613,8 @@ class DGAssembly {
 
     auto lwf_face_dBu = -(state->half * B * nx + pen_u) * state->phi;
     auto lwf_face_dBv = -(state->half * B * ny + pen_v) * state->phi;
-    auto lwf_face_nBu =
-        (state->half * B * nx + pen_u) * fe::neigh(state->phi);
-    auto lwf_face_nBv =
-        (state->half * B * ny + pen_v) * fe::neigh(state->phi);
+    auto lwf_face_nBu = (state->half * B * nx + pen_u) * fe::neigh(state->phi);
+    auto lwf_face_nBv = (state->half * B * ny + pen_v) * fe::neigh(state->phi);
 
     // NL-4. zeta source is the only thing that differs between the two
     // ZetaSource instantiations: elementwise differentiation via
@@ -1769,8 +1773,9 @@ class DGAssembly {
       const auto& fv_n = fv.neighValues();
       const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
       h_R = std::max(
-          0.0, faceAvg(h_data, doh_ref, dofs_R, fv_n.getShapeEval(),
-                       fv_n.weightsRef()));
+          0.0,
+          faceAvg(
+              h_data, doh_ref, dofs_R, fv_n.getShapeEval(), fv_n.weightsRef()));
     }
     return {h_L, h_R};
   }
@@ -1876,8 +1881,9 @@ class DGAssembly {
   // and local_hll call faceTwoSidedDepth directly since they don't need
   // this as a standalone closure.
   StabFn faceAvgDepthCoeff(const NLIntegratorState& state) const {
-    return [&state, this](const vulpes::fe::FeValues<dim>& fv,
-                           const vulpes::fe::CellsType<dim>&) {
+    return [&state, this](
+               const vulpes::fe::FeValues<dim>& fv,
+               const vulpes::fe::CellsType<dim>&) {
       const auto [h_L, h_R] = faceTwoSidedDepth(state, fv);
       return 0.5 * (h_L + h_R);
     };
@@ -1938,7 +1944,7 @@ class DGAssembly {
       bool own_is_upwind = un_avg > 0.0;
       if (un_avg == 0.0) {
         own_is_upwind = !fv.hasFaceNeigh() ||
-                         fv.getCellId() <= fv.neighValues().getCellId();
+                        fv.getCellId() <= fv.neighValues().getCellId();
       }
       // Tunable blend: u^gamma = avg(u) + (gamma/2)*sign(avg(u).n)*[[u]].
       // gamma=1 reduces exactly to the previous fixed upwind pick (s=+1

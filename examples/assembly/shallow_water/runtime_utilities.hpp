@@ -310,8 +310,8 @@ inline std::string buildSweRunName(
   }
 
   std::string name = "swe_" + eq + "_" + initial_condition + "_" +
-                     params_string + "_dg_p" + std::to_string(pol_order) +
-                     "_" + mesh_label_or_kind;
+                     params_string + "_dg_p" + std::to_string(pol_order) + "_" +
+                     mesh_label_or_kind;
   if (dt_opt.has_value()) {
     name += "_dt" + formatRealForPath(*dt_opt, 6);
   }
@@ -777,8 +777,7 @@ inline void exportMesh(
       std::filesystem::path(output_path) / experiment_name;
   std::filesystem::create_directories(output_dir);
   vulpes::geometry::MeshExporter mesh_exporter(mesh);
-  std::string file =
-      (output_dir / (experiment_name + "_mesh.vtu")).string();
+  std::string file = (output_dir / (experiment_name + "_mesh.vtu")).string();
   mesh_exporter.save(file);
   pcout << " Exported mesh to " << file << std::endl;
 }
