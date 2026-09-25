@@ -693,7 +693,6 @@ class DGAssembly {
       real_t time,
       const Diagnostic* /*initial*/ = nullptr) {
     namespace fe = vulpes::fe;
-    namespace assemble = vulpes::assemble;
 
     Diagnostic diag;
     diag.time = time;
@@ -706,7 +705,6 @@ class DGAssembly {
     // Mass diagnostic = int domain u dx.
     // Keep one generic path for all NFields by extracting scalar components
     // and integrating each one independently.
-    auto& cell_manager_nonconst = m_context.cell_manager;
     const auto comps =
         vulpes::la::extractAllComponents<NFields>(u, m_context.dof_handler);
 
@@ -718,16 +716,12 @@ class DGAssembly {
       fe::FeExpressionFeProjection<dim, FeSpaceRef, DofHandlerRef> comp_expr(
           comps[f], m_context.fe_space, m_context.dof_handler);
 
-      const real_t mass_f = assemble::dg::integrateFeExpression(
-          m_mesh, cell_manager_nonconst, comp_expr);
+      const real_t mass_f = integrateDiagnostic(comp_expr);
       diag.mass_by_field[f] = mass_f;
       diag.mass += mass_f;
 
-      vulpes::fe::FeExpressionFunctionWrapper<dim> zero_expr(
-          [](const Eigen::Vector<real_t, dim>&) { return 0.0; }, 0);
-      diag.l2_norm_by_field[f] = assemble::dg::computeL2Error(
-          m_mesh, cell_manager_nonconst, m_context.dof_handler, comps[f],
-          zero_expr);
+      diag.l2_norm_by_field[f] =
+          std::sqrt(std::max(0.0, integrateDiagnostic(comp_expr * comp_expr)));
     }
 
     // h is the field-0 projection (total depth): needed by kinetic energy
@@ -743,20 +737,16 @@ class DGAssembly {
     ProjExpr v_expr(comps[2], m_context.fe_space, m_context.dof_handler);
     const auto speed_sq = u_expr * u_expr + v_expr * v_expr;
     if (m_physics.equationSet() == "linear_swe") {
-      diag.kinetic_energy = 0.5 * m_physics.depthConst() *
-                            assemble::dg::integrateFeExpression(
-                                m_mesh, cell_manager_nonconst, speed_sq);
-    } else {
       diag.kinetic_energy =
-          0.5 * assemble::dg::integrateFeExpression(
-                    m_mesh, cell_manager_nonconst, h_expr * speed_sq);
+          0.5 * m_physics.depthConst() * integrateDiagnostic(speed_sq);
+    } else {
+      diag.kinetic_energy = 0.5 * integrateDiagnostic(h_expr * speed_sq);
     }
 
     // Potential energy: 0.5 * g * int(h^2) dx. h is total depth for both
     // equation sets (see swe_physics.hpp depthAtPoint).
     // Total energy: KE + PE
-    const real_t h2_integral = assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, h_expr * h_expr);
+    const real_t h2_integral = integrateDiagnostic(h_expr * h_expr);
     diag.potential_energy = 0.5 * g * h2_integral;
     diag.total_energy = diag.kinetic_energy + diag.potential_energy;
 
@@ -774,17 +764,13 @@ class DGAssembly {
     // Enstrophy: 0.5 * int(zeta^2) dx  (zeta = dv/dx - du/dy)
     auto zeta = computeVorticity(u);
     ProjExpr zeta_expr(zeta, m_context.fe_space, m_context.dof_handler);
-    diag.enstrophy =
-        0.5 * assemble::dg::integrateFeExpression(
-                  m_mesh, cell_manager_nonconst, zeta_expr * zeta_expr);
+    diag.enstrophy = 0.5 * integrateDiagnostic(zeta_expr * zeta_expr);
 
     // Potential enstrophy: 0.5 * int((zeta+f)^2 / h) dx, h total depth.
     const real_t f_cor = m_physics.coriolisParameter();
 
     PotEnstrophyIntegrand pot_ens_integrand{zeta_expr, h_expr, f_cor};
-    diag.potential_enstrophy =
-        0.5 * assemble::dg::integrateFeExpression(
-                  m_mesh, cell_manager_nonconst, pot_ens_integrand);
+    diag.potential_enstrophy = 0.5 * integrateDiagnostic(pot_ens_integrand);
 
     diag.vorticity_integral = computeZetaIntegral(u);
 
@@ -989,6 +975,15 @@ class DGAssembly {
   }
 
  private:
+  // Domain integral with a rule of degree 1 + order: exact for polynomial
+  // integrands and within the tabled triangle rules up to order 19.
+  template <typename ExprType>
+  real_t integrateDiagnostic(const ExprType& expr) {
+    return vulpes::assemble::dg::integrateFeExpression(
+        m_mesh, m_context.cell_manager, expr,
+        static_cast<uint32_t>(1 + expr.computeOrder()));
+  }
+
   // Insert a face-neighbour contribution into m_linear_operator one
   // (mode, mode) block pair at a time instead of one call spanning every
   // mode of the cell pair. PETSc's MatSetValuesBlocked on a MPIBAIJ matrix
@@ -1320,21 +1315,17 @@ class DGAssembly {
   // once per snapshot (not the RK stage hot path).
   real_t computeZetaIntegral(const vulpes::la::Vector& u) {
     namespace fe = vulpes::fe;
-    namespace assemble = vulpes::assemble;
     if (m_physics.equationSet() != "nonlinear_swe") {
       return 0.0;
     }
     auto tmp_state = initNLState(u);
-    auto& cell_manager_nonconst = m_context.cell_manager;
     if (m_physics.vorticityReconstruction() == "elementwise") {
       auto zeta_expr = fe::spatial_component<0>(tmp_state->grad_v) -
                        fe::spatial_component<1>(tmp_state->grad_u);
-      return assemble::dg::integrateFeExpression(
-          m_mesh, cell_manager_nonconst, zeta_expr);
+      return integrateDiagnostic(zeta_expr);
     }
     reconstructZeta(*tmp_state);
-    return assemble::dg::integrateFeExpression(
-        m_mesh, cell_manager_nonconst, tmp_state->zeta_fe);
+    return integrateDiagnostic(tmp_state->zeta_fe);
   }
 
   // Build and cache the nonlinear RHS integrator state.
