@@ -55,13 +55,13 @@ namespace utilities {
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 
-// Declared order of the non-polynomial initial condition and exact solution
-// for DG order p (projections, error norms).
+// Declared order of non-polynomial reference functions (initial condition,
+// exact solution, projected velocity) for DG order p.
 constexpr std::size_t referenceFunctionOrder(std::size_t p) {
   return p + 3;
 }
 
-// Declared order of the non-polynomial velocity, integrated at every stage.
+// Declared order of the non-polynomial advection velocity.
 constexpr std::size_t velocityFunctionOrder(std::size_t p) {
   return p + 2;
 }

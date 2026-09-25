@@ -90,7 +90,7 @@ class AdvectionPhysics {
     return vel;
   }
 
-  // FE expressions for DG order fe_order.
+  // Initial condition for DG order fe_order.
   vulpes::fe::FeExpressionFunctionWrapper<dim> initialCondition(
       std::size_t fe_order) const {
     auto wrapper = [this](const auto& pt) {
