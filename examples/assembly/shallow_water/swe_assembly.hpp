@@ -1045,8 +1045,8 @@ class DGAssembly {
   };
   using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
   using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
-  using NeedNeighValuesConstExpr =
-      vulpes::fe::FeExpressionCellConstantNeedNeighValues<dim>;
+  using NeedNeighValuesConstExpr = vulpes::fe::
+      FeExpressionCellConstantNeedNeigh<dim, vulpes::fe::UpdateNeighborValues>;
   using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;
   using NrmExpr = vulpes::fe::FeExpressionFaceNormal<dim>;
   using GradProjExpr =

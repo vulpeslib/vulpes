@@ -261,10 +261,15 @@ class FeExpressionCellConstantTensor
  * @class FeExpressionCellConstantNeedNeigh
  * @brief Class that wraps a function which is cell constant and need the
  * evaluation of neighbours (e.g. penalty coefficient).
+ * @tparam ExtraFlags Update flags added to UpdateNeighborCell, e.g.
+ * UpdateNeighborValues when the function reads neighbour values and the
+ * form has no neigh(...) leaf.
  */
-template <std::size_t Dim>
+template <std::size_t Dim, UpdateFlagsType ExtraFlags = UpdateNothing>
 class FeExpressionCellConstantNeedNeigh
-    : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionCellConstantNeedNeigh<Dim, ExtraFlags>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
@@ -290,79 +295,7 @@ class FeExpressionCellConstantNeedNeigh
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborCell;
-  }
-  constexpr std::size_t computeOrder() const { return 0; }
-
-  decltype(auto) evaluatePoly(
-      const FeValues<Dim>&,
-      std::size_t,
-      std::size_t,
-      std::size_t,
-      std::size_t) const {
-    return void();
-  }
-  decltype(auto) evaluatePolyCoef(
-      const auto&, const auto&, std::size_t, std::size_t) const {
-    return Eigen::Vector<double, 1>{m_val};
-  }
-  constexpr bool precompute(
-      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    m_val = m_func(fe_values, cells);
-    return true;
-  }
-
- protected:
-  const FuncType m_func;
-  mutable double m_val = std::numeric_limits<double>::quiet_NaN();
-};
-
-//////////////////////////////////////////////////////////////////////////////
-/**
- * @class FeExpressionCellConstantNeedNeighValues
- * @brief Like FeExpressionCellConstantNeedNeigh, but for a cell-constant
- * coefficient computed from a hand-rolled lambda that itself reads
- * fv.neighValues() (e.g. two-sided per-face averages via ghosted data, not a
- * symbolic neigh(...) leaf). FeExpressionCellConstantNeedNeigh's
- * UpdateNeighborCell alone is not sufficient for that: it only guarantees the
- * neighbour FeValues buffer exists, not that its shape evaluations are
- * populated (UpdateNeighborValues) -- its existing callers get that from a
- * genuine neigh(...)-wrapped test/trial leaf elsewhere in the same weak form.
- * Use this class instead when no such leaf is present in the pass (e.g. an
- * own-only face form with no fe::neigh(...) anywhere).
- */
-template <std::size_t Dim>
-class FeExpressionCellConstantNeedNeighValues
-    : public FeExpressionBase<
-          Dim,
-          FeExpressionCellConstantNeedNeighValues<Dim>> {
- public:
-  static constexpr bool is_leaf = true;
-  static constexpr uint8_t is_bilinear = IsNothing;
-
-  using FuncType =
-      std::function<double(const FeValues<Dim>&, const CellsType<Dim>&)>;
-
-  explicit constexpr FeExpressionCellConstantNeedNeighValues(
-      const FuncType& func)
-      : m_func(func) {};
-  FeExpressionCellConstantNeedNeighValues(
-      const FeExpressionCellConstantNeedNeighValues&) = delete;
-  FeExpressionCellConstantNeedNeighValues& operator=(
-      const FeExpressionCellConstantNeedNeighValues&) = delete;
-  FeExpressionCellConstantNeedNeighValues(
-      FeExpressionCellConstantNeedNeighValues&&) = delete;
-  FeExpressionCellConstantNeedNeighValues& operator=(
-      FeExpressionCellConstantNeedNeighValues&&) = delete;
-
-  template <std::size_t J = 0, std::size_t I = 0>
-  decltype(auto) evaluate(
-      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t) const {
-    return m_val;
-  }
-
-  constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborCell | UpdateNeighborValues;
+    return UpdateNeighborCell | ExtraFlags;
   }
   constexpr std::size_t computeOrder() const { return 0; }
 
