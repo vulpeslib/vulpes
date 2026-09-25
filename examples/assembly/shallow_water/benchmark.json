@@ -1,5 +1,5 @@
 {
-  "_comment": "Zonal balance over 6 h: convergence over levels 0-3 on the regular and refined families for p1-p3, single cases at distortion levels 0 and 6 for p2, three penalty/vorticity schemes (24 runs, about 5 min on one 48-core node).",
+  "_comment": "Zonal balance over 6 h: convergence over levels 0-3 on the regular and refined families for p1-p3, single cases at distortion levels 0 and 6 for p2, three penalty/vorticity schemes (24 runs, about 7 min on one 48-core node).",
   "_comment_usage": "python3 benchmark_swe.py benchmark.json [--dry-run] [--orders N ...] [--jobs N] [--shard I/N] [--no-resume] [--output-root DIR]. Output goes to <output root>/<config name>/, with the output root taken from --output-root or VULPES_OUTPUT_ROOT.",
 
   "_comment_base_json": "Parameter file every run starts from, relative to this file's directory.",
