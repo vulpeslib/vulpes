@@ -83,7 +83,7 @@ TEST(AssembleTest, Test2D_DG_Global) {
       [](const auto& pt) {
         return std::sin(2 * M_PI * pt[0]) * std::sin(2 * M_PI * pt[1]);
       },
-      order);
+      order + 4);
 
   auto n = fe::normal(fe_space);
   auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
