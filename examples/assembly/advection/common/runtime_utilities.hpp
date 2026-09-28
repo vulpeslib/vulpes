@@ -203,6 +203,13 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
     }
   }
 
+  // A non-zero value that rounds to zero keeps its significant digits.
+  if ((s == "0" || s == "-0") && value != 0.0) {
+    std::ostringstream sig;
+    sig << std::defaultfloat << std::setprecision(precision) << value;
+    return sig.str();
+  }
+
   if (s == "-0") {
     return "0";
   }
