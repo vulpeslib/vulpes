@@ -783,7 +783,8 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
     const PhysicsType& physics,
     real_t time,
     bool initial,
-    std::size_t component) {
+    std::size_t component,
+    std::size_t fe_order) {
   static_assert(
       PhysicsTimeModel<PhysicsType>,
       "PhysicsType must satisfy PhysicsTimeModel interface");
@@ -795,7 +796,8 @@ inline vulpes::fe::FeExpressionFunctionWrapper<dim> makeComponentExpression(
                                : physics.exactStateAtPoint(pt, time);
     return extractStateComponent(state, component);
   };
-  return vulpes::fe::FeExpressionFunctionWrapper<dim>(wrapper, 0);
+  return vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      wrapper, swe_constants::referenceFunctionOrder(fe_order));
 }
 
 /**
@@ -838,7 +840,8 @@ inline vulpes::la::Vector projectStateFromPhysics(
     std::vector<vulpes::la::Vector> rhs_fields;
     rhs_fields.reserve(NFields);
     for (std::size_t f = 0; f < NFields; ++f) {
-      const auto expr = makeComponentExpression(physics, time, initial, f);
+      const auto expr = makeComponentExpression(
+          physics, time, initial, f, context.fe_space.order());
       auto wf_rhs = expr * v_scalar;
       assemble::WeakFormIntegratorSimplexify int_rhs(
           mesh, context.cell_manager, std::tuple(&wf_rhs), std::tuple());
