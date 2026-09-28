@@ -532,6 +532,10 @@ int main(int argc, char* argv[]) {
       problem_settings.value("vortex_u0", physics_config.vortex_u0);
   physics_config.vortex_radius_fraction = problem_settings.value(
       "vortex_radius_fraction", physics_config.vortex_radius_fraction);
+  physics_config.vortex_profile =
+      problem_settings.value("vortex_profile", physics_config.vortex_profile);
+  physics_config.vortex_bump_power = problem_settings.value(
+      "vortex_bump_power", physics_config.vortex_bump_power);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =

@@ -76,9 +76,16 @@ class ShallowWaterPhysics {
     real_t jet_pert_amp = 0.1;
     // Peak azimuthal speed of the stationary_vortex benchmark [m/s].
     real_t vortex_u0 = 40.0;
-    // Vortex core radius as a fraction of Lx: R = vortex_radius_fraction*Lx.
-    // Keep small (default 0.08) so periodic images are negligible.
+    // Radius of maximum wind R = vortex_radius_fraction*Lx. Keep small
+    // (default 0.08) so the Gaussian's periodic images are negligible.
     real_t vortex_radius_fraction = 0.08;
+    // stationary_vortex profile, both peaking at vortex_u0 at R:
+    //   "gaussian" -- u_theta = U*(r/R)*exp((1-(r/R)^2)/2) (default).
+    //   "cos_bump" -- h = h0 - D*cos^(2n)(pi*r/(2*r0)) for r < r0, h0
+    //                 outside, D and r0 derived, exactly periodic.
+    std::string vortex_profile = "gaussian";
+    // Exponent n of "cos_bump" (u in C^(2n-2), h in C^(2n-1)).
+    std::size_t vortex_bump_power = 4;
     std::size_t pulse_power = 4;
     real_t pulse_center_x = 0.35;
     real_t pulse_center_y = 0.50;
@@ -169,8 +176,8 @@ class ShallowWaterPhysics {
    * (symmetric Galilean shift).
    * "stationary_vortex"           -- ic_depth/ic_vel=stationary_vortex.
    * Radially symmetric vortex in gradient-wind balance (vortex_u0,
-   * vortex_radius_fraction). Exact steady state for nonlinear_swe. T_final
-   * from JSON.
+   * vortex_radius_fraction, vortex_profile, vortex_bump_power). Exact steady
+   * state for nonlinear_swe. T_final from JSON.
    */
   static void applyBenchmark(Config& cfg) {
     if (cfg.benchmark == "none") {
@@ -287,6 +294,8 @@ class ShallowWaterPhysics {
         m_jet_pert_amp(cfg.jet_pert_amp),
         m_vortex_u0(cfg.vortex_u0),
         m_vortex_radius_fraction(cfg.vortex_radius_fraction),
+        m_vortex_profile(cfg.vortex_profile),
+        m_vortex_bump_power(cfg.vortex_bump_power),
         m_pulse_power(cfg.pulse_power),
         m_pulse_center_x(cfg.pulse_center_x),
         m_pulse_center_y(cfg.pulse_center_y),
@@ -307,6 +316,7 @@ class ShallowWaterPhysics {
             cfg.gravity,
             cfg.depth_const,
             cfg.Ly)),
+        m_vortex_bump(makeCosBumpVortex(cfg)),
         m_u_init(makeInitialCondition()),
         m_u_exact(makeExactSolution()) {
     // Validate equation set: only the linear and nonlinear SWE are supported.
@@ -343,6 +353,21 @@ class ShallowWaterPhysics {
       throw std::invalid_argument(
           "Unknown penalty_form '" + m_penalty_form +
           "'. Valid options: cartesian, normal.");
+    }
+    if (m_vortex_profile != "gaussian" && m_vortex_profile != "cos_bump") {
+      throw std::invalid_argument(
+          "Unknown vortex_profile '" + m_vortex_profile +
+          "'. Valid options: gaussian, cos_bump.");
+    }
+    if (m_vortex_profile == "cos_bump") {
+      const real_t R = vortexRadius();
+      pcout << "[stationary_vortex] cos_bump n=" << m_vortex_bump_power
+            << ": D=" << m_vortex_bump.depth
+            << " m, r0=" << m_vortex_bump.radius << " m ("
+            << m_vortex_bump.radius / m_Lx
+            << " Lx), max u_theta=" << R * cosBumpAngularVelocity(R)
+            << " m/s at R=" << R << " m (" << m_vortex_radius_fraction << " Lx)"
+            << std::endl;
     }
     // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
     // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
@@ -382,10 +407,16 @@ class ShallowWaterPhysics {
 
   /** @brief Human-readable IC label used for output filenames and prints. */
   std::string initialConditionString() const {
+    // A non-default vortex profile is appended to the label.
+    const bool vortex =
+        m_ic_depth == "stationary_vortex" || m_ic_vel == "stationary_vortex";
+    const std::string vp = (vortex && m_vortex_profile != "gaussian")
+                               ? "_" + m_vortex_profile
+                               : "";
     if (m_benchmark != "none") {
-      return m_benchmark;
+      return m_benchmark + vp;
     }
-    return "h_" + m_ic_depth + "_v_" + m_ic_vel;
+    return "h_" + m_ic_depth + "_v_" + m_ic_vel + vp;
   }
 
   /** @brief equation set to be used. */
@@ -903,6 +934,86 @@ class ShallowWaterPhysics {
     return m_vortex_u0 * rr * std::exp((1.0 - rr * rr) / 2.0);
   }
 
+  // Depth D and support radius r0 of the cos_bump vortex.
+  struct CosBumpVortex {
+    real_t depth = 0.0;
+    real_t radius = 0.0;
+  };
+
+  // eta'(r)/r of the unit-depth cos^(2n) bump at x = k*r, k = pi/(2*r0).
+  static real_t cosBumpSlopeOverRadius(real_t x, real_t k, std::size_t n) {
+    const real_t sinc = x > 0.0 ? std::sin(x) / x : 1.0;
+    const auto two_n = static_cast<real_t>(2 * n);
+    return two_n * k * k * std::pow(std::cos(x), two_n - 1.0) * sinc;
+  }
+
+  // D and r0 such that u_theta peaks at U at R. With w = U/R and
+  // x = pi*R/(2*r0), u_theta'(R) = 0 reads
+  // (2n-1)*x*tan(x) - x*cot(x) + 1 = (2w+f)/(w+f), increasing in x, and
+  // u_theta(R) = U then gives D.
+  static CosBumpVortex makeCosBumpVortex(const Config& cfg) {
+    if (cfg.vortex_profile != "cos_bump") {
+      return {};
+    }
+    const std::size_t n = cfg.vortex_bump_power;
+    const real_t f = cfg.coriolis_parameter;
+    const real_t R = cfg.vortex_radius_fraction * cfg.Lx;
+    const real_t w = cfg.vortex_u0 / R;
+    if (n == 0 || f < 0.0 || !(R > 0.0) || !(w > 0.0)) {
+      throw std::invalid_argument(
+          "vortex_profile cos_bump needs vortex_bump_power >= 1, "
+          "coriolis_parameter >= 0, vortex_radius_fraction > 0 and "
+          "vortex_u0 > 0.");
+    }
+    const real_t q = (2.0 * w + f) / (w + f);
+    const auto m = static_cast<real_t>(2 * n - 1);
+    real_t lo = 0.0;
+    real_t hi = 0.5 * kPi;
+    for (real_t x = 0.5 * (lo + hi); lo < x && x < hi; x = 0.5 * (lo + hi)) {
+      if (m * x * std::tan(x) - x / std::tan(x) + 1.0 < q) {
+        lo = x;
+      } else {
+        hi = x;
+      }
+    }
+    const real_t x = 0.5 * (lo + hi);
+    const real_t k = x / R;
+    CosBumpVortex bump;
+    bump.radius = 0.5 * kPi / k;
+    bump.depth = w * (w + f) / (cfg.gravity * cosBumpSlopeOverRadius(x, k, n));
+    if (bump.radius >= 0.5 * std::min(cfg.Lx, cfg.Ly)) {
+      throw std::invalid_argument(
+          "vortex_profile cos_bump: support radius r0=" +
+          std::to_string(bump.radius) +
+          " must be below min(Lx,Ly)/2 for a periodic state; reduce "
+          "vortex_radius_fraction.");
+    }
+    return bump;
+  }
+
+  // cos_bump depth deviation eta = -D*cos^(2n)(pi*r/(2*r0)), zero for r >= r0.
+  real_t cosBumpDepthDeviation(real_t r) const {
+    if (r >= m_vortex_bump.radius) {
+      return 0.0;
+    }
+    const real_t c = std::cos(0.5 * kPi * r / m_vortex_bump.radius);
+    return -m_vortex_bump.depth *
+           std::pow(c, static_cast<real_t>(2 * m_vortex_bump_power));
+  }
+
+  // cos_bump u_theta/r, root of (u_theta/r)^2 + f*u_theta/r = g*eta'/r,
+  // rationalized so it does not cancel where eta' -> 0.
+  real_t cosBumpAngularVelocity(real_t r) const {
+    if (r >= m_vortex_bump.radius) {
+      return 0.0;
+    }
+    const real_t k = 0.5 * kPi / m_vortex_bump.radius;
+    const real_t ga = m_gravity * m_vortex_bump.depth *
+                      cosBumpSlopeOverRadius(k * r, k, m_vortex_bump_power);
+    return 2.0 * ga /
+           (m_coriolis + std::sqrt(m_coriolis * m_coriolis + 4.0 * ga));
+  }
+
   // Gradient-wind balance depth: g*dh/dr = f*u_theta + u_theta^2/r,
   // integrated from r=infinity (h=h0) inward in closed form.
   real_t stationaryVortexDepthAtPoint(
@@ -913,6 +1024,10 @@ class ShallowWaterPhysics {
     }
     const real_t dx = pt[0] - 0.5 * m_Lx;
     const real_t dy = pt[1] - 0.5 * m_Ly;
+    if (m_vortex_profile == "cos_bump") {
+      return m_depth_const +
+             cosBumpDepthDeviation(std::sqrt(dx * dx + dy * dy));
+    }
     const real_t rr2 = (dx * dx + dy * dy) / (R * R);
     const real_t euler_e = std::exp(1.0);
     return m_depth_const -
@@ -930,6 +1045,11 @@ class ShallowWaterPhysics {
     const real_t dy = pt[1] - 0.5 * m_Ly;
     const real_t r = std::sqrt(dx * dx + dy * dy);
     Eigen::Vector<real_t, dim> vel;
+    if (m_vortex_profile == "cos_bump") {
+      const real_t omega = cosBumpAngularVelocity(r);
+      vel << -omega * dy, omega * dx;
+      return vel;
+    }
     if (r < 1e-14) {
       vel << 0.0, 0.0;
       return vel;
@@ -958,6 +1078,8 @@ class ShallowWaterPhysics {
   real_t m_jet_pert_amp;
   real_t m_vortex_u0;
   real_t m_vortex_radius_fraction;
+  std::string m_vortex_profile;
+  std::size_t m_vortex_bump_power;
   std::size_t m_pulse_power;
   real_t m_pulse_center_x;
   real_t m_pulse_center_y;
@@ -975,6 +1097,7 @@ class ShallowWaterPhysics {
   // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
   // Stored before m_u_init so it is ready when makeInitialCondition() runs.
   std::vector<real_t> m_jet_h_profile;
+  CosBumpVortex m_vortex_bump;
   ExprFun m_u_init;
   ExprFun m_u_exact;
 };

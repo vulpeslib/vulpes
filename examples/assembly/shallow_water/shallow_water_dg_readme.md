@@ -520,6 +520,21 @@ IC: $u(y) = U_0\sin^{81}(2\pi y)$, $v = 0$, $h_{\text{bal}}$ from quadrature.
 Also an exact nonlinear steady state. Spurious drift at refinement measures
 discretisation error in geostrophic balance preservation. (Peixoto & Schreiber 2019.)
 
+#### `stationary_vortex` (steady state)
+
+Cyclonic vortex centred at $(L_x/2, L_y/2)$ in gradient-wind balance
+$u_\theta^2/r + f u_\theta = g\,\partial_r h$, so the exact solution is the IC. Its peak speed
+`vortex_u0` is reached at $R$ = `vortex_radius_fraction` $\cdot L_x$, and
+`vortex_profile` selects the shape:
+
+- `gaussian` (default): $u_\theta = U (r/R)\,e^{(1-(r/R)^2)/2}$ with the depth in closed
+  form. Its tail at the domain edge is not periodic, which leaves a small error floor.
+- `cos_bump`: $h = h_0 - D\cos^{2n}(\pi r/(2r_0))$ for $r < r_0$ and $h_0$ outside
+  ($n$ = `vortex_bump_power`, default 4), with $u_\theta$ the root of the balance that
+  vanishes with $\partial_r h$. $D$ and $r_0$ are derived (and printed) so that
+  $u_\theta$ peaks at $U$ at $R$. The state is exactly periodic for
+  $r_0 < \min(L_x, L_y)/2$ and $f \ge 0$, with $u \in C^{2n-2}$ and $h \in C^{2n-1}$.
+
 #### `unstable_jet` (qualitative)
 
 Balanced jet IC perturbed by two Gaussian depth bumps to trigger barotropic
