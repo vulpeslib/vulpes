@@ -1089,14 +1089,14 @@ class DGAssembly {
     mutable index_t stab_cache_cell = 0;
     mutable index_t stab_cache_face = 0;
     mutable double stab_cache_val = 0.0;
-    // Per-face memoization for the weak_curl_upwind coefficient (see
-    // curlUpwindCoeff). Kept independent of stab_cache_* on purpose: this
-    // avoids coupling weak_curl_upwind's correctness to whatever caching
-    // stabCoeff happens to be doing for an unrelated flux choice.
-    mutable bool curl_cache_valid = false;
-    mutable index_t curl_cache_cell = 0;
-    mutable index_t curl_cache_face = 0;
-    mutable double curl_cache_val = 0.0;
+    // Per-face memoization for the crossed penalty's face-average depth (see
+    // faceAvgDepthCoeff): a leaf of cross_mom_coeff, itself a leaf of up to
+    // 4 face forms per face per stage. Independent of stab_cache_* (distinct
+    // coefficient, may be active at the same time as local_rusanov/local_hll).
+    mutable bool depth_avg_cache_valid = false;
+    mutable index_t depth_avg_cache_cell = 0;
+    mutable index_t depth_avg_cache_face = 0;
+    mutable double depth_avg_cache_val = 0.0;
     // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
     // VecCreate overhead per RK stage).
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
@@ -1208,7 +1208,7 @@ class DGAssembly {
         v_ghosted = v_vec.toLocalGhostedEigenVector();
       }
       stab_cache_valid = false;
-      curl_cache_valid = false;
+      depth_avg_cache_valid = false;
     }
   };
 
@@ -1866,13 +1866,24 @@ class DGAssembly {
   // closure, not per-face directly). Only used by the crossed penalty's
   // coefficients (cross_depth_coeff/cross_mom_coeff below); local_rusanov
   // and local_hll call faceTwoSidedDepth directly since they don't need
-  // this as a standalone closure.
+  // this as a standalone closure. Cached per (cell,face) in
+  // state.depth_avg_cache_* -- see NLIntegratorState::refreshGhosted.
   StabFn faceAvgDepthCoeff(const NLIntegratorState& state) const {
     return [&state, this](
                const vulpes::fe::FeValues<dim>& fv,
-               const vulpes::fe::CellsType<dim>&) {
+               const vulpes::fe::CellsType<dim>&) -> double {
+      if (state.depth_avg_cache_valid &&
+          state.depth_avg_cache_cell == fv.getCellId() &&
+          state.depth_avg_cache_face == fv.getFaceId()) {
+        return state.depth_avg_cache_val;
+      }
       const auto [h_L, h_R] = faceTwoSidedDepth(state, fv);
-      return 0.5 * (h_L + h_R);
+      const double result = 0.5 * (h_L + h_R);
+      state.depth_avg_cache_valid = true;
+      state.depth_avg_cache_cell = fv.getCellId();
+      state.depth_avg_cache_face = fv.getFaceId();
+      state.depth_avg_cache_val = result;
+      return result;
     };
   }
 
@@ -1882,8 +1893,10 @@ class DGAssembly {
   // side on outflow (un_avg >= 0), neighbour side on inflow, own side at a
   // boundary (fv.hasFaceNeigh() == false). Mirrors stabCoeff's local_hll
   // structure (own/neigh faceAvg via ghosted data), but returns a
-  // reconstruction input rather than a dissipation coefficient. Cached per
-  // (cell,face) in state.curl_cache_* -- see NLIntegratorState::refreshGhosted.
+  // reconstruction input rather than a dissipation coefficient. Not cached:
+  // unlike half_c/cross_mom_coeff, this is a leaf of a single face form
+  // (see zeta_face_c in initNLState), so each face is only ever evaluated
+  // once per stage; a memoization cache here would never hit.
   //
   // Self-consistency: a face is visited once from each side with
   // n_R = -n_L, hence un_R = -un_L, so exactly one side reports outflow and
@@ -1895,14 +1908,9 @@ class DGAssembly {
     const auto& v_data = state.v_ghosted;
     const auto& doh_ref = m_context.dof_handler;
     const double gamma = m_physics.vorticityUpwindStrength();
-    return [&state, &u_data, &v_data, &doh_ref, gamma](
+    return [&u_data, &v_data, &doh_ref, gamma](
                const vulpes::fe::FeValues<dim>& fv,
                const vulpes::fe::CellsType<dim>&) -> double {
-      if (state.curl_cache_valid && state.curl_cache_cell == fv.getCellId() &&
-          state.curl_cache_face == fv.getFaceId()) {
-        return state.curl_cache_val;
-      }
-
       const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
       const auto& shape_L = fv.getShapeEval();
       const auto& wref_L = fv.weightsRef();
@@ -1941,12 +1949,7 @@ class DGAssembly {
       const double u_gamma = 0.5 * (u_L + u_R) + 0.5 * gamma * s * (u_L - u_R);
       const double v_gamma = 0.5 * (v_L + v_R) + 0.5 * gamma * s * (v_L - v_R);
       // Own tangent t = (-n_y, n_x): u^gamma . t.
-      const double result = -u_gamma * nrm[1] + v_gamma * nrm[0];
-      state.curl_cache_valid = true;
-      state.curl_cache_cell = fv.getCellId();
-      state.curl_cache_face = fv.getFaceId();
-      state.curl_cache_val = result;
-      return result;
+      return -u_gamma * nrm[1] + v_gamma * nrm[0];
     };
   }
 
