@@ -98,17 +98,19 @@ All benchmarks run on the periodic unit square $[0,1]^2$ with `equation_set = li
 
 #### `linear_plane_wave`
 
-Combined $x$+$y$ gravity wave, $f = 0$. IC: $h = \sin(2\pi x) + \sin(2\pi y)$, $u = v = 0$.
+Combined $x$+$y$ gravity wave, $f = 0$. IC: $h = \sin(2\pi n x) + \sin(2\pi n y)$, $u = v = 0$,
+wave mode number $n$ = `wave_mode` (integer, default $1$).
 Exact solution at time $t$ (Galilean-shifted by $\mathbf{U}_0$):
 
-$$h = \bigl[\sin(2\pi(x-u_0 t)) + \sin(2\pi(y-v_0 t))\bigr]\cos(\omega t), \qquad \omega = 2\pi c,\; c = \sqrt{gh_0}.$$
+$$h = \bigl[\sin(2\pi n(x-u_0 t)) + \sin(2\pi n(y-v_0 t))\bigr]\cos(\omega t), \qquad \omega = kc,\; k = 2\pi n,\; c = \sqrt{gh_0}.$$
 
 $T_{\text{final}} = 1/c$ (one period). Tests the wave operator and Galilean shift from $A^{\text{adv}}$.
 
 #### `linear_inertia_gravity_wave`
 
 Poincaré (inertia-gravity) wave, $f \neq 0$.
-Dispersion relation: $\omega_P^2 = gh_0 k^2 + f^2$, $k = 2\pi$.
+Dispersion relation: $\omega_P^2 = gh_0 k^2 + f^2$, $k = 2\pi n$, wave mode number $n$ =
+`wave_mode` (integer, default $1$).
 Sum of $x$-mode and $y$-mode waves. Exact solution ($x$-mode, phase $\varphi_x = k(x-u_0 t) - \omega_P t$):
 
 $$h_x = \frac{h_0 k}{\omega_P}\cos\varphi_x, \qquad u_x = \cos\varphi_x, \qquad v_x = \frac{f}{\omega_P}\sin\varphi_x.$$

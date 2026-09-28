@@ -93,6 +93,9 @@ class ShallowWaterPhysics {
     // h = h0 + amp*(sin(2pi*x)+sin(2pi*y)) for both linear and nonlinear SWE.
     // Must satisfy amp < h0/2 for nonlinear_swe (otherwise h can reach zero).
     real_t wave_amplitude = 1.0;
+    // Wave mode number n >= 1 for linear_plane_wave and
+    // linear_inertia_gravity_wave: wavenumber k = 2*pi*n/Lx.
+    int wave_mode = 1;
     // Numerical stabilization for the SWE face fluxes (both equation sets).
     // method: "central" (none), "global_rusanov" (c0=sqrt(g*h0)),
     //         "local_rusanov" (cell-avg sqrt(g*h)), "godunov" (not
@@ -301,6 +304,7 @@ class ShallowWaterPhysics {
         m_pulse_center_y(cfg.pulse_center_y),
         m_benchmark(cfg.benchmark),
         m_wave_amplitude(cfg.wave_amplitude),
+        m_wave_mode(cfg.wave_mode),
         m_stabilization_method(cfg.stabilization_method),
         m_stabilization_parameter(cfg.stabilization_parameter),
         m_penalty_form(cfg.penalty_form),
@@ -330,6 +334,11 @@ class ShallowWaterPhysics {
       throw std::invalid_argument(
           "ShallowWaterPhysics: Lx and Ly must be strictly positive (got Lx=" +
           std::to_string(m_Lx) + ", Ly=" + std::to_string(m_Ly) + ").");
+    }
+    if (m_wave_mode < 1) {
+      throw std::invalid_argument(
+          "ShallowWaterPhysics: wave_mode must be >= 1 (got " +
+          std::to_string(m_wave_mode) + ").");
     }
     // Validate integrator policy: only the two documented options are
     // supported. Fail fast on a typo (cf. equation_set above).
@@ -576,16 +585,22 @@ class ShallowWaterPhysics {
   /** @brief Domain area Lx*Ly. */
   real_t domainArea() const { return m_Lx * m_Ly; }
 
-  /** @brief Poincare (inertia-gravity) frequency for wavenumber k=2*pi/Lx.
+  /** @brief Wavenumber k = 2*pi*wave_mode/Lx of the linear_plane_wave and
+   *  linear_inertia_gravity_wave benchmarks. */
+  real_t waveNumber() const {
+    return 2.0 * kPi * static_cast<real_t>(m_wave_mode) / m_Lx;
+  }
+
+  /** @brief Poincare (inertia-gravity) frequency for wavenumber k=waveNumber().
    *  omega_P = sqrt(g*h0*k^2 + f^2). Equals k*c when f=0. */
   real_t poincareFrequency() const {
-    const real_t ck = (2.0 * kPi / m_Lx) * waveSpeed();
+    const real_t ck = waveNumber() * waveSpeed();
     return std::sqrt(ck * ck + m_coriolis * m_coriolis);
   }
 
-  /** @brief Poincare-wave depth amplitude amp*h0*k/omega_P, k=2*pi/Lx. */
+  /** @brief Poincare-wave depth amplitude amp*h0*k/omega_P, k=waveNumber(). */
   real_t poincareDepthAmplitude() const {
-    return m_wave_amplitude * m_depth_const * (2.0 * kPi / m_Lx) /
+    return m_wave_amplitude * m_depth_const * waveNumber() /
            poincareFrequency();
   }
 
@@ -614,17 +629,19 @@ class ShallowWaterPhysics {
     } else if (m_ic_depth == "cosine_pulse") {
       return m_depth_const + shiftedCosinePulse(xn, yn);
     } else if (m_ic_depth == "plane_wave") {
-      // Total depth: h0 + amp*(sin(2pi*xn) + sin(2pi*yn)).
+      // Total depth: h0 + amp*(sin(2pi*n*xn) + sin(2pi*n*yn)), n=wave_mode.
       // Must satisfy amp < h0/2 so h stays positive (checked in constructor
       // for nonlinear_swe).
-      return m_depth_const + m_wave_amplitude * (std::sin(2.0 * kPi * xn) +
-                                                 std::sin(2.0 * kPi * yn));
+      const real_t n = static_cast<real_t>(m_wave_mode);
+      return m_depth_const + m_wave_amplitude * (std::sin(2.0 * kPi * n * xn) +
+                                                 std::sin(2.0 * kPi * n * yn));
     } else if (m_ic_depth == "poincare_wave") {
       // h'(x,y,0) = amp * (h0*k/omega_P)*(cos(k*xn*Lx) + cos(k*yn*Ly))
-      // with k=2*pi/Lx; k*xn*Lx = 2*pi*xn.
+      // with k=waveNumber(), n=wave_mode; k*xn*Lx = 2*pi*n*xn.
       const real_t h_amp = poincareDepthAmplitude();
-      return m_depth_const +
-             h_amp * (std::cos(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
+      const real_t n = static_cast<real_t>(m_wave_mode);
+      return m_depth_const + h_amp * (std::cos(2.0 * kPi * n * xn) +
+                                      std::cos(2.0 * kPi * n * yn));
     } else if (m_ic_depth == "linear_geostrophic_balance") {
       // Stream function psi=(Lx/(2*pi))*cos(2*pi*xn)*cos(2*pi*yn):
       // h' = -(f/(g*kx))*cos(2*pi*xn)*cos(2*pi*yn), kx=2*pi/Lx.
@@ -689,10 +706,11 @@ class ShallowWaterPhysics {
     } else if (m_ic_vel == "poincare_wave") {
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
-      vel << m_wave_amplitude *
-                 (std::cos(2.0 * kPi * xn) - f_ov_w * std::sin(2.0 * kPi * yn)),
-          m_wave_amplitude *
-              (f_ov_w * std::sin(2.0 * kPi * xn) + std::cos(2.0 * kPi * yn));
+      const real_t n = static_cast<real_t>(m_wave_mode);
+      vel << m_wave_amplitude * (std::cos(2.0 * kPi * n * xn) -
+                                 f_ov_w * std::sin(2.0 * kPi * n * yn)),
+          m_wave_amplitude * (f_ov_w * std::sin(2.0 * kPi * n * xn) +
+                              std::cos(2.0 * kPi * n * yn));
     } else if (m_ic_vel == "linear_geostrophic_balance") {
       // u = -cos(2*pi*xn)*sin(2*pi*yn)
       // v =  sin(2*pi*xn)*cos(2*pi*yn)
@@ -723,19 +741,21 @@ class ShallowWaterPhysics {
     // nonlinear_swe (see ShallowWaterPhysics constructor for the log note).
     if (m_benchmark == "linear_plane_wave") {
       // Geostrophic-adjustment solution of each sinusoid (f-plane, f may be
-      // nonzero): k = 2*pi/Lx, c^2 = g*h0, omega^2 = c^2*k^2 + f^2 (=
-      // poincareFrequency()^2). Reduces to the pure f=0 gravity wave (sum of
-      // two standing waves) when f=0. Galilean shift via xn, yn as elsewhere.
-      const real_t k = 2.0 * kPi / m_Lx;
+      // nonzero): k = waveNumber() = 2*pi*n/Lx, c^2 = g*h0, omega^2 =
+      // c^2*k^2 + f^2 (= poincareFrequency()^2). Reduces to the pure f=0
+      // gravity wave (sum of two standing waves) when f=0. Galilean shift
+      // via xn, yn as elsewhere.
+      const real_t k = waveNumber();
       const real_t omega = poincareFrequency();
       const real_t omega2 = omega * omega;
       const real_t c2 = m_gravity * m_depth_const;
+      const real_t n = static_cast<real_t>(m_wave_mode);
       const real_t xn =
           wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
       const real_t yn =
           wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
-      const real_t phi_x = 2.0 * kPi * xn;
-      const real_t phi_y = 2.0 * kPi * yn;
+      const real_t phi_x = 2.0 * kPi * n * xn;
+      const real_t phi_y = 2.0 * kPi * n * yn;
       const real_t cos_wt = std::cos(omega * final_time);
       const real_t sin_wt = std::sin(omega * final_time);
       const real_t f2 = m_coriolis * m_coriolis;
@@ -755,17 +775,19 @@ class ShallowWaterPhysics {
     }
 
     if (m_benchmark == "linear_inertia_gravity_wave") {
-      // k = 2*pi/Lx (dimensional wavenumber). Galilean shift normalised.
-      // phi_x = 2*pi*xn - omega_P*t  (k * x_dim = 2*pi*xn).
+      // k = waveNumber() = 2*pi*n/Lx (dimensional wavenumber). Galilean
+      // shift normalised. phi_x = 2*pi*n*xn - omega_P*t (k*x_dim =
+      // 2*pi*n*xn).
       const real_t omega_p = poincareFrequency();
       const real_t f_ov_w = m_coriolis / omega_p;
       const real_t h_amp = poincareDepthAmplitude();
+      const real_t n = static_cast<real_t>(m_wave_mode);
       const real_t xn =
           wrapPeriodic((pt[0] - m_velocity_x * final_time) / m_Lx);
       const real_t yn =
           wrapPeriodic((pt[1] - m_velocity_y * final_time) / m_Ly);
-      const real_t phi_x = 2.0 * kPi * xn - omega_p * final_time;
-      const real_t phi_y = 2.0 * kPi * yn - omega_p * final_time;
+      const real_t phi_x = 2.0 * kPi * n * xn - omega_p * final_time;
+      const real_t phi_y = 2.0 * kPi * n * yn - omega_p * final_time;
       ExprFun::OutputType state;
       state[0] = m_depth_const + h_amp * (std::cos(phi_x) + std::cos(phi_y));
       state[1] =
@@ -1036,6 +1058,7 @@ class ShallowWaterPhysics {
   real_t m_pulse_center_y;
   std::string m_benchmark;
   real_t m_wave_amplitude;
+  int m_wave_mode;
   std::string m_stabilization_method;
   real_t m_stabilization_parameter;
   std::string m_penalty_form;

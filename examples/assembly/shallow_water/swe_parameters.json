@@ -74,6 +74,7 @@
     "__wave_amplitude_comment3": " poincare:    h = h0 + amp*(h0*k/omega_P)*(cos(kx)+cos(ky)), u/v scaled by amp.",
     "__wave_amplitude_comment4": " Both benchmarks use the same amp so errors are comparable. Keep amp << h0 for",
     "__wave_amplitude_comment5": " weakly nonlinear regime (e.g. 0.1). Must satisfy amp < h0/2 for nonlinear_swe.",
+    "__wave_mode_comment": "Integer wave mode n>=1 (default 1) for plane_wave and linear_inertia_gravity_wave: wavenumber k=2*pi*n/Lx.",
     "jet_u0": 0.1,
     "__jet_u0_comment": "Jet amplitude for balanced_jet/unstable_jet: u=jet_u0*sin^81(2*pi*y). Froude=jet_u0/c~0.1.",
     "jet_pert_amp": 0.1,
