@@ -34,6 +34,7 @@
 #include <string>
 #include <tuple>
 #include <type_traits>
+#include <vector>
 
 #include <Eigen/Eigenvalues>
 
@@ -1042,8 +1043,7 @@ class DGAssembly {
   };
   using ConstExpr = vulpes::fe::FeExpressionConstant<dim>;
   using CellConstExpr = vulpes::fe::FeExpressionCellConstant<dim>;
-  using NeedNeighValuesConstExpr = vulpes::fe::
-      FeExpressionCellConstantNeedNeigh<dim, vulpes::fe::UpdateNeighborValues>;
+  using FacePointsExpr = vulpes::fe::FeExpressionFacePointsNeedNeigh<dim>;
   using PhiExpr = vulpes::fe::TestFunction<FeSpaceType, 0, 1>;
   using NrmExpr = vulpes::fe::FeExpressionFaceNormal<dim>;
   using GradProjExpr =
@@ -1126,10 +1126,10 @@ class DGAssembly {
     // reason.
     std::unique_ptr<CellConstExpr> cross_depth_coeff;
     std::unique_ptr<CellConstExpr> cross_mom_coeff;
-    // weak_curl_upwind's per-face upwind coefficient (see curlUpwindCoeff).
+    // weak_curl_upwind's pointwise face trace (see curlUpwindTrace).
     // Built post-construction, only when vorticity_reconstruction ==
     // "weak_curl_upwind", for the same reason as half_c above.
-    std::unique_ptr<NeedNeighValuesConstExpr> zeta_face_c;
+    std::unique_ptr<FacePointsExpr> zeta_trace;
     // Type-erased forms holder (keeps form objects alive as long as run is
     // set).
     std::shared_ptr<void> forms_holder;
@@ -1181,7 +1181,7 @@ class DGAssembly {
     // stabilization method or vorticity reconstruction needs a two-sided
     // face read, the cached local-form snapshots
     // (h_ghosted/u_ghosted/v_ghosted) stabCoeff's local_rusanov/local_hll
-    // lambdas and curlUpwindCoeff read. Call once per stage, after
+    // lambdas and curlUpwindTrace read. Call once per stage, after
     // h_vec/u_vec/v_vec hold the new state -- never per face.
     void refreshGhosted(
         const std::string& stabilization_method,
@@ -1410,18 +1410,19 @@ class DGAssembly {
     // data dependency, not a structural choice.
     //
     // eq:weakcurl: (zeta_h,phi_h)_K = -(u_h,grad_perp(phi_h))_K +
-    //   <phi_h, u^upwind.t>_dK, grad_perp(phi) = (-d_y(phi), d_x(phi)),
+    //   <phi_h, u^gamma.t>_dK, grad_perp(phi) = (-d_y(phi), d_x(phi)),
     //   t = (-n_y, n_x) (own outward normal rotated +90deg). Own-only face
     //   form (each cell reconstructs its own zeta independently) -- no
     //   neigh(phi) anywhere, so no accumulation into neighbour dofs.
     if (m_physics.vorticityReconstruction() == "weak_curl_upwind") {
-      state->zeta_face_c =
-          std::make_unique<NeedNeighValuesConstExpr>(curlUpwindCoeff(*state));
+      // The trace is a degree-p polynomial along each face.
+      state->zeta_trace = std::make_unique<FacePointsExpr>(
+          curlUpwindTrace(*state), m_context.fe_space.order());
 
       auto lwf_vol_zeta =
           state->u_fe * fe::spatial_component<1>(fe::grad(state->phi)) -
           state->v_fe * fe::spatial_component<0>(fe::grad(state->phi));
-      auto lwf_face_zeta = (*state->zeta_face_c) * state->phi;
+      auto lwf_face_zeta = (*state->zeta_trace) * state->phi;
 
       struct ZetaFormsHolder {
         decltype(lwf_vol_zeta) wf_vol_zeta;
@@ -1644,7 +1645,7 @@ class DGAssembly {
     // Under ZetaSource::Elementwise, NL-4 uses grad_u/grad_v (GradProjExpr),
     // which is not qfree-admissible, so simplexify is used here regardless
     // of the integration_type policy. Under ZetaSource::Reconstructed every
-    // leaf touched (zeta_fe, u_fe/v_fe, zeta_face_c) *is* qfree-admissible
+    // leaf touched (zeta_fe, u_fe/v_fe) *is* qfree-admissible
     // (confirmed via their evaluatePoly/evaluatePolyCoef) -- a real
     // follow-up opportunity to gate this on useQfreeNoProjection() for that
     // branch, not implemented now to keep this change's surface area
@@ -1714,12 +1715,25 @@ class DGAssembly {
   //                   when u_n=0.
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
 
-  // Quadrature-weighted average of a nodal field's face trace, read from
+  // Value of a nodal field's face trace at quadrature point q, read from
   // ghosted data by dof index. Uses FeValues' precomputed shape values, not
-  // basis[k].evaluate(). Shared by stabCoeff's local_rusanov/local_hll
-  // branches and curlUpwindCoeff -- all three need this same two-sided,
-  // ghost-aware face read; keeping one copy means a future fix to the
-  // averaging only has to happen once.
+  // basis[k].evaluate(). Shared by faceAvg and curlUpwindTrace, the two-sided
+  // ghost-aware face reads.
+  static double traceAt(
+      const Eigen::VectorXd& data,
+      const DofHandlerType& doh,
+      const auto& dofs,
+      const auto& shape_eval,
+      Eigen::Index q) {
+    double val_q = 0.0;
+    for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
+      val_q += data[doh.localGhostedIndex(dofs[k])] * shape_eval(k, q);
+    }
+    return val_q;
+  }
+
+  // Quadrature-weighted average of a nodal field's face trace (traceAt).
+  // Used by stabCoeff's local_rusanov/local_hll branches.
   static double faceAvg(
       const Eigen::VectorXd& data,
       const DofHandlerType& doh,
@@ -1729,11 +1743,7 @@ class DGAssembly {
     const Eigen::Index nq = wts_ref.size();
     double sum = 0.0, wsum = 0.0;
     for (Eigen::Index q = 0; q < nq; ++q) {
-      double val_q = 0.0;
-      for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
-        val_q += data[doh.localGhostedIndex(dofs[k])] * shape_eval(k, q);
-      }
-      sum += val_q * wts_ref[q];
+      sum += traceAt(data, doh, dofs, shape_eval, q) * wts_ref[q];
       wsum += wts_ref[q];
     }
     return sum / wsum;
@@ -1884,69 +1894,69 @@ class DGAssembly {
     };
   }
 
-  // Per-face upwind coefficient for weak_curl_upwind's face term: the
-  // tangential velocity u^upwind . t, where the upwind side is picked from
-  // the face-averaged normal velocity un_avg (own outward normal) -- own
-  // side on outflow (un_avg >= 0), neighbour side on inflow, own side at a
-  // boundary (fv.hasFaceNeigh() == false). Mirrors stabCoeff's local_hll
-  // structure (own/neigh faceAvg via ghosted data), but returns a
-  // reconstruction input rather than a dissipation coefficient. Not cached:
-  // unlike half_c/cross_mom_coeff, this is a leaf of a single face form
-  // (see zeta_face_c in initNLState), so each face is only ever evaluated
-  // once per stage; a memoization cache here would never hit.
-  //
-  // Self-consistency: a face is visited once from each side with
-  // n_R = -n_L, hence un_R = -un_L, so exactly one side reports outflow and
-  // both ends up dotting the *same* upstream cell's velocity against their
-  // own oppositely-signed tangent -- the antisymmetric structure that makes
-  // the average-trace version of eq:weakcurl integrate to int_Omega zeta = 0.
-  StabFn curlUpwindCoeff(const NLIntegratorState& state) const {
+  // weak_curl_upwind's numerical trace u^gamma.t at each face quadrature
+  // point: u^gamma = avg(u_h) + (gamma/2)*s*[[u_h]], [[u_h]] = own - neighbour,
+  // t = (-n_y, n_x) the own tangent. The per-face sign s = sign(avg(u_h).n)
+  // uses face-averaged velocities, so both sides of a face pick the same
+  // upwind side and the trace is single-valued. Neighbour values come from
+  // ghosted data at the same physical points (fv.neighValues()); without a
+  // neighbour the trace is the own one.
+  typename FacePointsExpr::FuncType curlUpwindTrace(
+      const NLIntegratorState& state) const {
     const auto& u_data = state.u_ghosted;
     const auto& v_data = state.v_ghosted;
     const auto& doh_ref = m_context.dof_handler;
     const double gamma = m_physics.vorticityUpwindStrength();
-    return [&u_data, &v_data, &doh_ref, gamma](
+    // Per-point neighbour u.t, reused across faces.
+    std::vector<double> ut_neigh;
+    return [&u_data, &v_data, &doh_ref, gamma, ut_neigh](
                const vulpes::fe::FeValues<dim>& fv,
-               const vulpes::fe::CellsType<dim>&) -> double {
-      const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
-      const auto& shape_L = fv.getShapeEval();
-      const auto& wref_L = fv.weightsRef();
-      const double u_L = faceAvg(u_data, doh_ref, dofs_L, shape_L, wref_L);
-      const double v_L = faceAvg(v_data, doh_ref, dofs_L, shape_L, wref_L);
-
-      double u_R = u_L, v_R = v_L;
-      if (fv.hasFaceNeigh()) {
-        const auto& fv_n = fv.neighValues();
-        const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
-        const auto& shape_R = fv_n.getShapeEval();
-        const auto& wref_R = fv_n.weightsRef();
-        u_R = faceAvg(u_data, doh_ref, dofs_R, shape_R, wref_R);
-        v_R = faceAvg(v_data, doh_ref, dofs_R, shape_R, wref_R);
-      }
-
+               const vulpes::fe::CellsType<dim>&,
+               std::vector<double>& ut) mutable {
       const auto& nrm = fv.getFaceNormal();
+      const auto& wref = fv.weightsRef();
+      const Eigen::Index nq = wref.size();
+      ut_neigh.resize(nq);
+      const auto& fv_n = fv.hasFaceNeigh() ? fv.neighValues() : fv;
+      const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+      const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+      const auto& shape_L = fv.getShapeEval();
+      const auto& shape_R = fv_n.getShapeEval();
+
+      double u_L = 0.0, v_L = 0.0, u_R = 0.0, v_R = 0.0, wsum = 0.0;
+      for (Eigen::Index q = 0; q < nq; ++q) {
+        const double uq_L = traceAt(u_data, doh_ref, dofs_L, shape_L, q);
+        const double vq_L = traceAt(v_data, doh_ref, dofs_L, shape_L, q);
+        const double uq_R = traceAt(u_data, doh_ref, dofs_R, shape_R, q);
+        const double vq_R = traceAt(v_data, doh_ref, dofs_R, shape_R, q);
+        ut[q] = -uq_L * nrm[1] + vq_L * nrm[0];
+        ut_neigh[q] = -uq_R * nrm[1] + vq_R * nrm[0];
+        u_L += uq_L * wref[q];
+        v_L += vq_L * wref[q];
+        u_R += uq_R * wref[q];
+        v_R += vq_R * wref[q];
+        wsum += wref[q];
+      }
+      u_L /= wsum;
+      v_L /= wsum;
+      u_R /= wsum;
+      v_R /= wsum;
+
       const double un_avg =
           0.5 * (u_L + u_R) * nrm[0] + 0.5 * (v_L + v_R) * nrm[1];
-      // At an exact tie (un_avg == 0, e.g. flow tangent to this face), both
-      // sides see it since n_R = -n_L makes un_avg_R = -un_avg_L exactly.
-      // Break the tie on cell id, which both sides observe identically
-      // (unlike un_avg's sign, it isn't flipped between the two visits), so
-      // exactly one side is "own-is-upwind" and the other defers -- keeping
-      // both dotting the same cell's velocity as in the non-tie case.
+      // An exact tie (un_avg == 0) is seen by both sides; break it on cell
+      // id, which is not flipped between the two visits.
       bool own_is_upwind = un_avg > 0.0;
       if (un_avg == 0.0) {
         own_is_upwind = !fv.hasFaceNeigh() ||
                         fv.getCellId() <= fv.neighValues().getCellId();
       }
-      // Tunable blend: u^gamma = avg(u) + (gamma/2)*sign(avg(u).n)*[[u]].
-      // gamma=1 reduces exactly to the previous fixed upwind pick (s=+1
-      // gives u_L, s=-1 gives u_R); gamma=0 gives the pure average-trace
-      // weak curl; gamma>1 extrapolates past upwind for extra damping.
       const double s = own_is_upwind ? 1.0 : -1.0;
-      const double u_gamma = 0.5 * (u_L + u_R) + 0.5 * gamma * s * (u_L - u_R);
-      const double v_gamma = 0.5 * (v_L + v_R) + 0.5 * gamma * s * (v_L - v_R);
-      // Own tangent t = (-n_y, n_x): u^gamma . t.
-      return -u_gamma * nrm[1] + v_gamma * nrm[0];
+      const double c_own = 0.5 * (1.0 + gamma * s);
+      const double c_neigh = 0.5 * (1.0 - gamma * s);
+      for (Eigen::Index q = 0; q < nq; ++q) {
+        ut[q] = c_own * ut[q] + c_neigh * ut_neigh[q];
+      }
     };
   }
 

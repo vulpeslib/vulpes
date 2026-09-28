@@ -352,11 +352,12 @@ comparable across both choices.
 | Option | $\zeta$ | Notes |
 |--------|---------|-------|
 | `elementwise` (default) | $\partial_x v - \partial_y u$, evaluated locally per element by differentiating the DG expansion at quadrature points | No extra linear solve per RK stage; bit-identical to the pre-option behaviour |
-| `weak_curl_upwind` | Average-trace weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\text{upwind}}\!\cdot\mathbf t\rangle_{\partial K}$, with the face average replaced by an upwind pick (own side on outflow, neighbour on inflow, by face-averaged normal velocity), solved via a cached dense per-cell mass inverse (no PETSc solve — $M_s$ is exactly block-diagonal per cell) | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
+| `weak_curl_upwind` | Weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\gamma}\!\cdot\mathbf t\rangle_{\partial K}$, with the single-valued numerical trace $\mathbf u^{\gamma} = \{\{\mathbf u\}\} + \tfrac{\gamma}{2}\,s_F\,(\mathbf u^- - \mathbf u^+)$ evaluated pointwise at the face quadrature points ($\mathbf u^-$ own, $\mathbf u^+$ neighbour, $\mathbf t$ the own tangent, $\gamma$ = `vorticity_upwind_strength`: 0 average trace, 1 upwind). The sign $s_F$ is one per face, the sign of the face-averaged $\{\{\mathbf u\}\}\cdot\mathbf n$, so both sides pick the same upwind side. Solved via a cached dense per-cell mass inverse (no PETSc solve, since $M_s$ is exactly block-diagonal per cell) | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
 
 Both are implemented in `swe_assembly.hpp`: `reconstructZeta()` dispatches
-per stage; `curlUpwindCoeff()` (mirrors `stabCoeff()`'s structure) computes the
-upwind face coefficient for `weak_curl_upwind`.
+per stage; `curlUpwindTrace()` fills a `FeExpressionFacePointsNeedNeigh` leaf
+with $\mathbf u^{\gamma}\cdot\mathbf t$ at the face quadrature points, from both
+sides' ghosted values, for `weak_curl_upwind`.
 
 **Linear limit.** For small-amplitude perturbations ($u,v = O(\epsilon)$ about
 rest), $\zeta = O(\epsilon)$ as well, so $\zeta v = O(\epsilon^2)$ is dropped
