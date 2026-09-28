@@ -40,6 +40,10 @@ constexpr double earth_g = 9.80616;         // [m/s^2], standard gravity
 // vorticity) is treated as zero instead of amplifying round-off.
 constexpr double depth_floor = 1e-12;
 
+// Default output intervals [s]: diagnostics rows hourly, snapshots daily.
+constexpr double default_diagnostics_interval = 3600.0;
+constexpr double default_snapshot_interval = 86400.0;
+
 // Declared order of non-polynomial reference functions (initial condition,
 // exact solution) for DG order p.
 constexpr std::size_t referenceFunctionOrder(std::size_t p) {

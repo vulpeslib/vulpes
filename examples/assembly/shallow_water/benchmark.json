@@ -8,8 +8,7 @@
   "_comment_parameter_overrides": "Section -> key -> value, applied to base_json before the swept values.",
   "parameter_overrides": {
     "Space-time discretization": {
-      "T_final": 21600.0,
-      "num_snapshots": 10
+      "T_final": 21600.0
     }
   },
 

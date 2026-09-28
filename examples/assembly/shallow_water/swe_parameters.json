@@ -22,8 +22,10 @@
     "__T_final_comment": "Final simulation time. balanced_jet: T_final=5 is several inertial periods (T_inertial=2*pi/f~1.57).",
     "CFL": 0.4,
     "__CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|.",
-    "num_snapshots": 10,
-    "__num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (maybe adjusted by code to match the final time steps)."
+    "diagnostics_interval": 0.002,
+    "__diagnostics_interval_comment": "Time between diagnostics rows (CSV and log line), in the units of T_final. dt is reduced so that the rows fall exactly on multiples of it; the initial and final states always get one.",
+    "snapshot_interval": 0.002,
+    "__snapshot_interval_comment": "Time between VTU snapshots (sol, diag), in the units of T_final, rounded to a multiple of diagnostics_interval. The initial and final states always get one."
   },
   "Problem parameters": {
     "equation_set": "nonlinear_swe",

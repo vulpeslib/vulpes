@@ -23,8 +23,10 @@
     "__T_final_comment": "Final simulation time. 86400 s = 1 day",
     "CFL": 0.4,
     "__CFL_comment": "CFL number for time step. Wave speed c=sqrt(g*h0)~313 m/s dominates; at level 8 (~559 km cells) dt~714 s. Max available level is 8 (5120 cells). The ~52 km resolution of Peixoto & Schreiber (2019) is not reachable with these meshes.",
-    "num_snapshots": 10,
-    "__num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics (may be adjusted by code to match time steps). One every ~2.4 h at the 10-day run."
+    "diagnostics_interval": 3600.0,
+    "__diagnostics_interval_comment": "Time between diagnostics rows (CSV and log line) [s]. dt is reduced so that the rows fall exactly on multiples of it; the initial and final states always get one.",
+    "snapshot_interval": 86400.0,
+    "__snapshot_interval_comment": "Time between VTU snapshots (sol, diag) [s], rounded to a multiple of diagnostics_interval. The initial and final states always get one."
   },
   "Problem parameters": {
     "equation_set": "nonlinear_swe",

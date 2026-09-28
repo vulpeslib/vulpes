@@ -37,6 +37,7 @@
 #include <limits>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -81,8 +82,6 @@ constexpr vulpes::la::LinearSolver::PrecondType massMatrixPC() {
   return vulpes::la::LinearSolver::BlockJacobi;
 #endif
 }
-
-using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
 
 // ----------------------------------------------------------------------
 // Input / Argument Utilities
@@ -401,150 +400,107 @@ struct TimeEvolutionProgress {
 };
 
 /**
- * @brief Snapshot scheduling info derived from requested count and step count.
- */
-struct SnapshotSchedule {
-  std::size_t requested = 0;
-  std::size_t adjusted = 0;
-  std::size_t n_steps = 0;
-  std::size_t interval_steps = 0;
-};
-
-/**
- * @brief Time-step size and number of steps used by an integration run.
- */
-struct TimestepInfo {
-  real_t dt;
-  int32_t n_steps;
-};
-
-/**
- * @brief Compute dt and step count from a CFL policy for explicit DG schemes.
+ * @brief Largest stable time step of the CFL policy for explicit DG schemes.
  * @param CFL Target CFL number.
  * @param mesh_diameter Characteristic mesh size.
  * @param velocity_magnitude Characteristic velocity magnitude.
- * @param final_time Final simulation time.
  * @param polynomial_order DG polynomial order.
- * @return Time step info with adjusted dt and integer n_steps.
  */
-inline TimestepInfo calculateTimestepByCFL(
+inline real_t cflTimestep(
     real_t CFL,
     real_t mesh_diameter,
     real_t velocity_magnitude,
-    real_t final_time,
     std::size_t polynomial_order = 0) {
   const real_t dg_cfl_factor = static_cast<real_t>(2 * polynomial_order + 1);
-  const real_t dt_target =
-      (velocity_magnitude > 1e-14)
-          ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
-          : CFL * mesh_diameter / dg_cfl_factor;
-
-  const real_t raw_steps = final_time / dt_target;
-  auto n_steps = static_cast<int32_t>(2 * std::llround(raw_steps / 2.0));
-  n_steps = std::max<int32_t>(1, n_steps);
-
-  const real_t dt = final_time / n_steps;
-  return TimestepInfo{dt, n_steps};
+  return (velocity_magnitude > 1e-14)
+             ? CFL * mesh_diameter / (velocity_magnitude * dg_cfl_factor)
+             : CFL * mesh_diameter / dg_cfl_factor;
 }
 
+// A time ratio within this relative distance of an integer counts as that
+// integer (absorbs round-off in T_final / dt and the interval ratios).
+constexpr real_t kIntegerRatioTolerance = 1e-9;
+
 /**
- * @brief Collector for uniformly scheduled solution snapshots.
+ * @brief Time step and output steps of a run.
+ *
+ * dt = D / ceil(D / dt_cfl) with D = min(diagnostics interval, final_time), so
+ * dt never exceeds dt_cfl and diagnostics fall exactly on multiples of D.
+ * Snapshots come every snapshot_steps steps, a multiple of diagnostics_steps.
+ * The last step ends at final_time (shortened when final_time is not a
+ * multiple of dt) and always gets a diagnostics row and a snapshot.
  */
-struct SnapshotCollector {
-  using Snapshot = SolutionSnapshot;
+struct OutputSchedule {
+  real_t dt = 0.0;
+  real_t final_time = 0.0;
+  real_t diagnostics_interval = 0.0;
+  std::size_t n_steps = 0;
+  std::size_t diagnostics_steps = 0;
+  std::size_t snapshot_steps = 0;
 
-  SnapshotCollector(
-      const SnapshotSchedule& schedule_,
-      real_t initial_time,
-      const vulpes::la::Vector& initial_solution)
-      : schedule(schedule_) {
-    snapshots.push_back({initial_time, vulpes::la::Vector(initial_solution)});
+  bool isDiagnosticsStep(std::size_t step) const {
+    return step % diagnostics_steps == 0 || step == n_steps;
   }
 
-  void captureIfDue(
-      std::size_t step, real_t time, const vulpes::la::Vector& solution) {
-    if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
-      return;
-    }
-    if (captured_during_integration >= schedule.adjusted) {
-      return;
-    }
-    if (step % schedule.interval_steps != 0) {
-      return;
-    }
-
-    snapshots.push_back({time, vulpes::la::Vector(solution)});
-    ++captured_during_integration;
+  bool isSnapshotStep(std::size_t step) const {
+    return step % snapshot_steps == 0 || step == n_steps;
   }
 
-  void ensureFinal(
-      real_t final_time, const vulpes::la::Vector& final_solution) {
-    if (schedule.adjusted == 0 || schedule.interval_steps == 0) {
-      return;
-    }
-
-    const real_t tol = 1e-12;
-    if (!snapshots.empty() &&
-        std::abs(snapshots.back().first - final_time) <= tol) {
-      return;
-    }
-
-    snapshots.push_back({final_time, vulpes::la::Vector(final_solution)});
-    ++captured_during_integration;
+  /// Exact time at the end of a diagnostics step.
+  real_t outputTime(std::size_t step) const {
+    return (step == n_steps) ? final_time
+                             : static_cast<real_t>(step / diagnostics_steps) *
+                                   diagnostics_interval;
   }
 
-  const std::vector<Snapshot>& getSnapshots() const { return snapshots; }
-
-  SnapshotSchedule schedule;
-  std::size_t captured_during_integration = 0;
-  std::vector<Snapshot> snapshots;
+  real_t lastStepSize() const {
+    return final_time - static_cast<real_t>(n_steps - 1) * dt;
+  }
 };
 
 /**
- * @brief Adjust snapshot count to a uniform integer-step schedule.
- * @param requested_snapshots Requested number of snapshots.
- * @param n_steps Total number of integration steps.
- * @param warn_on_change Print warning when adjustment is required.
- * @return Final schedule used for snapshot capture.
+ * @brief Build the time step and output schedule of a run.
+ * @param dt_cfl Largest stable step (cflTimestep).
+ * @param final_time Final simulation time [s].
+ * @param diagnostics_interval Time between diagnostics rows [s].
+ * @param snapshot_interval Time between snapshots [s]; rounded to a multiple
+ *   of diagnostics_interval, with a warning when that changes it.
  */
-inline SnapshotSchedule adjustSnapshotSchedule(
-    std::size_t requested_snapshots,
-    std::size_t n_steps,
-    bool warn_on_change = true) {
-  SnapshotSchedule schedule;
-  schedule.requested = requested_snapshots;
-  schedule.n_steps = n_steps;
-
-  std::size_t adjusted_snapshots = requested_snapshots;
-  std::size_t interval_steps = 0;
-
-  if (requested_snapshots == 0 || n_steps == 0) {
-    adjusted_snapshots = 0;
-    interval_steps = 0;
-  } else {
-    // Keep uniform spacing by using a single integer step interval, and choose
-    // the interval nearest to the requested density.
-    const real_t target_interval =
-        static_cast<real_t>(n_steps) / static_cast<real_t>(requested_snapshots);
-    interval_steps = static_cast<std::size_t>(
-        std::max<real_t>(1.0, std::llround(target_interval)));
-    adjusted_snapshots = n_steps / interval_steps;
+inline OutputSchedule buildOutputSchedule(
+    real_t dt_cfl,
+    real_t final_time,
+    real_t diagnostics_interval,
+    real_t snapshot_interval) {
+  if (!(final_time > 0.0 && diagnostics_interval > 0.0 &&
+        snapshot_interval > 0.0)) {
+    throw std::invalid_argument(
+        "T_final, diagnostics_interval and snapshot_interval must be "
+        "positive");
   }
 
-  schedule.adjusted = adjusted_snapshots;
-  schedule.interval_steps = interval_steps;
-
-  if (warn_on_change && adjusted_snapshots != requested_snapshots) {
-    pcout << "[warning] Requested num_snapshots=" << requested_snapshots
-          << " is not compatible with n_steps=" << n_steps
-          << " for exact requested count with uniform integer-step spacing."
-          << std::endl;
-    pcout << "[warning] Adjusting num_snapshots to " << adjusted_snapshots
-          << " using interval_steps=" << schedule.interval_steps
-          << " (uniform spacing every " << schedule.interval_steps << " steps)."
-          << std::endl;
+  const real_t snapshot_ratio = snapshot_interval / diagnostics_interval;
+  const auto snapshot_multiple = static_cast<std::size_t>(
+      std::max<int64_t>(1, std::llround(snapshot_ratio)));
+  if (std::abs(snapshot_ratio - static_cast<real_t>(snapshot_multiple)) >
+      kIntegerRatioTolerance * snapshot_ratio) {
+    pcout << "[warning] snapshot_interval=" << snapshot_interval
+          << " is not a multiple of diagnostics_interval="
+          << diagnostics_interval << "; using "
+          << static_cast<real_t>(snapshot_multiple) * diagnostics_interval
+          << "." << std::endl;
   }
 
+  OutputSchedule schedule;
+  schedule.final_time = final_time;
+  schedule.diagnostics_interval = std::min(diagnostics_interval, final_time);
+  schedule.diagnostics_steps = static_cast<std::size_t>(
+      std::ceil(schedule.diagnostics_interval / dt_cfl));
+  schedule.dt = schedule.diagnostics_interval /
+                static_cast<real_t>(schedule.diagnostics_steps);
+  schedule.snapshot_steps = snapshot_multiple * schedule.diagnostics_steps;
+  const real_t step_ratio = final_time / schedule.dt;
+  schedule.n_steps = static_cast<std::size_t>(
+      std::ceil(step_ratio - kIntegerRatioTolerance * step_ratio));
   return schedule;
 }
 
@@ -622,283 +578,175 @@ inline std::string vtkSafeStem(const std::string& name) {
   return safe;
 }
 
-template <typename MeshType, typename DGAssemblyType>
 /**
- * @brief Export solution snapshots and final exact/error fields to VTU files.
- * @tparam MeshType Mesh type.
- * @tparam DGAssemblyType DG assembly type.
- * @param snapshots Time-stamped solution snapshots.
- * @param mesh Mesh used for export.
- * @param dg_assembly DG assembly providing projection context.
- * @param u_final Final numerical solution.
- * @param u_exact_final Final exact/reference solution.
- * @param experiment_name Output directory and filename prefix; already
- *   encodes mesh/order, so every exported file stays unambiguous even if
- *   copied out of its directory.
+ * @brief Write a ParaView .pvd collection of (time, file) entries. The file is
+ *   replaced by a rename, so a reader never sees a partial collection.
  */
-inline void exportSnapshots(
-    const std::vector<SolutionSnapshot>& snapshots,
-    const MeshType& mesh,
-    const DGAssemblyType& dg_assembly,
-    const vulpes::la::Vector& u_final,
-    const vulpes::la::Vector& u_exact_final,
-    const std::string& experiment_name,
-    const std::string& output_path = "output") {
-  const std::filesystem::path output_dir =
-      std::filesystem::path(output_path) / experiment_name;
-  // Only rank 0 creates the shared output directory; other ranks must wait
-  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
-  // below may race against directory creation.
-  if (vulpes::mpi::root()) {
-    std::filesystem::create_directories(output_dir);
-  }
-  if constexpr (MeshType::parallel()) {
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
-  // MeshExporterSubmesh::save() only produces true parallel output (one
-  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
-  // filename; a .vtu filename in parallel would make every rank race to
-  // write the same file.
-  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
-  const std::string vtk_stem = vtkSafeStem(experiment_name);
-
-  const auto& dof_handler = dg_assembly.getContext().dof_handler;
-  const auto& cell_manager = dg_assembly.getContext().cell_manager;
-
-  int max_time_ms = 0;
-  for (const auto& snapshot : snapshots) {
-    const int time_ms = static_cast<int>(std::llround(snapshot.first * 1000.0));
-    if (time_ms > max_time_ms) {
-      max_time_ms = time_ms;
-    }
-  }
-
-  std::size_t time_digits = 4;
-  int tmp = max_time_ms;
-  while (tmp >= 10) {
-    ++time_digits;
-    tmp /= 10;
-  }
-
-  // Write one VTU file per snapshot with a fixed-width millisecond suffix.
-  std::vector<std::pair<real_t, std::string>> pvd_entries;
-  pvd_entries.reserve(snapshots.size());
-  for (std::size_t i = 0; i < snapshots.size(); ++i) {
-    const auto& [t, u_snapshot] = snapshots[i];
-    const int time_ms = static_cast<int>(std::llround(t * 1000.0));
-
-    std::ostringstream tss;
-    tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
-        << time_ms;
-    const std::string time_label = tss.str();
-
-    vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
-    attachComponentFields(
-        exporter, u_snapshot, dof_handler, cell_manager, "swe",
-        {"h", "u", "v"});
-
-    const std::string vtu_name = vtk_stem + "_sol_t" + time_label + ext;
-    std::string file = (output_dir / vtu_name).string();
-    exporter.save(file);
-    pcout << " Exported snapshot at t=" << t << " to " << file << std::endl;
-    pvd_entries.push_back({t, vtu_name});
-  }
-
-  // Write PVD collection for ParaView time-series animation. Only rank 0
-  // writes it, since the entries (and pvd_entries itself) are identical on
-  // every rank.
-  if (vulpes::mpi::root()) {
-    const std::string pvd_path =
-        (output_dir / (experiment_name + "_sol.pvd")).string();
-    std::ofstream pvd(pvd_path);
+inline void writePvdCollection(
+    const std::filesystem::path& pvd_path,
+    const std::vector<std::pair<real_t, std::string>>& entries) {
+  std::filesystem::path tmp_path = pvd_path;
+  tmp_path += ".tmp";
+  {
+    std::ofstream pvd(tmp_path);
     pvd << "<?xml version=\"1.0\"?>\n"
         << "<VTKFile type=\"Collection\" version=\"0.1\""
            " byte_order=\"LittleEndian\">\n"
         << "  <Collection>\n";
-    for (const auto& [t, name] : pvd_entries) {
+    for (const auto& [t, name] : entries) {
       pvd << "    <DataSet timestep=\"" << t
           << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
     }
     pvd << "  </Collection>\n</VTKFile>\n";
-    pcout << " Exported PVD collection to " << pvd_path << std::endl;
   }
-
-  const real_t final_time = snapshots.back().first;
-
-  // Export exact solution and error only at final time, with the same
-  // final-time suffix used by snapshots.
-  const int time_ms = static_cast<int>(std::llround(final_time * 1000.0));
-  std::ostringstream tss;
-  tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
-      << time_ms;
-  const std::string time_label = tss.str();
-
-  vulpes::geometry::MeshExporterSubmesh exact_exporter(mesh, 10);
-  attachComponentFields(
-      exact_exporter, u_exact_final, dof_handler, cell_manager, "swe_exact",
-      {"h", "u", "v"});
-  std::string file =
-      (output_dir / (vtk_stem + "_sol_exact_t" + time_label + ext)).string();
-  exact_exporter.save(file);
-  pcout << " Exported final exact solution at t=" << snapshots.back().first
-        << " to " << file << std::endl;
-
-  // Construct u_error with the same block size as u_final so that
-  // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
-  // vectors.
-  const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
-  vulpes::la::Vector u_error(dof_handler, u_bs);
-  u_error.copy(u_final);
-  u_error.add(-1.0, u_exact_final);
-
-  vulpes::geometry::MeshExporterSubmesh error_exporter(mesh, 10);
-  attachComponentFields(
-      error_exporter, u_error, dof_handler, cell_manager, "swe_error",
-      {"h", "u", "v"});
-  file = (output_dir / (vtk_stem + "_sol_error_t" + time_label + ext)).string();
-  error_exporter.save(file);
-  pcout << " Exported final error at t=" << snapshots.back().first << " to "
-        << file << std::endl;
-}
-
-template <typename MeshType>
-/**
- * @brief Export the mesh geometry as a VTU file.
- * @tparam MeshType Mesh type.
- * @param mesh Mesh instance.
- * @param experiment_name Output directory and filename prefix.
- */
-inline void exportMesh(
-    const MeshType& mesh,
-    const std::string& experiment_name,
-    const std::string& output_path = "output") {
-  const std::filesystem::path output_dir =
-      std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
-  vulpes::geometry::MeshExporter mesh_exporter(mesh);
-  std::string file = (output_dir / (experiment_name + "_mesh.vtu")).string();
-  mesh_exporter.save(file);
-  pcout << " Exported mesh to " << file << std::endl;
-}
-
-template <typename DiagnosticType>
-/**
- * @brief Save scalar diagnostics time series to a CSV file.
- * @tparam DiagnosticType DGAssembly::Diagnostic struct type.
- * @param diagnostics Ordered sequence of diagnostics (one per snapshot).
- * @param experiment_name Used to name the file and subdirectory.
- * @param output_path Root output directory.
- *
- * Columns: time, mass_h, mass_u, mass_v, L2_h, L2_u, L2_v,
- *          kinetic_energy, enstrophy, potential_enstrophy, vorticity_integral,
- *          available_energy.
- */
-inline void saveDiagnosticsCsv(
-    const std::vector<DiagnosticType>& diagnostics,
-    const std::string& experiment_name,
-    const std::string& output_path = "output") {
-  const std::filesystem::path output_dir =
-      std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
-  const std::filesystem::path csv_path =
-      output_dir / (experiment_name + "_diagnostics.csv");
-
-  std::ofstream f(csv_path);
-  f << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
-       "kinetic_energy,potential_energy,total_energy,"
-       "enstrophy,potential_enstrophy,vorticity_integral,available_energy\n";
-  f << std::scientific << std::setprecision(12);
-  for (const auto& d : diagnostics) {
-    f << d.time << "," << d.mass_by_field[0] << "," << d.mass_by_field[1] << ","
-      << d.mass_by_field[2] << "," << d.l2_norm_by_field[0] << ","
-      << d.l2_norm_by_field[1] << "," << d.l2_norm_by_field[2] << ","
-      << d.kinetic_energy << "," << d.potential_energy << "," << d.total_energy
-      << "," << d.enstrophy << "," << d.potential_enstrophy << ","
-      << d.vorticity_integral << "," << d.available_energy << "\n";
-  }
-  pcout << " Saved diagnostics CSV to " << csv_path.string() << std::endl;
+  std::filesystem::rename(tmp_path, pvd_path);
 }
 
 template <typename MeshType, typename DGAssemblyType>
 /**
- * @brief Export vorticity, potential vorticity, and kinetic energy snapshots.
- * @tparam MeshType Mesh type.
- * @tparam DGAssemblyType DG assembly type exposing computeVorticity and
- * physics.
- * @param snapshots Time-stamped solution snapshots.
- * @param mesh Mesh used for export.
- * @param dg_assembly DG assembly (non-const: computeVorticity updates solver).
- * @param experiment_name Output directory and filename prefix.
- * @param output_path Output root directory.
+ * @brief Writes the VTU output of a run as it is produced.
  *
+ * Each snapshot writes the solution (sol) and the vorticity, potential
+ * vorticity and kinetic energy (diag) files, and rewrites the sol and diag
+ * .pvd collections, so they are valid whenever the run stops. The exact
+ * solution and the error are written once, at the final time.
+ *
+ * File names are <experiment_name>_<series>_t<ms>.vtu (.pvtu in parallel),
+ * with the time in milliseconds padded to the width of final_time.
  * Vorticity (zeta = d_x v - d_y u) is a full-order DG field computed via the
- * weak gradient projection.  PV = (zeta+f)/h (h total depth) and
- * KE = (1/2)(u^2+v^2)
- * are evaluated pointwise at the visualization submesh vertices.
+ * weak gradient projection. PV = (zeta+f)/h (h total depth) and
+ * KE = (1/2)(u^2+v^2) are evaluated pointwise at the visualization submesh
+ * vertices.
  */
-inline void exportDiagnostics(
-    const std::vector<SolutionSnapshot>& snapshots,
-    const MeshType& mesh,
-    DGAssemblyType& dg_assembly,
-    const std::string& experiment_name,
-    const std::string& output_path = "output") {
-  namespace postproc = vulpes::postprocessing;
-
-  const std::filesystem::path output_dir =
-      std::filesystem::path(output_path) / experiment_name;
-  // Only rank 0 creates the shared output directory; other ranks must wait
-  // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
-  // below may race against directory creation.
-  if (vulpes::mpi::root()) {
-    std::filesystem::create_directories(output_dir);
-  }
-  if constexpr (MeshType::parallel()) {
-    MPI_Barrier(MPI_COMM_WORLD);
-  }
-  // MeshExporterSubmesh::save() only produces true parallel output (one
-  // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
-  // filename; a .vtu filename in parallel would make every rank race to
-  // write the same file.
-  const std::string ext = MeshType::parallel() ? ".pvtu" : ".vtu";
-  const std::string vtk_stem = vtkSafeStem(experiment_name);
-
-  const auto& dof_handler = dg_assembly.getContext().dof_handler;
-  const auto& cell_manager = dg_assembly.getContext().cell_manager;
-
-  const real_t f_cor = dg_assembly.physics().coriolisParameter();
-
-  int max_time_ms = 0;
-  for (const auto& s : snapshots) {
-    const int tms = static_cast<int>(std::llround(s.first * 1000.0));
-    if (tms > max_time_ms) {
-      max_time_ms = tms;
+class SnapshotWriter {
+ public:
+  /**
+   * @param mesh Mesh used for export.
+   * @param dg_assembly DG assembly (non-const: computeVorticity updates its
+   *   solver).
+   * @param experiment_name Output directory and filename prefix; already
+   *   encodes mesh/order, so every exported file stays unambiguous even if
+   *   copied out of its directory.
+   * @param output_path Output root directory.
+   * @param final_time Final simulation time, which sets the time label width.
+   */
+  SnapshotWriter(
+      const MeshType& mesh,
+      DGAssemblyType& dg_assembly,
+      const std::string& experiment_name,
+      const std::string& output_path,
+      real_t final_time)
+      : m_mesh(mesh),
+        m_dg_assembly(dg_assembly),
+        m_output_dir(std::filesystem::path(output_path) / experiment_name),
+        // MeshExporterSubmesh::save() only produces true parallel output (one
+        // rank-0 .pvtu summary + one .vtu piece per rank) when given a .pvtu
+        // filename; a .vtu filename in parallel would make every rank race to
+        // write the same file.
+        m_ext(MeshType::parallel() ? ".pvtu" : ".vtu"),
+        m_vtk_stem(vtkSafeStem(experiment_name)),
+        m_sol_pvd(m_output_dir / (experiment_name + "_sol.pvd")),
+        m_diag_pvd(m_output_dir / (experiment_name + "_diag.pvd")) {
+    // Only rank 0 creates the shared output directory; other ranks must wait
+    // (via the barrier) before writing into it, or MeshExporterSubmesh::save()
+    // may race against directory creation.
+    if (vulpes::mpi::root()) {
+      std::filesystem::create_directories(m_output_dir);
+    }
+    if constexpr (MeshType::parallel()) {
+      MPI_Barrier(MPI_COMM_WORLD);
+    }
+    int64_t tmp = std::llround(final_time * 1000.0);
+    while (tmp >= 10) {
+      ++m_time_digits;
+      tmp /= 10;
     }
   }
-  std::size_t time_digits = 4;
-  int tmp = max_time_ms;
-  while (tmp >= 10) {
-    ++time_digits;
-    tmp /= 10;
+
+  /// Write the sol and diag files of one snapshot and update both .pvd files.
+  void write(real_t t, const vulpes::la::Vector& u) {
+    const std::string sol_name = fileName("sol", t);
+    exportSolution(u, "swe", sol_name);
+    pcout << " Exported snapshot at t=" << t << " to "
+          << (m_output_dir / sol_name).string() << std::endl;
+
+    const std::string diag_name = fileName("diag", t);
+    exportDerivedFields(u, diag_name);
+    pcout << " Exported diagnostics at t=" << t << " to "
+          << (m_output_dir / diag_name).string() << std::endl;
+
+    m_sol_entries.push_back({t, sol_name});
+    m_diag_entries.push_back({t, diag_name});
+    // Collections list a snapshot only after every rank has written it.
+    if constexpr (MeshType::parallel()) {
+      MPI_Barrier(MPI_COMM_WORLD);
+    }
+    if (vulpes::mpi::root()) {
+      writePvdCollection(m_sol_pvd, m_sol_entries);
+      writePvdCollection(m_diag_pvd, m_diag_entries);
+    }
   }
 
-  std::vector<std::pair<real_t, std::string>> pvd_entries_diag;
-  pvd_entries_diag.reserve(snapshots.size());
-  for (const auto& [t, u] : snapshots) {
-    const int time_ms = static_cast<int>(std::llround(t * 1000.0));
+  /// Write the exact solution and the error at the final time.
+  void writeFinalError(
+      real_t t,
+      const vulpes::la::Vector& u_final,
+      const vulpes::la::Vector& u_exact_final) const {
+    std::string name = fileName("sol_exact", t);
+    exportSolution(u_exact_final, "swe_exact", name);
+    pcout << " Exported final exact solution at t=" << t << " to "
+          << (m_output_dir / name).string() << std::endl;
+
+    // Construct u_error with the same block size as u_final so that
+    // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
+    // vectors.
+    const auto& dof_handler = m_dg_assembly.getContext().dof_handler;
+    const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
+    vulpes::la::Vector u_error(dof_handler, u_bs);
+    u_error.copy(u_final);
+    u_error.add(-1.0, u_exact_final);
+
+    name = fileName("sol_error", t);
+    exportSolution(u_error, "swe_error", name);
+    pcout << " Exported final error at t=" << t << " to "
+          << (m_output_dir / name).string() << std::endl;
+  }
+
+ private:
+  std::string fileName(const std::string& series, real_t t) const {
     std::ostringstream tss;
-    tss << std::setw(static_cast<int>(time_digits)) << std::setfill('0')
-        << time_ms;
-    const std::string time_label = tss.str();
+    tss << std::setw(static_cast<int>(m_time_digits)) << std::setfill('0')
+        << std::llround(t * 1000.0);
+    return m_vtk_stem + "_" + series + "_t" + tss.str() + m_ext;
+  }
+
+  void exportSolution(
+      const vulpes::la::Vector& u,
+      const std::string& base_name,
+      const std::string& file_name) const {
+    vulpes::geometry::MeshExporterSubmesh exporter(m_mesh, 10);
+    attachComponentFields(
+        exporter, u, m_dg_assembly.getContext().dof_handler,
+        m_dg_assembly.getContext().cell_manager, base_name, {"h", "u", "v"});
+    exporter.save((m_output_dir / file_name).string());
+  }
+
+  void exportDerivedFields(
+      const vulpes::la::Vector& u, const std::string& file_name) {
+    namespace postproc = vulpes::postprocessing;
+    const auto& dof_handler = m_dg_assembly.getContext().dof_handler;
+    const auto& cell_manager = m_dg_assembly.getContext().cell_manager;
+    const real_t f_cor = m_dg_assembly.physics().coriolisParameter();
 
     // Vorticity as a full-order scalar DG field.
-    auto zeta_dg = dg_assembly.computeVorticity(u);
+    auto zeta_dg = m_dg_assembly.computeVorticity(u);
 
     // Extract and project h, u_vel, v_vel, zeta to visualization submesh.
     const auto h_comp = vulpes::la::extractComponent(u, dof_handler, 0);
     const auto u_comp = vulpes::la::extractComponent(u, dof_handler, 1);
     const auto v_comp = vulpes::la::extractComponent(u, dof_handler, 2);
 
-    vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
+    vulpes::geometry::MeshExporterSubmesh exporter(m_mesh, 10);
     const auto h_vis = postproc::projectSolutionSubmesh(
         exporter, dof_handler, cell_manager, h_comp);
     const auto u_vis = postproc::projectSolutionSubmesh(
@@ -935,33 +783,94 @@ inline void exportDiagnostics(
     exporter.attachVertexData("vorticity", zeta_vis);
     exporter.attachVertexData("pv", pv_vis);
     exporter.attachVertexData("ke", ke_vis);
-
-    const std::string vtu_name_diag = vtk_stem + "_diag_t" + time_label + ext;
-    const std::string file = (output_dir / vtu_name_diag).string();
-    exporter.save(file);
-    pcout << " Exported diagnostics at t=" << t << " to " << file << std::endl;
-    pvd_entries_diag.push_back({t, vtu_name_diag});
+    exporter.save((m_output_dir / file_name).string());
   }
 
-  // Write PVD collection for ParaView time-series animation. Only rank 0
-  // writes it, since the entries (and pvd_entries_diag itself) are
-  // identical on every rank.
-  if (vulpes::mpi::root()) {
-    const std::string pvd_path =
-        (output_dir / (experiment_name + "_diag.pvd")).string();
-    std::ofstream pvd(pvd_path);
-    pvd << "<?xml version=\"1.0\"?>\n"
-        << "<VTKFile type=\"Collection\" version=\"0.1\""
-           " byte_order=\"LittleEndian\">\n"
-        << "  <Collection>\n";
-    for (const auto& [t, name] : pvd_entries_diag) {
-      pvd << "    <DataSet timestep=\"" << t
-          << "\" group=\"\" part=\"0\" file=\"" << name << "\"/>\n";
-    }
-    pvd << "  </Collection>\n</VTKFile>\n";
-    pcout << " Exported PVD collection to " << pvd_path << std::endl;
-  }
+  const MeshType& m_mesh;
+  DGAssemblyType& m_dg_assembly;
+  std::filesystem::path m_output_dir;
+  std::string m_ext;
+  std::string m_vtk_stem;
+  std::filesystem::path m_sol_pvd;
+  std::filesystem::path m_diag_pvd;
+  std::size_t m_time_digits = 4;
+  std::vector<std::pair<real_t, std::string>> m_sol_entries;
+  std::vector<std::pair<real_t, std::string>> m_diag_entries;
+};
+
+template <typename MeshType>
+/**
+ * @brief Export the mesh geometry as a VTU file.
+ * @tparam MeshType Mesh type.
+ * @param mesh Mesh instance.
+ * @param experiment_name Output directory and filename prefix.
+ */
+inline void exportMesh(
+    const MeshType& mesh,
+    const std::string& experiment_name,
+    const std::string& output_path = "output") {
+  const std::filesystem::path output_dir =
+      std::filesystem::path(output_path) / experiment_name;
+  std::filesystem::create_directories(output_dir);
+  vulpes::geometry::MeshExporter mesh_exporter(mesh);
+  std::string file = (output_dir / (experiment_name + "_mesh.vtu")).string();
+  mesh_exporter.save(file);
+  pcout << " Exported mesh to " << file << std::endl;
 }
+
+/**
+ * @brief Scalar diagnostics time series, written to a CSV file one row at a
+ *   time and flushed, so a stopped run keeps every row. Rank 0 writes; other
+ *   ranks ignore the calls.
+ *
+ * Columns: time, mass_h, mass_u, mass_v, L2_h, L2_u, L2_v,
+ *          kinetic_energy, potential_energy, total_energy, enstrophy,
+ *          potential_enstrophy, vorticity_integral, available_energy.
+ */
+class DiagnosticsCsv {
+ public:
+  /**
+   * @param experiment_name Used to name the file and subdirectory.
+   * @param output_path Root output directory.
+   */
+  DiagnosticsCsv(
+      const std::string& experiment_name, const std::string& output_path) {
+    if (!vulpes::mpi::root()) {
+      return;
+    }
+    const std::filesystem::path output_dir =
+        std::filesystem::path(output_path) / experiment_name;
+    std::filesystem::create_directories(output_dir);
+    const std::filesystem::path csv_path =
+        output_dir / (experiment_name + "_diagnostics.csv");
+    m_file.open(csv_path);
+    m_file << "time,mass_h,mass_u,mass_v,L2_h,L2_u,L2_v,"
+              "kinetic_energy,potential_energy,total_energy,"
+              "enstrophy,potential_enstrophy,vorticity_integral,"
+              "available_energy\n";
+    m_file << std::scientific << std::setprecision(12);
+    pcout << " Writing diagnostics CSV to " << csv_path.string() << std::endl;
+  }
+
+  /// Append one row (DGAssembly::Diagnostic).
+  template <typename DiagnosticType>
+  void append(const DiagnosticType& d) {
+    if (!m_file.is_open()) {
+      return;
+    }
+    m_file << d.time << "," << d.mass_by_field[0] << "," << d.mass_by_field[1]
+           << "," << d.mass_by_field[2] << "," << d.l2_norm_by_field[0] << ","
+           << d.l2_norm_by_field[1] << "," << d.l2_norm_by_field[2] << ","
+           << d.kinetic_energy << "," << d.potential_energy << ","
+           << d.total_energy << "," << d.enstrophy << ","
+           << d.potential_enstrophy << "," << d.vorticity_integral << ","
+           << d.available_energy << "\n";
+    m_file.flush();
+  }
+
+ private:
+  std::ofstream m_file;
+};
 
 // ----------------------------------------------------------------------
 // Mesh Loading

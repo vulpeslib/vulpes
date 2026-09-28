@@ -97,7 +97,8 @@ struct DGConfig {
 struct TimeConfig {
   real_t final_time = 2.0;
   real_t CFL = 0.3;
-  std::size_t num_snapshots = 4;
+  real_t diagnostics_interval = swe_constants::default_diagnostics_interval;
+  real_t snapshot_interval = swe_constants::default_snapshot_interval;
 };
 
 // Enstrophy divergence-check floor: the enstrophy Z=int(zeta^2) of a velocity
@@ -172,23 +173,30 @@ auto solve(
     MPI_Allreduce(MPI_IN_PLACE, &h_min, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
     MPI_Allreduce(MPI_IN_PLACE, &h_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
   }
-  const auto timestep_info = utilities::calculateTimestepByCFL(
-      time_config.CFL, h_min, vel_magnitude, time_config.final_time,
-      dg_config.pol_order);
+  const auto schedule = utilities::buildOutputSchedule(
+      utilities::cflTimestep(
+          time_config.CFL, h_min, vel_magnitude, dg_config.pol_order),
+      time_config.final_time, time_config.diagnostics_interval,
+      time_config.snapshot_interval);
   const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
   const real_t final_cfl_used =
       (vel_magnitude > 1e-14)
-          ? timestep_info.dt * vel_magnitude * dg_cfl_factor / h_min
-          : timestep_info.dt * dg_cfl_factor / h_min;
+          ? schedule.dt * vel_magnitude * dg_cfl_factor / h_min
+          : schedule.dt * dg_cfl_factor / h_min;
 
   pcout << "\n=== Time Integration ===" << std::endl;
   pcout << "Mesh diameter (max): " << h_max << std::endl;
   pcout << "Mesh diameter (min): " << h_min << std::endl;
   pcout << "Requested CFL: " << time_config.CFL
         << ", Final CFL used: " << final_cfl_used << std::endl;
-  pcout << "Time step: " << timestep_info.dt
+  pcout << "Time step: " << schedule.dt
         << ", Final time: " << time_config.final_time << std::endl;
-  pcout << "Number of steps: " << timestep_info.n_steps << std::endl;
+  pcout << "Number of steps: " << schedule.n_steps
+        << ", last step: " << schedule.lastStepSize() << std::endl;
+  pcout << "Diagnostics every " << schedule.diagnostics_interval << " ("
+        << schedule.diagnostics_steps << " steps), snapshots every "
+        << static_cast<real_t>(schedule.snapshot_steps) * schedule.dt << " ("
+        << schedule.snapshot_steps << " steps)" << std::endl;
 
   // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
   // For the current linear SWE this is (A_wave + A_adv + C) * u.
@@ -209,7 +217,7 @@ auto solve(
   RK4Integrator rk4_integrator(
       0.0,                               // initial time
       time_config.final_time,            // final time
-      timestep_info.dt,                  // step size
+      schedule.dt,                       // step size
       u_current,                         // initial condition
       M,                                 // mass matrix
       rhs_func,                          // M dU/dt = f(U, t)
@@ -220,20 +228,32 @@ auto solve(
 
   real_t final_time_reached = 0.0;
 
-  const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule =
-      utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
-  utilities::SnapshotCollector snapshot_collector(
-      snapshot_schedule, 0.0, u_current);
+  // Output names; files are written as the run goes.
+  const std::string mesh_label = utilities::buildOutputMeshLabel(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
+  const std::string experiment_name = utilities::buildSweRunName(
+      physics.equationSet(), physics.initialConditionString(),
+      physics.parametersString(), dg_config.pol_order, mesh_label,
+      time_config.final_time, settings, schedule.dt);
+  // Written first so that a stopped run is still identifiable; only the root
+  // rank writes the shared path.
+  if (mpi::root()) {
+    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
+  }
+  utilities::DiagnosticsCsv diagnostics_csv(
+      experiment_name, dg_config.output_path);
+  // MeshExporterSubmesh resolves periodicity per-cell via Cell2D and is safe
+  // for parallel + periodic meshes (see test_pvtu_periodic_output.cpp), so
+  // snapshots are written on every rank.
+  utilities::SnapshotWriter snapshot_writer(
+      mesh, dg_assembly, experiment_name, dg_config.output_path,
+      time_config.final_time);
 
-  std::vector<typename shallow_water_example::DGAssembly<Mesh>::Diagnostic>
-      diag_series;
-
-  auto print_snapshot_header = [&]() {
+  auto print_diagnostics_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
 
-    pcout << "\n=== Snapshot Diagnostics ===" << std::endl;
-    pcout << std::setw(8) << "Snap" << std::setw(12) << "Time";
+    pcout << "\n=== Diagnostics ===" << std::endl;
+    pcout << std::setw(8) << "Row" << std::setw(12) << "Time";
     for (std::size_t f = 0; f < NFields; ++f) {
       const std::string& name = field_names[f];
       pcout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
@@ -244,11 +264,12 @@ auto solve(
           << "PotEnstrophy" << std::setw(15) << "IntVort" << std::endl;
   };
 
-  auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
-                                 const la::Vector& u_snap) {
-    const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
-    diag_series.push_back(diag);
-    pcout << std::setw(8) << snap_id << std::scientific << std::setprecision(3)
+  // Diagnostics row (CSV and log line) of the state u at time t.
+  std::size_t n_rows = 0;
+  auto record_diagnostics = [&](real_t t, const la::Vector& u) {
+    const auto diag = dg_assembly.computeDiagnostics(u, t, nullptr);
+    diagnostics_csv.append(diag);
+    pcout << std::setw(8) << n_rows++ << std::scientific << std::setprecision(3)
           << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
       pcout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
@@ -259,10 +280,12 @@ auto solve(
           << std::setw(15) << diag.enstrophy << std::setw(18)
           << diag.potential_enstrophy << std::setw(15)
           << diag.vorticity_integral << std::endl;
+    return diag;
   };
 
-  print_snapshot_header();
-  print_snapshot_line(0, 0.0, u_current);
+  print_diagnostics_header();
+  const auto initial_diag = record_diagnostics(0.0, u_current);
+  snapshot_writer.write(0.0, u_current);
 
   // Divergence bail-out
   auto hasNonFinite = [&](const la::Vector& v) {
@@ -278,22 +301,27 @@ auto solve(
   };
 
   constexpr real_t kDivergenceGrowthFactor = 1e5;
-  const real_t initial_total_energy =
-      std::abs(diag_series.front().total_energy);
-  const real_t initial_enstrophy = std::abs(diag_series.front().enstrophy);
+  const real_t initial_total_energy = std::abs(initial_diag.total_energy);
+  const real_t initial_enstrophy = std::abs(initial_diag.enstrophy);
   const real_t enstrophy_reference = std::max(
       initial_enstrophy,
       enstrophyFloor(
           initial_total_energy, physics.depthConst(), physics.domainArea()));
 
   std::size_t step_count = 0;
+  std::size_t last_row_step = 0;
+  std::size_t last_snapshot_step = 0;
   bool diverged = false;
 
-  // Time stepping
-  while (rk4_integrator.getTime() < time_config.final_time) {
-    u_current.copy(rk4_integrator.getSolution());
-    rk4_integrator.step();
+  // Time stepping; diagnostics steps end exactly on their output time.
+  while (step_count < schedule.n_steps) {
     ++step_count;
+    const bool diagnostics_due = schedule.isDiagnosticsStep(step_count);
+    if (diagnostics_due) {
+      rk4_integrator.stepTo(schedule.outputTime(step_count));
+    } else {
+      rk4_integrator.step();
+    }
 
     if (hasNonFinite(rk4_integrator.getSolution())) {
       pcout << "\nWARNING: non-finite solution detected at step " << step_count
@@ -302,48 +330,49 @@ auto solve(
       diverged = true;
       break;
     }
+    if (!diagnostics_due) {
+      continue;
+    }
 
-    const auto n_before = snapshot_collector.getSnapshots().size();
-    snapshot_collector.captureIfDue(
-        step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
-    const auto& snapshots_now = snapshot_collector.getSnapshots();
-    if (snapshots_now.size() > n_before) {
-      const auto& [t_snap, u_snap] = snapshots_now.back();
-      print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
+    const real_t t = rk4_integrator.getTime();
+    const auto diag = record_diagnostics(t, rk4_integrator.getSolution());
+    last_row_step = step_count;
+    if (schedule.isSnapshotStep(step_count)) {
+      snapshot_writer.write(t, rk4_integrator.getSolution());
+      last_snapshot_step = step_count;
+    }
 
-      const auto& diag = diag_series.back();
-      const bool energy_diverged =
-          initial_total_energy > 0.0 &&
-          std::abs(diag.total_energy) >
-              kDivergenceGrowthFactor * initial_total_energy;
-      const bool enstrophy_diverged =
-          enstrophy_reference > 0.0 &&
-          std::abs(diag.enstrophy) >
-              kDivergenceGrowthFactor * enstrophy_reference;
-      if (energy_diverged || enstrophy_diverged) {
-        pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
-              << (energy_diverged && enstrophy_diverged ? " and " : "")
-              << (enstrophy_diverged ? "enstrophy" : "") << " exceeded "
-              << kDivergenceGrowthFactor
-              << "x its initial value at t=" << t_snap
-              << " -- stopping time integration early." << std::endl;
-        diverged = true;
-        break;
-      }
+    const bool energy_diverged =
+        initial_total_energy > 0.0 &&
+        std::abs(diag.total_energy) >
+            kDivergenceGrowthFactor * initial_total_energy;
+    const bool enstrophy_diverged =
+        enstrophy_reference > 0.0 &&
+        std::abs(diag.enstrophy) >
+            kDivergenceGrowthFactor * enstrophy_reference;
+    if (energy_diverged || enstrophy_diverged) {
+      pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
+            << (energy_diverged && enstrophy_diverged ? " and " : "")
+            << (enstrophy_diverged ? "enstrophy" : "") << " exceeded "
+            << kDivergenceGrowthFactor << "x its initial value at t=" << t
+            << " -- stopping time integration early." << std::endl;
+      diverged = true;
+      break;
     }
   }
   if (diverged) {
-    pcout << "Run diverged; snapshot/diagnostics export below reflects only "
-             "the steps completed before the bail-out."
+    pcout << "Run diverged; outputs cover only the steps completed before "
+             "the bail-out."
           << std::endl;
-  }
-  const auto n_before_final = snapshot_collector.getSnapshots().size();
-  snapshot_collector.ensureFinal(
-      rk4_integrator.getTime(), rk4_integrator.getSolution());
-  const auto& snapshots_final = snapshot_collector.getSnapshots();
-  if (snapshots_final.size() > n_before_final) {
-    const auto& [t_snap, u_snap] = snapshots_final.back();
-    print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
+    // The stopping state gets a diagnostics row and a snapshot.
+    if (last_row_step != step_count) {
+      record_diagnostics(
+          rk4_integrator.getTime(), rk4_integrator.getSolution());
+    }
+    if (last_snapshot_step != step_count) {
+      snapshot_writer.write(
+          rk4_integrator.getTime(), rk4_integrator.getSolution());
+    }
   }
 
   u_current.copy(rk4_integrator.getSolution());
@@ -383,43 +412,13 @@ auto solve(
           << "]: " << errors.errL2_by_field[f] << std::endl;
   }
 
-  const auto& snapshots = snapshot_collector.getSnapshots();
-
   // Project the exact solution at the actual final time reached.
   // For benchmarks with an analytical solution this gives the correct
   // reference; for cases without one, exactStateAtPoint returns zero.
   const la::Vector u_exact_final = utilities::projectStateFromPhysics(
       dg_assembly, physics, final_time_reached, false);
 
-  // Export snapshots and mesh using utility functions.
-  const std::string mesh_label = utilities::buildOutputMeshLabel(
-      mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
-  std::string experiment_name = utilities::buildSweRunName(
-      physics.equationSet(), physics.initialConditionString(),
-      physics.parametersString(), dg_config.pol_order, mesh_label,
-      time_config.final_time, settings, timestep_info.dt);
-
-  // Export settings and diagnostics CSV. Values are scalar quantities that are
-  // globally correct on every rank, but only the root rank may write the shared
-  // output paths - otherwise all N ranks open and write the same file
-  // concurrently (interleaved/truncated content + create_directories race).
-  if (mpi::root()) {
-    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
-    utilities::saveDiagnosticsCsv(
-        diag_series, experiment_name, dg_config.output_path);
-  }
-
-  // Snapshot/diagnostics export uses MeshExporterSubmesh, which resolves
-  // periodicity per-cell via Cell2D and is safe for parallel + periodic
-  // meshes (see test_pvtu_periodic_output.cpp); run it on every rank.
-  pcout << "Exporting " << snapshots.size() << " snapshots to "
-        << dg_config.output_path << "/" << experiment_name << "/ ..."
-        << std::endl;
-  utilities::exportSnapshots(
-      snapshots, mesh, dg_assembly, u_current, u_exact_final, experiment_name,
-      dg_config.output_path);
-  utilities::exportDiagnostics(
-      snapshots, mesh, dg_assembly, experiment_name, dg_config.output_path);
+  snapshot_writer.writeFinalError(final_time_reached, u_current, u_exact_final);
 
   // exportMesh() uses the full/shared-vertex MeshExporter, which has no
   // periodic-aware geometry resolution for ParallelMesh (mesh_exporter.hpp's
@@ -503,8 +502,10 @@ int main(int argc, char* argv[]) {
   time_config.final_time =
       spacetime_settings.value("T_final", time_config.final_time);
   time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
-  time_config.num_snapshots =
-      spacetime_settings.value("num_snapshots", time_config.num_snapshots);
+  time_config.diagnostics_interval = spacetime_settings.value(
+      "diagnostics_interval", time_config.diagnostics_interval);
+  time_config.snapshot_interval = spacetime_settings.value(
+      "snapshot_interval", time_config.snapshot_interval);
   physics_config.ic_depth = problem_settings.value(
       "initial_condition_depth", physics_config.ic_depth);
   physics_config.ic_vel =

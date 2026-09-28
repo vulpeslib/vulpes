@@ -463,9 +463,31 @@ The mass solve $M^{-1}R$ is applied component-wise using $M_{\text{scalar}}$.
 
 ### 14. Diagnostics
 
-`computeDiagnostics` is called once per output snapshot and returns a `Diagnostic`
-struct. All diagnostics are saved to a per-experiment CSV
-(`diagnostics_<name>.csv`) via `saveDiagnosticsCsv`. Columns and formulas:
+**Output cadence.** Two parameters of `Space-time discretization` set the
+output, both in seconds (the units of `T_final`):
+
+- `diagnostics_interval` (default 3600): `computeDiagnostics` runs on the
+  current solution every interval and gives one row of the per-experiment CSV
+  (`<name>_diagnostics.csv`, written row by row), one log line and the
+  divergence check.
+- `snapshot_interval` (default 86400): every interval the solution (`sol`) and
+  the vorticity, PV and kinetic energy fields (`diag`) are written as VTU
+  (PVTU in parallel) files, `<name>_<series>_t<ms>`, and listed in
+  `<name>_sol.pvd` and `<name>_diag.pvd`. Each file is written when taken and
+  each `.pvd` is rewritten after it, so a run stopped early keeps valid
+  collections. It is rounded to a multiple of `diagnostics_interval`, with a
+  warning.
+
+The initial and final states always get a diagnostics row and a snapshot; the
+exact solution and the error (`sol_exact`, `sol_error`) are written once, at
+the final time. The time step is
+$\Delta t = D/\lceil D/\Delta t_{\mathrm{CFL}}\rceil$ with
+$D = \min(\texttt{diagnostics\_interval}, T_{\mathrm{final}})$, so it never
+exceeds the CFL step and the outputs fall exactly on multiples of $D$. When
+$T_{\mathrm{final}}$ is not a multiple of $\Delta t$ the last step is
+shortened to end at $T_{\mathrm{final}}$.
+
+Columns and formulas of the diagnostics CSV:
 
 **Note:** `enstrophy` and `potential_enstrophy` below always use the strong-form
 $L^2$-projected $\zeta$ (`computeVorticity`), independent of the

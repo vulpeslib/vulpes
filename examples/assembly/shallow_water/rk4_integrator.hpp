@@ -160,43 +160,19 @@ class RK4Integrator {
 
   bool use_euler = false;  // Set to true to use forward Euler (1 stage, debug)
 
+  // One step of the fixed step size.
   void step() {
-    evaluateStage(m_solution, m_time, m_k1);
-
-    if (use_euler) {
-      std::cout << "\n=== RK DEBUG ===" << std::endl;
-      std::cout << "\ndt =" << m_step_size << "   time = " << m_time
-                << std::endl;
-      std::cout << "Current solution" << std::endl;
-      m_solution.print();
-      std::cout << "k1 (du/dt estimate)" << std::endl;
-      m_k1.print();
-      std::cout << "Solution after 1 step" << std::endl;
-      m_solution.add(m_step_size, m_k1);
-      m_solution.print();
-      std::cout << "=== End RK DEBUG ===\n" << std::endl;
-    } else {
-      // Classical RK4
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(0.5 * m_step_size, m_k1);
-      evaluateStage(m_stage_state, m_time + 0.5 * m_step_size, m_k2);
-
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(0.5 * m_step_size, m_k2);
-      evaluateStage(m_stage_state, m_time + 0.5 * m_step_size, m_k3);
-
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(m_step_size, m_k3);
-      evaluateStage(m_stage_state, m_time + m_step_size, m_k4);
-
-      m_solution.add(m_step_size / 6.0, m_k1);
-      m_solution.add(m_step_size / 3.0, m_k2);
-      m_solution.add(m_step_size / 3.0, m_k3);
-      m_solution.add(m_step_size / 6.0, m_k4);
-    }
-
+    advance(m_step_size);
     ++m_step;
     m_time = m_initial_time + m_step * m_step_size;
+  }
+
+  // One step ending exactly at t_next; later step() calls count from t_next.
+  void stepTo(real_t t_next) {
+    advance(t_next - m_time);
+    m_initial_time = t_next;
+    m_step = 0;
+    m_time = t_next;
   }
 
   real_t getTime() const { return m_time; }
@@ -206,6 +182,41 @@ class RK4Integrator {
   const vulpes::la::LinearSolver& getSolver() const { return m_solver; }
 
  private:
+  void advance(real_t h) {
+    evaluateStage(m_solution, m_time, m_k1);
+
+    if (use_euler) {
+      std::cout << "\n=== RK DEBUG ===" << std::endl;
+      std::cout << "\ndt =" << h << "   time = " << m_time << std::endl;
+      std::cout << "Current solution" << std::endl;
+      m_solution.print();
+      std::cout << "k1 (du/dt estimate)" << std::endl;
+      m_k1.print();
+      std::cout << "Solution after 1 step" << std::endl;
+      m_solution.add(h, m_k1);
+      m_solution.print();
+      std::cout << "=== End RK DEBUG ===\n" << std::endl;
+    } else {
+      // Classical RK4
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(0.5 * h, m_k1);
+      evaluateStage(m_stage_state, m_time + 0.5 * h, m_k2);
+
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(0.5 * h, m_k2);
+      evaluateStage(m_stage_state, m_time + 0.5 * h, m_k3);
+
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(h, m_k3);
+      evaluateStage(m_stage_state, m_time + h, m_k4);
+
+      m_solution.add(h / 6.0, m_k1);
+      m_solution.add(h / 3.0, m_k2);
+      m_solution.add(h / 3.0, m_k3);
+      m_solution.add(h / 6.0, m_k4);
+    }
+  }
+
   // Evaluate one RK stage: out_k = M^{-1} (L_exp*u - L_imp*u + R(u,t) + f(t))
   void evaluateStage(
       const vulpes::la::Vector& state,
