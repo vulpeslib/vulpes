@@ -47,7 +47,6 @@
 #include <nlohmann/json.hpp>
 
 #include "swe_constants.hpp"
-#include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/linear_solver.hpp"
@@ -780,66 +779,6 @@ inline void exportMesh(
   std::string file = (output_dir / (experiment_name + "_mesh.vtu")).string();
   mesh_exporter.save(file);
   pcout << " Exported mesh to " << file << std::endl;
-}
-
-/**
- * @brief Export projected velocity components (cx, cy) to a VTU file.
- * @tparam MeshType Mesh type.
- * @tparam DGAssemblyType DG assembly type.
- * @tparam PhysicsType Physics type exposing velocityAtPoint().
- * @param mesh Mesh instance.
- * @param dg_assembly DG assembly used for projection.
- * @param physics Physics object with velocity field definition.
- * @param mesh_kind Mesh kind label.
- * @param mesh_index Mesh index label.
- * @param experiment_name Output directory suffix.
- */
-template <typename MeshType, typename DGAssemblyType, typename PhysicsType>
-inline void exportVelocityFieldWithProjection(
-    const MeshType& mesh,
-    DGAssemblyType& dg_assembly,
-    const PhysicsType& physics,
-    const std::string& mesh_kind,
-    std::size_t mesh_index,
-    const std::string& experiment_name,
-    const std::string& output_path = "output") {
-  namespace postproc = vulpes::postprocessing;
-  constexpr std::size_t dim = static_cast<std::size_t>(MeshType::self_dim);
-
-  const std::filesystem::path output_dir =
-      std::filesystem::path(output_path) / experiment_name;
-  std::filesystem::create_directories(output_dir);
-
-  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
-  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
-
-  auto& context = dg_assembly.getContext();
-  const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
-      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, cx_velocity_expr, dg_assembly.massMatrix(), 0);
-  const auto cy_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
-      dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, cy_velocity_expr, dg_assembly.massMatrix(), 0);
-
-  const auto& dof_handler = context.dof_handler;
-  const auto& cell_manager = context.cell_manager;
-
-  vulpes::geometry::MeshExporterSubmesh exporter(mesh, 10);
-  exporter.attachVertexData(
-      "cx", postproc::projectSolutionSubmesh(
-                exporter, dof_handler, cell_manager, cx_velocity));
-  exporter.attachVertexData(
-      "cy", postproc::projectSolutionSubmesh(
-                exporter, dof_handler, cell_manager, cy_velocity));
-
-  const std::string mesh_label =
-      buildOutputMeshLabel(mesh, mesh_kind, mesh_index);
-  std::string file =
-      (output_dir / ("velocity_" + mesh_label + ".vtu")).string();
-  exporter.save(file);
-  pcout << " Exported velocity field to " << file << std::endl;
 }
 
 template <typename DiagnosticType>

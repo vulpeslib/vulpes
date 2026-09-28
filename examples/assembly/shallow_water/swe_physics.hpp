@@ -316,9 +316,7 @@ class ShallowWaterPhysics {
             cfg.gravity,
             cfg.depth_const,
             cfg.Ly)),
-        m_vortex_bump(makeCosBumpVortex(cfg)),
-        m_u_init(makeInitialCondition()),
-        m_u_exact(makeExactSolution()) {
+        m_vortex_bump(makeCosBumpVortex(cfg)) {
     // Validate equation set: only the linear and nonlinear SWE are supported.
     // Fail fast on a typo so we never silently run a different model than
     // requested (cf. the benchmark check in applyBenchmark).
@@ -715,21 +713,6 @@ class ShallowWaterPhysics {
     return vel;
   }
 
-  /** @brief Build FE expression of the initial condition. **/
-  ExprFun makeInitialCondition() const {
-    using FuncT = typename ExprFun::FuncT;
-    FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
-      return this->initialConditionAtPoint(pt);
-    };
-    return ExprFun(wrapper, 0);
-  }
-
-  /** @brief Initial condition FE expression (cached). */
-  const auto& initialCondition() const { return m_u_init; }
-
-  /** @brief Exact solution FE expression at t=0 (cached). */
-  const auto& exactSolution() const { return m_u_exact; }
-
   /**
    * @brief Evaluate exact state at a given time for periodic advection.
    */
@@ -828,30 +811,6 @@ class ShallowWaterPhysics {
     return initialConditionAtPoint(pt);
   }
 
-  /**
-   * @brief Return exact solution at a specific time (accounting for advection)
-   */
-  ExprFun exactSolutionAtTime(real_t final_time) const {
-    using FuncT = typename ExprFun::FuncT;
-    FuncT solution_in_time =
-        [this, final_time](const Eigen::Vector<real_t, dim>& pt) {
-          return this->exactStateAtPoint(pt, final_time);
-        };
-    return ExprFun(solution_in_time, 0);
-  }
-
-  /**
-   * @brief Build FE expression of the velocity field.
-   */
-  vulpes::fe::FeExpressionFunctionWrapper<dim, dim> velocityExpression() const {
-    using FuncT =
-        typename vulpes::fe::FeExpressionFunctionWrapper<dim, dim>::FuncT;
-    FuncT velocity = [this](const Eigen::Vector<real_t, dim>& pt) {
-      return this->velocityAtPoint(pt);
-    };
-    return vulpes::fe::FeExpressionFunctionWrapper<dim, dim>(velocity, 0);
-  }
-
   /** @brief Source term (zero for this linearized test model). */
   void force(real_t /*t*/, vulpes::la::Vector& f) const { f.zero(); }
 
@@ -868,14 +827,6 @@ class ShallowWaterPhysics {
     const real_t x_shifted = wrappedDistance(xn, m_pulse_center_x);
     const real_t y_shifted = wrappedDistance(yn, m_pulse_center_y);
     return cosinePulse(x_shifted, y_shifted);
-  }
-
-  ExprFun makeExactSolution() const {
-    using FuncT = typename ExprFun::FuncT;
-    FuncT wrapper = [this](const Eigen::Vector<real_t, dim>& pt) {
-      return this->exactStateAtPoint(pt, 0.0);
-    };
-    return ExprFun(wrapper, 0);
   }
 
   // Precompute h_bal at n+1 equally spaced y-points in [0,1] by trapezoidal
@@ -1095,11 +1046,8 @@ class ShallowWaterPhysics {
   real_t m_Lx;
   real_t m_Ly;
   // Precomputed 1D profile of h_bal(y) for the balanced_jet IC.
-  // Stored before m_u_init so it is ready when makeInitialCondition() runs.
   std::vector<real_t> m_jet_h_profile;
   CosBumpVortex m_vortex_bump;
-  ExprFun m_u_init;
-  ExprFun m_u_exact;
 };
 
 namespace utilities {
@@ -1110,7 +1058,6 @@ namespace utilities {
 template <typename PhysicsType>
 concept PhysicsAssemblyModel = requires(const PhysicsType& physics) {
   physics.velocityAtPoint(Eigen::Vector<double, 2>{});
-  physics.velocityExpression();
 };
 
 /**
@@ -1123,8 +1070,6 @@ concept PhysicsTimeModel =
                                              double t,
                                              const Eigen::Vector<double, 2>& pt,
                                              vulpes::la::Vector& f) {
-      physics.initialCondition();
-      physics.exactSolutionAtTime(t);
       physics.initialConditionAtPoint(pt);
       physics.exactStateAtPoint(pt, t);
       physics.force(t, f);
