@@ -638,12 +638,9 @@ class DGAssembly {
     // Coriolis source S(U) = (0, +f*v, -f*u)^T in weak form:
     //   +f * int_K phi^v_j * phi^u_i dK   (u-eq, block (u_test, v_trial))
     //   -f * int_K phi^u_j * phi^v_i dK   (v-eq, block (v_test, u_trial))
-    // Built with fe::inner_block on the full (NFields-)blocked U, V, not as
-    // a product of single-field TestFunction/TrialFunction slices: neither
-    // block pair here touches field index 0 (h), and that combination lands
-    // at the wrong offset in the assembled matrix when built as V_u*U_v-
-    // style products (confirmed by a skew-symmetry check of M^{-1}*L on a
-    // debug mesh: spurious (u,u) diagonal entries, one per cell).
+    // Built on the full blocked U, V: a form of single-field slices that skips
+    // field 0 spans blocks [1, 3), and its local matrix would not match the
+    // full-block insertion below.
     fe::TrialFunction<FeSpaceType, 0, NFields> U(m_context.fe_space);
     fe::TestFunction<FeSpaceType, 0, NFields> V(m_context.fe_space);
 
