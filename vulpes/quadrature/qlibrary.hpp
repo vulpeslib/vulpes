@@ -4,16 +4,16 @@
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
-// it under the terms of the GdimU General Public License as published by
+// it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
 // Vulpes is distributed in the hope that it will be useful,
-// but WITHOUT AdimY WARRAdimTY; without even the implied warranty of
-// MERCHAdimTABILITY or FITdimESS FOR A PARTICULAR PURPOSE. See the GdimU
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 // General Public License for more details.
 //
-// You should have received a copy of the GdimU General Public License
+// You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
 // ----------------------------------------------------------------------
@@ -98,7 +98,8 @@ class QuadratureLibrary {
    *
    * @param elem_type The type of quadrature element (e.g., `Simplex`,
    * `TensorLegendre`, `TensorLobatto`).
-   * @param order The integration order of the quadrature rule.
+   * @param order For `Simplex`, the polynomial degree integrated exactly. For
+   * `TensorLegendre` and `TensorLobatto`, the number of points per direction.
    * @return A shared pointer to the quadrature rule.
    */
   static QRuleRef getRule(QuadratureElemType elem_type, std::size_t order);
@@ -114,7 +115,7 @@ class QuadratureLibrary {
    * includes scaling and potentially converting between representations.
    *
    * @param elem_type The type of quadrature element.
-   * @param order The integration order of the quadrature rule.
+   * @param order As in getRule().
    * @return A shared pointer to the generated quadrature rule.
    */
   static QRuleRef makeRule(QuadratureElemType elem_type, std::size_t order);
@@ -165,15 +166,7 @@ QuadratureLibrary<Dim, FloatType>::makeRule(
     case Simplex: {
       assert(Dim > 0);
       if constexpr (Dim == 1) {
-        // `order` means polynomial degree here, matching the Dim==2/3
-        // branches below (getTriangleTabledQuadrature/
-        // getTetrahedronTabledQuadrature both take a degree) and every
-        // caller, which sizes `order` from FE expression degrees
-        // (WeakFormIntegratorSimplexify::computeMaxOrder()) uniformly for
-        // both the cell rule and the (Dim-1) face rule.
-        // gmpGaussLegendreQuadrature itself takes a point count n, exact to
-        // degree 2n-1 (see its docstring in gauss.hpp) -- convert degree to the
-        // minimal exact n.
+        // `order` is a degree, and n Gauss-Legendre points are exact to 2n-1.
         const std::size_t n_pts = order / 2 + 1;
         qrule_mpf = gmpGaussLegendreQuadrature(n_pts, s_gmp_precision);
       } else {
