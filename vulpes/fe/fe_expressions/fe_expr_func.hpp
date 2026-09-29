@@ -21,6 +21,7 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
@@ -411,7 +412,7 @@ class FeExpressionFunctionWrapper
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapper(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -444,7 +445,7 @@ class FeExpressionFunctionWrapper
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -838,7 +839,7 @@ class FeExpressionFunctionWrapperTensor
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapperTensor(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapperTensor(const FeExpressionFunctionWrapperTensor&) =
       delete;
@@ -887,7 +888,7 @@ class FeExpressionFunctionWrapperTensor
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 }  // namespace fe

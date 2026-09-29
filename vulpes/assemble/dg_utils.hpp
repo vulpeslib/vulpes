@@ -49,6 +49,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -92,11 +93,22 @@ double integrateFeExpression(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const ExprType& expression,
     std::optional<uint32_t> quad_degree = std::nullopt) {
-  const uint32_t quad_order = static_cast<uint32_t>(expression.computeOrder());
+  const auto quad_order = quad_degree.value_or(
+      static_cast<uint32_t>(cell_manager.getFeSpace().order()) + 1);
+
+  if (quad_order > 9) {
+    pcout << "Warning: the quadrature for the error is set to "
+          << 2 * quad_order + 2
+          << ", this uses the Grundmann-Moeller rules which can introduce "
+             "errors. "
+          << std::endl;
+  }
+
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
       integrator(
           mesh, cell_manager, expression,
-          quad_degree.value_or(2 * quad_order + 1));
+          quad_degree.value_or(
+              static_cast<uint32_t>(expression.computeOrder()) + 1));
   double result = integrator.integrate();
   if constexpr (MeshType::parallel()) {
     MPI_Allreduce(
@@ -136,6 +148,11 @@ double computeL2Error(
     const ExprType& u_exact_expr,
     std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
+
+  const auto compute_order = cell_manager.getFeSpace().order();
+  const uint32_t quad_order =
+      quad_degree.value_or(static_cast<uint32_t>(compute_order) + 1);
+
   // Create the numerical solution as an FE expression
   fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h_expr(
       u_h, cell_manager.getFeSpace(), dof_handler);
@@ -148,7 +165,7 @@ double computeL2Error(
 
   // Integrate the squared difference over the domain
   double l2_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_order);
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));
@@ -184,6 +201,10 @@ double computeH1SemiError(
     std::optional<uint32_t> quad_degree = std::nullopt) {
   constexpr std::size_t Dim = MeshType::self_dim;
 
+  const auto compute_order = cell_manager.getFeSpace().order();
+  const uint32_t quad_order =
+      quad_degree.value_or(static_cast<uint32_t>(compute_order) + 1);
+
   fe::FeGradProjectionExpr<Dim, FeSpaceType, DofHandlerType> grad_uh_expr(
       u_h, cell_manager.getFeSpace(), dof_handler);
 
@@ -191,7 +212,7 @@ double computeH1SemiError(
   auto diff_squared = fe::inner(diff_expr, diff_expr);
 
   double h1_semi_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
+      integrateFeExpression(mesh, cell_manager, diff_squared, quad_order);
 
   return std::sqrt(std::max(0.0, h1_semi_error_squared));
 }

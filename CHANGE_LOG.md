@@ -7,6 +7,8 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Bug fix:** define the quadrature order for the error computation to p + 1 and removed the default value for the order in the FucntionExpressions. (Nicola De March 29/09/2026)
+- **Bug fix:** set as default the double-precision floating-point type for the geometric components insted of single-precision. (Nicola De March 29/09/2026)
 - **Bug fix:** 1D simplex quadrature reads `order` as a degree. (Pedro Peixoto 25/09/2026)
 - **Feature:** `computeOrder` accepts a single level. (Pedro Peixoto 25/09/2026)
 - **Bug fix:** Fix quadrature order for the non-polynomial initial condition, exact solution and velocity (was 0, i.e. constant); `integrateFeExpression`, `computeL2Error` and `computeH1SemiError` now accept an optional quadrature degree to avoid overintegration. (Pedro Peixoto 24/09/2026)
@@ -38,3 +40,4 @@
 - **Tests:** Changed of the test suite by adding analytical expressions and by removing the dependency with lymph for the test procedure. (Pedro Peixoto, Nicola De March and Francesco Daniele 08/05/2026)
 - **Documentation:** Documentation for installing and compiling the library for cluster and MacOS (Nicola De March 08/05/2026)
 - **Code cleaning:** Removed unused variables and improved code readability. (Nicola De March, Pedro Peixoto, Francesco Daniele 25/05/2026)
+
