@@ -382,11 +382,11 @@ scaled by dimensionless multiplier $p$ = `stabilization_parameter` (default 1.0)
 
 | Method | $\alpha$ | Notes |
 |--------|----------|-------|
-| `central` | $0$ | No dissipation; unstable for large-amplitude ICs |
 | `global_rusanov` | $\frac{p}{2}\sqrt{gh_0}$ | Constant global wave speed |
 | `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Face-trace average of depth, varies per cell |
 | `local_hll` | $p\,\frac{\lvert s_L s_R\rvert}{s_R - s_L}$ | HLL (Harten-Lax-van Leer) signal speeds; less dissipative for asymmetric flows |
-| `godunov` | — | Not yet implemented |
+
+With $p=0$ every method reduces to the central flux ($\alpha=0$, no dissipation).
 
 For `local_hll`, the coefficient derives from the two-wave HLL solver (Harten, Lax & van
 Leer 1983). The HLL flux is

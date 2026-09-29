@@ -97,13 +97,12 @@ class ShallowWaterPhysics {
     // linear_inertia_gravity_wave: wavenumber k = 2*pi*n/Lx.
     int wave_mode = 1;
     // Numerical stabilization for the SWE face fluxes (both equation sets).
-    // method: "central" (none), "global_rusanov" (c0=sqrt(g*h0)),
-    //         "local_rusanov" (cell-avg sqrt(g*h)), "godunov" (not
-    //         implemented).
+    // method: "global_rusanov" (c0=sqrt(g*h0)), "local_rusanov" (cell-avg
+    //         sqrt(g*h)), "local_hll" (HLL signal speeds).
     // parameter: dimensionless multiplier of the characteristic speed
-    // (default 1.0). linear_swe uses the rest-state limit of these methods,
-    // alpha = stabilization_parameter*c/2 with c=sqrt(g*h0) (all three
-    // dissipative methods coincide there); "central" gives alpha=0.
+    // (default 1.0); 0 gives the central flux. linear_swe uses the rest-state
+    // limit of these methods, alpha = stabilization_parameter*c/2 with
+    // c=sqrt(g*h0) (all three coincide there).
     std::string stabilization_method = "global_rusanov";
     real_t stabilization_parameter = 1.0;
     // Where the momentum penalty acts (both equation sets). One of:
@@ -457,9 +456,8 @@ class ShallowWaterPhysics {
   /** @brief Compact physics-parameter string for output filenames. */
   std::string parametersString() const {
     auto f = [](real_t v) { return utilities::formatRealForPath(v, 3); };
-    const std::string sm = m_stabilization_method == "central"          ? "cent"
-                           : m_stabilization_method == "global_rusanov" ? "grus"
-                           : m_stabilization_method == "local_rusanov"  ? "lrus"
+    const std::string sm = m_stabilization_method == "global_rusanov"  ? "grus"
+                           : m_stabilization_method == "local_rusanov" ? "lrus"
                            : m_stabilization_method == "local_hll"
                                ? "lhll"
                                : m_stabilization_method;

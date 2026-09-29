@@ -389,7 +389,7 @@ class DGAssembly {
     // Dissipation coefficient alpha: rest-state limit of the nonlinear
     // path's stabCoeff() (global_rusanov, local_rusanov and local_hll all
     // reduce to stabilization_parameter*c/2 at u=0, h=h0, since the linear
-    // operator IS that rest-state linearization); central gives alpha=0.
+    // operator IS that rest-state linearization).
     // With penalty_form "normal" and stabilization_parameter=1 the penalty
     // is exactly (1/2)|A(n)| of the linearized flux: (h,h)=c/2,
     // (u,u)=c/2*nx^2, (u,v)=(v,u)=c/2*nx*ny, (v,v)=c/2*ny^2 (block-diagonal,
@@ -397,18 +397,11 @@ class DGAssembly {
     // jump undamped).
     const real_t c_wave = std::sqrt(g * h0);
     const std::string& stab_method = m_physics.stabilizationMethod();
-    real_t alpha = 0.0;
-    if (stab_method == "central") {
-      alpha = 0.0;
-    } else if (
-        stab_method == "global_rusanov" || stab_method == "local_rusanov" ||
-        stab_method == "local_hll") {
-      alpha = m_physics.stabilizationParameter() * c_wave * 0.5;
-    } else if (stab_method == "godunov") {
-      throw std::runtime_error("Godunov stabilization not yet implemented.");
-    } else {
+    if (stab_method != "global_rusanov" && stab_method != "local_rusanov" &&
+        stab_method != "local_hll") {
       throw std::runtime_error("Unknown stabilization_method: " + stab_method);
     }
+    const real_t alpha = m_physics.stabilizationParameter() * c_wave * 0.5;
     const fe::FeExpressionConstant<dim> c_alpha(alpha);
 
     // Momentum penalty shape, matching the nonlinear path's penalty_form:
@@ -1193,7 +1186,7 @@ class DGAssembly {
       // Crossed penalization's cross_mom_coeff (faceAvgDepthCoeff ->
       // faceTwoSidedDepth) reads h_ghosted regardless of
       // stabilization_method -- e.g. cross_penalization=true with
-      // stabilization_method="central"/"global_rusanov" would otherwise
+      // stabilization_method="global_rusanov" would otherwise
       // leave h_ghosted empty and read out of bounds in faceAvg.
       if (stabilization_method == "local_rusanov" ||
           stabilization_method == "local_hll" || cross_penalization) {
@@ -1703,8 +1696,8 @@ class DGAssembly {
   }
 
   // Returns the face stabilization coefficient function for
-  // FeExpressionCellConstant. All methods are handled here:
-  //   central:        returns 0 (no dissipation)
+  // FeExpressionCellConstant. All methods are handled here (a zero
+  // stabilization_parameter gives the central flux):
   //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
   //   local_rusanov:  returns param * 0.5 * sqrt(g * avg(h_own, h_neigh))
   //                   (face-varying, genuinely two-sided -- see eq:rusanov)
@@ -1782,13 +1775,6 @@ class DGAssembly {
     const std::string& method = m_physics.stabilizationMethod();
     const real_t param = m_physics.stabilizationParameter();
 
-    if (method == "godunov") {
-      throw std::runtime_error("Godunov stabilization not yet implemented.");
-    }
-    if (method == "central") {
-      return [](const vulpes::fe::FeValues<dim>&,
-                const vulpes::fe::CellsType<dim>&) { return 0.0; };
-    }
     if (method == "global_rusanov") {
       const real_t c_half = 0.5 * param * m_physics.waveSpeed();
       return [c_half](
