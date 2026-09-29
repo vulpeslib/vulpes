@@ -112,7 +112,7 @@ class ShallowWaterPhysics {
     //                  balance for beta > 0.
     // With cross_penalization=false (or for linear_swe, always) the jumps
     // are [[u_i]] and [[u.n]]*n_i. Does not affect the depth-equation
-    // penalty, which is always alpha[[h]].
+    // penalty.
     std::string penalty_form = "cartesian";
     // Energy-conjugate penalization: the depth flux is penalized by
     // (alpha/g)[[B_h]] (B_h = dE/dh) and the momentum flux by

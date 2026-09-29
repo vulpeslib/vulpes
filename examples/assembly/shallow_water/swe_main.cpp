@@ -198,9 +198,8 @@ auto solve(
         << static_cast<real_t>(schedule.snapshot_steps) * schedule.dt << " ("
         << schedule.snapshot_steps << " steps)" << std::endl;
 
-  // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
-  // For the current linear SWE this is (A_wave + A_adv + C) * u.
-  // Replace or extend this lambda for nonlinear residuals in future steps.
+  // RHS callable: the DG spatial residual evalRHS(u, t) of the chosen
+  // equation set (nonlinear RSWE or its linearization).
   auto rhs_func = [&](const la::Vector& u, real_t t, la::Vector& rhs) {
     dg_assembly.evalRHS(u, t, rhs);
   };

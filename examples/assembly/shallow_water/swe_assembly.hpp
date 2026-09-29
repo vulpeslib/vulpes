@@ -1700,12 +1700,12 @@ class DGAssembly {
   // stabilization_parameter gives the central flux):
   //   global_rusanov: returns param * 0.5 * sqrt(g*h0)  (constant)
   //   local_rusanov:  returns param * 0.5 * sqrt(g * avg(h_own, h_neigh))
-  //                   (face-varying, genuinely two-sided -- see eq:rusanov)
-  //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using cell-average
+  //                   (face-varying, two-sided face means)
+  //   local_hll:      returns param * |s_L*s_R| / (s_R-s_L) using face-mean
   //                   HLL signal speeds s_L=min(un_L-c_L, un_R-c_R),
   //                   s_R=max(un_L+c_L, un_R+c_R); less dissipative than
-  //                   Rusanov for asymmetric flows; reduces to local_rusanov
-  //                   when u_n=0.
+  //                   Rusanov for nonzero normal flow; reduces to
+  //                   local_rusanov when u_n=0.
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
 
   // Value of a nodal field's face trace at quadrature point q, read from
