@@ -395,8 +395,9 @@ auto skip(
  * @brief Class that wraps a user-provided function.
  *
  * `order` is the polynomial degree assumed for the function when quadrature
- * rules are chosen; the default 0 means a constant. Non-polynomial functions
- * need an explicit order, otherwise they are under-integrated.
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
@@ -823,8 +824,9 @@ FeGradProjectionExpr<FeSpaceType::dim, FeSpaceType, DofHandlerType> grad_proj(
  * evaluated at the quadrature points.
  *
  * `order` is the polynomial degree assumed for the function when quadrature
- * rules are chosen; the default 0 means a constant. Non-polynomial functions
- * need an explicit order, otherwise they are under-integrated.
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 
 template <std::size_t Dim>

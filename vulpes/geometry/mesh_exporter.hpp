@@ -146,8 +146,8 @@ struct VtuOptions {
   /**
    * @brief The precision for point coordinates.
    *
-   * Defaults to Float32 for smaller file sizes. Set to Float64 for
-   * high-precision geometric applications.
+   * Defaults to Float64, which keeps double coordinates exact. Set to Float32
+   * for smaller file sizes.
    */
   CoordinatePrecision coordinate_precision = CoordinatePrecision::Float64;
 };
