@@ -49,6 +49,8 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/quadrature/simplex.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace assemble {
@@ -75,16 +77,12 @@ inline double computeDGError(double errH1int, double errJump) {
  * @param expression The scalar FE expression to integrate (e.g., f(x), (u_h -
  * u_exact)^2)
  * @param quad_degree Polynomial degree integrated exactly by the simplex rule;
- * defaults to 2 * expression.computeOrder() + 1
+ * defaults to 1 + expression.computeOrder(). Warns above the tabled rules,
+ * where Grundmann-Moeller rules amplify roundoff.
  * @return The integral of the expression over the domain
  * @note Uses ScalarExpressionIntegrator which mirrors
  * WeakFormIntegratorSimplexify's simplification and quadrature infrastructure
  * but evaluates expressions directly as scalars.
- * @note The default doubles an order that already counts products, so it
- * over-integrates, and above degree 20 it falls back to Grundmann-Moeller
- * rules. Recommended default: 1 + expression.computeOrder(), as in
- * WeakFormIntegratorBase::computeMaxOrder, with non-polynomial functions
- * declared of an order above the FE degree (e.g. p + 3).
  */
 template <typename MeshType, typename FeSpaceType, typename ExprType>
 double integrateFeExpression(
@@ -92,11 +90,18 @@ double integrateFeExpression(
     assemble::CellManager<MeshType, FeSpaceType>& cell_manager,
     const ExprType& expression,
     std::optional<uint32_t> quad_degree = std::nullopt) {
-  const uint32_t quad_order = static_cast<uint32_t>(expression.computeOrder());
+  constexpr std::size_t Dim = MeshType::self_dim;
+  constexpr std::size_t max_tabled = Dim == 3
+                                         ? qrule::num_tetrahedron_tabled_rules
+                                         : qrule::num_triangle_tabled_rules;
+  const uint32_t degree = quad_degree.value_or(
+      static_cast<uint32_t>(1 + expression.computeOrder()));
+  if (Dim > 1 && degree > max_tabled) {
+    pcout << "Warning: quadrature degree " << degree
+          << " is above the tabled simplex rules" << std::endl;
+  }
   assemble::ScalarExpressionIntegrator<MeshType, FeSpaceType, ExprType>
-      integrator(
-          mesh, cell_manager, expression,
-          quad_degree.value_or(2 * quad_order + 1));
+      integrator(mesh, cell_manager, expression, degree);
   double result = integrator.integrate();
   if constexpr (MeshType::parallel()) {
     MPI_Allreduce(
@@ -117,7 +122,9 @@ double integrateFeExpression(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param u_exact_expr The exact solution as an FE expression
- * @param quad_degree Quadrature degree passed to integrateFeExpression
+ * @param quad_degree Polynomial degree integrated exactly by the simplex rule;
+ * defaults to 1 + the order of the integrand, at least 2p + 7 (exact solution
+ * declared of order p + 3)
  * @return The L2 error: sqrt(integral_Omega (u_h - u_exact)^2 dx)
  * @note This integrates the squared difference between the numerical solution
  *       and the exact expression, then returns the square root to get the L2
@@ -147,8 +154,11 @@ double computeL2Error(
   auto diff_squared = diff_expr * diff_expr;
 
   // Integrate the squared difference over the domain
-  double l2_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
+  const std::size_t p = cell_manager.getFeSpace().order();
+  double l2_error_squared = integrateFeExpression(
+      mesh, cell_manager, diff_squared,
+      quad_degree.value_or(
+          std::max(1 + diff_squared.computeOrder(), 2 * p + 7)));
 
   // Return the L2 error (square root of the integral)
   return std::sqrt(std::max(0.0, l2_error_squared));
@@ -166,7 +176,9 @@ double computeL2Error(
  * @param dof_handler The DOF handler for the numerical solution
  * @param u_h The numerical solution vector (DOF coefficients)
  * @param grad_u_exact_expr The exact solution gradient as an FE expression
- * @param quad_degree Quadrature degree passed to integrateFeExpression
+ * @param quad_degree Polynomial degree integrated exactly by the simplex rule;
+ * defaults to 1 + the order of the integrand, at least 2p + 7 (exact solution
+ * declared of order p + 3)
  * @return The H1 semi-norm error: sqrt(integral_Omega |grad(u_h) -
  * grad(u_exact)|^2 dx)
  */
@@ -190,8 +202,11 @@ double computeH1SemiError(
   auto diff_expr = grad_uh_expr - grad_u_exact_expr;
   auto diff_squared = fe::inner(diff_expr, diff_expr);
 
-  double h1_semi_error_squared =
-      integrateFeExpression(mesh, cell_manager, diff_squared, quad_degree);
+  const std::size_t p = cell_manager.getFeSpace().order();
+  double h1_semi_error_squared = integrateFeExpression(
+      mesh, cell_manager, diff_squared,
+      quad_degree.value_or(
+          std::max(1 + diff_squared.computeOrder(), 2 * p + 7)));
 
   return std::sqrt(std::max(0.0, h1_semi_error_squared));
 }

@@ -21,6 +21,7 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
@@ -461,8 +462,9 @@ auto skip(
  * @brief Class that wraps a user-provided function.
  *
  * `order` is the polynomial degree assumed for the function when quadrature
- * rules are chosen; the default 0 means a constant. Non-polynomial functions
- * need an explicit order, otherwise they are under-integrated.
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
@@ -478,7 +480,7 @@ class FeExpressionFunctionWrapper
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapper(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -511,7 +513,7 @@ class FeExpressionFunctionWrapper
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -889,8 +891,9 @@ FeGradProjectionExpr<FeSpaceType::dim, FeSpaceType, DofHandlerType> grad_proj(
  * evaluated at the quadrature points.
  *
  * `order` is the polynomial degree assumed for the function when quadrature
- * rules are chosen; the default 0 means a constant. Non-polynomial functions
- * need an explicit order, otherwise they are under-integrated.
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 
 template <std::size_t Dim>
@@ -905,7 +908,7 @@ class FeExpressionFunctionWrapperTensor
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapperTensor(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapperTensor(const FeExpressionFunctionWrapperTensor&) =
       delete;
@@ -954,7 +957,7 @@ class FeExpressionFunctionWrapperTensor
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 }  // namespace fe

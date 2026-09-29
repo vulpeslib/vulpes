@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <tuple>
 
 #include "vulpes/assemble/integrator_base.hpp"
@@ -682,19 +683,21 @@ class ScalarExpressionIntegrator {
    * @param mesh The computational mesh
    * @param cell_manager CellManager with FE space and mappings
    * @param expression The scalar expression to integrate
-   * @param quadrature_order Order of quadrature rule (default: 5)
+   * @param quadrature_order Polynomial degree integrated exactly by the simplex
+   * rule; defaults to 1 + expression.computeOrder()
    */
   ScalarExpressionIntegrator(
       const MeshType& mesh,
       CellManager<MeshType, FeSpaceType>& cell_manager,
       const ExprType& expression,
-      uint32_t quadrature_order = 5)
+      std::optional<uint32_t> quadrature_order = std::nullopt)
       : m_mesh(mesh),
         m_cell_manager(cell_manager),
         m_expression(expression),
-        m_quadrature_order(quadrature_order),
+        m_quadrature_order(quadrature_order.value_or(
+            static_cast<uint32_t>(1 + expression.computeOrder()))),
         m_qrule_ref(qrule::QuadratureLibrary<Dim, double>::getRule(
-            qrule::QuadratureElemType::Simplex, quadrature_order)) {}
+            qrule::QuadratureElemType::Simplex, m_quadrature_order)) {}
 
   /**
    * @brief Integrate the scalar expression over the entire domain

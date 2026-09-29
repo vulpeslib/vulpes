@@ -7,6 +7,8 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Bug fix:** Default quadrature degree `1 + computeOrder()` (error norms at least `2p + 7`), warning above the tabled rules; function wrappers need an explicit order. (Nicola De March, Pedro Peixoto 29/09/2026)
+- **Change:** VTU point coordinates default to Float64 instead of Float32. (Nicola De March 29/09/2026)
 - **Bug fix:** Shallow water example fixes. (Pedro Peixoto 28/09/2026)
 - **Feature:** `FeExpressionFacePointsNeedNeigh`, per-point face values from both sides. (Pedro Peixoto 28/09/2026)
 - **Examples:** Shallow water: cross penalization, normal penalty, vorticity forms, vortex and linear benchmarks, energy diagnostics, divergence stop. (Pedro Peixoto 25/09/2026)
