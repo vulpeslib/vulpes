@@ -7,6 +7,8 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Performance:** Reuse of cached basis values in the FE projection expressions. (Pedro Peixoto 30/09/2026)
+- **Bug fix:** `grad_proj` rejected in quadrature-free forms. (Pedro Peixoto 30/09/2026)
 - **Bug fix:** Default quadrature degree `1 + computeOrder()` (error norms at least `2p + 7`), warning above the tabled rules; function wrappers need an explicit order. (Nicola De March, Pedro Peixoto 29/09/2026)
 - **Change:** VTU point coordinates default to Float64 instead of Float32. (Nicola De March 29/09/2026)
 - **Bug fix:** Shallow water example fixes. (Pedro Peixoto 28/09/2026)
