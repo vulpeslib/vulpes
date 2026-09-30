@@ -521,7 +521,7 @@ class FeExpressionFeProjection
     return coefs;
   }
 
-  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
 
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
@@ -534,14 +534,13 @@ class FeExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const double fn_eval = basis[fn_id].evaluate(ref_pt);
         const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * fn_eval;
+        m_evals[q] += data[local_id] * shapes(fn_id, q);
       }
     }
     return true;
@@ -630,7 +629,7 @@ class FeExactExpressionFeProjection
     return coefs;
   }
 
-  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
 
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
@@ -643,14 +642,13 @@ class FeExactExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const double fn_eval = basis[fn_id].evaluate(ref_pt);
         const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * fn_eval;
+        m_evals[q] += data[local_id] * shapes(fn_id, q);
       }
 
       if constexpr (m_fe_space.needBasisScaling()) {
@@ -786,6 +784,7 @@ class FeGradProjectionExpr
 
   decltype(auto) evaluatePolyCoef(
       const auto&, const auto&, std::size_t, std::size_t) const {
+    static_assert(false, "grad_proj is not supported by qfree integrators");
     return Eigen::Vector<double, Dim>{Eigen::Vector<double, Dim>::Zero()};
   }
 
