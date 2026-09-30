@@ -18,9 +18,10 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -145,10 +146,10 @@ struct VtuOptions {
   /**
    * @brief The precision for point coordinates.
    *
-   * Defaults to Float32 for smaller file sizes. Set to Float64 for
-   * high-precision geometric applications.
+   * Defaults to Float64, which keeps double coordinates exact. Set to Float32
+   * for smaller file sizes.
    */
-  CoordinatePrecision coordinate_precision = CoordinatePrecision::Float32;
+  CoordinatePrecision coordinate_precision = CoordinatePrecision::Float64;
 };
 
 /**
