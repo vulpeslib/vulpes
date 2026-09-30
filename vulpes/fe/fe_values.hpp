@@ -94,6 +94,8 @@ class FeValues {
   constexpr auto& weightsRef() { return m_quadrature_weights_ref; }
   constexpr const auto& qptsRef() const { return m_physical_qpts_ref; }
   constexpr auto& qptsRef() { return m_physical_qpts_ref; }
+  /// Basis tabulated by the last evalOnReferenceFrame, to compare by address.
+  constexpr const void* tabulatedBasis() const { return m_tabulated_basis; }
 
   constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
@@ -152,6 +154,7 @@ class FeValues {
         m_physical_qpts_ref(d, j) = vmath::to<real_t>(qrule.nodes[j].point[d]);
       }
     }
+    m_tabulated_basis = &basis;
   }
 
   /**
@@ -207,6 +210,7 @@ class FeValues {
   FeValuesGrad m_grads_shapes_ref;
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
+  const void* m_tabulated_basis = nullptr;
   // neighbor fe values
   std::unique_ptr<FeValues<Dim>> m_fe_values_neigh;
 };

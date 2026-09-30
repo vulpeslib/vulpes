@@ -534,13 +534,23 @@ class FeExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    // tabulated values are reused only when they come from this basis
+    const bool tabulated = fe_values.tabulatedBasis() == &basis;
     const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * shapes(fn_id, q);
+      if (tabulated) {
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * shapes(fn_id, q);
+        }
+      } else {
+        const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * basis[fn_id].evaluate(ref_pt);
+        }
       }
     }
     return true;
@@ -642,13 +652,23 @@ class FeExactExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    // tabulated values are reused only when they come from this basis
+    const bool tabulated = fe_values.tabulatedBasis() == &basis;
     const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * shapes(fn_id, q);
+      if (tabulated) {
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * shapes(fn_id, q);
+        }
+      } else {
+        const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * basis[fn_id].evaluate(ref_pt);
+        }
       }
 
       if constexpr (m_fe_space.needBasisScaling()) {
