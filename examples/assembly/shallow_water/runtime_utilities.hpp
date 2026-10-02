@@ -337,28 +337,38 @@ inline void printConvergenceAnalysis(
 }
 
 /**
- * @brief Build named L2 convergence series (one per field plus a global column)
- *        from per-level integration-based errors.
- * @param l2_by_field l2_by_field[f][level] = integration-based L2 error of
- *        field f at the given refinement level.
- * @param l2_global l2_global[level] = global integration-based L2 error.
- * @param field_names Field labels (e.g. {"h","u","v"}); one per row of
- *        l2_by_field.
+ * @brief Build named L2 convergence series from per-level error metrics: the
+ *        total error (L2_<field>, L2_global) followed by the evolution error
+ *        (L2_evolution_<field>, L2_evolution_global).
+ * @param metrics One metrics struct per refinement level, with errL2_by_field,
+ *        errL2_integral, errL2_evolution_by_field and errL2.
+ * @param field_names Field labels (e.g. {"h","u","v"}).
  */
+template <typename MetricsType>
 inline std::vector<std::pair<std::string, std::vector<double>>>
 makeFieldErrorSeries(
-    const std::vector<std::vector<double>>& l2_by_field,
-    const std::vector<double>& l2_global,
+    const std::vector<MetricsType>& metrics,
     const std::vector<std::string>& field_names) {
-  assert(
-      l2_by_field.size() == field_names.size() &&
-      "field_names must have one label per row of l2_by_field");
   std::vector<std::pair<std::string, std::vector<double>>> series;
-  series.reserve(l2_by_field.size() + 1);
-  for (std::size_t f = 0; f < l2_by_field.size(); ++f) {
-    series.push_back({"L2_" + field_names[f], l2_by_field[f]});
+  series.reserve(2 * field_names.size() + 2);
+  const auto add = [&](const std::string& name, auto&& value_of) {
+    std::vector<double> values;
+    values.reserve(metrics.size());
+    for (const auto& m : metrics) {
+      values.push_back(value_of(m));
+    }
+    series.push_back({name, std::move(values)});
+  };
+  for (std::size_t f = 0; f < field_names.size(); ++f) {
+    add("L2_" + field_names[f],
+        [f](const MetricsType& m) { return m.errL2_by_field[f]; });
   }
-  series.push_back({"L2_global", l2_global});
+  add("L2_global", [](const MetricsType& m) { return m.errL2_integral; });
+  for (std::size_t f = 0; f < field_names.size(); ++f) {
+    add("L2_evolution_" + field_names[f],
+        [f](const MetricsType& m) { return m.errL2_evolution_by_field[f]; });
+  }
+  add("L2_evolution_global", [](const MetricsType& m) { return m.errL2; });
   return series;
 }
 
@@ -687,7 +697,8 @@ class SnapshotWriter {
     }
   }
 
-  /// Write the exact solution and the error at the final time.
+  /// Write the exact solution and, in one file, the evolution error
+  /// u_h - Proj(u_exact) and the total error u_h - u_exact at the final time.
   void writeFinalError(
       real_t t,
       const vulpes::la::Vector& u_final,
@@ -697,17 +708,61 @@ class SnapshotWriter {
     pcout << " Exported final exact solution at t=" << t << " to "
           << (m_output_dir / name).string() << std::endl;
 
+    namespace postproc = vulpes::postprocessing;
+    const auto& dof_handler = m_dg_assembly.getContext().dof_handler;
+    const auto& cell_manager = m_dg_assembly.getContext().cell_manager;
+    const std::vector<std::string> field_names = {"h", "u", "v"};
+
     // Construct u_error with the same block size as u_final so that
     // VecCopy works for both scalar (NFields=1) and blocked (NFields>1)
     // vectors.
-    const auto& dof_handler = m_dg_assembly.getContext().dof_handler;
     const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
     vulpes::la::Vector u_error(dof_handler, u_bs);
     u_error.copy(u_final);
     u_error.add(-1.0, u_exact_final);
 
+    vulpes::geometry::MeshExporterSubmesh exporter(m_mesh, 10);
+    attachComponentFields(
+        exporter, u_error, dof_handler, cell_manager, "swe_evolution_error",
+        field_names);
+
+    // Total error formed in double at each visualization vertex: the stored
+    // float32 fields cannot resolve it against a large mean depth.
+    using Point = typename MeshType::SelfPoint;
+    using VertexData = vulpes::datastructure::CrsMap<real_t, index_t>;
+    const auto& vtk_grids = exporter.getVtkGrids();
+    std::vector<VertexData> dg_vis;
+    for (std::size_t f = 0; f < u_bs; ++f) {
+      dg_vis.push_back(postproc::projectSolutionSubmesh(
+          exporter, dof_handler, cell_manager,
+          vulpes::la::extractComponent(u_final, dof_handler, f)));
+    }
+    std::vector<std::vector<std::vector<real_t>>> total(
+        u_bs, std::vector<std::vector<real_t>>(vtk_grids.size()));
+    for (std::size_t g = 0; g < vtk_grids.size(); ++g) {
+      vtkPoints* points = vtk_grids[g]->GetPoints();
+      const auto n_pts = static_cast<std::size_t>(points->GetNumberOfPoints());
+      for (std::size_t f = 0; f < u_bs; ++f) {
+        total[f][g].resize(n_pts);
+      }
+      for (std::size_t i = 0; i < n_pts; ++i) {
+        double buffer[3];
+        points->GetPoint(static_cast<vtkIdType>(i), buffer);
+        const Point pt = Eigen::Map<const Point>(buffer);
+        const auto exact = m_dg_assembly.physics().exactStateAtPoint(pt, t);
+        for (std::size_t f = 0; f < u_bs; ++f) {
+          total[f][g][i] =
+              dg_vis[f][g][i] - exact[static_cast<Eigen::Index>(f)];
+        }
+      }
+    }
+    for (std::size_t f = 0; f < u_bs; ++f) {
+      exporter.attachVertexData(
+          "swe_total_error_" + field_names[f], VertexData(total[f]));
+    }
+
     name = fileName("sol_error", t);
-    exportSolution(u_error, "swe_error", name);
+    exporter.save((m_output_dir / name).string());
     pcout << " Exported final error at t=" << t << " to "
           << (m_output_dir / name).string() << std::endl;
   }

@@ -781,11 +781,13 @@ class DGAssembly {
     pcout << std::endl;
   }
 
-  // Error computation structure
+  // Total error u_h - u_exact (integral, by field) and evolution error
+  // u_h - Proj(u_exact) (errL2 in the mass-matrix norm, by field).
   struct ErrorMetrics {
     real_t errL2 = 0.0;
     real_t errL2_integral = 0.0;
     std::array<real_t, NFields> errL2_by_field = {};
+    std::array<real_t, NFields> errL2_evolution_by_field = {};
   };
 
   template <typename ExactComponentFn>
@@ -866,6 +868,20 @@ class DGAssembly {
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);
+
+    // Evolution error by field: sqrt(int (u_h_f - Proj(u_exact)_f)^2 dx)
+    vulpes::la::Vector u_evolution(m_context.dof_handler, NFields);
+    u_evolution.copy(u_computed);
+    u_evolution.add(-1.0, u_exact_proj);
+    const auto evolution_comps = vulpes::la::extractAllComponents<NFields>(
+        u_evolution, m_context.dof_handler);
+    vulpes::fe::FeExpressionFunctionWrapper<dim> zero(
+        [](const Eigen::Vector<real_t, dim>&) -> real_t { return 0.0; }, 0);
+    for (std::size_t f = 0; f < NFields; ++f) {
+      errors.errL2_evolution_by_field[f] = assemble::dg::computeL2Error(
+          m_mesh, cell_manager_nonconst, m_context.dof_handler,
+          evolution_comps[f], zero, norm_degree);
+    }
 
     return errors;
   }

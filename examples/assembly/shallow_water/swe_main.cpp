@@ -400,15 +400,21 @@ auto solve(
   for (auto& e : errors.errL2_by_field) {
     e /= domain_norm;
   }
+  for (auto& e : errors.errL2_evolution_by_field) {
+    e /= domain_norm;
+  }
 
   static const char* kFieldNames[] = {"h", "u", "v"};
-  // pcout << "L2 RMS Error (matrix-based, global): " << errors.errL2 <<
-  // std::endl;
-  pcout << "L2 RMS Error (integration-based, global): " << errors.errL2_integral
+  pcout << "L2 RMS total error (global): " << errors.errL2_integral
         << std::endl;
   for (std::size_t f = 0; f < NFields; ++f) {
-    pcout << "L2 RMS Error [" << kFieldNames[f]
+    pcout << "L2 RMS total error [" << kFieldNames[f]
           << "]: " << errors.errL2_by_field[f] << std::endl;
+  }
+  pcout << "L2 RMS evolution error (global): " << errors.errL2 << std::endl;
+  for (std::size_t f = 0; f < NFields; ++f) {
+    pcout << "L2 RMS evolution error [" << kFieldNames[f]
+          << "]: " << errors.errL2_evolution_by_field[f] << std::endl;
   }
 
   // Project the exact solution at the actual final time reached.
@@ -623,20 +629,13 @@ int main(int argc, char* argv[]) {
         // Single-level error table, same file and columns as a convergence
         // study.
         const std::vector<std::string> field_names = {"h", "u", "v"};
-        std::vector<std::vector<double>> L2_by_field(
-            NFields, std::vector<double>(1));
-        for (std::size_t f = 0; f < NFields; ++f) {
-          L2_by_field[f][0] = errors.errL2_by_field[f];
-        }
         const std::string conv_name = utilities::buildSweRunName(
             physics.equationSet(), physics.initialConditionString(),
             physics.parametersString(), dg_config.pol_order,
             dg_config.mesh_kind, time_config.final_time, settings);
         utilities::printConvergenceAnalysis(
             std::vector<double>{h},
-            utilities::makeFieldErrorSeries(
-                L2_by_field, std::vector<double>{errors.errL2_integral},
-                field_names),
+            utilities::makeFieldErrorSeries(std::vector{errors}, field_names),
             dg_config.output_path, conv_name);
       }
       return diverged ? kExitDiverged : 0;
@@ -645,9 +644,8 @@ int main(int argc, char* argv[]) {
     // Convergence study across refinement levels 0..n_lvls.
     const std::size_t n_meshes = static_cast<std::size_t>(n_lvls) + 1;
     const std::vector<std::string> field_names = {"h", "u", "v"};
-    std::vector<std::vector<double>> L2_by_field(
-        NFields, std::vector<double>(n_meshes));
-    std::vector<double> L2_global(n_meshes);
+    std::vector<typename shallow_water_example::DGAssembly<PMesh>::ErrorMetrics>
+        level_errors(n_meshes);
     std::vector<double> h_vec(n_meshes);
     pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
           << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
@@ -665,10 +663,7 @@ int main(int argc, char* argv[]) {
       const auto [errors, h, diverged] =
           solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
       any_diverged |= diverged;
-      for (std::size_t f = 0; f < NFields; ++f) {
-        L2_by_field[f][lvl] = errors.errL2_by_field[f];
-      }
-      L2_global[lvl] = errors.errL2_integral;
+      level_errors[lvl] = errors;
       h_vec[lvl] = h;
     }
     if (mpi::root()) {
@@ -677,8 +672,7 @@ int main(int argc, char* argv[]) {
           physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
           time_config.final_time, settings);
       utilities::printConvergenceAnalysis(
-          h_vec,
-          utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+          h_vec, utilities::makeFieldErrorSeries(level_errors, field_names),
           dg_config.output_path, conv_name);
     }
     return any_diverged ? kExitDiverged : 0;
@@ -712,9 +706,9 @@ int main(int argc, char* argv[]) {
   pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   const std::vector<std::string> field_names = {"h", "u", "v"};
-  std::vector<std::vector<double>> L2_by_field(
-      NFields, std::vector<double>(meshes.size()));
-  std::vector<double> L2_global(meshes.size());
+  std::vector<typename shallow_water_example::DGAssembly<
+      geometry::Mesh2D<double, index_t>>::ErrorMetrics>
+      level_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   bool any_diverged = false;
@@ -726,10 +720,7 @@ int main(int argc, char* argv[]) {
       const auto [errors, h, diverged] =
           solve(meshes[i], physics, dg_config, time_config, settings);
       any_diverged |= diverged;
-      for (std::size_t f = 0; f < NFields; ++f) {
-        L2_by_field[f][i] = errors.errL2_by_field[f];
-      }
-      L2_global[i] = errors.errL2_integral;
+      level_errors[i] = errors;
       h_vec[i] = h;
     }
     const std::string conv_name = utilities::buildSweRunName(
@@ -737,8 +728,7 @@ int main(int argc, char* argv[]) {
         physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
         time_config.final_time, settings);
     utilities::printConvergenceAnalysis(
-        h_vec,
-        utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+        h_vec, utilities::makeFieldErrorSeries(level_errors, field_names),
         dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
