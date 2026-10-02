@@ -120,6 +120,12 @@ auto solve(
     const DGConfig& dg_config,
     const TimeConfig& time_config,
     const json& settings) {
+  using Clock = std::chrono::steady_clock;
+  const auto seconds_since = [](Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+  };
+  const auto setup_start = Clock::now();
+
   pcout << "\n=== Shallow Water DG Solver ===" << std::endl;
   pcout << "Benchmark: " << physics.benchmarkName() << std::endl;
   pcout << "Initial condition: " << physics.initialConditionString()
@@ -312,6 +318,15 @@ auto solve(
   std::size_t last_snapshot_step = 0;
   bool diverged = false;
 
+  // Wall times for scaling studies: set-up, then the time loop between
+  // barriers with its output (diagnostics rows, snapshots) counted apart.
+  if constexpr (Mesh::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  const double setup_seconds = seconds_since(setup_start);
+  const auto loop_start = Clock::now();
+  double output_seconds = 0.0;
+
   // Time stepping; diagnostics steps end exactly on their output time.
   while (step_count < schedule.n_steps) {
     ++step_count;
@@ -333,6 +348,7 @@ auto solve(
       continue;
     }
 
+    const auto output_start = Clock::now();
     const real_t t = rk4_integrator.getTime();
     const auto diag = record_diagnostics(t, rk4_integrator.getSolution());
     last_row_step = step_count;
@@ -340,6 +356,7 @@ auto solve(
       snapshot_writer.write(t, rk4_integrator.getSolution());
       last_snapshot_step = step_count;
     }
+    output_seconds += seconds_since(output_start);
 
     const bool energy_diverged =
         initial_total_energy > 0.0 &&
@@ -359,6 +376,18 @@ auto solve(
       break;
     }
   }
+  if constexpr (Mesh::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  const double loop_seconds = seconds_since(loop_start);
+  pcout << std::defaultfloat << std::setprecision(6) << "Wall time: set-up "
+        << setup_seconds << " s, time loop " << loop_seconds << " s for "
+        << step_count << " steps, output " << output_seconds << " s";
+  if (step_count > 0) {
+    pcout << ", " << (loop_seconds - output_seconds) / step_count
+          << " s per step without output";
+  }
+  pcout << std::endl;
   if (diverged) {
     pcout << "Run diverged; outputs cover only the steps completed before "
              "the bail-out."
