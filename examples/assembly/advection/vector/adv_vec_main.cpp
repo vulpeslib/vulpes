@@ -435,12 +435,10 @@ auto solve(
     std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
     std::cout << "L2 Error (integration-based): " << errors.errL2_integral
               << std::endl;
-    std::cout << "DG Error: " << errors.errDG << std::endl;
   } else {
     const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
     errors.errL2 = nan;
     errors.errL2_integral = nan;
-    errors.errDG = nan;
   }
 
   // Return error metrics along with mesh diameter
@@ -466,7 +464,6 @@ void runForFields(
     const ProblemConfig& problem_config,
     std::vector<double>& L2_errors,
     std::vector<double>& L2_errors_integral,
-    std::vector<double>& DG_errors,
     std::vector<double>& h_vec) {
   AdvectionPhysics<NFields> physics(
       problem_config.cx, problem_config.cy, problem_config.pulse_power,
@@ -480,7 +477,6 @@ void runForFields(
         solve<NFields>(meshes[i], physics, dg_config, time_config);
     L2_errors[i] = errors.errL2;
     L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
     h_vec[i] = h;
   }
 }
@@ -495,13 +491,12 @@ bool dispatchRunForFields(
     const ProblemConfig& problem_config,
     std::vector<double>& L2_errors,
     std::vector<double>& L2_errors_integral,
-    std::vector<double>& DG_errors,
     std::vector<double>& h_vec) {
   return (
       ... || (num_fields == (Is + 1)
                   ? (runForFields<Is + 1>(
                          meshes, dg_config, time_config, problem_config,
-                         L2_errors, L2_errors_integral, DG_errors, h_vec),
+                         L2_errors, L2_errors_integral, h_vec),
                      true)
                   : false));
 }
@@ -630,15 +625,13 @@ int main(int argc, char* argv[]) {
   // Create physics objects
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
-  std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   constexpr std::size_t kMaxSupportedFields = 6;
   if (!dispatchRunForFields(
           problem_config.num_fields,
           std::make_index_sequence<kMaxSupportedFields>{}, meshes, dg_config,
-          time_config, problem_config, L2_errors, L2_errors_integral, DG_errors,
-          h_vec)) {
+          time_config, problem_config, L2_errors, L2_errors_integral, h_vec)) {
     std::cout << "ERROR: unsupported num_fields='" << problem_config.num_fields
               << "'. Supported values are 1..6." << std::endl;
     return -1;

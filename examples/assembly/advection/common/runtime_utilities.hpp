@@ -44,7 +44,6 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
-#include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 
 using json = nlohmann::json;
@@ -214,61 +213,6 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
     return "0";
   }
   return s;
-}
-
-/**
- * @brief Print convergence errors and estimated orders in tabular form.
- * @param h_vec Mesh sizes.
- * @param l2_errors L2 errors.
- * @param l2_errors_integral Integral L2 errors.
- * @param dg_errors DG errors.
- */
-inline void printConvergenceAnalysis(
-    const std::vector<double>& h_vec,
-    const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral,
-    const std::vector<double>& dg_errors) {
-  const auto l2_conv_orders =
-      vulpes::postprocessing::computeOrder(l2_errors, h_vec);
-  const auto l2_conv_orders_integral =
-      vulpes::postprocessing::computeOrder(l2_errors_integral, h_vec);
-  const auto dg_conv_orders =
-      vulpes::postprocessing::computeOrder(dg_errors, h_vec);
-
-  std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-  std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-            << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-            << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
-            << std::setw(10) << "DG Ord" << std::endl;
-  std::cout << std::string(87, '-') << std::endl;
-
-  for (std::size_t i = 0; i < h_vec.size(); i++) {
-    std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-              << h_vec[i] << std::setw(15) << l2_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << l2_errors_integral[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders_integral[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << dg_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << dg_conv_orders[i - 1];
-    }
-    std::cout << std::endl;
-  }
 }
 
 // ----------------------------------------------------------------------

@@ -248,7 +248,6 @@ class DGAssembly {
   struct ErrorMetrics {
     real_t errL2;
     real_t errL2_integral;
-    real_t errDG;
   };
 
   template <typename ExactComponentFn>
@@ -282,9 +281,6 @@ class DGAssembly {
       sum_sq += e * e;
     }
     errors.errL2_integral = std::sqrt(sum_sq);
-
-    errors.errDG = assemble::dg::computeError(
-        m_context.dof_handler, u_computed, u_exact_projected, m_advection);
 
     return errors;
   }

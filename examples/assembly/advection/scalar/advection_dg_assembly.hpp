@@ -256,7 +256,6 @@ class DGAssembly {
   struct ErrorMetrics {
     real_t errL2;
     real_t errL2_integral;
-    real_t errDG;
   };
 
   template <typename Expression>
@@ -278,9 +277,6 @@ class DGAssembly {
         m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
         u_exact_expr,
         utilities::errorNormQuadratureDegree(m_context.fe_space.order()));
-
-    errors.errDG = assemble::dg::computeError(
-        m_context.dof_handler, u_computed, u_exact_projected, m_advection);
 
     return errors;
   }

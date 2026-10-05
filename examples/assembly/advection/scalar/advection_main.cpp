@@ -401,12 +401,10 @@ auto solveAdvection(
     std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
     std::cout << "L2 Error (integration-based): " << errors.errL2_integral
               << std::endl;
-    std::cout << "DG Error: " << errors.errDG << std::endl;
   } else {
     const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
     errors.errL2 = nan;
     errors.errL2_integral = nan;
-    errors.errDG = nan;
   }
 
   // Return error metrics along with mesh diameter
@@ -558,7 +556,6 @@ int main(int argc, char* argv[]) {
 
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
-  std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   for (std::size_t i = 0; i < meshes.size(); i++) {
@@ -569,7 +566,6 @@ int main(int argc, char* argv[]) {
         solveAdvection(meshes[i], physics, dg_config, time_config);
     L2_errors[i] = errors.errL2;
     L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
     h_vec[i] = h;
   }
 
