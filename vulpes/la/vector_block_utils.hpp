@@ -27,8 +27,10 @@
 
 #include <array>
 #include <cassert>
+#include <cinttypes>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <vector>
 
@@ -194,12 +196,13 @@ inline void extractDiagonalBlockComponent(
 
   PetscCheckAbort(
       n_scalar <= kMaxDenseExtractSize, PETSC_COMM_WORLD, PETSC_ERR_SUP,
-      "extractDiagonalBlockComponent: %" PetscInt_FMT
-      " scalar rows exceed the dense extraction limit %" PetscInt_FMT
+      "extractDiagonalBlockComponent: %" PRId64
+      " scalar rows exceed the dense extraction limit %" PRId64
       ". Project with the blocked matrix itself "
       "(assemble::dg::l2ProjectExpressionBlockedSubset) or assemble the "
       "scalar matrix directly from a scalar weak form.",
-      n_scalar, kMaxDenseExtractSize);
+      static_cast<int64_t>(n_scalar),
+      static_cast<int64_t>(kMaxDenseExtractSize));
 
   const Eigen::MatrixXd dense = blocked_mat.toEigenDense();
   for (PetscInt i = 0; i < n_scalar; ++i) {
@@ -242,11 +245,12 @@ inline void mergeDiagonalBlockedMatrix(
 
   PetscCheckAbort(
       n_scalar <= kMaxDenseExtractSize, PETSC_COMM_WORLD, PETSC_ERR_SUP,
-      "mergeDiagonalBlockedMatrix: %" PetscInt_FMT
-      " scalar rows exceed the dense merge limit %" PetscInt_FMT
+      "mergeDiagonalBlockedMatrix: %" PRId64
+      " scalar rows exceed the dense merge limit %" PRId64
       ". Assemble the blocked matrix directly from an NFields-component "
       "weak form.",
-      n_scalar, kMaxDenseExtractSize);
+      static_cast<int64_t>(n_scalar),
+      static_cast<int64_t>(kMaxDenseExtractSize));
 
   for (std::size_t f = 0; f < NFields; ++f) {
     const Eigen::MatrixXd dense = scalar_components[f].get().toEigenDense();
