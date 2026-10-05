@@ -245,8 +245,8 @@ if should_run "swe"; then
     # Snapshot the serial run's finest-level L2 errors before the MPI run
     # below overwrites the same convergence CSV (same parameter file -> same
     # output filename).
-    swe_conv_csv="$(ls -t "$BUILD"/output/swe/*_convergence.csv 2>/dev/null | head -1)"
-    swe_serial_l2="$(swe_l2_from_csv "$swe_conv_csv")"
+    swe_conv_csv="$(ls -t "$BUILD"/output/swe/*_convergence.csv 2>/dev/null | head -1 || true)"
+    swe_serial_l2="$(swe_l2_from_csv "$swe_conv_csv" || true)"
     run_example_check_finite "SWE MPI  4-rank (JSON)" \
         mpirun --oversubscribe -n 4 "$BUILD/swe_main" \
         "$ASSEMBLY/shallow_water/swe_parameters.json"

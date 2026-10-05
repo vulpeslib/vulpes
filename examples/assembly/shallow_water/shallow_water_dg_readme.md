@@ -492,7 +492,7 @@ Columns and formulas of the diagnostics CSV:
 **Note:** `enstrophy` and `potential_enstrophy` below always use the strong-form
 $L^2$-projected $\zeta$ (`computeVorticity`), independent of the
 `vorticity_reconstruction` option driving the residual's rotational term (§11) —
-so these columns are directly comparable across all three residual choices in
+so these columns are directly comparable across both residual choices in
 every run, not a readout of whichever reconstruction happens to be active.
 
 | CSV column | Formula | Notes |

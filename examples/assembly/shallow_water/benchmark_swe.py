@@ -49,6 +49,7 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
+import fcntl
 import itertools
 import json
 import os
@@ -241,13 +242,14 @@ _manifest_lock = threading.Lock()
 
 
 def append_manifest(manifest_path: Path, row: dict) -> None:
-    with _manifest_lock:
-        is_new = not manifest_path.exists()
-        with open(manifest_path, "a", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
-            if is_new:
-                writer.writeheader()
-            writer.writerow(row)
+    # The file lock serializes drivers of other shards appending to the same manifest.
+    with _manifest_lock, open(manifest_path, "a", newline="") as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        writer = csv.DictWriter(f, fieldnames=MANIFEST_FIELDS)
+        if os.fstat(f.fileno()).st_size == 0:
+            writer.writeheader()
+        writer.writerow(row)
+        f.flush()
 
 def execute_run(
     run: Run,

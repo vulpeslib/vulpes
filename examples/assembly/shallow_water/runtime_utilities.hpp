@@ -476,11 +476,13 @@ inline OutputSchedule buildOutputSchedule(
     real_t final_time,
     real_t diagnostics_interval,
     real_t snapshot_interval) {
-  if (!(final_time > 0.0 && diagnostics_interval > 0.0 &&
+  if (!(std::isfinite(dt_cfl) && dt_cfl > 0.0 && std::isfinite(final_time) &&
+        final_time > 0.0 && std::isfinite(diagnostics_interval) &&
+        diagnostics_interval > 0.0 && std::isfinite(snapshot_interval) &&
         snapshot_interval > 0.0)) {
     throw std::invalid_argument(
-        "T_final, diagnostics_interval and snapshot_interval must be "
-        "positive");
+        "dt_cfl, T_final, diagnostics_interval and snapshot_interval must be "
+        "finite and positive");
   }
 
   const real_t snapshot_ratio = snapshot_interval / diagnostics_interval;

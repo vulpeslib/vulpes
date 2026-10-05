@@ -375,6 +375,22 @@ class ShallowWaterPhysics {
             << " m/s at R=" << R << " m (" << m_vortex_radius_fraction << " Lx)"
             << std::endl;
     }
+    // A cyclonic vortex is shallowest at its centre, where the total depth of
+    // the nonlinear equations must stay positive.
+    if (m_ic_depth == "stationary_vortex" &&
+        m_equation_set == "nonlinear_swe") {
+      Eigen::Vector<real_t, dim> centre = Eigen::Vector<real_t, dim>::Zero();
+      centre[0] = 0.5 * m_Lx;
+      centre[1] = 0.5 * m_Ly;
+      const real_t h_centre = stationaryVortexDepthAtPoint(centre);
+      if (!(h_centre > 0.0)) {
+        throw std::invalid_argument(
+            "stationary_vortex: depth at the vortex centre is " +
+            std::to_string(h_centre) +
+            ", not positive. Reduce vortex_u0 or vortex_radius_fraction, or "
+            "increase depth_const.");
+      }
+    }
     // Validate plane_wave IC for nonlinear case: total depth h = h0 + amp*wave
     // where max(wave) = 2. Require h0 > 2*amp strictly so h stays positive.
     if (m_ic_depth == "plane_wave" && m_equation_set == "nonlinear_swe") {
