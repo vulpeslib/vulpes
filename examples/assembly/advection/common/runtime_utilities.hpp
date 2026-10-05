@@ -659,10 +659,10 @@ inline void exportVelocityFieldWithProjection(
 
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       mesh, context.cell_manager, context.dof_handler, context.fe_space,
-      cx_velocity_expr, dg_assembly.massMatrix(), 0);
+      cx_velocity_expr, dg_assembly.scalarMassMatrix());
   const auto cy_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       mesh, context.cell_manager, context.dof_handler, context.fe_space,
-      cy_velocity_expr, dg_assembly.massMatrix(), 0);
+      cy_velocity_expr, dg_assembly.scalarMassMatrix());
 
   const auto& dof_handler = context.dof_handler;
   const auto& cell_manager = context.cell_manager;

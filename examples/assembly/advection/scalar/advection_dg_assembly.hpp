@@ -290,6 +290,9 @@ class DGAssembly {
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
   vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
+  // Same matrix as massMatrix(); named for the helpers shared with the vector
+  // example, which need a scalar mass.
+  const vulpes::la::SparseMatrix& scalarMassMatrix() const { return m_mass; }
   const vulpes::la::SparseMatrix& advectionMatrix() const {
     return m_advection;
   }

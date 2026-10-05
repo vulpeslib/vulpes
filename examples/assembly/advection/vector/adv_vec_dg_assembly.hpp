@@ -30,7 +30,6 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
-#include <memory>
 #include <tuple>
 #include <type_traits>
 
@@ -91,6 +90,7 @@ class DGAssembly {
         m_context(mesh, polynomial_order),
         m_physics(physics),
         m_mass(m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields),
+        m_mass_scalar(m_context.dof_handler),
         m_advection(
             m_context.dof_handler, vulpes::la::SparseMatrix::Block, NFields) {}
 
@@ -103,8 +103,7 @@ class DGAssembly {
 
     auto wf_mass = fe::inner(u, v);
 
-    // Build M once. This matrix is reused by time integration and by all
-    // L2 projection calls via component extraction from the blocked operator.
+    // Build M once. This matrix is reused by time integration.
     assemble::WeakFormIntegratorSimplexify int_smplx_mass(
         m_mesh, m_context.cell_manager, std::tuple(&wf_mass));
     const auto& cell_to_dof = m_context.dof_handler.getCellToDof();
@@ -116,13 +115,20 @@ class DGAssembly {
     }
     m_mass.compress();
 
-    // Extract scalar diagonal mass components once and reuse in diagnostics.
-    for (std::size_t f = 0; f < NFields; ++f) {
-      m_mass_scalar_by_field[f] = std::make_unique<vulpes::la::SparseMatrix>(
-          m_context.dof_handler, vulpes::la::SparseMatrix::Plain, 1);
-      vulpes::la::extractDiagonalBlockComponent(
-          m_mass, f, *m_mass_scalar_by_field[f]);
+    // Scalar mass, equal to each diagonal block of M. Used by the per-field
+    // L2 projections and norms.
+    fe::TrialFunction u_scalar(m_context.fe_space);
+    fe::TestFunction v_scalar(m_context.fe_space);
+    auto wf_mass_scalar = u_scalar * v_scalar;
+    assemble::WeakFormIntegratorSimplexify int_smplx_mass_scalar(
+        m_mesh, m_context.cell_manager, std::tuple(&wf_mass_scalar));
+    for (index_t cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx_mass_scalar.integrate(cell_id);
+      const auto ii = cell_to_dof[cell_id];
+      m_mass_scalar.insertValues(
+          int_smplx_mass_scalar.getIntegral(&wf_mass_scalar), ii, ii);
     }
+    m_mass_scalar.compress();
 
     auto velocity = m_physics.velocityExpression(m_context.fe_space.order());
 
@@ -217,7 +223,7 @@ class DGAssembly {
       diag.mass += mass_f;
 
       vulpes::la::Vector M_comp(m_context.dof_handler);
-      m_mass_scalar_by_field[f]->vmult(comps[f], M_comp);
+      m_mass_scalar.vmult(comps[f], M_comp);
       const real_t l2_sq_f = vulpes::la::dot(comps[f], M_comp);
       diag.l2_norm_by_field[f] = std::sqrt(std::max<real_t>(0.0, l2_sq_f));
     }
@@ -289,6 +295,9 @@ class DGAssembly {
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
   vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
+  const vulpes::la::SparseMatrix& scalarMassMatrix() const {
+    return m_mass_scalar;
+  }
   const vulpes::la::SparseMatrix& advectionMatrix() const {
     return m_advection;
   }
@@ -298,9 +307,8 @@ class DGAssembly {
   DGContext m_context;
   const PhysicsType& m_physics;
   vulpes::la::SparseMatrix m_mass;
+  vulpes::la::SparseMatrix m_mass_scalar;
   vulpes::la::SparseMatrix m_advection;
-  std::array<std::unique_ptr<vulpes::la::SparseMatrix>, NFields>
-      m_mass_scalar_by_field;
 };
 
 }  // namespace advection_vector_example
