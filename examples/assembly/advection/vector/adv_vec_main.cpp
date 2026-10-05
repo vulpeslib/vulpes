@@ -66,7 +66,7 @@
 //     axis-aligned
 //      bounding boxes and restricted to the physical polygon via modal
 //      representation)
-//   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
+//   - Dimension: dim(V_h) = (p+1)(p+2)/2 x num_cells (P_p in 2D)
 //
 // Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
 //
@@ -77,10 +77,9 @@
 //
 // Time-continuous: For each K and for all v_h in P_p(K):
 //
-//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx
-//     - int_dK (c . n) u_h v_h ds = 0
+//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx = 0
 //
-// Apply integration by parts to advection term:
+// Apply integration by parts to advection term (div c = 0):
 //   int_K (c.grad(u)) v dx = -int_K u (c.grad(v)) dx + int_dK (c.n) u v ds
 //
 // Substitute into PDE and rearrange:
@@ -97,7 +96,7 @@
 // | SEMIDISCRETE SYSTEM
 // +---------------------------------------------------------------------------+
 //
-// Standard form used by both integrators in this example:
+// Standard form used by the time integrator:
 //   M du/dt = A*u + F(t)
 // with F(t)=0 for pure advection.
 //
@@ -113,7 +112,7 @@
 // | TIME INTEGRATION
 // +---------------------------------------------------------------------------+
 //
-// Time integrators in this file both consume the same linear operator A as:
+// The RK4 integrator consumes the linear operator A as:
 //   rhs = A*u + F(t), then solve M*k = rhs.
 //
 // ============================================================================
