@@ -690,6 +690,10 @@ template <
  * @param mass_blocked Blocked mass matrix containing all components
  * @param component Component index to extract from the blocked mass matrix
  * @return Vector of modal coefficients of the projected scalar field
+ * @note The component is extracted by la::extractDiagonalBlockComponent,
+ * which aborts above la::kMaxDenseExtractSize scalar rows. For larger meshes
+ * use l2ProjectExpressionBlockedSubset, or the overload above with a scalar
+ * mass matrix.
  */
 la::Vector l2ProjectExpressionScalar(
     const MeshType& mesh,
