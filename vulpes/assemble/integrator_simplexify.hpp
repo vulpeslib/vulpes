@@ -721,15 +721,10 @@ class ScalarExpressionIntegrator {
     return integral;
   }
 
- private:
-  const MeshType& m_mesh;
-  CellManager<MeshType, FeSpaceType>& m_cell_manager;
-  const ExprType& m_expression;
-  uint32_t m_quadrature_order;
-  std::shared_ptr<qrule::QuadratureRule<double, Dim>> m_qrule_ref;
-
   /**
-   * @brief Integrate over a single cell: simplexify and sum simplex
+   * @brief Integrate the scalar expression over one local cell
+   * @param cell_id Local index of the cell
+   * @return The integral over the simplices of the cell
    */
   double integrateCell(index_t cell_id) {
     double cell_integral = 0.0;
@@ -754,6 +749,13 @@ class ScalarExpressionIntegrator {
 
     return cell_integral;
   }
+
+ private:
+  const MeshType& m_mesh;
+  CellManager<MeshType, FeSpaceType>& m_cell_manager;
+  const ExprType& m_expression;
+  uint32_t m_quadrature_order;
+  std::shared_ptr<qrule::QuadratureRule<double, Dim>> m_qrule_ref;
 
   /**
    * @brief Integrate expression over a single simplex using quadrature

@@ -40,6 +40,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -48,6 +49,8 @@
 #include <nlohmann/json.hpp>
 
 #include "swe_constants.hpp"
+#include "vulpes/assemble/integrator_simplexify.hpp"
+#include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/la/linear_solver.hpp"
@@ -757,6 +760,7 @@ class SnapshotWriter {
       exporter.attachVertexData(
           "swe_total_error_" + field_names[f], VertexData(total[f]));
     }
+    attachTotalErrorCellMeans(exporter, u_final, t, field_names);
 
     name = fileName("sol_error", t);
     exporter.save((m_output_dir / name).string());
@@ -765,6 +769,62 @@ class SnapshotWriter {
   }
 
  private:
+  // Cell mean of the total error, int_K (u_h - u_exact) dx / |K|, one value per
+  // cell for each field, with the error-norm quadrature: exact, whereas an
+  // average over the visualization vertices is not.
+  template <typename ExporterType>
+  void attachTotalErrorCellMeans(
+      const ExporterType& exporter,
+      const vulpes::la::Vector& u_final,
+      real_t t,
+      const std::vector<std::string>& field_names) const {
+    namespace fe = vulpes::fe;
+    constexpr std::size_t Dim = MeshType::self_dim;
+    using Point = Eigen::Vector<real_t, Dim>;
+    auto& context = m_dg_assembly.getContext();
+    using FeSpaceType = std::decay_t<decltype(context.fe_space)>;
+    using DofHandlerType = std::decay_t<decltype(context.dof_handler)>;
+    const std::size_t p = context.fe_space.order();
+    const uint32_t degree = swe_constants::errorNormQuadratureDegree(p);
+    const auto n_cells = static_cast<std::size_t>(m_mesh.nLocEntity(Dim));
+
+    fe::FeExpressionFunctionWrapper<Dim> one(
+        [](const Point&) -> real_t { return 1.0; }, 0);
+    vulpes::assemble::ScalarExpressionIntegrator<
+        MeshType, FeSpaceType, decltype(one)>
+        area_integrator(m_mesh, context.cell_manager, one, degree);
+    std::vector<real_t> area(n_cells);
+    for (std::size_t c = 0; c < n_cells; ++c) {
+      area[c] = area_integrator.integrateCell(
+          static_cast<typename MeshType::index_t>(c));
+    }
+
+    const auto u_bs = static_cast<std::size_t>(u_final.getBlockSize());
+    for (std::size_t f = 0; f < u_bs; ++f) {
+      const auto u_f =
+          vulpes::la::extractComponent(u_final, context.dof_handler, f);
+      fe::FeExactExpressionFeProjection<Dim, FeSpaceType, DofHandlerType> u_h(
+          u_f, context.fe_space, context.dof_handler);
+      fe::FeExpressionFunctionWrapper<Dim> exact(
+          [this, t, f](const Point& pt) -> real_t {
+            return m_dg_assembly.physics().exactStateAtPoint(
+                pt, t)[static_cast<Eigen::Index>(f)];
+          },
+          swe_constants::referenceFunctionOrder(p));
+      auto error = u_h - exact;
+      vulpes::assemble::ScalarExpressionIntegrator<
+          MeshType, FeSpaceType, decltype(error)>
+          error_integrator(m_mesh, context.cell_manager, error, degree);
+      std::vector<real_t> mean(n_cells);
+      for (std::size_t c = 0; c < n_cells; ++c) {
+        mean[c] = error_integrator.integrateCell(
+                      static_cast<typename MeshType::index_t>(c)) /
+                  area[c];
+      }
+      exporter.attachCellData("swe_total_error_mean_" + field_names[f], mean);
+    }
+  }
+
   std::string fileName(const std::string& series, real_t t) const {
     std::ostringstream tss;
     tss << std::setw(static_cast<int>(m_time_digits)) << std::setfill('0')

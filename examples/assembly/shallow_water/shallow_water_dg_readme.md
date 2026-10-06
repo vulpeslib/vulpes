@@ -480,7 +480,10 @@ output, both in seconds (the units of `T_final`):
 
 The initial and final states always get a diagnostics row and a snapshot; the
 exact solution and the error (`sol_exact`, `sol_error`) are written once, at
-the final time. The time step is
+the final time. `sol_error` holds, per field, the evolution error
+u_h - Proj(u_exact) and the total error u_h - u_exact at the visualization
+vertices, and the cell mean of the total error as cell data
+(`swe_total_error_mean_<field>`, integrated with the error-norm quadrature). The time step is
 $\Delta t = D/\lceil D/\Delta t_{\mathrm{CFL}}\rceil$ with
 $D = \min(\texttt{diagnostics\_interval}, T_{\mathrm{final}})$, so it never
 exceeds the CFL step and the outputs fall exactly on multiples of $D$. When
