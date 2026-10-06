@@ -595,14 +595,13 @@ class FeExpressionFeProjection
 
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
-    // values already computed for this content of fe_values and projection
+    // values already computed for this content of fe_values (stamped only
+    // inside integrators, where the projection does not change)
     const auto stamp = fe_values.stamp();
-    const auto state = m_projection.state();
-    if (stamp != 0 && stamp == m_stamp && state == m_state) {
+    if (stamp != 0 && stamp == m_stamp) {
       return true;
     }
     m_stamp = stamp;
-    m_state = state;
     const Eigen::Index nqpts = fe_values.weights().size();
     assert(fe_values.qpts().cols() == nqpts);
     m_evals.resize(nqpts);
@@ -638,7 +637,6 @@ class FeExpressionFeProjection
   const DofHandler& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
   mutable std::uint64_t m_stamp = 0;
-  mutable PetscObjectState m_state = -1;
 };
 
 //////////////////////////////////////////////////////////////////////////////

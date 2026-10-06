@@ -25,9 +25,6 @@
 
 #include "vulpes/la/vector.hpp"
 
-// PETSc declares PetscObjectStateGet/Increase only in its private header
-#include <petsc/private/petscimpl.h>
-
 #include <iostream>
 #include <string>
 #include <utility>
@@ -237,9 +234,6 @@ void Vector::restoreLocalGhostedView() {
   assert(m_local_form && "restoreLocalGhostedView() without a view");
   PetscCallAbortWorld(VecRestoreArray(m_local_form, &m_local_array));
   PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &m_local_form));
-  // the values seen through the global vector changed with the local form
-  PetscCallAbortWorld(
-      PetscObjectStateIncrease(reinterpret_cast<PetscObject>(m_petsc_vector)));
   m_local_form = nullptr;
   m_local_array = nullptr;
 }
@@ -269,13 +263,6 @@ Eigen::VectorXd Vector::toLocalGhostedEigenVector() const {
   PetscCallAbortWorld(VecRestoreArrayRead(local_form, &x_array));
   PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &local_form));
   return result;
-}
-
-PetscObjectState Vector::state() const {
-  PetscObjectState state;
-  PetscCallAbortWorld(PetscObjectStateGet(
-      reinterpret_cast<PetscObject>(m_petsc_vector), &state));
-  return state;
 }
 
 std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {

@@ -209,9 +209,9 @@ TEST(ProjectionMemoTest, FollowsLocalGhostedView) {
   });
 }
 
-// Same fe_values content, projection changed in between: values follow the
-// vector; unchanged vector and content: values are kept.
-TEST(ProjectionMemoTest, PrecomputeFollowsStateAtFixedStamp) {
+// fe_values outside an integrator is not stamped, so precompute follows the
+// vector however it is written; stamped, each new mapping gives fresh values.
+TEST(ProjectionMemoTest, PrecomputeFollowsVector) {
   const auto mesh = testMesh();
   const Problem setup(mesh);
   la::Vector vec(setup.dof_handler);
@@ -230,7 +230,7 @@ TEST(ProjectionMemoTest, PrecomputeFollowsStateAtFixedStamp) {
   const geometry::CartesianMapping<double, dim> mapping(
       Eigen::Vector2d(0.5, 0.5), Eigen::Vector2d(0.5, 0.5));
   fe_values.evalAndApplyMapping(mapping, fe::UpdateValues | fe::UpdateWeights);
-  const auto stamp = fe_values.stamp();
+  EXPECT_EQ(fe_values.stamp(), 0u);
   const fe::CellsType<dim> cells;
 
   const auto expected = [&](std::size_t q) {
@@ -250,13 +250,24 @@ TEST(ProjectionMemoTest, PrecomputeFollowsStateAtFixedStamp) {
   w.precompute(fe_values, cells);
   check();
   const double first = w.evaluate(fe_values, 0, 0, 0);
-  w.precompute(fe_values, cells);
-  EXPECT_EQ(w.evaluate(fe_values, 0, 0, 0), first);
   vec.scale(2.0);
   w.precompute(fe_values, cells);
-  EXPECT_EQ(fe_values.stamp(), stamp);
   check();
   EXPECT_NE(w.evaluate(fe_values, 0, 0, 0), first);
+
+  const double second = w.evaluate(fe_values, 0, 0, 0);
+  vec.setValue(setup.dof_handler.getCellToDof()[1][0], 5.0);
+  w.precompute(fe_values, cells);
+  check();
+  EXPECT_NE(w.evaluate(fe_values, 0, 0, 0), second);
+  vec.compress();
+
+  fe_values.setStampEnabled(true);
+  fe_values.evalAndApplyMapping(mapping, fe::UpdateValues | fe::UpdateWeights);
+  EXPECT_NE(fe_values.stamp(), 0u);
+  vec.scale(0.5);
+  w.precompute(fe_values, cells);
+  check();
 }
 
 }  // namespace

@@ -260,8 +260,6 @@ class Vector {
   Eigen::VectorXd toLocalGhostedEigenVector() const;
   /// @brief Get local and global sizes of the vector
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
-  /// @brief PETSc object state, which changes whenever the values change
-  PetscObjectState state() const;
   /// @brief Get the underlying PETSc vector (const version)
   const Vec& getPetscVector() const { return m_petsc_vector; }
   /// @brief Get the underlying PETSc vector (non-const version)

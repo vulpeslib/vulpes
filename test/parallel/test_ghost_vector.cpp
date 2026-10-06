@@ -185,14 +185,12 @@ void runGhostAccumulateTest(const FeSpaceType& fe_space) {
   vec.compress();
 
   const auto n_owned = dof_handler.nOwnedDofs();
-  const auto state_before = vec.state();
   {
     auto view = vec.getLocalGhostedView();
     EXPECT_EQ(view.size(), n_owned + static_cast<PetscInt>(ghost_dofs.size()));
     view.tail(ghost_dofs.size()).setOnes();
     vec.restoreLocalGhostedView();
   }
-  EXPECT_NE(vec.state(), state_before);
 
   vec.accumulateGhostsBegin();
   vec.accumulateGhostsEnd();

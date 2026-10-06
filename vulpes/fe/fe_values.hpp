@@ -112,8 +112,18 @@ class FeValues {
   /// Basis tabulated by the last evalOnReferenceFrame, to compare by address.
   constexpr const void* tabulatedBasis() const { return m_tabulated_basis; }
   /// Changes whenever the tabulated values or the cell change; unique across
-  /// all FeValues objects, so it identifies their current content.
-  constexpr std::uint64_t stamp() const { return m_stamp; }
+  /// all FeValues objects, so it identifies their current content. Zero
+  /// unless enabled with setStampEnabled, as integrators do for their own.
+  constexpr std::uint64_t stamp() const {
+    return m_stamp_enabled ? m_stamp : 0;
+  }
+  /// Enables stamp() here and on the neighbour values.
+  void setStampEnabled(bool enabled) {
+    m_stamp_enabled = enabled;
+    if (m_fe_values_neigh) {
+      m_fe_values_neigh->setStampEnabled(enabled);
+    }
+  }
 
   constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
@@ -236,6 +246,7 @@ class FeValues {
 
   void createNeighValues() {
     m_fe_values_neigh = std::make_unique<FeValues<Dim>>();
+    m_fe_values_neigh->setStampEnabled(m_stamp_enabled);
   }
   auto& neighValues() { return *m_fe_values_neigh; }
   const auto& neighValues() const { return *m_fe_values_neigh; }
@@ -269,6 +280,8 @@ class FeValues {
       const qrule::QuadratureRule<FloatType, Dim>& qrule) {
     static_assert(
         Polynomial::dim == Dim, "basis and FeValues dimensions differ");
+    static_assert(
+        std::is_same_v<FloatType, double>, "quadrature nodes must be double");
     using ExpType = std::decay_t<decltype(basis[0].data()[0].exp()[0])>;
     std::size_t n_pow = 1;
     for (const auto& poly : basis) {
@@ -334,6 +347,7 @@ class FeValues {
   QuadtratureWeigths m_quadrature_weights_ref;
   const void* m_tabulated_basis = nullptr;
   std::uint64_t m_stamp = 0;
+  bool m_stamp_enabled = false;
   std::vector<double> m_pow_table;
   // neighbor fe values
   std::unique_ptr<FeValues<Dim>> m_fe_values_neigh;

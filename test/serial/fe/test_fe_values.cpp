@@ -89,7 +89,10 @@ TEST(FeValuesTest, StampFollowsContent) {
       qrule::QuadratureElemType::Simplex, 3);
   FeValues<2> a;
   FeValues<2> b;
+  a.evalOnReferenceFrame(basis, *qrule);
   EXPECT_EQ(a.stamp(), 0u);
+  a.setStampEnabled(true);
+  b.setStampEnabled(true);
   a.evalOnReferenceFrame(basis, *qrule);
   b.evalOnReferenceFrame(basis, *qrule);
   EXPECT_NE(a.stamp(), 0u);
@@ -97,6 +100,10 @@ TEST(FeValuesTest, StampFollowsContent) {
   const auto before = a.stamp();
   a.setCellId(3);
   EXPECT_NE(a.stamp(), before);
+  a.createNeighValues();
+  a.neighValues().setCellId(1);
+  EXPECT_NE(a.neighValues().stamp(), 0u);
+  EXPECT_NE(a.neighValues().stamp(), a.stamp());
 }
 
 TEST(FeValuesTest, LoadReferenceFrameRestoresTables) {
@@ -110,6 +117,7 @@ TEST(FeValuesTest, LoadReferenceFrameRestoresTables) {
   source.saveReferenceFrame(tables);
 
   FeValues<2> target;
+  target.setStampEnabled(true);
   target.loadReferenceFrame(tables);
   EXPECT_EQ(target.tabulatedBasis(), source.tabulatedBasis());
   EXPECT_NE(target.stamp(), 0u);
