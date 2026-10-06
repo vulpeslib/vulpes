@@ -92,6 +92,18 @@ class Profiler {
       stop(std::string(label));
     }
   }
+  /// @brief startInterval(label) when recording is on.
+  static void startInterval(const char* label) {
+    if (s_enabled) {
+      startInterval(std::string(label));
+    }
+  }
+  /// @brief stopInterval(label) when recording is on.
+  static void stopInterval(const char* label) {
+    if (s_enabled) {
+      stopInterval(std::string(label));
+    }
+  }
 
   /**
    * @brief Begin timing a single interval for the specified label.
