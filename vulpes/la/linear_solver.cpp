@@ -209,7 +209,14 @@ void LinearSolver::solve(const Vector& b, Vector& x) {
 }
 
 void LinearSolver::applyPreconditioner(const Vector& b, Vector& x) {
-  PetscCallAbortWorld(PCApply(getPC(), b.getPetscVector(), x.getPetscVector()));
+  PC pc = getPC();
+  PetscCallAbortWorld(PCApply(pc, b.getPetscVector(), x.getPetscVector()));
+  // local check: a failed set-up (e.g. a zero pivot) is not reported by PCApply
+  PCFailedReason reason;
+  PetscCallAbortWorld(PCGetFailedReason(pc, &reason));
+  PetscCheckAbort(
+      reason == PC_NOERROR, PETSC_COMM_WORLD, PETSC_ERR_CONV_FAILED,
+      "preconditioner failed, PCFailedReason %d", static_cast<int>(reason));
 }
 
 PetscInt LinearSolver::getIterationCount() {

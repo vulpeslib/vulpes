@@ -117,8 +117,8 @@ class LinearSolver {
   /// @param x The solution vector
   void solve(const Vector& b, Vector& x);
   /// @brief Apply the preconditioner only, x = P^{-1} b: the result of
-  /// solve() for type PrecondOnly, without its collective convergence check,
-  /// so a failed preconditioner set-up (e.g. a zero pivot) is not reported.
+  /// solve() for type PrecondOnly, without its collective convergence check.
+  /// Aborts if this rank's preconditioner failed (e.g. a zero pivot).
   void applyPreconditioner(const Vector& b, Vector& x);
   /// @brief Get the number of iterations taken by the solver
   PetscInt getIterationCount();
