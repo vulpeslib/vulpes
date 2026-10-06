@@ -208,6 +208,10 @@ void LinearSolver::solve(const Vector& b, Vector& x) {
   PetscCallAbortWorld(KSPSolve(m_ksp, b.getPetscVector(), x.getPetscVector()));
 }
 
+void LinearSolver::applyPreconditioner(const Vector& b, Vector& x) {
+  PetscCallAbortWorld(PCApply(getPC(), b.getPetscVector(), x.getPetscVector()));
+}
+
 PetscInt LinearSolver::getIterationCount() {
   PetscInt its;
   PetscCallAbortWorld(KSPGetIterationNumber(m_ksp, &its));

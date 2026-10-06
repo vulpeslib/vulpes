@@ -40,7 +40,8 @@ namespace vulpes {
 namespace la {
 
 /**
- * @brief Extract one scalar component from a blocked vector.
+ * @brief Extract one scalar component from a blocked vector into an existing
+ * scalar vector (owned entries; ghost entries untouched).
  *
  * Deduces the block size from the size ratio blocked/scalar and calls
  * VecSetBlockSize before gathering, so this works even when blocked_vec
@@ -48,18 +49,12 @@ namespace la {
  * constructor such as an RK stage scratch vector). Symmetric counterpart
  * to addComponent (which uses VecStrideScatter).
  *
- * @tparam DofHandlerType Type of the DOF handler used to build output vector
  * @param blocked_vec Input blocked vector
- * @param dof_handler DOF handler for the extracted scalar vector
  * @param f Component index to extract
- * @return Scalar vector containing component @p f of the blocked input
+ * @param comp Scalar vector receiving component @p f
  */
-template <typename DofHandlerType>
-inline Vector extractComponent(
-    const Vector& blocked_vec,
-    const DofHandlerType& dof_handler,
-    std::size_t f) {
-  Vector comp(dof_handler);
+inline void extractComponent(
+    const Vector& blocked_vec, std::size_t f, Vector& comp) {
   const PetscInt scalar_glob = comp.getLocAndGlobSize().second;
   const PetscInt blocked_glob = blocked_vec.getLocAndGlobSize().second;
   assert(
@@ -74,6 +69,24 @@ inline Vector extractComponent(
   PetscCallAbortWorld(VecStrideGather(
       blocked_vec.getPetscVector(), static_cast<PetscInt>(f),
       comp.getPetscVector(), INSERT_VALUES));
+}
+
+/**
+ * @brief Extract one scalar component from a blocked vector into a new vector.
+ *
+ * @tparam DofHandlerType Type of the DOF handler used to build output vector
+ * @param blocked_vec Input blocked vector
+ * @param dof_handler DOF handler for the extracted scalar vector
+ * @param f Component index to extract
+ * @return Scalar vector containing component @p f of the blocked input
+ */
+template <typename DofHandlerType>
+inline Vector extractComponent(
+    const Vector& blocked_vec,
+    const DofHandlerType& dof_handler,
+    std::size_t f) {
+  Vector comp(dof_handler);
+  extractComponent(blocked_vec, f, comp);
   return comp;
 }
 
