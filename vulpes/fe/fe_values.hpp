@@ -23,8 +23,12 @@
 #ifndef VULPES_FE_FE_VALUES_HPP_
 #define VULPES_FE_FE_VALUES_HPP_
 
+#include <algorithm>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <type_traits>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -32,7 +36,9 @@
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mapping.hpp"
+#include "vulpes/polynomials/sparse_polynomial.hpp"
 #include "vulpes/quadrature/qrule.hpp"
+#include "vulpes/utils/vmath.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -56,6 +62,15 @@ enum UpdateFlags : uint32_t {
   UpdateAll = 0xFFFFFFFFUL,
 };
 using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
+
+namespace internal {
+/// True for a double SparsePolynomial with unscaled monomials.
+template <typename T>
+struct IsUnscaledSparsePolynomial : std::false_type {};
+template <std::size_t D, typename I>
+struct IsUnscaledSparsePolynomial<
+    polynomial::SparsePolynomial<D, I, double, false>> : std::true_type {};
+}  // namespace internal
 
 /**
  *
@@ -96,6 +111,9 @@ class FeValues {
   constexpr auto& qptsRef() { return m_physical_qpts_ref; }
   /// Basis tabulated by the last evalOnReferenceFrame, to compare by address.
   constexpr const void* tabulatedBasis() const { return m_tabulated_basis; }
+  /// Changes whenever the tabulated values or the cell change; unique across
+  /// all FeValues objects, so it identifies their current content.
+  constexpr std::uint64_t stamp() const { return m_stamp; }
 
   constexpr const Eigen::Vector<real_t, Dim>& getFaceNormal() const {
     return m_face_normal;
@@ -106,7 +124,10 @@ class FeValues {
   constexpr bool hasFaceNeigh() const { return m_face_has_neigh; }
   void setHasFaceNeigh(bool has_neigh) { m_face_has_neigh = has_neigh; }
   index_t getCellId() const { return m_cell_id; }
-  void setCellId(index_t cell_id) { m_cell_id = cell_id; }
+  void setCellId(index_t cell_id) {
+    m_cell_id = cell_id;
+    m_stamp = nextStamp();
+  }
   index_t getFaceId() const { return m_face_id; }
   void setFaceId(index_t face_id) { m_face_id = face_id; }
 
@@ -121,29 +142,21 @@ class FeValues {
       const qrule::QuadratureRule<FloatType, Dim>& qrule) {
     const int64_t basis_size = basis.size();
     const int64_t nodes_size = qrule.nodes.size();
-    if ((m_scalar_shapes_ref.rows() != basis_size) ||
-        (m_scalar_shapes_ref.cols() != nodes_size)) {
-      m_scalar_shapes_ref.resize(basis_size, nodes_size);
-      m_grads_shapes_ref.resize(basis_size, nodes_size);
-      m_scalar_shapes.resize(basis_size, nodes_size);
-      m_grads_shapes.resize(basis_size, nodes_size);
-      m_physical_qpts_ref.resize(Dim, nodes_size);
-      m_physical_qpts.resize(Dim, nodes_size);
-      m_quadrature_weights_ref.resize(nodes_size);
-      m_quadrature_weights.resize(nodes_size);
-    }
+    resizeTables(basis_size, nodes_size);
 
-    // TODO: choose carefully memory alignment
-    // TODO: update only what needed
-    for (int64_t i = 0; i < basis_size; ++i) {
-      const auto& basis_func = basis[i];
-      const auto grad = basis_func.gradient();
-      for (int64_t j = 0; j < nodes_size; ++j) {
-        m_scalar_shapes_ref(i, j) =
-            vmath::to<real_t>(basis_func.evaluate(qrule.nodes[j].point.data()));
-        for (std::size_t d = 0; d < Dim; ++d) {
-          m_grads_shapes_ref(i, j)(d) =
-              vmath::to<real_t>(grad[d].evaluate(qrule.nodes[j].point.data()));
+    if constexpr (internal::IsUnscaledSparsePolynomial<Polynomial>::value) {
+      evalSparseBasis(basis, qrule);
+    } else {
+      for (int64_t i = 0; i < basis_size; ++i) {
+        const auto& basis_func = basis[i];
+        const auto grad = basis_func.gradient();
+        for (int64_t j = 0; j < nodes_size; ++j) {
+          m_scalar_shapes_ref(i, j) = vmath::to<real_t>(
+              basis_func.evaluate(qrule.nodes[j].point.data()));
+          for (std::size_t d = 0; d < Dim; ++d) {
+            m_grads_shapes_ref(i, j)(d) = vmath::to<real_t>(
+                grad[d].evaluate(qrule.nodes[j].point.data()));
+          }
         }
       }
     }
@@ -155,6 +168,37 @@ class FeValues {
       }
     }
     m_tabulated_basis = &basis;
+    m_stamp = nextStamp();
+  }
+
+  /// Reference-frame tables written by evalOnReferenceFrame.
+  struct ReferenceTables {
+    FeValuesScalar shapes;
+    FeValuesGrad grads;
+    PhysicalQPts qpts;
+    QuadtratureWeigths weights;
+    const void* basis = nullptr;
+  };
+
+  /// Copies the reference-frame tables of the last evalOnReferenceFrame.
+  void saveReferenceFrame(ReferenceTables& tables) const {
+    tables.shapes = m_scalar_shapes_ref;
+    tables.grads = m_grads_shapes_ref;
+    tables.qpts = m_physical_qpts_ref;
+    tables.weights = m_quadrature_weights_ref;
+    tables.basis = m_tabulated_basis;
+  }
+
+  /// Restores tables saved by saveReferenceFrame, with the same effect as the
+  /// evalOnReferenceFrame call that produced them.
+  void loadReferenceFrame(const ReferenceTables& tables) {
+    resizeTables(tables.shapes.rows(), tables.shapes.cols());
+    m_scalar_shapes_ref = tables.shapes;
+    m_grads_shapes_ref = tables.grads;
+    m_physical_qpts_ref = tables.qpts;
+    m_quadrature_weights_ref = tables.weights;
+    m_tabulated_basis = tables.basis;
+    m_stamp = nextStamp();
   }
 
   /**
@@ -187,6 +231,7 @@ class FeValues {
     if (flags & UpdateQuadraturePts) {
       mapping.transform(m_physical_qpts_ref, m_physical_qpts);
     }
+    m_stamp = nextStamp();
   }
 
   void createNeighValues() {
@@ -196,6 +241,83 @@ class FeValues {
   const auto& neighValues() const { return *m_fe_values_neigh; }
 
  protected:
+  void resizeTables(int64_t basis_size, int64_t nodes_size) {
+    if ((m_scalar_shapes_ref.rows() != basis_size) ||
+        (m_scalar_shapes_ref.cols() != nodes_size)) {
+      m_scalar_shapes_ref.resize(basis_size, nodes_size);
+      m_grads_shapes_ref.resize(basis_size, nodes_size);
+      m_scalar_shapes.resize(basis_size, nodes_size);
+      m_grads_shapes.resize(basis_size, nodes_size);
+      m_physical_qpts_ref.resize(Dim, nodes_size);
+      m_physical_qpts.resize(Dim, nodes_size);
+      m_quadrature_weights_ref.resize(nodes_size);
+      m_quadrature_weights.resize(nodes_size);
+    }
+  }
+
+  static std::uint64_t nextStamp() {
+    static std::atomic<std::uint64_t> counter{0};
+    return counter.fetch_add(1, std::memory_order_relaxed) + 1;
+  }
+
+  // Values and gradients of an unscaled sparse basis with the powers of each
+  // coordinate tabulated once per node; the operations and their order are
+  // those of SparsePolynomial::evaluate on the basis and on its derivative().
+  template <typename FloatType, typename Polynomial>
+  void evalSparseBasis(
+      const std::vector<Polynomial>& basis,
+      const qrule::QuadratureRule<FloatType, Dim>& qrule) {
+    static_assert(
+        Polynomial::dim == Dim, "basis and FeValues dimensions differ");
+    using ExpType = std::decay_t<decltype(basis[0].data()[0].exp()[0])>;
+    std::size_t n_pow = 1;
+    for (const auto& poly : basis) {
+      for (const auto& mono : poly.data()) {
+        for (const auto e : mono.exp()) {
+          n_pow = std::max<std::size_t>(n_pow, static_cast<std::size_t>(e) + 1);
+        }
+      }
+    }
+    m_pow_table.resize(Dim * n_pow);
+    const int64_t nodes_size = qrule.nodes.size();
+    for (int64_t j = 0; j < nodes_size; ++j) {
+      const double* pt = qrule.nodes[j].point.data();
+      for (std::size_t d = 0; d < Dim; ++d) {
+        for (std::size_t k = 0; k < n_pow; ++k) {
+          m_pow_table[d * n_pow + k] =
+              vmath::pow(pt[d], static_cast<ExpType>(k));
+        }
+      }
+      for (std::size_t i = 0; i < basis.size(); ++i) {
+        double value = 0.0;
+        Eigen::Vector<double, Dim> grad = Eigen::Vector<double, Dim>::Zero();
+        for (const auto& mono : basis[i].data()) {
+          const auto& e = mono.exp();
+          double term = mono.coef();
+          for (std::size_t d = 0; d < Dim; ++d) {
+            term *= m_pow_table[d * n_pow + e[d]];
+          }
+          value += term;
+          for (std::size_t c = 0; c < Dim; ++c) {
+            if (e[c] == 0) {
+              continue;
+            }
+            double dterm = mono.coef() * e[c];
+            if (dterm == 0.0) {
+              continue;
+            }
+            for (std::size_t d = 0; d < Dim; ++d) {
+              dterm *= m_pow_table[d * n_pow + e[d] - (d == c ? 1 : 0)];
+            }
+            grad[c] += dterm;
+          }
+        }
+        m_scalar_shapes_ref(i, j) = value;
+        m_grads_shapes_ref(i, j) = grad;
+      }
+    }
+  }
+
   // storage of values on physical cell
   FeValuesScalar m_scalar_shapes;
   FeValuesGrad m_grads_shapes;
@@ -211,6 +333,8 @@ class FeValues {
   PhysicalQPts m_physical_qpts_ref;
   QuadtratureWeigths m_quadrature_weights_ref;
   const void* m_tabulated_basis = nullptr;
+  std::uint64_t m_stamp = 0;
+  std::vector<double> m_pow_table;
   // neighbor fe values
   std::unique_ptr<FeValues<Dim>> m_fe_values_neigh;
 };
