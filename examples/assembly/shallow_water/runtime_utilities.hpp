@@ -770,8 +770,8 @@ class SnapshotWriter {
 
  private:
   // Cell mean of the total error, int_K (u_h - u_exact) dx / |K|, one value per
-  // cell for each field, with the error-norm quadrature: exact, whereas an
-  // average over the visualization vertices is not.
+  // cell for each field, with the error-norm quadrature (an average over the
+  // visualization vertices is not accurate).
   template <typename ExporterType>
   void attachTotalErrorCellMeans(
       const ExporterType& exporter,
