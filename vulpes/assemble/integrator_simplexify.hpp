@@ -26,7 +26,6 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_SIMPLEXIFY_HPP_
 
 #include <algorithm>
-#include <cassert>
 #include <iostream>
 #include <memory>
 #include <optional>
@@ -146,15 +145,15 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
    *  - loops over faces and their subsimplexes computing boundary integrals,
    *  - applies basis scaling at the end.
    *
-   * @param cell_id local/global id of the cell to integrate.
+   * @param cell_id local id of the cell to integrate.
    */
   void integrate(index_t cell_id) override;
 
-  /// Keeps, per cell, the simplexification and the reference-frame tables of
-  /// its quadrature (sub)simplexes, so that integrating a cell again skips
-  /// their computation. Memory grows with the cells integrated. Valid while
-  /// the cell geometry is unchanged; call again to drop the cache after the
-  /// mesh moves or changes.
+  /// Keeps, per local cell, the simplexification and the reference-frame
+  /// tables of its quadrature (sub)simplexes, so that integrating a cell again
+  /// skips their computation. Memory grows with the cells integrated. Tables
+  /// that do not match the current basis or quadrature size are rebuilt, but a
+  /// moved or changed mesh is not detected: call again to drop the cache.
   void setCellCache(bool enable) {
     m_cell_cache_enabled = enable;
     m_cell_cache.clear();
@@ -174,15 +173,17 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
       return;
     }
     auto& tables = m_curr_cache->tables;
-    if (m_table_slot < tables.size()) {
-      assert(
-          static_cast<std::size_t>(tables[m_table_slot].weights.size()) ==
-              qrule.nodes.size() &&
-          "cell cache out of step with the integration sequence");
-      fe_values.loadReferenceFrame(tables[m_table_slot]);
+    const auto& basis = this->m_fe_space.getBasisFast();
+    if (m_table_slot >= tables.size()) {
+      tables.emplace_back();
+    }
+    auto& saved = tables[m_table_slot];
+    if (saved.basis == &basis &&
+        static_cast<std::size_t>(saved.weights.size()) == qrule.nodes.size()) {
+      fe_values.loadReferenceFrame(saved);
     } else {
-      fe_values.evalOnReferenceFrame(this->m_fe_space.getBasisFast(), qrule);
-      fe_values.saveReferenceFrame(tables.emplace_back());
+      fe_values.evalOnReferenceFrame(basis, qrule);
+      fe_values.saveReferenceFrame(saved);
     }
     ++m_table_slot;
   }
