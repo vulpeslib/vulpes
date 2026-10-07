@@ -1114,18 +1114,6 @@ Mesh2D<FloatType, IndexType> read(
       }
     }
 
-    if (cell->GetCellType() == VTK_TRIANGLE) {
-      const auto p1 = mesh_vtxs[mesh_cells.getRow(i)[0]];
-      const auto p2 = mesh_vtxs[mesh_cells.getRow(i)[1]];
-      const auto p3 = mesh_vtxs[mesh_cells.getRow(i)[2]];
-      const double cross =
-          (p2 - p1)[0] * (p3 - p1)[1] - (p2 - p1)[1] * (p3 - p1)[0];
-      if (cross < 0.0) {
-        const auto tmp = mesh_cells.getRow(i)[0];
-        mesh_cells.getRow(i)[0] = mesh_cells.getRow(i)[1];
-        mesh_cells.getRow(i)[1] = tmp;
-      }
-    }
   }
 
   // Read and store global metadata from VTK FieldData
