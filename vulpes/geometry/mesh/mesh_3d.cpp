@@ -298,6 +298,8 @@ Mesh3D<FloatType, IndexType> readVTU(
     mesh_vtxs[i][2] = point[2];
   }
 
+  // TODO: add check for unique vertexes
+
   // get cells
   datastructure::CrsMapUncompressed<IndexType> cell_vtxs;
   std::vector<std::vector<IndexType>> cells_face_idxs;
@@ -356,7 +358,7 @@ Mesh3D<FloatType, IndexType> readVTU(
     }
   }
 
-  // TODO: add check for unique vertexes
+  // TODO: handle metadata
 
   if (add_tags) {
     // Get cell's tags
