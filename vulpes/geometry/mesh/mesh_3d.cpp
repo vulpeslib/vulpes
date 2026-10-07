@@ -374,7 +374,7 @@ Mesh3D<FloatType, IndexType> readVTU(
       const IndexType n_elems =
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
-        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
+        const IndexType first_elem = cur_array_ptr->GetTuple(j)[0];
         mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
       }
     }
