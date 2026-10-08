@@ -32,10 +32,8 @@ int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
   const std::string mesh_path =
-      argc > 1
-          ? argv[1]
-          : getVulpesRoot() +
-                "/test/data/mesh/mesh-tag-test/tagged_2d_mpi.vtu";
+      std::string(VULPES_SOURCE_DIR) +
+      "/test/data/mesh/mesh-tag-test/tagged_2d_mpi.vtu";
 
   if (mpi::root()) {
     std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';

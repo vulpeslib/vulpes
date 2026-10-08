@@ -396,8 +396,10 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
   # than broadening the match, since that would also pick up
   # mpi_test_mpi_assembly/mpi_test_dae_imex, which fail at 2 ranks
   # pre-existing and unrelated to this branch.
-  if(TEST_NAME MATCHES "^mpi_test_pvtu" OR TEST_NAME STREQUAL
-                                            "mpi_test_ghost_vector")
+  if(TEST_NAME MATCHES "^mpi_test_pvtu" OR
+    TEST_NAME STREQUAL "mpi_test_ghost_vector" OR
+    TEST_NAME STREQUAL "mpi_test_mesh_tag_2d_mpi" OR
+    TEST_NAME STREQUAL "mpi_test_mesh_tag_3d_mpi")
     add_test(
       NAME ${TEST_NAME}
       COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe

@@ -28,7 +28,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/env.hpp"
 
-int main(int argc, char* argv[]) {
+int main() {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
@@ -38,10 +38,8 @@ int main(int argc, char* argv[]) {
   constexpr std::array<index_t, 5> cell_tag_values = {101, 203, 307, 409, 503};
 
   const std::string mesh_path =
-      argc > 1
-          ? argv[1]
-          : getVulpesRoot() +
-                "/test/data/mesh/mesh-tag-test/tagged_3d_mpi.vtu";
+      std::string(VULPES_SOURCE_DIR) +
+      "/test/data/mesh/mesh-tag-test/tagged_3d_mpi.vtu";
 
   std::cout << "Reading: " << mesh_path << '\n';
 
