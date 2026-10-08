@@ -39,7 +39,7 @@ int main() {
 
   const std::string mesh_path =
       std::string(VULPES_SOURCE_DIR) +
-      "/test/data/mesh/mesh-tag-test/tagged_2d_mpi.vtu";
+      "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
 
   std::cout << "Reading: " << mesh_path << '\n';
 

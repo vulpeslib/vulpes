@@ -541,14 +541,14 @@ void bcast(
  */
 inline void bcast(
     std::string& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
-  std::size_t count = 0;
-  if (mpi::rank() == root) {
-    count = data.size();
-  }
+  std::size_t count = data.size();
+
   Profiler::startInterval("MPI-bcast");
+
   MPI_Bcast(&count, 1, getMpiType<std::size_t>(), root, communicator);
   data.resize(count);
   MPI_Bcast(data.data(), count, getMpiType<char>(), root, communicator);
+
   Profiler::stopInterval("MPI-bcast");
 }
 

@@ -1,12 +1,20 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
+//
+// Vulpes is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+// General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
 // ----------------------------------------------------------------------
 
@@ -26,14 +34,14 @@ int main(int argc, char* argv[]) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  using MeshType = geometry::Mesh2D<real_t, index_t>;
+  using MeshType = geometry::Mesh3D<real_t, index_t>;
   using PMesh = geometry::ParallelMesh<MeshType>;
 
   mpi::MpiHandle::init(&argc, &argv);
 
   const std::string mesh_path =
       std::string(VULPES_SOURCE_DIR) +
-      "/test/data/mesh/mesh-tag-test/tagged_2d_mpi.vtu";
+      "/test/data/mesh/mesh-tag-test/tagged_3d.vtu";
 
   if (mpi::root()) {
     std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';
@@ -48,7 +56,7 @@ int main(int argc, char* argv[]) {
 
   if (mpi::root()) {
     serial_mesh = std::make_unique<MeshType>(
-        geometry::mesh2d::read<real_t, index_t>(mesh_path, false, true));
+        geometry::mesh3d::readVTU<real_t, index_t>(mesh_path, false, true));
 
     const auto& tags = serial_mesh->getMeshTags();
 
@@ -185,7 +193,7 @@ int main(int argc, char* argv[]) {
 
   if (mpi::root()) {
     std::cout << (global_ok ? "PASS" : "FAIL")
-              << ": 2D MPI tags equal original serial mesh\n";
+              << ": 3D MPI tags equal original serial mesh\n";
   }
 
   return (mpi::root() && !global_ok) ? 1 : 0;
