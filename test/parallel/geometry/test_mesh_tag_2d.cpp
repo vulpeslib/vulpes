@@ -68,7 +68,7 @@ TEST(MeshTagTest, Parallel2D) {
   if (vulpes::mpi::root()) {
     serial_mesh = std::make_unique<MeshType>(
         vulpes::geometry::mesh2d::read<real_t, index_t>(
-          mesh_path, false, true));
+            mesh_path, false, true));
 
     const auto& tags = serial_mesh->getMeshTags();
 
@@ -290,8 +290,7 @@ TEST(MeshTagTest, Parallel2D) {
   }
   MPI_Barrier(MPI_COMM_WORLD);
 
-  const int global_ok =
-      vulpes::mpi::reduce(local_ok ? 1 : 0, MPI_LAND, 0);
+  const int global_ok = vulpes::mpi::reduce(local_ok ? 1 : 0, MPI_LAND, 0);
 
   if (vulpes::mpi::root()) {
     std::cout << (global_ok ? "PASS" : "FAIL")

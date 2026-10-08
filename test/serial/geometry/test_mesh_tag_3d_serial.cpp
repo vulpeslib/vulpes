@@ -46,9 +46,8 @@ TEST(MeshTagTest, Serial3D) {
   const std::string mesh_path = std::string(VULPES_SOURCE_DIR) +
                                 "/test/data/mesh/mesh-tag-test/tagged_3d.vtu";
 
-  const auto mesh =
-      vulpes::geometry::mesh3d::readVTU<real_t, index_t>(mesh_path, false,
-                                                        true);
+  const auto mesh = vulpes::geometry::mesh3d::readVTU<real_t, index_t>(
+      mesh_path, false, true);
 
   const auto& mesh_tags = mesh.getMeshTags();
   const auto& vertex_tags = mesh_tags.tags[MeshType::VtxEnty];
