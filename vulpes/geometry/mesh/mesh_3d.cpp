@@ -374,8 +374,27 @@ Mesh3D<FloatType, IndexType> readVTU(
       const IndexType n_elems =
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
-        const IndexType first_elem = cur_array_ptr->GetTuple(j)[0];
+        const IndexType first_elem =
+          static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
         mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
+      }
+    }
+
+    // Get point data to put in tags
+    const auto points_data = unstructured_grid->GetPointData();
+
+    const IndexType n_points_arrays =
+        static_cast<IndexType>(points_data->GetNumberOfArrays());    
+    for (IndexType i = 0; i < n_points_arrays; i++) {
+      const std::string tag_name = points_data->GetArrayName(i);
+      assert(points_data->GetArray(i)->GetNumberOfComponents() == 1);
+      const auto cur_array_ptr = points_data->GetArray(i);
+      const IndexType n_elems =
+          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
+      for (IndexType j = 0; j < n_elems; j++) {
+        const IndexType first_elem =
+            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
+        mesh_tag.tags[MeshType::VtxEnty][tag_name].push_back(first_elem);
       }
     }
 
