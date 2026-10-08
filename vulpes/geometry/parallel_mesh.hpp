@@ -20,6 +20,7 @@
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_GEOMETRY_PARALLEL_MESH_HPP_
 #define VULPES_GEOMETRY_PARALLEL_MESH_HPP_

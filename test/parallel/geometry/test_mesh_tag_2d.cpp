@@ -18,6 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+
 #include <cstdint>
 #include <iostream>
 #include <memory>

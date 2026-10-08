@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #include "vulpes/geometry/mesh/mesh_3d.hpp"
 
