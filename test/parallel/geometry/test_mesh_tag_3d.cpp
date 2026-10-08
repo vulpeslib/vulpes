@@ -25,19 +25,25 @@
 #include <string>
 #include <vector>
 
+#include <gtest/gtest.h>
+
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 
 int main(int argc, char* argv[]) {
+  ::testing::InitGoogleTest(&argc, argv);
+  vulpes::mpi::MpiHandle::init(&argc, &argv);
+  return RUN_ALL_TESTS();
+}
+
+TEST(MeshTagTest, Parallel3D) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
   using MeshType = geometry::Mesh3D<real_t, index_t>;
   using PMesh = geometry::ParallelMesh<MeshType>;
-
-  mpi::MpiHandle::init(&argc, &argv);
 
   const std::string mesh_path =
       std::string(VULPES_SOURCE_DIR) +
@@ -73,13 +79,13 @@ int main(int argc, char* argv[]) {
     }
   }
 
-  // Broadcast only the reference arrays used by this diagnostic test.
+  // Broadcast reference arrays
   mpi::bcast(reference_vertex_ok, 0);
   mpi::bcast(reference_cell_ok, 0);
   mpi::bcast(reference_vertex_tag, 0);
   mpi::bcast(reference_cell_tag, 0);
 
-  // Parallelize exactly the original serial mesh.
+  // Parallelize the mesh.
   PMesh mesh;
   mesh.initFromRank0(std::move(serial_mesh));
 
@@ -196,5 +202,7 @@ int main(int argc, char* argv[]) {
               << ": 3D MPI tags equal original serial mesh\n";
   }
 
-  return (mpi::root() && !global_ok) ? 1 : 0;
+  if (mpi::root()) {
+    EXPECT_TRUE(global_ok);
+  }
 }

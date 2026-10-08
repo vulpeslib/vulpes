@@ -22,13 +22,14 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <string>
+
+#include <gtest/gtest.h>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/env.hpp"
 
-int main() {
+TEST(MeshTagTest, Serial2D) {
   using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
@@ -41,8 +42,6 @@ int main() {
       std::string(VULPES_SOURCE_DIR) +
       "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
 
-  std::cout << "Reading: " << mesh_path << '\n';
-
   // check_vtxs_unique = false, add_tags = true
   const auto mesh =
       geometry::mesh2d::read<real_t, index_t>(mesh_path, false, true);
@@ -51,50 +50,31 @@ int main() {
   const auto& vertex_tags = mesh_tags.tags[MeshType::VtxEnty];
   const auto& cell_tags = mesh_tags.tags[MeshType::CellEnty];
 
-  if (!vertex_tags.contains("vertex_tag")) {
-    std::cerr << "FAIL: missing PointData tag 'vertex_tag'\n";
-    return 1;
-  }
-  if (!cell_tags.contains("cell_tag")) {
-    std::cerr << "FAIL: missing CellData tag 'cell_tag'\n";
-    return 1;
-  }
+  ASSERT_TRUE(vertex_tags.contains("vertex_tag"))
+      << "missing PointData tag 'vertex_tag'";
+  ASSERT_TRUE(cell_tags.contains("cell_tag"))
+      << "missing CellData tag 'cell_tag'";
 
   const auto& vertex_tag = vertex_tags.at("vertex_tag");
   const auto& cell_tag = cell_tags.at("cell_tag");
 
-  if (vertex_tag.size() != mesh.getVertexes().size()) {
-    std::cerr << "FAIL: vertex_tag size = " << vertex_tag.size()
-              << ", number of vertices = " << mesh.getVertexes().size()
-              << '\n';
-    return 1;
-  }
-
-  if (cell_tag.size() != static_cast<std::size_t>(mesh.numCells())) {
-    std::cerr << "FAIL: cell_tag size = " << cell_tag.size()
-              << ", number of cells = " << mesh.numCells() << '\n';
-    return 1;
-  }
+  ASSERT_EQ(vertex_tag.size(), mesh.getVertexes().size());
+  ASSERT_EQ(cell_tag.size(), static_cast<std::size_t>(mesh.numCells()));
 
   const auto slab_index = [](real_t x) {
     const auto idx = static_cast<int>(std::floor(5.0 * x + 1e-12));
     return std::clamp(idx, 0, 4);
   };
 
-  // Check PointData: tag must correspond to the actual vertex coordinates.
+  // Check PointData
   for (std::size_t vid = 0; vid < mesh.getVertexes().size(); ++vid) {
     const real_t x = mesh.getVertexes()[vid][0];
     const index_t expected = vertex_tag_values[slab_index(x)];
 
-    if (vertex_tag[vid] != expected) {
-      std::cerr << "FAIL: vertex " << vid << ", x = " << x
-                << ", vertex_tag = " << vertex_tag[vid]
-                << ", expected = " << expected << '\n';
-      return 1;
-    }
+    EXPECT_EQ(vertex_tag[vid], expected) << "vertex " << vid << ", x = " << x;
   }
 
-  // Check CellData: tag must correspond to the actual cell geometry.
+  // Check CellData
   for (index_t cid = 0; cid < mesh.numCells(); ++cid) {
     const auto cell_vertices = mesh.getCellToVtxMap()[cid];
 
@@ -106,19 +86,7 @@ int main() {
 
     const index_t expected = cell_tag_values[slab_index(center_x)];
 
-    if (cell_tag[cid] != expected) {
-      std::cerr << "FAIL: cell " << cid << ", center_x = " << center_x
-                << ", cell_tag = " << cell_tag[cid]
-                << ", expected = " << expected << '\n';
-      return 1;
-    }
+    EXPECT_EQ(cell_tag[cid], expected)
+        << "cell " << cid << ", center_x = " << center_x;
   }
-
-  std::cout << "PASS\n"
-            << "  vertices: " << mesh.getVertexes().size() << '\n'
-            << "  cells:    " << mesh.numCells() << '\n'
-            << "  vertex_tag: imported and correctly associated\n"
-            << "  cell_tag:   imported and correctly associated\n";
-
-  return 0;
 }
