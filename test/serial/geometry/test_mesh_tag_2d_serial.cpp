@@ -20,13 +20,13 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
+#include <gtest/gtest.h>
+
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
 #include <string>
-
-#include <gtest/gtest.h>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/env.hpp"
@@ -44,9 +44,8 @@ TEST(MeshTagTest, Serial2D) {
   constexpr std::array<index_t, 5> cell_tag_2_values = {
       2101, 2203, 2307, 2409, 2503};
 
-  const std::string mesh_path =
-      std::string(VULPES_SOURCE_DIR) +
-      "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
+  const std::string mesh_path = std::string(VULPES_SOURCE_DIR) +
+                                "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
 
   // check_vtxs_unique = false, add_tags = true
   const auto mesh =

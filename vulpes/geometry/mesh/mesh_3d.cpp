@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,8 +18,8 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/geometry/mesh/mesh_3d.hpp"
 
@@ -376,7 +376,7 @@ Mesh3D<FloatType, IndexType> readVTU(
           static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
       for (IndexType j = 0; j < n_elems; j++) {
         const IndexType first_elem =
-          static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
+            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
         mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
       }
     }
@@ -385,7 +385,7 @@ Mesh3D<FloatType, IndexType> readVTU(
     const auto points_data = unstructured_grid->GetPointData();
 
     const IndexType n_points_arrays =
-        static_cast<IndexType>(points_data->GetNumberOfArrays());    
+        static_cast<IndexType>(points_data->GetNumberOfArrays());
     for (IndexType i = 0; i < n_points_arrays; i++) {
       const std::string tag_name = points_data->GetArrayName(i);
       assert(points_data->GetArray(i)->GetNumberOfComponents() == 1);

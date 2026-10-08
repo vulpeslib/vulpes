@@ -20,14 +20,14 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
+#include <gtest/gtest.h>
+
 #include <cstdint>
 #include <iostream>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
-
-#include <gtest/gtest.h>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
@@ -47,9 +47,8 @@ TEST(MeshTagTest, Parallel3D) {
   using MeshType = geometry::Mesh3D<real_t, index_t>;
   using PMesh = geometry::ParallelMesh<MeshType>;
 
-  const std::string mesh_path =
-      std::string(VULPES_SOURCE_DIR) +
-      "/test/data/mesh/mesh-tag-test/tagged_3d.vtu";
+  const std::string mesh_path = std::string(VULPES_SOURCE_DIR) +
+                                "/test/data/mesh/mesh-tag-test/tagged_3d.vtu";
 
   if (mpi::root()) {
     std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';
@@ -155,11 +154,9 @@ TEST(MeshTagTest, Parallel3D) {
 
           if (local_tag[local_id] != reference_vertex_tag[global_id]) {
             local_ok = false;
-            errors << "  vertex local=" << local_id
-                   << " global=" << global_id
+            errors << "  vertex local=" << local_id << " global=" << global_id
                    << " local_tag=" << local_tag[local_id]
-                   << " serial_tag=" << reference_vertex_tag[global_id]
-                   << '\n';
+                   << " serial_tag=" << reference_vertex_tag[global_id] << '\n';
             break;
           }
         }
@@ -228,11 +225,9 @@ TEST(MeshTagTest, Parallel3D) {
 
           if (local_tag[local_id] != reference_cell_tag[global_id]) {
             local_ok = false;
-            errors << "  cell local=" << local_id
-                   << " global=" << global_id
+            errors << "  cell local=" << local_id << " global=" << global_id
                    << " local_tag=" << local_tag[local_id]
-                   << " serial_tag=" << reference_cell_tag[global_id]
-                   << '\n';
+                   << " serial_tag=" << reference_cell_tag[global_id] << '\n';
             break;
           }
         }
@@ -268,8 +263,7 @@ TEST(MeshTagTest, Parallel3D) {
             errors << "  cell_tag_2 cell local=" << local_id
                    << " global=" << global_id
                    << " local_tag=" << local_tag[local_id]
-                   << " serial_tag=" << reference_cell_tag_2[global_id]
-                   << '\n';
+                   << " serial_tag=" << reference_cell_tag_2[global_id] << '\n';
             break;
           }
         }

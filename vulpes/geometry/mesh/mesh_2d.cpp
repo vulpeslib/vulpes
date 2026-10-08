@@ -18,9 +18,9 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #include "vulpes/geometry/mesh/mesh_2d.hpp"
 
@@ -1114,7 +1114,6 @@ Mesh2D<FloatType, IndexType> read(
         mesh_cells.getRow(i)[1] = tmp;
       }
     }
-
   }
 
   // Read and store global metadata from VTK FieldData
