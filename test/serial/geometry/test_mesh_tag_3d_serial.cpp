@@ -32,10 +32,9 @@
 #include "vulpes/utils/env.hpp"
 
 TEST(MeshTagTest, Serial3D) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  using MeshType = geometry::Mesh3D<real_t, index_t>;
+  using MeshType = vulpes::geometry::Mesh3D<real_t, index_t>;
 
   constexpr std::array<index_t, 5> vertex_tag_values = {11, 23, 37, 41, 59};
   constexpr std::array<index_t, 5> vertex_tag_2_values = {
@@ -48,7 +47,8 @@ TEST(MeshTagTest, Serial3D) {
                                 "/test/data/mesh/mesh-tag-test/tagged_3d.vtu";
 
   const auto mesh =
-      geometry::mesh3d::readVTU<real_t, index_t>(mesh_path, false, true);
+      vulpes::geometry::mesh3d::readVTU<real_t, index_t>(mesh_path, false,
+                                                        true);
 
   const auto& mesh_tags = mesh.getMeshTags();
   const auto& vertex_tags = mesh_tags.tags[MeshType::VtxEnty];

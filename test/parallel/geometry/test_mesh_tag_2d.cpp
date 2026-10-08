@@ -27,6 +27,7 @@
 #include <memory>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "vulpes/geometry/mesh.hpp"
@@ -41,18 +42,17 @@ int main(int argc, char* argv[]) {
 }
 
 TEST(MeshTagTest, Parallel2D) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  using MeshType = geometry::Mesh2D<real_t, index_t>;
-  using PMesh = geometry::ParallelMesh<MeshType>;
+  using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
+  using PMesh = vulpes::geometry::ParallelMesh<MeshType>;
 
   const std::string mesh_path = std::string(VULPES_SOURCE_DIR) +
                                 "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
 
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';
-    std::cout << "MPI ranks: " << mpi::size() << '\n';
+    std::cout << "MPI ranks: " << vulpes::mpi::size() << '\n';
   }
 
   std::unique_ptr<MeshType> serial_mesh;
@@ -65,9 +65,10 @@ TEST(MeshTagTest, Parallel2D) {
   int reference_cell_ok = 0;
   int reference_cell_2_ok = 0;
 
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     serial_mesh = std::make_unique<MeshType>(
-        geometry::mesh2d::read<real_t, index_t>(mesh_path, false, true));
+        vulpes::geometry::mesh2d::read<real_t, index_t>(
+          mesh_path, false, true));
 
     const auto& tags = serial_mesh->getMeshTags();
 
@@ -93,14 +94,14 @@ TEST(MeshTagTest, Parallel2D) {
   }
 
   // Broadcast the reference arrays
-  mpi::bcast(reference_vertex_ok, 0);
-  mpi::bcast(reference_vertex_2_ok, 0);
-  mpi::bcast(reference_cell_ok, 0);
-  mpi::bcast(reference_cell_2_ok, 0);
-  mpi::bcast(reference_vertex_tag, 0);
-  mpi::bcast(reference_vertex_tag_2, 0);
-  mpi::bcast(reference_cell_tag, 0);
-  mpi::bcast(reference_cell_tag_2, 0);
+  vulpes::mpi::bcast(reference_vertex_ok, 0);
+  vulpes::mpi::bcast(reference_vertex_2_ok, 0);
+  vulpes::mpi::bcast(reference_cell_ok, 0);
+  vulpes::mpi::bcast(reference_cell_2_ok, 0);
+  vulpes::mpi::bcast(reference_vertex_tag, 0);
+  vulpes::mpi::bcast(reference_vertex_tag_2, 0);
+  vulpes::mpi::bcast(reference_cell_tag, 0);
+  vulpes::mpi::bcast(reference_cell_tag_2, 0);
 
   // Parallelize the mesh.
   PMesh mesh;
@@ -271,9 +272,9 @@ TEST(MeshTagTest, Parallel2D) {
     }
   }
 
-  for (int r = 0; r < mpi::size(); ++r) {
+  for (int r = 0; r < vulpes::mpi::size(); ++r) {
     MPI_Barrier(MPI_COMM_WORLD);
-    if (mpi::rank() == r) {
+    if (vulpes::mpi::rank() == r) {
       std::cout << "rank " << r << ": " << (local_ok ? "PASS" : "FAIL")
                 << "  vertices=" << mesh.localToGlobal(MeshType::VtxEnty).size()
                 << " (owned " << mesh.nLocEntity(MeshType::VtxEnty)
@@ -289,14 +290,15 @@ TEST(MeshTagTest, Parallel2D) {
   }
   MPI_Barrier(MPI_COMM_WORLD);
 
-  const int global_ok = mpi::reduce(local_ok ? 1 : 0, MPI_LAND, 0);
+  const int global_ok =
+      vulpes::mpi::reduce(local_ok ? 1 : 0, MPI_LAND, 0);
 
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     std::cout << (global_ok ? "PASS" : "FAIL")
               << ": 2D MPI tags equal original serial mesh\n";
   }
 
-  if (mpi::root()) {
+  if (vulpes::mpi::root()) {
     EXPECT_TRUE(global_ok);
   }
 }

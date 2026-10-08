@@ -32,10 +32,9 @@
 #include "vulpes/utils/env.hpp"
 
 TEST(MeshTagTest, Serial2D) {
-  using namespace vulpes;
   using real_t = double;
   using index_t = int32_t;
-  using MeshType = geometry::Mesh2D<real_t, index_t>;
+  using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
 
   constexpr std::array<index_t, 5> vertex_tag_values = {11, 23, 37, 41, 59};
   constexpr std::array<index_t, 5> vertex_tag_2_values = {
@@ -49,7 +48,7 @@ TEST(MeshTagTest, Serial2D) {
 
   // check_vtxs_unique = false, add_tags = true
   const auto mesh =
-      geometry::mesh2d::read<real_t, index_t>(mesh_path, false, true);
+      vulpes::geometry::mesh2d::read<real_t, index_t>(mesh_path, false, true);
 
   const auto& mesh_tags = mesh.getMeshTags();
   const auto& vertex_tags = mesh_tags.tags[MeshType::VtxEnty];
