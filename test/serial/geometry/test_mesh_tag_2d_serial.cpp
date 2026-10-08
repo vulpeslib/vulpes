@@ -36,7 +36,11 @@ TEST(MeshTagTest, Serial2D) {
   using MeshType = geometry::Mesh2D<real_t, index_t>;
 
   constexpr std::array<index_t, 5> vertex_tag_values = {11, 23, 37, 41, 59};
+  constexpr std::array<index_t, 5> vertex_tag_2_values = {
+      1011, 1023, 1037, 1041, 1059};
   constexpr std::array<index_t, 5> cell_tag_values = {101, 203, 307, 409, 503};
+  constexpr std::array<index_t, 5> cell_tag_2_values = {
+      2101, 2203, 2307, 2409, 2503};
 
   const std::string mesh_path =
       std::string(VULPES_SOURCE_DIR) +
@@ -52,14 +56,22 @@ TEST(MeshTagTest, Serial2D) {
 
   ASSERT_TRUE(vertex_tags.contains("vertex_tag"))
       << "missing PointData tag 'vertex_tag'";
+  ASSERT_TRUE(vertex_tags.contains("vertex_tag_2"))
+      << "missing PointData tag 'vertex_tag_2'";
   ASSERT_TRUE(cell_tags.contains("cell_tag"))
       << "missing CellData tag 'cell_tag'";
+  ASSERT_TRUE(cell_tags.contains("cell_tag_2"))
+      << "missing CellData tag 'cell_tag_2'";
 
   const auto& vertex_tag = vertex_tags.at("vertex_tag");
+  const auto& vertex_tag_2 = vertex_tags.at("vertex_tag_2");
   const auto& cell_tag = cell_tags.at("cell_tag");
+  const auto& cell_tag_2 = cell_tags.at("cell_tag_2");
 
   ASSERT_EQ(vertex_tag.size(), mesh.getVertexes().size());
+  ASSERT_EQ(vertex_tag_2.size(), mesh.getVertexes().size());
   ASSERT_EQ(cell_tag.size(), static_cast<std::size_t>(mesh.numCells()));
+  ASSERT_EQ(cell_tag_2.size(), static_cast<std::size_t>(mesh.numCells()));
 
   const auto slab_index = [](real_t x) {
     const auto idx = static_cast<int>(std::floor(5.0 * x + 1e-12));
@@ -70,8 +82,11 @@ TEST(MeshTagTest, Serial2D) {
   for (std::size_t vid = 0; vid < mesh.getVertexes().size(); ++vid) {
     const real_t x = mesh.getVertexes()[vid][0];
     const index_t expected = vertex_tag_values[slab_index(x)];
+    const index_t expected_2 = vertex_tag_2_values[slab_index(x)];
 
     EXPECT_EQ(vertex_tag[vid], expected) << "vertex " << vid << ", x = " << x;
+    EXPECT_EQ(vertex_tag_2[vid], expected_2)
+        << "vertex " << vid << ", x = " << x;
   }
 
   // Check CellData
@@ -85,8 +100,11 @@ TEST(MeshTagTest, Serial2D) {
     center_x /= static_cast<real_t>(cell_vertices.size());
 
     const index_t expected = cell_tag_values[slab_index(center_x)];
+    const index_t expected_2 = cell_tag_2_values[slab_index(center_x)];
 
     EXPECT_EQ(cell_tag[cid], expected)
+        << "cell " << cid << ", center_x = " << center_x;
+    EXPECT_EQ(cell_tag_2[cid], expected_2)
         << "cell " << cid << ", center_x = " << center_x;
   }
 }

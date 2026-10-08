@@ -63,6 +63,10 @@ namespace geometry {
  * - Entity mappings are also available as local-to-global. These are stored as
  * copies, do not require to pass by the entity mappings. Are available with
  * methods called "Global".
+ * - Mesh tags attached to vertices and cells are distributed in local
+ * numbering, including owned and ghost entities. Tags attached to
+ * intermediate-dimensional entities (edges/facets) are currently not
+ * distributed.
  */
 template <typename Mesh>
 class ParallelMesh : public Mesh {

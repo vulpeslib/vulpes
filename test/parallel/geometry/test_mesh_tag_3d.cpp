@@ -56,9 +56,13 @@ TEST(MeshTagTest, Parallel3D) {
 
   std::unique_ptr<MeshType> serial_mesh;
   std::vector<index_t> reference_vertex_tag;
+  std::vector<index_t> reference_vertex_tag_2;
   std::vector<index_t> reference_cell_tag;
+  std::vector<index_t> reference_cell_tag_2;
   int reference_vertex_ok = 0;
+  int reference_vertex_2_ok = 0;
   int reference_cell_ok = 0;
+  int reference_cell_2_ok = 0;
 
   if (mpi::root()) {
     serial_mesh = std::make_unique<MeshType>(
@@ -71,19 +75,31 @@ TEST(MeshTagTest, Parallel3D) {
       reference_vertex_tag = vertex_tags.at("vertex_tag");
       reference_vertex_ok = 1;
     }
+    if (vertex_tags.contains("vertex_tag_2")) {
+      reference_vertex_tag_2 = vertex_tags.at("vertex_tag_2");
+      reference_vertex_2_ok = 1;
+    }
 
     const auto& cell_tags = tags.tags[MeshType::CellEnty];
     if (cell_tags.contains("cell_tag")) {
       reference_cell_tag = cell_tags.at("cell_tag");
       reference_cell_ok = 1;
     }
+    if (cell_tags.contains("cell_tag_2")) {
+      reference_cell_tag_2 = cell_tags.at("cell_tag_2");
+      reference_cell_2_ok = 1;
+    }
   }
 
   // Broadcast reference arrays
   mpi::bcast(reference_vertex_ok, 0);
+  mpi::bcast(reference_vertex_2_ok, 0);
   mpi::bcast(reference_cell_ok, 0);
+  mpi::bcast(reference_cell_2_ok, 0);
   mpi::bcast(reference_vertex_tag, 0);
+  mpi::bcast(reference_vertex_tag_2, 0);
   mpi::bcast(reference_cell_tag, 0);
+  mpi::bcast(reference_cell_tag_2, 0);
 
   // Parallelize the mesh.
   PMesh mesh;
@@ -96,9 +112,17 @@ TEST(MeshTagTest, Parallel3D) {
     local_ok = false;
     errors << "  serial reference is missing 'vertex_tag'\n";
   }
+  if (!reference_vertex_2_ok) {
+    local_ok = false;
+    errors << "  serial reference is missing 'vertex_tag_2'\n";
+  }
   if (!reference_cell_ok) {
     local_ok = false;
     errors << "  serial reference is missing 'cell_tag'\n";
+  }
+  if (!reference_cell_2_ok) {
+    local_ok = false;
+    errors << "  serial reference is missing 'cell_tag_2'\n";
   }
 
   const auto& mesh_tags = mesh.getMeshTags();
@@ -141,6 +165,43 @@ TEST(MeshTagTest, Parallel3D) {
     }
   }
 
+  if (reference_vertex_2_ok) {
+    if (!local_vertex_tags.contains("vertex_tag_2")) {
+      local_ok = false;
+      errors << "  parallel mesh is missing 'vertex_tag_2'\n";
+    } else {
+      const auto& local_tag = local_vertex_tags.at("vertex_tag_2");
+      const auto& l2g = mesh.localToGlobal(MeshType::VtxEnty);
+
+      if (local_tag.size() != l2g.size()) {
+        local_ok = false;
+        errors << "  vertex_tag_2 size = " << local_tag.size()
+               << ", expected owned+ghost vertices = " << l2g.size() << '\n';
+      } else {
+        for (std::size_t local_id = 0; local_id < l2g.size(); ++local_id) {
+          const auto global_id = static_cast<std::size_t>(l2g[local_id]);
+
+          if (global_id >= reference_vertex_tag_2.size()) {
+            local_ok = false;
+            errors << "  invalid global vertex id " << global_id
+                   << " for vertex_tag_2\n";
+            break;
+          }
+
+          if (local_tag[local_id] != reference_vertex_tag_2[global_id]) {
+            local_ok = false;
+            errors << "  vertex_tag_2 vertex local=" << local_id
+                   << " global=" << global_id
+                   << " local_tag=" << local_tag[local_id]
+                   << " serial_tag=" << reference_vertex_tag_2[global_id]
+                   << '\n';
+            break;
+          }
+        }
+      }
+    }
+  }
+
   if (reference_cell_ok) {
     if (!local_cell_tags.contains("cell_tag")) {
       local_ok = false;
@@ -169,6 +230,43 @@ TEST(MeshTagTest, Parallel3D) {
                    << " global=" << global_id
                    << " local_tag=" << local_tag[local_id]
                    << " serial_tag=" << reference_cell_tag[global_id]
+                   << '\n';
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  if (reference_cell_2_ok) {
+    if (!local_cell_tags.contains("cell_tag_2")) {
+      local_ok = false;
+      errors << "  parallel mesh is missing 'cell_tag_2'\n";
+    } else {
+      const auto& local_tag = local_cell_tags.at("cell_tag_2");
+      const auto& l2g = mesh.localToGlobal(MeshType::CellEnty);
+
+      if (local_tag.size() != l2g.size()) {
+        local_ok = false;
+        errors << "  cell_tag_2 size = " << local_tag.size()
+               << ", expected owned+ghost cells = " << l2g.size() << '\n';
+      } else {
+        for (std::size_t local_id = 0; local_id < l2g.size(); ++local_id) {
+          const auto global_id = static_cast<std::size_t>(l2g[local_id]);
+
+          if (global_id >= reference_cell_tag_2.size()) {
+            local_ok = false;
+            errors << "  invalid global cell id " << global_id
+                   << " for cell_tag_2\n";
+            break;
+          }
+
+          if (local_tag[local_id] != reference_cell_tag_2[global_id]) {
+            local_ok = false;
+            errors << "  cell_tag_2 cell local=" << local_id
+                   << " global=" << global_id
+                   << " local_tag=" << local_tag[local_id]
+                   << " serial_tag=" << reference_cell_tag_2[global_id]
                    << '\n';
             break;
           }
