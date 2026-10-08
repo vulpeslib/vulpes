@@ -92,10 +92,9 @@ int main(int argc, char* argv[]) {
 
   std::cout << "PASS: cell_tag imported and correctly associated\n";
 
-  // Now verify PointData. On the current main this is expected to fail,
-  // because Mesh3D::readVTU() does not yet import PointData into MeshTag.
+  // Verify PointData.
   if (!vertex_tags.contains("vertex_tag")) {
-    std::cerr << "EXPECTED CURRENT FAILURE: missing PointData tag 'vertex_tag'\n";
+    std::cerr << "FAIL: missing PointData tag 'vertex_tag'\n";
     return 1;
   }
 
