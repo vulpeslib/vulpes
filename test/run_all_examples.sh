@@ -100,6 +100,77 @@ run_example() {
     fi
 }
 
+# Same as run_example, but also fails on nan/inf anywhere in the output.
+# run_example only checks the exit code, which misses a silently-wrong
+# (non-crashing) result -- e.g. a decomposition-dependent MPI bug that
+# corrupts a value without crashing the process.
+run_example_check_finite() {
+    local label="$1"
+    shift
+    printf "  %-50s" "$label ..."
+    local ok=1
+    if ! (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
+        ok=0
+    elif grep -qiE '\bnan\b|\binf\b' /tmp/vulpes_example_out.txt; then
+        ok=0
+    fi
+    if [ "$ok" -eq 1 ]; then
+        printf "${GREEN}PASS${NC}\n"
+        pass=$((pass + 1))
+        g_pass["$current_group"]=$((${g_pass["$current_group"]:-0} + 1))
+        results+=("PASS  [$current_group]  $label")
+    else
+        printf "${RED}FAIL${NC}\n"
+        fail=$((fail + 1))
+        g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
+        results+=("FAIL  [$current_group]  $label")
+        tail -10 /tmp/vulpes_example_out.txt | sed 's/^/        /'
+    fi
+}
+
+# Finest-level L2 errors (h,u,v) from a swe_main convergence CSV's last row,
+# as "L2_h,L2_u,L2_v" (columns 2,4,6). Empty string if the file is missing.
+swe_l2_from_csv() {
+    local csv="$1"
+    [ -f "$csv" ] || return
+    tail -1 "$csv" | awk -F, '{print $2","$4","$6}'
+}
+
+# Compares two "L2_h,L2_u,L2_v" triples within a relative tolerance. The CSV
+# is written with ~6 significant digits (default ostream precision), so 1e-4
+# is well above formatting noise while still catching a real MPI-only bug.
+check_l2_match() {
+    local label="$1" reference="$2" candidate="$3"
+    printf "  %-50s" "$label ..."
+    local ok=1
+    if [ -z "$reference" ] || [ -z "$candidate" ]; then
+        ok=0
+    elif ! awk -v a="$reference" -v b="$candidate" -v tol=1e-4 'BEGIN {
+            n = split(a, aa, ","); split(b, bb, ",");
+            for (i = 1; i <= n; i++) {
+                d = aa[i] - bb[i]; if (d < 0) d = -d;
+                ref = aa[i] < 0 ? -aa[i] : aa[i];
+                if (ref < 1e-300) ref = 1e-300;
+                if (d > tol * ref) exit 1;
+            }
+            exit 0
+        }'; then
+        ok=0
+    fi
+    if [ "$ok" -eq 1 ]; then
+        printf "${GREEN}PASS${NC}\n"
+        pass=$((pass + 1))
+        g_pass["$current_group"]=$((${g_pass["$current_group"]:-0} + 1))
+        results+=("PASS  [$current_group]  $label")
+    else
+        printf "${RED}FAIL${NC}\n"
+        fail=$((fail + 1))
+        g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
+        results+=("FAIL  [$current_group]  $label")
+        echo "        serial: $reference   mpi: $candidate" | sed 's/^/    /'
+    fi
+}
+
 echo ""
 echo "=========================================="
 echo "  Vulpes examples"
@@ -171,6 +242,16 @@ if should_run "swe"; then
     echo "[Shallow Water]"
     run_example "SWE  (JSON)" \
         "$BUILD/swe_main" "$ASSEMBLY/shallow_water/swe_parameters.json"
+    # Snapshot the serial run's finest-level L2 errors before the MPI run
+    # below overwrites the same convergence CSV (same parameter file -> same
+    # output filename).
+    swe_conv_csv="$(ls -t "$BUILD"/output/swe/*_convergence.csv 2>/dev/null | head -1 || true)"
+    swe_serial_l2="$(swe_l2_from_csv "$swe_conv_csv" || true)"
+    run_example_check_finite "SWE MPI  4-rank (JSON)" \
+        mpirun --oversubscribe -n 4 "$BUILD/swe_main" \
+        "$ASSEMBLY/shallow_water/swe_parameters.json"
+    check_l2_match "SWE MPI matches serial L2" \
+        "$swe_serial_l2" "$(swe_l2_from_csv "$swe_conv_csv")"
 fi
 
 # --- Elasticity ---
