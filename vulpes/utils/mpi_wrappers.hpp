@@ -20,7 +20,6 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
 #define VULPES_UTILS_MPI_WRAPPERS_HPP_
