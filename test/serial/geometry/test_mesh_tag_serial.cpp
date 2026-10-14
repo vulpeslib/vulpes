@@ -33,16 +33,14 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/env.hpp"
 
-
 using real_t = double;
 using index_t = int32_t;
 
 template <int Dim>
 void testMeshTags() {
   using MeshType = std::conditional_t<
-    Dim == 3,
-    vulpes::geometry::Mesh3D<real_t, index_t>,
-    vulpes::geometry::Mesh2D<real_t, index_t>>;
+      Dim == 3, vulpes::geometry::Mesh3D<real_t, index_t>,
+      vulpes::geometry::Mesh2D<real_t, index_t>>;
 
   constexpr std::array<index_t, 5> vertex_tag_values = {11, 23, 37, 41, 59};
   constexpr std::array<index_t, 5> vertex_tag_2_values = {
@@ -53,17 +51,16 @@ void testMeshTags() {
 
   const std::string mesh_path =
       std::string(VULPES_SOURCE_DIR) +
-      (Dim == 2
-          ? "/test/data/mesh/mesh-tag-test/tagged_2d.vtu"
-          : "/test/data/mesh/mesh-tag-test/tagged_3d.vtu");
-  
+      (Dim == 2 ? "/test/data/mesh/mesh-tag-test/tagged_2d.vtu"
+                : "/test/data/mesh/mesh-tag-test/tagged_3d.vtu");
+
   MeshType mesh = [&]() -> MeshType {
     if constexpr (Dim == 2) {
       return vulpes::geometry::mesh2d::read<real_t, index_t>(
           mesh_path, false, true);
     } else if constexpr (Dim == 3) {
       return vulpes::geometry::mesh3d::readVTU<real_t, index_t>(
-        mesh_path, false, true);
+          mesh_path, false, true);
     }
   }();
 
@@ -124,7 +121,6 @@ void testMeshTags() {
     EXPECT_EQ(cell_tag_2[cid], expected_2)
         << "cell " << cid << ", center_x = " << center_x;
   }
-
 }
 
 TEST(MeshTagTest, Serial2D) {
