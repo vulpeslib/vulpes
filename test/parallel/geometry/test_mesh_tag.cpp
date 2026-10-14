@@ -29,6 +29,7 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include <type_traits>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/parallel_mesh.hpp"
@@ -37,11 +38,6 @@
 
 using real_t = double;
 using index_t = int32_t;
-using MeshType = vulpes::geometry::Mesh2D<real_t, index_t>;
-using PMesh = vulpes::geometry::ParallelMesh<MeshType>;
-
-const std::string mesh_path = std::string(VULPES_SOURCE_DIR) +
-                            "/test/data/mesh/mesh-tag-test/tagged_2d.vtu";
 
 int main(int argc, char* argv[]) {
   ::testing::InitGoogleTest(&argc, argv);
@@ -49,11 +45,14 @@ int main(int argc, char* argv[]) {
   return RUN_ALL_TESTS();
 }
 
-TEST(MeshTagTest, Parallel2D) {
-  if (vulpes::mpi::root()) {
-    std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';
-    std::cout << "MPI ranks: " << vulpes::mpi::size() << '\n';
-  }
+template <int Dim>
+void testMeshTags() {
+  using MeshType = std::conditional_t<
+    Dim == 3,
+    vulpes::geometry::Mesh3D<real_t, index_t>,
+    vulpes::geometry::Mesh2D<real_t, index_t>>;
+  using PMesh = vulpes::geometry::ParallelMesh<MeshType>;
+
   std::unique_ptr<MeshType> serial_mesh;
   std::vector<index_t> reference_vertex_tag;
   std::vector<index_t> reference_vertex_tag_2;
@@ -68,10 +67,26 @@ TEST(MeshTagTest, Parallel2D) {
   int reference_cell_ok = 0;
   int reference_cell_2_ok = 0;
 
+  const std::string mesh_path =
+      std::string(VULPES_SOURCE_DIR) +
+      (Dim == 2
+          ? "/test/data/mesh/mesh-tag-test/tagged_2d.vtu"
+          : "/test/data/mesh/mesh-tag-test/tagged_3d.vtu");
   if (vulpes::mpi::root()) {
-    serial_mesh = std::make_unique<MeshType>(
-       vulpes::geometry::mesh2d::read<real_t, index_t>(
-           mesh_path, false, true));
+    std::cout << "Reading serial reference on rank 0: " << mesh_path << '\n';
+    std::cout << "MPI ranks: " << vulpes::mpi::size() << '\n';
+  }
+
+  if (vulpes::mpi::root()) {
+    if constexpr (Dim == 2) {
+      serial_mesh = std::make_unique<MeshType>(
+      vulpes::geometry::mesh2d::read<real_t, index_t>(
+        mesh_path, false, true));
+    } else if constexpr (Dim == 3) {
+      serial_mesh = std::make_unique<MeshType>(
+      vulpes::geometry::mesh3d::readVTU<real_t, index_t>(
+      mesh_path, false, true));
+    }
   }
 
   auto get_tags = [&](int& reference_ok,
@@ -178,8 +193,16 @@ TEST(MeshTagTest, Parallel2D) {
 
   if (vulpes::mpi::root()) {
     std::cout << (global_ok ? "PASS" : "FAIL")
-              << ": 2D MPI tags equal original serial mesh\n";
+              << ": " << Dim << "D MPI tags equal original serial mesh\n";
     EXPECT_TRUE(global_ok);
   }
 
+}
+
+TEST(MeshTagTest, Parallel2D) {
+  testMeshTags<2>();
+}
+
+TEST(MeshTagTest, Parallel3D) {
+  testMeshTags<3>();
 }
