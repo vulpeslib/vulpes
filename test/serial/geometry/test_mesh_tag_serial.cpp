@@ -57,18 +57,17 @@ void testMeshTags() {
           ? "/test/data/mesh/mesh-tag-test/tagged_2d.vtu"
           : "/test/data/mesh/mesh-tag-test/tagged_3d.vtu");
   
-  std::unique_ptr<]MeshType> mesh;
-  if constexpr (Dim == 2) {
-    mesh = std::make_unique<MeshType>(
-      vulpes::geometry::mesh2d::read<real_t, index_t>(
-        mesh_path, false, true));
-  } else if constexpr (Dim == 3) {
-    mesh = std::make_unique<MeshType>(
-      vulpes::geometry::mesh3d::readVTU<real_t, index_t>(
-      mesh_path, false, true));
-  }
+  MeshType mesh = [&]() -> MeshType {
+    if constexpr (Dim == 2) {
+      return vulpes::geometry::mesh2d::read<real_t, index_t>(
+          mesh_path, false, true);
+    } else if constexpr (Dim == 3) {
+      return vulpes::geometry::mesh3d::readVTU<real_t, index_t>(
+        mesh_path, false, true);
+    }
+  }();
 
-  const auto& mesh_tags = mesh->getMeshTags();
+  const auto& mesh_tags = mesh.getMeshTags();
   const auto& vertex_tags = mesh_tags.tags[MeshType::VtxEnty];
   const auto& cell_tags = mesh_tags.tags[MeshType::CellEnty];
 
@@ -86,10 +85,10 @@ void testMeshTags() {
   const auto& cell_tag = cell_tags.at("cell_tag");
   const auto& cell_tag_2 = cell_tags.at("cell_tag_2");
 
-  ASSERT_EQ(vertex_tag.size(), mesh->getVertexes().size());
-  ASSERT_EQ(vertex_tag_2.size(), mesh->getVertexes().size());
-  ASSERT_EQ(cell_tag.size(), static_cast<std::size_t>(mesh->numCells()));
-  ASSERT_EQ(cell_tag_2.size(), static_cast<std::size_t>(mesh->numCells()));
+  ASSERT_EQ(vertex_tag.size(), mesh.getVertexes().size());
+  ASSERT_EQ(vertex_tag_2.size(), mesh.getVertexes().size());
+  ASSERT_EQ(cell_tag.size(), static_cast<std::size_t>(mesh.numCells()));
+  ASSERT_EQ(cell_tag_2.size(), static_cast<std::size_t>(mesh.numCells()));
 
   const auto slab_index = [](real_t x) {
     const auto idx = static_cast<int>(std::floor(5.0 * x + 1e-12));
@@ -97,8 +96,8 @@ void testMeshTags() {
   };
 
   // Check PointData
-  for (std::size_t vid = 0; vid < mesh->getVertexes().size(); ++vid) {
-    const real_t x = mesh->getVertexes()[vid][0];
+  for (std::size_t vid = 0; vid < mesh.getVertexes().size(); ++vid) {
+    const real_t x = mesh.getVertexes()[vid][0];
     const index_t expected = vertex_tag_values[slab_index(x)];
     const index_t expected_2 = vertex_tag_2_values[slab_index(x)];
 
@@ -108,12 +107,12 @@ void testMeshTags() {
   }
 
   // Check CellData
-  for (index_t cid = 0; cid < mesh->numCells(); ++cid) {
-    const auto cell_vertices = mesh->getCellToVtxMap()[cid];
+  for (index_t cid = 0; cid < mesh.numCells(); ++cid) {
+    const auto cell_vertices = mesh.getCellToVtxMap()[cid];
 
     real_t center_x = 0.0;
     for (const auto vid : cell_vertices) {
-      center_x += mesh->getVertexes()[vid][0];
+      center_x += mesh.getVertexes()[vid][0];
     }
     center_x /= static_cast<real_t>(cell_vertices.size());
 
