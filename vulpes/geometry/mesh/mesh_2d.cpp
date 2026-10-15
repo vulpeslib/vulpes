@@ -1170,41 +1170,15 @@ Mesh2D<FloatType, IndexType> read(
   if (add_tags) {
     // Get cell's tags
     const auto cells_data = unstructured_grid->GetCellData();
-    const IndexType n_cells_arrays =
-        static_cast<IndexType>(cells_data->GetNumberOfArrays());
-
     MeshTag<2, IndexType> mesh_tag;
     // Cells tags occupy the last cell of the array
-    for (IndexType i = 0; i < n_cells_arrays; i++) {
-      const std::string tag_name = cells_data->GetArrayName(i);
-      assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
-      const auto cur_array_ptr = cells_data->GetArray(i);
-      const IndexType n_elems =
-          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
-      for (IndexType j = 0; j < n_elems; j++) {
-        const IndexType first_elem =
-            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
-        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
-      }
-    }
+    ::vulpes::geometry::internal::importVtkMeshTags<IndexType>(
+        cells_data, "CellData", mesh_tag.tags[MeshType::CellEnty]);
 
     // Get point data and put in tags
     const auto points_data = unstructured_grid->GetPointData();
-
-    const IndexType n_points_arrays =
-        static_cast<IndexType>(points_data->GetNumberOfArrays());
-    for (IndexType i = 0; i < n_points_arrays; i++) {
-      const std::string tag_name = points_data->GetArrayName(i);
-      assert(points_data->GetArray(i)->GetNumberOfComponents() == 1);
-      const auto cur_array_ptr = points_data->GetArray(i);
-      const IndexType n_elems =
-          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
-      for (IndexType j = 0; j < n_elems; j++) {
-        const IndexType first_elem =
-            static_cast<IndexType>(cur_array_ptr->GetTuple(j)[0]);
-        mesh_tag.tags[MeshType::VtxEnty][tag_name].push_back(first_elem);
-      }
-    }
+    ::vulpes::geometry::internal::importVtkMeshTags<IndexType>(
+        points_data, "PointData", mesh_tag.tags[MeshType::VtxEnty]);
 
     Mesh2D<FloatType, IndexType> mesh(mesh_vtxs, mesh_cells, mesh_tag);
     // attach collected metadata only if present

@@ -27,14 +27,36 @@
 #include <cmath>
 #include <cstdint>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <unordered_map>
+#include <vector>
+
+#include <vtkDoubleArray.h>
+#include <vtkFieldData.h>
+#include <vtkNew.h>
+#include <vtkStringArray.h>
 
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/utils/env.hpp"
 
 using real_t = double;
 using index_t = int32_t;
+
+namespace {
+
+std::size_t countOccurrences(
+    const std::string& text, const std::string& needle) {
+  std::size_t count = 0;
+  for (std::size_t pos = 0; (pos = text.find(needle, pos)) != std::string::npos;
+       pos += needle.size()) {
+    ++count;
+  }
+  return count;
+}
+
+}  // namespace
 
 template <int Dim>
 void testMeshTags() {
@@ -129,4 +151,65 @@ TEST(MeshTagTest, Serial2D) {
 
 TEST(MeshTagTest, Serial3D) {
   testMeshTags<3>();
+}
+
+TEST(MeshTagImportTest, SkipsMulticomponentArrayWithOneWarning) {
+  vtkNew<vtkDoubleArray> array;
+  array->SetName("vector_tag");
+  array->SetNumberOfComponents(3);
+  array->SetNumberOfTuples(2);
+
+  vtkNew<vtkFieldData> field_data;
+  field_data->AddArray(array);
+  std::unordered_map<std::string, std::vector<index_t>> tags;
+
+  testing::internal::CaptureStderr();
+  vulpes::geometry::internal::importVtkMeshTags<index_t>(
+      field_data, "CellData", tags);
+  const std::string warning = testing::internal::GetCapturedStderr();
+
+  EXPECT_FALSE(tags.contains("vector_tag"));
+  EXPECT_EQ(countOccurrences(warning, "vector_tag"), 1U);
+  EXPECT_NE(warning.find("3 components"), std::string::npos);
+}
+
+TEST(MeshTagImportTest, ConvertsFloatingPointArrayWithOneWarning) {
+  vtkNew<vtkDoubleArray> array;
+  array->SetName("floating_tag");
+  array->SetNumberOfComponents(1);
+  array->InsertNextValue(1.75);
+  array->InsertNextValue(-2.75);
+
+  vtkNew<vtkFieldData> field_data;
+  field_data->AddArray(array);
+  std::unordered_map<std::string, std::vector<index_t>> tags;
+
+  testing::internal::CaptureStderr();
+  vulpes::geometry::internal::importVtkMeshTags<index_t>(
+      field_data, "PointData", tags);
+  const std::string warning = testing::internal::GetCapturedStderr();
+
+  EXPECT_EQ(tags.at("floating_tag"), (std::vector<index_t>{1, -2}));
+  EXPECT_EQ(countOccurrences(warning, "floating_tag"), 1U);
+  EXPECT_NE(warning.find("truncated"), std::string::npos);
+}
+
+TEST(MeshTagImportTest, RejectsNonnumericArrayByName) {
+  vtkNew<vtkStringArray> array;
+  array->SetName("material_name");
+  array->InsertNextValue("steel");
+
+  vtkNew<vtkFieldData> field_data;
+  field_data->AddArray(array);
+  std::unordered_map<std::string, std::vector<index_t>> tags;
+
+  try {
+    vulpes::geometry::internal::importVtkMeshTags<index_t>(
+        field_data, "CellData", tags);
+    FAIL() << "Expected a nonnumeric mesh-tag array to be rejected";
+  } catch (const std::runtime_error& error) {
+    EXPECT_NE(
+        std::string(error.what()).find("material_name"), std::string::npos);
+    EXPECT_NE(std::string(error.what()).find("nonnumeric"), std::string::npos);
+  }
 }

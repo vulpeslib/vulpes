@@ -1,3 +1,5 @@
+#!/usr/bin/env bash
+
 #// ----------------------------------------------------------------------
 #//
 #// Copyright (C) 2024 - 2026 by the Vulpes authors.
@@ -86,7 +88,8 @@ run_example() {
     local label="$1"
     shift
     printf "  %-50s" "$label ..."
-    if (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
+    TMP_DIR=$(mktemp -d -t "${USER}_XXXXXX")
+    if (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         printf "${GREEN}PASS${NC}\n"
         pass=$((pass + 1))
         g_pass["$current_group"]=$((${g_pass["$current_group"]:-0} + 1))
@@ -96,7 +99,7 @@ run_example() {
         fail=$((fail + 1))
         g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
         results+=("FAIL  [$current_group]  $label")
-        tail -10 /tmp/vulpes_example_out.txt | sed 's/^/        /'
+        tail -10 "$TMP_DIR/vulpes_example_out.txt" | sed 's/^/        /'
     fi
 }
 
@@ -216,9 +219,9 @@ if should_run "mesh_periodic"; then
     echo ""
     echo "[Mesh: Periodic]"
     run_example "Periodic read VTU" \
-        "$BUILD/01_periodic_read_vtu"
+        "$BUILD/mesh_periodic_read_vtu"
     run_example "Periodic rectangle" \
-        "$BUILD/02_periodic_rectangle"
+        "$BUILD/mesh_periodic_rectangle"
 fi
 
 # --- Mesh: Agglomeration ---
@@ -267,6 +270,7 @@ if [ "$fail" -gt 0 ]; then
     echo ""
 fi
 echo "  Total: $pass / $((pass + fail)) passed"
+echo "Temporary directory: $TMP_DIR"
 echo ""
 
 [ "$fail" -eq 0 ]
