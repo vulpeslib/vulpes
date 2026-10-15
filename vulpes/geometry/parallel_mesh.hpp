@@ -977,9 +977,7 @@ void ParallelMesh<Mesh>::sendMeshTags(
       mpi::send(local_tag, destination);
     }
   };
-  // Vertex tags: reuse numbering received from the destination rank.
   send_dim(Mesh::VtxEnty, vertex_numbering);
-  // Cell tags: numbering already available on rank 0.
   send_dim(Mesh::CellEnty, m_all_own_and_ghost_cell_id[destination]);
 }
 
@@ -1002,7 +1000,6 @@ void ParallelMesh<Mesh>::receiveMeshTags() {
       local_tag_table[tag_name] = std::move(local_tag);
     }
   };
-
   receive_dim(Mesh::VtxEnty);
   receive_dim(Mesh::CellEnty);
 }
