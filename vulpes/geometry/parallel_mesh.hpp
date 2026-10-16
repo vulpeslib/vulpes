@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -26,8 +27,10 @@
 
 #include <parmetis.h>
 
+#include <algorithm>
 #include <iostream>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -62,6 +65,10 @@ namespace geometry {
  * - Entity mappings are also available as local-to-global. These are stored as
  * copies, do not require to pass by the entity mappings. Are available with
  * methods called "Global".
+ * - Mesh tags attached to vertices and cells are distributed in local
+ * numbering, including owned and ghost entities. Tags attached to
+ * intermediate-dimensional entities (edges/facets) are currently not
+ * distributed.
  */
 template <typename Mesh>
 class ParallelMesh : public Mesh {
@@ -373,6 +380,26 @@ class ParallelMesh : public Mesh {
    * efficient lookups between local and global numbering schemes.
    */
   void buildLocalRenumbering();
+  /**
+   * @brief Initializes vertex and cell mesh tags.
+   *
+   * Broadcasts tag names and builds rank 0's local tags.
+   * Must be called collectively by all ranks.
+   */
+  void initializeMeshTags();
+  /**
+   * @brief Builds and sends local mesh tags from rank 0 to another rank.
+   *
+   * @param vertex_numbering Local-to-global vertex numbering of the
+   * destination.
+   * @param destination Destination MPI rank.
+   */
+  void sendMeshTags(
+      const std::vector<index_t>& vertex_numbering, int destination);
+  /**
+   * @brief Receives local vertex and cell tags from rank 0.
+   */
+  void receiveMeshTags();
   /**
    * @brief Builds and distributes local entity-to-cell maps.
    *
@@ -862,8 +889,131 @@ void ParallelMesh<Mesh>::buildLocalRenumbering() {
 }
 
 template <typename Mesh>
+void ParallelMesh<Mesh>::initializeMeshTags() {
+  const auto initialize_dim = [this](std::size_t dim) {
+    auto& local_tag_table = this->getMeshTags().tags[dim];
+    local_tag_table.clear();
+    // rank 0 identifies genuine entity tags.
+    std::vector<std::string> tag_names;
+    if (mpi::root()) {
+      const auto& global_tag_table = m_rank0_mesh->getMeshTags().tags[dim];
+      for (const auto& [tag_name, tag_values] : global_tag_table) {
+        if (tag_values.size() ==
+            static_cast<std::size_t>(m_global_entity_size[dim])) {
+          tag_names.push_back(tag_name);
+        }
+      }
+      // rnsure identical communication order on every rank.
+      std::sort(tag_names.begin(), tag_names.end());
+    }
+    // broadcast the number of tags.
+    std::size_t n_tags = tag_names.size();
+    mpi::bcast(n_tags, 0);
+    if (!mpi::root()) {
+      tag_names.resize(n_tags);
+    }
+    // broadcast tag names.
+    for (auto& tag_name : tag_names) {
+      mpi::bcast(tag_name, 0);
+    }
+    // extract tag values according to local-to-global numbering.
+    const auto build_local_tag =
+        [](const std::vector<index_t>& global_tag,
+           const std::vector<index_t>& local_to_global) {
+          std::vector<index_t> local_tag;
+          local_tag.reserve(local_to_global.size());
+          for (const auto global_id : local_to_global) {
+            local_tag.push_back(global_tag[global_id]);
+          }
+          return local_tag;
+        };
+    if (mpi::root()) {
+      const auto& global_tag_table = m_rank0_mesh->getMeshTags().tags[dim];
+      // construct rank 0's local tags.
+      for (const auto& tag_name : tag_names) {
+        local_tag_table[tag_name] = build_local_tag(
+            global_tag_table.at(tag_name), m_local_numbering[dim]);
+      }
+    } else {
+      // register tag names; values are received later.
+      for (const auto& tag_name : tag_names) {
+        local_tag_table[tag_name] = {};
+      }
+    }
+  };
+  initialize_dim(Mesh::VtxEnty);
+  initialize_dim(Mesh::CellEnty);
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::sendMeshTags(
+    const std::vector<index_t>& vertex_numbering, int destination) {
+  // construct locally ordered tag values.
+  const auto build_local_tag = [](const std::vector<index_t>& global_tag,
+                                  const std::vector<index_t>& local_to_global) {
+    std::vector<index_t> local_tag;
+    local_tag.reserve(local_to_global.size());
+    for (const auto global_id : local_to_global) {
+      local_tag.push_back(global_tag[global_id]);
+    }
+    return local_tag;
+  };
+  const auto send_dim = [this, destination, &build_local_tag](
+                            std::size_t dim,
+                            const std::vector<index_t>& numbering) {
+    const auto& global_tag_table = m_rank0_mesh->getMeshTags().tags[dim];
+    const auto& local_tag_table = this->getMeshTags().tags[dim];
+    // recover the initialized tag names.
+    std::vector<std::string> tag_names;
+    tag_names.reserve(local_tag_table.size());
+    for (const auto& [tag_name, tag_values] : local_tag_table) {
+      tag_names.push_back(tag_name);
+    }
+    std::sort(tag_names.begin(), tag_names.end());
+    // extract and send each tag.
+    for (const auto& tag_name : tag_names) {
+      const auto local_tag =
+          build_local_tag(global_tag_table.at(tag_name), numbering);
+      mpi::send(local_tag, destination);
+    }
+  };
+  // vertex tags: reuse numbering received from the destination rank.
+  send_dim(Mesh::VtxEnty, vertex_numbering);
+  // cell tags: numbering already available on rank 0.
+  send_dim(Mesh::CellEnty, m_all_own_and_ghost_cell_id[destination]);
+}
+
+template <typename Mesh>
+void ParallelMesh<Mesh>::receiveMeshTags() {
+  const auto receive_dim = [this](std::size_t dim) {
+    auto& local_tag_table = this->getMeshTags().tags[dim];
+    // recover the initialized tag names
+    std::vector<std::string> tag_names;
+    tag_names.reserve(local_tag_table.size());
+    for (const auto& [tag_name, tag_values] : local_tag_table) {
+      tag_names.push_back(tag_name);
+    }
+    // match the order used by sendMeshTags()
+    std::sort(tag_names.begin(), tag_names.end());
+    // receive and store locally ordered tag values
+    for (const auto& tag_name : tag_names) {
+      std::vector<index_t> local_tag;
+      mpi::recv(local_tag, 0);
+      local_tag_table[tag_name] = std::move(local_tag);
+    }
+  };
+
+  receive_dim(Mesh::VtxEnty);
+  receive_dim(Mesh::CellEnty);
+}
+
+template <typename Mesh>
 void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
   const auto size = mpi::size();
+
+  // mesh tags initialization
+  initializeMeshTags();
+
   // build local maps in root and distribute them
   if (mpi::root()) {
     {
@@ -873,6 +1023,8 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
         for (std::size_t d = 0; d < self_dim; ++d) {
           mpi::recv(local_numbering[d], p);
         }
+        // disttribute local vertex numbering for mesh tag distribution
+        sendMeshTags(local_numbering[0], p);
 
         // build and send vtxs and local maps (F2C F2V V2C [E2C])
         const auto vtx_loc =
@@ -916,6 +1068,9 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
     for (std::size_t d = 0; d < self_dim; ++d) {
       mpi::send(m_local_numbering[d], 0);
     }
+    // receive the send from sendMeshTags() above
+    receiveMeshTags();
+
     // recv vertexes and local maps (F2C F2V V2C [E2C])
     mpi::recv(this->getVertexes(), 0);
     mpi::recv(this->getFacetToCellMap(), 0);

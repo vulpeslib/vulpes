@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include "vulpes/geometry/mesh/mesh_3d.hpp"
@@ -298,6 +299,8 @@ Mesh3D<FloatType, IndexType> readVTU(
     mesh_vtxs[i][2] = point[2];
   }
 
+  // TODO: add check for unique vertexes
+
   // get cells
   datastructure::CrsMapUncompressed<IndexType> cell_vtxs;
   std::vector<std::vector<IndexType>> cells_face_idxs;
@@ -356,26 +359,19 @@ Mesh3D<FloatType, IndexType> readVTU(
     }
   }
 
-  // TODO: add check for unique vertexes
+  // TODO: handle metadata
 
   if (add_tags) {
     // Get cell's tags
     const auto cells_data = unstructured_grid->GetCellData();
-    const IndexType n_cells_arrays =
-        static_cast<IndexType>(cells_data->GetNumberOfArrays());
-
     MeshTag<3, IndexType> mesh_tag;
-    for (IndexType i = 0; i < n_cells_arrays; i++) {
-      const std::string tag_name = cells_data->GetArrayName(i);
-      assert(cells_data->GetArray(i)->GetNumberOfComponents() == 1);
-      const auto cur_array_ptr = cells_data->GetArray(i);
-      const IndexType n_elems =
-          static_cast<IndexType>(cur_array_ptr->GetNumberOfTuples());
-      for (IndexType j = 0; j < n_elems; j++) {
-        const size_t first_elem = cur_array_ptr->GetTuple(j)[0];
-        mesh_tag.tags[MeshType::CellEnty][tag_name].push_back(first_elem);
-      }
-    }
+    ::vulpes::geometry::internal::importVtkMeshTags<IndexType>(
+        cells_data, "CellData", mesh_tag.tags[MeshType::CellEnty]);
+
+    // Get point data to put in tags
+    const auto points_data = unstructured_grid->GetPointData();
+    ::vulpes::geometry::internal::importVtkMeshTags<IndexType>(
+        points_data, "PointData", mesh_tag.tags[MeshType::VtxEnty]);
 
     return Mesh3D<FloatType, IndexType>{
         mesh_vtxs, cell_vtxs, cells_face_idxs, mesh_tag};
