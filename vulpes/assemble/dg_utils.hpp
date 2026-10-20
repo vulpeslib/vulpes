@@ -39,6 +39,7 @@
 #include <limits>
 #include <optional>
 #include <tuple>
+#include <type_traits>
 #include <vector>
 
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -57,6 +58,26 @@ namespace assemble {
 namespace dg {
 
 /**
+ * @brief Square root of a quantity that is non-negative in exact arithmetic
+ * (squared norms, quadratic forms).
+ * @param x The value whose square root is taken
+ * @param tol Negative values above -tol are treated as roundoff and clamped to
+ * zero; below -tol a warning is printed
+ * @return sqrt(max(x, 0)), or NaN if x is NaN
+ * @note NaN is propagated on purpose: std::max(0.0, NaN) would return 0 and
+ * hide a diverged solution behind a zero error.
+ */
+inline double sqrtNonNegative(double x, double tol = 1e-12) {
+  if (std::isnan(x)) {
+    return x;
+  }
+  if (x < -tol) {
+    pcout << "Warning: square root of negative value " << x << std::endl;
+  }
+  return std::sqrt(std::max(x, 0.0));
+}
+
+/**
  * @brief compute the total DG error by combining the H1 semi-norm error and the
  * jump error.
  * @param errH1int the H1 semi-norm error
@@ -64,7 +85,7 @@ namespace dg {
  * @return
  */
 inline double computeDGError(double errH1int, double errJump) {
-  return std::sqrt(std::max(0.0, errH1int * errH1int + errJump * errJump));
+  return sqrtNonNegative(errH1int * errH1int + errJump * errJump);
 }
 
 /**
@@ -161,7 +182,7 @@ double computeL2Error(
           std::max(1 + diff_squared.computeOrder(), 2 * p + 7)));
 
   // Return the L2 error (square root of the integral)
-  return std::sqrt(std::max(0.0, l2_error_squared));
+  return sqrtNonNegative(l2_error_squared);
 }
 
 /**
@@ -208,7 +229,7 @@ double computeH1SemiError(
       quad_degree.value_or(
           std::max(1 + diff_squared.computeOrder(), 2 * p + 7)));
 
-  return std::sqrt(std::max(0.0, h1_semi_error_squared));
+  return sqrtNonNegative(h1_semi_error_squared);
 }
 
 /**
@@ -228,7 +249,7 @@ double computeJumpError(
     const la::SparseMatrix& matrix) {
   la::Vector temp(dof_handler, u_h.getBlockSize());
   matrix.vmult(u_h, temp);  // temp = matrix * u_h
-  return std::sqrt(std::max(0.0, la::dot(u_h, temp)));
+  return sqrtNonNegative(la::dot(u_h, temp));
 }
 
 /**
@@ -261,14 +282,29 @@ auto createPenaltyExpression(std::size_t order, double gamma) {
 }
 
 /**
+ * @brief Measure |F| of a face of a cell, as used by the Kb penalties: the
+ * face diameter in 2D (equal to its length) and the face area in 3D.
+ */
+template <std::size_t Dim, typename CellType>
+double faceMeasureForPenalty(const CellType& cell, std::size_t face_id) {
+  if constexpr (Dim == 3) {
+    assert(cell.faceMeasures().size() > 0);
+    return cell.faceMeasures()[face_id];
+  } else {
+    return cell.faceDiam()[face_id];
+  }
+}
+
+/**
  * @brief Create a penalty expression for DG methods using the face's Kb
  * @tparam Dim Dimension of the problem
  * @param order Order of the polynomial basis
  * @param gamma Penalty parameter
  * @return Finite element expression containing the penalty value
- * @note The penalty is computed as gamma * order^2 * Cinv * (h_f / |K|),
- * where Cinv = |K| / Kb, h_f is the face diameter, |K| is the cell measure and
- * Kb is the K flat introduced in Cangiani, Dong, H. Georgoulis, Houston (2017).
+ * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
+ * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
+ * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
+ * H. Georgoulis, Houston (2017).
  */
 template <std::size_t Dim>
 auto createPenaltyExpressionKb(std::size_t order, double gamma) {
@@ -279,8 +315,9 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
         const auto face_id = fe_values.getFaceId();
         const double penalty = gamma * order * order;
         const double Cinv = cell.measure() / cell.faceKb()[face_id];
-        const double facet_diam = cell.faceDiam()[face_id];
-        const double p_this = penalty * Cinv * (facet_diam / cell.measure());
+        const double facet_measure =
+            faceMeasureForPenalty<Dim>(cell, face_id);
+        const double p_this = penalty * Cinv * (facet_measure / cell.measure());
         if (fe_values.hasFaceNeigh()) {
           assert(&fe_values.neighValues());
           const auto neigh_cell_id = fe_values.neighValues().getCellId();
@@ -289,7 +326,7 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
           const double Cinv_neigh =
               neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
           const double p_neigh =
-              penalty * Cinv_neigh * (facet_diam / neigh_cell.measure());
+              penalty * Cinv_neigh * (facet_measure / neigh_cell.measure());
           return std::max(p_this, p_neigh);
         } else {
           return p_this;
@@ -304,9 +341,10 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
  * @param order Order of the polynomial basis
  * @param gamma Penalty parameter
  * @return Finite element expression containing the penalty value
- * @note The penalty is computed as gamma * order^2 * Cinv * (h_f / |K|),
- * where Cinv = |K| / Kb, h_f is the face diameter, |K| is the cell measure and
- * Kb is the K flat introduced in Cangiani, Dong, H. Georgoulis, Houston (2017).
+ * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
+ * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
+ * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
+ * H. Georgoulis, Houston (2017).
  * The final penalty is the harmonic mean between the two cells sharing the
  * face.
  */
@@ -317,10 +355,11 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
           const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
         const auto& cell = *cells[fe_values.getCellId()];
         const auto face_id = fe_values.getFaceId();
-        const double facet_diam = cell.faceDiam()(face_id);
+        const double facet_measure =
+            faceMeasureForPenalty<Dim>(cell, face_id);
         const double penalty = gamma * order * order;
         const double Cinv = cell.measure() / cell.faceKb()[face_id];
-        const double p_this = penalty * Cinv * (facet_diam / cell.measure());
+        const double p_this = penalty * Cinv * (facet_measure / cell.measure());
 
         if (fe_values.hasFaceNeigh()) {
           const auto neigh_cell_id = fe_values.neighValues().getCellId();
@@ -329,7 +368,7 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
           const double Cinv_neigh =
               neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
           const double p_neigh =
-              penalty * Cinv_neigh * (facet_diam / neigh_cell.measure());
+              penalty * Cinv_neigh * (facet_measure / neigh_cell.measure());
           // Media armonica tra p_this e p_neigh
           return 2.0 * p_this * p_neigh / (p_this + p_neigh);
         } else {
