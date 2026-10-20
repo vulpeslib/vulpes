@@ -137,6 +137,9 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif
       break;
+    case GAMG:
+      PetscCallAbortWorld(PCSetType(pc, PCGAMG));
+      break;
     default:
       assert(false && "Unhandled preconditioner enum value");
       PetscCallAbortWorld(PCSetType(pc, PCNONE));
@@ -413,6 +416,26 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
 
   PetscCallAbortWorld(PCSetFromOptions(pc));
 #endif
+}
+
+void LinearSolver::setOptionsGAMG(const DataGAMG& data) {
+  PC pc;
+  PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
+  PetscCallAbortWorld(PCSetType(pc, PCGAMG));
+  if (data.point_block_smoother) {
+    setPETScOptionValue("-mg_levels_pc_type", "pbjacobi");
+  }
+  // read the smoother options first, so that the values below are kept
+  PetscCallAbortWorld(PCSetFromOptions(pc));
+  PetscCallAbortWorld(PCGAMGSetType(pc, PCGAMGAGG));
+  PetscReal threshold = data.threshold;
+  PetscCallAbortWorld(PCGAMGSetThreshold(pc, &threshold, 1));
+  PetscCallAbortWorld(
+      PCGAMGSetNSmooths(pc, static_cast<PetscInt>(data.n_smooths)));
+  PetscCallAbortWorld(PCGAMGSetAggressiveLevels(
+      pc, static_cast<PetscInt>(data.aggressive_levels)));
+  PetscCallAbortWorld(
+      PCGAMGSetCoarseEqLim(pc, static_cast<PetscInt>(data.coarse_eq_limit)));
 }
 
 }  // namespace la
