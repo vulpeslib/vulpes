@@ -25,6 +25,7 @@
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
 
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace fe {
@@ -429,6 +430,14 @@ class FeExpressionAbs
       const auto& fe_values,
       std::size_t bi,
       std::size_t bj) const {
+    // |p| is not a polynomial: abs is applied only at the quadrature points
+    static const bool warned = [] {
+      pcout << "Warning: abs is ignored by the qfree integrators, it is "
+               "applied only at the quadrature points"
+            << std::endl;
+      return true;
+    }();
+    (void)warned;
     return m_e.evaluatePolyCoef(mapping, fe_values, bi, bj);
   }
 
