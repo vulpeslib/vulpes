@@ -392,6 +392,67 @@ FeExpressionDiagOnly<Dim, E> ondiag(const E& w) {
   return FeExpressionDiagOnly<Dim, E>{w};
 }
 
+template <std::size_t Dim, typename E>
+class FeExpressionAbs
+    : public FeExpressionBase<Dim, FeExpressionAbs<Dim, E>> {
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  explicit FeExpressionAbs(E const& e) : m_e(e) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t q) const {
+    using RetType = decltype(m_e.template evaluate<J, I>(fe_values, j, i, q));
+    if constexpr (std::is_same_v<RetType, void>) {
+      return void();
+    } else {
+      return std::abs(m_e.template evaluate<J, I>(fe_values, j, i, q));
+    }
+  }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_e.evaluatePoly(fe_values, j, i, bi, bj);
+  }
+
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_e.evaluatePolyCoef(mapping, fe_values, bi, bj);
+  }
+
+  constexpr std::size_t computeOrder() const { return m_e.computeOrder(); }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_e.computeUpdateFlags();
+  }
+
+  constexpr bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    return m_e.precompute(fe_values, cells);
+  }
+
+ private:
+  const E& m_e;
+};
+
+// Free function, same style as inner(u, v)
+template <std::size_t Dim, typename E>
+FeExpressionAbs<Dim, E> abs(const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionAbs<Dim, E>(*static_cast<const E*>(&e));
+}
+
 }  // namespace fe
 }  // namespace vulpes
 
