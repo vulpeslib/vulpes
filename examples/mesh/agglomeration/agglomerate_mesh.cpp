@@ -60,14 +60,15 @@
 // In 2D (dim = 2) the input check, the repair and the validation below are
 // skipped: the agglomerated mesh is written as it is.
 //
-// Input check (3D): the fine cells must be closed manifold polyhedra (every edge in
-// exactly two faces). The gnn and kmeans backends compute the barycenter and
-// the measure of every fine cell with geometry::Cell3D, which corrupts memory
-// on a non-manifold cell, so they refuse such meshes; parmetis only uses the
-// dual graph and is allowed (the output validation still applies).
+// Input check (3D): the fine cells must be closed manifold polyhedra (every
+// edge in exactly two faces). The gnn and kmeans backends compute the
+// barycenter and the measure of every fine cell with geometry::Cell3D, which
+// corrupts memory on a non-manifold cell, so they refuse such meshes; parmetis
+// only uses the dual graph and is allowed (the output validation still
+// applies).
 //
-// Repair (3D): an agglomerate made of two parts that touch only along an edge has
-// an edge shared by more than two of its faces. geometry::Cell3D does not
+// Repair (3D): an agglomerate made of two parts that touch only along an edge
+// has an edge shared by more than two of its faces. geometry::Cell3D does not
 // support such polyhedra and the DG solvers abort on them. The repair works on
 // the fine cell -> agglomerate labels; it is repeated until no such edge is
 // left (or repair_max_iterations is reached):
@@ -76,9 +77,9 @@
 //     facets that contain the edge); the largest wedge stays in A, the others
 //     move to the agglomerate that shares most facets with them, or to a new
 //     agglomerate if they have no such neighbour (fine mesh pinched along the
-//     edge, e.g. two gyri touching). If an edge has been non-manifold in more than
-//     'repair_stall_iterations' iterations (the moves oscillate), its wedges
-//     become new agglomerates of their own;
+//     edge, e.g. two gyri touching). If an edge has been non-manifold in more
+//     than 'repair_stall_iterations' iterations (the moves oscillate), its
+//     wedges become new agglomerates of their own;
 //  2. every agglomerate is made connected again: all its connected components
 //     but the largest one are merged into the neighbouring agglomerate that
 //     shares most facets with them.
@@ -182,7 +183,8 @@ using LabelFunction = std::function<Labels(
 
 template <
     typename MeshType,
-    template <typename> class Backend,
+    template <typename>
+    class Backend,
     typename... Args>
 LabelFunction<MeshType> makeLabelFunction(Args&&... args) {
   auto backend = std::make_shared<LabelledAgglomeration<MeshType, Backend>>(
@@ -442,8 +444,9 @@ int32_t splitWedgesAroundEdges(
     });
     const bool is_stalled = stalled.count({a, b}) > 0;
     for (std::size_t w = 1; w < wedges.size(); ++w) {
-      int32_t target =
-          is_stalled ? undef : bestNeighbourLabel(topo, labels, wedges[w], label);
+      int32_t target = is_stalled
+                           ? undef
+                           : bestNeighbourLabel(topo, labels, wedges[w], label);
       if (target == undef) {
         target = next_label++;
       }
@@ -529,8 +532,7 @@ std::size_t repairLabels(
         stalled.insert({a, b});
       }
     }
-    const auto n_new =
-        splitWedgesAroundEdges(topo, labels, bad_edges, stalled);
+    const auto n_new = splitWedgesAroundEdges(topo, labels, bad_edges, stalled);
     const auto n_merges = enforceConnectivity(topo, labels);
     std::cout << ", " << stalled.size() << " stalled, " << n_new
               << " new agglomerates, " << n_merges << " components merged"
@@ -616,10 +618,14 @@ AggModel::ParamType methodParam(
   const int64_t n_cells = settings.value("n_cells", 0);
   switch (method_type) {
     case MethodType::DirectKWay:
-      if (n_cells < 1) abortRun("'n_cells' must be >= 1.");
+      if (n_cells < 1) {
+        abortRun("'n_cells' must be >= 1.");
+      }
       return n_cells;
     case MethodType::BisectNRef:
-      if (n_cells < 2) abortRun("'n_cells' must be >= 2.");
+      if (n_cells < 2) {
+        abortRun("'n_cells' must be >= 2.");
+      }
       return static_cast<int64_t>(std::ceil(std::log2(n_cells)));
     case MethodType::MultFactor:
       if (!settings.contains("target_diameter")) {
@@ -654,8 +660,10 @@ Labels labelsByRegion(
   for (const auto& [region, p] : region_params) {
     if (!region_cells.count(region)) {
       abortRun(
-          "region " + std::to_string(region) + " of 'regions' is not a value "
-          "of the tag '" + segregated_tag + "'.");
+          "region " + std::to_string(region) +
+          " of 'regions' is not a value "
+          "of the tag '" +
+          segregated_tag + "'.");
     }
   }
 
@@ -673,8 +681,8 @@ Labels labelsByRegion(
           region_labels[c], offset + static_cast<int32_t>(new_id.size()));
       labels[c] = id->second;
     }
-    std::cout << "  region " << region << ": " << cells.size()
-              << " cells -> " << new_id.size() << " groups" << std::endl;
+    std::cout << "  region " << region << ": " << cells.size() << " cells -> "
+              << new_id.size() << " groups" << std::endl;
     offset += new_id.size();
   }
   return labels;
@@ -705,8 +713,7 @@ void run(const json& settings) {
     abortRun("'output_mesh' must be set.");
   }
   if (!is_3d && settings.value("repair", false)) {
-    std::cout << "WARNING: repair is not available in 2D, ignored"
-              << std::endl;
+    std::cout << "WARNING: repair is not available in 2D, ignored" << std::endl;
   }
 
   const auto method_type = parseMethod(method, backend);
@@ -721,8 +728,7 @@ void run(const json& settings) {
     for (const auto& [key, overrides] : settings.at("regions").items()) {
       json region_settings = settings;
       region_settings.update(overrides);
-      region_params[std::stoi(key)] =
-          methodParam(method_type, region_settings);
+      region_params[std::stoi(key)] = methodParam(method_type, region_settings);
     }
   }
 
@@ -734,8 +740,8 @@ void run(const json& settings) {
             << "- n_cells: " << n_cells << "\n"
             << "- segregated_tag: "
             << (segregated_tag.empty() ? "none" : segregated_tag) << "\n"
-            << "- repair: "
-            << (repair ? "yes" : (is_3d ? "no" : "no (2D)")) << std::endl;
+            << "- repair: " << (repair ? "yes" : (is_3d ? "no" : "no (2D)"))
+            << std::endl;
   for (const auto& [region, region_param] : region_params) {
     std::cout << "- region " << region << ": ";
     std::visit([](auto p) { std::cout << p; }, region_param);
@@ -752,9 +758,9 @@ void run(const json& settings) {
       return mesh2d::read<double, int32_t>(input_mesh, false, true);
     }
   }();
-  std::cout << "Input mesh: " << mesh.nEntity(MeshType::CellEnty)
-            << " cells, " << mesh.nEntity(0) << " vertices (read in "
-            << secondsSince(start) << " s)" << std::endl;
+  std::cout << "Input mesh: " << mesh.nEntity(MeshType::CellEnty) << " cells, "
+            << mesh.nEntity(0) << " vertices (read in " << secondsSince(start)
+            << " s)" << std::endl;
 
   if constexpr (is_3d) {
     const auto n_input_non_manifold = countNonManifoldCells(mesh);

@@ -315,8 +315,7 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
         const auto face_id = fe_values.getFaceId();
         const double penalty = gamma * order * order;
         const double Cinv = cell.measure() / cell.faceKb()[face_id];
-        const double facet_measure =
-            faceMeasureForPenalty<Dim>(cell, face_id);
+        const double facet_measure = faceMeasureForPenalty<Dim>(cell, face_id);
         const double p_this = penalty * Cinv * (facet_measure / cell.measure());
         if (fe_values.hasFaceNeigh()) {
           assert(&fe_values.neighValues());
@@ -355,8 +354,7 @@ auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
           const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
         const auto& cell = *cells[fe_values.getCellId()];
         const auto face_id = fe_values.getFaceId();
-        const double facet_measure =
-            faceMeasureForPenalty<Dim>(cell, face_id);
+        const double facet_measure = faceMeasureForPenalty<Dim>(cell, face_id);
         const double penalty = gamma * order * order;
         const double Cinv = cell.measure() / cell.faceKb()[face_id];
         const double p_this = penalty * Cinv * (facet_measure / cell.measure());
