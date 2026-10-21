@@ -453,7 +453,7 @@ class FeExpressionAbs : public FeExpressionBase<Dim, FeExpressionAbs<Dim, E>> {
   }
 
  private:
-  const E& m_e;
+  std::conditional_t<E::is_leaf, const E&, const E> m_e;
 };
 
 // Free function, same style as inner(u, v)
