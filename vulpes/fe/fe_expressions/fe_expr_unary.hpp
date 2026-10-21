@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
@@ -394,8 +395,7 @@ FeExpressionDiagOnly<Dim, E> ondiag(const E& w) {
 }
 
 template <std::size_t Dim, typename E>
-class FeExpressionAbs
-    : public FeExpressionBase<Dim, FeExpressionAbs<Dim, E>> {
+class FeExpressionAbs : public FeExpressionBase<Dim, FeExpressionAbs<Dim, E>> {
  public:
   static constexpr bool is_leaf = false;
   static constexpr uint8_t is_bilinear = IsNothing;
