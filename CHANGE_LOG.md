@@ -7,6 +7,10 @@
 - **New physics:** Fisher-Kolmogorov, Modified Fisher-kolmogorov, Heat equation. (Nicola De March 14/01/2026)
 - **New features:** Parallel print. (Nicola De March 14/01/2026)
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **New Feature**: added Kb and harmonic penalty computation based on the element area, useful for 3D agglomerated meshes. (Nicola De March 21/10/2026)
+- **New Feature**: added support for PETSc GAMG (algebraic multigrid with smoothed aggregation). (Nicola De March 21/10/2026)
+- **New Feature**: added a tool (`agglomerate_mesh.cpp`) for the agglomeration of 2D and 3D meshes, configured with a JSON file, and a tutorial on how to use it (`doc/tutorials/06_Mesh_Agglomeration.md`). (Nicola De March 21/10/2026)
+
 - **New Feature**: added distribution of Mesh Tags for Cell Data, Point Data (no Facet/Edges support) ParallelMeshes for MPI parallel execution. (Francesco Rosnati 08/10/2026)
 - **New Feature**: added string support for send, receive, bcast in the mpi_wrapper (Francesco Rosnati 08/10/2026)
 - **Feature**: completed handling Mesh Tags for Cell Data, Point Data (no Facet/Edges support) for 2D, 3D meshes (Francesco Rosnati 08/10/2026)

@@ -128,6 +128,7 @@ class Cell2D {
   auto measure() const { return m_measure; }
   auto frontierMeasure() const { return m_frontier_measure; }
   const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceMeasures() const { return m_face_measures; }
   const auto& faceKb() const { return m_face_kb; }
 
  protected:
@@ -212,6 +213,7 @@ class Cell3D {
   auto measure() const { return m_measure; }
   auto frontierMeasure() const { return m_frontier_measure; }
   const auto& faceDiam() const { return m_face_diameter; }
+  const auto& faceMeasures() const { return m_face_measures; }
   const auto& faceKb() const { return m_face_kb; }
 
  protected:

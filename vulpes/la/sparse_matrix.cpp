@@ -377,6 +377,20 @@ void SparseMatrix::addScaledMatrix(
       MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
 }
 
+void SparseMatrix::setNearNullSpace(const Vector& v) {
+  Vec basis;
+  PetscCallAbortWorld(VecDuplicate(v.getPetscVector(), &basis));
+  PetscCallAbortWorld(VecCopy(v.getPetscVector(), basis));
+  PetscCallAbortWorld(VecNormalize(basis, nullptr));
+  MatNullSpace null_space;
+  PetscCallAbortWorld(MatNullSpaceCreate(
+      PetscObjectComm(reinterpret_cast<PetscObject>(m_petsc_matrix)),
+      PETSC_FALSE, 1, &basis, &null_space));
+  PetscCallAbortWorld(MatSetNearNullSpace(m_petsc_matrix, null_space));
+  PetscCallAbortWorld(MatNullSpaceDestroy(&null_space));
+  PetscCallAbortWorld(VecDestroy(&basis));
+}
+
 void SparseMatrix::pinDof(PetscInt dof_idx, PetscScalar value) {
   // Use PETSc's MatZeroRowsColumns to zero both the row and column,
   // preserving symmetry. This sets the diagonal to the given value and

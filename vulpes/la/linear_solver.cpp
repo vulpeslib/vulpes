@@ -137,6 +137,9 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif
       break;
+    case GAMG:
+      PetscCallAbortWorld(PCSetType(pc, PCGAMG));
+      break;
     default:
       assert(false && "Unhandled preconditioner enum value");
       PetscCallAbortWorld(PCSetType(pc, PCNONE));
@@ -195,13 +198,31 @@ void LinearSolver::setSORParameters(
 void LinearSolver::setOperators(const SparseMatrix& A) {
   PetscCallAbortWorld(
       KSPSetOperators(m_ksp, A.getPetscMatrix(), A.getPetscMatrix()));
-  PetscCallAbortWorld(KSPSetUp(m_ksp));
+  setUp();
 }
 
 void LinearSolver::setOperators(const SparseMatrix& A, const SparseMatrix& P) {
   PetscCallAbortWorld(
       KSPSetOperators(m_ksp, A.getPetscMatrix(), P.getPetscMatrix()));
+  setUp();
+}
+
+void LinearSolver::setUp() {
+  // The GAMG level smoothers are created and read their options in KSPSetUp.
+  // The point-block smoother is set in the global options database only for
+  // the duration of the setup of this solver, so that it does not leak into
+  // the other solvers. An option given by the user takes precedence.
+  PetscBool user_set = PETSC_FALSE;
+  PetscCallAbortWorld(
+      PetscOptionsHasName(nullptr, nullptr, "-mg_levels_pc_type", &user_set));
+  const bool set_smoother = m_point_block_smoother && !user_set;
+  if (set_smoother) {
+    setPETScOptionValue("-mg_levels_pc_type", "pbjacobi");
+  }
   PetscCallAbortWorld(KSPSetUp(m_ksp));
+  if (set_smoother) {
+    PetscCallAbortWorld(PetscOptionsClearValue(nullptr, "-mg_levels_pc_type"));
+  }
 }
 
 void LinearSolver::solve(const Vector& b, Vector& x) {
@@ -413,6 +434,25 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
 
   PetscCallAbortWorld(PCSetFromOptions(pc));
 #endif
+}
+
+void LinearSolver::setOptionsGAMG(const DataGAMG& data) {
+  PC pc;
+  PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
+  PetscCallAbortWorld(PCSetType(pc, PCGAMG));
+  // the level smoother is applied in setUp(), when the levels are created
+  m_point_block_smoother = data.point_block_smoother;
+  // read the user options first, so that the values below are kept
+  PetscCallAbortWorld(PCSetFromOptions(pc));
+  PetscCallAbortWorld(PCGAMGSetType(pc, PCGAMGAGG));
+  PetscReal threshold = data.threshold;
+  PetscCallAbortWorld(PCGAMGSetThreshold(pc, &threshold, 1));
+  PetscCallAbortWorld(
+      PCGAMGSetNSmooths(pc, static_cast<PetscInt>(data.n_smooths)));
+  PetscCallAbortWorld(PCGAMGSetAggressiveLevels(
+      pc, static_cast<PetscInt>(data.aggressive_levels)));
+  PetscCallAbortWorld(
+      PCGAMGSetCoarseEqLim(pc, static_cast<PetscInt>(data.coarse_eq_limit)));
 }
 
 }  // namespace la
