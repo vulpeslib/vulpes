@@ -119,20 +119,17 @@ int main(int argc, char* argv[]) {
     A.insertValues(integrator.getIntegral(&wf_SA).data(), ii, ii, ndof);
 
     rhs.insertValues(integrator.getIntegral(&wf_F).data(), ii, ndof);
-    rhs.insertValues(
-        integrator.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
+    rhs.insertValues(integrator.getIntegral(&wf_F_dirichlet).data(), ii, ndof);
 
     const auto n_neighs = mesh.getDualMap()[cell_id].size();
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      A.insertValues(
-          integrator.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
+      A.insertValues(integrator.getIntegral(&wf_IAn, ni).data(), iin, ii, ndof);
       A.insertValues(
           integrator.getIntegral(&wf_IAn, ni).data(), ii, iin, ndof,
           la::RowMajor);
-      A.insertValues(
-          integrator.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
+      A.insertValues(integrator.getIntegral(&wf_SAn, ni).data(), iin, ii, ndof);
     }
   }
   A.compress();
@@ -140,8 +137,7 @@ int main(int argc, char* argv[]) {
 
   // ====== SOLVE WITH CG + GAMG ======
   // GAMG needs the near null space of the Laplacian: the constant function
-  A.setNearNullSpace(
-      la::constantModalCoefficients(cell_manager, dof_handler));
+  A.setNearNullSpace(la::constantModalCoefficients(cell_manager, dof_handler));
 
   la::DataGAMG gamg_data;
   gamg_data.point_block_smoother = true;

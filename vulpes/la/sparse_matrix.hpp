@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_SPARSE_MATRIX_HPP_
@@ -131,8 +132,8 @@ class SparseMatrix {
     if (aij_block_size != 1) {
       // n_loc differs between ranks: reduce the check so that all the ranks
       // abort together instead of hanging in MatSetSizes
-      int bad = aij_block_size < 1 || type == Block ||
-                n_loc % aij_block_size != 0;
+      int bad =
+          aij_block_size < 1 || type == Block || n_loc % aij_block_size != 0;
       MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_LOR, PETSC_COMM_WORLD);
       if (bad) {
         pcout << "ERROR: aij_block_size must be positive, divide the local "
