@@ -37,3 +37,7 @@ cat $vulpes_base/doc/Doxyfile |
     sed "s|@VULPES_VERSION@|$vulpes_version|g" |
     sed "s|@DOXY_OUT@|$doxygen_out|g" |
     doxygen -
+
+# Doxygen does not copy images referenced through raw <img> tags:
+# copy the tutorial figures next to the generated pages.
+cp -r $vulpes_base/doc/tutorials/figs $doxygen_out/html/

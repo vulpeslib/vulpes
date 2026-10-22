@@ -89,7 +89,7 @@ file can keep all of them (as the template does) and you only switch
 The `method` decides *how* the fine cells are split; the `backend` decides
 *which algorithm* computes each split.
 
-### `direct_kway`
+### direct_kway
 
 A single k-way partition of the whole mesh (or of each region) into
 `n_cells` groups.
@@ -97,7 +97,7 @@ A single k-way partition of the whole mesh (or of each region) into
 - Parameter: `n_cells >= 1`.
 - Backends: `parmetis`, `kmeans`. **Not available with `gnn`.**
 
-### `bisect`
+### bisect
 
 Recursive bisection: at each level every group is split in two. The number of
 levels is `ceil(log2(n_cells))`, so the result has up to
@@ -107,7 +107,7 @@ up to 1024 agglomerates.
 - Parameter: `n_cells >= 2`.
 - Backends: `parmetis`, `kmeans`, `gnn`.
 
-### `mult_factor`
+### mult_factor
 
 Recursive bisection driven by size: every group whose (vertex-vertex) diameter
 is larger than `target_diameter` is bisected again, until all groups are small
@@ -125,7 +125,7 @@ ignored.
 
 ## Backends
 
-### `parmetis`
+### parmetis
 
 Graph partitioning of the dual graph of the mesh (cells are nodes, shared
 facets are edges) with METIS/ParMETIS. It uses only the connectivity, not the
@@ -150,7 +150,7 @@ can give slightly different agglomerations.
 }
 ```
 
-### `kmeans`
+### kmeans
 
 Clusters the fine cells by the position of their barycenters (k-means, with
 cell measures). It produces compact, roughly isotropic agglomerates; the
@@ -179,7 +179,7 @@ a 2-means.
 > measures are computed with `geometry::Cell3D`). If the input check finds
 > non-manifold cells the program stops: fix the mesh or use `parmetis`.
 
-### `gnn`
+### gnn
 
 Each bisection is computed by a pretrained Graph Neural Network (GraphSAGE,
 loaded with TorchScript from `vulpes/geometry/gnn_models/`), as proposed in
