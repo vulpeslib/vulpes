@@ -129,10 +129,16 @@ class SparseMatrix {
       setMatrixSizes(PETSC_DECIDE, n_glob);
     }
     if (aij_block_size != 1) {
-      if (type == Block || n_loc % aij_block_size != 0) {
-        pcout << "ERROR: aij_block_size must divide the local number of rows "
-              << "and is not available with Block type matrices" << std::endl;
-        std::exit(-1);
+      // n_loc differs between ranks: reduce the check so that all the ranks
+      // abort together instead of hanging in MatSetSizes
+      int bad = aij_block_size < 1 || type == Block ||
+                n_loc % aij_block_size != 0;
+      MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_LOR, PETSC_COMM_WORLD);
+      if (bad) {
+        pcout << "ERROR: aij_block_size must be positive, divide the local "
+              << "number of rows on every rank and is not available with "
+              << "Block type matrices" << std::endl;
+        MPI_Abort(PETSC_COMM_WORLD, -1);
       }
       // must be set before the sizes: the block size of a layout cannot be
       // changed once it is set up

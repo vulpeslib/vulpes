@@ -140,8 +140,12 @@ class LinearSolver {
 
  protected:
   void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
+  /// @brief Set up the KSP, applying the solver specific level smoother
+  void setUp();
 
   KSP m_ksp;
+  /// Use point-block Jacobi on the GAMG levels, see DataGAMG
+  bool m_point_block_smoother = false;
 };
 
 }  // namespace la

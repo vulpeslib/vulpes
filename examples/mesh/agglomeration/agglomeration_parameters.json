@@ -1,7 +1,7 @@
 {
   "dim": 3,
-  "input_mesh": "/g100/home/userexternal/ndemarch/scalability/vulpes/build/meshes/Brains/Brain_tet_1M.vtu",
-  "output_mesh": "/g100/home/userexternal/ndemarch/scalability/vulpes/build/meshes/Brains/Brain_parmetis_100kel.vtu",
+  "input_mesh": "path_input_mesh.vtu",
+  "output_mesh": "path_output_mesh.vtu",
   "n_cells": 100000,
   "backend": "parmetis",
   "method": "direct_kway",
