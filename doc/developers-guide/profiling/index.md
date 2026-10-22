@@ -32,7 +32,7 @@ make help
 asm("# This is an inline assembly comment: checking optimization");
 ```
 
-## 3. Profiling with a the `Profiler` class
+## 3. Profiling with a the Profiler class
 - **Start and Stop Methods**:
   The start method records the current time using `std::chrono::high_resolution_clock::now()` and associates it with a label. The stop method calculates the elapsed time since the corresponding start call and accumulates it in a time map. The profiler supports multiple measurements for the same label by accumulating the elapsed time, enabling you to profile code executed in loops or called multiple times.
 ```c++

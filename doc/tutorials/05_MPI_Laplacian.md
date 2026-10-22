@@ -99,7 +99,7 @@ mpirun -n 4 ./lap_dg_2d_mpi_main 2 tria 8 2
 projection (used for export) requires owned-cell DOF coefficients to be
 locally owned, which subdomain-wise renumbering guarantees.
 
-### Supported `mesh_kind` values
+### Supported mesh_kind values
 
 **2D:**
 
