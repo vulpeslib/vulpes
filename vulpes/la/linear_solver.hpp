@@ -27,6 +27,7 @@
 #include <petscsys.h>
 
 #include "vulpes/la/boomer_amg.hpp"
+#include "vulpes/la/gamg.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -67,7 +68,8 @@ class LinearSolver {
     LU,         // Direct LU factorization
     Cholesky,   // Direct Cholesky factorization
     SuperLU,    // SuperLU_DIST direct solver
-    MUMPS       // MUMPS direct solver
+    MUMPS,      // MUMPS direct solver
+    GAMG        // PETSc smoothed aggregation AMG
   };
 
   /**
@@ -108,6 +110,8 @@ class LinearSolver {
       PetscReal omega, PetscInt iterations = 1, PetscReal rtol = 0.0);
   /// @brief Set options for the BoomerAMG preconditioner
   void setOptionsBoomerAMG(DataBoomerAMG data);
+  /// @brief Set options for the GAMG preconditioner
+  void setOptionsGAMG(const DataGAMG& data);
   /// @brief Set the system matrix
   void setOperators(const SparseMatrix& A);
   /// @brief Set the system matrix and preconditioner matrix
@@ -136,8 +140,12 @@ class LinearSolver {
 
  protected:
   void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
+  /// @brief Set up the KSP, applying the solver specific level smoother
+  void setUp();
 
   KSP m_ksp;
+  /// Use point-block Jacobi on the GAMG levels, see DataGAMG
+  bool m_point_block_smoother = false;
 };
 
 }  // namespace la

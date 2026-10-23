@@ -332,7 +332,8 @@ convergence loop, no benchmark override):
     "order": 3,
     "T_final": 2.0,
     "CFL": 0.3,
-    "num_snapshots": 40
+    "diagnostics_interval": 0.05,
+    "snapshot_interval": 0.05
   },
   "Problem parameters": {
     "initial_condition": "cosine_pulse",

@@ -1,6 +1,6 @@
 <img src="logo.png" width="90"> (a Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with discontinuous finite element methods on polytopal meshes.
 
-## The research group
+<h2>The research group</h2>
 <div id="logo">
 <img src="https://www.umontpellier.fr/wp-content/uploads/2024/06/logo-final-variations-02-1024x389.jpg" style="padding-bottom: 20px;" width="350"> 
 <img src="LOGO_ERC-FLAG_FP.png" style="padding-bottom: 10px;" width="350">
@@ -34,7 +34,7 @@ We also acknowledge the contribution of
   - Emanuele Caruso, Politecnico di Milano <emanuele.caruso@mail.polimi.it>
 
 
-## Contribute
+<h2>Contribute</h2>
 
 The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/)
 

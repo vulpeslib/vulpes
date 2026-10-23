@@ -262,10 +262,15 @@ class FeExpressionCellConstantTensor
  * @class FeExpressionCellConstantNeedNeigh
  * @brief Class that wraps a function which is cell constant and need the
  * evaluation of neighbours (e.g. penalty coefficient).
+ * @tparam ExtraFlags Update flags added to UpdateNeighborCell, e.g.
+ * UpdateNeighborValues when the function reads neighbour values and the
+ * form has no neigh(...) leaf.
  */
-template <std::size_t Dim>
+template <std::size_t Dim, UpdateFlagsType ExtraFlags = UpdateNothing>
 class FeExpressionCellConstantNeedNeigh
-    : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionCellConstantNeedNeigh<Dim, ExtraFlags>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
@@ -291,7 +296,7 @@ class FeExpressionCellConstantNeedNeigh
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborCell;
+    return UpdateNeighborCell | ExtraFlags;
   }
   constexpr std::size_t computeOrder() const { return 0; }
 
@@ -316,6 +321,68 @@ class FeExpressionCellConstantNeedNeigh
  protected:
   const FuncType m_func;
   mutable double m_val = std::numeric_limits<double>::quiet_NaN();
+};
+
+//////////////////////////////////////////////////////////////////////////////
+/**
+ * @class FeExpressionFacePointsNeedNeigh
+ * @brief Class that wraps a face function given by one value per quadrature
+ * point, filled by a user function that may read the neighbour's values at the
+ * same physical points (`fe_values.neighValues()`), e.g. a numerical trace
+ * built from both sides of the face.
+ *
+ * The user function receives the values vector sized to the number of
+ * quadrature points. `order` is the polynomial degree assumed for the values
+ * when quadrature rules are chosen. As for any leaf with UpdateNeighborValues,
+ * forms using it are integrated only on faces with a neighbour.
+ * @tparam ExtraFlags Update flags the user function needs on both sides,
+ * added to UpdateNeighborCell | UpdateNeighborValues (default: shape values).
+ */
+template <std::size_t Dim, UpdateFlagsType ExtraFlags = UpdateValues>
+class FeExpressionFacePointsNeedNeigh
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFacePointsNeedNeigh<Dim, ExtraFlags>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using FuncType = std::function<void(
+      const FeValues<Dim>&, const CellsType<Dim>&, std::vector<double>&)>;
+
+  constexpr FeExpressionFacePointsNeedNeigh(
+      const FuncType& func, std::size_t order)
+      : m_func(func), m_order(order) {};
+  FeExpressionFacePointsNeedNeigh(const FeExpressionFacePointsNeedNeigh&) =
+      delete;
+  FeExpressionFacePointsNeedNeigh& operator=(
+      const FeExpressionFacePointsNeedNeigh&) = delete;
+  FeExpressionFacePointsNeedNeigh(FeExpressionFacePointsNeedNeigh&&) = delete;
+  FeExpressionFacePointsNeedNeigh& operator=(
+      FeExpressionFacePointsNeedNeigh&&) = delete;
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_vals[q];
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateNeighborCell | UpdateNeighborValues | ExtraFlags;
+  }
+  constexpr std::size_t computeOrder() const { return m_order; }
+
+  bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_vals.resize(fe_values.weights().size());
+    m_func(fe_values, cells, m_vals);
+    return true;
+  }
+
+ protected:
+  const FuncType m_func;
+  const std::size_t m_order;
+  mutable std::vector<double> m_vals;
 };
 
 //////////////////////////////////////////////////////////////////////////////

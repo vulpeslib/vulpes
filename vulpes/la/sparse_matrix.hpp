@@ -20,6 +20,7 @@
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_SPARSE_MATRIX_HPP_
@@ -39,6 +40,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace la {
@@ -57,14 +59,18 @@ class SparseMatrix {
    * @param dof_handler The DofHandler providing the sparsity pattern
    * @param type The type of the matrix (Plain, Block, etc.)
    * @param block_size The block size for Block type matrices
+   * @param aij_block_size Block size of the rows and columns of a non-Block
+   * matrix (e.g. the dofs of a DG cell): the storage stays AIJ, the blocks are
+   * used by GAMG (aggregation of whole blocks) and PBJACOBI
    */
   template <typename DofHandler>
   explicit SparseMatrix(
       const DofHandler& dof_handler,
       Type type = Plain,
-      PetscInt block_size = 1) {
+      PetscInt block_size = 1,
+      PetscInt aij_block_size = 1) {
     static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
-    init(dof_handler, type, block_size);
+    init(dof_handler, type, block_size, aij_block_size);
   }
 
   /// @brief Construct a SparseMatrix by duplicating another SparseMatrix
@@ -88,12 +94,15 @@ class SparseMatrix {
    * @param dof_handler The DofHandler providing the sparsity pattern
    * @param type The type of the matrix (Plain, Block, etc.)
    * @param block_size The block size for Block type matrices
+   * @param aij_block_size Block size of the rows and columns of a non-Block
+   * matrix, see the constructor
    */
   template <typename DofHandler>
   void init(
       const DofHandler& dof_handler,
       Type type = Plain,
-      PetscInt block_size = 1) {
+      PetscInt block_size = 1,
+      PetscInt aij_block_size = 1) {
     if ((block_size != 1) && (type != Block)) {
       std::cout
           << "ERROR: block size != 1 available only with block type matrices"
@@ -119,6 +128,23 @@ class SparseMatrix {
     if (type == Block) {
       PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
       setMatrixSizes(PETSC_DECIDE, n_glob);
+    }
+    if (aij_block_size != 1) {
+      // n_loc differs between ranks: reduce the check so that all the ranks
+      // abort together instead of hanging in MatSetSizes
+      int bad =
+          aij_block_size < 1 || type == Block || n_loc % aij_block_size != 0;
+      MPI_Allreduce(MPI_IN_PLACE, &bad, 1, MPI_INT, MPI_LOR, PETSC_COMM_WORLD);
+      if (bad) {
+        pcout << "ERROR: aij_block_size must be positive, divide the local "
+              << "number of rows on every rank and is not available with "
+              << "Block type matrices" << std::endl;
+        MPI_Abort(PETSC_COMM_WORLD, -1);
+      }
+      // must be set before the sizes: the block size of a layout cannot be
+      // changed once it is set up
+      PetscCallAbortWorld(
+          MatSetBlockSizes(m_petsc_matrix, aij_block_size, aij_block_size));
     }
     setMatrixSizes(n_loc * block_size, n_glob * block_size);
 
@@ -322,6 +348,13 @@ class SparseMatrix {
   /// @param dof_idx The global index of the DOF to pin
   /// @param value The diagonal value to set (default 1.0)
   void pinDof(PetscInt dof_idx, PetscScalar value = 1.0);
+
+  /// @brief Attach a near null space to the matrix, used by algebraic
+  /// multigrid preconditioners (e.g. GAMG) to build the coarse spaces.
+  /// @param v Vector spanning the near null space (e.g. the coefficients of
+  /// the constant function for the Laplacian); it is copied and normalized
+  /// @note Call it before LinearSolver::setOperators()
+  void setNearNullSpace(const Vector& v);
 
   /// @brief Static function that compares two sparse matrices for equality
   /// within a given tolerance.

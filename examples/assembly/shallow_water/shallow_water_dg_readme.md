@@ -98,17 +98,19 @@ All benchmarks run on the periodic unit square $[0,1]^2$ with `equation_set = li
 
 #### `linear_plane_wave`
 
-Combined $x$+$y$ gravity wave, $f = 0$. IC: $h = \sin(2\pi x) + \sin(2\pi y)$, $u = v = 0$.
+Combined $x$+$y$ gravity wave, $f = 0$. IC: $h = \sin(2\pi n x) + \sin(2\pi n y)$, $u = v = 0$,
+wave mode number $n$ = `wave_mode` (integer, default $1$).
 Exact solution at time $t$ (Galilean-shifted by $\mathbf{U}_0$):
 
-$$h = \bigl[\sin(2\pi(x-u_0 t)) + \sin(2\pi(y-v_0 t))\bigr]\cos(\omega t), \qquad \omega = 2\pi c,\; c = \sqrt{gh_0}.$$
+$$h = \bigl[\sin(2\pi n(x-u_0 t)) + \sin(2\pi n(y-v_0 t))\bigr]\cos(\omega t), \qquad \omega = kc,\; k = 2\pi n,\; c = \sqrt{gh_0}.$$
 
 $T_{\text{final}} = 1/c$ (one period). Tests the wave operator and Galilean shift from $A^{\text{adv}}$.
 
 #### `linear_inertia_gravity_wave`
 
 Poincaré (inertia-gravity) wave, $f \neq 0$.
-Dispersion relation: $\omega_P^2 = gh_0 k^2 + f^2$, $k = 2\pi$.
+Dispersion relation: $\omega_P^2 = gh_0 k^2 + f^2$, $k = 2\pi n$, wave mode number $n$ =
+`wave_mode` (integer, default $1$).
 Sum of $x$-mode and $y$-mode waves. Exact solution ($x$-mode, phase $\varphi_x = k(x-u_0 t) - \omega_P t$):
 
 $$h_x = \frac{h_0 k}{\omega_P}\cos\varphi_x, \qquad u_x = \cos\varphi_x, \qquad v_x = \frac{f}{\omega_P}\sin\varphi_x.$$
@@ -172,13 +174,12 @@ Cosine-bump depth IC; no exact solution. Qualitative smoke test for wave dispers
 #### Integration back-end policy (`integration_type`)
 
 The JSON parameter `"integration_type"` selects the quadrature strategy used when
-assembling the linear operators. All three values produce bit-identical results:
+assembling the linear operators. Both values produce bit-identical results:
 
 | Value | Behavior |
 |-------|-----------|
 | `simplexify_only` (default) | Gauss quadrature on simplex sub-triangulation for every form. |
 | `qfree_simplexify` | Quadrature-free (exact polynomial) integration for all polynomial forms; simplexify for the advection face term (upwind flux is not a polynomial). |
-| `qfree_only` | Not yet implemented -- throws `std::runtime_error` at startup (Phase 4: projecting `beta_plus` into the DG space is pending). |
 
 #### Scalar per-block test/trial functions
 
@@ -341,10 +342,22 @@ Volume-only source (no face term):
 
 The depth $h$ in $qhv = \frac{\zeta+f}{h}\cdot hv$ cancels; no division by depth appears.
 
-**Vorticity.** $\zeta = \partial_x v - \partial_y u$ is evaluated locally per cell
-by differentiating the DG expansion at quadrature points (no extra linear solve per
-RK stage). For diagnostics, $\zeta$ is globally projected via
-$M_{\text{scalar}}\,\zeta = T_x v - T_y u$ (assembled stiffness matrices).
+**Vorticity reconstruction.** How $\zeta$ is built for this residual term is
+selectable via `vorticity_reconstruction` in the JSON parameter file (default
+`elementwise`); it does **not** affect the diagnostic $\zeta$ used for
+`enstrophy`/`potential_enstrophy` (§14), which always uses the strong-form $L^2$
+projection below, regardless of this option — so those columns stay directly
+comparable across both choices.
+
+| Option | $\zeta$ | Notes |
+|--------|---------|-------|
+| `elementwise` (default) | $\partial_x v - \partial_y u$, evaluated locally per element by differentiating the DG expansion at quadrature points | No extra linear solve per RK stage; bit-identical to the pre-option behaviour |
+| `weak_curl_upwind` | Weak curl $(\zeta,\phi)_K = -(\mathbf u,\nabla^\perp\phi)_K + \langle\phi,\mathbf u^{\gamma}\!\cdot\mathbf t\rangle_{\partial K}$, with the single-valued numerical trace $\mathbf u^{\gamma} = \{\{\mathbf u\}\} + \tfrac{\gamma}{2}\,s_F\,(\mathbf u^- - \mathbf u^+)$ evaluated pointwise at the face quadrature points ($\mathbf u^-$ own, $\mathbf u^+$ neighbour, $\mathbf t$ the own tangent, $\gamma$ = `vorticity_upwind_strength`: 0 average trace, 1 upwind). The sign $s_F$ is one per face, the sign of the face-averaged $\{\{\mathbf u\}\}\cdot\mathbf n$, so both sides pick the same upwind side. Solved via a cached dense per-cell mass inverse (no PETSc solve, since $M_s$ is exactly block-diagonal per cell) | Introduces dissipation into the $\zeta$ reconstruction itself, to damp grid-scale noise (e.g. on `unstable_jet`) without APVM's first-order accuracy loss |
+
+Both are implemented in `swe_assembly.hpp`: `reconstructZeta()` dispatches
+per stage; `curlUpwindTrace()` fills a `FeExpressionFacePointsNeedNeigh` leaf
+with $\mathbf u^{\gamma}\cdot\mathbf t$ at the face quadrature points, from both
+sides' ghosted values, for `weak_curl_upwind`.
 
 **Linear limit.** For small-amplitude perturbations ($u,v = O(\epsilon)$ about
 rest), $\zeta = O(\epsilon)$ as well, so $\zeta v = O(\epsilon^2)$ is dropped
@@ -369,11 +382,11 @@ scaled by dimensionless multiplier $p$ = `stabilization_parameter` (default 1.0)
 
 | Method | $\alpha$ | Notes |
 |--------|----------|-------|
-| `central` | $0$ | No dissipation; unstable for large-amplitude ICs |
 | `global_rusanov` | $\frac{p}{2}\sqrt{gh_0}$ | Constant global wave speed |
 | `local_rusanov` | $\frac{p}{2}\sqrt{g\,\bar{h}_K}$ | Face-trace average of depth, varies per cell |
 | `local_hll` | $p\,\frac{\lvert s_L s_R\rvert}{s_R - s_L}$ | HLL (Harten-Lax-van Leer) signal speeds; less dissipative for asymmetric flows |
-| `godunov` | — | Not yet implemented |
+
+With $p=0$ every method reduces to the central flux ($\alpha=0$, no dissipation).
 
 For `local_hll`, the coefficient derives from the two-wave HLL solver (Harten, Lax & van
 Leer 1983). The HLL flux is
@@ -416,13 +429,20 @@ $\alpha = c^2/(2c) = c/2$, which matches `local_rusanov` with $p = 1$.
 ```cpp
 struct NLProjections {
     la::Vector h_vec, u_vec, v_vec;   // scalar DOF vectors (declared first)
-    ProjExpr   h_proj, u_proj, v_proj; // hold const& to the vectors above
+    ProjExpr   h_fe, u_fe, v_fe;       // hold const& to the vectors above
+    la::Vector zeta_vec;               // reconstructed vorticity (see §11)
+    ProjExpr   zeta_fe;                 // holds const& to zeta_vec
 
     NLProjections(const la::Vector& u, const DGContext& ctx)
         : h_vec(la::extractComponent(u, ctx.dof_handler, 0)), ...
-          h_proj(h_vec, ctx.fe_space, ctx.dof_handler), ...
+          h_fe(h_vec, ctx.fe_space, ctx.dof_handler), ...
+          zeta_fe(zeta_vec, ctx.fe_space, ctx.dof_handler)
 };
 ```
+
+`zeta_vec`/`zeta_fe` are only populated (by `reconstructZeta()`, once per RK
+stage) when `vorticity_reconstruction != "elementwise"`; the elementwise
+option reads `grad_u`/`grad_v` directly instead (§11) and never touches them.
 
 **Single integrator pass.** All 11 weak forms (5 volume + 6 face) are registered
 with one `WeakFormIntegratorSimplexify` for a single traversal of cells and faces.
@@ -443,9 +463,40 @@ The mass solve $M^{-1}R$ is applied component-wise using $M_{\text{scalar}}$.
 
 ### 14. Diagnostics
 
-`computeDiagnostics` is called once per output snapshot and returns a `Diagnostic`
-struct. All diagnostics are saved to a per-experiment CSV
-(`diagnostics_<name>.csv`) via `saveDiagnosticsCsv`. Columns and formulas:
+**Output cadence.** Two parameters of `Space-time discretization` set the
+output, both in seconds (the units of `T_final`):
+
+- `diagnostics_interval` (default 3600): `computeDiagnostics` runs on the
+  current solution every interval and gives one row of the per-experiment CSV
+  (`<name>_diagnostics.csv`, written row by row), one log line and the
+  divergence check.
+- `snapshot_interval` (default 86400): every interval the solution (`sol`) and
+  the vorticity, PV and kinetic energy fields (`diag`) are written as VTU
+  (PVTU in parallel) files, `<name>_<series>_t<ms>`, and listed in
+  `<name>_sol.pvd` and `<name>_diag.pvd`. Each file is written when taken and
+  each `.pvd` is rewritten after it, so a run stopped early keeps valid
+  collections. It is rounded to a multiple of `diagnostics_interval`, with a
+  warning.
+
+The initial and final states always get a diagnostics row and a snapshot; the
+exact solution and the error (`sol_exact`, `sol_error`) are written once, at
+the final time. `sol_error` holds, per field, the evolution error
+u_h - Proj(u_exact) and the total error u_h - u_exact at the visualization
+vertices, and the cell mean of the total error as cell data
+(`swe_total_error_mean_<field>`, integrated with the error-norm quadrature). The time step is
+$\Delta t = D/\lceil D/\Delta t_{\mathrm{CFL}}\rceil$ with
+$D = \min(\texttt{diagnostics\_interval}, T_{\mathrm{final}})$, so it never
+exceeds the CFL step and the outputs fall exactly on multiples of $D$. When
+$T_{\mathrm{final}}$ is not a multiple of $\Delta t$ the last step is
+shortened to end at $T_{\mathrm{final}}$.
+
+Columns and formulas of the diagnostics CSV:
+
+**Note:** `enstrophy` and `potential_enstrophy` below always use the strong-form
+$L^2$-projected $\zeta$ (`computeVorticity`), independent of the
+`vorticity_reconstruction` option driving the residual's rotational term (§11) —
+so these columns are directly comparable across both residual choices in
+every run, not a readout of whichever reconstruction happens to be active.
 
 | CSV column | Formula | Notes |
 |------------|---------|-------|
@@ -497,6 +548,21 @@ IC: $u(y) = U_0\sin^{81}(2\pi y)$, $v = 0$, $h_{\text{bal}}$ from quadrature.
 Also an exact nonlinear steady state. Spurious drift at refinement measures
 discretisation error in geostrophic balance preservation. (Peixoto & Schreiber 2019.)
 
+#### `stationary_vortex` (steady state)
+
+Cyclonic vortex centred at $(L_x/2, L_y/2)$ in gradient-wind balance
+$u_\theta^2/r + f u_\theta = g\,\partial_r h$, so the exact solution is the IC. Its peak speed
+`vortex_u0` is reached at $R$ = `vortex_radius_fraction` $\cdot L_x$, and
+`vortex_profile` selects the shape:
+
+- `gaussian` (default): $u_\theta = U (r/R)\,e^{(1-(r/R)^2)/2}$ with the depth in closed
+  form. Its tail at the domain edge is not periodic, which leaves a small error floor.
+- `cos_bump`: $h = h_0 - D\cos^{2n}(\pi r/(2r_0))$ for $r < r_0$ and $h_0$ outside
+  ($n$ = `vortex_bump_power`, default 4), with $u_\theta$ the root of the balance that
+  vanishes with $\partial_r h$. $D$ and $r_0$ are derived (and printed) so that
+  $u_\theta$ peaks at $U$ at $R$. The state is exactly periodic for
+  $r_0 < \min(L_x, L_y)/2$ and $f \ge 0$, with $u \in C^{2n-2}$ and $h \in C^{2n-1}$.
+
 #### `unstable_jet` (qualitative)
 
 Balanced jet IC perturbed by two Gaussian depth bumps to trigger barotropic
@@ -505,9 +571,8 @@ instability (Peixoto & Schreiber 2019, sec. 6.3):
 $$h = h_{\text{bal}}(y) + A\bigl[e^{-k\,d_1} + e^{-k\,d_2}\bigr], \qquad d_i = (\Delta x_i)^2 + (\Delta y_i)^2,$$
 
 where distances are computed with periodic wrapping, bump centres are at
-$(0.25, 0.25)$ and $(0.75, 0.25)$ (symmetric about $x=0.5$ at the jet peak
-latitude), $A$ = `jet_pert_amp`, and $k=300$ (Peixoto & Schreiber use $k=1000$,
-which is under-resolved at typical mesh levels). Velocity IC is the same as
+$(0.85, 0.75)$ and $(0.15, 0.25)$, $A$ = `jet_pert_amp`, and $k=1000$, as in
+Peixoto & Schreiber (2019, eq. 44). Velocity IC is the same as
 `balanced_jet`. No exact solution; targets vortex roll-up and shear-layer
 instability visible in vorticity/PV diagnostics.
 
@@ -529,31 +594,45 @@ loops over all mesh levels in one `swe_main` invocation).
 **Config-driven.** All settings live in a JSON (default `benchmark.json` next
 to the script) so day-to-day use only means editing that file: `base_json`
 (starter parameter file to sweep from), `mesh_sets` (name -> `.txt` mesh list
-or single `.vtu`), `orders`, `stabilization_parameters`, `output_root`,
-`resume`, and an `execution` block (`mode: "local"` or `"apptainer"`, `jobs`
-= concurrent runs, `threads_per_run` = `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/
-`OPENBLAS_NUM_THREADS` per run). The `apptainer` mode wraps the same sweep
-for cluster use: `apptainer_bin exec sif_path mpirun_bin -n n_procs
-executable <json>`. `mpirun_bin` may itself carry extra arguments as a single
-string (e.g. `"mpirun --bind-to none"`, split with `shlex`) for
-cluster-specific MPI launcher flags.
+or single `.vtu`, or an object overriding
+`mesh_levels`/`do_convergence`/`stabilization_parameters`/`orders` for that
+one set), `orders`, `stabilization_parameters`, `resume`,
+`parameter_overrides` (optional `section -> key -> value` applied to
+`base_json` before any per-run sweep values), and an `execution` block
+(`mode: "local"` or `"apptainer"`, `jobs` = concurrent runs, `threads_per_run`
+= `OMP_NUM_THREADS`/`MKL_NUM_THREADS`/`OPENBLAS_NUM_THREADS` per run). The
+`apptainer` mode wraps the same sweep for cluster use: `apptainer_bin exec
+sif_path mpirun_bin -n n_procs executable <json>`. `mpirun_bin` may itself
+carry extra arguments as a single string (e.g. `"mpirun --bind-to none"`,
+split with `shlex`) for cluster-specific MPI launcher flags.
 
-**Path conventions.** `base_json` is resolved relative to the script's own
-directory; `mesh_sets`, `output_root`, and the `execution.executable`/
-`apptainer.*` paths are resolved relative to `run_cwd` (default the `build/`
-directory), matching the convention already used inside the `*.json`
-parameter files themselves (e.g. `mesh_path: "../grids/..."` in
-`swe_parameters_steady.json` assumes a `build/`-rooted working directory,
-per `test/run_all_examples.sh`).
+**Path conventions.** Runs write under `<output root>/<config name>/`, where
+the output root comes from `--output-root` or the `VULPES_OUTPUT_ROOT`
+environment variable (the script refuses to run without one) and the config
+name is the config file's name without `.json`. `base_json` and `run_cwd` are
+resolved relative to the CONFIG file's own directory, not the script's, so a
+config can live anywhere (e.g. a separate sweep workspace outside this
+folder) while still finding a tracked base parameter file here via a `../..`
+path. `mesh_sets` and the `execution.executable`/`apptainer.*` paths are
+resolved relative to `run_cwd` (default the `build/` directory), matching
+the convention already used inside the `*.json` parameter files themselves
+(a relative `mesh_path` such as `"../meshes/..."` assumes a `build/`-rooted
+working directory, as in `test/run_all_examples.sh`). Each
+run's generated config gets the resolved absolute `output_path` written in,
+so it is correct regardless of `run_cwd`.
 
 **Per-combo output.** Each combo gets its own generated parameter JSON
-(`output_root/<mesh_set>/_configs/<run_id>.json`), its own log capturing
+(`<output root>/<config name>/<mesh_set>/_configs/<run_id>.json`), its own log capturing
 everything the run would print to screen
-(`output_root/<mesh_set>/logs/<run_id>.log`), and a row in
-`output_root/benchmark_manifest.csv` (status, return code, duration, log
-path) appended as each run finishes. `resume` (config file or `--resume`/
-`--no-resume` on the command line) skips combos already marked `OK` in the
-manifest, so an interrupted sweep can just be rerun.
+(`<output root>/<config name>/<mesh_set>/logs/<run_id>.log`), and a row in
+`<output root>/<config name>/benchmark_manifest.csv` (status, return code, duration, log
+path) appended as each run finishes. Status is `OK` (exit code 0), `DIVERGED`
+(exit code 3: a non-finite solution or `total_energy`/`enstrophy` growing past
+`kDivergenceGrowthFactor` times its initial value; still a complete, usable
+run, just stopped before its requested final time) or `FAIL` (any other exit
+code). `resume` (config file or `--resume`/`--no-resume` on the command
+line) skips combos already marked `OK` or `DIVERGED` in the manifest, so an
+interrupted sweep can just be rerun.
 
 **Execution.** Combos run concurrently via a thread pool sized by
 `execution.jobs` (`subprocess.run` releases the GIL while waiting, so plain
@@ -570,12 +649,21 @@ changes are needed.
 survives a disconnected session:
 
 ```bash
-nohup python3 benchmark_swe.py benchmark.json > benchmark_swe.out 2>&1 &
+nohup python3 benchmark_swe.py benchmark.json --output-root <dir> > benchmark_swe.out 2>&1 &
 ```
 
 then monitor with `tail -f benchmark_swe.out` (sweep-level progress),
-`tail -f <output_root>/<mesh_set>/logs/<run_id>.log` (a single run), or
-`cat <output_root>/benchmark_manifest.csv` (completed/failed runs).
+`tail -f <output root>/<config name>/<mesh_set>/logs/<run_id>.log` (a single run), or
+`cat <output root>/<config name>/benchmark_manifest.csv` (completed/failed runs).
+
+A config need not live next to the script. Sweep configs kept in a
+`benchmarks/configs/` folder at the repo root (ignored by git) are run from
+inside `benchmarks/` instead:
+
+```bash
+cd benchmarks
+nohup python3 ../examples/assembly/shallow_water/benchmark_swe.py configs/steady.json > logs/steady.out 2>&1 &
+```
 
 ---
 
