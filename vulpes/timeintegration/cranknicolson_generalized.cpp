@@ -145,7 +145,7 @@ void CrankNicolsonGeneralized::assembleTerms(
     terms.force->zero();
   }
   if (terms.nl_matrix) {
-    terms.nl_matrix->zero();
+    PetscCallAbortWorld(MatZeroEntries(terms.nl_matrix->getPetscMatrix()));
     terms.nl_vector->zero();
   }
   m_assemble_func(t_force, t_half, m_u_star, terms);
@@ -232,7 +232,7 @@ void CrankNicolsonGeneralized::step() {
       m_picard_iterations++;
 
       m_u_prev.add(-1.0, m_u);
-      if (m_u_prev.norm2() <= m_picard_tolerance * m_u.norm2()) {
+      if (m_u_prev.norm() <= m_picard_tolerance * m_u.norm()) {
         break;
       }
     }
