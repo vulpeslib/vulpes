@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/mesh/mesh_3d.hpp"
 
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -291,6 +293,9 @@ Mesh3D<FloatType, IndexType> readVTU(
   // get points
   std::vector<Point<FloatType, 3>> mesh_vtxs;
   vtkPoints* points = unstructured_grid->GetPoints();
+  if (points == nullptr) {
+    throw std::runtime_error("Cannot read mesh points from " + filename);
+  }
   mesh_vtxs.resize(points->GetNumberOfPoints());
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     const double* point = points->GetPoint(i);
