@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
 #define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
@@ -38,17 +39,18 @@ namespace fe {
  * polynomials on the bounding box). The total degree is limited to the given
  * order in the sum of the exponents.
  */
-template <std::size_t Dim, typename DofPolicy, bool EnableScaling = false >
+template <std::size_t Dim, typename DofPolicy, bool EnableScaling = false>
 class FeSpaceModalQ : public FeSpaceBase<
                           Dim,
                           internal::real_t,
                           DofPolicy,
                           FeSpaceModalQ<Dim, DofPolicy, EnableScaling>> {
  public:
-  inline static constexpr bool needBasisScaling() { return (Dim == 3 && EnableScaling); }
-  //inline static constexpr bool needBasisScaling() { return false; }
+  inline static constexpr bool needBasisScaling() {
+    return (Dim == 3 && EnableScaling);
+  }
+  // inline static constexpr bool needBasisScaling() { return false; }
 
-  
   using Polynomial =
       polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
   using PolynomialFast =
@@ -131,8 +133,9 @@ class FeSpaceModalQ : public FeSpaceBase<
 /**
  * @brief Modal Discontinuous Legendre FE Space on bounding box elements
  */
-template <std::size_t Dim, bool EnableScaling = false >
-using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>, EnableScaling>;
+template <std::size_t Dim, bool EnableScaling = false>
+using FeSpaceModalLegendreDQ =
+    FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>, EnableScaling>;
 
 }  // namespace fe
 }  // namespace vulpes

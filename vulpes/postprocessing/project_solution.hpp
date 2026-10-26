@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // TODO
 /*
@@ -91,7 +92,8 @@ Eigen::MatrixXd projectSolution(
   Eigen::MatrixXd solution_on_vtxs = Eigen::MatrixXd::Zero(bs, vtxs.size());
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto& cell = cell_manager.getCells()[cell_id];
-    const auto scaling = std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
+    const auto scaling =
+        std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
     const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
     for (index_t loc_vtx_id = 0; loc_vtx_id < cell_vtxs.size(); ++loc_vtx_id) {
@@ -191,7 +193,8 @@ projectSolutionSubmesh(
   assert(static_cast<index_t>(vtk_grids.size()) == n_cells);
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
-    const auto scaling = std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
+    const auto scaling =
+        std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
     auto vtk_grid = vtk_grids[cell_id];
     vtkPoints* points = vtk_grid->GetPoints();
     const auto n_loc_vtxs = points->GetNumberOfPoints();
