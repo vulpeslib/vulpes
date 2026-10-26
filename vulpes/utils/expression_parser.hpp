@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_EXPRESSION_PARSER_HPP_
 #define VULPES_UTILS_EXPRESSION_PARSER_HPP_

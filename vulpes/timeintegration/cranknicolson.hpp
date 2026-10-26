@@ -21,6 +21,7 @@
 // Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_

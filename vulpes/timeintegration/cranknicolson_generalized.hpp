@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_TIMEINTEGRATION_CRANKNICOLSON_GENERALIZED_HPP_
 #define VULPES_TIMEINTEGRATION_CRANKNICOLSON_GENERALIZED_HPP_

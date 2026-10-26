@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_TIMEINTEGRATION_BUTCHER_TABLES_HPP_
 #define VULPES_TIMEINTEGRATION_BUTCHER_TABLES_HPP_
