@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_VALUES_HPP_
 #define VULPES_FE_FE_VALUES_HPP_
@@ -107,6 +108,9 @@ class FeValues {
   void setHasFaceNeigh(bool has_neigh) { m_face_has_neigh = has_neigh; }
   index_t getCellId() const { return m_cell_id; }
   void setCellId(index_t cell_id) { m_cell_id = cell_id; }
+  /// sqrt(det J) of the cell mapping, the factor scaled bases are divided by
+  real_t basisScaling() const { return m_basis_scaling; }
+  void setBasisScaling(real_t scaling) { m_basis_scaling = scaling; }
   index_t getFaceId() const { return m_face_id; }
   void setFaceId(index_t face_id) { m_face_id = face_id; }
 
@@ -204,6 +208,7 @@ class FeValues {
   Eigen::Vector<real_t, Dim> m_face_normal;
   bool m_face_has_neigh;
   index_t m_cell_id;
+  real_t m_basis_scaling = 1.0;
   index_t m_face_id;
   // storage of values on reference cell
   FeValuesScalar m_scalar_shapes_ref;

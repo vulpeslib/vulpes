@@ -775,6 +775,9 @@ class ScalarExpressionIntegrator {
 
     fe::FeValues<Dim> fe_values;
     fe_values.setCellId(cell_id);
+    if constexpr (std::decay_t<decltype(fe_space)>::needBasisScaling()) {
+      fe_values.setBasisScaling(std::sqrt(mapping.jacobianDet({})));
+    }
     fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), qrule);
 
     // Compute update flags needed by the expression

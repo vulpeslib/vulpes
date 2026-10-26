@@ -219,6 +219,9 @@ class WeakFormIntegratorBase {
     const auto& cell = m_cell_manager.getCell(cell_id);
     if (update_mapping) {
       m_mapping = m_cell_manager.getMapping(cell_id).get();
+      if constexpr (FeType::needBasisScaling()) {
+        m_fe_values.setBasisScaling(std::sqrt(m_mapping->jacobianDet({})));
+      }
     }
     return cell;
   }
@@ -295,7 +298,8 @@ class WeakFormIntegratorBase {
           m_face_integrals.data(), m_face_integrals.size());
       face_integrals_map /= scaling2;
 
-      const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
+      const auto n_neigh =
+          m_need_neigh_cell ? m_mesh.getDualMap()[m_cell_id].size() : 0;
       for (index_t ni = 0; ni < n_neigh; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[m_cell_id][ni];
         const auto& neigh_map = m_cell_manager.getMapping(neigh_cell_id);
