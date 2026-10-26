@@ -172,6 +172,27 @@ std::vector<TestcaseODE> testcases = {
 
 enum TestMode { Splitted, FullyNonlinear };
 
+// All entries of a distributed vector, on every rank
+Vector gatherAll(const la::Vector& v) {
+  VecScatter scatter;
+  Vec all;
+  PetscCallAbortWorld(
+      VecScatterCreateToAll(v.getPetscVector(), &scatter, &all));
+  PetscCallAbortWorld(VecScatterBegin(
+      scatter, v.getPetscVector(), all, INSERT_VALUES, SCATTER_FORWARD));
+  PetscCallAbortWorld(VecScatterEnd(
+      scatter, v.getPetscVector(), all, INSERT_VALUES, SCATTER_FORWARD));
+  PetscInt size;
+  PetscCallAbortWorld(VecGetSize(all, &size));
+  const PetscScalar* data;
+  PetscCallAbortWorld(VecGetArrayRead(all, &data));
+  Vector out = Eigen::Map<const Vector>(data, size);
+  PetscCallAbortWorld(VecRestoreArrayRead(all, &data));
+  PetscCallAbortWorld(VecScatterDestroy(&scatter));
+  PetscCallAbortWorld(VecDestroy(&all));
+  return out;
+}
+
 template <typename ButcherTableType>
 void testIntegratorConvergenceOrder(
     const TestcaseODE& testcase,
@@ -190,16 +211,17 @@ void testIntegratorConvergenceOrder(
       f.zero();
       return;
     }
-    Vector tmp = (mode == Splitted)
-                     ? testcase.nonlinear_part_force(t, u.toEigenMap())
-                     : testcase.force(t, u.toEigenMap());
+    const Vector u_all = gatherAll(u);
+    Vector tmp = (mode == Splitted) ? testcase.nonlinear_part_force(t, u_all)
+                                    : testcase.force(t, u_all);
     for (std::size_t i = 0; i < testcase.dim; ++i) {
       f.setValue(i, -tmp[i]);
     }
     f.compress();
   };
 
-  la::Vector u0({testcase.dim, testcase.dim});
+  const PetscInt dim = testcase.dim;
+  la::Vector u0({PETSC_DECIDE, dim});
   for (std::size_t i = 0; i < testcase.dim; ++i) {
     u0.setValue(i, testcase.solution(testcase.initial_time)[i]);
   }
@@ -208,17 +230,20 @@ void testIntegratorConvergenceOrder(
   double initial_time = testcase.initial_time;
   double final_time = testcase.final_time;
 
+  // matrices have the same row distribution as u0
+  const auto [row_begin, row_end] = u0.getOwnershipRange();
+
   // build mass matrix
-  la::SparseMatrix mass(testcase.dim, testcase.dim);
-  for (std::size_t i = 0; i < testcase.dim; ++i) {
+  la::SparseMatrix mass(PETSC_DECIDE, dim);
+  for (PetscInt i = row_begin; i < row_end; ++i) {
     mass.insertValue(1.0, i, i);
   }
 
   // build linear of
-  la::SparseMatrix linear_op(testcase.dim, testcase.dim);
+  la::SparseMatrix linear_op(PETSC_DECIDE, dim);
   if (mode == Splitted) {
-    for (std::size_t i = 0; i < testcase.dim; ++i) {
-      for (std::size_t j = 0; j < testcase.dim; ++j) {
+    for (PetscInt i = row_begin; i < row_end; ++i) {
+      for (PetscInt j = 0; j < dim; ++j) {
         linear_op.insertValue(-testcase.linear_part_force(i, j), i, j);
       }
     }
@@ -248,7 +273,7 @@ void testIntegratorConvergenceOrder(
     }
     const auto& uh = solver->getSolution();
     const Vector ufin = testcase.solution(solver->getTime());
-    const double err = (uh.toEigenMap() - ufin).norm();
+    const double err = (gatherAll(uh) - ufin).norm();
     errors.push_back(err);
     dts.push_back(step_size);
     step_size /= 2.0;
