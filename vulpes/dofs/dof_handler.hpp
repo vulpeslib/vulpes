@@ -40,6 +40,7 @@
 #include "vulpes/dofs/numbering.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
 #include "vulpes/utils/vvutils.hpp"
@@ -886,7 +887,8 @@ void DofHandler<MeshType>::computeSparsityPattern() {
     }
     nnz /= probe_size;
   }
-  std::cout << "Sparsity pattern probing suggested size: " << nnz << std::endl;
+  pcout.level(utils::LogLevel::DEBUG)
+      << "Sparsity pattern probing suggested size: " << nnz << std::endl;
   auto uncompressed_sparsity_pattern =
       datastructure::getUncompressedCrsMapWithStaticStorageGreaterThan<index_t>(
           nnz);
@@ -918,7 +920,6 @@ void DofHandler<MeshType>::computeSparsityPattern() {
 
 template <typename MeshType>
 void DofHandler<MeshType>::renumberMpiSubdomainWise() {
-  std::cout << "Call: renumberMpiSubdomainWise" << std::endl;
   m_has_renumbering = true;
   const auto size = mpi::size();
   // collect the size of owned dofs and the list of shared dofs
