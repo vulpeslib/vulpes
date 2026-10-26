@@ -276,10 +276,10 @@ int main(int argc, char* argv[]) {
     for (index_t ni = 0; ni < n_neighs; ++ni) {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
-      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), ii, iin);
-      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii, la::RowMajor);
-      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), ii, iin);
-      dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), ii, iin);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), iin, ii);
+      A.insertValues(int_smplx.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
+      A.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
+      dGA.insertValues(int_smplx.getIntegral(&wf_SAn, ni), iin, ii);
     }
     Profiler::stopInterval("insertion");
   }

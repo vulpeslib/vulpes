@@ -243,10 +243,10 @@ void assemble() {
       const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
       const auto iin = dof_handler.getCellToDof()[neigh_cell_id];
 
-      system_matrix.insertValues(int_qfree.getIntegral(&wf_IAn, ni), ii, iin);
+      system_matrix.insertValues(int_qfree.getIntegral(&wf_IAn, ni), iin, ii);
       system_matrix.insertValues(
-          int_qfree.getIntegral(&wf_IAn, ni), iin, ii, la::RowMajor);
-      system_matrix.insertValues(int_qfree.getIntegral(&wf_SAn, ni), ii, iin);
+          int_qfree.getIntegral(&wf_IAn, ni), ii, iin, la::RowMajor);
+      system_matrix.insertValues(int_qfree.getIntegral(&wf_SAn, ni), iin, ii);
 
       check_integrators_match(&wf_IAn, ni);
       check_integrators_match(&wf_SAn, ni);
