@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,12 +19,14 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_EXPRESSION_PARSER_HPP_
 #define VULPES_UTILS_EXPRESSION_PARSER_HPP_
 
 #include <mathpresso/mathpresso.h>
 
+#include <stdexcept>
 #include <string>
 #include <utility>
 

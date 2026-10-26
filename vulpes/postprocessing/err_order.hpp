@@ -50,7 +50,7 @@ namespace postprocessing {
  * @return Vector of orders, size = err.size() - 1 (empty for a single level).
  * @throws std::invalid_argument if sizes are mismatched or zero.
  */
-std::vector<double> computeOrder(
+inline std::vector<double> computeOrder(
     const std::vector<double>& err, const std::vector<double>& h) {
   if (err.empty() || err.size() != h.size()) {
     throw std::invalid_argument(
