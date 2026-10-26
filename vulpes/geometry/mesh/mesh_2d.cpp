@@ -1276,7 +1276,7 @@ Mesh2D<FloatType, IndexType> collapseEdges(
   std::cout << "Small edges not belonging to triangles: " << small_edges.size()
             << std::endl;
 
-  // remove an edge only if both its vertices are not effected by others
+  // remove an edge only if both its vertices are not affected by others
   std::vector<bool> vtxs_to_remove_table(mesh.nEntity(1), 0);
   std::vector<std::array<IndexType, 2>> vtxs_to_remove;
   auto new_cell_to_vtx = mesh.getCellToVtxMap();

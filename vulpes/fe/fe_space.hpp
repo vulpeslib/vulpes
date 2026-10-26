@@ -154,7 +154,7 @@ class FeSpaceBase {
    * enumeration.
    *
    * @param mesh the mesh
-   * @param cell_id global id of the cell in cosideration (with MPI is the
+   * @param cell_id global id of the cell in consideration (with MPI is the
    * (global) id in local proc enumeration)
    * @param owning_enty_id id of the geometric entity that owns the dof (e.g.
    * the dof may belong to a vertex, an edge, a face or be internal to the cell)

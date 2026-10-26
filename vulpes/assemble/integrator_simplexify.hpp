@@ -323,7 +323,7 @@ void WeakFormIntegratorSimplexify<
           simplexification.getSubsimplexesListFacet(this->m_face_id);
       const index_t nsubsimplexes = face_subsimplexes.cols();
       const auto simplexification_pts = simplexification.getPointList();
-      // iterate face sub-simplifixation: triangles in 3D, a single line in 2D
+      // iterate face sub-simplexification: triangles in 3D, a single line in 2D
       for (index_t k = 0; k < nsubsimplexes; ++k) {
         Profiler::start("integrate::updateQptsAndMappingForThisAndNeigh");
         updateQptsAndMappingForThisAndNeigh(
@@ -511,9 +511,9 @@ void WeakFormIntegratorSimplexify<
   const double subsimplex_jdet = vmath::area(jacobian) / std_subsimp;
   // nanson rule
   // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
-  // N unit outer in ref. By expoiting linearity and F is diagonal we have
+  // N unit outer in ref. By exploiting linearity and F is diagonal we have
   // J/||Fn||, where n is the unit normal in physical space.
-  // Recall that normals are controvariant
+  // Recall that normals are contravariant
   const double jac_det = this->m_mapping->jacobianDet({});
   const auto jac = this->m_mapping->getJacobian();
   const double nanson = jac_det / jac.cwiseProduct(normal).norm();

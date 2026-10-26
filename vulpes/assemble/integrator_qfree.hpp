@@ -1230,7 +1230,7 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
   const Eigen::Vector<double, dim> Fns = jac.array() * ns.array();
   this->m_fe_values.setFaceNormal(ns);
   // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
-  // N unit outer in ref. By expoiting linearity and F is diagonal we have
+  // N unit outer in ref. By exploiting linearity and F is diagonal we have
   // J/||Fn||, where n is the unit normal in physical space. See:
   // https://en.wikipedia.org/wiki/Finite_strain_theory#Transformation_of_a_surface_and_volume_element
   const double nanson = jac_det / Fns.norm();

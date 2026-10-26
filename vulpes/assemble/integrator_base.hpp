@@ -571,7 +571,7 @@ class WeakFormIntegratorBase {
   /// @brief Flags indicating whether neighboring cell information is needed
   bool m_need_neigh_cell = -1;
   /// @brief Flags indicating whether neighboring cell values are needed, a
-  /// subset of the above, if this true, than the above is true
+  /// subset of the above, so if this is true the above is true too
   bool m_need_neigh_values = -1;
 
   using CellNeighInfo = CellManager<MeshType, FeType>::NeighInfo;

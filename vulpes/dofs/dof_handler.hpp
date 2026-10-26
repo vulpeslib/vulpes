@@ -60,7 +60,7 @@ namespace dofs {
  * bandwidth of the sparsity pattern (to enhance cache locality and reduce the
  * condition number of the final matrix). If the mesh is parallel the class
  * automatically applies a preliminary renumbering in order to minimize
- * intra-process communications at assebly-time.
+ * intra-process communications at assembly time.
  *
  * @note: before using the class call the method `finalize` to apply the
  * `cell_to_cell_dof` permutation to each of the rows in `cell_to_dof`. This is
@@ -534,7 +534,7 @@ void DofHandler<MeshType>::buildCellToCellDof(
   // cell_id is the local id in MPI numeration
   for (index_t cell_id = 0; cell_id < m_cell_to_cell_dof.size(); ++cell_id) {
     for (auto& dof_id : m_cell_to_cell_dof[cell_id]) {
-      // expand information of dof_id by expoiting global (geometric)
+      // expand information of dof_id by exploiting global (geometric)
       // enumeration
       index_t global_dof_id = dof_id;
       if constexpr (MeshType::parallel()) {
