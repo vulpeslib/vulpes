@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/linear_solver.hpp"
 
@@ -26,6 +27,7 @@
 #include <string>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace la {
@@ -267,9 +269,9 @@ void LinearSolver::printConvergenceInfo() {
   PetscReal norm;
   PetscCallAbortWorld(KSPGetResidualNorm(m_ksp, &norm));
 
-  std::cout << "Solver converged in " << its
-            << " iterations with residual norm " << norm
-            << " (reason: " << reason << ")" << std::endl;
+  pcout << "Solver converged in " << its << " iterations with residual norm "
+        << norm << " (reason: " << KSPConvergedReasons[reason] << ")"
+        << std::endl;
 }
 
 LinearSolver::~LinearSolver() {
