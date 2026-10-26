@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // TODO
 /*
@@ -155,6 +156,14 @@ projectSolutionSubmesh(
     const la::Vector& solution) {
   using index_t = MeshType::index_t;
   using Point = MeshType::SelfPoint;
+
+  if constexpr (MeshType::parallel()) {
+    PetscCheckAbort(
+        dof_handler.hasRenumbering(), PETSC_COMM_WORLD,
+        PETSC_ERR_ARG_WRONGSTATE,
+        "projectSolutionSubmesh in parallel needs renumberMpiSubdomainWise() "
+        "(dof_distrib_type 2)");
+  }
 
   const auto& mesh = cell_manager.getMesh();
   const index_t n_cells = [&]() -> index_t {
