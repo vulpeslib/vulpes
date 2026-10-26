@@ -971,7 +971,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
           std::cout << "Old cell " << cid << " avg: " << avg.transpose()
                     << std::endl;
         }
-        std::exit(-1);
+        throw std::runtime_error("agglomerated cell is not connected");
       }
     }
   }

@@ -105,12 +105,10 @@ class SparseMatrix {
       Type type = Plain,
       PetscInt block_size = 1,
       PetscInt aij_block_size = 1) {
-    if ((block_size != 1) && (type != Block)) {
-      std::cout
-          << "ERROR: block size != 1 available only with block type matrices"
-          << std::endl;
-      std::exit(-1);
-    }
+    PetscCheckAbort(
+        block_size == 1 || type == Block, PETSC_COMM_WORLD,
+        PETSC_ERR_ARG_INCOMP,
+        "block size != 1 available only with block type matrices");
     createMatrix(type);
 
     const PetscInt n_glob = dof_handler.ndofsGlobal();
@@ -146,6 +144,9 @@ class SparseMatrix {
 
     if (DofHandler::parallel && (!dof_handler.hasRenumbering())) {
       // if we do not have MPI renumbering, we do not know the sparsity pattern
+      pcout << "WARNING: SparseMatrix without renumberMpiSubdomainWise() is "
+               "not preallocated, assembly will be slow"
+            << std::endl;
       return;
     }
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);

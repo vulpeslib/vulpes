@@ -28,6 +28,7 @@
 #include <cassert>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
 #include <tuple>
 #include <unordered_map>
 
@@ -402,9 +403,8 @@ class WeakFormIntegratorBase {
     const auto check = [](auto it_inserted) {
       const auto [it, inserted] = it_inserted;
       if (!inserted) {
-        std::cout << "ERROR: you are using the same weak form twice!"
-                  << std::endl;
-        std::exit(-1);
+        throw std::logic_error(
+            "the same weak form is used twice in one integrator");
       }
     };
     auto [bilinear_fe_expression, non_bilinear_fe_expression] =

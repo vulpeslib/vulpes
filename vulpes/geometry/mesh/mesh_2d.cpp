@@ -1084,11 +1084,9 @@ Mesh2D<FloatType, IndexType> read(
       const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(vtx.data(), 1, 2);
       min_dist = std::min(min_dist, dists(1, 0));
       if (dists(1, 0) < 1e-8) {
-        std::cout << "ERROR: Vertex collision between vertex " << vid
-                  << " and vertex " << indxs(1, 0) << " with coordinates "
-                  << vtx.transpose() << " and "
-                  << mesh_vtxs[indxs(1, 0)].transpose() << std::endl;
-        std::exit(-1);
+        throw std::runtime_error(
+            "Vertex collision between vertex " + std::to_string(vid) +
+            " and vertex " + std::to_string(indxs(1, 0)) + " in " + filename);
       }
     }
     std::cout << "Min vtx2vtx dist: " << min_dist << std::endl;

@@ -283,29 +283,14 @@ class ParallelMesh : public Mesh {
   constexpr auto& getEntityToCellGlobalMap() const {
     if constexpr (req_dim == 0) {
       return this->getVtxToCellGlobalMap();
-    }
-    if constexpr (self_dim == 2) {
-      if constexpr (req_dim == 1) {
-        return this->getFacetToCellGlobalMap();
-      } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                  << self_dim << std::endl;
-        std::exit(-1);
-      }
-    } else if (self_dim == 3) {
-      if constexpr (req_dim == 1) {
-        return this->getEdgeToCellGlobalMap();
-      } else if constexpr (req_dim == 2) {
-        return this->getFacetToCellGlobalMap();
-      } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                  << self_dim << std::endl;
-        std::exit(-1);
-      }
+    } else if constexpr (self_dim == 2 && req_dim == 1) {
+      return this->getFacetToCellGlobalMap();
+    } else if constexpr (self_dim == 3 && req_dim == 1) {
+      return this->getEdgeToCellGlobalMap();
+    } else if constexpr (self_dim == 3 && req_dim == 2) {
+      return this->getFacetToCellGlobalMap();
     } else {
-      std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                << self_dim << std::endl;
-      std::exit(-1);
+      static_assert(false, "getEntityToCellGlobalMap: unsupported dimension");
     }
   }
 
