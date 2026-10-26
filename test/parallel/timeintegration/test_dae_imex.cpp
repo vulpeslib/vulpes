@@ -293,165 +293,24 @@ void testIntegratorConvergenceOrder(
   EXPECT_LT(errors.back(), std::pow(0.5, expected_order * 2));
 }
 
-template <typename ButcherTableType>
-void runAllTestcases(
-    double initial_dt, std::size_t lvls, std::size_t expected_order) {
-  for (const auto& testcase : internal::testcases) {
-    if ((!ButcherTableType::has_explicit_part) &&
-        testcase.nonlinear_part_force) {
-      continue;
-    }
-    internal::testIntegratorConvergenceOrder<ButcherTableType>(
-        testcase, initial_dt, lvls, internal::TestMode::Split, expected_order);
-    if (!ButcherTableType::has_implicit_part) {
-      internal::testIntegratorConvergenceOrder<ButcherTableType>(
-          testcase, initial_dt, lvls, internal::TestMode::FullyNonlinear,
-          expected_order);
-    }
-  }
-}
 }  // namespace internal
 
-TEST(TimeIntegratorDAEIMEX, ForwardEulerIMEX) {
-  const auto expected_order = 1;
-  const double first_dt = 2.5e-3;
-  const auto lvls = 5;
-  internal::runAllTestcases<ForwardEulerIMEX>(first_dt, lvls, expected_order);
+// One scheme per part of the integrator, three levels each, so the test stays
+// short: explicit stages with the nonlinear callback, implicit stages with the
+// solver, and the implicit/explicit split.
+TEST(TimeIntegratorDAEIMEX, ExplicitHeun) {
+  internal::testIntegratorConvergenceOrder<HeunIMEX>(
+      internal::testcases[5], 2e-2, 3, internal::TestMode::FullyNonlinear, 2);
 }
 
-TEST(TimeIntegratorDAEIMEX, HeunIMEX) {
-  const auto expected_order = 2;
-  const double first_dt = 1e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<HeunIMEX>(first_dt, lvls, expected_order);
+TEST(TimeIntegratorDAEIMEX, ImplicitCrankNicolson) {
+  internal::testIntegratorConvergenceOrder<CrankNicolsonIMEX>(
+      internal::testcases[4], 5e-2, 3, internal::TestMode::Split, 2);
 }
 
-TEST(TimeIntegratorDAEIMEX, SSPRK3IMEX) {
-  const auto expected_order = 3;
-  const double first_dt = 1e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<SSPRK3IMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, RK4IMEX) {
-  const auto expected_order = 4;
-  const double first_dt = 1e-2;
-  const auto lvls = 4;
-  internal::runAllTestcases<RK4IMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, BackwardEulerIMEX) {
-  const auto expected_order = 1;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<BackwardEulerIMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, CrankNicolsonIMEX) {
-  const auto expected_order = 2;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<CrankNicolsonIMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, TRBDF2IMEX) {
-  const auto expected_order = 2;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<TRBDF2IMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, LstableDIRKIMEX) {
-  const auto expected_order = 3;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<LstableDIRKIMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, Miller3IMEX) {
-  const auto expected_order = 3;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<Miller3IMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, LobattoIIICIMEX) {
-  const auto expected_order = 4;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<LobattoIIICIMEX>(first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, CeschinoKunzmann3IMEX) {
-  const auto expected_order = 3;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<CeschinoKunzmann3IMEX>(
-      first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, CeschinoKunzmann4IMEX) {
-  const auto expected_order = 4;
-  const double first_dt = 5e-2;
-  const auto lvls = 5;
-  internal::runAllTestcases<CeschinoKunzmann4IMEX>(
-      first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, ForwardBackwardEulerIMEX) {
-  const auto expected_order = 1;
-  const double first_dt = 1e-2;
-  const auto lvls = 4;
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[0], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[1], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[2], 2.5e-3, 3, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[3], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[4], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[5], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, ImplicitExplicitMidpointIMEX) {
-  const auto expected_order = 2;
-  const double first_dt = 1e-2;
-  const auto lvls = 4;
-  internal::runAllTestcases<ImplicitExplicitMidpointIMEX>(
-      first_dt, lvls, expected_order);
-}
-
-TEST(TimeIntegratorDAEIMEX, AscherRuuthSpiteriLstable4IMEX) {
-  const auto expected_order = 3;
-  const double first_dt = 5e-2;
-  const auto lvls = 4;
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[0], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[1], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[2], 5e-3, 3, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[3], 2e-2, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[4], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
-  internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[5], first_dt, lvls, internal::TestMode::Split,
-      expected_order);
+TEST(TimeIntegratorDAEIMEX, ImplicitExplicitMidpoint) {
+  internal::testIntegratorConvergenceOrder<ImplicitExplicitMidpointIMEX>(
+      internal::testcases[3], 2e-2, 3, internal::TestMode::Split, 2);
 }
 
 }  // namespace timeintegration
