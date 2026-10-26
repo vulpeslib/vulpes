@@ -274,8 +274,16 @@ target_link_libraries(
   ${TORCH_LIBRARIES}
   HDF5::HDF5)
 
-# Update compile flags
+# Update compile flags. The library target already exists, so it gets the
+# warning options explicitly; bundled third-party sources are not checked.
 add_compile_options(-Wall -Wextra -Wpedantic)
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+set_source_files_properties(
+  ${VORO3D_SOURCES} ${VORO2D_SOURCES} ${libqhullr_SOURCES}
+  "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
+  PROPERTIES COMPILE_OPTIONS -w)
 
 # check options
 if(DEFINED Coverage AND Coverage)
@@ -300,6 +308,7 @@ endif()
 if(DEFINED WError AND WError)
   message("-- Adding Warnings as Errors")
   add_compile_options(-Werror)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Werror)
 endif()
 
 # update default options
