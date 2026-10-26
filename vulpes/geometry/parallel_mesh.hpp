@@ -599,9 +599,9 @@ template <typename Mesh>
 void ParallelMesh<Mesh>::reconstructPartitioningAndScatterDual(
     std::vector<index_t>& part) {
   const auto size = mpi::size();
-  const auto& dual = m_rank0_mesh->getDualMap();
   std::vector<index_t> all_parts;
   if (mpi::root()) {
+    const auto& dual = m_rank0_mesh->getDualMap();
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
     // std::cout << "rank 0 | part: " << part << std::endl;

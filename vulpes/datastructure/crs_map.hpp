@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 #define VULPES_DATASTRUCTURE_CRS_MAP_HPP_
@@ -239,10 +240,10 @@ class CrsMap {
           (m_indices[row_idx] == 0 && m_data.size() == 0));
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
       return MutableRowView(
-          &m_data[m_indices[row_idx]],
+          m_data.data() + m_indices[row_idx],
           m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
-      return MutableRowView(&m_data[row_idx * RowSize], RowSize);
+      return MutableRowView(m_data.data() + row_idx * RowSize, RowSize);
     }
   }
 
@@ -256,14 +257,14 @@ class CrsMap {
     if constexpr (RowSize == IndexType(-1)) {
       assert(row_idx < (IndexType)m_indices.size() - 1);
       assert(
-          (m_indices[row_idx] < (IndexType)m_data.size()) ||
+          (m_indices[row_idx] <= (IndexType)m_data.size()) ||
           (m_indices[row_idx] == 0 && m_data.size() == 0));
       assert(m_indices[row_idx + 1] <= (IndexType)m_data.size());
       return ConstRowView(
-          &m_data[m_indices[row_idx]],
+          m_data.data() + m_indices[row_idx],
           m_indices[row_idx + 1] - m_indices[row_idx]);
     } else {
-      return ConstRowView(&m_data[row_idx * RowSize], RowSize);
+      return ConstRowView(m_data.data() + row_idx * RowSize, RowSize);
     }
   }
 
