@@ -48,7 +48,6 @@ class FeSpaceModalQ : public FeSpaceBase<
   inline static constexpr bool needBasisScaling() {
     return (Dim == 3 && EnableScaling);
   }
-  // inline static constexpr bool needBasisScaling() { return false; }
 
   using Polynomial =
       polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
