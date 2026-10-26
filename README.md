@@ -41,3 +41,26 @@ The Principal Investigator of the Politecnico di Milano node of the NEMESIS proj
 We also acknowledge the contribution of the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it> (PI of the University of Milano-Bicocca NEMESIS node) and Franco Dassi <franco.dassi@unimib.it>.
 
 <sup><sub>*Views and opinions expressed are however those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
+
+## Licence and third-party libraries
+
+Vulpes is distributed under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)).
+The libraries below are git submodules in `thirdparty/` and keep their own licences, which are found in each submodule.
+
+| Library | Use in Vulpes | Licence |
+|---|---|---|
+| [Eigen](https://gitlab.com/libeigen/eigen) | dense linear algebra | MPL-2.0 |
+| [JSON for Modern C++](https://github.com/nlohmann/json) | parameter files | MIT |
+| [Triangle](https://www.cs.cmu.edu/~quake/triangle.html), modified copy ([fork](https://github.com/MatteoCaldana/triangle)) | 2D tessellation, compiled into `libvulpes` | Triangle licence (free for private, research and institutional use, commercial distribution only by arrangement with the author, see `thirdparty/triangle/README`) |
+| [TetGen](https://wias-berlin.de/software/tetgen/), [fork](https://github.com/MatteoCaldana/tetgen) | 3D tessellation, compiled into `libvulpes` | AGPL-3.0-or-later, or a commercial licence from WIAS |
+| [Voro++](https://math.lbl.gov/voro++/), [fork](https://github.com/MatteoCaldana/voronoi) | Voronoi mesh generation, compiled into `libvulpes` | BSD-3-Clause (LBNL) |
+| [Qhull](http://www.qhull.org) | submodule only, not built (see `CMakeLists.txt`) | Qhull licence |
+| [MathPresso](https://github.com/kobalicek/mathpresso) and [AsmJit](https://github.com/asmjit/asmjit) | expression parser | Zlib |
+| [GoogleTest](https://github.com/google/googletest) | tests only | BSD-3-Clause |
+| [cpplint](https://github.com/cpplint/cpplint) | style checks only | BSD-3-Clause |
+
+At configure time CMake also downloads [LibTorch](https://pytorch.org) (BSD-3-Clause), used by the GNN agglomeration.
+The other dependencies (PETSc, VTK, Boost, GMP, MPI, PT-Scotch, HDF5) come from the system and are not distributed with Vulpes.
+
+Triangle and TetGen are compiled into `libvulpes`, so their terms apply to every binary built from Vulpes.
+Commercial use requires an arrangement with the author of Triangle, and TetGen is used under the AGPL unless a commercial licence is obtained from WIAS.
