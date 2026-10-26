@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_MESH_3D_HPP_
 #define VULPES_GEOMETRY_MESH_MESH_3D_HPP_
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -261,8 +263,7 @@ class Mesh3D : public MeshBase<
       assert(this->m_cell_to_facet.size() == this->m_dual_graph.size());
       return this->getDualMap().size();
     } else {
-      assert(false);
-      return -1;
+      throw std::invalid_argument("invalid entity dimension");
     }
   }
 

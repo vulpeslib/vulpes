@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_DOF_POLICY_HPP_
 #define VULPES_FE_DOF_POLICY_HPP_
@@ -28,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -286,8 +288,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
         return m_internal_dofs[enty_multiplicity];
       }
     }
-    assert(false);
-    return -1;
+    throw std::logic_error("DofPolicy: invalid entity dimension");
   }
 
   void buildDofTable() {
@@ -576,8 +577,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
         return m_dofs_perm[dist];
       }
     }
-    assert(false);
-    return -1;
+    throw std::logic_error("DofPolicy: invalid entity dimension");
   }
 
   /**
@@ -803,8 +803,7 @@ struct DofPolicyFeSpaceVEM
       return n_verts + edge_mult * n_edges + face_mult * n_faces +
              enty_multiplicity;
     }
-    assert(false);
-    return -1;
+    throw std::logic_error("DofPolicy: invalid entity dimension");
   }
 };
 

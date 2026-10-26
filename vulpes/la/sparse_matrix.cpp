@@ -65,9 +65,9 @@ void SparseMatrix::createMatrix(Type type) {
       PetscCallAbortWorld(MatSetType(m_petsc_matrix, MATBAIJ));
       break;
     default:
-      assert(false && "Unhandled enum value");
-      PetscCallAbortWorld(MatSetType(m_petsc_matrix, MATAIJ));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled SparseMatrix type");
   }
 }
 

@@ -28,6 +28,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <utility>
 
 #include "vulpes/quadrature/gauss.hpp"
@@ -192,8 +193,7 @@ QuadratureLibrary<Dim, FloatType>::makeRule(
       break;
     }
     default: {
-      assert(false);
-      return nullptr;
+      throw std::logic_error("QuadratureLibrary: unknown quadrature type");
     }
   }
   // rescale in [0, 1]

@@ -33,6 +33,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -1056,7 +1057,7 @@ Mesh2D<FloatType, IndexType> read(
             decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
     read_pts = true;
   } else {
-    assert(false && "File with not supported extension");
+    throw std::runtime_error("Unsupported mesh file extension: " + filename);
   }
 
   std::vector<std::array<double, 3>> precise_pts;

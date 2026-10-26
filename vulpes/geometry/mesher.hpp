@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESHER_HPP_
 #define VULPES_GEOMETRY_MESHER_HPP_
@@ -28,6 +29,7 @@
 #include <iostream>
 #include <limits>
 #include <random>
+#include <stdexcept>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -635,7 +637,7 @@ mesh(
         break;
       }
       default: {
-        assert(false);
+        throw std::logic_error("Mesher: unknown random engine");
       }
     }
     return pt;

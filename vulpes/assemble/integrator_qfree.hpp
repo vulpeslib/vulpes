@@ -25,8 +25,10 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_QFREE_HPP_
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <tuple>
 #include <vector>
 
@@ -954,8 +956,13 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
         for (std::size_t d = 0; d < dim * 2; ++d) {
           eva_ids[d] = mono.exp()[d + dim];
         }
-        const uint16_t int_id =
-            monomial::getLinearIndex<dim, uint32_t>(int_ids);
+        const auto lin_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
+        if (lin_id > std::numeric_limits<uint16_t>::max()) {
+          throw std::length_error(
+              "QFree: polynomial degree too high for the 16-bit monomial "
+              "index, use the Simplexify integrator");
+        }
+        const uint16_t int_id = lin_id;
 
         // search among gathered monomials if we already have
         // a monomial with the common term
@@ -1046,6 +1053,11 @@ void WeakFormIntegratorQFree<
         const std::array<
             std::vector<GatheredPolynomial>,
             s_n_face_expr_bilinear>& gathered_monos_table) {
+  if (m_eva_idx_table.size() > std::numeric_limits<uint16_t>::max()) {
+    throw std::length_error(
+        "QFree: too many evaluation monomials for the 16-bit index, use the "
+        "Simplexify integrator");
+  }
   // compress the monomials, consists in two steps
   // 1. the GatheredMonomial becomes a CompressedGatheredMonomial
   // 2. find the unique gather coefficients needed for the compressed monos
@@ -1092,8 +1104,9 @@ void WeakFormIntegratorQFree<
     m_poly_table_face_lifted_gathered[expr_id] =
         CompressedListGatheredPoly{compr_gathered_monos_table[expr_id]};
   }
-  assert(m_eva_idx_table.size() < (1 << 16));
-  assert(gather_table.size() < (1UL << 32UL));
+  if (gather_table.size() > std::numeric_limits<uint32_t>::max()) {
+    throw std::length_error("QFree: gather table exceeds the 32-bit index");
+  }
   // compress the gather table
   std::vector<GatheredPolynomialCoef> gather_table_flat(gather_table.size());
   for (const auto& [gather, id] : gather_table) {

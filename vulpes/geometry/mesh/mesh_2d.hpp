@@ -31,6 +31,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -201,8 +202,7 @@ class Mesh2D : public MeshBase<
       assert(this->m_cell_to_facet.size() == this->m_dual_graph.size());
       return this->getDualMap().size();
     } else {
-      assert(false);
-      return -1;
+      throw std::invalid_argument("invalid entity dimension");
     }
   }
 

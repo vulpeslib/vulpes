@@ -69,9 +69,9 @@ void LinearSolver::setType(Type solver_type) {
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
       break;
     default:
-      assert(false && "Unhandled solver enum value");
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPGMRES));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver type");
   }
 }
 
@@ -144,9 +144,9 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       PetscCallAbortWorld(PCSetType(pc, PCGAMG));
       break;
     default:
-      assert(false && "Unhandled preconditioner enum value");
-      PetscCallAbortWorld(PCSetType(pc, PCNONE));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver preconditioner type");
   }
 }
 
@@ -330,7 +330,9 @@ std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
       string_type = "l1scaled-jacobi";
       break;
     default:
-      assert(false && "NotImplemented");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+          "Unsupported BoomerAMG relaxation type");
   }
   return string_type;
 }

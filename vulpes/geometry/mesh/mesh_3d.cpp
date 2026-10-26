@@ -359,8 +359,7 @@ Mesh3D<FloatType, IndexType> readVTU(
           vtxs[3],
       });
     } else {
-      assert(false && "NotImplemented");
-      std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
+      throw std::runtime_error("Unsupported VTK cell type in " + filename);
     }
   }
 
