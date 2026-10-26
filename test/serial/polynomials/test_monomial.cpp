@@ -213,6 +213,20 @@ TEST(MonomialTest, GradientScaled) {
   }
 }
 
+TEST(MonomialTest, CastScaled) {
+  constexpr std::size_t Dim = 2;
+  std::array<std::size_t, Dim> exponents = {1, 2};
+  std::array<std::size_t, Dim> translation = {1, 0};
+
+  Monomial<Dim, std::size_t, double, true> monomial(
+      exponents, 2.0, 0.5, translation);
+  const auto monomial_f = monomial.to<float>();
+
+  // (5 - 1) * 0.5 = 2 and (4 - 0) * 0.5 = 2, so the value is 2 * 2 * 2^2
+  EXPECT_EQ(monomial.evaluate(Eigen::Vector2d(5.0, 4.0)), 16.0);
+  EXPECT_EQ(monomial_f.evaluate(Eigen::Vector2f(5.0f, 4.0f)), 16.0f);
+}
+
 TEST(MonomialTest, EnumerationMatchesDatastructure2D) {
   constexpr std::size_t dim = 2;
   constexpr std::size_t p = 10;

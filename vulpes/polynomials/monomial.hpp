@@ -373,13 +373,9 @@ class Monomial : public std::conditional_t<
   template <typename U>
   Monomial<Dim, IndexType, U, IsScaled> to() const {
     if constexpr (IsScaled) {
-      std::array<U, Dim> trasl;
-      for (std::size_t d = 0; d < Dim; ++d) {
-        trasl[d] = vmath::to<U>(this->m_traslation[d]);
-      }
       return Monomial<Dim, IndexType, U, IsScaled>(
-          exp, vmath::to<U>(m_coefficient), vmath::to<U>(this->m_scaling),
-          trasl);
+          m_exponent, vmath::to<U>(m_coefficient),
+          vmath::to<U>(this->m_scaling), this->m_translation);
     } else {
       return Monomial<Dim, IndexType, U, IsScaled>(
           m_exponent, vmath::to<U>(m_coefficient));
