@@ -352,24 +352,39 @@ void SparseMatrix::vmultTAdd(
 }
 
 void SparseMatrix::matMult(
-    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+    const SparseMatrix& B,
+    SparseMatrix& C,
+    MatReuse reuse,
+    PetscReal fill) const {
+  if (reuse == MAT_INITIAL_MATRIX) {
+    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
+  }
   PetscCallAbortWorld(MatMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
-      &C.getPetscMatrix()));
+      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
 }
 
 void SparseMatrix::matMultTranspose(
-    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+    const SparseMatrix& B,
+    SparseMatrix& C,
+    MatReuse reuse,
+    PetscReal fill) const {
+  if (reuse == MAT_INITIAL_MATRIX) {
+    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
+  }
   PetscCallAbortWorld(MatMatTransposeMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
-      &C.getPetscMatrix()));
+      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
 }
 
 void SparseMatrix::transposeMatMult(
-    const SparseMatrix& B, SparseMatrix& C, PetscReal fill) const {
+    const SparseMatrix& B,
+    SparseMatrix& C,
+    MatReuse reuse,
+    PetscReal fill) const {
+  if (reuse == MAT_INITIAL_MATRIX) {
+    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
+  }
   PetscCallAbortWorld(MatTransposeMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), MAT_REUSE_MATRIX, fill,
-      &C.getPetscMatrix()));
+      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
 }
 
 void SparseMatrix::addScaledMatrix(

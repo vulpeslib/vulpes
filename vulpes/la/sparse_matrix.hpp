@@ -317,18 +317,23 @@ class SparseMatrix {
   void vmultTAdd(
       const Vector& in_mult, const Vector& in_add, Vector& out) const;
 
-  // In-place matrix multiplication operations
+  // Matrix products C = A B, C = A B^T, C = A^T B. MAT_INITIAL_MATRIX
+  // replaces the matrix held by C, MAT_REUSE_MATRIX needs C from a previous
+  // call of the same product
   void matMult(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
   void matMultTranspose(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
   void transposeMatMult(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
 
   // Add a method to perform MatAXPY
