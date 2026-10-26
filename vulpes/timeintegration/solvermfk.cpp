@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/timeintegration/solvermfk.hpp"
 

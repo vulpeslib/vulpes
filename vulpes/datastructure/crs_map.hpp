@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_DATASTRUCTURE_CRS_MAP_HPP_
 #define VULPES_DATASTRUCTURE_CRS_MAP_HPP_

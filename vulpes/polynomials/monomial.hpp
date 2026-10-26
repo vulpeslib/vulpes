@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_POLYNOMIALS_MONOMIAL_HPP_
 #define VULPES_POLYNOMIALS_MONOMIAL_HPP_

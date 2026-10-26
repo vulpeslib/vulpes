@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_LINEAR_SOLVER_HPP_
 #define VULPES_LA_LINEAR_SOLVER_HPP_

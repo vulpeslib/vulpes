@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_
 #define VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_

@@ -20,6 +20,7 @@
 
 ## Author: Franco Dassi <franco.dassi@unimib.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 # Define a map of file extensions to comment characters
 declare -A comment_chars=(
