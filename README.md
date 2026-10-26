@@ -55,6 +55,7 @@ The libraries below are git submodules in `thirdparty/` and keep their own licen
 | [TetGen](https://wias-berlin.de/software/tetgen/), [fork](https://github.com/MatteoCaldana/tetgen) | 3D tessellation, compiled into `libvulpes` | AGPL-3.0-or-later, or a commercial licence from WIAS |
 | [Voro++](https://math.lbl.gov/voro++/), [fork](https://github.com/MatteoCaldana/voronoi) | Voronoi mesh generation, compiled into `libvulpes` | BSD-3-Clause (LBNL) |
 | [Qhull](http://www.qhull.org) | submodule only, not built (see `CMakeLists.txt`) | Qhull licence |
+| [SciPy](https://scipy.org) cKDTree | k-d tree, adapted in `vulpes/datastructure/ckdtree` | BSD-3-Clause (see the `LICENSE` in that folder) |
 | [MathPresso](https://github.com/kobalicek/mathpresso) and [AsmJit](https://github.com/asmjit/asmjit) | expression parser | Zlib |
 | [GoogleTest](https://github.com/google/googletest) | tests only | BSD-3-Clause |
 | [cpplint](https://github.com/cpplint/cpplint) | style checks only | BSD-3-Clause |
