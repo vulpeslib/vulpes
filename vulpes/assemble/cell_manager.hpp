@@ -24,6 +24,8 @@
 #ifndef VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 #define VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 
+#include <algorithm>
+#include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <vector>

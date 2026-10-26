@@ -30,14 +30,17 @@
 #include <petscvec.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
 
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 

@@ -36,9 +36,11 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Dense>
+
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 

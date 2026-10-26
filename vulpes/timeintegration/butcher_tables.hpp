@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,11 +19,13 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_TIMEINTEGRATION_BUTCHER_TABLES_HPP_
 #define VULPES_TIMEINTEGRATION_BUTCHER_TABLES_HPP_
 
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <numeric>
 

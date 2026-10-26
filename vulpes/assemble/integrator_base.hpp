@@ -25,6 +25,8 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
 #include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <iostream>
 #include <tuple>
 #include <unordered_map>

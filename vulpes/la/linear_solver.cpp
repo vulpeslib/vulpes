@@ -23,6 +23,7 @@
 
 #include "vulpes/la/linear_solver.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <string>
 
