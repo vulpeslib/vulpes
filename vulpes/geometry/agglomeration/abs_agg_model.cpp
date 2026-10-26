@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/agglomeration/abs_agg_model.hpp"
 
@@ -47,7 +48,6 @@ maxVtxToVtxSquaredDistance(
     const typename AbstractAgglomerationModel<MeshType>::IndVec& subset,
     float_t early_stop = std::numeric_limits<float_t>::infinity()) {
   using float_t = AbstractAgglomerationModel<MeshType>::float_t;
-  using index_t = AbstractAgglomerationModel<MeshType>::index_t;
 
   float_t max_dist_squared = std::numeric_limits<float_t>::min();
 
@@ -168,7 +168,7 @@ AbstractAgglomerationModel<MeshType>::bisectNRef(
 
   const index_t max_id = *std::max_element(
       indicator.getValues().begin(), indicator.getValues().end());
-  assert(max_id + 1 == agglomerate.size());
+  assert(static_cast<std::size_t>(max_id + 1) == agglomerate.size());
   index_t new_id = max_id + 1;
 
   std::vector<IndVec> hierarchy = {indicator.getValues()};
@@ -223,7 +223,8 @@ void AbstractAgglomerationModel<MeshType>::connectedComponents(
   IndVec node_queue;
   bool first_walk = true;
   std::vector<bool> visited(sorted_subset.size(), false);
-  for (index_t cid = 0; cid < sorted_subset.size(); cid++) {
+  for (index_t cid = 0; cid < static_cast<index_t>(sorted_subset.size());
+       cid++) {
     if (!visited[cid]) {
       visited[cid] = true;
       node_queue.push_back(sorted_subset[cid]);
@@ -264,7 +265,6 @@ AbstractAgglomerationModel<MeshType>::multFactor(
     AbstractAgglomerationModel<MeshType>::IndexTrackerType& indicator,
     const std::vector<bool>& agglomerate) {
   // Check that mult fact has a valid value
-  const auto n_cells = mesh.numCells();
   const auto& vertexes = mesh.getVertexes();
   const auto& cell_to_vtx = mesh.getCellToVtxMap();
 

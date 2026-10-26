@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 
@@ -50,7 +51,7 @@ Eigen::VectorXd evalLegendre(const Eigen::VectorXd& x, Eigen::Index n) {
   // TODO: evaluate if keep static, should avoid static variable with non-static
   // storage
   static std::vector<polynomial::Polynomial<mpf_class>> legendre_polys;
-  if (n >= legendre_polys.size()) {
+  if (static_cast<std::size_t>(n) >= legendre_polys.size()) {
     const auto legendre_polys_mpq =
         polynomial::buildLegendrePolynomials<mpq_class>(n + 1);
     legendre_polys.clear();

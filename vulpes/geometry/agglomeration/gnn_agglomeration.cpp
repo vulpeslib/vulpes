@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/agglomeration/gnn_agglomeration.hpp"
 
@@ -72,7 +73,7 @@ std::vector<MeshType> GNNAgglomeration<MeshType>::agglomerate(
     const std::string& segregated_tag,
     const IndVec& subset) {
   m_n_kmeans_calls = 0;
-  const auto n_cells = mesh.numCells();
+  const auto n_cells = static_cast<std::size_t>(mesh.numCells());
   const std::size_t het_features = (m_sage_t == SAGEType::Heterogeneous);
   const auto n_features = MeshType::self_dim + 1 + het_features;
 
@@ -135,7 +136,7 @@ std::vector<MeshType> GNNAgglomeration<MeshType>::agglomerate(
 template <typename MeshType>
 typename GNNAgglomeration<MeshType>::IndVec
 GNNAgglomeration<MeshType>::bisectSubGraph(
-    const MeshType& mesh, const IndVec& subset) {
+    const MeshType&, const IndVec& subset) {
   assert(!subset.empty());
 
   const GNNGraph sub_graph = m_graph.getSubGraph(subset);
@@ -146,7 +147,7 @@ GNNAgglomeration<MeshType>::bisectSubGraph(
   const auto unbalanced = (sum == 0) || (sum == classes.numel());
 
   if (!unbalanced) {
-    assert(classes.numel() == subset.size());
+    assert(static_cast<std::size_t>(classes.numel()) == subset.size());
     IndVec labels(subset.size());
     const auto* ptr = classes.template data_ptr<int32_t>();
     for (size_t i = 0; i < labels.size(); ++i) {

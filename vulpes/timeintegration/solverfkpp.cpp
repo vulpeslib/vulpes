@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include "vulpes/timeintegration/solverfkpp.hpp"
@@ -38,19 +39,19 @@ CrankNicolsonSolverFK::CrankNicolsonSolverFK(
     const la::SparseMatrix& reaction,
     const la::Vector& u0,
     const ForceFunc& force_func)
-    : m_time_step(dt),
-      m_intial_time(t0),
-      m_time(t0),
+    : m_intial_time(t0),
+      m_time_step(dt),
       m_final_time(T),
+      m_time(t0),
       m_mass(mass),
       m_lin_op(lin_op),
       m_reaction(reaction),
-      m_u(u0),
-      m_u_old(u0),
-      m_u_oold(u0),
-      m_u_star(u0),
       m_LHS(mass, MAT_COPY_VALUES),
       m_RHS(mass, MAT_COPY_VALUES),
+      m_u_oold(u0),
+      m_u_old(u0),
+      m_u_star(u0),
+      m_u(u0),
       m_f_1(u0.getLocAndGlobSize()),
       m_f_2(u0.getLocAndGlobSize()),
       m_rhs(u0.getLocAndGlobSize()),

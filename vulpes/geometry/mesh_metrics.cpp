@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/mesh_metrics.hpp"
 
@@ -30,7 +31,7 @@ namespace geometry {
 template <typename MeshType>
 MeshMetrics<MeshType>::MeshMetrics(
     const MeshType& mesh, MetricsInitOptionsType options)
-    : m_mesh(mesh), m_n_cells(mesh.numCells()), m_options(options) {
+    : m_mesh(mesh), m_options(options), m_n_cells(mesh.numCells()) {
   //-----------------------------------
   // Compute the necessary celle metrics
   //---------------------------------

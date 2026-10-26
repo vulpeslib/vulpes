@@ -857,7 +857,7 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
       }
       agg_mesh.m_facet_to_vtx.data().push_back(new_vid);
     }
-    if constexpr (vtx_per_face == -1) {
+    if constexpr (vtx_per_face == IndexType(-1)) {
       agg_mesh.m_facet_to_vtx.indices().push_back(
           agg_mesh.m_facet_to_vtx.data().size());
     }
@@ -1079,7 +1079,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   for (IndexType facet_id = 0; facet_id < n_facets; ++facet_id) {
     for (const auto cell_id : m_facet_to_cell[facet_id]) {
       // if not on the boundary
-      if (cell_id != -1) {
+      if (cell_id != IndexType(-1)) {
         cell_to_facet.getRow(cell_id).push_back(facet_id);
       }
     }

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/agglomeration/kmeans_agglomeration.hpp"
 
@@ -50,12 +51,12 @@ std::vector<MeshType> KMeansAgglomeration<MeshType>::agglomerate(
   std::vector<CellType> cell_v;
   MeshIndexType n_cells = mesh.numCells();
 
-  for (size_t i = 0; i < n_cells; i++) {
+  for (MeshIndexType i = 0; i < n_cells; i++) {
     cell_v.emplace_back(mesh, i, CellInitBarycenter);
   }
   m_barycenters_mat.resize(dim, n_cells);
 
-  for (size_t i = 0; i < n_cells; i++) {
+  for (MeshIndexType i = 0; i < n_cells; i++) {
     m_barycenters_mat.col(i) =
         cell_v[i].barycenter().template cast<ClassFloatType>();
   }
@@ -86,7 +87,7 @@ KMeansAgglomeration<MeshType>::bisectSubGraph(
 template <typename MeshType>
 typename KMeansAgglomeration<MeshType>::IndVec
 KMeansAgglomeration<MeshType>::splitSubsetKWay(
-    const MeshType& mesh, std::size_t k, const IndVec& subset) {
+    const MeshType&, std::size_t k, const IndVec& subset) {
   const MatType barycenters =
       m_barycenters_mat(Eigen::placeholders::all, subset);
 
@@ -106,8 +107,8 @@ void KMeansAgglomeration<MeshType>::directKWay(
     IndexTrackerType& indicator,
     const std::vector<bool>& agglomerate) {
   assert(
-      *std::max_element(
-          indicator.getValues().begin(), indicator.getValues().end()) <
+      static_cast<std::size_t>(*std::max_element(
+          indicator.getValues().begin(), indicator.getValues().end())) <
       agglomerate.size());
 
   const ClassIndexType n_starting_cls = agglomerate.size();

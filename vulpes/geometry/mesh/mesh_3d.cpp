@@ -413,9 +413,9 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
     }
   }
   // Generate the cell indices
-  for (int i = 0; i < n_divisions[0]; ++i) {
-    for (int j = 0; j < n_divisions[1]; ++j) {
-      for (int k = 0; k < n_divisions[2]; ++k) {
+  for (IndexType i = 0; i < n_divisions[0]; ++i) {
+    for (IndexType j = 0; j < n_divisions[1]; ++j) {
+      for (IndexType k = 0; k < n_divisions[2]; ++k) {
         // Index of the bottom-front-left vertex of the cell
         const IndexType /*bottom_front_left  */ v0 =
             i * (n_divisions[1] + 1) * (n_divisions[2] + 1) +
