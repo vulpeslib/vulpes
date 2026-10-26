@@ -19,7 +19,6 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/simplexify.hpp"
 

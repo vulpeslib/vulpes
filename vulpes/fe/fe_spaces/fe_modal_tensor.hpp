@@ -19,7 +19,6 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_
 #define VULPES_FE_FE_SPACES_FE_MODAL_TENSOR_HPP_

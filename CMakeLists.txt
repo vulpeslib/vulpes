@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #
-# Copyright (C) 2024 - 2026 by the vulpes authors. This file is part of Vulpes.
+# Copyright (C) 2024 - 2026 by the Vulpes authors. This file is part of Vulpes.
 #
 # Vulpes is free software; you can redistribute it and/or modify it under the
 # terms of the GNU General Public License as published by the Free Software

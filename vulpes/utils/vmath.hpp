@@ -19,7 +19,6 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_VMATH_HPP_
 #define VULPES_UTILS_VMATH_HPP_

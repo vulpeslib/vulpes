@@ -19,7 +19,6 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include "vulpes/timeintegration/solverfkpp.hpp"

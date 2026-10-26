@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2024 - 2026 by the vulpes authors.
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
 ##
 ## This file is part of vulpes.
 ##
@@ -20,7 +20,6 @@
 
 ## Author: Franco Dassi <franco.dassi@unimib.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
-## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 # Define a map of file extensions to comment characters
 declare -A comment_chars=(
