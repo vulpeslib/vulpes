@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_TENSOR_HPP_
 #define VULPES_LA_TENSOR_HPP_
@@ -70,8 +71,9 @@ class Tensor {
    */
   explicit Tensor(const std::string& filename, const std::string& dataset_name)
       : m_vec_data(nullptr) {
-    VecCreate(PETSC_COMM_WORLD, &m_vec_data);
-    PetscObjectSetName((PetscObject)m_vec_data, dataset_name.c_str());
+    PetscCallAbortWorld(VecCreate(PETSC_COMM_WORLD, &m_vec_data));
+    PetscCallAbortWorld(
+        PetscObjectSetName((PetscObject)m_vec_data, dataset_name.c_str()));
 
     PetscViewer viewer;
     PetscCallAbortWorld(PetscViewerHDF5Open(
@@ -79,7 +81,7 @@ class Tensor {
     PetscCallAbortWorld(VecLoad(m_vec_data, viewer));
     PetscCallAbortWorld(PetscViewerDestroy(&viewer));
 
-    VecSetFromOptions(m_vec_data);
+    PetscCallAbortWorld(VecSetFromOptions(m_vec_data));
   }
 
   // Delete copy operations
@@ -117,7 +119,10 @@ class Tensor {
 
   ~Tensor() {
     if (m_vec_data) {
-      VecDestroy(&m_vec_data);
+      if (m_raw_ptr) {
+        PetscCallAbortWorld(VecRestoreArrayRead(m_vec_data, &m_raw_ptr));
+      }
+      PetscCallAbortWorld(VecDestroy(&m_vec_data));
     }
   }
 

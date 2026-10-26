@@ -400,20 +400,23 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
                relaxation_type == DataBoomerAMG::RelaxationType::Chebyshev;
       };
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_up)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_up");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_up),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_up");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_down)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_down");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_down),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_down");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_coarse)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_coarse");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_coarse),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_coarse");
 
   setPETScOptionValue(
       "-pc_hypre_boomeramg_relax_type_up",
