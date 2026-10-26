@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_LINEAR_SOLVER_HPP_
 #define VULPES_LA_LINEAR_SOLVER_HPP_
@@ -80,6 +81,9 @@ class LinearSolver {
    * @param pc_type The type of the preconditioner
    */
   explicit LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
+
+  LinearSolver(const LinearSolver&) = delete;
+  LinearSolver& operator=(const LinearSolver&) = delete;
 
   /**
    * @brief Set the type of the linear solver
