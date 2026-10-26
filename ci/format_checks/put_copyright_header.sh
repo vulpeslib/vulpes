@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2024 - 2025 by the vulpes authors.
+## Copyright (C) 2024 - 2026 by the vulpes authors.
 ##
 ## This file is part of vulpes.
 ##
@@ -20,15 +20,17 @@
 
 ## Author: Franco Dassi <franco.dassi@unimib.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 # Define a map of file extensions to comment characters
 declare -A comment_chars=(
-    ["sh"]="##"  # Shell script
-    ["py"]="##"  # Python script
-    ["cpp"]="//" # C++ source file
-    ["hpp"]="//" # C++ header file
-    ["yml"]="##" # yaml
-    ["txt"]="##" # CMakeLists
+    ["sh"]="##"   # Shell script
+    ["py"]="##"   # Python script
+    ["cpp"]="//"  # C++ source file
+    ["hpp"]="//"  # C++ header file
+    ["yml"]="##"  # yaml
+    ["txt"]="##"  # CMakeLists
+    ["cmake"]="#" # CMake module
 )
 
 filenamein="$1"
@@ -43,18 +45,22 @@ if [ -z "${comment_chars[$extension]}" ]; then
 fi
 
 comment_char="${comment_chars[$extension]}"
+first_line=$(head -n 1 "$filenamein")
+copyright_file="$(dirname "$0")/COPYRIGHT"
 
 if [ "${first_line:0:2}" = "#!" ]; then
     {
         head -n 1 $filenamein
-        sed -e "s|^|$comment_char |" COPYRIGHT
+        sed -e "s|^|$comment_char |" -e "s| *$||" "$copyright_file"
+        echo
         tail -n+2 $filenamein
     } >$filenamein.tmp
-    mv $filenamein.tmp $filenamein
+    cat "$filenamein.tmp" >"$filenamein" && rm "$filenamein.tmp"
 else
     {
-        sed -e "s|^|$comment_char |" COPYRIGHT
+        sed -e "s|^|$comment_char |" -e "s| *$||" "$copyright_file"
+        echo
         cat $filenamein
     } >$filenamein.tmp
-    mv $filenamein.tmp $filenamein
+    cat "$filenamein.tmp" >"$filenamein" && rm "$filenamein.tmp"
 fi
