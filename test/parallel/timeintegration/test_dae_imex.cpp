@@ -170,7 +170,7 @@ std::vector<TestcaseODE> testcases = {
     },
 };
 
-enum TestMode { Splitted, FullyNonlinear };
+enum TestMode { Split, FullyNonlinear };
 
 // All entries of a distributed vector, on every rank
 Vector gatherAll(const la::Vector& v) {
@@ -207,13 +207,13 @@ void testIntegratorConvergenceOrder(
       testcase.nonlinear_part_force);
   const auto force = [](double, la::Vector& x) { x.zero(); };
   const auto non_linear_op = [&](const la::Vector& u, double t, la::Vector& f) {
-    if ((mode == Splitted) && (!testcase.nonlinear_part_force)) {
+    if ((mode == Split) && (!testcase.nonlinear_part_force)) {
       f.zero();
       return;
     }
     const Vector u_all = gatherAll(u);
-    Vector tmp = (mode == Splitted) ? testcase.nonlinear_part_force(t, u_all)
-                                    : testcase.force(t, u_all);
+    Vector tmp = (mode == Split) ? testcase.nonlinear_part_force(t, u_all)
+                                 : testcase.force(t, u_all);
     for (std::size_t i = 0; i < testcase.dim; ++i) {
       f.setValue(i, -tmp[i]);
     }
@@ -241,7 +241,7 @@ void testIntegratorConvergenceOrder(
 
   // build linear of
   la::SparseMatrix linear_op(PETSC_DECIDE, dim);
-  if (mode == Splitted) {
+  if (mode == Split) {
     for (PetscInt i = row_begin; i < row_end; ++i) {
       for (PetscInt j = 0; j < dim; ++j) {
         linear_op.insertValue(-testcase.linear_part_force(i, j), i, j);
@@ -301,8 +301,7 @@ void runAllTestcases(
       continue;
     }
     internal::testIntegratorConvergenceOrder<ButcherTableType>(
-        testcase, initial_dt, lvls, internal::TestMode::Splitted,
-        expected_order);
+        testcase, initial_dt, lvls, internal::TestMode::Split, expected_order);
     if (!ButcherTableType::has_implicit_part) {
       internal::testIntegratorConvergenceOrder<ButcherTableType>(
           testcase, initial_dt, lvls, internal::TestMode::FullyNonlinear,
@@ -403,22 +402,22 @@ TEST(TimeIntegratorDAEIMEX, ForwardBackwardEulerIMEX) {
   const double first_dt = 1e-2;
   const auto lvls = 4;
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[0], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[0], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[1], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[1], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[2], 2.5e-3, 3, internal::TestMode::Splitted,
+      internal::testcases[2], 2.5e-3, 3, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[3], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[3], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[4], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[4], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<ForwardBackwardEulerIMEX>(
-      internal::testcases[5], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[5], first_dt, lvls, internal::TestMode::Split,
       expected_order);
 }
 
@@ -435,22 +434,22 @@ TEST(TimeIntegratorDAEIMEX, AscherRuuthSpiteriLstable4IMEX) {
   const double first_dt = 5e-2;
   const auto lvls = 4;
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[0], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[0], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[1], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[1], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[2], 5e-3, 3, internal::TestMode::Splitted,
+      internal::testcases[2], 5e-3, 3, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[3], 2e-2, lvls, internal::TestMode::Splitted,
+      internal::testcases[3], 2e-2, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[4], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[4], first_dt, lvls, internal::TestMode::Split,
       expected_order);
   internal::testIntegratorConvergenceOrder<AscherRuuthSpiteriLstable4IMEX>(
-      internal::testcases[5], first_dt, lvls, internal::TestMode::Splitted,
+      internal::testcases[5], first_dt, lvls, internal::TestMode::Split,
       expected_order);
 }
 

@@ -139,7 +139,7 @@ class CrankNicolsonGeneralized {
   void solveLinearized();
 
   real_t m_time_step;
-  real_t m_intial_time;
+  real_t m_initial_time;
   real_t m_time;
   real_t m_final_time;
   PetscInt m_iter = 0;

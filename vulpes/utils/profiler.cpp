@@ -93,9 +93,9 @@ void Profiler::print() {
   std::cout << "Profiler results (in milliseconds):\n";
 
   // Find the longest label for proper alignment
-  size_t max_label_lenght = 0;
+  size_t max_label_length = 0;
   for (const auto& entry : all_times_map) {
-    max_label_lenght = std::max(max_label_lenght, entry.first.length());
+    max_label_length = std::max(max_label_length, entry.first.length());
   }
 
   // Sort entries by total time
@@ -119,18 +119,18 @@ void Profiler::print() {
   }
 
   // Header
-  std::cout << std::left << std::setw(max_label_lenght + 2) << "Label"
+  std::cout << std::left << std::setw(max_label_length + 2) << "Label"
             << "| " << std::right << std::setw(max_time_width) << "Time (ms)"
             << " | Count" << std::endl;
 
-  std::cout << std::string(max_label_lenght + 2, '-') << "+"
+  std::cout << std::string(max_label_length + 2, '-') << "+"
             << std::string(max_time_width + 2, '-') << "+"
             << "--------" << std::endl;
 
   // Print each entry with aligned times
   for (const auto& entry : sorted_entries) {
     double time_ms = static_cast<double>(entry.second.first) / 1e6;
-    std::cout << std::left << std::setw(max_label_lenght + 2) << entry.first
+    std::cout << std::left << std::setw(max_label_length + 2) << entry.first
               << "| " << std::right << std::setw(max_time_width) << std::fixed
               << std::setprecision(3) << time_ms << " | " << entry.second.second
               << std::endl;

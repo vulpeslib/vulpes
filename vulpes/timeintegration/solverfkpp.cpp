@@ -39,7 +39,7 @@ CrankNicolsonSolverFK::CrankNicolsonSolverFK(
     const la::SparseMatrix& reaction,
     const la::Vector& u0,
     const ForceFunc& force_func)
-    : m_intial_time(t0),
+    : m_initial_time(t0),
       m_time_step(dt),
       m_final_time(T),
       m_time(t0),
@@ -73,14 +73,14 @@ void CrankNicolsonSolverFK::assembleStaticSystem() {
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
 
-  m_force_func(m_intial_time, *m_f_old);
+  m_force_func(m_initial_time, *m_f_old);
 }
 
 void CrankNicolsonSolverFK::step(const la::SparseMatrix& nl_quadratic) {
   constexpr MatStructure pattern = DIFFERENT_NONZERO_PATTERN;
   std::cout << " - [CrankNicolsonSolverFK] Time: " << m_time << std::endl;
   m_iter++;
-  const auto next_time = m_intial_time + m_iter * m_time_step;
+  const auto next_time = m_initial_time + m_iter * m_time_step;
 
   // Assemble Non linear quadratic reaction
   la::SparseMatrix LHS(m_LHS, MAT_COPY_VALUES);

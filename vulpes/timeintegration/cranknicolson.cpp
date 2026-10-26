@@ -39,7 +39,7 @@ CrankNicolsonSolver::CrankNicolsonSolver(
     const la::SparseMatrix& mass,
     const la::Vector& u0,
     const ForceFunc& force_func)
-    : m_intial_time(t0),
+    : m_initial_time(t0),
       m_time_step(dt),
       m_final_time(T),
       m_time(t0),
@@ -76,13 +76,13 @@ void CrankNicolsonSolver::assembleStaticSystem() {
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
 
-  m_force_func(m_intial_time, *m_f_old);
+  m_force_func(m_initial_time, *m_f_old);
 }
 
 void CrankNicolsonSolver::step() {
   pcout << " - [CrankNicolsonSolver] Time: " << m_time << std::endl;
   m_iter++;
-  const auto next_time = m_intial_time + m_iter * m_time_step;
+  const auto next_time = m_initial_time + m_iter * m_time_step;
 
   // compute rhs
   m_RHS.vmult(m_u_old, m_rhs);

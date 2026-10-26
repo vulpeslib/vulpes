@@ -66,7 +66,7 @@ class CrankNicolsonSolver {
  private:
   void assembleStaticSystem();
 
-  real_t m_intial_time;
+  real_t m_initial_time;
   real_t m_time_step;
   real_t m_final_time;
   real_t m_time;
