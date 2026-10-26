@@ -32,7 +32,7 @@
  * @par Reference
  * Talischi et al., "PolyMesher: a general-purpose mesh generator for polygonal
  * elements written in Matlab," Structural and Multidisciplinary Optimization
- * 45, 309–328 (2012). DOI: https://doi.org/10.1007/s00158-011-0706-z.
+ * 45, 309-328 (2012). DOI: https://doi.org/10.1007/s00158-011-0706-z.
  */
 
 #ifndef VULPES_GEOMETRY_MESHER_HPP_
