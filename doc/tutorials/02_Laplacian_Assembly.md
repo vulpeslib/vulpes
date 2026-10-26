@@ -375,7 +375,7 @@ For each mesh in the selected sequence, the code prints:
 - the DG error
 
 At the end of the run a formatted convergence table is printed and saved as a
-CSV to `output/laplacian/convergence_p{order}_{mesh_kind}.csv`.
+CSV to `output/laplacian/convergence_{dim}d_p{order}_{mesh_kind}.csv`.
 
 VTK files for mesh and solution visualization are written to `output/laplacian/`
 with the naming convention:
@@ -440,7 +440,7 @@ cd build
 you can generate the convergence plot, within Vulplots library, with:
 
 ```bash
-vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt
+vulplots_convergence lap_conv_voronoi_periodic.txt
 ```
 
 The tool reads the Vulpes log file and extracts:
@@ -478,7 +478,7 @@ output/lap_conv_voronoi_periodic.csv
 
 <p align="center">
   Figure: Convergence plot for the solution of the Poisson equations with polyDG P1 on periodic Voronoi meshes.
-  File: <code>output/lap_conv_voronoi_periodic.png</code> obtained from <code>vulplots_convergence ../vulpes/build/lap_conv_voronoi_periodic.txt</code>.
+  File: <code>output/lap_conv_voronoi_periodic.png</code> obtained from <code>vulplots_convergence lap_conv_voronoi_periodic.txt</code>.
 </p>
 
 

@@ -130,6 +130,6 @@ Without JSON, all seven values are required.
 
 ## 7. Output
 
-- `output/heat/convergence_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
+- `output/heat/convergence_{dim}d_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
 - `output/heat/heat_2d_p{order}_{mesh_kind}_{index}*.vtu` -- solution snapshots (2D)
 - `output/heat/heat_3d_p{order}_{mesh_kind}_{index}.vtu` -- solution snapshot at final time (3D)
