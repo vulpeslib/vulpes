@@ -85,7 +85,16 @@ class CrankNicolsonGeneralized {
       const la::Vector& u_star,
       const Terms& terms)>;
 
-  /// @param nonlinear false if the AssembleFunc never fills N and g
+  /**
+   * @param time_step step size h
+   * @param initial_time initial time
+   * @param final_time final time
+   * @param lin_op static linear operator A
+   * @param mass mass matrix M
+   * @param u0 initial condition
+   * @param assemble_func assembles F, N and g (see AssembleFunc)
+   * @param nonlinear false if the AssembleFunc never fills N and g
+   */
   CrankNicolsonGeneralized(
       real_t time_step,
       real_t initial_time,
