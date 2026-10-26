@@ -212,7 +212,8 @@ class Vector {
   std::array<PetscInt, 2> getOwnershipRange() const;
   /// @brief Get the block size of the vector
   PetscInt getBlockSize() const;
-  /// @brief Convert the vector to an Eigen map
+  /// @brief Convert the locally-owned vector entries to an Eigen map (same as
+  /// toLocalEigenMap())
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
   /// @brief Convert the locally-owned vector entries to an Eigen map
   Eigen::Map<const Eigen::VectorXd> toLocalEigenMap() const;

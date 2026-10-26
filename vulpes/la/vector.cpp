@@ -167,13 +167,7 @@ void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
 }
 
 Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
-  PetscInt size;
-  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
-  PetscScalar* x_array;
-  PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
-  // TODO: Replace with an RAII view:
-  // currently it does not call VecRestoreArray()
-  return Eigen::Map<const Eigen::VectorXd>{x_array, size};
+  return toLocalEigenMap();
 }
 
 Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
@@ -181,8 +175,7 @@ Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
   PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
   const PetscScalar* x_array;
   PetscCallAbortWorld(VecGetArrayRead(m_petsc_vector, &x_array));
-  // TODO: This follows the existing toEigenMap() zero-copy pattern.
-  // Again it does not call VecRestoreArrayRead()
+  // TODO: Replace with an RAII view: it does not call VecRestoreArrayRead()
   return Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
 }
 
