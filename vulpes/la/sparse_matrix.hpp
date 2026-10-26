@@ -127,7 +127,6 @@ class SparseMatrix {
 #endif
     if (type == Block) {
       PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
-      setMatrixSizes(PETSC_DECIDE, n_glob);
     }
     if (aij_block_size != 1) {
       // n_loc differs between ranks: reduce the check so that all the ranks
@@ -159,6 +158,9 @@ class SparseMatrix {
 
   /// @brief Finalize the assembly of the matrix by doing intracommunication
   void compress();
+
+  /// @brief Set all entries to zero, keeping the nonzero pattern
+  void zero();
 
   /// @brief Print the matrix to standard output
   void print() const;

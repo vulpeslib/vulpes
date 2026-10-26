@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/timeintegration/cranknicolson_generalized.hpp"
 
 #include <iostream>
+#include <memory>
 #include <utility>
 
 #include "vulpes/utils/pcout.hpp"
@@ -38,9 +40,7 @@ CrankNicolsonGeneralized::AssembleFunc wrapAssembleFunc(
     const CrankNicolsonGeneralized::ForceFunc& force_func,
     const CrankNicolsonGeneralized::LinearizeFunc& linearize_func) {
   return [force_func, linearize_func](
-             PetscScalar t_force,
-             PetscScalar t_half,
-             const la::Vector& u_star,
+             PetscScalar t_force, PetscScalar t_half, const la::Vector& u_star,
              const CrankNicolsonGeneralized::Terms& terms) {
     if (terms.force) {
       force_func(t_force, *terms.force);
@@ -121,8 +121,7 @@ void CrankNicolsonGeneralized::assembleStaticSystem() {
         std::make_unique<la::SparseMatrix>(m_LHS0, MAT_DO_NOT_COPY_VALUES);
     // the nonlinear matrix must stay in the pattern of LHS0
     PetscCallAbortWorld(MatSetOption(
-        m_nl_matrix->getPetscMatrix(),
-        MAT_NEW_NONZERO_ALLOCATION_ERR,
+        m_nl_matrix->getPetscMatrix(), MAT_NEW_NONZERO_ALLOCATION_ERR,
         PETSC_TRUE));
   }
 
@@ -145,7 +144,7 @@ void CrankNicolsonGeneralized::assembleTerms(
     terms.force->zero();
   }
   if (terms.nl_matrix) {
-    PetscCallAbortWorld(MatZeroEntries(terms.nl_matrix->getPetscMatrix()));
+    terms.nl_matrix->zero();
     terms.nl_vector->zero();
   }
   m_assemble_func(t_force, t_half, m_u_star, terms);
@@ -207,8 +206,7 @@ void CrankNicolsonGeneralized::step() {
     m_u_star.add(-0.5, m_u_oold);
     // F_{n+1}, N* and g* in a single call
     assembleTerms(
-        next_time,
-        t_half,
+        next_time, t_half,
         Terms{
             .force = m_f_new,
             .nl_matrix = m_nl_matrix.get(),
@@ -225,8 +223,7 @@ void CrankNicolsonGeneralized::step() {
       m_u_star.add(1.0, m_u);
       m_u_star.scale(0.5);
       assembleTerms(
-          next_time,
-          t_half,
+          next_time, t_half,
           Terms{.nl_matrix = m_nl_matrix.get(), .nl_vector = &m_nl_vector});
       solveLinearized();
       m_picard_iterations++;
