@@ -74,7 +74,7 @@ using MetricsInitOptionsType = std::underlying_type_t<MetricsInitOptions>;
  * The MeshMetrics class template provides methods to compute and access various
  * geometric quality metrics for each cell in a mesh, such as circle ratio,
  * area-to-perimeter ratio, uniformity factor, and volume difference.
- * The metrics to be computed can be selected on costruction via the
+ * The metrics to be computed can be selected on construction via the
  * MetricsInitOptions enum, allowing flexible and efficient analysis of mesh
  * quality. Metrics are computed using the cell class and are stored
  * internally for fast access. The class supports both 2D and 3D meshes, and is
@@ -100,7 +100,7 @@ class MeshMetrics {
    *
    * @param mesh A reference to the mesh we want to compute the metrics on
    * @param options A parameter that specifies the metrics we want initialized
-   * on costruction. If not specified it has value AllMetrics
+   * on construction. If not specified it has value AllMetrics
    */
   explicit MeshMetrics(
       const MeshType& mesh,

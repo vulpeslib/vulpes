@@ -151,7 +151,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
    * @details We write each degree of freedom as a convex combination of the
    * vertices of the hyper-cube that define the cell. Then, recover the local id
    * of the dof by searching in a precomputed table.
-   * E.g., for the faces, we recover the global vertexes that define the face
+   * E.g., for the faces, we recover the global vertices that define the face
    * and write it as a convex combination of them. In this way we have a unique
    * representation of the dof that does not depend on the frame of
    * reference. The global vtx id of the face are
@@ -252,7 +252,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
         // The idea here (like above) is the following.
         // I put this comment here since it is the most complex case but the
         // procedure generalizes to the other cases.
-        // We recover the global vertexes that define the face and write it
+        // We recover the global vertices that define the face and write it
         // as a convex combination of them. In this way we have a unique
         // representation of the dof that does not depend on the frame of
         // reference. The global vtx id of the face are
@@ -312,7 +312,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
               (i * cart_dof_id[d] + (1 - i) * (this->m_order - cart_dof_id[d]));
         }
       }
-      // apply the permuation to go from the `covx_id` enumeration
+      // apply the permutation to go from the `covx_id` enumeration
       // to our enumeration.
       if constexpr (Dim == 2) {
         // covx_id    covx_id binary      our convention (the CCW)
@@ -402,7 +402,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   // in convex combination of vertices of the hyper-cube.
   // The dofs are sorted lexicographycally.
   // The coordinates are rescaled by a factor order^Dim so
-  // to be integers for any point with componets of the type
+  // to be integers for any point with components of the type
   // q/order in [0, 1]^Dim
   std::vector<ConvexCartIndex> m_dofs = {};
   // inverse permutation vector to have lexicographycally sorted cartesian dofs
@@ -465,7 +465,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
    *
    * @return The index of the dof in cell enumeration
    *
-   * @details We recover the (dim + 1) global vertexes that define the element
+   * @details We recover the (dim + 1) global vertices that define the element
    * and write it as a convex combination of them. In this way we have a unique
    * representation of the dof that does not depend on the frame of
    * reference.

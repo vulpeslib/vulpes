@@ -262,7 +262,7 @@ Eigen::Matrix3Xd nodes3D(Eigen::Index p) {
 }
 
 Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
-  // Code to compute the static tranformation matrix
+  // Code to compute the static transformation matrix
   // *************************************************************************
   // Define the vertices of the equilateral tetrahedron
   // Eigen::Vector<mpf_class, 3> v1(-1, -1 / ::sqrt(mpf_class(3)),
@@ -272,7 +272,7 @@ Eigen::Matrix3Xd xyz2rst(const Eigen::Matrix3Xd& xyz) {
   // Eigen::Vector<mpf_class, 3> v3(0, 2 / ::sqrt(mpf_class(3)),
   //                                -1 / ::sqrt(mpf_class(6)));
   // Eigen::Vector<mpf_class, 3> v4(0, 0, 3 / ::sqrt(mpf_class(6)));
-  // Calculate the rst to xyz transfromation matrix A
+  // Calculate the rst to xyz transformation matrix A
   // Eigen::Matrix<mpf_class, 3, 3> transform;
   // transform.col(0) = 0.5 * (v2 - v1);
   // transform.col(1) = 0.5 * (v3 - v1);

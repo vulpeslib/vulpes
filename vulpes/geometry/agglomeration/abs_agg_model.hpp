@@ -98,7 +98,7 @@ class AbstractAgglomerationModel {
    * @param segregated_tag   If non-empty, specifies the mesh tag for segregated
    * agglomeration, where each tagged region is processed independently. If the
    * tags indicates parts of the domain that are not connected they are
-   * automatically recognised and splitted. The agglomeration procedure is
+   * automatically recognised and split. The agglomeration procedure is
    * applied to each sub domain independently.
    * @param subset           Optional list of cell IDs to agglomerate. If empty,
    * the entire mesh is processed.

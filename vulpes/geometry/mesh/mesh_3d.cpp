@@ -187,7 +187,7 @@ Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
   const Eigen::Vector<FloatType, -1> zz =
       Eigen::Vector<FloatType, -1>::LinSpaced(
           n_elems + 1, z_range[0], z_range[1]);
-  // 1. build vertexes
+  // 1. build vertices
   for (IndexType k = 0; k < n_elems + 1; ++k) {
     for (const auto& pt_2d : mesh_2d.getVertexes()) {
       mesh.m_vertexes.push_back({pt_2d[0], pt_2d[1], zz[k]});
@@ -304,7 +304,7 @@ Mesh3D<FloatType, IndexType> readVTU(
     mesh_vtxs[i][2] = point[2];
   }
 
-  // TODO: add check for unique vertexes
+  // TODO: add check for unique vertices
 
   // get cells
   datastructure::CrsMapUncompressed<IndexType> cell_vtxs;
@@ -313,7 +313,7 @@ Mesh3D<FloatType, IndexType> readVTU(
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
 
-    // build cell vertexes
+    // build cell vertices
     vtkIdList* point_ids = cell->GetPointIds();
     for (vtkIdType j = 0; j < cell->GetNumberOfPoints(); ++j) {
       cell_vtxs.getRow(i).push_back(point_ids->GetId(j));

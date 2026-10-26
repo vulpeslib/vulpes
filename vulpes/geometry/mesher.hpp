@@ -289,7 +289,7 @@ void polyMesherAdjustFixedPoints(
     for (size_t d = 0; d < closest_seeds.size(); ++d) {
       closest_seeds[d] = {-1, std::numeric_limits<FloatType>::max()};
     }
-    // TODO: here we could be much faster with a data stucture like a kdtree
+    // TODO: here we could be much faster with a data structure like a kdtree
     // however this should have complexity sqrt(n_seeds) which is reasonable
     for (const IndexType idx : near_boundary_idxs) {
       const FloatType dist = (seed_pts[idx] - fix_pt).norm();
@@ -315,7 +315,7 @@ void polyMesherAdjustFixedPoints(
       std::cout << "WARNING: could not find enough points near the fixed point "
                 << std::endl;
     } else {
-      // fix the tesselation points
+      // fix the tessellation points
       for (size_t i = 1; i < closest_seeds.size(); ++i) {
         Point<FloatType, Dim> normal =
             seed_pts[closest_seeds[i].first] - fix_pt;
@@ -554,7 +554,7 @@ void polyMesherCollapseEdges(
   const IndexType n_vtxs = mesh.getVertexes().size();
   for (IndexType i = 0; i < n_vtxs; ++i) {
     if (vtxs_to_remove[j][0] == i) {
-      // We need to substitute this vertex with its correspoinding in the edge.
+      // We need to substitute this vertex with its corresponding in the edge.
       // The mapping is incomplete, so we signal with a mask that it must be
       // recomputed
       vtx_old_new_table.push_back(vtxs_to_remove[j][1] | mask);

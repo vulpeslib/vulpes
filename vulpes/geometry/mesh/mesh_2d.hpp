@@ -460,7 +460,7 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
 /**
  * @brief Remove edges smaller than a given tolerance.
  * @param mesh The mesh.
- * @param edge_collapse_tol Minimal edge lenght to preserve.
+ * @param edge_collapse_tol Minimal edge length to preserve.
  * @return A new `Mesh2D` without the small edges.
  */
 template <typename FloatType, typename IndexType>

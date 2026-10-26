@@ -57,11 +57,11 @@ enum FeType : uint8_t { Simplex, Tensor, Poly };
  * - define how many dofs are on any geometrical entity (vertex, edge, ...) via
  * the DofPolicy
  * - define the dof interaction distance (at which cell distance, in the dual
- * map, two dofs may have non-zero integrals). For all continous elements is 0,
+ * map, two dofs may have non-zero integrals). For all continuous elements is 0,
  * for DG is 1 since we have the face-face coupling.
  * - polynomial order
  *
- * There are 11 avaiable FE spaces:
+ * There are 11 available FE spaces:
  * - Lagrangian/Spectral on Simplex in both Continuous and Discontinuous
  * versions
  * - Lagrangian/Spectral on Tensors in both Continuous and Discontinuous
@@ -137,7 +137,7 @@ class FeSpaceBase {
   /**
    * cell distance (on the dual graph) up to which compute dof interaction
    * e.g. in the continuous FE is 0 b.c. a dof belongs to all the cells
-   *      in the discontinous case is 1 b.c. each dof belongs to one cell and
+   *      in the discontinuous case is 1 b.c. each dof belongs to one cell and
    *      there are the coupling terms to take into consideration
    */
   static constexpr bool dofsInteractionDistance() {

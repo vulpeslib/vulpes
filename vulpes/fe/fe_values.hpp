@@ -71,8 +71,8 @@ using UpdateFlagsType = std::underlying_type_t<UpdateFlags>;
  * the computations by indicating what needs an update using `UpdateFlags`.
  *
  * In DG elements it happens that a cell needs the values of the neighbour. To
- * accomodate this necessity the class *owns* a pointer to the `FeValues` of the
- * neighbour.
+ * accommodate this necessity the class *owns* a pointer to the `FeValues` of
+ * the neighbour.
  */
 template <std::size_t Dim>
 class FeValues {

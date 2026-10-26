@@ -33,7 +33,7 @@ namespace fe {
 
 /**
  * @brief General finite element space on a tensor product cell with (nodal)
- * Lagrangian basis function, can be either continous or discontinuos.
+ * Lagrangian basis function, can be either continuous or discontinuous.
  */
 template <std::size_t Dim, typename DofPolicy, typename Poly1DPolicy>
 class FeSpaceLagrangeQ : public FeSpaceBase<
@@ -123,7 +123,7 @@ using FeSpaceSpectralCQ = FeSpaceLagrangeQ<
     internal::WarpAndBlendNodesPolicy<1>>;
 
 /**
- * @brief Discontinous spectral finite element space
+ * @brief Discontinuous spectral finite element space
  */
 template <std::size_t Dim>
 using FeSpaceSpectralDQ = FeSpaceLagrangeQ<

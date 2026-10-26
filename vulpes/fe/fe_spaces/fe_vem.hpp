@@ -48,7 +48,7 @@ namespace fe {
  *
  * @details The idea of VEM finite element space is that it is duty of this
  * class to compute the extra matrices needed during the assembly of the global
- * system (like the matrices D, B and the moment projection). To fullfill this
+ * system (like the matrices D, B and the moment projection). To fulfill this
  * task the class can inject in an integrator extra weak forms (FeExpressions)
  * that are used to compute these matrices.
  */

@@ -82,7 +82,7 @@ TEST(GeometryTest, TriangulationSurface) {
 
   geometry::Simplexify<2> triangulation(cell);
 
-  // check that the surface is made by segments with the original vertexes
+  // check that the surface is made by segments with the original vertices
   for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
     EXPECT_EQ(
         triangulation.getSubsimplexesListFacet(fi),
@@ -235,7 +235,7 @@ TEST(GeometryTest, TriangulationIntegration) {
       }
       // qfree integral
       std::cout << i << " " << j << " | " << area_ints(i, j);
-      // tesselation integral
+      // tessellation integral
       {
         double integral = 0.0;
 
@@ -324,7 +324,7 @@ TEST(GeometryTest, TriangulationIntegrationSurface) {
         // qfree integral
         std::cout << i << " " << j << " " << fi << " | " << edge_ints(i, j, fi)
                   << " ";
-        // tesselation
+        // tessellation
         double integral = 0.0;
         const auto face_subsimplexes =
             triangulation.getSubsimplexesListFacet(fi);
@@ -407,7 +407,7 @@ TEST(GeometryTest, TetrahedralizeIntegration) {
         // qfree integral
         std::cout << i << " " << j << " " << k << " | " << qfree_integral;
 
-        // tesselation integral
+        // tessellation integral
         {
           double integral = 0.0;
           const auto& tetras = tetrify.getTetrahedronList();
@@ -541,7 +541,7 @@ TEST(GeometryTest, TetrahedralizeIntegrationSurface) {
         }
         for (int32_t fi = 0; fi < cell.nfaces(); ++fi) {
           const double qfree_integral = face_ints(i, j, k, fi);
-          // tesselation integral
+          // tessellation integral
           double integral = 0.0;
           const auto face_subsimplexes =
               triangulation.getSubsimplexesListFacet(fi);

@@ -66,7 +66,7 @@ enum QuadratureElemType : uint8_t {
  * For the n-dimensional simplex we employ the following strategy:
  * - Tabulated literature quadrature rules for low order. We choose rules that
  * have positive weights and internal points. Different sources consider
- * different reference triangles, thus a tranformation may be needed. Original
+ * different reference triangles, thus a transformation may be needed. Original
  * points are in the repo as raw files. At the following links you may find a
  * review of the quadrature rules
  * http://web.archive.org/web/20240415021756/https://www.math.unipd.it/~alvise/SETS_CUBATURE_TRIANGLE/rules_triangle.html,

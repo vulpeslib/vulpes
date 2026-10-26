@@ -612,7 +612,7 @@ class MeshBase {
            (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
            (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
            (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
-    // TODO: add comparison with repect to tags and metadata
+    // TODO: add comparison with respect to tags and metadata
     // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
     // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
     // (lhs.m_metadata.ints == rhs.m_metadata.ints);
@@ -739,7 +739,7 @@ class MeshBase {
   //!< is UNDEF. The cell in the first position in the one where the vertices of
   //!< the facet in m_facet_to_vtx follow the "correct" orientation (CCW in
   //!< 2D/outer pointing following the right-hand rule in 3D), the second one
-  //!< instead must be the contary.
+  //!< instead must be the contrary.
   FacetToCellMap m_facet_to_cell;
   //!< Maps each facet to its vertices. In 1D, facets are the same as vertices.
   FacetToVtxMap m_facet_to_vtx;

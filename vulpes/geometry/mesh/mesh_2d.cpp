@@ -636,7 +636,7 @@ auto createNewCell(
     const auto cvtx = cart_mesh.getVertexes()[cvid_end];
     const FloatType t1 = (ivtx1 - cvtx).squaredNorm();
     const FloatType t2 = (ivtx2 - cvtx).squaredNorm();
-    // we have to add all the vertexes of cartesian cell
+    // we have to add all the vertices of cartesian cell
     // thus we start by forcing the first step
     if (t2 < t1) {
       new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid_end]);
@@ -1038,7 +1038,7 @@ Mesh2D<FloatType, IndexType> read(
     reader->Update();
     unstructured_grid = reader->GetOutput();
   } else if (ext == "vtk") {
-    // vtkPolyDataReader doesnt work on unstructure grid
+    // vtkPolyDataReader doesn't work on unstructure grid
     // We read the file with GenericDataObjectReader and then downcast
     vtkNew<vtkGenericDataObjectReader> reader;
     reader->SetFileName(filename.c_str());
@@ -1276,7 +1276,7 @@ Mesh2D<FloatType, IndexType> collapseEdges(
   std::cout << "Small edges not belonging to triangles: " << small_edges.size()
             << std::endl;
 
-  // remove an edge only if both its vertexes are not effected by others
+  // remove an edge only if both its vertices are not effected by others
   std::vector<bool> vtxs_to_remove_table(mesh.nEntity(1), 0);
   std::vector<std::array<IndexType, 2>> vtxs_to_remove;
   auto new_cell_to_vtx = mesh.getCellToVtxMap();
@@ -1321,7 +1321,7 @@ Mesh2D<FloatType, IndexType> collapseEdges(
   const IndexType n_vtxs = mesh.getVertexes().size();
   for (IndexType i = 0; i < n_vtxs; ++i) {
     if (vtxs_to_remove[j][0] == i) {
-      // We need to substitute this vertex with its correspoinding in the edge.
+      // We need to substitute this vertex with its corresponding in the edge.
       // The mapping is incomplete, so we signal with a mask that it must be
       // recomputed
       vtx_old_new_table.push_back(vtxs_to_remove[j][1] | mask);
@@ -1864,7 +1864,7 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
 
   // Update metadata:
   auto metadata_new = mesh.getMetadata();
-  // No more need to store ghost coordintates, as they are saved in vertices
+  // No more need to store ghost coordinates, as they are saved in vertices
   // list
   metadata_new.doubles.erase("GhostVertices_x");
   metadata_new.doubles.erase("GhostVertices_y");

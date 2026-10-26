@@ -156,7 +156,8 @@ using LowerIntegral3D =
  * pruning is applied. In order to apply it, it is necessary to assess
  * the topology of the cell and do suitable pre-computations. The optimal choice
  * of pre-computations is an open problem. For more details on the algorithm see
- * Radley, Houston & Hubbard (2023). For an example euristic see the Cell class.
+ * Radley, Houston & Hubbard (2023). For an example heuristic see the Cell
+ * class.
  *
  * @tparam FloatType The floating-point type used for computations (e.g.,
  * `float`, `double`).
@@ -180,8 +181,8 @@ using LowerIntegral3D =
  * 2. Integrals computations
  *
  * The integrals are computed in a non-recursive manner, starting for the
- * vertexes, then edges, faces and finally volume. The center \f$ x_0 \f$ of the
- * entities defining the polyhedron is choosen to be a vertex of the
+ * vertices, then edges, faces and finally volume. The center \f$ x_0 \f$ of the
+ * entities defining the polyhedron is chosen to be a vertex of the
  * entity itself for edges and faces, and the origin (0, 0, 0) for the volume.
  * The reason is that this allows for pruning of edge integrals in the
  * computation of face integrals. Since the faces integrals are often needed,

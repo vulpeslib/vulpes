@@ -989,7 +989,7 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
       m_all_old_to_new_numbering[m_owned_dofs[i]] = i;
     }
 
-    // recive enumeration from all
+    // receive enumeration from all
     std::vector<index_t> tmp_own_global_old;
     std::vector<index_t> tmp_own_global_new;
     for (int p = 1; p < size; ++p) {

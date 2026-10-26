@@ -67,7 +67,7 @@ else()
       set(PETSC_LANGUAGE_BINDINGS "CXX")
     endif()
   else()
-    # Right now, this is designed for compatability with the --with-clanguage
+    # Right now, this is designed for compatibility with the --with-clanguage
     # option, so only allow one item in the components list.
     list(LENGTH ${PETSc_FIND_COMPONENTS} components_length)
     if(${components_length} GREATER 1)

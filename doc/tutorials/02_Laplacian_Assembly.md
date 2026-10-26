@@ -168,7 +168,7 @@ bc =
 ```
 
 
-In vulpes, everytime that there is an edge/facet integration that relies only on the current cell (so restricted to information in $K$, integrated on $\partial K$), the output is always the sum of the integrals over all edges/facets.
+In vulpes, every time that there is an edge/facet integration that relies only on the current cell (so restricted to information in $K$, integrated on $\partial K$), the output is always the sum of the integrals over all edges/facets.
 
 
 - Penalty term on current cell block (*wf_SA*):

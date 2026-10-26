@@ -174,9 +174,9 @@ struct CompressedGatheredMonomial {
  * For this reason, the `FeExpression` of a weak form does not return one
  * polynomial, but a list of polynomials that summed represent the weak form. To
  * each polynomial of the list is associated a coefficient \f$G(F)\f$ that needs
- * to be multiplied in order to have the correct tranformation when applying the
- * physical mapping of the cell. E.g., the inner(grad(u), grad(v)) weak form is
- * made by two polynomials, one that represents de_x(u)de_x(v) and one
+ * to be multiplied in order to have the correct transformation when applying
+ * the physical mapping of the cell. E.g., the inner(grad(u), grad(v)) weak form
+ * is made by two polynomials, one that represents de_x(u)de_x(v) and one
  * de_y(u)de_y(v), which require as coefficient the inverse of the jacobian in
  * the x and y components, respectively. The integral is further simplified to
  * become a weighted sum of precomputed monomial integrals. The values
@@ -218,7 +218,7 @@ struct CompressedGatheredMonomial {
  * where M_p and M_q are monomials and P_r is a polynomial. All the possible
  * M_p, M_q and P_r are precomputed once (during the construction of the
  * integrator) and evaluated for each cell. M_p is evaluated via the quadrature
- * free algorihtm, M_q and P_r (which are not 1 only for FeExpression that need
+ * free algorithm, M_q and P_r (which are not 1 only for FeExpression that need
  * the neighbor), are computed on the fly for each cell.
  */
 template <
@@ -396,10 +396,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    *
    * The gathered monomial are stored as three indexes: one that indicates the
    * integral (with respect to the space variable), one that indicates an
-   * homogenous term (e.g. the `a` in `xa(b + 1)`) and one the indicates the sum
-   * of other monomials, that is the index in the `m_gathered_monos` table
+   * homogeneous term (e.g. the `a` in `xa(b + 1)`) and one the indicates the
+   * sum of other monomials, that is the index in the `m_gathered_monos` table
    *
-   * It is composed by two steps, in the first one, we substitue the
+   * It is composed by two steps, in the first one, we substitute the
    * std::array<uint8_t, Dim * 2> using the table `m_eva_idx_table` computed
    * with buildUniqueEvaTable (in both the `evalut_id` and `gather` of
    * `GatheredMonomial`). In the second, we build a table with the unique
@@ -781,7 +781,7 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
   // speed-up polynomial evaluation by gathering common monomials
   gatherLiftedMonomials();
   // often polynomials are repeated in a local matrix
-  // we find out where are the repetions and build a table
+  // we find out where are the repetitions and build a table
   // with one of each kind of polynomial and a table with the
   // list of entriens where it should be put
   buildLookupTables();

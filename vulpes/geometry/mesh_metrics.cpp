@@ -33,7 +33,7 @@ MeshMetrics<MeshType>::MeshMetrics(
     const MeshType& mesh, MetricsInitOptionsType options)
     : m_mesh(mesh), m_options(options), m_n_cells(mesh.numCells()) {
   //-----------------------------------
-  // Compute the necessary celle metrics
+  // Compute the necessary cell metrics
   //---------------------------------
 
   CellInitOptionsType cell_init_opt = 0ULL;

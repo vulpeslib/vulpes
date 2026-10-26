@@ -241,7 +241,7 @@ class FeSpaceModalP : public FeSpaceBase<
         // get the exponents of the current monomial
         const std::array<std::size_t, Dim> exps =
             monomial::getMonomial<Dim, std::size_t>(mono_id);
-        // set the coefficient of the polynomial (dimension indipendent)
+        // set the coefficient of the polynomial (dimension independent)
         std::apply(
             [&](auto... args) {
               const auto c = vmath::to<internal::real_t>(coef(mono_id));

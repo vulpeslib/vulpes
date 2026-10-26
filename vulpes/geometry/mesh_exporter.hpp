@@ -850,7 +850,7 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
  * This class extends `MeshExporterBase` to create a separate
  * `vtkUnstructuredGrid` for each cell (or element) of the original mesh. This
  * is useful for visualizing results that are defined on a per-cell basis,
- * especially when solving problems with discontinous methods.
+ * especially when solving problems with discontinuous methods.
  *
  * @tparam MeshDerived The derived mesh class.
  */

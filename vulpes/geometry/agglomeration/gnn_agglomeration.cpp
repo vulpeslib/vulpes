@@ -172,7 +172,7 @@ GNNAgglomeration<MeshType>::bisectSubGraph(
 
 template <typename MeshType>
 torch::Tensor GNNAgglomeration<MeshType>::bisectGraph(const GNNGraph& graph) {
-  // NOTE: be carefull with name notation, you are shadowing a variable
+  // NOTE: be careful with name notation, you are shadowing a variable
   const auto& X = graph.getFeatureTensor();
   const auto& edge_ind = graph.getEdgeIndexTensor();
   auto res = m_model.forward({X, edge_ind}).toTensor();

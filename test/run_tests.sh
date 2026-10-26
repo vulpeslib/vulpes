@@ -22,7 +22,7 @@
 ## Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #!/bin/sh
-# exit immidiatly in case of error
+# exit immediately in case of error
 set -e
 
 SCRIPT_NAME=$(basename "$0")

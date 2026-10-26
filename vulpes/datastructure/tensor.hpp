@@ -89,7 +89,7 @@ class TriMatrix {
    * @brief Copy-constructor (almost).
    *
    * This constructor initializes the tensor from the underlying data buffer.
-   * Especially usefull for constructing data views (pass the pointer to the
+   * Especially useful for constructing data views (pass the pointer to the
    * data)
    *
    */
@@ -331,7 +331,7 @@ class TetraTensor {
    * @brief Copy-constructor (almost).
    *
    * This constructor initializes the tensor from the underlying data buffer.
-   * Especially usefull for constructing data views (pass the pointer to the
+   * Especially useful for constructing data views (pass the pointer to the
    * data)
    *
    */

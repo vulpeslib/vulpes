@@ -78,12 +78,12 @@ AbstractAgglomerationModel<MeshType>::invokeMethod(
     ParamType param,
     const std::string& segregation_tag,
     const IndVec& subset) {
-  // If we already constructed the dual map we can skipt it
+  // If we already constructed the dual map we can skip it
   if (m_dual_map.size() <= 0) {
     m_dual_map = internal::cast<index_t>(mesh.getDualMap());
   }
 
-  // intialize indicator and subsets to agglomerate
+  // initialize indicator and subsets to agglomerate
   std::unique_ptr<IndexTrackerType> indicator;
   std::vector<bool> agglomerate(1, true);
   {

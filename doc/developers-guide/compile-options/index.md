@@ -21,7 +21,7 @@ For static analysis purposed, you may need to add the flag
 ```
 
 ### Profiling
-To profile code and to maximize performace, test in `Release` mode
+To profile code and to maximize performance, test in `Release` mode
 ```
 -DCMAKE_BUILD_TYPE=Release
 ```
