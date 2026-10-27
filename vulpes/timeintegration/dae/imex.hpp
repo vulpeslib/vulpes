@@ -74,10 +74,8 @@ class TimeIntegratorDIRKIMEX {
         m_force_func(force_func),
         m_force_eval(initial_condition.getLocAndGlobSize()),
         m_stage_sol(initial_condition.getLocAndGlobSize()),
-        m_internal_stages_sum_im(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_ex(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
-        m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
         m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     static_assert(ButcherTableType::has_explicit_part);
@@ -103,10 +101,8 @@ class TimeIntegratorDIRKIMEX {
         m_force_func(force_func),
         m_force_eval(initial_condition.getLocAndGlobSize()),
         m_stage_sol(initial_condition.getLocAndGlobSize()),
-        m_internal_stages_sum_im(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_ex(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
-        m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
         m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     initialize();
@@ -234,7 +230,7 @@ class TimeIntegratorDIRKIMEX {
     m_solver.setType(la::LinearSolver::PrecondOnly);
     m_solver.setPreconditioner(la::LinearSolver::LU);
 
-    if (ButcherTableType::has_implicit_part) {
+    if constexpr (ButcherTableType::has_implicit_part) {
       // prepare the non-zero sparsity pattern
       m_stage_operator.addScaledMatrix(
           m_linear_op, std::numeric_limits<double>::infinity(),
@@ -278,10 +274,8 @@ class TimeIntegratorDIRKIMEX {
   std::vector<la::Vector> m_internal_stages_im;
   la::Vector m_force_eval;
   la::Vector m_stage_sol;
-  la::Vector m_internal_stages_sum_im;
   la::Vector m_stage_rhs_ex;
   la::Vector m_stage_rhs_im;
-  la::Vector m_non_linear_stage_eval;
 
   la::Vector m_tmp;
   // (M + h a_ii L)
