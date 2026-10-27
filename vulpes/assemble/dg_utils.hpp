@@ -334,48 +334,6 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
 }
 
 /**
- * @brief Create a penalty expression for DG methods using the harmonic mean
- * between the two cells
- * @tparam Dim Dimension of the problem
- * @param order Order of the polynomial basis
- * @param gamma Penalty parameter
- * @return Finite element expression containing the penalty value
- * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
- * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
- * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
- * H. Georgoulis, Houston (2017).
- * The final penalty is the harmonic mean between the two cells sharing the
- * face.
- */
-template <std::size_t Dim>
-auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
-  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
-      [order, gamma](
-          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const double facet_measure = faceMeasureForPenalty<Dim>(cell, face_id);
-        const double penalty = gamma * order * order;
-        const double Cinv = cell.measure() / cell.faceKb()[face_id];
-        const double p_this = penalty * Cinv * (facet_measure / cell.measure());
-
-        if (fe_values.hasFaceNeigh()) {
-          const auto neigh_cell_id = fe_values.neighValues().getCellId();
-          const auto& neigh_cell = *cells[neigh_cell_id];
-          const auto neigh_face_id = fe_values.neighValues().getFaceId();
-          const double Cinv_neigh =
-              neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
-          const double p_neigh =
-              penalty * Cinv_neigh * (facet_measure / neigh_cell.measure());
-          // Media armonica tra p_this e p_neigh
-          return 2.0 * p_this * p_neigh / (p_this + p_neigh);
-        } else {
-          return p_this;
-        }
-      });
-}
-
-/**
  * @brief Q-point based upwind flux expression built from a velocity callable.
  *
  * This expression evaluates velocity at face quadrature points (physical space)
@@ -445,83 +403,6 @@ template <std::size_t Dim, typename VelocityFunc>
 auto createUpwindFlux(VelocityFunc velocity_func) {
   return FeExpressionUpwindFromFunctionWrapper<Dim, VelocityFunc>(
       velocity_func);
-}
-
-/**
- * @brief Legacy constant-velocity upwind helper.
- * @tparam Dim Dimension of the problem
- * @param vx X-component of velocity
- * @param vy Y-component of velocity (only for 2D)
- * @param vz Z-component of velocity (only for 3D)
- * @return Finite element expression containing the upwind flux coefficient
- * @note The upwind flux is computed as 0.5 * (|velocity.n| + velocity.n),
- * which evaluates to velocity . n when velocity . n > 0 (outflow) and 0 when
- * velocity . n < 0 (inflow). This implements the standard upwind flux for
- * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
- *
- * @note Prefer createUpwindFlux<Dim>(velocity_func) for the unified q-point
- * based path used across advection assembly and tests.
- */
-template <std::size_t Dim>
-auto createUpwindFluxConstant(double vx, double vy = 0.0, double vz = 0.0) {
-  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
-      [vx, vy, vz](
-          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const auto& normal = cell.normals().col(face_id);
-
-        // Compute velocity . n
-        double vel_dot_n = vx * normal(0);
-        if constexpr (Dim >= 2) {
-          vel_dot_n += vy * normal(1);
-        }
-        if constexpr (Dim >= 3) {
-          vel_dot_n += vz * normal(2);
-        }
-
-        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
-        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
-      });
-}
-
-/**
- * @brief Create an upwind flux coefficient expression for VARIABLE
- * (spatially-varying) advection velocity. The velocity is evaluated at the face
- * centroid.
- *
- * @tparam Dim Dimension of the problem
- * @tparam VelocityFunc Callable returning Eigen::Vector<double,Dim> given a
- * physical point Eigen::Vector<double,Dim>.
- * @param velocity_func Callable that takes a point and returns velocity vector.
- * @return Finite element expression containing the upwind flux coefficient
- * @note Legacy variable-velocity helper. Prefer
- * createUpwindFlux<Dim>(velocity_func) for q-point based physical-space
- * evaluation.
- *
- */
-template <std::size_t Dim, typename VelocityFunc>
-auto createUpwindFluxVariable(VelocityFunc velocity_func) {
-  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
-      [velocity_func](
-          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const auto& normal = cell.normals().col(face_id);
-
-        // Face centroid: average of the two edge vertices for 2D polygons.
-        const Eigen::Index nvtxs = cell.vtxs().cols();
-        const Eigen::Vector<double, Dim> face_center =
-            0.5 *
-            (cell.vtxs().col(face_id) + cell.vtxs().col((face_id + 1) % nvtxs));
-
-        // Evaluate velocity at face center and compute vel . n
-        const auto vel = velocity_func(face_center);
-        const double vel_dot_n = vel.dot(normal);
-
-        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
-        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
-      });
 }
 
 /**
