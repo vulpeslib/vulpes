@@ -36,7 +36,7 @@ We also acknowledge the contribution of
 
 <h2>Contribute</h2>
 
-The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/)
+The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/developers_guide.html)
 
 
 <sup><sub>*This work received funding from the European Union (ERC SyG, NEMESIS, project number 101115663). Views and opinions expressed are, however, those of the authors only and do not
