@@ -260,6 +260,12 @@ ProbInfo solveAndComputeError(
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
 
+  if (argc > 1 &&
+      (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help")) {
+    std::cout << "Usage: " << argv[0] << " <config.json>" << std::endl;
+    return 0;
+  }
+
   const auto settings = parseCmdOptions(argc, argv);
   const index_t order = settings["order"];
   const index_t n_lvls = getRequiredSetting<index_t>(settings, "n_lvls");
