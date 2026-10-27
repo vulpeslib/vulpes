@@ -26,7 +26,6 @@
 
 #include <array>
 #include <cmath>
-#include <iostream>
 #include <numeric>
 
 namespace vulpes {
@@ -34,19 +33,16 @@ namespace timeintegration {
 
 namespace internal {
 template <typename T>
-bool checkButcherTable(const T& t) {
-  std::cout << "Checking table is well formed" << std::endl;
+constexpr bool checkButcherTable(const T& t) {
   const double b_sum = std::accumulate(t.b.begin(), t.b.end(), 0.0);
   const bool b_sum_1 = (std::abs(b_sum - 1.) < 1e-14);
   if (!b_sum_1) {
-    std::cout << "ERROR: b_sum_1" << std::endl;
     return false;
   }
   for (std::size_t i = 0; i < T::n_stages; ++i) {
     const auto Arow = std::accumulate(t.A[i].begin(), t.A[i].end(), 0.0);
     const bool A_row_sum_c = (std::abs(Arow - t.c[i]) < 1e-14);
     if (!A_row_sum_c) {
-      std::cout << "ERROR: A_row_sum_c " << i << std::endl;
       return false;
     }
   }
@@ -238,6 +234,22 @@ struct LstableDIRK : ButcherTable<4> {
   static inline constexpr ArrayType b = {1.5, -1.5, 0.5, 0.5};
   static inline constexpr ArrayType c = {0.5, 2. / 3., 0.5, 1.};
 };
+
+static_assert(internal::checkButcherTable(ForwardEuler{}));
+static_assert(internal::checkButcherTable(BackwardEuler{}));
+static_assert(internal::checkButcherTable(MidPoint{}));
+static_assert(internal::checkButcherTable(Heun{}));
+static_assert(internal::checkButcherTable(RalstonOrder2{}));
+static_assert(internal::checkButcherTable(CrankNicolson{}));
+static_assert(internal::checkButcherTable(RalstonOrder3{}));
+static_assert(internal::checkButcherTable(SSPRK3{}));
+static_assert(internal::checkButcherTable(RK4{}));
+static_assert(internal::checkButcherTable(LobattoIIIC{}));
+static_assert(internal::checkButcherTable(CeschinoKunzmann3{}));
+static_assert(internal::checkButcherTable(CeschinoKunzmann4{}));
+static_assert(internal::checkButcherTable(Miller3{}));
+static_assert(internal::checkButcherTable(TRBDF2{}));
+static_assert(internal::checkButcherTable(LstableDIRK{}));
 
 template <typename PlainButcher>
 struct ExplicitButcherIMEX : ButcherTableIMEX<PlainButcher::n_stages> {
