@@ -68,7 +68,7 @@ enum FeType : uint8_t { Simplex, Tensor, Poly };
  * versions
  * - Modal on Simplex in discontinuous version
  * - Modal on Tensor in discontinuous version
- * - VEM
+ * - VEM (experimental: its integrator, integrator_vem.hpp, is a sketch)
  */
 template <
     std::size_t Dim,
