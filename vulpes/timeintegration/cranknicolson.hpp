@@ -43,6 +43,10 @@
 namespace vulpes {
 namespace timeintegration {
 
+/**
+ * @brief Crank-Nicolson solver for M du/dt + L u = F(t), where L is lin_op.
+ * Default linear solver: PrecondOnly + LU (see getSolver()).
+ */
 class CrankNicolsonSolver {
  public:
   using real_t = PetscScalar;

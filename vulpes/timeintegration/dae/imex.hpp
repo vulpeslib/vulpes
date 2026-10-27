@@ -34,6 +34,11 @@
 namespace vulpes {
 namespace timeintegration {
 
+/**
+ * @brief Runge-Kutta solver for M du/dt + L u + N(u) = F(t). L is implicit
+ * when the Butcher table has an implicit part, N is always explicit.
+ * Default linear solver: PrecondOnly + LU (see getSolver()).
+ */
 template <typename ButcherTableType>
 class TimeIntegratorDIRKIMEX {
   static inline constexpr std::size_t n_stages = ButcherTableType::n_stages;
@@ -173,14 +178,14 @@ class TimeIntegratorDIRKIMEX {
       if constexpr (ButcherTableType::has_implicit_part) {
         // rhs [implicit] = L U_i
         m_linear_op.vmult(m_stage_sol, m_stage_rhs_im);
-        // rhs [implicit] = L U_i - F
+        // rhs [implicit] = F - L U_i
         m_stage_rhs_im.addScaled(-1.0, m_force_eval);
         // rhs [explicit] = -N(U_i)
         m_stage_rhs_ex.scale(-1.0);
       } else {
         // rhs = N(U_i) + L U_i
         m_linear_op.vmultAdd(m_stage_sol, m_stage_rhs_ex, m_stage_rhs_ex);
-        // rhs = N(U_i) + L U_i - F
+        // rhs = F - N(U_i) - L U_i
         m_stage_rhs_ex.addScaled(-1.0, m_force_eval);
       }
 
