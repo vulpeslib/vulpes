@@ -47,7 +47,7 @@ The Principal Investigator of the Politecnico di Milano node of the NEMESIS proj
 We also acknowledge the contribution of
 
 - the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it>, PI of the University of Milano-Bicocca NEMESIS node, and Franco Dassi <franco.dassi@unimib.it>
-- Emanuele Caruso, Politecnico di Milano <emanuele.caruso@mail.polimi.it>
+- Emanuele Caruso, Politecnico di Milano <emanuele1.caruso@mail.polimi.it>
 
 <sup><sub>*This work received funding from the European Union (ERC SyG, NEMESIS, project number 101115663). Views and opinions expressed are, however, those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them.*</sub></sup>
 

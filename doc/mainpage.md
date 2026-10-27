@@ -31,7 +31,7 @@ Matteo Caldana <matteo.caldana@polimi.it><br>
 
 We also acknowledge the contribution of 
   - the University of Milano-Bicocca node of the NEMESIS project to the development of Vulpes: Lourenço Beirão da Veiga <lourenco.beirao@unimib.it>, PI of the University of Milano-Bicocca NEMESIS node, and Franco Dassi <franco.dassi@unimib.it>
-  - Emanuele Caruso, Politecnico di Milano <emanuele.caruso@mail.polimi.it>
+  - Emanuele Caruso, Politecnico di Milano <emanuele1.caruso@mail.polimi.it>
 
 
 <h2>Contribute</h2>
