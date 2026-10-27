@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <gtest/gtest.h>
 
@@ -360,6 +361,43 @@ TEST(DofHandler3DCQTest, DofSupportCheck) {
       } else {
         glob_dof_to_pt[glob_cell_dof] = pt;
       }
+    }
+  }
+}
+
+TEST(DofsTest, CellToDofAfterRenumbering) {
+  using index_t = int64_t;
+  using MeshType = geometry::Mesh2D<double, index_t>;
+  const auto mesh = geometry::mesh2d::rectangle<double, index_t>(
+      {0., 0.}, {1., 1.}, {4, 4}, true);
+  fe::FeSpaceLagrangeCP<2> fe_space(2);
+
+  DofHandler<MeshType> plain(mesh);
+  plain.distributeDofs(fe_space);
+  plain.finalize();
+
+  DofHandler<MeshType> renumbered(mesh);
+  renumbered.distributeDofs(fe_space);
+  renumbered.applyRenumbering(
+      computeReverseCuthillMckeeOrdering<index_t>, false);
+  renumbered.finalize();
+
+  const auto& old_to_new = renumbered.getRefToCurrNumbering();
+  ASSERT_EQ(old_to_new.size(), plain.ndofs());
+  bool is_identity = true;
+  for (std::size_t i = 0; i < old_to_new.size(); ++i) {
+    if (old_to_new[i] != static_cast<index_t>(i)) {
+      is_identity = false;
+    }
+  }
+  EXPECT_FALSE(is_identity);
+
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const auto plain_dofs = plain.getCellToDof()[cell_id];
+    const auto new_dofs = renumbered.getCellToDof()[cell_id];
+    ASSERT_EQ(plain_dofs.size(), new_dofs.size());
+    for (index_t i = 0; i < new_dofs.size(); ++i) {
+      EXPECT_EQ(new_dofs[i], old_to_new[plain_dofs[i]]);
     }
   }
 }
