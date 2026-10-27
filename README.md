@@ -54,7 +54,7 @@ We also acknowledge the contribution of
 ## Licence and third-party libraries
 
 Vulpes is distributed under the GNU General Public License v3.0 or later (see [LICENSE](LICENSE)).
-The libraries below are git submodules in `thirdparty/` and keep their own licences, which are found in each submodule.
+The libraries below keep their own licences. Except for the adapted SciPy code, they are git submodules in `thirdparty/`, with the licence in each submodule.
 
 | Library | Use in Vulpes | Licence |
 |---|---|---|
