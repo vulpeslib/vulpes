@@ -54,7 +54,7 @@ auto readMesh() {
   const std::string path =
       std::filesystem::path(__FILE__).parent_path().string() + "/../../data/";
   return geometry::mesh3d::readVTU<real_t, index_t>(
-      path + "mesh/mesh_tet_48.vtu");
+      path + "mesh/mesh_tet_384p.vtu");
 }
 
 // Local integrals of a weak form for every cell (and every neighbour of the
