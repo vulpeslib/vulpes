@@ -32,7 +32,7 @@ string(REGEX MATCH "([0-9]+\\.[0-9]+\\.[0-9]+)" VERSION_MATCH
 project(
   vulpes
   VERSION ${VERSION_MATCH}
-  DESCRIPTION "Virtual and Discontinuous Polytopal Elements Method Library"
+  DESCRIPTION "Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations"
   HOMEPAGE_URL "https://github.com/vulpeslib/vulpes"
   LANGUAGES CXX)
 
