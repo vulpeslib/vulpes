@@ -70,8 +70,9 @@ Last updated on 27/10/2026 by P. Peixoto.
 ## Meshes and geometry
 
 - **Voronoi mesher (VulPoly)**: truncate the distance computations, number of
-  closest points (2 * dim or 2 + dim), k-d tree for the neighbour search,
-  whether moving the points is needed, small-edge removal constraint, remove
+  closest points to a fixed point (2 * dim or 2 + dim), k-d tree for that
+  search, whether sorting those points is needed (they could be moved onto any
+  circle around the fixed point), small-edge removal constraint, remove
   degenerate edges before the collapse. Also: review voro++ (suspected small
   bugs), qhull as an alternative, parallel Voronoi generation.
   `vulpes/geometry/mesher.hpp`
@@ -99,6 +100,11 @@ Last updated on 27/10/2026 by P. Peixoto.
   `FeSpaceSpectralDP/DQ`) are used by no test or example.
 - **`la::Tensor`** supports flattened tensors only (general (N, Ni, Nj) form).
   `vulpes/la/tensor.hpp`
+- **Optional 3D basis scaling on the neighbour side**: with `EnableScaling`,
+  only the cell's own `FeValues` gets `setBasisScaling`, so
+  `neighValues().basisScaling()` stays 1. The built-in field expressions do not
+  read neighbour coefficients, but a user expression that does would get the
+  wrong factor. `vulpes/assemble/integrator_base.hpp`
 
 ## Performance
 
@@ -162,8 +168,10 @@ Last updated on 27/10/2026 by P. Peixoto.
   agglomeration (k-means, ParMETIS, GNN), the Voronoi mesher, mesh metrics, the
   Crank-Nicolson integrators, GAMG, `vector_block_utils`; little coverage of
   `LinearSolver`.
-- **`-DNative=ON -DWError=ON`** does not build: GCC reports `array-bounds` and
-  `stringop-overread` in the AVX intrinsics on Eigen fixed-size vectors in
-  `test/serial/assemble/test_expr_vector.cpp`.
+- **Tests under `-DNative=ON`**: `-march=native` lets GCC fuse operations into
+  FMA, so results change in the last bits. `test_qfree` (concave 3D cases, 4-ulp
+  checks) and `test_parser` fail on such differences, and `test_frugal` gets an
+  equivalent Vandermonde decomposition with different signs. CI does not run
+  `Native`.
 
 
