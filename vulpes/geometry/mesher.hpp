@@ -18,8 +18,23 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+
+/**
+ * @file mesher.hpp
+ * @brief VulPoly centroidal Voronoi mesh generation for 2D and 3D domains.
+ *
+ * Centroidal relaxation, boundary reflection, fixed-point handling, and
+ * short-edge removal are based on PolyMesher. Vulpes adds boundary-vertex
+ * correction and adapts Voronoi cells to its mesh data structures.
+ *
+ * @par Reference
+ * Talischi et al., "PolyMesher: a general-purpose mesh generator for polygonal
+ * elements written in Matlab," Structural and Multidisciplinary Optimization
+ * 45, 309-328 (2012). DOI: https://doi.org/10.1007/s00158-011-0706-z.
+ */
 
 #ifndef VULPES_GEOMETRY_MESHER_HPP_
 #define VULPES_GEOMETRY_MESHER_HPP_
@@ -47,23 +62,52 @@
 namespace vulpes {
 namespace geometry {
 
-namespace polymesher {
+/** @brief VulPoly meshing options and algorithm parameters. */
+namespace vulpoly {
 
+/** @brief Parameters controlling VulPoly relaxation and mesh cleanup.
+ * @tparam FloatType Scalar type for algorithm parameters.
+ */
 template <typename FloatType>
-struct PolyMesherParams {
+struct VulPolyParams {
+  /// Multiplier for the characteristic cell width used during relaxation.
   const FloatType area_relax = 2.0;  // c
+  /// Convergence tolerance for the normalized centroid displacement.
   const FloatType toll = 1e-4;
+  /// Step size used in finite-difference boundary-gradient estimates.
   const FloatType finite_difference_h = 1e-8;  // \epsilon
-  const FloatType reflection_relax = 0.85;     // \eta
+  /// Minimum reflected-point clearance as a fraction of boundary distance.
+  const FloatType reflection_relax = 0.85;  // \eta
+  /// Maximum number of centroidal relaxation iterations.
   const size_t max_iter = 200;
+  /// Maximum fraction of the characteristic width for boundary clipping.
   const FloatType clipping_relax = 0.3;
+  /// Relative threshold below which a 2D edge may be collapsed.
   const FloatType collapse_edge_toll = 0.1;  // \epsilon_a
+  /// Whether to project nearby output vertices toward the domain boundary.
   const bool clip_to_bnd = true;
 };
-}  // namespace polymesher
+}  // namespace vulpoly
 
-// Wrapper of voro++ and helper functions for polymesher
+/** @brief Helpers implementing VulPoly's Voronoi construction and cleanup.
+ *
+ * The PolyMesher-derived algorithms are identified in their documentation.
+ * This namespace also adapts Voro++ output to Vulpes mesh data structures.
+ */
 namespace internal {
+/**
+ * @brief Move each Voronoi seed to its cell centroid and estimate relaxation
+ * error.
+ * @tparam Dim Spatial dimension.
+ * @param bbox Two opposite corners of the box containing the Voronoi diagram.
+ * @param points Seeds, updated in place by adding each cell's centroid offset.
+ * @param n_inside_seeds Number of original in-domain seeds used for error and
+ * area accumulation; appended reflected seeds are excluded.
+ * @return The normalized centroid displacement error and summed in-domain
+ * cell area/measure.
+ * @note Centroidal Voronoi relaxation follows PolyMesher; see the file
+ * reference.
+ */
 template <int32_t Dim>
 std::pair<double, double> updateVoronoiCentroid(
     const std::array<Point<double, Dim>, 2>& bbox,
@@ -91,6 +135,18 @@ std::pair<double, double> updateVoronoiCentroid(
   return {total_err, total_area};
 }
 
+/** @brief Estimate a signed-distance gradient by centered finite differences.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Index type used for the selected distance component.
+ * @tparam Dim Spatial dimension.
+ * @tparam D Distance-expression implementation type.
+ * @param x Point where the gradient is evaluated.
+ * @param distanceFunction Signed-distance expression.
+ * @param idx Distance component to differentiate, or -1 for the final domain
+ * distance.
+ * @param finite_difference_h Centered-difference step size.
+ * @return Estimated gradient of the requested distance component.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 Point<FloatType, Dim> computeGradient(
     const Point<FloatType, Dim> x,
@@ -117,6 +173,15 @@ Point<FloatType, Dim> computeGradient(
   return gradient;
 }
 
+/** @brief Convert in-domain 2D Voronoi cells into a Vulpes mesh.
+ * @tparam Dim Dimension parameter of the distance expression.
+ * @tparam D Distance-expression implementation type.
+ * @param bbox Bounding box for Voronoi cell construction.
+ * @param points Voronoi seeds.
+ * @param distanceFunction Domain signed-distance expression used to retain
+ * cells inside the domain.
+ * @return A 2D mesh with coincident neighboring cell vertices merged.
+ */
 template <int32_t Dim, typename D>
 Mesh2D<double, int32_t> computeVoronoiMesh2D(
     const std::array<Point<double, 2>, 2>& bbox,
@@ -186,6 +251,15 @@ Mesh2D<double, int32_t> computeVoronoiMesh2D(
   return Mesh2D<double, int32_t>(vertices, vertices_idxs);
 }
 
+/** @brief Convert in-domain 3D Voronoi cells into a Vulpes mesh.
+ * @tparam Dim Dimension parameter of the distance expression.
+ * @tparam D Distance-expression implementation type.
+ * @param bbox Bounding box for Voronoi cell construction.
+ * @param points Voronoi seeds.
+ * @param distanceFunction Domain signed-distance expression used to retain
+ * cells inside the domain.
+ * @return A 3D mesh with shared vertices and face connectivity.
+ */
 template <int32_t Dim, typename D>
 Mesh3D<double, int32_t> computeVoronoiMesh3D(
     const std::array<Point<double, 3>, 2>& bbox,
@@ -276,8 +350,18 @@ Mesh3D<double, int32_t> computeVoronoiMesh3D(
   return Mesh3D<double, int32_t>{vertices, vertices_idxs, faces_staggered};
 }
 
+/** @brief Adjust nearby seeds to keep fixed points represented in the mesh.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Seed index type.
+ * @tparam Dim Spatial dimension.
+ * @param fixed_pts Locations to preserve.
+ * @param near_boundary_idxs Indices of seeds close to the domain boundary.
+ * @param seed_pts Seeds to update in place.
+ * @note Preserving fixed points during Voronoi relaxation follows the
+ * PolyMesher approach; see the file reference.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim>
-void polyMesherAdjustFixedPoints(
+void vulPolyAdjustFixedPoints(
     const std::vector<Point<FloatType, Dim>>& fixed_pts,
     const std::vector<IndexType>& near_boundary_idxs,
     std::vector<Point<FloatType, Dim>>& seed_pts) {
@@ -335,11 +419,24 @@ void polyMesherAdjustFixedPoints(
   }
 }
 
+/** @brief Add reflected seeds near domain boundaries.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Seed index type.
+ * @tparam Dim Spatial dimension.
+ * @tparam D Distance-expression implementation type.
+ * @param distanceFunction Domain signed-distance expression.
+ * @param alpha Characteristic distance used to select seeds near boundaries.
+ * @param params VulPoly algorithm parameters.
+ * @param seed_pts Seeds, extended in place with successful reflections.
+ * @return Indices of original seeds near the boundary and of the reflected
+ * points appended to seed_pts.
+ * @note Boundary reflection follows PolyMesher; see the file reference.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
-std::vector<IndexType> polyMesherReflect(
+std::vector<IndexType> vulPolyReflect(
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType alpha,
-    const polymesher::PolyMesherParams<FloatType>& params,
+    const vulpoly::VulPolyParams<FloatType>& params,
     std::vector<Point<FloatType, Dim>>& seed_pts) {
   std::vector<IndexType> near_boundary_idxs;
 
@@ -389,13 +486,24 @@ std::vector<IndexType> polyMesherReflect(
   return near_boundary_idxs;
 }
 
+/** @brief Improve positions of mesh vertices close to the domain boundary.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam MeshType Mesh type being modified.
+ * @tparam D Distance-expression implementation type.
+ * @param mesh Mesh whose vertices may be clipped.
+ * @param alpha Characteristic cell width.
+ * @param distanceFunction Domain signed-distance expression.
+ * @param params VulPoly algorithm parameters.
+ * @note This boundary-vertex correction is a Vulpes addition to the
+ * PolyMesher-derived meshing procedure.
+ */
 template <typename FloatType, typename MeshType, typename D>
-void polyMesherClipToBoundary(
+void vulPolyClipToBoundary(
     MeshType& mesh,
     FloatType alpha,
     const DistanceExpression<FloatType, MeshType::self_dim, D>&
         distanceFunction,
-    const polymesher::PolyMesherParams<FloatType>& params) {
+    const vulpoly::VulPolyParams<FloatType>& params) {
   constexpr auto Dim = MeshType::self_dim;
   size_t possible_clipping = 0;
   size_t successfull_clipping = 0;
@@ -422,8 +530,16 @@ void polyMesherClipToBoundary(
             << " successfull_clipping: " << successfull_clipping << std::endl;
 }
 
+/** @brief Estimate an edge's normalized angular size in an adjacent cell.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Mesh index type.
+ * @param mesh 2D mesh containing the cell and edge.
+ * @param cell_id Adjacent cell index, or -1 for a boundary side.
+ * @param edge The edge's two vertex indices in the requested orientation.
+ * @return Normalized angular size, or the maximum scalar value for cell_id -1.
+ */
 template <typename FloatType, typename IndexType>
-FloatType polyMesherComputeEdgeAngle(
+FloatType vulPolyComputeEdgeAngle(
     const Mesh2D<FloatType, IndexType>& mesh,
     IndexType cell_id,
     const std::array<IndexType, 2>& edge) {
@@ -455,8 +571,19 @@ FloatType polyMesherComputeEdgeAngle(
   return std::abs(angle) * vtx_ids.size() / pi2;
 }
 
+/** @brief Collapse isolated undersized edges in a 2D mesh.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Mesh index type.
+ * @tparam Dim Dimension parameter of the distance expression.
+ * @tparam D Distance-expression implementation type.
+ * @param mesh Mesh to simplify in place.
+ * @param distanceFunction Domain signed-distance expression, used to preserve
+ * the boundary approximation.
+ * @param edge_collapse_tol Threshold for an edge's normalized angular size.
+ * @note Short-edge removal follows PolyMesher; see the file reference.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
-void polyMesherCollapseEdges(
+void vulPolyCollapseEdges(
     Mesh2D<FloatType, IndexType>& mesh,
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     FloatType edge_collapse_tol) {
@@ -471,9 +598,9 @@ void polyMesherCollapseEdges(
         (cells[1] == -1 || map.getRow(cells[1]).size() > 3)) {
       //
       const FloatType angle_normalized_size_0 =
-          polyMesherComputeEdgeAngle(mesh, cells[0], {edge[0], edge[1]});
+          vulPolyComputeEdgeAngle(mesh, cells[0], {edge[0], edge[1]});
       const FloatType angle_normalized_size_1 =
-          polyMesherComputeEdgeAngle(mesh, cells[1], {edge[1], edge[0]});
+          vulPolyComputeEdgeAngle(mesh, cells[1], {edge[1], edge[0]});
       // if the edge is too small for one of the two cells
       if ((angle_normalized_size_0 < edge_collapse_tol) ||
           (angle_normalized_size_1 < edge_collapse_tol)) {
@@ -595,10 +722,21 @@ void polyMesherCollapseEdges(
 
 }  // namespace internal
 
-namespace polymesher {
+/** @brief VulPoly mesh generation API.
+ *
+ * VulPoly adapts the PolyMesher approach; see the file reference.
+ */
+namespace vulpoly {
 
-enum RandomEngine : std::uint8_t { Pseudo, AdditiveRecurrence };
+/// Available random or low-discrepancy seed generation strategies.
+enum RandomEngine : std::uint8_t {
+  /// Draw independent uniform samples from the unit box.
+  Pseudo,
+  /// Generate points with the additive recurrence sequence.
+  AdditiveRecurrence
+};
 
+/// Select the concrete mesh type for a supported spatial dimension.
 template <
     typename FloatType,
     typename IndexType,
@@ -609,13 +747,29 @@ using Mesh = std::conditional_t<
     Mesh2D<FloatType, IndexType>,
     Mesh3D<FloatType, IndexType>>;
 
+/** @brief Generate a VulPoly mesh from a requested number of seeds.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Mesh index type.
+ * @tparam Dim Spatial dimension; currently 2 or 3.
+ * @tparam D Distance-expression implementation type.
+ * @param distanceFunction Signed-distance expression describing the domain.
+ * @param n_elems Number of in-domain seed points to create.
+ * @param fixed_pts Optional locations to preserve during meshing.
+ * @param params VulPoly relaxation and cleanup parameters.
+ * @param seed Seed value for the pseudorandom strategy; the current
+ * configuration selects additive recurrence points.
+ * @return The generated mesh and the seed points updated by the meshing
+ * procedure, including reflected points retained in the final iteration.
+ * @note The centroidal Voronoi meshing algorithm and boundary reflection are
+ * based on PolyMesher; see the file reference.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 std::pair<Mesh<FloatType, IndexType, Dim>, std::vector<Point<FloatType, Dim>>>
 mesh(
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     size_t n_elems,
     const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
-    const PolyMesherParams<FloatType>& params = {},
+    const VulPolyParams<FloatType>& params = {},
     size_t seed = 0) {
   const auto bbox = distanceFunction.bbox();
 
@@ -663,12 +817,27 @@ mesh(
   return {mesh(seed_pts, distanceFunction, fixed_pts, params), seed_pts};
 }
 
+/** @brief Generate a VulPoly mesh from caller-supplied seed points.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Mesh index type.
+ * @tparam Dim Spatial dimension; currently 2 or 3.
+ * @tparam D Distance-expression implementation type.
+ * @param[in,out] center_pts Initial seed points; updated in place by the
+ * meshing procedure, including reflected points retained in the final
+ * iteration.
+ * @param distanceFunction Signed-distance expression describing the domain.
+ * @param fixed_pts Optional locations to preserve during meshing.
+ * @param params VulPoly relaxation and cleanup parameters.
+ * @return The generated 2D or 3D mesh.
+ * @note The centroidal Voronoi meshing algorithm and boundary reflection are
+ * based on PolyMesher; see the file reference.
+ */
 template <typename FloatType, typename IndexType, IndexType Dim, typename D>
 Mesh<FloatType, IndexType, Dim> mesh(
     std::vector<Point<FloatType, Dim>>& center_pts,
     const DistanceExpression<FloatType, Dim, D>& distanceFunction,
     const std::vector<Point<FloatType, Dim>>& fixed_pts = {},
-    const PolyMesherParams<FloatType>& params = {}) {
+    const VulPolyParams<FloatType>& params = {}) {
   const auto bbox = distanceFunction.bbox();
   // increase the bounding box of the half size of the box in each direction
   // the final size is thus two times the original
@@ -683,9 +852,9 @@ Mesh<FloatType, IndexType, Dim> mesh(
     // average relaxed width of an element
     const FloatType alpha =
         params.area_relax * std::pow(area / n_elems, 1.0 / Dim);
-    const auto near_boundary_idxs = internal::polyMesherReflect(
-        distanceFunction, alpha, params, center_pts);
-    internal::polyMesherAdjustFixedPoints(
+    const auto near_boundary_idxs =
+        internal::vulPolyReflect(distanceFunction, alpha, params, center_pts);
+    internal::vulPolyAdjustFixedPoints(
         fixed_pts, near_boundary_idxs, center_pts);
 
     // we break the loop before updating the centroid since we are
@@ -707,19 +876,19 @@ Mesh<FloatType, IndexType, Dim> mesh(
     }
     center_pts = new_center_pts;
 
-    std::cout << "Polymesher: " << err << " " << it << std::endl;
+    std::cout << "VulPoly: " << err << " " << it << std::endl;
   }
 
   // Increase mesh quality by collapsing and clipping
   if constexpr (Dim == 2) {
     auto tmp_mesh = internal::computeVoronoiMesh2D(
         extended_bbox, center_pts, distanceFunction);
-    internal::polyMesherCollapseEdges<FloatType, IndexType>(
+    internal::vulPolyCollapseEdges<FloatType, IndexType>(
         tmp_mesh, distanceFunction, params.collapse_edge_toll);
     const auto alpha = std::pow(area / center_pts.size(), 1.0 / Dim);
     // TODO: do this before collapse to remove possible degenerate edges
     if (params.clip_to_bnd) {
-      internal::polyMesherClipToBoundary<FloatType>(
+      internal::vulPolyClipToBoundary<FloatType>(
           tmp_mesh, alpha, distanceFunction, params);
     }
     return tmp_mesh;
@@ -728,7 +897,7 @@ Mesh<FloatType, IndexType, Dim> mesh(
         extended_bbox, center_pts, distanceFunction);
     const auto alpha = std::pow(area / tmp_mesh.numCells(), 1.0 / Dim);
     if (params.clip_to_bnd) {
-      internal::polyMesherClipToBoundary<FloatType>(
+      internal::vulPolyClipToBoundary<FloatType>(
           tmp_mesh, alpha, distanceFunction, params);
     }
     return tmp_mesh;
@@ -737,6 +906,15 @@ Mesh<FloatType, IndexType, Dim> mesh(
   }
 }
 
+/** @brief Build a 2D hexagonal seed tessellation and mesh its rectangle.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Division-count integer type.
+ * @param corner_a First rectangle corner.
+ * @param corner_b Opposite rectangle corner.
+ * @param n_divisions Requested divisions along the two coordinate axes.
+ * @return A VulPoly mesh initialized from a staggered hexagonal seed pattern.
+ * @note The returned mesh uses the PolyMesher-derived VulPoly procedure.
+ */
 template <typename FloatType, typename IndexType>
 auto buildHexagonTessellation(
     const Point<FloatType, 2>& corner_a,
@@ -761,10 +939,19 @@ auto buildHexagonTessellation(
       }
     }
   }
-  const PolyMesherParams<FloatType> options = {.max_iter = 1};
-  return polymesher::mesh(seeds, distanceRectangle, fixed_pts, options);
+  const VulPolyParams<FloatType> options = {.max_iter = 1};
+  return vulpoly::mesh(seeds, distanceRectangle, fixed_pts, options);
 }
 
+/** @brief Build a 3D hexahedral-domain mesh from an octahedral seed pattern.
+ * @tparam FloatType Coordinate scalar type.
+ * @tparam IndexType Division-count integer type.
+ * @param corner_a First box corner.
+ * @param corner_b Opposite box corner.
+ * @param n_divisions Requested divisions along the three coordinate axes.
+ * @return A VulPoly mesh initialized from the generated 3D seed pattern.
+ * @note The returned mesh uses the PolyMesher-derived VulPoly procedure.
+ */
 template <typename FloatType, typename IndexType>
 auto buildOctahedronTessellation(
     const Point<FloatType, 3>& corner_a,
@@ -808,11 +995,11 @@ auto buildOctahedronTessellation(
       }
     }
   }
-  const PolyMesherParams<FloatType> options = {.max_iter = 1};
-  return polymesher::mesh(seeds, distanceFn, fixed_pts, options);
+  const VulPolyParams<FloatType> options = {.max_iter = 1};
+  return vulpoly::mesh(seeds, distanceFn, fixed_pts, options);
 }
 
-}  // namespace polymesher
+}  // namespace vulpoly
 }  // namespace geometry
 }  // namespace vulpes
 
