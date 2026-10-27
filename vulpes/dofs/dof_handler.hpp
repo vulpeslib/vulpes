@@ -1138,7 +1138,7 @@ void DofHandler<MeshType>::applyRenumbering(
     } else {
       for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
         m_old_to_new_numbering[i] = perm[m_old_to_new_numbering[i]];
-        m_new_to_old_numbering[i] = perm_inv[m_new_to_old_numbering[i]];
+        m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
       }
     }
   }

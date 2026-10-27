@@ -402,5 +402,25 @@ TEST(DofsTest, CellToDofAfterRenumbering) {
   }
 }
 
+TEST(DofsTest, ComposedRenumberingsStayInverse) {
+  using index_t = int64_t;
+  const auto mesh = geometry::mesh2d::rectangle<double, index_t>(
+      {0., 0.}, {1., 1.}, {4, 4}, true);
+  fe::FeSpaceLagrangeCP<2> fe_space(2);
+
+  DofHandler<geometry::Mesh2D<double, index_t>> dof_handler(mesh);
+  dof_handler.distributeDofs(fe_space);
+  dof_handler.applyRenumbering(
+      computeReverseCuthillMckeeOrdering<index_t>, false);
+  dof_handler.applyRenumbering(computeBoostKingOrdering<index_t>, false);
+
+  const auto& old_to_new = dof_handler.getRefToCurrNumbering();
+  const auto& new_to_old = dof_handler.getCurrToRefNumbering();
+  ASSERT_EQ(old_to_new.size(), new_to_old.size());
+  for (std::size_t i = 0; i < old_to_new.size(); ++i) {
+    EXPECT_EQ(new_to_old[old_to_new[i]], static_cast<index_t>(i));
+  }
+}
+
 }  // namespace dofs
 }  // namespace vulpes
