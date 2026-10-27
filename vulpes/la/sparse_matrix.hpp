@@ -301,6 +301,7 @@ class SparseMatrix {
       InsertMode mode = ADD_VALUES);
 
   /// Convert the sparse matrix to a dense Eigen matrix
+  /// @note In parallel only the rows owned by this rank are filled.
   Eigen::MatrixXd toEigenDense() const;
   /// Get the underlying PETSc matrix
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
