@@ -300,10 +300,21 @@ endif()
 if(DEFINED NDebug AND NDebug)
   message("-- Adding NDEBUG macro variable")
   add_compile_options(-DNDEBUG)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -DNDEBUG)
 endif()
 if(DEFINED Native AND Native)
   message("-- Adding aggressive optimization")
-  add_compile_options(-march=native -DNDEBUG -ffast-math -funroll-all-loops)
+  add_compile_options(-march=native -DNDEBUG -funroll-all-loops)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -march=native -DNDEBUG
+                                                       -funroll-all-loops)
+  # the exact arithmetic predicates of Triangle and TetGen need unfused
+  # floating-point operations
+  set_property(
+    SOURCE "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp"
+           "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+           "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
+    APPEND
+    PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 endif()
 if(DEFINED WError AND WError)
   message("-- Adding Warnings as Errors")
