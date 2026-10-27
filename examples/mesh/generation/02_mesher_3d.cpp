@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -46,9 +47,9 @@ int main() {
         dist3d::HexahedronDistance<double>({1., 1., 1.}, {2., 2., 2.});
 
     const std::vector<Point<double, 3>> fixed_pts = {};
-    const auto [mesh, centroids] = polymesher::mesh(
+    const auto [mesh, centroids] = vulpoly::mesh(
         distanceR, numelems, fixed_pts,
-        polymesher::PolyMesherParams<double>{
+        vulpoly::VulPolyParams<double>{
             .max_iter = 1000,
             .clipping_relax = 0.0,
         });
@@ -66,14 +67,14 @@ int main() {
   //   const auto distanceFunction = distanceR - distanceC;
 
   //   const std::vector<Point<double, 3>> fixed_pts = {};
-  //   const auto [mesh, centroids] = polymesher::mesh(
+  //   const auto [mesh, centroids] = vulpoly::mesh(
   //       distanceFunction, 200, fixed_pts,
-  //       polymesher::PolyMesherParams<double>{.clipping_relax = 0.0});
+  //       vulpoly::VulPolyParams<double>{.clipping_relax = 0.0});
   //   exportMesh(mesh, "CubeWithoutCorner.vtu");
   // }
   // // example of octahedron space-filling tessellation
   // {
-  //   const auto mesh = polymesher::buildOctahedronTessellation<double,
+  //   const auto mesh = vulpoly::buildOctahedronTessellation<double,
   //   int32_t>(
   //       {0., 0., 0.}, {1., 1., 1.}, {10, 10, 10});
   //   MeshExporter exporter(mesh);
@@ -81,7 +82,7 @@ int main() {
   // }
   // // example of extrusion of heagonal 2d-space-filling tessellation
   // {
-  //   const auto mesh_2d = polymesher::buildHexagonTessellation<double,
+  //   const auto mesh_2d = vulpoly::buildHexagonTessellation<double,
   //   int32_t>(
   //       {0., 0.}, {1., 1.}, {10, 10});
   //   const auto mesh = Mesh3D<double, int32_t>::extrude(mesh_2d, {0, 1.}, 3);
