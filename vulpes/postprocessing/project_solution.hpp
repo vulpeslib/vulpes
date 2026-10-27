@@ -22,16 +22,6 @@
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-// TODO
-/*
-  1) In the projectSolutionSubmesh() we have to add a check: the current
-  implementation only works if the DoFs are reoredered with:
-  dof_handler.renumberMpiSubdomainWise();
-  In parallel version that function should always be called.
-  2) Even better would be to call dof_handler.renumberMpiSubdomainWise()
-  automatically hen mesh is parallel.
-*/
-
 #ifndef VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
 #define VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
 
@@ -83,9 +73,6 @@ Eigen::MatrixXd projectSolution(
 
   constexpr bool need_scaling = FeSpaceType::needBasisScaling();
 
-  // TODO: manage MPI --> (Francesco) I'd avoid to parallelize
-  // this function cause final step (averaging) is non independent
-  // (on shared vertices)
   const auto bs = solution.getBlockSize();
   const auto sol_data = solution.toEigenMap();
 
