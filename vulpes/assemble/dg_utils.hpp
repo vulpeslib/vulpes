@@ -81,8 +81,8 @@ inline double sqrtNonNegative(double x, double tol = 1e-12) {
  * @brief compute the total DG error by combining the H1 semi-norm error and the
  * jump error.
  * @param errH1int the H1 semi-norm error
- * @param errJump
- * @return
+ * @param errJump the jump error
+ * @return sqrt(errH1int^2 + errJump^2)
  */
 inline double computeDGError(double errH1int, double errJump) {
   return sqrtNonNegative(errH1int * errH1int + errJump * errJump);
@@ -259,7 +259,7 @@ double computeJumpError(
  * @param gamma Penalty parameter
  * @return Finite element expression containing the penalty value
  * @note The penalty is computed as gamma * order^2 / h, where h is the cell
- * diameter
+ * diameter. It vanishes for order 0.
  */
 template <std::size_t Dim>
 auto createPenaltyExpression(std::size_t order, double gamma) {
@@ -304,7 +304,7 @@ double faceMeasureForPenalty(const CellType& cell, std::size_t face_id) {
  * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
  * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
  * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
- * H. Georgoulis, Houston (2017).
+ * H. Georgoulis, Houston (2017). It vanishes for order 0.
  */
 template <std::size_t Dim>
 auto createPenaltyExpressionKb(std::size_t order, double gamma) {
