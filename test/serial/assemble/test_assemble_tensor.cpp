@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <gtest/gtest.h>
 
@@ -30,7 +31,6 @@
 
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
-#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"

@@ -61,14 +61,13 @@ enum FeType : uint8_t { Simplex, Tensor, Poly };
  * for DG is 1 since we have the face-face coupling.
  * - polynomial order
  *
- * There are 11 available FE spaces:
+ * There are 10 available FE spaces:
  * - Lagrangian/Spectral on Simplex in both Continuous and Discontinuous
  * versions
  * - Lagrangian/Spectral on Tensors in both Continuous and Discontinuous
  * versions
  * - Modal on Simplex in discontinuous version
  * - Modal on Tensor in discontinuous version
- * - VEM (experimental: its integrator, integrator_vem.hpp, is a sketch)
  */
 template <
     std::size_t Dim,

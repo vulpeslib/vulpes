@@ -34,7 +34,6 @@
 #include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_lagrange_tensor.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
-#include "vulpes/fe/fe_spaces/fe_vem.hpp"
 #include "vulpes/geometry/mesh.hpp"
 
 namespace vulpes {
@@ -57,8 +56,7 @@ class DofHandler3DTypedTest : public testing::Test {
 using DofHandler3DTypes = ::testing::Types<
     fe::FeSpaceLagrangeCP<3>,
     // fe::FeSpaceLagrangeCQ<3>,
-    fe::FeSpaceModalLegendreDQ<3>,
-    fe::FeSpaceVEM<3>>;
+    fe::FeSpaceModalLegendreDQ<3>>;
 
 TYPED_TEST_SUITE(DofHandler3DTypedTest, DofHandler3DTypes);
 

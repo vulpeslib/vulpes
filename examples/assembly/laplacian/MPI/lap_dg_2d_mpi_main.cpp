@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 // ========== WEAK FORM FORMULATION ==========
 // Problem: DG Method for Laplacian problem with Exact Solution
@@ -72,7 +73,6 @@
 #include "examples/assembly/laplacian/lap_common.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
-#include "vulpes/assemble/integrator_gauss.hpp"
 #include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"

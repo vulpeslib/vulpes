@@ -1,4 +1,5 @@
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Change:** removed the unused VEM sketch (`integrator_vem.hpp`, `fe_vem.hpp`, the VEM DoF policy) and the work-in-progress Gauss integrator (`integrator_gauss.hpp`). (Pedro Peixoto 27/10/2026)
 - **Bug fix:** 3D MPI Laplacian example and MPI assembly test inserted the neighbour blocks transposed. (Pedro Peixoto 27/10/2026)
 - **Bug fix:** field expressions apply the optional 3D basis scaling; 3D DG test references regenerated without scaling. (Pedro Peixoto 27/10/2026)
 - **Bug fix:** `la::Vector::toEigenMap()` uses the local size; the IMEX and 3D MPI assembly tests run in ctest. (Pedro Peixoto 27/10/2026)
