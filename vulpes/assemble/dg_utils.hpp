@@ -334,6 +334,48 @@ auto createPenaltyExpressionKb(std::size_t order, double gamma) {
 }
 
 /**
+ * @brief Create a penalty expression for DG methods using the harmonic mean
+ * between the two cells
+ * @tparam Dim Dimension of the problem
+ * @param order Order of the polynomial basis
+ * @param gamma Penalty parameter
+ * @return Finite element expression containing the penalty value
+ * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
+ * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
+ * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
+ * H. Georgoulis, Houston (2017).
+ * The final penalty is the harmonic mean between the two cells sharing the
+ * face.
+ */
+template <std::size_t Dim>
+auto createPenaltyExpressionHarmonic(std::size_t order, double gamma) {
+  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
+      [order, gamma](
+          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
+        const auto& cell = *cells[fe_values.getCellId()];
+        const auto face_id = fe_values.getFaceId();
+        const double facet_measure = faceMeasureForPenalty<Dim>(cell, face_id);
+        const double penalty = gamma * order * order;
+        const double Cinv = cell.measure() / cell.faceKb()[face_id];
+        const double p_this = penalty * Cinv * (facet_measure / cell.measure());
+
+        if (fe_values.hasFaceNeigh()) {
+          const auto neigh_cell_id = fe_values.neighValues().getCellId();
+          const auto& neigh_cell = *cells[neigh_cell_id];
+          const auto neigh_face_id = fe_values.neighValues().getFaceId();
+          const double Cinv_neigh =
+              neigh_cell.measure() / neigh_cell.faceKb()[neigh_face_id];
+          const double p_neigh =
+              penalty * Cinv_neigh * (facet_measure / neigh_cell.measure());
+          // Media armonica tra p_this e p_neigh
+          return 2.0 * p_this * p_neigh / (p_this + p_neigh);
+        } else {
+          return p_this;
+        }
+      });
+}
+
+/**
  * @brief Q-point based upwind flux expression built from a velocity callable.
  *
  * This expression evaluates velocity at face quadrature points (physical space)
