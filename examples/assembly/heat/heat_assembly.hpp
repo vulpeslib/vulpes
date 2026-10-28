@@ -259,7 +259,9 @@ class HeatDgAssembly {
                 return !fe_values.hasFaceNeigh();
               })),
           int_smplx(
-              a.m_mesh, a.m_context.cell_manager, std::tuple(&wf_F),
+              a.m_mesh,
+              a.m_context.cell_manager,
+              std::tuple(&wf_F),
               std::tuple(&wf_F_dirichlet)) {
       int_smplx.setCellCache(a.m_cell_cache);
     }
@@ -271,10 +273,12 @@ class HeatDgAssembly {
     fe::FeExpressionFaceNormal<Dim> n;
     decltype(force_expr * v) wf_F;
     fe::FeExpressionSkipper<
-        Dim, decltype(u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))))>
+        Dim,
+        decltype(u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))))>
         wf_F_dirichlet;
     assemble::WeakFormIntegratorSimplexify<
-        MeshType, std::tuple<decltype(wf_F)*>,
+        MeshType,
+        std::tuple<decltype(wf_F)*>,
         std::tuple<decltype(wf_F_dirichlet)*>>
         int_smplx;
   };

@@ -135,8 +135,7 @@ int main(int argc, char** argv) {
   pcout << "  time_step:  " << cfg.time_step << std::endl;
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
-  pcout << "  cell_cache: " << (cfg.cell_cache ? "true" : "false")
-        << std::endl;
+  pcout << "  cell_cache: " << (cfg.cell_cache ? "true" : "false") << std::endl;
 
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tet") {
