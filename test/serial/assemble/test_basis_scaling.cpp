@@ -62,7 +62,7 @@ auto readMesh() {
 struct Integrals {
   std::vector<Eigen::MatrixXd> cell_lin, cell_grad, face_lin, qfree_cell,
       qfree_face;
-  std::vector<std::vector<Eigen::MatrixXd>> face_neigh;
+  std::vector<std::vector<Eigen::MatrixXd>> face_neigh, face_neigh_field;
   std::vector<real_t> scaling;  // sqrt(det J) of each cell
 };
 
@@ -101,6 +101,24 @@ Integrals compute(const Mesh& mesh) {
       uh, fe_space, dof_handler);
   fe::FeGradProjectionExpr<Dim, FeSpace, DofHandler> g(
       uh, fe_space, dof_handler);
+  // u_h read on the neighbour side by a user face function, which undoes the
+  // neighbour's basis scaling itself
+  fe::FeExpressionFacePointsNeedNeigh<Dim> uh_neigh(
+      [&uh, &dof_handler](
+          const fe::FeValues<Dim>& fv, const fe::CellsType<Dim>&,
+          std::vector<double>& vals) {
+        const auto& fv_n = fv.neighValues();
+        const auto dofs = dof_handler.getCellToDof()[fv_n.getCellId()];
+        const auto data = uh.toEigenMap();
+        for (std::size_t q = 0; q < vals.size(); ++q) {
+          vals[q] = 0.0;
+          for (index_t k = 0; k < dofs.size(); ++k) {
+            vals[q] += data[dofs[k]] * fv_n.getShapeEval()(k, q);
+          }
+          vals[q] /= fv_n.basisScaling();
+        }
+      },
+      order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
   auto n = fe::normal(fe_space);
@@ -109,12 +127,13 @@ Integrals compute(const Mesh& mesh) {
   auto wf_cell_grad = fe::inner(g, fe::grad(v));
   auto wf_face_lin = p * v + fe::inner(n, g) * v;
   auto wf_face_neigh = e * fe::neigh(v);
+  auto wf_face_neigh_field = uh_neigh * fe::neigh(v);
   auto wf_qfree_cell = e * u * v;
   auto wf_qfree_face = p * u * v;
 
   assemble::WeakFormIntegratorSimplexify int_smplx(
       mesh, cell_manager, std::tuple(&wf_cell_lin, &wf_cell_grad),
-      std::tuple(&wf_face_lin, &wf_face_neigh));
+      std::tuple(&wf_face_lin, &wf_face_neigh, &wf_face_neigh_field));
   assemble::WeakFormIntegratorQFree int_qfree(
       mesh, cell_manager, std::tuple(&wf_qfree_cell),
       std::tuple(&wf_qfree_face));
@@ -128,9 +147,12 @@ Integrals compute(const Mesh& mesh) {
     out.qfree_cell.push_back(int_qfree.getIntegral(&wf_qfree_cell));
     out.qfree_face.push_back(int_qfree.getIntegral(&wf_qfree_face));
     out.face_neigh.emplace_back();
+    out.face_neigh_field.emplace_back();
     for (index_t ni = 0; ni < mesh.getDualMap()[c].size(); ++ni) {
       out.face_neigh.back().push_back(
           int_smplx.getIntegral(&wf_face_neigh, ni));
+      out.face_neigh_field.back().push_back(
+          int_smplx.getIntegral(&wf_face_neigh_field, ni));
     }
   }
   return out;
@@ -167,6 +189,9 @@ TEST(BasisScaling, FieldExpressionsMatchUnscaled) {
       expectClose(
           ref.face_neigh[c][ni], scl.face_neigh[c][ni] * s_n,
           "e * neigh(v)" + cell);
+      expectClose(
+          ref.face_neigh_field[c][ni], scl.face_neigh_field[c][ni] * s_n,
+          "neighbour u_h * neigh(v)" + cell);
     }
   }
 }

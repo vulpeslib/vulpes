@@ -100,11 +100,13 @@ Last updated on 27/10/2026 by P. Peixoto.
   `FeSpaceSpectralDP/DQ`) are used by no test or example.
 - **`la::Tensor`** supports flattened tensors only (general (N, Ni, Nj) form).
   `vulpes/la/tensor.hpp`
-- **Optional 3D basis scaling on the neighbour side**: with `EnableScaling`,
-  only the cell's own `FeValues` gets `setBasisScaling`, so
-  `neighValues().basisScaling()` stays 1. The built-in field expressions do not
-  read neighbour coefficients, but a user expression that does would get the
-  wrong factor. `vulpes/assemble/integrator_base.hpp`
+- **Optional 3D basis scaling on the neighbour side**: with `EnableScaling`, a
+  face form with a leaf that reads neighbour values is stored per neighbour,
+  and `applyBasisScaling` rescales it as if the test function (linear forms)
+  or one of test and trial (bilinear forms) were the neighbour's: by 1/s_n and
+  1/(s s_n). A form whose test and trial are the cell's own, e.g.
+  `FeExpressionFacePointsNeedNeigh * v`, needs 1/s and 1/s^2.
+  `vulpes/assemble/integrator_base.hpp`
 
 ## Performance
 

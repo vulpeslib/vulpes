@@ -267,6 +267,11 @@ class WeakFormIntegratorBase {
         neigh_fe_values.setCellId(m_cell_neigh_info.neigh_cell_id);
         neigh_fe_values.setFaceId(m_cell_neigh_info.loc_neigh_face_id);
         getCell(m_cell_neigh_info.neigh_cell_id);
+        if constexpr (FeType::needBasisScaling()) {
+          neigh_fe_values.setBasisScaling(std::sqrt(
+              m_cell_manager.getMapping(m_cell_neigh_info.neigh_cell_id)
+                  ->jacobianDet({})));
+        }
       }
     } else {
       m_cell_neigh_info = decltype(m_cell_neigh_info){};
