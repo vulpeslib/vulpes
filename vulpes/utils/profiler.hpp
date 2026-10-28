@@ -72,7 +72,39 @@
  */
 class Profiler {
  public:
+  /**
+   * @brief Turn recording on or off (on by default), outside timed regions:
+   * a stop() without its start() records a wrong time. When off, start/stop
+   * with a literal label cost one branch.
+   */
+  static void setEnabled(bool enabled) { s_enabled = enabled; }
+
 #ifndef NPROFILE
+  /// @brief start(label) when recording is on.
+  static void start(const char* label) {
+    if (s_enabled) {
+      start(std::string(label));
+    }
+  }
+  /// @brief stop(label) when recording is on.
+  static void stop(const char* label) {
+    if (s_enabled) {
+      stop(std::string(label));
+    }
+  }
+  /// @brief startInterval(label) when recording is on.
+  static void startInterval(const char* label) {
+    if (s_enabled) {
+      startInterval(std::string(label));
+    }
+  }
+  /// @brief stopInterval(label) when recording is on.
+  static void stopInterval(const char* label) {
+    if (s_enabled) {
+      stopInterval(std::string(label));
+    }
+  }
+
   /**
    * @brief Begin timing a single interval for the specified label.
    * @param label Unique identifier for the timed block.
@@ -158,6 +190,8 @@ class Profiler {
   static size_t getDuration(const std::string& label) { return -1; };
 
 #endif
+
+  inline static bool s_enabled = true;
 
   using time_point = std::chrono::high_resolution_clock::time_point;
   using TimeCounter = std::pair<std::size_t, std::size_t>;

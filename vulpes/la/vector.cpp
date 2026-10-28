@@ -189,6 +189,48 @@ void Vector::updateGhosts() {
       VecGhostUpdateEnd(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
 }
 
+void Vector::updateGhostsBegin() {
+  assert(m_is_ghosted && "updateGhostsBegin() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateBegin(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+}
+
+void Vector::updateGhostsEnd() {
+  assert(m_is_ghosted && "updateGhostsEnd() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateEnd(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+}
+
+void Vector::accumulateGhostsBegin() {
+  assert(m_is_ghosted && "accumulateGhostsBegin() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateBegin(m_petsc_vector, ADD_VALUES, SCATTER_REVERSE));
+}
+
+void Vector::accumulateGhostsEnd() {
+  assert(m_is_ghosted && "accumulateGhostsEnd() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateEnd(m_petsc_vector, ADD_VALUES, SCATTER_REVERSE));
+}
+
+Eigen::Map<Eigen::VectorXd> Vector::getLocalGhostedView() {
+  assert(m_is_ghosted && "getLocalGhostedView() requires createGhosted()");
+  assert(!m_local_form && "getLocalGhostedView() already open");
+  PetscCallAbortWorld(VecGhostGetLocalForm(m_petsc_vector, &m_local_form));
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(m_local_form, &local_size));
+  PetscCallAbortWorld(VecGetArray(m_local_form, &m_local_array));
+  return {m_local_array, local_size};
+}
+
+void Vector::restoreLocalGhostedView() {
+  assert(m_local_form && "restoreLocalGhostedView() without a view");
+  PetscCallAbortWorld(VecRestoreArray(m_local_form, &m_local_array));
+  PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &m_local_form));
+  m_local_form = nullptr;
+  m_local_array = nullptr;
+}
+
 Eigen::VectorXd Vector::toLocalGhostedEigenVector() const {
   // Deliberately NOT the same zero-copy-view pattern as toEigenMap()/
   // toLocalEigenMap() above: VecGhostGetLocalForm() hands out a separate,

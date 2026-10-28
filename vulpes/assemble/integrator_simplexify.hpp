@@ -30,6 +30,7 @@
 #include <memory>
 #include <optional>
 #include <tuple>
+#include <vector>
 
 #include "vulpes/assemble/integrator_base.hpp"
 #include "vulpes/fe/fe_space.hpp"
@@ -144,11 +145,54 @@ class WeakFormIntegratorSimplexify : public WeakFormIntegratorBase<
    *  - loops over faces and their subsimplexes computing boundary integrals,
    *  - applies basis scaling at the end.
    *
-   * @param cell_id local/global id of the cell to integrate.
+   * @param cell_id local id of the cell to integrate.
    */
   void integrate(index_t cell_id) override;
 
+  /// Keeps, per local cell, the simplexification and the reference-frame
+  /// tables of its quadrature (sub)simplexes, so that integrating a cell again
+  /// skips their computation. Memory grows with the cells integrated. Tables
+  /// that do not match the current basis or quadrature size are rebuilt, but a
+  /// moved or changed mesh is not detected: call again to drop the cache.
+  void setCellCache(bool enable) {
+    m_cell_cache_enabled = enable;
+    m_cell_cache.clear();
+  }
+
  protected:
+  struct CellCache {
+    std::unique_ptr<geometry::Simplexify<dim>> simplexification;
+    std::vector<typename fe::FeValues<dim>::ReferenceTables> tables;
+  };
+
+  // evalOnReferenceFrame, served by the cache of the current cell if enabled
+  template <typename QRule>
+  void evalReferenceFrame(fe::FeValues<dim>& fe_values, const QRule& qrule) {
+    if (!m_curr_cache) {
+      fe_values.evalOnReferenceFrame(this->m_fe_space.getBasisFast(), qrule);
+      return;
+    }
+    auto& tables = m_curr_cache->tables;
+    const auto& basis = this->m_fe_space.getBasisFast();
+    if (m_table_slot >= tables.size()) {
+      tables.emplace_back();
+    }
+    auto& saved = tables[m_table_slot];
+    if (saved.basis == &basis &&
+        static_cast<std::size_t>(saved.weights.size()) == qrule.nodes.size()) {
+      fe_values.loadReferenceFrame(saved);
+    } else {
+      fe_values.evalOnReferenceFrame(basis, qrule);
+      fe_values.saveReferenceFrame(saved);
+    }
+    ++m_table_slot;
+  }
+
+  bool m_cell_cache_enabled = false;
+  std::vector<CellCache> m_cell_cache;
+  CellCache* m_curr_cache = nullptr;
+  std::size_t m_table_slot = 0;
+
   /**
    * @brief Map quadrature nodes from the reference simplex to physical simplex
    * k.
@@ -294,9 +338,27 @@ void WeakFormIntegratorSimplexify<
   auto& cell = this->getCell(this->m_cell_id, true);
 
   const bool need_bnd = s_n_face_expr || this->m_need_neigh_values;
+  m_curr_cache = nullptr;
+  if (m_cell_cache_enabled) {
+    if (static_cast<std::size_t>(cell_id) >= m_cell_cache.size()) {
+      m_cell_cache.resize(cell_id + 1);
+    }
+    m_curr_cache = &m_cell_cache[cell_id];
+    m_table_slot = 0;
+  }
   Profiler::start("integrate::simplexification");
-  // TODO: consider caching the simplexification for each cell
-  geometry::Simplexify<dim> simplexification(cell, need_bnd);
+  std::optional<geometry::Simplexify<dim>> local_simplexification;
+  const geometry::Simplexify<dim>* simplexification_ptr = nullptr;
+  if (m_curr_cache) {
+    if (!m_curr_cache->simplexification) {
+      m_curr_cache->simplexification =
+          std::make_unique<geometry::Simplexify<dim>>(cell, need_bnd);
+    }
+    simplexification_ptr = m_curr_cache->simplexification.get();
+  } else {
+    simplexification_ptr = &local_simplexification.emplace(cell, need_bnd);
+  }
+  const auto& simplexification = *simplexification_ptr;
   Profiler::stop("integrate::simplexification");
   const auto& simplexes = simplexification.getSimplexesList();
   const auto& vertexes = simplexification.getPointList();
@@ -306,8 +368,7 @@ void WeakFormIntegratorSimplexify<
     for (int32_t k = 0; k < simplexification.getNumSimplexes(); ++k) {
       PROFILE(mapQuadraturePointsToSimplex(simplexes, vertexes, k));
       // update evaluations of basis functions and mappings
-      this->m_fe_values.evalOnReferenceFrame(
-          this->m_fe_space.getBasisFast(), m_qrule_d);
+      evalReferenceFrame(this->m_fe_values, m_qrule_d);
       this->m_fe_values.evalAndApplyMapping(
           *(this->m_mapping), this->m_update_flags | fe::UpdateWeights);
       PROFILE(integrateVolumeCell());
@@ -498,8 +559,7 @@ void WeakFormIntegratorSimplexify<
   }
 
   // update evaluations and mappings
-  this->m_fe_values.evalOnReferenceFrame(
-      this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
+  evalReferenceFrame(this->m_fe_values, m_qrule_bndry_d);
   // set the normal, needed to use the Nanson rule
   const auto normal = cell.normals().col(this->m_face_id);
   this->m_fe_values.setFaceNormal(normal);
@@ -560,8 +620,7 @@ void WeakFormIntegratorSimplexify<
       pt_map_dst = jacobian * pt_map_src + translation;
     }
     // compute updated evaluation for the neigh
-    this->m_fe_values.neighValues().evalOnReferenceFrame(
-        this->m_fe_space.getBasisFast(), m_qrule_bndry_d);
+    evalReferenceFrame(this->m_fe_values.neighValues(), m_qrule_bndry_d);
     this->m_fe_values.neighValues().evalAndApplyMapping(
         neigh_mapping, this->m_update_flags_face);
   }

@@ -917,26 +917,35 @@ class DGAssembly {
       // First call: build and cache the forms + integrator.
       // Subsequent calls: copy new field data into stable projection vectors.
       if (!m_nl_state) {
-        m_nl_state = initNLState(u);
+        m_nl_state = initNLState(u, true);
       } else {
-        m_nl_state->h_vec.copy(
-            vulpes::la::extractComponent(u, m_context.dof_handler, 0));
-        m_nl_state->u_vec.copy(
-            vulpes::la::extractComponent(u, m_context.dof_handler, 1));
-        m_nl_state->v_vec.copy(
-            vulpes::la::extractComponent(u, m_context.dof_handler, 2));
+        vulpes::la::extractComponent(u, 0, m_nl_state->h_vec);
+        vulpes::la::extractComponent(u, 1, m_nl_state->u_vec);
+        vulpes::la::extractComponent(u, 2, m_nl_state->v_vec);
         m_nl_state->refreshGhosted(
             m_physics.stabilizationMethod(),
             m_physics.vorticityReconstruction(), m_physics.crossPenalization());
       }
       reconstructZeta(*m_nl_state);
-      m_nl_state->rhs_h.zero();
-      m_nl_state->rhs_u.zero();
-      m_nl_state->rhs_v.zero();
-      m_nl_state->run(m_nl_state->rhs_h, m_nl_state->rhs_u, m_nl_state->rhs_v);
-      m_nl_state->rhs_h.compress();
-      m_nl_state->rhs_u.compress();
-      m_nl_state->rhs_v.compress();
+      // Each rank adds its cells' face terms of ghost cells into the ghost
+      // entries, then sends them to the owners.
+      auto& st = *m_nl_state;
+      auto rhs_h_local = st.rhs_h.getLocalGhostedView();
+      auto rhs_u_local = st.rhs_u.getLocalGhostedView();
+      auto rhs_v_local = st.rhs_v.getLocalGhostedView();
+      rhs_h_local.setZero();
+      rhs_u_local.setZero();
+      rhs_v_local.setZero();
+      st.run(rhs_h_local, rhs_u_local, rhs_v_local);
+      st.rhs_h.restoreLocalGhostedView();
+      st.rhs_u.restoreLocalGhostedView();
+      st.rhs_v.restoreLocalGhostedView();
+      st.rhs_h.accumulateGhostsBegin();
+      st.rhs_u.accumulateGhostsBegin();
+      st.rhs_v.accumulateGhostsBegin();
+      st.rhs_h.accumulateGhostsEnd();
+      st.rhs_u.accumulateGhostsEnd();
+      st.rhs_v.accumulateGhostsEnd();
       vulpes::la::addComponent(m_nl_state->rhs_h, rhs, 0);
       vulpes::la::addComponent(m_nl_state->rhs_u, rhs, 1);
       vulpes::la::addComponent(m_nl_state->rhs_v, rhs, 2);
@@ -989,6 +998,18 @@ class DGAssembly {
     return vulpes::assemble::dg::integrateFeExpression(
         m_mesh, m_context.cell_manager, expr,
         static_cast<uint32_t>(1 + expr.computeOrder()));
+  }
+
+  // Adds a cell vector at its dofs into a local ghosted view (see
+  // la::Vector::getLocalGhostedView).
+  void addToLocal(
+      Eigen::Map<Eigen::VectorXd>& local,
+      const auto& values,
+      const auto& dofs) const {
+    const auto& doh = m_context.dof_handler;
+    for (Eigen::Index k = 0; k < values.size(); ++k) {
+      local[doh.localGhostedIndex(dofs[k])] += values.data()[k];
+    }
   }
 
   // Insert a face-neighbour contribution into m_linear_operator one
@@ -1099,12 +1120,16 @@ class DGAssembly {
     // faceAvgDepthCoeff): a leaf of cross_mom_coeff, itself a leaf of up to
     // 4 face forms per face per stage. Independent of stab_cache_* (distinct
     // coefficient, may be active at the same time as local_rusanov/local_hll).
+    // Per-cell geometry tables kept by the integrators (see initNLState).
+    bool cell_cache = false;
     mutable bool depth_avg_cache_valid = false;
     mutable index_t depth_avg_cache_cell = 0;
     mutable index_t depth_avg_cache_face = 0;
     mutable double depth_avg_cache_val = 0.0;
-    // Pre-allocated RHS workspace vectors (reused each stage, avoids PETSc
-    // VecCreate overhead per RK stage).
+    // Cell coefficients of a field for the face averages (faceAvg).
+    mutable Eigen::VectorXd face_coef;
+    // Pre-allocated RHS workspace vectors (reused each stage), ghost-aware:
+    // face terms of ghost cells are accumulated into their owners.
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
     // Reconstructed vorticity (vorticity_reconstruction != "elementwise"),
     // populated per stage by DGAssembly::reconstructZeta(). Own-cell data
@@ -1145,7 +1170,9 @@ class DGAssembly {
     // Cell-loop closure.  Reads updated projection data via the const refs in
     // h_fe/u_fe/v_fe and writes directly into rhs_h/u/v.
     std::function<void(
-        vulpes::la::Vector&, vulpes::la::Vector&, vulpes::la::Vector&)>
+        Eigen::Map<Eigen::VectorXd>&,
+        Eigen::Map<Eigen::VectorXd>&,
+        Eigen::Map<Eigen::VectorXd>&)>
         run;
     // weak_curl_upwind's zeta-reconstruction forms holder + cell-loop
     // closure, built only for that option (see DGAssembly::initZetaForms).
@@ -1153,7 +1180,7 @@ class DGAssembly {
     // applies the cached per-cell mass inverse (no global PETSc solve) --
     // see DGAssembly::reconstructZeta.
     std::shared_ptr<void> zeta_forms_holder;
-    std::function<void(vulpes::la::Vector&)> zeta_run;
+    std::function<void(Eigen::Map<Eigen::VectorXd>&)> zeta_run;
 
     NLIntegratorState(
         const vulpes::la::Vector& h,
@@ -1166,10 +1193,10 @@ class DGAssembly {
         : h_vec(vulpes::la::Vector::createGhosted(doh)),
           u_vec(vulpes::la::Vector::createGhosted(doh)),
           v_vec(vulpes::la::Vector::createGhosted(doh)),
-          rhs_h(doh),
-          rhs_u(doh),
-          rhs_v(doh),
-          zeta_vec(doh),
+          rhs_h(vulpes::la::Vector::createGhosted(doh)),
+          rhs_u(vulpes::la::Vector::createGhosted(doh)),
+          rhs_v(vulpes::la::Vector::createGhosted(doh)),
+          zeta_vec(vulpes::la::Vector::createGhosted(doh)),
           h_fe(h_vec, fs, doh),
           u_fe(u_vec, fs, doh),
           v_fe(v_vec, fs, doh),
@@ -1196,9 +1223,12 @@ class DGAssembly {
         const std::string& stabilization_method,
         const std::string& vorticity_reconstruction,
         bool cross_penalization = false) {
-      h_vec.updateGhosts();
-      u_vec.updateGhosts();
-      v_vec.updateGhosts();
+      h_vec.updateGhostsBegin();
+      u_vec.updateGhostsBegin();
+      v_vec.updateGhostsBegin();
+      h_vec.updateGhostsEnd();
+      u_vec.updateGhostsEnd();
+      v_vec.updateGhostsEnd();
       // Crossed penalization's cross_mom_coeff (faceAvgDepthCoeff ->
       // faceTwoSidedDepth) reads h_ghosted regardless of
       // stabilization_method -- e.g. cross_penalization=true with
@@ -1306,13 +1336,14 @@ class DGAssembly {
     if (vr == "elementwise") {
       return;
     }
-    state.zeta_vec.zero();
-    if (vr == "weak_curl_upwind") {
-      state.zeta_run(state.zeta_vec);
-    } else {
+    if (vr != "weak_curl_upwind") {
       throw std::runtime_error("Unknown vorticity_reconstruction: " + vr);
     }
-    state.zeta_vec.compress();
+    // own cells only: written in place, no communication
+    auto zeta_local = state.zeta_vec.getLocalGhostedView();
+    zeta_local.setZero();
+    state.zeta_run(zeta_local);
+    state.zeta_vec.restoreLocalGhostedView();
   }
 
   // int_Omega zeta_h dOmega, using whichever vorticity_reconstruction is
@@ -1364,8 +1395,10 @@ class DGAssembly {
   // linear geostrophic balance for beta > 0.
   enum class PenaltyForm { Cartesian, Normal };
 
+  // cell_cache: keep the per-cell geometry tables of the integrators, for a
+  // state evaluated many times.
   std::unique_ptr<NLIntegratorState> initNLState(
-      const vulpes::la::Vector& u) const {
+      const vulpes::la::Vector& u, bool cell_cache = false) const {
     namespace fe = vulpes::fe;
     namespace assemble = vulpes::assemble;
 
@@ -1376,6 +1409,7 @@ class DGAssembly {
         m_context.fe_space, m_context.dof_handler, m_physics.gravity(),
         m_physics.coriolisParameter());
 
+    state->cell_cache = cell_cache;
     // Populate the ghosted caches before stabCoeff() below, which builds a
     // lambda capturing references into them.
     state->refreshGhosted(
@@ -1447,13 +1481,14 @@ class DGAssembly {
           m_mesh, cm_zeta, zeta_vol_forms, zeta_face_forms));
       auto zeta_integ_ptr = std::make_shared<ZetaIntegType>(
           m_mesh, cm_zeta, zeta_vol_forms, zeta_face_forms);
+      zeta_integ_ptr->setCellCache(cell_cache);
 
       state->zeta_forms_holder = zforms;
       // No global solve: apply the cached per-cell mass inverse
       // (m_mass_scalar_inv_local, from assembleScalarOperators()) directly
       // to this cell's RHS. See reconstructZeta for the caller.
       state->zeta_run = [zforms, zeta_integ_ptr,
-                         this](vulpes::la::Vector& zeta_vec) {
+                         this](Eigen::Map<Eigen::VectorXd>& zeta_vec) {
         auto& integ = *zeta_integ_ptr;
         const auto& c2d = m_context.dof_handler.getCellToDof();
         for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
@@ -1465,7 +1500,7 @@ class DGAssembly {
               integ.getIntegral(&zforms->wf_face_zeta);
           const Eigen::VectorXd zeta_local =
               m_mass_scalar_inv_local[cell_id] * rhs_local;
-          zeta_vec.insertValues(zeta_local, ii);
+          addToLocal(zeta_vec, zeta_local, ii);
         }
       };
     }
@@ -1551,14 +1586,20 @@ class DGAssembly {
       }
     }();
 
-    auto lwf_vol_h = fe::inner(F, fe::grad(state->phi));
+    // Coefficients (no test function) are fe::cached: evaluated once per
+    // quadrature point rather than once per test function.
+    auto lwf_vol_h = fe::inner(fe::cached(F), fe::grad(state->phi));
     auto lwf_face_dh =
-        -(state->half * fe::inner(F, state->nrm) + pen_h) * state->phi;
-    auto lwf_face_nh = (state->half * fe::inner(F, state->nrm) + pen_h) *
-                       fe::neigh(state->phi);
+        fe::cached(-(state->half * fe::inner(F, state->nrm) + pen_h)) *
+        state->phi;
+    auto lwf_face_nh =
+        fe::cached(state->half * fe::inner(F, state->nrm) + pen_h) *
+        fe::neigh(state->phi);
 
-    auto lwf_vol_Bu = B * fe::spatial_component<0>(fe::grad(state->phi));
-    auto lwf_vol_Bv = B * fe::spatial_component<1>(fe::grad(state->phi));
+    auto lwf_vol_Bu =
+        fe::cached(B) * fe::spatial_component<0>(fe::grad(state->phi));
+    auto lwf_vol_Bv =
+        fe::cached(B) * fe::spatial_component<1>(fe::grad(state->phi));
     // Momentum penalty. Every branch returns an expression, never the bare
     // u_fe/v_fe leaf: FeExpressionFeProjection is neither copyable nor
     // movable, so the lambda could not return it by value.
@@ -1605,10 +1646,14 @@ class DGAssembly {
       }
     }();
 
-    auto lwf_face_dBu = -(state->half * B * nx + pen_u) * state->phi;
-    auto lwf_face_dBv = -(state->half * B * ny + pen_v) * state->phi;
-    auto lwf_face_nBu = (state->half * B * nx + pen_u) * fe::neigh(state->phi);
-    auto lwf_face_nBv = (state->half * B * ny + pen_v) * fe::neigh(state->phi);
+    auto lwf_face_dBu =
+        fe::cached(-(state->half * B * nx + pen_u)) * state->phi;
+    auto lwf_face_dBv =
+        fe::cached(-(state->half * B * ny + pen_v)) * state->phi;
+    auto lwf_face_nBu =
+        fe::cached(state->half * B * nx + pen_u) * fe::neigh(state->phi);
+    auto lwf_face_nBv =
+        fe::cached(state->half * B * ny + pen_v) * fe::neigh(state->phi);
 
     // NL-4. zeta source is the only thing that differs between the two
     // ZetaSource instantiations: elementwise differentiation via
@@ -1624,8 +1669,8 @@ class DGAssembly {
         return state->zeta_fe + state->f_coeff;
       }
     }();
-    auto lwf_vol_Ru = (absvort * state->v_fe) * state->phi;
-    auto lwf_vol_Rv = -(absvort * state->u_fe) * state->phi;
+    auto lwf_vol_Ru = fe::cached(absvort * state->v_fe) * state->phi;
+    auto lwf_vol_Rv = fe::cached(-(absvort * state->u_fe)) * state->phi;
 
     // Move forms onto the heap so the integrator can hold stable pointers.
     // All forms hold refs to state->* members (stable: state is on the heap).
@@ -1675,11 +1720,13 @@ class DGAssembly {
         m_mesh, cm, vol_forms, face_forms));
     auto integ_ptr =
         std::make_shared<IntegType>(m_mesh, cm, vol_forms, face_forms);
+    integ_ptr->setCellCache(state->cell_cache);
 
     state->forms_holder = forms;
     state->run = [forms, integ_ptr, this](
-                     vulpes::la::Vector& rhs_h, vulpes::la::Vector& rhs_u,
-                     vulpes::la::Vector& rhs_v) {
+                     Eigen::Map<Eigen::VectorXd>& rhs_h,
+                     Eigen::Map<Eigen::VectorXd>& rhs_u,
+                     Eigen::Map<Eigen::VectorXd>& rhs_v) {
       auto& integ = *integ_ptr;
       const auto& c2d = m_context.dof_handler.getCellToDof();
       for (index_t cell_id = 0; cell_id < m_mesh.nLocEntity(Mesh::self_dim);
@@ -1687,23 +1734,23 @@ class DGAssembly {
         integ.integrate(cell_id);
         const auto ii = c2d[cell_id];
 
-        rhs_h.insertValues(integ.getIntegral(&forms->wf_vol_h), ii);
-        rhs_h.insertValues(integ.getIntegral(&forms->wf_face_dh), ii);
-        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Bu), ii);
-        rhs_u.insertValues(integ.getIntegral(&forms->wf_face_dBu), ii);
-        rhs_u.insertValues(integ.getIntegral(&forms->wf_vol_Ru), ii);
-        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Bv), ii);
-        rhs_v.insertValues(integ.getIntegral(&forms->wf_face_dBv), ii);
-        rhs_v.insertValues(integ.getIntegral(&forms->wf_vol_Rv), ii);
+        addToLocal(rhs_h, integ.getIntegral(&forms->wf_vol_h), ii);
+        addToLocal(rhs_h, integ.getIntegral(&forms->wf_face_dh), ii);
+        addToLocal(rhs_u, integ.getIntegral(&forms->wf_vol_Bu), ii);
+        addToLocal(rhs_u, integ.getIntegral(&forms->wf_face_dBu), ii);
+        addToLocal(rhs_u, integ.getIntegral(&forms->wf_vol_Ru), ii);
+        addToLocal(rhs_v, integ.getIntegral(&forms->wf_vol_Bv), ii);
+        addToLocal(rhs_v, integ.getIntegral(&forms->wf_face_dBv), ii);
+        addToLocal(rhs_v, integ.getIntegral(&forms->wf_vol_Rv), ii);
 
         const auto n_neighs =
             static_cast<index_t>(m_mesh.getDualMap()[cell_id].size());
         for (index_t ni = 0; ni < n_neighs; ++ni) {
           const auto neigh_cell_id = m_mesh.getDualMap()[cell_id][ni];
           const auto iin = c2d[neigh_cell_id];
-          rhs_h.insertValues(integ.getIntegral(&forms->wf_face_nh, ni), iin);
-          rhs_u.insertValues(integ.getIntegral(&forms->wf_face_nBu, ni), iin);
-          rhs_v.insertValues(integ.getIntegral(&forms->wf_face_nBv, ni), iin);
+          addToLocal(rhs_h, integ.getIntegral(&forms->wf_face_nh, ni), iin);
+          addToLocal(rhs_u, integ.getIntegral(&forms->wf_face_nBu, ni), iin);
+          addToLocal(rhs_v, integ.getIntegral(&forms->wf_face_nBv, ni), iin);
         }
       }
     };
@@ -1724,35 +1771,42 @@ class DGAssembly {
   //                   local_rusanov when u_n=0.
   using StabFn = vulpes::fe::FeExpressionCellConstant<dim>::FuncType;
 
-  // Value of a nodal field's face trace at quadrature point q, read from
-  // ghosted data by dof index. Uses FeValues' precomputed shape values, not
-  // basis[k].evaluate(). Shared by faceAvg and curlUpwindTrace, the two-sided
-  // ghost-aware face reads.
-  static double traceAt(
+  // Coefficients of a nodal field on one cell, read from ghosted data by dof
+  // index into coef (returned). Shared by the two-sided ghost-aware face
+  // reads (faceAvg, curlUpwindTrace).
+  static const Eigen::VectorXd& cellCoefficients(
       const Eigen::VectorXd& data,
       const DofHandlerType& doh,
       const auto& dofs,
-      const auto& shape_eval,
-      Eigen::Index q) {
+      Eigen::VectorXd& coef) {
+    coef.resize(dofs.size());
+    for (Eigen::Index k = 0; k < coef.size(); ++k) {
+      coef[k] = data[doh.localGhostedIndex(dofs[k])];
+    }
+    return coef;
+  }
+
+  // Value of a field's face trace at quadrature point q from its cell
+  // coefficients and FeValues' precomputed shape values.
+  static double traceAt(
+      const Eigen::VectorXd& coef, const auto& shape_eval, Eigen::Index q) {
     double val_q = 0.0;
     for (Eigen::Index k = 0; k < shape_eval.rows(); ++k) {
-      val_q += data[doh.localGhostedIndex(dofs[k])] * shape_eval(k, q);
+      val_q += coef[k] * shape_eval(k, q);
     }
     return val_q;
   }
 
-  // Quadrature-weighted average of a nodal field's face trace (traceAt).
+  // Quadrature-weighted average of a field's face trace (traceAt).
   // Used by stabCoeff's local_rusanov/local_hll branches.
   static double faceAvg(
-      const Eigen::VectorXd& data,
-      const DofHandlerType& doh,
-      const auto& dofs,
+      const Eigen::VectorXd& coef,
       const auto& shape_eval,
       const auto& wts_ref) {
     const Eigen::Index nq = wts_ref.size();
     double sum = 0.0, wsum = 0.0;
     for (Eigen::Index q = 0; q < nq; ++q) {
-      sum += traceAt(data, doh, dofs, shape_eval, q) * wts_ref[q];
+      sum += traceAt(coef, shape_eval, q) * wts_ref[q];
       wsum += wts_ref[q];
     }
     return sum / wsum;
@@ -1769,16 +1823,17 @@ class DGAssembly {
     const auto& doh_ref = m_context.dof_handler;
     const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
     const double h_L = std::max(
-        0.0,
-        faceAvg(h_data, doh_ref, dofs_L, fv.getShapeEval(), fv.weightsRef()));
+        0.0, faceAvg(
+                 cellCoefficients(h_data, doh_ref, dofs_L, state.face_coef),
+                 fv.getShapeEval(), fv.weightsRef()));
     double h_R = h_L;
     if (fv.hasFaceNeigh()) {
       const auto& fv_n = fv.neighValues();
       const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
       h_R = std::max(
-          0.0,
-          faceAvg(
-              h_data, doh_ref, dofs_R, fv_n.getShapeEval(), fv_n.weightsRef()));
+          0.0, faceAvg(
+                   cellCoefficients(h_data, doh_ref, dofs_R, state.face_coef),
+                   fv_n.getShapeEval(), fv_n.weightsRef()));
     }
     return {h_L, h_R};
   }
@@ -1837,8 +1892,11 @@ class DGAssembly {
         const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
         const auto& shape_L = fv.getShapeEval();
         const auto& wref_L = fv.weightsRef();
-        const double u_L = faceAvg(u_data, doh_ref, dofs_L, shape_L, wref_L);
-        const double v_L = faceAvg(v_data, doh_ref, dofs_L, shape_L, wref_L);
+        auto& coef = state.face_coef;
+        const double u_L = faceAvg(
+            cellCoefficients(u_data, doh_ref, dofs_L, coef), shape_L, wref_L);
+        const double v_L = faceAvg(
+            cellCoefficients(v_data, doh_ref, dofs_L, coef), shape_L, wref_L);
 
         double u_R = u_L, v_R = v_L;
         if (fv.hasFaceNeigh()) {
@@ -1846,8 +1904,10 @@ class DGAssembly {
           const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
           const auto& shape_R = fv_n.getShapeEval();
           const auto& wref_R = fv_n.weightsRef();
-          u_R = faceAvg(u_data, doh_ref, dofs_R, shape_R, wref_R);
-          v_R = faceAvg(v_data, doh_ref, dofs_R, shape_R, wref_R);
+          u_R = faceAvg(
+              cellCoefficients(u_data, doh_ref, dofs_R, coef), shape_R, wref_R);
+          v_R = faceAvg(
+              cellCoefficients(v_data, doh_ref, dofs_R, coef), shape_R, wref_R);
         }
 
         const auto& nrm = fv.getFaceNormal();
@@ -1909,57 +1969,63 @@ class DGAssembly {
     const auto& v_data = state.v_ghosted;
     const auto& doh_ref = m_context.dof_handler;
     const double gamma = m_physics.vorticityUpwindStrength();
-    // Per-point neighbour u.t, reused across faces.
+    // Per-point neighbour u.t and cell coefficients, reused across faces.
     std::vector<double> ut_neigh;
-    return [&u_data, &v_data, &doh_ref, gamma, ut_neigh](
-               const vulpes::fe::FeValues<dim>& fv,
-               const vulpes::fe::CellsType<dim>&,
-               std::vector<double>& ut) mutable {
-      const auto& nrm = fv.getFaceNormal();
-      const auto& wref = fv.weightsRef();
-      const Eigen::Index nq = wref.size();
-      ut_neigh.resize(nq);
-      const auto& fv_n = fv.hasFaceNeigh() ? fv.neighValues() : fv;
-      const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
-      const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
-      const auto& shape_L = fv.getShapeEval();
-      const auto& shape_R = fv_n.getShapeEval();
+    Eigen::VectorXd cu_L, cv_L, cu_R, cv_R;
+    return
+        [&u_data, &v_data, &doh_ref, gamma, ut_neigh, cu_L, cv_L, cu_R, cv_R](
+            const vulpes::fe::FeValues<dim>& fv,
+            const vulpes::fe::CellsType<dim>&,
+            std::vector<double>& ut) mutable {
+          const auto& nrm = fv.getFaceNormal();
+          const auto& wref = fv.weightsRef();
+          const Eigen::Index nq = wref.size();
+          ut_neigh.resize(nq);
+          const auto& fv_n = fv.hasFaceNeigh() ? fv.neighValues() : fv;
+          const auto dofs_L = doh_ref.getCellToDof()[fv.getCellId()];
+          const auto dofs_R = doh_ref.getCellToDof()[fv_n.getCellId()];
+          const auto& shape_L = fv.getShapeEval();
+          const auto& shape_R = fv_n.getShapeEval();
 
-      double u_L = 0.0, v_L = 0.0, u_R = 0.0, v_R = 0.0, wsum = 0.0;
-      for (Eigen::Index q = 0; q < nq; ++q) {
-        const double uq_L = traceAt(u_data, doh_ref, dofs_L, shape_L, q);
-        const double vq_L = traceAt(v_data, doh_ref, dofs_L, shape_L, q);
-        const double uq_R = traceAt(u_data, doh_ref, dofs_R, shape_R, q);
-        const double vq_R = traceAt(v_data, doh_ref, dofs_R, shape_R, q);
-        ut[q] = -uq_L * nrm[1] + vq_L * nrm[0];
-        ut_neigh[q] = -uq_R * nrm[1] + vq_R * nrm[0];
-        u_L += uq_L * wref[q];
-        v_L += vq_L * wref[q];
-        u_R += uq_R * wref[q];
-        v_R += vq_R * wref[q];
-        wsum += wref[q];
-      }
-      u_L /= wsum;
-      v_L /= wsum;
-      u_R /= wsum;
-      v_R /= wsum;
+          cellCoefficients(u_data, doh_ref, dofs_L, cu_L);
+          cellCoefficients(v_data, doh_ref, dofs_L, cv_L);
+          cellCoefficients(u_data, doh_ref, dofs_R, cu_R);
+          cellCoefficients(v_data, doh_ref, dofs_R, cv_R);
+          double u_L = 0.0, v_L = 0.0, u_R = 0.0, v_R = 0.0, wsum = 0.0;
+          for (Eigen::Index q = 0; q < nq; ++q) {
+            const double uq_L = traceAt(cu_L, shape_L, q);
+            const double vq_L = traceAt(cv_L, shape_L, q);
+            const double uq_R = traceAt(cu_R, shape_R, q);
+            const double vq_R = traceAt(cv_R, shape_R, q);
+            ut[q] = -uq_L * nrm[1] + vq_L * nrm[0];
+            ut_neigh[q] = -uq_R * nrm[1] + vq_R * nrm[0];
+            u_L += uq_L * wref[q];
+            v_L += vq_L * wref[q];
+            u_R += uq_R * wref[q];
+            v_R += vq_R * wref[q];
+            wsum += wref[q];
+          }
+          u_L /= wsum;
+          v_L /= wsum;
+          u_R /= wsum;
+          v_R /= wsum;
 
-      const double un_avg =
-          0.5 * (u_L + u_R) * nrm[0] + 0.5 * (v_L + v_R) * nrm[1];
-      // An exact tie (un_avg == 0) is seen by both sides; break it on cell
-      // id, which is not flipped between the two visits.
-      bool own_is_upwind = un_avg > 0.0;
-      if (un_avg == 0.0) {
-        own_is_upwind = !fv.hasFaceNeigh() ||
-                        fv.getCellId() <= fv.neighValues().getCellId();
-      }
-      const double s = own_is_upwind ? 1.0 : -1.0;
-      const double c_own = 0.5 * (1.0 + gamma * s);
-      const double c_neigh = 0.5 * (1.0 - gamma * s);
-      for (Eigen::Index q = 0; q < nq; ++q) {
-        ut[q] = c_own * ut[q] + c_neigh * ut_neigh[q];
-      }
-    };
+          const double un_avg =
+              0.5 * (u_L + u_R) * nrm[0] + 0.5 * (v_L + v_R) * nrm[1];
+          // An exact tie (un_avg == 0) is seen by both sides; break it on cell
+          // id, which is not flipped between the two visits.
+          bool own_is_upwind = un_avg > 0.0;
+          if (un_avg == 0.0) {
+            own_is_upwind = !fv.hasFaceNeigh() ||
+                            fv.getCellId() <= fv.neighValues().getCellId();
+          }
+          const double s = own_is_upwind ? 1.0 : -1.0;
+          const double c_own = 0.5 * (1.0 + gamma * s);
+          const double c_neigh = 0.5 * (1.0 - gamma * s);
+          for (Eigen::Index q = 0; q < nq; ++q) {
+            ut[q] = c_own * ut[q] + c_neigh * ut_neigh[q];
+          }
+        };
   }
 
   const Mesh& m_mesh;
