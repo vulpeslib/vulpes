@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -20,6 +20,7 @@
 
 // Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #include "vulpes/timeintegration/cranknicolson.hpp"
@@ -38,16 +39,16 @@ CrankNicolsonSolver::CrankNicolsonSolver(
     const la::SparseMatrix& mass,
     const la::Vector& u0,
     const ForceFunc& force_func)
-    : m_time_step(dt),
-      m_intial_time(t0),
-      m_time(t0),
+    : m_initial_time(t0),
+      m_time_step(dt),
       m_final_time(T),
+      m_time(t0),
       m_mass(mass),
       m_lin_op(lin_op),
-      m_u(u0),
-      m_u_old(u0),
       m_LHS(mass, MAT_COPY_VALUES),
       m_RHS(mass, MAT_COPY_VALUES),
+      m_u_old(u0),
+      m_u(u0),
       m_f_1(u0.getLocAndGlobSize()),
       m_f_2(u0.getLocAndGlobSize()),
       m_rhs(u0.getLocAndGlobSize()),
@@ -75,13 +76,13 @@ void CrankNicolsonSolver::assembleStaticSystem() {
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
 
-  m_force_func(m_intial_time, *m_f_old);
+  m_force_func(m_initial_time, *m_f_old);
 }
 
 void CrankNicolsonSolver::step() {
   pcout << " - [CrankNicolsonSolver] Time: " << m_time << std::endl;
   m_iter++;
-  const auto next_time = m_intial_time + m_iter * m_time_step;
+  const auto next_time = m_initial_time + m_iter * m_time_step;
 
   // compute rhs
   m_RHS.vmult(m_u_old, m_rhs);

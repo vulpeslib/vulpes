@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include "vulpes/utils/mpi_wrappers.hpp"
+
 namespace vulpes {
 namespace postprocessing {
 
@@ -50,7 +52,7 @@ namespace postprocessing {
  * @return Vector of orders, size = err.size() - 1 (empty for a single level).
  * @throws std::invalid_argument if sizes are mismatched or zero.
  */
-std::vector<double> computeOrder(
+inline std::vector<double> computeOrder(
     const std::vector<double>& err, const std::vector<double>& h) {
   if (err.empty() || err.size() != h.size()) {
     throw std::invalid_argument(
@@ -93,6 +95,9 @@ inline void printConvergenceTable(
   orders.reserve(series.size());
   for (const auto& [name, errors] : series) {
     orders.push_back(computeOrder(errors, h_vec));
+  }
+  if (!mpi::root()) {
+    return;
   }
 
   constexpr int w_h = 12;

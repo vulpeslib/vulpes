@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #
-# Copyright (C) 2024 - 2025 by the vulpes authors. This file is part of Vulpes.
+# Copyright (C) 2024 - 2026 by the Vulpes authors. This file is part of Vulpes.
 #
 # Vulpes is free software; you can redistribute it and/or modify it under the
 # terms of the GNU General Public License as published by the Free Software
@@ -101,7 +101,7 @@ macro (RESOLVE_LIBRARIES LIBS LINK_LINE)
     endif (token MATCHES "-L([^\" ]+|\"[^\"]+\")")
   endforeach (token)
   set (_lib "NOTFOUND" CACHE INTERNAL "Scratch variable" FORCE)
-  # only the LAST occurence of each library is required since there should be no circular dependencies
+  # only the LAST occurrence of each library is required since there should be no circular dependencies
   if (_libs_found)
     list (REVERSE _libs_found)
     list (REMOVE_DUPLICATES _libs_found)

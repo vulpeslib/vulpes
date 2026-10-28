@@ -283,29 +283,14 @@ class ParallelMesh : public Mesh {
   constexpr auto& getEntityToCellGlobalMap() const {
     if constexpr (req_dim == 0) {
       return this->getVtxToCellGlobalMap();
-    }
-    if constexpr (self_dim == 2) {
-      if constexpr (req_dim == 1) {
-        return this->getFacetToCellGlobalMap();
-      } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                  << self_dim << std::endl;
-        std::exit(-1);
-      }
-    } else if (self_dim == 3) {
-      if constexpr (req_dim == 1) {
-        return this->getEdgeToCellGlobalMap();
-      } else if constexpr (req_dim == 2) {
-        return this->getFacetToCellGlobalMap();
-      } else {
-        std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                  << self_dim << std::endl;
-        std::exit(-1);
-      }
+    } else if constexpr (self_dim == 2 && req_dim == 1) {
+      return this->getFacetToCellGlobalMap();
+    } else if constexpr (self_dim == 3 && req_dim == 1) {
+      return this->getEdgeToCellGlobalMap();
+    } else if constexpr (self_dim == 3 && req_dim == 2) {
+      return this->getFacetToCellGlobalMap();
     } else {
-      std::cout << "ERROR getEntityToCellGlobalMap: " << req_dim << " "
-                << self_dim << std::endl;
-      std::exit(-1);
+      static_assert(false, "getEntityToCellGlobalMap: unsupported dimension");
     }
   }
 
@@ -495,7 +480,7 @@ class ParallelMesh : public Mesh {
   SCOTCH_Num m_edgecut = -1;
 
   /**
-   * @brief global mesh patitioning, only rank 0 knows it
+   * @brief global mesh partitioning, only rank 0 knows it
    *
    * In each vector the last `m_all_ghost_size` indices indicate the ghost
    * cells, the other indicate the owned cells
@@ -599,9 +584,9 @@ template <typename Mesh>
 void ParallelMesh<Mesh>::reconstructPartitioningAndScatterDual(
     std::vector<index_t>& part) {
   const auto size = mpi::size();
-  const auto& dual = m_rank0_mesh->getDualMap();
   std::vector<index_t> all_parts;
   if (mpi::root()) {
+    const auto& dual = m_rank0_mesh->getDualMap();
     std::cout << "Partitioning completed. Edge cuts: " << m_edgecut
               << std::endl;
     // std::cout << "rank 0 | part: " << part << std::endl;
@@ -687,7 +672,7 @@ template <typename Mesh>
 void ParallelMesh<Mesh>::collectGhostCellsInRoot() {
   const auto size = mpi::size();
   if (mpi::root()) {
-    // recive ghost from procs
+    // receive ghost from procs
     m_all_own_and_ghost_cell_id[0] = m_local_numbering[self_dim];
     m_all_ghost_size[0] =
         m_all_own_and_ghost_cell_id[0].size() - m_all_own_size[0];
@@ -1071,7 +1056,7 @@ void ParallelMesh<Mesh>::buildLocalEntityToCellMaps() {
     // receive the send from sendMeshTags() above
     receiveMeshTags();
 
-    // recv vertexes and local maps (F2C F2V V2C [E2C])
+    // recv vertices and local maps (F2C F2V V2C [E2C])
     mpi::recv(this->getVertexes(), 0);
     mpi::recv(this->getFacetToCellMap(), 0);
     mpi::recv(this->getFacetToVtxMap(), 0);

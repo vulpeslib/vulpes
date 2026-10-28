@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -57,18 +57,17 @@ enum FeType : uint8_t { Simplex, Tensor, Poly };
  * - define how many dofs are on any geometrical entity (vertex, edge, ...) via
  * the DofPolicy
  * - define the dof interaction distance (at which cell distance, in the dual
- * map, two dofs may have non-zero integrals). For all continous elements is 0,
+ * map, two dofs may have non-zero integrals). For all continuous elements is 0,
  * for DG is 1 since we have the face-face coupling.
  * - polynomial order
  *
- * There are 11 avaiable FE spaces:
+ * There are 10 available FE spaces:
  * - Lagrangian/Spectral on Simplex in both Continuous and Discontinuous
  * versions
  * - Lagrangian/Spectral on Tensors in both Continuous and Discontinuous
  * versions
  * - Modal on Simplex in discontinuous version
  * - Modal on Tensor in discontinuous version
- * - VEM
  */
 template <
     std::size_t Dim,
@@ -137,7 +136,7 @@ class FeSpaceBase {
   /**
    * cell distance (on the dual graph) up to which compute dof interaction
    * e.g. in the continuous FE is 0 b.c. a dof belongs to all the cells
-   *      in the discontinous case is 1 b.c. each dof belongs to one cell and
+   *      in the discontinuous case is 1 b.c. each dof belongs to one cell and
    *      there are the coupling terms to take into consideration
    */
   static constexpr bool dofsInteractionDistance() {
@@ -154,7 +153,7 @@ class FeSpaceBase {
    * enumeration.
    *
    * @param mesh the mesh
-   * @param cell_id global id of the cell in cosideration (with MPI is the
+   * @param cell_id global id of the cell in consideration (with MPI is the
    * (global) id in local proc enumeration)
    * @param owning_enty_id id of the geometric entity that owns the dof (e.g.
    * the dof may belong to a vertex, an edge, a face or be internal to the cell)

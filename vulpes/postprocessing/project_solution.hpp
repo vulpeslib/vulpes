@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -20,16 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
-
-// TODO
-/*
-  1) In the projectSolutionSubmesh() we have to add a check: the current
-  implementation only works if the DoFs are reoredered with:
-  dof_handler.renumberMpiSubdomainWise();
-  In parallel version that fucntion should always be called.
-  2) Even better would be to call dof_handler.renumberMpiSubdomainWise()
-  automatically hen mesh is parallel.
-*/
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
 #define VULPES_POSTPROCESSING_PROJECT_SOLUTION_HPP_
@@ -80,15 +71,18 @@ Eigen::MatrixXd projectSolution(
   const auto& fe_space = cell_manager.getFeSpace();
   const auto& basis = fe_space.getBasisFast();
 
-  // TODO: manage MPI --> (Francesco) I'd avoid to parallelize
-  // this function cause final step (averaging) is non independent
-  // (on shared vertexes)
+  constexpr bool need_scaling = FeSpaceType::needBasisScaling();
+
   const auto bs = solution.getBlockSize();
   const auto sol_data = solution.toEigenMap();
 
   Eigen::MatrixXd solution_on_vtxs = Eigen::MatrixXd::Zero(bs, vtxs.size());
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto& cell = cell_manager.getCells()[cell_id];
+    const double scaling =
+        need_scaling
+            ? std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}))
+            : 1.0;
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
     const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
     for (index_t loc_vtx_id = 0; loc_vtx_id < cell_vtxs.size(); ++loc_vtx_id) {
@@ -96,7 +90,7 @@ Eigen::MatrixXd projectSolution(
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
-          const double coef = sol_data[dof_ids[fn_id] * bs + b];
+          const double coef = sol_data[dof_ids[fn_id] * bs + b] / scaling;
           solution_on_vtxs(b, cell_vtxs[loc_vtx_id]) += coef * fn_eval;
         }
       }
@@ -147,6 +141,14 @@ projectSolutionSubmesh(
   using index_t = MeshType::index_t;
   using Point = MeshType::SelfPoint;
 
+  if constexpr (MeshType::parallel()) {
+    PetscCheckAbort(
+        dof_handler.hasRenumbering(), PETSC_COMM_WORLD,
+        PETSC_ERR_ARG_WRONGSTATE,
+        "projectSolutionSubmesh in parallel needs renumberMpiSubdomainWise() "
+        "(dof_distrib_type 2)");
+  }
+
   const auto& mesh = cell_manager.getMesh();
   const index_t n_cells = [&]() -> index_t {
     if constexpr (MeshType::parallel()) {
@@ -158,6 +160,7 @@ projectSolutionSubmesh(
   const auto& fe_space = cell_manager.getFeSpace();
   const auto& basis = fe_space.getBasisFast();
   const auto& vtk_grids = mesh_exporter.getVtkGrids();
+  constexpr bool need_scaling = FeSpaceType::needBasisScaling();
 
   const auto bs = solution.getBlockSize();
   const auto sol_data = solution.toLocalEigenMap();
@@ -182,6 +185,10 @@ projectSolutionSubmesh(
   assert(static_cast<index_t>(vtk_grids.size()) == n_cells);
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
+    const double scaling =
+        need_scaling
+            ? std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}))
+            : 1.0;
     auto vtk_grid = vtk_grids[cell_id];
     vtkPoints* points = vtk_grid->GetPoints();
     const auto n_loc_vtxs = points->GetNumberOfPoints();
@@ -197,7 +204,7 @@ projectSolutionSubmesh(
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
-          const double coef = get_coef(dof_ids[fn_id], b);
+          const double coef = get_coef(dof_ids[fn_id], b) / scaling;
           cell_vtx_evals[loc_vtx_id * bs + b] += coef * fn_eval;
         }
       }

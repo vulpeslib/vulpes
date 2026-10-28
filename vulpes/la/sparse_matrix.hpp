@@ -36,9 +36,11 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/Dense>
+
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/quadrature/qrule.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
 
@@ -103,12 +105,10 @@ class SparseMatrix {
       Type type = Plain,
       PetscInt block_size = 1,
       PetscInt aij_block_size = 1) {
-    if ((block_size != 1) && (type != Block)) {
-      std::cout
-          << "ERROR: block size != 1 available only with block type matrices"
-          << std::endl;
-      std::exit(-1);
-    }
+    PetscCheckAbort(
+        block_size == 1 || type == Block, PETSC_COMM_WORLD,
+        PETSC_ERR_ARG_INCOMP,
+        "block size != 1 available only with block type matrices");
     createMatrix(type);
 
     const PetscInt n_glob = dof_handler.ndofsGlobal();
@@ -120,14 +120,8 @@ class SparseMatrix {
     }
     const PetscInt n_loc = dof_end - dof_begin;
     // TODO: check not too imbalanced
-    // Print ownership details only in Debug builds.
-#ifndef NDEBUG
-    std::cout << "[SparseMatrix::init] own: " << n_loc << "/" << n_glob
-              << "@rank:" << mpi::rank() << std::endl;
-#endif
     if (type == Block) {
       PetscCallAbortWorld(MatSetBlockSize(m_petsc_matrix, block_size));
-      setMatrixSizes(PETSC_DECIDE, n_glob);
     }
     if (aij_block_size != 1) {
       // n_loc differs between ranks: reduce the check so that all the ranks
@@ -150,6 +144,9 @@ class SparseMatrix {
 
     if (DofHandler::parallel && (!dof_handler.hasRenumbering())) {
       // if we do not have MPI renumbering, we do not know the sparsity pattern
+      pcout << "WARNING: SparseMatrix without renumberMpiSubdomainWise() is "
+               "not preallocated, assembly will be slow"
+            << std::endl;
       return;
     }
     std::vector<PetscInt> dnn(n_loc, 0), onn(n_loc, 0);
@@ -159,6 +156,9 @@ class SparseMatrix {
 
   /// @brief Finalize the assembly of the matrix by doing intracommunication
   void compress();
+
+  /// @brief Set all entries to zero, keeping the nonzero pattern
+  void zero();
 
   /// @brief Print the matrix to standard output
   void print() const;
@@ -301,6 +301,7 @@ class SparseMatrix {
       InsertMode mode = ADD_VALUES);
 
   /// Convert the sparse matrix to a dense Eigen matrix
+  /// @note In parallel only the rows owned by this rank are filled.
   Eigen::MatrixXd toEigenDense() const;
   /// Get the underlying PETSc matrix
   const auto& getPetscMatrix() const { return m_petsc_matrix; }
@@ -317,18 +318,23 @@ class SparseMatrix {
   void vmultTAdd(
       const Vector& in_mult, const Vector& in_add, Vector& out) const;
 
-  // In-place matrix multiplication operations
+  // Matrix products C = A B, C = A B^T, C = A^T B. MAT_INITIAL_MATRIX
+  // replaces the matrix held by C, which may be A or B; MAT_REUSE_MATRIX needs
+  // C from a previous call of the same product
   void matMult(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
   void matMultTranspose(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
   void transposeMatMult(
       const SparseMatrix& B,
       SparseMatrix& C,
+      MatReuse reuse = MAT_INITIAL_MATRIX,
       PetscReal fill = PETSC_DETERMINE) const;
 
   // Add a method to perform MatAXPY

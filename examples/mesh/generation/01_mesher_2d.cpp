@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -45,13 +46,13 @@ int main() {
   const auto distanceFunction3 = distanceRectangle & distanceCircle2;
 
   // mesh the square without the corners
-  const auto [mesh1, centroid1] = polymesher::mesh(distanceFunction1, 1000, {});
+  const auto [mesh1, centroid1] = vulpoly::mesh(distanceFunction1, 1000, {});
   exportMesh(mesh1, output_dir + "square_no_corners.vtu");
   // mesh the lower left corner
-  const auto [mesh2, centroid2] = polymesher::mesh(distanceFunction2, 300, {});
+  const auto [mesh2, centroid2] = vulpoly::mesh(distanceFunction2, 300, {});
   exportMesh(mesh2, output_dir + "quarter_circle_LL.vtu");
   // mesh the upper right corner
-  const auto [mesh3, centroid3] = polymesher::mesh(distanceFunction3, 300, {});
+  const auto [mesh3, centroid3] = vulpoly::mesh(distanceFunction3, 300, {});
   exportMesh(mesh3, output_dir + "quarter_circle_UR.vtu");
 
   // filter and merge the centroids to be only the internal to the domain
@@ -73,10 +74,9 @@ int main() {
   }
 
   // do one step of voronoi to merge the three meshes
-  auto mesh4 = polymesher::mesh(
+  auto mesh4 = vulpoly::mesh(
       centroids, distanceRectangle, {},
-      polymesher::PolyMesherParams<double>{
-          .max_iter = 1, .clip_to_bnd = false});
+      vulpoly::VulPolyParams<double>{.max_iter = 1, .clip_to_bnd = false});
   exportMesh(mesh4, output_dir + "multi_domain_dull_bnd.vtu");
 
   // manually put on the circumference the points near the boundary

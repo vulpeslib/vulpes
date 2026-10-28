@@ -33,6 +33,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -269,9 +270,8 @@ void MeshExporterBase<MeshDerived>::save(
     if constexpr (MeshDerived::parallel()) {
       savePvtu(filename, write_options);
     } else {
-      assert(false && ".pvtu output is only implemented for ParallelMesh");
-      std::cout << ".pvtu output is only implemented for ParallelMesh"
-                << std::endl;
+      throw std::invalid_argument(
+          ".pvtu output is only implemented for ParallelMesh");
     }
     return;
   }
@@ -296,8 +296,7 @@ void MeshExporterBase<MeshDerived>::save(
     writer->SetFileTypeToASCII();
     writer->Write();
   } else {
-    assert(false && "Unhandled output format");
-    std::cout << "Unhandled output format" << std::endl;
+    throw std::invalid_argument("Unhandled output format: " + filename);
   }
 }
 
@@ -850,7 +849,7 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
  * This class extends `MeshExporterBase` to create a separate
  * `vtkUnstructuredGrid` for each cell (or element) of the original mesh. This
  * is useful for visualizing results that are defined on a per-cell basis,
- * especially when solving problems with discontinous methods.
+ * especially when solving problems with discontinuous methods.
  *
  * @tparam MeshDerived The derived mesh class.
  */

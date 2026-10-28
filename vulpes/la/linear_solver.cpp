@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,13 +19,16 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/linear_solver.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <string>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace la {
@@ -66,9 +69,9 @@ void LinearSolver::setType(Type solver_type) {
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
       break;
     default:
-      assert(false && "Unhandled solver enum value");
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPGMRES));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver type");
   }
 }
 
@@ -141,9 +144,9 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       PetscCallAbortWorld(PCSetType(pc, PCGAMG));
       break;
     default:
-      assert(false && "Unhandled preconditioner enum value");
-      PetscCallAbortWorld(PCSetType(pc, PCNONE));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver preconditioner type");
   }
 }
 
@@ -267,9 +270,9 @@ void LinearSolver::printConvergenceInfo() {
   PetscReal norm;
   PetscCallAbortWorld(KSPGetResidualNorm(m_ksp, &norm));
 
-  std::cout << "Solver converged in " << its
-            << " iterations with residual norm " << norm
-            << " (reason: " << reason << ")" << std::endl;
+  pcout << "Solver converged in " << its << " iterations with residual norm "
+        << norm << " (reason: " << KSPConvergedReasons[reason] << ")"
+        << std::endl;
 }
 
 LinearSolver::~LinearSolver() {
@@ -327,7 +330,9 @@ std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
       string_type = "l1scaled-jacobi";
       break;
     default:
-      assert(false && "NotImplemented");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+          "Unsupported BoomerAMG relaxation type");
   }
   return string_type;
 }
@@ -395,20 +400,23 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
                relaxation_type == DataBoomerAMG::RelaxationType::Chebyshev;
       };
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_up)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_up");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_up),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_up");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_down)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_down");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_down),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_down");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_coarse)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_coarse");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_coarse),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_coarse");
 
   setPETScOptionValue(
       "-pc_hypre_boomeramg_relax_type_up",

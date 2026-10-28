@@ -43,7 +43,7 @@ namespace polynomial {
  * @brief Template class to represent and operate on polynomials in nD.
  *
  * The class is able to handle also polynomials that are sum/difference
- * of scaled monomials, this comes particularly handy in VEM.
+ * of scaled monomials.
  *
  * The monomials are stored in a SmallVector, ensuring static allocation for a
  * small number of monomials.

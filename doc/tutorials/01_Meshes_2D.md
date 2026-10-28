@@ -1,13 +1,13 @@
-# Mesh Kinds for 01_assemble_lapl_dg_2d
+# Mesh Kinds for lap_dg_2d_main
 Author: Pedro Peixoto <ppeixoto@usp.br>
 
 This note documents the `mesh_kind` values accepted by the example
-`examples/assembly/laplacian/01_assemble_lapl_dg_2d.cpp`.
+`examples/assembly/laplacian/lap_dg_2d_main.cpp`.
 
 The executable expects:
 
 ```text
-./01_assemble_lapl_dg_2d <order> <nlvls> <mesh_kind>
+./lap_dg_2d_main <order> <nlvls> <mesh_kind>
 ```
 
 where `mesh_kind` selects the family of meshes used in the Laplacian DG test.

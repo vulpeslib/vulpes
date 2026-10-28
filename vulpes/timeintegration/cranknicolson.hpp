@@ -21,11 +21,13 @@
 // Author: Francesco Carlo Genito <francescocarlo.genito@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Yeshua Giacalone <yeshua.giacalone@mail.polimi.it>
 
 #ifndef VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_
 #define VULPES_TIMEINTEGRATION_CRANKNICOLSON_HPP_
 
+#include <functional>
 #include <memory>
 
 #include "vulpes/geometry/mesh.hpp"
@@ -41,6 +43,10 @@
 namespace vulpes {
 namespace timeintegration {
 
+/**
+ * @brief Crank-Nicolson solver for M du/dt + L u = F(t), where L is lin_op.
+ * Default linear solver: PrecondOnly + LU (see getSolver()).
+ */
 class CrankNicolsonSolver {
  public:
   using real_t = PetscScalar;
@@ -64,7 +70,7 @@ class CrankNicolsonSolver {
  private:
   void assembleStaticSystem();
 
-  real_t m_intial_time;
+  real_t m_initial_time;
   real_t m_time_step;
   real_t m_final_time;
   real_t m_time;

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -34,6 +34,11 @@
 namespace vulpes {
 namespace timeintegration {
 
+/**
+ * @brief Runge-Kutta solver for M du/dt + L u + N(u) = F(t). L is implicit
+ * when the Butcher table has an implicit part, N is always explicit.
+ * Default linear solver: PrecondOnly + LU (see getSolver()).
+ */
 template <typename ButcherTableType>
 class TimeIntegratorDIRKIMEX {
   static inline constexpr std::size_t n_stages = ButcherTableType::n_stages;
@@ -69,10 +74,8 @@ class TimeIntegratorDIRKIMEX {
         m_force_func(force_func),
         m_force_eval(initial_condition.getLocAndGlobSize()),
         m_stage_sol(initial_condition.getLocAndGlobSize()),
-        m_internal_stages_sum_im(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_ex(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
-        m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
         m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     static_assert(ButcherTableType::has_explicit_part);
@@ -98,10 +101,8 @@ class TimeIntegratorDIRKIMEX {
         m_force_func(force_func),
         m_force_eval(initial_condition.getLocAndGlobSize()),
         m_stage_sol(initial_condition.getLocAndGlobSize()),
-        m_internal_stages_sum_im(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_ex(initial_condition.getLocAndGlobSize()),
         m_stage_rhs_im(initial_condition.getLocAndGlobSize()),
-        m_non_linear_stage_eval(initial_condition.getLocAndGlobSize()),
         m_tmp(initial_condition.getLocAndGlobSize()),
         m_stage_operator(mass_matrix, MAT_COPY_VALUES) {
     initialize();
@@ -173,14 +174,14 @@ class TimeIntegratorDIRKIMEX {
       if constexpr (ButcherTableType::has_implicit_part) {
         // rhs [implicit] = L U_i
         m_linear_op.vmult(m_stage_sol, m_stage_rhs_im);
-        // rhs [implicit] = L U_i - F
+        // rhs [implicit] = F - L U_i
         m_stage_rhs_im.addScaled(-1.0, m_force_eval);
         // rhs [explicit] = -N(U_i)
         m_stage_rhs_ex.scale(-1.0);
       } else {
         // rhs = N(U_i) + L U_i
         m_linear_op.vmultAdd(m_stage_sol, m_stage_rhs_ex, m_stage_rhs_ex);
-        // rhs = N(U_i) + L U_i - F
+        // rhs = F - N(U_i) - L U_i
         m_stage_rhs_ex.addScaled(-1.0, m_force_eval);
       }
 
@@ -229,7 +230,7 @@ class TimeIntegratorDIRKIMEX {
     m_solver.setType(la::LinearSolver::PrecondOnly);
     m_solver.setPreconditioner(la::LinearSolver::LU);
 
-    if (ButcherTableType::has_implicit_part) {
+    if constexpr (ButcherTableType::has_implicit_part) {
       // prepare the non-zero sparsity pattern
       m_stage_operator.addScaledMatrix(
           m_linear_op, std::numeric_limits<double>::infinity(),
@@ -273,10 +274,8 @@ class TimeIntegratorDIRKIMEX {
   std::vector<la::Vector> m_internal_stages_im;
   la::Vector m_force_eval;
   la::Vector m_stage_sol;
-  la::Vector m_internal_stages_sum_im;
   la::Vector m_stage_rhs_ex;
   la::Vector m_stage_rhs_im;
-  la::Vector m_non_linear_stage_eval;
 
   la::Vector m_tmp;
   // (M + h a_ii L)

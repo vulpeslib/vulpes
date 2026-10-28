@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -25,6 +25,7 @@
 #include "vulpes/geometry/mesh/mesh_2d.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -85,12 +87,17 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
     auto curr_cell_facets = &this->m_cell_to_facet[cid][0];
     curr_cell_vtxs[0] = edges_as_vtx_pairs[0][0];
     for (std::size_t i = 1; i < edges_as_vtx_pairs.size(); ++i) {
-      std::array<IndexType, 3> next;
+      std::array<IndexType, 3> next{};
+      bool found = false;
       for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
         if (edges_as_vtx_pairs[j][0] == curr_cell_vtxs[i - 1]) {
           next = edges_as_vtx_pairs[j];
+          found = true;
           break;
         }
+      }
+      if (!found) {
+        throw std::runtime_error("cell edges do not form a closed loop");
       }
       curr_cell_vtxs[i] = next[1];
       curr_cell_facets[i - 1] = next[2];
@@ -266,7 +273,8 @@ findBoundaryCartCells(
       CartesianCellStatues::Constant(cart_rows, cart_cols, EXTERNAL);
   datastructure::CrsMapUncompressed<IndexType> cart_cell_to_facet_uncpr;
   cart_cell_to_facet_uncpr.resize(cartesian_cell_intersect.size());
-  for (IndexType fid = 0; fid < mesh.getFacetToCellMap().size(); ++fid) {
+  for (IndexType fid = 0;
+       fid < static_cast<IndexType>(mesh.getFacetToCellMap().size()); ++fid) {
     // if not boundary (i.e. facet belongs to 2 cells), skip
     if ((mesh.getFacetToCellMap()[fid][0] != UNDEF) &&
         (mesh.getFacetToCellMap()[fid][1] != UNDEF)) {
@@ -395,7 +403,7 @@ template <typename FloatType, typename IndexType>
 auto intersectCartCellWithFineFacet(
     const Mesh2D<FloatType, IndexType>& mesh,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
-    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
+    const CartCellToFineFacet<IndexType>& /*cart_cell_to_fine_facet*/,
     IndexType ccid,
     IndexType fvid1,
     IndexType fvid2,
@@ -561,9 +569,9 @@ template <typename FloatType, typename IndexType>
 auto createNewCell(
     const Mesh2D<FloatType, IndexType>& mesh,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
-    const std::array<std::vector<FloatType>, 2>& grids,
+    const std::array<std::vector<FloatType>, 2>& /*grids*/,
     const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
-    const CartesianCellStatues& cart_cell_intersect,
+    const CartesianCellStatues& /*cart_cell_intersect*/,
     const std::vector<IndexType>& old_to_new_cart_vid,
     const std::vector<IndexType>& fvid_seq,
     IndexType ccid,
@@ -572,8 +580,6 @@ auto createNewCell(
     datastructure::CrsMapUncompressed<IndexType>& new_cell_to_vtxs,
     Eigen::Map<Eigen::Vector4i> cvid_cnt) {
   const auto& f_vtxs = mesh.getVertexes();
-  const auto& f_facet_to_cell = mesh.getFacetToCellMap();
-  const auto& f_facet_to_vtx = mesh.getFacetToVtxMap();
   std::vector<IntersectionPtr<IndexType>> intersections(2);
   new_cell_to_vtxs.emplace_back();
   if (fvid_seq.size() == 2) {
@@ -633,7 +639,7 @@ auto createNewCell(
     const auto cvtx = cart_mesh.getVertexes()[cvid_end];
     const FloatType t1 = (ivtx1 - cvtx).squaredNorm();
     const FloatType t2 = (ivtx2 - cvtx).squaredNorm();
-    // we have to add all the vertexes of cartesian cell
+    // we have to add all the vertices of cartesian cell
     // thus we start by forcing the first step
     if (t2 < t1) {
       new_cell_to_vtxs.back().push_back(old_to_new_cart_vid[cvid_end]);
@@ -651,11 +657,11 @@ auto createNewCell(
 
 template <typename FloatType, typename IndexType>
 auto mergeLastCell(
-    const Mesh2D<FloatType, IndexType>& mesh,
+    const Mesh2D<FloatType, IndexType>& /*mesh*/,
     const Mesh2D<FloatType, IndexType>& cart_mesh,
     const std::array<std::vector<FloatType>, 2>& grids,
-    const CartCellToFineFacet<IndexType>& cart_cell_to_fine_facet,
-    const CartesianCellStatues& cart_cell_intersect,
+    const CartCellToFineFacet<IndexType>& /*cart_cell_to_fine_facet*/,
+    const CartesianCellStatues& /*cart_cell_intersect*/,
     const std::vector<IndexType>& old_to_new_cart_vid,
     const std::vector<std::vector<IndexType>>& fvid_seqs,
     const Eigen::Matrix4Xi& cvid_cnt,
@@ -757,7 +763,7 @@ auto mergeLastCell(
   // merge cells together
   datastructure::SmallVector<IndexType, 16> merged_cell;
   {
-    IndexType i = 0;
+    std::size_t i = 0;
     for (; i < superimposed_cell.size(); ++i) {
       merged_cell.push_back(superimposed_cell[i]);
       if (superimposed_cell[i] == ins_vid) {
@@ -1035,7 +1041,7 @@ Mesh2D<FloatType, IndexType> read(
     reader->Update();
     unstructured_grid = reader->GetOutput();
   } else if (ext == "vtk") {
-    // vtkPolyDataReader doesnt work on unstructure grid
+    // vtkPolyDataReader doesn't work on unstructure grid
     // We read the file with GenericDataObjectReader and then downcast
     vtkNew<vtkGenericDataObjectReader> reader;
     reader->SetFileName(filename.c_str());
@@ -1053,7 +1059,7 @@ Mesh2D<FloatType, IndexType> read(
             decltype(unstructured_grid->GetPoints()->GetPoint(0)), double*>);
     read_pts = true;
   } else {
-    assert(false && "File with not supported extension");
+    throw std::runtime_error("Unsupported mesh file extension: " + filename);
   }
 
   std::vector<std::array<double, 3>> precise_pts;
@@ -1080,11 +1086,9 @@ Mesh2D<FloatType, IndexType> read(
       const auto [dists, indxs] = tree_vtx.queryKnn<2.0>(vtx.data(), 1, 2);
       min_dist = std::min(min_dist, dists(1, 0));
       if (dists(1, 0) < 1e-8) {
-        std::cout << "ERROR: Vertex collision between vertex " << vid
-                  << " and vertex " << indxs(1, 0) << " with coordinates "
-                  << vtx.transpose() << " and "
-                  << mesh_vtxs[indxs(1, 0)].transpose() << std::endl;
-        std::exit(-1);
+        throw std::runtime_error(
+            "Vertex collision between vertex " + std::to_string(vid) +
+            " and vertex " + std::to_string(indxs(1, 0)) + " in " + filename);
       }
     }
     std::cout << "Min vtx2vtx dist: " << min_dist << std::endl;
@@ -1273,7 +1277,7 @@ Mesh2D<FloatType, IndexType> collapseEdges(
   std::cout << "Small edges not belonging to triangles: " << small_edges.size()
             << std::endl;
 
-  // remove an edge only if both its vertexes are not effected by others
+  // remove an edge only if both its vertices are not affected by others
   std::vector<bool> vtxs_to_remove_table(mesh.nEntity(1), 0);
   std::vector<std::array<IndexType, 2>> vtxs_to_remove;
   auto new_cell_to_vtx = mesh.getCellToVtxMap();
@@ -1318,7 +1322,7 @@ Mesh2D<FloatType, IndexType> collapseEdges(
   const IndexType n_vtxs = mesh.getVertexes().size();
   for (IndexType i = 0; i < n_vtxs; ++i) {
     if (vtxs_to_remove[j][0] == i) {
-      // We need to substitute this vertex with its correspoinding in the edge.
+      // We need to substitute this vertex with its corresponding in the edge.
       // The mapping is incomplete, so we signal with a mask that it must be
       // recomputed
       vtx_old_new_table.push_back(vtxs_to_remove[j][1] | mask);
@@ -1645,16 +1649,11 @@ Mesh2D<FloatType, IndexType> closePeriodicTopology(
   // Mesh data with ghosts (read from VTU)
   const auto& vertices_with_ghosts = mesh.getVertexes();
   const auto& cell_to_vtx_with_ghosts = mesh.getCellToVtxMap();
-  const auto& facet_to_vtx_with_ghosts = mesh.getFacetToVtxMap();
-  const auto& facet_to_cell_with_ghosts = mesh.getFacetToCellMap();
 
   // Get the point data Index tag if it exists
   using MeshType = Mesh2D<FloatType, IndexType>;
   const auto& point_data_tags = mesh.getMeshTags().tags[MeshType::VtxEnty];
   std::vector<IndexType> vertex_indices_ghosts2original;
-
-  auto n_ghosts = vertices_with_ghosts.size() - n_vertices;
-  // std::cout << "Periodic grid: Adjusting " << n_ghosts << " ghost entries\n";
 
   if (auto it = point_data_tags.find("Index"); it != point_data_tags.end()) {
     vertex_indices_ghosts2original = it->second;
@@ -1866,7 +1865,7 @@ Mesh2D<FloatType, IndexType> openPeriodicTopology(
 
   // Update metadata:
   auto metadata_new = mesh.getMetadata();
-  // No more need to store ghost coordintates, as they are saved in vertices
+  // No more need to store ghost coordinates, as they are saved in vertices
   // list
   metadata_new.doubles.erase("GhostVertices_x");
   metadata_new.doubles.erase("GhostVertices_y");

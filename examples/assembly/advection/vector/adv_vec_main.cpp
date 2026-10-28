@@ -66,7 +66,7 @@
 //     axis-aligned
 //      bounding boxes and restricted to the physical polygon via modal
 //      representation)
-//   - Dimension: dim(V_h) = N = sum_K (p+1) = (p+1) x num_cells
+//   - Dimension: dim(V_h) = (p+1)(p+2)/2 x num_cells (P_p in 2D)
 //
 // Discrete solution: u_h(t) = sum_i u_i(t) phi_i(x)  where phi_i are basis
 //
@@ -77,10 +77,9 @@
 //
 // Time-continuous: For each K and for all v_h in P_p(K):
 //
-//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx
-//     - int_dK (c . n) u_h v_h ds = 0
+//   int_K (du_h/dt) v_h dx + int_K (c . grad(u_h)) v_h dx = 0
 //
-// Apply integration by parts to advection term:
+// Apply integration by parts to advection term (div c = 0):
 //   int_K (c.grad(u)) v dx = -int_K u (c.grad(v)) dx + int_dK (c.n) u v ds
 //
 // Substitute into PDE and rearrange:
@@ -97,7 +96,7 @@
 // | SEMIDISCRETE SYSTEM
 // +---------------------------------------------------------------------------+
 //
-// Standard form used by both integrators in this example:
+// Standard form used by the time integrator:
 //   M du/dt = A*u + F(t)
 // with F(t)=0 for pure advection.
 //
@@ -113,7 +112,7 @@
 // | TIME INTEGRATION
 // +---------------------------------------------------------------------------+
 //
-// Time integrators in this file both consume the same linear operator A as:
+// The RK4 integrator consumes the linear operator A as:
 //   rhs = A*u + F(t), then solve M*k = rhs.
 //
 // ============================================================================
@@ -435,12 +434,10 @@ auto solve(
     std::cout << "L2 Error (matrix-based): " << errors.errL2 << std::endl;
     std::cout << "L2 Error (integration-based): " << errors.errL2_integral
               << std::endl;
-    std::cout << "DG Error: " << errors.errDG << std::endl;
   } else {
     const real_t nan = std::numeric_limits<real_t>::quiet_NaN();
     errors.errL2 = nan;
     errors.errL2_integral = nan;
-    errors.errDG = nan;
   }
 
   // Return error metrics along with mesh diameter
@@ -466,7 +463,6 @@ void runForFields(
     const ProblemConfig& problem_config,
     std::vector<double>& L2_errors,
     std::vector<double>& L2_errors_integral,
-    std::vector<double>& DG_errors,
     std::vector<double>& h_vec) {
   AdvectionPhysics<NFields> physics(
       problem_config.cx, problem_config.cy, problem_config.pulse_power,
@@ -480,7 +476,6 @@ void runForFields(
         solve<NFields>(meshes[i], physics, dg_config, time_config);
     L2_errors[i] = errors.errL2;
     L2_errors_integral[i] = errors.errL2_integral;
-    DG_errors[i] = errors.errDG;
     h_vec[i] = h;
   }
 }
@@ -495,13 +490,12 @@ bool dispatchRunForFields(
     const ProblemConfig& problem_config,
     std::vector<double>& L2_errors,
     std::vector<double>& L2_errors_integral,
-    std::vector<double>& DG_errors,
     std::vector<double>& h_vec) {
   return (
       ... || (num_fields == (Is + 1)
                   ? (runForFields<Is + 1>(
                          meshes, dg_config, time_config, problem_config,
-                         L2_errors, L2_errors_integral, DG_errors, h_vec),
+                         L2_errors, L2_errors_integral, h_vec),
                      true)
                   : false));
 }
@@ -630,15 +624,13 @@ int main(int argc, char* argv[]) {
   // Create physics objects
   std::vector<double> L2_errors(meshes.size());
   std::vector<double> L2_errors_integral(meshes.size());
-  std::vector<double> DG_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
   constexpr std::size_t kMaxSupportedFields = 6;
   if (!dispatchRunForFields(
           problem_config.num_fields,
           std::make_index_sequence<kMaxSupportedFields>{}, meshes, dg_config,
-          time_config, problem_config, L2_errors, L2_errors_integral, DG_errors,
-          h_vec)) {
+          time_config, problem_config, L2_errors, L2_errors_integral, h_vec)) {
     std::cout << "ERROR: unsupported num_fields='" << problem_config.num_fields
               << "'. Supported values are 1..6." << std::endl;
     return -1;

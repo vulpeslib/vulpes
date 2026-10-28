@@ -327,13 +327,13 @@ inline vulpes::la::Vector projectStateFromPhysics(
     const auto state_expr = physics.initialCondition(fe_order);
     return vulpes::assemble::dg::l2ProjectExpressionScalar(
         dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-        context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
+        context.fe_space, state_expr, dg_assembly.scalarMassMatrix());
   }
 
   const auto state_expr = physics.exactSolutionAtTime(time, fe_order);
   return vulpes::assemble::dg::l2ProjectExpressionScalar(
       dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-      context.fe_space, state_expr, dg_assembly.massMatrix(), 0);
+      context.fe_space, state_expr, dg_assembly.scalarMassMatrix());
 }
 
 /**
@@ -365,7 +365,7 @@ inline vulpes::la::Vector projectStateFromPhysics(
         physics, time, initial, f, context.fe_space.order());
     scalar_comps.push_back(vulpes::assemble::dg::l2ProjectExpressionScalar(
         dg_assembly.getMesh(), context.cell_manager, context.dof_handler,
-        context.fe_space, expr, dg_assembly.massMatrix(), f));
+        context.fe_space, expr, dg_assembly.scalarMassMatrix()));
   }
 
   return vulpes::la::mergeBlockedVector<NFields>(scalar_comps, dof_handler);

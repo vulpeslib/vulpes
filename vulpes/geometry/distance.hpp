@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -45,9 +45,9 @@ namespace geometry {
  * CRTP. It provides static methods and operators to calculate the distance
  * between a given point and a shape, and to compute the bounding box (bbox) of
  * that shape. The distance expression keeps in "memory" the distances with each
- * shape it is composed of (e.g. in the intersection of a rectange and a circle
+ * shape it is composed of (e.g. in the intersection of a rectangle and a circle
  * the output distance gives the distance with respect to each segment of the
- * rectange and the circle)
+ * rectangle and the circle)
  *
  * @tparam FloatType The type of floating-point value (e.g., `float`, `double`).
  * @tparam Dim The dimensionality of the space (e.g., 2D or 3D).
@@ -322,7 +322,7 @@ class SphereDistance
   /**
    * @brief Get the size of the distance buffer for this distance function.
    *
-   * @return The size of the buffer (1 for the shpere + 1 for self).
+   * @return The size of the buffer (1 for the sphere + 1 for self).
    */
   static constexpr size_t size() { return 2; }
 
@@ -385,10 +385,10 @@ class UnionDistance : public DistanceExpression<
                           Dim,
                           UnionDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
   /// The second distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D2::is_leaf, const D2&, const D2> m_v;
 
  public:
@@ -493,10 +493,10 @@ class IntersectDistance : public DistanceExpression<
                               Dim,
                               IntersectDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
   /// The second distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D2::is_leaf, const D2&, const D2> m_v;
 
  public:
@@ -605,10 +605,10 @@ class DifferenceDistance : public DistanceExpression<
                                Dim,
                                DifferenceDistance<FloatType, Dim, D1, D2>> {
   /// The first distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D1::is_leaf, const D1&, const D1> m_u;
   /// The first distance function. If it is concrete we just need a reference,
-  /// otherwhise we copy the expression.
+  /// otherwise we copy the expression.
   typename std::conditional_t<D2::is_leaf, const D2&, const D2> m_v;
 
  public:

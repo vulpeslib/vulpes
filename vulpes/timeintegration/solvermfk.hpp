@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_TIMEINTEGRATION_SOLVERMFK_HPP_
 #define VULPES_TIMEINTEGRATION_SOLVERMFK_HPP_
@@ -57,7 +58,7 @@ class CrankNicolsonMFK {
  private:
   void assembleStaticSystem();
 
-  real_t m_intial_time;
+  real_t m_initial_time;
   real_t m_time_step;
   real_t m_final_time;
   real_t m_time;

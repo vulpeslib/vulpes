@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -29,6 +29,7 @@
 #include <limits>
 #include <memory>
 #include <random>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -40,6 +41,7 @@
 #include "vulpes/dofs/numbering.hpp"
 #include "vulpes/fe/fe_space.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
 #include "vulpes/utils/vmath.hpp"
 #include "vulpes/utils/vvutils.hpp"
@@ -59,7 +61,7 @@ namespace dofs {
  * bandwidth of the sparsity pattern (to enhance cache locality and reduce the
  * condition number of the final matrix). If the mesh is parallel the class
  * automatically applies a preliminary renumbering in order to minimize
- * intra-process communications at assebly-time.
+ * intra-process communications at assembly time.
  *
  * @note: before using the class call the method `finalize` to apply the
  * `cell_to_cell_dof` permutation to each of the rows in `cell_to_dof`. This is
@@ -119,9 +121,8 @@ class DofHandler {
   /**
    * @brief Get the cell to dof map.
    *
-   * The cell is in local index, the dof in global index
-   * TODO: check it is updated after renumbering
-   * TODO: this should also take into account the m_cell_to_cell_dof
+   * The cell is in local index, the dof in global index. Valid after
+   * finalize(), which applies getCellToCellDof() and any renumbering.
    */
   const auto& getCellToDof() const { return m_cell_to_dof; }
 
@@ -533,7 +534,7 @@ void DofHandler<MeshType>::buildCellToCellDof(
   // cell_id is the local id in MPI numeration
   for (index_t cell_id = 0; cell_id < m_cell_to_cell_dof.size(); ++cell_id) {
     for (auto& dof_id : m_cell_to_cell_dof[cell_id]) {
-      // expand information of dof_id by expoiting global (geometric)
+      // expand information of dof_id by exploiting global (geometric)
       // enumeration
       index_t global_dof_id = dof_id;
       if constexpr (MeshType::parallel()) {
@@ -886,7 +887,9 @@ void DofHandler<MeshType>::computeSparsityPattern() {
     }
     nnz /= probe_size;
   }
-  std::cout << "Sparsity pattern probing suggested size: " << nnz << std::endl;
+  pcout.level(utils::LogLevel::DEBUG)
+      << "Sparsity pattern probing suggested size: " + std::to_string(nnz) +
+             "\n";
   auto uncompressed_sparsity_pattern =
       datastructure::getUncompressedCrsMapWithStaticStorageGreaterThan<index_t>(
           nnz);
@@ -918,7 +921,6 @@ void DofHandler<MeshType>::computeSparsityPattern() {
 
 template <typename MeshType>
 void DofHandler<MeshType>::renumberMpiSubdomainWise() {
-  std::cout << "Call: renumberMpiSubdomainWise" << std::endl;
   m_has_renumbering = true;
   const auto size = mpi::size();
   // collect the size of owned dofs and the list of shared dofs
@@ -988,7 +990,7 @@ void DofHandler<MeshType>::renumberMpiSubdomainWise() {
       m_all_old_to_new_numbering[m_owned_dofs[i]] = i;
     }
 
-    // recive enumeration from all
+    // receive enumeration from all
     std::vector<index_t> tmp_own_global_old;
     std::vector<index_t> tmp_own_global_new;
     for (int p = 1; p < size; ++p) {
@@ -1138,7 +1140,7 @@ void DofHandler<MeshType>::applyRenumbering(
     } else {
       for (std::size_t i = 0; i < m_old_to_new_numbering.size(); ++i) {
         m_old_to_new_numbering[i] = perm[m_old_to_new_numbering[i]];
-        m_new_to_old_numbering[i] = perm_inv[m_new_to_old_numbering[i]];
+        m_new_to_old_numbering[m_old_to_new_numbering[i]] = i;
       }
     }
   }

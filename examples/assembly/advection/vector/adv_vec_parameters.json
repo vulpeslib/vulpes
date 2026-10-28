@@ -16,7 +16,7 @@
     "T_final": 0.1,
     "T_final_comment": "Final simulation time (full advection period = 1.0 for unit velocity)",
     "CFL": 0.3,
-    "CFL_comment": "CFL number for time step: dt = CFL * h / |velocity|. Range: 0.01-0.1",
+    "CFL_comment": "CFL number for time step: dt = CFL * h_min / ((2p+1) * |c|_max), h_min the smallest cell diameter, |c|_max a bound on the velocity magnitude.",
     "num_snapshots": 5,
     "num_snapshots_comment": "Number of solution snapshots saved during time integration for visualization/diagnostics. Use multiple of 4."
   },

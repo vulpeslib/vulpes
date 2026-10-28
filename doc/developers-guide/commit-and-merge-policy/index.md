@@ -28,7 +28,7 @@ We adopt a **feature branch strategy** for all new developments and bug fixes. H
 
 Before a feature branch can be merged into the main branch, the following checks must be successfully completed:
 
-1. **Static Analysis:** The code must pass all static analysis checks to ensure code quality and catch potential issues. Static analysis is composed by: cpplint, cppcheck and clang-tidy. The latter is computationally cumbersome, and is suggested to be run seldomly. The other two are insteady lightweight and we suggest a frequent usage.
+1. **Static Analysis:** The code must pass all static analysis checks to ensure code quality and catch potential issues. Static analysis is composed by: cpplint, cppcheck and clang-tidy. The latter is computationally cumbersome, and is suggested to be run seldom. The other two are insteady lightweight and we suggest a frequent usage.
 2. **Google Test:** All unit tests, executed with Google Test, must pass.
 3. **Formatting:** Code must be formatted according to our style guidelines. `clang-format` should be used to maintain consistency. Automatic application in `ci` script is available.
 4. **Manual Code Review:** At least one other team member must review the changes to confirm that they meet project standards.
