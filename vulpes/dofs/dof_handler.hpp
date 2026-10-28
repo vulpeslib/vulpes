@@ -29,6 +29,7 @@
 #include <limits>
 #include <memory>
 #include <random>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -887,7 +888,8 @@ void DofHandler<MeshType>::computeSparsityPattern() {
     nnz /= probe_size;
   }
   pcout.level(utils::LogLevel::DEBUG)
-      << "Sparsity pattern probing suggested size: " << nnz << std::endl;
+      << "Sparsity pattern probing suggested size: " + std::to_string(nnz) +
+             "\n";
   auto uncompressed_sparsity_pattern =
       datastructure::getUncompressedCrsMapWithStaticStorageGreaterThan<index_t>(
           nnz);

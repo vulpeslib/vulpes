@@ -57,9 +57,10 @@ class pcout_t {
         msg_level_(LogLevel::INFO) {}
 
   /**
-   * @brief Set the log level for the next message only.
+   * @brief Set the log level for the next `<<` only.
    *
-   * After the message is printed, the level is automatically reset to INFO.
+   * Every `<<` resets the level to INFO, so a message at another level must
+   * be passed in a single `<<`.
    */
   pcout_t& level(LogLevel lvl) {
     msg_level_ = lvl;
