@@ -100,6 +100,9 @@ TEST(FeValuesTest, StampFollowsContent) {
   const auto before = a.stamp();
   a.setCellId(3);
   EXPECT_NE(a.stamp(), before);
+  const auto before_scaling = a.stamp();
+  a.setBasisScaling(2.0);
+  EXPECT_NE(a.stamp(), before_scaling);
   a.createNeighValues();
   a.neighValues().setCellId(1);
   EXPECT_NE(a.neighValues().stamp(), 0u);

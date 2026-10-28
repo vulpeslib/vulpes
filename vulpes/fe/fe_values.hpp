@@ -112,7 +112,8 @@ class FeValues {
   constexpr auto& qptsRef() { return m_physical_qpts_ref; }
   /// Basis tabulated by the last evalOnReferenceFrame, to compare by address.
   constexpr const void* tabulatedBasis() const { return m_tabulated_basis; }
-  /// Changes whenever the tabulated values or the cell change; unique across
+  /// Changes whenever the tabulated values, the cell or the basis scaling
+  /// change (fields projected on scaled bases are divided by it); unique across
   /// all FeValues objects, so it identifies their current content. Zero
   /// unless enabled with setStampEnabled, as integrators do for their own.
   constexpr std::uint64_t stamp() const {
@@ -141,7 +142,10 @@ class FeValues {
   }
   /// sqrt(det J) of the cell mapping, the factor scaled bases are divided by
   real_t basisScaling() const { return m_basis_scaling; }
-  void setBasisScaling(real_t scaling) { m_basis_scaling = scaling; }
+  void setBasisScaling(real_t scaling) {
+    m_basis_scaling = scaling;
+    m_stamp = nextStamp();
+  }
   index_t getFaceId() const { return m_face_id; }
   void setFaceId(index_t face_id) { m_face_id = face_id; }
 
