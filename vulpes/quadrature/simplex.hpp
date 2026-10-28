@@ -85,7 +85,7 @@ QuadratureRule<T, Dim - 1> baricentrycToCartesian(
  * barycentric coordinates. The weights may be negative.
  *
  * A. Grundmann, H. M. Moller, 'Invariant integration formulas for the n-simplex
- * by combinatorial methods', SIAM J. Number. Anal. 15, 282-290 (1978),
+ * by combinatorial methods', SIAM J. Numer. Anal. 15, 282-290 (1978),
  * [DOI 10.1137/0715019](https://doi.org/10.1137/0715019).
  *
  * @tparam Dim The dimension of the simplex (e.g., 2 for triangles, 3 for
