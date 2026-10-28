@@ -319,8 +319,8 @@ class SparseMatrix {
       const Vector& in_mult, const Vector& in_add, Vector& out) const;
 
   // Matrix products C = A B, C = A B^T, C = A^T B. MAT_INITIAL_MATRIX
-  // replaces the matrix held by C, MAT_REUSE_MATRIX needs C from a previous
-  // call of the same product
+  // replaces the matrix held by C, which may be A or B; MAT_REUSE_MATRIX needs
+  // C from a previous call of the same product
   void matMult(
       const SparseMatrix& B,
       SparseMatrix& C,

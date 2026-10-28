@@ -65,6 +65,12 @@ TEST(SparseMatrix, Products) {
   fill(A, a);
   A.transposeMatMult(B, C, MAT_REUSE_MATRIX);
   expectEqual(C, a.transpose() * b);
+
+  // the product may replace one of its factors
+  A.matMult(A, A);
+  expectEqual(A, a * a);
+  A.transposeMatMult(B, B);
+  expectEqual(B, (a * a).transpose() * b);
 }
 
 }  // namespace vulpes

@@ -351,16 +351,37 @@ void SparseMatrix::vmultTAdd(
       out.getPetscVector()));
 }
 
+namespace {
+
+// Runs a PETSc matrix product into C. A new product is built in a temporary
+// matrix before the one held by C is destroyed, so C may be A or B
+void matProduct(
+    PetscErrorCode (*product)(Mat, Mat, MatReuse, PetscReal, Mat*),
+    Mat A,
+    Mat B,
+    Mat& C,
+    MatReuse reuse,
+    PetscReal fill) {
+  if (reuse != MAT_INITIAL_MATRIX) {
+    PetscCallAbortWorld(product(A, B, reuse, fill, &C));
+    return;
+  }
+  Mat result;
+  PetscCallAbortWorld(product(A, B, reuse, fill, &result));
+  PetscCallAbortWorld(MatDestroy(&C));
+  C = result;
+}
+
+}  // namespace
+
 void SparseMatrix::matMult(
     const SparseMatrix& B,
     SparseMatrix& C,
     MatReuse reuse,
     PetscReal fill) const {
-  if (reuse == MAT_INITIAL_MATRIX) {
-    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
-  }
-  PetscCallAbortWorld(MatMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
+  matProduct(
+      MatMatMult, m_petsc_matrix, B.getPetscMatrix(), C.getPetscMatrix(), reuse,
+      fill);
 }
 
 void SparseMatrix::matMultTranspose(
@@ -368,11 +389,9 @@ void SparseMatrix::matMultTranspose(
     SparseMatrix& C,
     MatReuse reuse,
     PetscReal fill) const {
-  if (reuse == MAT_INITIAL_MATRIX) {
-    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
-  }
-  PetscCallAbortWorld(MatMatTransposeMult(
-      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
+  matProduct(
+      MatMatTransposeMult, m_petsc_matrix, B.getPetscMatrix(),
+      C.getPetscMatrix(), reuse, fill);
 }
 
 void SparseMatrix::transposeMatMult(
@@ -380,11 +399,9 @@ void SparseMatrix::transposeMatMult(
     SparseMatrix& C,
     MatReuse reuse,
     PetscReal fill) const {
-  if (reuse == MAT_INITIAL_MATRIX) {
-    PetscCallAbortWorld(MatDestroy(&C.getPetscMatrix()));
-  }
-  PetscCallAbortWorld(MatTransposeMatMult(
-      m_petsc_matrix, B.getPetscMatrix(), reuse, fill, &C.getPetscMatrix()));
+  matProduct(
+      MatTransposeMatMult, m_petsc_matrix, B.getPetscMatrix(),
+      C.getPetscMatrix(), reuse, fill);
 }
 
 void SparseMatrix::addScaledMatrix(
