@@ -112,14 +112,19 @@ class FeValues {
   constexpr auto& qptsRef() { return m_physical_qpts_ref; }
   /// Basis tabulated by the last evalOnReferenceFrame, to compare by address.
   constexpr const void* tabulatedBasis() const { return m_tabulated_basis; }
-  /// Changes whenever the tabulated values, the cell or the basis scaling
-  /// change (fields projected on scaled bases are divided by it); unique across
-  /// all FeValues objects, so it identifies their current content. Zero
-  /// unless enabled with setStampEnabled, as integrators do for their own.
+  /// Changes with the cell, the basis scaling (fields projected on scaled
+  /// bases are divided by it) and every evalOnReferenceFrame,
+  /// loadReferenceFrame and evalAndApplyMapping, taking the next value of a
+  /// counter shared by all FeValues<Dim>. It does not follow writes through
+  /// the non-const accessors, nor changes of the vectors behind projected
+  /// fields. Zero unless enabled with setStampEnabled.
   constexpr std::uint64_t stamp() const {
     return m_stamp_enabled ? m_stamp : 0;
   }
-  /// Enables stamp() here and on the neighbour values.
+  /// Enables stamp() here and on the neighbour values. Projected fields then
+  /// reuse their values while the stamp is unchanged, so enable it only where
+  /// their vectors cannot change in between, as integrators do for their own
+  /// FeValues (every integrate() changes the stamp).
   void setStampEnabled(bool enabled) {
     m_stamp_enabled = enabled;
     if (m_fe_values_neigh) {
