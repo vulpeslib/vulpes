@@ -187,7 +187,7 @@ class Profiler {
   static void print() {}
   static void clear() {}
   static nlohmann::json dumpJson() { return {}; }
-  static size_t getDuration(const std::string& label) { return -1; };
+  static size_t getDuration(const std::string&) { return -1; };
 
 #endif
 
