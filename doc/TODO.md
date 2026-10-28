@@ -184,6 +184,12 @@ Last updated on 28/10/2026 by P. Peixoto.
   an explicit table (such as `RK4IMEX`) instead of their own RK4.
   `test/parallel/timeintegration/test_dae_imex.cpp`, `vulpes/timeintegration/`,
   `examples/assembly/advection/`, `examples/assembly/shallow_water/`
+- **MPI tests of the assembly with ghost accumulation and of the cell cache**:
+  no MPI test assembles face-neighbour terms into a local ghosted view
+  (`getLocalGhostedView`, `accumulateGhostsBegin/End`), or runs the
+  integrator's cell cache with ghost neighbours; only the shallow-water example
+  uses them in parallel. `test/parallel/test_ghost_vector.cpp`,
+  `examples/assembly/shallow_water/swe_assembly.hpp`
 - **Tests under `-DNative=ON`**: `-march=native` lets GCC fuse operations into
   FMA, so results change in the last bits. `test_qfree` (concave 3D cases, 4-ulp
   checks) and `test_parser` fail on such differences, and `test_frugal` gets an

@@ -23,7 +23,7 @@
 // FE projection leaf: the values computed at the quadrature points follow
 // the projected vector, however it changes (PETSc operation, writes through
 // the local ghosted view), and a leaf used twice in a form gives the same
-// result as two leaves.
+// result as two leaves, also on a 3D basis scaled by the cell (EnableScaling).
 
 #include <gtest/gtest.h>
 
@@ -50,10 +50,10 @@ namespace {
 using real_t = double;
 using index_t = int32_t;
 
-template <typename MeshType>
+template <typename MeshType, bool Scaled = false>
 struct Problem {
   static constexpr std::size_t dim = MeshType::self_dim;
-  using FeSpace = fe::FeSpaceModalLegendreDQ<dim>;
+  using FeSpace = fe::FeSpaceModalLegendreDQ<dim, Scaled>;
 
   explicit Problem(const MeshType& mesh_in, std::size_t order = 2)
       : mesh(mesh_in), fe_space(order), dof_handler(mesh_in) {
@@ -153,9 +153,9 @@ auto testMesh3D() {
       {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {2, 2, 2}, true);
 }
 
-template <typename MeshType>
+template <bool Scaled = false, typename MeshType>
 void checkRepeatedLeaf(const MeshType& mesh) {
-  const Problem setup(mesh);
+  const Problem<MeshType, Scaled> setup(mesh);
   la::Vector vec(setup.dof_handler);
   fill(vec, setup);
   const auto r = integrateCell0(setup, vec);
@@ -163,9 +163,9 @@ void checkRepeatedLeaf(const MeshType& mesh) {
   EXPECT_GT(r[1].cwiseAbs().maxCoeff(), 0.0);
 }
 
-template <typename MeshType>
+template <bool Scaled = false, typename MeshType>
 void checkPetscOperation(const MeshType& mesh) {
-  const Problem setup(mesh);
+  const Problem<MeshType, Scaled> setup(mesh);
   la::Vector vec(setup.dof_handler);
   fill(vec, setup);
   checkFollowsVector(setup, vec, [](la::Vector& x) { x.scale(1.5); });
@@ -185,6 +185,14 @@ TEST(ProjectionMemoTest, FollowsPetscOperation) {
 
 TEST(ProjectionMemoTest, FollowsPetscOperation3D) {
   checkPetscOperation(testMesh3D());
+}
+
+TEST(ProjectionMemoTest, RepeatedLeafEqualsDistinctLeaves3DScaled) {
+  checkRepeatedLeaf<true>(testMesh3D());
+}
+
+TEST(ProjectionMemoTest, FollowsPetscOperation3DScaled) {
+  checkPetscOperation<true>(testMesh3D());
 }
 
 TEST(ProjectionMemoTest, FollowsLocalGhostedView) {
