@@ -1132,8 +1132,9 @@ class DGAssembly {
     // face terms of ghost cells are accumulated into their owners.
     vulpes::la::Vector rhs_h, rhs_u, rhs_v;
     // Reconstructed vorticity (vorticity_reconstruction != "elementwise"),
-    // populated per stage by DGAssembly::reconstructZeta(). Own-cell data
-    // only (no ghost padding needed: only NL-4, a volume form, reads it).
+    // populated per stage by DGAssembly::reconstructZeta(). Only own-cell
+    // entries are written and read (NL-4 is a volume form); the ghost entries
+    // stay zero.
     vulpes::la::Vector zeta_vec;
     // Projection expressions (depend on h/u/v_vec -- declared after them).
     ProjExpr h_fe, u_fe, v_fe;
