@@ -343,6 +343,9 @@ class SparseMatrix {
       PetscScalar scale,
       MatStructure str = UNKNOWN_NONZERO_PATTERN);
 
+  /// Multiply all entries by a scalar, in place
+  void scale(PetscScalar value);
+
   /// @brief Pin a degree of freedom to enforce a constraint
   /// This performs symmetric elimination: sets row and column of the specified
   /// DOF to zero, except the diagonal which is set to 1.0. This removes a DOF
