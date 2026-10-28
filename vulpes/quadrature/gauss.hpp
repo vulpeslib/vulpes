@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -49,7 +49,7 @@ using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
  * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n(x)\) and
  * its derivative \(P_n'(x)\) exactly using arbitrary precision rationals.
  * - **Root Finding:** Uses Newton's method to refine nodes (roots of
- * \(P_n(x)\)) to the desired precision using arbitray precision floats.
+ * \(P_n(x)\)) to the desired precision using arbitrary precision floats.
  * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
  * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
  *
@@ -73,7 +73,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
  * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n'(x)\) and
  * its derivative \(P_n''(x)\) exactly using arbitrary precision rationals.
  * - **Root Finding:** Uses Newton's method to refine nodes to the desired
- * precision using arbitray precision floats.
+ * precision using arbitrary precision floats.
  * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
  * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
  *

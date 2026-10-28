@@ -585,6 +585,9 @@ class FeExpressionFeProjection
     for (Eigen::Index i = 0; i < n_comps; ++i) {
       coefs(0, i) = data[dof_ids[i] - range[0]];
     }
+    if constexpr (FeSpace::needBasisScaling()) {
+      coefs /= fe_values.basisScaling();
+    }
     return coefs;
   }
 
@@ -618,6 +621,9 @@ class FeExpressionFeProjection
           const auto local_id = dof_ids[fn_id] - range[0];
           m_evals[q] += data[local_id] * basis[fn_id].evaluate(ref_pt);
         }
+      }
+      if constexpr (FeSpace::needBasisScaling()) {
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;
@@ -703,6 +709,9 @@ class FeExactExpressionFeProjection
     for (Eigen::Index i = 0; i < n_comps; ++i) {
       coefs(0, i) = data[dof_ids[i] - range[0]];
     }
+    if constexpr (FeSpace::needBasisScaling()) {
+      coefs /= fe_values.basisScaling();
+    }
     return coefs;
   }
 
@@ -738,18 +747,8 @@ class FeExactExpressionFeProjection
         }
       }
 
-      if constexpr (m_fe_space.needBasisScaling()) {
-        // `FeValues` does not store or expose the mapping object, so we
-        // recover the necessary scaling factor from the quadrature weights.
-        // For affine mappings the ratio weights/weightsRef is constant and
-        // equal to the Jacobian determinant.  Using the weights has the
-        // advantage of working even when the jacobian varies with the
-        // quadrature point.
-        const double weight_ref = fe_values.weightsRef()[q];
-        const double weight_phys = fe_values.weights()[q];
-        assert(weight_ref > 0.0);
-        const double scaling = std::sqrt(weight_phys / weight_ref);
-        m_evals[q] /= scaling;
+      if constexpr (FeSpace::needBasisScaling()) {
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;
@@ -850,11 +849,9 @@ class FeGradProjectionExpr
       }
     }
 
-    if (m_fe_space.needBasisScaling()) {
+    if constexpr (FeSpaceType::needBasisScaling()) {
       for (Eigen::Index q = 0; q < nqpts; ++q) {
-        const double weight_ref = fe_values.weightsRef()[q];
-        const double weight_phys = fe_values.weights()[q];
-        m_evals[q] /= std::sqrt(weight_phys / weight_ref);
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -31,6 +31,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -201,8 +202,7 @@ class Mesh2D : public MeshBase<
       assert(this->m_cell_to_facet.size() == this->m_dual_graph.size());
       return this->getDualMap().size();
     } else {
-      assert(false);
-      return -1;
+      throw std::invalid_argument("invalid entity dimension");
     }
   }
 
@@ -460,7 +460,7 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
 /**
  * @brief Remove edges smaller than a given tolerance.
  * @param mesh The mesh.
- * @param edge_collapse_tol Minimal edge lenght to preserve.
+ * @param edge_collapse_tol Minimal edge length to preserve.
  * @return A new `Mesh2D` without the small edges.
  */
 template <typename FloatType, typename IndexType>

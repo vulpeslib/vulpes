@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #
-# Copyright (C) 2024 - 2025 by the vulpes authors. This file is part of Vulpes.
+# Copyright (C) 2024 - 2026 by the Vulpes authors. This file is part of Vulpes.
 #
 # Vulpes is free software; you can redistribute it and/or modify it under the
 # terms of the GNU General Public License as published by the Free Software
@@ -67,7 +67,7 @@ else()
       set(PETSC_LANGUAGE_BINDINGS "CXX")
     endif()
   else()
-    # Right now, this is designed for compatability with the --with-clanguage
+    # Right now, this is designed for compatibility with the --with-clanguage
     # option, so only allow one item in the components list.
     list(LENGTH ${PETSc_FIND_COMPONENTS} components_length)
     if(${components_length} GREATER 1)

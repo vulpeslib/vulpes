@@ -31,7 +31,7 @@ make PETSC_DIR=/workspaces/petsc-3.23.4 PETSC_ARCH=arch-linux-c-debug all
 **NOTE:** NOT NEED INSTALL IF NO PREFIX
 
 See, also for other useful stuff:
-https://precice.discourse.group/t/cmake-isnt-picking-up-on-the-correct-petsc-version/1921/4
+https://precise.discourse.group/t/cmake-isnt-picking-up-on-the-correct-petsc-version/1921/4
 
 CMake uses pkg config to find PETSc, we must update it and check it sees it.
 ```
@@ -134,7 +134,7 @@ spack load metis@5.1.0%gcc@12.1.0 /2wj6juc
 /qu4efxi ->  metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
 
 
-## Specifing the position of a library
+## Specifying the position of a library
 
 Gigat cluster:
 ```

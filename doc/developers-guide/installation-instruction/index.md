@@ -179,7 +179,7 @@ Start the container:
 ```
 /opt/mox/apptainer/bin/apptainer exec vulpes_apptainer.sif bash
 ```
-then the terminal should transofrm into an Apptainer terminal. 
+then the terminal should transform into an Apptainer terminal. 
 Navigate to the base directory of Vulpes and start the compilation (see the [Vulpes Documentation](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2developer-setup_2index.html)):
 ```
 mkdir build

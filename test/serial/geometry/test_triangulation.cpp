@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <gtest/gtest.h>
 
@@ -82,7 +83,7 @@ TEST(GeometryTest, TriangulationSurface) {
 
   geometry::Simplexify<2> triangulation(cell);
 
-  // check that the surface is made by segments with the original vertexes
+  // check that the surface is made by segments with the original vertices
   for (Eigen::Index fi = 0; fi < cell.nfaces(); ++fi) {
     EXPECT_EQ(
         triangulation.getSubsimplexesListFacet(fi),
@@ -235,7 +236,7 @@ TEST(GeometryTest, TriangulationIntegration) {
       }
       // qfree integral
       std::cout << i << " " << j << " | " << area_ints(i, j);
-      // tesselation integral
+      // tessellation integral
       {
         double integral = 0.0;
 
@@ -324,7 +325,7 @@ TEST(GeometryTest, TriangulationIntegrationSurface) {
         // qfree integral
         std::cout << i << " " << j << " " << fi << " | " << edge_ints(i, j, fi)
                   << " ";
-        // tesselation
+        // tessellation
         double integral = 0.0;
         const auto face_subsimplexes =
             triangulation.getSubsimplexesListFacet(fi);
@@ -335,12 +336,12 @@ TEST(GeometryTest, TriangulationIntegrationSurface) {
           // build the transformation from the reference simplex
           const Eigen::Vector<int32_t, dim> subsimplex =
               face_subsimplexes.col(k);
-          Eigen::Vector<double, dim> traslation =
+          Eigen::Vector<double, dim> translation =
               simplexification_pts.col(subsimplex[0]);
           Eigen::Matrix<double, dim, dim - 1> jacobian;
           for (std::size_t d = 0; d < dim - 1; ++d) {
             jacobian.col(d) =
-                simplexification_pts.col(subsimplex[d + 1]) - traslation;
+                simplexification_pts.col(subsimplex[d + 1]) - translation;
           }
           // map the q nodes to the simplex
           double loc_integral = 0.0;
@@ -348,7 +349,7 @@ TEST(GeometryTest, TriangulationIntegrationSurface) {
             const Eigen::Map<const Eigen::Vector<double, dim - 1>> pt_map_src(
                 qrule1d->nodes[q].point.data());
             const Eigen::Vector<double, 2> pt_map_dst =
-                jacobian * pt_map_src + traslation;
+                jacobian * pt_map_src + translation;
             loc_integral += qrule1d->nodes[q].weight *
                             vmath::ipow(pt_map_dst[0], i) *
                             vmath::ipow(pt_map_dst[1], j);
@@ -407,7 +408,7 @@ TEST(GeometryTest, TetrahedralizeIntegration) {
         // qfree integral
         std::cout << i << " " << j << " " << k << " | " << qfree_integral;
 
-        // tesselation integral
+        // tessellation integral
         {
           double integral = 0.0;
           const auto& tetras = tetrify.getTetrahedronList();
@@ -541,7 +542,7 @@ TEST(GeometryTest, TetrahedralizeIntegrationSurface) {
         }
         for (int32_t fi = 0; fi < cell.nfaces(); ++fi) {
           const double qfree_integral = face_ints(i, j, k, fi);
-          // tesselation integral
+          // tessellation integral
           double integral = 0.0;
           const auto face_subsimplexes =
               triangulation.getSubsimplexesListFacet(fi);
@@ -551,12 +552,12 @@ TEST(GeometryTest, TetrahedralizeIntegrationSurface) {
             // build the transformation from the reference simplex
             const Eigen::Vector<int32_t, dim> subsimplex =
                 face_subsimplexes.col(ti);
-            Eigen::Vector<double, dim> traslation =
+            Eigen::Vector<double, dim> translation =
                 simplexification_pts.col(subsimplex[0]);
             Eigen::Matrix<double, dim, dim - 1> jacobian;
             for (std::size_t d = 0; d < dim - 1; ++d) {
               jacobian.col(d) =
-                  simplexification_pts.col(subsimplex[d + 1]) - traslation;
+                  simplexification_pts.col(subsimplex[d + 1]) - translation;
             }
             // map the q nodes to the simplex
             double loc_integral = 0.0;
@@ -564,7 +565,7 @@ TEST(GeometryTest, TetrahedralizeIntegrationSurface) {
               const Eigen::Map<const Eigen::Vector<double, dim - 1>> pt_map_src(
                   qrule2d->nodes[q].point.data());
               const Eigen::Vector<double, dim> pt_map_dst =
-                  jacobian * pt_map_src + traslation;
+                  jacobian * pt_map_src + translation;
               const double eval = vmath::pow(pt_map_dst[0], i) *
                                   vmath::pow(pt_map_dst[1], j) *
                                   vmath::pow(pt_map_dst[2], k);

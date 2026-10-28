@@ -612,7 +612,7 @@ class MeshBase {
            (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
            (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
            (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
-    // TODO: add comparison with repect to tags and metadata
+    // TODO: add comparison with respect to tags and metadata
     // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
     // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
     // (lhs.m_metadata.ints == rhs.m_metadata.ints);
@@ -739,7 +739,7 @@ class MeshBase {
   //!< is UNDEF. The cell in the first position in the one where the vertices of
   //!< the facet in m_facet_to_vtx follow the "correct" orientation (CCW in
   //!< 2D/outer pointing following the right-hand rule in 3D), the second one
-  //!< instead must be the contary.
+  //!< instead must be the contrary.
   FacetToCellMap m_facet_to_cell;
   //!< Maps each facet to its vertices. In 1D, facets are the same as vertices.
   FacetToVtxMap m_facet_to_vtx;
@@ -857,7 +857,7 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
       }
       agg_mesh.m_facet_to_vtx.data().push_back(new_vid);
     }
-    if constexpr (vtx_per_face == -1) {
+    if constexpr (vtx_per_face == IndexType(-1)) {
       agg_mesh.m_facet_to_vtx.indices().push_back(
           agg_mesh.m_facet_to_vtx.data().size());
     }
@@ -971,7 +971,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
           std::cout << "Old cell " << cid << " avg: " << avg.transpose()
                     << std::endl;
         }
-        std::exit(-1);
+        throw std::runtime_error("agglomerated cell is not connected");
       }
     }
   }
@@ -1079,7 +1079,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   for (IndexType facet_id = 0; facet_id < n_facets; ++facet_id) {
     for (const auto cell_id : m_facet_to_cell[facet_id]) {
       // if not on the boundary
-      if (cell_id != -1) {
+      if (cell_id != IndexType(-1)) {
         cell_to_facet.getRow(cell_id).push_back(facet_id);
       }
     }

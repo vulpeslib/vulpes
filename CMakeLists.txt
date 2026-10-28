@@ -1,6 +1,6 @@
 # ----------------------------------------------------------------------
 #
-# Copyright (C) 2024 - 2026 by the vulpes authors. This file is part of Vulpes.
+# Copyright (C) 2024 - 2026 by the Vulpes authors. This file is part of Vulpes.
 #
 # Vulpes is free software; you can redistribute it and/or modify it under the
 # terms of the GNU General Public License as published by the Free Software
@@ -32,7 +32,7 @@ string(REGEX MATCH "([0-9]+\\.[0-9]+\\.[0-9]+)" VERSION_MATCH
 project(
   vulpes
   VERSION ${VERSION_MATCH}
-  DESCRIPTION "Virtual and Discontinuous Polytopal Elements Method Library"
+  DESCRIPTION "Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations"
   HOMEPAGE_URL "https://github.com/vulpeslib/vulpes"
   LANGUAGES CXX)
 
@@ -133,41 +133,41 @@ list(APPEND VULPES_HEADERS ${VORO2D_HEADERS})
 set(VORO_INCLUDE_DIRS "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/src/"
                       "${CMAKE_SOURCE_DIR}/thirdparty/voronoi/2d/src/")
 
-# Add qhull
-set(libqhullr_HEADERS
-    thirdparty/qhull/src/libqhull_r/libqhull_r.h
-    thirdparty/qhull/src/libqhull_r/geom_r.h
-    thirdparty/qhull/src/libqhull_r/io_r.h
-    thirdparty/qhull/src/libqhull_r/mem_r.h
-    thirdparty/qhull/src/libqhull_r/merge_r.h
-    thirdparty/qhull/src/libqhull_r/poly_r.h
-    thirdparty/qhull/src/libqhull_r/qhull_ra.h
-    thirdparty/qhull/src/libqhull_r/qset_r.h
-    thirdparty/qhull/src/libqhull_r/random_r.h
-    thirdparty/qhull/src/libqhull_r/stat_r.h
-    thirdparty/qhull/src/libqhull_r/user_r.h)
-set(libqhullr_SOURCES
-    thirdparty/qhull/src/libqhull_r/global_r.c
-    thirdparty/qhull/src/libqhull_r/stat_r.c
-    thirdparty/qhull/src/libqhull_r/geom2_r.c
-    thirdparty/qhull/src/libqhull_r/poly2_r.c
-    thirdparty/qhull/src/libqhull_r/merge_r.c
-    thirdparty/qhull/src/libqhull_r/libqhull_r.c
-    thirdparty/qhull/src/libqhull_r/geom_r.c
-    thirdparty/qhull/src/libqhull_r/poly_r.c
-    thirdparty/qhull/src/libqhull_r/qset_r.c
-    thirdparty/qhull/src/libqhull_r/mem_r.c
-    thirdparty/qhull/src/libqhull_r/random_r.c
-    thirdparty/qhull/src/libqhull_r/usermem_r.c
-    thirdparty/qhull/src/libqhull_r/userprintf_r.c
-    thirdparty/qhull/src/libqhull_r/io_r.c
-    thirdparty/qhull/src/libqhull_r/user_r.c
-    thirdparty/qhull/src/libqhull_r/accessors_r.c
-    thirdparty/qhull/src/libqhull_r/rboxlib_r.c
-    thirdparty/qhull/src/libqhull_r/userprintf_rbox_r.c
-    ${libqhullr_HEADERS})
-list(APPEND VULPES_SOURCES ${libqhullr_SOURCES})
-list(APPEND VULPES_HEADERS ${libqhullr_HEADERS})
+# Add qhull: not used by the code, uncomment the block below to build it
+# set(libqhullr_HEADERS
+#     thirdparty/qhull/src/libqhull_r/libqhull_r.h
+#     thirdparty/qhull/src/libqhull_r/geom_r.h
+#     thirdparty/qhull/src/libqhull_r/io_r.h
+#     thirdparty/qhull/src/libqhull_r/mem_r.h
+#     thirdparty/qhull/src/libqhull_r/merge_r.h
+#     thirdparty/qhull/src/libqhull_r/poly_r.h
+#     thirdparty/qhull/src/libqhull_r/qhull_ra.h
+#     thirdparty/qhull/src/libqhull_r/qset_r.h
+#     thirdparty/qhull/src/libqhull_r/random_r.h
+#     thirdparty/qhull/src/libqhull_r/stat_r.h
+#     thirdparty/qhull/src/libqhull_r/user_r.h)
+# set(libqhullr_SOURCES
+#     thirdparty/qhull/src/libqhull_r/global_r.c
+#     thirdparty/qhull/src/libqhull_r/stat_r.c
+#     thirdparty/qhull/src/libqhull_r/geom2_r.c
+#     thirdparty/qhull/src/libqhull_r/poly2_r.c
+#     thirdparty/qhull/src/libqhull_r/merge_r.c
+#     thirdparty/qhull/src/libqhull_r/libqhull_r.c
+#     thirdparty/qhull/src/libqhull_r/geom_r.c
+#     thirdparty/qhull/src/libqhull_r/poly_r.c
+#     thirdparty/qhull/src/libqhull_r/qset_r.c
+#     thirdparty/qhull/src/libqhull_r/mem_r.c
+#     thirdparty/qhull/src/libqhull_r/random_r.c
+#     thirdparty/qhull/src/libqhull_r/usermem_r.c
+#     thirdparty/qhull/src/libqhull_r/userprintf_r.c
+#     thirdparty/qhull/src/libqhull_r/io_r.c
+#     thirdparty/qhull/src/libqhull_r/user_r.c
+#     thirdparty/qhull/src/libqhull_r/accessors_r.c
+#     thirdparty/qhull/src/libqhull_r/rboxlib_r.c
+#     thirdparty/qhull/src/libqhull_r/userprintf_rbox_r.c
+#     ${libqhullr_HEADERS})
+# list(APPEND VULPES_SOURCES ${libqhullr_SOURCES})
+# list(APPEND VULPES_HEADERS ${libqhullr_HEADERS})
 
 # Add triangle as source
 list(APPEND VULPES_SOURCES
@@ -274,8 +274,16 @@ target_link_libraries(
   ${TORCH_LIBRARIES}
   HDF5::HDF5)
 
-# Update compile flags
+# Update compile flags. The library target already exists, so it gets the
+# warning options explicitly; bundled third-party sources are not checked.
 add_compile_options(-Wall -Wextra -Wpedantic)
+target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+set_source_files_properties(
+  ${VORO3D_SOURCES} ${VORO2D_SOURCES} ${libqhullr_SOURCES}
+  "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+  "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
+  PROPERTIES COMPILE_OPTIONS -w)
 
 # check options
 if(DEFINED Coverage AND Coverage)
@@ -292,14 +300,26 @@ endif()
 if(DEFINED NDebug AND NDebug)
   message("-- Adding NDEBUG macro variable")
   add_compile_options(-DNDEBUG)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -DNDEBUG)
 endif()
 if(DEFINED Native AND Native)
   message("-- Adding aggressive optimization")
-  add_compile_options(-march=native -DNDEBUG -ffast-math -funroll-all-loops)
+  add_compile_options(-march=native -DNDEBUG -funroll-all-loops)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -march=native -DNDEBUG
+                                                       -funroll-all-loops)
+  # the exact arithmetic predicates of Triangle and TetGen need unfused
+  # floating-point operations
+  set_property(
+    SOURCE "${CMAKE_SOURCE_DIR}/thirdparty/triangle/triangle.cpp"
+           "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/tetgen.cxx"
+           "${CMAKE_SOURCE_DIR}/thirdparty/tetgen/predicates.cxx"
+    APPEND
+    PROPERTY COMPILE_OPTIONS -ffp-contract=off)
 endif()
 if(DEFINED WError AND WError)
   message("-- Adding Warnings as Errors")
   add_compile_options(-Werror)
+  target_compile_options(${CMAKE_PROJECT_NAME} PRIVATE -Werror)
 endif()
 
 # update default options
@@ -392,13 +412,12 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
 
   # pvtu-output tests all require exactly 2 ranks; matched by prefix so new
   # test/parallel/geometry/test_pvtu_*.cpp files register automatically.
-  # mpi_test_ghost_vector also passes at 2 ranks; added explicitly rather
-  # than broadening the match, since that would also pick up
-  # mpi_test_mpi_assembly/mpi_test_dae_imex, which fail at 2 ranks
-  # pre-existing and unrelated to this branch.
+  # The other 2-rank tests are listed explicitly.
   if(TEST_NAME MATCHES "^mpi_test_pvtu" OR
     TEST_NAME STREQUAL "mpi_test_ghost_vector" OR
-    TEST_NAME STREQUAL "mpi_test_mesh_tag")
+    TEST_NAME STREQUAL "mpi_test_mesh_tag" OR
+    TEST_NAME STREQUAL "mpi_test_dae_imex" OR
+    TEST_NAME STREQUAL "mpi_test_mpi_assembly")
     add_test(
       NAME ${TEST_NAME}
       COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe

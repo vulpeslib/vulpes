@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
 #define VULPES_UTILS_MPI_WRAPPERS_HPP_
@@ -29,6 +30,7 @@
 
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -879,8 +881,7 @@ class MpiHandle {
       mpi_res = MPI_Init_thread(argc, argv, required, provided);
     }
     if (mpi_res != MPI_SUCCESS) {
-      std::cout << "Error during MPI_Init()!" << std::endl;
-      std::exit(-1);
+      throw std::runtime_error("MPI_Init failed");
     }
     // Configure VTK before any VTK parallel operation.
     vutils::configureVtkThreading();

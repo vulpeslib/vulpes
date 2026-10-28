@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_KMEANS_HPP_
 #define VULPES_GEOMETRY_KMEANS_HPP_
@@ -125,7 +126,7 @@ class KMeansNaive : public KMeansBase<T, Dim> {
       T tol = 1e-6,
       std::size_t seed = 0)
       : KMeansBase<T, Dim>(k, max_iter, tol, seed), m_data_points(x) {
-    assert(x.cols() >= k);
+    assert(x.cols() >= static_cast<Eigen::Index>(k));
     this->m_n_samples = x.cols();
     this->m_centroids.resize(Dim, k);
     this->m_labels.resize(this->m_n_samples);

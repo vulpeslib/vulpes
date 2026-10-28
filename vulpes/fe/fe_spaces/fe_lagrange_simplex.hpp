@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -149,13 +149,13 @@ struct WarpAndBlendNodesPolicy {
 
 /**
  * @brief General finite element space on a simplex with (nodal) Lagrangian
- * basis function, can be either continous or discontinuos.
+ * basis function, can be either continuous or discontinuous.
  *
  * The basis function can be either the classic Lagrangian interpolan on
  * equi-spaced nodes or the spectral warp-and-blend basis by Warburton and
  * Hestaven that is proven to have a much better conditioning.
  *
- * The continuos/discontinous variant are enforced by the `DofPolicy`
+ * The continuous/discontinuous variant are enforced by the `DofPolicy`
  */
 template <std::size_t Dim, typename DofPolicy, typename NodePolicy>
 class FeSpaceLagrangeP : public FeSpaceBase<
@@ -181,7 +181,7 @@ class FeSpaceLagrangeP : public FeSpaceBase<
         // get the exponents of the current monomial
         const std::array<std::size_t, Dim> exps =
             monomial::getMonomial<Dim, std::size_t>(mono_id);
-        // set the coefficient of the polynomial (dimension indipendent)
+        // set the coefficient of the polynomial (dimension independent)
         std::apply(
             [&](auto... args) {
               m_polys.back().coef(args...) =
@@ -240,7 +240,7 @@ using FeSpaceSpectralCP = FeSpaceLagrangeP<
     internal::WarpAndBlendNodesPolicy<Dim>>;
 
 /**
- * @brief Discontinous spectral finite element space with optimal conditioning
+ * @brief Discontinuous spectral finite element space with optimal conditioning
  */
 template <std::size_t Dim>
 using FeSpaceSpectralDP = FeSpaceLagrangeP<

@@ -485,7 +485,13 @@ int main(int argc, char* argv[]) {
   vtkSMPTools::Initialize(1);
 
   // Try to parse JSON settings first
-  json settings = utilities::parseCmdOptions(argc, argv);
+  const bool help = argc > 1 && (std::string(argv[1]) == "-h" ||
+                                 std::string(argv[1]) == "--help");
+  json settings = help ? json() : utilities::parseCmdOptions(argc, argv);
+  if (settings.is_null()) {
+    pcout << "Usage: " << argv[0] << " [parameters.json]" << std::endl;
+    return help ? 0 : 1;
+  }
 
   // Create configuration objects with defaults
   DGConfig dg_config;

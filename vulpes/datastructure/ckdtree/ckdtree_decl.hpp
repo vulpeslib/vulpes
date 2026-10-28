@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -25,7 +25,8 @@
 
 // NOLINTBEGIN
 
-// code is **very heavily** inspired by scipy
+// code is **very heavily** inspired by scipy, whose BSD-3-Clause licence and
+// copyright notice are in the LICENSE file of this folder
 // see:
 // https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.cKDTree.html
 // https://github.com/scipy/scipy/tree/main/scipy/spatial/ckdtree/src

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -50,12 +50,12 @@ class Triangulation {
  public:
   /**
    * @typedef float_t
-   * @brief Defines the floating-point type used in the Triangle libary.
+   * @brief Defines the floating-point type used in the Triangle library.
    */
   using float_t = triangle::REAL;
   /**
    * @typedef index_t
-   * @brief Defines the integer type used in the Triangle libary.
+   * @brief Defines the integer type used in the Triangle library.
    */
   using index_t = int32_t;
   static constexpr int32_t dim = 2;
@@ -72,7 +72,7 @@ class Triangulation {
   /**
    * @brief Static constant defining the size of the static buffer for avoiding
    * dynamic allocation of segment lists. The enumeration is always the same
-   * since the cell already provides the vertexes in the correct order
+   * since the cell already provides the vertices in the correct order
    */
   static constexpr index_t s_buffer_size = 256;
 
@@ -220,7 +220,7 @@ class Tetrahedralization {
   using float_t = tetgen::REAL;
   /**
    * @typedef index_t
-   * @brief Defines the integer type used in the TetGen libary.
+   * @brief Defines the integer type used in the TetGen library.
    */
   using index_t = int32_t;
   static constexpr int32_t dim = 3;
@@ -377,13 +377,13 @@ class Tetrahedralization {
   /**
    * @brief Cumulative number of triangles in each face of the cell
    *
-   * Needed to create the Eigen::Map from a contiguos buffer
+   * Needed to create the Eigen::Map from a contiguous buffer
    */
   std::vector<index_t> m_num_subfaces_per_face_cumsum;
   /**
    * @brief Triangles in each face of the cell
    *
-   * For sake of performace the triangles are saved as indices in a contiguous
+   * For sake of performance the triangles are saved as indices in a contiguous
    * buffer, to extract them we use `m_num_subfaces_per_face` and
    * `m_num_subfaces_per_face_cumsum`
    */

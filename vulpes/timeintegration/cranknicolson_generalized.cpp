@@ -19,10 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/timeintegration/cranknicolson_generalized.hpp"
 
 #include <iostream>
+#include <memory>
 #include <utility>
 
 #include "vulpes/utils/pcout.hpp"
@@ -61,7 +63,7 @@ CrankNicolsonGeneralized::CrankNicolsonGeneralized(
     const AssembleFunc& assemble_func,
     bool nonlinear)
     : m_time_step(dt),
-      m_intial_time(t0),
+      m_initial_time(t0),
       m_time(t0),
       m_final_time(T),
       m_mass(mass),
@@ -126,7 +128,7 @@ void CrankNicolsonGeneralized::assembleStaticSystem() {
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
 
-  assembleTerms(m_intial_time, m_intial_time, Terms{.force = m_f_old});
+  assembleTerms(m_initial_time, m_initial_time, Terms{.force = m_f_old});
 }
 
 void CrankNicolsonGeneralized::setupSolver(const la::SparseMatrix& lhs) {
@@ -183,7 +185,7 @@ void CrankNicolsonGeneralized::solveLinearized() {
 void CrankNicolsonGeneralized::step() {
   pcout << " - [CrankNicolsonGeneralized] Time: " << m_time << std::endl;
   m_iter++;
-  const auto next_time = m_intial_time + m_iter * m_time_step;
+  const auto next_time = m_initial_time + m_iter * m_time_step;
   const auto t_half = m_time + 0.5 * m_time_step;
 
   if (!m_nonlinear) {

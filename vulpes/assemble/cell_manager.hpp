@@ -24,6 +24,8 @@
 #ifndef VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 #define VULPES_ASSEMBLE_CELL_MANAGER_HPP_
 
+#include <algorithm>
+#include <cassert>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -37,13 +39,13 @@ namespace vulpes {
 namespace assemble {
 
 /**
- * @brief Manages geometrical informations about the cell and its mapping to the
+ * @brief Manages geometrical information about the cell and its mapping to the
  * reference element
  *
  * This class constructs lazily all the cells of a mesh (in a mesh all cells are
- * represented implicitly). This requires a lot of extra memory, but the having
+ * represented implicitly). This requires a lot of extra memory, but having
  * contiguous information (e.g., for vertices) significantly improves the speed
- * of the code. The cells are initialized builinding all the extra informations
+ * of the code. The cells are initialized by building all the extra information
  * required by the finite element space, namely the `cellInitOptions()` static
  * method that all finite elements type must implement. The cells are then
  * mapped to the reference element and the mapping is stored. This class also

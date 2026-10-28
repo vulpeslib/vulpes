@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/simplexify.hpp"
 
@@ -33,13 +34,15 @@ namespace geometry {
 // triangulations options, refer to triangle manual for details
 // https://www.cs.cmu.edu/~quake/triangle.html
 // pzeqQ
-const triangle::behavior Triangulation::s_triangle_default_options = {
-    .poly = 1,
-    .quality = 1,
-    .firstnumber = 0,
-    .edgesout = 1,
-    .quiet = 1,
-};
+const triangle::behavior Triangulation::s_triangle_default_options = []() {
+  triangle::behavior options{};
+  options.poly = 1;
+  options.quality = 1;
+  options.firstnumber = 0;
+  options.edgesout = 1;
+  options.quiet = 1;
+  return options;
+}();
 
 Triangulation::Triangulation(
     const geometry::Cell2D<Triangulation::float_t>& cell,

@@ -81,8 +81,8 @@ inline double sqrtNonNegative(double x, double tol = 1e-12) {
  * @brief compute the total DG error by combining the H1 semi-norm error and the
  * jump error.
  * @param errH1int the H1 semi-norm error
- * @param errJump
- * @return
+ * @param errJump the jump error
+ * @return sqrt(errH1int^2 + errJump^2)
  */
 inline double computeDGError(double errH1int, double errJump) {
   return sqrtNonNegative(errH1int * errH1int + errJump * errJump);
@@ -259,7 +259,7 @@ double computeJumpError(
  * @param gamma Penalty parameter
  * @return Finite element expression containing the penalty value
  * @note The penalty is computed as gamma * order^2 / h, where h is the cell
- * diameter
+ * diameter. It vanishes for order 0.
  */
 template <std::size_t Dim>
 auto createPenaltyExpression(std::size_t order, double gamma) {
@@ -304,7 +304,7 @@ double faceMeasureForPenalty(const CellType& cell, std::size_t face_id) {
  * @note The penalty is computed as gamma * order^2 * Cinv * (|F| / |K|),
  * where Cinv = |K| / Kb, |F| is the face measure (length in 2D, area in 3D),
  * |K| is the cell measure and Kb is the K flat introduced in Cangiani, Dong,
- * H. Georgoulis, Houston (2017).
+ * H. Georgoulis, Houston (2017). It vanishes for order 0.
  */
 template <std::size_t Dim>
 auto createPenaltyExpressionKb(std::size_t order, double gamma) {
@@ -448,83 +448,6 @@ auto createUpwindFlux(VelocityFunc velocity_func) {
 }
 
 /**
- * @brief Legacy constant-velocity upwind helper.
- * @tparam Dim Dimension of the problem
- * @param vx X-component of velocity
- * @param vy Y-component of velocity (only for 2D)
- * @param vz Z-component of velocity (only for 3D)
- * @return Finite element expression containing the upwind flux coefficient
- * @note The upwind flux is computed as 0.5 * (|velocity.n| + velocity.n),
- * which evaluates to velocity . n when velocity . n > 0 (outflow) and 0 when
- * velocity . n < 0 (inflow). This implements the standard upwind flux for
- * first-order hyperbolic problems following Brezzi, Marini, Suli (2004).
- *
- * @note Prefer createUpwindFlux<Dim>(velocity_func) for the unified q-point
- * based path used across advection assembly and tests.
- */
-template <std::size_t Dim>
-auto createUpwindFluxConstant(double vx, double vy = 0.0, double vz = 0.0) {
-  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
-      [vx, vy, vz](
-          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const auto& normal = cell.normals().col(face_id);
-
-        // Compute velocity . n
-        double vel_dot_n = vx * normal(0);
-        if constexpr (Dim >= 2) {
-          vel_dot_n += vy * normal(1);
-        }
-        if constexpr (Dim >= 3) {
-          vel_dot_n += vz * normal(2);
-        }
-
-        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
-        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
-      });
-}
-
-/**
- * @brief Create an upwind flux coefficient expression for VARIABLE
- * (spatially-varying) advection velocity. The velocity is evaluated at the face
- * centroid.
- *
- * @tparam Dim Dimension of the problem
- * @tparam VelocityFunc Callable returning Eigen::Vector<double,Dim> given a
- * physical point Eigen::Vector<double,Dim>.
- * @param velocity_func Callable that takes a point and returns velocity vector.
- * @return Finite element expression containing the upwind flux coefficient
- * @note Legacy variable-velocity helper. Prefer
- * createUpwindFlux<Dim>(velocity_func) for q-point based physical-space
- * evaluation.
- *
- */
-template <std::size_t Dim, typename VelocityFunc>
-auto createUpwindFluxVariable(VelocityFunc velocity_func) {
-  return fe::FeExpressionCellConstantNeedNeigh<Dim>(
-      [velocity_func](
-          const fe::FeValues<Dim>& fe_values, const fe::CellsType<Dim>& cells) {
-        const auto& cell = *cells[fe_values.getCellId()];
-        const auto face_id = fe_values.getFaceId();
-        const auto& normal = cell.normals().col(face_id);
-
-        // Face centroid: average of the two edge vertices for 2D polygons.
-        const Eigen::Index nvtxs = cell.vtxs().cols();
-        const Eigen::Vector<double, Dim> face_center =
-            0.5 *
-            (cell.vtxs().col(face_id) + cell.vtxs().col((face_id + 1) % nvtxs));
-
-        // Evaluate velocity at face center and compute vel . n
-        const auto vel = velocity_func(face_center);
-        const double vel_dot_n = vel.dot(normal);
-
-        // Upwind flux: 0.5 * (|velocity . n| + velocity . n)
-        return 0.5 * (std::abs(vel_dot_n) + vel_dot_n);
-      });
-}
-
-/**
  * @brief Compute the error between a discrete solution and an exact one
  * @tparam MeshType Type of the mesh
  * @param dof_handler The dof handler associated to the discrete solution
@@ -549,17 +472,8 @@ double computeError(
 
   // Compute the error norm using the provided matrix
   la::Vector temp(dof_handler, u_h.getBlockSize());
-  // std::cout << "Error Calc with matrix: " << std::endl;
   matrix.vmult(error_u, temp);  // temp = matrix * error_u
-
-  if (la::dot(error_u, temp) < 0) {
-    std::cout
-        << "Warning: Negative value in error computation. Setting error to 0."
-        << std::endl;
-    return 0.0;
-  } else {
-    return std::sqrt(la::dot(error_u, temp));
-  }
+  return sqrtNonNegative(la::dot(error_u, temp));
 }
 
 // ============================================================================
@@ -727,6 +641,10 @@ template <
  * @param mass_blocked Blocked mass matrix containing all components
  * @param component Component index to extract from the blocked mass matrix
  * @return Vector of modal coefficients of the projected scalar field
+ * @note The component is extracted by la::extractDiagonalBlockComponent,
+ * which aborts above la::kMaxDenseExtractSize scalar rows. For larger meshes
+ * use l2ProjectExpressionBlockedSubset, or the overload above with a scalar
+ * mass matrix.
  */
 la::Vector l2ProjectExpressionScalar(
     const MeshType& mesh,

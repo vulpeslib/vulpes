@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -38,14 +38,16 @@ namespace fe {
  * polynomials on the bounding box). The total degree is limited to the given
  * order in the sum of the exponents.
  */
-template <std::size_t Dim, typename DofPolicy>
+template <std::size_t Dim, typename DofPolicy, bool EnableScaling = false>
 class FeSpaceModalQ : public FeSpaceBase<
                           Dim,
                           internal::real_t,
                           DofPolicy,
-                          FeSpaceModalQ<Dim, DofPolicy>> {
+                          FeSpaceModalQ<Dim, DofPolicy, EnableScaling>> {
  public:
-  inline static constexpr bool needBasisScaling() { return Dim == 3; }
+  inline static constexpr bool needBasisScaling() {
+    return (Dim == 3 && EnableScaling);
+  }
 
   using Polynomial =
       polynomial::SparsePolynomial<Dim, uint8_t, internal::real_t, false>;
@@ -56,7 +58,7 @@ class FeSpaceModalQ : public FeSpaceBase<
             Dim,
             internal::real_t,
             DofPolicy,
-            FeSpaceModalQ<Dim, DofPolicy>>(order) {
+            FeSpaceModalQ<Dim, DofPolicy, EnableScaling>>(order) {
     using Polynomial1D = polynomial::Polynomial<internal::real_t>;
 
     const auto n_basis_func = vmath::binomial(order + Dim, Dim);
@@ -129,8 +131,9 @@ class FeSpaceModalQ : public FeSpaceBase<
 /**
  * @brief Modal Discontinuous Legendre FE Space on bounding box elements
  */
-template <std::size_t Dim>
-using FeSpaceModalLegendreDQ = FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>>;
+template <std::size_t Dim, bool EnableScaling = false>
+using FeSpaceModalLegendreDQ =
+    FeSpaceModalQ<Dim, DofPolicyFeSpaceDP<Dim>, EnableScaling>;
 
 }  // namespace fe
 }  // namespace vulpes

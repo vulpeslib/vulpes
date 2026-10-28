@@ -323,7 +323,7 @@ void WeakFormIntegratorSimplexify<
           simplexification.getSubsimplexesListFacet(this->m_face_id);
       const index_t nsubsimplexes = face_subsimplexes.cols();
       const auto simplexification_pts = simplexification.getPointList();
-      // iterate face sub-simplifixation: triangles in 3D, a single line in 2D
+      // iterate face sub-simplexification: triangles in 3D, a single line in 2D
       for (index_t k = 0; k < nsubsimplexes; ++k) {
         Profiler::start("integrate::updateQptsAndMappingForThisAndNeigh");
         updateQptsAndMappingForThisAndNeigh(
@@ -351,11 +351,11 @@ void WeakFormIntegratorSimplexify<
         const VertexMatrixType& vertexes,
         int32_t k) {
   const std::size_t n_q_nodes_simplex = m_qrule_d.nodes.size();
-  const Eigen::Vector<double, dim> traslation =
+  const Eigen::Vector<double, dim> translation =
       vertexes.col(simplexes.coeff(0, k));
   Eigen::Matrix<double, dim, dim> jacobian;
   for (std::size_t d = 0; d < dim; ++d) {
-    jacobian.col(d) = vertexes.col(simplexes.coeff(d + 1, k)) - traslation;
+    jacobian.col(d) = vertexes.col(simplexes.coeff(d + 1, k)) - translation;
   }
   const double jac_det = std::abs(vmath::determinant(jacobian));
   // map the q nodes to the simplex
@@ -365,7 +365,7 @@ void WeakFormIntegratorSimplexify<
         m_qrule_d_ref->nodes[q].point.data());
     Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
         m_qrule_d.nodes[q].point.data());
-    pt_map_dst = jacobian * pt_map_src + traslation;
+    pt_map_dst = jacobian * pt_map_src + translation;
   }
 }
 
@@ -481,11 +481,11 @@ void WeakFormIntegratorSimplexify<
   const std::size_t n_q_nodes_subsimplex = m_qrule_bndry_d.nodes.size();
   // build the transformation from the reference (sub)simplex to subsimplex
   const Eigen::Vector<int32_t, dim> subsimplex = face_subsimplexes.col(k);
-  Eigen::Vector<double, dim> traslation =
+  Eigen::Vector<double, dim> translation =
       simplexification_pts.col(subsimplex[0]);
   Eigen::Matrix<double, dim, dim - 1> jacobian;
   for (std::size_t d = 0; d < dim - 1; ++d) {
-    jacobian.col(d) = simplexification_pts.col(subsimplex[d + 1]) - traslation;
+    jacobian.col(d) = simplexification_pts.col(subsimplex[d + 1]) - translation;
   }
   // map the q nodes to the simplex
   for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
@@ -494,7 +494,7 @@ void WeakFormIntegratorSimplexify<
         m_qrule_bndry_d_ref->nodes[q].point.data());
     Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
         m_qrule_bndry_d.nodes[q].point.data());
-    pt_map_dst = jacobian * pt_map_src + traslation;
+    pt_map_dst = jacobian * pt_map_src + translation;
   }
 
   // update evaluations and mappings
@@ -511,9 +511,9 @@ void WeakFormIntegratorSimplexify<
   const double subsimplex_jdet = vmath::area(jacobian) / std_subsimp;
   // nanson rule
   // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
-  // N unit outer in ref. By expoiting linearity and F is diagonal we have
+  // N unit outer in ref. By exploiting linearity and F is diagonal we have
   // J/||Fn||, where n is the unit normal in physical space.
-  // Recall that normals are controvariant
+  // Recall that normals are contravariant
   const double jac_det = this->m_mapping->jacobianDet({});
   const auto jac = this->m_mapping->getJacobian();
   const double nanson = jac_det / jac.cwiseProduct(normal).norm();
@@ -549,15 +549,15 @@ void WeakFormIntegratorSimplexify<
 
     // map the q nodes to the simplex
     jacobian.array().colwise() *= compose_jacobian_bbox;
-    traslation =
-        compose_jacobian_bbox * traslation.array() + compose_translation_bbox;
+    translation =
+        compose_jacobian_bbox * translation.array() + compose_translation_bbox;
     for (std::size_t q = 0; q < n_q_nodes_subsimplex; ++q) {
       m_qrule_bndry_d.nodes[q].weight = m_qrule_bndry_d_ref->nodes[q].weight;
       const Eigen::Map<const Eigen::Vector<double, dim - 1>> pt_map_src(
           m_qrule_bndry_d_ref->nodes[q].point.data());
       Eigen::Map<Eigen::Vector<double, dim>> pt_map_dst(
           m_qrule_bndry_d.nodes[q].point.data());
-      pt_map_dst = jacobian * pt_map_src + traslation;
+      pt_map_dst = jacobian * pt_map_src + translation;
     }
     // compute updated evaluation for the neigh
     this->m_fe_values.neighValues().evalOnReferenceFrame(
@@ -775,6 +775,9 @@ class ScalarExpressionIntegrator {
 
     fe::FeValues<Dim> fe_values;
     fe_values.setCellId(cell_id);
+    if constexpr (std::decay_t<decltype(fe_space)>::needBasisScaling()) {
+      fe_values.setBasisScaling(std::sqrt(mapping.jacobianDet({})));
+    }
     fe_values.evalOnReferenceFrame(fe_space.getBasisFast(), qrule);
 
     // Compute update flags needed by the expression

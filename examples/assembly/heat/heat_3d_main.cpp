@@ -59,9 +59,9 @@ auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<Mesh3D> meshes;
-  for (index_t nel : {64, 128, 256}) {
+  for (index_t nel : {48, 384, 1296, 3072}) {
     meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
-        base_path + "Mesh_cube_poly_" + std::to_string(nel) + ".vtu"));
+        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
@@ -146,7 +146,7 @@ int main(int argc, char** argv) {
       return getCartesianMeshes3D(cfg.n_lvls, false);
     }
     if (cfg.mesh_kind == "poly") {
-      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/mesh/");
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     heat_example::printMeshKindOptions3D();

@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/mesh/mesh_3d.hpp"
 
@@ -29,6 +30,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -185,7 +187,7 @@ Mesh3D<FloatType, IndexType> Mesh3D<FloatType, IndexType>::extrude(
   const Eigen::Vector<FloatType, -1> zz =
       Eigen::Vector<FloatType, -1>::LinSpaced(
           n_elems + 1, z_range[0], z_range[1]);
-  // 1. build vertexes
+  // 1. build vertices
   for (IndexType k = 0; k < n_elems + 1; ++k) {
     for (const auto& pt_2d : mesh_2d.getVertexes()) {
       mesh.m_vertexes.push_back({pt_2d[0], pt_2d[1], zz[k]});
@@ -291,6 +293,9 @@ Mesh3D<FloatType, IndexType> readVTU(
   // get points
   std::vector<Point<FloatType, 3>> mesh_vtxs;
   vtkPoints* points = unstructured_grid->GetPoints();
+  if (points == nullptr) {
+    throw std::runtime_error("Cannot read mesh points from " + filename);
+  }
   mesh_vtxs.resize(points->GetNumberOfPoints());
   for (vtkIdType i = 0; i < points->GetNumberOfPoints(); ++i) {
     const double* point = points->GetPoint(i);
@@ -299,7 +304,7 @@ Mesh3D<FloatType, IndexType> readVTU(
     mesh_vtxs[i][2] = point[2];
   }
 
-  // TODO: add check for unique vertexes
+  // TODO: add check for unique vertices
 
   // get cells
   datastructure::CrsMapUncompressed<IndexType> cell_vtxs;
@@ -308,7 +313,7 @@ Mesh3D<FloatType, IndexType> readVTU(
   for (vtkIdType i = 0; i < n_cells; ++i) {
     vtkCell* cell = unstructured_grid->GetCell(i);
 
-    // build cell vertexes
+    // build cell vertices
     vtkIdList* point_ids = cell->GetPointIds();
     for (vtkIdType j = 0; j < cell->GetNumberOfPoints(); ++j) {
       cell_vtxs.getRow(i).push_back(point_ids->GetId(j));
@@ -354,8 +359,7 @@ Mesh3D<FloatType, IndexType> readVTU(
           vtxs[3],
       });
     } else {
-      assert(false && "NotImplemented");
-      std::cout << "ERROR: Unhandled VTK CellType" << std::endl;
+      throw std::runtime_error("Unsupported VTK cell type in " + filename);
     }
   }
 
@@ -408,9 +412,9 @@ Mesh3D<FloatType, IndexType> rect_cuboid(
     }
   }
   // Generate the cell indices
-  for (int i = 0; i < n_divisions[0]; ++i) {
-    for (int j = 0; j < n_divisions[1]; ++j) {
-      for (int k = 0; k < n_divisions[2]; ++k) {
+  for (IndexType i = 0; i < n_divisions[0]; ++i) {
+    for (IndexType j = 0; j < n_divisions[1]; ++j) {
+      for (IndexType k = 0; k < n_divisions[2]; ++k) {
         // Index of the bottom-front-left vertex of the cell
         const IndexType /*bottom_front_left  */ v0 =
             i * (n_divisions[1] + 1) * (n_divisions[2] + 1) +

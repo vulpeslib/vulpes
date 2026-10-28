@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_TIMEINTEGRATION_CRANKNICOLSON_GENERALIZED_HPP_
 #define VULPES_TIMEINTEGRATION_CRANKNICOLSON_GENERALIZED_HPP_
@@ -85,7 +86,16 @@ class CrankNicolsonGeneralized {
       const la::Vector& u_star,
       const Terms& terms)>;
 
-  /// @param nonlinear false if the AssembleFunc never fills N and g
+  /**
+   * @param time_step step size h
+   * @param initial_time initial time
+   * @param final_time final time
+   * @param lin_op static linear operator A
+   * @param mass mass matrix M
+   * @param u0 initial condition
+   * @param assemble_func assembles F, N and g (see AssembleFunc)
+   * @param nonlinear false if the AssembleFunc never fills N and g
+   */
   CrankNicolsonGeneralized(
       real_t time_step,
       real_t initial_time,
@@ -139,7 +149,7 @@ class CrankNicolsonGeneralized {
   void solveLinearized();
 
   real_t m_time_step;
-  real_t m_intial_time;
+  real_t m_initial_time;
   real_t m_time;
   real_t m_final_time;
   PetscInt m_iter = 0;
