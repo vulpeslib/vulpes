@@ -88,7 +88,7 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
     curr_cell_vtxs[0] = edges_as_vtx_pairs[0][0];
     for (std::size_t i = 1; i < edges_as_vtx_pairs.size(); ++i) {
       std::array<IndexType, 3> next{};
-      [[maybe_unused]] bool found = false;
+      bool found = false;
       for (std::size_t j = 0; j < edges_as_vtx_pairs.size(); ++j) {
         if (edges_as_vtx_pairs[j][0] == curr_cell_vtxs[i - 1]) {
           next = edges_as_vtx_pairs[j];
@@ -96,7 +96,9 @@ void Mesh2D<FloatType, IndexType>::fixVertexAndFacetsOrders() {
           break;
         }
       }
-      assert(found && "cell edges do not form a closed loop");
+      if (!found) {
+        throw std::runtime_error("cell edges do not form a closed loop");
+      }
       curr_cell_vtxs[i] = next[1];
       curr_cell_facets[i - 1] = next[2];
     }
