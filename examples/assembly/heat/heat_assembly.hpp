@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <tuple>
 
 #include "heat_physics.hpp"
@@ -88,6 +89,13 @@ class HeatDgAssembly {
   const Context& getContext() const { return m_context; }
 
   void setTime(double t) { m_time = t; }
+  /// Keep, per cell, the simplexification and reference tables of the force
+  /// integrator across time steps (its setCellCache): faster steps, memory
+  /// growing with the cells.
+  void setCellCache(bool enable) {
+    m_cell_cache = enable;
+    m_force.reset();
+  }
 
   void assemble() {
     double time = 0.0;
@@ -231,34 +239,62 @@ class HeatDgAssembly {
     return result;
   }
 
-  void evaluateForce(HeatReal time, la::Vector& force) const {
-    fe::TestFunction v(m_context.fe_space);
-    fe::FeExpressionConstant<Dim> half(0.5);
-    auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-    fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
-        [](const auto& fe_values, const auto&) {
-          return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-        });
-    auto force_expr = Physics::force(m_order, time, isPeriodic());
-    auto u_exact_expr = Physics::exactSolution(m_order, time, isPeriodic());
-    auto n = fe::normal(m_context.fe_space);
-    auto wf_F = force_expr * v;
-    auto wf_F_bnd = u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v)));
-    auto wf_F_dirichlet =
-        fe::skip<Dim>(wf_F_bnd, [](const auto& fe_values, const auto&) {
-          return !fe_values.hasFaceNeigh();
-        });
+  // Force forms and their integrator, kept across time steps (see
+  // evaluateForce): the integrator points to the forms, which reference the
+  // leaves, so all three are members, built in this order.
+  struct ForceAssembly {
+    using FeSpaceType = typename Context::FeSpaceType;
 
-    assemble::WeakFormIntegratorSimplexify int_smplx(
-        m_mesh, m_context.cell_manager, std::tuple(&wf_F),
-        std::tuple(&wf_F_dirichlet));
+    explicit ForceAssembly(const HeatDgAssembly& a)
+        : v(a.m_context.fe_space),
+          gamma(assemble::dg::createPenaltyExpression<Dim>(a.m_order, 10.0)),
+          force_expr(Physics::force(a.m_order, a.m_force_time, a.isPeriodic())),
+          u_exact_expr(Physics::exactSolution(
+              a.m_order, a.m_force_time, a.isPeriodic())),
+          n(fe::normal(a.m_context.fe_space)),
+          wf_F(force_expr * v),
+          wf_F_dirichlet(fe::skip<Dim>(
+              u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))),
+              [](const auto& fe_values, const auto&) {
+                return !fe_values.hasFaceNeigh();
+              })),
+          int_smplx(
+              a.m_mesh, a.m_context.cell_manager, std::tuple(&wf_F),
+              std::tuple(&wf_F_dirichlet)) {
+      int_smplx.setCellCache(a.m_cell_cache);
+    }
+
+    fe::TestFunction<FeSpaceType> v;
+    fe::FeExpressionCellConstantNeedNeigh<Dim> gamma;
+    fe::FeExpressionFunctionWrapper<Dim> force_expr;
+    fe::FeExpressionFunctionWrapper<Dim> u_exact_expr;
+    fe::FeExpressionFaceNormal<Dim> n;
+    decltype(force_expr * v) wf_F;
+    fe::FeExpressionSkipper<
+        Dim, decltype(u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))))>
+        wf_F_dirichlet;
+    assemble::WeakFormIntegratorSimplexify<
+        MeshType, std::tuple<decltype(wf_F)*>,
+        std::tuple<decltype(wf_F_dirichlet)*>>
+        int_smplx;
+  };
+
+  // The force forms and their integrator are built at the first call and
+  // reused, reading the time from m_force_time, so that the integrator's cell
+  // cache (setCellCache) lasts across time steps.
+  void evaluateForce(HeatReal time, la::Vector& force) const {
+    if (!m_force) {
+      m_force = std::make_unique<ForceAssembly>(*this);
+    }
+    m_force_time = time;
+    auto& int_smplx = m_force->int_smplx;
 
     force.zero();
     for (HeatIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
       int_smplx.integrate(cell_id);
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-      force.insertValues(int_smplx.getIntegral(&wf_F), ii);
-      force.insertValues(int_smplx.getIntegral(&wf_F_dirichlet), ii);
+      force.insertValues(int_smplx.getIntegral(&m_force->wf_F), ii);
+      force.insertValues(int_smplx.getIntegral(&m_force->wf_F_dirichlet), ii);
     }
     force.compress();
   }
@@ -272,6 +308,12 @@ class HeatDgAssembly {
   la::SparseMatrix m_dGA;
   la::SparseMatrix m_Mprj;
   la::Vector m_u0;
+
+  bool m_cell_cache = false;
+  // time read by the force forms, and the forms with their integrator, built
+  // at the first evaluateForce
+  mutable double m_force_time = 0.0;
+  mutable std::unique_ptr<ForceAssembly> m_force;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_HEAT_ASSEMBLY_HPP_

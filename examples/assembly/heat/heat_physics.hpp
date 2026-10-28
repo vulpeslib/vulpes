@@ -79,11 +79,11 @@ struct HeatPhysics {
         order + 2);
   }
 
-  // Exact solution u(x, t)
+  // Exact solution u(x, t); like force(), reads the time by reference
   static auto exactSolution(
-      const std::size_t order, const double time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic](const auto& pt) {
+        [&time, is_periodic](const auto& pt) {
           constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
             const auto x = pt[0];
