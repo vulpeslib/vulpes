@@ -90,7 +90,7 @@
 // | SEMIDISCRETE SYSTEM
 // +---------------------------------------------------------------------------+
 //
-// Standard form used by the time integrator:
+// Standard form:
 //   M du/dt = A*u + F(t)
 // with F(t)=0 for pure advection.
 //
@@ -106,8 +106,8 @@
 // | TIME INTEGRATION
 // +---------------------------------------------------------------------------+
 //
-// The RK4 integrator consumes the linear operator A as:
-//   rhs = A*u + F(t), then solve M*k = rhs.
+// Classical RK4 of the library (TimeIntegratorDIRKIMEX with RK4IMEX), which
+// solves M du/dt + L u = F(t); the example passes L = -A.
 //
 // ============================================================================
 
@@ -124,7 +124,6 @@
 
 #include <Eigen/Eigenvalues>
 
-#include "examples/assembly/advection/common/rk4_integrator.hpp"
 #include "examples/assembly/advection/common/runtime_utilities.hpp"
 #include "examples/assembly/advection/scalar/advection_dg_assembly.hpp"
 #include "examples/assembly/advection/scalar/advection_physics.hpp"
@@ -144,6 +143,8 @@
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 #include "vulpes/quadrature/qfree.hpp"
+#include "vulpes/timeintegration/butcher_tables.hpp"
+#include "vulpes/timeintegration/dae/imex.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
 
@@ -294,14 +295,20 @@ auto solveAdvection(
   // Force callback is delegated to the physics object.
   auto force_func = [&](real_t t, la::Vector& f) { physics.force(t, f); };
 
-  RK4Integrator rk4_integrator(
-      0.0,                     // initial time
-      time_config.final_time,  // final time
-      timestep_info.dt,        // step size
-      u_current,               // initial condition
-      M,                       // mass matrix
-      A,                       // linear operator
-      force_func);
+  // The library integrator solves M du/dt + L u = F(t), so L = -A. A is
+  // negated in place: it is not used afterwards, and a copy of a block
+  // matrix gets a slower PETSc product kernel
+  la::SparseMatrix& L = A;
+  L.scale(-1.0);
+  timeintegration::TimeIntegratorDIRKIMEX<timeintegration::RK4IMEX>
+      rk4_integrator(
+          0.0,                     // initial time
+          time_config.final_time,  // final time
+          timestep_info.dt,        // step size
+          u_current,               // initial condition
+          M,                       // mass matrix
+          L,                       // linear operator
+          force_func);
 
   real_t final_time_reached = 0.0;
 
