@@ -36,7 +36,7 @@
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/timeintegration/cranknicolson_generalized.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
@@ -106,10 +106,13 @@ ProbInfo solveAndComputeError(
   HeatDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order);
   assembly.assemble();
 
-  timeintegration::CrankNicolsonSolver time_stepper(
+  // Linear problem: no linearization, the LHS is factorized only once
+  timeintegration::CrankNicolsonGeneralized time_stepper(
       cfg.time_step, 0.0, cfg.final_time, assembly.getStiffnessMatrix(),
       assembly.getMassMatrix(), assembly.getInitialCondition(),
       assembly.getForceFunc());
+  time_stepper.setSolverType(
+      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
 
   if (cfg.export_vtk) {
     std::filesystem::create_directories(cfg.output_path);

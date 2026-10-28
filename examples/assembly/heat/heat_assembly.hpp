@@ -44,7 +44,7 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/quadrature/simplex.hpp"
-#include "vulpes/timeintegration/cranknicolson.hpp"
+#include "vulpes/timeintegration/cranknicolson_generalized.hpp"
 #include "vulpes/utils/pcout.hpp"
 
 using namespace vulpes;
@@ -72,7 +72,7 @@ class HeatDgAssembly {
   using HeatIndex = int32_t;
   using Physics = HeatPhysics<Dim>;
   using Context = DGContext<Dim, MeshType>;
-  using ForceFunc = timeintegration::CrankNicolsonSolver::ForceFunc;
+  using ForceFunc = timeintegration::CrankNicolsonGeneralized::ForceFunc;
 
   HeatDgAssembly(const MeshType& mesh, const std::size_t order)
       : m_time(0.0),

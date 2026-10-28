@@ -1,10 +1,10 @@
 {
-  "order": 2,
-  "n_lvls": 3,
-  "mesh_kind": "tria",
+  "order": 3,
+  "n_lvls": 5,
+  "mesh_kind": "poly",
   "output_path": "output/heat",
-  "time_step": 1e-4,
-  "final_time": 1e-2,
+  "time_step": 1e-7,
+  "final_time": 1e-6,
   "export_vtk": true,
 
   "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, ...). Expected convergence: O(h^(order+1)) in L2.",

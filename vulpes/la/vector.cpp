@@ -341,6 +341,10 @@ double dot(const Vector& a, const Vector& b) {
   return result;
 }
 
+PetscScalar Vector::norm2() const {
+  return norm(NORM_2);
+}
+
 bool Vector::compareVectors(
     const Vector& vec1, const Vector& vec2, double tolerance) {
   auto size1 = vec1.getSize();

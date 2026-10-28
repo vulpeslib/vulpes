@@ -195,6 +195,10 @@ void SparseMatrix::copy(const la::SparseMatrix& src, MatStructure str) {
   PetscCallAbortWorld(MatCopy(src.getPetscMatrix(), m_petsc_matrix, str));
 }
 
+void SparseMatrix::zero() {
+  PetscCallAbortWorld(MatZeroEntries(m_petsc_matrix));
+}
+
 void SparseMatrix::insertValue(
     PetscScalar value, PetscInt i, PetscInt j, InsertMode mode) {
   PetscCallAbortWorld(MatSetValue(m_petsc_matrix, i, j, value, mode));

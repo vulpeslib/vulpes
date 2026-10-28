@@ -192,6 +192,9 @@ class SparseMatrix {
   /// @brief Insert a single value into the matrix
   void insertValue(
       PetscScalar value, PetscInt i, PetscInt j, InsertMode mode = ADD_VALUES);
+  
+  /// @brief Set all the entries to zero, keeping the nonzero pattern
+  void zero();
 
   /**
    * @brief Insert a sub matrix into the matrix
