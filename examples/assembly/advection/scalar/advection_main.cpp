@@ -434,6 +434,15 @@ void printMeshKindOptions() {
 
 int main(int argc, char* argv[]) {
   mpi::MpiHandle::init(&argc, &argv);
+  // The meshes and the DoF numbering are serial: on more than one rank the
+  // results would be wrong
+  if (mpi::size() > 1) {
+    if (mpi::root()) {
+      std::cout << "ERROR: this example is serial, run it on one MPI rank"
+                << std::endl;
+    }
+    return -1;
+  }
 
   // Try to parse JSON settings first
   json settings = utilities::parseCmdOptions(argc, argv);
