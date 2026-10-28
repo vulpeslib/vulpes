@@ -179,7 +179,12 @@ class Profiler {
   static size_t getDuration(const std::string& label);
 
 #else
-  // If NPROFILE is defined, these functions do nothing
+  // If NPROFILE is defined, these functions do nothing; the const char*
+  // overloads keep a literal label from building a std::string
+  static void start(const char*) {}
+  static void stop(const char*) {}
+  static void startInterval(const char*) {}
+  static void stopInterval(const char*) {}
   static void start(const std::string&) {}
   static void stop(const std::string&) {}
   static void startInterval(const std::string&) {}
