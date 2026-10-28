@@ -79,8 +79,10 @@ Eigen::MatrixXd projectSolution(
   Eigen::MatrixXd solution_on_vtxs = Eigen::MatrixXd::Zero(bs, vtxs.size());
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto& cell = cell_manager.getCells()[cell_id];
-    const auto scaling =
-        std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
+    const double scaling =
+        need_scaling
+            ? std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}))
+            : 1.0;
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
     const auto cell_vtxs = mesh.getCellToVtxMap()[cell_id];
     for (index_t loc_vtx_id = 0; loc_vtx_id < cell_vtxs.size(); ++loc_vtx_id) {
@@ -88,13 +90,8 @@ Eigen::MatrixXd projectSolution(
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
-          if constexpr (need_scaling) {
-            const double coef = sol_data[dof_ids[fn_id] * bs + b] / scaling;
-            solution_on_vtxs(b, cell_vtxs[loc_vtx_id]) += coef * fn_eval;
-          } else {
-            const double coef = sol_data[dof_ids[fn_id] * bs + b];
-            solution_on_vtxs(b, cell_vtxs[loc_vtx_id]) += coef * fn_eval;
-          }
+          const double coef = sol_data[dof_ids[fn_id] * bs + b] / scaling;
+          solution_on_vtxs(b, cell_vtxs[loc_vtx_id]) += coef * fn_eval;
         }
       }
     }
@@ -188,8 +185,10 @@ projectSolutionSubmesh(
   assert(static_cast<index_t>(vtk_grids.size()) == n_cells);
   for (index_t cell_id = 0; cell_id < n_cells; ++cell_id) {
     const auto dof_ids = dof_handler.getCellToDof()[cell_id];
-    const auto scaling =
-        std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}));
+    const double scaling =
+        need_scaling
+            ? std::sqrt(cell_manager.getMapping(cell_id)->jacobianDet({}))
+            : 1.0;
     auto vtk_grid = vtk_grids[cell_id];
     vtkPoints* points = vtk_grid->GetPoints();
     const auto n_loc_vtxs = points->GetNumberOfPoints();
@@ -205,13 +204,8 @@ projectSolutionSubmesh(
       for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
         const double fn_eval = basis[fn_id].evaluate(ref_pt);
         for (PetscInt b = 0; b < bs; ++b) {
-          if constexpr (need_scaling) {
-            const double coef = get_coef(dof_ids[fn_id], b) / scaling;
-            cell_vtx_evals[loc_vtx_id * bs + b] += coef * fn_eval;
-          } else {
-            const double coef = get_coef(dof_ids[fn_id], b);
-            cell_vtx_evals[loc_vtx_id * bs + b] += coef * fn_eval;
-          }
+          const double coef = get_coef(dof_ids[fn_id], b) / scaling;
+          cell_vtx_evals[loc_vtx_id * bs + b] += coef * fn_eval;
         }
       }
     }
