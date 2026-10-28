@@ -531,13 +531,15 @@ class FeExpressionQptsCache
   }
   bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
-    const bool ok = m_expr.precompute(fe_values, cells);
+    if (!m_expr.precompute(fe_values, cells)) {
+      return false;
+    }
     const std::size_t nq = fe_values.weights().size();
     m_values.resize(nq);
     for (std::size_t q = 0; q < nq; ++q) {
       m_values[q] = m_expr.evaluate(fe_values, 0, 0, q);
     }
-    return ok;
+    return true;
   }
 
  protected:
