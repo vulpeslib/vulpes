@@ -61,7 +61,7 @@ constexpr std::size_t Dim = 3;
 constexpr double pi = 3.141592653589793238462643383279502884;
 constexpr double lambda_value = 1.0;
 constexpr double mu_value = 1.0;
-constexpr double C_gamma = 1.00;
+constexpr double C_gamma = 10.0;
 using VectorD = Eigen::Matrix<double, Dim, 1>;
 using Mesh = vulpes::geometry::Mesh3D<double, index_t>;
 
@@ -139,12 +139,11 @@ double integrateExactBoundaryPenalty(
       if (adjacent[0] != Mesh::UNDEF && adjacent[1] != Mesh::UNDEF) {
         continue;
       }
-      const double kb = cell.faceKb()[face_id];
-      if (!(kb > 0.0)) {
-        throw std::runtime_error("Nonpositive K-flat on a boundary face");
+      const double h = cell.diameter();
+      if (!(h > 0.0)) {
+        throw std::runtime_error("Nonpositive cell diameter on a boundary face");
       }
-      const double gamma_half =
-          half_penalty_scale * p * p * cell.faceMeasures()[face_id] / kb;
+      const double gamma_half = half_penalty_scale * p * p / h;
       const VectorD normal = cell.normals().col(face_id);
       const auto triangles = simplexified.getSubsimplexesListFacet(face_id);
       for (Eigen::Index j = 0; j < triangles.cols(); ++j) {
@@ -179,13 +178,14 @@ Errors solve(const Mesh& mesh, index_t p) {
   fe::FeExpressionConstant<Dim> half(0.5);
   auto n = fe::normal(fe_space);
 
-  // gamma_half = (C_gamma * (lambda + 2mu) / 2) * p^2 * |F| / K_flat.
+  // gamma_half = (C_gamma * (lambda + 2mu) / 2) * p^2 / h_K.
+  // On interior faces, take the maximum of the adjacent-cell penalties.
   // The symmetric jump satisfies (a ⊗_s n):(b ⊗_s n)
   //                = (a.b + (a.n)(b.n))/2 for unit n.
   constexpr double half_penalty_scale =
       0.5 * C_gamma * (lambda_value + 2.0 * mu_value);
   auto gamma_half =
-      assemble::dg::createPenaltyExpressionKb<Dim>(p, half_penalty_scale);
+      assemble::dg::createPenaltyExpression<Dim>(p, half_penalty_scale);
   fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
       [](const auto& fe_values, const auto&) {
         return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
@@ -329,7 +329,7 @@ Errors solve(const Mesh& mesh, index_t p) {
       mesh, cell_manager, elastic_density, error_degree);
 
   // The penalty quadratic form is the exact FE jump integral, with the
-  // same K-flat and symmetric tensor jump as the stiffness operator.
+  // same diameter scaling and symmetric tensor jump as the stiffness operator.
   la::Vector Su(dof_handler, Dim);
   S_matrix.vmult(solution, Su);
   const double discrete_penalty_squared = la::dot(solution, Su);

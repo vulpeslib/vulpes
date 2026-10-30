@@ -8,3 +8,4 @@ Step-by-step tutorials based on the examples shipped with Vulpes.
 - [Linear Shallow Water Equations (DG)](04_Shallow_Water_DG.md)
 - [MPI Laplacian Assembly](05_MPI_Laplacian.md)
 - [Tool for Mesh Agglomeration](06_Mesh_Agglomeration.md)
+- [Linear Elasticity Assembly (DG)](07_Elasticity_Assembly.md)
