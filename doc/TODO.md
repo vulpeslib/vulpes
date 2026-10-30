@@ -5,7 +5,7 @@ This file is not part of the documentation site. Paths are relative to the
 repository root; when an item is closed, remove it here and the TODO marker in
 the code.
 
-Last updated on 27/10/2026 by P. Peixoto.
+Last updated on 28/10/2026 by P. Peixoto.
 
 
 ## Numerics and correctness
@@ -116,20 +116,26 @@ Last updated on 27/10/2026 by P. Peixoto.
 - **QFree**: choose P or Q integration from the polynomial type.
   `vulpes/assemble/integrator_qfree.hpp`
 - **`FeValues`**: memory alignment, update only what is needed.
-  `vulpes/fe/fe_values.hpp`. The branch `feature/swe_performance` has further
-  optimizations (faster basis tabulation, memoized projections) not merged.
+  `vulpes/fe/fe_values.hpp`
 - **`DofPolicy` lookup**: an `unordered_map` could be faster.
   `vulpes/fe/dof_policy.hpp`
 - **`DofHandler`**: the sort of the dof-to-cell rows may be redundant in serial.
   `vulpes/dofs/dof_handler.hpp`
 - **Diagnostics in the SWE example** issue several separate `MPI_Allreduce`
   calls per snapshot; batch them if output becomes a bottleneck.
-- **Simplexification rebuilt at every `integrate()`**: the Simplexify
-  integrator re-tessellates each cell at every call, so integrators used inside
-  a time loop repeat it every step. An optional per-cell cache (off by default)
-  exists on `feature/swe_performance` (commits `6b39fc8`, `0b92440`, with the
-  reference tables of `FeValues` from `0916809` and the tests in `48e7a91`).
+- **Cell cache shared by integrators**: the optional cache of the Simplexify
+  integrator (`setCellCache`: tessellation and reference tables of each cell,
+  used by the SWE example and by heat with `cell_cache`) lives in the
+  integrator, so integrators built anew at each call (error norms,
+  projections, callbacks of the time integrators) cannot reuse it. Kept in
+  `CellManager`, it would serve them all, with tables keyed by sub-simplex,
+  face and quadrature rule instead of call order.
   `vulpes/assemble/integrator_simplexify.hpp`
+- **Automatic coefficient caching**: `fe::cached` evaluates a coefficient once
+  per quadrature point instead of once per basis function; applying it by
+  itself to composite coefficients would need filling on first use (the qfree
+  integrator also calls `precompute`) and a guard against coefficients that
+  depend on the block indices. `vulpes/fe/fe_expressions/fe_expr_unary.hpp`
 - **Neighbour `FeValues` per cell**: `WeakFormIntegratorBase::preallocate`
   calls `createNeighValues()` (a heap allocation) for every cell; create it
   once when neighbours are needed. `vulpes/assemble/integrator_base.hpp`
@@ -178,6 +184,13 @@ Last updated on 27/10/2026 by P. Peixoto.
   explicit table (such as `RK4IMEX`) instead of its own RK4.
   `test/parallel/timeintegration/test_dae_imex.cpp`, `vulpes/timeintegration/`,
   `examples/assembly/shallow_water/`
+  `examples/assembly/advection/`, `examples/assembly/shallow_water/`
+- **MPI tests of the assembly with ghost accumulation and of the cell cache**:
+  no MPI test assembles face-neighbour terms into a local ghosted view
+  (`getLocalGhostedView`, `accumulateGhostsBegin/End`), or runs the
+  integrator's cell cache with ghost neighbours; only the shallow-water example
+  uses them in parallel. `test/parallel/test_ghost_vector.cpp`,
+  `examples/assembly/shallow_water/swe_assembly.hpp`
 - **Tests under `-DNative=ON`**: `-march=native` lets GCC fuse operations into
   FMA, so results change in the last bits. `test_qfree` (concave 3D cases, 4-ulp
   checks) and `test_parser` fail on such differences, and `test_frugal` gets an

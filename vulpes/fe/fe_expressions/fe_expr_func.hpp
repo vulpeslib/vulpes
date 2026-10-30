@@ -27,6 +27,7 @@
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -597,6 +598,13 @@ class FeExpressionFeProjection
 
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    // values already computed for this content of fe_values (stamped only
+    // inside integrators, where the projection does not change)
+    const auto stamp = fe_values.stamp();
+    if (stamp != 0 && stamp == m_stamp) {
+      return true;
+    }
+    m_stamp = stamp;
     const Eigen::Index nqpts = fe_values.weights().size();
     assert(fe_values.qpts().cols() == nqpts);
     m_evals.resize(nqpts);
@@ -634,6 +642,7 @@ class FeExpressionFeProjection
   const FeSpace& m_fe_space;
   const DofHandler& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
+  mutable std::uint64_t m_stamp = 0;
 };
 
 //////////////////////////////////////////////////////////////////////////////

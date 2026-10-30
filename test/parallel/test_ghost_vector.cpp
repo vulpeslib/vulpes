@@ -39,6 +39,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -145,7 +146,79 @@ void runGhostVectorTest(
   }
 }
 
+// Every rank adds 1 to each of its ghost entries; the owner then holds its
+// own value plus one per rank that ghosts it, and updateGhosts brings the
+// sums back to the ghosts. The ghost lists of all ranks give the counts.
+template <typename FeSpaceType>
+void runGhostAccumulateTest(const FeSpaceType& fe_space) {
+  using Mesh2D = geometry::Mesh2D<double, PetscInt>;
+  geometry::ParallelMesh<Mesh2D> parallel_mesh([]() {
+    return geometry::mesh2d::rectangle<double, PetscInt>(
+        {0., 0.}, {2., 3.}, {10, 15}, /*simplex=*/true);
+  });
+  dofs::DofHandler<decltype(parallel_mesh)> dof_handler(parallel_mesh);
+  dof_handler.distributeDofs(fe_space);
+  dof_handler.finalize();
+
+  const auto& ghost_dofs = dof_handler.getGhostDofs();
+  std::vector<int> sizes(mpi::size());
+  int n_local = static_cast<int>(ghost_dofs.size());
+  MPI_Allgather(&n_local, 1, MPI_INT, sizes.data(), 1, MPI_INT, MPI_COMM_WORLD);
+  std::vector<int> offsets(mpi::size() + 1, 0);
+  for (int r = 0; r < mpi::size(); ++r) {
+    offsets[r + 1] = offsets[r] + sizes[r];
+  }
+  std::vector<PetscInt> all_ghosts(offsets.back());
+  MPI_Allgatherv(
+      ghost_dofs.data(), n_local, MPIU_INT, all_ghosts.data(), sizes.data(),
+      offsets.data(), MPIU_INT, MPI_COMM_WORLD);
+  const auto n_ghosting = [&all_ghosts](PetscInt g) {
+    return static_cast<double>(
+        std::count(all_ghosts.begin(), all_ghosts.end(), g));
+  };
+
+  auto vec = la::Vector::createGhosted(dof_handler);
+  const auto range = vec.getOwnershipRange();
+  for (PetscInt g = range[0]; g < range[1]; ++g) {
+    vec.setValue(g, dofMarker(g), INSERT_VALUES);
+  }
+  vec.compress();
+
+  const auto n_owned = dof_handler.nOwnedDofs();
+  {
+    auto view = vec.getLocalGhostedView();
+    EXPECT_EQ(view.size(), n_owned + static_cast<PetscInt>(ghost_dofs.size()));
+    view.tail(ghost_dofs.size()).setOnes();
+    vec.restoreLocalGhostedView();
+  }
+
+  vec.accumulateGhostsBegin();
+  vec.accumulateGhostsEnd();
+  vec.updateGhostsBegin();
+  vec.updateGhostsEnd();
+  const auto local_form = vec.toLocalGhostedEigenVector();
+  for (PetscInt g = range[0]; g < range[1]; ++g) {
+    EXPECT_EQ(
+        local_form[dof_handler.localGhostedIndex(g)],
+        dofMarker(g) + n_ghosting(g))
+        << "owned dof " << g;
+  }
+  for (const auto g : ghost_dofs) {
+    EXPECT_EQ(
+        local_form[dof_handler.localGhostedIndex(g)],
+        dofMarker(g) + n_ghosting(g))
+        << "ghost dof " << g;
+  }
+  if (mpi::size() > 1) {
+    EXPECT_GT(ghost_dofs.size(), 0u);
+  }
+}
+
 }  // namespace internal
+
+TEST(GhostVector, AccumulateAndUpdateGhosts) {
+  internal::runGhostAccumulateTest(fe::FeSpaceModalLegendreDQ<2>(2));
+}
 
 TEST(GhostVector, ModalDG_P1) {
   internal::runGhostVectorTest("ModDQ-1", fe::FeSpaceModalLegendreDQ<2>(1));
