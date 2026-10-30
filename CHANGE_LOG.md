@@ -1,4 +1,5 @@
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Change:** the advection examples use the library RK4 (`TimeIntegratorDIRKIMEX` with `RK4IMEX`) instead of their own copy. New `SparseMatrix::scale`; RK4 added to the MPI time integration test. (Pedro Peixoto 28/10/2026)
 - **Performance:** optional per-cell cache of the Simplexify integrator (`setCellCache`; heat JSON key `cell_cache`), `fe::cached` for expressions without test or trial functions, projected fields reused within an integrator, faster basis tabulation, split and reverse ghost exchanges of `la::Vector`, `LinearSolver::applyPreconditioner`, profiler switches (`Profiler::setEnabled`, `-DNProfile=ON`); shallow water 2.6x and heat 1.4–2.9x faster. (Pedro Peixoto 28/10/2026)
 - **Change:** removed the unused VEM sketch (`integrator_vem.hpp`, `fe_vem.hpp`, the VEM DoF policy) and the work-in-progress Gauss integrator (`integrator_gauss.hpp`). (Pedro Peixoto 27/10/2026)
 - **Bug fix:** 3D MPI Laplacian example and MPI assembly test inserted the neighbour blocks transposed. (Pedro Peixoto 27/10/2026)

@@ -179,10 +179,11 @@ Last updated on 28/10/2026 by P. Peixoto.
   which does not catch a wrong coefficient that lowers the order. Add a cheap
   check of the order conditions of every table, and order tests for the
   Crank-Nicolson integrators, which have none. No example uses
-  `TimeIntegratorDIRKIMEX` or `CrankNicolsonGeneralized`: the advection and
-  shallow-water examples, for instance, could use `TimeIntegratorDIRKIMEX` with
-  an explicit table (such as `RK4IMEX`) instead of their own RK4.
+  `CrankNicolsonGeneralized`, and only the advection examples use
+  `TimeIntegratorDIRKIMEX`: the shallow-water example could use it with an
+  explicit table (such as `RK4IMEX`) instead of its own RK4.
   `test/parallel/timeintegration/test_dae_imex.cpp`, `vulpes/timeintegration/`,
+  `examples/assembly/shallow_water/`
   `examples/assembly/advection/`, `examples/assembly/shallow_water/`
 - **MPI tests of the assembly with ghost accumulation and of the cell cache**:
   no MPI test assembles face-neighbour terms into a local ghosted view
