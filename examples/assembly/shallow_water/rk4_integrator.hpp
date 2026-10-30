@@ -248,7 +248,8 @@ class RK4Integrator {
       m_rhs.add(m_force_eval);
     }
 
-    m_solver.solve(m_rhs, out_k);  // M * k = rhs  =>  k = M^{-1} rhs
+    // M * k = rhs  =>  k = M^{-1} rhs; the solver is preconditioner-only
+    m_solver.applyPreconditioner(m_rhs, out_k);
   }
 
   real_t m_initial_time = 0.0;

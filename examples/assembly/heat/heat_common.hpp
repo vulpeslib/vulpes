@@ -46,6 +46,7 @@ struct HeatConfig {
   std::optional<double> time_step;
   double final_time = 1e-2;
   bool export_vtk = true;
+  bool cell_cache = false;
 };
 
 struct HeatConfigResolved {
@@ -56,14 +57,16 @@ struct HeatConfigResolved {
       const std::string& output_path_value,
       double time_step_value,
       double final_time_value,
-      bool export_vtk_value)
+      bool export_vtk_value,
+      bool cell_cache_value)
       : order(order_value),
         n_lvls(n_lvls_value),
         mesh_kind(mesh_kind_value),
         output_path(output_path_value),
         time_step(time_step_value),
         final_time(final_time_value),
-        export_vtk(export_vtk_value) {}
+        export_vtk(export_vtk_value),
+        cell_cache(cell_cache_value) {}
 
   int order;
   int n_lvls;
@@ -72,6 +75,7 @@ struct HeatConfigResolved {
   double time_step;
   double final_time;
   bool export_vtk;
+  bool cell_cache;
 };
 
 inline void printMeshKindOptions2D() {
@@ -195,7 +199,7 @@ inline HeatConfigResolved resolveHeatConfig(const HeatConfig& cfg) {
 
   return HeatConfigResolved{*cfg.order,      *cfg.n_lvls,    *cfg.mesh_kind,
                             cfg.output_path, *cfg.time_step, cfg.final_time,
-                            cfg.export_vtk};
+                            cfg.export_vtk,  cfg.cell_cache};
 }
 
 // Load HeatConfig from an explicit JSON path or from CLI values.
@@ -259,6 +263,9 @@ inline HeatConfigResolved parseHeatParameters(
   }
   if (json.contains("export_vtk")) {
     cfg.export_vtk = json["export_vtk"].get<bool>();
+  }
+  if (json.contains("cell_cache")) {
+    cfg.cell_cache = json["cell_cache"].get<bool>();
   }
 
   if (argc > 2) {
