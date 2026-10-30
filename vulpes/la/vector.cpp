@@ -180,13 +180,8 @@ Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
 }
 
 void Vector::updateGhosts() {
-  assert(
-      m_is_ghosted &&
-      "updateGhosts() requires a Vector built via createGhosted()");
-  PetscCallAbortWorld(
-      VecGhostUpdateBegin(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
-  PetscCallAbortWorld(
-      VecGhostUpdateEnd(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+  updateGhostsBegin();
+  updateGhostsEnd();
 }
 
 void Vector::updateGhostsBegin() {
