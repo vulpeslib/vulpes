@@ -19,237 +19,316 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#include <chrono>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <vector>
 
+#include <Eigen/Dense>
+
+#include "examples/assembly/elasticity/elasticity_common.hpp"
+#include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
-#include "vulpes/assemble/integrator_qfree.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
-#include "vulpes/fe/fe_spaces/fe_lagrange_simplex.hpp"
 #include "vulpes/fe/fe_spaces/fe_modal_tensor.hpp"
-#include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/mesh.hpp"
-#include "vulpes/geometry/mesh_exporter.hpp"
-#include "vulpes/geometry/simplexify.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/polynomials/monomial.hpp"
-#include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/quadrature/qfree.hpp"
-#include "vulpes/quadrature/qlibrary.hpp"
-#include "vulpes/quadrature/qrule.hpp"
-#include "vulpes/quadrature/simplex.hpp"
-#include "vulpes/utils/env.hpp"
-#include "vulpes/utils/io.hpp"
-#include "vulpes/utils/profiler.hpp"
+#include "vulpes/la/vector_block_utils.hpp"
+#include "vulpes/postprocessing/err_order.hpp"
 
-int main(int argc, char* argv[]) {
-  using namespace vulpes;
-  using real_t = double;
-  using index_t = int32_t;
-  constexpr std::size_t Dim = 2;
-  //
-  mpi::MpiHandle::init(&argc, &argv);
-  //
+namespace {
 
-  if (argc < 3) {
-    std::cout << "Usage: " << argv[0] << " <order> <nel>\n"
-              << "  order  Polynomial order >= 1\n"
-              << "  nel    Number of elements per side (Cartesian tria mesh)\n";
-    return 1;
+using real_t = double;
+using index_t = int32_t;
+constexpr std::size_t Dim = 2;
+constexpr double pi = 3.141592653589793238462643383279502884;
+constexpr double lambda_value = 1.0;
+constexpr double mu_value = 1.0;
+constexpr double C_gamma = 1.0;
+using VectorD = Eigen::Matrix<double, Dim, 1>;
+using Mesh = vulpes::geometry::Mesh2D<double, index_t>;
+
+// Cartesian mesh only: structured quadrilaterals.
+Mesh makeMesh(index_t n) {
+  return vulpes::geometry::mesh2d::rectangle<real_t, index_t>(
+      {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+}
+
+VectorD exactDisplacement(const VectorD& x) {
+  const double sx = std::sin(pi * x[0]);
+  const double sy = std::sin(pi * x[1]);
+  return VectorD{
+      -sx * sx * std::sin(2 * pi * x[1]), sy * sy * std::sin(2 * pi * x[0])};
+}
+
+// The chosen exact displacement is divergence-free. For mu = 1, its
+// manufactured force is -Delta(u_exact), independent of lambda.
+VectorD bodyForce(const VectorD& x) {
+  const double a = 2 * pi * pi;
+  return VectorD{
+      a * (2 * std::cos(2 * pi * x[0]) - 1) * std::sin(2 * pi * x[1]),
+      a * std::sin(2 * pi * x[0]) * (1 - 2 * std::cos(2 * pi * x[1]))};
+}
+
+VectorD exactGradientRow(const VectorD& x, std::size_t c) {
+  const double sx = std::sin(pi * x[0]);
+  const double sy = std::sin(pi * x[1]);
+  if (c == 0) {
+    return {
+        -pi * std::sin(2 * pi * x[0]) * std::sin(2 * pi * x[1]),
+        -2 * pi * sx * sx * std::cos(2 * pi * x[1])};
   }
+  return {
+      2 * pi * sy * sy * std::cos(2 * pi * x[0]),
+      pi * std::sin(2 * pi * x[1]) * std::sin(2 * pi * x[0])};
+}
 
-  const index_t order = std::atoi(argv[1]);
-  const std::string nel = std::string(argv[2]);
+struct Errors {
+  double l2 = 0.0;
+  double broken_h1 = 0.0;
+  double jump = 0.0;
+  double elastic_dg = 0.0;
+  double h = 0.0;
+  index_t cells = 0;
+};
 
-  std::cout << "order: " << order << std::endl;
-  std::cout << "nel: " << nel << std::endl;
-
-  //
-  const std::string path = vulpes::getVulpesRoot() + "/test/data/";
-  const auto mesh = geometry::mesh2d::rectangle<real_t, index_t>(
-      {0.0, 0.0}, {1.0, 1.0}, {std::stoi(nel), std::stoi(nel)}, true);
-
-  std::cout << std::scientific << std::setprecision(17);
-
+Errors solve(const Mesh& mesh, index_t p) {
+  using namespace vulpes;
   using FeSpace = fe::FeSpaceModalLegendreDQ<Dim>;
-  FeSpace fe_space(order);
+  FeSpace fe_space(p);
   fe::TrialFunction<FeSpace, 0, Dim> u(fe_space);
   fe::TestFunction<FeSpace, 0, Dim> v(fe_space);
-  const double lambda_par = 2.0;
-  const double mu_par = 1.0;
-  fe::FeExpressionConstant<Dim> lambda(lambda_par);
-  fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_par);
-  fe::FeExpressionConstant<Dim> lambda_plus_twice_mu(lambda_par + 2.0 * mu_par);
+
+  fe::FeExpressionConstant<Dim> lambda(lambda_value);
+  fe::FeExpressionConstant<Dim> twice_mu(2.0 * mu_value);
   fe::FeExpressionConstant<Dim> half(0.5);
-  auto gamma = assemble::dg::createPenaltyExpressionKb<Dim>(order, 10.0);
-  fe::FeExpressionCellConstant<Dim> bc([](const auto& fe_values, const auto&) {
-    return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
-  });
+  auto n = fe::normal(fe_space);
 
-  fe::FeExpressionFunctionWrapper<Dim, Dim> force(
-      [](const auto& pt) {
-        constexpr double pi = M_PI;
-        constexpr double pi2 = M_PI * M_PI;
-        const auto x = pt[0];
-        const auto y = pt[1];
-        return Eigen::Vector2d{
-            2 * pi2 * (2 * std::cos(2 * pi * x) - 1) * std::sin(2 * pi * y),
-            2 * pi2 * std::sin(2 * pi * x) * (1 - 2 * std::cos(2 * pi * y))};
-      },
-      order);
+  // gamma_half = (C_gamma * (lambda + 2mu) / 2) * p^2 * |F| / K_flat.
+  // The symmetric jump satisfies (a ⊗_s n):(b ⊗_s n)
+  //                = (a.b + (a.n)(b.n))/2 for unit n.
+  constexpr double half_penalty_scale =
+      0.5 * C_gamma * (lambda_value + 2.0 * mu_value);
+  auto gamma_half =
+      assemble::dg::createPenaltyExpressionKb<Dim>(p, half_penalty_scale);
+  fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
+      [](const auto& fe_values, const auto&) {
+        return fe_values.hasFaceNeigh() ? -0.5 : -1.0;
+      });
 
-  fe::FeExpressionFunctionWrapper<Dim, Dim> u_ex(
-      [](const auto& pt) {
-        constexpr double pi = M_PI;
-        const auto x = pt[0];
-        const auto y = pt[1];
-        return Eigen::Vector2d{
-            -std::sin(pi * x) * std::sin(pi * x) * std::sin(2 * pi * y),
-            std::sin(pi * y) * std::sin(pi * y) * std::sin(2 * pi * x)};
-      },
-      order);
+  const auto S = [&](const auto& w, const auto& t) {
+    return gamma_half * (fe::inner(w, t) + fe::inner(w, n) * fe::inner(t, n));
+  };
+  const auto traction = [&](const auto& w, const auto& t) {
+    return twice_mu * fe::inner(fe::symgrad(w), fe::outer(t, n)) +
+           lambda * (fe::trsymgrad(w) * fe::inner(t, n));
+  };
 
+  // Exact non-polynomial forcing / boundary data: increase quadrature order
+  // with p. This is a quadrature hint, not the FE approximation degree.
+  fe::FeExpressionFunctionWrapper<Dim, Dim> force(bodyForce, p + 5);
   auto wf_stiff = twice_mu * fe::inner(fe::symgrad(u), fe::symgrad(v)) +
                   lambda * (fe::trsymgrad(u) * fe::trsymgrad(v));
-
-  auto n = fe::normal(fe_space);
-  auto wf_IT = bc * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(v, n)) +
-                     lambda * (fe::trsymgrad(u) * fe::inner(v, n)));
-  auto wf_S = gamma * (lambda_plus_twice_mu * fe::inner(u, v));
-  auto wf_ITn =
-      half * (twice_mu * fe::inner(fe::symgrad(u), fe::outer(fe::neigh(v), n)) +
-              lambda * (fe::trsymgrad(u) * fe::inner(fe::neigh(v), n)));
-
+  auto wf_IT = bc * traction(u, v);
+  auto wf_ITn = half * traction(u, fe::neigh(v));
+  auto wf_S = S(u, v);
+  auto wf_Sn = -S(u, fe::neigh(v));
   auto wf_F = fe::inner(force, v);
-  auto wf_u_ex = fe::inner(u_ex, v);
 
-  // `ondiag` is not strictly needed, it just makes simplixification integrals
-  // faster by signaling to compute only the diagonal blocks of the matrix
-  // It has no effect if you employ qfree integration
-  auto wf_mass = fe::ondiag<Dim>(fe::inner(u, v));
-  auto wf_Sn = -(gamma * (lambda_plus_twice_mu * fe::inner(u, fe::neigh(v))));
-
-  const Eigen::Index ndof_comp = fe_space.getBasis().size();
-
+  // u_exact vanishes on the entire boundary: no Dirichlet RHS.
+  const Eigen::Index ndof_scalar = fe_space.getBasis().size();
   dofs::DofHandler dof_handler(mesh);
   dof_handler.distributeDofs(fe_space);
   assemble::CellManager cell_manager(mesh, fe_space);
-  la::SparseMatrix system_matrix(dof_handler, la::SparseMatrix::Block, Dim);
-  la::SparseMatrix system_matrix_M(dof_handler, la::SparseMatrix::Block, Dim);
-  la::SparseMatrix system_matrix_DG(dof_handler, la::SparseMatrix::Block, Dim);
-  la::Vector force_vec(dof_handler, Dim);
-  la::Vector u_ex_vec(dof_handler, Dim);
+  la::SparseMatrix A(dof_handler, la::SparseMatrix::Block, Dim);
+  la::SparseMatrix S_matrix(dof_handler, la::SparseMatrix::Block, Dim);
+  la::Vector rhs(dof_handler, Dim);
 
-  assemble::WeakFormIntegratorSimplexify int_simplexify(
-      mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_u_ex),
+  assemble::WeakFormIntegratorSimplexify integrator(
+      mesh, cell_manager, std::tuple(&wf_stiff, &wf_F),
       std::tuple(&wf_IT, &wf_S, &wf_ITn, &wf_Sn));
 
   for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-    // if (cell_id % 100 == 0) {
-    //   std::cout << "cell_id" << cell_id << std::endl;
-    // }
-    PROFILE(int_simplexify.integrate(cell_id));
+    integrator.integrate(cell_id);
+    const auto* ii = dof_handler.getCellToDof()[cell_id].data();
+    A.insertValuesBlocked(
+        integrator.getIntegral(&wf_stiff).data(), ii, ii, ndof_scalar);
+    const auto& IT = integrator.getIntegral(&wf_IT);
+    A.insertValuesBlocked(IT.data(), ii, ii, ndof_scalar);
+    A.insertValuesBlocked(IT.data(), ii, ii, ndof_scalar, la::RowMajor);
 
-    const auto cell_id_str = std::to_string(cell_id);
-    const auto ii = dof_handler.getCellToDof()[cell_id].data();
+    const auto& S_loc = integrator.getIntegral(&wf_S);
+    A.insertValuesBlocked(S_loc.data(), ii, ii, ndof_scalar);
+    S_matrix.insertValuesBlocked(S_loc.data(), ii, ii, ndof_scalar);
+    rhs.insertValuesBlocked(
+        integrator.getIntegral(&wf_F).data(), ii, ndof_scalar);
 
-    {
-      const auto Aloc = int_simplexify.getIntegral(&wf_stiff);
-
-      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
-      system_matrix_DG.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
-    }
-
-    {
-      const auto Mloc = int_simplexify.getIntegral(&wf_mass);
-      system_matrix_M.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
-    }
-
-    const auto Floc = int_simplexify.getIntegral(&wf_F);
-    force_vec.insertValuesBlocked(Floc.data(), ii, ndof_comp);
-    const auto Uex_loc = int_simplexify.getIntegral(&wf_u_ex);
-    u_ex_vec.insertValuesBlocked(Uex_loc.data(), ii, ndof_comp);
-
-    /////////////////////////////////////////////////////////////////////////
-
-    {
-      const auto Aloc = int_simplexify.getIntegral(&wf_IT);
-
-      system_matrix.insertValuesBlocked(Aloc.data(), ii, ii, ndof_comp);
-      system_matrix.insertValuesBlocked(
-          Aloc.data(), ii, ii, ndof_comp, la::RowMajor);
-    }
-
-    {
-      const auto Mloc = int_simplexify.getIntegral(&wf_S);
-
-      system_matrix.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
-      system_matrix_DG.insertValuesBlocked(Mloc.data(), ii, ii, ndof_comp);
-    }
-
-    /////////////////////////////////////////////////////////////////////////
-
-    for (index_t ni = 0; ni < mesh.getDualMap()[cell_id].size(); ++ni) {
-      const auto neigh_cell_id = mesh.getDualMap()[cell_id][ni];
-      const auto iin = dof_handler.getCellToDof()[neigh_cell_id].data();
-      {
-        const auto ITn = int_simplexify.getIntegral(&wf_ITn, ni);
-
-        system_matrix.insertValuesBlocked(ITn.data(), iin, ii, ndof_comp);
-        system_matrix.insertValuesBlocked(
-            ITn.data(), ii, iin, ndof_comp, la::RowMajor);
-      }
-      {
-        const auto Sn = int_simplexify.getIntegral(&wf_Sn, ni);
-
-        system_matrix.insertValuesBlocked(Sn.data(), iin, ii, ndof_comp);
-        system_matrix_DG.insertValuesBlocked(Sn.data(), iin, ii, ndof_comp);
-      }
+    const auto& neighbors = mesh.getDualMap()[cell_id];
+    for (index_t ni = 0; ni < static_cast<index_t>(neighbors.size()); ++ni) {
+      const auto neighbor_id = neighbors[ni];
+      const auto* jj = dof_handler.getCellToDof()[neighbor_id].data();
+      const auto& ITn = integrator.getIntegral(&wf_ITn, ni);
+      A.insertValuesBlocked(ITn.data(), jj, ii, ndof_scalar);
+      A.insertValuesBlocked(ITn.data(), ii, jj, ndof_scalar, la::RowMajor);
+      const auto& Sn = integrator.getIntegral(&wf_Sn, ni);
+      A.insertValuesBlocked(Sn.data(), jj, ii, ndof_scalar);
+      S_matrix.insertValuesBlocked(Sn.data(), jj, ii, ndof_scalar);
     }
   }
-
-  system_matrix.compress();
-  system_matrix_M.compress();
-  system_matrix_DG.compress();
-
-  force_vec.compress();
-  u_ex_vec.compress();
+  A.compress();
+  S_matrix.compress();
+  rhs.compress();
 
   la::Vector solution(dof_handler, Dim);
-  la::Vector u_ex_modal(dof_handler, Dim);
-  la::Vector force_modal(dof_handler, Dim);
-  {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-    solver.setOperators(system_matrix);
-    solver.solve(force_vec, solution);
-  }
-  {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-    solver.setOperators(system_matrix_M);
-    solver.solve(u_ex_vec, u_ex_modal);
-  }
-  {
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-    solver.setOperators(system_matrix_M);
-    solver.solve(force_vec, force_modal);
+  la::LinearSolver solver(la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
+  solver.setOperators(A);
+  solver.solve(rhs, solution);
+  if (solver.getConvergenceReason() <= 0) {
+    throw std::runtime_error("Elasticity solver did not converge");
   }
 
-  const auto errL2 = assemble::dg::computeError(
-      dof_handler, solution, u_ex_modal, system_matrix_M);
-  const auto errH1 = assemble::dg::computeError(
-      dof_handler, solution, u_ex_modal, system_matrix_DG);
-  std::cout << "errL2: " << errL2 << std::endl;
-  std::cout << "errH1: " << errH1 << std::endl;
+  const auto components = la::extractAllComponents<Dim>(solution, dof_handler);
+  const uint32_t error_degree = static_cast<uint32_t>(2 * p + 7);
+  double l2_squared = 0.0;
+  for (std::size_t c = 0; c < Dim; ++c) {
+    fe::FeExpressionFunctionWrapper<Dim> exact_component(
+        [c](const auto& x) { return exactDisplacement(x)[c]; }, p + 3);
+    const double e_c = assemble::dg::computeL2Error(
+        mesh, cell_manager, dof_handler, components[c], exact_component,
+        error_degree);
+    l2_squared += e_c * e_c;
+  }
+
+  fe::FeExpressionFunctionWrapper<Dim, Dim> exact_grad0(
+      [](const auto& x) { return exactGradientRow(x, 0); }, p + 3);
+  fe::FeExpressionFunctionWrapper<Dim, Dim> exact_grad1(
+      [](const auto& x) { return exactGradientRow(x, 1); }, p + 3);
+  auto grad_h0 = fe::grad_proj(components[0], fe_space, dof_handler);
+  auto grad_h1 = fe::grad_proj(components[1], fe_space, dof_handler);
+  auto g0 = grad_h0 - exact_grad0;
+  auto g1 = grad_h1 - exact_grad1;
+  auto d00 = fe::spatial_component<0>(g0);
+  auto d11 = fe::spatial_component<1>(g1);
+  auto shear01 = fe::spatial_component<1>(g0) + fe::spatial_component<0>(g1);
+  auto h1_density = fe::inner(g0, g0) + fe::inner(g1, g1);
+  auto strain_squared = d00 * d00 + d11 * d11 + half * shear01 * shear01;
+  auto div_error = d00 + d11;
+  auto elastic_density =
+      twice_mu * strain_squared + lambda * div_error * div_error;
+
+  const double h1_squared = assemble::dg::integrateFeExpression(
+      mesh, cell_manager, h1_density, error_degree);
+  const double elastic_volume_squared = assemble::dg::integrateFeExpression(
+      mesh, cell_manager, elastic_density, error_degree);
+
+  // The penalty quadratic form is the exact FE jump integral, with the
+  // same K-flat and symmetric tensor jump as the stiffness operator.
+  la::Vector Su(dof_handler, Dim);
+  S_matrix.vmult(solution, Su);
+  const double discrete_penalty_squared = la::dot(solution, Su);
+  const double penalty_squared = discrete_penalty_squared;
+
+  Errors errors;
+  errors.l2 = assemble::dg::sqrtNonNegative(l2_squared);
+  errors.broken_h1 = assemble::dg::sqrtNonNegative(h1_squared);
+  errors.jump = assemble::dg::sqrtNonNegative(penalty_squared);
+  errors.elastic_dg =
+      assemble::dg::sqrtNonNegative(elastic_volume_squared + penalty_squared);
+  errors.cells = mesh.numCells();
+  for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    errors.h = std::max(errors.h, cell_manager.getCell(cell_id).diameter());
+  }
+  return errors;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  using namespace vulpes;
+  mpi::MpiHandle::init(&argc, &argv);
+
+  if (argc > 1 && elasticity_example::detail::isHelpFlag(argv[1])) {
+    elasticity_example::printUsage2D(argv[0]);
+    return 0;
+  }
+
+  const auto cfg = elasticity_example::parseElasticityParameters(argc, argv);
+  if (cfg.mesh_kind != "sqr") {
+    std::cerr << "ERROR: unsupported 2D mesh kind '" << cfg.mesh_kind
+              << "' (only sqr is supported).\n";
+    elasticity_example::printMeshKindOptions2D();
+    return 1;
+  }
+
+  const index_t order = cfg.order;
+  const index_t n_lvls = cfg.n_lvls;
+  std::cout << "order: " << order << "\n";
+  std::cout << "nlvls: " << n_lvls << "\n";
+  std::cout << "mesh_kind: " << cfg.mesh_kind << "\n";
+  std::cout << "Elasticity Cartesian " << Dim << "D | lambda=" << lambda_value
+            << " mu=" << mu_value << " C_gamma=" << C_gamma << "\n";
+
+  std::vector<double> h_vec;
+  std::vector<double> l2_errors;
+  std::vector<double> broken_h1_errors;
+  std::vector<double> jump_errors;
+  std::vector<double> elastic_dg_errors;
+  const auto levels = static_cast<std::size_t>(n_lvls);
+  h_vec.reserve(levels);
+  l2_errors.reserve(levels);
+  broken_h1_errors.reserve(levels);
+  jump_errors.reserve(levels);
+  elastic_dg_errors.reserve(levels);
+
+  index_t n = 2;
+  for (index_t level = 0; level < n_lvls; ++level) {
+    const auto mesh = makeMesh(n);
+    const Errors e = solve(mesh, order);
+    h_vec.push_back(e.h);
+    l2_errors.push_back(e.l2);
+    broken_h1_errors.push_back(e.broken_h1);
+    jump_errors.push_back(e.jump);
+    elastic_dg_errors.push_back(e.elastic_dg);
+
+    std::cout << "Level " << level + 1 << ": n=" << n << ", cells=" << e.cells
+              << ", h=" << e.h << ", L2=" << e.l2
+              << ", H1_broken=" << e.broken_h1 << ", jump_penalty=" << e.jump
+              << ", elastic_DG=" << e.elastic_dg << "\n";
+
+    // As in Laplacian: approximately double the total cell count per level.
+    if (level + 1 < n_lvls) {
+      const double next =
+          std::round(static_cast<double>(n) * std::pow(2.0, 1.0 / Dim));
+      if (!std::isfinite(next) ||
+          next > static_cast<double>(std::numeric_limits<index_t>::max()) ||
+          next <= static_cast<double>(n)) {
+        throw std::runtime_error("Invalid Cartesian mesh refinement size");
+      }
+      n = static_cast<index_t>(next);
+    }
+  }
+
+  postprocessing::printConvergenceTable(
+      h_vec,
+      {{"L2_integral", l2_errors},
+       {"H1_broken", broken_h1_errors},
+       {"jump_penalty", jump_errors},
+       {"elastic_DG", elastic_dg_errors}},
+      cfg.output_path,
+      "convergence_2d_p" + std::to_string(order) + "_" + cfg.mesh_kind);
 
   return 0;
 }
