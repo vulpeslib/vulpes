@@ -54,12 +54,18 @@ struct ElasticityConfigResolved {
 
 inline void printMeshKindOptions2D() {
   std::cout << "Available 2D mesh kinds:\n"
-            << "  sqr : structured Cartesian square elements\n";
+            << "  sqr         : structured Cartesian square elements\n"
+            << "  tria        : structured Cartesian triangular elements\n"
+            << "  poly_meshes : imported polygons, 8 through 2048 cells "
+               "(up to 9 levels)\n";
 }
 
 inline void printMeshKindOptions3D() {
   std::cout << "Available 3D mesh kinds:\n"
-            << "  hexa: structured Cartesian hexahedral elements\n";
+            << "  hexa       : structured Cartesian hexahedral elements\n"
+            << "  tet        : structured Cartesian tetrahedral elements\n"
+            << "  voro_cubes : imported Voronoi polyhedra, 64 through 4096 cells "
+               "(up to 7 levels)\n";
 }
 
 inline void printUsage2D(const char* prog) {
@@ -68,8 +74,8 @@ inline void printUsage2D(const char* prog) {
             << "   or: " << prog << " order n_lvls mesh_kind [output_path]\n\n"
             << "  JSON        Path to a JSON parameter file.\n"
             << "  order       Polynomial order >= 1\n"
-            << "  n_lvls      Number of refinement levels >= 1\n"
-            << "  mesh_kind   Mesh type (sqr)\n"
+            << "  n_lvls      Number of mesh levels >= 1\n"
+            << "  mesh_kind   Mesh type (sqr, tria, poly_meshes)\n"
             << "  output_path Output directory (default: output/elasticity)\n\n"
             << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
                "after\n"
@@ -85,8 +91,8 @@ inline void printUsage3D(const char* prog) {
             << "   or: " << prog << " order n_lvls mesh_kind [output_path]\n\n"
             << "  JSON        Path to a JSON parameter file.\n"
             << "  order       Polynomial order >= 1\n"
-            << "  n_lvls      Number of refinement levels >= 1\n"
-            << "  mesh_kind   Mesh type (hexa)\n"
+            << "  n_lvls      Number of mesh levels >= 1\n"
+            << "  mesh_kind   Mesh type (hexa, tet, voro_cubes)\n"
             << "  output_path Output directory (default: output/elasticity)\n\n"
             << "CLI-only mode requires order, n_lvls, and mesh_kind. Arguments "
                "after\n"

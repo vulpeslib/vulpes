@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -49,6 +50,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/utils/env.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
 
 namespace {
@@ -63,10 +65,21 @@ constexpr double C_gamma = 1.00;
 using VectorD = Eigen::Matrix<double, Dim, 1>;
 using Mesh = vulpes::geometry::Mesh3D<double, index_t>;
 
-// Cartesian mesh only: structured hexahedra.
-Mesh makeMesh(index_t n) {
+// Imported meshes form a predefined coarse-to-fine sequence.
+Mesh makeMesh(index_t n, const std::string& mesh_kind, index_t level) {
+  if (mesh_kind == "voro_cubes") {
+    const index_t cells = 64 * (index_t{1} << level);
+    const std::string path = vulpes::getVulpesRoot() +
+                             "/test/data/mesh/voro_cubes/Mesh_cube_poly_" +
+                             std::to_string(cells) + ".vtu";
+    if (!std::filesystem::exists(path)) {
+      elasticity_example::detail::fail(
+          "missing 3D " + mesh_kind + " mesh file: " + path);
+    }
+    return vulpes::geometry::mesh3d::readVTU<real_t, index_t>(path);
+  }
   return vulpes::geometry::mesh3d::rect_cuboid<real_t, index_t>(
-      {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, false);
+      {0.0, 0.0, 0.0}, {1.0, 1.0, 1.0}, {n, n, n}, mesh_kind == "tet");
 }
 
 VectorD exactDisplacement(const VectorD& x) {
@@ -103,8 +116,7 @@ struct Errors {
 };
 
 // Integral of the prescribed Dirichlet datum's symmetric-jump penalty
-// on external faces. Works on general convex cells as well as Cartesian cubes,
-// but the present driver deliberately constructs only Cartesian cubes.
+// on external faces. Works on general convex cells as well as Cartesian cubes.
 template <typename FeSpace>
 double integrateExactBoundaryPenalty(
     const Mesh& mesh,
@@ -352,10 +364,18 @@ int main(int argc, char* argv[]) {
   }
 
   const auto cfg = elasticity_example::parseElasticityParameters(argc, argv);
-  if (cfg.mesh_kind != "hexa") {
+  if (cfg.mesh_kind != "hexa" && cfg.mesh_kind != "tet" &&
+      cfg.mesh_kind != "voro_cubes") {
     std::cerr << "ERROR: unsupported 3D mesh kind '" << cfg.mesh_kind
-              << "' (only hexa is supported).\n";
+              << "'.\n";
     elasticity_example::printMeshKindOptions3D();
+    return 1;
+  }
+
+  const bool imported_mesh = cfg.mesh_kind == "voro_cubes";
+  if (imported_mesh && cfg.n_lvls > 7) {
+    std::cerr << "ERROR: voro_cubes supports at most 7 levels "
+                 "(64 through 4096 cells).\n";
     return 1;
   }
 
@@ -364,7 +384,7 @@ int main(int argc, char* argv[]) {
   std::cout << "order: " << order << "\n";
   std::cout << "nlvls: " << n_lvls << "\n";
   std::cout << "mesh_kind: " << cfg.mesh_kind << "\n";
-  std::cout << "Elasticity Cartesian " << Dim << "D | lambda=" << lambda_value
+  std::cout << "Elasticity " << Dim << "D | lambda=" << lambda_value
             << " mu=" << mu_value << " C_gamma=" << C_gamma << "\n";
 
   std::vector<double> h_vec;
@@ -381,7 +401,7 @@ int main(int argc, char* argv[]) {
 
   index_t n = 2;
   for (index_t level = 0; level < n_lvls; ++level) {
-    const auto mesh = makeMesh(n);
+    const auto mesh = makeMesh(n, cfg.mesh_kind, level);
     const Errors e = solve(mesh, order);
     h_vec.push_back(e.h);
     l2_errors.push_back(e.l2);
@@ -389,13 +409,19 @@ int main(int argc, char* argv[]) {
     jump_errors.push_back(e.jump);
     elastic_dg_errors.push_back(e.elastic_dg);
 
-    std::cout << "Level " << level + 1 << ": n=" << n << ", cells=" << e.cells
+    std::cout << "Level " << level + 1;
+    if (!imported_mesh) {
+      std::cout << ": n=" << n << ", cells=";
+    } else {
+      std::cout << ": cells=";
+    }
+    std::cout << e.cells
               << ", h=" << e.h << ", L2=" << e.l2
               << ", H1_broken=" << e.broken_h1 << ", jump_penalty=" << e.jump
               << ", elastic_DG=" << e.elastic_dg << "\n";
 
     // As in Laplacian: approximately double the total cell count per level.
-    if (level + 1 < n_lvls) {
+    if (!imported_mesh && level + 1 < n_lvls) {
       const double next =
           std::round(static_cast<double>(n) * std::pow(2.0, 1.0 / Dim));
       if (!std::isfinite(next) ||

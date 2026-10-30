@@ -26,6 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <stdexcept>
@@ -48,6 +49,7 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
+#include "vulpes/utils/env.hpp"
 
 namespace {
 
@@ -61,10 +63,21 @@ constexpr double C_gamma = 1.0;
 using VectorD = Eigen::Matrix<double, Dim, 1>;
 using Mesh = vulpes::geometry::Mesh2D<double, index_t>;
 
-// Cartesian mesh only: structured quadrilaterals.
-Mesh makeMesh(index_t n) {
+// Imported meshes form a predefined coarse-to-fine sequence.
+Mesh makeMesh(index_t n, const std::string& mesh_kind, index_t level) {
+  if (mesh_kind == "poly_meshes") {
+    const index_t cells = 8 * (index_t{1} << level);
+    const std::string path = vulpes::getVulpesRoot() +
+                             "/test/data/mesh/Mesh_P_" +
+                             std::to_string(cells) + ".vtk";
+    if (!std::filesystem::exists(path)) {
+      elasticity_example::detail::fail(
+          "missing 2D " + mesh_kind + " mesh file: " + path);
+    }
+    return vulpes::geometry::mesh2d::read<real_t, index_t>(path);
+  }
   return vulpes::geometry::mesh2d::rectangle<real_t, index_t>(
-      {0.0, 0.0}, {1.0, 1.0}, {n, n}, false);
+      {0.0, 0.0}, {1.0, 1.0}, {n, n}, mesh_kind == "tria");
 }
 
 VectorD exactDisplacement(const VectorD& x) {
@@ -266,10 +279,18 @@ int main(int argc, char* argv[]) {
   }
 
   const auto cfg = elasticity_example::parseElasticityParameters(argc, argv);
-  if (cfg.mesh_kind != "sqr") {
+  if (cfg.mesh_kind != "sqr" && cfg.mesh_kind != "tria" &&
+      cfg.mesh_kind != "poly_meshes") {
     std::cerr << "ERROR: unsupported 2D mesh kind '" << cfg.mesh_kind
-              << "' (only sqr is supported).\n";
+              << "'.\n";
     elasticity_example::printMeshKindOptions2D();
+    return 1;
+  }
+
+  const bool imported_mesh = cfg.mesh_kind == "poly_meshes";
+  if (imported_mesh && cfg.n_lvls > 9) {
+    std::cerr << "ERROR: poly_meshes supports at most 9 levels "
+                 "(8 through 2048 cells).\n";
     return 1;
   }
 
@@ -278,7 +299,7 @@ int main(int argc, char* argv[]) {
   std::cout << "order: " << order << "\n";
   std::cout << "nlvls: " << n_lvls << "\n";
   std::cout << "mesh_kind: " << cfg.mesh_kind << "\n";
-  std::cout << "Elasticity Cartesian " << Dim << "D | lambda=" << lambda_value
+  std::cout << "Elasticity " << Dim << "D | lambda=" << lambda_value
             << " mu=" << mu_value << " C_gamma=" << C_gamma << "\n";
 
   std::vector<double> h_vec;
@@ -295,7 +316,7 @@ int main(int argc, char* argv[]) {
 
   index_t n = 2;
   for (index_t level = 0; level < n_lvls; ++level) {
-    const auto mesh = makeMesh(n);
+    const auto mesh = makeMesh(n, cfg.mesh_kind, level);
     const Errors e = solve(mesh, order);
     h_vec.push_back(e.h);
     l2_errors.push_back(e.l2);
@@ -303,13 +324,19 @@ int main(int argc, char* argv[]) {
     jump_errors.push_back(e.jump);
     elastic_dg_errors.push_back(e.elastic_dg);
 
-    std::cout << "Level " << level + 1 << ": n=" << n << ", cells=" << e.cells
+    std::cout << "Level " << level + 1;
+    if (!imported_mesh) {
+      std::cout << ": n=" << n << ", cells=";
+    } else {
+      std::cout << ": cells=";
+    }
+    std::cout << e.cells
               << ", h=" << e.h << ", L2=" << e.l2
               << ", H1_broken=" << e.broken_h1 << ", jump_penalty=" << e.jump
               << ", elastic_DG=" << e.elastic_dg << "\n";
 
     // As in Laplacian: approximately double the total cell count per level.
-    if (level + 1 < n_lvls) {
+    if (!imported_mesh && level + 1 < n_lvls) {
       const double next =
           std::round(static_cast<double>(n) * std::pow(2.0, 1.0 / Dim));
       if (!std::isfinite(next) ||
