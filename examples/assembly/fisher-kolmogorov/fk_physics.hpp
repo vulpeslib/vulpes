@@ -66,7 +66,7 @@ inline constexpr std::size_t dim = 3;
 // false: Fisher-Kolmogorov
 //   du/dt - div(D grad u) = alpha u - alpha u^2
 // true:  modified Fisher-Kolmogorov
-//   du/dt - div(D grad u) = alpha |u| - alpha u^2
+//   du/dt - div(D grad u) = alpha |u| - alpha |u|*u
 inline constexpr bool modified_fk = false;
 
 static_assert(dim == 2 || dim == 3, "dim must be 2 or 3");
