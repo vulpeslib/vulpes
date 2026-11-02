@@ -132,15 +132,14 @@ EigenVector force(const Testcase& tc, double t) {
   const EigenVector u = tc.u(t);
   EigenVector f = M * tc.du(t) + stiffnessMatrix() * u;
   if (tc.model != Model::Linear) {
-    f += -alpha * M * u.cwiseAbs() +
-         alpha * h * u.cwiseAbs().cwiseProduct(u);
+    f += -alpha * M * u.cwiseAbs() + alpha * h * u.cwiseAbs().cwiseProduct(u);
   }
   return f;
 }
 
 // The pieces of the problem in the form required by the time stepper
 struct Problem {
-  Problem(const Testcase& tc)
+  explicit Problem(const Testcase& tc)
       : M(n, n), lin_op(n, n), u0(std::pair<PetscInt, PetscInt>{n, n}) {
     const EigenMatrix M_eig = massMatrix();
     EigenMatrix A_eig = stiffnessMatrix();
@@ -156,20 +155,16 @@ struct Problem {
       copyToPetsc(force(tc, t), f);
     };
     if (tc.model == Model::FK) {
-      linearize_func = [](double,
-                          const la::Vector& u_star,
-                          la::SparseMatrix& nl_matrix,
-                          la::Vector&) {
+      linearize_func = [](double, const la::Vector& u_star,
+                          la::SparseMatrix& nl_matrix, la::Vector&) {
         const EigenVector us = toEigen(u_star);
         for (PetscInt i = 0; i < n; ++i) {
           nl_matrix.insertValue(alpha * h * us(i), i, i);
         }
       };
     } else if (tc.model == Model::MFK) {
-      linearize_func = [](double,
-                          const la::Vector& u_star,
-                          la::SparseMatrix& nl_matrix,
-                          la::Vector& nl_vector) {
+      linearize_func = [](double, const la::Vector& u_star,
+                          la::SparseMatrix& nl_matrix, la::Vector& nl_vector) {
         const EigenVector us = toEigen(u_star).cwiseAbs();
         const EigenVector g = alpha * massMatrix() * us;
         for (PetscInt i = 0; i < n; ++i) {
@@ -289,8 +284,7 @@ TEST(CrankNicolsonGeneralized, AssembleFuncEqualsSeparateCallbacks) {
   const double dt = 0.05;
   Problem problem(tc);
 
-  const auto assemble_func = [&](double t_force,
-                                 double t_half,
+  const auto assemble_func = [&](double t_force, double t_half,
                                  const la::Vector& u_star,
                                  const TimeStepper::Terms& terms) {
     if (terms.force) {
