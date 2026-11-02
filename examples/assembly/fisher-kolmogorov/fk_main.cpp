@@ -28,19 +28,6 @@
 // at compile time (fk_config.hpp), the problem data by 'problem'
 // (fk_physics.hpp), the discretisation is in fk_assembly.hpp.
 // ========================================
-//
-// Usage:
-//   mpirun -n <N> fk_main <settings.json> [order] [mesh_file]
-// The optional arguments override the values in the settings file.
-// Every 'output_interval' steps (and at the final time) the solution is
-// written to <output_path>/<model>_u_<step>.pvtu (fields u_h and, with an
-// exact solution, u_exact and the pointwise error = u_h - u_exact, both
-// evaluated at the exported vertices); the L2 error is appended to
-// <output_path>/<model>_error_p<order>.csv. The time history of the total
-// amount of protein int_Omega u and of the mean concentration (every step)
-// is written to <output_path>/<model>_history_p<order>.csv.
-// <model> is fk_2d, fk_3d, mfk_2d or mfk_3d.
-// ========================================
 
 #include <mpi.h>
 
