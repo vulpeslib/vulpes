@@ -77,6 +77,7 @@ ProbInfo solveAndComputeError(
     const Mesh3D& mesh,
     std::size_t mesh_index) {
   HeatDgAssembly<dim, Mesh3D> assembly(mesh, cfg.order);
+  assembly.setCellCache(cfg.cell_cache);
   assembly.assemble();
 
   // Linear problem: no linearization, the LHS is factorized only once
@@ -137,6 +138,7 @@ int main(int argc, char** argv) {
   pcout << "  time_step:  " << cfg.time_step << std::endl;
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
+  pcout << "  cell_cache: " << (cfg.cell_cache ? "true" : "false") << std::endl;
 
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tet") {

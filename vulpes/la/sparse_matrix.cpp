@@ -413,6 +413,10 @@ void SparseMatrix::addScaledMatrix(
       MatAXPY(m_petsc_matrix, scale, other.getPetscMatrix(), str));
 }
 
+void SparseMatrix::scale(PetscScalar value) {
+  PetscCallAbortWorld(MatScale(m_petsc_matrix, value));
+}
+
 void SparseMatrix::setNearNullSpace(const Vector& v) {
   Vec basis;
   PetscCallAbortWorld(VecDuplicate(v.getPetscVector(), &basis));

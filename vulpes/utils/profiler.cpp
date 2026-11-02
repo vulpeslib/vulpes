@@ -50,10 +50,16 @@ std::unordered_map<
 #ifndef NPROFILE
 
 void Profiler::start(const std::string& label) {
+  if (!s_enabled) {
+    return;
+  }
   start_times[label] = std::chrono::high_resolution_clock::now();
 }
 
 void Profiler::stop(const std::string& label) {
+  if (!s_enabled) {
+    return;
+  }
   const auto end_time = std::chrono::high_resolution_clock::now();
   const auto start_time = Profiler::start_times[label];
   const std::size_t duration =
@@ -67,11 +73,17 @@ void Profiler::stop(const std::string& label) {
 }
 
 void Profiler::startInterval(const std::string& label) {
+  if (!s_enabled) {
+    return;
+  }
   start_time_intervals[label].push_back(
       std::chrono::high_resolution_clock::now());
 }
 
 void Profiler::stopInterval(const std::string& label) {
+  if (!s_enabled) {
+    return;
+  }
   stop_time_intervals[label].push_back(
       std::chrono::high_resolution_clock::now());
 }

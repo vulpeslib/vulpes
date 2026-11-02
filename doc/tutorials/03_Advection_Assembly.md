@@ -11,10 +11,10 @@ The advection example is split into two subfolders:
   scalar advection (this tutorial).
 - [examples/assembly/advection/vector/](examples/assembly/advection/vector/) —
   vector advection: the same DG formulation applied component-wise to a
-  multi-component field, sharing the RK4 integrator and runtime utilities from
+  multi-component field, sharing the runtime utilities from
   [examples/assembly/advection/common/](examples/assembly/advection/common/).
 - [examples/assembly/advection/common/](examples/assembly/advection/common/) —
-  shared RK4 integrator and output utilities used by both subfolders.
+  runtime and output utilities shared by both subfolders.
 
 
 Reference for notation and DG formulation style: F. Brezzi, L. D. Marini,
@@ -242,7 +242,9 @@ $$
 M \dot{U} = A U + F(t),
 $$
 
-with $F(t)=0$ in this pure advection example.
+with $F(t)=0$ in this pure advection example. It is advanced in time with the
+classical RK4 of the library (`TimeIntegratorDIRKIMEX` with `RK4IMEX`), which
+solves $M \dot{U} + L U = F(t)$, so the example passes $L = -A$.
 
 The velocity field is defined in [examples/assembly/advection/scalar/advection_physics.hpp](examples/assembly/advection/scalar/advection_physics.hpp):
 

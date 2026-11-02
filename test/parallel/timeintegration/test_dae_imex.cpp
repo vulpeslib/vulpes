@@ -297,7 +297,8 @@ void testIntegratorConvergenceOrder(
 
 // One scheme per part of the integrator, three levels each, so the test stays
 // short: explicit stages with the nonlinear callback, implicit stages with the
-// solver, and the implicit/explicit split.
+// solver, the implicit/explicit split, and RK4 with only a linear operator, as
+// in the advection examples.
 TEST(TimeIntegratorDAEIMEX, ExplicitHeun) {
   internal::testIntegratorConvergenceOrder<HeunIMEX>(
       internal::testcases[5], 2e-2, 3, internal::TestMode::FullyNonlinear, 2);
@@ -311,6 +312,11 @@ TEST(TimeIntegratorDAEIMEX, ImplicitCrankNicolson) {
 TEST(TimeIntegratorDAEIMEX, ImplicitExplicitMidpoint) {
   internal::testIntegratorConvergenceOrder<ImplicitExplicitMidpointIMEX>(
       internal::testcases[3], 2e-2, 3, internal::TestMode::Split, 2);
+}
+
+TEST(TimeIntegratorDAEIMEX, ExplicitRK4) {
+  internal::testIntegratorConvergenceOrder<RK4IMEX>(
+      internal::testcases[4], 5e-2, 3, internal::TestMode::Split, 4);
 }
 
 }  // namespace timeintegration

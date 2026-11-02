@@ -227,6 +227,22 @@ class Vector {
   /// toLocalGhostedEigenVector(). Only valid on a Vector built via
   /// createGhosted().
   void updateGhosts();
+  /// @brief updateGhosts() split in two, so that the exchanges of several
+  /// vectors overlap: begin all of them, then end all of them.
+  void updateGhostsBegin();
+  void updateGhostsEnd();
+  /// @brief Add the ghost entries of the local form (see
+  /// getLocalGhostedView()) into the entries of their owning ranks, the
+  /// reverse of updateGhosts(). Collective; split as updateGhostsBegin/End.
+  /// The ghost entries keep their values: zero them before the next sum.
+  void accumulateGhostsBegin();
+  void accumulateGhostsEnd();
+  /// @brief Writable view of the local form of a ghost-aware Vector (owned
+  /// dofs, then ghost dofs, indexed by DofHandler::localGhostedIndex()).
+  /// Valid until restoreLocalGhostedView(), which must be called before any
+  /// other use of the Vector.
+  Eigen::Map<Eigen::VectorXd> getLocalGhostedView();
+  void restoreLocalGhostedView();
 
   /// @brief Local-form snapshot of a ghost-aware Vector (see
   /// createGhosted()): this rank's owned dofs first ([0, n_owned)), then
@@ -304,6 +320,9 @@ class Vector {
 
   Vec m_petsc_vector;
   bool m_is_ghosted = false;
+  // local form and its array while a getLocalGhostedView() is open
+  Vec m_local_form = nullptr;
+  PetscScalar* m_local_array = nullptr;
 };
 
 double dot(const Vector& a, const Vector& b);

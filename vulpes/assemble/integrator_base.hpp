@@ -133,6 +133,9 @@ class WeakFormIntegratorBase {
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
+    // the projected fields do not change while one cell is integrated, so
+    // expression leaves may reuse values computed for the same stamp
+    m_fe_values.setStampEnabled(true);
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_integrals.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);

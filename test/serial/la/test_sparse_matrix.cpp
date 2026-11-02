@@ -73,6 +73,15 @@ TEST(SparseMatrix, Products) {
   expectEqual(B, (a * a).transpose() * b);
 }
 
+TEST(SparseMatrix, Scale) {
+  Eigen::MatrixXd a(n, n);
+  a << 1, 2, 0, -1, 3, 4, 2, 0, 5;
+  la::SparseMatrix A(n, n);
+  fill(A, a);
+  A.scale(-2.0);
+  expectEqual(A, -2.0 * a);
+}
+
 }  // namespace vulpes
 
 int main(int argc, char** argv) {

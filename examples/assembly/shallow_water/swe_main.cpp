@@ -326,6 +326,8 @@ auto solve(
   const double setup_seconds = seconds_since(setup_start);
   const auto loop_start = Clock::now();
   double output_seconds = 0.0;
+  // the first step also builds the residual's per-cell caches
+  double first_step_seconds = 0.0;
 
   // Time stepping; diagnostics steps end exactly on their output time.
   while (step_count < schedule.n_steps) {
@@ -343,6 +345,9 @@ auto solve(
             << ") -- stopping time integration early." << std::endl;
       diverged = true;
       break;
+    }
+    if (step_count == 1) {
+      first_step_seconds = seconds_since(loop_start);
     }
     if (!diagnostics_due) {
       continue;
@@ -386,6 +391,12 @@ auto solve(
   if (step_count > 0) {
     pcout << ", " << (loop_seconds - output_seconds) / step_count
           << " s per step without output";
+  }
+  if (step_count > 1) {
+    pcout << "; first step " << first_step_seconds << " s, later steps "
+          << (loop_seconds - output_seconds - first_step_seconds) /
+                 static_cast<double>(step_count - 1)
+          << " s per step";
   }
   pcout << std::endl;
   if (diverged) {
@@ -483,6 +494,8 @@ int main(int argc, char* argv[]) {
   // per-rank core split would still oversubscribe when several mpirun jobs
   // share the node (as the benchmark sweeps do).
   vtkSMPTools::Initialize(1);
+  // The library's section timers are never reported here.
+  Profiler::setEnabled(false);
 
   // Try to parse JSON settings first
   const bool help = argc > 1 && (std::string(argv[1]) == "-h" ||
