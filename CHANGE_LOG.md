@@ -1,4 +1,6 @@
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Change:** the CI workflows run only on `vulpeslib/vulpes`: on forks the jobs are skipped instead of failing, while pull requests from forks are still tested. (Nicola De March 02/11/2026)
+- **Bug fix:** `workflow_dispatch` in the Docker image workflow was nested under `push` instead of `on`. (Nicola De March 02/11/2026)
 - **Change:** Fisher-Kolmogorov and Modified Fisher-Kolmogorov in 2D and 3D are now in the same application (`fk_main`, `fk_main_convergence`), with parameters set via JSON files; model and dimension are compile-time constants in `fk_physics.hpp`. (Nicola De March 02/11/2026)
 - **Change:** the heat examples use the `CrankNicolsonGeneralized` time integrator. (Nicola De March 02/11/2026)
 - **Change:** removed `CrankNicolsonSolver` and the `solverfkpp` and `solvermfk` solvers, replaced by `CrankNicolsonGeneralized`. (Nicola De March 02/11/2026)

@@ -38,6 +38,7 @@ concurrency:
 
 jobs:
   run-static-checks:
+    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/devcontainer:latest
