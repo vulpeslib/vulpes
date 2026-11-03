@@ -88,7 +88,7 @@ run_example() {
     local label="$1"
     shift
     printf "  %-50s" "$label ..."
-    TMP_DIR=$(mktemp -d -t "${USER}_XXXXXX")
+    TMP_DIR=$(mktemp -d -t "${USER:-$(id -un 2>/dev/null || id -u)}_XXXXXX")
     if (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         printf "${GREEN}PASS${NC}\n"
         pass=$((pass + 1))
@@ -262,12 +262,10 @@ if should_run "elasticity"; then
     begin_group "Elasticity"
     echo ""
     echo "[Elasticity]"
-    run_example "Elasticity 2D  p2 nel=4" \
-        "$BUILD/elasticity_2d_main" 2 4
-    run_example "Elasticity 3D  p1" \
-        "$BUILD/elasticity_3d_main" 1
-    run_example "Elasticity tutorial  (JSON)" \
-        "$BUILD/elasticity_tutorial_main" "$ASSEMBLY/elasticity/elasticity_tutorial_parameters.json"
+    run_example "Elasticity 2D  (JSON)" \
+        "$BUILD/elasticity_2d_main" "$ASSEMBLY/elasticity/elasticity_2d_parameters.json"
+    run_example "Elasticity 3D  (JSON)" \
+        "$BUILD/elasticity_3d_main" "$ASSEMBLY/elasticity/elasticity_3d_parameters.json"
 fi
 
 # --- Mesh: Generation ---
