@@ -424,69 +424,6 @@ The **error** is computed based on the difference of the values of the modal coe
   <img src="figs/lap_error.png" alt="Error" width="300">
 </p>
 
-## 6) Post-processing convergence plots with vulplots
-
-Once the convergence run has been saved to a text log, it can be post-processed
-with `vulplots` (https://github.com/vulpeslib/vulplots).
-
-Starting from the example above in Vulpes:
-
-```bash
-cd build
-./lap_dg_2d_main ../examples/assembly/laplacian/lap_2d_parameters.json 1 6 voronoi_periodic \
-    > lap_conv_voronoi_periodic.txt
-```
-
-you can generate the convergence plot, within Vulplots library, with:
-
-```bash
-vulplots_convergence lap_conv_voronoi_periodic.txt
-```
-
-The tool reads the Vulpes log file and extracts:
-
-- the mesh diameter `h`
-- the matrix-based $L^2$ error
-- the integration-based $L^2$ error
-- the DG error
-
-For this Laplacian example, `vulplots` will detect the log format and
-generate a three-panel convergence figure:
-
-- $L^2$ error from the matrix-based measure
-- $L^2$ error from the integration-based measure
-- DG error
-
-
-
-By default, `vulplots` also creates an `output/` directory containing:
-
-- a PNG convergence plot
-- a CSV export of the parsed convergence data
-
-The output filenames are derived from the input log filename. For example, a
-log named `lap_conv_voronoi_periodic.txt` produces files such as:
-
-```text
-output/lap_conv_voronoi_periodic.png
-output/lap_conv_voronoi_periodic.csv
-```
-
-<p align="center">
-  <img src="figs/lap_conv_vor_periodic.png" alt="convergence plot" width="600">
-</p>
-
-<p align="center">
-  Figure: Convergence plot for the solution of the Poisson equations with polyDG P1 on periodic Voronoi meshes.
-  File: <code>output/lap_conv_voronoi_periodic.png</code> obtained from <code>vulplots_convergence lap_conv_voronoi_periodic.txt</code>.
-</p>
-
-
-```
-### Note
-Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. Open a new vscode window and install it in your WSL system.
-```
-
 ## MPI Laplacian Assembly
 
 The MPI drivers distribute the mesh, assembly, and PETSc solves across ranks.
