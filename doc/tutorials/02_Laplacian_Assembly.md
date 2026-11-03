@@ -323,7 +323,7 @@ To see all options:
 ```
 
 For distributed assembly and execution, see
-[MPI Laplacian Assembly](05_MPI_Laplacian.md).
+[MPI Laplacian Assembly](#mpi-laplacian-assembly).
 
 The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
@@ -485,3 +485,38 @@ output/lap_conv_voronoi_periodic.csv
 ```
 ### Note
 Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. Open a new vscode window and install it in your WSL system.
+```
+
+## MPI Laplacian Assembly
+
+The MPI drivers distribute the mesh, assembly, and PETSc solves across ranks.
+Each invocation solves on **one mesh**, with no refinement loop or convergence
+table. From the build directory:
+
+```bash
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_3d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
+```
+
+The MPI-specific positional order is
+`order mesh_kind nel dof_distrib_type [mesh_file] [output_path]`, also used
+for overrides after a JSON path. Instead of `n_lvls`, `nel` selects the mesh
+size (cells per direction for Cartesian meshes), mesh-file index, or
+agglomeration size/depth. `load_file` requires `mesh_file` and ignores `nel`;
+use `--help` for supported mesh kinds and selectors.
+
+Open the exported `.pvtu` in ParaView, keeping its per-rank `.vtu` pieces
+alongside it. It contains `u_h`, `u_exact`, and `u_error`. Reported errors
+are the globally computed, matrix-based $L^2$ error and $H^1$ semi-error.
+
+**Warning:** Keep `dof_distrib_type = 2` for export so owned-cell
+coefficients are locally owned, and set thread counts before launching
+to control threads per rank. ParMETIS agglomeration and periodic meshes
+are not supported by these MPI drivers; integration-based and DG/jump
+error measures are not reported because their MPI reductions and
+partition-interface handling are not implemented.
