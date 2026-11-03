@@ -68,8 +68,8 @@ Mesh makeMesh(index_t n, const std::string& mesh_kind, index_t level) {
   if (mesh_kind == "poly_meshes") {
     const index_t cells = 8 * (index_t{1} << level);
     const std::string path = vulpes::getVulpesRoot() +
-                             "/test/data/mesh/Mesh_P_" +
-                             std::to_string(cells) + ".vtk";
+                             "/test/data/mesh/Mesh_P_" + std::to_string(cells) +
+                             ".vtk";
     if (!std::filesystem::exists(path)) {
       elasticity_example::detail::fail(
           "missing 2D " + mesh_kind + " mesh file: " + path);
@@ -282,8 +282,7 @@ int main(int argc, char* argv[]) {
   const auto cfg = elasticity_example::parseElasticityParameters(argc, argv);
   if (cfg.mesh_kind != "sqr" && cfg.mesh_kind != "tria" &&
       cfg.mesh_kind != "poly_meshes") {
-    std::cerr << "ERROR: unsupported 2D mesh kind '" << cfg.mesh_kind
-              << "'.\n";
+    std::cerr << "ERROR: unsupported 2D mesh kind '" << cfg.mesh_kind << "'.\n";
     elasticity_example::printMeshKindOptions2D();
     return 1;
   }
@@ -331,8 +330,7 @@ int main(int argc, char* argv[]) {
     } else {
       std::cout << ": cells=";
     }
-    std::cout << e.cells
-              << ", h=" << e.h << ", L2=" << e.l2
+    std::cout << e.cells << ", h=" << e.h << ", L2=" << e.l2
               << ", H1_broken=" << e.broken_h1 << ", jump_penalty=" << e.jump
               << ", elastic_DG=" << e.elastic_dg << "\n";
 

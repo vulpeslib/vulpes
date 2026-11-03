@@ -20,7 +20,6 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
-
 // Shared configuration utilities for the two serial elasticity examples.
 // Numerical weak forms and error integration remain in their CPP drivers.
 
@@ -61,11 +60,12 @@ inline void printMeshKindOptions2D() {
 }
 
 inline void printMeshKindOptions3D() {
-  std::cout << "Available 3D mesh kinds:\n"
-            << "  hexa       : structured Cartesian hexahedral elements\n"
-            << "  tet        : structured Cartesian tetrahedral elements\n"
-            << "  voro_cubes : imported Voronoi polyhedra, 64 through 4096 cells "
-               "(up to 7 levels)\n";
+  std::cout
+      << "Available 3D mesh kinds:\n"
+      << "  hexa       : structured Cartesian hexahedral elements\n"
+      << "  tet        : structured Cartesian tetrahedral elements\n"
+      << "  voro_cubes : imported Voronoi polyhedra, 64 through 4096 cells "
+         "(up to 7 levels)\n";
 }
 
 inline void printUsage2D(const char* prog) {

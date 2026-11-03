@@ -50,8 +50,8 @@
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
-#include "vulpes/utils/env.hpp"
 #include "vulpes/quadrature/qlibrary.hpp"
+#include "vulpes/utils/env.hpp"
 
 namespace {
 
@@ -141,7 +141,8 @@ double integrateExactBoundaryPenalty(
       }
       const double h = cell.diameter();
       if (!(h > 0.0)) {
-        throw std::runtime_error("Nonpositive cell diameter on a boundary face");
+        throw std::runtime_error(
+            "Nonpositive cell diameter on a boundary face");
       }
       const double gamma_half = half_penalty_scale * p * p / h;
       const VectorD normal = cell.normals().col(face_id);
@@ -366,8 +367,7 @@ int main(int argc, char* argv[]) {
   const auto cfg = elasticity_example::parseElasticityParameters(argc, argv);
   if (cfg.mesh_kind != "hexa" && cfg.mesh_kind != "tet" &&
       cfg.mesh_kind != "voro_cubes") {
-    std::cerr << "ERROR: unsupported 3D mesh kind '" << cfg.mesh_kind
-              << "'.\n";
+    std::cerr << "ERROR: unsupported 3D mesh kind '" << cfg.mesh_kind << "'.\n";
     elasticity_example::printMeshKindOptions3D();
     return 1;
   }
@@ -415,8 +415,7 @@ int main(int argc, char* argv[]) {
     } else {
       std::cout << ": cells=";
     }
-    std::cout << e.cells
-              << ", h=" << e.h << ", L2=" << e.l2
+    std::cout << e.cells << ", h=" << e.h << ", L2=" << e.l2
               << ", H1_broken=" << e.broken_h1 << ", jump_penalty=" << e.jump
               << ", elastic_DG=" << e.elastic_dg << "\n";
 
