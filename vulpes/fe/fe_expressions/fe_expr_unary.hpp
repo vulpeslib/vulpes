@@ -25,6 +25,10 @@
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_UNARY_HPP_
 
+#include <type_traits>
+#include <utility>
+#include <vector>
+
 #include "vulpes/fe/fe_expressions/fe_expr_base.hpp"
 #include "vulpes/utils/pcout.hpp"
 
@@ -460,6 +464,96 @@ class FeExpressionAbs : public FeExpressionBase<Dim, FeExpressionAbs<Dim, E>> {
 template <std::size_t Dim, typename E>
 FeExpressionAbs<Dim, E> abs(const FeExpressionBase<Dim, E>& e) {
   return FeExpressionAbs<Dim, E>(*static_cast<const E*>(&e));
+}
+
+/////////////////////////////////////////////////////////////////////////////////////
+
+/**
+ * @class FeExpressionQptsCache
+ * @brief Values of a coefficient expression (no test or trial function)
+ * stored at the quadrature points by precompute(), so that a form evaluates
+ * the coefficient once per point instead of once per (basis, point) pair.
+ * The stored values are those evaluate() of the wrapped expression returns.
+ *
+ * @tparam Dim Spatial dimension.
+ * @tparam E   Wrapped expression type (IsNothing).
+ */
+template <std::size_t Dim, typename E>
+class FeExpressionQptsCache
+    : public FeExpressionBase<Dim, FeExpressionQptsCache<Dim, E>> {
+  static_assert(
+      E::is_bilinear == IsNothing,
+      "fe::cached requires a coefficient expression (no test or trial "
+      "function)");
+
+ public:
+  static constexpr bool is_leaf = false;
+  static constexpr uint8_t is_bilinear = IsNothing;
+  using EvalType = std::decay_t<decltype(std::declval<const E&>().evaluate(
+      std::declval<const FeValues<Dim>&>(), 0, 0, 0))>;
+  // plain storage type of the value (evaluated Eigen expression, or scalar)
+  using OutputType = typename decltype([] {
+    if constexpr (std::is_arithmetic_v<EvalType>) {
+      return std::type_identity<EvalType>{};
+    } else {
+      return std::type_identity<
+          std::decay_t<decltype(std::declval<EvalType>().eval())>>{};
+    }
+  }())::type;
+
+  explicit FeExpressionQptsCache(const E& expr) : m_expr(expr) {}
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  const OutputType& evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_values[q];
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return m_expr.computeUpdateFlags();
+  }
+  constexpr std::size_t computeOrder() const { return m_expr.computeOrder(); }
+
+  decltype(auto) evaluatePoly(
+      const FeValues<Dim>& fe_values,
+      std::size_t j,
+      std::size_t i,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_expr.evaluatePoly(fe_values, j, i, bi, bj);
+  }
+  decltype(auto) evaluatePolyCoef(
+      const auto& mapping,
+      const auto& fe_values,
+      std::size_t bi,
+      std::size_t bj) const {
+    return m_expr.evaluatePolyCoef(mapping, fe_values, bi, bj);
+  }
+  bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    if (!m_expr.precompute(fe_values, cells)) {
+      return false;
+    }
+    const std::size_t nq = fe_values.weights().size();
+    m_values.resize(nq);
+    for (std::size_t q = 0; q < nq; ++q) {
+      m_values[q] = m_expr.evaluate(fe_values, 0, 0, q);
+    }
+    return true;
+  }
+
+ protected:
+  typename std::conditional_t<E::is_leaf, const E&, const E> m_expr;
+  mutable std::vector<OutputType> m_values;
+};
+
+/**
+ * @brief Coefficient expression evaluated once per quadrature point (see
+ * FeExpressionQptsCache).
+ */
+template <std::size_t Dim, typename E>
+FeExpressionQptsCache<Dim, E> cached(const FeExpressionBase<Dim, E>& e) {
+  return FeExpressionQptsCache<Dim, E>(*static_cast<const E*>(&e));
 }
 
 }  // namespace fe
