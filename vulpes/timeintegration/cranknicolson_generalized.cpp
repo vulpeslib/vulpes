@@ -131,10 +131,27 @@ void CrankNicolsonGeneralized::assembleStaticSystem() {
   assembleTerms(m_initial_time, m_initial_time, Terms{.force = m_f_old});
 }
 
+void CrankNicolsonGeneralized::setNearNullSpace(const la::Vector& v) {
+  m_LHS0.setNearNullSpace(v);
+  if (m_LHS) {
+    m_LHS->setNearNullSpace(v);
+  }
+  m_solver_ready = false;
+}
+
 void CrankNicolsonGeneralized::setupSolver(const la::SparseMatrix& lhs) {
-  m_solver.setType(m_solver_type);
-  m_solver.setPreconditioner(m_pc_type);
-  m_solver.setOperators(lhs);
+  if (!m_solver_ready) {
+    // the types are set only once to keep the options given on getSolver()
+    m_solver.setType(m_solver_type);
+    m_solver.setPreconditioner(m_pc_type);
+  }
+  if (&lhs != &m_LHS0 && m_linear_preconditioner) {
+    // the preconditioner matrix never changes: PETSc sets up the
+    // preconditioner only the first time
+    m_solver.setOperators(lhs, m_LHS0);
+  } else {
+    m_solver.setOperators(lhs);
+  }
   m_solver_ready = true;
 }
 
