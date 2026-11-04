@@ -1,10 +1,10 @@
 {
   "order": 2,
-  "n_lvls": 4,
+  "n_lvls": 3,
   "mesh_kind": "tet",
   "output_path": "output/heat",
-  "time_step": 1e-4,
-  "final_time": 1e-3,
+  "time_step": 1e-3,
+  "final_time": 1e-2,
   "export_vtk": true,
   "cell_cache": false,
 

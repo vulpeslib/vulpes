@@ -1,10 +1,10 @@
 {
-  "order": 3,
-  "n_lvls": 5,
-  "mesh_kind": "poly",
+  "order": 2,
+  "n_lvls": 3,
+  "mesh_kind": "tria",
   "output_path": "output/heat",
-  "time_step": 1e-7,
-  "final_time": 1e-6,
+  "time_step": 1e-4,
+  "final_time": 1e-2,
   "export_vtk": true,
   "cell_cache": false,
 
