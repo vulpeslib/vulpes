@@ -23,7 +23,7 @@
 // Physics of the (modified) Fisher-Kolmogorov problem
 //   du/dt - div(D grad u) - R(u) = f   in Omega x (0, T]
 //   R(u) = alpha u - alpha u^2      (Fisher-Kolmogorov)
-//   R(u) = alpha |u| - alpha u^2    (modified, 'modified_fk' = true)
+//   R(u) = alpha |u| - alpha |u| u  (modified, 'modified_fk' = true)
 // with a constant, possibly anisotropic, diffusion tensor
 //   D = d_ext I + d_axn a a^T,   a = 'fiber_direction' (normalised).
 //
@@ -130,7 +130,7 @@ class FKPhysics {
   // R(u)
   double reaction(double u) const {
     if constexpr (modified_fk) {
-      return m_alpha * std::abs(u) - m_alpha * u * u;
+      return m_alpha * std::abs(u) - m_alpha * std::abs(u) * u;
     } else {
       return m_alpha * u - m_alpha * u * u;
     }
