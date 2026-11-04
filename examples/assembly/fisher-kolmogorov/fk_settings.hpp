@@ -28,8 +28,8 @@
 // Both share the CommonSettings (physics, discretisation, time integration,
 // linear solver). Vectors in the JSON file must have 'dim' components.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_SETTINGS_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_SETTINGS_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_SETTINGS_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_SETTINGS_HPP_
 
 #include <cmath>
 #include <cstdlib>
@@ -152,7 +152,7 @@ inline void parseCommon(
   s.preconditioner = j.value("preconditioner", "bjacobi");
   s.rtol = j.value("rtol", 1e-10);
   s.max_iterations = j.value("max_iterations", 1000);
-  s.output_path = j.value("output_path", "output/fisher_kolmogorov_new/");
+  s.output_path = j.value("output_path", "output/fisher_kolmogorov/");
 
   if (s.order < 1) {
     abortRun("polynomial order must be >= 1, got " + std::to_string(s.order));
@@ -381,4 +381,4 @@ inline ParallelMeshType convergenceMesh(
 
 }  // namespace fk_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_SETTINGS_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_SETTINGS_HPP_

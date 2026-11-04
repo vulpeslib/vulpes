@@ -25,7 +25,7 @@
 //   du/dt - div(D grad u) - R(u) = f   in Omega x (0, T]
 // on a distributed polyhedral mesh read from 'mesh_file' (e.g. a brain
 // mesh, lengths in mm and time in years). Model and dimension are selected
-// at compile time (fk_config.hpp), the problem data by 'problem'
+// at compile time (fk_physics.hpp), the problem data by 'problem'
 // (fk_physics.hpp), the discretisation is in fk_assembly.hpp.
 // ========================================
 

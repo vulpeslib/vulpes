@@ -23,8 +23,8 @@
 // Types and utilities shared by the Fisher-Kolmogorov examples. The space
 // dimension 'dim' and the model 'modified_fk' are set in fk_physics.hpp.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_CONFIG_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_CONFIG_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_CONFIG_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_CONFIG_HPP_
 
 #include <mpi.h>
 
@@ -78,4 +78,4 @@ inline double maxElapsedTime(
 
 }  // namespace fk_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_CONFIG_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_CONFIG_HPP_

@@ -24,7 +24,7 @@
 // Convergence study of the (modified) Fisher-Kolmogorov equation with exact
 // solution ('problem': sine, linear or travelling_wave, see fk_physics.hpp)
 // and Dirichlet data u = u_exact. Model and dimension are selected at
-// compile time (fk_config.hpp), the discretisation is in fk_assembly.hpp.
+// compile time (fk_physics.hpp), the discretisation is in fk_assembly.hpp.
 // ========================================
 //
 // Usage:

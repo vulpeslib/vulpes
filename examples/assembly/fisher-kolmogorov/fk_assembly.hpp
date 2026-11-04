@@ -46,8 +46,8 @@
 // loop on the cells at every step. Their integrators keep each cell's
 // simplexification and reference tables across the time steps.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_ASSEMBLY_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_ASSEMBLY_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_ASSEMBLY_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_ASSEMBLY_HPP_
 
 #include <mpi.h>
 
@@ -545,4 +545,4 @@ inline index_t nTimeSteps(const CommonSettings& s) {
 
 }  // namespace fk_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_ASSEMBLY_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_ASSEMBLY_HPP_

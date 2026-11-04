@@ -43,8 +43,8 @@
 //    mesh bounding box [m, M]. f is computed from the exact solution and
 //    Dirichlet data u = u_exact are imposed.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_PHYSICS_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_PHYSICS_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_PHYSICS_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_PHYSICS_HPP_
 
 #include <algorithm>
 #include <cmath>
@@ -326,4 +326,4 @@ class FKPhysics {
 
 }  // namespace fk_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_PHYSICS_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_FK_PHYSICS_HPP_
