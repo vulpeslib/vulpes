@@ -20,11 +20,10 @@ Last updated on 28/10/2026 by P. Peixoto.
 - **Linear solves do not check convergence.** `la::LinearSolver::solve` ignores
   the `KSPConvergedReason`, so a diverged solve, or one stopped at the
   iteration limit (default 1000), goes unnoticed. `vulpes/la/linear_solver.cpp`
-- **Direct solves without a solver package.** `CrankNicolsonSolver`, the FK/MFK
-  solvers, `TimeIntegratorDIRKIMEX` and the projections in `dg_utils.hpp` use
-  PrecondOnly + LU without naming a package. PETSc's own LU is sequential, so on
-  more than one rank they rely on PETSc picking an external package.
-  `CrankNicolsonGeneralized` sets MUMPS explicitly.
+- **Direct solves without a solver package.** `TimeIntegratorDIRKIMEX` and the
+  projections in `dg_utils.hpp` use PrecondOnly + LU without naming a package.
+  PETSc's own LU is sequential, so on more than one rank they rely on PETSc
+  picking an external package. `CrankNicolsonGeneralized` sets MUMPS explicitly.
 - **QFree products of non-scalar expressions** (matrix times matrix, row vector
   times matrix, general case with different numbers of columns) are not
   implemented; they abort with a message, use the Simplexify integrator.
@@ -143,9 +142,6 @@ Last updated on 28/10/2026 by P. Peixoto.
   every stage, so with LU it is refactorized up to twice per stage; a second
   `LinearSolver` for `M`, set once, avoids it.
   `vulpes/timeintegration/dae/imex.hpp`
-- **FK/MFK solvers** copy the two full system matrices at every step; keep
-  member buffers as `CrankNicolsonGeneralized` does.
-  `vulpes/timeintegration/solverfkpp.cpp`, `vulpes/timeintegration/solvermfk.cpp`
 - **`SparseMatrix` insertion** calls `MatSetOption(MAT_ROW_ORIENTED)` at every
   insertion; set it only when the orientation changes.
   `vulpes/la/sparse_matrix.cpp`
@@ -156,30 +152,17 @@ Last updated on 28/10/2026 by P. Peixoto.
   (LU); `la::constantModalCoefficients` gives the coefficients cell by cell
   without a solve. `vulpes/assemble/dg_utils.hpp`, `vulpes/la/gamg.hpp`
 
-## Code organization
-
-- **Four Crank-Nicolson classes**: `CrankNicolsonSolver`,
-  `CrankNicolsonSolverFK` (`solverfkpp`), its near copy in `solvermfk`, and
-  `CrankNicolsonGeneralized`, which covers the linear, Adams-Bashforth and
-  Picard schemes. Port the Fisher-Kolmogorov examples to
-  `CrankNicolsonGeneralized` and remove `solverfkpp` and `solvermfk` (rerun the
-  examples to confirm the output). `vulpes/timeintegration/`
-
-
 ## Tests and infrastructure
 
 - **Coverage** under ctest is about 68% of the lines. Not covered:
-  agglomeration (k-means, ParMETIS, GNN), the Voronoi mesher, mesh metrics, the
-  Crank-Nicolson integrators, GAMG, `vector_block_utils`; little coverage of
-  `LinearSolver`.
+  agglomeration (k-means, ParMETIS, GNN), the Voronoi mesher, mesh metrics,
+  GAMG, `vector_block_utils`; little coverage of `LinearSolver`.
 - **Time integration: extend the tests and the use of the library
   integrators.** The IMEX MPI test checks the convergence order of 3 Butcher
   tables (one explicit, one implicit, one IMEX pair); the other 12 are only
   checked at compile time for consistency (b sums to 1, rows of A sum to c),
   which does not catch a wrong coefficient that lowers the order. Add a cheap
-  check of the order conditions of every table, and order tests for the
-  Crank-Nicolson integrators, which have none. No example uses
-  `CrankNicolsonGeneralized`, and only the advection examples use
+  check of the order conditions of every table. Only the advection examples use
   `TimeIntegratorDIRKIMEX`: the shallow-water example could use it with an
   explicit table (such as `RK4IMEX`) instead of its own RK4.
   `test/parallel/timeintegration/test_dae_imex.cpp`, `vulpes/timeintegration/`,
