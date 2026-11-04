@@ -1,8 +1,8 @@
 {
   "order": 2,
   "mesh_files": [
-    "/workspaces/vulpes/test/data/mesh/mesh_tet_384p.vtu",
-    "/workspaces/vulpes/test/data/mesh/mesh_tet_1296p.vtu"
+    "../test/data/mesh/mesh_tet_384p.vtu",
+    "../test/data/mesh/mesh_tet_1296p.vtu"
   ],
   "cartesian_mesh": {
     "n_start": 2,
