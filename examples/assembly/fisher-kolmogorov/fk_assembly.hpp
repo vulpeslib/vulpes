@@ -43,7 +43,8 @@
 //
 // Every term is integrated with WeakFormIntegratorSimplexify; the linear
 // operators are assembled only once, F(t_{n+1}), N(u*) and g(u*) in a single
-// loop on the cells at every step.
+// loop on the cells at every step. Their integrators keep each cell's
+// simplexification and reference tables across the time steps.
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_ASSEMBLY_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_FISHER_KOLMOGOROV_NEW_FK_ASSEMBLY_HPP_
@@ -350,7 +351,9 @@ class FKAssembly {
   // integrators store pointers to the weak forms: both are kept alive on the
   // heap by the closure. Two integrators: the full one (F, N and g), used
   // when F is requested, and the one of N and g only, used by the Picard
-  // iterations (an integrator computes every form it contains).
+  // iterations (an integrator computes every form it contains). The
+  // integrators run at every step on the same cells: they keep their per-cell
+  // geometry tables (setCellCache).
   void setupTimeTerms() {
     namespace fe = vulpes::fe;
     using internal::makeShared;
@@ -401,6 +404,8 @@ class FKAssembly {
         return vulpes::assemble::WeakFormIntegratorSimplexify(
             m_mesh, m_ctx.cell_manager, nl_forms);
       });
+      full->setCellCache(true);
+      nl_only->setCellCache(true);
       const auto& cell_to_dof = m_ctx.dof_handler.getCellToDof();
 
       m_time_terms = [this, &cell_to_dof, full, nl_only, wf_nl_matrix,
