@@ -32,6 +32,7 @@ concurrency:
 
 jobs:
   run-tests-debug-mode:
+    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/devcontainer:latest

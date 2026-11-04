@@ -219,12 +219,12 @@ if should_run "fisher"; then
     begin_group "Fisher-Kolmogorov"
     echo ""
     echo "[Fisher-Kolmogorov]"
-    run_example "FK 2D           p2 tria 3lvls" \
-        "$BUILD/fisher_kolmogorov_main" 2 3 tria
-    run_example "Modified FK 2D  p2 tria 3lvls" \
-        "$BUILD/modified_fisher_kolmogorov_main" 2 3 tria
-    run_example "Modified FK 3D  p1 tet  3lvls" \
-        "$BUILD/modified_fisher_kolmogorov_3d_main" 1 3 tet
+    run_example "FK convergence  (JSON)" \
+        mpirun --oversubscribe -n 4 "$BUILD/fk_main_convergence" \
+        "$ASSEMBLY/fisher-kolmogorov/fk_main_convergence_parameters.json"
+    run_example "FK single run  (JSON)" \
+        mpirun --oversubscribe -n 4 "$BUILD/fk_main" \
+        "$ASSEMBLY/fisher-kolmogorov/fk_main_parameters.json"
 fi
 
 # --- Advection ---

@@ -26,11 +26,12 @@ on:
       - main
     paths:
       - '.devcontainer/Dockerfile'
-    workflow_dispatch:
+  workflow_dispatch:
 permissions: write-all
 
 jobs:
   push-store-image:
+    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     defaults:
       run:

@@ -229,7 +229,7 @@ void CrankNicolsonGeneralized::step() {
       m_picard_iterations++;
 
       m_u_prev.add(-1.0, m_u);
-      if (m_u_prev.norm() <= m_picard_tolerance * m_u.norm()) {
+      if (m_u_prev.norm2() <= m_picard_tolerance * m_u.norm2()) {
         break;
       }
     }

@@ -1,0 +1,38 @@
+{
+  "order": 2,
+  "mesh_file": "../test/data/mesh/mesh_tet_1296p.vtu",
+  "penalty": 3.0,
+  "penalty_type": "kb",
+  "alpha": 1.0,
+  "d_ext": 3.0,
+  "d_axn": 16.0,
+  "fiber_direction": [
+    0.0,
+    1.0,
+    1.0
+  ],
+  "problem": "travelling_wave",
+  "wave_direction": [
+    0.0,
+    0.0,
+    1.0
+  ],
+  "wave_position": 0.0,
+  "seed_center": [
+    0.0,
+    -60.0,
+    -18.0
+  ],
+  "seed_sigma": 10.0,
+  "time_step": 0.05,
+  "final_time": 15.0,
+  "picard_iterations": 0,
+  "picard_tol": 1e-10,
+  "solver": "gmres",
+  "preconditioner": "bjacobi",
+  "rtol": 1e-10,
+  "max_iterations": 1000,
+  "output_interval": 10,
+  "vtu_min_subcells": 10,
+  "output_path": "output/fk_main/"
+}
