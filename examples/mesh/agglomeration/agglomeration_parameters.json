@@ -1,0 +1,14 @@
+{
+  "dim": 3,
+  "input_mesh": "path_input_mesh.vtu",
+  "output_mesh": "path_output_mesh.vtu",
+  "n_cells": 100000,
+  "backend": "parmetis",
+  "method": "direct_kway",
+  "target_diameter": 10.0,
+  "gnn_model": "base",
+  "segregated_tag": "",
+  "repair": true,
+  "repair_max_iterations": 100,
+  "repair_stall_iterations": 3
+}

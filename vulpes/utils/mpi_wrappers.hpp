@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_MPI_WRAPPERS_HPP_
 #define VULPES_UTILS_MPI_WRAPPERS_HPP_
@@ -29,6 +30,8 @@
 
 #include <cassert>
 #include <iostream>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <Eigen/Dense>
@@ -193,6 +196,27 @@ void send(
 }
 
 /**
+ * @brief Send a std::string, prefixed with its size.
+ * @param data The string to send.
+ * @param destination Rank of the receiving process.
+ * @param communicator MPI communicator to use.
+ */
+inline void send(
+    const std::string& data,
+    int destination,
+    MPI_Comm communicator = MPI_COMM_WORLD) {
+  const std::size_t count = data.size();
+  Profiler::startInterval("MPI-send");
+  MPI_Send(
+      &count, 1, getMpiType<std::size_t>(), destination, s_default_tag,
+      communicator);
+  MPI_Send(
+      data.data(), count, getMpiType<char>(), destination, s_default_tag,
+      communicator);
+  Profiler::stopInterval("MPI-send");
+}
+
+/**
  * @brief Send a std::vector<std::array<T, N>>, prefixed with its size.
  * @tparam T Element type (must be supported by getMpiType).
  * @tparam N Length of each array.
@@ -343,6 +367,31 @@ void recv(
 }
 
 /**
+ * @brief Receive a std::string previously sent with send(), resizing
+ *        `data` to the transmitted size.
+ * @param data String to receive into; resized to match the sender's size.
+ * @param source Rank of the sending process.
+ * @param communicator MPI communicator to use.
+ * @param status Optional MPI_Status to fill in.
+ */
+inline void recv(
+    std::string& data,
+    int source,
+    MPI_Comm communicator = MPI_COMM_WORLD,
+    MPI_Status* status = MPI_STATUS_IGNORE) {
+  std::size_t count;
+  Profiler::startInterval("MPI-recv");
+  MPI_Recv(
+      &count, 1, getMpiType<std::size_t>(), source, s_default_tag, communicator,
+      status);
+  data.resize(count);
+  MPI_Recv(
+      data.data(), count, getMpiType<char>(), source, s_default_tag,
+      communicator, status);
+  Profiler::stopInterval("MPI-recv");
+}
+
+/**
  * @brief Receive a std::vector<std::array<T, N>> previously sent with
  *        send(), resizing `data` to the transmitted size.
  * @tparam T Element type (must be supported by getMpiType).
@@ -482,6 +531,26 @@ void bcast(
   MPI_Bcast(&count, 1, getMpiType<std::size_t>(), root, communicator);
   data.resize(count);
   MPI_Bcast(data.data(), count, getMpiType<T>(), root, communicator);
+  Profiler::stopInterval("MPI-bcast");
+}
+
+/**
+ * @brief Broadcast a std::string from `root`, resizing `data` on the other
+ *        ranks to match the root's size.
+ * @param data String to broadcast from (root) / resize and fill (other ranks).
+ * @param root Rank broadcasting the data.
+ * @param communicator MPI communicator to use.
+ */
+inline void bcast(
+    std::string& data, int root, MPI_Comm communicator = MPI_COMM_WORLD) {
+  std::size_t count = data.size();
+
+  Profiler::startInterval("MPI-bcast");
+
+  MPI_Bcast(&count, 1, getMpiType<std::size_t>(), root, communicator);
+  data.resize(count);
+  MPI_Bcast(data.data(), count, getMpiType<char>(), root, communicator);
+
   Profiler::stopInterval("MPI-bcast");
 }
 
@@ -812,8 +881,7 @@ class MpiHandle {
       mpi_res = MPI_Init_thread(argc, argv, required, provided);
     }
     if (mpi_res != MPI_SUCCESS) {
-      std::cout << "Error during MPI_Init()!" << std::endl;
-      std::exit(-1);
+      throw std::runtime_error("MPI_Init failed");
     }
     // Configure VTK before any VTK parallel operation.
     vutils::configureVtkThreading();

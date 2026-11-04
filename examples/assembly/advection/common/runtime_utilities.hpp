@@ -44,7 +44,6 @@
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
 #include "vulpes/la/vector_block_utils.hpp"
-#include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
 
 using json = nlohmann::json;
@@ -54,6 +53,22 @@ using index_t = int32_t;
 namespace utilities {
 
 using SolutionSnapshot = std::pair<real_t, vulpes::la::Vector>;
+
+// Declared order of non-polynomial reference functions (initial condition,
+// exact solution, projected velocity) for DG order p.
+constexpr std::size_t referenceFunctionOrder(std::size_t p) {
+  return p + 3;
+}
+
+// Declared order of the non-polynomial advection velocity.
+constexpr std::size_t velocityFunctionOrder(std::size_t p) {
+  return p + 2;
+}
+
+// Quadrature degree of the integral error norms against the exact solution.
+constexpr uint32_t errorNormQuadratureDegree(std::size_t p) {
+  return static_cast<uint32_t>(1 + 2 * referenceFunctionOrder(p));
+}
 
 // ----------------------------------------------------------------------
 // Input / Argument Utilities
@@ -187,65 +202,17 @@ inline std::string formatRealForPath(real_t value, int precision = 3) {
     }
   }
 
+  // A non-zero value that rounds to zero keeps its significant digits.
+  if ((s == "0" || s == "-0") && value != 0.0) {
+    std::ostringstream sig;
+    sig << std::defaultfloat << std::setprecision(precision) << value;
+    return sig.str();
+  }
+
   if (s == "-0") {
     return "0";
   }
   return s;
-}
-
-/**
- * @brief Print convergence errors and estimated orders in tabular form.
- * @param h_vec Mesh sizes.
- * @param l2_errors L2 errors.
- * @param l2_errors_integral Integral L2 errors.
- * @param dg_errors DG errors.
- */
-inline void printConvergenceAnalysis(
-    const std::vector<double>& h_vec,
-    const std::vector<double>& l2_errors,
-    const std::vector<double>& l2_errors_integral,
-    const std::vector<double>& dg_errors) {
-  const auto l2_conv_orders =
-      vulpes::postprocessing::computeOrder(l2_errors, h_vec);
-  const auto l2_conv_orders_integral =
-      vulpes::postprocessing::computeOrder(l2_errors_integral, h_vec);
-  const auto dg_conv_orders =
-      vulpes::postprocessing::computeOrder(dg_errors, h_vec);
-
-  std::cout << "\n========== Convergence Analysis ==========" << std::endl;
-  std::cout << std::setw(12) << "h" << std::setw(15) << "L2 Error"
-            << std::setw(10) << "L2 Ord" << std::setw(15) << "L2 Error Int"
-            << std::setw(10) << "L2I Ord" << std::setw(15) << "DG Error"
-            << std::setw(10) << "DG Ord" << std::endl;
-  std::cout << std::string(87, '-') << std::endl;
-
-  for (std::size_t i = 0; i < h_vec.size(); i++) {
-    std::cout << std::scientific << std::setprecision(3) << std::setw(12)
-              << h_vec[i] << std::setw(15) << l2_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << l2_errors_integral[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << l2_conv_orders_integral[i - 1];
-    }
-    std::cout << std::scientific << std::setprecision(3) << std::setw(15)
-              << dg_errors[i];
-    if (i == 0) {
-      std::cout << std::setw(10) << "---";
-    } else {
-      std::cout << std::fixed << std::setprecision(2) << std::setw(10)
-                << dg_conv_orders[i - 1];
-    }
-    std::cout << std::endl;
-  }
 }
 
 // ----------------------------------------------------------------------
@@ -624,18 +591,22 @@ inline void exportVelocityFieldWithProjection(
       std::filesystem::path("output/advection") / experiment_name;
   std::filesystem::create_directories(output_dir);
 
-  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; }, 0);
-  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
-      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; }, 0);
-
   auto& context = dg_assembly.getContext();
+  const std::size_t velocity_order =
+      utilities::referenceFunctionOrder(context.fe_space.order());
+  const auto cx_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[0]; },
+      velocity_order);
+  const auto cy_velocity_expr = vulpes::fe::FeExpressionFunctionWrapper<dim>(
+      [&physics](const auto& pt) { return physics.velocityAtPoint(pt)[1]; },
+      velocity_order);
+
   const auto cx_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       mesh, context.cell_manager, context.dof_handler, context.fe_space,
-      cx_velocity_expr, dg_assembly.massMatrix(), 0);
+      cx_velocity_expr, dg_assembly.scalarMassMatrix());
   const auto cy_velocity = vulpes::assemble::dg::l2ProjectExpressionScalar(
       mesh, context.cell_manager, context.dof_handler, context.fe_space,
-      cy_velocity_expr, dg_assembly.massMatrix(), 0);
+      cy_velocity_expr, dg_assembly.scalarMassMatrix());
 
   const auto& dof_handler = context.dof_handler;
   const auto& cell_manager = context.cell_manager;

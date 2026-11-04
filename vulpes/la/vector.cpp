@@ -19,8 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/vector.hpp"
 
@@ -166,13 +167,7 @@ void Vector::getLocalValues(std::vector<PetscScalar>& values) const {
 }
 
 Eigen::Map<const Eigen::VectorXd> Vector::toEigenMap() const {
-  PetscInt size;
-  PetscCallAbortWorld(VecGetSize(m_petsc_vector, &size));
-  PetscScalar* x_array;
-  PetscCallAbortWorld(VecGetArray(m_petsc_vector, &x_array));
-  // TODO: Replace with an RAII view:
-  // currently it does not call VecRestoreArray()
-  return Eigen::Map<const Eigen::VectorXd>{x_array, size};
+  return toLocalEigenMap();
 }
 
 Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
@@ -180,9 +175,82 @@ Eigen::Map<const Eigen::VectorXd> Vector::toLocalEigenMap() const {
   PetscCallAbortWorld(VecGetLocalSize(m_petsc_vector, &local_size));
   const PetscScalar* x_array;
   PetscCallAbortWorld(VecGetArrayRead(m_petsc_vector, &x_array));
-  // TODO: This follows the existing toEigenMap() zero-copy pattern.
-  // Again it does not call VecRestoreArrayRead()
+  // TODO: Replace with an RAII view: it does not call VecRestoreArrayRead()
   return Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
+}
+
+void Vector::updateGhosts() {
+  updateGhostsBegin();
+  updateGhostsEnd();
+}
+
+void Vector::updateGhostsBegin() {
+  assert(m_is_ghosted && "updateGhostsBegin() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateBegin(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+}
+
+void Vector::updateGhostsEnd() {
+  assert(m_is_ghosted && "updateGhostsEnd() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateEnd(m_petsc_vector, INSERT_VALUES, SCATTER_FORWARD));
+}
+
+void Vector::accumulateGhostsBegin() {
+  assert(m_is_ghosted && "accumulateGhostsBegin() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateBegin(m_petsc_vector, ADD_VALUES, SCATTER_REVERSE));
+}
+
+void Vector::accumulateGhostsEnd() {
+  assert(m_is_ghosted && "accumulateGhostsEnd() requires createGhosted()");
+  PetscCallAbortWorld(
+      VecGhostUpdateEnd(m_petsc_vector, ADD_VALUES, SCATTER_REVERSE));
+}
+
+Eigen::Map<Eigen::VectorXd> Vector::getLocalGhostedView() {
+  assert(m_is_ghosted && "getLocalGhostedView() requires createGhosted()");
+  assert(!m_local_form && "getLocalGhostedView() already open");
+  PetscCallAbortWorld(VecGhostGetLocalForm(m_petsc_vector, &m_local_form));
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(m_local_form, &local_size));
+  PetscCallAbortWorld(VecGetArray(m_local_form, &m_local_array));
+  return {m_local_array, local_size};
+}
+
+void Vector::restoreLocalGhostedView() {
+  assert(m_local_form && "restoreLocalGhostedView() without a view");
+  PetscCallAbortWorld(VecRestoreArray(m_local_form, &m_local_array));
+  PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &m_local_form));
+  m_local_form = nullptr;
+  m_local_array = nullptr;
+}
+
+Eigen::VectorXd Vector::toLocalGhostedEigenVector() const {
+  // Deliberately NOT the same zero-copy-view pattern as toEigenMap()/
+  // toLocalEigenMap() above: VecGhostGetLocalForm() hands out a separate,
+  // reference-counted PETSc object (unlike those two, which read directly
+  // off m_petsc_vector), and its documented contract requires a matching
+  // VecGhostRestoreLocalForm(). Copying out is the simplest way to honour
+  // that contract without tying the returned value's lifetime to a
+  // PETSc handle the caller doesn't otherwise manage. Note this copies the
+  // full local form (owned dofs + ghost padding), not just the ghost
+  // segment -- use toLocalEigenMap() instead if ghosts aren't needed.
+  assert(
+      m_is_ghosted &&
+      "toLocalGhostedEigenVector() requires a Vector built via "
+      "createGhosted()");
+  Vec local_form;
+  PetscCallAbortWorld(VecGhostGetLocalForm(m_petsc_vector, &local_form));
+  PetscInt local_size;
+  PetscCallAbortWorld(VecGetLocalSize(local_form, &local_size));
+  const PetscScalar* x_array;
+  PetscCallAbortWorld(VecGetArrayRead(local_form, &x_array));
+  Eigen::VectorXd result =
+      Eigen::Map<const Eigen::VectorXd>{x_array, local_size};
+  PetscCallAbortWorld(VecRestoreArrayRead(local_form, &x_array));
+  PetscCallAbortWorld(VecGhostRestoreLocalForm(m_petsc_vector, &local_form));
+  return result;
 }
 
 std::pair<PetscInt, PetscInt> Vector::getLocAndGlobSize() const {
@@ -284,7 +352,7 @@ PetscScalar Vector::sum() const {
   return sum;
 }
 
-Vector::Vector(const Vector& other) {
+Vector::Vector(const Vector& other) : m_is_ghosted(other.m_is_ghosted) {
   PetscCallAbortWorld(VecDuplicate(other.m_petsc_vector, &m_petsc_vector));
   PetscCallAbortWorld(VecCopy(other.m_petsc_vector, m_petsc_vector));
 }

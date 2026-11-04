@@ -59,9 +59,9 @@ auto getCartesianMeshes3D(index_t n_lvls, bool tet) {
 
 auto getPolyMeshes3D(const std::string& base_path) {
   std::vector<Mesh3D> meshes;
-  for (index_t nel : {64, 128, 256}) {
+  for (index_t nel : {48, 384, 1296, 3072}) {
     meshes.push_back(geometry::mesh3d::readVTU<real_t, index_t>(
-        base_path + "Mesh_cube_poly_" + std::to_string(nel) + ".vtu"));
+        base_path + "mesh_tet_" + std::to_string(nel) + "p.vtu"));
   }
   return meshes;
 }
@@ -77,6 +77,7 @@ ProbInfo solveAndComputeError(
     const Mesh3D& mesh,
     std::size_t mesh_index) {
   HeatDgAssembly<dim, Mesh3D> assembly(mesh, cfg.order);
+  assembly.setCellCache(cfg.cell_cache);
   assembly.assemble();
 
   timeintegration::CrankNicolsonSolver time_stepper(
@@ -134,6 +135,7 @@ int main(int argc, char** argv) {
   pcout << "  time_step:  " << cfg.time_step << std::endl;
   pcout << "  final_time: " << cfg.final_time << std::endl;
   pcout << "  output:     " << cfg.output_path << std::endl;
+  pcout << "  cell_cache: " << (cfg.cell_cache ? "true" : "false") << std::endl;
 
   const auto get_meshes = [&]() {
     if (cfg.mesh_kind == "tet") {
@@ -143,7 +145,7 @@ int main(int argc, char** argv) {
       return getCartesianMeshes3D(cfg.n_lvls, false);
     }
     if (cfg.mesh_kind == "poly") {
-      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/");
+      return getPolyMeshes3D(vulpes::getVulpesRoot() + "/test/data/mesh/");
     }
     std::cout << "ERROR: unknown mesh kind '" << cfg.mesh_kind << "'\n";
     heat_example::printMeshKindOptions3D();

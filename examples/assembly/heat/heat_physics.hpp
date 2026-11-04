@@ -79,11 +79,14 @@ struct HeatPhysics {
         order + 2);
   }
 
-  // Exact solution u(x, t)
+  // The expressions keep a reference to the time: a temporary would dangle.
+  static void force(std::size_t, double&&, bool) = delete;
+
+  // Exact solution u(x, t); like force(), reads the time by reference
   static auto exactSolution(
-      const std::size_t order, const double time, const bool is_periodic) {
+      const std::size_t order, const double& time, const bool is_periodic) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, is_periodic](const auto& pt) {
+        [&time, is_periodic](const auto& pt) {
           constexpr auto pi = M_PI;
           if constexpr (Dim == 2) {
             const auto x = pt[0];
@@ -102,6 +105,7 @@ struct HeatPhysics {
         },
         order);
   }
+  static void exactSolution(std::size_t, double&&, bool) = delete;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_HEAT_PHYSICS_HPP_

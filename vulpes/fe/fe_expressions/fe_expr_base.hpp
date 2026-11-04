@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASE_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_BASE_HPP_
@@ -159,9 +160,7 @@ static inline VULPES_ALWAYS_INLINE auto lift_to_same_space(
   } else if constexpr (PolyU::dim > PolyV::dim) {
     return std::pair{u, liftDimension<TypeV, PolyU>(v)};
   } else {
-    // this shouldn't happen if dims are non-equal & caught above
-    assert(false);
-    return std::pair<TypeU, TypeV>{};
+    static_assert(false, "unhandled combination of polynomial types");
   }
 }
 

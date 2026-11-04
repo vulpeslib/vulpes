@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -174,13 +174,13 @@ class GNNAgglomeration : public AbstractAgglomerationModel<MeshType> {
    * @throw std::runtime_error Always.
    */
   void directKWay(
-      const MeshType& mesh,
-      std::size_t n_groups,
-      IndexTrackerType& indicator,
-      const std::vector<bool>& agglomerate) override {
+      const MeshType& /*mesh*/,
+      std::size_t /*n_groups*/,
+      IndexTrackerType& /*indicator*/,
+      const std::vector<bool>& /*agglomerate*/) override {
     throw std::runtime_error(
         "Method 'directKWay' does not exist for GNNAgglomeration");
-  };
+  }
 
   /**
    * @brief Backend implementation of a single bisection operation.

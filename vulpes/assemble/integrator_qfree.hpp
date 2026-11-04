@@ -25,8 +25,10 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_QFREE_HPP_
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <tuple>
 #include <vector>
 
@@ -174,9 +176,9 @@ struct CompressedGatheredMonomial {
  * For this reason, the `FeExpression` of a weak form does not return one
  * polynomial, but a list of polynomials that summed represent the weak form. To
  * each polynomial of the list is associated a coefficient \f$G(F)\f$ that needs
- * to be multiplied in order to have the correct tranformation when applying the
- * physical mapping of the cell. E.g., the inner(grad(u), grad(v)) weak form is
- * made by two polynomials, one that represents de_x(u)de_x(v) and one
+ * to be multiplied in order to have the correct transformation when applying
+ * the physical mapping of the cell. E.g., the inner(grad(u), grad(v)) weak form
+ * is made by two polynomials, one that represents de_x(u)de_x(v) and one
  * de_y(u)de_y(v), which require as coefficient the inverse of the jacobian in
  * the x and y components, respectively. The integral is further simplified to
  * become a weighted sum of precomputed monomial integrals. The values
@@ -218,7 +220,7 @@ struct CompressedGatheredMonomial {
  * where M_p and M_q are monomials and P_r is a polynomial. All the possible
  * M_p, M_q and P_r are precomputed once (during the construction of the
  * integrator) and evaluated for each cell. M_p is evaluated via the quadrature
- * free algorihtm, M_q and P_r (which are not 1 only for FeExpression that need
+ * free algorithm, M_q and P_r (which are not 1 only for FeExpression that need
  * the neighbor), are computed on the fly for each cell.
  */
 template <
@@ -396,10 +398,10 @@ class WeakFormIntegratorQFree : public WeakFormIntegratorBase<
    *
    * The gathered monomial are stored as three indexes: one that indicates the
    * integral (with respect to the space variable), one that indicates an
-   * homogenous term (e.g. the `a` in `xa(b + 1)`) and one the indicates the sum
-   * of other monomials, that is the index in the `m_gathered_monos` table
+   * homogeneous term (e.g. the `a` in `xa(b + 1)`) and one the indicates the
+   * sum of other monomials, that is the index in the `m_gathered_monos` table
    *
-   * It is composed by two steps, in the first one, we substitue the
+   * It is composed by two steps, in the first one, we substitute the
    * std::array<uint8_t, Dim * 2> using the table `m_eva_idx_table` computed
    * with buildUniqueEvaTable (in both the `evalut_id` and `gather` of
    * `GatheredMonomial`). In the second, we build a table with the unique
@@ -781,7 +783,7 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
   // speed-up polynomial evaluation by gathering common monomials
   gatherLiftedMonomials();
   // often polynomials are repeated in a local matrix
-  // we find out where are the repetions and build a table
+  // we find out where are the repetitions and build a table
   // with one of each kind of polynomial and a table with the
   // list of entriens where it should be put
   buildLookupTables();
@@ -954,8 +956,13 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
         for (std::size_t d = 0; d < dim * 2; ++d) {
           eva_ids[d] = mono.exp()[d + dim];
         }
-        const uint16_t int_id =
-            monomial::getLinearIndex<dim, uint32_t>(int_ids);
+        const auto lin_id = monomial::getLinearIndex<dim, uint32_t>(int_ids);
+        if (lin_id > std::numeric_limits<uint16_t>::max()) {
+          throw std::length_error(
+              "QFree: polynomial degree too high for the 16-bit monomial "
+              "index, use the Simplexify integrator");
+        }
+        const uint16_t int_id = lin_id;
 
         // search among gathered monomials if we already have
         // a monomial with the common term
@@ -1046,6 +1053,11 @@ void WeakFormIntegratorQFree<
         const std::array<
             std::vector<GatheredPolynomial>,
             s_n_face_expr_bilinear>& gathered_monos_table) {
+  if (m_eva_idx_table.size() > std::numeric_limits<uint16_t>::max()) {
+    throw std::length_error(
+        "QFree: too many evaluation monomials for the 16-bit index, use the "
+        "Simplexify integrator");
+  }
   // compress the monomials, consists in two steps
   // 1. the GatheredMonomial becomes a CompressedGatheredMonomial
   // 2. find the unique gather coefficients needed for the compressed monos
@@ -1092,8 +1104,9 @@ void WeakFormIntegratorQFree<
     m_poly_table_face_lifted_gathered[expr_id] =
         CompressedListGatheredPoly{compr_gathered_monos_table[expr_id]};
   }
-  assert(m_eva_idx_table.size() < (1 << 16));
-  assert(gather_table.size() < (1UL << 32UL));
+  if (gather_table.size() > std::numeric_limits<uint32_t>::max()) {
+    throw std::length_error("QFree: gather table exceeds the 32-bit index");
+  }
   // compress the gather table
   std::vector<GatheredPolynomialCoef> gather_table_flat(gather_table.size());
   for (const auto& [gather, id] : gather_table) {
@@ -1230,7 +1243,7 @@ WeakFormIntegratorQFree<MeshType, FeExpressionTuple, FeExpressionFaceTuple>::
   const Eigen::Vector<double, dim> Fns = jac.array() * ns.array();
   this->m_fe_values.setFaceNormal(ns);
   // ||JF^-TN||, where F jacobian of ref-to-physic, J is |det(F)|,
-  // N unit outer in ref. By expoiting linearity and F is diagonal we have
+  // N unit outer in ref. By exploiting linearity and F is diagonal we have
   // J/||Fn||, where n is the unit normal in physical space. See:
   // https://en.wikipedia.org/wiki/Finite_strain_theory#Transformation_of_a_surface_and_volume_element
   const double nanson = jac_det / Fns.norm();

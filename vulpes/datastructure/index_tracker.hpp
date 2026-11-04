@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -40,8 +40,8 @@ namespace datastructure {
 /**
  * @class IndexTracker
  * @brief A class that uses a linked list to keep track of all the indices of a
- * vector that are equal to a certain value. The class assumes that the maximum
- * value contained in an array of size N is N - 1.
+ * vector that are equal to a certain value. The values are expected to be
+ * lower than the size N of the vector (larger values grow the list heads).
  */
 template <typename IndexType>
 class IndexTracker {
@@ -90,6 +90,7 @@ class IndexTracker {
     for (U v : vec) {
       assert(v >= 0);
       m_data.push_back(static_cast<IndexType>(v));
+      m_V = std::max(m_V, static_cast<IndexType>(v) + 1);
     }
 
     m_head.assign(m_V, npos);

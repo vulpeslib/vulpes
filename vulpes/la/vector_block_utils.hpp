@@ -27,10 +27,11 @@
 
 #include <array>
 #include <cassert>
+#include <cinttypes>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
-#include <iostream>
 #include <vector>
 
 #include "vulpes/la/sparse_matrix.hpp"
@@ -40,7 +41,8 @@ namespace vulpes {
 namespace la {
 
 /**
- * @brief Extract one scalar component from a blocked vector.
+ * @brief Extract one scalar component from a blocked vector into an existing
+ * scalar vector (owned entries; ghost entries untouched).
  *
  * Deduces the block size from the size ratio blocked/scalar and calls
  * VecSetBlockSize before gathering, so this works even when blocked_vec
@@ -48,18 +50,12 @@ namespace la {
  * constructor such as an RK stage scratch vector). Symmetric counterpart
  * to addComponent (which uses VecStrideScatter).
  *
- * @tparam DofHandlerType Type of the DOF handler used to build output vector
  * @param blocked_vec Input blocked vector
- * @param dof_handler DOF handler for the extracted scalar vector
  * @param f Component index to extract
- * @return Scalar vector containing component @p f of the blocked input
+ * @param comp Scalar vector receiving component @p f
  */
-template <typename DofHandlerType>
-inline Vector extractComponent(
-    const Vector& blocked_vec,
-    const DofHandlerType& dof_handler,
-    std::size_t f) {
-  Vector comp(dof_handler);
+inline void extractComponent(
+    const Vector& blocked_vec, std::size_t f, Vector& comp) {
   const PetscInt scalar_glob = comp.getLocAndGlobSize().second;
   const PetscInt blocked_glob = blocked_vec.getLocAndGlobSize().second;
   assert(
@@ -74,6 +70,24 @@ inline Vector extractComponent(
   PetscCallAbortWorld(VecStrideGather(
       blocked_vec.getPetscVector(), static_cast<PetscInt>(f),
       comp.getPetscVector(), INSERT_VALUES));
+}
+
+/**
+ * @brief Extract one scalar component from a blocked vector into a new vector.
+ *
+ * @tparam DofHandlerType Type of the DOF handler used to build output vector
+ * @param blocked_vec Input blocked vector
+ * @param dof_handler DOF handler for the extracted scalar vector
+ * @param f Component index to extract
+ * @return Scalar vector containing component @p f of the blocked input
+ */
+template <typename DofHandlerType>
+inline Vector extractComponent(
+    const Vector& blocked_vec,
+    const DofHandlerType& dof_handler,
+    std::size_t f) {
+  Vector comp(dof_handler);
+  extractComponent(blocked_vec, f, comp);
   return comp;
 }
 
@@ -158,16 +172,23 @@ inline void addComponent(
 }
 
 /**
+ * @brief Largest scalar dimension for which the dense helpers below call
+ * toEigenDense(). Beyond it the O(N^2) dense allocation would exhaust memory,
+ * so these helpers abort.
+ */
+static constexpr PetscInt kMaxDenseExtractSize = 2000;
+
+/**
  * @brief Extract one scalar diagonal component from a blocked matrix.
  * @param blocked_mat Input blocked matrix
  * @param component Component index to extract from diagonal blocks
  * @param scalar_mat Output scalar matrix receiving extracted entries
  * @param zero_tol Values with absolute value <= zero_tol are skipped
+ * @note Goes through a dense copy and aborts above kMaxDenseExtractSize scalar
+ * rows. For larger matrices, project with the blocked matrix itself
+ * (assemble::dg::l2ProjectExpressionBlockedSubset) or assemble the scalar
+ * matrix directly from a scalar weak form.
  */
-// Maximum scalar dimension for which toEigenDense() is permitted.
-// Beyond this limit the O(N^2) dense allocation would exhaust memory.
-static constexpr PetscInt kMaxDenseExtractSize = 2000;
-
 inline void extractDiagonalBlockComponent(
     const SparseMatrix& blocked_mat,
     std::size_t component,
@@ -186,12 +207,15 @@ inline void extractDiagonalBlockComponent(
       scalar_mat.getSize()[0] == n_scalar &&
       scalar_mat.getSize()[1] == n_scalar);
 
-  if (n_scalar > kMaxDenseExtractSize) {
-    std::cerr << "[warning] extractDiagonalBlockComponent: matrix too large ("
-              << n_scalar << " > " << kMaxDenseExtractSize
-              << ") for dense extraction -- skipping, scalar_mat left empty.\n";
-    return;
-  }
+  PetscCheckAbort(
+      n_scalar <= kMaxDenseExtractSize, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+      "extractDiagonalBlockComponent: %" PRId64
+      " scalar rows exceed the dense extraction limit %" PRId64
+      ". Project with the blocked matrix itself "
+      "(assemble::dg::l2ProjectExpressionBlockedSubset) or assemble the "
+      "scalar matrix directly from a scalar weak form.",
+      static_cast<int64_t>(n_scalar),
+      static_cast<int64_t>(kMaxDenseExtractSize));
 
   const Eigen::MatrixXd dense = blocked_mat.toEigenDense();
   for (PetscInt i = 0; i < n_scalar; ++i) {
@@ -214,6 +238,9 @@ inline void extractDiagonalBlockComponent(
  * @param scalar_components Scalar component matrices to merge on block diagonal
  * @param blocked_mat Output blocked matrix
  * @param zero_tol Values with absolute value <= zero_tol are skipped
+ * @note Goes through dense copies and aborts above kMaxDenseExtractSize scalar
+ * rows. For larger matrices, assemble the blocked matrix directly from an
+ * NFields-component weak form.
  */
 template <std::size_t NFields>
 inline void mergeDiagonalBlockedMatrix(
@@ -229,12 +256,14 @@ inline void mergeDiagonalBlockedMatrix(
   assert(blocked_size[0] % bs == 0);
   const PetscInt n_scalar = blocked_size[0] / bs;
 
-  if (n_scalar > kMaxDenseExtractSize) {
-    std::cerr << "[warning] mergeDiagonalBlockedMatrix: matrix too large ("
-              << n_scalar << " > " << kMaxDenseExtractSize
-              << ") for dense merge -- skipping, blocked_mat left empty.\n";
-    return;
-  }
+  PetscCheckAbort(
+      n_scalar <= kMaxDenseExtractSize, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+      "mergeDiagonalBlockedMatrix: %" PRId64
+      " scalar rows exceed the dense merge limit %" PRId64
+      ". Assemble the blocked matrix directly from an NFields-component "
+      "weak form.",
+      static_cast<int64_t>(n_scalar),
+      static_cast<int64_t>(kMaxDenseExtractSize));
 
   for (std::size_t f = 0; f < NFields; ++f) {
     const Eigen::MatrixXd dense = scalar_components[f].get().toEigenDense();

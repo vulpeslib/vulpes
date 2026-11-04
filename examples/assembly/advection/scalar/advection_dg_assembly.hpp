@@ -97,7 +97,7 @@ class DGAssembly {
     }
     m_mass.compress();
 
-    auto velocity = m_physics.velocityExpression();
+    auto velocity = m_physics.velocityExpression(m_context.fe_space.order());
 
     // DG weak form using integration by parts gives:
     // c.grad(u).v = -u c.grad(v) +
@@ -256,7 +256,6 @@ class DGAssembly {
   struct ErrorMetrics {
     real_t errL2;
     real_t errL2_integral;
-    real_t errDG;
   };
 
   template <typename Expression>
@@ -276,10 +275,8 @@ class DGAssembly {
         const_cast<CellManagerType&>(m_context.cell_manager);
     errors.errL2_integral = assemble::dg::computeL2Error(
         m_mesh, cell_manager_nonconst, m_context.dof_handler, u_computed,
-        u_exact_expr);
-
-    errors.errDG = assemble::dg::computeError(
-        m_context.dof_handler, u_computed, u_exact_projected, m_advection);
+        u_exact_expr,
+        utilities::errorNormQuadratureDegree(m_context.fe_space.order()));
 
     return errors;
   }
@@ -289,6 +286,9 @@ class DGAssembly {
   vulpes::la::SparseMatrix& massMatrix() { return m_mass; }
   vulpes::la::SparseMatrix& advectionMatrix() { return m_advection; }
   const vulpes::la::SparseMatrix& massMatrix() const { return m_mass; }
+  // Same matrix as massMatrix(); named for the helpers shared with the vector
+  // example, which need a scalar mass.
+  const vulpes::la::SparseMatrix& scalarMassMatrix() const { return m_mass; }
   const vulpes::la::SparseMatrix& advectionMatrix() const {
     return m_advection;
   }

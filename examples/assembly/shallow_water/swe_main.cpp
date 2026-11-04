@@ -74,6 +74,10 @@ using namespace vulpes;
 using real_t = double;
 using index_t = int32_t;
 
+// Exit code when any solved mesh level diverged (non-finite solution, or
+// energy/enstrophy blow-up); distinguishes that outcome from a crash/error.
+constexpr int kExitDiverged = 3;
+
 // ============================================================================
 // Configuration Structures
 // ============================================================================
@@ -93,8 +97,17 @@ struct DGConfig {
 struct TimeConfig {
   real_t final_time = 2.0;
   real_t CFL = 0.3;
-  std::size_t num_snapshots = 4;
+  real_t diagnostics_interval = swe_constants::default_diagnostics_interval;
+  real_t snapshot_interval = swe_constants::default_snapshot_interval;
 };
+
+// Enstrophy divergence-check floor: the enstrophy Z=int(zeta^2) of a velocity
+// U=sqrt(2*E0/(h0*A)) spread over a domain of length sqrt(A) is 2*E0/(h0*A);
+// halved here since this code's enstrophy diagnostic is 0.5*int(zeta^2).
+// Keeps the check well-posed when the initial enstrophy is zero or roundoff.
+real_t enstrophyFloor(real_t E0, real_t h0, real_t A) {
+  return E0 / (h0 * A);
+}
 
 // ============================================================================
 // Main solver
@@ -107,6 +120,12 @@ auto solve(
     const DGConfig& dg_config,
     const TimeConfig& time_config,
     const json& settings) {
+  using Clock = std::chrono::steady_clock;
+  const auto seconds_since = [](Clock::time_point start) {
+    return std::chrono::duration<double>(Clock::now() - start).count();
+  };
+  const auto setup_start = Clock::now();
+
   pcout << "\n=== Shallow Water DG Solver ===" << std::endl;
   pcout << "Benchmark: " << physics.benchmarkName() << std::endl;
   pcout << "Initial condition: " << physics.initialConditionString()
@@ -160,56 +179,86 @@ auto solve(
     MPI_Allreduce(MPI_IN_PLACE, &h_min, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
     MPI_Allreduce(MPI_IN_PLACE, &h_max, 1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
   }
-  const auto timestep_info = utilities::calculateTimestepByCFL(
-      time_config.CFL, h_min, vel_magnitude, time_config.final_time,
-      dg_config.pol_order);
+  const auto schedule = utilities::buildOutputSchedule(
+      utilities::cflTimestep(
+          time_config.CFL, h_min, vel_magnitude, dg_config.pol_order),
+      time_config.final_time, time_config.diagnostics_interval,
+      time_config.snapshot_interval);
   const real_t dg_cfl_factor = static_cast<real_t>(2 * dg_config.pol_order + 1);
   const real_t final_cfl_used =
       (vel_magnitude > 1e-14)
-          ? timestep_info.dt * vel_magnitude * dg_cfl_factor / h_min
-          : timestep_info.dt * dg_cfl_factor / h_min;
+          ? schedule.dt * vel_magnitude * dg_cfl_factor / h_min
+          : schedule.dt * dg_cfl_factor / h_min;
 
   pcout << "\n=== Time Integration ===" << std::endl;
   pcout << "Mesh diameter (max): " << h_max << std::endl;
   pcout << "Mesh diameter (min): " << h_min << std::endl;
   pcout << "Requested CFL: " << time_config.CFL
         << ", Final CFL used: " << final_cfl_used << std::endl;
-  pcout << "Time step: " << timestep_info.dt
+  pcout << "Time step: " << schedule.dt
         << ", Final time: " << time_config.final_time << std::endl;
-  pcout << "Number of steps: " << timestep_info.n_steps << std::endl;
+  pcout << "Number of steps: " << schedule.n_steps
+        << ", last step: " << schedule.lastStepSize() << std::endl;
+  pcout << "Diagnostics every " << schedule.diagnostics_interval << " ("
+        << schedule.diagnostics_steps << " steps), snapshots every "
+        << static_cast<real_t>(schedule.snapshot_steps) * schedule.dt << " ("
+        << schedule.snapshot_steps << " steps)" << std::endl;
 
-  // RHS callable: wraps the DG spatial operator L(u) = evalRHS(u, t).
-  // For the current linear SWE this is (A_wave + A_adv + C) * u.
-  // Replace or extend this lambda for nonlinear residuals in future steps.
+  // RHS callable: the DG spatial residual evalRHS(u, t) of the chosen
+  // equation set (nonlinear RSWE or its linearization).
   auto rhs_func = [&](const la::Vector& u, real_t t, la::Vector& rhs) {
     dg_assembly.evalRHS(u, t, rhs);
   };
 
   // TODO: use Vulpes time integrator interface instead of custom RK4 class
+  //
+  // Preconditioner is passed in at construction (not set on the solver
+  // afterward): RK4Integrator's constructor calls setOperators(), which
+  // triggers PETSc's synchronous KSPSetUp() before control returns here, so
+  // a post-construction override would arrive too late on a build where the
+  // constructor's own default (LU) can't factorize the matrix as given.
+  // massMatrixPC<Mesh>() picks MUMPS/BlockJacobi/LU the same way as the
+  // other mass solves in this file.
   RK4Integrator rk4_integrator(
-      0.0,                     // initial time
-      time_config.final_time,  // final time
-      timestep_info.dt,        // step size
-      u_current,               // initial condition
-      M,                       // mass matrix
-      rhs_func);               // M dU/dt = f(U, t)
+      0.0,                               // initial time
+      time_config.final_time,            // final time
+      schedule.dt,                       // step size
+      u_current,                         // initial condition
+      M,                                 // mass matrix
+      rhs_func,                          // M dU/dt = f(U, t)
+      nullptr,                           // L_exp (unused by the nonlinear path)
+      nullptr,                           // L_imp (unused by the nonlinear path)
+      RK4Integrator::ForceFunc{},        // no time-only forcing
+      utilities::massMatrixPC<Mesh>());  // preconditioner
 
   real_t final_time_reached = 0.0;
 
-  const std::size_t n_steps = static_cast<std::size_t>(timestep_info.n_steps);
-  const auto snapshot_schedule =
-      utilities::adjustSnapshotSchedule(time_config.num_snapshots, n_steps);
-  utilities::SnapshotCollector snapshot_collector(
-      snapshot_schedule, 0.0, u_current);
+  // Output names; files are written as the run goes.
+  const std::string mesh_label = utilities::buildOutputMeshLabel(
+      mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
+  const std::string experiment_name = utilities::buildSweRunName(
+      physics.equationSet(), physics.initialConditionString(),
+      physics.parametersString(), dg_config.pol_order, mesh_label,
+      time_config.final_time, settings, schedule.dt);
+  // Written first so that a stopped run is still identifiable; only the root
+  // rank writes the shared path.
+  if (mpi::root()) {
+    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
+  }
+  utilities::DiagnosticsCsv diagnostics_csv(
+      experiment_name, dg_config.output_path);
+  // MeshExporterSubmesh resolves periodicity per-cell via Cell2D and is safe
+  // for parallel + periodic meshes (see test_pvtu_periodic_output.cpp), so
+  // snapshots are written on every rank.
+  utilities::SnapshotWriter snapshot_writer(
+      mesh, dg_assembly, experiment_name, dg_config.output_path,
+      time_config.final_time);
 
-  std::vector<typename shallow_water_example::DGAssembly<Mesh>::Diagnostic>
-      diag_series;
-
-  auto print_snapshot_header = [&]() {
+  auto print_diagnostics_header = [&]() {
     static const char* field_names[] = {"h", "u", "v"};
 
-    pcout << "\n=== Snapshot Diagnostics ===" << std::endl;
-    pcout << std::setw(8) << "Snap" << std::setw(12) << "Time";
+    pcout << "\n=== Diagnostics ===" << std::endl;
+    pcout << std::setw(8) << "Row" << std::setw(12) << "Time";
     for (std::size_t f = 0; f < NFields; ++f) {
       const std::string& name = field_names[f];
       pcout << std::setw(15) << ("L2[" + name + "]") << std::setw(15)
@@ -217,14 +266,15 @@ auto solve(
     }
     pcout << std::setw(15) << "KE" << std::setw(15) << "PE" << std::setw(15)
           << "TotalE" << std::setw(15) << "Enstrophy" << std::setw(18)
-          << "PotEnstrophy" << std::endl;
+          << "PotEnstrophy" << std::setw(15) << "IntVort" << std::endl;
   };
 
-  auto print_snapshot_line = [&](std::size_t snap_id, real_t t,
-                                 const la::Vector& u_snap) {
-    const auto diag = dg_assembly.computeDiagnostics(u_snap, t, nullptr);
-    diag_series.push_back(diag);
-    pcout << std::setw(8) << snap_id << std::scientific << std::setprecision(3)
+  // Diagnostics row (CSV and log line) of the state u at time t.
+  std::size_t n_rows = 0;
+  auto record_diagnostics = [&](real_t t, const la::Vector& u) {
+    const auto diag = dg_assembly.computeDiagnostics(u, t, nullptr);
+    diagnostics_csv.append(diag);
+    pcout << std::setw(8) << n_rows++ << std::scientific << std::setprecision(3)
           << std::setw(12) << diag.time;
     for (std::size_t f = 0; f < NFields; ++f) {
       pcout << std::setw(15) << diag.l2_norm_by_field[f] << std::setw(15)
@@ -233,36 +283,135 @@ auto solve(
     pcout << std::setw(15) << diag.kinetic_energy << std::setw(15)
           << diag.potential_energy << std::setw(15) << diag.total_energy
           << std::setw(15) << diag.enstrophy << std::setw(18)
-          << diag.potential_enstrophy << std::endl;
+          << diag.potential_enstrophy << std::setw(15)
+          << diag.vorticity_integral << std::endl;
+    return diag;
   };
 
-  print_snapshot_header();
-  print_snapshot_line(0, 0.0, u_current);
+  print_diagnostics_header();
+  const auto initial_diag = record_diagnostics(0.0, u_current);
+  snapshot_writer.write(0.0, u_current);
+
+  // Divergence bail-out
+  auto hasNonFinite = [&](const la::Vector& v) {
+    const bool local_bad = !v.toLocalEigenMap().allFinite();
+    if constexpr (Mesh::parallel()) {
+      int local_flag = local_bad ? 1 : 0;
+      int global_flag = 0;
+      MPI_Allreduce(
+          &local_flag, &global_flag, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+      return global_flag != 0;
+    }
+    return local_bad;
+  };
+
+  constexpr real_t kDivergenceGrowthFactor = 1e5;
+  const real_t initial_total_energy = std::abs(initial_diag.total_energy);
+  const real_t initial_enstrophy = std::abs(initial_diag.enstrophy);
+  const real_t enstrophy_reference = std::max(
+      initial_enstrophy,
+      enstrophyFloor(
+          initial_total_energy, physics.depthConst(), physics.domainArea()));
 
   std::size_t step_count = 0;
+  std::size_t last_row_step = 0;
+  std::size_t last_snapshot_step = 0;
+  bool diverged = false;
 
-  // Time stepping
-  while (rk4_integrator.getTime() < time_config.final_time) {
-    u_current.copy(rk4_integrator.getSolution());
-    rk4_integrator.step();
+  // Wall times for scaling studies: set-up, then the time loop between
+  // barriers with its output (diagnostics rows, snapshots) counted apart.
+  if constexpr (Mesh::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  const double setup_seconds = seconds_since(setup_start);
+  const auto loop_start = Clock::now();
+  double output_seconds = 0.0;
+  // the first step also builds the residual's per-cell caches
+  double first_step_seconds = 0.0;
+
+  // Time stepping; diagnostics steps end exactly on their output time.
+  while (step_count < schedule.n_steps) {
     ++step_count;
+    const bool diagnostics_due = schedule.isDiagnosticsStep(step_count);
+    if (diagnostics_due) {
+      rk4_integrator.stepTo(schedule.outputTime(step_count));
+    } else {
+      rk4_integrator.step();
+    }
 
-    const auto n_before = snapshot_collector.getSnapshots().size();
-    snapshot_collector.captureIfDue(
-        step_count, rk4_integrator.getTime(), rk4_integrator.getSolution());
-    const auto& snapshots_now = snapshot_collector.getSnapshots();
-    if (snapshots_now.size() > n_before) {
-      const auto& [t_snap, u_snap] = snapshots_now.back();
-      print_snapshot_line(snapshots_now.size() - 1, t_snap, u_snap);
+    if (hasNonFinite(rk4_integrator.getSolution())) {
+      pcout << "\nWARNING: non-finite solution detected at step " << step_count
+            << " (t=" << rk4_integrator.getTime()
+            << ") -- stopping time integration early." << std::endl;
+      diverged = true;
+      break;
+    }
+    if (step_count == 1) {
+      first_step_seconds = seconds_since(loop_start);
+    }
+    if (!diagnostics_due) {
+      continue;
+    }
+
+    const auto output_start = Clock::now();
+    const real_t t = rk4_integrator.getTime();
+    const auto diag = record_diagnostics(t, rk4_integrator.getSolution());
+    last_row_step = step_count;
+    if (schedule.isSnapshotStep(step_count)) {
+      snapshot_writer.write(t, rk4_integrator.getSolution());
+      last_snapshot_step = step_count;
+    }
+    output_seconds += seconds_since(output_start);
+
+    const bool energy_diverged =
+        initial_total_energy > 0.0 &&
+        std::abs(diag.total_energy) >
+            kDivergenceGrowthFactor * initial_total_energy;
+    const bool enstrophy_diverged =
+        enstrophy_reference > 0.0 &&
+        std::abs(diag.enstrophy) >
+            kDivergenceGrowthFactor * enstrophy_reference;
+    if (energy_diverged || enstrophy_diverged) {
+      pcout << "\nWARNING: " << (energy_diverged ? "total_energy" : "")
+            << (energy_diverged && enstrophy_diverged ? " and " : "")
+            << (enstrophy_diverged ? "enstrophy" : "") << " exceeded "
+            << kDivergenceGrowthFactor << "x its initial value at t=" << t
+            << " -- stopping time integration early." << std::endl;
+      diverged = true;
+      break;
     }
   }
-  const auto n_before_final = snapshot_collector.getSnapshots().size();
-  snapshot_collector.ensureFinal(
-      rk4_integrator.getTime(), rk4_integrator.getSolution());
-  const auto& snapshots_final = snapshot_collector.getSnapshots();
-  if (snapshots_final.size() > n_before_final) {
-    const auto& [t_snap, u_snap] = snapshots_final.back();
-    print_snapshot_line(snapshots_final.size() - 1, t_snap, u_snap);
+  if constexpr (Mesh::parallel()) {
+    MPI_Barrier(MPI_COMM_WORLD);
+  }
+  const double loop_seconds = seconds_since(loop_start);
+  pcout << std::defaultfloat << std::setprecision(6) << "Wall time: set-up "
+        << setup_seconds << " s, time loop " << loop_seconds << " s for "
+        << step_count << " steps, output " << output_seconds << " s";
+  if (step_count > 0) {
+    pcout << ", " << (loop_seconds - output_seconds) / step_count
+          << " s per step without output";
+  }
+  if (step_count > 1) {
+    pcout << "; first step " << first_step_seconds << " s, later steps "
+          << (loop_seconds - output_seconds - first_step_seconds) /
+                 static_cast<double>(step_count - 1)
+          << " s per step";
+  }
+  pcout << std::endl;
+  if (diverged) {
+    pcout << "Run diverged; outputs cover only the steps completed before "
+             "the bail-out."
+          << std::endl;
+    // The stopping state gets a diagnostics row and a snapshot.
+    if (last_row_step != step_count) {
+      record_diagnostics(
+          rk4_integrator.getTime(), rk4_integrator.getSolution());
+    }
+    if (last_snapshot_step != step_count) {
+      snapshot_writer.write(
+          rk4_integrator.getTime(), rk4_integrator.getSolution());
+    }
   }
 
   u_current.copy(rk4_integrator.getSolution());
@@ -291,18 +440,22 @@ auto solve(
   for (auto& e : errors.errL2_by_field) {
     e /= domain_norm;
   }
-
-  static const char* kFieldNames[] = {"h", "u", "v"};
-  // pcout << "L2 RMS Error (matrix-based, global): " << errors.errL2 <<
-  // std::endl;
-  pcout << "L2 RMS Error (integration-based, global): " << errors.errL2_integral
-        << std::endl;
-  for (std::size_t f = 0; f < NFields; ++f) {
-    pcout << "L2 RMS Error [" << kFieldNames[f]
-          << "]: " << errors.errL2_by_field[f] << std::endl;
+  for (auto& e : errors.errL2_evolution_by_field) {
+    e /= domain_norm;
   }
 
-  const auto& snapshots = snapshot_collector.getSnapshots();
+  static const char* kFieldNames[] = {"h", "u", "v"};
+  pcout << "L2 RMS total error (global): " << errors.errL2_integral
+        << std::endl;
+  for (std::size_t f = 0; f < NFields; ++f) {
+    pcout << "L2 RMS total error [" << kFieldNames[f]
+          << "]: " << errors.errL2_by_field[f] << std::endl;
+  }
+  pcout << "L2 RMS evolution error (global): " << errors.errL2 << std::endl;
+  for (std::size_t f = 0; f < NFields; ++f) {
+    pcout << "L2 RMS evolution error [" << kFieldNames[f]
+          << "]: " << errors.errL2_evolution_by_field[f] << std::endl;
+  }
 
   // Project the exact solution at the actual final time reached.
   // For benchmarks with an analytical solution this gives the correct
@@ -310,53 +463,18 @@ auto solve(
   const la::Vector u_exact_final = utilities::projectStateFromPhysics(
       dg_assembly, physics, final_time_reached, false);
 
-  // Export snapshots and mesh using utility functions.
-  const std::string mesh_label = utilities::buildOutputMeshLabel(
-      mesh, dg_config.mesh_kind, dg_config.mesh_index, dg_config.mesh_path);
-  std::string experiment_name =
-      "swe_" + physics.equationSet() + "_" + physics.initialConditionString() +
-      "_" + physics.parametersString() + "_dg_p" +
-      std::to_string(dg_config.pol_order) + "_" + mesh_label + "_dt" +
-      utilities::formatRealForPath(timestep_info.dt, 6) + "_tf" +
-      utilities::formatRealForPath(time_config.final_time, 3);
-
-  // Export settings and diagnostics CSV. Values are scalar quantities that are
-  // globally correct on every rank, but only the root rank may write the shared
-  // output paths - otherwise all N ranks open and write the same file
-  // concurrently (interleaved/truncated content + create_directories race).
-  if (mpi::root()) {
-    utilities::saveParameters(settings, experiment_name, dg_config.output_path);
-    utilities::saveDiagnosticsCsv(
-        diag_series, experiment_name, dg_config.output_path);
-  }
-
-  // Snapshot/diagnostics export uses MeshExporterSubmesh, which resolves
-  // periodicity per-cell via Cell2D and is safe for parallel + periodic
-  // meshes (see test_pvtu_periodic_output.cpp); run it on every rank.
-  pcout << "Exporting " << snapshots.size() << " snapshots to "
-        << dg_config.output_path << "/" << experiment_name << "/ ..."
-        << std::endl;
-  utilities::exportSnapshots(
-      snapshots, mesh, dg_assembly, u_current, u_exact_final,
-      dg_config.mesh_kind, dg_config.mesh_index, dg_config.pol_order,
-      experiment_name, "solution", dg_config.output_path);
-  utilities::exportDiagnostics(
-      snapshots, mesh, dg_assembly, dg_config.mesh_kind, dg_config.mesh_index,
-      dg_config.pol_order, experiment_name, "diagnostics",
-      dg_config.output_path);
+  snapshot_writer.writeFinalError(final_time_reached, u_current, u_exact_final);
 
   // exportMesh() uses the full/shared-vertex MeshExporter, which has no
   // periodic-aware geometry resolution for ParallelMesh (mesh_exporter.hpp's
   // MeshExporter constructor asserts on a periodic ParallelMesh). Keep it
   // serial-only for now.
   if constexpr (!Mesh::parallel()) {
-    utilities::exportMesh(
-        mesh, dg_config.mesh_kind, dg_config.mesh_index, experiment_name,
-        dg_config.output_path);
+    utilities::exportMesh(mesh, experiment_name, dg_config.output_path);
   }
 
-  // Return error metrics along with mesh diameter
-  return std::make_tuple(errors, h_max);
+  // Return error metrics, mesh diameter, and whether this level diverged.
+  return std::make_tuple(errors, h_max, diverged);
 }
 
 // ============================================================================
@@ -376,9 +494,17 @@ int main(int argc, char* argv[]) {
   // per-rank core split would still oversubscribe when several mpirun jobs
   // share the node (as the benchmark sweeps do).
   vtkSMPTools::Initialize(1);
+  // The library's section timers are never reported here.
+  Profiler::setEnabled(false);
 
   // Try to parse JSON settings first
-  json settings = utilities::parseCmdOptions(argc, argv);
+  const bool help = argc > 1 && (std::string(argv[1]) == "-h" ||
+                                 std::string(argv[1]) == "--help");
+  json settings = help ? json() : utilities::parseCmdOptions(argc, argv);
+  if (settings.is_null()) {
+    pcout << "Usage: " << argv[0] << " [parameters.json]" << std::endl;
+    return help ? 0 : 1;
+  }
 
   // Create configuration objects with defaults
   DGConfig dg_config;
@@ -429,8 +555,10 @@ int main(int argc, char* argv[]) {
   time_config.final_time =
       spacetime_settings.value("T_final", time_config.final_time);
   time_config.CFL = spacetime_settings.value("CFL", time_config.CFL);
-  time_config.num_snapshots =
-      spacetime_settings.value("num_snapshots", time_config.num_snapshots);
+  time_config.diagnostics_interval = spacetime_settings.value(
+      "diagnostics_interval", time_config.diagnostics_interval);
+  time_config.snapshot_interval = spacetime_settings.value(
+      "snapshot_interval", time_config.snapshot_interval);
   physics_config.ic_depth = problem_settings.value(
       "initial_condition_depth", physics_config.ic_depth);
   physics_config.ic_vel =
@@ -454,6 +582,14 @@ int main(int argc, char* argv[]) {
       problem_settings.value("jet_u0", physics_config.jet_u0);
   physics_config.jet_pert_amp =
       problem_settings.value("jet_pert_amp", physics_config.jet_pert_amp);
+  physics_config.vortex_u0 =
+      problem_settings.value("vortex_u0", physics_config.vortex_u0);
+  physics_config.vortex_radius_fraction = problem_settings.value(
+      "vortex_radius_fraction", physics_config.vortex_radius_fraction);
+  physics_config.vortex_profile =
+      problem_settings.value("vortex_profile", physics_config.vortex_profile);
+  physics_config.vortex_bump_power = problem_settings.value(
+      "vortex_bump_power", physics_config.vortex_bump_power);
   physics_config.pulse_power =
       problem_settings.value("pulse_power", physics_config.pulse_power);
   physics_config.pulse_center_x =
@@ -462,10 +598,20 @@ int main(int argc, char* argv[]) {
       problem_settings.value("pulse_center_y", physics_config.pulse_center_y);
   physics_config.wave_amplitude =
       problem_settings.value("wave_amplitude", physics_config.wave_amplitude);
+  physics_config.wave_mode =
+      problem_settings.value("wave_mode", physics_config.wave_mode);
   physics_config.stabilization_method = problem_settings.value(
       "stabilization_method", physics_config.stabilization_method);
   physics_config.stabilization_parameter = problem_settings.value(
       "stabilization_parameter", physics_config.stabilization_parameter);
+  physics_config.penalty_form =
+      problem_settings.value("penalty_form", physics_config.penalty_form);
+  physics_config.cross_penalization = problem_settings.value(
+      "cross_penalization", physics_config.cross_penalization);
+  physics_config.vorticity_reconstruction = problem_settings.value(
+      "vorticity_reconstruction", physics_config.vorticity_reconstruction);
+  physics_config.vorticity_upwind_strength = problem_settings.value(
+      "vorticity_upwind_strength", physics_config.vorticity_upwind_strength);
   physics_config.integration_type = problem_settings.value(
       "integration_type", physics_config.integration_type);
 
@@ -525,19 +671,33 @@ int main(int argc, char* argv[]) {
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
-      solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
-      return 0;
+      const auto [errors, h, diverged] =
+          solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
+      if (mpi::root()) {
+        // Single-level error table, same file and columns as a convergence
+        // study.
+        const std::vector<std::string> field_names = {"h", "u", "v"};
+        const std::string conv_name = utilities::buildSweRunName(
+            physics.equationSet(), physics.initialConditionString(),
+            physics.parametersString(), dg_config.pol_order,
+            dg_config.mesh_kind, time_config.final_time, settings);
+        utilities::printConvergenceAnalysis(
+            std::vector<double>{h},
+            utilities::makeFieldErrorSeries(std::vector{errors}, field_names),
+            dg_config.output_path, conv_name);
+      }
+      return diverged ? kExitDiverged : 0;
     }
 
     // Convergence study across refinement levels 0..n_lvls.
     const std::size_t n_meshes = static_cast<std::size_t>(n_lvls) + 1;
     const std::vector<std::string> field_names = {"h", "u", "v"};
-    std::vector<std::vector<double>> L2_by_field(
-        NFields, std::vector<double>(n_meshes));
-    std::vector<double> L2_global(n_meshes);
+    std::vector<typename shallow_water_example::DGAssembly<PMesh>::ErrorMetrics>
+        level_errors(n_meshes);
     std::vector<double> h_vec(n_meshes);
     pcout << "MPI mode (" << mpi::size() << " ranks), convergence over "
           << n_meshes << " levels, mesh_kind=" << dg_config.mesh_kind << "\n";
+    bool any_diverged = false;
     for (index_t lvl = 0; lvl <= n_lvls; ++lvl) {
       pcout << "\n>>> Processing mesh level " << lvl << " / " << n_lvls
             << std::endl;
@@ -548,27 +708,22 @@ int main(int argc, char* argv[]) {
         utilities::rescaleMesh(mesh, domain_Lx, domain_Ly);
         return mesh;
       });
-      const auto [errors, h] =
+      const auto [errors, h, diverged] =
           solve<PMesh>(pmesh, physics, dg_config, time_config, settings);
-      for (std::size_t f = 0; f < NFields; ++f) {
-        L2_by_field[f][lvl] = errors.errL2_by_field[f];
-      }
-      L2_global[lvl] = errors.errL2_integral;
+      any_diverged |= diverged;
+      level_errors[lvl] = errors;
       h_vec[lvl] = h;
     }
     if (mpi::root()) {
-      const std::string conv_name =
-          "swe_" + physics.equationSet() + "_" +
-          physics.initialConditionString() + "_" + physics.parametersString() +
-          "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
-          dg_config.mesh_kind + "_tf" +
-          utilities::formatRealForPath(time_config.final_time, 3);
+      const std::string conv_name = utilities::buildSweRunName(
+          physics.equationSet(), physics.initialConditionString(),
+          physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
+          time_config.final_time, settings);
       utilities::printConvergenceAnalysis(
-          h_vec,
-          utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+          h_vec, utilities::makeFieldErrorSeries(level_errors, field_names),
           dg_config.output_path, conv_name);
     }
-    return 0;
+    return any_diverged ? kExitDiverged : 0;
   }
 
   // Load meshes
@@ -599,39 +754,36 @@ int main(int argc, char* argv[]) {
   pcout << "Loaded " << meshes.size() << " mesh(es)\n" << std::endl;
 
   const std::vector<std::string> field_names = {"h", "u", "v"};
-  std::vector<std::vector<double>> L2_by_field(
-      NFields, std::vector<double>(meshes.size()));
-  std::vector<double> L2_global(meshes.size());
+  std::vector<typename shallow_water_example::DGAssembly<
+      geometry::Mesh2D<double, index_t>>::ErrorMetrics>
+      level_errors(meshes.size());
   std::vector<double> h_vec(meshes.size());
 
+  bool any_diverged = false;
   if (meshes.size() > 1) {
     for (std::size_t i = 0; i < meshes.size(); i++) {
       pcout << "\n>>> Processing mesh " << i + 1 << " / " << meshes.size()
             << std::endl;
       dg_config.mesh_index = i;  // Update mesh index for output naming
-      const auto [errors, h] =
+      const auto [errors, h, diverged] =
           solve(meshes[i], physics, dg_config, time_config, settings);
-      for (std::size_t f = 0; f < NFields; ++f) {
-        L2_by_field[f][i] = errors.errL2_by_field[f];
-      }
-      L2_global[i] = errors.errL2_integral;
+      any_diverged |= diverged;
+      level_errors[i] = errors;
       h_vec[i] = h;
     }
-    const std::string conv_name =
-        "swe_" + physics.equationSet() + "_" +
-        physics.initialConditionString() + "_" + physics.parametersString() +
-        "_dg_p" + std::to_string(dg_config.pol_order) + "_" +
-        dg_config.mesh_kind + "_tf" +
-        utilities::formatRealForPath(time_config.final_time, 3);
+    const std::string conv_name = utilities::buildSweRunName(
+        physics.equationSet(), physics.initialConditionString(),
+        physics.parametersString(), dg_config.pol_order, dg_config.mesh_kind,
+        time_config.final_time, settings);
     utilities::printConvergenceAnalysis(
-        h_vec,
-        utilities::makeFieldErrorSeries(L2_by_field, L2_global, field_names),
+        h_vec, utilities::makeFieldErrorSeries(level_errors, field_names),
         dg_config.output_path, conv_name);
   } else {
     // Single-run mode: just solve and export results for the single mesh.
     dg_config.mesh_index = static_cast<std::size_t>(dg_config.n_lvls);
-    solve(meshes[0], physics, dg_config, time_config, settings);
+    any_diverged = std::get<2>(
+        solve(meshes[0], physics, dg_config, time_config, settings));
   }
 
-  return 0;
+  return any_diverged ? kExitDiverged : 0;
 }

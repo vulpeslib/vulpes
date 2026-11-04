@@ -2,7 +2,7 @@
 
 ## ----------------------------------------------------------------------
 ##
-## Copyright (C) 2024 - 2025 by the vulpes authors.
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
 ## This file is part of Vulpes.
 ##
 ## Vulpes is free software; you can redistribute it and/or modify
@@ -37,3 +37,7 @@ cat $vulpes_base/doc/Doxyfile |
     sed "s|@VULPES_VERSION@|$vulpes_version|g" |
     sed "s|@DOXY_OUT@|$doxygen_out|g" |
     doxygen -
+
+# Doxygen does not copy images referenced through raw <img> tags:
+# copy the tutorial figures next to the generated pages.
+cp -r $vulpes_base/doc/tutorials/figs $doxygen_out/html/

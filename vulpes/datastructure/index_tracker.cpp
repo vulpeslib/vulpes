@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -89,7 +89,12 @@ template <typename IndexType>
 
 void IndexTracker<IndexType>::updateIndex(IndexType i, IndexType new_v) {
   assert(i < m_N);
-  assert(new_v < m_V);
+  // values can exceed N - 1 when some classes are empty (e.g. agglomeration of
+  // a subset with a segregation tag): grow the list heads
+  if (new_v >= m_V) {
+    m_V = new_v + 1;
+    m_head.resize(m_V, npos);
+  }
   IndexType old_v = m_data[i];
   if (new_v == old_v) {
     return;

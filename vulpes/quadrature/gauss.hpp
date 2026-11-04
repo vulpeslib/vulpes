@@ -1,24 +1,25 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
-// it under the terms of the GdimU General Public License as published by
+// it under the terms of the GNU General Public License as published by
 // the Free Software Foundation, either version 3 of the License, or
 // (at your option) any later version.
 //
 // Vulpes is distributed in the hope that it will be useful,
-// but WITHOUT AdimY WARRAdimTY; without even the implied warranty of
-// MERCHAdimTABILITY or FITdimESS FOR A PARTICULAR PURPOSE. See the GdimU
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
 // General Public License for more details.
 //
-// You should have received a copy of the GdimU General Public License
+// You should have received a copy of the GNU General Public License
 // along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
 //
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_QUADRATURE_GAUSS_HPP_
 #define VULPES_QUADRATURE_GAUSS_HPP_
@@ -48,7 +49,7 @@ using QuadratureRule1Dmp = QuadratureRule1D<mpf_class>;
  * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n(x)\) and
  * its derivative \(P_n'(x)\) exactly using arbitrary precision rationals.
  * - **Root Finding:** Uses Newton's method to refine nodes (roots of
- * \(P_n(x)\)) to the desired precision using arbitray precision floats.
+ * \(P_n(x)\)) to the desired precision using arbitrary precision floats.
  * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
  * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
  *
@@ -72,7 +73,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
  * - **Legendre Polynomials:** Computes the Legendre polynomial \(P_n'(x)\) and
  * its derivative \(P_n''(x)\) exactly using arbitrary precision rationals.
  * - **Root Finding:** Uses Newton's method to refine nodes to the desired
- * precision using arbitray precision floats.
+ * precision using arbitrary precision floats.
  * - **Symmetry:** Exploits symmetry to compute only half the nodes and weights.
  * - **Odd \(n\):** Handles the central node separately if \(n\) is odd.
  *

@@ -21,11 +21,13 @@
 // Author: Emanuele Caruso <emanuele1.caruso@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_FUNC_HPP_
 
+#include <cstdint>
 #include <limits>
 #include <vector>
 
@@ -261,10 +263,15 @@ class FeExpressionCellConstantTensor
  * @class FeExpressionCellConstantNeedNeigh
  * @brief Class that wraps a function which is cell constant and need the
  * evaluation of neighbours (e.g. penalty coefficient).
+ * @tparam ExtraFlags Update flags added to UpdateNeighborCell, e.g.
+ * UpdateNeighborValues when the function reads neighbour values and the
+ * form has no neigh(...) leaf.
  */
-template <std::size_t Dim>
+template <std::size_t Dim, UpdateFlagsType ExtraFlags = UpdateNothing>
 class FeExpressionCellConstantNeedNeigh
-    : public FeExpressionBase<Dim, FeExpressionCellConstantNeedNeigh<Dim>> {
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionCellConstantNeedNeigh<Dim, ExtraFlags>> {
  public:
   static constexpr bool is_leaf = true;
   static constexpr uint8_t is_bilinear = IsNothing;
@@ -290,7 +297,7 @@ class FeExpressionCellConstantNeedNeigh
   }
 
   constexpr UpdateFlagsType computeUpdateFlags() const {
-    return UpdateNeighborCell;
+    return UpdateNeighborCell | ExtraFlags;
   }
   constexpr std::size_t computeOrder() const { return 0; }
 
@@ -315,6 +322,68 @@ class FeExpressionCellConstantNeedNeigh
  protected:
   const FuncType m_func;
   mutable double m_val = std::numeric_limits<double>::quiet_NaN();
+};
+
+//////////////////////////////////////////////////////////////////////////////
+/**
+ * @class FeExpressionFacePointsNeedNeigh
+ * @brief Class that wraps a face function given by one value per quadrature
+ * point, filled by a user function that may read the neighbour's values at the
+ * same physical points (`fe_values.neighValues()`), e.g. a numerical trace
+ * built from both sides of the face.
+ *
+ * The user function receives the values vector sized to the number of
+ * quadrature points. `order` is the polynomial degree assumed for the values
+ * when quadrature rules are chosen. As for any leaf with UpdateNeighborValues,
+ * forms using it are integrated only on faces with a neighbour.
+ * @tparam ExtraFlags Update flags the user function needs on both sides,
+ * added to UpdateNeighborCell | UpdateNeighborValues (default: shape values).
+ */
+template <std::size_t Dim, UpdateFlagsType ExtraFlags = UpdateValues>
+class FeExpressionFacePointsNeedNeigh
+    : public FeExpressionBase<
+          Dim,
+          FeExpressionFacePointsNeedNeigh<Dim, ExtraFlags>> {
+ public:
+  static constexpr bool is_leaf = true;
+  static constexpr uint8_t is_bilinear = IsNothing;
+
+  using FuncType = std::function<void(
+      const FeValues<Dim>&, const CellsType<Dim>&, std::vector<double>&)>;
+
+  constexpr FeExpressionFacePointsNeedNeigh(
+      const FuncType& func, std::size_t order)
+      : m_func(func), m_order(order) {};
+  FeExpressionFacePointsNeedNeigh(const FeExpressionFacePointsNeedNeigh&) =
+      delete;
+  FeExpressionFacePointsNeedNeigh& operator=(
+      const FeExpressionFacePointsNeedNeigh&) = delete;
+  FeExpressionFacePointsNeedNeigh(FeExpressionFacePointsNeedNeigh&&) = delete;
+  FeExpressionFacePointsNeedNeigh& operator=(
+      FeExpressionFacePointsNeedNeigh&&) = delete;
+
+  template <std::size_t J = 0, std::size_t I = 0>
+  decltype(auto) evaluate(
+      const FeValues<Dim>&, std::size_t, std::size_t, std::size_t q) const {
+    return m_vals[q];
+  }
+
+  constexpr UpdateFlagsType computeUpdateFlags() const {
+    return UpdateNeighborCell | UpdateNeighborValues | ExtraFlags;
+  }
+  constexpr std::size_t computeOrder() const { return m_order; }
+
+  bool precompute(
+      const FeValues<Dim>& fe_values, const CellsType<Dim>& cells) const {
+    m_vals.resize(fe_values.weights().size());
+    m_func(fe_values, cells, m_vals);
+    return true;
+  }
+
+ protected:
+  const FuncType m_func;
+  const std::size_t m_order;
+  mutable std::vector<double> m_vals;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -392,6 +461,11 @@ auto skip(
 /**
  * @class FeExpressionFunctionWrapper
  * @brief Class that wraps a user-provided function.
+ *
+ * `order` is the polynomial degree assumed for the function when quadrature
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 template <std::size_t Dim, std::size_t OutputDim = 1>
 class FeExpressionFunctionWrapper
@@ -407,7 +481,7 @@ class FeExpressionFunctionWrapper
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapper(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapper(const FeExpressionFunctionWrapper&) = delete;
   FeExpressionFunctionWrapper& operator=(const FeExpressionFunctionWrapper&) =
@@ -440,7 +514,7 @@ class FeExpressionFunctionWrapper
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -512,15 +586,25 @@ class FeExpressionFeProjection
     for (Eigen::Index i = 0; i < n_comps; ++i) {
       coefs(0, i) = data[dof_ids[i] - range[0]];
     }
+    if constexpr (FeSpace::needBasisScaling()) {
+      coefs /= fe_values.basisScaling();
+    }
     return coefs;
   }
 
-  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
 
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
   constexpr bool precompute(
       const FeValues<Dim>& fe_values, const CellsType<Dim>&) const {
+    // values already computed for this content of fe_values (stamped only
+    // inside integrators, where the projection does not change)
+    const auto stamp = fe_values.stamp();
+    if (stamp != 0 && stamp == m_stamp) {
+      return true;
+    }
+    m_stamp = stamp;
     const Eigen::Index nqpts = fe_values.weights().size();
     assert(fe_values.qpts().cols() == nqpts);
     m_evals.resize(nqpts);
@@ -528,14 +612,26 @@ class FeExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    // tabulated values are reused only when they come from this basis
+    const bool tabulated = fe_values.tabulatedBasis() == &basis;
+    const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
-      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const double fn_eval = basis[fn_id].evaluate(ref_pt);
-        const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * fn_eval;
+      if (tabulated) {
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * shapes(fn_id, q);
+        }
+      } else {
+        const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * basis[fn_id].evaluate(ref_pt);
+        }
+      }
+      if constexpr (FeSpace::needBasisScaling()) {
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;
@@ -546,6 +642,7 @@ class FeExpressionFeProjection
   const FeSpace& m_fe_space;
   const DofHandler& m_dof_handler;
   mutable std::vector<OutputType> m_evals;
+  mutable std::uint64_t m_stamp = 0;
 };
 
 //////////////////////////////////////////////////////////////////////////////
@@ -621,10 +718,13 @@ class FeExactExpressionFeProjection
     for (Eigen::Index i = 0; i < n_comps; ++i) {
       coefs(0, i) = data[dof_ids[i] - range[0]];
     }
+    if constexpr (FeSpace::needBasisScaling()) {
+      coefs /= fe_values.basisScaling();
+    }
     return coefs;
   }
 
-  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateNothing; }
+  constexpr UpdateFlagsType computeUpdateFlags() const { return UpdateValues; }
 
   constexpr std::size_t computeOrder() const { return m_fe_space.order(); }
 
@@ -637,28 +737,27 @@ class FeExactExpressionFeProjection
     const auto cell_id = fe_values.getCellId();
     const auto dof_ids = m_dof_handler.getCellToDof()[cell_id];
     const auto& basis = m_fe_space.getBasisFast();
+    // tabulated values are reused only when they come from this basis
+    const bool tabulated = fe_values.tabulatedBasis() == &basis;
+    const auto& shapes = fe_values.getShapeEval();
     const auto range = m_projection.getOwnershipRange();
     const auto data = m_projection.toEigenMap();
     for (Eigen::Index q = 0; q < nqpts; ++q) {
-      const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
-      for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
-        const double fn_eval = basis[fn_id].evaluate(ref_pt);
-        const auto local_id = dof_ids[fn_id] - range[0];
-        m_evals[q] += data[local_id] * fn_eval;
+      if (tabulated) {
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * shapes(fn_id, q);
+        }
+      } else {
+        const Eigen::Vector<double, Dim> ref_pt = fe_values.qptsRef().col(q);
+        for (std::size_t fn_id = 0; fn_id < basis.size(); ++fn_id) {
+          const auto local_id = dof_ids[fn_id] - range[0];
+          m_evals[q] += data[local_id] * basis[fn_id].evaluate(ref_pt);
+        }
       }
 
-      if constexpr (m_fe_space.needBasisScaling()) {
-        // `FeValues` does not store or expose the mapping object, so we
-        // recover the necessary scaling factor from the quadrature weights.
-        // For affine mappings the ratio weights/weightsRef is constant and
-        // equal to the Jacobian determinant.  Using the weights has the
-        // advantage of working even when the jacobian varies with the
-        // quadrature point.
-        const double weight_ref = fe_values.weightsRef()[q];
-        const double weight_phys = fe_values.weights()[q];
-        assert(weight_ref > 0.0);
-        const double scaling = std::sqrt(weight_phys / weight_ref);
-        m_evals[q] /= scaling;
+      if constexpr (FeSpace::needBasisScaling()) {
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;
@@ -759,11 +858,9 @@ class FeGradProjectionExpr
       }
     }
 
-    if (m_fe_space.needBasisScaling()) {
+    if constexpr (FeSpaceType::needBasisScaling()) {
       for (Eigen::Index q = 0; q < nqpts; ++q) {
-        const double weight_ref = fe_values.weightsRef()[q];
-        const double weight_phys = fe_values.weights()[q];
-        m_evals[q] /= std::sqrt(weight_phys / weight_ref);
+        m_evals[q] /= fe_values.basisScaling();
       }
     }
     return true;
@@ -780,6 +877,7 @@ class FeGradProjectionExpr
 
   decltype(auto) evaluatePolyCoef(
       const auto&, const auto&, std::size_t, std::size_t) const {
+    static_assert(false, "grad_proj is not supported by qfree integrators");
     return Eigen::Vector<double, Dim>{Eigen::Vector<double, Dim>::Zero()};
   }
 
@@ -816,6 +914,11 @@ FeGradProjectionExpr<FeSpaceType::dim, FeSpaceType, DofHandlerType> grad_proj(
  * @class FeExpressionFunctionWrapperTensor
  * @brief Class that wraps a user-provided function that returns a tensor,
  * evaluated at the quadrature points.
+ *
+ * `order` is the polynomial degree assumed for the function when quadrature
+ * rules are chosen; it has no default. For a non-polynomial function use at
+ * least p + 1, typically p + 3, where p is the degree of the FE space it is
+ * integrated against.
  */
 
 template <std::size_t Dim>
@@ -830,7 +933,7 @@ class FeExpressionFunctionWrapperTensor
   using FuncT = std::function<OutputType(const Eigen::Vector<double, Dim>&)>;
 
   explicit constexpr FeExpressionFunctionWrapperTensor(
-      const FuncT& func, std::size_t order = 0)
+      const FuncT& func, std::size_t order)
       : m_func(func), m_order(order) {};
   FeExpressionFunctionWrapperTensor(const FeExpressionFunctionWrapperTensor&) =
       delete;
@@ -879,7 +982,7 @@ class FeExpressionFunctionWrapperTensor
  protected:
   const FuncT m_func;
   mutable std::vector<OutputType> m_evals;
-  const std::size_t m_order = 0;
+  const std::size_t m_order;
 };
 
 }  // namespace fe

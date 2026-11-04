@@ -25,7 +25,10 @@
 #define VULPES_ASSEMBLE_INTEGRATOR_BASE_HPP_
 
 #include <algorithm>
+#include <cassert>
+#include <cmath>
 #include <iostream>
+#include <stdexcept>
 #include <tuple>
 #include <unordered_map>
 
@@ -130,6 +133,9 @@ class WeakFormIntegratorBase {
         m_fe_expression(fe_expression),
         m_fe_expression_face(fe_expression_face),
         m_fe_space(std::get<0>(fe_expression)->feSpace()) {
+    // the projected fields do not change while one cell is integrated, so
+    // expression leaves may reuse values computed for the same stamp
+    m_fe_values.setStampEnabled(true);
     const uint32_t n_dof_loc = m_fe_space.getBasis().size();
     m_integrals.resize(
         n_dof_loc * nblocks, n_dof_loc * nblocks, s_n_expr_bilinear);
@@ -217,6 +223,9 @@ class WeakFormIntegratorBase {
     const auto& cell = m_cell_manager.getCell(cell_id);
     if (update_mapping) {
       m_mapping = m_cell_manager.getMapping(cell_id).get();
+      if constexpr (FeType::needBasisScaling()) {
+        m_fe_values.setBasisScaling(std::sqrt(m_mapping->jacobianDet({})));
+      }
     }
     return cell;
   }
@@ -261,6 +270,11 @@ class WeakFormIntegratorBase {
         neigh_fe_values.setCellId(m_cell_neigh_info.neigh_cell_id);
         neigh_fe_values.setFaceId(m_cell_neigh_info.loc_neigh_face_id);
         getCell(m_cell_neigh_info.neigh_cell_id);
+        if constexpr (FeType::needBasisScaling()) {
+          neigh_fe_values.setBasisScaling(std::sqrt(
+              m_cell_manager.getMapping(m_cell_neigh_info.neigh_cell_id)
+                  ->jacobianDet({})));
+        }
       }
     } else {
       m_cell_neigh_info = decltype(m_cell_neigh_info){};
@@ -293,7 +307,8 @@ class WeakFormIntegratorBase {
           m_face_integrals.data(), m_face_integrals.size());
       face_integrals_map /= scaling2;
 
-      const auto n_neigh = m_mesh.getDualMap()[m_cell_id].size();
+      const auto n_neigh =
+          m_need_neigh_cell ? m_mesh.getDualMap()[m_cell_id].size() : 0;
       for (index_t ni = 0; ni < n_neigh; ++ni) {
         const auto neigh_cell_id = m_mesh.getDualMap()[m_cell_id][ni];
         const auto& neigh_map = m_cell_manager.getMapping(neigh_cell_id);
@@ -396,9 +411,8 @@ class WeakFormIntegratorBase {
     const auto check = [](auto it_inserted) {
       const auto [it, inserted] = it_inserted;
       if (!inserted) {
-        std::cout << "ERROR: you are using the same weak form twice!"
-                  << std::endl;
-        std::exit(-1);
+        throw std::logic_error(
+            "the same weak form is used twice in one integrator");
       }
     };
     auto [bilinear_fe_expression, non_bilinear_fe_expression] =
@@ -569,7 +583,7 @@ class WeakFormIntegratorBase {
   /// @brief Flags indicating whether neighboring cell information is needed
   bool m_need_neigh_cell = -1;
   /// @brief Flags indicating whether neighboring cell values are needed, a
-  /// subset of the above, if this true, than the above is true
+  /// subset of the above, so if this is true the above is true too
   bool m_need_neigh_values = -1;
 
   using CellNeighInfo = CellManager<MeshType, FeType>::NeighInfo;

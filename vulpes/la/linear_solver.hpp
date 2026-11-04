@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_LA_LINEAR_SOLVER_HPP_
 #define VULPES_LA_LINEAR_SOLVER_HPP_
@@ -27,6 +28,7 @@
 #include <petscsys.h>
 
 #include "vulpes/la/boomer_amg.hpp"
+#include "vulpes/la/gamg.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -39,6 +41,8 @@ namespace la {
  *
  * This class provides an interface to set up and solve linear systems
  * using various Krylov subspace methods and preconditioners available in PETSc.
+ * Default tolerances: relative 1e-8, absolute 1e-10, at most 1000 iterations.
+ * KSPSetFromOptions is not called, so -ksp_* command-line options are ignored.
  */
 class LinearSolver {
  public:
@@ -67,7 +71,8 @@ class LinearSolver {
     LU,         // Direct LU factorization
     Cholesky,   // Direct Cholesky factorization
     SuperLU,    // SuperLU_DIST direct solver
-    MUMPS       // MUMPS direct solver
+    MUMPS,      // MUMPS direct solver
+    GAMG        // PETSc smoothed aggregation AMG
   };
 
   /**
@@ -78,6 +83,9 @@ class LinearSolver {
    * @param pc_type The type of the preconditioner
    */
   explicit LinearSolver(Type solver_type = CG, PrecondType pc_type = Jacobi);
+
+  LinearSolver(const LinearSolver&) = delete;
+  LinearSolver& operator=(const LinearSolver&) = delete;
 
   /**
    * @brief Set the type of the linear solver
@@ -108,6 +116,8 @@ class LinearSolver {
       PetscReal omega, PetscInt iterations = 1, PetscReal rtol = 0.0);
   /// @brief Set options for the BoomerAMG preconditioner
   void setOptionsBoomerAMG(DataBoomerAMG data);
+  /// @brief Set options for the GAMG preconditioner
+  void setOptionsGAMG(const DataGAMG& data);
   /// @brief Set the system matrix
   void setOperators(const SparseMatrix& A);
   /// @brief Set the system matrix and preconditioner matrix
@@ -116,6 +126,10 @@ class LinearSolver {
   /// @param b The right-hand side vector
   /// @param x The solution vector
   void solve(const Vector& b, Vector& x);
+  /// @brief Apply the preconditioner only, x = P^{-1} b: the result of
+  /// solve() for type PrecondOnly, without its collective convergence check.
+  /// Aborts if this rank's preconditioner failed (e.g. a zero pivot).
+  void applyPreconditioner(const Vector& b, Vector& x);
   /// @brief Get the number of iterations taken by the solver
   PetscInt getIterationCount();
   /// @brief Set the norm type for convergence testing
@@ -136,8 +150,12 @@ class LinearSolver {
 
  protected:
   void init(Type solver_type = CG, PrecondType pc_type = Jacobi);
+  /// @brief Set up the KSP, applying the solver specific level smoother
+  void setUp();
 
   KSP m_ksp;
+  /// Use point-block Jacobi on the GAMG levels, see DataGAMG
+  bool m_point_block_smoother = false;
 };
 
 }  // namespace la

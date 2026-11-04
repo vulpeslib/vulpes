@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/geometry/agglomeration/parmetis_agglomeration.hpp"
 
@@ -34,7 +35,7 @@ namespace geometry {
 template <typename MeshType>
 typename ParmetisAgglomeration<MeshType>::IndVec
 ParmetisAgglomeration<MeshType>::splitSubsetKWay(
-    const MeshType& mesh, std::size_t k, const IndVec& subset) {
+    const MeshType&, std::size_t k, const IndVec& subset) {
   const auto rank = mpi::rank();
   const auto size = mpi::size();
 
@@ -158,8 +159,8 @@ void ParmetisAgglomeration<MeshType>::directKWay(
     IndexTrackerType& indicator,
     const std::vector<bool>& agglomerate) {
   assert(
-      *std::max_element(
-          indicator.getValues().begin(), indicator.getValues().end()) <
+      static_cast<std::size_t>(*std::max_element(
+          indicator.getValues().begin(), indicator.getValues().end())) <
       agglomerate.size());
 
   const ClassIndexType n_starting_cls = agglomerate.size();

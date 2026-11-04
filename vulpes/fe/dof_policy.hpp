@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_FE_DOF_POLICY_HPP_
 #define VULPES_FE_DOF_POLICY_HPP_
@@ -28,6 +29,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -151,7 +153,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
    * @details We write each degree of freedom as a convex combination of the
    * vertices of the hyper-cube that define the cell. Then, recover the local id
    * of the dof by searching in a precomputed table.
-   * E.g., for the faces, we recover the global vertexes that define the face
+   * E.g., for the faces, we recover the global vertices that define the face
    * and write it as a convex combination of them. In this way we have a unique
    * representation of the dof that does not depend on the frame of
    * reference. The global vtx id of the face are
@@ -252,7 +254,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
         // The idea here (like above) is the following.
         // I put this comment here since it is the most complex case but the
         // procedure generalizes to the other cases.
-        // We recover the global vertexes that define the face and write it
+        // We recover the global vertices that define the face and write it
         // as a convex combination of them. In this way we have a unique
         // representation of the dof that does not depend on the frame of
         // reference. The global vtx id of the face are
@@ -286,8 +288,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
         return m_internal_dofs[enty_multiplicity];
       }
     }
-    assert(false);
-    return -1;
+    throw std::logic_error("DofPolicy: invalid entity dimension");
   }
 
   void buildDofTable() {
@@ -312,7 +313,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
               (i * cart_dof_id[d] + (1 - i) * (this->m_order - cart_dof_id[d]));
         }
       }
-      // apply the permuation to go from the `covx_id` enumeration
+      // apply the permutation to go from the `covx_id` enumeration
       // to our enumeration.
       if constexpr (Dim == 2) {
         // covx_id    covx_id binary      our convention (the CCW)
@@ -402,7 +403,7 @@ struct DofPolicyFeSpaceCQ : public DofPolicyBase<Dim, DofPolicyFeSpaceCQ<Dim>> {
   // in convex combination of vertices of the hyper-cube.
   // The dofs are sorted lexicographycally.
   // The coordinates are rescaled by a factor order^Dim so
-  // to be integers for any point with componets of the type
+  // to be integers for any point with components of the type
   // q/order in [0, 1]^Dim
   std::vector<ConvexCartIndex> m_dofs = {};
   // inverse permutation vector to have lexicographycally sorted cartesian dofs
@@ -465,7 +466,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
    *
    * @return The index of the dof in cell enumeration
    *
-   * @details We recover the (dim + 1) global vertexes that define the element
+   * @details We recover the (dim + 1) global vertices that define the element
    * and write it as a convex combination of them. In this way we have a unique
    * representation of the dof that does not depend on the frame of
    * reference.
@@ -576,8 +577,7 @@ struct DofPolicyFeSpaceCP : public DofPolicyBase<Dim, DofPolicyFeSpaceCP<Dim>> {
         return m_dofs_perm[dist];
       }
     }
-    assert(false);
-    return -1;
+    throw std::logic_error("DofPolicy: invalid entity dimension");
   }
 
   /**
@@ -701,110 +701,6 @@ struct DofPolicyFeSpaceDP : public DofPolicyBase<Dim, DofPolicyFeSpaceDP<Dim>> {
     assert(cell_id == owning_enty_id);
 #endif
     return enty_multiplicity;
-  }
-};
-
-/**
- * DoF policy for VEM space
- * @see `DofPolicyBase`
- */
-template <std::size_t Dim>
-struct DofPolicyFeSpaceVEM
-    : public DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>> {
-  explicit DofPolicyFeSpaceVEM(std::size_t order)
-      : DofPolicyBase<Dim, DofPolicyFeSpaceVEM<Dim>>(order) {}
-  static std::array<std::size_t, Dim + 1> buildDofSubdimEntity(
-      std::size_t order) {
-    assert(order > 0);
-    std::array<std::size_t, Dim + 1> ndofs;
-    using IndexType = decltype(order);
-    if constexpr (Dim == 1) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-    } else if constexpr (Dim == 2) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-      ndofs[2] =
-          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
-    } else if constexpr (Dim == 3) {
-      ndofs[0] = 1;
-      ndofs[1] = order > 1 ? (order - 2) : 0;
-      ndofs[2] =
-          order > 1 ? vmath::binomial(order, static_cast<IndexType>(2)) : 0;
-      ndofs[3] =
-          order > 1 ? vmath::binomial(order + 1, static_cast<IndexType>(3)) : 0;
-    } else {
-      static_assert(Dim * 0 && "Not implemented");
-    }
-    return ndofs;
-  }
-  inline static constexpr bool dofsInteractionDistance() { return false; };
-
-  template <typename MeshType>
-  constexpr MeshType::index_t dofToCellDof(
-      const MeshType& mesh,
-      MeshType::index_t cell_id,
-      MeshType::index_t owning_enty_id,
-      MeshType::index_t enty_dim,
-      MeshType::index_t enty_multiplicity) const {
-    using index_t = MeshType::index_t;
-    static_assert(Dim > 1);  // if dim == 1, use standard elements
-    if (enty_dim == 0) {
-      const auto& cell_vtxs = mesh.getCellToVtxGlobalMap();
-      const auto vtx_it = std::find(
-          cell_vtxs[cell_id].begin(), cell_vtxs[cell_id].end(), owning_enty_id);
-      assert(vtx_it != cell_vtxs[cell_id].end());
-      // local vertex id
-      return std::distance(cell_vtxs[cell_id].begin(), vtx_it);
-    } else if (enty_dim == 1) {
-      const auto n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
-      const auto edge_mult = this->m_order - 1;
-      index_t loc_edge_id = -1;
-      if constexpr (Dim == 2) {
-        const auto cell_facets = mesh.getCellToFacetGlobalMap()[cell_id];
-        const auto edge_it =
-            std::find(cell_facets.begin(), cell_facets.end(), owning_enty_id);
-        assert(edge_it != cell_facets.end());
-        loc_edge_id = std::distance(cell_facets.begin(), edge_it);
-      }
-      if constexpr (Dim == 3) {
-        const auto cell_edges = mesh.getCellToEdgeGlobalMap()[cell_id];
-        const auto edge_it =
-            std::find(cell_edges.begin(), cell_edges.end(), owning_enty_id);
-        assert(edge_it != cell_edges.end());
-        loc_edge_id = std::distance(cell_edges.begin(), edge_it);
-      }
-      return n_verts + loc_edge_id * edge_mult + enty_multiplicity;
-    } else if (enty_dim == 2) {
-      const index_t n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
-      const index_t edge_mult = this->m_order - 1;
-      const index_t n_edges = mesh.getCellToEdgeGlobalMap()[cell_id].size();
-      if constexpr (Dim == 2) {
-        assert(cell_id == owning_enty_id);
-        return n_verts + edge_mult * n_edges + enty_multiplicity;
-      }
-      if constexpr (Dim == 3) {
-        const auto cell_facets = mesh.getCellToFacetGlobalMap()[cell_id];
-        const auto face_it =
-            std::find(cell_facets.begin(), cell_facets.end(), owning_enty_id);
-        assert(face_it != cell_facets.end());
-        const index_t loc_face_id = std::distance(cell_facets.begin(), face_it);
-        const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
-        return n_verts + edge_mult * n_edges + enty_multiplicity +
-               loc_face_id * face_mult + enty_multiplicity;
-      }
-    } else if (enty_dim == 3) {
-      assert(cell_id == owning_enty_id);
-      const index_t n_verts = mesh.getCellToVtxGlobalMap()[cell_id].size();
-      const index_t edge_mult = this->m_order - 1;
-      const index_t n_edges = mesh.getCellToEdgeGlobalMap()[cell_id].size();
-      const index_t face_mult = this->m_order * (this->m_order - 1) / 2;
-      const index_t n_faces = mesh.getCellToFacetGlobalMap()[cell_id].size();
-      return n_verts + edge_mult * n_edges + face_mult * n_faces +
-             enty_multiplicity;
-    }
-    assert(false);
-    return -1;
   }
 };
 

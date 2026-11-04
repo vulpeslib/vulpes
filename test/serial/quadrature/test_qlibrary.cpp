@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,8 +19,12 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include <gtest/gtest.h>
+
+#include <cmath>
+#include <cstddef>
 
 #include "vulpes/quadrature/qlibrary.hpp"
 
@@ -55,6 +59,26 @@ TEST(QRuleTest, QuadratureLibraryGMP) {
       QuadratureElemType::TensorLegendre, 2);
   const auto rule6 =
       QuadratureLibrary<3, mpf_class>::getRule(QuadratureElemType::Simplex, 2);
+}
+
+// The 1D Simplex rule reads `order` as a polynomial degree (order/2 + 1
+// Gauss-Legendre points) and its reference segment is [0, 1].
+TEST(QRuleTest, Simplex1DOrderIsDegree) {
+  for (std::size_t d = 0; d <= 9; ++d) {
+    const auto rule =
+        QuadratureLibrary<1, double>::getRule(QuadratureElemType::Simplex, d);
+    EXPECT_EQ(rule->nodes.size(), d / 2 + 1);
+
+    for (std::size_t k = 0; k <= d; ++k) {
+      double integral = 0.0;
+      for (const auto& node : rule->nodes) {
+        integral += node.weight * std::pow(node.point[0], k);
+      }
+      const double exact = 1.0 / static_cast<double>(k + 1);
+      const double rel_err = std::fabs(integral - exact) / exact;
+      EXPECT_NEAR(rel_err, 0.0, 1e-13) << "degree " << d << ", k = " << k;
+    }
+  }
 }
 
 }  // namespace qrule

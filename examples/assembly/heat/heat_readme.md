@@ -121,6 +121,7 @@ programs do not search for a parameter file automatically.
 | `time_step` | double | `1e-4` / `1e-3` | Crank-Nicolson time step |
 | `final_time` | double | `1e-2` | Simulation end time |
 | `export_vtk` | bool | `true` | Export VTK snapshots at $t=0$ and $t=T$ |
+| `cell_cache` | bool | `false` | Keep each cell's simplexification and reference tables of the force integrator across time steps: faster steps, more memory (JSON only) |
 
 Positional CLI arguments override JSON values in order: `order`, `n_lvls`,
 `mesh_kind`, `output_path`, `time_step`, `final_time`, `export_vtk`.
@@ -130,6 +131,6 @@ Without JSON, all seven values are required.
 
 ## 7. Output
 
-- `output/heat/convergence_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
+- `output/heat/convergence_{dim}d_p{order}_{mesh_kind}.csv` -- h, errors, convergence orders
 - `output/heat/heat_2d_p{order}_{mesh_kind}_{index}*.vtu` -- solution snapshots (2D)
 - `output/heat/heat_3d_p{order}_{mesh_kind}_{index}.vtu` -- solution snapshot at final time (3D)

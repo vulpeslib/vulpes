@@ -21,7 +21,7 @@ For static analysis purposed, you may need to add the flag
 ```
 
 ### Profiling
-To profile code and to maximize performace, test in `Release` mode
+To profile code and to maximize performance, test in `Release` mode
 ```
 -DCMAKE_BUILD_TYPE=Release
 ```
@@ -36,6 +36,12 @@ To profile code you can use either:
 valgrind --tool=callgrind ./<exec>
 ```
 - The `Profile` class in `utils`. You can profile the call of a function using the `PROFILE` macro. This requires manual intervention to the code and that the flag `NPROFILE` is not defined.
+
+To compile the profiler out, so that its timers become empty functions, add
+```
+-DNProfile=ON
+```
+which defines `NPROFILE`.
 
 ### Where to work?
 If you want to test your code you can either add an `example` or a `test` in the respective folders. The former has no dependence on Google Test, so its more light-weight but is not a way to test your code. **NOTE:** all code in the library should be tested. If you want to check the test coverage, add the compile option

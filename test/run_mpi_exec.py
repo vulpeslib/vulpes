@@ -1,4 +1,26 @@
 #!/usr/bin/env python3
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+## Author: Pedro Peixoto <ppeixoto@usp.br>
+
 
 import os
 import sys
@@ -102,7 +124,6 @@ def main():
         sys.exit(1)
 
     tests = discover_tests(args.folder)
-    tests = [t for t in tests if t.find("mpi_test_dae_imex") == -1]
     if not tests:
         print(f"No executable tests found in '{args.folder}'.")
         sys.exit(1)

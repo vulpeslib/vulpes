@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/timeintegration/solvermfk.hpp"
 
@@ -36,18 +37,18 @@ CrankNicolsonMFK::CrankNicolsonMFK(
     const la::SparseMatrix& mass,
     const la::Vector& u0,
     const ForceFunc& force_func)
-    : m_time_step(dt),
-      m_intial_time(t0),
-      m_time(t0),
+    : m_initial_time(t0),
+      m_time_step(dt),
       m_final_time(T),
+      m_time(t0),
       m_mass(mass),
       m_lin_op(lin_op),
-      m_u(u0),
+      m_LHS(mass, MAT_COPY_VALUES),
+      m_RHS(mass, MAT_COPY_VALUES),
       m_u_old(u0),
       m_u_oold(u0),
       m_u_star(u0),
-      m_LHS(mass, MAT_COPY_VALUES),
-      m_RHS(mass, MAT_COPY_VALUES),
+      m_u(u0),
       m_f_1(u0.getLocAndGlobSize()),
       m_f_2(u0.getLocAndGlobSize()),
       m_rhs(u0.getLocAndGlobSize()),
@@ -67,14 +68,14 @@ void CrankNicolsonMFK::assembleStaticSystem() {
   m_f_new = &m_f_1;
   m_f_old = &m_f_2;
 
-  m_force_func(m_intial_time, *m_f_old);
+  m_force_func(m_initial_time, *m_f_old);
 }
 
 void CrankNicolsonMFK::step(
     const la::Vector& nl_reaction, const la::SparseMatrix& nl_quadratic) {
   std::cout << " - [CrankNicolsonMFK] Time: " << m_time << std::endl;
   m_iter++;
-  const auto next_time = m_intial_time + m_iter * m_time_step;
+  const auto next_time = m_initial_time + m_iter * m_time_step;
 
   // Assemble Non linear quadratic reaction
   la::SparseMatrix LHS(m_LHS, MAT_COPY_VALUES);

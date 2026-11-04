@@ -19,9 +19,9 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
-// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 #ifndef VULPES_LA_VECTOR_HPP_
 #define VULPES_LA_VECTOR_HPP_
@@ -30,14 +30,17 @@
 #include <petscvec.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
 #include <Eigen/Dense>
 
+#include "vulpes/datastructure/crs_map.hpp"
 #include "vulpes/la/petsc_utils.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 
@@ -66,6 +69,31 @@ class Vector {
     setupVector();                              // Finalize setup
   }
 
+  /// @brief Tag selecting the ghost-aware constructor overload (see
+  /// createGhosted()).
+  struct GhostTag {};
+
+  /// @brief Construct a ghost-aware Vector from a DofHandler: the local
+  /// form additionally carries a padding segment for this rank's ghost
+  /// dofs (DofHandler::getGhostDofs()), refreshed on demand by
+  /// updateGhosts() and readable via toLocalGhostedEigenVector(). Prefer the
+  /// createGhosted() factory over calling this directly.
+  ///
+  /// @note Unlike the plain DofHandler constructor above, this does not
+  /// take a block_size -- only unblocked (block_size == 1) ghost vectors
+  /// are supported for now.
+  template <typename DofHandler>
+  Vector(GhostTag, const DofHandler& dof_handler) {
+    initGhosted(dof_handler);
+  }
+
+  /// @brief Construct a ghost-aware Vector from a DofHandler. See the
+  /// GhostTag constructor above for what this enables.
+  template <typename DofHandler>
+  static Vector createGhosted(const DofHandler& dof_handler) {
+    return Vector(GhostTag{}, dof_handler);
+  }
+
   Vector& operator=(const Vector& other) = delete;
 
   /// @brief Copy constructor
@@ -88,6 +116,21 @@ class Vector {
     const PetscInt n_loc = dof_end - dof_begin;
     setVectorSizes(n_loc * block_size, n_glob * block_size);
     setupVector();
+  }
+
+  /// @brief Initialize a ghost-aware vector from a DofHandler (see the
+  /// GhostTag constructor).
+  template <typename DofHandler>
+  void initGhosted(const DofHandler& dof_handler) {
+    static_assert(std::is_same_v<typename DofHandler::index_t, PetscInt>);
+    const auto& ghost_dofs = dof_handler.getGhostDofs();
+    const PetscInt n_glob = dof_handler.ndofsGlobal();
+    const PetscInt n_owned = dof_handler.nOwnedDofs();
+    const PetscInt n_ghost = static_cast<PetscInt>(ghost_dofs.size());
+    PetscCallAbortWorld(VecCreateGhost(
+        PETSC_COMM_WORLD, n_owned, n_glob, n_ghost, ghost_dofs.data(),
+        &m_petsc_vector));
+    m_is_ghosted = true;
   }
 
   /// @brief Copy the contents of another vector
@@ -172,10 +215,53 @@ class Vector {
   std::array<PetscInt, 2> getOwnershipRange() const;
   /// @brief Get the block size of the vector
   PetscInt getBlockSize() const;
-  /// @brief Convert the vector to an Eigen map
+  /// @brief Convert the locally-owned vector entries to an Eigen map (same as
+  /// toLocalEigenMap())
   Eigen::Map<const Eigen::VectorXd> toEigenMap() const;
   /// @brief Convert the locally-owned vector entries to an Eigen map
   Eigen::Map<const Eigen::VectorXd> toLocalEigenMap() const;
+
+  /// @brief Refresh the ghost padding of a ghost-aware Vector (see
+  /// createGhosted()) from each ghost dof's owning rank. Collective; call
+  /// after writing new values, before reading any ghost value via
+  /// toLocalGhostedEigenVector(). Only valid on a Vector built via
+  /// createGhosted().
+  void updateGhosts();
+  /// @brief updateGhosts() split in two, so that the exchanges of several
+  /// vectors overlap: begin all of them, then end all of them.
+  void updateGhostsBegin();
+  void updateGhostsEnd();
+  /// @brief Add the ghost entries of the local form (see
+  /// getLocalGhostedView()) into the entries of their owning ranks, the
+  /// reverse of updateGhosts(). Collective; split as updateGhostsBegin/End.
+  /// The ghost entries keep their values: zero them before the next sum.
+  void accumulateGhostsBegin();
+  void accumulateGhostsEnd();
+  /// @brief Writable view of the local form of a ghost-aware Vector (owned
+  /// dofs, then ghost dofs, indexed by DofHandler::localGhostedIndex()).
+  /// Valid until restoreLocalGhostedView(), which must be called before any
+  /// other use of the Vector.
+  Eigen::Map<Eigen::VectorXd> getLocalGhostedView();
+  void restoreLocalGhostedView();
+
+  /// @brief Local-form snapshot of a ghost-aware Vector (see
+  /// createGhosted()): this rank's owned dofs first ([0, n_owned)), then
+  /// its ghost dofs in DofHandler::getGhostDofs() order
+  /// ([n_owned, n_owned + n_ghost)). Use
+  /// DofHandler::localGhostedIndex(global_dof_id) to index into it rather
+  /// than hand-rolling ownership-range arithmetic against a global dof id
+  /// -- doing that by hand for a *ghost* dof is exactly the bug this class
+  /// exists to remove (a global dof id belonging to another rank is not a
+  /// valid index into toEigenMap()/toLocalEigenMap()). The ghost segment is
+  /// only current immediately after updateGhosts(); nothing invalidates it
+  /// automatically on a subsequent write. Only valid on a Vector built via
+  /// createGhosted().
+  ///
+  /// @note Unlike toEigenMap()/toLocalEigenMap(), this returns an owned
+  /// copy, not a zero-copy view: VecGhostGetLocalForm() hands out a
+  /// separate PETSc object that must be properly restored, so a view tied
+  /// to it can't be handed back the same way. See vector.cpp.
+  Eigen::VectorXd toLocalGhostedEigenVector() const;
   /// @brief Get local and global sizes of the vector
   std::pair<PetscInt, PetscInt> getLocAndGlobSize() const;
   /// @brief Get the underlying PETSc vector (const version)
@@ -231,6 +317,10 @@ class Vector {
   void setupVector();
 
   Vec m_petsc_vector;
+  bool m_is_ghosted = false;
+  // local form and its array while a getLocalGhostedView() is open
+  Vec m_local_form = nullptr;
+  PetscScalar* m_local_array = nullptr;
 };
 
 double dot(const Vector& a, const Vector& b);

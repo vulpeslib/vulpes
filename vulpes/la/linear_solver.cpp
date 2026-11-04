@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,13 +19,16 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/la/linear_solver.hpp"
 
+#include <cassert>
 #include <iostream>
 #include <string>
 
 #include "vulpes/utils/mpi_wrappers.hpp"
+#include "vulpes/utils/pcout.hpp"
 
 namespace vulpes {
 namespace la {
@@ -66,9 +69,9 @@ void LinearSolver::setType(Type solver_type) {
       PetscCallAbortWorld(KSPSetType(m_ksp, KSPPREONLY));
       break;
     default:
-      assert(false && "Unhandled solver enum value");
-      PetscCallAbortWorld(KSPSetType(m_ksp, KSPGMRES));
-      break;
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver type");
   }
 }
 
@@ -137,10 +140,13 @@ void LinearSolver::setPreconditioner(PrecondType pc_type) {
       PetscCallAbortWorld(PCFactorSetMatSolverType(pc, MATSOLVERMUMPS));
 #endif
       break;
-    default:
-      assert(false && "Unhandled preconditioner enum value");
-      PetscCallAbortWorld(PCSetType(pc, PCNONE));
+    case GAMG:
+      PetscCallAbortWorld(PCSetType(pc, PCGAMG));
       break;
+    default:
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_ARG_OUTOFRANGE,
+          "Unhandled LinearSolver preconditioner type");
   }
 }
 
@@ -195,17 +201,46 @@ void LinearSolver::setSORParameters(
 void LinearSolver::setOperators(const SparseMatrix& A) {
   PetscCallAbortWorld(
       KSPSetOperators(m_ksp, A.getPetscMatrix(), A.getPetscMatrix()));
-  PetscCallAbortWorld(KSPSetUp(m_ksp));
+  setUp();
 }
 
 void LinearSolver::setOperators(const SparseMatrix& A, const SparseMatrix& P) {
   PetscCallAbortWorld(
       KSPSetOperators(m_ksp, A.getPetscMatrix(), P.getPetscMatrix()));
+  setUp();
+}
+
+void LinearSolver::setUp() {
+  // The GAMG level smoothers are created and read their options in KSPSetUp.
+  // The point-block smoother is set in the global options database only for
+  // the duration of the setup of this solver, so that it does not leak into
+  // the other solvers. An option given by the user takes precedence.
+  PetscBool user_set = PETSC_FALSE;
+  PetscCallAbortWorld(
+      PetscOptionsHasName(nullptr, nullptr, "-mg_levels_pc_type", &user_set));
+  const bool set_smoother = m_point_block_smoother && !user_set;
+  if (set_smoother) {
+    setPETScOptionValue("-mg_levels_pc_type", "pbjacobi");
+  }
   PetscCallAbortWorld(KSPSetUp(m_ksp));
+  if (set_smoother) {
+    PetscCallAbortWorld(PetscOptionsClearValue(nullptr, "-mg_levels_pc_type"));
+  }
 }
 
 void LinearSolver::solve(const Vector& b, Vector& x) {
   PetscCallAbortWorld(KSPSolve(m_ksp, b.getPetscVector(), x.getPetscVector()));
+}
+
+void LinearSolver::applyPreconditioner(const Vector& b, Vector& x) {
+  PC pc = getPC();
+  PetscCallAbortWorld(PCApply(pc, b.getPetscVector(), x.getPetscVector()));
+  // local check: a failed set-up (e.g. a zero pivot) is not reported by PCApply
+  PCFailedReason reason;
+  PetscCallAbortWorld(PCGetFailedReason(pc, &reason));
+  PetscCheckAbort(
+      reason == PC_NOERROR, PETSC_COMM_WORLD, PETSC_ERR_CONV_FAILED,
+      "preconditioner failed, PCFailedReason %d", static_cast<int>(reason));
 }
 
 PetscInt LinearSolver::getIterationCount() {
@@ -246,9 +281,9 @@ void LinearSolver::printConvergenceInfo() {
   PetscReal norm;
   PetscCallAbortWorld(KSPGetResidualNorm(m_ksp, &norm));
 
-  std::cout << "Solver converged in " << its
-            << " iterations with residual norm " << norm
-            << " (reason: " << reason << ")" << std::endl;
+  pcout << "Solver converged in " << its << " iterations with residual norm "
+        << norm << " (reason: " << KSPConvergedReasons[reason] << ")"
+        << std::endl;
 }
 
 LinearSolver::~LinearSolver() {
@@ -306,7 +341,9 @@ std::string to_string(DataBoomerAMG::RelaxationType relaxation_type) {
       string_type = "l1scaled-jacobi";
       break;
     default:
-      assert(false && "NotImplemented");
+      PetscCheckAbort(
+          false, PETSC_COMM_WORLD, PETSC_ERR_SUP,
+          "Unsupported BoomerAMG relaxation type");
   }
   return string_type;
 }
@@ -374,20 +411,23 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
                relaxation_type == DataBoomerAMG::RelaxationType::Chebyshev;
       };
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_up)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_up");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_up),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_up");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_down)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_down");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_down),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_down");
 
-  if (additional_data.symmetric_operator &&
-      !relaxation_type_is_symmetric(additional_data.relaxation_type_coarse)) {
-    assert(false && "Use a symmetric smoother for relaxation_type_coarse");
-  }
+  PetscCheckAbort(
+      !additional_data.symmetric_operator ||
+          relaxation_type_is_symmetric(additional_data.relaxation_type_coarse),
+      PETSC_COMM_WORLD, PETSC_ERR_ARG_INCOMP,
+      "Use a symmetric smoother for relaxation_type_coarse");
 
   setPETScOptionValue(
       "-pc_hypre_boomeramg_relax_type_up",
@@ -413,6 +453,25 @@ void LinearSolver::setOptionsBoomerAMG(DataBoomerAMG additional_data) {
 
   PetscCallAbortWorld(PCSetFromOptions(pc));
 #endif
+}
+
+void LinearSolver::setOptionsGAMG(const DataGAMG& data) {
+  PC pc;
+  PetscCallAbortWorld(KSPGetPC(m_ksp, &pc));
+  PetscCallAbortWorld(PCSetType(pc, PCGAMG));
+  // the level smoother is applied in setUp(), when the levels are created
+  m_point_block_smoother = data.point_block_smoother;
+  // read the user options first, so that the values below are kept
+  PetscCallAbortWorld(PCSetFromOptions(pc));
+  PetscCallAbortWorld(PCGAMGSetType(pc, PCGAMGAGG));
+  PetscReal threshold = data.threshold;
+  PetscCallAbortWorld(PCGAMGSetThreshold(pc, &threshold, 1));
+  PetscCallAbortWorld(
+      PCGAMGSetNSmooths(pc, static_cast<PetscInt>(data.n_smooths)));
+  PetscCallAbortWorld(PCGAMGSetAggressiveLevels(
+      pc, static_cast<PetscInt>(data.aggressive_levels)));
+  PetscCallAbortWorld(
+      PCGAMGSetCoarseEqLim(pc, static_cast<PetscInt>(data.coarse_eq_limit)));
 }
 
 }  // namespace la

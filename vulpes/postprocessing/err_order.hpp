@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2026 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include "vulpes/utils/mpi_wrappers.hpp"
+
 namespace vulpes {
 namespace postprocessing {
 
@@ -45,16 +47,16 @@ namespace postprocessing {
  * For consecutive refinement levels i and i+1, the order is computed as
  * log(err[i] / err[i+1]) / log(h[i] / h[i+1]).
  *
- * @param err Error values, one per refinement level (size >= 2).
+ * @param err Error values, one per refinement level (size >= 1).
  * @param h   Mesh diameters corresponding to each level (same size as err).
- * @return Vector of orders, size = err.size() - 1.
- * @throws std::invalid_argument if sizes are mismatched or smaller than 2.
+ * @return Vector of orders, size = err.size() - 1 (empty for a single level).
+ * @throws std::invalid_argument if sizes are mismatched or zero.
  */
-std::vector<double> computeOrder(
+inline std::vector<double> computeOrder(
     const std::vector<double>& err, const std::vector<double>& h) {
-  if (err.size() < 2 || h.size() < 2 || err.size() != h.size()) {
+  if (err.empty() || err.size() != h.size()) {
     throw std::invalid_argument(
-        "Vectors err and h must have the same size and at least two elements.");
+        "Vectors err and h must have the same non-zero size.");
   }
 
   std::vector<double> orders;
@@ -93,6 +95,9 @@ inline void printConvergenceTable(
   orders.reserve(series.size());
   for (const auto& [name, errors] : series) {
     orders.push_back(computeOrder(errors, h_vec));
+  }
+  if (!mpi::root()) {
+    return;
   }
 
   constexpr int w_h = 12;

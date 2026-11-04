@@ -90,6 +90,11 @@ class RK4Integrator {
   // the interface is reserved for a future IMEX switch without signature
   // change.
   // -----------------------------------------------------------------------
+  // preconditioner: applied before setOperators() below triggers PETSc's
+  // synchronous KSPSetUp(), so it must be passed in here rather than set via
+  // getSolver().setPreconditioner(...) after construction -- by then
+  // KSPSetUp() has already run (and, for a preconditioner that can't
+  // factorize the matrix as given, already aborted the process).
   RK4Integrator(
       real_t initial_time,
       real_t final_time,
@@ -99,7 +104,9 @@ class RK4Integrator {
       RHSFunc nonlinear_rhs,
       const vulpes::la::SparseMatrix* L_exp = nullptr,
       const vulpes::la::SparseMatrix* L_imp = nullptr,
-      ForceFunc force_func = {})
+      ForceFunc force_func = {},
+      vulpes::la::LinearSolver::PrecondType preconditioner =
+          vulpes::la::LinearSolver::LU)
       : m_initial_time(initial_time),
         m_final_time(final_time),
         m_step_size(step_size),
@@ -124,7 +131,7 @@ class RK4Integrator {
         m_k3(initial_condition),
         m_k4(initial_condition) {
     m_solver.setType(vulpes::la::LinearSolver::PrecondOnly);
-    m_solver.setPreconditioner(vulpes::la::LinearSolver::LU);
+    m_solver.setPreconditioner(preconditioner);
     m_solver.setOperators(m_mass_matrix);
   }
 
@@ -153,43 +160,19 @@ class RK4Integrator {
 
   bool use_euler = false;  // Set to true to use forward Euler (1 stage, debug)
 
+  // One step of the fixed step size.
   void step() {
-    evaluateStage(m_solution, m_time, m_k1);
-
-    if (use_euler) {
-      std::cout << "\n=== RK DEBUG ===" << std::endl;
-      std::cout << "\ndt =" << m_step_size << "   time = " << m_time
-                << std::endl;
-      std::cout << "Current solution" << std::endl;
-      m_solution.print();
-      std::cout << "k1 (du/dt estimate)" << std::endl;
-      m_k1.print();
-      std::cout << "Solution after 1 step" << std::endl;
-      m_solution.add(m_step_size, m_k1);
-      m_solution.print();
-      std::cout << "=== End RK DEBUG ===\n" << std::endl;
-    } else {
-      // Classical RK4
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(0.5 * m_step_size, m_k1);
-      evaluateStage(m_stage_state, m_time + 0.5 * m_step_size, m_k2);
-
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(0.5 * m_step_size, m_k2);
-      evaluateStage(m_stage_state, m_time + 0.5 * m_step_size, m_k3);
-
-      m_stage_state.copy(m_solution);
-      m_stage_state.add(m_step_size, m_k3);
-      evaluateStage(m_stage_state, m_time + m_step_size, m_k4);
-
-      m_solution.add(m_step_size / 6.0, m_k1);
-      m_solution.add(m_step_size / 3.0, m_k2);
-      m_solution.add(m_step_size / 3.0, m_k3);
-      m_solution.add(m_step_size / 6.0, m_k4);
-    }
-
+    advance(m_step_size);
     ++m_step;
     m_time = m_initial_time + m_step * m_step_size;
+  }
+
+  // One step ending exactly at t_next; later step() calls count from t_next.
+  void stepTo(real_t t_next) {
+    advance(t_next - m_time);
+    m_initial_time = t_next;
+    m_step = 0;
+    m_time = t_next;
   }
 
   real_t getTime() const { return m_time; }
@@ -199,6 +182,41 @@ class RK4Integrator {
   const vulpes::la::LinearSolver& getSolver() const { return m_solver; }
 
  private:
+  void advance(real_t h) {
+    evaluateStage(m_solution, m_time, m_k1);
+
+    if (use_euler) {
+      std::cout << "\n=== RK DEBUG ===" << std::endl;
+      std::cout << "\ndt =" << h << "   time = " << m_time << std::endl;
+      std::cout << "Current solution" << std::endl;
+      m_solution.print();
+      std::cout << "k1 (du/dt estimate)" << std::endl;
+      m_k1.print();
+      std::cout << "Solution after 1 step" << std::endl;
+      m_solution.add(h, m_k1);
+      m_solution.print();
+      std::cout << "=== End RK DEBUG ===\n" << std::endl;
+    } else {
+      // Classical RK4
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(0.5 * h, m_k1);
+      evaluateStage(m_stage_state, m_time + 0.5 * h, m_k2);
+
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(0.5 * h, m_k2);
+      evaluateStage(m_stage_state, m_time + 0.5 * h, m_k3);
+
+      m_stage_state.copy(m_solution);
+      m_stage_state.add(h, m_k3);
+      evaluateStage(m_stage_state, m_time + h, m_k4);
+
+      m_solution.add(h / 6.0, m_k1);
+      m_solution.add(h / 3.0, m_k2);
+      m_solution.add(h / 3.0, m_k3);
+      m_solution.add(h / 6.0, m_k4);
+    }
+  }
+
   // Evaluate one RK stage: out_k = M^{-1} (L_exp*u - L_imp*u + R(u,t) + f(t))
   void evaluateStage(
       const vulpes::la::Vector& state,
@@ -230,7 +248,8 @@ class RK4Integrator {
       m_rhs.add(m_force_eval);
     }
 
-    m_solver.solve(m_rhs, out_k);  // M * k = rhs  =>  k = M^{-1} rhs
+    // M * k = rhs  =>  k = M^{-1} rhs; the solver is preconditioner-only
+    m_solver.applyPreconditioner(m_rhs, out_k);
   }
 
   real_t m_initial_time = 0.0;

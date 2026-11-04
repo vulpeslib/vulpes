@@ -171,8 +171,8 @@ template <typename T, typename U>     // ALLOWED: ordinary syntax is much more v
 auto add(T t, U u) -> decltype(t + u);
 ```
 
-## The `auto` keyword
-`auto` is a powerfull keyword as it allows to write generic code, especially when combined with templates. However, try to use it carefully, in particular bad thing can happen with template expression if the expression is not evaluated into a concrete type. E.g.
+## The auto keyword
+`auto` is a powerful keyword as it allows to write generic code, especially when combined with templates. However, try to use it carefully, in particular bad thing can happen with template expression if the expression is not evaluated into a concrete type. E.g.
 ```cpp
 Eigen::VectorXd someV(){
   Eigen::VectorXd a(3);

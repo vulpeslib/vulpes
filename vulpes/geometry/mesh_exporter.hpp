@@ -18,9 +18,10 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Matteo Caldana <matteo.caldana@polimi.it>
-// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
+// Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Nicola De March <nicola.demarch@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_MESH_EXPORTER_HPP_
 #define VULPES_GEOMETRY_MESH_EXPORTER_HPP_
@@ -32,6 +33,7 @@
 #include <iostream>
 #include <map>
 #include <numeric>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 #include <unordered_map>
@@ -145,10 +147,10 @@ struct VtuOptions {
   /**
    * @brief The precision for point coordinates.
    *
-   * Defaults to Float32 for smaller file sizes. Set to Float64 for
-   * high-precision geometric applications.
+   * Defaults to Float64, which keeps double coordinates exact. Set to Float32
+   * for smaller file sizes.
    */
-  CoordinatePrecision coordinate_precision = CoordinatePrecision::Float32;
+  CoordinatePrecision coordinate_precision = CoordinatePrecision::Float64;
 };
 
 /**
@@ -268,9 +270,8 @@ void MeshExporterBase<MeshDerived>::save(
     if constexpr (MeshDerived::parallel()) {
       savePvtu(filename, write_options);
     } else {
-      assert(false && ".pvtu output is only implemented for ParallelMesh");
-      std::cout << ".pvtu output is only implemented for ParallelMesh"
-                << std::endl;
+      throw std::invalid_argument(
+          ".pvtu output is only implemented for ParallelMesh");
     }
     return;
   }
@@ -295,8 +296,7 @@ void MeshExporterBase<MeshDerived>::save(
     writer->SetFileTypeToASCII();
     writer->Write();
   } else {
-    assert(false && "Unhandled output format");
-    std::cout << "Unhandled output format" << std::endl;
+    throw std::invalid_argument("Unhandled output format: " + filename);
   }
 }
 
@@ -849,7 +849,7 @@ void MeshExporter<MeshDerived>::buildVtkMesh3D() {
  * This class extends `MeshExporterBase` to create a separate
  * `vtkUnstructuredGrid` for each cell (or element) of the original mesh. This
  * is useful for visualizing results that are defined on a per-cell basis,
- * especially when solving problems with discontinous methods.
+ * especially when solving problems with discontinuous methods.
  *
  * @tparam MeshDerived The derived mesh class.
  */

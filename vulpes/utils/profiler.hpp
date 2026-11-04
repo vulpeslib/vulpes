@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -72,7 +72,39 @@
  */
 class Profiler {
  public:
+  /**
+   * @brief Turn recording on or off (on by default), outside timed regions:
+   * a stop() without its start() records a wrong time. When off, start/stop
+   * with a literal label cost one branch.
+   */
+  static void setEnabled(bool enabled) { s_enabled = enabled; }
+
 #ifndef NPROFILE
+  /// @brief start(label) when recording is on.
+  static void start(const char* label) {
+    if (s_enabled) {
+      start(std::string(label));
+    }
+  }
+  /// @brief stop(label) when recording is on.
+  static void stop(const char* label) {
+    if (s_enabled) {
+      stop(std::string(label));
+    }
+  }
+  /// @brief startInterval(label) when recording is on.
+  static void startInterval(const char* label) {
+    if (s_enabled) {
+      startInterval(std::string(label));
+    }
+  }
+  /// @brief stopInterval(label) when recording is on.
+  static void stopInterval(const char* label) {
+    if (s_enabled) {
+      stopInterval(std::string(label));
+    }
+  }
+
   /**
    * @brief Begin timing a single interval for the specified label.
    * @param label Unique identifier for the timed block.
@@ -147,7 +179,12 @@ class Profiler {
   static size_t getDuration(const std::string& label);
 
 #else
-  // If NPROFILE is defined, these functions do nothing
+  // If NPROFILE is defined, these functions do nothing; the const char*
+  // overloads keep a literal label from building a std::string
+  static void start(const char*) {}
+  static void stop(const char*) {}
+  static void startInterval(const char*) {}
+  static void stopInterval(const char*) {}
   static void start(const std::string&) {}
   static void stop(const std::string&) {}
   static void startInterval(const std::string&) {}
@@ -155,9 +192,11 @@ class Profiler {
   static void print() {}
   static void clear() {}
   static nlohmann::json dumpJson() { return {}; }
-  static size_t getDuration(const std::string& label) { return -1; };
+  static size_t getDuration(const std::string&) { return -1; };
 
 #endif
+
+  inline static bool s_enabled = true;
 
   using time_point = std::chrono::high_resolution_clock::time_point;
   using TimeCounter = std::pair<std::size_t, std::size_t>;

@@ -25,6 +25,7 @@
 #define VULPES_FE_FE_EXPRESSIONS_FE_EXPR_OP_HPP_
 
 #include <algorithm>
+#include <stdexcept>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -410,8 +411,9 @@ class FeExpressionProduct
         // TODO: implement
         // - mat mat product
         // - vec (row) mat product
-        assert(false);
-        return ResultType{};
+        throw std::logic_error(
+            "QFree: matrix-matrix and row vector-matrix products are not "
+            "supported, use the Simplexify integrator");
       }
     }
   }
@@ -448,8 +450,9 @@ class FeExpressionProduct
       // TODO: implement
       // - mat mat product
       // - vec (row) mat product
-      assert(false);
-      return Eigen::MatrixXd{};
+      throw std::logic_error(
+          "QFree: matrix-matrix and row vector-matrix products are not "
+          "supported, use the Simplexify integrator");
     }
   }
 };

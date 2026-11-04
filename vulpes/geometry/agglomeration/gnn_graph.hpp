@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_
 #define VULPES_GEOMETRY_AGGLOMERATION_GNN_GRAPH_HPP_
@@ -73,9 +74,9 @@ class GNNGraph {
   GNNGraph(
       const torch::Tensor& feature_tensor,
       const datastructure::CrsMap<IndexType, IndexType>& dual_map)
-      : m_feature_tensor(feature_tensor),
-        m_n_nodes(m_feature_tensor.size(0)),
-        m_dual_map(internal::cast<index_t>(dual_map)) {
+      : m_dual_map(internal::cast<index_t>(dual_map)),
+        m_feature_tensor(feature_tensor),
+        m_n_nodes(m_feature_tensor.size(0)) {
     assert(m_n_nodes == m_dual_map.size());
     assert(feature_tensor.dtype() == tensor_float_t);
     buildEdgeTensor();

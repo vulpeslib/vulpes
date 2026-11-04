@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -30,7 +31,9 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -39,10 +42,13 @@
 
 #include <boost/unordered/unordered_flat_set.hpp>
 
+#include <vtkAbstractArray.h>
 #include <vtkAppendFilter.h>
 #include <vtkCell.h>
 #include <vtkCellArray.h>
 #include <vtkCellData.h>
+#include <vtkDataArray.h>
+#include <vtkFieldData.h>
 #include <vtkFloatArray.h>
 #include <vtkIdList.h>
 #include <vtkNew.h>
@@ -231,6 +237,67 @@ index_t removeEmptySets(std::vector<index_t>& labels) {
     labels[i] = old_to_new[labels[i]];
   }
   return new_id;
+}
+
+/**
+ * @brief Imports scalar numeric VTK arrays into an integer mesh-tag table.
+ *
+ * Mesh tags currently store one integer per entity. Numeric arrays with more
+ * than one component are therefore skipped, while scalar floating-point arrays
+ * are converted with an explicit warning. Nonnumeric arrays are rejected.
+ *
+ * @tparam IndexType The integer type used to store mesh tags.
+ * @param field_data VTK point or cell data containing the arrays to import.
+ * @param association Human-readable array association used in diagnostics.
+ * @param tags Destination mesh-tag table.
+ */
+template <typename IndexType>
+void importVtkMeshTags(
+    vtkFieldData* field_data,
+    std::string_view association,
+    std::unordered_map<std::string, std::vector<IndexType>>& tags) {
+  const vtkIdType n_arrays = field_data->GetNumberOfArrays();
+  for (vtkIdType i = 0; i < n_arrays; ++i) {
+    vtkAbstractArray* abstract_array = field_data->GetAbstractArray(i);
+    const char* raw_name =
+        abstract_array == nullptr ? nullptr : abstract_array->GetName();
+    const std::string array_name =
+        raw_name != nullptr && *raw_name != '\0'
+            ? raw_name
+            : "<unnamed array at index " + std::to_string(i) + ">";
+
+    vtkDataArray* data_array = vtkDataArray::SafeDownCast(abstract_array);
+    if (data_array == nullptr) {
+      throw std::runtime_error(
+          "Cannot import " + std::string(association) + " mesh-tag array \"" +
+          array_name + "\": the array is nonnumeric");
+    }
+
+    const int n_components = data_array->GetNumberOfComponents();
+    if (n_components != 1) {
+      // TODO: Support multicomponent mesh tags once the mesh-tag
+      // representation can retain all components.
+      std::cerr << "WARNING: Skipping " << association << " mesh-tag array \""
+                << array_name << "\" because it has " << n_components
+                << " components; only scalar arrays are supported.\n";
+      continue;
+    }
+
+    const int data_type = data_array->GetDataType();
+    if (data_type == VTK_FLOAT || data_type == VTK_DOUBLE) {
+      std::cerr << "WARNING: Converting floating-point " << association
+                << " mesh-tag array \"" << array_name
+                << "\" to an integer type; fractional values may be "
+                   "truncated.\n";
+    }
+
+    auto& tag = tags[array_name];
+    const vtkIdType n_tuples = data_array->GetNumberOfTuples();
+    tag.reserve(static_cast<std::size_t>(n_tuples));
+    for (vtkIdType j = 0; j < n_tuples; ++j) {
+      tag.push_back(static_cast<IndexType>(data_array->GetComponent(j, 0)));
+    }
+  }
 }
 }  // namespace internal
 
@@ -545,7 +612,7 @@ class MeshBase {
            (lhs.m_facet_to_cell == rhs.m_facet_to_cell) &&
            (lhs.m_facet_to_vtx == rhs.m_facet_to_vtx) &&
            (lhs.m_vtx_to_cell == rhs.m_vtx_to_cell);
-    // TODO: add comparison with repect to tags and metadata
+    // TODO: add comparison with respect to tags and metadata
     // (lhs.m_mesh_tags == rhs.m_mesh_tags) &&
     // (lhs.m_metadata.doubles == rhs.m_metadata.doubles) &&
     // (lhs.m_metadata.ints == rhs.m_metadata.ints);
@@ -672,7 +739,7 @@ class MeshBase {
   //!< is UNDEF. The cell in the first position in the one where the vertices of
   //!< the facet in m_facet_to_vtx follow the "correct" orientation (CCW in
   //!< 2D/outer pointing following the right-hand rule in 3D), the second one
-  //!< instead must be the contary.
+  //!< instead must be the contrary.
   FacetToCellMap m_facet_to_cell;
   //!< Maps each facet to its vertices. In 1D, facets are the same as vertices.
   FacetToVtxMap m_facet_to_vtx;
@@ -790,7 +857,7 @@ auto MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
       }
       agg_mesh.m_facet_to_vtx.data().push_back(new_vid);
     }
-    if constexpr (vtx_per_face == -1) {
+    if constexpr (vtx_per_face == IndexType(-1)) {
       agg_mesh.m_facet_to_vtx.indices().push_back(
           agg_mesh.m_facet_to_vtx.data().size());
     }
@@ -904,7 +971,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
           std::cout << "Old cell " << cid << " avg: " << avg.transpose()
                     << std::endl;
         }
-        std::exit(-1);
+        throw std::runtime_error("agglomerated cell is not connected");
       }
     }
   }
@@ -1012,7 +1079,7 @@ void MeshBase<FloatType, IndexType, OuterDim, SelfDim, Derived>::
   for (IndexType facet_id = 0; facet_id < n_facets; ++facet_id) {
     for (const auto cell_id : m_facet_to_cell[facet_id]) {
       // if not on the boundary
-      if (cell_id != -1) {
+      if (cell_id != IndexType(-1)) {
         cell_to_facet.getRow(cell_id).push_back(facet_id);
       }
     }

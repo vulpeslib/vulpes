@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -35,9 +36,9 @@ int main() {
   const auto distanceRectangle =
       dist2d::RectangleDistance<double>({-1., -1.}, {0, 1.});
 
-  auto [mesh, centroid] = polymesher::mesh(
+  auto [mesh, centroid] = vulpoly::mesh(
       distanceRectangle, 250, {},
-      polymesher::PolyMesherParams<double>{.max_iter = 1000});
+      vulpoly::VulPolyParams<double>{.max_iter = 1000});
 
   // clip to zero vertices on the axis we are reflecting
   // it is important that they are exactly zero

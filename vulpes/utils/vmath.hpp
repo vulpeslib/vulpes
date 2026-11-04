@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_UTILS_VMATH_HPP_
 #define VULPES_UTILS_VMATH_HPP_
@@ -108,8 +109,10 @@ inline constexpr U upow(U base, V exp, U result = U(1)) {
     if (exp & 1) {
       result *= base;
     }
-    base *= base;
     exp >>= 1;
+    if (exp > 0) {
+      base *= base;
+    }
   }
   return result;
 }

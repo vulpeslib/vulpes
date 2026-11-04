@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -59,8 +59,8 @@ QuadratureRule<T, Dim - 1> baricentrycToCartesian(
   rule.degree = rule_bary.degree;
   rule.nodes.reserve(rule_bary.nodes.size());
   // volume of n-simplex = |det(A)| / n!
-  // where the columns of A are the difference of the vertexes with respect to
-  // the first vertex. |det(A)| = 1 for the unit ortogonal simplex.
+  // where the columns of A are the difference of the vertices with respect to
+  // the first vertex. |det(A)| = 1 for the unit orthogonal simplex.
   // We multiply by 2^n for rescaling in [-1, 1]^n
   mpf_class weight0 = mpq_class(
       (1U << (Dim - 1)), vmath::factorial(static_cast<uint32_t>(Dim - 1)));
@@ -69,7 +69,7 @@ QuadratureRule<T, Dim - 1> baricentrycToCartesian(
     rule.nodes.back().weight = node.weight * weight0;
     for (std::size_t d = 0; d < (Dim - 1); ++d) {
       // matvec with matrix of vertices
-      // we assume that the vertexes are zero and the versors
+      // we assume that the vertices are zero and the versors
       // then we apply a homotety and a translation
       rule.nodes.back().point[d] = node.point[d + 1] * T(2) - T(1);
     }

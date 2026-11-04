@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -89,7 +89,7 @@ class TriMatrix {
    * @brief Copy-constructor (almost).
    *
    * This constructor initializes the tensor from the underlying data buffer.
-   * Especially usefull for constructing data views (pass the pointer to the
+   * Especially useful for constructing data views (pass the pointer to the
    * data)
    *
    */
@@ -331,7 +331,7 @@ class TetraTensor {
    * @brief Copy-constructor (almost).
    *
    * This constructor initializes the tensor from the underlying data buffer.
-   * Especially usefull for constructing data views (pass the pointer to the
+   * Especially useful for constructing data views (pass the pointer to the
    * data)
    *
    */

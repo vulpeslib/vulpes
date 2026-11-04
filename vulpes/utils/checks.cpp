@@ -20,6 +20,7 @@
 
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/utils/checks.hpp"
 
@@ -31,7 +32,7 @@ namespace vutils {
 namespace internal {
 // Compile-time sanity check: code elsewhere assumes int and int32_t are the
 // same type.
-static void checks() {
+[[maybe_unused]] static void checks() {
   static_assert(std::is_same_v<int, int32_t>);
 }
 }  // namespace internal

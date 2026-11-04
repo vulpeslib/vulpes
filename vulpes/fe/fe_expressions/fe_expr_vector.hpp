@@ -263,8 +263,8 @@ class FeExpressionGradContr : public FeExpressionBase<
  *   auto wf = fe::grad_contr(c_expr, fe::grad(v), u);
  *
  * @param func    Dim-vector expression for F(x).
- * @param grad_v  Gradient of the vector test function. Provides type info
- *                for overload resolution; not stored.
+ * @note The unnamed gradient argument (grad_v, gradient of the vector test
+ * function) only selects the overload and is not stored.
  * @param u       Vector trial function. Must match grad_v's component range.
  * @return        FeExpressionGradContr instance ready for integration.
  */
@@ -298,8 +298,8 @@ auto grad_contr(
  *
  * @param func    Dim-vector expression for F(x).
  * @param v       Vector test function. Must match grad_u's component range.
- * @param grad_u  Gradient of the vector trial function. Provides type info
- *                for overload resolution; not stored.
+ * @note The unnamed gradient argument (grad_u, gradient of the vector trial
+ * function) only selects the overload and is not stored.
  * @return        FeExpressionGradContr instance ready for integration.
  */
 template <
@@ -520,8 +520,8 @@ class FeExpressionGradContrBlock : public FeExpressionBase<
  *   auto wf = fe::grad_contr_block<0, 1>(A_expr, fe::grad(v), u);
  *
  * @param func    Dim-vector expression for F(x).
- * @param grad_v  Gradient of the vector test function. Provides type info
- *                for overload resolution; not stored.
+ * @note The unnamed gradient argument (grad_v, gradient of the vector test
+ * function) only selects the overload and is not stored.
  * @param u       Vector trial function. Must match grad_v's component range.
  * @return        FeExpressionGradContrBlock instance ready for integration.
  */
@@ -561,8 +561,8 @@ auto grad_contr_block(
  *
  * @param func    Dim-vector expression for F(x).
  * @param v       Vector test function. Must match grad_u's component range.
- * @param grad_u  Gradient of the vector trial function. Provides type info
- *                for overload resolution; not stored.
+ * @note The unnamed gradient argument (grad_u, gradient of the vector trial
+ * function) only selects the overload and is not stored.
  * @return        FeExpressionGradContrBlock instance ready for integration.
  */
 template <

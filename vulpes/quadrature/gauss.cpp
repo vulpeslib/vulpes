@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #include "vulpes/quadrature/gauss.hpp"
 
@@ -71,7 +72,7 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
     const auto max_iter = precision / 4;
     // tolerance on the residual and the step size
     const mpf_class epsilon = vmath::epsilon<mpf_class>(point);
-    for (int iter = 0; iter < max_iter; ++iter) {
+    for (std::size_t iter = 0; iter < max_iter; ++iter) {
       const mpf_class leg_n_p = legendre_polynomials[n].evaluate(point);
       const mpf_class leg_der_n_p = legendre_polynomials_der[n].evaluate(point);
       // Newton step
@@ -156,7 +157,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
     const std::size_t max_iter = precision / 4;
     // tolerance on the residual and the step size
     const mpf_class epsilon = vmath::epsilon<mpf_class>(point);
-    for (int iter = 0; iter < max_iter; ++iter) {
+    for (std::size_t iter = 0; iter < max_iter; ++iter) {
       const mpf_class leg_der_n_1_p =
           legendre_polynomials_der[n - 1].evaluate(point);
       const mpf_class leg_der2_n_1_p =

@@ -1092,7 +1092,7 @@ void runScaleShiftProbe(
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
 
-    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    Eigen::VectorXd expected = Eigen::VectorXd::Zero(3);
     expected(0) = 3.0 / 4.0;
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -1163,7 +1163,7 @@ void runScaleShiftProbe(
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
 
-    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    Eigen::VectorXd expected = Eigen::VectorXd::Zero(3);
     expected(0) = 3.0 / 8.0;
 
     for (index_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
@@ -1204,7 +1204,7 @@ void runScaleShiftProbe(
     assemble::WeakFormIntegratorSimplexify integrator(
         mesh, cell_manager, std::tuple(&wf));
 
-    Eigen::Matrix<real_t, 3, 1> expected = Eigen::Matrix<real_t, 3, 1>::Zero();
+    Eigen::VectorXd expected = Eigen::VectorXd::Zero(3);
     expected(0) = 3.0 / 8.0;
     expected(1) = 1.0 / 16.0;
 
