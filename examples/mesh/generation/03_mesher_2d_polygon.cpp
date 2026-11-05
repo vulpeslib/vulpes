@@ -111,7 +111,8 @@ int main() {
       vulpoly::mesh(l_distance - hole, 300, {});
   exportMesh(hole_mesh, output_dir + "polygon_l_shape_hole.vtu");
   report(
-      "l_shape with a hole", hole_mesh, polygonArea(l_shape) - M_PI * 0.1 * 0.1);
+      "l_shape with a hole", hole_mesh,
+      polygonArea(l_shape) - M_PI * 0.1 * 0.1);
 
   return 0;
 }

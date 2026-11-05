@@ -499,8 +499,8 @@ TEST(GeometryTest, PolygonInvalidVerticesTest) {
       std::invalid_argument);
   // A vertex on an edge that is not consecutive
   EXPECT_THROW(
-      Polygon(Vertices{
-          {0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {1.0, 0.0}, {0.0, 2.0}}),
+      Polygon(
+          Vertices{{0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {1.0, 0.0}, {0.0, 2.0}}),
       std::invalid_argument);
   // Collinear edges that do not touch are valid
   EXPECT_NO_THROW(Polygon(Vertices{
