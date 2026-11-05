@@ -74,6 +74,7 @@ The libraries below keep their own licences. Except for the adapted SciPy code, 
 
 At configure time CMake also downloads [LibTorch](https://pytorch.org) (BSD-3-Clause), used by the GNN agglomeration.
 The other dependencies (PETSc, VTK, Boost, GMP, MPI, PT-Scotch, HDF5) come from the system and are not distributed with Vulpes.
+The Lake Como polygon of the wave example (`examples/assembly/wave/vertices_files`) comes from [HydroLAKES](https://www.hydrosheds.org/hydrolakes) (CC BY 4.0; Messager et al., Nature Communications 7: 13603, 2016).
 
 Triangle and TetGen are compiled into `libvulpes`, so their terms apply to every binary built from Vulpes.
 Commercial use requires an arrangement with the author of Triangle, and TetGen is used under the AGPL unless a commercial licence is obtained from WIAS.

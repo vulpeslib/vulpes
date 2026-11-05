@@ -667,10 +667,10 @@ inline const test_case& get_test_case(unsigned id) {
        .exact_solution =
            [](double x, double y, double t) {
              if (t == 0.0) {
-               // Preserve the position and width used by the normalized case,
-               // expressed in metres after the GeoJSON conversion.
-               constexpr double x0 = 1800.0;
-               constexpr double y0 = 3000.0;
+               // Gaussian in the south-western (Como) branch of the lake, in
+               // metres, in the local coordinates of the GeoJSON conversion.
+               constexpr double x0 = 1650.0;
+               constexpr double y0 = 4900.0;
                constexpr double sigma = 400.0;
                return 0.1 * std::exp(
                                 -((x - x0) * (x - x0) + (y - y0) * (y - y0)) /
@@ -687,7 +687,7 @@ inline const test_case& get_test_case(unsigned id) {
            "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
        .dim = 2,
        .c_propagation_speed = std::sqrt(9.81 * 161.0),
-       .sampling_stride = 20,
+       .sampling_stride = 12,
        .max_iter = 100},
 
       {.id = 26,

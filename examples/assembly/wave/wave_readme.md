@@ -705,13 +705,13 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
 
   ### 4.9 Test case 25: Lake como simulation
 
- The mesh is shaped like Lake Como, the initial displacement is a gaussian centered in Como:
+ The mesh is shaped like Lake Como, the initial displacement is a gaussian centered in the south-western (Como) branch of the lake:
 
  $$u(x,y,0)=0.1 \cdot \exp\left( -\frac{(x - x_0)^2 + (y - y_0)^2}{2\sigma^2} \right)
  \qquad v(x,y,0)=0.$$
  where:
- * $x_0 = 1800$
-* $y_0 = 3000$
+ * $x_0 = 1650$
+* $y_0 = 4900$
 * $\sigma = 400$
  
 
@@ -721,8 +721,15 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
 
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
 
-
- 
+ The shoreline in `vertices_files/Lake_Como_Vertices.geojson` is the polygon
+ `Hylak_id` 1274 of [HydroLAKES](https://www.hydrosheds.org/hydrolakes) v1.0,
+ unchanged, licensed under
+ [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): Messager, M.L.,
+ Lehner, B., Grill, G., Nedeva, I., Schmitt, O. (2016), Estimating the volume and
+ age of water stored in global lakes using a geo-statistical approach, Nature
+ Communications, 7: 13603, https://doi.org/10.1038/ncomms13603. The example reads
+ only the outer ring, so the island in the file is not meshed, and it keeps one
+ vertex out of 12 (`sampling_stride`).
 
  ---
 
