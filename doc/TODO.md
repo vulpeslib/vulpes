@@ -42,7 +42,6 @@ Last updated on 05/11/2026 by P. Peixoto.
   more ranks, because its meshes and DoF numbering are serial, and the solver is
   tested in serial only. `examples/assembly/wave/wave_2d_main.cpp`,
   `test/serial/timeintegration/test_leapfrog.cpp`
-
 - **3D periodic meshes** are not implemented (`CellManager` throws).
   `vulpes/assemble/cell_manager.hpp`
 - **Field expressions in parallel** read owned dofs only, which holds after
