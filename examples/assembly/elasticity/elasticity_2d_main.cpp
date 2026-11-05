@@ -132,8 +132,6 @@ Errors solve(const Mesh& mesh, index_t p) {
 
   // gamma_half = (C_gamma * (lambda + 2mu) / 2) * p^2 / h_K.
   // On interior faces, take the maximum of the adjacent-cell penalties.
-  // The symmetric jump satisfies (a ⊗_s n):(b ⊗_s n)
-  //                = (a.b + (a.n)(b.n))/2 for unit n.
   constexpr double half_penalty_scale =
       0.5 * C_gamma * (lambda_value + 2.0 * mu_value);
   auto gamma_half =
