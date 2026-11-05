@@ -218,7 +218,8 @@ class PolygonDistance
    * @param vertices The vertices in order, in either orientation, without
    * repeating the first one at the end.
    * @throws std::invalid_argument if there are fewer than 3 or more than
-   * max_edges vertices, or if the enclosed area is zero.
+   * max_edges vertices, if the enclosed area is zero, or if two edges that are
+   * not consecutive cross or touch.
    */
   explicit PolygonDistance(const std::vector<Point<FloatType, 2>>& vertices)
       : m_vertices(vertices) {
@@ -238,6 +239,9 @@ class PolygonDistance
     }
     if (signed_area == FloatType(0.)) {
       throw std::invalid_argument("Polygon has zero area");
+    }
+    if (hasIntersectingEdges()) {
+      throw std::invalid_argument("Polygon has edges that cross or touch");
     }
     m_outward_sign = signed_area > 0. ? -1. : 1.;
   }
@@ -301,7 +305,7 @@ class PolygonDistance
            std::abs(start[0]), std::abs(start[1]), std::abs(end[0]),
            std::abs(end[1])});
       if (edge_distance <=
-          std::sqrt(std::numeric_limits<FloatType>::epsilon()) * scale) {
+          FloatType(8.) * std::numeric_limits<FloatType>::epsilon() * scale) {
         point_on_boundary = true;
       }
 
@@ -339,6 +343,48 @@ class PolygonDistance
   }
 
  private:
+  /// True if two edges that are not consecutive cross or touch.
+  bool hasIntersectingEdges() const {
+    using Point2 = Point<FloatType, 2>;
+    const auto orientation = [](const Point2& a, const Point2& b,
+                                const Point2& c) {
+      return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    };
+    // For c collinear with a and b: true if c is on the segment between them
+    const auto onSegment = [](const Point2& a, const Point2& b,
+                              const Point2& c) {
+      return std::min(a[0], b[0]) <= c[0] && c[0] <= std::max(a[0], b[0]) &&
+             std::min(a[1], b[1]) <= c[1] && c[1] <= std::max(a[1], b[1]);
+    };
+    const size_t n = m_vertices.size();
+    for (size_t i = 0; i < n; ++i) {
+      const auto& a = m_vertices[i];
+      const auto& b = m_vertices[(i + 1) % n];
+      for (size_t j = i + 2; j < n; ++j) {
+        // the first and the last edges share a vertex
+        if (i == 0 && j == n - 1) {
+          continue;
+        }
+        const auto& c = m_vertices[j];
+        const auto& d = m_vertices[(j + 1) % n];
+        const FloatType side_c = orientation(a, b, c);
+        const FloatType side_d = orientation(a, b, d);
+        const FloatType side_a = orientation(c, d, a);
+        const FloatType side_b = orientation(c, d, b);
+        if (side_c * side_d < 0. && side_a * side_b < 0.) {
+          return true;
+        }
+        if ((side_c == 0. && onSegment(a, b, c)) ||
+            (side_d == 0. && onSegment(a, b, d)) ||
+            (side_a == 0. && onSegment(c, d, a)) ||
+            (side_b == 0. && onSegment(c, d, b))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   const std::vector<Point<FloatType, 2>>
       m_vertices;            ///< The vertices of the polygon.
   FloatType m_outward_sign;  ///< Makes the edge distances positive outward.

@@ -455,6 +455,23 @@ TEST(GeometryTest, PolygonConcaveDistanceTest) {
   EXPECT_NEAR(distance(Point2{0.4, 0.4}), 0.0, 1e-14);
 }
 
+TEST(GeometryTest, PolygonFarFromOriginTest) {
+  using FloatType = double;
+  using Point2 = Point<FloatType, 2>;
+  // Only round-off counts as the boundary, also with large coordinates
+  const FloatType x0 = 1e6;
+  const std::vector<Point2> vertices{
+      {x0, x0}, {x0 + 1.0, x0}, {x0 + 1.0, x0 + 1.0}, {x0, x0 + 1.0}};
+  const dist2d::PolygonDistance<FloatType> polygon(vertices);
+  const auto distance = [&](const Point2& point) {
+    return computeDistance(point, polygon).back();
+  };
+
+  EXPECT_NEAR(distance(Point2{x0 + 0.5, x0 - 1e-3}), 1e-3, 1e-8);
+  EXPECT_NEAR(distance(Point2{x0 + 0.5, x0 + 1e-3}), -1e-3, 1e-8);
+  EXPECT_LE(distance(Point2{x0 + 0.5, x0}), 0.0);
+}
+
 TEST(GeometryTest, PolygonBoundingBoxTest) {
   const dist2d::PolygonDistance<double> polygon(
       {{1.0, -2.0}, {4.0, 1.0}, {2.0, 3.0}, {-1.0, 0.5}});
@@ -476,6 +493,29 @@ TEST(GeometryTest, PolygonInvalidVerticesTest) {
   EXPECT_THROW(
       Polygon(Vertices(Polygon::max_edges + 1, Point<double, 2>{0.0, 0.0})),
       std::invalid_argument);
+  // Two edges that cross
+  EXPECT_THROW(
+      Polygon(Vertices{{0.0, 0.0}, {2.0, 2.0}, {2.0, 0.0}, {0.0, 1.0}}),
+      std::invalid_argument);
+  // A vertex on an edge that is not consecutive
+  EXPECT_THROW(
+      Polygon(Vertices{
+          {0.0, 0.0}, {2.0, 0.0}, {2.0, 2.0}, {1.0, 0.0}, {0.0, 2.0}}),
+      std::invalid_argument);
+  // Collinear edges that do not touch are valid
+  EXPECT_NO_THROW(Polygon(Vertices{
+      {0.0, 0.0},
+      {1.0, 0.0},
+      {1.0, 0.2},
+      {0.3, 0.2},
+      {0.3, 0.4},
+      {0.8, 0.4},
+      {0.8, 0.6},
+      {0.3, 0.6},
+      {0.3, 0.8},
+      {1.0, 0.8},
+      {1.0, 1.0},
+      {0.0, 1.0}}));
 }
 
 TEST(GeometryTest, PolygonDifferenceDistanceTest) {
