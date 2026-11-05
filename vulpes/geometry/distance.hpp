@@ -25,6 +25,7 @@
 #define VULPES_GEOMETRY_DISTANCE_HPP_
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
@@ -175,10 +176,26 @@ class RectangleDistance
   const Point<FloatType, 2> m_corner_b;  ///< Opposite corner of the rectangle.
 };
 
+/**
+ * @brief Signed distance function for a polygon in 2D space.
+ *
+ * This class computes the signed distance between a point and a polygon,
+ * convex or concave, without holes and without self-intersections. The distance
+ * is negative inside the polygon and on its boundary, positive outside, and its
+ * magnitude is the distance to the closest point of the boundary.
+ *
+ * The buffer also holds, for each edge, the signed distance to the line through
+ * that edge, negative on the inner side: VulPoly reflects the seeds across
+ * these lines, whose normal stays constant near the corners. The slots after
+ * the last edge hold the largest value, so that VulPoly ignores them.
+ *
+ * @tparam FloatType The type of floating-point value.
+ */
 template <typename FloatType>
 class PolygonDistance
     : public DistanceExpression<FloatType, 2, PolygonDistance<FloatType>> {
  public:
+  /// Largest number of edges: the buffer size is a compile-time constant.
   static constexpr size_t max_edges = 2000;
 
   /**
@@ -197,10 +214,12 @@ class PolygonDistance
   /**
    * @brief Constructor for the polygon distance function.
    *
-   * @param corner_a lower left corner.
-   * @param corner_b upper right corner.
+   * @param vertices The vertices in order, in either orientation, without
+   * repeating the first one at the end.
+   * @throws std::invalid_argument if there are fewer than 3 or more than
+   * max_edges vertices, or if the enclosed area is zero.
    */
-  PolygonDistance(const std::vector<Point<FloatType, 2>>& vertices)
+  explicit PolygonDistance(const std::vector<Point<FloatType, 2>>& vertices)
       : m_vertices(vertices) {
     if (m_vertices.size() < 3) {
       throw std::invalid_argument(
@@ -209,6 +228,17 @@ class PolygonDistance
     if (m_vertices.size() > max_edges) {
       throw std::invalid_argument("Polygon has too many edges");
     }
+    // Determine the vertex ordering so every edge distance points outward.
+    FloatType signed_area = 0.;
+    for (size_t i = 0; i < m_vertices.size(); ++i) {
+      const auto& start = m_vertices[i];
+      const auto& end = m_vertices[(i + 1) % m_vertices.size()];
+      signed_area += start[0] * end[1] - end[0] * start[1];
+    }
+    if (signed_area == FloatType(0.)) {
+      throw std::invalid_argument("Polygon has zero area");
+    }
+    m_outward_sign = signed_area > 0. ? -1. : 1.;
   }
 
   /**
@@ -222,21 +252,11 @@ class PolygonDistance
       const Point<FloatType, 2>& point, FloatType* distance_buffer) const {
     // Find the minimum Euclidean distance from the point to the polygon edges.
     const FloatType infinity = std::numeric_limits<FloatType>::max();
-    const size_t n_edges = m_vertices.size();
     FloatType min_distance = infinity;
     bool point_on_boundary = false;
     bool point_inside = false;
 
-    // Determine the vertex ordering so every edge distance points outward.
-    FloatType signed_area = 0.;
-    for (size_t i = 0; i < n_edges; ++i) {
-      const auto& start = m_vertices[i];
-      const auto& end = m_vertices[(i + 1) % n_edges];
-      signed_area += start[0] * end[1] - end[0] * start[1];
-    }
-    const FloatType outward_sign = signed_area > 0. ? -1. : 1.;
-
-    // Unused edge slots must not be considered by Polymesher.
+    // Unused edge slots must not be considered by VulPoly.
     std::fill(distance_buffer, distance_buffer + max_edges, infinity);
 
     // Process every edge, including the closing edge from the last vertex to
@@ -265,13 +285,12 @@ class PolygonDistance
           std::sqrt(diff_x * diff_x + diff_y * diff_y);
       min_distance = std::min(min_distance, edge_distance);
 
-      // Store the signed distance to the supporting line of this edge. These
-      // values provide Polymesher with a stable normal for each reflection.
+      // Store the signed distance to the line through this edge.
       const FloatType cross =
           dx * (point[1] - start[1]) - dy * (point[0] - start[0]);
       distance_buffer[i] =
           edge_length_squared > 0.
-              ? outward_sign * cross / std::sqrt(edge_length_squared)
+              ? m_outward_sign * cross / std::sqrt(edge_length_squared)
               : infinity;
 
       // Use a scale-aware tolerance to classify points very close to an edge
@@ -320,7 +339,8 @@ class PolygonDistance
 
  private:
   const std::vector<Point<FloatType, 2>>
-      m_vertices;  ///< The vertices of the polygon.
+      m_vertices;            ///< The vertices of the polygon.
+  FloatType m_outward_sign;  ///< Makes the edge distances positive outward.
 };
 
 /**

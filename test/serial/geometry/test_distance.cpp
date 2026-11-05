@@ -22,10 +22,14 @@
 
 #include <gtest/gtest.h>
 
+#include <cmath>
 #include <limits>
+#include <stdexcept>
 #include <vector>
 
+#include "vulpes/geometry/cell.hpp"
 #include "vulpes/geometry/distance.hpp"
+#include "vulpes/geometry/mesher.hpp"
 
 namespace vulpes {
 namespace geometry {
@@ -370,6 +374,140 @@ TEST(GeometryTest, DifferenceBoundingBoxTest) {
   EXPECT_EQ(bbox[0][1], 0.0);
   EXPECT_EQ(bbox[1][0], 5.0);
   EXPECT_EQ(bbox[1][1], 5.0);
+}
+
+namespace {
+// L-shaped domain, area 0.64, with a re-entrant corner at (0.4, 0.4)
+std::vector<Point<double, 2>> lShapeVertices() {
+  return {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.4},
+          {0.4, 0.4}, {0.4, 1.0}, {0.0, 1.0}};
+}
+}  // namespace
+
+TEST(GeometryTest, PolygonSquareDistanceTest) {
+  using FloatType = double;
+  using Polygon = dist2d::PolygonDistance<FloatType>;
+  const Polygon square({{0.0, 0.0}, {5.0, 0.0}, {5.0, 5.0}, {0.0, 5.0}});
+  const dist2d::RectangleDistance<FloatType> rectangle(
+      {0.0, 0.0}, {5.0, 5.0});
+
+  // Inside and facing a side the polygon agrees with the rectangle
+  const std::vector<Point<FloatType, 2>> test_points = {
+      {3.0, 3.0}, {0.3, 0.7}, {4.9, 4.4}, {2.0, 10.0}, {20.0, 1.0}, {-1.0, 2.5},
+  };
+  for (const auto& point : test_points) {
+    EXPECT_NEAR(
+        computeDistance(point, square).back(),
+        computeDistance(point, rectangle).back(), 1e-14);
+  }
+  // Facing a corner the distance is to the corner itself
+  EXPECT_DOUBLE_EQ(
+      computeDistance(Point<FloatType, 2>{6.0, 7.0}, square).back(),
+      std::sqrt(5.0));
+}
+
+TEST(GeometryTest, PolygonEdgeDistancesTest) {
+  using FloatType = double;
+  using Polygon = dist2d::PolygonDistance<FloatType>;
+  const Point<FloatType, 2> point = {1.0, 2.0};
+
+  // Counterclockwise: edges bottom, right, top, left
+  const Polygon ccw({{0.0, 0.0}, {5.0, 0.0}, {5.0, 5.0}, {0.0, 5.0}});
+  const auto d_ccw = computeDistance(point, ccw);
+  ASSERT_EQ(d_ccw.size(), Polygon::max_edges + 1);
+  EXPECT_DOUBLE_EQ(d_ccw[0], -2.0);
+  EXPECT_DOUBLE_EQ(d_ccw[1], -4.0);
+  EXPECT_DOUBLE_EQ(d_ccw[2], -3.0);
+  EXPECT_DOUBLE_EQ(d_ccw[3], -1.0);
+  EXPECT_EQ(d_ccw[4], std::numeric_limits<FloatType>::max());
+  EXPECT_DOUBLE_EQ(d_ccw.back(), -1.0);
+
+  // Clockwise: edges left, top, right, bottom, same signs
+  const Polygon cw({{0.0, 0.0}, {0.0, 5.0}, {5.0, 5.0}, {5.0, 0.0}});
+  const auto d_cw = computeDistance(point, cw);
+  EXPECT_DOUBLE_EQ(d_cw[0], -1.0);
+  EXPECT_DOUBLE_EQ(d_cw[1], -3.0);
+  EXPECT_DOUBLE_EQ(d_cw[2], -4.0);
+  EXPECT_DOUBLE_EQ(d_cw[3], -2.0);
+  EXPECT_DOUBLE_EQ(d_cw.back(), -1.0);
+}
+
+TEST(GeometryTest, PolygonConcaveDistanceTest) {
+  using FloatType = double;
+  using Point2 = Point<FloatType, 2>;
+  const dist2d::PolygonDistance<FloatType> polygon(lShapeVertices());
+  const auto distance = [&](const Point2& point) {
+    return computeDistance(point, polygon).back();
+  };
+
+  EXPECT_NEAR(distance(Point2{0.2, 0.15}), -0.15, 1e-14);
+  // Inside, the closest boundary point is the re-entrant corner
+  EXPECT_NEAR(distance(Point2{0.3, 0.3}), -std::sqrt(0.02), 1e-14);
+  // In the notch, outside the polygon but inside its bounding box
+  EXPECT_NEAR(distance(Point2{0.7, 0.7}), 0.3, 1e-14);
+  // Outside, facing an edge and facing a corner
+  EXPECT_NEAR(distance(Point2{1.2, 0.2}), 0.2, 1e-14);
+  EXPECT_NEAR(distance(Point2{1.3, 0.7}), std::sqrt(0.18), 1e-14);
+  // On the boundary, on an edge and on a vertex
+  EXPECT_LE(distance(Point2{0.5, 0.0}), 0.0);
+  EXPECT_NEAR(distance(Point2{0.5, 0.0}), 0.0, 1e-14);
+  EXPECT_LE(distance(Point2{0.4, 0.4}), 0.0);
+  EXPECT_NEAR(distance(Point2{0.4, 0.4}), 0.0, 1e-14);
+}
+
+TEST(GeometryTest, PolygonBoundingBoxTest) {
+  const dist2d::PolygonDistance<double> polygon(
+      {{1.0, -2.0}, {4.0, 1.0}, {2.0, 3.0}, {-1.0, 0.5}});
+  const auto bbox = polygon.bbox();
+  EXPECT_EQ(bbox[0][0], -1.0);
+  EXPECT_EQ(bbox[0][1], -2.0);
+  EXPECT_EQ(bbox[1][0], 4.0);
+  EXPECT_EQ(bbox[1][1], 3.0);
+}
+
+TEST(GeometryTest, PolygonInvalidVerticesTest) {
+  using Polygon = dist2d::PolygonDistance<double>;
+  using Vertices = std::vector<Point<double, 2>>;
+  EXPECT_THROW(
+      Polygon(Vertices{{0.0, 0.0}, {1.0, 0.0}}), std::invalid_argument);
+  EXPECT_THROW(
+      Polygon(Vertices{{0.0, 0.0}, {1.0, 1.0}, {2.0, 2.0}}),
+      std::invalid_argument);
+  EXPECT_THROW(
+      Polygon(Vertices(Polygon::max_edges + 1, Point<double, 2>{0.0, 0.0})),
+      std::invalid_argument);
+}
+
+TEST(GeometryTest, PolygonDifferenceDistanceTest) {
+  using FloatType = double;
+  const dist2d::PolygonDistance<FloatType> polygon(lShapeVertices());
+  const dist2d::CircleDistance<FloatType> circle({0.0, 0.0}, 0.1);
+  const auto difference_dist = polygon - circle;
+
+  // Inside the polygon, far from the circle
+  EXPECT_NEAR(
+      computeDistance(Point<FloatType, 2>{0.2, 0.15}, difference_dist).back(),
+      -0.15, 1e-14);
+  // Inside the circle, so outside the difference
+  EXPECT_GT(
+      computeDistance(Point<FloatType, 2>{0.01, 0.01}, difference_dist).back(),
+      0.0);
+}
+
+TEST(GeometryTest, PolygonVulPolyMeshTest) {
+  using FloatType = double;
+  const dist2d::PolygonDistance<FloatType> polygon(lShapeVertices());
+  const auto [mesh, centroids] = vulpoly::mesh(
+      polygon, 100, {}, vulpoly::VulPolyParams<FloatType>{.max_iter = 50});
+
+  EXPECT_GT(mesh.numCells(), 90);
+  FloatType area = 0.0;
+  for (int32_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
+    const Cell2D<FloatType, int32_t> cell(mesh, cell_id, CellInitMeasure);
+    EXPECT_GT(cell.measure(), 0.0);
+    area += cell.measure();
+  }
+  EXPECT_NEAR(area, 0.64, 0.01);
 }
 
 }  // namespace geometry
