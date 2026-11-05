@@ -119,10 +119,6 @@ void SparseMatrix::compress() {
   PetscCallAbortWorld(MatAssemblyEnd(m_petsc_matrix, MAT_FINAL_ASSEMBLY));
 }
 
-void SparseMatrix::zero() {
-  PetscCallAbortWorld(MatZeroEntries(m_petsc_matrix));
-}
-
 void SparseMatrix::print() const {
   PetscViewer viewer;
   PetscCallAbortWorld(PetscViewerCreate(PETSC_COMM_WORLD, &viewer));
@@ -197,6 +193,10 @@ PetscInt SparseMatrix::getBlockSize() const {
 
 void SparseMatrix::copy(const la::SparseMatrix& src, MatStructure str) {
   PetscCallAbortWorld(MatCopy(src.getPetscMatrix(), m_petsc_matrix, str));
+}
+
+void SparseMatrix::zero() {
+  PetscCallAbortWorld(MatZeroEntries(m_petsc_matrix));
 }
 
 void SparseMatrix::insertValue(

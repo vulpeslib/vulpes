@@ -304,6 +304,8 @@ class Vector {
   PetscInt getLocalSize() const;
   /// @brief Compute the sum of all elements in the vector
   PetscScalar sum() const;
+  /// @brief Compute the Euclidean norm of the vector
+  PetscScalar norm2() const;
 
   /// @brief Static method to compare two vectors with tolerance
   static bool compareVectors(
