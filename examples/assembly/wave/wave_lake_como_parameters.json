@@ -1,0 +1,16 @@
+{
+  "test_number": 25,
+  "order": 2,
+  "n_lvls": 10,
+  "mesh_kind": "default",
+  "output_path": "output/wave",
+  "final_time": 1300.0,
+  "cfl_number": 0.1,
+  "use_cfl": true,
+  "only_final": true,
+  "export_vtk": true,
+  "snapshot_interval": 20.0,
+
+  "final_time_comment": "In seconds: the pulse reaches both ends of the lake in about 20 minutes.",
+  "snapshot_interval_comment": "A VTK snapshot every 20 s of simulated time."
+}

@@ -29,6 +29,7 @@
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_TEST_CASES_HPP_
 
 #include <cmath>
+#include <cstddef>
 #include <functional>
 #include <stdexcept>
 #include <string>
@@ -69,7 +70,7 @@ struct TestCase {
   bool homogeneous = false;
 };
 
-inline const TestCase& getTestCase(unsigned id) {
+inline const std::vector<TestCase>& testCases() {
   // Solution for c = 1 of the manufactured cases on polygonal domains
   const ScalarFunction polygon_solution = [](double x, double y, double t) {
     return std::sin(M_PI * x) * std::cos(M_PI * y) *
@@ -931,8 +932,11 @@ inline const TestCase& getTestCase(unsigned id) {
        .face_type = "ndnd",
        .mesh_kind = "tria",
        .c_propagation_speed = 2.0}};
+  return test_cases;
+}
 
-  for (const auto& test_case : test_cases) {
+inline const TestCase& getTestCase(unsigned id) {
+  for (const auto& test_case : testCases()) {
     if (test_case.id == id) {
       return test_case;
     }

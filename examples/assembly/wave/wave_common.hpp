@@ -23,206 +23,283 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
-// Shared configuration utilities for wave equation DG examples.
-// Provides parameter structs and JSON+CLI parsers for 2D and 3D runs.
+// Configuration utilities for the wave equation DG example.
+// Provides the parameter structs and the JSON+CLI parser.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_COMMON_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_COMMON_HPP_
 
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <stdexcept>
 #include <string>
 
 #include <nlohmann/json.hpp>
 
-#include "vulpes/utils/env.hpp"
+#include "examples/assembly/wave/wave_test_cases.hpp"
 
 namespace wave_example {
 
 struct WaveConfig {
-  unsigned test_number = 2;
-  int order = 2;
-  int n_lvls = 3;
-  std::string mesh_kind = "tria";
+  std::optional<unsigned> test_number;
+  std::optional<int> order;
+  std::optional<int> n_lvls;
+  std::string mesh_kind = "default";
   std::string output_path = "output/wave";
-  double time_step = 1e-4;
-  double cfl_number = 0.5;
-  double final_time = 1e-2;
-  bool export_vtk = true;
-  bool export_intermediate_steps = false;
-  bool only_final = false;
+  std::optional<double> time_step;
+  std::optional<double> final_time;
+  double cfl_number = 0.1;
   bool use_cfl = false;
+  bool only_final = false;
+  bool export_vtk = true;
+  double snapshot_interval = 0.0;
+  bool cell_cache = false;
+};
+
+struct WaveConfigResolved {
+  unsigned test_number;
+  int order;
+  int n_lvls;
+  std::string mesh_kind;
+  std::string output_path;
+  double time_step;
+  double final_time;
+  double cfl_number;
+  bool use_cfl;
+  bool only_final;
+  bool export_vtk;
+  double snapshot_interval;
+  bool cell_cache;
 };
 
 inline void printMeshKindOptions2D() {
   std::cout
       << "Available 2D mesh kinds:\n"
-      << "  circle   : non-periodic circular meshes\n"
-      << "  tria     : structured triangular (Cartesian split)\n"
-      << "  quad     : structured quadrilateral (Cartesian)\n"
-      << "  poly     : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"
-      << "  periodic_x : structured triangular mesh periodic in x\n"
-      << "  periodic_y : structured triangular mesh periodic in y\n"
-      << "  periodic_xy: structured triangular mesh periodic in x and y\n"
-      << "  periodic : periodic Voronoi meshes from test/data/mesh/\n"
-      << "  default  : use the mesh kind defined by the test case\n"
+      << "  default    : the mesh kind of the test case\n"
+      << "  tria       : structured triangular (Cartesian split)\n"
+      << "  quad       : structured quadrilateral (Cartesian)\n"
+      << "  poly       : polygonal meshes from test/data/mesh/Mesh_P_*.vtk\n"
+      << "  periodic   : periodic Voronoi meshes from test/data/mesh/\n"
+      << "  periodic_x : structured quadrilateral, periodic in x\n"
+      << "  periodic_y : structured quadrilateral, periodic in y\n"
+      << "  periodic_xy: structured quadrilateral, periodic in x and y\n"
+      << "  circle     : Voronoi meshes of the unit disk\n"
+      << "  polygonal  : Voronoi meshes of the polygon of the test case\n"
       << std::endl;
 }
 
-inline void printMeshKindOptions3D() {
-  std::cout << "Available 3D mesh kinds:\n"
-            << "  tet        : structured tetrahedral\n"
-            << "  hexa | cart: structured hexahedral (both names accepted)\n"
-            << "  poly       : polyhedral from mesh files\n"
-            << std::endl;
+inline void printTestCases() {
+  std::cout << "Test cases (id: name, boundary conditions, mesh kind):\n";
+  for (const auto& test_case : testCases()) {
+    std::cout << "  " << test_case.id << ": " << test_case.name << ", "
+              << test_case.face_type << ", " << test_case.mesh_kind
+              << (test_case.has_exact_solution ? "" : ", no exact solution")
+              << "\n";
+  }
+  std::cout << std::endl;
 }
 
 inline void printUsage2D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: wave_2d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tria)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
+  std::cout
+      << "Usage: " << prog
+      << " JSON [test_number] [order] [n_lvls] [mesh_kind] [output_path] "
+         "[time_step] [final_time] [export_vtk]\n"
+      << "   or: " << prog
+      << " test_number order n_lvls mesh_kind [output_path] [time_step] "
+         "[final_time] [export_vtk]\n\n"
+      << "  JSON        Path to a JSON parameter file.\n"
+      << "  test_number Test case, see the list below\n"
+      << "  order       Polynomial order >= 1\n"
+      << "  n_lvls      Number of refinement levels\n"
+      << "  mesh_kind   Mesh type\n"
+      << "  output_path Output directory (default: output/wave)\n"
+      << "  time_step   Leapfrog time step, ignored with use_cfl\n"
+      << "  final_time  Simulation end time\n"
+      << "  export_vtk  true | false | 1 | 0 (default: true)\n\n"
+      << "CLI-only mode requires test_number, order, n_lvls, mesh_kind, "
+         "time_step\nand final_time. Arguments after JSON override values "
+         "loaded from the file.\nNo JSON file is searched for "
+         "automatically.\n\n";
   printMeshKindOptions2D();
-}
-
-inline void printUsage3D(const char* prog) {
-  std::cout << "Usage: " << prog << " [JSON] [order] [n_lvls] [mesh_kind]\n\n"
-            << "  JSON      Path to JSON parameter file (optional).\n"
-            << "            Default file tried: wave_3d_parameters.json\n"
-            << "  order     Polynomial order >= 1 (default: 2)\n"
-            << "  n_lvls    Number of refinement levels (default: 3)\n"
-            << "  mesh_kind Mesh type (default: tet)\n\n"
-            << "Arguments are applied in order: JSON overrides defaults,\n"
-            << "then positional CLI arguments override JSON values.\n\n";
-  printMeshKindOptions3D();
+  printTestCases();
 }
 
 namespace detail {
+[[noreturn]] inline void fail(const std::string& message) {
+  std::cerr << "ERROR: " << message << "\n";
+  std::exit(EXIT_FAILURE);
+}
+
 inline bool endsWithJson(const char* s) {
   const std::string str(s);
   return str.size() >= 5 && str.compare(str.size() - 5, 5, ".json") == 0;
 }
+
 inline bool isHelpFlag(const char* s) {
   const std::string str(s);
   return str == "-h" || str == "--help";
 }
 
-inline std::string resolveJsonPath(const std::string& json_path) {
-  if (json_path.empty()) {
-    return json_path;
+inline bool parseBool(const char* value) {
+  const std::string str(value);
+  if (str == "true" || str == "1") {
+    return true;
   }
-
-  const std::filesystem::path input_path(json_path);
-  if (input_path.is_absolute()) {
-    return input_path.string();
+  if (str == "false" || str == "0") {
+    return false;
   }
+  fail("export_vtk must be one of: true, false, 1, 0.");
+}
 
-  const std::filesystem::path cwd_candidate =
-      std::filesystem::current_path() / input_path;
-  if (std::ifstream(cwd_candidate)) {
-    return cwd_candidate.string();
+inline nlohmann::json loadJson(const std::string& path) {
+  std::ifstream file(path);
+  if (!file) {
+    fail("unable to open JSON parameter file: " + path);
   }
-
-  const std::filesystem::path repo_root = vulpes::getVulpesRoot();
-  const std::filesystem::path repo_candidate = repo_root / input_path;
-  if (std::ifstream(repo_candidate)) {
-    return repo_candidate.string();
+  try {
+    return nlohmann::json::parse(file);
+  } catch (const nlohmann::json::exception& error) {
+    fail("unable to parse JSON parameter file '" + path + "': " + error.what());
   }
+}
 
-  if (!input_path.has_parent_path()) {
-    const std::filesystem::path example_candidate =
-        repo_root / "examples/assembly/wave" / input_path.filename();
-    if (std::ifstream(example_candidate)) {
-      return example_candidate.string();
-    }
+// Positional values, from the first one on: test_number order n_lvls mesh_kind
+// output_path time_step final_time export_vtk
+inline void applyPositionalArguments(int count, char* args[], WaveConfig& cfg) {
+  if (count > 0) {
+    cfg.test_number = std::atoi(args[0]);
   }
-
-  return json_path;
+  if (count > 1) {
+    cfg.order = std::atoi(args[1]);
+  }
+  if (count > 2) {
+    cfg.n_lvls = std::atoi(args[2]);
+  }
+  if (count > 3) {
+    cfg.mesh_kind = args[3];
+  }
+  if (count > 4) {
+    cfg.output_path = args[4];
+  }
+  if (count > 5) {
+    cfg.time_step = std::atof(args[5]);
+  }
+  if (count > 6) {
+    cfg.final_time = std::atof(args[6]);
+  }
+  if (count > 7) {
+    cfg.export_vtk = parseBool(args[7]);
+  }
 }
 }  // namespace detail
 
-// Load WaveConfig from a JSON file, then apply positional CLI overrides.
-// Positional order (after optional JSON path): order  n_lvls  mesh_kind
-// Pass a non-default cfg to supply dimension-specific compiled-in defaults.
-inline WaveConfig parseWaveParameters(
-    int argc,
-    char* argv[],
-    const std::string& default_json,
-    WaveConfig cfg = WaveConfig{}) {
-  std::string json_path = default_json;
-  int cli_start = 1;
-  if (argc > 1 && detail::endsWithJson(argv[1])) {
-    json_path = argv[1];
-    cli_start = 2;
+inline WaveConfigResolved resolveWaveConfig(const WaveConfig& cfg) {
+  if (!cfg.test_number.has_value()) {
+    throw std::runtime_error("Missing parameter: test_number");
+  }
+  if (!cfg.order.has_value() || *cfg.order < 1) {
+    throw std::runtime_error("Missing parameter or below 1: order");
+  }
+  if (!cfg.n_lvls.has_value() || *cfg.n_lvls < 1) {
+    throw std::runtime_error("Missing parameter or below 1: n_lvls");
+  }
+  if (!cfg.final_time.has_value()) {
+    throw std::runtime_error("Missing parameter: final_time");
+  }
+  if (!cfg.use_cfl && !cfg.time_step.has_value()) {
+    throw std::runtime_error("Missing parameter: time_step, or use_cfl");
   }
 
-  json_path = detail::resolveJsonPath(json_path);
+  return WaveConfigResolved{
+      .test_number = *cfg.test_number,
+      .order = *cfg.order,
+      .n_lvls = *cfg.n_lvls,
+      .mesh_kind = cfg.mesh_kind,
+      .output_path = cfg.output_path,
+      .time_step = cfg.time_step.value_or(0.0),
+      .final_time = *cfg.final_time,
+      .cfl_number = cfg.cfl_number,
+      .use_cfl = cfg.use_cfl,
+      .only_final = cfg.only_final,
+      .export_vtk = cfg.export_vtk,
+      .snapshot_interval = cfg.snapshot_interval,
+      .cell_cache = cfg.cell_cache};
+}
 
-  std::ifstream f(json_path);
-  if (f) {
-    const auto j = nlohmann::json::parse(f);
-    if (j.contains("test_number")) {
-      cfg.test_number = j["test_number"].get<unsigned>();
-    }
-    if (j.contains("order")) {
-      cfg.order = j["order"].get<int>();
-    }
-    if (j.contains("n_lvls")) {
-      cfg.n_lvls = j["n_lvls"].get<int>();
-    }
-    if (j.contains("mesh_kind")) {
-      cfg.mesh_kind = j["mesh_kind"].get<std::string>();
-    }
-    if (j.contains("output_path")) {
-      cfg.output_path = j["output_path"].get<std::string>();
-    }
-    if (j.contains("time_step")) {
-      cfg.time_step = j["time_step"].get<double>();
-    }
-    if (j.contains("final_time")) {
-      cfg.final_time = j["final_time"].get<double>();
-    }
-    if (j.contains("cfl_number")) {
-      cfg.cfl_number = j["cfl_number"].get<double>();
-    }
-    if (j.contains("export_vtk")) {
-      cfg.export_vtk = j["export_vtk"].get<bool>();
-    }
-    if (j.contains("export_intermediate_steps")) {
-      cfg.export_intermediate_steps =
-          j["export_intermediate_steps"].get<bool>();
-    }
-    if (j.contains("only_final")) {
-      cfg.only_final = j["only_final"].get<bool>();
-    }
-    if (j.contains("use_cfl")) {
-      cfg.use_cfl = j["use_cfl"].get<bool>();
-    }
-    std::cout << "Parameters loaded from: " << json_path << "\n";
-  } else {
-    std::cout << "Parameters: JSON not found (" << json_path
-              << "), using compiled-in defaults.\n";
+// Load WaveConfig from an explicit JSON path or from CLI values, see
+// printUsage2D.
+inline WaveConfigResolved parseWaveParameters(int argc, char* argv[]) {
+  WaveConfig cfg;
+  if (argc <= 1) {
+    detail::fail(
+        "no parameters provided; pass a JSON path or every required CLI "
+        "parameter.");
   }
 
-  if (argc > cli_start) {
-    cfg.order = std::atoi(argv[cli_start]);
-  }
-  if (argc > cli_start + 1) {
-    cfg.n_lvls = std::atoi(argv[cli_start + 1]);
-  }
-  if (argc > cli_start + 2) {
-    cfg.mesh_kind = argv[cli_start + 2];
+  if (!detail::endsWithJson(argv[1])) {
+    if (argc < 5 || argc > 9) {
+      detail::fail(
+          "CLI mode requires: test_number order n_lvls mesh_kind [output_path] "
+          "[time_step] [final_time] [export_vtk].");
+    }
+    detail::applyPositionalArguments(argc - 1, argv + 1, cfg);
+    return resolveWaveConfig(cfg);
   }
 
-  return cfg;
+  if (argc > 10) {
+    detail::fail("too many arguments after the JSON path.");
+  }
+
+  const std::string json_path = argv[1];
+  const auto json = detail::loadJson(json_path);
+  if (json.contains("test_number")) {
+    cfg.test_number = json["test_number"].get<unsigned>();
+  }
+  if (json.contains("order")) {
+    cfg.order = json["order"].get<int>();
+  }
+  if (json.contains("n_lvls")) {
+    cfg.n_lvls = json["n_lvls"].get<int>();
+  }
+  if (json.contains("mesh_kind")) {
+    cfg.mesh_kind = json["mesh_kind"].get<std::string>();
+  }
+  if (json.contains("output_path")) {
+    cfg.output_path = json["output_path"].get<std::string>();
+  }
+  if (json.contains("time_step")) {
+    cfg.time_step = json["time_step"].get<double>();
+  }
+  if (json.contains("final_time")) {
+    cfg.final_time = json["final_time"].get<double>();
+  }
+  if (json.contains("cfl_number")) {
+    cfg.cfl_number = json["cfl_number"].get<double>();
+  }
+  if (json.contains("use_cfl")) {
+    cfg.use_cfl = json["use_cfl"].get<bool>();
+  }
+  if (json.contains("only_final")) {
+    cfg.only_final = json["only_final"].get<bool>();
+  }
+  if (json.contains("export_vtk")) {
+    cfg.export_vtk = json["export_vtk"].get<bool>();
+  }
+  if (json.contains("snapshot_interval")) {
+    cfg.snapshot_interval = json["snapshot_interval"].get<double>();
+  }
+  if (json.contains("cell_cache")) {
+    cfg.cell_cache = json["cell_cache"].get<bool>();
+  }
+
+  detail::applyPositionalArguments(argc - 2, argv + 2, cfg);
+
+  std::cout << "Parameters loaded from: " << json_path << "\n";
+  return resolveWaveConfig(cfg);
 }
 
 }  // namespace wave_example
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_COMMON_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_COMMON_HPP_

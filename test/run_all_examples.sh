@@ -31,7 +31,7 @@
 #           If omitted, all groups are run.
 #
 # Available groups:
-#   Assembly:  laplacian  heat  fisher  advection  swe  elasticity
+#   Assembly:  laplacian  heat  wave  fisher  advection  swe  elasticity
 #   Mesh:      mesh  generation  manipulation  periodic  agglomeration
 #              (use 'mesh' to run all mesh groups at once)
 #
@@ -212,6 +212,18 @@ if should_run "heat"; then
         "$BUILD/heat_2d_main" "$ASSEMBLY/heat/heat_2d_parameters.json"
     run_example "Heat 3D  (JSON)" \
         "$BUILD/heat_3d_main" "$ASSEMBLY/heat/heat_3d_parameters.json"
+fi
+
+# --- Wave ---
+if should_run "wave"; then
+    begin_group "Wave"
+    echo ""
+    echo "[Wave]"
+    run_example "Wave 2D  (JSON)" \
+        "$BUILD/wave_2d_main" "$ASSEMBLY/wave/wave_2d_parameters.json"
+    run_example "Wave 2D Lake Como, 10 s" \
+        "$BUILD/wave_2d_main" "$ASSEMBLY/wave/wave_lake_como_parameters.json" \
+        25 2 3 default output/wave 1.0 10.0
 fi
 
 # --- Fisher-Kolmogorov ---
