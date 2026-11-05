@@ -88,7 +88,7 @@ run_example() {
     local label="$1"
     shift
     printf "  %-50s" "$label ..."
-    TMP_DIR=$(mktemp -d -t "${USER}_XXXXXX")
+    TMP_DIR=$(mktemp -d -t "$(id -un)_XXXXXX")
     if (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         printf "${GREEN}PASS${NC}\n"
         pass=$((pass + 1))
