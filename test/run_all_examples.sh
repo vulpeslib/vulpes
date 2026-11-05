@@ -112,9 +112,10 @@ run_example_check_finite() {
     shift
     printf "  %-50s" "$label ..."
     local ok=1
-    if ! (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
+    TMP_DIR=$(mktemp -d -t "$(id -un)_XXXXXX")
+    if ! (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         ok=0
-    elif grep -qiE '\bnan\b|\binf\b' /tmp/vulpes_example_out.txt; then
+    elif grep -qiE '\bnan\b|\binf\b' "$TMP_DIR/vulpes_example_out.txt"; then
         ok=0
     fi
     if [ "$ok" -eq 1 ]; then
@@ -127,7 +128,7 @@ run_example_check_finite() {
         fail=$((fail + 1))
         g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
         results+=("FAIL  [$current_group]  $label")
-        tail -10 /tmp/vulpes_example_out.txt | sed 's/^/        /'
+        tail -10 "$TMP_DIR/vulpes_example_out.txt" | sed 's/^/        /'
     fi
 }
 
