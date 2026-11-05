@@ -279,6 +279,8 @@ if should_run "mesh_generation"; then
         "$BUILD/01_mesher_2d"
     run_example "Mesher 2D reflect" \
         "$BUILD/01_mesher_2d_reflect"
+    run_example "Mesher 2D polygon" \
+        "$BUILD/03_mesher_2d_polygon"
     run_example "Mesher 3D" \
         "$BUILD/02_mesher_3d"
 fi

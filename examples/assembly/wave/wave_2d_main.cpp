@@ -27,17 +27,15 @@
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <sstream>
 #include <vector>
 
-#include <nlohmann/json.hpp>
-
 #include "examples/assembly/wave/wave_assembly.hpp"
 #include "examples/assembly/wave/wave_common.hpp"
+#include "examples/mesh/generation/polygon_utilities.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/mesher.hpp"
@@ -208,172 +206,31 @@ auto getPeriodicMeshes2D(
   return meshes;
 }
 
-auto readVerticesFromFile(
-    const std::string& mesh_path, size_t sampling_stride) {
-  using json = nlohmann::json;
-
-  std::filesystem::path resolved_path(mesh_path);
-  if (resolved_path.is_relative() && !std::filesystem::exists(resolved_path)) {
-    resolved_path =
-        std::filesystem::path(vulpes::getVulpesRoot()) / resolved_path;
-  }
-
-  std::ifstream file(resolved_path);
-  if (!file.is_open()) {
-    std::cerr << "ERROR: Could not open the file: " << resolved_path
-              << std::endl;
-    return std::vector<geometry::Point<real_t, 2>>{};
-  }
-
-  try {
-    const auto document = json::parse(file);
-    const auto& features = document.at("features");
-    if (features.empty()) {
-      std::cerr << "ERROR: GeoJSON contains no features." << std::endl;
-      return std::vector<geometry::Point<real_t, 2>>{};
-    }
-
-    const auto& geojson_geometry = features.at(0).at("geometry");
-    if (geojson_geometry.at("type") != "Polygon") {
-      std::cerr << "ERROR: Only GeoJSON Polygon geometries are supported."
-                << std::endl;
-      return std::vector<geometry::Point<real_t, 2>>{};
-    }
-
-    const auto& ring = geojson_geometry.at("coordinates").at(0);
-    std::vector<geometry::Point<real_t, 2>> source_vertices;
-    source_vertices.reserve(ring.size());
-    const auto crs_name = document.value("crs", nlohmann::json::object())
-                              .value("properties", nlohmann::json::object())
-                              .value("name", "");
-    const bool is_epsg4326 = crs_name.find("4326") != std::string::npos;
-
-    for (const auto& coordinate : ring) {
-      if (!coordinate.is_array() || coordinate.size() < 2) {
-        std::cerr << "ERROR: Invalid coordinate in GeoJSON polygon."
-                  << std::endl;
-        return std::vector<geometry::Point<real_t, 2>>{};
-      }
-      source_vertices.push_back(
-          {coordinate.at(0).get<real_t>(), coordinate.at(1).get<real_t>()});
-    }
-
-    // GeoJSON normally repeats the first coordinate at the end of a ring.
-    if (source_vertices.size() > 1 &&
-        source_vertices.front()[0] == source_vertices.back()[0] &&
-        source_vertices.front()[1] == source_vertices.back()[1]) {
-      source_vertices.pop_back();
-    }
-
-    std::vector<geometry::Point<real_t, 2>> vertices;
-    vertices.reserve(source_vertices.size());
-    if (is_epsg4326) {
-      real_t reference_longitude = 0.0;
-      real_t reference_latitude = 0.0;
-      for (const auto& vertex : source_vertices) {
-        reference_longitude += vertex[0];
-        reference_latitude += vertex[1];
-      }
-      reference_longitude /= source_vertices.size();
-      reference_latitude /= source_vertices.size();
-
-      const real_t meters_per_degree_latitude = 110540.0;
-      const real_t meters_per_degree_longitude =
-          111320.0 * std::cos(reference_latitude * M_PI / 180.0);
-      for (const auto& vertex : source_vertices) {
-        vertices.push_back(
-            {(vertex[0] - reference_longitude) * meters_per_degree_longitude,
-             (vertex[1] - reference_latitude) * meters_per_degree_latitude});
-      }
-    } else {
-      vertices = std::move(source_vertices);
-    }
-
-    // Reduce only very detailed boundaries; keep small test polygons intact.
-    // constexpr size_t sampling_stride = 15;
-    if (vertices.size() > 100) {
-      std::vector<geometry::Point<real_t, 2>> sampled_vertices;
-      sampled_vertices.reserve(vertices.size() / sampling_stride + 1);
-      for (size_t i = 0; i < vertices.size(); i += sampling_stride) {
-        sampled_vertices.push_back(vertices[i]);
-      }
-      if (sampled_vertices.back()[0] != vertices.back()[0] ||
-          sampled_vertices.back()[1] != vertices.back()[1]) {
-        sampled_vertices.push_back(vertices.back());
-      }
-      vertices = std::move(sampled_vertices);
-    }
-    return vertices;
-  } catch (const json::exception& error) {
-    std::cerr << "ERROR: Invalid GeoJSON file: " << error.what() << std::endl;
-    return std::vector<geometry::Point<real_t, 2>>{};
-  }
-}
-
-std::vector<geometry::Point<real_t, 2>> NormalizeVertices(
-    const std::vector<geometry::Point<real_t, 2>>& vertices) {
-  if (vertices.empty()) {
-    return {};
-  }
-
-  geometry::Point<real_t, 2> lower = vertices.front();
-  for (const auto& vertex : vertices) {
-    lower[0] = std::min(lower[0], vertex[0]);
-    lower[1] = std::min(lower[1], vertex[1]);
-  }
-
-  std::vector<geometry::Point<real_t, 2>> translated_vertices;
-  translated_vertices.reserve(vertices.size());
-  for (const auto& vertex : vertices) {
-    translated_vertices.push_back({vertex[0] - lower[0], vertex[1] - lower[1]});
-  }
-  return translated_vertices;
-}
-
 auto getPolygonalMesh(
     index_t n_lvls,
-    const std::string& mesh_path,
-    size_t sampling_stride,
-    size_t max_iter,
+    const std::string& polygon_file,
+    std::size_t sampling_stride,
+    std::size_t max_iter,
     bool only_final = false) {
-  if (mesh_path.empty()) {
-    std::cout
-        << "ERROR: mesh path is empty. Please provide a valid path to the "
-           "polygonal mesh."
-        << std::endl;
-    return std::vector<Mesh2D>{};
-  }
-
-  auto vertices = readVerticesFromFile(mesh_path, sampling_stride);
-  if (vertices.empty()) {
-    std::cout << "ERROR: failed to read vertices from the provided mesh path."
-              << std::endl;
-    return std::vector<Mesh2D>{};
-  }
-
-  auto translated_vertices = NormalizeVertices(vertices);
+  auto vertices = polygon_utilities::sampleVertices(
+      polygon_utilities::readGeoJson(
+          vulpes::getVulpesRoot() + "/" + polygon_file),
+      sampling_stride);
+  polygon_utilities::translateToOrigin(vertices);
 
   std::vector<Mesh2D> meshes;
-  index_t n =
-      std::max<index_t>(100, static_cast<index_t>(translated_vertices.size()));
-  const geometry::dist2d::PolygonDistance<real_t> polygon(translated_vertices);
+  index_t n = std::max<index_t>(100, static_cast<index_t>(vertices.size()));
   if (only_final) {
     for (index_t lvl = 1; lvl < n_lvls; ++lvl) {
       n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
     }
-    const auto [mesh, centroids] = geometry::vulpoly::mesh(
-        polygon, n, {},
-        geometry::vulpoly::VulPolyParams<real_t>{.max_iter = max_iter});
-    return std::vector<Mesh2D>{mesh};
+    return std::vector<Mesh2D>{
+        polygon_utilities::meshPolygon(vertices, n, max_iter)};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    const auto [mesh, centroids] = geometry::vulpoly::mesh(
-        polygon, n, {},
-        geometry::vulpoly::VulPolyParams<real_t>{.max_iter = max_iter});
-    meshes.push_back(mesh);
+    meshes.push_back(polygon_utilities::meshPolygon(vertices, n, max_iter));
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
-
   return meshes;
 }
 
@@ -576,8 +433,6 @@ int main(int argc, char** argv) {
   pcout << "  propagation speed: " << selected_test_case.c_propagation_speed
         << std::endl;
 
-  auto mesh_path = selected_test_case.vertices_file;
-
   const auto get_meshes = [&]() {
     if (mesh_kind == "circle") {
       return getCircularMeshes2D(cfg.n_lvls, cfg.only_final);
@@ -608,9 +463,9 @@ int main(int argc, char** argv) {
     }
     if (mesh_kind == "polygonal") {
       return getPolygonalMesh(
-          cfg.n_lvls, mesh_path,
-          test_cases::get_test_case(cfg.test_number).sampling_stride,
-          test_cases::get_test_case(cfg.test_number).max_iter, cfg.only_final);
+          cfg.n_lvls, selected_test_case.vertices_file,
+          selected_test_case.sampling_stride, selected_test_case.max_iter,
+          cfg.only_final);
     }
     std::cout << "ERROR: unknown mesh kind '" << mesh_kind << "'\n";
     wave_example::printMeshKindOptions2D();

@@ -721,7 +721,7 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
 
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
 
- The shoreline in `vertices_files/Lake_Como_Vertices.geojson` is the polygon
+ The shoreline in `examples/data/polygons/Lake_Como.geojson` is the polygon
  `Hylak_id` 1274 of [HydroLAKES](https://www.hydrosheds.org/hydrolakes) v1.0,
  unchanged, licensed under
  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): Messager, M.L.,

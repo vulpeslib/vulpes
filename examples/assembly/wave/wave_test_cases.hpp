@@ -1,5 +1,6 @@
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuele.vincenzo.angelone@mail.polimi.it>
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_TEST_CASES_HPP_
@@ -683,8 +684,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "nnnn",
        .mesh_kind = "polygonal",
-       .vertices_file =
-           "examples/assembly/wave/vertices_files/Lake_Como_Vertices.geojson",
+       .vertices_file = "examples/data/polygons/Lake_Como.geojson",
        .dim = 2,
        .c_propagation_speed = std::sqrt(9.81 * 161.0),
        .sampling_stride = 12,
@@ -701,8 +701,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "dddd",
        .mesh_kind = "polygonal",
-       .vertices_file =
-           "examples/assembly/wave/vertices_files/Pentagon_vertices.geojson",
+       .vertices_file = "examples/data/polygons/Pentagon.geojson",
        .dim = 2,
        .c_propagation_speed = 1.0},
 
@@ -717,8 +716,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "dddd",
        .mesh_kind = "polygonal",
-       .vertices_file =
-           "examples/assembly/wave/vertices_files/Concave_L_vertices.geojson",
+       .vertices_file = "examples/data/polygons/Concave_L.geojson",
        .dim = 2,
        .c_propagation_speed = 1.0},
 
@@ -733,8 +731,7 @@ inline const test_case& get_test_case(unsigned id) {
        .bc = [](double, double, double) { return 0.0; },
        .face_type = "dddd",
        .mesh_kind = "polygonal",
-       .vertices_file =
-           "examples/assembly/wave/vertices_files/Concave_C_vertices.geojson",
+       .vertices_file = "examples/data/polygons/Concave_C.geojson",
        .dim = 2,
        .c_propagation_speed = 1.0},
 
