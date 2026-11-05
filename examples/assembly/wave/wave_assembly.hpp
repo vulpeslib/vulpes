@@ -24,19 +24,22 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
-// DG assembly class for the wave equation, generic in dimension and mesh type.
+// DG assembly class for the wave equation, generic in the mesh type.
 // VTK export and convergence output are handled by the calling main file.
 
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
 #include <limits>
+#include <memory>
+#include <stdexcept>
+#include <string>
 #include <tuple>
-#include <unordered_map>
 
+#include "examples/assembly/wave/wave_physics.hpp"
 #include "vulpes/assemble/cell_manager.hpp"
 #include "vulpes/assemble/dg_utils.hpp"
 #include "vulpes/assemble/integrator_simplexify.hpp"
@@ -47,16 +50,10 @@
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
-#include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/timeintegration/leapfrog.hpp"
 #include "vulpes/utils/pcout.hpp"
-#include "wave_physics.hpp"
 
 using namespace vulpes;
-
-enum class FaceType { Dirichlet, Neumann, Interior };
-
-enum class BcType { Biperiodic, Mixed };
 
 template <std::size_t Dim, typename MeshType>
 struct DGContext {
@@ -82,104 +79,86 @@ class WaveDgAssembly {
   using Physics = WavePhysics<Dim>;
   using Context = DGContext<Dim, MeshType>;
   using ForceFunc = timeintegration::LeapfrogSolver::ForceFunc;
+  using TestCase = wave_example::TestCase;
 
+  /// The test case must outlive the assembly.
   WaveDgAssembly(
-      const MeshType& mesh,
-      const std::size_t order,
-      const double c,
-      unsigned test_number)
+      const MeshType& mesh, const std::size_t order, const TestCase& test_case)
       : m_time(0.0),
         m_mesh(mesh),
-        m_context(m_mesh, order),
+        m_context(mesh, order),
         m_order(order),
+        m_test_case(test_case),
         m_A(m_context.dof_handler),
         m_dGA(m_context.dof_handler),
         m_Mprj(m_context.dof_handler),
         m_u0(m_context.dof_handler),
-        m_v0(m_context.dof_handler),
-        m_c(c),
-        m_test_number(test_number) {}
+        m_v0(m_context.dof_handler) {
+    checkFaceTypes();
+    const auto& vertexes = m_mesh.getVertexes();
+    m_lower = m_upper = vertexes.front();
+    for (const auto& vertex : vertexes) {
+      m_lower = m_lower.cwiseMin(vertex);
+      m_upper = m_upper.cwiseMax(vertex);
+    }
+  }
 
   Context& getContext() { return m_context; }
   const Context& getContext() const { return m_context; }
 
   void setTime(double t) { m_time = t; }
+  /// Keep, per cell, the simplexification and reference tables of the force
+  /// integrator across time steps (its setCellCache): faster steps, memory
+  /// growing with the cells.
+  void setCellCache(bool enable) {
+    m_cell_cache = enable;
+    m_force.reset();
+  }
 
   void assemble() {
     double time = 0.0;
-    const bool is_periodic = isPeriodic();
-    const auto test_case = wave_example::getTestCase(m_test_number);
-    const auto bc_type = getBcType(test_case.face_type);
 
     fe::TrialFunction u(m_context.fe_space);
     fe::TestFunction v(m_context.fe_space);
     fe::FeExpressionConstant<Dim> half(0.5);
     auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-
-    // For Neumann boundary faces the DG flux penalty must vanish. In the mixed
-    // case, the boundary type is checked face-by-face.
-    // const bool is_neumann_bc = (bc_type == BcType::Neumann);
+    // The consistency and penalty terms act on interior and Dirichlet faces.
     fe::FeExpressionCellConstantNeedNeigh<Dim> bc(
-        [this, bc_type](const auto& fe_values, const auto&) {
+        [this](const auto& fe_values, const auto&) {
           if (fe_values.hasFaceNeigh()) {
-            return -0.5;  // Interior face
-          } else {
-            return this->getFaceType(
-                       fe_values.getCellId(), fe_values.getFaceId()) ==
-                           FaceType::Dirichlet
-                       ? -1.0
-                       : 0.0;
+            return -0.5;
           }
-          // return is_neumann_bc ? 0.0 : -1.0;
+          return isDirichletFace(fe_values) ? -1.0 : 0.0;
+        });
+    fe::FeExpressionCellConstantNeedNeigh<Dim> penalty_factor(
+        [this](const auto& fe_values, const auto&) {
+          return fe_values.hasFaceNeigh() || isDirichletFace(fe_values) ? 1.0
+                                                                        : 0.0;
         });
 
-    // Fetch expressions for exact solution and exact velocity
-    auto u_exact_expr = Physics::exactSolution(
-        m_order, time, is_periodic,
-        m_test_number);  // Used also for Dirichlet BCs
-    auto v_exact_expr =
-        Physics::exactVelocity(m_order, time, is_periodic, m_test_number);
+    auto u_exact_expr = Physics::exactSolution(m_order, time, m_test_case);
+    auto v_exact_expr = Physics::exactVelocity(m_order, time, m_test_case);
 
-    // Components for DG integrals
     auto n = fe::normal(m_context.fe_space);
     auto wf_stiff = fe::inner(fe::grad(u), fe::grad(v));
     auto wf_mass = u * v;
     auto wf_IA = bc * fe::inner(n, fe::grad(u)) * v;
-
-    // For mixed BCs the penalty acts only on interior and Dirichlet faces.
-    fe::FeExpressionCellConstantNeedNeigh<Dim> penalty_factor(
-        [this, bc_type](const auto& fe_values, const auto&) {
-          if (fe_values.hasFaceNeigh()) {
-            return 1.0;
-          } else {
-            return this->getFaceType(
-                       fe_values.getCellId(), fe_values.getFaceId()) ==
-                           FaceType::Dirichlet
-                       ? 1.0
-                       : 0.0;
-          }
-          // return is_neumann_bc ? 0.0 : 1.0;
-        });
-
     auto wf_SA = penalty_factor * gamma * u * v;
     auto wf_IAn = half * fe::inner(n, fe::grad(u)) * fe::neigh(v);
     auto wf_SAn = -(gamma * u * fe::neigh(v));
-
-    // Use L2 scalar product to project the initial conditions
     auto wf_u_proj = u_exact_expr * v;
     auto wf_v_proj = v_exact_expr * v;
-
-    // Build the rhs for the initial conditions
-    la::Vector rhs_u0(m_context.dof_handler);
-    la::Vector rhs_v0(m_context.dof_handler);
 
     assemble::WeakFormIntegratorSimplexify int_smplx(
         m_mesh, m_context.cell_manager,
         std::tuple(&wf_stiff, &wf_mass, &wf_u_proj, &wf_v_proj),
         std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
+    la::Vector rhs_u0(m_context.dof_handler);
+    la::Vector rhs_v0(m_context.dof_handler);
+
     for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx.integrate(cell_id);  // Compute integrals for this cell
+      int_smplx.integrate(cell_id);
       const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
       m_A.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
       m_dGA.insertValues(int_smplx.getIntegral(&wf_stiff), ii, ii);
@@ -188,7 +167,6 @@ class WaveDgAssembly {
       m_A.insertValues(int_smplx.getIntegral(&wf_IA), ii, ii, la::RowMajor);
       m_dGA.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
       m_A.insertValues(int_smplx.getIntegral(&wf_SA), ii, ii);
-
       rhs_u0.insertValues(int_smplx.getIntegral(&wf_u_proj), ii);
       rhs_v0.insertValues(int_smplx.getIntegral(&wf_v_proj), ii);
 
@@ -211,7 +189,6 @@ class WaveDgAssembly {
     rhs_v0.compress();
     pcout << "Finish compressing" << std::endl;
 
-    // Obtain L2 projections
     m_time = 0.0;
     {
       la::LinearSolver solver_mass(
@@ -223,15 +200,9 @@ class WaveDgAssembly {
   }
 
   const la::SparseMatrix& getStiffnessMatrix() const { return m_A; }
-  const la::SparseMatrix& getDgStiffnessMatrix() const { return m_dGA; }
   const la::SparseMatrix& getMassMatrix() const { return m_Mprj; }
   const la::Vector& getInitialCondition() const { return m_u0; }
   const la::Vector& getInitialVelocity() const { return m_v0; }
-  const double& getWaveSpeed() const { return m_c; }
-
-  double evaluateExactSolution(double x, double y, double time) const {
-    return wave_example::getTestCase(m_test_number).exact_solution(x, y, time);
-  }
 
   ForceFunc getForceFunc() const {
     return [this](WaveReal time, la::Vector& force) {
@@ -243,51 +214,38 @@ class WaveDgAssembly {
   auto computeL2Error(const la::Vector& uh) const {
     return assemble::dg::computeL2Error(
         m_mesh, m_context.cell_manager, m_context.dof_handler, uh,
-        Physics::exactSolution(m_order, m_time, isPeriodic(), m_test_number));
+        Physics::exactSolution(m_order, m_time, m_test_case));
   }
 
   // Matrix-based L2 error: (uh - u_exact)^T M (uh - u_exact)
   auto computeL2ErrorMatrix(const la::Vector& uh) const {
-    const auto u_exact = projectExact(m_time);
+    auto u_exact_expr = Physics::exactSolution(m_order, m_time, m_test_case);
+    const auto u_exact = project(u_exact_expr);
     return assemble::dg::computeError(
         m_context.dof_handler, uh, u_exact, m_Mprj);
-  }
-
-  // DG seminorm error: (uh - u_exact)^T dGA (uh - u_exact)
-  auto computeDGError(const la::Vector& uh) const {
-    const auto u_exact = projectExact(m_time);
-    return assemble::dg::computeError(
-        m_context.dof_handler, uh, u_exact, m_dGA);
   }
 
   // Energy norm error: sqrt( (vh - v_exact)^T M (vh - v_exact) +
   //                           (uh - u_exact)^T dGA (uh - u_exact) )
   auto computeEnergyError(const la::Vector& uh, const la::Vector& vh) const {
-    const auto u_exact = projectExact(m_time);
-    const auto v_exact = projectExactVelocity(m_time);
-    const double vel_err =
+    auto u_exact_expr = Physics::exactSolution(m_order, m_time, m_test_case);
+    auto v_exact_expr = Physics::exactVelocity(m_order, m_time, m_test_case);
+    const auto u_exact = project(u_exact_expr);
+    const auto v_exact = project(v_exact_expr);
+    const double velocity_error =
         assemble::dg::computeError(m_context.dof_handler, vh, v_exact, m_Mprj);
-
-    const double spatial_err =
+    const double spatial_error =
         assemble::dg::computeError(m_context.dof_handler, uh, u_exact, m_dGA);
-
-    return std::sqrt(vel_err * vel_err + spatial_err * spatial_err);
+    return std::sqrt(
+        velocity_error * velocity_error + spatial_error * spatial_error);
   }
 
  private:
-  bool isPeriodic() const {
-    if constexpr (Dim == 2) {
-      return geometry::mesh2d::isPeriodic(m_mesh);
-    } else {
-      return false;
-    }
-  }
-
-  la::Vector projectExact(double time) const {
-    auto u_exact_expr =
-        Physics::exactSolution(m_order, time, isPeriodic(), m_test_number);
+  // L2 projection of an expression on the DG space
+  template <typename Expression>
+  la::Vector project(Expression& expression) const {
     fe::TestFunction v(m_context.fe_space);
-    auto wf = u_exact_expr * v;
+    auto wf = expression * v;
 
     assemble::WeakFormIntegratorSimplexify int_smplx(
         m_mesh, m_context.cell_manager, std::tuple(&wf), std::tuple<>());
@@ -308,203 +266,164 @@ class WaveDgAssembly {
     return result;
   }
 
-  la::Vector projectExactVelocity(double time) const {
-    auto v_exact_expr =
-        Physics::exactVelocity(m_order, time, isPeriodic(), m_test_number);
-    fe::TestFunction v(m_context.fe_space);
-    auto wf = v_exact_expr * v;
+  // Force forms and their integrator, kept across time steps (see
+  // evaluateForce): the integrator points to the forms, which reference the
+  // leaves, so all three are members, built in this order.
+  struct ForceAssembly {
+    using FeSpaceType = typename Context::FeSpaceType;
 
-    assemble::WeakFormIntegratorSimplexify int_smplx(
-        m_mesh, m_context.cell_manager, std::tuple(&wf), std::tuple<>());
-
-    la::Vector rhs(m_context.dof_handler);
-    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-      int_smplx.integrate(cell_id);
-      const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-      rhs.insertValues(int_smplx.getIntegral(&wf), ii);
+    explicit ForceAssembly(const WaveDgAssembly& a)
+        : v(a.m_context.fe_space),
+          gamma(assemble::dg::createPenaltyExpression<Dim>(a.m_order, 10.0)),
+          force_expr(Physics::force(a.m_order, a.m_force_time, a.m_test_case)),
+          bc_expr(
+              Physics::boundaryData(a.m_order, a.m_force_time, a.m_test_case)),
+          n(fe::normal(a.m_context.fe_space)),
+          c_squared(
+              a.m_test_case.c_propagation_speed *
+              a.m_test_case.c_propagation_speed),
+          wf_F(force_expr * v),
+          wf_F_dirichlet(fe::skip<Dim>(
+              c_squared * (bc_expr * (gamma * v - fe::inner(n, fe::grad(v)))),
+              [&a](const auto& fe_values, const auto&) {
+                return !fe_values.hasFaceNeigh() &&
+                       a.isDirichletFace(fe_values);
+              })),
+          wf_F_neumann(fe::skip<Dim>(
+              c_squared * bc_expr * v,
+              [&a](const auto& fe_values, const auto&) {
+                return !fe_values.hasFaceNeigh() &&
+                       !a.isDirichletFace(fe_values);
+              })),
+          int_smplx(
+              a.m_mesh,
+              a.m_context.cell_manager,
+              std::tuple(&wf_F),
+              std::tuple(&wf_F_dirichlet, &wf_F_neumann)) {
+      int_smplx.setCellCache(a.m_cell_cache);
     }
-    rhs.compress();
 
-    la::Vector result(m_context.dof_handler);
-    la::LinearSolver solver(
-        la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
-    solver.setOperators(m_Mprj);
-    solver.solve(rhs, result);
-    return result;
-  }
+    fe::TestFunction<FeSpaceType> v;
+    fe::FeExpressionCellConstantNeedNeigh<Dim> gamma;
+    fe::FeExpressionFunctionWrapper<Dim> force_expr;
+    fe::FeExpressionFunctionWrapper<Dim> bc_expr;
+    fe::FeExpressionFaceNormal<Dim> n;
+    fe::FeExpressionConstant<Dim> c_squared;
+    decltype(force_expr * v) wf_F;
+    fe::FeExpressionSkipper<
+        Dim,
+        decltype(
+            c_squared * (bc_expr * (gamma * v - fe::inner(n, fe::grad(v)))))>
+        wf_F_dirichlet;
+    fe::FeExpressionSkipper<Dim, decltype(c_squared * bc_expr * v)>
+        wf_F_neumann;
+    assemble::WeakFormIntegratorSimplexify<
+        MeshType,
+        std::tuple<decltype(wf_F)*>,
+        std::tuple<decltype(wf_F_dirichlet)*, decltype(wf_F_neumann)*>>
+        int_smplx;
+  };
 
+  // The force forms and their integrator are built at the first call and
+  // reused, reading the time from m_force_time, so that the integrator's cell
+  // cache (setCellCache) lasts across time steps.
   void evaluateForce(WaveReal time, la::Vector& force) const {
-    fe::TestFunction v(m_context.fe_space);
-    const auto test_case = wave_example::getTestCase(m_test_number);
-    const auto bc_type = getBcType(test_case.face_type);
-    auto force_expr =
-        Physics::force(m_order, time, isPeriodic(), m_test_number);
-    auto wf_F = force_expr * v;
-
     force.zero();
-    switch (bc_type) {
-      case BcType::Biperiodic: {
-        assemble::WeakFormIntegratorSimplexify int_smplx(
-            m_mesh, m_context.cell_manager, std::tuple(&wf_F), std::tuple<>());
-        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-          int_smplx.integrate(cell_id);
-          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-          force.insertValues(int_smplx.getIntegral(&wf_F), ii);
-        }
-        break;
-      }
-      case BcType::Mixed: {
-        auto gamma = assemble::dg::createPenaltyExpression<Dim>(m_order, 10.0);
-        auto u_exact_expr = Physics::get_boundary_condition(
-            m_order, time, isPeriodic(), m_test_number);
-        auto g_neumann = Physics::get_boundary_condition(
-            m_order, time, isPeriodic(), m_test_number);
-        auto n = fe::normal(m_context.fe_space);
-        const fe::FeExpressionConstant<Dim> c_squared(m_c * m_c);
+    if (m_test_case.homogeneous) {
+      return;
+    }
+    if (!m_force) {
+      m_force = std::make_unique<ForceAssembly>(*this);
+    }
+    m_force_time = time;
+    auto& int_smplx = m_force->int_smplx;
 
-        auto wf_F_dirichlet_bnd =
-            c_squared *
-            (u_exact_expr * (gamma * v - fe::inner(n, fe::grad(v))));
-        auto wf_F_dirichlet = fe::skip<Dim>(
-            wf_F_dirichlet_bnd, [this](const auto& fe_values, const auto&) {
-              if (fe_values.hasFaceNeigh()) {
-                return false;
-              }
-              return this->getFaceType(
-                         fe_values.getCellId(), fe_values.getFaceId()) ==
-                     FaceType::Dirichlet;
-            });
-
-        auto wf_F_neumann_bnd = c_squared * g_neumann * v;
-        auto wf_F_neumann = fe::skip<Dim>(
-            wf_F_neumann_bnd, [this](const auto& fe_values, const auto&) {
-              if (fe_values.hasFaceNeigh()) {
-                return false;
-              }
-              return this->getFaceType(
-                         fe_values.getCellId(), fe_values.getFaceId()) ==
-                     FaceType::Neumann;
-            });
-
-        assemble::WeakFormIntegratorSimplexify int_smplx(
-            m_mesh, m_context.cell_manager, std::tuple(&wf_F),
-            std::tuple(&wf_F_dirichlet, &wf_F_neumann));
-        for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
-          int_smplx.integrate(cell_id);
-          const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
-          force.insertValues(int_smplx.getIntegral(&wf_F), ii);
-          force.insertValues(int_smplx.getIntegral(&wf_F_dirichlet), ii);
-          force.insertValues(int_smplx.getIntegral(&wf_F_neumann), ii);
-        }
-        break;
-      }
+    for (WaveIndex cell_id = 0; cell_id < m_mesh.numCells(); ++cell_id) {
+      int_smplx.integrate(cell_id);
+      const auto ii = m_context.dof_handler.getCellToDof()[cell_id];
+      force.insertValues(int_smplx.getIntegral(&m_force->wf_F), ii);
+      force.insertValues(int_smplx.getIntegral(&m_force->wf_F_dirichlet), ii);
+      force.insertValues(int_smplx.getIntegral(&m_force->wf_F_neumann), ii);
     }
     force.compress();
   }
 
-  FaceType getFaceType(WaveIndex cell_id, WaveIndex face_id) const {
-    const auto neigh_info =
-        m_context.cell_manager.findCellNeigh(cell_id, face_id);
-    if (neigh_info.have_neigh) {
-      return FaceType::Interior;
+  void checkFaceTypes() const {
+    const auto& faces = m_test_case.face_type;
+    if (faces.size() != 4 ||
+        faces.find_first_not_of("dnp") != std::string::npos) {
+      throw std::invalid_argument(
+          "face_type must have 4 characters among d, n, p: " + faces);
     }
-
-    const auto facet_id = m_mesh.getCellToFacetMap()[cell_id][face_id];
-    const auto& facet_vertices = m_mesh.getFacetToVtxMap()[facet_id];
-    const auto& vertexes = m_mesh.getVertexes();
-
-    const auto& boundary_conditions =
-        wave_example::getTestCase(m_test_number).face_type;
-    if (boundary_conditions.size() == 4 &&
-        boundary_conditions[0] == boundary_conditions[1] &&
-        boundary_conditions[1] == boundary_conditions[2] &&
-        boundary_conditions[2] == boundary_conditions[3]) {
-      if (boundary_conditions[0] == 'd') {
-        return FaceType::Dirichlet;
-      }
-      if (boundary_conditions[0] == 'n') {
-        return FaceType::Neumann;
-      }
-    }
-
-    Eigen::Vector<double, 2> face_center = Eigen::Vector<double, 2>::Zero();
-    for (const auto vertex_id : facet_vertices) {
-      face_center += vertexes[vertex_id];
-    }
-    face_center /= facet_vertices.size();
-
-    double x_min = vertexes.front()[0];
-    double x_max = x_min;
-    double y_min = vertexes.front()[1];
-    double y_max = y_min;
-    for (const auto& vertex : vertexes) {
-      x_min = std::min(x_min, vertex[0]);
-      x_max = std::max(x_max, vertex[0]);
-      y_min = std::min(y_min, vertex[1]);
-      y_max = std::max(y_max, vertex[1]);
-    }
-
-    const double tolerance = 100.0 * std::numeric_limits<double>::epsilon() *
-                             std::max({1.0, x_max - x_min, y_max - y_min});
-    std::size_t side = 0;
-    if (std::abs(face_center[1] - y_min) <= tolerance) {
-      side = 0;  // bottom
-    } else if (std::abs(face_center[0] - x_max) <= tolerance) {
-      side = 1;  // right
-    } else if (std::abs(face_center[1] - y_max) <= tolerance) {
-      side = 2;  // top
-    } else if (std::abs(face_center[0] - x_min) <= tolerance) {
-      side = 3;  // left
-    } else {
-      std::cerr << "Unable to identify boundary side for facet " << facet_id
-                << "." << std::endl;
-      std::exit(-1);
-    }
-
-    if (boundary_conditions.size() != 4) {
-      std::cerr << "A 2D square boundary-condition string must have size 4."
-                << std::endl;
-      std::exit(-1);
-    }
-
-    switch (boundary_conditions[side]) {
-      case 'd':
-        return FaceType::Dirichlet;
-      case 'n':
-        return FaceType::Neumann;
-      default:
-        std::cerr << "Invalid boundary-condition character. Use d, n."
-                  << std::endl;
-        std::exit(-1);
+    const bool x_periodic = faces[1] == 'p' && faces[3] == 'p';
+    const bool y_periodic = faces[0] == 'p' && faces[2] == 'p';
+    if (geometry::mesh2d::isPeriodic(m_mesh) != (x_periodic || y_periodic)) {
+      throw std::invalid_argument(
+          "the mesh and the boundary conditions " + faces +
+          " of test case " + std::to_string(m_test_case.id) +
+          " disagree on periodicity");
     }
   }
 
-  BcType getBcType(const std::string& face_type) const {
-    if (face_type.size() != 4) {
-      std::cerr << "A 2D square boundary-condition string must have size 4."
-                << std::endl;
-      std::exit(-1);
+  // Dirichlet or Neumann condition of a boundary face. With different
+  // conditions, the side of the rectangle is found from the center of the face.
+  template <typename FeValues>
+  bool isDirichletFace(const FeValues& fe_values) const {
+    const auto& faces = m_test_case.face_type;
+    if (faces.find_first_not_of(faces[0]) == std::string::npos) {
+      return faces[0] == 'd';
     }
 
-    if (face_type == "pppp") {
-      return BcType::Biperiodic;
-    } else {
-      return BcType::Mixed;
+    const auto cell_id = fe_values.getCellId();
+    const auto face_id = fe_values.getFaceId();
+    const auto facet_id = m_mesh.getCellToFacetMap()[cell_id][face_id];
+    const auto& vertexes = m_mesh.getVertexes();
+    geometry::Point<double, 2> center = geometry::Point<double, 2>::Zero();
+    const auto& facet_vertices = m_mesh.getFacetToVtxMap()[facet_id];
+    for (const auto vertex_id : facet_vertices) {
+      center += vertexes[vertex_id];
     }
+    center /= facet_vertices.size();
+
+    const double tolerance =
+        100.0 * std::numeric_limits<double>::epsilon() *
+        std::max({1.0, m_upper[0] - m_lower[0], m_upper[1] - m_lower[1]});
+    if (std::abs(center[1] - m_lower[1]) <= tolerance) {
+      return faces[0] == 'd';
+    }
+    if (std::abs(center[0] - m_upper[0]) <= tolerance) {
+      return faces[1] == 'd';
+    }
+    if (std::abs(center[1] - m_upper[1]) <= tolerance) {
+      return faces[2] == 'd';
+    }
+    if (std::abs(center[0] - m_lower[0]) <= tolerance) {
+      return faces[3] == 'd';
+    }
+    throw std::runtime_error(
+        "boundary face not on a side of the rectangle: mixed conditions need "
+        "a rectangular domain");
   }
 
   double m_time;
-  MeshType m_mesh;
+  const MeshType& m_mesh;
   Context m_context;
   const std::size_t m_order;
+  const TestCase& m_test_case;
+  geometry::Point<double, 2> m_lower;
+  geometry::Point<double, 2> m_upper;
 
   la::SparseMatrix m_A;
   la::SparseMatrix m_dGA;
   la::SparseMatrix m_Mprj;
   la::Vector m_u0;
   la::Vector m_v0;
-  const double m_c;
-  unsigned m_test_number;
+
+  bool m_cell_cache = false;
+  // time read by the force forms, and the forms with their integrator, built
+  // at the first evaluateForce
+  mutable double m_force_time = 0.0;
+  mutable std::unique_ptr<ForceAssembly> m_force;
 };
 
 #endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_ASSEMBLY_HPP_

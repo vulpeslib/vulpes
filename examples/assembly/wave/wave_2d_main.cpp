@@ -292,8 +292,9 @@ void exportSolutionVTK(
          ++point_id) {
       double point[3];
       points->GetPoint(point_id, point);
-      cell_values[point_id] = assembly.evaluateExactSolution(
-          point[0], point[1], time_stepper.time());
+      cell_values[point_id] = wave_example::getTestCase(cfg.test_number)
+                                  .exact_solution(
+                                      point[0], point[1], time_stepper.time());
     }
     exact_solution.pushBack(cell_values);
   }
@@ -336,14 +337,12 @@ ProbInfo solveAndComputeError(
     const Mesh2D& mesh,
     const std::string& mesh_kind,
     std::size_t mesh_level) {
-  WaveDgAssembly<dim, Mesh2D> assembly(
-      mesh, cfg.order,
-      wave_example::getTestCase(cfg.test_number).c_propagation_speed,
-      cfg.test_number);
+  const auto& test_case = wave_example::getTestCase(cfg.test_number);
+  WaveDgAssembly<dim, Mesh2D> assembly(mesh, cfg.order, test_case);
   assembly.assemble();
 
   // M u'' + c^2 A u = F
-  const auto c = assembly.getWaveSpeed();
+  const auto c = test_case.c_propagation_speed;
   la::SparseMatrix scaled_stiff(assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
   scaled_stiff.scale(c * c);
 

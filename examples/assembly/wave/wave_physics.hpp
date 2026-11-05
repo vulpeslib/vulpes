@@ -24,144 +24,64 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
-// Manufactured exact solutions and forcing terms for wave equation DG examples.
+// Expressions of a wave test case (wave_test_cases.hpp) for the DG forms.
 
-#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
-#define VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_PHYSICS_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_PHYSICS_HPP_
 
-#include <cmath>
-#include <cstdlib>
+#include <cstddef>
 
 #include "examples/assembly/wave/wave_test_cases.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 
 using namespace vulpes;
 
-// unsigned test_case = 5; Choose among differet test cases (1,2,3,4)
-
-template <std::size_t Dim>  // Only 2D actually
+template <std::size_t Dim>
 struct WavePhysics {
-  std::string get_face_type_string(unsigned test_number) {
-    const auto test_case = wave_example::getTestCase(test_number);
-    return test_case.face_type;
+  static_assert(Dim == 2, "The wave test cases are two-dimensional");
+  using TestCase = wave_example::TestCase;
+
+  // Boundary data: u on Dirichlet faces, du/dn on Neumann faces
+  static auto boundaryData(
+      const std::size_t order, const double& time, const TestCase& test_case) {
+    return expression(test_case.bc, time, order + 2);
   }
 
-  static bool isPeriodicBc(const std::string& face_type) {
-    const bool vertical =
-        face_type.size() >= 3 && face_type[0] == 'p' && face_type[2] == 'p';
-    const bool horizontal =
-        face_type.size() >= 4 && face_type[1] == 'p' && face_type[3] == 'p';
-    return vertical || horizontal;
-  }
-
-  static std::string boundaryConditionType(unsigned test_number) {
-    const auto test_case = wave_example::getTestCase(test_number);
-    return test_case.face_type;
-  }
-
-  static auto get_boundary_condition(
-      const std::size_t order,
-      const double& time,
-      const bool is_periodic,
-      unsigned test_number) {
-    const auto test_case = wave_example::getTestCase(test_number);
-    if (is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary "
-                   "conditions."
-                << std::endl;
-      std::exit(-1);
-    }
-
-    return fe::FeExpressionFunctionWrapper<Dim>(
-        [&time, test_case](const auto& pt) {
-          if constexpr (Dim == 2) {
-            const auto x = pt[0];
-            const auto y = pt[1];
-            return test_case.bc(x, y, time);
-          }
-          std::exit(-1);
-        },
-        order + 2);
-  }
-
-  // Forcing term: f = -u_tt + c^2 * delta(u)
+  // Forcing term: f = u_tt - c^2 delta(u)
   static auto force(
-      const std::size_t order,
-      const double& time,
-      const bool is_periodic,
-      unsigned test_number) {
-    const auto test_case = wave_example::getTestCase(test_number);
-    if (is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary "
-                   "conditions."
-                << std::endl;
-      std::exit(-1);
-    }
-
-    return fe::FeExpressionFunctionWrapper<Dim>(
-        [&time, test_case](const auto& pt) {
-          if constexpr (Dim == 2) {  // Only 2D implemented for now
-            const auto x = pt[0];
-            const auto y = pt[1];
-
-            return test_case.forcing_term(x, y, time);
-          }
-        },
-        order + 2);
+      const std::size_t order, const double& time, const TestCase& test_case) {
+    return expression(test_case.forcing_term, time, order + 2);
   }
 
   // Exact solution u(x, t)
   static auto exactSolution(
-      const std::size_t order,
-      const double& time,
-      const bool is_periodic,
-      unsigned test_number) {
-    const auto test_case = wave_example::getTestCase(test_number);
-
-    if (is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary "
-                   "conditions."
-                << std::endl;
-      std::exit(-1);
-    }
-
-    return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, test_case](const auto& pt) {
-          if constexpr (Dim == 2) {
-            const auto x = pt[0];
-            const auto y = pt[1];
-            return test_case.exact_solution(x, y, time);
-          }
-          std::exit(-1);
-        },
-        order);
+      const std::size_t order, const double& time, const TestCase& test_case) {
+    return expression(test_case.exact_solution, time, order);
   }
 
+  // Exact velocity u_t(x, t)
   static auto exactVelocity(
-      const std::size_t order,
+      const std::size_t order, const double& time, const TestCase& test_case) {
+    return expression(test_case.exact_velocity, time, order);
+  }
+
+  // The expressions keep a reference to the time: a temporary would dangle.
+  static void boundaryData(std::size_t, double&&, const TestCase&) = delete;
+  static void force(std::size_t, double&&, const TestCase&) = delete;
+  static void exactSolution(std::size_t, double&&, const TestCase&) = delete;
+  static void exactVelocity(std::size_t, double&&, const TestCase&) = delete;
+
+ private:
+  static auto expression(
+      const wave_example::ScalarFunction& function,
       const double& time,
-      const bool is_periodic,
-      unsigned test_number) {  // Exact velocity u_t(x, t)
-    const auto test_case = wave_example::getTestCase(test_number);
-
-    if (is_periodic != isPeriodicBc(test_case.face_type)) {
-      std::cerr << "Invalid test case for the specified dimensions or boundary "
-                   "conditions."
-                << std::endl;
-      std::exit(-1);
-    }
-
+      const std::size_t order) {
     return fe::FeExpressionFunctionWrapper<Dim>(
-        [time, test_case](const auto& pt) {
-          if constexpr (Dim == 2) {
-            const auto x = pt[0];
-            const auto y = pt[1];
-            return test_case.exact_velocity(x, y, time);
-          }
-          std::exit(-1);
+        [&function, &time](const auto& pt) {
+          return function(pt[0], pt[1], time);
         },
         order);
   }
 };
 
-#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_PHYSICS_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_PHYSICS_HPP_
