@@ -193,8 +193,8 @@ inline void parseCommon(
   s.wave_direction = readDirection(wave, "direction", lastUnitVector());
   s.wave_position = wave.value("position", 0.0);
   const json seed = section(prob, "seed");
-  s.seed_center = toVectorD(
-      seed.value("center", std::vector<double>(dim, 0.0)), "center");
+  s.seed_center =
+      toVectorD(seed.value("center", std::vector<double>(dim, 0.0)), "center");
   s.seed_sigma = seed.value("sigma", 8.0);
   const json sine = section(prob, "sine");
   s.frequency = sine.value("frequency", 1.0);
@@ -274,8 +274,8 @@ inline void printCommon(const CommonSettings& s) {
         << "\n"
         << "- problem: " << s.problem;
   if (s.problem == "travelling_wave") {
-    pcout << " (direction " << s.wave_direction.transpose()
-          << ", position " << s.wave_position << ")";
+    pcout << " (direction " << s.wave_direction.transpose() << ", position "
+          << s.wave_position << ")";
   } else if (s.problem == "seed") {
     pcout << " (center " << s.seed_center.transpose() << ", sigma "
           << s.seed_sigma << ")";
@@ -298,8 +298,7 @@ inline void printCommon(const CommonSettings& s) {
           << s.gamg.point_block_smoother << ", reuse_interpolation "
           << s.gamg.reuse_interpolation << "\n";
   }
-  pcout
-        << "- output_path: " << s.output_path << std::endl;
+  pcout << "- output_path: " << s.output_path << std::endl;
 }
 
 }  // namespace internal
