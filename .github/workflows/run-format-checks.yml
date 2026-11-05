@@ -42,6 +42,7 @@ concurrency:
 
 jobs:
   run-format-checks:
+    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/devcontainer:latest

@@ -40,13 +40,8 @@ number of agglomerates and the time spent in each phase, then writes the
 agglomerated mesh to `output_mesh` (the parent directory is created if
 needed).
 
-> [!NOTE]
 > The JSON file must be plain JSON: comments (`//`) are **not** allowed. The
 > commented block at the top of `agglomerate_mesh.cpp` is only documentation.
-
-> [!NOTE]
-> The template `agglomeration_parameters.json` contains absolute paths of an
-> HPC cluster: replace `input_mesh` and `output_mesh` with your own paths.
 
 ## Overview of the Pipeline
 
@@ -118,7 +113,6 @@ ignored.
   coordinates).
 - Backends: `parmetis`, `kmeans`, `gnn`.
 
-> [!NOTE]
 > Groups that are not connected are split by the library, so the final number
 > of agglomerates can differ slightly from `n_cells`. The repair (3D) can also
 > add a few agglomerates.
