@@ -35,9 +35,6 @@ Last updated on 05/11/2026 by P. Peixoto.
 - **Eigen views of `la::Vector` never restore the PETSc array**
   (`toEigenMap`, `toLocalEigenMap`): replace them with an RAII view.
   `vulpes/la/vector.cpp`
-- **Wave example on the disk.** Test 16 at p = 1 converges in L2 at about 1.5 on
-  coarse meshes, while p = 2 gives 3.03. Not understood.
-  `examples/assembly/wave/wave_test_cases.hpp`
 
 ## Parallel (MPI)
 
