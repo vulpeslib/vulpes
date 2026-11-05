@@ -43,7 +43,7 @@
 #include "vulpes/geometry/mesher.hpp"
 #include "vulpes/postprocessing/err_order.hpp"
 #include "vulpes/postprocessing/project_solution.hpp"
-#include "vulpes/timeintegration/leapfrog.hpp"  // Leapfrog time integration for the wave equation
+#include "vulpes/timeintegration/leapfrog.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/mpi_wrappers.hpp"
 #include "vulpes/utils/pcout.hpp"
@@ -485,19 +485,19 @@ ProbInfo solveAndComputeError(
       cfg.test_number);
   assembly.assemble();
 
-  const auto c2 = assembly.getWaveSpeed() * assembly.getWaveSpeed();
+  // M u'' + c^2 A u = F
+  const auto c = assembly.getWaveSpeed();
   la::SparseMatrix scaled_stiff(assembly.getStiffnessMatrix(), MAT_COPY_VALUES);
-  scaled_stiff.addScaledMatrix(
-      assembly.getStiffnessMatrix(),
-      -c2 - 1.0);  // Build the scaled stiffness matrix for the leapfrog solver
+  scaled_stiff.scale(c * c);
 
   const double time_step = getTimeStep(assembly, cfg);
 
-  timeintegration::LeapfrogSolver
-      time_stepper(  // Leapfrog time integration for the wave equation
-          time_step, 0.0, cfg.final_time, scaled_stiff,
-          assembly.getMassMatrix(), assembly.getInitialCondition(),
-          assembly.getInitialVelocity(), assembly.getForceFunc());
+  timeintegration::LeapfrogSolver time_stepper(
+      time_step, 0.0, cfg.final_time, scaled_stiff, assembly.getMassMatrix(),
+      assembly.getInitialCondition(), assembly.getInitialVelocity(),
+      assembly.getForceFunc());
+  time_stepper.setSolverType(
+      la::LinearSolver::PrecondOnly, la::LinearSolver::LU);
 
   if (cfg.export_vtk) {
     exportMeshVTK(mesh, cfg, mesh_kind, mesh_level);
