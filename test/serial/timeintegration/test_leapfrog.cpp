@@ -20,6 +20,7 @@
 
 // Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 // Tests of timeintegration::LeapfrogSolver on a tiny semi-discrete wave

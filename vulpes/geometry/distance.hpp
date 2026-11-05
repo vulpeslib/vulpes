@@ -20,6 +20,7 @@
 
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Pedro Peixoto <ppeixoto@usp.br>
 
 #ifndef VULPES_GEOMETRY_DISTANCE_HPP_
 #define VULPES_GEOMETRY_DISTANCE_HPP_
