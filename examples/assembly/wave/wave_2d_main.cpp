@@ -60,7 +60,7 @@ using Mesh2D = geometry::Mesh2D<real_t, index_t>;
 using wave_example::TestCase;
 using wave_example::WaveConfigResolved;
 
-// Stable in all the test cases and meshes checked, see the readme
+// Stable in all the test cases and meshes checked
 constexpr double kCflWarning = 0.1;
 constexpr double kDivergenceGrowthFactor = 1e5;
 constexpr int kExitDiverged = 3;
@@ -442,7 +442,8 @@ int main(int argc, char** argv) {
          {"L2_integral", L2_integral_errors},
          {"Energy", Energy_errors}},
         cfg.output_path,
-        "convergence_2d_p" + std::to_string(cfg.order) + "_" + mesh_kind);
+        "convergence_2d_test" + std::to_string(cfg.test_number) + "_p" +
+            std::to_string(cfg.order) + "_" + mesh_kind);
   }
 
   Profiler::print();

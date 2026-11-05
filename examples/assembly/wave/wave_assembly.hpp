@@ -357,12 +357,25 @@ class WaveDgAssembly {
     }
     const bool x_periodic = faces[1] == 'p' && faces[3] == 'p';
     const bool y_periodic = faces[0] == 'p' && faces[2] == 'p';
-    if (geometry::mesh2d::isPeriodic(m_mesh) != (x_periodic || y_periodic)) {
+    if ((faces[1] == 'p') != (faces[3] == 'p') ||
+        (faces[0] == 'p') != (faces[2] == 'p')) {
+      throw std::invalid_argument(
+          "periodic conditions must be on opposite faces: " + faces);
+    }
+    if ((meshPeriod("XPeriod") > 0.0) != x_periodic ||
+        (meshPeriod("YPeriod") > 0.0) != y_periodic) {
       throw std::invalid_argument(
           "the mesh and the boundary conditions " + faces +
           " of test case " + std::to_string(m_test_case.id) +
           " disagree on periodicity");
     }
+  }
+
+  // Period of the mesh, 0 in a direction that is not periodic
+  double meshPeriod(const std::string& key) const {
+    const auto& doubles = m_mesh.getMetadata().doubles;
+    const auto period = doubles.find(key);
+    return period == doubles.end() ? 0.0 : period->second.front();
   }
 
   // Dirichlet or Neumann condition of a boundary face. With different

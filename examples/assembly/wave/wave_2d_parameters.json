@@ -20,7 +20,7 @@
   "output_path_comment": "Directory for convergence CSV and VTK output files.",
   "time_step_comment": "Time step size for leapfrog time integration, ignored if use_cfl is true.",
   "final_time_comment": "Simulation end time.",
-  "cfl_number_comment": "CFL number c dt p^2 / h_min, used only if use_cfl is true. Keep it at 0.1 or below, see the readme.",
+  "cfl_number_comment": "CFL number c dt p^2 / h_min, used only if use_cfl is true. Keep it at 0.1 or below.",
   "use_cfl_comment": "If true, the time step of each mesh is computed from cfl_number.",
   "only_final_comment": "If true, only the finest mesh is used and there is no convergence study.",
   "export_vtk_comment": "If true, export VTK solution snapshots at t=0 and t=final_time.",
