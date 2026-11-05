@@ -12,7 +12,8 @@
 
  ## 1. Governing Equation
 
- This README describes the 2D wave case on the unit domain $[0,1]^2$.
+ This README describes the 2D wave case on the unit domain $[0,1]^2$ and, for
+ some test cases, on the unit disk and on polygons.
 
  We solve the wave equation with propagation speed $c$:
 
@@ -82,7 +83,10 @@
 
  Thus, `dddd`, `nnnn` and `pppp` describe fully Dirichlet, fully Neumann and
  biperiodic configurations, respectively. For periodic directions, the
- opposite faces must be specified consistently. For circular or polygonal meshes it is only possible to choose either `nnnn` or `dddd`
+ opposite faces must be specified consistently, and the program stops if they do
+ not match the periodic directions of the mesh. For circular or polygonal meshes
+ it is only possible to choose either `nnnn` or `dddd`: the program stops on mixed
+ conditions if the domain is not a rectangle.
 
  **Note:** the repository provides only the 2D case for this example; the 3D case is not supported here.
 
@@ -219,7 +223,8 @@
 
  $$\gamma = \gamma_0\frac{p^2}{h_K}, \qquad \gamma_0=10,$$
 
- and is active on interior and Dirichlet faces only.
+ with $h_K$ the diameter of the cell and the larger of the two values of $\gamma$
+ on an interior face. It is active on interior and Dirichlet faces only.
 
  ### 2.3 Initial conditions and time discretization
 
@@ -233,7 +238,8 @@
 
  $$M\dot V_h = L U_h + f_h(t), \qquad L=-c^2A_{\mathrm{DG}}.$$
 
- The code passes this operator $L$ to `timeintegration::LeapfrogSolver`.
+ The code passes the matrix $-L=c^2A_{\mathrm{DG}}$ to
+ `timeintegration::LeapfrogSolver`, in `vulpes/timeintegration/leapfrog.hpp`.
  For a time step $\Delta t$, denote by $U^n$, $V^n$ and $f_h^n$ the numerical
  displacement, velocity and load vector at $t_n$. The first Leapfrog equation
  computes $U^{n+1}$ from
@@ -255,13 +261,17 @@
 
  The method is explicit with respect to the spatial operator in the update
  conceptually, but because the mass matrix is not diagonal in the modal DG
- representation, each displacement step requires the linear solve with $M$.
- It is second-order accurate in time and uses the forcing at both endpoints of
- the time interval.
+ representation, each displacement step requires the linear solve with $M$,
+ which is factorized once. It is second-order accurate in time and uses the
+ forcing at both endpoints of the time interval. The load vector is assembled at
+ each step, except for the test cases with no forcing and zero boundary data
+ (`homogeneous`).
 
  ---
 
  ## 3. Manufactured Solutions
+
+ The speed is $c=1$ unless stated.
 
  ### 3.1 Test case 1
 
@@ -440,7 +450,7 @@
 
  $$g_N(x,y,t)=\begin{cases}
  0, & y=0,\\
- -e^{1/2}\cos(y)\cos(t), & y=1,\\
+ -e^{x/2}\sin(1)\cos(t), & y=1,\\
  0, & \text{otherwise,}
  \end{cases}$$
 
@@ -460,7 +470,8 @@
 
  $$f(x,y,t)=0.$$
 
- $$\mathrm{BC}=\texttt{pdpn}, \qquad g_D(x,y,t)=0, \qquad g_N(x,y,t)=0.$$
+ $$\mathrm{BC}=\texttt{pdpn}, \qquad g_D(x,y,t)=0, \qquad g_N(x,y,t)=0,
+ \qquad \texttt{mesh\_kind}=\texttt{periodic\_y}.$$
 
  $$u_0(x,y)=\cos\left(\frac{\pi x}{2}\right)\sin(2\pi y), \qquad v_0(x,y)=0.$$
 
@@ -473,7 +484,8 @@
 
  $$f(x,y,t)=0.$$
 
- $$\mathrm{BC}=\texttt{npnp}, \qquad g_N(x,y,t)=0.$$
+ $$\mathrm{BC}=\texttt{npnp}, \qquad g_N(x,y,t)=0,
+ \qquad \texttt{mesh\_kind}=\texttt{periodic\_x}.$$
 
  $$u_0(x,y)=\sin(2\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
 
@@ -500,50 +512,26 @@
 
  $$u_0(x,y)=s(x,y), \qquad v_0(x,y)=0.$$
 
-  ### 3.17 Test case 26: Pentagon mesh
+  ### 3.17 Test cases 26, 27 and 28: waves on polygons
 
- The mesh is a pentagon, this test has the only purpose of visualizing it and check its generation is correct, the solution, velocity and force are 0:
+ The same manufactured solution on three polygons from `examples/data/polygons/`:
+ a pentagon (test 26, `Pentagon.geojson`), an L-shaped domain (test 27,
+ `Concave_L.geojson`) and a C-shaped domain with several concave corners (test 28,
+ `Concave_C.geojson`).
 
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$f(x,y,t)\equiv0.$$
+ $$u_{\mathrm{ex}}(x,y,t)=\sin(\pi x)\cos(\pi y)\cos(\omega t),
+ \qquad \omega=\sqrt{2}\,\pi.$$
 
+ $$v_{\mathrm{ex}}(x,y,t)=-\omega\sin(\pi x)\cos(\pi y)\sin(\omega t).$$
 
- All four boundaries are closed with homogeneous
- dirichlet conditions, and the simulation uses a poligonal mesh:
+ $$f(x,y,t)=0.$$
 
- $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_D(x,y,t)=u_{\mathrm{ex}}(x,y,t),
+ \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
 
-   ### 3.18 Test case 27: Concave mesh
+ $$u_0(x,y)=\sin(\pi x)\cos(\pi y), \qquad v_0(x,y)=0.$$
 
- The mesh is a concave polygon, the solution, velocity and force are 0:
-
-
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$f(x,y,t)\equiv0.$$
-
- The forcing is zero. All four boundaries are closed with homogeneous
- dirichlet conditions, and the simulation uses a poligonal mesh:
-
- $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
-
-   ### 3.18 Test case 28: Complex concave mesh
-
- The mesh is still a concave polygon, more complex than Test case 27, the solution, velocity and force are 0:
-
-
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$u_{\mathrm{ex}}(x,y,t)\equiv0,$$
- $$f(x,y,t)\equiv0.$$
-
- The forcing is zero. All four boundaries are closed with homogeneous
- dirichlet conditions, and the simulation uses a poligonal mesh:
-
- $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
-
-
-  ### 3.19 Test case 29: Quadrilateral standing wave with Dirichlet boundaries 
+  ### 3.18 Test case 29: Quadrilateral standing wave with Dirichlet boundaries 
 
 
  $$u_{\mathrm{ex}}(x, y, t) = \sin(\pi x) \sin(\pi y) \cos(\omega t),
@@ -554,11 +542,11 @@
 
  $$f(x,y,t)=0.$$
 
- $$\mathrm{BC}=\texttt{dddd}, \qquad g_d(x,y,t)=0, \qquad \texttt{mesh\_kind}=\texttt{quad}.$$
+ $$\mathrm{BC}=\texttt{dddd}, \qquad g_D(x,y,t)=0, \qquad \texttt{mesh\_kind}=\texttt{quad}.$$
 
  $$u_0(x,y)=\sin(\pi x) \sin(\pi y), \qquad v_0(x,y)=0.$$
 
-   ### 3.20 Test case 30: Quadrilateral standing wave with Neumann boundaries 
+   ### 3.19 Test case 30: Quadrilateral standing wave with Neumann boundaries 
 
 
 $$u_{\mathrm{ex}}(x, y, t) = \cos(\pi x) \cos(\pi y) \cos(\omega t),
@@ -569,11 +557,11 @@ $$v(x, y, t) = -\omega \cos(\pi x) \cos(\pi y) \sin(\omega t)$$
 
 $$f(x,y,t) = 0$$
 
-$$\mathrm{BC} = \texttt{nnnn}, \qquad g_n(x,y,t) = 0, \qquad \texttt{mesh\_kind}=\texttt{quad}$$
+$$\mathrm{BC} = \texttt{nnnn}, \qquad g_N(x,y,t) = 0, \qquad \texttt{mesh\_kind}=\texttt{quad}$$
 
 $$u_0(x,y) = \cos(\pi x) \cos(\pi y), \qquad v_0(x,y) = 0$$
 
-   ### 3.21 Test case 31: Quadrilateral standing wave with periodic boundaries 
+   ### 3.20 Test case 31: Quadrilateral standing wave with periodic boundaries 
 
 
 $$u_{\mathrm{ex}}(x, y, t) = \cos(2\pi x) \cos(2\pi y) \cos(\omega t),
@@ -587,16 +575,39 @@ $$f(x,y,t) = 0$$
 $$\mathrm{BC} = \texttt{pppp}, \qquad \texttt{mesh\_kind}=\texttt{periodic}$$
 
 $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
+
+   ### 3.21 Test case 32: Mixed non-homogeneous boundary data with $c=2$
+
+ This case checks how the propagation speed enters the boundary terms.
+
+ $$u_{\mathrm{ex}}(x,y,t)=\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr)(1+t^2),
+ \qquad c=2.$$
+
+ $$v_{\mathrm{ex}}(x,y,t)=2t\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr).$$
+
+ $$f(x,y,t)=2\bigl(\cos(\pi x)+\cos(\pi y)+x^2+y^2\bigr)
+ +4\bigl(\pi^2(\cos(\pi x)+\cos(\pi y))-4\bigr)(1+t^2).$$
+
+ $$\mathrm{BC}=\texttt{ndnd}, \qquad \texttt{mesh\_kind}=\texttt{tria},$$
+
+ $$g_N(x,y,t)=\begin{cases}
+ (\pi\sin(\pi y)-2y)(1+t^2), & y=0,\\
+ (-\pi\sin(\pi y)+2y)(1+t^2), & y=1,
+ \end{cases}
+ \qquad g_D(x,y,t)=u_{\mathrm{ex}}(x,y,t).$$
+
+ $$u_0(x,y)=\cos(\pi x)+\cos(\pi y)+x^2+y^2, \qquad v_0(x,y)=0.$$
+
  ---
 
  ## 4. Applications
 
- Test cases 17--24 are application-oriented simulations. Their initial data
+ Test cases 17--25 are application-oriented simulations. Their initial data
  or boundary data define the experiment, rather than a manufactured solution
- with a known closed-form evolution. For these cases, the exact solution
- stored by the code is either only meaningful at $t=0$ or is a dummy function;
- therefore the reported solution errors should not be interpreted as exact
- discretization errors, except for test case 21.
+ with a known closed-form evolution. For these cases, except test case 21, there
+ is no exact solution (`has_exact_solution` is false): the function stored by the
+ code only gives the initial data, no errors are computed and only `u_h` is
+ exported.
 
  ### 4.1 Test case 17: Dam break with a Gaussian pulse
 
@@ -688,7 +699,7 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
 
  ### 4.8 Test case 24: Dam break simulation
 
- The initial displacement is a step profile, with unit height for x<=0.25 and zero height elsewhere:
+ The initial displacement is a step profile, with unit height for $x\leq 0.125$ and zero height elsewhere:
 
  $$u(x,y,0)=
  \begin{cases}
@@ -703,23 +714,29 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{tria}.$$
 
 
-  ### 4.9 Test case 25: Lake como simulation
+  ### 4.9 Test case 25: Lake Como simulation
 
- The mesh is shaped like Lake Como, the initial displacement is a gaussian centered in the south-western (Como) branch of the lake:
+ The mesh is shaped like Lake Como, the initial displacement is a Gaussian centered in the south-western (Como) branch of the lake:
 
  $$u(x,y,0)=0.1 \cdot \exp\left( -\frac{(x - x_0)^2 + (y - y_0)^2}{2\sigma^2} \right)
  \qquad v(x,y,0)=0.$$
- where:
+ where, in metres and with the origin at the lower corner of the bounding box of
+ the polygon:
  * $x_0 = 1650$
-* $y_0 = 4900$
-* $\sigma = 400$
- 
+ * $y_0 = 4900$
+ * $\sigma = 400$
 
-
- The forcing is zero. All four boundaries are closed with homogeneous
- Neumann conditions, and the simulation uses a poligonal mesh:
+ The forcing is zero. The shoreline is closed with homogeneous Neumann conditions,
+ and the simulation uses a polygonal mesh:
 
  $$\mathrm{BC}=\texttt{nnnn}, \qquad \texttt{mesh\_kind}=\texttt{polygonal}.$$
+
+ This is a qualitative example. The depth is constant, 161 m, so
+ $c=\sqrt{9.81\cdot 161}\approx 39.7$ m/s, and the pulse reaches both ends of the
+ lake in about 20 minutes. HydroLAKES lists a modelled mean depth of 103 m, which
+ would slow the waves down. `wave_lake_como_parameters.json` runs it at $p=2$ up to
+ $T=1300$ s with snapshots every 20 s: $h\approx 391$ m, $\Delta t\approx 0.18$ s,
+ about 40 s on one core and 64 MB of VTU files.
 
  The shoreline in `examples/data/polygons/Lake_Como.geojson` is the polygon
  `Hylak_id` 1274 of [HydroLAKES](https://www.hydrosheds.org/hydrolakes) v1.0,
@@ -739,108 +756,165 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  |------|---------|
  | `wave_2d_main.cpp` | Program entry point for the 2D simulation. It reads the configuration, creates the selected mesh, assembles the DG system, advances the solution with Leapfrog, computes errors and writes convergence results. It can also export the mesh, numerical solution, exact solution and pointwise error as VTK files. |
  | `wave_assembly.hpp` | Defines the class that assembles the DG discretization. It creates the finite-element space and degrees of freedom, builds the mass and SIPG matrices, handles boundary faces, projects the initial displacement and velocity, and supplies the forcing and error calculations used by the driver. |
- | `wave_physics.hpp` | Adapts a selected manufactured test case to the finite-element expressions used by the solver. It provides the exact displacement, exact velocity, forcing term, boundary data and boundary-condition type. |
- | `wave_test_cases.hpp` | Contains the complete list of manufactured test cases. For each case it defines $u_{\mathrm{ex}}$, $v_{\mathrm{ex}}$, $f$, the boundary-data function, the boundary type on each face, the spatial dimension and the wave speed. |
- | `wave_common.hpp` | Contains the configuration and command-line support shared by the wave programs. It defines `WaveConfig`, reads values from JSON, applies command-line overrides, locates the parameter file and prints the available options. |
+ | `wave_physics.hpp` | Adapts a selected test case to the finite-element expressions used by the solver. It provides the exact displacement, exact velocity, forcing term and boundary data. |
+ | `wave_test_cases.hpp` | Contains the complete list of test cases. For each case it defines $u_{\mathrm{ex}}$, $v_{\mathrm{ex}}$, $f$, the boundary-data function, the boundary type on each face, the default mesh kind, the polygon file if any and the wave speed. |
+ | `wave_common.hpp` | Contains the configuration and command-line support shared by the wave programs. It defines `WaveConfig`, reads values from JSON, applies command-line overrides and prints the available options. |
  | `wave_2d_parameters.json` | Parameter file used by the 2D executable. It selects the test case, DG order, mesh and refinement levels, time step or CFL mode, final time, output directory and VTK export settings. The `*_comment` fields explain the meaning of these options. |
+ | `wave_lake_como_parameters.json` | Parameter file of the Lake Como example, test case 25. |
  | `benchmark_wave.py` | Runs a collection of simulations automatically. It combines the requested meshes, polynomial orders, refinement levels, test cases and time-stepping values, creates a JSON file for each run, executes runs in parallel, collects the results in a CSV file and creates convergence plots when the required Python packages are installed. |
- | `benchmark_wave_parameters.json` | Configuration file for `benchmark_wave.py`. It specifies which meshes, orders, refinement levels, test cases and CFL values to use, as well as the base parameter file, executable path, output directory and number of parallel jobs. |
+ | `benchmark_wave_parameters.json` | Configuration file for `benchmark_wave.py`. It specifies which meshes, orders, refinement levels, test cases, time steps and CFL values to use, the final time, as well as the base parameter file, executable path, output directory and number of parallel jobs. |
  | `wave_readme.md` | Documentation for the complete wave example. It describes the equation, DG formulation, boundary conditions, manufactured solutions, available files, run commands, parameters, output files and benchmark script. |
- | `TODO_WAVE.txt` | Short list of pending work for the wave example, including documentation updates, moving the wave speed into the test-case data and investigating VTK output errors. |
+ 
+ Other files used by the example:
 
- The directory may also contain generated or local-only directories:
-
- | Directory | Purpose |
- |-----------|---------|
- | `output/` | Output directory created by simulations and benchmarks. It contains convergence tables, run-specific configuration files, logs and VTK files. |
- | `__pycache__/` | Local Python bytecode cache created automatically when `benchmark_wave.py` is run. It is not an input to the wave solver. |
+ | File | Purpose |
+ |------|---------|
+ | `vulpes/timeintegration/leapfrog.hpp` | The time integrator, `timeintegration::LeapfrogSolver`. |
+ | `vulpes/geometry/distance.hpp` | The distance to a polygon used by the mesher, `geometry::dist2d::PolygonDistance`. |
+ | `examples/mesh/generation/polygon_utilities.hpp` | Reads and meshes the polygons, shared with the mesh example `03_mesher_2d_polygon.cpp`. |
+ | `examples/data/polygons/` | The polygons, as GeoJSON files. |
 
  ---
 
  ## 6. Running
 
- Run the executable from the `build` directory:
+ Run the executable from the `build` directory. A JSON file or all the required
+ positional parameters must be supplied: the program does not search for a
+ parameter file automatically. It runs on one MPI rank.
 
  ```bash
  cd build
- ./wave_2d_main
+
+ # Shipped example JSON (path supplied explicitly)
+ ./wave_2d_main ../examples/assembly/wave/wave_2d_parameters.json
+
+ # Lake Como
+ ./wave_2d_main ../examples/assembly/wave/wave_lake_como_parameters.json
+
+ # CLI parameters without JSON
+ # test_number order n_lvls mesh_kind output_path time_step final_time export_vtk
+ ./wave_2d_main 6 3 5 tria output/wave 1e-4 0.25 false
+
+ # JSON + positional overrides
+ ./wave_2d_main path/to/params.json 7 3 5 quad
  ```
 
- The executable reads its parameters from the JSON configuration described in
- the next chapter.
+ The parameters are described in the next chapter.
 
  ---
 
  ## 7. Parameters (JSON)
 
  The file `wave_2d_parameters.json` contains the parameters used by
- `wave_2d_main`. The values in the JSON file are loaded first. Positional
- command-line arguments, when provided, override `order`, `n_lvls` and
- `mesh_kind` in that order.
+ `wave_2d_main`, and `wave_lake_como_parameters.json` those of the Lake Como
+ example. The values in the JSON file are loaded first. Positional command-line
+ arguments, when provided, override `test_number`, `order`, `n_lvls`, `mesh_kind`,
+ `output_path`, `time_step`, `final_time` and `export_vtk`, in that order.
 
  | Key | Type | Default (example) | Description |
  |-----|------|-------------------|-------------|
- | `test_number` | int | `12` | Manufactured solution selected from `wave_test_cases.hpp`. |
- | `order` | int | `3` | Polynomial order $p$ of the DG basis. |
- | `n_lvls` | int | `3` | Number of mesh levels used in the convergence study. |
- | `mesh_kind` | string | `tria` | Mesh type: `default` (use the test case mesh), `tria`, `quad`, `periodic`. |
+ | `test_number` | int | `6` | Test case selected from `wave_test_cases.hpp`, see `--help`. |
+ | `order` | int | `2` | Polynomial order $p$ of the DG basis. |
+ | `n_lvls` | int | `5` | Number of mesh levels used in the convergence study. |
+ | `mesh_kind` | string | `default` | Mesh type, see section 7.1. |
  | `output_path` | string | `output/wave` | Directory where convergence tables and VTK files are written. |
- | `time_step` | double | `1e-3` | Time step used when `use_cfl` is `false`. |
- | `cfl_number` | double | `0.1` | CFL number used to compute the time step when `use_cfl` is `true`. |
- | `use_cfl` | bool | `false` | If `true`, compute the time step from `cfl_number`; otherwise use `time_step`. |
- | `final_time` | double | `0.5` | Final simulation time. |
+ | `time_step` | double | `1e-4` | Time step used when `use_cfl` is `false`. |
+ | `cfl_number` | double | `0.1` | CFL number $c\,\Delta t\,p^2/h_{\min}$, with $h_{\min}$ the smallest cell diameter, used to compute the time step when `use_cfl` is `true`. Keep it at 0.1 or below. |
+ | `use_cfl` | bool | `false` | If `true`, compute the time step of each mesh from `cfl_number`; otherwise use `time_step`. |
+ | `final_time` | double | `1e-2` | Final simulation time: the last step reaches it or goes just past it. |
  | `export_vtk` | bool | `true` | If `true`, export the mesh and solution data in VTK format. |
- | `export_intermediate_steps` | bool | `true` | If `true`, also export intermediate solution snapshots during the simulation. It requires `export_vtk` to be `true`. |
+ | `snapshot_interval` | double | `0.0` | Time between additional VTK snapshots during the simulation, `0` for none. It requires `export_vtk` to be `true`. |
  | `only_final` | bool | `false` | If `true`, run only on the finest mesh and do not compute a convergence table. |
+ | `cell_cache` | bool | `false` | If `true`, the force integrator keeps each cell's simplexification and reference tables across time steps: faster steps, more memory. |
 
  A complete example is:
 
  ```json
  {
-   "test_number": 12,
-   "order": 3,
-   "n_lvls": 3,
+   "test_number": 6,
+   "order": 2,
+   "n_lvls": 5,
    "mesh_kind": "default",
    "output_path": "output/wave",
-   "time_step": 1e-3,
+   "time_step": 1e-4,
+   "final_time": 1e-2,
    "cfl_number": 0.1,
    "use_cfl": false,
-   "final_time": 0.5,
+   "only_final": false,
    "export_vtk": true,
-   "export_intermediate_steps": true,
-   "only_final": false
+   "snapshot_interval": 0.0,
+   "cell_cache": false
  }
  ```
 
  The positional command-line overrides are:
 
  ```text
- [order] [n_lvls] [mesh_kind]
+ [test_number] [order] [n_lvls] [mesh_kind] [output_path] [time_step] [final_time] [export_vtk]
  ```
 
- For example, `./wave_2d_main wave_2d_parameters.json 2 4 quad` uses order
- `2`, four mesh levels and quadrilateral meshes, while keeping the other JSON
- values unchanged.
+ For example, `./wave_2d_main wave_2d_parameters.json 6 2 4 quad` uses test case
+ `6`, order `2`, four mesh levels and quadrilateral meshes, while keeping the other
+ JSON values unchanged. Without a JSON file, all of them but `export_vtk` are
+ required.
+
+ ### 7.1 Mesh kinds
+
+ `default` uses the mesh kind of the test case. `n_lvls` is the number of levels,
+ each with the size below, rounded, for $l=0,1,\dots$
+
+ | `mesh_kind` | Mesh | Size of level $l$ |
+ |-------------|------|-------------------|
+ | `tria`, `quad` | Unit square, triangles or quadrilaterals | $2\cdot\sqrt{2}^{\,l}$ divisions per side |
+ | `poly` | `test/data/mesh/Mesh_P_{N}.vtk`, unit square | $N=8\cdot 2^l$, up to 2048 |
+ | `periodic` | `test/data/mesh/mesh_periodic_p{l}_voronoi.vtu`, biperiodic Voronoi | $l$ from 0 to `n_lvls`, so one level more, and at most 8 |
+ | `periodic_x`, `periodic_y`, `periodic_xy` | Unit square, quadrilaterals | $3\cdot\sqrt{2}^{\,l}$ divisions per side |
+ | `circle` | Voronoi mesh of the unit disk | $16\cdot\sqrt{2}^{\,l}$ seeds |
+ | `polygonal` | Voronoi mesh of the polygon of the test case | $\max(100,\text{vertices})\cdot\sqrt{2}^{\,l}$ seeds |
+
+ For `polygonal` meshes:
+
+ - The domain is a `geometry::dist2d::PolygonDistance`, convex or not, with at most
+   2000 edges.
+ - Sampling a detailed boundary (`sampling_stride`) can make it cross itself: for
+   Lake Como, strides 2, 7 and 8 do. The program then stops with an error.
+ - The mesher moves vertices onto the boundary, which can leave very short edges.
+   Those below 2% of the average cell size are collapsed, in two passes.
+ - To add a domain, put a GeoJSON file in `examples/data/polygons/` and add a test
+   case with its `vertices_file`. Coordinates in EPSG:4326 are converted to metres,
+   and the polygon is moved so that the lower corner of its bounding box is the
+   origin, the frame of the functions of the test case.
 
  ---
 
  ## 8. Output
 
- The output directory is selected with `output_path` in the JSON file. The
- program creates it automatically when VTK export is enabled.
+ The output directory is selected with `output_path` and the program creates it
+ automatically.
 
  ### 8.1 Convergence table
 
- When `only_final` is `false` and more than one mesh level is used, the driver
- writes:
+ When the test case has an exact solution, `only_final` is `false`, more than one
+ mesh level is used and no run diverged, the driver writes:
 
  ```text
- output/wave/convergence_2d_p{order}_{mesh_kind}.csv
+ output/wave/convergence_2d_test{test}_p{order}_{mesh_kind}.csv
  ```
 
  The table contains the mesh size `h`, the matrix-based L2 error, the
  quadrature-based L2 error, the energy error and the corresponding convergence
- orders.
+ orders. The matrix-based L2 error compares $u_h$ with the projection of the exact
+ solution on the DG space. The energy error is
+
+ $$\Bigl(\Vert v_h-\Pi v\Vert_{L^2}^2+\sum_K\Vert\nabla(u_h-\Pi u)\Vert_{L^2(K)}^2
+ +\sum_e\Vert\gamma^{1/2}[\![u_h-\Pi u]\!]\Vert_{L^2(e)}^2\Bigr)^{1/2},$$
+
+ with $\Pi$ that projection, not weighted by $c^2$.
+
+ The expected rates are $O(h^{p+1})$ in L2 and $O(h^p)$ in energy. The default JSON
+ is a quick check that barely moves the solution: measure rates with a final time
+ of at least 0.25 and a small time step. For $p=1$ the energy error oscillates in
+ time, so its rate at a single final time is noisy.
 
  ### 8.2 VTK files
 
@@ -848,57 +922,65 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  VTK format. The mesh file is:
 
  ```text
- output/wave/wave_2d_p{order}_{mesh_kind}_{index}_mesh.vtu
+ output/wave/wave_2d_test{test}_{mesh_kind}_p{order}_mesh{level}_mesh.vtu
  ```
 
- Solution snapshots use the following name:
+ Solution snapshots use the following name, with `cfl{cfl}` instead of `dt{dt}`
+ when `use_cfl` is `true`:
 
  ```text
- output/wave/wave_2d_p{order}_{mesh_kind}_{index}_dt{dt}_step{step}.vtu
+ output/wave/wave_2d_test{test}_{mesh_kind}_p{order}_mesh{level}_dt{dt}_step{step}.vtu
  ```
 
- Each solution file contains the numerical solution `u_h`, the exact solution
- `u_exact` and their pointwise difference `u_error`. A snapshot is written at
- the initial time and at the final time. If `export_intermediate_steps` is
- `true`, additional snapshots are written during the simulation.
+ Each solution file contains the numerical solution `u_h` and, when the test case
+ has an exact solution, the exact solution `u_exact` and their pointwise difference
+ `u_error`. A snapshot is written at the initial time and at the final time. If
+ `snapshot_interval` is positive, additional snapshots are written during the
+ simulation.
 
  ### 8.3 Terminal output
 
  The program prints the selected parameters, the final time, the propagation
- speed, the mesh size, the L2 and energy errors, the time step and the CFL
- number. It also prints profiler information when the run finishes.
+ speed, the mesh size, the L2 and energy errors if there is an exact solution, the
+ time step and the CFL number. It also prints profiler information when the run finishes.
+
+ It warns if the CFL number is above 0.1. If the norm of the solution stops being
+ finite or grows beyond $10^5$ times its initial value, the time integration on
+ that mesh stops, its errors are `nan`, no convergence table is written and the
+ program exits with code 3.
 
  ---
 
  ## 9. Benchmark
 
- The file `benchmark_wave.py` contains a python script that can be used to start runs with different combinations of parameters. In detail, it uses inputs from `benchmark_wave_parameters.json` to build .json files which will be used to start the solver on a specified case with given parameters. Multiruns are built using a cartesian product of the parameters, and therefore the solver is run with all possible combinations of them. Here is the list of keys in the `benchmark_wave_parameters.json` file:
+ The file `benchmark_wave.py` contains a python script that can be used to start runs with different combinations of parameters. In detail, it uses inputs from `benchmark_wave_parameters.json` to build .json files which will be used to start the solver on a specified case with given parameters. Multiruns are built using a cartesian product of the parameters, and therefore the solver is run with all possible combinations of them. The tables and the plots need numpy, pandas and matplotlib: without them the runs are still done and saved in `results.csv`. Here is the list of keys in the `benchmark_wave_parameters.json` file:
 
 
  | Key | Type  | Description |
  |-----|-------|-------------|
- | `meshes` | list of str | List of meshes. Will probably be removed in later versions |
+ | `meshes` | list of str | List of mesh kinds; `default` is the mesh kind of each test case |
  | `orders` | list of int | List of orders used for the runs |
  | `time_steps` | list of double | List of time steps |
- | ` n_lvls ` | list of int | List of refinement levels. Notice that each run is execute with the `only_final` option, so this selects the only refinement for a specific run |
- | `test_numbers` | list of int | List of test cases from `wave_test_cases.hpp`. Notice that some test cases require a specific mesh, and therefore should not be mixed with the others
+ | `n_lvls` | list of int | List of refinement levels. Notice that each run is executed with the `only_final` option, so this selects the only refinement for a specific run |
+ | `test_numbers` | list of int | List of test cases from `wave_test_cases.hpp`. Notice that some test cases require a specific mesh, and therefore should not be mixed with the others, and those without an exact solution add nothing to the results |
  | `cfl_numbers` | list of double | List of CFL numbers |
- | `output_path` | str | Directory for the output files.
- | `base_json` | str | Directory for the base json file that will be overwritten with new parameters. All values unspecified by the multirun will remain the same as the one in this .json file
- | `exe_path` | str | Path to the compiled `wave_2d_main` executable
- | `hide_output` | bool | If false, the python script will print on terminal the `stdout` produced by the solver. True by default
- | `max_parallel_jobs` | int | Number of parallel call to the solver. Each job will handle one run
+ | `final_time` | double | Optional, final time of the runs; if missing, the value in `base_json` |
+ | `output_path` | str | Directory for the output files |
+ | `base_json` | str | Path to the base json file that will be overwritten with new parameters. All values unspecified by the multirun will remain the same as the one in this .json file |
+ | `exe_path` | str | Path to the compiled `wave_2d_main` executable |
+ | `hide_output` | bool | If false, the python script will print on terminal the `stdout` produced by the solver |
+ | `max_parallel_jobs` | int | Number of parallel calls to the solver. Each job will handle one run |
 
- All paths are relative to the position of the `benchmark_wave.py` file. To run the python script simply use this command while in the `wave` dir 
+ All paths are relative to the position of the `benchmark_wave.py` file. To run the python script simply use this command while in the `wave` dir; the configuration file is optional, `benchmark_wave_parameters.json` by default
  ```bash
-python3 benchmark_wave.py
- ```   
+python3 benchmark_wave.py [config.json]
+ ```
 
 ### 9.1 Output
 Each multirun will create a folder in the selected `output_path` whose name is a timestamp generated when the multirun is started. Inside that folder is possible to find:
 - A `_config` folder containing the generated .json files
-- A `results.csv` containing all relevant info about a completed run
-- A `postrprocessing` folder containing .png files with plots from convergence analysis, if at least one was done    
+- A `results.csv` containing all relevant info about a completed run. A run that fails or diverges is reported on the terminal and left out
+- A `postprocessing` folder containing .png files with plots from convergence analysis, if at least one was done    
 
 ### 9.2 Example of use
 ```json
@@ -909,7 +991,7 @@ Each multirun will create a folder in the selected `output_path` whose name is a
     "test_numbers": [3, 4],
     "cfl_numbers": [0.1, 0.05, 0.025],
 ```
-Starting a run with these parameters in `benchmark_wave_parameters.json` will launch a total of $3 \cdot 3 \cdot 2 \cdot 3 = 54$ runs whose parameters are a combination of all the listed ones. One major detail is that `cfl_numbers` and `time_step` can't be combined: that means a multirun containing both lists will create two sets of combinations, one using `use_cfl` as true and another with this parameter set to false. In our example, an empty list for `time_steps` means that no run will be started by manually setting the time step. If instead we suppose to insert three values in the time step list we would get double (not three times as many!) runs, to a total of 108
+Starting a run with these parameters in `benchmark_wave_parameters.json` will launch a total of $3 \cdot 3 \cdot 2 \cdot 3 = 54$ runs whose parameters are a combination of all the listed ones. One major detail is that `cfl_numbers` and `time_steps` can't be combined: that means a multirun containing both lists will create two sets of combinations, one using `use_cfl` as true and another with this parameter set to false. In our example, an empty list for `time_steps` means that no run will be started by manually setting the time step. If instead we suppose to insert three values in the time step list we would get double (not three times as many!) runs, to a total of 108
 
 ## 10. Help
 
@@ -920,9 +1002,8 @@ From the `build` directory, run:
 ```
 
 The command does not start the simulation. It prints the command syntax, the
-available positional arguments and the supported 2D mesh kinds:
-`tria`, `quad`, `poly`, `periodic_x`, `periodic_y`, `periodic_xy` and
-`periodic`.
+available positional arguments, the supported 2D mesh kinds and the test cases,
+with their boundary conditions and default mesh kind.
 
  ---
 
