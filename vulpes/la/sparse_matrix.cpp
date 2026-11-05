@@ -280,6 +280,7 @@ void SparseMatrix::insertValues(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
 }
 
+
 void SparseMatrix::insertValuesBlocked(
     const PetscScalar* loc_mat,
     const PetscInt* idxs_row,
@@ -287,11 +288,28 @@ void SparseMatrix::insertValuesBlocked(
     PetscInt n_loc,
     DataLayout orientation,
     InsertMode mode) {
+  const PetscScalar* values = loc_mat;
+
+  // PETSc does not reliably interpret column-major data in blocked MPI
+  // insertion, causing incorrect values in matrix rows owned by other
+  // processes. Convert to row-major before insertion, despite the extra copy.
+  // Do not remove or alter this conversion without verifying MPI correctness.
+  std::vector<PetscScalar> row_major;
+  if (orientation == ColumnMajor) {
+    const PetscInt N = n_loc * getBlockSize();
+    row_major.resize(N * N);
+    for (PetscInt i = 0; i < N; ++i) {
+      for (PetscInt j = 0; j < N; ++j) {
+        row_major[i * N + j] = loc_mat[j * N + i];
+      }
+    }
+    values = row_major.data();
+  }
   PetscCallAbortWorld(MatSetOption(
-      m_petsc_matrix, MAT_ROW_ORIENTED,
-      (orientation == RowMajor) ? PETSC_TRUE : PETSC_FALSE));
+      m_petsc_matrix, MAT_ROW_ORIENTED, PETSC_TRUE));
   PetscCallAbortWorld(MatSetValuesBlocked(
-      m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
+      m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col,
+      values, mode));
 }
 
 Eigen::MatrixXd SparseMatrix::toEigenDense() const {
