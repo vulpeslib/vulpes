@@ -129,7 +129,8 @@ auto getPeriodicMeshes2D(index_t n_lvls, const std::string& base_path = "") {
     }
   } else {  // A debugging almost squared mesh
     meshes.push_back(geometry::mesh2d::read<double, index_t>(
-        path + "mesh_periodic_almost_squared.vtu"));
+        vulpes::getVulpesRoot() +
+        "/examples/data/mesh_periodic_almost_squared.vtu"));
   }
   return meshes;
 }
