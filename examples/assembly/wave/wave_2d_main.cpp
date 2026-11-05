@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
@@ -65,7 +65,7 @@ double getCFLnumber(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
   const double c =
-      test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+      wave_example::getTestCase(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     return cfg.cfl_number;
   } else {
@@ -78,7 +78,7 @@ double getTimeStep(
     const WaveDgAssembly<dim, Mesh2D>& assembly,
     const wave_example::WaveConfig& cfg) {
   const double c =
-      test_cases::get_test_case(cfg.test_number).c_propagation_speed;
+      wave_example::getTestCase(cfg.test_number).c_propagation_speed;
   if (cfg.use_cfl) {
     const double h = getMinMeshDiameter(assembly);
     return cfg.cfl_number * h / (c * cfg.order * cfg.order);
@@ -338,7 +338,7 @@ ProbInfo solveAndComputeError(
     std::size_t mesh_level) {
   WaveDgAssembly<dim, Mesh2D> assembly(
       mesh, cfg.order,
-      test_cases::get_test_case(cfg.test_number).c_propagation_speed,
+      wave_example::getTestCase(cfg.test_number).c_propagation_speed,
       cfg.test_number);
   assembly.assemble();
 
@@ -414,7 +414,7 @@ int main(int argc, char** argv) {
 
   const auto cfg =
       wave_example::parseWaveParameters(argc, argv, "wave_2d_parameters.json");
-  const auto& selected_test_case = test_cases::get_test_case(cfg.test_number);
+  const auto& selected_test_case = wave_example::getTestCase(cfg.test_number);
   const std::string mesh_kind =
       cfg.mesh_kind == "default" ? selected_test_case.mesh_kind : cfg.mesh_kind;
 

@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -42,7 +42,7 @@ using namespace vulpes;
 template <std::size_t Dim>  // Only 2D actually
 struct WavePhysics {
   std::string get_face_type_string(unsigned test_number) {
-    const auto test_case = test_cases::get_test_case(test_number);
+    const auto test_case = wave_example::getTestCase(test_number);
     return test_case.face_type;
   }
 
@@ -55,7 +55,7 @@ struct WavePhysics {
   }
 
   static std::string boundaryConditionType(unsigned test_number) {
-    const auto test_case = test_cases::get_test_case(test_number);
+    const auto test_case = wave_example::getTestCase(test_number);
     return test_case.face_type;
   }
 
@@ -64,9 +64,8 @@ struct WavePhysics {
       const double& time,
       const bool is_periodic,
       unsigned test_number) {
-    const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim ||
-        is_periodic != isPeriodicBc(test_case.face_type)) {
+    const auto test_case = wave_example::getTestCase(test_number);
+    if (is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary "
                    "conditions."
                 << std::endl;
@@ -91,9 +90,8 @@ struct WavePhysics {
       const double& time,
       const bool is_periodic,
       unsigned test_number) {
-    const auto test_case = test_cases::get_test_case(test_number);
-    if (Dim != test_case.dim ||
-        is_periodic != isPeriodicBc(test_case.face_type)) {
+    const auto test_case = wave_example::getTestCase(test_number);
+    if (is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary "
                    "conditions."
                 << std::endl;
@@ -118,10 +116,9 @@ struct WavePhysics {
       const double& time,
       const bool is_periodic,
       unsigned test_number) {
-    const auto test_case = test_cases::get_test_case(test_number);
+    const auto test_case = wave_example::getTestCase(test_number);
 
-    if (Dim != test_case.dim ||
-        is_periodic != isPeriodicBc(test_case.face_type)) {
+    if (is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary "
                    "conditions."
                 << std::endl;
@@ -145,10 +142,9 @@ struct WavePhysics {
       const double& time,
       const bool is_periodic,
       unsigned test_number) {  // Exact velocity u_t(x, t)
-    const auto test_case = test_cases::get_test_case(test_number);
+    const auto test_case = wave_example::getTestCase(test_number);
 
-    if (Dim != test_case.dim ||
-        is_periodic != isPeriodicBc(test_case.face_type)) {
+    if (is_periodic != isPeriodicBc(test_case.face_type)) {
       std::cerr << "Invalid test case for the specified dimensions or boundary "
                    "conditions."
                 << std::endl;

@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -108,7 +108,7 @@ class WaveDgAssembly {
   void assemble() {
     double time = 0.0;
     const bool is_periodic = isPeriodic();
-    const auto test_case = test_cases::get_test_case(m_test_number);
+    const auto test_case = wave_example::getTestCase(m_test_number);
     const auto bc_type = getBcType(test_case.face_type);
 
     fe::TrialFunction u(m_context.fe_space);
@@ -230,7 +230,7 @@ class WaveDgAssembly {
   const double& getWaveSpeed() const { return m_c; }
 
   double evaluateExactSolution(double x, double y, double time) const {
-    return test_cases::get_test_case(m_test_number).exact_solution(x, y, time);
+    return wave_example::getTestCase(m_test_number).exact_solution(x, y, time);
   }
 
   ForceFunc getForceFunc() const {
@@ -335,7 +335,7 @@ class WaveDgAssembly {
 
   void evaluateForce(WaveReal time, la::Vector& force) const {
     fe::TestFunction v(m_context.fe_space);
-    const auto test_case = test_cases::get_test_case(m_test_number);
+    const auto test_case = wave_example::getTestCase(m_test_number);
     const auto bc_type = getBcType(test_case.face_type);
     auto force_expr =
         Physics::force(m_order, time, isPeriodic(), m_test_number);
@@ -414,7 +414,7 @@ class WaveDgAssembly {
     const auto& vertexes = m_mesh.getVertexes();
 
     const auto& boundary_conditions =
-        test_cases::get_test_case(m_test_number).face_type;
+        wave_example::getTestCase(m_test_number).face_type;
     if (boundary_conditions.size() == 4 &&
         boundary_conditions[0] == boundary_conditions[1] &&
         boundary_conditions[1] == boundary_conditions[2] &&
