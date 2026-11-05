@@ -18,7 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>

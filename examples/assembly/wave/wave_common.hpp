@@ -18,11 +18,10 @@
 //
 // ----------------------------------------------------------------------
 
-// Author: Andrea Cassarà <andrea.cassara@mail.polimi.it>
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
-// Author: Samuele Vincenzo Angelone <samuele.vincenzo.angelone@mail.polimi.it>
-
 // Author: Pedro Peixoto <ppeixoto@usp.br>
+// Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
 // Shared configuration utilities for wave equation DG examples.
 // Provides parameter structs and JSON+CLI parsers for 2D and 3D runs.
