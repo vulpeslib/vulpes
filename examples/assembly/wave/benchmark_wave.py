@@ -1,10 +1,43 @@
-# idea: on a json file collect all parameters for a specific run:
-#   - mesh
-#   - output settings
-#   - sequence of orders
-#   - sequence of mesh refinements
-#   - sequence of cfl / time_step
-#   - other simulation parameters 
+#!/usr/bin/env python3
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+## Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
+## Author: Francesco Barrale <francesco.barrale@mail.polimi.it>
+## Author: Pedro Peixoto <ppeixoto@usp.br>
+## Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
+
+"""Wave equation benchmark: runs wave_2d_main on the cartesian product of the
+meshes, orders, refinement levels and test cases, each with every time step and
+every CFL number, and analyses the convergence in space, in space and time and
+in the polynomial order.
+
+All settings live in a config JSON (default: benchmark_wave_parameters.json next
+to this script), and its paths are relative to this script. See wave_readme.md.
+
+Usage:
+    python3 benchmark_wave.py [config.json]
+
+The tables and the plots need pandas and matplotlib: without them the runs are
+still done and their results saved to results.csv.
+"""
 
 import json
 import itertools
@@ -13,7 +46,6 @@ import sys
 import subprocess
 import csv
 import re
-import numpy as np
 import threading
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -24,17 +56,18 @@ postprocessing_enabled = True
 NON_VALID_NUMBER = -1.0  # a number that is not valid for time_step or cfl_number
 
 try:
+    import numpy as np
     import pandas as pd
     import matplotlib.pyplot as plt
-except ImportError as e:
-    print("Required libraries for postprocessing are not installed. Please install pandas and matplotlib.")
+except ImportError:
+    print("Required libraries for postprocessing are not installed. Please install numpy, pandas and matplotlib.")
     postprocessing_enabled = False
 
 # Parallelism
 csv_lock = threading.Lock()
 
 def save_results_thread_safe(csv_file, run, output, returncode):
-    """Avvolge save_results con un Lock per la sicurezza con i thread."""
+    """Call save_results under a lock: the runs finish on different threads."""
     with csv_lock:
         save_results(csv_file, run, output, returncode)
 
@@ -48,8 +81,6 @@ class Run:
         self.cfl_number = NON_VALID_NUMBER if cfl_number is None else float(cfl_number)
         self.test_case = test_case
 
-        #self.other_params = other_params
-        # self.output_settings = output_settings
 
     def __repr__(self):
 
@@ -78,7 +109,7 @@ def build_json_file(config, run, timestamp):
     base_file = open_json_file(config["base_json"])
     new_file = copy.deepcopy(base_file)
 
-    # overvrite the parameters in the new file
+    # overwrite the parameters in the new file
     new_file['mesh_kind'] = run.mesh
     new_file['order'] = run.order
     new_file['n_lvls'] = run.n_lvls
@@ -88,6 +119,8 @@ def build_json_file(config, run, timestamp):
     new_file["output_path"] = str(output_dir)
     new_file["cfl_number"] = run.cfl_number
     new_file["use_cfl"] = run.cfl_number != NON_VALID_NUMBER
+    if "final_time" in config:
+        new_file["final_time"] = config["final_time"]
 
     # build the new json file
     with open(file_path, 'w') as f:
@@ -106,7 +139,7 @@ def organize_runs(config):
     if len(runs) == 0:
         raise ValueError("No runs were generated. Please check the configuration parameters.")
     else:
-        print(f"{len(runs)} scheduled runs, with a number {config["max_parallel_jobs"]} of parallel jobs.")
+        print(f"{len(runs)} scheduled runs, with {config['max_parallel_jobs']} parallel jobs.")
 
 
     return runs
@@ -726,7 +759,8 @@ def main():
     script_dir = Path(__file__).resolve().parent
 
     # load the config file
-    config = open_json_file(script_dir / "benchmark_wave_parameters.json")
+    config_file = sys.argv[1] if len(sys.argv) > 1 else script_dir / "benchmark_wave_parameters.json"
+    config = open_json_file(config_file)
     config["output_path"] = str(
         (script_dir / config["output_path"]).resolve()
     )
