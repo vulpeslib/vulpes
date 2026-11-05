@@ -312,8 +312,7 @@ class WaveDgAssembly {
     decltype(force_expr * v) wf_F;
     fe::FeExpressionSkipper<
         Dim,
-        decltype(
-            c_squared * (bc_expr * (gamma * v - fe::inner(n, fe::grad(v)))))>
+        decltype(c_squared * (bc_expr * (gamma * v - fe::inner(n, fe::grad(v)))))>
         wf_F_dirichlet;
     fe::FeExpressionSkipper<Dim, decltype(c_squared * bc_expr * v)>
         wf_F_neumann;
@@ -365,9 +364,8 @@ class WaveDgAssembly {
     if ((meshPeriod("XPeriod") > 0.0) != x_periodic ||
         (meshPeriod("YPeriod") > 0.0) != y_periodic) {
       throw std::invalid_argument(
-          "the mesh and the boundary conditions " + faces +
-          " of test case " + std::to_string(m_test_case.id) +
-          " disagree on periodicity");
+          "the mesh and the boundary conditions " + faces + " of test case " +
+          std::to_string(m_test_case.id) + " disagree on periodicity");
     }
   }
 

@@ -55,7 +55,8 @@ struct TestCase {
   /// Boundary data: u on Dirichlet faces, du/dn on Neumann faces.
   ScalarFunction bc = zeroFunction;
   /// Boundary condition on the bottom, right, top and left faces: d =
-  /// Dirichlet, n = Neumann, p = periodic. Circles and polygons need dddd or nnnn.
+  /// Dirichlet, n = Neumann, p = periodic. Circles and polygons need dddd or
+  /// nnnn.
   std::string face_type = "pppp";
   std::string mesh_kind = "tria";
   /// GeoJSON file of a polygonal domain, relative to the repository root.
@@ -113,8 +114,8 @@ inline const std::vector<TestCase>& testCases() {
        .exact_velocity =
            [](double x, double y, double t) {
              constexpr double pi = M_PI;
-             return -2.0 * pi * std::cos(2.0 * pi * x) * std::cos(2.0 * pi * y) *
-                    std::sin(2.0 * pi * t);
+             return -2.0 * pi * std::cos(2.0 * pi * x) *
+                    std::cos(2.0 * pi * y) * std::sin(2.0 * pi * t);
            },
        .forcing_term =
            [](double x, double y, double t) {
@@ -192,8 +193,8 @@ inline const std::vector<TestCase>& testCases() {
        .exact_velocity =
            [](double x, double y, double t) {
              constexpr double pi = M_PI;
-             return -2.0 * pi * std::cos(2.0 * pi * x) * std::sin(4.0 * pi * y) *
-                        std::sin(2.0 * pi * t) +
+             return -2.0 * pi * std::cos(2.0 * pi * x) *
+                        std::sin(4.0 * pi * y) * std::sin(2.0 * pi * t) +
                     2.0 * pi * std::sin(4.0 * pi * x) * std::cos(2.0 * pi * y) *
                         std::cos(2.0 * pi * t);
            },
@@ -320,7 +321,8 @@ inline const std::vector<TestCase>& testCases() {
        .exact_velocity =
            [](double x, double y, double t) {
              constexpr double pi = M_PI;
-             return 2.0 * (std::cos(pi * x) + std::cos(pi * y) + x * x + y * y) * t;
+             return 2.0 *
+                    (std::cos(pi * x) + std::cos(pi * y) + x * x + y * y) * t;
            },
        .forcing_term =
            [](double x, double y, double t) {
@@ -391,13 +393,17 @@ inline const std::vector<TestCase>& testCases() {
            "Low-gradient polynomial test case for wave equation with bounded "
            "derivatives.",
        // exact_solution: u(x, y, t) = (x^2 + y^2) * (1.0 + t)
-       .exact_solution = [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
+       .exact_solution = [](double x, double y,
+                            double t) { return (x * x + y * y) * (1.0 + t); },
        // exact_velocity: du/dt = x^2 + y^2
-       .exact_velocity = [](double x, double y, double) { return x * x + y * y; },
+       .exact_velocity = [](double x, double y,
+                            double) { return x * x + y * y; },
        // forcing_term: d2u/dt2 - laplacian(u) = -4.0 * (1.0 + t)
-       .forcing_term = [](double, double, double t) { return -4.0 * (1.0 + t); },
+       .forcing_term = [](double, double,
+                          double t) { return -4.0 * (1.0 + t); },
        // bc: equal to the exact solution on Dirichlet boundaries
-       .bc = [](double x, double y, double t) { return (x * x + y * y) * (1.0 + t); },
+       .bc = [](double x, double y,
+                double t) { return (x * x + y * y) * (1.0 + t); },
        .face_type = "dddd",
        .mesh_kind = "tria"},
 
@@ -458,7 +464,8 @@ inline const std::vector<TestCase>& testCases() {
 
              // Face 0: Bottom (y = 0) -> Neumann: -du/dy
              if (std::abs(y - 0.0) < tol) {
-               return std::exp(0.5 * x) * std::sin(0.0) * std::cos(t);  // Gives 0.0
+               return std::exp(0.5 * x) * std::sin(0.0) *
+                      std::cos(t);  // Gives 0.0
              }
              // Face 1: Right (x = 1) -> Dirichlet: u(1, y, t)
              if (std::abs(x - 1.0) < tol) {
@@ -480,9 +487,8 @@ inline const std::vector<TestCase>& testCases() {
 
       {.id = 14,
        .name = "mixed Neumann, Dirichlet and periodic boundaries",
-       .description =
-           "2D wave equation on [0,1]x[0,1] with BCs: Left=Neumann, "
-           "Right=Dirichlet, Bottom/Top=Periodic",
+       .description = "2D wave equation on [0,1]x[0,1] with BCs: Left=Neumann, "
+                      "Right=Dirichlet, Bottom/Top=Periodic",
        // Exact solution: u(x, y, t) = cos(pi/2 * x) * sin(2*pi * y) *
        // cos(omega * t), where omega = c * sqrt((pi/2)^2 + (2*pi)^2)
        .exact_solution =
@@ -515,7 +521,8 @@ inline const std::vector<TestCase>& testCases() {
            [](double x, double y, double t) {
              constexpr double pi = M_PI;
              const double omega = pi * std::sqrt(5.0);
-             return std::sin(2.0 * pi * x) * std::cos(pi * y) * std::cos(omega * t);
+             return std::sin(2.0 * pi * x) * std::cos(pi * y) *
+                    std::cos(omega * t);
            },
        .exact_velocity =
            [](double x, double y, double t) {
@@ -556,7 +563,8 @@ inline const std::vector<TestCase>& testCases() {
              const double r2 = x * x + y * y;
              const double spatial = (1.0 - r2) * (1.0 - r2);
              const double laplacian = -8.0 + 16.0 * r2;
-             return (-omega * omega * spatial - laplacian) * std::cos(omega * t);
+             return (-omega * omega * spatial - laplacian) *
+                    std::cos(omega * t);
            },
        .face_type = "dddd",
        .mesh_kind = "circle"},
@@ -673,7 +681,8 @@ inline const std::vector<TestCase>& testCases() {
              constexpr double c = 1.0;
              const double omega = c * k01;
              const double r = std::sqrt(x * x + y * y);
-             return -omega * std::cyl_bessel_j(0, k01 * r) * std::sin(omega * t);
+             return -omega * std::cyl_bessel_j(0, k01 * r) *
+                    std::sin(omega * t);
            },
        .face_type = "dddd",
        .mesh_kind = "circle",

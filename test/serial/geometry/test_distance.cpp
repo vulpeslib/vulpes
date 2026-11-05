@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -389,8 +389,7 @@ TEST(GeometryTest, PolygonSquareDistanceTest) {
   using FloatType = double;
   using Polygon = dist2d::PolygonDistance<FloatType>;
   const Polygon square({{0.0, 0.0}, {5.0, 0.0}, {5.0, 5.0}, {0.0, 5.0}});
-  const dist2d::RectangleDistance<FloatType> rectangle(
-      {0.0, 0.0}, {5.0, 5.0});
+  const dist2d::RectangleDistance<FloatType> rectangle({0.0, 0.0}, {5.0, 5.0});
 
   // Inside and facing a side the polygon agrees with the rectangle
   const std::vector<Point<FloatType, 2>> test_points = {

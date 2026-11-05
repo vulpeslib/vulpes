@@ -47,11 +47,11 @@ int main() {
                          double polygon_area) {
     double mesh_area = 0.0;
     for (int32_t cell_id = 0; cell_id < mesh.numCells(); ++cell_id) {
-      mesh_area += Cell2D<double, int32_t>(mesh, cell_id, CellInitMeasure)
-                       .measure();
+      mesh_area +=
+          Cell2D<double, int32_t>(mesh, cell_id, CellInitMeasure).measure();
     }
-    std::cout << name << ": " << mesh.numCells() << " cells, area "
-              << mesh_area << ", polygon area " << polygon_area << std::endl;
+    std::cout << name << ": " << mesh.numCells() << " cells, area " << mesh_area
+              << ", polygon area " << polygon_area << std::endl;
   };
 
   // an L-shaped polygon given by its vertices
@@ -65,8 +65,7 @@ int main() {
   // polygon with a circular hole
   const dist2d::PolygonDistance<double> l_distance(l_shape);
   const dist2d::CircleDistance<double> hole({0.2, 0.2}, 0.1);
-  const auto [hole_mesh, centroids] =
-      vulpoly::mesh(l_distance - hole, 300, {});
+  const auto [hole_mesh, centroids] = vulpoly::mesh(l_distance - hole, 300, {});
   exportMesh(hole_mesh, output_dir + "polygon_l_shape_hole.vtu");
   report(
       "L shape with a hole", hole_mesh,
