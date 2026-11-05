@@ -426,9 +426,25 @@ The **error** is computed based on the difference of the values of the modal coe
 
 ## MPI Laplacian Assembly
 
-The MPI drivers distribute the mesh, assembly, and PETSc solves across ranks.
-Each invocation solves on **one mesh**, with no refinement loop or convergence
-table. From the build directory:
+Only a few lines differ from the serial assembly: wrap the mesh in
+`ParallelMesh`, finalize an MPI-aware DoF numbering, and assemble owned cells.
+The weak form and the `SparseMatrix`, `Vector`, and `LinearSolver` calls remain
+unchanged; Vulpes uses distributed PETSc objects underneath.
+
+```cpp
+geometry::ParallelMesh<MeshType> mesh([&]() { return getMesh(cfg); });
+
+dofs::DofHandler dof_handler(mesh);
+dof_handler.distributeDofs(fe_space);
+dof_handler.renumberMpiSubdomainWise();
+dof_handler.finalize();
+
+for (index_t cell_id = 0; cell_id < mesh.nOwnedCells(); ++cell_id) {
+  // same integration and insertion code as in serial
+}
+```
+
+From the build directory:
 
 ```bash
 OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
