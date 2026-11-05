@@ -29,6 +29,7 @@
 #ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_COMMON_HPP_
 #define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_COMMON_HPP_
 
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
@@ -210,6 +211,19 @@ inline WaveConfigResolved resolveWaveConfig(const WaveConfig& cfg) {
   }
   if (!cfg.use_cfl && !cfg.time_step.has_value()) {
     throw std::runtime_error("Missing parameter: time_step, or use_cfl");
+  }
+  // A time step of zero would never reach the final time
+  const auto isPositive = [](double value) {
+    return std::isfinite(value) && value > 0.0;
+  };
+  if (!cfg.use_cfl && !isPositive(*cfg.time_step)) {
+    throw std::runtime_error("time_step must be positive and finite");
+  }
+  if (cfg.use_cfl && !isPositive(cfg.cfl_number)) {
+    throw std::runtime_error("cfl_number must be positive and finite");
+  }
+  if (!std::isfinite(*cfg.final_time) || *cfg.final_time < 0.0) {
+    throw std::runtime_error("final_time must be finite and not negative");
   }
 
   return WaveConfigResolved{

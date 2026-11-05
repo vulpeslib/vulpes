@@ -93,11 +93,11 @@ Last updated on 05/11/2026 by P. Peixoto.
 - **k-means**: the initialization (k-means++) cannot be chosen; `fit()` prints
   one line per iteration. `vulpes/geometry/kmeans.cpp`
 - **Short boundary edges on polygons.** VulPoly moves vertices onto the boundary,
-  which can leave very short boundary edges. `polygon_utilities::meshPolygon`
-  collapses them in the examples, in two passes at 2% of the average cell size;
+  which can leave very short boundary edges. The wave and mesh examples collapse
+  them, in two passes at 2% of the average cell size;
   the mesher could do it. Swapping the clipping and the collapse in the mesher did
   not help on Lake Como. `vulpes/geometry/mesher.hpp`,
-  `examples/mesh/generation/polygon_utilities.hpp`
+  `examples/assembly/wave/wave_polygon.hpp`
 - **Meshes with one periodic direction.** `rectangle_periodic` stores a period of
   0 in the other direction. They are tested in serial only, not with
   `ParallelMesh`. The shallow-water `rescaleMesh` takes the periods as the domain

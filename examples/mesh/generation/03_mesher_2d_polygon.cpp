@@ -23,23 +23,22 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
-// Meshes of arbitrary polygons: a polygon given by its vertices, the same
-// polygon with a circular hole, and polygons read from GeoJSON files.
+// Meshes of arbitrary polygons with PolygonDistance: polygons given by their
+// vertices, and one of them with a circular hole.
 
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
 
+#include <vulpes/geometry/mesh.hpp>
 #include <vulpes/geometry/mesh_exporter.hpp>
 #include <vulpes/geometry/mesher.hpp>
-#include <vulpes/utils/env.hpp>
-
-#include "examples/mesh/generation/polygon_utilities.hpp"
 
 int main() {
   using namespace vulpes::geometry;
-  using polygon_utilities::Point2;
+  using Point2 = Point<double, 2>;
   const std::string output_dir = "output/generation/";
   std::filesystem::create_directories(output_dir);
 
@@ -53,45 +52,66 @@ int main() {
     std::cout << name << ": " << mesh.numCells() << " cells, area " << mesh_area
               << ", polygon area " << polygon_area << std::endl;
   };
+  const auto polygonArea = [](const std::vector<Point2>& vertices) {
+    double area = 0.0;
+    for (std::size_t i = 0; i < vertices.size(); ++i) {
+      const auto& start = vertices[i];
+      const auto& end = vertices[(i + 1) % vertices.size()];
+      area += start[0] * end[1] - end[0] * start[1];
+    }
+    return 0.5 * std::abs(area);
+  };
 
-  // an L-shaped polygon given by its vertices
-  const std::vector<Point2> l_shape = {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.4},
-                                       {0.4, 0.4}, {0.4, 1.0}, {0.0, 1.0}};
-  const auto l_mesh = polygon_utilities::meshPolygon(l_shape, 300, 200);
-  exportMesh(l_mesh, output_dir + "polygon_l_shape.vtu");
-  report("L shape", l_mesh, polygon_utilities::polygonArea(l_shape));
-
-  // PolygonDistance combines with the other distance functions: the same
-  // polygon with a circular hole
-  const dist2d::PolygonDistance<double> l_distance(l_shape);
-  const dist2d::CircleDistance<double> hole({0.2, 0.2}, 0.1);
-  const auto [hole_mesh, centroids] = vulpoly::mesh(l_distance - hole, 300, {});
-  exportMesh(hole_mesh, output_dir + "polygon_l_shape_hole.vtu");
-  report(
-      "L shape with a hole", hole_mesh,
-      polygon_utilities::polygonArea(l_shape) - M_PI * 0.1 * 0.1);
-
-  // polygons from GeoJSON files; Lake Como has a detailed boundary, so only
-  // some of its vertices are kept
-  const std::string data_dir =
-      vulpes::getVulpesRoot() + "/examples/data/polygons/";
   struct Domain {
     std::string name;
-    std::size_t stride;
+    std::vector<Point2> vertices;
   };
-  for (const auto& domain : std::vector<Domain>{
-           {"Pentagon", 1},
-           {"Concave_L", 1},
-           {"Concave_C", 1},
-           {"Lake_Como", 12}}) {
-    auto vertices = polygon_utilities::sampleVertices(
-        polygon_utilities::readGeoJson(data_dir + domain.name + ".geojson"),
-        domain.stride);
-    polygon_utilities::translateToOrigin(vertices);
-    const auto mesh = polygon_utilities::meshPolygon(vertices, 300, 200);
-    exportMesh(mesh, output_dir + "polygon_" + domain.name + ".vtu");
-    report(domain.name, mesh, polygon_utilities::polygonArea(vertices));
+  const std::vector<Point2> l_shape = {{0.0, 0.0}, {1.0, 0.0}, {1.0, 0.4},
+                                       {0.4, 0.4}, {0.4, 1.0}, {0.0, 1.0}};
+  const std::vector<Domain> domains = {
+      {"l_shape", l_shape},
+      {"c_shape",
+       {{0.0, 0.0},
+        {1.0, 0.0},
+        {1.0, 0.2},
+        {0.3, 0.2},
+        {0.3, 0.4},
+        {0.8, 0.4},
+        {0.8, 0.6},
+        {0.3, 0.6},
+        {0.3, 0.8},
+        {1.0, 0.8},
+        {1.0, 1.0},
+        {0.0, 1.0}}},
+      {"pentagon",
+       {{0.5, 0.9},
+        {0.880423, 0.623607},
+        {0.735114, 0.176393},
+        {0.264886, 0.176393},
+        {0.119577, 0.623607}}}};
+
+  for (const auto& domain : domains) {
+    const dist2d::PolygonDistance<double> polygon(domain.vertices);
+    const auto [mesh, centroids] = vulpoly::mesh(polygon, 300, {});
+    // Moving the vertices onto the boundary can leave very short edges. Two
+    // passes: a pass skips the edges next to one it has just collapsed.
+    const double area = polygonArea(domain.vertices);
+    const double tolerance = 0.02 * std::sqrt(area / mesh.numCells());
+    const auto clean_mesh = mesh2d::collapseEdges(
+        mesh2d::collapseEdges(mesh, tolerance), tolerance);
+    exportMesh(clean_mesh, output_dir + "polygon_" + domain.name + ".vtu");
+    report(domain.name, clean_mesh, area);
   }
+
+  // PolygonDistance combines with the other distance functions: the L shape
+  // with a circular hole
+  const dist2d::PolygonDistance<double> l_distance(l_shape);
+  const dist2d::CircleDistance<double> hole({0.2, 0.2}, 0.1);
+  const auto [hole_mesh, hole_centroids] =
+      vulpoly::mesh(l_distance - hole, 300, {});
+  exportMesh(hole_mesh, output_dir + "polygon_l_shape_hole.vtu");
+  report(
+      "l_shape with a hole", hole_mesh, polygonArea(l_shape) - M_PI * 0.1 * 0.1);
 
   return 0;
 }

@@ -759,6 +759,7 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  | `wave_physics.hpp` | Adapts a selected test case to the finite-element expressions used by the solver. It provides the exact displacement, exact velocity, forcing term and boundary data. |
  | `wave_test_cases.hpp` | Contains the complete list of test cases. For each case it defines $u_{\mathrm{ex}}$, $v_{\mathrm{ex}}$, $f$, the boundary-data function, the boundary type on each face, the default mesh kind, the polygon file if any and the wave speed. |
  | `wave_common.hpp` | Contains the configuration and command-line support shared by the wave programs. It defines `WaveConfig`, reads values from JSON, applies command-line overrides and prints the available options. |
+ | `wave_polygon.hpp` | Reads the polygons of the test cases from GeoJSON files and meshes them with VulPoly. |
  | `wave_2d_parameters.json` | Parameter file used by the 2D executable. It selects the test case, DG order, mesh and refinement levels, time step or CFL mode, final time, output directory and VTK export settings. The `*_comment` fields explain the meaning of these options. |
  | `wave_lake_como_parameters.json` | Parameter file of the Lake Como example, test case 25. |
  | `benchmark_wave.py` | Runs a collection of simulations automatically. It combines the requested meshes, polynomial orders, refinement levels, test cases and time-stepping values, creates a JSON file for each run, executes runs in parallel, collects the results in a CSV file and creates convergence plots when the required Python packages are installed. |
@@ -771,7 +772,6 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
  |------|---------|
  | `vulpes/timeintegration/leapfrog.hpp` | The time integrator, `timeintegration::LeapfrogSolver`. |
  | `vulpes/geometry/distance.hpp` | The distance to a polygon used by the mesher, `geometry::dist2d::PolygonDistance`. |
- | `examples/mesh/generation/polygon_utilities.hpp` | Reads and meshes the polygons, shared with the mesh example `03_mesher_2d_polygon.cpp`. |
  | `examples/data/polygons/` | The polygons, as GeoJSON files. |
 
  ---
@@ -876,8 +876,9 @@ $$u_0(x,y) = \cos(2\pi x) \cos(2\pi y), \qquad v_0(x,y) = 0$$
 
  - The domain is a `geometry::dist2d::PolygonDistance`, convex or not, with at most
    2000 edges.
- - Sampling a detailed boundary (`sampling_stride`) can make it cross itself: for
-   Lake Como, strides 2, 7 and 8 do. The program then stops with an error.
+ - Sampling a detailed boundary (`sampling_stride`) can make it cross or touch
+   itself: for Lake Como, strides 2, 3, 7, 8 and 18 do. The program then stops with
+   an error.
  - The mesher moves vertices onto the boundary, which can leave very short edges.
    Those below 2% of the average cell size are collapsed, in two passes.
  - To add a domain, put a GeoJSON file in `examples/data/polygons/` and add a test
@@ -979,6 +980,7 @@ python3 benchmark_wave.py [config.json]
 ### 9.1 Output
 Each multirun will create a folder in the selected `output_path` whose name is a timestamp generated when the multirun is started. Inside that folder is possible to find:
 - A `_config` folder containing the generated .json files
+- A folder for each run, named as the run, containing its VTK files
 - A `results.csv` containing all relevant info about a completed run. A run that fails or diverges is reported on the terminal and left out
 - A `postprocessing` folder containing .png files with plots from convergence analysis, if at least one was done    
 

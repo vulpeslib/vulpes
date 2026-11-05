@@ -40,7 +40,7 @@
 
 #include "examples/assembly/wave/wave_assembly.hpp"
 #include "examples/assembly/wave/wave_common.hpp"
-#include "examples/mesh/generation/polygon_utilities.hpp"
+#include "examples/assembly/wave/wave_polygon.hpp"
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesh_exporter.hpp"
 #include "vulpes/geometry/mesher.hpp"
@@ -135,17 +135,17 @@ auto getCircularMeshes2D(index_t n_lvls, bool only_final) {
 
 auto getPolygonalMeshes2D(
     const TestCase& test_case, index_t n_lvls, bool only_final) {
-  auto vertices = polygon_utilities::sampleVertices(
-      polygon_utilities::readGeoJson(
+  auto vertices = wave_example::sampleVertices(
+      wave_example::readGeoJson(
           vulpes::getVulpesRoot() + "/" + test_case.vertices_file),
       test_case.sampling_stride);
-  polygon_utilities::translateToOrigin(vertices);
+  wave_example::translateToOrigin(vertices);
 
   std::vector<Mesh2D> meshes;
   const index_t first = std::max<index_t>(100, vertices.size());
   for (const auto n : levelSizes(first, kSqrt2, n_lvls, only_final)) {
     meshes.push_back(
-        polygon_utilities::meshPolygon(vertices, n, test_case.max_iter));
+        wave_example::meshPolygon(vertices, n, test_case.max_iter));
   }
   return meshes;
 }
@@ -241,8 +241,7 @@ void exportSolutionVTK(
   }
 
   std::ostringstream parameter;
-  parameter << (info.cfg.use_cfl ? "_cfl" : "_dt") << std::scientific
-            << std::setprecision(0)
+  parameter << (info.cfg.use_cfl ? "_cfl" : "_dt")
             << (info.cfg.use_cfl ? info.cfg.cfl_number : info.time_step);
   std::ostringstream step_name;
   step_name << std::setfill('0') << std::setw(6) << step;

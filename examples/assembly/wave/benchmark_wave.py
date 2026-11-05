@@ -116,7 +116,9 @@ def build_json_file(config, run, timestamp):
     new_file['time_step'] = run.time_step
     new_file['test_number'] = run.test_case
     new_file['only_final'] = True
-    new_file["output_path"] = str(output_dir)
+    # one folder per run: runs differing only in the time step share the name of
+    # the mesh file
+    new_file["output_path"] = str(output_dir / repr(run))
     new_file["cfl_number"] = run.cfl_number
     new_file["use_cfl"] = run.cfl_number != NON_VALID_NUMBER
     if "final_time" in config:
@@ -278,10 +280,11 @@ def analyze_results(csv_file):
     # show content
     print(df)
 
-    # group by test case
-    test_case_groups = df.groupby("test_number")
+    # group by test case and mesh kind: rates only make sense on one kind of mesh
+    test_case_groups = df.groupby(["test_number", "mesh"])
 
-    for test_case, group in test_case_groups:
+    for (test_number, mesh), group in test_case_groups:
+        test_case = f"{test_number}_mesh_{mesh}"
         print(f"Analyzing test case: {test_case}")
 
         # --- space convergence analysis ---

@@ -23,14 +23,13 @@
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 // Author: Samuele Vincenzo Angelone <samuelevincenzo.angelone@mail.polimi.it>
 
-// Polygons read from GeoJSON files and meshed with VulPoly, shared by the mesh
-// generation example and the wave example.
+// Polygons of the test cases: read from GeoJSON files and meshed with VulPoly.
 
-#ifndef VULPES_EXAMPLES_MESH_GENERATION_POLYGON_UTILITIES_HPP_
-#define VULPES_EXAMPLES_MESH_GENERATION_POLYGON_UTILITIES_HPP_
+#ifndef VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_POLYGON_HPP_
+#define VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_POLYGON_HPP_
 
-#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <fstream>
 #include <stdexcept>
@@ -43,7 +42,7 @@
 #include "vulpes/geometry/mesh.hpp"
 #include "vulpes/geometry/mesher.hpp"
 
-namespace polygon_utilities {
+namespace wave_example {
 
 using real_t = double;
 using index_t = int32_t;
@@ -143,33 +142,6 @@ inline real_t polygonArea(const std::vector<Point2>& vertices) {
   return 0.5 * std::abs(area);
 }
 
-/// True if two edges of the polygon cross: PolygonDistance needs a polygon
-/// without self-intersections, which sampling a detailed boundary can produce.
-inline bool selfIntersects(const std::vector<Point2>& vertices) {
-  const auto orientation = [](const Point2& a, const Point2& b,
-                              const Point2& c) {
-    return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  };
-  const std::size_t n = vertices.size();
-  for (std::size_t i = 0; i < n; ++i) {
-    const auto& a = vertices[i];
-    const auto& b = vertices[(i + 1) % n];
-    for (std::size_t j = i + 2; j < n; ++j) {
-      // the first and the last edges share a vertex
-      if (i == 0 && j == n - 1) {
-        continue;
-      }
-      const auto& c = vertices[j];
-      const auto& d = vertices[(j + 1) % n];
-      if (orientation(a, b, c) * orientation(a, b, d) < 0.0 &&
-          orientation(c, d, a) * orientation(c, d, b) < 0.0) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
 /**
  * @brief Mesh a polygon with VulPoly.
  *
@@ -184,11 +156,6 @@ inline Mesh2D meshPolygon(
     const std::vector<Point2>& vertices,
     std::size_t n_seeds,
     std::size_t max_iter) {
-  if (selfIntersects(vertices)) {
-    throw std::runtime_error(
-        "the polygon intersects itself: if its vertices were sampled, change "
-        "the stride");
-  }
   const vulpes::geometry::dist2d::PolygonDistance<real_t> polygon(vertices);
   const auto [mesh, centroids] = vulpes::geometry::vulpoly::mesh(
       polygon, n_seeds, {},
@@ -200,6 +167,6 @@ inline Mesh2D meshPolygon(
       vulpes::geometry::mesh2d::collapseEdges(mesh, tolerance), tolerance);
 }
 
-}  // namespace polygon_utilities
+}  // namespace wave_example
 
-#endif  // VULPES_EXAMPLES_MESH_GENERATION_POLYGON_UTILITIES_HPP_
+#endif  // VULPES_EXAMPLES_ASSEMBLY_WAVE_WAVE_POLYGON_HPP_
