@@ -122,13 +122,13 @@ auto getCircularMeshes2D(index_t n_lvls, bool only_final = false) {
   if (only_final) {
     const auto circle =
         geometry::dist2d::CircleDistance<real_t>({0.0, 0.0}, 1.0);
-    const auto [mesh, centroids] = geometry::polymesher::mesh(circle, n, {});
+    const auto [mesh, centroids] = geometry::vulpoly::mesh(circle, n, {});
     return std::vector<Mesh2D>{mesh};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
     const auto circle =
         geometry::dist2d::CircleDistance<real_t>({0.0, 0.0}, 1.0);
-    const auto [mesh, centroids] = geometry::polymesher::mesh(circle, n, {});
+    const auto [mesh, centroids] = geometry::vulpoly::mesh(circle, n, {});
     meshes.push_back(mesh);
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -362,15 +362,15 @@ auto getPolygonalMesh(
     for (index_t lvl = 1; lvl < n_lvls; ++lvl) {
       n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
     }
-    const auto [mesh, centroids] = geometry::polymesher::mesh(
+    const auto [mesh, centroids] = geometry::vulpoly::mesh(
         polygon, n, {},
-        geometry::polymesher::PolyMesherParams<real_t>{.max_iter = max_iter});
+        geometry::vulpoly::VulPolyParams<real_t>{.max_iter = max_iter});
     return std::vector<Mesh2D>{mesh};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    const auto [mesh, centroids] = geometry::polymesher::mesh(
+    const auto [mesh, centroids] = geometry::vulpoly::mesh(
         polygon, n, {},
-        geometry::polymesher::PolyMesherParams<real_t>{.max_iter = max_iter});
+        geometry::vulpoly::VulPolyParams<real_t>{.max_iter = max_iter});
     meshes.push_back(mesh);
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
