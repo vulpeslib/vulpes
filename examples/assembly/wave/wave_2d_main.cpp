@@ -161,20 +161,19 @@ auto getCartesianMeshesPeriodic2D(
     bool y_periodic,
     bool only_final = false) {
   std::vector<Mesh2D> meshes;
-  // Periodic or biperiodic meshes can't handle less than 3 divisions in each
-  // direction!
-  index_t n = x_periodic || y_periodic ? 3 : 2;
+  // A periodic direction needs at least 3 divisions
+  index_t n = 3;
   const index_t first_level = only_final && n_lvls > 0 ? n_lvls - 1 : 0;
   for (index_t lvl = 0; lvl < first_level; ++lvl) {
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
   if (only_final) {
     return std::vector<Mesh2D>{
-        geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
+        geometry::mesh2d::rectangle_periodic<real_t, index_t>(
             {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic)};
   }
   for (index_t lvl = 0; lvl < n_lvls; ++lvl) {
-    meshes.push_back(geometry::mesh2d::rectangle_periodicV2<real_t, index_t>(
+    meshes.push_back(geometry::mesh2d::rectangle_periodic<real_t, index_t>(
         {0.0, 0.0}, {1.0, 1.0}, {n, n}, tria, x_periodic, y_periodic));
     n = std::round(double(n) * std::pow(2.0, 1.0 / 2.0));
   }
@@ -584,12 +583,10 @@ int main(int argc, char** argv) {
       return getCircularMeshes2D(cfg.n_lvls, cfg.only_final);
     }
     if (mesh_kind == "tria") {
-      return getCartesianMeshesPeriodic2D(
-          cfg.n_lvls, true, false, false, cfg.only_final);
+      return getCartesianMeshes2D(cfg.n_lvls, true, cfg.only_final);
     }
     if (mesh_kind == "quad") {
-      return getCartesianMeshesPeriodic2D(
-          cfg.n_lvls, false, false, false, cfg.only_final);
+      return getCartesianMeshes2D(cfg.n_lvls, false, cfg.only_final);
     }
     if (mesh_kind == "poly") {
       return getPolyMeshes2D(cfg.n_lvls, "", cfg.only_final);
