@@ -453,7 +453,4 @@ are the globally computed, matrix-based $L^2$ error and $H^1$ semi-error.
 
 **Warning:** Keep `dof_distrib_type = 2` for export so owned-cell
 coefficients are locally owned, and set thread counts before launching
-to control threads per rank. ParMETIS agglomeration and periodic meshes
-are not supported by these MPI drivers; integration-based and DG/jump
-error measures are not reported because their MPI reductions and
-partition-interface handling are not implemented.
+to control threads per rank.
