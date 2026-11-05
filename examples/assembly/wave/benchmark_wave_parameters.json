@@ -1,0 +1,26 @@
+{
+    "meshes": ["default"],
+    "orders": [8],
+    "time_steps": [0.002, 0.001, 0.0005, 0.00025],
+    "n_lvls": [5],
+    "test_numbers": [4,6,9,13,15],
+    "cfl_numbers": [],
+
+    "output_path": "../../../build/output/wave/",
+    "base_json": "wave_2d_parameters.json",
+    "exe_path": "../../../build/wave_2d_main",
+
+    "hide_output": true,
+    "max_parallel_jobs": 8,
+
+    "_comment_mesh": "Selected mesh for the multirun - not sure to keep this option",
+    "_comment_orders": "Sequence of polynomial orders for the multirun",
+    "_comment_cfl_numbers": "Sequence of CFL numbers for the multirun. Runs will be performed with the 'use_cfl' option",
+    "_comment_n_lvs": "Sequence of mesh refinement levels for the multirun. Every run will be performed with the 'only_final' option",
+    "_comment_test_numbers": "Sequence of test cases for the multirun. Caution! Only one test case at the time for now",
+    "_comment_config_path": "Directory for configuration json files",
+    "_comment_base_json": "Base json file for the multirun",
+    "_comment_exe_path": "Path to the executable for the multirun",
+    "_comment_hide_output": "If true, the output of the executable will be hidden",
+    "_comment_max_parallel_jobs": "Maximum number of parallel jobs to run"
+}
