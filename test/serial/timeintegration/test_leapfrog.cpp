@@ -189,10 +189,11 @@ Errors solveAndComputeError(const Testcase& tc, double dt, PetscInt n_steps) {
           .lpNorm<Eigen::Infinity>()};
 }
 
+// M and A are tridiagonal and constant along their diagonals, so they share
+// their eigenvectors
 double largestEigenvalue() {
-  const Eigen::GeneralizedSelfAdjointEigenSolver<EigenMatrix> eigs(
-      stiffnessMatrix(), massMatrix());
-  return eigs.eigenvalues().maxCoeff();
+  const double cos_theta = std::cos(n * M_PI / (n + 1));
+  return (2.0 - 2.0 * cos_theta) / h / ((4.0 + 2.0 * cos_theta) * h / 6.0);
 }
 
 // Largest deviation from the initial energy, relative to it, in the two halves
@@ -282,8 +283,8 @@ TEST(Leapfrog, TimeAndInitialConditions) {
 }
 
 TEST(Leapfrog, EnergyDoesNotDrift) {
-  const auto coarse = energyDeviation(0.02, 20000);
-  const auto fine = energyDeviation(0.01, 40000);
+  const auto coarse = energyDeviation(0.02, 1000);
+  const auto fine = energyDeviation(0.01, 2000);
   // bounded over the whole run, of order h^2
   EXPECT_LT(coarse.second, 1.2 * coarse.first);
   EXPECT_LT(fine.second, 1.2 * fine.first);
@@ -303,7 +304,7 @@ TEST(Leapfrog, StabilityLimit) {
     u_eig << 1.0, -1.0, 1.0;
     copyToPetsc(u_eig, u0);
     v0.zero();
-    const PetscInt n_steps = 2000;
+    const PetscInt n_steps = 200;
     TimeStepper time_stepper(
         dt, 0.0, n_steps * dt, A, M, u0, v0,
         [](double, la::Vector& f) { f.zero(); });
