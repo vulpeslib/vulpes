@@ -1,3 +1,3 @@
 # MPI Laplacian Examples
 
-Full tutorial: [doc/tutorials/05_MPI_Laplacian.md](../../../../doc/tutorials/05_MPI_Laplacian.md)
+Tutorial: [MPI Laplacian Assembly](../../../../doc/tutorials/02_Laplacian_Assembly.md#mpi-laplacian-assembly)

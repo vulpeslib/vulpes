@@ -1,0 +1,10 @@
+{
+  "order": 2,
+  "n_lvls": 3,
+  "mesh_kind": "hexa",
+  "output_path": "output/elasticity",
+  "order_comment": "DG polynomial degree (one per execution).",
+  "n_lvls_comment": "Number of mesh levels. Cartesian meshes start from 2 cells per direction; voro_cubes: at most 7 levels, 64 through 4096 cells.",
+  "mesh_kind_comment": "Options: hexa (hexahedra), tet (tetrahedra), voro_cubes (imported Voronoi polyhedra).",
+  "output_path_comment": "Directory for convergence CSV output."
+}

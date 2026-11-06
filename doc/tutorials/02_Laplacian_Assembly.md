@@ -323,7 +323,7 @@ To see all options:
 ```
 
 For distributed assembly and execution, see
-[MPI Laplacian Assembly](05_MPI_Laplacian.md).
+[MPI Laplacian Assembly](#mpi-laplacian-assembly).
 
 The supported 2D mesh families are (see the meshes tutorial [01_Meshes_2D.md](01_Meshes_2D.md)):
 
@@ -424,64 +424,49 @@ The **error** is computed based on the difference of the values of the modal coe
   <img src="figs/lap_error.png" alt="Error" width="300">
 </p>
 
-## 6) Post-processing convergence plots with vulplots
+## MPI Laplacian Assembly
 
-Once the convergence run has been saved to a text log, it can be post-processed
-with `vulplots` (https://github.com/vulpeslib/vulplots).
+Only a few lines differ from the serial assembly: wrap the mesh in
+`ParallelMesh`, finalize an MPI-aware DoF numbering, and assemble owned cells.
+The weak form and the `SparseMatrix`, `Vector`, and `LinearSolver` calls remain
+unchanged; Vulpes uses distributed PETSc objects underneath.
 
-Starting from the example above in Vulpes:
+```cpp
+geometry::ParallelMesh<MeshType> mesh([&]() { return getMesh(cfg); });
+
+dofs::DofHandler dof_handler(mesh);
+dof_handler.distributeDofs(fe_space);
+dof_handler.renumberMpiSubdomainWise();
+dof_handler.finalize();
+
+for (index_t cell_id = 0; cell_id < mesh.nOwnedCells(); ++cell_id) {
+  // same integration and insertion code as in serial
+}
+```
+
+From the build directory:
 
 ```bash
-cd build
-./lap_dg_2d_main ../examples/assembly/laplacian/lap_2d_parameters.json 1 6 voronoi_periodic \
-    > lap_conv_voronoi_periodic.txt
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_2d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_2d_mpi_parameters.json
+
+OMP_NUM_THREADS=2 OPENBLAS_NUM_THREADS=1 \
+mpirun -n 4 ./lap_dg_3d_mpi_main \
+  ../examples/assembly/laplacian/MPI/lap_3d_mpi_parameters.json
 ```
 
-you can generate the convergence plot, within Vulplots library, with:
+The MPI-specific positional order is
+`order mesh_kind nel dof_distrib_type [mesh_file] [output_path]`, also used
+for overrides after a JSON path. Instead of `n_lvls`, `nel` selects the mesh
+size (cells per direction for Cartesian meshes), mesh-file index, or
+agglomeration size/depth. `load_file` requires `mesh_file` and ignores `nel`;
+use `--help` for supported mesh kinds and selectors.
 
-```bash
-vulplots_convergence lap_conv_voronoi_periodic.txt
-```
+Open the exported `.pvtu` in ParaView, keeping its per-rank `.vtu` pieces
+alongside it. It contains `u_h`, `u_exact`, and `u_error`. Reported errors
+are the globally computed, matrix-based $L^2$ error and $H^1$ semi-error.
 
-The tool reads the Vulpes log file and extracts:
-
-- the mesh diameter `h`
-- the matrix-based $L^2$ error
-- the integration-based $L^2$ error
-- the DG error
-
-For this Laplacian example, `vulplots` will detect the log format and
-generate a three-panel convergence figure:
-
-- $L^2$ error from the matrix-based measure
-- $L^2$ error from the integration-based measure
-- DG error
-
-
-
-By default, `vulplots` also creates an `output/` directory containing:
-
-- a PNG convergence plot
-- a CSV export of the parsed convergence data
-
-The output filenames are derived from the input log filename. For example, a
-log named `lap_conv_voronoi_periodic.txt` produces files such as:
-
-```text
-output/lap_conv_voronoi_periodic.png
-output/lap_conv_voronoi_periodic.csv
-```
-
-<p align="center">
-  <img src="figs/lap_conv_vor_periodic.png" alt="convergence plot" width="600">
-</p>
-
-<p align="center">
-  Figure: Convergence plot for the solution of the Poisson equations with polyDG P1 on periodic Voronoi meshes.
-  File: <code>output/lap_conv_voronoi_periodic.png</code> obtained from <code>vulplots_convergence lap_conv_voronoi_periodic.txt</code>.
-</p>
-
-
-```
-### Note
-Vulplots is a Python package with different dependencies than Vulpes, so it cannot be ran inside the Vulpes docker container. Open a new vscode window and install it in your WSL system.
+**Warning:** Keep `dof_distrib_type = 2` for export so owned-cell
+coefficients are locally owned, and set thread counts before launching
+to control threads per rank.
