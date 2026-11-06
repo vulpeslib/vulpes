@@ -61,6 +61,17 @@ namespace timeintegration {
  * M + A, entries outside that pattern are not allowed.
  * Alternatively, a ForceFunc and an optional LinearizeFunc can be passed: they
  * are called one after the other (two loops on the cells).
+ *
+ * Algebraic multigrid (e.g. GAMG):
+ *   stepper.setSolverType(la::LinearSolver::GMRES, la::LinearSolver::GAMG);
+ *   stepper.getSolver().setOptionsGAMG(data);
+ *   stepper.setNearNullSpace(v);  // e.g. the constant function for DG
+ * The LHS matrices are created inside the solver, so the near null space must
+ * be set here and not on M or A. They inherit the block size of M (see the
+ * aij_block_size of la::SparseMatrix, needed by the point-block smoother).
+ * For nonlinear problems the multigrid hierarchy is rebuilt at every solve:
+ * DataGAMG::reuse_interpolation keeps the prolongators, while
+ * setLinearPreconditioner(true) builds it only once on M + h A / 2.
  */
 class CrankNicolsonGeneralized {
  public:
@@ -127,6 +138,17 @@ class CrankNicolsonGeneralized {
     m_pc_type = pc_type;
     m_solver_ready = false;
   }
+  /// Near null space of the LHS matrices, used by the algebraic multigrid
+  /// preconditioners (see la::SparseMatrix::setNearNullSpace())
+  void setNearNullSpace(const la::Vector& v);
+  /// Nonlinear problems only: precondition M + h (A + N*) / 2 with the static
+  /// M + h A / 2, so that the preconditioner is set up once instead of at
+  /// every solve. Effective when N* is small compared to M + h A / 2 (e.g. a
+  /// reaction term).
+  void setLinearPreconditioner(bool linear_preconditioner) {
+    m_linear_preconditioner = linear_preconditioner;
+    m_solver_ready = false;
+  }
   /// Picard iterations per step (0 = semi-implicit scheme) and relative
   /// tolerance on the increment ||u^{k+1} - u^k|| / ||u^{k+1}||.
   void setPicard(PetscInt max_iterations, real_t tolerance) {
@@ -182,6 +204,7 @@ class CrankNicolsonGeneralized {
   la::LinearSolver::Type m_solver_type = la::LinearSolver::PrecondOnly;
   la::LinearSolver::PrecondType m_pc_type = la::LinearSolver::MUMPS;
   bool m_solver_ready = false;
+  bool m_linear_preconditioner = false;
 
   PetscInt m_max_picard_iterations = 0;
   real_t m_picard_tolerance = 1e-10;

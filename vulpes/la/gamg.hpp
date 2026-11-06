@@ -77,6 +77,13 @@ struct DataGAMG {
    * is the number of near null space vectors.
    */
   bool point_block_smoother = false;
+
+  /**
+   * Reuse the prolongators when the operator changes its values but not its
+   * sparsity pattern (e.g. a linearized operator at every time step), see
+   * PCGAMGSetReuseInterpolation(): only the coarse operators are recomputed.
+   */
+  bool reuse_interpolation = false;
 };
 
 /**
