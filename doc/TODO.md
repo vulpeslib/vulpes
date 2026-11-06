@@ -10,13 +10,6 @@ Last updated on 05/11/2026 by P. Peixoto.
 
 ## Numerics and correctness
 
-- **Face Kb on concave cells.** `Cell2D::computeFaceKb` and its 3D counterpart
-  take Kb as the largest triangle (tetrahedron) spanned by the face and a cell
-  vertex. On concave (agglomerated) cells this simplex can lie outside the
-  cell, so Kb is overestimated and `createPenaltyExpressionKb` gives a smaller
-  penalty than intended. Use only simplices inside the cell, for example the
-  sub-tessellation simplices adjacent to the face, and rerun the elasticity
-  examples. `vulpes/geometry/cell.cpp`
 - **Linear solves do not check convergence.** `la::LinearSolver::solve` ignores
   the `KSPConvergedReason`, so a diverged solve, or one stopped at the
   iteration limit (default 1000), goes unnoticed. `vulpes/la/linear_solver.cpp`

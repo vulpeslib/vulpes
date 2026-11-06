@@ -69,6 +69,7 @@
 #include "vulpes/dofs/dof_handler.hpp"
 #include "vulpes/fe/fe_expression.hpp"
 #include "vulpes/geometry/cell.hpp"
+#include "vulpes/la/gamg.hpp"
 #include "vulpes/la/linear_solver.hpp"
 #include "vulpes/la/sparse_matrix.hpp"
 #include "vulpes/la/vector.hpp"
@@ -224,8 +225,16 @@ class FKAssembly {
             [this](const VectorD& pt) { return m_physics.forcing(pt, m_time); },
             s.order + 3),
         m_one([](const VectorD&) { return 1.0; }, 0),
-        m_A(ctx.dof_handler),
-        m_M(ctx.dof_handler),
+        // The dofs of a DG cell form a block (GAMG aggregates whole cells, its
+        // point-block smoother inverts the cell blocks)
+        m_A(ctx.dof_handler,
+            vulpes::la::SparseMatrix::Plain,
+            1,
+            static_cast<PetscInt>(ctx.fe_space.getBasis().size())),
+        m_M(ctx.dof_handler,
+            vulpes::la::SparseMatrix::Plain,
+            1,
+            static_cast<PetscInt>(ctx.fe_space.getBasis().size())),
         m_rhs_u0(ctx.dof_handler),
         m_b_one(ctx.dof_handler),
         m_u_star(ctx.dof_handler),
@@ -344,6 +353,12 @@ class FKAssembly {
     return m_time_terms;
   }
   const DofHandlerType& dofHandler() const { return m_ctx.dof_handler; }
+  // Coefficients of the constant function: near null space of the diffusion
+  // operator, needed by GAMG
+  vulpes::la::Vector constantCoefficients() const {
+    return vulpes::la::constantModalCoefficients(
+        m_ctx.cell_manager, m_ctx.dof_handler);
+  }
 
  private:
   // Builds the AssembleFunc of the time stepper. The weak forms and their
@@ -524,6 +539,11 @@ class FKTimeStepper {
       m_stepper.getSolver().setInitialGuessNonzero(true);
     }
     m_stepper.setPicard(s.picard_iterations, s.picard_tol);
+    if (s.preconditioner == "gamg") {
+      m_stepper.getSolver().setOptionsGAMG(s.gamg);
+      m_stepper.setNearNullSpace(assembly.constantCoefficients());
+    }
+    m_stepper.setLinearPreconditioner(s.linear_preconditioner);
   }
 
   void step() { m_stepper.step(); }
