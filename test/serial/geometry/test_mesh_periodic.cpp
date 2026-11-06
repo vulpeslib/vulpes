@@ -29,6 +29,7 @@
 
 #include <filesystem>
 #include <iostream>
+#include <stdexcept>
 #include <string>
 
 #include "vulpes/geometry/cell.hpp"
@@ -187,6 +188,68 @@ TEST(MeshPeriodic, GenerateRectanglePeriodic) {
 
   std::cout << "[TEST] MeshPeriodic.GenerateRectanglePeriodic done"
             << std::endl;
+}
+
+TEST(MeshPeriodic, GenerateRectangleOnePeriodicDirection) {
+  using index_t = int32_t;
+  using MeshType = Mesh2D<double, index_t>;
+
+  const index_t nx = 4;
+  const index_t ny = 3;
+  const double lx = 2.0;
+  const double ly = 1.0;
+
+  for (const bool triangular : {false, true}) {
+    for (const bool x_periodic : {true, false}) {
+      const bool y_periodic = !x_periodic;
+      const MeshType mesh = mesh2d::rectangle_periodic<double, index_t>(
+          {0.0, 0.0}, {lx, ly}, {nx, ny}, triangular, x_periodic, y_periodic);
+
+      const auto& md = mesh.getMetadata();
+      EXPECT_TRUE(mesh2d::isPeriodic(mesh));
+      EXPECT_EQ(md.doubles.at("XPeriod").front(), x_periodic ? lx : 0.0);
+      EXPECT_EQ(md.doubles.at("YPeriod").front(), y_periodic ? ly : 0.0);
+      EXPECT_EQ(md.ints.at("MeshPeriodicTopologyClosed").front(), 1);
+
+      // The ghost vertices of the periodic direction are removed
+      const index_t n_vertices = x_periodic ? nx * (ny + 1) : (nx + 1) * ny;
+      EXPECT_EQ(
+          mesh.getVertexes().size(), static_cast<std::size_t>(n_vertices));
+      EXPECT_EQ(mesh.numCells(), (triangular ? 2 : 1) * nx * ny);
+
+      // Only the sides of the non-periodic direction keep boundary faces
+      index_t n_boundary_faces = 0;
+      const auto& facet_to_cell = mesh.getFacetToCellMap();
+      const index_t n_facets = facet_to_cell.size();
+      for (index_t facet = 0; facet < n_facets; ++facet) {
+        const auto& cells = facet_to_cell[facet];
+        EXPECT_TRUE(cells[0] != -1 || cells[1] != -1);
+        n_boundary_faces += (cells[0] == -1 || cells[1] == -1) ? 1 : 0;
+      }
+      EXPECT_EQ(n_boundary_faces, 2 * (x_periodic ? nx : ny));
+
+      double area = 0.0;
+      for (index_t cid = 0; cid < mesh.numCells(); ++cid) {
+        Cell2D<double, index_t> cell(mesh, cid, CellInitMeasure);
+        EXPECT_GT(cell.measure(), 0.0);
+        area += cell.measure();
+      }
+      EXPECT_NEAR(area, lx * ly, 1e-12);
+
+      // Opening the topology restores the ghost vertices
+      const MeshType mesh_open = mesh2d::openPeriodicTopology(mesh);
+      EXPECT_EQ(
+          mesh_open.getVertexes().size(),
+          static_cast<std::size_t>((nx + 1) * (ny + 1)));
+    }
+  }
+}
+
+TEST(MeshPeriodic, RectanglePeriodicNeedsAPeriodicDirection) {
+  EXPECT_THROW(
+      (mesh2d::rectangle_periodic<double, int32_t>(
+          {0.0, 0.0}, {1.0, 1.0}, {3, 3}, false, false, false)),
+      std::invalid_argument);
 }
 
 }  // namespace geometry

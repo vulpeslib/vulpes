@@ -5,7 +5,7 @@ This file is not part of the documentation site. Paths are relative to the
 repository root; when an item is closed, remove it here and the TODO marker in
 the code.
 
-Last updated on 28/10/2026 by P. Peixoto.
+Last updated on 05/11/2026 by P. Peixoto.
 
 
 ## Numerics and correctness
@@ -31,6 +31,10 @@ Last updated on 28/10/2026 by P. Peixoto.
 
 ## Parallel (MPI)
 
+- **The wave example and `LeapfrogSolver` run on one rank.** The example refuses
+  more ranks, because its meshes and DoF numbering are serial, and the solver is
+  tested in serial only. `examples/assembly/wave/wave_2d_main.cpp`,
+  `test/serial/timeintegration/test_leapfrog.cpp`
 - **3D periodic meshes** are not implemented (`CellManager` throws).
   `vulpes/assemble/cell_manager.hpp`
 - **Field expressions in parallel** read owned dofs only, which holds after
@@ -81,6 +85,18 @@ Last updated on 28/10/2026 by P. Peixoto.
   simplexification. `vulpes/geometry/cell.cpp`
 - **k-means**: the initialization (k-means++) cannot be chosen; `fit()` prints
   one line per iteration. `vulpes/geometry/kmeans.cpp`
+- **Short boundary edges on polygons.** VulPoly moves vertices onto the boundary,
+  which can leave very short boundary edges. The wave and mesh examples collapse
+  them, in two passes at 2% of the average cell size;
+  the mesher could do it. Swapping the clipping and the collapse in the mesher did
+  not help on Lake Como. `vulpes/geometry/mesher.hpp`,
+  `examples/assembly/wave/wave_polygon.hpp`
+- **Meshes with one periodic direction.** `rectangle_periodic` stores a period of
+  0 in the other direction. They are tested in serial only, not with
+  `ParallelMesh`. The shallow-water `rescaleMesh` takes the periods as the domain
+  size, so it would divide by zero on such a mesh; no example gives it one today.
+  `vulpes/geometry/mesh/mesh_2d.cpp`,
+  `examples/assembly/shallow_water/runtime_utilities.hpp`
 
 ## Finite elements
 

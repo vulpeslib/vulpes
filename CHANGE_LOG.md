@@ -1,4 +1,6 @@
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **New features:** 2D wave equation example (`wave_2d_main`), with `LeapfrogSolver`, `PolygonDistance` and `rectangle_periodic` with one periodic direction. (Samuele Vincenzo Angelone, Francesco Barrale, Andrea Cassarà, Pedro Peixoto 05/11/2026)
+- **Performance:** Fisher-Kolmogorov examples: the time-term integrators keep their per-cell cache (`setCellCache`); assembly of the time terms 1.6–2.4x faster in 3D. (Nicola De March 04/11/2026)
 - **New feature:** GAMG in `CrankNicolsonGeneralized` (`setNearNullSpace`, `setLinearPreconditioner`) and `DataGAMG::reuse_interpolation`; the Fisher-Kolmogorov examples can use `"preconditioner": "gamg"`, `fk_main` uses CG + GAMG. (Nicola De March 05/11/2026)
 - **Performance:** Fisher-Kolmogorov examples: the time-term integrators keep their per-cell cache (`setCellCache`); assembly of the time terms 1.6–2.4x faster in 3D. (Nicola De March 05/11/2026)
 - **Change:** the CI workflows run only on `vulpeslib/vulpes`: on forks the jobs are skipped instead of failing, while pull requests from forks are still tested. (Nicola De March 02/11/2026)
