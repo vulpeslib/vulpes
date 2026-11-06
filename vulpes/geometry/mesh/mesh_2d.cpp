@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -1412,7 +1413,13 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
     const Point<FloatType, 2>& corner_a,
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
-    bool tria_elements) {
+    bool tria_elements,
+    bool x_periodic,
+    bool y_periodic) {
+  if (!x_periodic && !y_periodic) {
+    throw std::invalid_argument(
+        "rectangle_periodic: no periodic direction, use rectangle");
+  }
   datastructure::CrsMapUncompressed<IndexType> cell_indices;
 
   const IndexType nx = n_divisions[0];
@@ -1436,8 +1443,8 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
   }
 
   auto oldId = [ncols](IndexType i, IndexType j) { return i * ncols + j; };
-  auto isGhost = [nx, ny](IndexType i, IndexType j) {
-    return (i == nx) || (j == ny);
+  auto isGhost = [nx, ny, x_periodic, y_periodic](IndexType i, IndexType j) {
+    return (i == nx && x_periodic) || (j == ny && y_periodic);
   };
 
   // Reorder vertices so non-ghost vertices are first and ghosts are appended.
@@ -1487,8 +1494,9 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
 
   // Attach periodic metadata expected by periodic mesh utilities.
   auto& metadata = mesh.getMetadata();
-  metadata.doubles["XPeriod"] = {corner_b[0] - corner_a[0]};
-  metadata.doubles["YPeriod"] = {corner_b[1] - corner_a[1]};
+  // A period of 0 means not periodic in that direction.
+  metadata.doubles["XPeriod"] = {x_periodic ? corner_b[0] - corner_a[0] : 0.0};
+  metadata.doubles["YPeriod"] = {y_periodic ? corner_b[1] - corner_a[1] : 0.0};
   metadata.ints["NumVertices"] = {n_base_vtx};
   metadata.ints["NumCells"] = {static_cast<IndexType>(mesh.numCells())};
   metadata.ints["NumEdges"] = {
@@ -1526,9 +1534,9 @@ Mesh2D<FloatType, IndexType> rectangle_periodic(
 
       const IndexType gid = old_to_new[oldId(i, j)];
       IndexType orig_old = 0;
-      if (i == nx && j == ny) {
+      if (i == nx && j == ny && x_periodic && y_periodic) {
         orig_old = oldId(0, 0);
-      } else if (j == ny) {
+      } else if (j == ny && y_periodic) {
         orig_old = oldId(i, 0);
       } else {
         orig_old = oldId(0, j);
@@ -1555,21 +1563,29 @@ template Mesh2D<double, int32_t> rectangle_periodic<double, int32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int32_t, 2>&,
+    bool,
+    bool,
     bool);
 template Mesh2D<double, uint32_t> rectangle_periodic<double, uint32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint32_t, 2>&,
+    bool,
+    bool,
     bool);
 template Mesh2D<double, int64_t> rectangle_periodic<double, int64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int64_t, 2>&,
+    bool,
+    bool,
     bool);
 template Mesh2D<double, uint64_t> rectangle_periodic<double, uint64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
+    bool,
+    bool,
     bool);
 
 // --------------------------------------------

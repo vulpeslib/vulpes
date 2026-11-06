@@ -31,7 +31,7 @@
 #           If omitted, all groups are run.
 #
 # Available groups:
-#   Assembly:  laplacian  heat  fisher  advection  swe  elasticity
+#   Assembly:  laplacian  heat  wave  fisher  advection  swe  elasticity
 #   Mesh:      mesh  generation  manipulation  periodic  agglomeration
 #              (use 'mesh' to run all mesh groups at once)
 #
@@ -88,7 +88,7 @@ run_example() {
     local label="$1"
     shift
     printf "  %-50s" "$label ..."
-    TMP_DIR=$(mktemp -d -t "${USER:-$(id -un 2>/dev/null || id -u)}_XXXXXX")
+    TMP_DIR=$(mktemp -d -t "$(id -un)_XXXXXX")
     if (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         printf "${GREEN}PASS${NC}\n"
         pass=$((pass + 1))
@@ -112,9 +112,10 @@ run_example_check_finite() {
     shift
     printf "  %-50s" "$label ..."
     local ok=1
-    if ! (cd "$BUILD" && "$@") >/tmp/vulpes_example_out.txt 2>&1; then
+    TMP_DIR=$(mktemp -d -t "$(id -un)_XXXXXX")
+    if ! (cd "$BUILD" && "$@") >"$TMP_DIR/vulpes_example_out.txt" 2>&1; then
         ok=0
-    elif grep -qiE '\bnan\b|\binf\b' /tmp/vulpes_example_out.txt; then
+    elif grep -qiE '\bnan\b|\binf\b' "$TMP_DIR/vulpes_example_out.txt"; then
         ok=0
     fi
     if [ "$ok" -eq 1 ]; then
@@ -127,7 +128,7 @@ run_example_check_finite() {
         fail=$((fail + 1))
         g_fail["$current_group"]=$((${g_fail["$current_group"]:-0} + 1))
         results+=("FAIL  [$current_group]  $label")
-        tail -10 /tmp/vulpes_example_out.txt | sed 's/^/        /'
+        tail -10 "$TMP_DIR/vulpes_example_out.txt" | sed 's/^/        /'
     fi
 }
 
@@ -214,6 +215,18 @@ if should_run "heat"; then
         "$BUILD/heat_3d_main" "$ASSEMBLY/heat/heat_3d_parameters.json"
 fi
 
+# --- Wave ---
+if should_run "wave"; then
+    begin_group "Wave"
+    echo ""
+    echo "[Wave]"
+    run_example "Wave 2D  (JSON)" \
+        "$BUILD/wave_2d_main" "$ASSEMBLY/wave/wave_2d_parameters.json"
+    run_example "Wave 2D Lake Como, 10 s" \
+        "$BUILD/wave_2d_main" "$ASSEMBLY/wave/wave_lake_como_parameters.json" \
+        25 2 3 default output/wave 1.0 10.0
+fi
+
 # --- Fisher-Kolmogorov ---
 if should_run "fisher"; then
     begin_group "Fisher-Kolmogorov"
@@ -277,6 +290,8 @@ if should_run "mesh_generation"; then
         "$BUILD/01_mesher_2d"
     run_example "Mesher 2D reflect" \
         "$BUILD/01_mesher_2d_reflect"
+    run_example "Mesher 2D polygon" \
+        "$BUILD/03_mesher_2d_polygon"
     run_example "Mesher 3D" \
         "$BUILD/02_mesher_3d"
 fi
