@@ -415,6 +415,13 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
 
+  if(TEST_NAME STREQUAL "mpi_test_mpi_assembly")
+    add_test(
+      NAME ${TEST_NAME}_1rank
+      COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe
+              ${MPIEXEC_NUMPROC_FLAG} 1 $<TARGET_FILE:${TEST_NAME}>)
+  endif()
+
   # pvtu-output tests all require exactly 2 ranks; matched by prefix so new
   # test/parallel/geometry/test_pvtu_*.cpp files register automatically.
   # The other 2-rank tests are listed explicitly.
