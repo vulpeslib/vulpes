@@ -18,6 +18,7 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Andrea Cassara <andrea.cassara@mail.polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
 
@@ -438,24 +439,30 @@ Mesh2D<FloatType, IndexType> rectangle(
  * returns it with periodic topology already closed.
  *
  * Added metadata keys:
- * - `XPeriod`, `YPeriod`
+ * - `XPeriod`, `YPeriod` (0 in a direction that is not periodic)
  * - `NumVertices`, `NumCells`, `NumEdges`
  * - `NumPeriodicGhosts`
  * - `MeshPeriodicTopologyClosed` (set to 1 in the returned mesh)
  *
  * @param corner_a The coordinates of one corner of the rectangle.
  * @param corner_b The coordinates of the opposite corner of the rectangle.
- * @param n_divisions The number of cell divisions along the x and y axes.
+ * @param n_divisions The number of cell divisions along the x and y axes, at
+ * least 3 along a periodic direction.
  * @param tria_elements If true, divides each rectangular cell into two
  * triangles.
+ * @param x_periodic If true, the left and right sides are identified.
+ * @param y_periodic If true, the bottom and top sides are identified.
  * @return A periodic-ready rectangular `Mesh2D` with closed topology.
+ * @throws std::invalid_argument if neither direction is periodic.
  */
 template <typename FloatType, typename IndexType>
 Mesh2D<FloatType, IndexType> rectangle_periodic(
     const Point<FloatType, 2>& corner_a,
     const Point<FloatType, 2>& corner_b,
     const Point<IndexType, 2>& n_divisions,
-    bool tria_elements = false);
+    bool tria_elements = false,
+    bool x_periodic = true,
+    bool y_periodic = true);
 
 /**
  * @brief Remove edges smaller than a given tolerance.
@@ -517,27 +524,36 @@ extern template Mesh2D<double, int32_t> rectangle_periodic<double, int32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int32_t, 2>&,
+    bool,
+    bool,
     bool);
 extern template Mesh2D<double, uint32_t> rectangle_periodic<double, uint32_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint32_t, 2>&,
+    bool,
+    bool,
     bool);
 extern template Mesh2D<double, int64_t> rectangle_periodic<double, int64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<int64_t, 2>&,
+    bool,
+    bool,
     bool);
 extern template Mesh2D<double, uint64_t> rectangle_periodic<double, uint64_t>(
     const Point<double, 2>&,
     const Point<double, 2>&,
     const Point<uint64_t, 2>&,
+    bool,
+    bool,
     bool);
 
 // Bi-Periodic Grid Utilities
 // ----------
 /**
- * Check if the mesh is periodic in X and Y directions and print the result.
+ * Check if the mesh has the periodic metadata `XPeriod` and `YPeriod`; a period
+ * of 0 means not periodic in that direction.
  */
 template <typename FloatType, typename IndexType>
 bool isPeriodic(const Mesh2D<FloatType, IndexType>& mesh);

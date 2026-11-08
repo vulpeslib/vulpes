@@ -7,4 +7,5 @@ scripts
 vulplots
 meshes
 benchmarks
+__pycache__
 

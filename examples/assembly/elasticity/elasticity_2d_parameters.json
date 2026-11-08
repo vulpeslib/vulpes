@@ -1,0 +1,10 @@
+{
+  "order": 2,
+  "n_lvls": 4,
+  "mesh_kind": "sqr",
+  "output_path": "output/elasticity",
+  "order_comment": "DG polynomial degree (one per execution).",
+  "n_lvls_comment": "Number of mesh levels. Cartesian meshes start from 2 cells per direction; poly_meshes: at most 9 levels, 8 through 2048 cells.",
+  "mesh_kind_comment": "Options: sqr (squares), tria (triangles), poly_meshes (imported polygons).",
+  "output_path_comment": "Directory for convergence CSV output."
+}

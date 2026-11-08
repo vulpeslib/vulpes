@@ -472,6 +472,8 @@ void LinearSolver::setOptionsGAMG(const DataGAMG& data) {
       pc, static_cast<PetscInt>(data.aggressive_levels)));
   PetscCallAbortWorld(
       PCGAMGSetCoarseEqLim(pc, static_cast<PetscInt>(data.coarse_eq_limit)));
+  PetscCallAbortWorld(PCGAMGSetReuseInterpolation(
+      pc, data.reuse_interpolation ? PETSC_TRUE : PETSC_FALSE));
 }
 
 }  // namespace la
