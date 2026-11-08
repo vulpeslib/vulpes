@@ -415,7 +415,8 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${MPI_TEST_BINARY_DIR}"
                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${MPI_TEST_BINARY_DIR}")
 
-  if(TEST_NAME STREQUAL "mpi_test_mpi_assembly")
+  if(TEST_NAME STREQUAL "mpi_test_mpi_assembly" OR
+     TEST_NAME STREQUAL "mpi_test_mpi_assembly_blocked")
     add_test(
       NAME ${TEST_NAME}_1rank
       COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe
@@ -429,7 +430,8 @@ foreach(TEST_SOURCE ${SERIAL_TEST_SOURCES})
     TEST_NAME STREQUAL "mpi_test_ghost_vector" OR
     TEST_NAME STREQUAL "mpi_test_mesh_tag" OR
     TEST_NAME STREQUAL "mpi_test_dae_imex" OR
-    TEST_NAME STREQUAL "mpi_test_mpi_assembly")
+    TEST_NAME STREQUAL "mpi_test_mpi_assembly" OR
+    TEST_NAME STREQUAL "mpi_test_mpi_assembly_blocked")
     add_test(
       NAME ${TEST_NAME}
       COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root --oversubscribe
