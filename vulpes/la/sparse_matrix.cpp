@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Francesco Daniele <francesco.daniele@polimi.it>
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 // Author: Nicola De March <nicola.demarch@polimi.it>
 // Author: Pedro Peixoto <ppeixoto@usp.br>
@@ -280,6 +281,16 @@ void SparseMatrix::insertValues(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
 }
 
+// PETSc bug (src/mat/utils/matstash.c): a column-major MatSetValuesBlocked
+// insertion of more than one block into rows owned by another rank of a
+// preallocated MPIBAIJ matrix stores block (i,j) as block (j,i).
+// Fixed upstream by https://gitlab.com/petsc/petsc/-/merge_requests/9816
+// (3.26.x).
+// Once a fixed PETSc version is released, wrap this conversion in
+// #if PETSC_VERSION_LT(3, 26, <patch>) and use the original implementation
+// commented out below otherwise. Older PETSc (e.g. Ubuntu's 3.22) still
+// needs this workaround.
+// test/parallel/test_mpi_assembly_blocked.cpp fails at 2 ranks without it.
 void SparseMatrix::insertValuesBlocked(
     const PetscScalar* loc_mat,
     const PetscInt* idxs_row,
@@ -287,12 +298,39 @@ void SparseMatrix::insertValuesBlocked(
     PetscInt n_loc,
     DataLayout orientation,
     InsertMode mode) {
-  PetscCallAbortWorld(MatSetOption(
-      m_petsc_matrix, MAT_ROW_ORIENTED,
-      (orientation == RowMajor) ? PETSC_TRUE : PETSC_FALSE));
+  const PetscScalar* values = loc_mat;
+  std::vector<PetscScalar> row_major;
+  if (orientation == ColumnMajor) {
+    const PetscInt N = n_loc * getBlockSize();
+    row_major.resize(N * N);
+    for (PetscInt i = 0; i < N; ++i) {
+      for (PetscInt j = 0; j < N; ++j) {
+        row_major[i * N + j] = loc_mat[j * N + i];
+      }
+    }
+    values = row_major.data();
+  }
+  PetscCallAbortWorld(
+      MatSetOption(m_petsc_matrix, MAT_ROW_ORIENTED, PETSC_TRUE));
   PetscCallAbortWorld(MatSetValuesBlocked(
-      m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
+      m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, values, mode));
 }
+
+// ORIGINAL IMPLEMENTATION: restore when the minimum supported PETSc version
+// includes the upstream fix.
+// void SparseMatrix::insertValuesBlocked(
+//     const PetscScalar* loc_mat,
+//     const PetscInt* idxs_row,
+//     const PetscInt* idxs_col,
+//     PetscInt n_loc,
+//     DataLayout orientation,
+//     InsertMode mode) {
+//   PetscCallAbortWorld(MatSetOption(
+//       m_petsc_matrix, MAT_ROW_ORIENTED,
+//       (orientation == RowMajor) ? PETSC_TRUE : PETSC_FALSE));
+//   PetscCallAbortWorld(MatSetValuesBlocked(
+//       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
+// }
 
 Eigen::MatrixXd SparseMatrix::toEigenDense() const {
   PetscInt rows, cols;
