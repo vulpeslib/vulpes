@@ -2,7 +2,6 @@
 
 Guidelines and practical information for Vulpes developers.
 
-- [Install & Build](installation-instruction/index.md)
 - [Compile options](compile-options/index.md)
 - [Native cluster compile](compile-native/index.md)
 - [C++ Style Guide](style-guide/index.md)

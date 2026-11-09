@@ -26,6 +26,7 @@ on:
       - main
     paths:
       - 'doc/**'
+      - 'README.md'
       - '**.hpp'
   workflow_dispatch:
 concurrency:

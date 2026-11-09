@@ -2,7 +2,7 @@
 
 ## ----------------------------------------------------------------------
 ##
-## Copyright (C) 2024 - 2025 by the Vulpes authors.
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
 ## This file is part of Vulpes.
 ##
 ## Vulpes is free software; you can redistribute it and/or modify
@@ -37,8 +37,21 @@
 # "- [Title](page.md)", become "\subpage" entries, which nest the linked
 # pages under the index in the navigation tree. Other links to pages, such as
 # [text](../other/page.md), are redirected to the page instead of the file.
+# A line such as
+#   <!-- include ../README.md#get-started -->
+# is replaced by the content of the given file (path relative to the page),
+# starting from the heading whose GitHub-style anchor is given after '#' (or
+# from the beginning if no anchor is given) up to the end of the file. This
+# lets doc/mainpage.md share sections with README.md. In the included text,
+# relative links (e.g. [LICENSE](LICENSE)) are redirected to the file on
+# GitHub; relative image paths are kept as they are, so the images must be
+# copied next to the generated pages (see run_doxygen.sh).
+# In mainpage.md, section headings (## ...) become HTML headings (<h2>...</h2>):
+# Doxygen would otherwise list them in the navigation tree, nested under the
+# first top-level page instead of under the main page.
 # Code blocks and inline code spans are left untouched. The number of lines
-# is preserved, so Doxygen warnings still point to the right line.
+# is preserved, so Doxygen warnings still point to the right line (except for
+# lines coming from an included file).
 #
 # usage: md_filter.py <file.md>
 
@@ -56,6 +69,10 @@ HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*$")
 PAGE_LINK = re.compile(r"\]\(#([\w-]+)\)")
 MD_LINK = re.compile(r"\]\(([^)#\s]+\.md)\)")
 SUBPAGE_ITEM = re.compile(r"^(\s*[-*]\s+)\[([^\]]+)\]\(([^)#]+\.md)\)\s*$")
+INCLUDE = re.compile(r"^\s*<!--\s*include\s+([^\s#]+)(?:#([\w-]+))?\s*-->\s*$")
+RELATIVE_LINK = re.compile(r"(?<!!)\[([^\]]*)\]\((?![a-z]+:|#|@ref)([^)\s]+)\)")
+GITHUB_BLOB = "https://github.com/vulpeslib/vulpes/blob/main/"
+REPO_DIR = DOC_DIR.parent
 
 
 def page_label(path):
@@ -118,8 +135,51 @@ def convert_text(text, page):
     return INLINE_MATH.sub(lambda m: r"\f$" + m.group(1) + r"\f$", text)
 
 
+def include_lines(page, target, anchor):
+    src = (page.parent / target).resolve()
+    with open(src, encoding="utf-8") as f:
+        lines = f.readlines()
+    if anchor:
+        starts = [i for i, line in enumerate(lines)
+                  if (m := HEADING.match(line))
+                  and github_slug(m.group(2)) == anchor]
+        if not starts:
+            sys.exit(f"md_filter.py: heading #{anchor} not found in {src}")
+        lines = lines[starts[0]:]
+
+    def to_github(m):
+        path = (src.parent / m.group(2)).resolve()
+        try:
+            rel = path.relative_to(REPO_DIR).as_posix()
+        except ValueError:
+            return m.group(0)
+        return f"[{m.group(1)}]({GITHUB_BLOB}{rel})"
+
+    return [RELATIVE_LINK.sub(to_github, line) for line in lines]
+
+
+def expand_includes(lines, page):
+    out = []
+    for line in lines:
+        m = INCLUDE.match(line)
+        if m:
+            out.extend(include_lines(page, m.group(1), m.group(2)))
+        else:
+            out.append(line)
+    return out
+
+
+def html_heading(line):
+    m = HEADING.match(line)
+    if not m or len(m.group(1)) == 1:
+        return line
+    n = len(m.group(1))
+    return f"<h{n}>{m.group(2)}</h{n}>\n"
+
+
 def main(path):
     page = Path(path)
+    is_mainpage = page.name == "mainpage.md"
     title_label = page_label(page)
     is_index = page.name == "index.md"
     fence = None      # closing marker of the current code block
@@ -127,7 +187,7 @@ def main(path):
     in_display = False
 
     with open(path, encoding="utf-8") as f:
-        lines = f.readlines()
+        lines = expand_includes(f.readlines(), page)
     targets = set(PAGE_LINK.findall("".join(lines)))
 
     for line in lines:
@@ -156,7 +216,9 @@ def main(path):
             sys.stdout.write(line)
             continue
 
-        if line.startswith("# ") and title_label:
+        if is_mainpage:
+            line = html_heading(line)
+        elif line.startswith("# ") and title_label:
             line = add_label(line, targets, title_label)
             title_label = None
         else:
