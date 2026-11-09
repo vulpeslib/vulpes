@@ -281,6 +281,16 @@ void SparseMatrix::insertValues(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, loc_mat, mode));
 }
 
+// PETSc bug (src/mat/utils/matstash.c): a column-major MatSetValuesBlocked
+// insertion of more than one block into rows owned by another rank of a
+// preallocated MPIBAIJ matrix stores block (i,j) as block (j,i).
+// Fixed upstream by https://gitlab.com/petsc/petsc/-/merge_requests/9816
+// (3.26.x).
+// Once a fixed PETSc version is released, wrap this conversion in
+// #if PETSC_VERSION_LT(3, 26, <patch>) and use the original implementation
+// commented out below otherwise. Older PETSc (e.g. Ubuntu's 3.22) still
+// needs this workaround.
+// test/parallel/test_mpi_assembly_blocked.cpp fails at 2 ranks without it.
 void SparseMatrix::insertValuesBlocked(
     const PetscScalar* loc_mat,
     const PetscInt* idxs_row,
@@ -288,12 +298,6 @@ void SparseMatrix::insertValuesBlocked(
     PetscInt n_loc,
     DataLayout orientation,
     InsertMode mode) {
-  // PETSc does not reliably interpret column-major data in blocked MPI
-  // insertion, causing incorrect values in matrix rows owned by other
-  // processes. Convert to row-major before insertion, despite the extra copy.
-  // Do not remove or alter this conversion without verifying MPI correctness.
-  // NOTE: if the PETSc error will be solved, and Vulpes updates PETSc version
-  // this block MUST be removed. (FR)
   const PetscScalar* values = loc_mat;
   std::vector<PetscScalar> row_major;
   if (orientation == ColumnMajor) {
@@ -312,7 +316,8 @@ void SparseMatrix::insertValuesBlocked(
       m_petsc_matrix, n_loc, idxs_row, n_loc, idxs_col, values, mode));
 }
 
-// OLD ONE: do not delete, we'll put it back when PETSc is updated (FR)
+// ORIGINAL IMPLEMENTATION: restore when the minimum supported PETSc version
+// includes the upstream fix.
 // void SparseMatrix::insertValuesBlocked(
 //     const PetscScalar* loc_mat,
 //     const PetscInt* idxs_row,
