@@ -41,3 +41,7 @@ cat $vulpes_base/doc/Doxyfile |
 # Doxygen does not copy images referenced through raw <img> tags:
 # copy the tutorial figures next to the generated pages.
 cp -r $vulpes_base/doc/tutorials/figs $doxygen_out/html/
+# The main page includes sections of README.md: copy the images they
+# reference (./doc/logo/...) so that the relative paths resolve.
+mkdir -p $doxygen_out/html/doc
+cp -r $vulpes_base/doc/logo $doxygen_out/html/doc/

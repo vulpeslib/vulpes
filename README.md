@@ -14,7 +14,7 @@
 ## Get started
 
 Vulpes is written in C++ and aims to be lightweight, general and highly scalable.
-To get started, see the documentation [site](https://vulpeslib.github.io/) and the [Install & Build](https://vulpeslib.github.io/developers_guide_installation_instruction.html) instructions.
+To get started, see the documentation [site](https://vulpeslib.github.io/) and the [Install & Build](https://vulpeslib.github.io/installation_instruction.html) instructions.
 
 ## Contribute
 
