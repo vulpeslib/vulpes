@@ -348,7 +348,6 @@ agglomeration classes directly from C++:
 
 ## References
 
-- P. F. Antonietti, M. Caldana, I. Mazzieri, A. Re Fraschini,
-  *MAGNET: an open-source library for mesh agglomeration by Graph Neural
-  Networks*, arXiv:2504.21780, 2025.
+- Antonietti, P.F., Caldana, M., Mazzieri, I. et al. MAGNET: an open-source library for mesh agglomeration by graph neural networks. Engineering with Computers 41, 4825–4850 (2025). https://doi.org/10.1007/s00366-025-02223-y
+
   Code: <https://github.com/lymphlib/magnet>.
