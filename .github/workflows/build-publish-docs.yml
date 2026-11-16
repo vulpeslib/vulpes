@@ -57,4 +57,10 @@ jobs:
       - name: 'Publish documentation'
         run: |
           git clone https://${{ secrets.READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
-          cd vulpeslib.github.io && git rm -r * && cp -r ../doc/html/* . && git add . && git commit -m "Update documentation" && git push
+          cd vulpeslib.github.io
+          # The landing page is maintained in vulpeslib.github.io itself:
+          # replace only the Doxygen documentation under /doc.
+          git rm -r -q --ignore-unmatch doc
+          mkdir -p doc && cp -r ../doc/html/. doc/
+          git add -A doc
+          git diff --cached --quiet || (git commit -m "Update documentation" && git push)
