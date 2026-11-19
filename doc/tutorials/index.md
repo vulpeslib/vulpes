@@ -7,4 +7,5 @@ Step-by-step tutorials based on the examples shipped with Vulpes.
 - [Linear Elasticity Assembly (DG)](03_Elasticity_Assembly.md)
 - [Advection Assembly (DG)](04_Advection_Assembly.md)
 - [Linear Shallow Water Equations (DG)](05_Shallow_Water_DG.md)
-- [Tool for Mesh Agglomeration](06_Mesh_Agglomeration.md)
+- [Fisher-Kolmogorov Assembly (DG)](06_Fisher_Kolmogorov.md)
+- [Tool for Mesh Agglomeration](07_Mesh_Agglomeration.md)
