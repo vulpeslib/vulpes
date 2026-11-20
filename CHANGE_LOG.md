@@ -1,4 +1,5 @@
 ### Changes between 0.0.3 and 0.1.0 (Ongoing)
+- **Change**: Updated Docker and Apptainer environments to Ubuntu 26.04 LTS, including the necessary VTK API migration. (Francesco Rosnati 20/11/2026)
 - **Bug fix:** Added a workaround for a PETSc MPI blocked matrix insertion issue and added corresponding MPI assembly tests. (Francesco Rosnati 09/11/2026)
 - **Change:** refactored the elasticity examples: `elasticity_2d_main` and `elasticity_3d_main` use the same JSON/CLI parameters as the Laplacian examples and print convergence tables on Cartesian and polytopal meshes; removed `elasticity_tutorial_main`; added the elasticity tutorial and merged the MPI Laplacian tutorial into `02_Laplacian_Assembly.md`. (Francesco Rosnati 05/11/2026)
 - **New features:** 2D wave equation example (`wave_2d_main`), with `LeapfrogSolver`, `PolygonDistance` and `rectangle_periodic` with one periodic direction. (Samuele Vincenzo Angelone, Francesco Barrale, Andrea Cassarà, Pedro Peixoto 05/11/2026)
