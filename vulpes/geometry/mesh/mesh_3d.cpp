@@ -323,16 +323,15 @@ Mesh3D<FloatType, IndexType> readVTU(
     if (cell->GetCellType() == VTK_POLYHEDRON) {
       cells_face_idxs.emplace_back();
       auto& cell_faces = cells_face_idxs.back();
-      const vtkIdType n_faces = cell->GetNumberOfFaces();
-      const vtkIdType* face_vtxs_stream = cell->GetFaces();
-      assert(face_vtxs_stream[0] == n_faces);
-      size_t ptr = 1;
-      for (vtkIdType k = 0; k < n_faces; ++k) {
-        const vtkIdType n_face_vtxs = face_vtxs_stream[ptr++];
-        cell_faces.push_back(n_face_vtxs);
-        for (vtkIdType j = 0; j < n_face_vtxs; ++j) {
-          const vtkIdType vtx_id = face_vtxs_stream[ptr++];
-          cell_faces.push_back(vtx_id);
+      auto* polyhedron = vtkPolyhedron::SafeDownCast(cell);
+      assert(polyhedron != nullptr);
+      auto* faces = polyhedron->GetCellFaces();
+      vtkNew<vtkIdList> ids;
+      for (vtkIdType k = 0; k < faces->GetNumberOfCells(); ++k) {
+        faces->GetCellAtId(k, ids);
+        cell_faces.push_back(ids->GetNumberOfIds());
+        for (vtkIdType j = 0; j < ids->GetNumberOfIds(); ++j) {
+          cell_faces.push_back(ids->GetId(j));
         }
       }
     } else if (cell->GetCellType() == VTK_TETRA) {
