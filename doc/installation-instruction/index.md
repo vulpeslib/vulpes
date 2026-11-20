@@ -131,7 +131,7 @@ vim vulpes.def
 and paste the following code:
 ```
 Bootstrap: docker
-From: ubuntu:25.04
+From: ubuntu:26.04
 
 %post
 apt-get update && apt-get upgrade -y
