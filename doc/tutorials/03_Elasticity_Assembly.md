@@ -1,4 +1,5 @@
 # Linear Elasticity Assembly (DG)
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
 This tutorial describes the symmetric interior penalty discontinuous Galerkin
 (SIPG) formulation of linear elasticity and its cellwise assembly in Vulpes. The

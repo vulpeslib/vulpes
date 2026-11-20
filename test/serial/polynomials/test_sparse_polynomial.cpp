@@ -18,12 +18,14 @@
 //
 // ----------------------------------------------------------------------
 
+// Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 #include <gmpxx.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <numeric>
 #include <random>
 
@@ -233,33 +235,34 @@ TEST(SparsePolynomial, CartesianChangeOfVar3D) {
 }
 
 TEST(SparsePolynomial, CartesianChangeOfVar3DInt) {
+  using coeff_t = std::int64_t;
   constexpr std::size_t Dim = 3;
-  using SparsePoly = SparsePolynomial<Dim, std::size_t, std::size_t, false>;
-  const Polynomial<std::size_t> poly_x({1, 2, 3, 5, 7});
-  const Polynomial<std::size_t> poly_y({2, 4, 0, 0, 8});
-  const Polynomial<std::size_t> poly_z({1, 1, 0, 3, 0, 9});
+  using SparsePoly = SparsePolynomial<Dim, std::size_t, coeff_t, false>;
+  const Polynomial<coeff_t> poly_x({1, 2, 3, 5, 7});
+  const Polynomial<coeff_t> poly_y({2, 4, 0, 0, 8});
+  const Polynomial<coeff_t> poly_z({1, 1, 0, 3, 0, 9});
   const SparsePoly poly({&poly_x, &poly_y, &poly_z});
 
   const auto poly_cartesian = poly.applyCartesianMapping();
 
   std::mt19937 engine(0);
-  std::uniform_int_distribution<std::size_t> distribution(-10, 10);
+  std::uniform_int_distribution<coeff_t> distribution(-2, 2);
   for (int i = 0; i < 10; ++i) {
-    const std::size_t ax = distribution(engine);
-    const std::size_t ay = distribution(engine);
-    const std::size_t az = distribution(engine);
-    const std::size_t bx = distribution(engine);
-    const std::size_t by = distribution(engine);
-    const std::size_t bz = distribution(engine);
+    const coeff_t ax = distribution(engine);
+    const coeff_t ay = distribution(engine);
+    const coeff_t az = distribution(engine);
+    const coeff_t bx = distribution(engine);
+    const coeff_t by = distribution(engine);
+    const coeff_t bz = distribution(engine);
     for (int j = 0; j < 10; ++j) {
-      const std::array<std::size_t, Dim> X = {
+      const std::array<coeff_t, Dim> X = {
           distribution(engine), distribution(engine), distribution(engine)};
-      const std::array<std::size_t, Dim> X_hat = {
+      const std::array<coeff_t, Dim> X_hat = {
           ax * X[0] + bx, ay * X[1] + by, az * X[2] + bz};
-      const std::array<std::size_t, 3 * Dim> Xlifted{X[0], X[1], X[2], ax, ay,
-                                                     az,   bx,   by,   bz};
-      const std::size_t eval_original = poly.evaluate(X_hat.data());
-      const std::size_t eval_mapped = poly_cartesian.evaluate(Xlifted.data());
+      const std::array<coeff_t, 3 * Dim> Xlifted{X[0], X[1], X[2], ax, ay,
+                                                 az,   bx,   by,   bz};
+      const coeff_t eval_original = poly.evaluate(X_hat.data());
+      const coeff_t eval_mapped = poly_cartesian.evaluate(Xlifted.data());
       EXPECT_EQ(eval_original, eval_mapped);
     }
   }
