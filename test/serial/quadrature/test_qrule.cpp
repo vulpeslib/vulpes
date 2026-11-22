@@ -27,6 +27,11 @@
 namespace vulpes {
 namespace qrule {
 
+TEST(QRuleTest, DefaultDegree) {
+  const QuadratureRule<double, 1> rule;
+  EXPECT_EQ(rule.degree, 0U);
+}
+
 TEST(QRuleTest, CastRule) {
   const QuadratureRule<double, 1> src_rule = {
       .nodes = {{{1.}, 2.}, {{3.}, 4.}, {{5.}, 6.}}, .degree = 3ULL};

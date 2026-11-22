@@ -144,8 +144,10 @@ TEST(QRuleTest, GaussLegendreTest) {
   for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
     const auto qrule_d = castRule<double>(qrule_mpf);
+    EXPECT_EQ(qrule_mpf.degree, 2 * qdeg - 1);
+    EXPECT_EQ(qrule_d.degree, qrule_mpf.degree);
     // GL has exactness degree 2 * qdeg - 1
-    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 1); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg <= (2 * qdeg - 1); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpq_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity);
@@ -172,7 +174,7 @@ TEST(QRuleTest, GaussLegendreGMPTest) {
   for (std::size_t qdeg = 1; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLegendreQuadrature(qdeg, precision);
     // GL has exactness degree 2 * qdeg - 1
-    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 1); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg <= (2 * qdeg - 1); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
@@ -201,8 +203,10 @@ TEST(QRuleTest, GaussLobattoTest) {
   for (std::size_t qdeg = 2; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(qdeg, precision);
     const auto qrule_d = castRule<double>(qrule_mpf);
+    EXPECT_EQ(qrule_mpf.degree, 2 * qdeg - 3);
+    EXPECT_EQ(qrule_d.degree, qrule_mpf.degree);
     // GLL has exactness degree 2 * qdeg - 3
-    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 3); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg <= (2 * qdeg - 3); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpq_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity);
@@ -228,7 +232,7 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
   for (std::size_t qdeg = 2; qdeg < max_deg; ++qdeg) {
     const auto qrule_mpf = gmpGaussLobattoQuadrature(qdeg, precision);
     // GL has exactness degree 2 * qdeg - 3
-    for (std::size_t pdeg = 0; pdeg < (2 * qdeg - 3); ++pdeg) {
+    for (std::size_t pdeg = 0; pdeg <= (2 * qdeg - 3); ++pdeg) {
       // we integrate (x - 1/2)^pdeg as test
       const Polynomial<mpf_class> test_poly =
           vmath::upow(poly_x_1, pdeg, identity).to<mpf_class>();
@@ -241,6 +245,24 @@ TEST(QRuleTest, GaussLobattoGMPTest) {
       EXPECT_TRUE(
           vmath::abs(mpf_class(exact_integral - integral)) <
           vmath::epsilon(integral));
+    }
+  }
+}
+
+TEST(QRuleTest, GaussTensorDegree) {
+  const auto single = gmpGaussLegendreQuadrature(1, 128);
+  EXPECT_EQ(buildTensorQuadrature<1>(single).degree, 1U);
+  EXPECT_EQ(buildTensorQuadrature<2>(single).degree, 1U);
+  EXPECT_EQ(buildTensorQuadrature<3>(single).degree, 1U);
+  for (std::size_t n = 2; n <= 4; ++n) {
+    const auto legendre = gmpGaussLegendreQuadrature(n, 128);
+    const auto lobatto = gmpGaussLobattoQuadrature(n, 128);
+    for (const auto* rule : {&legendre, &lobatto}) {
+      EXPECT_EQ(buildTensorQuadrature<1>(*rule).degree, rule->degree);
+      EXPECT_EQ(buildTensorQuadrature<2>(*rule).degree, rule->degree);
+      const auto tensor3 = buildTensorQuadrature<3>(*rule);
+      EXPECT_EQ(tensor3.degree, rule->degree);
+      EXPECT_EQ(castRule<double>(tensor3).degree, rule->degree);
     }
   }
 }
