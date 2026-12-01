@@ -57,7 +57,7 @@ jobs:
         if: github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/${{ github.event.repository.name }}_docs
+          repository: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib/vulpeslib.github.io' || 'vulpeslib/vulpes_private_docs' }}
           token: ${{ secrets.READWRITE_DOCS }}
           path: docs-repository
 
