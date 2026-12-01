@@ -10,7 +10,9 @@
 * Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
 * Should be promped to enter the `.devcontaier` when opening the `vulpes` folder. We you agree the first time VSCode will start building the Docker container automatically. It will take a few minutes.
 
-**Compiler note:** GCC 14 is the tested and recommended compiler for Vulpes. GCC 15 can produce suspected false-positive `-Warray-bounds` warnings in Eigen during Release builds. The devcontainer selects GCC 14; for other environments, set `CC` to `gcc-14` and `CXX` to `g++-14` before configuring CMake. An existing CMake build directory may need to be reconfigured from scratch to select a different compiler. For Open MPI compiler wrappers, set `OMPI_CC=gcc-14` and `OMPI_CXX=g++-14`. Every time you install a kernel update you may need to restart your pc to use this setup.
+**Compiler note:** GCC 14 is the tested and recommended compiler for Vulpes. GCC 15 can produce suspected false-positive `-Warray-bounds` warnings in Eigen during Release builds. The devcontainer selects GCC 14; for other environments, set `CC` to `gcc-14` and `CXX` to `g++-14` before configuring CMake. An existing CMake build directory may need to be reconfigured from scratch to select a different compiler. For Open MPI compiler wrappers, set `OMPI_CC=gcc-14` and `OMPI_CXX=g++-14`.
+
+Every time you install a kernel update you may need to restart your pc to use this setup.
 
 ### MacOS users with M1/M2 chips
 

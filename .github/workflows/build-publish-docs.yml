@@ -30,15 +30,14 @@ on:
       - '**.hpp'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: docs-publish-${{ github.event.repository.name }}
+  cancel-in-progress: false
 
 jobs:
   build-and-publish-docs:
-    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
-    container: 
-      image: ghcr.io/vulpeslib/devcontainer:latest
+    container:
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -54,13 +53,20 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
 
+      - name: 'Checkout documentation repository'
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/${{ github.event.repository.name }}_docs
+          token: ${{ secrets.READWRITE_DOCS }}
+          path: docs-repository
+
       - name: 'Publish documentation'
+        if: github.ref == 'refs/heads/main'
         run: |
-          git clone https://${{ secrets.READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
-          cd vulpeslib.github.io
-          # The landing page is maintained in vulpeslib.github.io itself:
-          # replace only the Doxygen documentation under /doc.
+          cd docs-repository
           git rm -r -q --ignore-unmatch doc
-          mkdir -p doc && cp -r ../doc/html/. doc/
+          mkdir -p doc
+          cp -r ../doc/html/. doc/
           git add -A doc
           git diff --cached --quiet || (git commit -m "Update documentation" && git push)

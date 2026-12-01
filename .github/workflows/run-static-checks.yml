@@ -38,10 +38,9 @@ concurrency:
 
 jobs:
   run-static-checks:
-    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     container: 
-      image: ghcr.io/vulpeslib/devcontainer:latest
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
