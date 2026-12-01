@@ -10,7 +10,8 @@
 * Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
 * Should be promped to enter the `.devcontaier` when opening the `vulpes` folder. We you agree the first time VSCode will start building the Docker container automatically. It will take a few minutes.
 
-Every time you install a kernel update you may need to restart your pc to use this setup.
+**Compiler note:** GCC 14 is the tested and recommended compiler for Vulpes. GCC 15 can produce suspected false-positive `-Warray-bounds` warnings in Eigen during Release builds. The devcontainer selects GCC 14; for other environments, set `CC` to `gcc-14` and `CXX` to `g++-14` before configuring CMake. An existing CMake build directory may need to be reconfigured from scratch to select a different compiler. For Open MPI compiler wrappers, set `OMPI_CC=gcc-14` and `OMPI_CXX=g++-14`. Every time you install a kernel update you may need to restart your pc to use this setup.
+
 ### MacOS users with M1/M2 chips
 
 Move inside the directory and open the `devcontainer.json` file located under the hidden `.devcontainer` folder. 
@@ -134,9 +135,13 @@ Bootstrap: docker
 From: ubuntu:26.04
 
 %post
+export CC=gcc-14
+export CXX=g++-14
+export OMPI_CC=gcc-14
+export OMPI_CXX=g++-14
 apt-get update && apt-get upgrade -y
 
-apt-get install -y build-essential python3-pip wget cmake git lcov
+apt-get install -y build-essential gcc-14 g++-14 python3-pip wget cmake git lcov
 apt-get install -y clang-tidy-18 clang-format-18
 apt-get install -y openmpi-bin libopenmpi-dev libopenblas-dev
 apt-get install -y libhypre-dev petsc-dev
@@ -155,6 +160,10 @@ rm -rf /var/lib/apt/lists/*
 pip3 install cmakelang --break-system-packages
 
 %environment
+    export CC=gcc-14
+    export CXX=g++-14
+    export OMPI_CC=gcc-14
+    export OMPI_CXX=g++-14
     export PATH=/usr/local/bin:$PATH
     export OMPI_ALLOW_RUN_AS_ROOT=1
     export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1

@@ -1,7 +1,9 @@
 FROM ubuntu:26.04
 
+ENV CC=gcc-14 CXX=g++-14 OMPI_CC=gcc-14 OMPI_CXX=g++-14
+
 RUN apt-get update && apt-get upgrade -y \
-    && apt-get install -y build-essential python3-pip wget cmake git lcov \
+    && apt-get install -y build-essential gcc-14 g++-14 python3-pip wget cmake git lcov \
     && apt-get install -y clang-tidy-18 clang-format-18 \
     && apt-get install -y openmpi-bin libopenmpi-dev libopenblas-dev \
     && apt-get install -y libhypre-dev petsc-dev \
