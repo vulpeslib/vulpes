@@ -49,6 +49,7 @@ jobs:
       - name: 'Build Inventory Image'
         env:
           IMAGE: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+          BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
         run: |
           docker build . --tag "$IMAGE"
           docker push "$IMAGE"
