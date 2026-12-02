@@ -53,12 +53,23 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
 
+      - name: 'Create documentation publishing token'
+        id: docs-token
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib.github.io' || 'vulpes_private_docs' }}
+          permission-contents: write
+
       - name: 'Checkout documentation repository'
         if: github.ref == 'refs/heads/main'
         uses: actions/checkout@v4
         with:
           repository: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib/vulpeslib.github.io' || 'vulpeslib/vulpes_private_docs' }}
-          token: ${{ secrets.READWRITE_DOCS }}
+          token: ${{ steps.docs-token.outputs.token }}
           path: docs-repository
 
       - name: 'Publish documentation'
