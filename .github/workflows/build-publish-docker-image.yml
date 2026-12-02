@@ -31,7 +31,6 @@ permissions: write-all
 
 jobs:
   push-store-image:
-    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -48,6 +47,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 'Build Inventory Image'
+        env:
+          IMAGE: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+          BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
         run: |
-          docker build . --tag ghcr.io/vulpeslib/devcontainer:latest
-          docker push ghcr.io/vulpeslib/devcontainer:latest
+          docker build . --tag "$IMAGE"
+          docker push "$IMAGE"

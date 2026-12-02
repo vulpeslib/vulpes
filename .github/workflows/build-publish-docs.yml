@@ -30,15 +30,14 @@ on:
       - '**.hpp'
   workflow_dispatch:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: docs-publish-${{ github.event.repository.name }}
+  cancel-in-progress: false
 
 jobs:
   build-and-publish-docs:
-    if: github.repository == 'vulpeslib/vulpes'
     runs-on: ubuntu-latest
-    container: 
-      image: ghcr.io/vulpeslib/devcontainer:latest
+    container:
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -54,13 +53,31 @@ jobs:
           git config --global user.email "github-actions[bot]@users.noreply.github.com"
           git config --global user.name "github-actions[bot]"
 
+      - name: 'Create documentation publishing token'
+        id: docs-token
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib.github.io' || 'vulpes_private_docs' }}
+          permission-contents: write
+
+      - name: 'Checkout documentation repository'
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib/vulpeslib.github.io' || 'vulpeslib/vulpes_private_docs' }}
+          token: ${{ steps.docs-token.outputs.token }}
+          path: docs-repository
+
       - name: 'Publish documentation'
+        if: github.ref == 'refs/heads/main'
         run: |
-          git clone https://${{ secrets.READWRITE_VULPESLIB_GITHUB_IO }}@github.com/vulpeslib/vulpeslib.github.io.git
-          cd vulpeslib.github.io
-          # The landing page is maintained in vulpeslib.github.io itself:
-          # replace only the Doxygen documentation under /doc.
+          cd docs-repository
           git rm -r -q --ignore-unmatch doc
-          mkdir -p doc && cp -r ../doc/html/. doc/
+          mkdir -p doc
+          cp -r ../doc/html/. doc/
           git add -A doc
           git diff --cached --quiet || (git commit -m "Update documentation" && git push)

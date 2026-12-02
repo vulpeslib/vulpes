@@ -42,8 +42,9 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
     std::size_t n, std::size_t precision) {
   assert(n > 0 && "Gauss-Legendre quadrature requires at least 1 points");
   mpf_set_default_prec(precision);
+  QuadratureRule1Dmp quadrature_rule;
+  quadrature_rule.degree = 2 * n - 1;
   if (n == 1) {
-    QuadratureRule1Dmp quadrature_rule;
     quadrature_rule.nodes.resize(1);
     quadrature_rule.nodes[0].point[0] = mpf_class(0);
     quadrature_rule.nodes[0].weight = mpf_class(2);
@@ -60,7 +61,6 @@ QuadratureRule1Dmp gmpGaussLegendreQuadrature(
   }
 
   // compute the quadrature points
-  QuadratureRule1Dmp quadrature_rule;
   quadrature_rule.nodes.resize(n);
   for (std::size_t i = 0; i < n / 2; ++i) {
     // initial approximation, we use doubles since it is only a starting point
@@ -113,8 +113,9 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
     std::size_t n, std::size_t precision) {
   assert(n > 1 && "Gauss-Lobatto quadrature requires at least 2 points");
   mpf_set_default_prec(precision);
+  QuadratureRule1Dmp quadrature_rule;
+  quadrature_rule.degree = 2 * n - 3;
   if (n == 2) {
-    QuadratureRule1Dmp quadrature_rule;
     quadrature_rule.nodes.resize(2);
     quadrature_rule.nodes[0].point[0] = mpf_class(1);
     quadrature_rule.nodes[1].point[0] = mpf_class(-1);
@@ -136,7 +137,6 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
   }
 
   // compute rule
-  QuadratureRule1Dmp quadrature_rule;
   quadrature_rule.nodes.resize(n);
 
   // set the endpoints

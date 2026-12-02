@@ -70,7 +70,7 @@ struct QuadratureRule {
   /// List of quadrature points.
   std::vector<QuadraturePoint<T, Dim>> nodes;
   /// Polynomial degree of accuracy of the rule.
-  std::size_t degree;
+  std::size_t degree = 0;
 };
 
 /**

@@ -92,6 +92,7 @@ QuadratureRule1Dmp gmpGaussLobattoQuadrature(
  * tensor product of a given 1D quadrature rule. The weights are computed as the
  * product of the weights from the 1D rule, and the points are determined by
  * interpreting the multidimensional indices.
+ * The degree of exactness applies independently to each coordinate.
  *
  * @tparam dim The number of dimensions (tensor rank). Must be compile-time
  * constant.
@@ -109,6 +110,7 @@ QuadratureRule<T, dim> buildTensorQuadrature(
     return rule1d;
   }
   QuadratureRule<T, dim> rule;
+  rule.degree = rule1d.degree;
   const std::size_t size_1d = rule1d.nodes.size();
   const std::size_t size_nd = vmath::upow(size_1d, dim);
   rule.nodes.resize(size_nd);
