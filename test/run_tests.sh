@@ -97,7 +97,12 @@ fi
 # clean workspace
 rm -rf ${RUN_DIR} && mkdir ${RUN_DIR}
 # compile
-cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError=ON $compile_options && make
+cd ${RUN_DIR} && cmake $VULPES_BASE -DCMAKE_BUILD_TYPE=$BUILD_TYPE -DWError=ON $compile_options
+if [ "$COVERAGE" = true ]; then
+    make tests
+else
+    make
+fi
 
 # run tests with specified options
 rm -rf /workspace/vulpes/build/test_coverage
