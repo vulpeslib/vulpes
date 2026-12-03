@@ -36,7 +36,7 @@ jobs:
   run-tests-release-mode:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-build:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

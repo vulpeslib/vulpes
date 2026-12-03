@@ -44,7 +44,7 @@ jobs:
   run-format-checks:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-quality:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
