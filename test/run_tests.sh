@@ -112,6 +112,7 @@ fi
 
 cd ${RUN_DIR} && ctest
 
+
 xml_files=$(find "$RUN_DIR" -type f -name "test_*.xml" | xargs)
 python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_results.xml
 
@@ -122,7 +123,7 @@ if [ "$COVERAGE" = true ]; then
     --directory "${RUN_DIR}/CMakeFiles" \
     --gcov-tool gcov-14 \
     --output-file "${RUN_DIR}/test_coverage.info" \
-    --ignore-errors inconsistent,mismatch
+    --ignore-errors inconsistent,mismatch,empty
     echo "Generate website"
     genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty --ignore-errors corrupt,inconsistent
 
