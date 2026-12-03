@@ -90,7 +90,7 @@ compile_options=""
 if [ "$COVERAGE" = true ]; then
     compile_options="$compile_options -DCoverage=ON"
 fi
-if [ "$BUILD_TYPE" == "Debug" ]; then
+if [ "$BUILD_TYPE" = "Debug" ]; then
     compile_options="$compile_options -DAsan=ON"
 fi
 
@@ -105,7 +105,7 @@ else
 fi
 
 # run tests with specified options
-rm -rf /workspace/vulpes/build/test_coverage
+rm -rf "${RUN_DIR}/test_coverage"
 if [ "$COVERAGE" = true ]; then
     lcov --directory ${RUN_DIR} --zerocounters --ignore-errors inconsistent,mismatch
 fi
@@ -118,7 +118,11 @@ python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_result
 # post process results
 if [ "$COVERAGE" = true ]; then
     echo "Generate coverage report"
-    lcov $(for dir in "${RUN_DIR}"/CMakeFiles/test*/; do echo -n "-d ${dir} "; done) --capture --output "${RUN_DIR}/test_coverage.info" --ignore-errors inconsistent,mismatch
+    lcov --capture \
+    --directory "${RUN_DIR}/CMakeFiles" \
+    --gcov-tool gcov-14 \
+    --output-file "${RUN_DIR}/test_coverage.info" \
+    --ignore-errors inconsistent,mismatch
     echo "Generate website"
     genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty --ignore-errors corrupt,inconsistent
 
