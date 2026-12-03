@@ -18,7 +18,7 @@
 ##
 ## ----------------------------------------------------------------------
 
-name: 'Run tests debug mode'
+name: 'Run tests debug mode PR (before merge)'
 
 on:
   pull_request:
