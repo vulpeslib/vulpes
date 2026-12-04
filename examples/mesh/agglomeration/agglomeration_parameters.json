@@ -1,7 +1,7 @@
 {
   "dim": 3,
-  "input_mesh": "/workspaces/vulpes/test/data/mesh/mesh_tet_1296p.vtu",
-  "output_mesh": "/workspaces/vulpes/build/output/agglomeration/mesh_tet_1296p_agglomerated.vtu",
+  "input_mesh": "test/data/mesh/mesh_tet_1296p.vtu",
+  "output_mesh": "build/output/agglomeration/mesh_tet_1296p_agglomerated.vtu",
   "n_cells": 100,
   "backend": "parmetis",
   "method": "direct_kway",
