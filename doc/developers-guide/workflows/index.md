@@ -12,13 +12,22 @@ We employ GitHub Actions workflows to check code quality and automate tasks. The
 
 To test workflows locally before pushing, use [Act](https://nektosact.com/installation/index.html).
 
+
 ## Build devcontainer
 
 The workflow `build-publish-docker-image.yml` automatically builds and publishes three specialized Docker images (`build`, `quality`, and `docs`) to GitHub Container Registry (GHCR) when the Dockerfile or the workflow itself changes on `main`. It can also be triggered manually.
 
-Each image contains only the dependencies needed for its purpose: `build` for compilation and testing, `quality` for formatting and static analysis, and `docs` for documentation generation. This reduces image size and CI resource usage.
+All images share a common Ubuntu 26.04 base and follow this dependency hierarchy:
 
-The same Dockerfile also provides a `dev` image containing the full development environment, used locally with VS Code.
+```text
+base ─┬─ build ── quality ── dev
+      └─ docs
+```
+
+Each stage inherits the dependencies of its parent: `build` adds GCC 14, MPI, and numerical libraries for compilation and testing; `quality` adds formatting and static-analysis tools; `docs` adds documentation tools without build dependencies.
+
+The `dev` stage extends `quality` with documentation tools and additional development utilities, providing the full development environment to use locally. Only `build`, `quality`, and `docs` are published for CI.
+
 
 ## Tests and code quality
 

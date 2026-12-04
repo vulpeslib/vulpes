@@ -95,110 +95,43 @@ To check the failure of a test, you can run the single executable in the `tests`
 
 ## 1. Install Vulpes on cluster
 Clone the library from github and install all the third party libraries.
-```
+```bash
 git clone git@github.com:vulpeslib/vulpes.git --recursive
 cd vulpes
 ```
-## 2. Setup Apptainer on cluster: 
-You can use either the system-installed Apptainer (recommended) or install a local version. 
+## 2. Setup Apptainer on cluster:
+You need to have apptainer installed on your HPC system
+```bash
+# Check version to confirm installation
+apptainer --version
+```
+If Apptainer is unavailable, consult your cluster's documentation or the [official Apptainer installation guide](https://apptainer.org/docs/admin/main/installation.html).
 
-### Using system-installed Apptainer (recommended)
-In order to use the local installation, you just need to run:
-```
-/opt/mox/apptainer/bin/apptainer <commands>
-```
-### Installing a local version
-In order to setup you local installation, run the following commands
-```
-cd 
-mkdir opt
-mkdir opt/apptainer
-curl -s https://raw.githubusercontent.com/apptainer/apptainer/main/tools/install-unprivileged.sh | \ bash -s - ~/opt/apptainer
-```
-With this command you install a local version of Apptainer, you can use the Apptainer commands by running:
-```
-/opt/apptainer/bin/apptainer <command>
-```
----
-See [Apptainer User Guide](https://apptainer.org/docs/user/latest/index.html) for full documentation. 
-## 3. Create the Apptainer definition file
-Navigate to the repository and create the folder for the definition file:
-```
-mkdir .apptainer
-cd .apptainer
-```
-Create the a file called `vulpes.def`
-```
-vim vulpes.def
-```
-and paste the following code:
-```
-Bootstrap: docker
-From: ubuntu:26.04
-
-%post
-export CC=gcc-14
-export CXX=g++-14
-export OMPI_CC=gcc-14
-export OMPI_CXX=g++-14
-apt-get update && apt-get upgrade -y
-
-apt-get install -y build-essential gcc-14 g++-14 python3-pip wget cmake git lcov
-apt-get install -y clang-tidy-18 clang-format-18
-apt-get install -y openmpi-bin libopenmpi-dev libopenblas-dev
-apt-get install -y libhypre-dev petsc-dev
-apt-get install -y libgmp-dev
-apt-get install -y libscotchparmetis-dev
-apt-get install -y vtk9 libvtk9-dev
-apt-get install -y libboost-dev libboost-serialization-dev
-apt-get install -y cppcheck
-apt-get install -y doxygen pdf2svg graphviz
-apt-get install -y xsltproc
-apt-get install -y shfmt
-
-rm -rf /var/lib/apt/lists/*
-
-# pip
-pip3 install cmakelang --break-system-packages
-
-%environment
-    export CC=gcc-14
-    export CXX=g++-14
-    export OMPI_CC=gcc-14
-    export OMPI_CXX=g++-14
-    export PATH=/usr/local/bin:$PATH
-    export OMPI_ALLOW_RUN_AS_ROOT=1
-    export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
-    export OMP_NUM_THREADS=1
-    export OPENBLAS_NUM_THREADS=1
-
-%labels
-    Author "Nicola De March"
-    Description "Container Apptainer equivalent to Dockerfile"
-
-%help
-    This container 
-```
-## 4. Build the image
-```
-/opt/mox/apptainer/bin/apptainer build vulpes_apptainer.sif vulpes.def
+## 3. Build the image
+From the repository root:
+```bash
+cd .apptainer/
+apptainer build vulpes_apptainer.sif vulpes.def
 ```
 This creates `vulpes_apptainer.sif`, which can be used on any cluster with Apptainer/Singularity installed.
 
-## 5. Run the image and compile Vulpes
+## 4. Run the image and compile Vulpes
 Start the container:
-```
-/opt/mox/apptainer/bin/apptainer exec vulpes_apptainer.sif bash
+```bash
+# Inside .apptainer/
+apptainer exec vulpes_apptainer.sif bash
 ```
 then the terminal should transform into an Apptainer terminal. 
-Navigate to the base directory of Vulpes and start the compilation (see the [Vulpes Documentation](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2developer-setup_2index.html)):
-```
+
+Navigate to the root directory of Vulpes and start the compilation (see the [Vulpes Documentation](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2developer-setup_2index.html)):
+
+```bash
 mkdir build
 cd build
 cmake .. -DCMAKE_BUILD_TYPE=Release
 make -j2
 ```
 Test the installation:
-```
-ctest -j2
+```bash
+ctest -j2 --output-on-failure
 ```
