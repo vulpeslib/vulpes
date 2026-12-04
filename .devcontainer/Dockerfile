@@ -47,6 +47,9 @@ RUN apt-get update && apt-get install -y \
     doxygen pdf2svg graphviz python3 \
     && rm -rf /var/lib/apt/lists/*
 
+# Full development environment of the VS Code devcontainer: quality plus the docs tools.
+# The list below repeats the packages of build and quality, which apt skips as already
+# installed; the new ones are build-essential, doxygen, pdf2svg, graphviz and xterm.
 FROM quality AS dev
 
 RUN apt-get update && apt-get install -y \
