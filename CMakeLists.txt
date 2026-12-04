@@ -21,6 +21,9 @@
 # Author: Pedro Peixoto <ppeixoto@usp.br>
 # Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 
+# WARNING: The container environments and MPI test commands assume Open MPI;
+# using another MPI implementation requires adapting the launcher options.
+
 cmake_minimum_required(VERSION 3.20 FATAL_ERROR)
 
 # load library version

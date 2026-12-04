@@ -13,7 +13,7 @@ If you are developing serial code, it is highly suggested to use a memory saniti
 ```
 -DAsan=ON
 ```
-**WARNING:** this flag conflict with MPI, so if you are developing parallel code you are adivsed not to use it. In case you must (e.g. mpi tests) read below.
+ASan can also be used with MPI. Open MPI may require disabling its memory patcher with `OMPI_MCA_memory='^patcher'`; see below.
 
 #### Known MPI ASan clashes
 
