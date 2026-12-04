@@ -19,6 +19,8 @@ RUN apt-get update && apt-get upgrade -y \
 # Used by the test workflows (Debug, Release, coverage).
 FROM base AS build
 
+# GCC 14 for C, C++ and the Open MPI wrappers (suspected GCC 15 Eigen -Warray-bounds
+# warnings in Release builds, see CHANGE_LOG.md).
 ENV CC=gcc-14 CXX=g++-14 OMPI_CC=gcc-14 OMPI_CXX=g++-14
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
