@@ -37,6 +37,8 @@ RUN apt-get update && apt-get install -y \
 
 RUN pip3 install cmakelang --break-system-packages
 
+# Documentation: Doxygen and Graphviz only; starts from base, so no compilers.
+# Used by the docs workflow.
 FROM base AS docs
 
 RUN apt-get update && apt-get install -y \
