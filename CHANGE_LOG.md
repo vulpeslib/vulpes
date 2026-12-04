@@ -1,4 +1,14 @@
-### Changes between 0.0.3 and 0.1.0 (Ongoing)
+### Changes between 0.1.0 and 1.0.0
+
+- **Documentation:** Updated developer documentation for CI workflows, authentication, and sanitizers. (Francesco Rosnati 04/12/2026)
+- **Bug fix:** Fixed VTK/MPI resource leaks during parallel mesh export. (Francesco Rosnati 03/12/2026)
+- **Bug fix:** Fixed a CI script bug that prevented ASan from being enabled as intended, and resolved OpenMPI sanitizer compatibility issues. (Francesco Rosnati 03/12/2026)
+- **Workflows:** Optimized CMake build targets and selective test compilation, reducing disk usage. (Francesco Rosnati 02/12/2026)
+- **Workflows:** Introduced specialized Docker images, reducing the CI build image. (Francesco Rosnati 02/12/2026)
+- **Change:** Modernized GHCR publishing and GitHub Actions workflows with dynamic repository naming and GitHub App authentication. (Francesco Rosnati 02/12/2026)
+
+### Changes between 0.0.3 and 0.1.0
+
 - **Change:** Select GCC 14 for the Docker and documented Apptainer environments, including Open MPI compiler wrappers, to avoid suspected GCC 15 Eigen `-Warray-bounds` warnings in Release builds. (Francesco Rosnati 01/12/2026)
 - **Change**: Updated Docker and Apptainer environments to Ubuntu 26.04 LTS, including the necessary VTK API migration. (Francesco Rosnati 20/11/2026)
 - **Bug fix:** Added a workaround for a PETSc MPI blocked matrix insertion issue and added corresponding MPI assembly tests. (Francesco Rosnati 09/11/2026)
@@ -69,6 +79,7 @@
 - **Code cleaning:** Removed unused variables and improved code readability. (Nicola De March, Pedro Peixoto, Francesco Daniele 25/05/2026)
 
 ### Changes between 0.0.2 and 0.0.3
+
 - **New feature:** Advection example. (Pedro Peixoto 31/03/2026)
 - **New feature:** Space dependent tensors (Francesco Daniele 25/03/2026)
 - **New feature:** Error calculation based on L2 norm integral. (Pedro Peixoto 05/03/2026)
