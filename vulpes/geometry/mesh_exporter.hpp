@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <map>
@@ -320,6 +321,7 @@ void MeshExporterBase<MeshDerived>::savePvtu(
   static vtkNew<vtkMPIController> vtk_controller;
   static const bool controller_initialized = []() {
     vtk_controller->Initialize(nullptr, nullptr, 1);
+    std::atexit([]() { vtk_controller->Finalize(1); });
     return true;
   }();
   (void)controller_initialized;

@@ -1,6 +1,6 @@
 #!/bin/bash
 ## ---------------------------------------------------------------------
-## Copyright (C) 2024 - 2025 by the Vulpes authors.
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
 ##
 ## This file is part of Vulpes.
 ##
@@ -18,13 +18,14 @@
 ## along with Vulpes.  If not, see <http://www.gnu.org/licenses/>.
 ## ---------------------------------------------------------------------
 
+## Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 
 # usage: ./run_all_static_checks.sh [<vulpes home dir>] [<vulpes build dir>]
 
 # Parse command line arguments
 if [ -z "$1" ]; then
-    basedir="/workspaces/vulpes"
+    basedir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)"
 else
     basedir="$1"
 fi

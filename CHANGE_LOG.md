@@ -1,4 +1,14 @@
-### Changes between 0.0.3 and 0.1.0 (Ongoing)
+### Changes between 0.0.3 and 1.0.0
+
+- **Maintenance:** Improved script portability and executable permissions. (Francesco Rosnati 04/12/2026)
+- **Documentation:** Generalized installation and development instructions across different environments. (Francesco Rosnati 04/12/2026)
+- **Infrastructure:** Improved Apptainer support and clarified Docker image organization. (Francesco Rosnati 04/12/2026)
+- **Documentation:** Updated developer documentation for CI workflows, authentication, and sanitizers. (Francesco Rosnati 04/12/2026)
+- **Bug fix:** Fixed VTK/MPI resource leaks during parallel mesh export. (Francesco Rosnati 03/12/2026)
+- **Bug fix:** Fixed a CI script bug that prevented ASan from being enabled as intended, and resolved OpenMPI sanitizer compatibility issues. (Francesco Rosnati 03/12/2026)
+- **Workflows:** Optimized CMake build targets and selective test compilation, reducing disk usage. (Francesco Rosnati 02/12/2026)
+- **Workflows:** Introduced specialized Docker images, reducing the CI build image. (Francesco Rosnati 02/12/2026)
+- **Change:** Modernized GHCR publishing and GitHub Actions workflows with dynamic repository naming and GitHub App authentication. (Francesco Rosnati 02/12/2026)
 - **Change:** Select GCC 14 for the Docker and documented Apptainer environments, including Open MPI compiler wrappers, to avoid suspected GCC 15 Eigen `-Warray-bounds` warnings in Release builds. (Francesco Rosnati 01/12/2026)
 - **Change**: Updated Docker and Apptainer environments to Ubuntu 26.04 LTS, including the necessary VTK API migration. (Francesco Rosnati 20/11/2026)
 - **Bug fix:** Added a workaround for a PETSc MPI blocked matrix insertion issue and added corresponding MPI assembly tests. (Francesco Rosnati 09/11/2026)
@@ -23,7 +33,6 @@
 - **New Feature**: added Kb and harmonic penalty computation based on the element area, useful for 3D agglomerated meshes. (Nicola De March 21/10/2026)
 - **New Feature**: added support for PETSc GAMG (algebraic multigrid with smoothed aggregation). (Nicola De March 21/10/2026)
 - **New Feature**: added a tool (`agglomerate_mesh.cpp`) for the agglomeration of 2D and 3D meshes, configured with a JSON file, and a tutorial on how to use it (`doc/tutorials/06_Mesh_Agglomeration.md`). (Nicola De March 21/10/2026)
-
 - **New Feature**: added distribution of Mesh Tags for Cell Data, Point Data (no Facet/Edges support) ParallelMeshes for MPI parallel execution. (Francesco Rosnati 08/10/2026)
 - **New Feature**: added string support for send, receive, bcast in the mpi_wrapper (Francesco Rosnati 08/10/2026)
 - **Feature**: completed handling Mesh Tags for Cell Data, Point Data (no Facet/Edges support) for 2D, 3D meshes (Francesco Rosnati 08/10/2026)
@@ -69,6 +78,7 @@
 - **Code cleaning:** Removed unused variables and improved code readability. (Nicola De March, Pedro Peixoto, Francesco Daniele 25/05/2026)
 
 ### Changes between 0.0.2 and 0.0.3
+
 - **New feature:** Advection example. (Pedro Peixoto 31/03/2026)
 - **New feature:** Space dependent tensors (Francesco Daniele 25/03/2026)
 - **New feature:** Error calculation based on L2 norm integral. (Pedro Peixoto 05/03/2026)

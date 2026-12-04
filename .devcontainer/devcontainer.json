@@ -3,7 +3,8 @@
 {
   "name": "Vulpes Environment",
   "build": {
-    "dockerfile": "Dockerfile"
+    "dockerfile": "Dockerfile",
+    "target": "dev"
   },
   "customizations": {
     "vscode": {

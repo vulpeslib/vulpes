@@ -18,19 +18,22 @@ Test also with -DCMAKE_BUILD_TYPE=Release mode.
 Run the cpplint wrapper from the repository root (`vulpes`):
 
 ```bash
-./ci/static_analysis/run_cpplint.sh /workspaces/vulpes /workspaces/vulpes/build
+# from repo root
+./ci/static_analysis/run_cpplint.sh "$PWD" "$PWD/build"
 ```
 
 Also run cppcheck if used by CI:
 
 ```bash
-./ci/static_analysis/run_cppcheck.sh /workspaces/vulpes /workspaces/vulpes/build
+# from repo root
+./ci/static_analysis/run_cppcheck.sh "$PWD" "$PWD/build"
 ```
 
 ## Format checker
 Run the formatter checks from the repository root (`vulpes`):
 
 ```bash
+# from repo root
 ./ci/format_checks/fix_all_files.sh
 ```
-
+Optional arguments: `--name "Name Surname"`, `--email "your@email.com"`

@@ -18,13 +18,19 @@
 ##
 ## ----------------------------------------------------------------------
 
-name: 'Run tests debug mode'
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+name: 'Run tests debug mode PR (before merge)'
 
 on:
   pull_request:
     paths:
       - 'vulpes/**'
       - 'test/**'
+  workflow_dispatch:
+
       
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,7 +40,7 @@ jobs:
   run-tests-debug-mode:
     runs-on: ubuntu-latest
     container: 
-      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-build:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}

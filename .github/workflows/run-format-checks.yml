@@ -18,6 +18,11 @@
 ##
 ## ----------------------------------------------------------------------
 
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+
 name: 'Run format checks'
 
 on:
@@ -44,7 +49,7 @@ jobs:
   run-format-checks:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-devcontainer:latest
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-quality:latest
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
