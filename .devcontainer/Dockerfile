@@ -1,3 +1,14 @@
+# Vulpes container images: one Dockerfile, five stages (docker build --target <name>).
+# Each stage inherits every package of the stage it starts FROM:
+#
+#   base -+- build -- quality -- dev
+#         `- docs
+#
+# CI builds and publishes build, quality and docs to ghcr.io/vulpeslib/<repo>-<target>
+# (.github/workflows/build-publish-docker-image.yml) when this file changes on main.
+# dev is built only locally, by the VS Code devcontainer (target "dev" in devcontainer.json).
+
+# Common root: Ubuntu 26.04 LTS with git.
 FROM ubuntu:26.04 AS base
 
 RUN apt-get update && apt-get upgrade -y \
