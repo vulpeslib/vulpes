@@ -1,144 +1,103 @@
-# Native cluster compile 
+# Native cluster compile
 
-## Installing missing packages
+This guide describes how to build Vulpes directly on an HPC cluster, without Docker or Apptainer. Available software and installation procedures vary between clusters; consult your HPC provider's documentation for system-specific instructions.
 
-### Petsc
-The following Petsc installation lacks many useful components of Petsc.
-```
-wget https://web.cels.anl.gov/projects/petsc/download/release-snapshots/petsc-3.23.4.tar.gz
-tar xf petsc-3.23.4.tar.gz
-export PETSC_DIR=/u/archive/numer/caldana/petsc-3.23.4
-./configure --with-mpi=1 --with-cc=gcc --with-cxx=g++ --with-fc=0 --prefix=/u/archive/numer/caldana/ --download-f2cblaslapack=1 
-make -j PETSC_DIR=/u/archive/numer/caldana/petsc-3.23.4 PETSC_ARCH=arch-linux-c-debug all
-make PETSC_DIR=/u/archive/numer/caldana/petsc-3.23.4 PETSC_ARCH=arch-linux-c-debug install
+## Dependencies
 
-export PETSC_DIR=/u/archive/numer/caldana/petsc-3.23.4 
-export PETSC_ARCH=arch-linux-c-debug
-```
+Vulpes requires a C++23 compiler, CMake, and the following libraries:
 
-#### Install a Debug version of Petsc
+- MPI
+- PETSc
+- VTK with MPI support (`ParallelMPI`)
+- PT-Scotch (including `ptscotchparmetisv3`)
+- GMP
+- HDF5
+- Boost (version 1.83 or newer, with Serialization)
 
-```
-./configure \
-  --with-debugging=1 \
-  --with-mpi=1 --with-cc=gcc --with-cxx=g++ --with-fc=0 \
-  --COPTFLAGS="-O0 -g" --CXXOPTFLAGS="-O0 -g" --FOPTFLAGS="-O0 -g" \
-  --with-mpi-dir=/usr/lib/x86_64-linux-gnu/openmpi \
-  COPTFLAGS="-O0 -g" CXXOPTFLAGS="-O0 -g"  FOPTFLAGS="-O0 -g"
-make PETSC_DIR=/workspaces/petsc-3.23.4 PETSC_ARCH=arch-linux-c-debug all
-```
+Additional dependencies are included in the repository as submodules or managed by CMake.
 
-**NOTE:** NOT NEED INSTALL IF NO PREFIX
+If any dependency is missing, consult its official installation instructions:
 
-See, also for other useful stuff:
-https://precise.discourse.group/t/cmake-isnt-picking-up-on-the-correct-petsc-version/1921/4
+- [PETSc](https://petsc.org/release/install/)
+- [VTK](https://docs.vtk.org/en/latest/build_instructions/index.html)
+- [Boost](https://www.boost.org/)
+- [Scotch](https://www.labri.fr/perso/pelegrin/scotch/)
+- [HDF5](https://www.hdfgroup.org/solutions/hdf5/)
 
-CMake uses pkg config to find PETSc, we must update it and check it sees it.
-```
-export PETSC_DIR=/workspaces/petsc-3.23.4 
-export PETSC_ARCH=arch-linux-c-debug
-export PKG_CONFIG_PATH=$PETSC_DIR/$PETSC_ARCH/lib/pkgconfig:$PKG_CONFIG_PATH
-pkg-config --modversion PETSc
-PKG_CONFIG_SYSTEM_INCLUDE_PATH=1 pkg-config --cflags PETSc
-PKG_CONFIG_SYSTEM_LIBRARY_PATH=1 pkg-config --libs PETSc
+Make sure that MPI-dependent libraries use compatible MPI implementations and compiler toolchains.
+
+## Using environment modules or Spack
+
+Many HPC systems provide dependencies through environment modules:
+
+```bash
+module avail
+module list
 ```
 
-### vtk
+Load the appropriate compiler, MPI implementation, and libraries according to your cluster's documentation.
 
-```
-wget https://vtk.org/files/release/9.5/VTK-9.5.0.tar.gz
-tar -xvzf VTK-9.5.0.tar.gz
-cd VTK-9.5.0 && mkdir build && cd build
-cmake .. \
-  -DCMAKE_BUILD_TYPE=Release \
-  -DBUILD_SHARED_LIBS=ON \
-  -DVTK_GROUP_ENABLE_Qt=NO \
-  -DVTK_WRAP_PYTHON=OFF \
-  -DVTK_USE_RENDERING=OFF \
-  -DVTK_BUILD_TESTING=OFF \
-  -DVTK_USE_X=OFF \
-  -DVTK_OPENGL_HAS_OSMESA=ON \
-  -DVTK_DEFAULT_RENDER_WINDOW_OFFSCREEN=ON \
-  -DVTK_USE_OFFSCREEN=ON \
-  -DVTK_GROUP_ENABLE_MPI=YES \
-  -DVTK_MODULE_ENABLE_VTK_ParallelMPI=YES \
-  -DVTK_USE_MPI=ON \
-  -DMPIEXEC_EXECUTABLE=$(which mpiexec) \
-  -DMPI_C_COMPILER=$(which mpicc) \
-  -DMPI_CXX_COMPILER=$(which mpicxx)
-make -j
-```
+If Spack is available, you can inspect and load packages using:
 
-### boost
-
-```
-wget https://archives.boost.io/release/1.88.0/source/boost_1_88_0.tar.gz
-tar -xvzf boost_1_88_0.tar.gz
-cd boost_1_88_0
-./bootstrap.sh --prefix=${HOME}/boost
-./b2 --with-serialization --with-unordered --with-graph
-./b2 headers
-./b2 install
-```
-
-### parmetis
-
-git clone https://github.com/KarypisLab/GKlib.git
-git clone https://github.com/KarypisLab/METIS.git
-git clone https://github.com/KarypisLab/ParMETIS.git
-
-cd GKlib
-make config
-make
-make install
-
-
-## Using Spack
-
-To list available compilers in Spack, you can use the following command in your terminal:
-```
-spack compilers
-```
-
-To check what’s installed:
-```
+```bash
 spack find
-```
-
-To list packages explicitly loaded via Spack (in the current session):
-
-```
 spack find --loaded
+spack load petsc
 ```
 
-### Our usecase
+See the [Spack documentation](https://spack.readthedocs.io/en/latest/) for more information.
 
-Load the modules we need
+## Configuring library paths
 
+CMake normally discovers libraries installed in standard system locations or made available through modules.
+
+For dependencies installed in a custom prefix, specify `CMAKE_PREFIX_PATH`:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$HOME/local"
 ```
-source /opt/mox/spack/share/spack/setup-env.sh 
-spack load gcc@12.1.0
-spack load mpich@4.1.2
-spack load petsc@3.20.1%gcc@12.1.0 /47qod2s
+
+`CMAKE_PREFIX_PATH` should contain installation prefixes, not individual `include` or `lib` directories.
+
+For PETSc installations that are not found automatically, configure the appropriate environment variables:
+
+```bash
+export PETSC_DIR=/path/to/petsc
+# For in-place PETSc builds only:
+export PETSC_ARCH=your-petsc-architecture
 ```
 
-spack load metis@5.1.0%gcc@12.1.0 /qu4efxi
-spack load parmetis@4.0.3%gcc@12.1.0 /7shc2am
+If necessary, add PETSc's pkg-config directory to `PKG_CONFIG_PATH` and verify discovery with:
 
-spack load parmetis@4.0.3%gcc@12.1.0 /ke7auhk
-spack load petsc@3.20.1%gcc@12.1.0 /cpthtdp
-spack load metis@5.1.0%gcc@12.1.0 /2wj6juc
-
-/7shc2am -> ^metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
-/47qod2s -> ^metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
-/qu4efxi ->  metis@5.1.0%gcc@12.1.0~gdb~int64~ipo+real64+shared
-
-
-## Specifying the position of a library
-
-Gigat cluster:
+```bash
+pkg-config --modversion PETSc
 ```
-source /u/sw/etc/profile
-module load gcc-glibc/11 metis
-cmake .. -DCMAKE_PREFIX_PATH="/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/metis/5.1.0/include/;/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/metis/5.1.0/bin/;/u/sw/toolchains/gcc-glibc/11.2.0/pkgs/metis/5.1.0/lib/;/u/archive/numer/caldana/boost/;/u/archive/numer/caldana/VTK-9.5.0/build/"
+
+## Building and testing Vulpes
+
+Clone the repository with its submodules:
+
+```bash
+git clone https://github.com/vulpeslib/vulpes.git --recursive
+cd vulpes
 ```
+
+Configure and build:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j2
+```
+
+If using a custom installation prefix, add the `CMAKE_PREFIX_PATH` option shown above.
+
+Run the tests:
+
+```bash
+ctest --test-dir build -j2 --output-on-failure
+```
+
+Adjust the number of parallel jobs to the resources allocated by your HPC system. Run computationally intensive builds and MPI tests within an appropriate compute allocation rather than on login nodes.
+
+For additional compiler and build options, see [Compile options](../compile-options/index.md).
