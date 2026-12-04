@@ -20,6 +20,7 @@ apt-get install -y cppcheck
 apt-get install -y doxygen pdf2svg graphviz
 apt-get install -y xsltproc
 apt-get install -y shfmt
+apt-get install -y libhdf5-dev hdf5-tools
 
 rm -rf /var/lib/apt/lists/*
 
@@ -42,4 +43,4 @@ pip3 install cmakelang --break-system-packages
     Description "Container Apptainer equivalent to Dockerfile"
 
 %help
-    This container 
+    This container provides the Vulpes development environment.

@@ -1,73 +1,66 @@
-# Install & Build 
+# Local Install & Build - Docker
 
-* Install Docker Desktop [link](https://docs.docker.com/desktop/) and follow the instruction for your OS. To check that the installation is working try to run `sudo docker run hello-world`
-* Manage Docker as a non-root user [link](https://docs.docker.com/engine/install/linux-postinstall/)
-**NOTE:** if you are on Windows this means opening the terminal with Admin privileges (with right click)
-* Install VS Code [link](https://code.visualstudio.com/)
-* Clone the repository `git clone git@github.com:vulpeslib/vulpes.git --recursive` 
-**NOTE:** if you are on Windows, **it is much faster to clone in a folder that is owned by the WSL**. That is, opening the terminal on WSL and cloning in a directory that is **NOT** under `/mnt`
-* Open the repository in VSCode
-* Install the "Docker" and "Dev Container" extension in VS Code (Open the extension panel with Ctrl+Shift+X)
-* Should be promped to enter the `.devcontaier` when opening the `vulpes` folder. We you agree the first time VSCode will start building the Docker container automatically. It will take a few minutes.
+
+* Install [Docker Desktop](https://docs.docker.com/desktop/) (Windows/macOS) or [Docker Engine](https://docs.docker.com/engine/install/) (Linux), following the instructions for your OS. Verify the installation with `docker run hello-world`.
+* On Linux, configure [Docker as a non-root user](https://docs.docker.com/engine/install/linux-postinstall/) if needed.
+* Install [VS Code](https://code.visualstudio.com/).
+* Clone the repository: `git clone https://github.com/vulpeslib/vulpes.git --recursive`.
+  - **NOTE:** On Windows with WSL, cloning inside the WSL filesystem (e.g., `~/vulpes`) is generally faster than cloning under `/mnt/c/`.
+
+* Open the repository in VS Code.
+* Install the **Dev Containers** extension in VS Code (open the Extensions panel with `Ctrl+Shift+X`). The Docker extension is optional.
+* VS Code should prompt you to reopen the project in a development container. If not, use `Ctrl+Shift+P` → **Dev Containers: Reopen in Container**. On the first launch, VS Code will build the Docker image automatically. This may take several minutes.
+
 
 **Compiler note:** GCC 14 is the tested and recommended compiler for Vulpes. GCC 15 can produce suspected false-positive `-Warray-bounds` warnings in Eigen during Release builds. The devcontainer selects GCC 14; for other environments, set `CC` to `gcc-14` and `CXX` to `g++-14` before configuring CMake. An existing CMake build directory may need to be reconfigured from scratch to select a different compiler. For Open MPI compiler wrappers, set `OMPI_CC=gcc-14` and `OMPI_CXX=g++-14`.
 
-Every time you install a kernel update you may need to restart your pc to use this setup.
+**Warning** Every time you install a kernel update you may need to restart your pc to use this setup.
 
 ### MacOS users with M1/M2 chips
 
-Move inside the directory and open the `devcontainer.json` file located under the hidden `.devcontainer` folder. 
-Substitute the content of the file with the following:
-   ``` json
-   // For format details, see https://aka.ms/devcontainer.json. For config options, see the
-    // README at: https://github.com/devcontainers/templates/tree/main/src/cpp
-    {
-    "name": "Vulpes Environment",
-    "build": {
-        "dockerfile": "Dockerfile",
-        "options": ["--platform=linux/amd64"]
-    },
-    "runArgs": ["--platform=linux/amd64"],
-    "customizations": {
-        "vscode": {
-        "extensions": [
-            "ms-vscode.cpptools",
-            "ms-vscode.cpptools-extension-pack",
-            "ms-vscode.cpptools-themes",
-            "twxs.cmake",
-            "ms-vscode.cmake-tools",
-            "cheshirekow.cmake-format",
-            "foxundermoon.shell-format"
-        ]
-        }
-    }
+If AMD64 emulation is needed, create a machine-specific configuration ignored by Git.
+From the repository root, create the local configuration directory:
 
-    // Features to add to the dev container. More info: https://containers.dev/features.
-    // "features": {},
-
-    // Use 'forwardPorts' to make a list of ports inside the container available locally.
-    // "forwardPorts": [],
-
-    // Use 'postCreateCommand' to run commands after the container is created.
-    // "postCreateCommand": "gcc -v",
-
-    // Configure tool-specific properties.
-    // "customizations": {},
-
-    // Uncomment to connect as root instead. More info: https://aka.ms/dev-containers-non-root.
-    // "remoteUser": "root"
-    }
+```bash
+mkdir -p .devcontainer/local
 ```
-Save and close the file.
 
-**Build Image** Open VScode and select the option "Reopen in container".
+Create `.devcontainer/local/devcontainer.json` with the following content:
+
+```json
+{
+  "name": "Vulpes Environment (macOS)",
+  "build": {
+    "dockerfile": "../Dockerfile",
+    "target": "dev",
+    "options": ["--platform=linux/amd64"]
+  },
+  "runArgs": ["--platform=linux/amd64"],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cpptools-extension-pack",
+        "ms-vscode.cpptools-themes",
+        "ms-vscode.cmake-tools",
+        "cheshirekow.cmake-format",
+        "foxundermoon.shell-format"
+      ]
+    }
+  },
+  "remoteUser": "ubuntu"
+}
+```
+
+**Build Image** Open VSCode, select "Reopen in Container", and select the local devcontainer configuration.
 
 Proceed with the instructions in the main documentation to complete the setup and start using Vulpes.
+
 ## VSCode extensions
 
 Relevant VSCode extensions in the remote container should be automatically installed.
 
-In settings (File > Preferences > Settings) search "Clang_format_style" and set `file:/workspaces/vulpes/.clang-format`. Then you can format with Ctrl+Shift+I.
+In settings (File > Preferences > Settings) search `C_Cpp.clang_format_style` and set `file` so the C/C++ extension discovers the repository's `.clang-format` automatically. Then you can format with Ctrl+Shift+I.
 
 
 ## Use the Docker from VSCode
@@ -76,17 +69,16 @@ In settings (File > Preferences > Settings) search "Clang_format_style" and set 
 
 ## Simple firsts steps
 
-If you want to jump directly into the code your first step can be something like
+If you want to jump directly into the code, run from the repository root:
 
 ```bash
-mkdir build
-cmake .. -DCMAKE_BUILD_TYPE=<Release>
-make -j<n_jobs>
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j2
 ```
 
 To test the code
 ```bash
-ctest -j<n_jobs>
+ctest --test-dir build -j2 --output-on-failure
 ```
 
 To check the failure of a test, you can run the single executable in the `tests` folder.
@@ -110,28 +102,24 @@ If Apptainer is unavailable, consult your cluster's documentation or the [offici
 ## 3. Build the image
 From the repository root:
 ```bash
-cd .apptainer/
-apptainer build vulpes_apptainer.sif vulpes.def
+apptainer build .apptainer/vulpes_apptainer.sif .apptainer/vulpes.def
 ```
-This creates `vulpes_apptainer.sif`, which can be used on any cluster with Apptainer/Singularity installed.
+This creates `.apptainer/vulpes_apptainer.sif`, which can be used on compatible systems with Apptainer installed.
 
 ## 4. Run the image and compile Vulpes
-Start the container:
+Start the container from the repository root:
 ```bash
-# Inside .apptainer/
-apptainer exec vulpes_apptainer.sif bash
+apptainer exec .apptainer/vulpes_apptainer.sif bash
 ```
 then the terminal should transform into an Apptainer terminal. 
 
-Navigate to the root directory of Vulpes and start the compilation (see the [Vulpes Documentation](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2developer-setup_2index.html)):
+From the repository root inside the container, start the compilation (see the [Vulpes Documentation](https://vulpeslib.github.io/md__2____w_2vulpes_2vulpes_2doc_2developers-guide_2developer-setup_2index.html)):
 
 ```bash
-mkdir build
-cd build
-cmake .. -DCMAKE_BUILD_TYPE=Release
-make -j2
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j2
 ```
 Test the installation:
 ```bash
-ctest -j2 --output-on-failure
+ctest --test-dir build -j2 --output-on-failure
 ```
