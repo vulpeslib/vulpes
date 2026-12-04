@@ -15,6 +15,8 @@ RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y git \
     && rm -rf /var/lib/apt/lists/*
 
+# Compile and test: compilers, CMake, MPI and the libraries Vulpes links to.
+# Used by the test workflows (Debug, Release, coverage).
 FROM base AS build
 
 ENV CC=gcc-14 CXX=g++-14 OMPI_CC=gcc-14 OMPI_CXX=g++-14
