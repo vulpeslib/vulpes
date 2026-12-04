@@ -18,6 +18,11 @@
 ##
 ## ----------------------------------------------------------------------
 
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+
 name: 'Run static checks'
 
 on:

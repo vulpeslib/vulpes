@@ -13,7 +13,22 @@ If you are developing serial code, it is highly suggested to use a memory saniti
 ```
 -DAsan=ON
 ```
-**WARNING:** this flag conflict with MPI, so if you are developing parallel code you should not use it.
+**WARNING:** this flag conflict with MPI, so if you are developing parallel code you are adivsed not to use it. In case you must (e.g. mpi tests) read below.
+
+#### Known MPI ASan clashes
+
+When using ASan with OpenMPI, disable its memory patcher to prevent crashes during `MPI_Init()`.
+ASan also provides LeakSanitizer (LSan), which detects memory leaks at program exit.
+
+The file `.github/lsan.supp` suppresses known leaks in OpenMPI and its dependencies, independently reproduced without Vulpes. These settings are applied automatically by `test/run_tests.sh` for Debug builds.
+
+```bash
+export OMPI_MCA_memory='^patcher'
+export ASAN_OPTIONS='detect_leaks=1'
+export LSAN_OPTIONS="suppressions=$(git rev-parse --show-toplevel)/.github/lsan.supp"
+```
+
+To investigate leaks without suppressions, run `unset LSAN_OPTIONS` before executing the tests. Be aware that suppressions can hide genuine leaks with matching stack traces.
 
 For static analysis purposed, you may need to add the flag
 ```
