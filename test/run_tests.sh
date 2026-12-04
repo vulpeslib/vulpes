@@ -1,3 +1,5 @@
+#!/bin/sh
+
 ## ----------------------------------------------------------------------
 ##
 ## Copyright (C) 2024 - 2026 by the Vulpes authors.
@@ -18,10 +20,10 @@
 ##
 ## ----------------------------------------------------------------------
 
+## Author: Francesco Rosnati <francesco.rosnati@polimi.it>
 ## Author: Matteo Caldana <matteo.caldana@polimi.it>
 ## Author: Pedro Peixoto <ppeixoto@usp.br>
 
-#!/bin/sh
 # exit immediately in case of error
 set -e
 
@@ -110,8 +112,19 @@ if [ "$COVERAGE" = true ]; then
     lcov --directory ${RUN_DIR} --zerocounters --ignore-errors inconsistent,mismatch
 fi
 
-cd ${RUN_DIR} && ctest
+cd ${RUN_DIR}
 
+# Debug tests run with ASan/LSan enabled. OpenMPI's memory patcher
+# conflicts with ASan, and some MPI libraries report independently verified leaks.
+# Keep these settings to avoid false CI failures; see .github/lsan.supp.
+if [ "$BUILD_TYPE" = "Debug" ]; then
+    OMPI_MCA_memory='^patcher' \
+        ASAN_OPTIONS='detect_leaks=1' \
+        LSAN_OPTIONS="suppressions=${VULPES_BASE}/.github/lsan.supp" \
+        ctest --output-on-failure
+else
+    ctest --output-on-failure
+fi
 
 xml_files=$(find "$RUN_DIR" -type f -name "test_*.xml" | xargs)
 python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_results.xml
@@ -120,10 +133,10 @@ python3 $VULPES_BASE/test/merge_results.py $xml_files -o ${RUN_DIR}/gtest_result
 if [ "$COVERAGE" = true ]; then
     echo "Generate coverage report"
     lcov --capture \
-    --directory "${RUN_DIR}/CMakeFiles" \
-    --gcov-tool gcov-14 \
-    --output-file "${RUN_DIR}/test_coverage.info" \
-    --ignore-errors inconsistent,mismatch,empty
+        --directory "${RUN_DIR}/CMakeFiles" \
+        --gcov-tool gcov-14 \
+        --output-file "${RUN_DIR}/test_coverage.info" \
+        --ignore-errors inconsistent,mismatch,empty
     echo "Generate website"
     genhtml ${RUN_DIR}/test_coverage.info --output ${RUN_DIR}/test_coverage --exclude /usr --exclude thirdparty --ignore-errors corrupt,inconsistent
 
