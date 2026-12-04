@@ -29,6 +29,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libhdf5-dev hdf5-tools \
     && rm -rf /var/lib/apt/lists/*
 
+# Code quality: build plus formatters and static analysers.
+# Used by the format and static-check workflows.
 FROM build AS quality
 
 RUN apt-get update && apt-get install -y \
