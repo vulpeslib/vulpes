@@ -1,5 +1,8 @@
 ### Changes between 0.0.3 and 1.0.0
 
+- **Infrastructure:** Aligned the Apptainer definition with the Docker development environment. (Francesco Rosnati 06/12/2026)
+- **Maintenance:** Restricted parallel mesh and MPI Laplacian logging to rank zero to avoid duplicated output. (Francesco Rosnati 06/12/2026)
+- **Tests:** Added regression tests against VTK 9.3 reference data to validate mesh topology, geometry, and numerical integration following the VTK 9.5 migration. (Francesco Rosnati 06/12/2026)
 - **Maintenance:** Improved script portability and executable permissions. (Francesco Rosnati 04/12/2026)
 - **Documentation:** Generalized installation and development instructions across different environments. (Francesco Rosnati 04/12/2026)
 - **Infrastructure:** Improved Apptainer support and clarified Docker image organization. (Francesco Rosnati 04/12/2026)
