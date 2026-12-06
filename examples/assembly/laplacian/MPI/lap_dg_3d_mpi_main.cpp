@@ -153,7 +153,7 @@ int main(int argc, char* argv[]) {
   const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
   if (order != cfg.order) {
     pcout << "WARNING: order " << cfg.order
-              << " out of range [1, 16], clamped to 1\n";
+          << " out of range [1, 16], clamped to 1\n";
   }
   const std::string& mesh_kind = cfg.mesh_kind;
   const index_t nel = cfg.nel;
