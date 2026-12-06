@@ -76,6 +76,7 @@
 #include "vulpes/quadrature/simplex.hpp"
 #include "vulpes/utils/env.hpp"
 #include "vulpes/utils/io.hpp"
+#include "vulpes/utils/pcout.hpp"
 #include "vulpes/utils/profiler.hpp"
 
 constexpr std::size_t dim = 3;
@@ -151,29 +152,29 @@ int main(int argc, char* argv[]) {
 
   const index_t order = (cfg.order >= 1 && cfg.order <= 16) ? cfg.order : 1;
   if (order != cfg.order) {
-    std::cout << "WARNING: order " << cfg.order
+    pcout << "WARNING: order " << cfg.order
               << " out of range [1, 16], clamped to 1\n";
   }
   const std::string& mesh_kind = cfg.mesh_kind;
   const index_t nel = cfg.nel;
   const index_t dof_distrib_type = cfg.dof_distrib_type;
 
-  std::cout << "order: " << order << "\n";
-  std::cout << "mesh_kind: " << mesh_kind << "\n";
-  std::cout << "nel: " << nel << "\n";
-  std::cout << "dof_distrib_type: " << dof_distrib_type << "\n";
-  std::cout << "output_path: " << cfg.output_path << "\n";
-  std::cout << "Solving with P" << order << "\n";
+  pcout << "order: " << order << "\n";
+  pcout << "mesh_kind: " << mesh_kind << "\n";
+  pcout << "nel: " << nel << "\n";
+  pcout << "dof_distrib_type: " << dof_distrib_type << "\n";
+  pcout << "output_path: " << cfg.output_path << "\n";
+  pcout << "Solving with P" << order << "\n";
 
   Profiler::start("execution");
 
-  std::cout << "Init parallel 3D mesh" << std::endl;
+  pcout << "Init parallel 3D mesh" << std::endl;
   geometry::ParallelMesh<MeshType> mesh([&]() { return getMesh(cfg); });
 
-  std::cout << "owned cells: " << mesh.nOwnedCells() << std::endl;
-  std::cout << "global cells: " << mesh.nEntity(dim) << std::endl;
+  pcout << "owned cells (rank 0): " << mesh.nOwnedCells() << std::endl;
+  pcout << "global cells: " << mesh.nEntity(dim) << std::endl;
 
-  std::cout << "Creating FE space and weak forms" << std::endl;
+  pcout << "Creating FE space and weak forms" << std::endl;
   fe::FeSpaceModalLegendreDQ<dim> fe_space(order);
   fe::TrialFunction u(fe_space);
   fe::TestFunction v(fe_space);
@@ -211,11 +212,11 @@ int main(int argc, char* argv[]) {
       });
   auto wf_rhs_exact = u_exact_expr * v;
 
-  std::cout << "Init cell manager" << std::endl;
+  pcout << "Init cell manager" << std::endl;
   assemble::CellManager cell_manager(mesh, fe_space);
-  std::cout << "Init dof handler" << std::endl;
+  pcout << "Init dof handler" << std::endl;
   dofs::DofHandler dof_handler(mesh);
-  std::cout << "Distributing dofs" << std::endl;
+  pcout << "Distributing dofs" << std::endl;
   dof_handler.distributeDofs(fe_space);
 
   if (dof_distrib_type == 2) {
@@ -237,7 +238,7 @@ int main(int argc, char* argv[]) {
 
   dof_handler.finalize();
 
-  std::cout << "Init integrators" << std::endl;
+  pcout << "Init integrators" << std::endl;
   assemble::WeakFormIntegratorSimplexify int_smplx(
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass, &wf_F, &wf_rhs_exact),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn, &wf_F_dirichlet));
@@ -245,11 +246,11 @@ int main(int argc, char* argv[]) {
       mesh, cell_manager, std::tuple(&wf_stiff, &wf_mass),
       std::tuple(&wf_IA, &wf_SA, &wf_IAn, &wf_SAn));
 
-  std::cout << "Init LA structures" << std::endl;
+  pcout << "Init LA structures" << std::endl;
   la::SparseMatrix A(dof_handler), dGA(dof_handler), Mprj(dof_handler);
   la::Vector rhs(dof_handler), x(dof_handler), rhs_exact(dof_handler);
 
-  std::cout << "Start assembly" << std::endl;
+  pcout << "Start assembly" << std::endl;
   for (index_t cell_id = 0; cell_id < mesh.nOwnedCells(); ++cell_id) {
     Profiler::startInterval("integration");
     int_qfree.integrate(cell_id);
@@ -282,7 +283,7 @@ int main(int argc, char* argv[]) {
     }
     Profiler::stopInterval("insertion");
   }
-  std::cout << "End assembly" << std::endl;
+  pcout << "End assembly" << std::endl;
 
   Profiler::startInterval("compress");
   A.compress();
@@ -292,7 +293,7 @@ int main(int argc, char* argv[]) {
   rhs_exact.compress();
   Profiler::stopInterval("compress");
 
-  std::cout << "Solve linear system" << std::endl;
+  pcout << "Solve linear system" << std::endl;
   la::LinearSolver solver(la::LinearSolver::CG, la::LinearSolver::BlockJacobi);
   solver.setTolerances(1e-10, 1e-12, PETSC_DEFAULT, 10000);
   solver.setOperators(A);
@@ -303,7 +304,7 @@ int main(int argc, char* argv[]) {
   A.vmult(x, residual_vec);
   residual_vec.add(-1.0, rhs);
   const double residual = residual_vec.norm();
-  std::cout << "residual: " << residual << std::endl;
+  pcout << "residual: " << residual << std::endl;
 
   la::Vector u_exact(dof_handler);
   la::LinearSolver solver_mass(
@@ -316,10 +317,10 @@ int main(int argc, char* argv[]) {
       .errL2 = assemble::dg::computeError(dof_handler, x, u_exact, Mprj),
       .errH1 = assemble::dg::computeError(dof_handler, x, u_exact, dGA)};
 
-  std::cout << "L2 Error (matrix-based): " << info.errL2 << std::endl;
-  std::cout << "H1 Semi-error (matrix-based): " << info.errH1 << std::endl;
+  pcout << "L2 Error (matrix-based): " << info.errL2 << std::endl;
+  pcout << "H1 Semi-error (matrix-based): " << info.errH1 << std::endl;
 
-  std::cout << "Exporting solution..." << std::endl;
+  pcout << "Exporting solution..." << std::endl;
   if (mpi::root()) {
     std::filesystem::create_directories(cfg.output_path);
   }
