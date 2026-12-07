@@ -18,7 +18,7 @@ To get started, see the documentation [site](https://vulpeslib.github.io/doc/) a
 
 ## Contribute
 
-The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. If you plan on contributing to Vulpes check out our [Developer's guide](https://vulpeslib.github.io/doc/developers_guide.html)
+The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. The public repository distributes official releases, while active development takes place in a private repository. If you plan on contributing to Vulpes, contact the Vulpes team to request access to the private development repository and check out our [Developer's guide](https://vulpeslib.github.io/doc/developers_guide.html).
 
 ## The research group
 
