@@ -25,23 +25,6 @@ html {
     --top-height: 220px;
 }
 
-@media (prefers-color-scheme: dark) {
-    html:not(.light-mode) {
-        color-scheme: dark;
-
-        --primary-color: #ff9705;
-        --primary-dark-color: #b3790e;
-        --primary-light-color: #aa6f00;
-        --primary-lighter-color: #543700;
-        --primary-lightest-color: #1c1200;
-
-        --side-nav-background: #020100;
-        --side-nav-foreground: var(--page-foreground-color);
-
-        --param-color: #9ad0ef;
-    }
-}
-
 html.dark-mode {
     color-scheme: dark;
 

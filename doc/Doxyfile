@@ -1307,7 +1307,6 @@ HTML_STYLESHEET        =
 
 HTML_EXTRA_STYLESHEET  = @VULPES_BASE@/doc/_doxygen/doxygen-awesome.css \
                          @VULPES_BASE@/doc/_doxygen/doxygen-awesome-sidebar-only.css \
-                         @VULPES_BASE@/doc/_doxygen/doxygen-awesome-sidebar-only-darkmode-toggle.css \
                          @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.css
 
 # The HTML_EXTRA_FILES tag can be used to specify one or more extra images or
@@ -1318,8 +1317,7 @@ HTML_EXTRA_STYLESHEET  = @VULPES_BASE@/doc/_doxygen/doxygen-awesome.css \
 # files will be copied as-is; there are no commands or markers available.
 # This tag requires that the tag GENERATE_HTML is set to YES.
 
-HTML_EXTRA_FILES       = @VULPES_BASE@/doc/_doxygen/doxygen-awesome-darkmode-toggle.js \
-                         @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.js \
+HTML_EXTRA_FILES       = @VULPES_BASE@/doc/_doxygen/doxygen-awesome-vulpes.js \
                          @VULPES_BASE@/doc/_doxygen/vulpes_logo_notext_32.png \
                          @VULPES_BASE@/doc/_doxygen/logo.png \
                          @VULPES_BASE@/doc/_doxygen/LOGO_ERC-FLAG_FP.png
@@ -1335,7 +1333,7 @@ HTML_EXTRA_FILES       = @VULPES_BASE@/doc/_doxygen/doxygen-awesome-darkmode-tog
 # The default value is: AUTO_LIGHT.
 # This tag requires that the tag GENERATE_HTML is set to YES.
 
-HTML_COLORSTYLE        = AUTO_LIGHT
+HTML_COLORSTYLE        = LIGHT
 
 # The HTML_COLORSTYLE_HUE tag controls the color of the HTML output. Doxygen
 # will adjust the colors in the style sheet and background images according to
