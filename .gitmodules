@@ -1,0 +1,30 @@
+[submodule "thirdparty/json"]
+	path = thirdparty/json
+	url = https://github.com/nlohmann/json.git
+[submodule "thirdparty/eigen"]
+	path = thirdparty/eigen
+	url = https://gitlab.com/libeigen/eigen.git
+[submodule "thirdparty/googletest"]
+	path = thirdparty/googletest
+	url = https://github.com/google/googletest.git
+[submodule "thirdparty/cpplint"]
+	path = thirdparty/cpplint
+	url = https://github.com/cpplint/cpplint
+[submodule "thirdparty/voronoi"]
+	path = thirdparty/voronoi
+	url = https://github.com/MatteoCaldana/voronoi.git
+[submodule "thirdparty/triangle"]
+	path = thirdparty/triangle
+	url = https://github.com/MatteoCaldana/triangle.git
+[submodule "thirdparty/tetgen"]
+	path = thirdparty/tetgen
+	url = https://github.com/MatteoCaldana/tetgen.git
+[submodule "thirdparty/asmjit"]
+	path = thirdparty/asmjit
+	url = https://github.com/asmjit/asmjit
+[submodule "thirdparty/mathpresso"]
+	path = thirdparty/mathpresso
+	url = https://github.com/kobalicek/mathpresso.git
+[submodule "thirdparty/qhull"]
+	path = thirdparty/qhull
+	url = https://github.com/qhull/qhull.git

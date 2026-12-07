@@ -1,0 +1,23 @@
+# vscode
+.vscode
+
+# containers
+.devcontainer/local
+.apptainer/local
+*.sif
+
+# doxygen
+doc/html
+
+# py
+__pycache__
+scripts
+
+# external tools
+vulplots
+meshes
+benchmarks
+
+# build and outputs
+build
+*.out

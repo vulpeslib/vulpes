@@ -1,0 +1,72 @@
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+name: Build and publish Docker image to GHCR
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.devcontainer/Dockerfile'
+      - '.github/workflows/build-publish-docker-image.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  push-store-image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [build, quality, docs]
+    defaults:
+      run:
+        working-directory: '.devcontainer'
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+
+      - name: 'Login to GitHub Container Registry'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 'Build and publish image'
+        env:
+          IMAGE: ghcr.io/vulpeslib/${{ github.event.repository.name }}-${{ matrix.target }}:latest
+          TARGET: ${{ matrix.target }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+          BUILDX_NO_DEFAULT_ATTESTATIONS: '1'
+        run: |
+          docker build \
+            --target "$TARGET" \
+            --tag "$IMAGE" \
+            --label "org.opencontainers.image.source=$SOURCE" \
+            .
+          docker push "$IMAGE"

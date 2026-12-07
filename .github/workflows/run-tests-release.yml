@@ -1,0 +1,54 @@
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+name: 'Run tests release mode'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run-tests-release-mode:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-build:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: 'Build and run tests'
+        run: ./test/run_tests.sh $PWD --build=Release

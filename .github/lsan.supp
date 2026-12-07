@@ -1,0 +1,23 @@
+
+# LeakSanitizer suppressions for the Debug CI workflow
+# (.github/workflows/run-tests-debug.yml), which runs tests with
+# AddressSanitizer and generates coverage reports.
+#
+# These suppressions target known memory leaks in OpenMPI and its
+# dependencies (PMIx, UCX, ROCm), reproduced independently of Vulpes
+# using minimal MPI_Init/MPI_Finalize programs with 1 and 2 ranks.
+#
+# Verified on December 3, 2026, using GCC 14.
+#
+# CAUTION: These suppressions may also hide genuine memory leaks with
+# matching stack traces. When manually investigating memory issues,
+# consider running LeakSanitizer without these suppressions for a
+# more comprehensive analysis.
+
+leak:libpmix.so
+leak:uct_rocm_base_init
+leak:ompi_op_base_op_select
+leak:ompi_comm_init_mpi3
+leak:opal_asprintf
+leak:opal_common_ucx_mca_var_register
+leak:mca_btl_tcp_proc_create

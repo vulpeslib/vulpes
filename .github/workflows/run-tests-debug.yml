@@ -1,0 +1,89 @@
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+
+name: 'Run tests debug mode (coverage)'
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'vulpes/**'
+      - 'test/**'
+  workflow_dispatch:
+concurrency:
+  group: coverage-publish-${{ github.event.repository.name }}
+  cancel-in-progress: false
+
+jobs:
+  run-tests-debug-mode:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-build:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+        with:
+          submodules: 'true'
+
+      - name: 'Build and run tests'
+        run: ./test/run_tests.sh $PWD --coverage --build=Debug
+
+      - name: 'Configure Git'
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: 'Create coverage publishing token'
+        id: coverage-token
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name }}_reports
+          permission-contents: write
+
+      - name: 'Checkout coverage repository'
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/${{ github.event.repository.name }}_reports
+          token: ${{ steps.coverage-token.outputs.token }}
+          path: coverage-repository
+
+      - name: 'Publish coverage report'
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd coverage-repository
+          git rm -r -q --ignore-unmatch coverage
+          mkdir -p coverage
+          cp -r ../build/test_coverage/. coverage/
+          git add -A coverage
+          git diff --cached --quiet || (git commit -m "Update reports" && git push)

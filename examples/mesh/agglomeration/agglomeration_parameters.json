@@ -1,0 +1,14 @@
+{
+  "dim": 3,
+  "input_mesh": "test/data/mesh/mesh_tet_1296p.vtu",
+  "output_mesh": "build/output/agglomeration/mesh_tet_1296p_agglomerated.vtu",
+  "n_cells": 100,
+  "backend": "parmetis",
+  "method": "direct_kway",
+  "target_diameter": 1.0,
+  "gnn_model": "base",
+  "segregated_tag": "",
+  "repair": true,
+  "repair_max_iterations": 100,
+  "repair_stall_iterations": 3
+}

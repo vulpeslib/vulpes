@@ -1,0 +1,87 @@
+## ----------------------------------------------------------------------
+##
+## Copyright (C) 2024 - 2026 by the Vulpes authors.
+## This file is part of Vulpes.
+##
+## Vulpes is free software; you can redistribute it and/or modify
+## it under the terms of the GNU General Public License as published by
+## the Free Software Foundation, either version 3 of the License, or
+## (at your option) any later version.
+##
+## Vulpes is distributed in the hope that it will be useful,
+## but WITHOUT ANY WARRANTY; without even the implied warranty of
+## MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+## General Public License for more details.
+##
+## You should have received a copy of the GNU General Public License
+## along with Vulpes. If not, see <http://www.gnu.org/licenses/>.
+##
+## ----------------------------------------------------------------------
+
+# BEWARE
+# Repository and image names are intentionally derived from the source repository.
+# Keep these expressions dynamic; do not replace them with hardcoded names.
+
+name: Build and publish docs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'doc/**'
+      - 'README.md'
+      - '**.hpp'
+  workflow_dispatch:
+concurrency:
+  group: docs-publish-${{ github.event.repository.name }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish-docs:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-docs:latest
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: 'Checkout GitHub Action'
+        uses: actions/checkout@v4
+
+      - name: 'Build documentation'
+        run: ./doc/run_doxygen.sh $PWD
+
+      - name: 'Configure Git'
+        run: |
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+
+      - name: 'Create documentation publishing token'
+        id: docs-token
+        if: github.ref == 'refs/heads/main'
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ vars.CI_APP_ID }}
+          private-key: ${{ secrets.CI_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib.github.io' || 'vulpes_private_docs' }}
+          permission-contents: write
+
+      - name: 'Checkout documentation repository'
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.event.repository.name == 'vulpes' && 'vulpeslib/vulpeslib.github.io' || 'vulpeslib/vulpes_private_docs' }}
+          token: ${{ steps.docs-token.outputs.token }}
+          path: docs-repository
+
+      - name: 'Publish documentation'
+        if: github.ref == 'refs/heads/main'
+        run: |
+          cd docs-repository
+          git rm -r -q --ignore-unmatch doc
+          mkdir -p doc
+          cp -r ../doc/html/. doc/
+          git add -A doc
+          git diff --cached --quiet || (git commit -m "Update documentation" && git push)

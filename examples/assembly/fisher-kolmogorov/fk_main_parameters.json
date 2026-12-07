@@ -1,0 +1,53 @@
+{
+  "mesh": {
+    "file": "../test/data/mesh/mesh_tet_1296p.vtu"
+  },
+  "discretization": {
+    "order": 2,
+    "penalty": 3.0,
+    "penalty_type": "kb"
+  },
+  "physics": {
+    "alpha": 1.0,
+    "d_ext": 0.003,
+    "d_axn": 0.016,
+    "fiber_direction": [0.0, 1.0, 1.0]
+  },
+  "problem": {
+    "type": "travelling_wave",
+    "travelling_wave": {
+      "direction": [0.0, 0.0, 1.0],
+      "position": -0.3
+    },
+    "seed": {
+      "center": [0.0, -60.0, -18.0],
+      "sigma": 10.0
+    },
+    "sine": {
+      "frequency": 1.0
+    }
+  },
+  "time_integration": {
+    "time_step": 0.05,
+    "final_time": 6.0,
+    "picard_iterations": 0,
+    "picard_tol": 1e-10
+  },
+  "linear_solver": {
+    "solver": "cg",
+    "preconditioner": "gamg",
+    "rtol": 1e-08,
+    "max_iterations": 1000,
+    "linear_preconditioner": false,
+    "gamg": {
+      "threshold": 0.0,
+      "point_block_smoother": true,
+      "reuse_interpolation": true
+    }
+  },
+  "output": {
+    "path": "output/fk_main/",
+    "interval": 2,
+    "vtu_min_subcells": 10
+  }
+}

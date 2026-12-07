@@ -1,0 +1,19 @@
+{
+  "order": 2,
+  "n_lvls": 3,
+  "mesh_kind": "tet",
+  "output_path": "output/heat",
+  "time_step": 1e-3,
+  "final_time": 1e-2,
+  "export_vtk": true,
+  "cell_cache": false,
+
+  "order_comment": "Polynomial order for DG basis (1=P1, 2=P2, ...). Expected convergence: O(h^(order+1)) in L2.",
+  "n_lvls_comment": "Number of mesh refinement levels for the convergence study.",
+  "mesh_kind_comment": "Options: tet, hexa, cart, poly. See --help for details. hexa and cart are aliases.",
+  "output_path_comment": "Directory for convergence CSV and VTK output files.",
+  "time_step_comment": "Time step size for Crank-Nicolson time integration.",
+  "final_time_comment": "Simulation end time.",
+  "export_vtk_comment": "If true, export a VTK solution snapshot at final_time.",
+  "cell_cache_comment": "If true, the force integrator keeps each cell's simplexification and reference tables across time steps: faster steps, more memory."
+}

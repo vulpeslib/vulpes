@@ -1,0 +1,28 @@
+---
+# NOTE there must be no spaces before the '-', so put the comma last.
+# The check bugprone-unchecked-optional-access is also turned off atm
+# because it causes clang-tidy to hang randomly. The tracking issue
+# can be found at https://github.com/llvm/llvm-project/issues/69369.
+InheritParentConfig: true
+Checks: '
+bugprone-*,
+-bugprone-easily-swappable-parameters,
+-bugprone-implicit-widening-of-multiplication-result,
+clang-diagnostic-missing-prototypes,
+cppcoreguidelines-*,
+-cppcoreguidelines-avoid-c-arrays,
+-cppcoreguidelines-pro-bounds-constant-array-index,
+-cppcoreguidelines-avoid-magic-numbers,
+-cppcoreguidelines-avoid-const-or-ref-data-members,
+-cppcoreguidelines-init-variables,
+-cppcoreguidelines-special-member-functions,
+-cppcoreguidelines-non-private-member-variables-in-classes,
+-cppcoreguidelines-pro-bounds-pointer-arithmetic,
+-cppcoreguidelines-avoid-do-while,
+-cppcoreguidelines-pro-type-vararg,
+-cppcoreguidelines-pro-bounds-array-to-pointer-decay,
+performance-*,
+-performance-avoid-endl,
+'
+WarningsAsErrors: '*'
+...
