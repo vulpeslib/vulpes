@@ -11,6 +11,8 @@
 
 **Vulpes** (a **V**ersatile and parallel comp**U**tational **L**ibrary for high-order discontinuous **P**olytopal **E**lement **S**imulations) is an open-source, general-purpose library for the numerical solution of multiphysics and multiscale differential problems with discontinuous finite element methods on polytopal meshes.
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24977270.svg)](https://doi.org/10.5281/zenodo.24977270)
+
 ## Get started
 
 Vulpes is written in C++ and aims to be lightweight, general and highly scalable.
