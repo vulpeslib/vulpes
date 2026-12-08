@@ -1,0 +1,74 @@
+cff-version: 1.2.0
+message: "If you use Vulpes in your research, please cite it using the following metadata."
+title: "Vulpes"
+type: software
+
+authors:
+  - family-names: "Antonietti"
+    given-names: "Paola F."
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0000-0002-2138-3878"
+
+  - family-names: "Caldana"
+    given-names: "Matteo"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0009-0008-0671-4721"
+
+  - family-names: "Daniele"
+    given-names: "Francesco"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0009-0009-1473-3524"
+
+  - family-names: "De March"
+    given-names: "Nicola"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0009-0005-8288-7964"
+
+  - family-names: "Fumagalli"
+    given-names: "Ivan"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0000-0001-9256-1398"
+
+  - family-names: "Mazzieri"
+    given-names: "Ilario"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0000-0003-4121-8092"
+
+  - family-names: "Pagani"
+    given-names: "Stefano"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0000-0002-6662-3433"
+
+  - family-names: "Peixoto"
+    given-names: "Pedro S."
+    affiliation: "University of São Paulo"
+    orcid: "https://orcid.org/0000-0003-2358-3221"
+
+  - family-names: "Rosnati"
+    given-names: "Francesco"
+    affiliation: "Politecnico di Milano"
+    orcid: "https://orcid.org/0009-0004-8955-679X"
+
+abstract: >
+  Vulpes (a Versatile and parallel compUtational Library
+  for high-order discontinuous Polytopal Element Simulations)
+  is an open-source, general-purpose C++ library for the
+  numerical solution of multiphysics and multiscale
+  differential problems with discontinuous finite element
+  methods on polytopal meshes.
+
+repository-code: "https://github.com/vulpeslib/vulpes"
+url: "https://vulpeslib.github.io/"
+
+license: GPL-3.0-or-later
+
+keywords:
+  - Numerical analysis
+  - Applied mathematics
+  - Partial differential equations
+  - Discontinuous Galerkin methods
+  - Polytopal meshes
+  - Scientific computing
+  - High-performance computing
+  - Parallel computing
+  - C++
