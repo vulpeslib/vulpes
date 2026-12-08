@@ -16,6 +16,8 @@
 Vulpes is written in C++ and aims to be lightweight, general and highly scalable.
 To get started, see the documentation [site](https://vulpeslib.github.io/doc/) and the [Install & Build](https://vulpeslib.github.io/doc/installation_instruction.html) instructions.
 
+See [Dependency versions](DEPENDENCIES.md) for the Vulpes 1.0.0 development environment.
+
 ## Contribute
 
 The Vulpes team welcomes contributions at all levels: bugfixes, code improvements, simplifications, improved documentation, new examples and so on. The public repository distributes official releases, while active development takes place in a private repository. If you plan on contributing to Vulpes, contact the Vulpes team to request access to the private development repository and check out our [Developer's guide](https://vulpeslib.github.io/doc/developers_guide.html).
