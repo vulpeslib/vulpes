@@ -1,0 +1,83 @@
+{
+  "title": "Vulpes",
+  "version": "1.0.0",
+  "description": "<p>Vulpes (a Versatile and parallel compUtational Library for high-order discontinuous Polytopal Element Simulations) is an open-source, high-performance and scalable C++ library for the numerical solution of partial differential equations using high-order discontinuous Galerkin methods on general polytopal meshes.</p><p>The library supports two- and three-dimensional simulations, mesh generation and agglomeration, quadrature-free numerical integration, and distributed-memory parallel computing.</p><p><strong>Funding</strong></p><p>This work received funding from the European Union (ERC SyG, NEMESIS, project number 101115663). Views and opinions expressed are, however, those of the authors only and do not necessarily reflect those of the European Union or the European Research Council Executive Agency. Neither the European Union nor the granting authority can be held responsible for them. PSP has been partially funded by the São Paulo Research Foundation (FAPESP) [grants 2021/06176-0, 2025/02678-1] and by the Brazilian National Council for Scientific and Technological Development (CNPq) [grant 301553/2026-2]. FD has been partially funded by the National Recovery and Resilience Plan (NRRP), Mission 4, Component 2, Investment 1.2, funded by the European Union. The present research is part of the activities of the Dipartimento di Eccellenza 2023–2027 grant, funded by MUR. PFA, NDM, IF, IM, and SP are members of INdAM-GNCS.</p>",
+  "upload_type": "software",
+  "access_right": "open",
+  "license": "GPL-3.0-or-later",
+  "language": "eng",
+  "creators": [
+    {
+      "name": "Antonietti, Paola F.",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0000-0002-2138-3878"
+    },
+    {
+      "name": "Caldana, Matteo",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0009-0008-0671-4721"
+    },
+    {
+      "name": "Daniele, Francesco",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0009-0009-1473-3524"
+    },
+    {
+      "name": "De March, Nicola",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0009-0005-8288-7964"
+    },
+    {
+      "name": "Fumagalli, Ivan",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0000-0001-9256-1398"
+    },
+    {
+      "name": "Mazzieri, Ilario",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0000-0003-4121-8092"
+    },
+    {
+      "name": "Pagani, Stefano",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0000-0002-6662-3433"
+    },
+    {
+      "name": "Peixoto, Pedro S.",
+      "affiliation": "Politecnico di Milano; Universidade de São Paulo",
+      "orcid": "0000-0003-2358-3221"
+    },
+    {
+      "name": "Rosnati, Francesco",
+      "affiliation": "Politecnico di Milano",
+      "orcid": "0009-0004-8955-679X"
+    }
+  ],
+  "keywords": [
+    "Numerical analysis",
+    "Applied mathematics",
+    "Partial differential equations",
+    "High-order discontinuous Galerkin methods",
+    "Polytopal meshes",
+    "PolyDG",
+    "Mesh agglomeration",
+    "Quadrature-free integration",
+    "PDE solvers",
+    "Scientific computing",
+    "High-performance computing",
+    "Parallel computing",
+    "Scalability",
+    "MPI",
+    "C++"
+  ],
+  "communities": [
+    {
+      "identifier": "vulpeslib"
+    }
+  ],
+  "grants": [
+    {
+      "id": "10.13039/501100000780::101115663"
+    }
+  ]
+}
