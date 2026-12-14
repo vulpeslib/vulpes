@@ -1,0 +1,33 @@
+{
+  "name": "Vulpes Environment - macOS Apple Silicon",
+
+  // Build the experimental AMD64 development image.
+  "build": {
+    "dockerfile": "Dockerfile",
+    "context": ".",
+    "options": [
+      "--platform=linux/amd64"
+    ]
+  },
+
+  // Run the container using AMD64 emulation on Apple Silicon.
+  "runArgs": [
+    "--platform=linux/amd64"
+  ],
+
+  // Standard Vulpes development extensions.
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-vscode.cpptools",
+        "ms-vscode.cpptools-extension-pack",
+        "ms-vscode.cpptools-themes",
+        "ms-vscode.cmake-tools",
+        "cheshirekow.cmake-format",
+        "foxundermoon.shell-format"
+      ]
+    }
+  },
+
+  "remoteUser": "ubuntu"
+}

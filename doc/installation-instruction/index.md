@@ -16,45 +16,24 @@
 
 **Warning** Every time you install a kernel update you may need to restart your pc to use this setup.
 
-### MacOS users with M1/M2 chips
+## macOS with Apple Silicon (M1/M2/M3/M4)
 
-If AMD64 emulation is needed, create a machine-specific configuration ignored by Git.
-From the repository root, create the local configuration directory:
+1. Install Docker Desktop for Apple Silicon.
+2. Install VS Code.
+3. Start Docker Desktop before opening VS Code.
+4. In Docker Desktop settings, select the Apple Virtualization
+   framework and enable Rosetta for x86_64/amd64 emulation.
+5. Open the Vulpes repository in VS Code.
+6. Install the Dev Containers extension.
+7. Press Cmd+Shift+P.
+8. Select "Dev Containers: Reopen in Container".
+9. Select "Vulpes Environment - macOS Apple Silicon".
+10. Wait for the container build to complete.
 
-```bash
-mkdir -p .devcontainer/local
-```
+The configuration is provided in
+`.devcontainer/macOS-AppleSilicon/`.
 
-Create `.devcontainer/local/devcontainer.json` with the following content:
-
-```json
-{
-  "name": "Vulpes Environment (macOS)",
-  "build": {
-    "dockerfile": "../Dockerfile",
-    "target": "dev",
-    "options": ["--platform=linux/amd64"]
-  },
-  "runArgs": ["--platform=linux/amd64"],
-  "customizations": {
-    "vscode": {
-      "extensions": [
-        "ms-vscode.cpptools",
-        "ms-vscode.cpptools-extension-pack",
-        "ms-vscode.cpptools-themes",
-        "ms-vscode.cmake-tools",
-        "cheshirekow.cmake-format",
-        "foxundermoon.shell-format"
-      ]
-    }
-  },
-  "remoteUser": "ubuntu"
-}
-```
-
-**Build Image** Open VSCode, select "Reopen in Container", and select the local devcontainer configuration.
-
-Proceed with the instructions in the main documentation to complete the setup and start using Vulpes.
+No manual library installation or local configurationis required.
 
 ## VSCode extensions
 
