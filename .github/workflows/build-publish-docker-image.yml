@@ -38,6 +38,7 @@ permissions:
 
 jobs:
   push-store-image:
+    if: github.repository == 'vulpeslib/vulpes' || github.repository == 'vulpeslib/vulpes_private'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

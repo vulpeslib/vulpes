@@ -38,6 +38,7 @@ concurrency:
 
 jobs:
   run-tests-debug-mode:
+    if: github.repository == 'vulpeslib/vulpes' || github.repository == 'vulpeslib/vulpes_private'
     runs-on: ubuntu-latest
     container: 
       image: ghcr.io/vulpeslib/${{ github.event.repository.name }}-build:latest
