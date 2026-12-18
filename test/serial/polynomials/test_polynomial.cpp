@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Tommaso Vaccari <tommaso.vaccari@mail.polimi.it>
 
 #include <gmpxx.h>
 #include <gtest/gtest.h>
@@ -60,6 +61,23 @@ TEST(PolynomialTest, PolynomialRational) {
   EXPECT_EQ(div, ex_div);
   EXPECT_EQ(mod, ex_mod);
   EXPECT_EQ(p1.primitive(), ex_primitive);
+}
+
+// Dividing by a constant polynomial should terminate
+// and produce the correct quotient and remainder.
+TEST(PolynomialTest, DivisionByConstantTerminates) {
+  const Polynomial<mpq_class> p({3, 0, 2});  // 3 + 0x + 2x^2
+  const Polynomial<mpq_class> c(std::vector<mpq_class>{2});
+
+  const Polynomial<mpq_class> ex_div({mpq_class(3, 2), 0, 1});
+  const Polynomial<mpq_class> zero(std::vector<mpq_class>{0});
+
+  EXPECT_EQ(p / c, ex_div);
+  EXPECT_EQ(p % c, zero);
+
+  // zero numerator
+  EXPECT_EQ(zero / c, zero);
+  EXPECT_EQ(zero % c, zero);
 }
 
 TEST(PolynomialTest, PolynomialLegendre) {

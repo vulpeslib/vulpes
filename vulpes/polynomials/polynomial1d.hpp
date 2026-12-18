@@ -1,6 +1,6 @@
 // ----------------------------------------------------------------------
 //
-// Copyright (C) 2024 - 2025 by the Vulpes authors.
+// Copyright (C) 2024 - 2026 by the Vulpes authors.
 // This file is part of Vulpes.
 //
 // Vulpes is free software; you can redistribute it and/or modify
@@ -19,6 +19,7 @@
 // ----------------------------------------------------------------------
 
 // Author: Matteo Caldana <matteo.caldana@polimi.it>
+// Author: Tommaso Vaccari <tommaso.vaccari@mail.polimi.it>
 
 #ifndef VULPES_POLYNOMIALS_POLYNOMIAL1D_HPP_
 #define VULPES_POLYNOMIALS_POLYNOMIAL1D_HPP_
@@ -389,8 +390,12 @@ class Polynomial : public PolynomialBase<T, 1, Polynomial<T>> {
         "Division is not well defined for integral polynomial types");
     assert(divisor.m_coefficients.size() > 0);
 
-    while (remainder.degree() >= divisor.degree() &&
-           remainder.m_coefficients.size() > 0) {
+    const auto is_zero = [](const Polynomial<T>& p) {
+      return p.m_coefficients.empty() ||
+             (p.m_coefficients.size() == 1 && p.m_coefficients[0] == T(0));
+    };
+
+    while (!is_zero(remainder) && remainder.degree() >= divisor.degree()) {
       const std::size_t degree_diff = remainder.degree() - divisor.degree();
       T leading_coeff =
           remainder.m_coefficients.back() / divisor.m_coefficients.back();
